@@ -7,12 +7,12 @@
 // that answers every later question, which under that grant only a checkpoint asks.
 
 import { parseArgs as parseNodeArgs } from "node:util";
-import { Budget } from "../../packages/vimma-core/src/agent/agent-budget.mjs";
+import { Budget } from "../../packages/vimma-core/src/agent/agent-budget.ts";
 import { startTask } from "../../packages/vimma-core/src/agent/agent-loop.mjs";
 import { taskText } from "./lists.ts";
 import { isUserDenial, scoreRun } from "./score.ts";
 import { timedFetch } from "./breakdown.ts";
-import type { Limits } from "../../packages/vimma-core/src/agent/agent-budget.mjs";
+import type { Limits } from "../../packages/vimma-core/src/agent/agent-budget.ts";
 import type { RunTool } from "../../packages/vimma-core/src/agent/agent-loop.mjs";
 import type {
   Fetch,

@@ -10,12 +10,12 @@
 /** @import { Chord } from "../keys/keys.mjs" */
 /** @import { BlockKind } from "./blocks.mjs" */
 /** @import { LinkUrlsReply } from "./link-urls.mjs" */
-/** @import { AgentElementInfo, AgentForm } from "../agent/agent-element.mjs" */
+/** @import { AgentElementInfo, AgentForm } from "../agent/agent-element.ts" */
 
 import { BLOCK_KINDS } from "./blocks.mjs";
 import { stripInvisible } from "./pdf.mjs";
 import { parseLinkUrlsReply } from "./link-urls.mjs";
-import { parseAgentElement, parseAgentForms } from "../agent/agent-element.mjs";
+import { parseAgentElement, parseAgentForms } from "../agent/agent-element.ts";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
 
 /** @typedef {{ x: number, y: number, width: number, height: number }} Rect */

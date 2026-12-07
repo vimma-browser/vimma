@@ -10,9 +10,9 @@
  * it is the page's.
  */
 
-import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.mjs";
+import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
-import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.mjs";
+import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.ts";
 
 // The console read's URLs go through the same stripper as every other URL the agent sees.
 export { agentUrl };
@@ -23,9 +23,9 @@ export {
   isSubmitControl,
   parseAgentElement,
   parseAgentForms,
-} from "./agent-element.mjs";
+} from "./agent-element.ts";
 
-/** @import { AgentElementInfo } from "./agent-element.mjs" */
+/** @import { AgentElementInfo } from "./agent-element.ts" */
 
 /**
  * F5: at most `max` targets a list, each text and caption cut at `text`, each value at `value`,

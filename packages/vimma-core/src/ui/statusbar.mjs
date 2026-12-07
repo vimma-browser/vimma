@@ -13,7 +13,7 @@ import { findStatusText } from "../page/find.mjs";
 import { displayLabel } from "../workspaces/tablabels.mjs";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
 import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.mjs";
-import { AGENT_GLYPH } from "../agent/agent.mjs";
+import { AGENT_GLYPH } from "../agent/agent.ts";
 import {
   TEMPORARY_COLOR_TOKEN,
   TEMPORARY_GLYPH,

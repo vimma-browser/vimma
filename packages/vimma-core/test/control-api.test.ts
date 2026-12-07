@@ -4,7 +4,7 @@
 // each limit and each refusal the mutation run (issue #1693) found unpinned. Accepted values sit
 // exactly on a limit; refused ones are one step past it, or of a type a loose check would let in.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.ts";
 import {
   AGENT_COMMANDS,
   CONTROL_COMMANDS,

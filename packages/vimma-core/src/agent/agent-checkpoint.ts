@@ -10,7 +10,7 @@
  * the total before it (actors/agent-fields.mjs); every string here is the page's.
  */
 
-import { FILL_INVISIBLE } from "./agent-act.mjs";
+import { FILL_INVISIBLE } from "./agent-act.ts";
 import { truncate } from "../ui/statusbar.mjs";
 
 /**

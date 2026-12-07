@@ -39,13 +39,13 @@ import {
   parseMcpCommand,
   untrustedHeader,
   wrapUntrusted,
-} from "../src/agent/agent.mjs";
+} from "../src/agent/agent.ts";
 import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.mjs";
 import { CLI_IDS } from "../src/agent/agent-cli.mjs";
-import { siteKey } from "../src/agent/task-sites.mjs";
+import { siteKey } from "../src/agent/task-sites.ts";
 import { callAsk } from "../src/api/api-agent.mjs";
 import { budget } from "./budget.ts";
-import type { Admission, LogOutcome } from "../src/agent/agent.mjs";
+import type { Admission, LogOutcome } from "../src/agent/agent.ts";
 
 const MIN = 60_000;
 const READ = "vimma_read_page";

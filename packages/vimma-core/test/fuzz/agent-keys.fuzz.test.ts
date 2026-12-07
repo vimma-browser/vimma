@@ -7,7 +7,7 @@ import {
   AGENT_KEY_ACTIONS,
   AGENT_KEY_LIMITS,
   parseAgentKeys,
-} from "../../src/agent/agent-keys.mjs";
+} from "../../src/agent/agent-keys.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 
 /** Pieces of key notation, refused keys among them, so random joins often parse. */

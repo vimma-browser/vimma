@@ -3,7 +3,7 @@
 // is asked every time with y and n only; the result says it ran and nothing of the script's.
 import { describe, test, expect } from "vitest";
 import { AGENT_COMMANDS, parseAgentRequest, validateMessage } from "../src/control/control.mjs";
-import { AGENT_TOOLS, ALWAYS_ASK, BOOKMARKLET_RATE } from "../src/agent/agent.mjs";
+import { AGENT_TOOLS, ALWAYS_ASK, BOOKMARKLET_RATE } from "../src/agent/agent.ts";
 import { TOOL_COMMANDS, toolResult } from "../src/agent/agent-results.mjs";
 import {
   BOOKMARKLET_TOOL,

@@ -8,7 +8,7 @@
  * `Download` into a DownloadRecord and runs an op through Firefox's own download code; nothing
  * here knows Firefox.
  */
-import { AGENT_GLYPH } from "../agent/agent.mjs";
+import { AGENT_GLYPH } from "../agent/agent.ts";
 
 /**
  * Firefox's legacy states, as `DownloadsCommon.stateOfDownload` returns them

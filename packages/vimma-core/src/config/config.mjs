@@ -62,7 +62,7 @@ import {
   DOWNLOADS_TOKEN,
   quarantineProblem,
   resolveDownloadDir,
-} from "../agent/agent-downloads.mjs";
+} from "../agent/agent-downloads.ts";
 import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.mjs";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
@@ -74,7 +74,7 @@ import {
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.mjs";
 import { hasUnsafeTargetChar } from "../ui/addon-run.mjs";
-import { API_RATE } from "../agent/agent.mjs";
+import { API_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */

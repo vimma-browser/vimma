@@ -17,8 +17,8 @@
  */
 import { DEFAULT_MAX_CHARS } from "./api-reply.mjs";
 import { selectOperations } from "./openapi-index.mjs";
-import { wrapUntrusted } from "../agent/agent.mjs";
-import { hasInvisible } from "../agent/agent-act.mjs";
+import { wrapUntrusted } from "../agent/agent.ts";
+import { hasInvisible } from "../agent/agent-act.ts";
 import {
   APIS_DIR,
   MAX_PURPOSE_CHARS,

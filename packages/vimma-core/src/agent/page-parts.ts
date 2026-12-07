@@ -11,7 +11,7 @@
  * untrusted-content delimiters, since every string in it is the page's.
  */
 
-import { cutTo, markdownInPageLinks } from "./agent-keys.mjs";
+import { cutTo, markdownInPageLinks } from "./agent-keys.ts";
 
 /**
  * The caps of a part: at most `outline` outline entries (Design 3), `opening` characters of the

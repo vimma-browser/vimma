@@ -12,7 +12,7 @@
 
 import { hasControl } from "../text/strings.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
-import { budgetLimitText } from "./agent-budget.mjs";
+import { budgetLimitText } from "./agent-budget.ts";
 
 /**
  * @typedef {{ push(chunk: string): CliEvent[], end(): CliEvent[] }} CliStream  a CLI's stdout
@@ -1093,7 +1093,7 @@ export function exitText(cli, code, stderr, error = "", ran = "") {
 const bySignal = (code) => code !== null && (code < 0 || [129, 130, 137, 143].includes(code));
 
 /**
- * @typedef {{ by: "you" } | { by: "budget", exceeded: import("./agent-budget.mjs").Exceeded }
+ * @typedef {{ by: "you" } | { by: "budget", exceeded: import("./agent-budget.ts").Exceeded }
  *   | { by: "lingered" }} CliStop
  *   Why Vimma ended a CLI's process, noted before the signal (agent-chat-v2 V8): the user's
  *   stop, a limit, or a CLI that kept running after its output ended

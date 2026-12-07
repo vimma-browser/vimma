@@ -12,7 +12,7 @@ import {
   toolResult,
 } from "../src/agent/agent-results.mjs";
 import { AGENT_TOOL_LIST } from "../src/agent/agent-tools.mjs";
-import { wrapUntrusted } from "../src/agent/agent.mjs";
+import { wrapUntrusted } from "../src/agent/agent.ts";
 import type { Failure } from "../src/agent/agent-results.mjs";
 
 const HEADER =

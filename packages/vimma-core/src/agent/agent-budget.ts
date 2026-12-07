@@ -12,7 +12,7 @@
 // can spend time and money on its own tools without a step Vimma counts. The cost a CLI reports
 // is its own estimate at list prices, so it is shown and never stops the task.
 
-import { DOWNLOAD_TOOL } from "./agent-downloads.mjs";
+import { DOWNLOAD_TOOL } from "./agent-downloads.ts";
 
 /** @typedef {{ maxSteps: number, maxTokens: number, maxCost: number }} Limits */
 /** @typedef {{ priceIn?: number, priceOut?: number }} Prices  per million tokens */

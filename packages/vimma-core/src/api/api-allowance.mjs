@@ -20,7 +20,7 @@
  * a GraphQL operation's variables standing for the body; and the last path argument is free only
  * when its value holds a digit.
  */
-import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
+import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { FORM_TYPE, encodeLiteral } from "./api-request.mjs";
 import { shownPath } from "./openapi-index.mjs";
 import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";

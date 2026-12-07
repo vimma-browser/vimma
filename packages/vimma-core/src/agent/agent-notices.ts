@@ -7,7 +7,7 @@
 // conversation and, for a checkpoint, the site; the desktop notification names neither, nor any
 // address, because it shows outside Vimma (a lock screen, a shared screen).
 
-import { builtinLabel } from "./agent.mjs";
+import { builtinLabel } from "./agent.ts";
 import { askedText, checkpointAction } from "./agent-prompt.mjs";
 
 /** @typedef {{ notice: string, alert: string }} ChatNotices */

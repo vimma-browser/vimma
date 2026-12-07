@@ -2,7 +2,7 @@
 // and 14, decision 13): the fields it asked for, cut at the cap with the reply's shape listed,
 // the token scrubbed, and the whole reply inside the untrusted-content delimiters (M7).
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 import {
   ApiReplyError,
   DEFAULT_MAX_CHARS,

@@ -9,7 +9,7 @@ import { callSave, savedLine } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
-import { builtinLabel } from "../src/agent/agent.mjs";
+import { builtinLabel } from "../src/agent/agent.ts";
 import {
   checkpointText,
   isCheckpoint,

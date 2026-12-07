@@ -9,17 +9,17 @@
  * tests/contract/control/v2/). Pure: the browser-side server and the tests share it.
  */
 
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../agent/agent.ts";
 import {
   AGENT_FILL,
   AGENT_SCREENSHOT,
   ELEMENT_KINDS,
   hasInvisible,
   isAgentLabel,
-} from "../agent/agent-act.mjs";
+} from "../agent/agent-act.ts";
 import { isCtlVersion } from "./ctl-version.mjs";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
-import { LOAD_ERRORS } from "../agent/load-errors.mjs";
+import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
 import { parseKey } from "../keys/keys.mjs";

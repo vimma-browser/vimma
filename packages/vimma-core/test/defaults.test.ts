@@ -1,7 +1,7 @@
 import { test, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { LOAD_RATE, OPEN_RATE } from "../src/agent/agent.mjs";
+import { LOAD_RATE, OPEN_RATE } from "../src/agent/agent.ts";
 import { bindingsJson } from "../src/ui/help.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";

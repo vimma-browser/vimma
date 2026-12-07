@@ -16,7 +16,7 @@
  * the header shows only keys that are printable and short.
  */
 
-import { wrapUntrusted } from "../agent/agent.mjs";
+import { wrapUntrusted } from "../agent/agent.ts";
 import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.mjs";
 import { nfkc } from "../text/strings.mjs";
 import { MAX_PAGES_BYTES } from "./api-pages.mjs";

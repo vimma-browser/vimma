@@ -22,7 +22,7 @@ import {
   signInOf,
   widening,
 } from "../src/api/api-propose.mjs";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.mjs";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";

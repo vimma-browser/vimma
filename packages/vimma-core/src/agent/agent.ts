@@ -11,7 +11,7 @@
 
 import { nfkc } from "../text/strings.mjs";
 import { CLI_IDS } from "./agent-cli.mjs";
-import { isSiteKey } from "./task-sites.mjs";
+import { isSiteKey } from "./task-sites.ts";
 
 /** The agent workspace's glyph; with the word, it carries the meaning without colour (24). */
 export const AGENT_GLYPH = "◇";

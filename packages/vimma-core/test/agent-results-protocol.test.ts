@@ -9,7 +9,7 @@ import {
   rateWaitMs,
   toolResult,
 } from "../src/agent/agent-results.mjs";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.ts";
 import { MAX_RETRY_AFTER } from "../src/control/control.mjs";
 import type { Failure } from "../src/agent/agent-results.mjs";
 

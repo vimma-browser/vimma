@@ -1,7 +1,7 @@
 // docs/specs/agent-chat-v2.md Behaviours 12-14, V6, V7: how a task's end says to go on, when
 // `continue` renews the budget, and the task text `r` brings back.
 import { describe, expect, test } from "vitest";
-import { endHint, isContinue, lastTaskText } from "../src/agent/agent-end.mjs";
+import { endHint, isContinue, lastTaskText } from "../src/agent/agent-end.ts";
 
 describe("the hint under an end line (Behaviour 12)", () => {
   test("one hint per outcome", () => {

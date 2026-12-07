@@ -1,7 +1,7 @@
 // docs/specs/builtin-agent.md B6, B10, Behaviour 15-18, 34: the pure model loop, driven here by
 // a scripted OpenAI-compatible server (a fake `fetch`) and a scripted tool runner. No network.
 import { describe, expect, test, vi } from "vitest";
-import { Budget } from "../src/agent/agent-budget.mjs";
+import { Budget } from "../src/agent/agent-budget.ts";
 import {
   checkToolCall,
   clearContext,
@@ -16,7 +16,7 @@ import {
   startTask,
 } from "../src/agent/agent-loop.mjs";
 import { toolResult } from "../src/agent/agent-results.mjs";
-import { untrustedHeader } from "../src/agent/agent.mjs";
+import { untrustedHeader } from "../src/agent/agent.ts";
 import { AGENT_DEFAULTS } from "../src/config/config.mjs";
 import type { ChatMessage, Provider, ToolDef } from "../src/agent/agent-providers.mjs";
 

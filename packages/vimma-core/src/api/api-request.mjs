@@ -48,7 +48,7 @@ import {
   selectOperations,
 } from "./openapi-index.mjs";
 import { TOKEN_MARK } from "./api-reply.mjs";
-import { wrapUntrusted } from "../agent/agent.mjs";
+import { wrapUntrusted } from "../agent/agent.ts";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */

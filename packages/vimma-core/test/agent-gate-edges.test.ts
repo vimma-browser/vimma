@@ -6,8 +6,8 @@
 // decision 59, docs/specs/agent-chat-v2.md V1 and V2, docs/specs/mcp-consequence.md K5; the
 // main suites are agent-gate.test.ts and api-allowance.test.ts.
 import { describe, expect, test } from "vitest";
-import { AgentQueue, MUTE_AFTER, MUTE_MS, QUEUE_LIMITS, mcpActivity } from "../src/agent/agent.mjs";
-import type { Admission } from "../src/agent/agent.mjs";
+import { AgentQueue, MUTE_AFTER, MUTE_MS, QUEUE_LIMITS, mcpActivity } from "../src/agent/agent.ts";
+import type { Admission } from "../src/agent/agent.ts";
 
 const MIN = 60_000;
 const READ = "vimma_read_page";

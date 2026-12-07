@@ -8,7 +8,7 @@
 // only: a model's tool call on another conversation's tab keeps the error that names no one
 // (V10, builtin-agent B17).
 
-import { builtinLabel } from "./agent.mjs";
+import { builtinLabel } from "./agent.ts";
 
 export const NO_TAB = "this conversation has no tab";
 

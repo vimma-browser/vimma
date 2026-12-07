@@ -8,7 +8,7 @@
  * highlight ranges, and the picker's key handling as a pure state machine. The `prefix+w`
  * workspace picker (m3-workspaces 5) is the same machine over one item per workspace.
  */
-import { AGENT_GLYPH } from "../agent/agent.mjs";
+import { AGENT_GLYPH } from "../agent/agent.ts";
 import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.mjs";
 import { API_LIST_KEYS } from "../api/api-list.mjs";
 import { deleteWordBackward } from "../text/strings.mjs";
