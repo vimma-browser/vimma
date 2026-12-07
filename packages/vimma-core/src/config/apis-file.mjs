@@ -336,6 +336,7 @@ function localIpv6(g) {
     if (f === 0xffff) return v4(h, i);
     if (f === 0 && e === 0 && d === 0) return true;
     // ::/96 holds the unspecified and loopback addresses and the old IPv4-compatible form.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: unreachable, the line above returns for f === 0 (d and e are 0 in this block)
     if (f === 0) return true;
   }
   if (a === 0x64 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0) return v4(h, i);
