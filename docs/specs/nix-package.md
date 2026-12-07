@@ -958,28 +958,27 @@ lock refresh's deploy key, in an environment of the Nix repository limited to `m
      `flatpak-smoke.sh`'s container has, and a privileged container can reach the host's devices
      and mounts, so the read-only mount no longer protects `dist/`; the smoke test's Xvfb and
      D-Bus also run inside the container (**not checked**).
-   - (e) A job of its own that downloads the `release` artifact, builds the Nix package from it
-     and runs the smoke test, with Nix from its official installer pinned by SHA-256 and a token
-     that only reads (`contents: read`, no OIDC token). It starts once `packages` and `mar` have
-     finished, under the conditions `sign` sets on them, so that whatever the package key and
-     the update key sign in the run, which their jobs check by name and form only, is signed and
-     checked before it starts; `sign` also `needs:` it, so a failure still stops signing, and no
-     Nix daemon runs in a job that writes or signs the release's files. Since any job of a run
-     can replace an artifact (`release.yml`, at `macos-build`'s `manifest_sha256` output),
-     `package`, `packages` and `mar` each give the SHA-256 of their artifact's `SHA256SUMS` as a
-     job output, which no other job can change, and `package` also that of the two notes files
-     that `publish` adds to the release's text, which `SHA256SUMS` does not list. Before they
-     sign or upload anything, `sign` and `publish` check each of the three artifacts, downloaded
-     to a folder of its own, as `macos-notarise` checks `manifest_sha256`: its `SHA256SUMS`
-     against its producer's output, then every other file of it they sign or upload, the
-     Sigstore bundles aside, against its line, refusing a file with none; `publish` checks the
-     notes against `package`'s second output. The cost is one more job, which runs
-     after `packages` and `mar` rather than beside them, so `sign` waits for it. What the checks
-     leave: the Nix job can still fail the release, by failing or by changing an artifact that a
-     check then refuses; it can replace the Sigstore bundles that `publish` uploads only with
-     bundles that do not verify, since it can get no OIDC token; and, as any job of the run can,
-     it can reach the macOS jobs' artifacts after `macos-notarise`'s check, which no job output
-     ties to their producers.
+   - (e) A job of its own that downloads the `release` artifact, builds the Nix package from it and
+     runs the smoke test, with Nix from its official installer pinned by SHA-256 and a token that
+     only reads (`contents: read`, no OIDC token). It starts once `packages` and `mar` have
+     finished, under the conditions `sign` sets on them, so that whatever the package key and the
+     update key sign in the run, which their jobs check by name and form but against no job output,
+     is signed and checked before it starts; `sign` also `needs:` it, so a failure still stops
+     signing, and no Nix daemon runs in a job that writes or signs the release's files. Since any
+     job of a run can replace an artifact (`release.yml`, at `macos-build`'s `manifest_sha256`
+     output), `package`, `packages` and `mar` each give the SHA-256 of their artifact's `SHA256SUMS`
+     as a job output, which no other job can change, and `package` also that of the two notes files
+     that `publish` adds to the release's text, which `SHA256SUMS` does not list. Before they sign
+     or upload anything, `sign` and `publish` check each of the three artifacts, downloaded to a
+     folder of its own, as `macos-notarise` checks `manifest_sha256`: its `SHA256SUMS` against its
+     producer's output, then every other file of it they sign or upload, the Sigstore bundles aside,
+     against its line, refusing a file with none; `publish` checks the notes against `package`'s
+     second output. The cost is one more job, which runs after `packages` and `mar` rather than
+     beside them, so `sign` waits for it. What the checks leave: the Nix job can still fail the
+     release, by failing or by changing an artifact that a check then refuses; it can replace the
+     Sigstore bundles that `publish` uploads only with bundles that do not verify, since it can get
+     no OIDC token; and, as any job of the run can, it can reach the macOS jobs' artifacts after
+     `macos-notarise`'s check, which no job output ties to their producers.
 
    In (a), (c), (d) and (e), the installer's daemon or the container builds as root, so the
    user-namespace limit that Ubuntu 24.04's AppArmor puts on unprivileged processes on GitHub's
