@@ -26,6 +26,7 @@ import { validateMessage } from "../../packages/vimma-core/src/control/control.m
 import { CONFIG_PATH_PREF, READ_PATH_PREF, devPrefs } from "../start.ts";
 import { megabytes, readDiskBytes, startupProbe, startupSampler } from "./startup-probe.ts";
 import type { ChildProcess } from "node:child_process";
+import type { TestBus } from "../mochitest-bus.ts";
 import type { Readable } from "node:stream";
 
 const ENGINE = fileURLToPath(new URL("../../engine/", import.meta.url));
@@ -341,8 +342,8 @@ export function browserEnv(
   // No session bus, so nothing reaches the developer's desktop over D-Bus (issue #1837): the
   // system notification backend then shows nothing, where alerts.useSystemBackend=false would
   // open Firefox's own alert window over the screenshots. Unset is not enough: GLib then uses
-  // $XDG_RUNTIME_DIR/bus, the desktop's bus. A scenario with `sessionBus` replaces this with its
-  // own private bus.
+  // $XDG_RUNTIME_DIR/bus, the desktop's bus. A launch with `sessionBus` or `keyring` replaces
+  // this with its own private bus.
   env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
   if (fontconfig) env.FONTCONFIG_FILE = fontconfig;
   if (headless) env.MOZ_HEADLESS = "1";
@@ -1083,6 +1084,9 @@ export async function warmUp({
   return { line, slow: socketAt - spawnedAt > slowMs };
 }
 
+/** What a scenario's programs run by name: the fake agent CLI's interpreter, and sleep. */
+export const SYSTEM_PROGRAMS = ["python3", "sleep"];
+
 /**
  * Launch a build and wait for its control socket. On any failure everything started so far is
  * torn down before the error is thrown. `teardown` is handed out (onTeardown) before anything
@@ -1094,15 +1098,21 @@ export async function warmUp({
  * `discovery` then describe the new one. `headless` runs the browser with MOZ_HEADLESS=1 and
  * no display (macOS, displayMode); `display` is then null.
  * `programs` (name to file) are copied into a 0700 folder in the profile, each 0700 under its
- * name, and the browser's PATH is that folder then `programPath` (the system folders, where a
- * fake CLI finds python3): the agent CLI's setup lists what it finds on PATH, which must not
- * include a CLI the caller installed, and C4 of docs/specs/builtin-agent-cli.md runs only a CLI
- * others cannot write. A browser that does not
- * get the caller's XDG_RUNTIME_DIR (our Xvfb, headless) gets a private 0700 one made under
- * `runtimeRoot` (the caller's XDG_RUNTIME_DIR, else ~/.cache), removed on teardown: the agent
- * CLI's run folder (C6) refuses one with an ancestor others can write, such as the profile's
- * /tmp. `fontconfig` is the fontconfig file the browser reads instead of the system's
+ * name, and the browser's PATH is that folder then `programPath`, by default a 0700 folder of the
+ * profile with SYSTEM_PROGRAMS alone, each a script that runs the system's copy (the fake CLI
+ * runs them by name): the agent CLI's setup lists what it finds on PATH, which must not include a
+ * CLI the caller or the system installed (a distribution's claude or codex package is in
+ * /usr/bin), and C4 of docs/specs/builtin-agent-cli.md runs only a CLI others cannot write.
+ * A browser that does not get the caller's XDG_RUNTIME_DIR (our Xvfb, headless) gets a private
+ * 0700 one made under `runtimeRoot` (the caller's XDG_RUNTIME_DIR, else ~/.cache), removed on
+ * teardown: the agent CLI's run folder (C6) refuses one with an ancestor others can write, such
+ * as the profile's /tmp. `fontconfig` is the fontconfig file the browser reads instead of the system's
  * (scenarioFontconfig), and with it GTK gets GTK_SETTINGS; null leaves the system's.
+ * `keyring` gives the browser a private session bus with a throwaway Secret Service on it
+ * (`startKeyringBus`, tools/mochitest-bus.ts's) in place of no bus: Firefox's OSKeyStore uses
+ * libsecret wherever the library is installed, and with no Secret Service what Vimma stores with
+ * it (agent conversations) falls back to the saved passwords' key and says so in the chat, so a
+ * machine with libsecret would otherwise see other transcripts than one without it.
  * @param options `onProfile` changes the new profile before the browser first starts on it (the
  *   update scenarios trust their host's CA in it)
  */
@@ -1115,12 +1125,16 @@ export async function launch({
   window = WINDOW,
   tmpRoot = tmpdir(),
   programs = {},
-  programPath = ["/usr/bin", "/bin"],
+  programPath,
   runtimeRoot,
   prefs = {},
   fontconfig = null,
   keep = false,
   sessionBus = false,
+  keyring = false,
+  startKeyringBus = async (dir: string) =>
+    // Imported here: mochitest-bus.ts imports this module for its session bus.
+    (await import("../mochitest-bus.ts")).startTestBus(dir),
   args = [],
   discoveryTimeoutMs = DEFAULT_DISCOVERY_TIMEOUT_MS,
   slowLaunchMs = SLOW_LAUNCH_MS,
@@ -1146,6 +1160,8 @@ export async function launch({
   fontconfig?: string | null;
   keep?: boolean;
   sessionBus?: boolean;
+  keyring?: boolean;
+  startKeyringBus?: (dir: string) => Promise<TestBus>;
   args?: readonly string[];
   discoveryTimeoutMs?: number;
   slowLaunchMs?: number;
@@ -1180,6 +1196,16 @@ export async function launch({
   if (bin) {
     mkdirSync(bin);
     chmodSync(bin, 0o700);
+    if (!programPath) {
+      const system = join(profile, ".e2e-system");
+      mkdirSync(system, { mode: 0o700 });
+      for (const name of SYSTEM_PROGRAMS) {
+        const found = ["/usr/bin", "/bin"].map((d) => join(d, name)).find((p) => existsSync(p));
+        if (!found) throw new Error(`no ${name} in /usr/bin or /bin, which a scenario's CLI runs`);
+        writeFileSync(join(system, name), `#!/bin/sh\nexec '${found}' "$@"\n`, { mode: 0o700 });
+      }
+      programPath = [system];
+    }
     for (const [name, file] of Object.entries(programs)) {
       copyFileSync(file, join(bin, name));
       chmodSync(join(bin, name), 0o700);
@@ -1219,7 +1245,7 @@ export async function launch({
       fontconfig,
       extra: build.env,
     });
-    if (bin) env.PATH = [bin, ...programPath].join(delimiter);
+    if (bin) env.PATH = [bin, ...(programPath ?? [])].join(delimiter);
     if (!env.XDG_RUNTIME_DIR) {
       if (!runDir) {
         const callers = baseEnv.XDG_RUNTIME_DIR;
@@ -1320,7 +1346,22 @@ export async function launch({
       displayStarting = startXvfb({ ...window, bin: xvfbBin, signal: cancel.signal, env: xvfbEnv });
       display = await displayStarting;
     }
-    if (sessionBus && !tearingDown) bus = await startSessionBus(profile);
+    if (keyring && !tearingDown) {
+      // As tools/mochitest.ts does: without dbus-daemon the browser keeps no bus at all.
+      const keyringDir = join(profile, ".e2e-keyring");
+      mkdirSync(keyringDir, { mode: 0o700 });
+      const started = await startKeyringBus(keyringDir).catch((e: Error) => {
+        log(`no session bus for the browser (${e.message}): it runs with none`);
+        return null;
+      });
+      if (started) bus = { address: started.address, pid: started.pids[0], stop: started.stop };
+      if (started && !started.secrets) {
+        log(
+          `no Secret Service for the browser (${started.noSecrets}): where libsecret is ` +
+            "installed, what it stores falls back to the saved passwords' key",
+        );
+      }
+    } else if (sessionBus && !tearingDown) bus = await startSessionBus(profile);
     const stop = cancelled();
     if (stop) throw stop;
     const first = await start("about:blank");
