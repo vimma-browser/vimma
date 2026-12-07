@@ -5189,7 +5189,7 @@ searched for the same word three times: a parameter named like `q`, `query`, `se
 `keywords` is always the agent's to fill, and a line of one already in the file is not sent.
 Neither is what only a basket's or another write's body sent, such as `quantity 1`, nor a
 page's number, size or offset: the agent fills those for each call, and one that every request
-sent is marked required, so that the agent's first call sends it. No other query or body
+of three or more sent is marked required, so that the agent's first call sends it. No other query or body
 value, no reply, and no cookie or token is kept. What
 the site sent and received stays in memory while the recording runs and is dropped when it
 stops; it never reaches a log, an agent or a model, and a kept value reaches a file only through

@@ -410,7 +410,7 @@ export function keptBodyType(value, format) {
  * Test 1: the requests on one host that must carry the same value (behaviour 57), and those of
  * one operation for a value kept with that operation alone (decision 61).
  */
-const MIN_CONSTANT_REQUESTS = 3;
+export const MIN_CONSTANT_REQUESTS = 3;
 /** The names followed for a host (behaviour 58): a name beyond is not kept. */
 const MAX_HEADER_NAMES = 64;
 const MAX_PARAM_NAMES = 256;

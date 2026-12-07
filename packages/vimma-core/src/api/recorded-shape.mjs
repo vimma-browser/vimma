@@ -38,6 +38,7 @@ import {
   OriginValues,
   keptBodyType,
   keptMediaType,
+  MIN_CONSTANT_REQUESTS,
   nameRefused,
   pagingName,
 } from "./recorded-constants.mjs";
@@ -1813,6 +1814,9 @@ function ownContentType(h) {
  * @param {Held} h
  */
 function pagingOf(h) {
+  // Test 1's count: fewer requests say too little, and Lidl's search, sent once with an offset,
+  // takes its words alone.
+  if (h.seen < MIN_CONSTANT_REQUESTS) return {};
   const paging = [...h.queryAlways].filter((n) => h.query.has(n) && pagingName(n)).sort();
   return paging.length ? { paging } : {};
 }

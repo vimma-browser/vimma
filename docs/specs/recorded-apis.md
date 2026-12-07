@@ -3946,8 +3946,9 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
 73. **A paging name every request sent is required, by name only.** Decision 68 stopped keeping
     K-Ruoka's `offset 0`, and its search answers 400 without an offset: on the next real-shop
     check the agent's first search failed with `$root/offset expected ... received: undefined`
-    and worked only on the second try. So a recording now notes, for each operation, the paging
-    names of decision 68 that every one of its requests sent in its query, as `paging` in the
+    and worked only on the second try. So a recording now notes, for each operation seen in at
+    least test 1's three requests (decision 39), the paging names of decision 68 that every one
+    of its requests sent in its query, as `paging` in the
     description beside `query`: names only, never a value, absent when there is none, so that
     a description kept before reads as it did. A call requires them as it requires a path
     parameter: `vimma_api_find`'s row reads `query: limit, offset*, storeId`, the signature

@@ -758,7 +758,7 @@ to RA8 and RA12 hold as they are written.
   offset kept would page every later call that leaves it out: a name that, split into words as
   M86 splits an id, has offset, page, limit, first or skip as a whole word (`pageSize`,
   `per_page`, `page[number]`). The description names, and a call then requires, a paging name
-  that every request of an operation sent in its query (decision 73), so that a site that
+  that every request of an operation seen at least three times sent in its query (decision 73), so that a site that
   refuses a search without one is not first answered with an error: it holds that name only,
   as it holds every query name, and **never** its value
   ([`a paging name every request of an operation sent is named, never its value`](../../packages/vimma-core/test/recorded-shape.test.ts),

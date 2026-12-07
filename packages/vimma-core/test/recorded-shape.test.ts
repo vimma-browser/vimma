@@ -2768,6 +2768,10 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
     // limit was left out once, and storeId is no paging name (decision 68 keeps its value).
     expect(op.paging).toEqual(["offset"]);
     expect(descriptionText(shapes.description(DAY))).not.toContain('"24"');
+    // Fewer requests than test 1's three say too little: a shop that takes the words alone
+    // (Lidl's search, sent once) is not made to require its offset.
+    const twice = record(search("oat", "offset=0"), search("rye", "offset=0"));
+    expect(Object.hasOwn(byId(twice, "get-api-search"), "paging")).toBe(false);
     // None sent every time: no key, so that a description kept before it reads as it did.
     const once = record(search("oat", "page=2"), search("rye", "limit=5"));
     expect(Object.hasOwn(byId(once, "get-api-search"), "paging")).toBe(false);
