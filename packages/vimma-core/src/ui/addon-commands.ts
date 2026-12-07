@@ -9,7 +9,7 @@
  * declared commands (ExtensionShortcuts' `allCommands()`); nothing here knows Firefox, and
  * nothing here knows about logins or password managers (decision 13).
  */
-import { isListedAddon } from "./addons.mjs";
+import { isListedAddon } from "./addons.ts";
 import {
   BUTTON_COMMANDS,
   addonTargetText,
@@ -17,11 +17,11 @@ import {
   planAddonRun,
   shown,
   withoutControls,
-} from "./addon-run.mjs";
+} from "./addon-run.ts";
 import { formatKey } from "../keys/keys.mjs";
 import { xulKeyChord } from "../keys/firefox-keys.mjs";
 
-/** @import { AddonRecord } from "./addons.mjs" */
+/** @import { AddonRecord } from "./addons.ts" */
 
 /**
  * One command as the host reads it from the add-on (ExtensionShortcuts.allCommands): the

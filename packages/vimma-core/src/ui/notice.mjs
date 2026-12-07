@@ -62,7 +62,7 @@ export function rememberNotice(list, entry) {
 /**
  * `:messages`' rows: newest first, each with its local time and `error` for an error.
  * @param {readonly NoticeEntry[]} list  oldest first, as rememberNotice keeps it
- * @returns {import("./picker.mjs").LogItem[]}
+ * @returns {import("./picker.ts").LogItem[]}
  */
 export function messageItems(list) {
   return list

@@ -8,9 +8,9 @@
  * content process's reply, the merged rows, the picker's keys and the grep list for `]q`/`[q`.
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
-import { scoreField, typedChar } from "./picker.mjs";
+import { scoreField, typedChar } from "./picker.ts";
 import { deleteWordBackward } from "../text/strings.mjs";
-import { newestClosedFirst } from "./tabsearch.mjs";
+import { newestClosedFirst } from "./tabsearch.ts";
 
 /**
  * The limits of decision 14: matches listed and counted per frame, rows in the list, a row's

@@ -9,7 +9,7 @@
  * workspace picker (m3-workspaces 5) is the same machine over one item per workspace.
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
-import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.mjs";
+import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
 import { API_LIST_KEYS } from "../api/api-list.mjs";
 import { deleteWordBackward } from "../text/strings.mjs";
 import { displayLabel } from "../workspaces/tablabels.mjs";
@@ -64,13 +64,13 @@ import { graphemes } from "../text/textwidth.mjs";
  * @property {string} outcome
  * @property {boolean} active  never
  */
-/** @import { AddonItem } from "./addons.mjs" */
-/** @import { CommandItem } from "./addon-commands.mjs" */
-/** @import { PermissionItem, PermissionOp } from "./sitepermissions.mjs" */
+/** @import { AddonItem } from "./addons.ts" */
+/** @import { CommandItem } from "./addon-commands.ts" */
+/** @import { PermissionItem, PermissionOp } from "./sitepermissions.ts" */
 /** @import { PopupItem } from "./popups.mjs" */
-/** @import { DownloadItem } from "./downloads.mjs" */
+/** @import { DownloadItem } from "./downloads.ts" */
 /** @import { SplitItem } from "../panes/splits.mjs" */
-/** @import { BookmarkItem } from "./bookmark-open.mjs" */
+/** @import { BookmarkItem } from "./bookmark-open.ts" */
 /** @import { ApiItem } from "../api/api-list.mjs" */
 /**
  * @typedef {PickerItem | WorkspaceItem | AddonItem | CommandItem | LogItem | PermissionItem

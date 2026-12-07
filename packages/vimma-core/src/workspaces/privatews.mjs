@@ -8,7 +8,7 @@
  * refusals. The host owns the windows (host/private-ops.mjs).
  */
 
-/** @import { WorkspaceItem } from "../ui/picker.mjs" */
+/** @import { WorkspaceItem } from "../ui/picker.ts" */
 
 /**
  * The private workspace's id in the pickers and the side panel. It has a space, so it is never

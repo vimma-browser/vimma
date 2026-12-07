@@ -8,7 +8,7 @@
  * out the outcome (decision 3), so every rule here is about what happens after the close.
  */
 
-/** @import { WorkspaceItem } from "../ui/picker.mjs" */
+/** @import { WorkspaceItem } from "../ui/picker.ts" */
 /** @typedef {"picker" | "new_tab" | "ask" | "quit" | "keep"} CloseLast */
 
 /** The values `close_last` takes (behaviour 1), in the order the docs list them. */

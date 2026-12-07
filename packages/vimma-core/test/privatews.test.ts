@@ -17,7 +17,7 @@ import {
   nextWorkspace,
   previousWorkspace,
 } from "../src/workspaces/workspaces.mjs";
-import { workspaceItems, pickerKey, openPicker } from "../src/ui/picker.mjs";
+import { workspaceItems, pickerKey, openPicker } from "../src/ui/picker.ts";
 
 const model = Object.freeze({
   active: "w2",

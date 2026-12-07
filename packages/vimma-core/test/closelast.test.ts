@@ -12,7 +12,7 @@ import {
 import { privateItem } from "../src/workspaces/privatews.mjs";
 
 import type { CloseLastWindow } from "../src/workspaces/closelast.mjs";
-import type { WorkspaceItem } from "../src/ui/picker.mjs";
+import type { WorkspaceItem } from "../src/ui/picker.ts";
 
 /** The last normal window, with no other tabs anywhere. */
 function alone(over: Partial<CloseLastWindow> = {}): CloseLastWindow {

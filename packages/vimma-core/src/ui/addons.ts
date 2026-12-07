@@ -7,7 +7,7 @@
  * which add-ons are listed, a row's text, the best name match and the remove question with its
  * stale-answer check. The host reads AddonManager into AddonRecords; nothing here knows Firefox.
  */
-import { filterItems } from "./picker.mjs";
+import { filterItems } from "./picker.ts";
 
 /**
  * What the host reads from one AddonManager add-on.

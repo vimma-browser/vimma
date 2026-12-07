@@ -7,7 +7,7 @@
  * filter and the panel's keys, as pure functions over a tree the host reads from Places
  * (PlacesUtils.promiseBookmarksTree). The host renders it (ui/bookmarks-panel.mjs).
  */
-import { scoreField } from "./picker.mjs";
+import { scoreField } from "./picker.ts";
 import { panelMove } from "./sidepanel.mjs";
 
 /** Places' root folder guids (toolkit/components/places/Bookmarks.sys.mjs). */

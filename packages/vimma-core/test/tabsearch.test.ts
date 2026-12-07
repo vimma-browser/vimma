@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { pickerItems } from "../src/ui/picker.mjs";
+import { pickerItems } from "../src/ui/picker.ts";
 import {
   CLOSED_TAB_CAP,
   CLOSED_WINDOW_CAP,
@@ -12,9 +12,9 @@ import {
   sectionHeading,
   sectionOf,
   tabSearchItems,
-} from "../src/ui/tabsearch.mjs";
+} from "../src/ui/tabsearch.ts";
 
-import type { PickerItem } from "../src/ui/picker.mjs";
+import type { PickerItem } from "../src/ui/picker.ts";
 import type { Workspaces } from "../src/workspaces/workspaces.mjs";
 
 /**

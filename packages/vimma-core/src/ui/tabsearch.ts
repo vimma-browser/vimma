@@ -8,10 +8,10 @@
  * Pure; the host (host/tab-search.mjs) collects the windows and SessionStore's closed data.
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
-import { markerWords, sectionOf } from "./picker.mjs";
+import { markerWords, sectionOf } from "./picker.ts";
 import { displayLabel } from "../workspaces/tablabels.mjs";
 
-/** @import { PickerItem } from "./picker.mjs" */
+/** @import { PickerItem } from "./picker.ts" */
 
 export { sectionOf };
 

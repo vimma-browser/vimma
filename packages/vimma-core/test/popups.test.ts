@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { parsePopupId, popupCue, popupItems } from "../src/ui/popups.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
 import { parseCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
 import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";

@@ -8,10 +8,10 @@
  * bookmarks; the host opens or runs the chosen one by its guid through the bookmarks panel's own
  * path (docs/specs/bookmarklets.md B10), so typed text never becomes a URL or a script.
  */
-import { bookmarkKind, formatBookmarkPath } from "./bookmarks.mjs";
-import { filterItems } from "./picker.mjs";
+import { bookmarkKind, formatBookmarkPath } from "./bookmarks.ts";
+import { filterItems } from "./picker.ts";
 
-/** @import { Folder } from "./bookmarks.mjs" */
+/** @import { Folder } from "./bookmarks.ts" */
 
 /**
  * A row of the bookmark picker. `display` is the title (an untitled web bookmark shows its URL,

@@ -5,7 +5,7 @@
 import { describe, expect, test } from "vitest";
 import { mergeOutside, UNTITLED_FOLDER } from "../src/config/bookmarks-merge.mjs";
 import { MAX_BOOKMARK_DEPTH } from "../src/config/bookmarks-file.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import {
   type Item,
   agreed,

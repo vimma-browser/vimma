@@ -15,11 +15,11 @@
  * thread, so every walk is bounded: at most 20,000 lines, 32 names deep, keys built one level
  * at a time, and the walks over Places iterative (docs/security/08-config-toml.md F6).
  */
-import { formatBookmarkPath, PLACES_ROOTS } from "../ui/bookmarks.mjs";
+import { formatBookmarkPath, PLACES_ROOTS } from "../ui/bookmarks.ts";
 import { hasControl } from "../text/strings.mjs";
 import { locateKeys, parseToml, tomlTypeName } from "./toml.mjs";
 
-/** @import { BookmarkletsSetting } from "../ui/bookmarks.mjs" */
+/** @import { BookmarkletsSetting } from "../ui/bookmarks.ts" */
 /** @import { Path } from "./toml.mjs" */
 
 export const BOOKMARKS_FILE = "bookmarks.toml";
