@@ -6,12 +6,19 @@
 // chrome tree as one flat folder, so the browser's `../core/<name>.mjs` imports and the
 // mochitests' chrome:// URLs do not depend on where a module sits inside the package.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import * as espree from "espree";
 import { describe, expect, it } from "vitest";
-import { coreLayout, importPositions, rewriteSpecifiers, syncCore } from "../sync-core.ts";
+import {
+  coreLayout,
+  flatCore,
+  importPositions,
+  rewriteSpecifiers,
+  stripTypes,
+  syncCore,
+} from "../sync-core.ts";
 import { tempDir } from "./temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -474,5 +481,281 @@ describe("importPositions against a parser", () => {
     expect(packageDisagreements(src).problems).toEqual([
       "agent/zz-scratch.mjs:3: sync-core rewrites ../keys/keys.mjs, which is not an import",
     ]);
+  });
+});
+
+// #1246: a core module may be TypeScript. sync-core erases its types (amaro, strip-only) into
+// core/<name>.mjs, checks that the erasure only blanked text, and writes core/<name>.d.mts so that
+// the browser code's tsc reads the .ts source's types.
+describe("TypeScript core modules", () => {
+  /** A package tree in a temp dir: path relative to src -> text. */
+  const tree = (files: Record<string, string>) => {
+    const src = tempDir("vimma-sync-core-ts-");
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(src, posix.dirname(path)), { recursive: true });
+      writeFileSync(join(src, path), text);
+    }
+    return src;
+  };
+
+  const TYPED = [
+    "/** Keys, typed. */",
+    "export type Chord = { key: string; mods: readonly string[] };",
+    "export interface Parsed {",
+    "  chord: Chord;",
+    '  arrow: "→";',
+    "}",
+    "export function parseKey<T extends string>(text: T, at: number = 0): Chord {",
+    "  const key = text.slice(at) as string;",
+    "  return { key, mods: [] satisfies string[] };",
+    "}",
+    "export class Keys {",
+    "  declare count: number;",
+    "  first(list: Chord[]): Chord | undefined {",
+    "    return list[0]!;",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+
+  /** Why `out` is not `source` with some characters blanked, or null. */
+  const notBlanked = (source: string, out: string) => {
+    if (out.length !== source.length) return `length ${source.length} -> ${out.length}`;
+    for (let i = 0; i < source.length; i++) {
+      if (out[i] !== source[i] && !(out[i] === " " && source[i] !== "\n")) {
+        return `offset ${i}: ${JSON.stringify(source[i])} -> ${JSON.stringify(out[i])}`;
+      }
+    }
+    return null;
+  };
+
+  it("flatCore writes keys/keys.ts as keys.mjs, the source with its types blanked", () => {
+    const core = flatCore(tree({ "keys/keys.ts": TYPED }));
+    expect([...core.keys()]).toEqual(["keys.mjs"]);
+    const out = core.get("keys.mjs") ?? "";
+    expect(notBlanked(TYPED, out)).toBeNull();
+    expect(out.split("\n")).toHaveLength(TYPED.split("\n").length);
+    // The types are gone: what is left is JavaScript a parser reads.
+    expect(out).not.toMatch(/\btype Chord\b|\binterface\b|: Chord|<T extends|\bsatisfies\b|!;/);
+    expect(out).toMatch(/^export function parseKey {3}/m);
+    expect(() => espree.parse(out, { ecmaVersion: "latest", sourceType: "module" })).not.toThrow();
+  });
+
+  it("stripTypes refuses syntax that is not erasable, naming the file and line", () => {
+    for (const [source, line, what] of [
+      ["const a = 1;\nexport enum E {\n  A,\n}\n", 2, /enum/],
+      ["export class C {\n  constructor(private x: number) {}\n}\n", 2, /parameter property/],
+      ["export const z = 1;\nnamespace N {\n  export const a = 1;\n}\n", 2, /namespace/],
+    ] as const) {
+      expect(() => stripTypes(source, "keys/keys.ts"), source).toThrow(
+        new RegExp(`sync-core: keys/keys\\.ts:${line}:\\d+: .*${what.source}`),
+      );
+    }
+    // A namespace that holds only types erases to nothing.
+    expect(stripTypes("namespace N {\n  export type T = 1;\n}\n", "keys/keys.ts").trim()).toBe("");
+  });
+
+  it("refuses an erasure that does more than blank characters", () => {
+    const source = "export const a: number = 1;\nexport const b: string = 'b';\n";
+    const amaroLike = (text: string) => text.replace(/: \w+/g, (t) => " ".repeat(t.length));
+    // The stub as it should be passes; each fault is refused, with the file and line.
+    expect(stripTypes(source, "keys/k.ts", amaroLike)).toBe(amaroLike(source));
+    for (const [name, faulty, line] of [
+      ["inserts", (t: string) => amaroLike(t).replace("= 1;", "= 1;x"), 1],
+      ["appends", (t: string) => `${amaroLike(t)}globalThis.x = 1;\n`, 3],
+      ["changes", (t: string) => amaroLike(t).replace("'b'", "'c'"), 2],
+      ["reorders", (t: string) => amaroLike(t).replace("const b", "b const"), 2],
+      ["joins lines", (t: string) => amaroLike(t).replace(";\n", "; "), 1],
+      ["adds a semicolon", (t: string) => amaroLike(t).replace(/a {9}=/, `a;${" ".repeat(8)}=`), 1],
+    ] as const) {
+      expect(() => stripTypes(source, "keys/k.ts", faulty), name).toThrow(
+        new RegExp(`sync-core: keys/k\\.ts:${line}:\\d+: .*not only blank`),
+      );
+    }
+    // Blanking half of a character outside the Basic Multilingual Plane leaves a lone surrogate,
+    // which would be written to disk as U+FFFD: a changed character, not a blank.
+    const emoji = 'export const e = "\u{1F600}";\n';
+    expect(
+      () => stripTypes(emoji, "keys/k.ts", (t) => t.replace("\uD83D", " ")),
+      "surrogate",
+    ).toThrow(/sync-core: keys\/k\.ts:1:\d+: .*not only blank/);
+    // amaro itself moves text in some layouts (a return type on its own line before `=>`, a
+    // type alias after a line with no semicolon); those are refused too, with a way out.
+    for (const [text, line] of [
+      ["export const f = (a: number):\n  number => a;\n", 2],
+      ["const a = 1\ntype T = number\n[a].join();\n", 2],
+    ] as const) {
+      expect(() => stripTypes(text, "keys/k.ts"), text).toThrow(
+        new RegExp(`sync-core: keys/k\\.ts:${line}:\\d+: .*not only blank`),
+      );
+    }
+    // And through the whole sync, not only the function.
+    const src = tree({ "keys/k.ts": source });
+    expect(() =>
+      syncCore(src, join(tempDir("vimma-sync-core-out-"), "core"), (t) => `${t};`),
+    ).toThrow(/not only blank/);
+  });
+
+  it("points .ts imports at the flat .mjs, in .ts and .mjs modules alike", () => {
+    const src = tree({
+      "keys/x.ts": "export const x: number = 1;\nexport type X = number;\n",
+      "page/y.ts": "export const y = 2;\n",
+      "agent/z.ts": [
+        'import type { X } from "../keys/x.ts";',
+        'import { x } from "../keys/x.ts";',
+        'import { y } from "../page/y.ts";',
+        "export const z: X = x + y;",
+        'export const later = () => import("../keys/x.ts");',
+        "",
+      ].join("\n"),
+      "agent/w.mjs": [
+        '/** @import { X } from "../keys/x.ts" */',
+        'import { z } from "./z.ts";',
+        '/** @type {import("../page/y.ts").y} */',
+        "export const w = z;",
+        "",
+      ].join("\n"),
+    });
+    const core = flatCore(src);
+    expect(core.get("z.mjs")?.split("\n")).toEqual([
+      // The type-only import is erased whole: no import of x.mjs is left for it.
+      " ".repeat('import type { X } from "../keys/x.ts";'.length),
+      'import { x } from "./x.mjs";',
+      'import { y } from "./y.mjs";',
+      "export const z    = x + y;",
+      'export const later = () => import("./x.mjs");',
+      "",
+    ]);
+    expect(core.get("w.mjs")?.split("\n")).toEqual([
+      '/** @import { X } from "./x.mjs" */',
+      'import { z } from "./z.mjs";',
+      '/** @type {import("./y.mjs").y} */',
+      "export const w = z;",
+      "",
+    ]);
+  });
+
+  it("still refuses a relative path that is not an import, and a computed import(), in a .ts module", () => {
+    for (const [source, line, why] of [
+      [
+        'export const a: number = 1;\nexport const p: string = "../keys/x.ts";\n',
+        2,
+        /not an import/,
+      ],
+      ["type T = string;\nexport const m = (n: T) => import(n);\n", 2, /dynamic import\(\)/],
+    ] as const) {
+      const src = tree({ "keys/x.ts": "export const x = 1;\n", "agent/a.ts": source });
+      expect(() => flatCore(src), source).toThrow(
+        new RegExp(`sync-core: agent/a\\.ts:${line}: .*${why.source}`),
+      );
+    }
+  });
+
+  it("coreLayout puts a .ts module at core/<name>.mjs and refuses a .mjs of the same name", () => {
+    expect(Object.fromEntries(coreLayout(["keys/keys.ts", "page/find.mjs"]))).toEqual({
+      "keys/keys.ts": "keys.mjs",
+      "page/find.mjs": "find.mjs",
+    });
+    expect(() => coreLayout(["keys/x.mjs", "page/x.ts"])).toThrow(
+      /keys\/x\.mjs and page\/x\.ts both become core\/x\.mjs/,
+    );
+    // A hand-written declaration where a .ts module's shim goes is refused too.
+    expect(() => coreLayout(["keys/x.ts", "page/x.d.mts"])).toThrow(/core\/x\.d\.mts/);
+  });
+
+  it("refuses a TypeScript file under vendor/, which would be copied without erasure", () => {
+    expect(() => flatCore(tree({ "vendor/lib/lib.ts": "export const v: number = 1;\n" }))).toThrow(
+      /sync-core: vendor\/lib\/lib\.ts: .*vendor/,
+    );
+  });
+
+  it("flatCore skips declaration files and tests written in TypeScript", () => {
+    const core = flatCore(
+      tree({
+        "keys/keys.ts": "export const k = 1;\n",
+        "keys/keys.test.ts": "export {};\n",
+        "keys/types.d.ts": "export type T = 1;\n",
+      }),
+    );
+    expect([...core.keys()]).toEqual(["keys.mjs"]);
+  });
+
+  it("syncCore writes a .d.mts beside each .ts module that re-exports its source, none for .mjs", () => {
+    const src = tree({
+      "keys/keys.ts": "export const k: number = 1;\n",
+      "page/find.mjs": "export const f = 1;\n",
+    });
+    const to = join(tempDir("vimma-sync-core-out-"), "src/browser/vimma/core");
+    expect(syncCore(src, to).sort()).toEqual(["find.mjs", "keys.d.mts", "keys.mjs"]);
+    expect(filesUnder(to)).toEqual(["find.mjs", "keys.d.mts", "keys.mjs"]);
+    const shim = readFileSync(join(to, "keys.d.mts"), "utf8");
+    // One line, as ADR-027 (decision 7) describes it.
+    const target = /^export \* from "([^"]+)";\n$/.exec(shim)?.[1] ?? "";
+    expect(target).toMatch(/^\.\.\/.*\/keys\/keys\.ts$/);
+    expect(posix.join(to.split(sep).join("/"), target)).toBe(
+      join(src, "keys/keys.ts").split(sep).join("/"),
+    );
+  });
+
+  it("refuses a default export in a .ts module, which the shim cannot pass on", () => {
+    for (const source of [
+      "export default function f(): void {}\n",
+      "const a: number = 1;\nexport { a as default };\n",
+      'export { default } from "../page/b.mjs";\n',
+      'export { x, default as y } from "../page/b.mjs";\n',
+    ]) {
+      const src = tree({
+        "keys/keys.ts": source,
+        "page/b.mjs": "export default 1;\nexport const x = 2;\n",
+      });
+      expect(() => syncCore(src, tempDir("vimma-sync-core-out-")), source).toThrow(
+        /sync-core: keys\/keys\.ts:\d+: .*default export.*export \*/,
+      );
+    }
+    // A name that only starts with "default" is not one.
+    const src = tree({ "keys/keys.ts": "const defaults = 1;\nexport { defaults };\n" });
+    expect(() => syncCore(src, tempDir("vimma-sync-core-out-"))).not.toThrow();
+  });
+
+  it("gives the program Node runs: amaro and node:module erase a module alike", async () => {
+    // Firefox loads sync-core's erasure (amaro); tools and Vitest load core through Node's and
+    // Vite's. Erasable syntax has one meaning, so the programs must be equal.
+    const { stripTypeScriptTypes } = await import("node:module");
+    const ast = (code: string) =>
+      JSON.parse(
+        JSON.stringify(
+          espree.parse(code, { ecmaVersion: "latest", sourceType: "module" }),
+          (k, v) => (k === "start" || k === "end" || k === "loc" || k === "range" ? undefined : v),
+        ),
+      );
+    expect(ast(stripTypes(TYPED, "keys/keys.ts"))).toEqual(
+      ast(stripTypeScriptTypes(TYPED, { mode: "strip" })),
+    );
+  });
+
+  it("emits a flat copy that Node imports, module by module", { timeout: 120_000 }, async () => {
+    // The real package with one TypeScript module added: every module of the copy is plain
+    // JavaScript that loads (core is pure, so Node runs what Firefox runs).
+    const src = tempDir("vimma-sync-core-real-");
+    cpSync(SRC, src, { recursive: true });
+    writeFileSync(
+      join(src, "keys/zz-typed-pilot.ts"),
+      'import { parseKey } from "./keys.mjs";\nexport const pilot = (s: string): unknown => parseKey(s);\n',
+    );
+    const out = tempDir("vimma-sync-core-real-out-");
+    syncCore(src, out);
+    const modules = filesUnder(out).filter((p) => p.endsWith(".mjs"));
+    expect(modules).toContain("zz-typed-pilot.mjs");
+    const failed: string[] = [];
+    for (const p of modules) {
+      try {
+        await import(pathToFileURL(join(out, p)).href);
+      } catch (e) {
+        failed.push(`${p}: ${(e as Error).message}`);
+      }
+    }
+    expect(failed).toEqual([]);
+    const pilot = await import(pathToFileURL(join(out, "zz-typed-pilot.mjs")).href);
+    expect(pilot.pilot("a")).toBeTruthy();
   });
 });

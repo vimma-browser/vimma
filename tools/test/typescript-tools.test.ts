@@ -140,6 +140,32 @@ describe("TypeScript under tools/ (ADR-025)", () => {
       ]);
     });
 
+    // #1246: a core module written as .ts is linted as the code Firefox gets, and stays pure
+    // (ADR-005).
+    it("lints a vimma-core .ts module under the purity rule, and fails on an enum", async () => {
+      const path = "packages/vimma-core/src/keys/sample.ts";
+      const code = [
+        'import { a } from "resource://gre/modules/A.sys.mjs";',
+        'import { readFileSync } from "node:fs";',
+        "export const b: unknown = [a, readFileSync, ChromeUtils];",
+        "",
+      ].join("\n");
+      const messages = await lint(code, path);
+      expect(messages.map((m) => [m.ruleId, m.line, m.fatal ?? false])).toEqual([
+        ["no-restricted-imports", 1, false],
+        ["no-restricted-imports", 2, false],
+        ["no-restricted-globals", 3, false],
+        ["no-undef", 3, false],
+      ]);
+      const enumMessages = await lint("export enum E {\n  A,\n}\n", path);
+      expect(enumMessages).toHaveLength(1);
+      expect(enumMessages[0]).toMatchObject({
+        fatal: true,
+        line: 1,
+        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+      });
+    });
+
     it("fails on syntax Node cannot erase, at its line and column", async () => {
       const messages = await lint("const a = 1;\nexport enum E {\n  A,\n}\nexport { a };\n");
       expect(messages).toHaveLength(1);
@@ -173,6 +199,27 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     // It parses every .ts file under tools/ and vimma-core's tests: about 4 s alone, more on a busy
     // runner, so Vitest's 5 s default fails it under load.
   }, 30_000);
+
+  // #1246: the root program, which checks the browser code, allows `.ts` specifiers so that it can
+  // read core's .ts sources through sync-core's .d.mts files; Firefox loads only JavaScript, so the
+  // browser code itself must never import a .ts file.
+  it("keeps .ts specifiers out of the code Firefox loads", () => {
+    const files = execFileSync("git", ["ls-files", "-z", "src/**/*.js", "src/**/*.mjs"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter(Boolean);
+    expect(files.length).toBeGreaterThan(100);
+    const TS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'][^"'\n]+\.ts["']/g;
+    const found = files.flatMap((file) =>
+      [...readFileSync(join(ROOT, file), "utf8").matchAll(TS_IMPORT)].map(
+        (m) => `${file}: ${m[0]}`,
+      ),
+    );
+    expect(found).toEqual([]);
+    expect('import { a } from "../core/a.ts";'.match(TS_IMPORT)).toHaveLength(1);
+  });
 
   it("reads the imports from the program, not from strings or comments", () => {
     const code = [

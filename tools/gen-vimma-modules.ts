@@ -44,10 +44,16 @@ export function jarModules(jar: string, dir: string = CHROME): Map<string, strin
   return modules;
 }
 
-/** core/'s modules: URL path -> the synced copy under src/, from the package's flat layout. */
-export function coreModules(): Map<string, string> {
+/**
+ * core/'s modules: URL path -> the synced copy under src/, from the package's flat layout. A
+ * TypeScript module is served as core/<name>.mjs too.
+ * @param src  packages/vimma-core/src; tests pass another tree
+ */
+export function coreModules(
+  src: string = join(ROOT, "packages/vimma-core/src"),
+): Map<string, string> {
   const modules = new Map<string, string>();
-  for (const dest of flatCore(join(ROOT, "packages/vimma-core/src")).keys()) {
+  for (const dest of flatCore(src).keys()) {
     if (dest.endsWith(".mjs")) modules.set(`core/${dest}`, `${CHROME}/core/${dest}`);
   }
   return modules;

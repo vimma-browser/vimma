@@ -117,8 +117,8 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`the build jobs check out clean and restore nothing from the Actions cache`](../../tools/test/full-build-workflows.test.ts),
   [`a release builds in a fresh objdir with an empty compiler cache`](../../tools/test/full-build-workflows.test.ts)
 - B3. Surfer **must** be pinned to one exact version, locked by its integrity hash, and a
-  Dependabot change to any package on the release path (Surfer, `ajv` and every package they
-  depend on, computed from `package-lock.json` by `tools/deps/release-path.ts`) **never** merges
+  Dependabot change to any package on the release path (Surfer, `ajv`, `amaro` and every package
+  they depend on, computed from `package-lock.json` by `tools/deps/release-path.ts`) **never** merges
   without a person, security updates and grouped updates included. The `classify` job decides
   from the lockfile diff, running the base commit's code on the head commit's lockfile read as
   data, with a read-only token and no secrets. It checks out only the base commit, sets up
@@ -136,7 +136,7 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`classify sets up Node on the base commit alone, before any of the head commit`](../../tools/test/build-supply-chain.test.ts),
   [`classify's order check catches %s`](../../tools/test/build-supply-chain.test.ts),
   [`a release-path change is never auto-merged, security updates included`](../../tools/test/build-supply-chain.test.ts),
-  [`the release path is Surfer, ajv and everything they depend on`](../../tools/deps/test/release-path.test.ts),
+  [`the release path is Surfer, ajv, amaro and everything they depend on`](../../tools/deps/test/release-path.test.ts),
   [`the roots cover every package the release build job imports`](../../tools/deps/test/release-path.test.ts),
   [`a changed release-path package needs review, security updates included`](../../tools/deps/test/release-path.test.ts),
   [`a change only outside the release path may auto-merge`](../../tools/deps/test/release-path.test.ts),
@@ -1037,3 +1037,35 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`exports the patch with the system git and checks it for a credential before the upload`](../../tools/test/claude-workflow.test.ts),
   [`the header asks the maintainer to read the issue's comments before claude:go`](../../tools/test/claude-workflow.test.ts),
   [`a setup-node before a guard or a token-holding tool never caches by itself`](../../tools/test/runner-node.test.ts)
+- B24. `tools/sync-core.ts` erases the types of a vimma-core module written in TypeScript
+  (#1246, [ADR-027](../adr/027-core-typescript-erased.md)) before the copy that the release
+  build packs, so what Firefox loads is not the reviewed file byte for byte. The erasure **must**
+  only blank text: on every run, sync-core checks that the output is the source with some
+  characters replaced by U+0020, the same length in UTF-16 code units and the same line breaks,
+  with every other character in its place and no surrogate pair split, and stops the build
+  otherwise. A fault in the stripper, or a compromised one, can then only remove text and
+  **never** adds code that is not in the reviewed file. **⚠ limit:** a removal can still change
+  what runs: a blanked `!` inverts a condition, and blanked comment or string delimiters turn
+  reviewed comment text into code. Such a change has to pass the parser and the tests that run
+  the erased copy (the mochitests and the e2e scenarios load it), which is the backstop, as
+  ADR-027 decision 4 says. The stripper is `amaro` in strip-only mode (the engine Node itself
+  uses), locked in `package-lock.json` and a release-path root (B3), so its updates wait for a
+  person. Syntax that has no erasure (an enum, a namespace with code, a parameter property) is
+  refused by tsc (`erasableSyntaxOnly`) and by amaro; sync-core refuses a default export, which
+  the generated `core/<name>.d.mts` would hide from tsc, and a `.ts` file under `vendor/`, which
+  it would copy without erasing. The `.d.mts` files that let the browser code's tsc read the
+  source's types are not packed: jar.mn packs `core/**/*.mjs`. The browser code itself never
+  imports a `.ts` file. Firefox loads amaro's erasure while the unit tests (Vite) and the tools
+  (Node) erase the same source themselves; a test compares amaro's syntax tree with Node's.
+  [`flatCore writes keys/keys.ts as keys.mjs, the source with its types blanked`](../../tools/test/sync-core.test.ts),
+  [`refuses an erasure that does more than blank characters`](../../tools/test/sync-core.test.ts),
+  [`stripTypes refuses syntax that is not erasable, naming the file and line`](../../tools/test/sync-core.test.ts),
+  [`refuses a default export in a .ts module, which the shim cannot pass on`](../../tools/test/sync-core.test.ts),
+  [`refuses a TypeScript file under vendor/, which would be copied without erasure`](../../tools/test/sync-core.test.ts),
+  [`syncCore writes a .d.mts beside each .ts module that re-exports its source, none for .mjs`](../../tools/test/sync-core.test.ts),
+  [`gives the program Node runs: amaro and node:module erase a module alike`](../../tools/test/sync-core.test.ts),
+  [`emits a flat copy that Node imports, module by module`](../../tools/test/sync-core.test.ts),
+  [`checks vimma-core's sources as sync-core erases them`](../../tools/test/typecheck.test.ts),
+  [`lints a vimma-core .ts module under the purity rule, and fails on an enum`](../../tools/test/typescript-tools.test.ts),
+  [`keeps .ts specifiers out of the code Firefox loads`](../../tools/test/typescript-tools.test.ts),
+  [`the roots cover every package the release build job imports`](../../tools/deps/test/release-path.test.ts)
