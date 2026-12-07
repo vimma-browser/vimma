@@ -45,7 +45,7 @@ export * from "./panes/layouts.mjs";
 export * from "./workspaces/privatews.mjs";
 export * from "./workspaces/tempcontainers.mjs";
 export * from "./keys/prompt-keys.mjs";
-export * from "./system/default-browser.mjs";
+export * from "./system/default-browser.ts";
 export * from "./workspaces/hyprswap.mjs";
 export * from "./updates/updates.mjs";
 export * from "./control/ctl-version.mjs";

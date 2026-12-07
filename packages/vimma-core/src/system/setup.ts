@@ -7,9 +7,9 @@
  * (docs/specs/first-run-setup.md), and the chapter flow (docs/specs/setup-v2.md).
  */
 
-import { CHAPTERS } from "./setup-steps.mjs";
+import { CHAPTERS } from "./setup-steps.ts";
 
-/** @import { SetupChapter } from "./setup-steps.mjs" */
+/** @import { SetupChapter } from "./setup-steps.ts" */
 
 /**
  * The curated content blockers, pinned by GUID and slug (decision 13): all three are AMO
@@ -337,7 +337,7 @@ export function initialFlow({ chapters, blocked = false }) {
   };
 }
 
-/** @param {FlowState} s @returns {import("./setup-steps.mjs").SetupStep | undefined} */
+/** @param {FlowState} s @returns {import("./setup-steps.ts").SetupStep | undefined} */
 export const flowStep = (s) =>
   // Stryker disable next-line OptionalChaining: chapter is always an index of chapters: every
   // screen takes it from there

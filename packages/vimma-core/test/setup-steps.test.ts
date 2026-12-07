@@ -32,13 +32,13 @@ import {
   stepKeys,
   textParts,
   windowSketch,
-} from "../src/system/setup-steps.mjs";
+} from "../src/system/setup-steps.ts";
 import { parseConfig, setConfigKeysText } from "../src/config/config.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { getAction } from "../src/keys/actions.mjs";
 import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.mjs";
 
-import type { SetupChoice, SetupStep } from "../src/system/setup-steps.mjs";
+import type { SetupChoice, SetupStep } from "../src/system/setup-steps.ts";
 
 const keymap = compileKeymap();
 const step = (id: string) => STEPS.find((s) => s.id === id) as SetupStep;
