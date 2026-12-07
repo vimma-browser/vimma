@@ -17,19 +17,26 @@ import vitestConfig from "../../vitest.config.ts";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = fileURLToPath(new URL("fixtures/ts-run/main.ts", import.meta.url));
 const ROOT_TS_CONFIGS = ["commitlint.config.ts", "vitest.config.ts"];
-// vimma-core's tests (ADR-025 decision 6, since changed; #1114): Vitest alone loads them, and
-// sync-core copies only the package's src/, which stays JavaScript.
+// vimma-core's tests (ADR-025 decision 6, since changed; #1114): Vitest alone loads them. Its
+// modules (ADR-027, #1246): sync-core erases their types on the way to Firefox.
 const CORE_TESTS = "packages/vimma-core/test/";
+const CORE_SRC = "packages/vimma-core/src/";
+/** The vendored TOML parser: third-party text kept as it is published (ADR-027, decision 1). */
+const CORE_VENDOR = "packages/vimma-core/src/vendor/";
 
 /**
- * The TypeScript files outside the places ADR-025 allows it: tools/, the root configs, and
- * vimma-core's tests (as `.ts` only, the one extension their tsconfig, eslint and Vitest read).
+ * The TypeScript files outside the places ADR-025 and ADR-027 allow it: tools/, the root configs,
+ * and vimma-core's tests and modules (as `.ts` only, the one extension their tsconfigs, eslint,
+ * Vitest and sync-core read), but not under vendor/.
  */
 function outsideTypeScriptHomes(paths: string[]): string[] {
   return paths.filter(
     (p) =>
       !p.startsWith("tools/") &&
-      !(p.startsWith(CORE_TESTS) && p.endsWith(".ts")) &&
+      !(
+        (p.startsWith(CORE_TESTS) || (p.startsWith(CORE_SRC) && !p.startsWith(CORE_VENDOR))) &&
+        p.endsWith(".ts")
+      ) &&
       !ROOT_TS_CONFIGS.includes(p),
   );
 }
@@ -254,7 +261,7 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     expect(importSpecifiers(code)).toEqual(["./a.ts", "./b.ts", "./c.ts", "./e.ts"]);
   });
 
-  it("keeps TypeScript in tools/ and vimma-core's tests: Firefox loads the rest unbuilt", () => {
+  it("keeps TypeScript in tools/ and vimma-core: Firefox loads the rest unbuilt", () => {
     const tracked = execFileSync("git", ["ls-files", "-z", "*.ts", "*.mts", "*.cts"], {
       cwd: ROOT,
       encoding: "utf8",
@@ -264,6 +271,23 @@ describe("TypeScript under tools/ (ADR-025)", () => {
     // The root configs whose tool loads TypeScript itself (Vite bundles vitest.config.ts,
     // commitlint loads its config through jiti) are Node-side tooling too (ADR-025).
     expect(outsideTypeScriptHomes(tracked)).toEqual([]);
+  });
+
+  // #1246: sync-core erases a core .ts module for Firefox (ADR-027); .mts and .cts it does not read.
+  it("lets .ts through in vimma-core's src/, but not .mts, .cts or a .ts under vendor/", () => {
+    const sample = [
+      "packages/vimma-core/src/panes/panes.ts",
+      "packages/vimma-core/src/panes/panes.mts",
+      "packages/vimma-core/src/keys/keys.cts",
+      "packages/vimma-core/src/vendor/smol-toml/x.ts",
+      "packages/other/src/x.ts",
+    ];
+    expect(outsideTypeScriptHomes(sample)).toEqual([
+      "packages/vimma-core/src/panes/panes.mts",
+      "packages/vimma-core/src/keys/keys.cts",
+      "packages/vimma-core/src/vendor/smol-toml/x.ts",
+      "packages/other/src/x.ts",
+    ]);
   });
 
   it("lets only .ts through in vimma-core's tests: .mts and .cts escape tsconfig, eslint and Vitest", () => {

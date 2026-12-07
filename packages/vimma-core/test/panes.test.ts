@@ -22,9 +22,9 @@ import {
   MIN_RATIO,
   PaneError,
   makeSplit,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 
-import type { Direction, LayoutRect, Leaf, PaneNode, Panes, Split } from "../src/panes/panes.mjs";
+import type { Direction, LayoutRect, Leaf, PaneNode, Panes, Split } from "../src/panes/panes.ts";
 
 /** `value`, failing the test where it is missing. */
 const defined = <T>(value: T | undefined): T => {

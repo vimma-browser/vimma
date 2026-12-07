@@ -69,7 +69,7 @@ import { graphemes } from "../text/textwidth.mjs";
 /** @import { PermissionItem, PermissionOp } from "./sitepermissions.mjs" */
 /** @import { PopupItem } from "./popups.mjs" */
 /** @import { DownloadItem } from "./downloads.mjs" */
-/** @import { SplitItem } from "../panes/splits.mjs" */
+/** @import { SplitItem } from "../panes/splits.ts" */
 /** @import { BookmarkItem } from "./bookmark-open.mjs" */
 /** @import { ApiItem } from "../api/api-list.mjs" */
 /**
