@@ -3593,7 +3593,12 @@ ActorsParent.cpp` `VerifyClientId`, `dom.storage.client_validation`), and turnin
       a redirect's address or from the page's own document, which the recorder does not
       observe, and a per-visitor id that the page made itself, are no longer refused for a
       reply's echo; tests 3 and 4 judge them, as they judge such an id from page storage
-      today (RA15 in `docs/security/23-recorded-apis.md`).
+      today (RA15 in `docs/security/23-recorded-apis.md`). (Since changed: the values of a
+      parameter described as coming from page storage (behaviour 71) are refused by test 2
+      also when the page sent them first, because a call reads them from the page storage
+      and a value read from page storage is not also kept as a fixed value. A value that
+      equalled an entry of page storage for a parameter not described so, such as a GraphQL
+      variable, is judged as before, so that a store's id this decision keeps stays kept.)
     - **An edition's value needs one request.** A parameter whose name holds locale, lang,
       language, version, build or assortment passes test 1 in one request, because the page
       sends such a value as part of its own setup, not as what the person typed or picked,
