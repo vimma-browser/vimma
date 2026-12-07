@@ -13,8 +13,8 @@ import {
   resolveTheme,
   themeStylesheet,
   tokensToCss,
-} from "../src/config/theme.mjs";
-import { mergeWithDefaults } from "../src/config/config.mjs";
+} from "../src/config/theme.ts";
+import { mergeWithDefaults } from "../src/config/config.ts";
 
 const defaults = mergeWithDefaults({}).theme;
 const themeCfg = (over: Partial<typeof defaults> = {}) => ({ ...defaults, ...over });

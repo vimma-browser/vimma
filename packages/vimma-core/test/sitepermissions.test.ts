@@ -8,7 +8,7 @@ import {
 import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
 import { parseCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
 import type { PermissionRecord } from "../src/ui/sitepermissions.mjs";
 

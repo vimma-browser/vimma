@@ -10,12 +10,12 @@
  * appends to whichever file is the routes file. Pure: the host reads and writes the files.
  */
 import { utf8Over } from "./bookmarks-file.mjs";
-import { formatPath, locateKeys, parseToml } from "./toml.mjs";
-import { resolveRoutes, routeBlockFor, validateRouting, validateRoutes } from "./routes.mjs";
+import { formatPath, locateKeys, parseToml } from "./toml.ts";
+import { resolveRoutes, routeBlockFor, validateRouting, validateRoutes } from "./routes.ts";
 
-/** @import { ConfigError, ResolvedConfig } from "./config.mjs" */
-/** @import { Route } from "./routes.mjs" */
-/** @import { Path } from "./toml.mjs" */
+/** @import { ConfigError, ResolvedConfig } from "./config.ts" */
+/** @import { Route } from "./routes.ts" */
+/** @import { Path } from "./toml.ts" */
 
 export const ROUTES_FILE = "routes.toml";
 /** Bounds the parse on the main thread; a thousand rules are under 100 KiB (decision 4). */

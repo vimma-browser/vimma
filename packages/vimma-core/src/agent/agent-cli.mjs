@@ -11,7 +11,7 @@
 // (C1, C3), so the steps it takes in the browser come from the gate, not from this stream.
 
 import { hasControl } from "../text/strings.mjs";
-import { tomlLiteral } from "../config/toml.mjs";
+import { tomlLiteral } from "../config/toml.ts";
 import { budgetLimitText } from "./agent-budget.mjs";
 
 /**

@@ -1,8 +1,8 @@
 // docs/specs/search-engines.md: `[search]` in config.toml, its reconcile plan, `:open @` completion.
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
+import { parseConfig } from "../src/config/config.ts";
 import { completeCommandLine } from "../src/keys/cmdline.mjs";
-import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
 import {
   appliedAliases,
   configuredEngine,
@@ -11,10 +11,10 @@ import {
   resolveSearch,
   searchCompletions,
   toFirefoxTemplate,
-} from "../src/config/search.mjs";
+} from "../src/config/search.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
-import type { InstalledEngine } from "../src/config/search.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
+import type { InstalledEngine } from "../src/config/search.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { readDefinitions } from "../src/workspaces/workspacedefs.mjs";
-import { THEME_TOKENS } from "../src/config/theme.mjs";
+import { THEME_TOKENS } from "../src/config/theme.ts";
 import { WORKSPACE_COLOR_TOKENS } from "../src/ui/statusbar.mjs";
 import { PRIVATE_COLOR_TOKEN } from "../src/workspaces/privatews.mjs";
 import {

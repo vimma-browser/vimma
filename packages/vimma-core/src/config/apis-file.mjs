@@ -26,10 +26,10 @@ import {
   setTomlKeys,
   tomlLiteral,
   valueEnd,
-} from "./toml.mjs";
+} from "./toml.ts";
 
-/** @import { ConfigError } from "./config.mjs" */
-/** @import { Path } from "./toml.mjs" */
+/** @import { ConfigError } from "./config.ts" */
+/** @import { Path } from "./toml.ts" */
 
 /** The folder of service files, beside config.toml (behaviour 27). */
 export const APIS_DIR = "apis";

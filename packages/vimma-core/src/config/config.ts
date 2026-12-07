@@ -16,7 +16,7 @@ import {
   TABLINE_WIDTH,
   WORKSPACE_DEFAULTS,
   formatConfigTemplate,
-} from "./defaults.mjs";
+} from "./defaults.ts";
 import { INSERT_SITE_MODES } from "../keys/editable.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.mjs";
@@ -37,8 +37,8 @@ import {
   THEME_COLOR_KEYS,
   isHexColor,
   normalizeHex,
-} from "./theme.mjs";
-import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.mjs";
+} from "./theme.ts";
+import { ROUTE_KEYS, resolveRoutes, routeBlockFor, validateRoutes } from "./routes.ts";
 import {
   formatPath,
   locateKeys,
@@ -47,7 +47,7 @@ import {
   setTomlKeys,
   tomlLiteral,
   tomlTypeName,
-} from "./toml.mjs";
+} from "./toml.ts";
 import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
 import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
 import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
@@ -63,7 +63,7 @@ import {
   quarantineProblem,
   resolveDownloadDir,
 } from "../agent/agent-downloads.mjs";
-import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.mjs";
+import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.ts";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
@@ -79,11 +79,11 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
 /** @import { CloseLast } from "../workspaces/closelast.mjs" */
-/** @import { UserConfig } from "./defaults.mjs" */
-/** @import { Path } from "./toml.mjs" */
-/** @import { ThemeConfig } from "./theme.mjs" */
+/** @import { UserConfig } from "./defaults.ts" */
+/** @import { Path } from "./toml.ts" */
+/** @import { ThemeConfig } from "./theme.ts" */
 /** @import { InsertSiteMode, InsertSiteRule } from "../keys/editable.mjs" */
-/** @import { Route } from "./routes.mjs" */
+/** @import { Route } from "./routes.ts" */
 /**
  * A `[sites."<host>"]` table: its insert mode, and whether its tabs may sleep
  * (docs/specs/tab-sleep.md, decision 12).
@@ -92,7 +92,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 /** @import { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.mjs" */
 /** @import { WriteBack } from "./bookmarks-file.mjs" */
 /** @import { PanelNumbers } from "../ui/sidepanel.mjs" */
-/** @import { ResolvedSearch } from "./search.mjs" */
+/** @import { ResolvedSearch } from "./search.ts" */
 
 /**
  * @typedef {object} ConfigError
@@ -204,7 +204,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 /** @typedef {"swap" | "window"} PrivatePlacement */
 /** @typedef {"shown" | "hidden"} ToolbarSetting */
 /** @typedef {import("../ui/bookmarks-toolbar.mjs").BookmarksToolbarSetting} BookmarksToolbarSetting */
-/** @import { TabLineSetting } from "./defaults.mjs" */
+/** @import { TabLineSetting } from "./defaults.ts" */
 
 /**
  * Which of Firefox's own shortcuts are off (docs/specs/key-handling-batch.md § 1).
@@ -1837,7 +1837,7 @@ export function appendRouteText(text, rule, { mac = false } = {}) {
  * when the file does not load now or would not load with the edit, so that a setting can never
  * leave a file the next read rejects. `{ text: null }` when the text would not change.
  * @param {string | null} text  config.toml, null when it does not exist (the template is used)
- * @param {readonly import("./toml.mjs").TomlEdit[]} edits
+ * @param {readonly import("./toml.ts").TomlEdit[]} edits
  * @param {{ mac?: boolean }} [options]  check it with macOS's default keys (compileKeymap)
  * @returns {{ text: string | null } | { error: string }}
  */

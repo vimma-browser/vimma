@@ -10,10 +10,10 @@
  * Every operation returns a new object; a no-op returns its input.
  */
 
-import { CONTAINER_COLORS, CONTAINER_ICONS, MAX_WORKSPACE_NAME } from "../config/config.mjs";
+import { CONTAINER_COLORS, CONTAINER_ICONS, MAX_WORKSPACE_NAME } from "../config/config.ts";
 import { isWorkspaceId } from "./workspaces.mjs";
 
-/** @import { Workspace } from "../config/config.mjs" */
+/** @import { Workspace } from "../config/config.ts" */
 
 export const DEFINITIONS_SCHEMA_VERSION = 1;
 /** Decision 5: without `[workspaces]`, the one workspace a profile starts with. */

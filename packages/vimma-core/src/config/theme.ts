@@ -7,7 +7,7 @@
  * See docs/specs/m5-core-config-and-theme.md § Theme tokens. The host applies them.
  */
 import { trimBlanks } from "../text/strings.mjs";
-import { formatPath, locateKeys, parseToml, tomlTypeName } from "./toml.mjs";
+import { formatPath, locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
 /** @typedef {Record<string, string>} Palette  PALETTE_KEYS → "#rrggbb", plus mode */
 /** @typedef {Record<string, string>} Tokens   "--vimma-*" → CSS value */

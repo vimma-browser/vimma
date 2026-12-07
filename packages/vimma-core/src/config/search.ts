@@ -9,9 +9,9 @@
  * Core imports nothing from Firefox: the host passes the engines in.
  */
 import { closest } from "../keys/actions.mjs";
-import { tomlTypeName } from "./toml.mjs";
+import { tomlTypeName } from "./toml.ts";
 
-/** @import { Path } from "./toml.mjs" */
+/** @import { Path } from "./toml.ts" */
 
 /**
  * @typedef {{ alias: string, kind: "engine", name: string }

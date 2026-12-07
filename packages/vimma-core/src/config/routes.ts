@@ -10,7 +10,7 @@
  * host passes URLs as strings and the program names as parseAppList returns them.
  */
 import { closest } from "../keys/actions.mjs";
-import { tomlTypeName } from "./toml.mjs";
+import { tomlTypeName } from "./toml.ts";
 
 /**
  * @typedef {object} RouteDomain

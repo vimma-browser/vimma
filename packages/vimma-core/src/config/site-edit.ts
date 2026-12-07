@@ -10,9 +10,9 @@
  * list changed, and must load: an edit the line scan got wrong is an error, never a changed file.
  */
 
-import { parseConfig } from "./config.mjs";
-import { formatConfigTemplate } from "./defaults.mjs";
-import { locateKeys, parseToml, sameTomlValue, tomlLiteral } from "./toml.mjs";
+import { parseConfig } from "./config.ts";
+import { formatConfigTemplate } from "./defaults.ts";
+import { locateKeys, parseToml, sameTomlValue, tomlLiteral } from "./toml.ts";
 
 /**
  * @typedef {{ text: string | null, added: string[], already: string[], removed: string[] }

@@ -19,7 +19,7 @@ import {
 } from "../src/agent/agent-prompt.mjs";
 import { TOOL_COMMANDS, toolCommand, toolResult } from "../src/agent/agent-results.mjs";
 import { AGENT_TOOL_LIST, SAVE_TOOL_DEF, agentTools } from "../src/agent/agent-tools.mjs";
-import { parseConfig, reloadConfig } from "../src/config/config.mjs";
+import { parseConfig, reloadConfig } from "../src/config/config.ts";
 import { prepareSave, saveWhat } from "../src/agent/agent-save.mjs";
 
 const req = (args: unknown) => ({ type: "request", id: 1, command: "agent-save", args });

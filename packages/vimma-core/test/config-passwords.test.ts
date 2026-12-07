@@ -1,8 +1,8 @@
 // docs/specs/password-storage.md, behaviours 1 and 2, decisions 8 and 9: `[passwords] save` and
 // `fill_on_load`, one Firefox pref each, both on by default as in Firefox.
 import { describe, expect, test } from "vitest";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { mergeWithDefaults, parseConfig } from "../src/config/config.mjs";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
+import { mergeWithDefaults, parseConfig } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 

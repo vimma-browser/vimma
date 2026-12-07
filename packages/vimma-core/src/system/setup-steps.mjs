@@ -15,16 +15,16 @@ import { getAction } from "../keys/actions.mjs";
 import { displayBinding, formatKey, parseBinding, parseKey } from "../keys/keys.mjs";
 import { firefoxShortcuts } from "../keys/firefox-keys.mjs";
 import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.mjs";
-import { tomlLiteral } from "../config/toml.mjs";
-import { DEFAULT_THEME_NAME } from "../config/theme.mjs";
+import { tomlLiteral } from "../config/toml.ts";
+import { DEFAULT_THEME_NAME } from "../config/theme.ts";
 import { mcpAdoptedWarning, mcpState } from "../agent/agent.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
-import { defaultKeys } from "../config/defaults.mjs";
-import { parseConfig } from "../config/config.mjs";
+import { defaultKeys } from "../config/defaults.ts";
+import { parseConfig } from "../config/config.ts";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
-/** @import { ResolvedConfig } from "../config/config.mjs" */
-/** @import { TomlEdit } from "../config/toml.mjs" */
+/** @import { ResolvedConfig } from "../config/config.ts" */
+/** @import { TomlEdit } from "../config/toml.ts" */
 
 /**
  * @typedef {object} SetupChoice

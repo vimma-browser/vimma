@@ -1,7 +1,7 @@
 // docs/specs/tab-line.md: what the tab line says, how it fits a width, and gb's labels.
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
-import { TABLINE_SETTINGS, TABLINE_WIDTH } from "../src/config/defaults.mjs";
+import { TABLINE_SETTINGS, TABLINE_WIDTH } from "../src/config/defaults.ts";
 import {
   fitTabLine,
   itemWidth,

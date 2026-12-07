@@ -4,7 +4,7 @@
 import { describe, expect, test } from "vitest";
 import { mergeOutside } from "../src/config/bookmarks-merge.mjs";
 import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.mjs";
-import { parseConfig } from "../src/config/config.mjs";
+import { parseConfig } from "../src/config/config.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
 import { budget, flat, growth, LINEAR_GROWTH } from "./budget.ts";
 import {
