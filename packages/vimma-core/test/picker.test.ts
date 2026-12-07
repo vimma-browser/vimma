@@ -24,7 +24,7 @@ import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.mj
 import { budget } from "./budget.ts";
 
 import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
 import type { DownloadRecord } from "../src/ui/downloads.mjs";
 
 /**

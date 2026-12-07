@@ -10,9 +10,9 @@
  */
 
 import { PlanError } from "../panes/splitplan.mjs";
-import { activeWorkspace, findWorkspace } from "./workspaces.mjs";
+import { activeWorkspace, findWorkspace } from "./workspaces.ts";
 
-/** @import { Workspaces, WorkspaceRef } from "./workspaces.mjs" */
+/** @import { Workspaces, WorkspaceRef } from "./workspaces.ts" */
 
 /**
  * Firefox's tabs in DOM order, as the host reads them: `hidden` (`tab.hidden`), `pinned`, and

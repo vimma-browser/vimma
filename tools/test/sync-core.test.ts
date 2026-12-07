@@ -294,9 +294,13 @@ describe("syncCore on the real package", () => {
     expect(emitted.filter((p) => p.includes("/") && !p.startsWith("vendor/"))).toEqual([]);
     // Licence and readme stay in packages/: jar.mn packs core/**/*.mjs only.
     expect(emitted.filter((p) => !/\.(mjs|d\.mts)$/.test(p))).toEqual([]);
-    expect(emitted).toHaveLength(
-      filesUnder(SRC).filter((p) => /\.(mjs|d\.mts)$/.test(p) && !p.endsWith(".test.mjs")).length,
-    );
+    // A .ts module comes out as its erased .mjs and a .d.mts that points tsc at the source.
+    const modules = filesUnder(SRC).filter(
+      (p) => /\.(mjs|d\.mts)$/.test(p) && !p.endsWith(".test.mjs"),
+    ).length;
+    const typescript = filesUnder(SRC).filter((p) => isCoreModule(p) && p.endsWith(".ts")).length;
+    expect(typescript).toBeGreaterThan(0);
+    expect(emitted).toHaveLength(modules + 2 * typescript);
   });
 
   it("emits every core module that browser code and mochitests import by path", () => {

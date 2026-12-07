@@ -10,11 +10,11 @@
  * Contract fixtures: tests/contract/state/v<n>/.
  */
 
-/** @import { Workspaces } from "./workspaces.mjs" */
-/** @import { WorkspaceState } from "./workspaces.mjs" */
+/** @import { Workspaces } from "./workspaces.ts" */
+/** @import { WorkspaceState } from "./workspaces.ts" */
 /** @import { Panes } from "../panes/panes.mjs" */
 /** @import { PaneNode } from "../panes/panes.mjs" */
-/** @import { TabLabels, TabLabelWarning } from "./tablabels.mjs" */
+/** @import { TabLabels, TabLabelWarning } from "./tablabels.ts" */
 /** @import { NumberedSplit, Splits } from "../panes/splits.mjs" */
 /**
  * A step from schema n to n + 1: a schema-n document in, its schema-n + 1 form out (checked).
@@ -23,9 +23,9 @@
 
 import { MIN_RATIO } from "../panes/panes.mjs";
 import { isLayoutName } from "../panes/layouts.mjs";
-import { isWorkspaceId, splitsOf } from "./workspaces.mjs";
+import { isWorkspaceId, splitsOf } from "./workspaces.ts";
 import { MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
-import { pruneTabLabels, readTabLabels, writeTabLabels } from "./tablabels.mjs";
+import { pruneTabLabels, readTabLabels, writeTabLabels } from "./tablabels.ts";
 
 export const SCHEMA_VERSION = 1;
 

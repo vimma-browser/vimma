@@ -14,7 +14,7 @@
  * strict character set, integers and the constant PARK. Anything else refuses (decision 4).
  */
 
-import { pairStep as neutralStep, parkedWindow } from "./privatepair.mjs";
+import { pairStep as neutralStep, parkedWindow } from "./privatepair.ts";
 
 /** Where the window not in use waits: a special workspace, hidden unless toggled. */
 export const PARK = "special:vimma";
@@ -527,15 +527,15 @@ export function planShow(dialect, show, place) {
 /**
  * The normal window private was entered from and the private window shown in its place; at most
  * one of them is parked. In memory only (decision 8). Window identifiers are Hyprland addresses.
- * @typedef {import("./privatepair.mjs").Pair} Pair
+ * @typedef {import("./privatepair.ts").Pair} Pair
  */
 
-/** @typedef {import("./privatepair.mjs").ShowOp} ShowOp */
+/** @typedef {import("./privatepair.ts").ShowOp} ShowOp */
 
 /**
  * Hyprland's pair events: core's backend-neutral ones (privatepair.mjs), and `moved` for a
  * movewindowv2 event, which ends the pair only when the parked window left special:vimma.
- * @typedef {import("./privatepair.mjs").PairEvent
+ * @typedef {import("./privatepair.ts").PairEvent
  *   | { type: "moved", window: string, workspace: string }} PairEvent
  */
 

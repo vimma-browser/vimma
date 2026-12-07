@@ -18,8 +18,8 @@ import {
   formatConfigTemplate,
 } from "./defaults.mjs";
 import { INSERT_SITE_MODES } from "../keys/editable.mjs";
-import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
-import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.mjs";
+import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
+import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
 import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
 import { MODES, isKeymapTable } from "../keys/modes.mjs";
@@ -78,7 +78,7 @@ import { API_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @import { Keymap } from "../keys/keymap.mjs" */
-/** @import { CloseLast } from "../workspaces/closelast.mjs" */
+/** @import { CloseLast } from "../workspaces/closelast.ts" */
 /** @import { UserConfig } from "./defaults.mjs" */
 /** @import { Path } from "./toml.mjs" */
 /** @import { ThemeConfig } from "./theme.mjs" */

@@ -11,7 +11,7 @@
  */
 
 import { CONTAINER_COLORS, CONTAINER_ICONS, MAX_WORKSPACE_NAME } from "../config/config.mjs";
-import { isWorkspaceId } from "./workspaces.mjs";
+import { isWorkspaceId } from "./workspaces.ts";
 
 /** @import { Workspace } from "../config/config.mjs" */
 

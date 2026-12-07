@@ -20,7 +20,7 @@ import {
   selectTab,
   splitPane,
   withPanes,
-} from "../src/workspaces/workspaces.mjs";
+} from "../src/workspaces/workspaces.ts";
 
 /** @typedef {{ name: string, run: () => unknown, expected: unknown }} BenchCase */
 

@@ -17,7 +17,7 @@
  * @typedef {{ userContextId: number, name: string, workspace: string }} TemporaryRecord
  * @typedef {{ userContextId: number, name: string }} RecordedTemporary
  */
-/** @import { Identity } from "./workspacedefs.mjs" */
+/** @import { Identity } from "./workspacedefs.ts" */
 
 /**
  * @typedef {"agent-workspace" | "private-workspace" | "move-temporary"} TemporaryRefusal

@@ -26,7 +26,7 @@ import {
   setAlternate,
   leaveSkipped,
   splitsOf,
-} from "../src/workspaces/workspaces.mjs";
+} from "../src/workspaces/workspaces.ts";
 import { createSplits, newSplit } from "../src/panes/splits.mjs";
 import {
   closePane,
@@ -37,7 +37,7 @@ import {
   swap,
   toggleZoom,
 } from "../src/panes/panes.mjs";
-import { toSnapshot, readSnapshot } from "../src/workspaces/snapshot.mjs";
+import { toSnapshot, readSnapshot } from "../src/workspaces/snapshot.ts";
 
 import type { Panes } from "../src/panes/panes.mjs";
 

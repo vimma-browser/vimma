@@ -9,8 +9,8 @@ import {
   migrateSnapshot,
   canWrite,
   SnapshotError,
-} from "../src/workspaces/snapshot.mjs";
-import { activeWorkspace, splitsOf } from "../src/workspaces/workspaces.mjs";
+} from "../src/workspaces/snapshot.ts";
+import { activeWorkspace, splitsOf } from "../src/workspaces/workspaces.ts";
 import { createRow, MIN_RATIO } from "../src/panes/panes.mjs";
 
 /** A written snapshot's first workspace; throws when it has none, so no assertion reads past it. */
