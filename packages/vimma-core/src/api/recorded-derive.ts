@@ -25,8 +25,8 @@
 import { tokenHeaderProblem } from "../config/apis-file.mjs";
 import { MAX_STORAGE_KEYS_READ, STORAGE_KEY } from "./recorded-description.ts";
 
-/** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.ts" */
-/** @import { FieldShape, RecordedOperation } from "./recorded-description.ts" */
+import type { DerivedParam, DerivedValue } from "./recorded-description.ts";
+import type { FieldShape, RecordedOperation } from "./recorded-description.ts";
 
 /**
  * The shortest value matched: a short value (`en`, `1`, `true`) equals some field by chance, and
@@ -91,18 +91,15 @@ export const MAX_STORAGE_KEYS = MAX_STORAGE_KEYS_READ;
 /** The longest entry read as JSON; a page's larger entries are its data, not a session's id. */
 export const MAX_STORAGE_ITEM_CHARS = 64 * 1024;
 
-/** @param {unknown} value */
-const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isRecord = (value: unknown) =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * The cookies of a Cookie header's text, name to value; the first of a name wins, as a server
  * reading the header from the left does.
- * @param {string} text
- * @returns {Map<string, string>}
  */
-function cookiesOf(text) {
-  /** @type {Map<string, string>} */
-  const out = new Map();
+function cookiesOf(text: string): Map<string, string> {
+  const out: Map<string, string> = new Map();
   for (const pair of text.split(";")) {
     if (out.size >= MAX_COOKIES) break;
     const at = pair.indexOf("=");
@@ -120,16 +117,12 @@ function cookiesOf(text) {
 /**
  * The string fields of a JSON reply to PATH_LEVELS levels of objects, path to value. Arrays are
  * not entered: a path names one value.
- * @param {unknown} reply
- * @returns {[string, string][]}
  */
-function stringsOf(reply) {
-  /** @type {[string, string][]} */
-  const out = [];
-  /** @param {unknown} value @param {string[]} path */
-  const walk = (value, path) => {
+function stringsOf(reply: unknown): [string, string][] {
+  const out: [string, string][] = [];
+  const walk = (value: unknown, path: string[]) => {
     if (out.length >= MAX_REPLY_STRINGS || !isRecord(value)) return;
-    for (const [name, inner] of Object.entries(/** @type {object} */ (value))) {
+    for (const [name, inner] of Object.entries(value as object)) {
       if (!PATH_PART.test(name)) continue;
       const at = [...path, name];
       if (typeof inner === "string") {
@@ -145,9 +138,8 @@ function stringsOf(reply) {
  * Whether one `[key, field, value]` of a page's storage may be compared (behaviour 71): a key
  * STORAGE_KEY allows, a field of at most PATH_LEVELS names or "" for the whole entry, and a value
  * that can be a derived value. The parent holds a content process's reply to it.
- * @param {unknown} key @param {unknown} field @param {unknown} value
  */
-export function storageEntryOk(key, field, value) {
+export function storageEntryOk(key: unknown, field: unknown, value: unknown) {
   if (typeof key !== "string" || typeof field !== "string" || typeof value !== "string") {
     return false;
   }
@@ -164,20 +156,17 @@ export function storageEntryOk(key, field, value) {
  * read. An entry whose key is not one STORAGE_KEY allows, or longer than MAX_STORAGE_ITEM_CHARS,
  * gives nothing; at most MAX_STORAGE_ENTRIES entries are read and MAX_REPLY_STRINGS values given,
  * so that a page cannot make the parent hold its storage.
- * @param {Iterable<[string, string]>} items  the entries as the page's localStorage holds them
- * @returns {[string, string, string][]}
+ * @param items  the entries as the page's localStorage holds them
  */
-export function storageStrings(items) {
-  /** @type {[string, string, string][]} */
-  const out = [];
+export function storageStrings(items: Iterable<[string, string]>): [string, string, string][] {
+  const out: [string, string, string][] = [];
   let read = 0;
   for (const [key, value] of items) {
     if (read++ >= MAX_STORAGE_ENTRIES || out.length >= MAX_REPLY_STRINGS) break;
     if (typeof key !== "string" || typeof value !== "string" || !STORAGE_KEY.test(key)) continue;
     if (value.length > MAX_STORAGE_ITEM_CHARS) continue;
     // A JSON object is read for its fields, even when its text could pass for a value.
-    /** @type {unknown} */
-    let parsed;
+    let parsed: unknown;
     if (value.startsWith("{")) {
       try {
         parsed = JSON.parse(value);
@@ -197,23 +186,21 @@ export function storageStrings(items) {
   return out;
 }
 
-/** Sorts by UTF-16 code units, as the description's lists are. @param {string} a @param {string} b */
-const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+/** Sorts by UTF-16 code units, as the description's lists are. */
+const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * A derived parameter's name in `op`, from the name its evidence was kept under, or null when
  * the operation holds no such parameter there: a path segment's index to its `{pN}` (a literal
  * segment is none), a query name `op` holds, a top-level field of its JSON or form body. A
  * GraphQL operation has none: its variables are below the body's top level (decision 41).
- * @param {RecordedOperation} op @param {DerivedParam["in"]} place @param {string} key
- * @returns {string | null}
  */
-function placeName(op, place, key) {
+function placeName(op: RecordedOperation, place: DerivedParam["in"], key: string): string | null {
   if (op.kind !== "rest") return null;
   if (place === "path") {
     const segment = op.path.split("/").slice(1)[Number(key)];
     const m = /^\{(p\d+)\}$/.exec(segment ?? "");
-    return m ? /** @type {string} */ (m[1]) : null;
+    return m ? m[1]! : null;
   }
   if (place === "query") return op.query.includes(key) ? key : null;
   // A list body's fields are its elements', none a top-level field (decision 53).
@@ -231,15 +218,12 @@ function placeName(op, place, key) {
 
 /**
  * The shape at a field path of a reply's fields, or undefined.
- * @param {Record<string, FieldShape>} reply @param {string} field
- * @returns {FieldShape | undefined}
  */
-function shapeAt(reply, field) {
-  /** @type {FieldShape | undefined} */
-  let shape = reply;
+function shapeAt(reply: Record<string, FieldShape>, field: string): FieldShape | undefined {
+  let shape: FieldShape | undefined = reply;
   for (const name of field.split(".")) {
-    if (!isRecord(shape) || !Object.hasOwn(/** @type {object} */ (shape), name)) return undefined;
-    shape = /** @type {Record<string, FieldShape>} */ (shape)[name];
+    if (!isRecord(shape) || !Object.hasOwn(shape as object, name)) return undefined;
+    shape = (shape as Record<string, FieldShape>)[name];
   }
   return shape;
 }
@@ -249,14 +233,13 @@ function shapeAt(reply, field) {
  * sources that matched in every request that carried it: `c<SEP><cookie>`,
  * `r<SEP><key><SEP><field>` or, for a parameter, `s<SEP><page host><SEP><storage key><SEP><field>`;
  * `count`, the requests that carried it.
- * @typedef {{ name: string, candidates: Set<string>, count: number }} Evidence
  */
+type Evidence = { name: string; candidates: Set<string>; count: number };
 
 /**
  * The candidates two parts of one operation share, and the requests they carried it in.
- * @param {Evidence | undefined} old @param {Evidence} now @returns {Evidence}
  */
-const joined = (old, now) =>
+const joined = (old: Evidence | undefined, now: Evidence): Evidence =>
   old
     ? {
         name: old.name,
@@ -264,6 +247,32 @@ const joined = (old, now) =>
         count: old.count + now.count,
       }
     : now;
+
+/** One request of the recording, as DerivedTracker.request takes it. */
+export type ObservedRequest = {
+  /** the operation's key at observe time */
+  op: string;
+  /** a read by its method or GraphQL type, with a 2xx reply */
+  read: boolean;
+  /** the headers the page's script set, as sent */
+  headers: [string, string][];
+  /** the Cookie header's text, "" when none */
+  cookie: string;
+  /** the parsed JSON reply, or undefined when it is not one */
+  reply: unknown;
+  /**
+   * the query parameters, the path's segments (named by their index) and the top-level string
+   * fields of a JSON or form body, each with its value as sent, decoded (behaviour 63)
+   */
+  params?: [DerivedParam["in"], string, string][];
+  /** the host of the top-level page that sent it */
+  pageHost?: string;
+  /**
+   * that page's storage values as storageStrings gives them, read as the request went
+   * (behaviour 71)
+   */
+  storage?: readonly [string, string, string][];
+};
 
 /**
  * The values a recording compares, and what each script-set header matched. Keyed by the
@@ -274,64 +283,57 @@ const joined = (old, now) =>
  * parent process's memory.
  */
 export class DerivedTracker {
-  /** @type {(name: string) => boolean} */ #cookieName;
-  /** Whether a name may be named at all, by its words (gap G6). @type {(name: string) => boolean} */
-  #nameable;
-  /** operation key, then lower-case header name. @type {Map<string, Map<string, Evidence>>} */
-  #evidence = new Map();
+  #cookieName: (name: string) => boolean;
+  /** Whether a name may be named at all, by its words (gap G6). */
+  #nameable: (name: string) => boolean;
+  /** operation key, then lower-case header name. */
+  #evidence: Map<string, Map<string, Evidence>> = new Map();
   /**
    * operation key, then `<place><SEP><name>`, a path's by its segment's index (behaviour 63).
-   * @type {Map<string, Map<string, Evidence>>}
    */
-  #params = new Map();
-  /** A reply's string value to the sources that held it, latest last. @type {Map<string, string[]>} */
-  #index = new Map();
+  #params: Map<string, Map<string, Evidence>> = new Map();
+  /** A reply's string value to the sources that held it, latest last. */
+  #index: Map<string, string[]> = new Map();
   /**
    * Operation key, then parameter part, then the values it sent that matched the page's storage
    * (behaviour 71): storageValues() names those of a parameter described as derived from page
    * storage, which test 2 refuses to keep. Bounded per parameter, so that a value many
-   * operations send is held whatever their number. @type {Map<string, Map<string, Set<string>>>}
+   * operations send is held whatever their number.
    */
-  #stored = new Map();
+  #stored: Map<string, Map<string, Set<string>>> = new Map();
   #storedCount = 0;
 
   /**
-   * @param {{ cookieName: (name: string) => boolean }} options  whether a cookie's name may be
-   *   named in a description: a name that reads as data (an account's id, a person's name) may
-   *   not, by the rule of the reply's field names (gap G6)
+   * @param options  whether a cookie's name may be named in a description: a name that reads as
+   *   data (an account's id, a person's name) may not, by the rule of the reply's field names
+   *   (gap G6)
    */
-  constructor({ cookieName }) {
+  constructor({ cookieName }: { cookieName: (name: string) => boolean }) {
     this.#nameable = cookieName;
     this.#cookieName = (name) => COOKIE_NAME.test(name) && cookieName(name);
   }
 
   /**
    * Takes one request of the recording, in the order observed.
-   * @param {object} request
-   * @param {string} request.op  the operation's key at observe time
-   * @param {boolean} request.read  a read by its method or GraphQL type, with a 2xx reply
-   * @param {[string, string][]} request.headers  the headers the page's script set, as sent
-   * @param {string} request.cookie  the Cookie header's text, "" when none
-   * @param {unknown} request.reply  the parsed JSON reply, or undefined when it is not one
-   * @param {[DerivedParam["in"], string, string][]} [request.params]  the query parameters, the
-   *   path's segments (named by their index) and the top-level string fields of a JSON or form
-   *   body, each with its value as sent, decoded (behaviour 63)
-   * @param {string} [request.pageHost]  the host of the top-level page that sent it
-   * @param {readonly [string, string, string][]} [request.storage]  that page's storage values as
-   *   storageStrings gives them, read as the request went (behaviour 71)
-   * @returns {{ matched: string[], unheld: string[] }}  `matched`: the header and parameter
-   *   values that matched a source, which may be described as derived (recorded-constants.mjs's
-   *   test 2 refuses to keep them); `unheld`: parameter values that matched the page's storage
-   *   past the bound of what storageValues() can name, which test 2 refuses as they are
+   * @returns `matched`: the header and parameter values that matched a source, which may be
+   *   described as derived (recorded-constants.mjs's test 2 refuses to keep them); `unheld`:
+   *   parameter values that matched the page's storage past the bound of what storageValues()
+   *   can name, which test 2 refuses as they are
    */
-  request({ op, read, headers, cookie, reply, params = [], pageHost = "", storage = [] }) {
-    /** @type {string[]} */
-    const matched = [];
-    /** @type {string[]} */
-    const unheld = [];
+  request({
+    op,
+    read,
+    headers,
+    cookie,
+    reply,
+    params = [],
+    pageHost = "",
+    storage = [],
+  }: ObservedRequest): { matched: string[]; unheld: string[] } {
+    const matched: string[] = [];
+    const unheld: string[] = [];
     const cookies = cookiesOf(cookie);
-    /** @type {Map<string, Evidence>} */
-    const forOp = this.#evidence.get(op) ?? new Map();
+    const forOp: Map<string, Evidence> = this.#evidence.get(op) ?? new Map();
     for (const [name, value] of headers) {
       const lower = name.toLowerCase();
       const found = this.#match(value, cookies);
@@ -341,10 +343,8 @@ export class DerivedTracker {
       else if (forOp.size < MAX_HEADERS) forOp.set(lower, { name, candidates: found, count: 1 });
     }
     if (forOp.size > 0) this.#evidence.set(op, forOp);
-    /** @type {Map<string, Evidence>} */
-    const forParams = this.#params.get(op) ?? new Map();
-    /** @type {Map<string, string[]>} */
-    const stored = new Map();
+    const forParams: Map<string, Evidence> = this.#params.get(op) ?? new Map();
+    const stored: Map<string, string[]> = new Map();
     if (pageHost !== "" && !pageHost.includes(SEP)) {
       for (const entry of storage.slice(0, MAX_REPLY_STRINGS)) {
         const [key, field, value] = entry;
@@ -393,7 +393,7 @@ export class DerivedTracker {
       this.#index.delete(value);
       this.#index.set(value, list.slice(-MAX_SOURCES));
       if (this.#index.size > MAX_INDEXED) {
-        this.#index.delete(/** @type {string} */ (this.#index.keys().next().value));
+        this.#index.delete(this.#index.keys().next().value!);
       }
     }
     return { matched, unheld };
@@ -404,9 +404,8 @@ export class DerivedTracker {
    * page's storage; false for a value longer than MAX_STORED_CHARS, past MAX_STORED values of
    * that parameter (more than one kept value or one derived source would give), or past
    * MAX_STORED_TOTAL in all, so that a page's flood cannot grow the parent's memory.
-   * @param {string} op @param {string} part @param {string} value
    */
-  #holdStored(op, part, value) {
+  #holdStored(op: string, part: string, value: string) {
     if (value.length > MAX_STORED_CHARS) return false;
     const forOp = this.#stored.get(op) ?? new Map();
     const values = forOp.get(part) ?? new Set();
@@ -422,11 +421,9 @@ export class DerivedTracker {
   /**
    * The sources `value` equals: a cookie sent with the request, or a string field of an earlier
    * read's reply.
-   * @param {string} value @param {Map<string, string>} cookies
    */
-  #match(value, cookies) {
-    /** @type {Set<string>} */
-    const found = new Set();
+  #match(value: string, cookies: Map<string, string>) {
+    const found: Set<string> = new Set();
     if (!VALUE.test(value)) return found;
     for (const [cookieName, cookieValue] of cookies) {
       if (found.size >= MAX_SOURCES) break;
@@ -441,28 +438,27 @@ export class DerivedTracker {
   /**
    * `evidence` by final operation id, each part's candidates named by final ids and joined
    * across the keys merged into one operation.
-   * @param {Map<string, Map<string, Evidence>>} evidence
-   * @param {ReadonlyMap<string, string>} idOf @param {ReadonlyMap<string, RecordedOperation>} byId
-   * @returns {Map<string, Map<string, Evidence>>}
    */
-  #merge(evidence, idOf, byId) {
-    /** @type {Map<string, Map<string, Evidence>>} */
-    const merged = new Map();
+  #merge(
+    evidence: Map<string, Map<string, Evidence>>,
+    idOf: ReadonlyMap<string, string>,
+    byId: ReadonlyMap<string, RecordedOperation>,
+  ): Map<string, Map<string, Evidence>> {
+    const merged: Map<string, Map<string, Evidence>> = new Map();
     for (const [key, parts] of evidence) {
       const id = idOf.get(key);
       if (id === undefined || !byId.has(id)) continue;
       const forId = merged.get(id) ?? new Map();
       merged.set(id, forId);
       for (const [part, { name, candidates, count }] of parts) {
-        /** @type {Set<string>} */
-        const resolved = new Set();
+        const resolved: Set<string> = new Set();
         for (const c of candidates) {
           if (c.startsWith(`c${SEP}`) || c.startsWith(`s${SEP}`)) {
             resolved.add(c);
             continue;
           }
           const [, sourceKey, field] = c.split(SEP);
-          const sourceId = idOf.get(/** @type {string} */ (sourceKey));
+          const sourceId = idOf.get(sourceKey!);
           if (sourceId !== undefined) resolved.add(`r${SEP}${sourceId}${SEP}${field}`);
         }
         forId.set(part, joined(forId.get(part), { name, candidates: resolved, count }));
@@ -477,11 +473,14 @@ export class DerivedTracker {
    * and whose own derived values are cookies only (a call fetches one read, never a chain); a
    * cookie is preferred to a read, since it needs no call. Every request of an operation that
    * carried the header, across the keys merged into it, must have matched the same source.
-   * @param {readonly RecordedOperation[]} operations  the description's, without `derived`
-   * @param {ReadonlyMap<string, string>} idOf  operation key at observe time to final id
-   * @returns {Map<string, DerivedValue[]>}  by operation id, sorted by header name; none: absent
+   * @param operations  the description's, without `derived`
+   * @param idOf  operation key at observe time to final id
+   * @returns by operation id, sorted by header name; none: absent
    */
-  sources(operations, idOf) {
+  sources(
+    operations: readonly RecordedOperation[],
+    idOf: ReadonlyMap<string, string>,
+  ): Map<string, DerivedValue[]> {
     return this.#sourcesOf(operations, idOf).headers;
   }
 
@@ -489,14 +488,12 @@ export class DerivedTracker {
    * The values that a parameter described as derived from page storage carried (behaviour 71):
    * a call reads them from the page's storage, so they are never also kept as values (test 2).
    * A value that matched the page's storage for a parameter not described so is not named.
-   * @param {readonly RecordedOperation[]} operations  the description's, without `derived`
-   * @param {ReadonlyMap<string, string>} idOf  operation key at observe time to final id
-   * @returns {string[]}
+   * @param operations  the description's, without `derived`
+   * @param idOf  operation key at observe time to final id
    */
-  storageValues(operations, idOf) {
+  storageValues(operations: readonly RecordedOperation[], idOf: ReadonlyMap<string, string>) {
     const { fromStorage } = this.#sourcesOf(operations, idOf);
-    /** @type {string[]} */
-    const values = [];
+    const values: string[] = [];
     for (const [op, parts] of this.#stored) {
       const derived = fromStorage.get(idOf.get(op) ?? "");
       for (const [part, sent] of parts) if (derived?.has(part)) values.push(...sent);
@@ -509,28 +506,27 @@ export class DerivedTracker {
    * parameter or a top-level field of a JSON or form body that at least MIN_PARAM_REQUESTS
    * requests carried, each matching the same source, by the rules of a header's. A source read
    * must need no argument: a call fetches it with none.
-   * @param {readonly RecordedOperation[]} operations  the description's, without `derived`
-   * @param {ReadonlyMap<string, string>} idOf  operation key at observe time to final id
-   * @returns {Map<string, DerivedParam[]>}  by operation id, sorted path, query, body, then by
-   *   name; none: absent
+   * @param operations  the description's, without `derived`
+   * @param idOf  operation key at observe time to final id
+   * @returns by operation id, sorted path, query, body, then by name; none: absent
    */
-  params(operations, idOf) {
+  params(
+    operations: readonly RecordedOperation[],
+    idOf: ReadonlyMap<string, string>,
+  ): Map<string, DerivedParam[]> {
     return this.#sourcesOf(operations, idOf).params;
   }
 
   /**
    * sources() and params() together, since a read is a source only when its own values come from
    * no other read and its call needs no argument, of either kind (one read, never a chain).
-   * @param {readonly RecordedOperation[]} operations @param {ReadonlyMap<string, string>} idOf
    */
-  #sourcesOf(operations, idOf) {
+  #sourcesOf(operations: readonly RecordedOperation[], idOf: ReadonlyMap<string, string>) {
     const byId = new Map(operations.map((op) => [op.id, op]));
-    /** @type {Map<string, DerivedValue[]>} */
-    const first = new Map();
+    const first: Map<string, DerivedValue[]> = new Map();
     for (const [id, headers] of this.#merge(this.#evidence, idOf, byId)) {
-      const target = /** @type {RecordedOperation} */ (byId.get(id));
-      /** @type {DerivedValue[]} */
-      const list = [];
+      const target = byId.get(id)!;
+      const list: DerivedValue[] = [];
       for (const [lower, { candidates }] of headers) {
         const header = target.headers.find((h) => h.toLowerCase() === lower);
         if (header === undefined || tokenHeaderProblem(header) !== null) continue;
@@ -539,21 +535,19 @@ export class DerivedTracker {
       }
       if (list.length > 0) first.set(id, list);
     }
-    /** @type {Map<string, DerivedParam[]>} */
-    const firstParams = new Map();
-    /** By operation id, the parameter parts derived from page storage. @type {Map<string, Set<string>>} */
-    const fromStorage = new Map();
+    const firstParams: Map<string, DerivedParam[]> = new Map();
+    /** By operation id, the parameter parts derived from page storage. */
+    const fromStorage: Map<string, Set<string>> = new Map();
     for (const [id, parts] of this.#merge(this.#params, idOf, byId)) {
-      const target = /** @type {RecordedOperation} */ (byId.get(id));
-      /** @type {DerivedParam[]} */
-      const list = [];
+      const target = byId.get(id)!;
+      const list: DerivedParam[] = [];
       for (const [part, { candidates, count }] of parts) {
         if (count < MIN_PARAM_REQUESTS) continue;
-        const [place, key] = /** @type {[DerivedParam["in"], string]} */ (part.split(SEP));
-        const name = placeName(target, place, key);
+        const [place, key] = part.split(SEP);
+        const name = placeName(target, place as DerivedParam["in"], key as string);
         if (name === null) continue;
         const choice = this.#choose(id, candidates, byId, true);
-        if (choice) list.push({ in: place, name, from: choice });
+        if (choice) list.push({ in: place as DerivedParam["in"], name, from: choice });
         if (choice && "storage" in choice) {
           fromStorage.set(id, (fromStorage.get(id) ?? new Set()).add(part));
         }
@@ -562,20 +556,17 @@ export class DerivedTracker {
     }
     // A read whose own value comes from another read, or that needs a value fetched for its own
     // address, is no source: a call makes one read, with no argument.
-    /** @param {DerivedParam["from"]} from */
-    const fetchable = (from) =>
+    const fetchable = (from: DerivedParam["from"]) =>
       !("operation" in from) ||
       (!(first.get(from.operation) ?? []).some((d) => "operation" in d.from) &&
         !firstParams.has(from.operation));
-    /** @type {Map<string, DerivedValue[]>} */
-    const headers = new Map();
+    const headers: Map<string, DerivedValue[]> = new Map();
     for (const [id, list] of first) {
       const kept = list.filter(({ from }) => fetchable(from));
       kept.sort((a, b) => byCode(a.header.toLowerCase(), b.header.toLowerCase()));
       if (kept.length > 0) headers.set(id, kept);
     }
-    /** @type {Map<string, DerivedParam[]>} */
-    const params = new Map();
+    const params: Map<string, DerivedParam[]> = new Map();
     for (const [id, list] of firstParams) {
       const kept = list.filter(({ from }) => fetchable(from));
       kept.sort((a, b) => PLACES.indexOf(a.in) - PLACES.indexOf(b.in) || byCode(a.name, b.name));
@@ -586,30 +577,30 @@ export class DerivedTracker {
 
   /**
    * The source to name of the ones that matched every time, or null.
-   * @param {string} id @param {Set<string>} candidates
-   * @param {Map<string, RecordedOperation>} byId
-   * @param {boolean} param  a parameter's source, whose read must need no argument
-   * @returns {DerivedParam["from"] | null}
+   * @param param  a parameter's source, whose read must need no argument
    */
-  #choose(id, candidates, byId, param) {
+  #choose(
+    id: string,
+    candidates: Set<string>,
+    byId: Map<string, RecordedOperation>,
+    param: boolean,
+  ): DerivedParam["from"] | null {
     const sorted = [...candidates].sort();
     for (const c of sorted) {
       const [kind, name] = c.split(SEP);
       if (kind !== "c") continue;
-      const cookie = /** @type {string} */ (name);
+      const cookie = name!;
       if (this.#cookieName(cookie)) return { cookie };
     }
     // A page storage entry needs no call either (behaviour 71); never a header's source, since a
     // header taken from page storage is often a bearer credential.
     for (const c of param ? sorted : []) {
-      const [kind, host, storage, field] = /** @type {[string, string, string, string]} */ (
-        c.split(SEP)
-      );
+      const [kind, host, storage, field] = c.split(SEP) as [string, string, string, string];
       if (kind !== "s") continue;
       return field === "" ? { storage, host } : { storage, host, field };
     }
     for (const c of sorted) {
-      const [kind, operation, field] = /** @type {[string, string, string]} */ (c.split(SEP));
+      const [kind, operation, field] = c.split(SEP) as [string, string, string];
       if (kind !== "r" || operation === id) continue;
       const source = byId.get(operation);
       if (!source || !source.read || !source.callable || source.replyTop !== "object") continue;
@@ -667,9 +658,8 @@ export class DerivedTracker {
  * Behaviour 27's wording of a derived value's source: `cookie XSRF-TOKEN`, or
  * `field csrfToken of get-session`; behaviour 71's `field id of page storage sessions.grs on
  * www.shop.example`, or `page storage visitor on www.shop.example` for a whole entry.
- * @param {DerivedParam["from"]} from
  */
-const sourceText = (from) => {
+const sourceText = (from: DerivedParam["from"]) => {
   if ("cookie" in from) return `cookie ${from.cookie}`;
   if ("storage" in from) {
     const entry = `page storage ${from.storage} on ${from.host}`;
@@ -680,47 +670,48 @@ const sourceText = (from) => {
 
 /**
  * A derived value as behaviour 27 writes it: `X-CSRF-Token: field csrfToken of get-session`.
- * @param {DerivedValue} derived
  */
-export function derivedText(derived) {
+export function derivedText(derived: DerivedValue) {
   return `${derived.header}: ${sourceText(derived.from)}`;
 }
 
 /**
  * A derived parameter as behaviour 63 writes it: `p1: field cartId of get-cart`.
- * @param {DerivedParam} derived
  */
-export function derivedParamText(derived) {
+export function derivedParamText(derived: DerivedParam) {
   return `${derived.name}: ${sourceText(derived.from)}`;
 }
 
 /**
  * The reads a call makes to fetch its derived values, each once, sorted: the ones the write's
  * question names (`with a token from get-session`).
- * @template {{ from: DerivedParam["from"] }} T
- * @param {readonly T[]} derived  headers' or parameters'
- * @returns {string[]}
+ * @param derived  headers' or parameters'
  */
-export function derivedReads(derived) {
-  const ids = new Set();
+export function derivedReads<T extends { from: DerivedParam["from"] }>(
+  derived: readonly T[],
+): string[] {
+  const ids = new Set<string>();
   for (const { from } of derived) if ("operation" in from) ids.add(from.operation);
-  return /** @type {string[]} */ ([...ids].sort());
+  return [...ids].sort();
 }
 
 /**
  * A call's derived headers with their values fetched fresh (behaviour 27): each cookie from the
  * agent container's jar, each field from the reply of the read Vimma called for it. The first
  * value that cannot be had, or cannot be sent as it is, makes the whole call fail with its source.
- * @param {readonly DerivedValue[]} derived
- * @param {{ cookies: ReadonlyMap<string, string>, replies: ReadonlyMap<string, unknown> }} values
- *   `cookies`: exactly the cookies the agent container's jar would send to the operation's URL,
- *   in the browser's order, the first of a name kept, so that a cookie of the same name of
- *   another host or path is never sent; `replies`: each source read's parsed JSON reply by id
- * @returns {[string, string][] | { missing: string }}
+ * @param values  `cookies`: exactly the cookies the agent container's jar would send to the
+ *   operation's URL, in the browser's order, the first of a name kept, so that a cookie of the
+ *   same name of another host or path is never sent; `replies`: each source read's parsed JSON
+ *   reply by id
  */
-export function derivedHeaders(derived, { cookies, replies }) {
-  /** @type {[string, string][]} */
-  const out = [];
+export function derivedHeaders(
+  derived: readonly DerivedValue[],
+  {
+    cookies,
+    replies,
+  }: { cookies: ReadonlyMap<string, string>; replies: ReadonlyMap<string, unknown> },
+): [string, string][] | { missing: string } {
+  const out: [string, string][] = [];
   for (const d of derived) {
     const value = valueOf(d.from, { cookies, replies });
     if (typeof value !== "string" || !VALUE.test(value)) return { missing: sourceText(d.from) };
@@ -731,33 +722,37 @@ export function derivedHeaders(derived, { cookies, replies }) {
 
 /**
  * The key of a page storage entry in a call's fetched values: its page's host and its key.
- * @param {string} host @param {string} key
  */
-export const storageKey = (host, key) => `${host}${SEP}${key}`;
+export const storageKey = (host: string, key: string) => `${host}${SEP}${key}`;
 
 /**
- * The value at `field` of `value`, or undefined. @param {unknown} value @param {string} field
- * @returns {unknown}
+ * The value at `field` of `value`, or undefined.
  */
-function fieldOf(value, field) {
+function fieldOf(value: unknown, field: string): unknown {
   for (const name of field.split(".")) {
     value =
-      isRecord(value) && Object.hasOwn(/** @type {object} */ (value), name)
-        ? /** @type {Record<string, unknown>} */ (value)[name]
+      isRecord(value) && Object.hasOwn(value as object, name)
+        ? (value as Record<string, unknown>)[name]
         : undefined;
   }
   return value;
 }
 
+/** A call's fetched values (derivedHeaders, derivedParamValues). */
+type FetchedValues = {
+  cookies: ReadonlyMap<string, string>;
+  replies: ReadonlyMap<string, unknown>;
+  storage?: ReadonlyMap<string, string>;
+};
+
 /**
  * The value of `from` in a call's fetched values (derivedHeaders), or undefined: a page storage
  * entry's from `storage`, its whole text or the field of its JSON object (behaviour 71).
- * @param {DerivedParam["from"]} from
- * @param {{ cookies: ReadonlyMap<string, string>, replies: ReadonlyMap<string, unknown>,
- *   storage?: ReadonlyMap<string, string> }} values
- * @returns {unknown}
  */
-function valueOf(from, { cookies, replies, storage }) {
+function valueOf(
+  from: DerivedParam["from"],
+  { cookies, replies, storage }: FetchedValues,
+): unknown {
   if ("cookie" in from) return cookies.get(from.cookie);
   if ("storage" in from) {
     const text = storage?.get(storageKey(from.host, from.storage));
@@ -779,12 +774,11 @@ function valueOf(from, { cookies, replies, storage }) {
       return undefined;
     }
   }
-  /** @type {unknown} */
-  let value = replies.get(from.operation);
+  let value: unknown = replies.get(from.operation);
   for (const name of from.field.split(".")) {
     value =
-      isRecord(value) && Object.hasOwn(/** @type {object} */ (value), name)
-        ? /** @type {Record<string, unknown>} */ (value)[name]
+      isRecord(value) && Object.hasOwn(value as object, name)
+        ? (value as Record<string, unknown>)[name]
         : undefined;
   }
   return value;
@@ -793,12 +787,11 @@ function valueOf(from, { cookies, replies, storage }) {
 /**
  * The page storage entries a call's derived parameters read (behaviour 71), each page's host
  * once with its keys sorted, hosts sorted.
- * @param {readonly DerivedParam[]} params
- * @returns {{ host: string, keys: string[] }[]}
  */
-export function derivedStorage(params) {
-  /** @type {Map<string, Set<string>>} */
-  const byHost = new Map();
+export function derivedStorage(
+  params: readonly DerivedParam[],
+): { host: string; keys: string[] }[] {
+  const byHost: Map<string, Set<string>> = new Map();
   for (const { from } of params) {
     if (!("storage" in from)) continue;
     const keys = byHost.get(from.host) ?? new Set();
@@ -815,15 +808,14 @@ export function derivedStorage(params) {
  * fetches a header's, keyed `<in> <name>` (`path p1`, `query storeId`, `body form_key`). The
  * first value that cannot be had, or cannot be sent as it is, makes the whole call fail, named
  * by the parameter and its source.
- * @param {readonly DerivedParam[]} params
- * @param {{ cookies: ReadonlyMap<string, string>, replies: ReadonlyMap<string, unknown>,
- *   storage?: ReadonlyMap<string, string> }} values  as derivedHeaders takes them, and the page
- *   storage entries read for the call, by storageKey (behaviour 71)
- * @returns {Map<string, string> | { missing: string }}
+ * @param values  as derivedHeaders takes them, and the page storage entries read for the call,
+ *   by storageKey (behaviour 71)
  */
-export function derivedParamValues(params, values) {
-  /** @type {Map<string, string>} */
-  const out = new Map();
+export function derivedParamValues(
+  params: readonly DerivedParam[],
+  values: FetchedValues,
+): Map<string, string> | { missing: string } {
+  const out: Map<string, string> = new Map();
   for (const d of params) {
     const value = valueOf(d.from, values);
     if (typeof value !== "string" || !VALUE.test(value)) {
@@ -837,22 +829,25 @@ export function derivedParamValues(params, values) {
 /**
  * A cookie of the call's container as the host reads it from the jar (nsICookie), unexpired and
  * not partitioned under another site.
- * @typedef {object} JarCookie
- * @property {string} name
- * @property {string} value
- * @property {string} host  the host or domain it was set for, without a leading dot
- * @property {boolean} domain  set with a Domain attribute: sent to the hosts under `host` too
- * @property {string} path
- * @property {boolean} httpOnly
- * @property {number} created  when it was made, for the browser's order
  */
+export type JarCookie = {
+  name: string;
+  value: string;
+  /** the host or domain it was set for, without a leading dot */
+  host: string;
+  /** set with a Domain attribute: sent to the hosts under `host` too */
+  domain: boolean;
+  path: string;
+  httpOnly: boolean;
+  /** when it was made, for the browser's order */
+  created: number;
+};
 
 /**
  * RFC 6265's path-match (5.1.4): the cookie's path is the request's, or a prefix of it that ends
  * at a `/`.
- * @param {string} requestPath @param {string} cookiePath
  */
-function pathMatches(requestPath, cookiePath) {
+function pathMatches(requestPath: string, cookiePath: string) {
   if (requestPath === cookiePath) return true;
   if (!requestPath.startsWith(cookiePath)) return false;
   return cookiePath.endsWith("/") || requestPath[cookiePath.length] === "/";
@@ -865,13 +860,10 @@ function pathMatches(requestPath, cookiePath) {
  * that name of another host or path is never sent. An HttpOnly cookie is left out: no page
  * script could have copied it into a header, so a header that matched one matched by chance.
  * Nothing for an address that is not `https`, which a recorded call never is.
- * @param {readonly JarCookie[]} jar  the container's cookies of the address's site
- * @param {string} url
- * @returns {Map<string, string>}
+ * @param jar  the container's cookies of the address's site
  */
-export function sentCookies(jar, url) {
-  /** @type {Map<string, string>} */
-  const out = new Map();
+export function sentCookies(jar: readonly JarCookie[], url: string): Map<string, string> {
+  const out: Map<string, string> = new Map();
   if (!URL.canParse(url)) return out;
   const { protocol, hostname, pathname } = new URL(url);
   if (protocol !== "https:") return out;
@@ -887,24 +879,23 @@ export function sentCookies(jar, url) {
   return out;
 }
 
+type SourceOperation = Partial<Pick<RecordedOperation, "derived" | "derivedParams">>;
+
 /**
  * The fields of the reply of `id` that a derived value of the description comes from (behaviour
  * 27), each once, sorted: what is left out of that read's reply when an agent calls it itself, so
  * that the value reaches no agent on either route. Every operation of the description counts, in
  * `only` or not, since Vimma may call any read of it for a derived value.
  * A parameter's source counts as a header's (behaviour 63).
- * @param {readonly Partial<Pick<RecordedOperation, "derived" | "derivedParams">>[]} operations
- * @param {string} id
- * @returns {string[]}
  */
-export function derivedSourceFields(operations, id) {
-  const fields = new Set();
+export function derivedSourceFields(operations: readonly SourceOperation[], id: string): string[] {
+  const fields = new Set<string>();
   for (const op of operations) {
     for (const { from } of [...(op.derived ?? []), ...(op.derivedParams ?? [])]) {
       if ("operation" in from && from.operation === id) fields.add(from.field);
     }
   }
-  return /** @type {string[]} */ ([...fields].sort());
+  return [...fields].sort();
 }
 
 /**
@@ -912,34 +903,33 @@ export function derivedSourceFields(operations, id) {
  * values it took out that are long enough to be a derived value, which the caller withholds
  * wherever else the reply holds them. Null when the text is not a JSON object, so that a reply
  * Vimma cannot read to take the fields out is not passed on whole.
- * @param {string} text  the reply as the site sent it
- * @param {readonly string[]} fields  dotted paths of at most PATH_LEVELS names
- * @returns {{ text: string, values: string[] } | null}
+ * @param text  the reply as the site sent it
+ * @param fields  dotted paths of at most PATH_LEVELS names
  */
-export function withoutDerivedFields(text, fields) {
-  /** @type {unknown} */
-  let reply;
+export function withoutDerivedFields(
+  text: string,
+  fields: readonly string[],
+): { text: string; values: string[] } | null {
+  let reply: unknown;
   try {
     reply = JSON.parse(text);
   } catch {
     return null;
   }
   if (!isRecord(reply)) return null;
-  /** @type {string[]} */
-  const values = [];
+  const values: string[] = [];
   for (const field of fields) {
     const names = field.split(".");
-    const last = /** @type {string} */ (names.pop());
-    /** @type {unknown} */
-    let at = reply;
+    const last = names.pop()!;
+    let at: unknown = reply;
     for (const name of names) {
       at =
-        isRecord(at) && Object.hasOwn(/** @type {object} */ (at), name)
-          ? /** @type {Record<string, unknown>} */ (at)[name]
+        isRecord(at) && Object.hasOwn(at as object, name)
+          ? (at as Record<string, unknown>)[name]
           : undefined;
     }
-    if (!isRecord(at) || !Object.hasOwn(/** @type {object} */ (at), last)) continue;
-    const record = /** @type {Record<string, unknown>} */ (at);
+    if (!isRecord(at) || !Object.hasOwn(at as object, last)) continue;
+    const record = at as Record<string, unknown>;
     const value = record[last];
     if (typeof value === "string" && value.length >= MIN_DERIVED_CHARS) values.push(value);
     delete record[last];

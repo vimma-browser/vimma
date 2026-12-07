@@ -15,21 +15,26 @@
 import { MAX_REPLY_BYTES, readsAsJson } from "./api-reply.ts";
 import { retryAfterMs } from "./api-rate.ts";
 
-/** @typedef {"status" | "not-json" | "field" | "persisted-query" | "graphql-document"} DriftSignal */
+export type DriftSignal = "status" | "not-json" | "field" | "persisted-query" | "graphql-document";
 
-/** @import { GraphqlShape } from "./recorded-description.ts" */
+import type { GraphqlShape } from "./recorded-description.ts";
 
 /**
  * What driftOf needs of a recorded operation: `Pick<RecordedCall, "status" | "replyTop" |
  * "replyAlways" | "seen" | "graphql">` of recorded-index.mjs, declared here until that module is
  * in.
- * @typedef {object} DriftShape
- * @property {number} status  the status last seen in the recording
- * @property {"object" | "array" | "other"} replyTop
- * @property {readonly string[]} replyAlways  the top-level names every seen reply held
- * @property {number} [seen]  the requests the recording saw; absent: FIELDS_SEEN or more
- * @property {GraphqlShape} [graphql]  present for a GraphQL operation
  */
+export type DriftShape = {
+  /** the status last seen in the recording */
+  status: number;
+  replyTop: "object" | "array" | "other";
+  /** the top-level names every seen reply held */
+  replyAlways: readonly string[];
+  /** the requests the recording saw; absent: FIELDS_SEEN or more */
+  seen?: number;
+  /** present for a GraphQL operation */
+  graphql?: GraphqlShape;
+};
 
 /**
  * Requests of an operation the recording must have seen before the top-level names its replies
@@ -42,19 +47,16 @@ export const FIELDS_SEEN = 3;
 const PQ_CODE = "PERSISTED_QUERY_NOT_FOUND";
 const PQ_MESSAGE = "PersistedQueryNotFound";
 
-/** @param {unknown} value @returns {"object" | "array" | "other"} */
-const topOf = (value) =>
+const topOf = (value: unknown): "object" | "array" | "other" =>
   Array.isArray(value) ? "array" : value !== null && typeof value === "object" ? "object" : "other";
 const TOP_WORDS = { object: "an object", array: "an array", other: "a single value" };
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-const isObject = (value) => topOf(value) === "object";
+const isObject = (value: unknown): value is Record<string, unknown> => topOf(value) === "object";
 
 /**
  * Whether a GraphQL reply's `errors` say the persisted query is unknown (phase 0, finding 4).
- * @param {unknown} reply
  */
-function persistedQueryMissing(reply) {
+function persistedQueryMissing(reply: unknown) {
   if (!isObject(reply) || !Array.isArray(reply.errors)) return false;
   return reply.errors.some(
     (e) =>
@@ -64,22 +66,21 @@ function persistedQueryMissing(reply) {
 }
 
 /** The error codes a GraphQL server answers a document it cannot parse or validate with (Apollo's). */
-const DOCUMENT_CODES = ["GRAPHQL_VALIDATION_FAILED", "GRAPHQL_PARSE_FAILED"];
+const DOCUMENT_CODES: readonly unknown[] = ["GRAPHQL_VALIDATION_FAILED", "GRAPHQL_PARSE_FAILED"];
 
 /**
  * Whether a GraphQL reply's `errors` say the server rejects the document itself, which is the
  * recording's and never the agent's (decision 58).
- * @param {unknown} reply
  */
-function documentRejected(reply) {
+function documentRejected(reply: unknown) {
   if (!isObject(reply) || !Array.isArray(reply.errors)) return false;
   return reply.errors.some(
-    (e) =>
-      isObject(e) &&
-      isObject(e.extensions) &&
-      DOCUMENT_CODES.includes(/** @type {string} */ (e.extensions.code)),
+    (e) => isObject(e) && isObject(e.extensions) && DOCUMENT_CODES.includes(e.extensions.code),
   );
 }
+
+/** The reply driftOf and replyFits read. */
+type DriftReply = { status: number; contentType: string; text: string; retryAfter?: string };
 
 /**
  * What in a call's reply says the operation no longer matches (behaviour 29), or null.
@@ -94,18 +95,17 @@ function documentRejected(reply) {
  * on backOffOf's other signals (spent rate headers) before it asks driftOf. A 401 or a 403,
  * JSON or not, is never drift either. A reply that is not JSON is "not-json" whatever its other
  * status, so that the caller, which has the status, can tell a challenge from a JSON error.
- * @param {DriftShape} recorded
- * @param {{ status: number, contentType: string, text: string, retryAfter?: string }} reply
- * @returns {{ signal: DriftSignal, detail: string } | null}
  */
-export function driftOf(recorded, reply) {
+export function driftOf(
+  recorded: DriftShape,
+  reply: DriftReply,
+): { signal: DriftSignal; detail: string } | null {
   if (reply.status === 429 || reply.status === 529) return null;
   if (retryAfterMs(reply.retryAfter, 0) !== null) return null;
   // An expired or missing sign-in is no change of the site: the caller says to sign in on the
   // site's pages (behaviour 29, gap G2).
   if (reply.status === 401 || reply.status === 403) return null;
-  /** @type {unknown} */
-  let value;
+  let value: unknown;
   try {
     if (!readsAsJson(reply.contentType, reply.text, MAX_REPLY_BYTES)) {
       throw new TypeError("not JSON");
@@ -151,10 +151,8 @@ export function driftOf(recorded, reply) {
  * whatever the operation's seen count, since ending an allowance costs a question and no new
  * recording, and for a GraphQL operation no `errors` at the top level, whatever the status,
  * since a GraphQL server reports a refused mutation with a 200.
- * @param {DriftShape} recorded
- * @param {{ status: number, contentType: string, text: string, retryAfter?: string }} reply
  */
-export function replyFits(recorded, reply) {
+export function replyFits(recorded: DriftShape, reply: DriftReply) {
   const every = { ...recorded, seen: FIELDS_SEEN };
   if (reply.status >= 400 || driftOf(every, reply) !== null) return false;
   if (!recorded.graphql) return true;
@@ -179,14 +177,19 @@ export const STALE_RUN = 3;
  * that value, and an agent that tries arguments must not wear out an operation that the site
  * still serves. An unknown persisted query still marks at once, since it names the recorded hash,
  * and a GraphQL document the server no longer validates still counts, since it is the recording's.
- * @param {number} run  replies of another status class in a row before this one
- * @param {{ signal: DriftSignal } | null} drift  driftOf's of this reply
- * @param {number} status  this reply's @param {number} recordedStatus  the operation's
- * @param {{ agentArgs?: boolean }} [call]  `agentArgs`: the request carried a path argument, a
+ * @param run  replies of another status class in a row before this one
+ * @param drift  driftOf's of this reply
+ * @param status  this reply's @param recordedStatus  the operation's
+ * @param call  `agentArgs`: the request carried a path argument, a
  *   query parameter, a body field or a variable the agent chose (recorded-request.mjs)
- * @returns {{ stale: boolean, run: number }}
  */
-export function driftStep(run, drift, status, recordedStatus, call = {}) {
+export function driftStep(
+  run: number,
+  drift: { signal: DriftSignal } | null,
+  status: number,
+  recordedStatus: number,
+  call: { agentArgs?: boolean } = {},
+): { stale: boolean; run: number } {
   const same = Math.floor(status / 100) === Math.floor(recordedStatus / 100);
   if (drift === null) return { stale: false, run: same ? 0 : run };
   // Of another class than the recorded one: an operation recorded with a 4xx keeps the rules of
@@ -207,14 +210,13 @@ export function driftStep(run, drift, status, recordedStatus, call = {}) {
 
 /**
  * The tool error of a stale operation: it no longer matches the site, use the pages.
- * @param {string} name  the service's @param {string} operation  its id
+ * @param name  the service's @param operation  its id
  */
-export const staleError = (name, operation) =>
+export const staleError = (name: string, operation: string) =>
   `${operation} of ${name} no longer matches the site: Vimma refuses it until the user records ` +
   `${name} again (:api record ${name}). Use the site's pages`;
 
 /**
  * `:api`'s `stale (2 operations)`.
- * @param {number} count
  */
-export const staleText = (count) => `stale (${count} operation${count === 1 ? "" : "s"})`;
+export const staleText = (count: number) => `stale (${count} operation${count === 1 ? "" : "s"})`;

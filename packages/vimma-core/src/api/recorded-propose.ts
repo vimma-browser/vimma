@@ -40,70 +40,104 @@ import { keptFor } from "./recorded-constants.mjs";
 import { isCheckoutBasket, relabelRefusal } from "./recorded-index.ts";
 import { readsAsPaying } from "./recorded-shape.ts";
 
-/** @import { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.ts" */
+import type { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.ts";
 
 export { MAX_ONLY_IDS };
 
 /** A service's name (apis-file.mjs, NAME; agent-apis behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
-/**
- * A proposal as checkRecordedProposal accepted it.
- * @typedef {object} RecordedProposal
- * @property {string} name
- * @property {string} site  the description's registrable domain
- * @property {string} purpose
- * @property {string[]} only  the proposed ids, reads first, each list in the description's order;
- *   a widening's holds the ids in force too
- * @property {string[]} reads
- * @property {string[]} writes
- * @property {number} total  the seen operations of the description
- * @property {string} recorded  the description's day
- * @property {MediaEntry[]} media  each proposed operation's kept `Accept`, as [id, media type],
- *   and its body's kept `Content-Type`, as [id, media type, "Content-Type"], in the order of
- *   `only` (behaviour 56): the question names them
- * @property {KeptValues} values  the values the site sent every time that a keep writes
- *   (behaviours 59 and 60): the seen list's, none for a widening, whose keep writes none
- * @property {[string, string, string, string][]} routes  each proposed operation as a person
- *   reads it, [id, method, where, GraphQL name or ""] (routeOf), in the order of `only`: the
- *   question names each operation by it (behaviour 17)
- * @property {[string, string, string][]} [searches]  the proposed writes that Vimma reads as
- *   searches sent by `POST` (behaviour 68, isPostSearch), as [id, method, path template], in
- *   the order of `writes`; absent when there is none, and always for a widening, whose
- *   question offers no `r`
- */
+/** A proposal as checkRecordedProposal accepted it. */
+export type RecordedProposal = {
+  name: string;
+  /** the description's registrable domain */
+  site: string;
+  purpose: string;
+  /**
+   * the proposed ids, reads first, each list in the description's order; a widening's holds the
+   * ids in force too
+   */
+  only: string[];
+  reads: string[];
+  writes: string[];
+  /** the seen operations of the description */
+  total: number;
+  /** the description's day */
+  recorded: string;
+  /**
+   * each proposed operation's kept `Accept`, as [id, media type], and its body's kept
+   * `Content-Type`, as [id, media type, "Content-Type"], in the order of `only` (behaviour 56):
+   * the question names them
+   */
+  media: MediaEntry[];
+  /**
+   * the values the site sent every time that a keep writes (behaviours 59 and 60): the seen
+   * list's, none for a widening, whose keep writes none
+   */
+  values: KeptValues;
+  /**
+   * each proposed operation as a person reads it, [id, method, where, GraphQL name or ""]
+   * (routeOf), in the order of `only`: the question names each operation by it (behaviour 17)
+   */
+  routes: [string, string, string, string][];
+  /**
+   * the proposed writes that Vimma reads as searches sent by `POST` (behaviour 68,
+   * isPostSearch), as [id, method, path template], in the order of `writes`; absent when there
+   * is none, and always for a widening, whose question offers no `r`
+   */
+  searches?: [string, string, string][];
+};
 
 /**
  * The values the filter of behaviours 57 and 58 kept beside a seen list. `scoped`: the values of
  * decision 61, each [name, value, ids] with the operations whose requests sent it, written only
  * by keptFor (recorded-constants.mjs); absent from a proposal's values, which keptFor made.
- * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
- *   more: number }} KeptValues
  */
+export type KeptValues = {
+  headers: [string, string][];
+  defaults: [string, string | number | boolean][];
+  scoped?: [string, string | number | boolean, string[]][];
+  carried?: [string, string[]][];
+  more: number;
+};
 
-/** No kept value. @returns {KeptValues} */
-const noValues = () => ({ headers: [], defaults: [], more: 0 });
+/** No kept value. */
+const noValues = (): KeptValues => ({ headers: [], defaults: [], more: 0 });
+
+/** An agent's proposal as vimma_api_propose passed it, for checkRecordedProposal. */
+type ProposalArgs = {
+  name: unknown;
+  purpose: unknown;
+  only: unknown;
+  spec?: unknown;
+  base?: unknown;
+};
+/** What checkRecordedProposal checks a proposal against. */
+type ProposalState = {
+  description: RecordedDescription | null;
+  running: boolean;
+  inForce: readonly string[] | null;
+  constants?: KeptValues | null;
+};
 
 /**
  * Behaviour 16's checks, before anything is asked: no `spec` or `base`, a description of that
  * name whose recording has stopped, 1 to 20 of its ids, each of an operation on the site's own
  * hosts that Vimma can send, and a purpose of one printable line. A proposal that names a service
  * in force widens it (behaviour 19) and must add an id.
- * @param {{ name: unknown, purpose: unknown, only: unknown, spec?: unknown, base?: unknown }} args
- * @param {{ description: RecordedDescription | null, running: boolean,
- *   inForce: readonly string[] | null, constants?: KeptValues | null }} state  `description`:
- *   the seen list or the kept description of that name; `running`: a recording of that name
- *   still runs; `inForce`: the ids already approved for this agent, or null; `constants`: the
- *   seen list's kept values
- * @returns {{ proposal: RecordedProposal, adds: string[] } | { error: string }}
- *   `adds`: the ids the proposal adds to those in force, every id without a service in force. For
+ * @param state  `description`: the seen list or the kept description of that name; `running`: a
+ *   recording of that name still runs; `inForce`: the ids already approved for this agent, or
+ *   null; `constants`: the seen list's kept values
+ * @returns `adds`: the ids the proposal adds to those in force, every id without a service in force. For
  *   a widening, `proposal.only` is the widened list, the ids in force and the added ones (as
  *   api-propose.mjs's Widening holds it), at most MAX_ONLY_IDS. The host passes `inForce` only for
  *   a service of this name made from this description: a new recording replaces the seen list
  *   (behaviour 14), and a try of the old one is not widened by a proposal of the new one.
  */
-export function checkRecordedProposal({ name, purpose, only, spec, base }, state) {
+export function checkRecordedProposal(
+  { name, purpose, only, spec, base }: ProposalArgs,
+  state: ProposalState,
+): { proposal: RecordedProposal; adds: string[] } | { error: string } {
   if (spec !== undefined || base !== undefined) {
     return {
       error:
@@ -142,7 +176,7 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
       error: `only must list ${MIN_PROPOSED_IDS} to ${MAX_PROPOSED_IDS} operation ids of the recording`,
     };
   }
-  const named = new Set(/** @type {string[]} */ (only));
+  const named = new Set(only as string[]);
   const byId = new Map(description.operations.map((op) => [op.id, op]));
   for (const id of named) {
     const problem = idProblem(description, byId, id, "proposed");
@@ -170,7 +204,7 @@ export function checkRecordedProposal({ name, purpose, only, spec, base }, state
     // widening offers none, since the picker labels an operation kept that way.
     const searches = description.operations
       .filter((op) => proposal.writes.includes(op.id) && isPostSearch(op))
-      .map((op) => /** @type {[string, string, string]} */ ([op.id, op.method, op.path]));
+      .map((op): [string, string, string] => [op.id, op.method, op.path]);
     return {
       proposal: searches.length ? { ...proposal, searches } : proposal,
       adds: proposal.only,
@@ -202,12 +236,14 @@ const MISSING = "missing";
 /**
  * Why the operation `id` cannot be proposed or kept, MISSING when the description does not hold
  * it, or null. The id passed RECORDED_ID, so it holds nothing to escape in a message.
- * @param {RecordedDescription} description
- * @param {ReadonlyMap<string, RecordedOperation>} byId  the description's operations
- * @param {string} id @param {"proposed" | "kept"} verb
- * @returns {string | null}
+ * @param byId  the description's operations
  */
-function idProblem(description, byId, id, verb) {
+function idProblem(
+  description: RecordedDescription,
+  byId: ReadonlyMap<string, RecordedOperation>,
+  id: string,
+  verb: "proposed" | "kept",
+): string | null {
   const op = byId.get(id);
   if (!op) return MISSING;
   // The description's reader refuses another host already; checked again here, since a proposal
@@ -229,8 +265,8 @@ function idProblem(description, byId, id, verb) {
 const ACTION_WORDS = Object.freeze(["action", "operation", "command", "verb", "intent"]);
 const ACTION_NAMES = Object.freeze(["op", "ops", "cmd"]);
 
-/** Whether a name holds an account word (behaviour 37). @param {string} name */
-const accountName = (name) => {
+/** Whether a name holds an account word (behaviour 37). */
+const accountName = (name: string) => {
   const words = wordsOf(name);
   return ACCOUNT_RAW.test(name) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
 };
@@ -238,9 +274,8 @@ const accountName = (name) => {
 /**
  * Every field name of a body's shape, at every level the shape holds, in objects and in a list's
  * elements.
- * @param {FieldShape | Record<string, FieldShape>} shape @returns {string[]}
  */
-function fieldNames(shape) {
+function fieldNames(shape: FieldShape | Record<string, FieldShape>): string[] {
   if (typeof shape === "string") return [];
   if (Array.isArray(shape)) return shape.flatMap((element) => fieldNames(element));
   return Object.entries(shape).flatMap(([name, inner]) => [name, ...fieldNames(inner)]);
@@ -258,9 +293,8 @@ function fieldNames(shape) {
  * behaviour 50's and none of a change's (changeText); no body field that chooses an action; and
  * a path template, query names and body field names, at every level the shape holds, with no
  * account word and no method-override name (behaviour 37).
- * @param {RecordedOperation} op
  */
-export function isPostSearch(op) {
+export function isPostSearch(op: RecordedOperation) {
   if (op.kind !== "rest" || op.method !== "POST" || op.read || !op.callable) return false;
   if (op.failed === true || op.created === true) return false;
   if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
@@ -279,7 +313,7 @@ export function isPostSearch(op) {
   for (const text of [op.id, op.path]) {
     if (readsAsPaying(text) || changeText(text)) return false;
   }
-  const action = (/** @type {string} */ name) =>
+  const action = (name: string) =>
     ACTION_NAMES.includes(name.toLowerCase()) ||
     ACTION_WORDS.some((word) => holds(wordsOf(name), word));
   if (fields.some(action)) return false;
@@ -287,20 +321,29 @@ export function isPostSearch(op) {
   return !names.some((name) => accountName(name) || METHOD_OVERRIDE.test(name));
 }
 
+/** What the user picked in the picker's keep, for checkPicked. */
+type Picked = {
+  name: string;
+  purpose: unknown;
+  only: readonly string[];
+  readOps: readonly string[];
+};
+
 /**
  * The checks of the picker's keep (behaviour 20, decision 20), which the user made in Vimma's
  * own picker rather than an agent in a question: 1 to MAX_ONLY_IDS ids of the seen list, each
  * of an operation on the site's own hosts that Vimma can send, labels (`readOps`) only on kept
  * ids that `read_ops` turns into reads (recorded-index.mjs relabelRefusal), and a purpose of one
  * printable line. Ids are never renamed: the proposal holds the description's own.
- * @param {{ name: string, purpose: unknown, only: readonly string[],
- *   readOps: readonly string[] }} picked
- * @param {RecordedDescription} description  the seen list the picker showed
- * @param {KeptValues} [values]  its kept values, which the picker listed above its purpose prompt
- * @returns {{ proposal: RecordedProposal, readOps: string[] } | { error: string,
- *   purpose?: true }}  `purpose`: the purpose was refused, so the prompt asks for it again
+ * @param description  the seen list the picker showed
+ * @param values  its kept values, which the picker listed above its purpose prompt
+ * @returns `purpose`: the purpose was refused, so the prompt asks for it again
  */
-export function checkPicked({ name, purpose, only, readOps }, description, values = noValues()) {
+export function checkPicked(
+  { name, purpose, only, readOps }: Picked,
+  description: RecordedDescription,
+  values: KeptValues = noValues(),
+): { proposal: RecordedProposal; readOps: string[] } | { error: string; purpose?: true } {
   if (typeof name !== "string" || !NAME.test(name)) {
     return { error: "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter" };
   }
@@ -327,7 +370,7 @@ export function checkPicked({ name, purpose, only, readOps }, description, value
         error: `${typeof id === "string" && RECORDED_ID.test(id) ? id : "an id"} is labelled a read but not kept`,
       };
     }
-    const why = relabelRefusal(/** @type {RecordedOperation} */ (byId.get(id)));
+    const why = relabelRefusal(byId.get(id)!);
     if (why) return { error: `${id}: ${why}` };
   }
   if (!isPurpose(purpose) || hasInvisible(purpose)) {
@@ -344,11 +387,14 @@ export function checkPicked({ name, purpose, only, readOps }, description, value
 
 /**
  * A checked proposal of the ids `named`, reads first, each list in the description's order.
- * @param {string} name @param {string} purpose @param {RecordedDescription} description
- * @param {ReadonlySet<string>} named @param {KeptValues} [values]
- * @returns {RecordedProposal}
  */
-function proposalOf(name, purpose, description, named, values = noValues()) {
+function proposalOf(
+  name: string,
+  purpose: string,
+  description: RecordedDescription,
+  named: ReadonlySet<string>,
+  values: KeptValues = noValues(),
+): RecordedProposal {
   const chosen = description.operations.filter((op) => named.has(op.id));
   const reads = chosen.filter((op) => op.read).map((op) => op.id);
   const writes = chosen.filter((op) => !op.read).map((op) => op.id);
@@ -362,17 +408,13 @@ function proposalOf(name, purpose, description, named, values = noValues()) {
     total: description.operations.length,
     recorded: description.recorded,
     values: keptFor(values, named),
-    routes: [...reads, ...writes].map((id) => {
-      const op = /** @type {RecordedOperation} */ (chosen.find((o) => o.id === id));
-      return /** @type {[string, string, string, string]} */ ([
-        id,
-        ...routeOf(op, description.site),
-      ]);
+    routes: [...reads, ...writes].map((id): [string, string, string, string] => {
+      const op = chosen.find((o) => o.id === id)!;
+      return [id, ...routeOf(op, description.site)];
     }),
     media: [...reads, ...writes].flatMap((id) => {
       const op = chosen.find((o) => o.id === id);
-      /** @type {MediaEntry[]} */
-      const out = [];
+      const out: MediaEntry[] = [];
       if (typeof op?.accept === "string") out.push([id, op.accept]);
       if (typeof op?.contentType === "string") out.push([id, op.contentType, "Content-Type"]);
       return out;
@@ -383,42 +425,43 @@ function proposalOf(name, purpose, description, named, values = noValues()) {
 /**
  * A kept media type a question names (behaviour 56): [id, type] for an `Accept`, and
  * [id, type, "Content-Type"] for a body's type.
- * @typedef {[string, string] | [string, string, "Content-Type"]} MediaEntry
  */
+export type MediaEntry = [string, string] | [string, string, "Content-Type"];
 
 /**
  * The media types a question names (behaviour 60), each with the ids that send it, in the order
  * first listed: `sends Accept application/x.shop+json;version=2 with search-products`, and
  * `sends Content-Type application/vnd.shop+json with add-item`. Each group is its header and
  * type, as `Accept application/json`.
- * @param {readonly (readonly string[])[]} media  MediaEntry
- * @returns {[string, string[]][]}
+ * @param media  MediaEntry
  */
-export function mediaGroups(media) {
-  /** @type {Map<string, string[]>} */
-  const groups = new Map();
+export function mediaGroups(media: readonly (readonly string[])[]): [string, string[]][] {
+  const groups: Map<string, string[]> = new Map();
   for (const [id, type, header = "Accept"] of media) {
     const key = `${header} ${type}`;
-    groups.set(key, [...(groups.get(key) ?? []), /** @type {string} */ (id)]);
+    groups.set(key, [...(groups.get(key) ?? []), id as string]);
   }
   return [...groups];
 }
 
-/** `n` with its thousands grouped, as `1,281`. @param {number} n */
-const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/** `n` with its thousands grouped, as `1,281`. */
+const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
  * The operations a question lists, as `:mcp log` shows them: reads, then changes, which ask each
  * time (behaviour 26), then the searches sent by `POST` that `r` would keep as reads (behaviour
  * 68), each by its method and path.
- * @param {readonly string[]} reads @param {readonly string[]} writes
- * @param {readonly (readonly [string, string, string])[]} searches
- * @param {Map<string, string>} shown  routeTexts
- * @param {string | null} [off]  the service's name when its changes stay off once kept
- *   (decision 70)
+ * @param shown  routeTexts
+ * @param off  the service's name when its changes stay off once kept (decision 70)
  */
-const listed = (reads, writes, searches, shown, off = null) => {
-  const of = (/** @type {readonly string[]} */ ids) => ids.map((id) => shown.get(id)).join(", ");
+const listed = (
+  reads: readonly string[],
+  writes: readonly string[],
+  searches: readonly (readonly [string, string, string])[],
+  shown: Map<string, string>,
+  off: string | null = null,
+) => {
+  const of = (ids: readonly string[]) => ids.map((id) => shown.get(id)).join(", ");
   const changes = off
     ? `${counted(writes.length, "change")}, off until :api set ${off} write on`
     : changesWord(writes.length);
@@ -432,25 +475,35 @@ const listed = (reads, writes, searches, shown, off = null) => {
 };
 
 /**
- * What a question says of its searches sent by `POST` (behaviour 68). @param {number} n
+ * What a question says of its searches sent by `POST` (behaviour 68).
  */
-export const searchesWord = (n) =>
+export const searchesWord = (n: number) =>
   n === 1
     ? "1 search sent by POST, asked each time unless r keeps it as a read"
     : `${grouped(n)} searches sent by POST, asked each time unless r keeps them as reads`;
+
+/** Kept values as a question lists them: a proposal's, or those a widening carries. */
+type ShownValues = {
+  headers?: readonly (readonly [string, string])[];
+  defaults?: readonly (readonly [string, string | number | boolean])[];
+};
+/** How recordedProposeWhat words its question. */
+type ProposeWhatOptions = {
+  lifetime?: "conversation" | "connection";
+  adds?: readonly string[];
+  keepWrites?: boolean;
+  keeps?: boolean;
+  writesOff?: boolean;
+  carried?: ShownValues | null;
+  signIn: "conversation" | "workspace";
+};
 
 /**
  * The question's `what` (behaviours 17 and 19): the name, the site, the purpose, and every id it
  * asks about, reads first, with the count of the seen operations. A widening (`adds`, given only
  * when a service is in force) asks about the ids it adds, which `added` holds in that order.
  * `only`, `reads` and `writes` are the whole proposal's, which `:mcp request` shows.
- * @param {RecordedProposal} proposal
- * @param {{ lifetime?: "conversation" | "connection", adds?: readonly string[],
- *   keepWrites?: boolean, keeps?: boolean, writesOff?: boolean,
- *   carried?: { headers?: readonly (readonly [string, string])[],
- *     defaults?: readonly (readonly [string, string | number | boolean])[] } | null,
- *   signIn: "conversation" | "workspace" }} options
- *   `lifetime`: how long a try lasts (agent-apis behaviour 55); `keepWrites`: a widening adds a
+ * @param options  `lifetime`: how long a try lasts (agent-apis behaviour 55); `keepWrites`: a widening adds a
  *   write and `write` is true after `:api keep` (keptWrite), so that its hint says the keep gives
  *   writes; `keeps`: a widening of a kept file whose `k` writes exactly what it adds (decision
  *   70); `writesOff`: a widening that adds a write and leaves `write = false` once kept, which its
@@ -460,7 +513,7 @@ export const searchesWord = (n) =>
  *   is the agent workspace's (behaviour 19)
  */
 export function recordedProposeWhat(
-  proposal,
+  proposal: RecordedProposal,
   {
     lifetime = "connection",
     adds,
@@ -469,7 +522,7 @@ export function recordedProposeWhat(
     writesOff = false,
     carried = null,
     signIn,
-  },
+  }: ProposeWhatOptions,
 ) {
   const asked = adds === undefined ? null : new Set(adds);
   // The question lists what a widening adds; `reads` and `writes` stay whole, so that `:mcp
@@ -536,17 +589,23 @@ export function recordedProposeWhat(
   };
 }
 
+/** The counts keptWrite decides from. */
+type KeptWriteCounts = { write: boolean; keptWrites: number; addedWrites: number };
+
 /**
  * `write` after `:api keep` of a widening (behaviour 19, decision 27): `true` when the widening
  * adds a write to a file whose `only` kept none before it, so that the writes it turns on are the
  * ones its question listed; else as the file had it, so that a `write = false` the user set
  * beside writes already kept is never undone by a widening.
- * @param {{ write: boolean, keptWrites: number, addedWrites: number }} counts  `write`: the
- *   file's; `keptWrites`: the writes of its `only` before the keep (after `read_ops`);
- *   `addedWrites`: the writes the widening adds
+ * @param counts  `write`: the file's; `keptWrites`: the writes of its `only` before the keep
+ *   (after `read_ops`); `addedWrites`: the writes the widening adds
  */
-export const keptWrite = ({ write, keptWrites, addedWrites }) =>
+export const keptWrite = ({ write, keptWrites, addedWrites }: KeptWriteCounts) =>
   addedWrites > 0 && keptWrites === 0 ? true : write;
+
+/** What recordedFileText writes of a proposal. */
+type FileProposal = Pick<RecordedProposal, "site" | "purpose" | "only" | "writes"> &
+  Partial<Pick<RecordedProposal, "values">>;
 
 /**
  * The text of `apis/<name>.toml` for a keep (behaviours 18, 20 and 21, decision 27): `source`,
@@ -555,16 +614,16 @@ export const keptWrite = ({ write, keptWrites, addedWrites }) =>
  * labels, else `write = false`. No `proposed` line: a keep confirms the service, since the
  * proposal's question showed what `:api confirm` would. The values are the checked proposal's: no
  * other text of an agent's reaches the file (docs/security/08-config-toml.md F11).
- * @param {Pick<RecordedProposal, "site" | "purpose" | "only" | "writes"> & Partial<Pick<RecordedProposal, "values">>} proposal
- * @param {{ readOps?: readonly string[] }} [options]
  */
-export function recordedFileText(proposal, { readOps = [] } = {}) {
+export function recordedFileText(
+  proposal: FileProposal,
+  { readOps = [] }: { readOps?: readonly string[] } = {},
+) {
   const relabelled = readOps.filter((id) => proposal.only.includes(id));
   const writes = proposal.writes.some(
     (id) => proposal.only.includes(id) && !relabelled.includes(id),
   );
-  const list = (/** @type {readonly string[]} */ ids) =>
-    `[${ids.map((id) => tomlLiteral(id)).join(", ")}]`;
+  const list = (ids: readonly string[]) => `[${ids.map((id) => tomlLiteral(id)).join(", ")}]`;
   return [
     'source = "recorded"',
     `site = ${tomlLiteral(proposal.site)}`,
@@ -581,11 +640,10 @@ export function recordedFileText(proposal, { readOps = [] } = {}) {
 /**
  * The lines of a kept value table (behaviour 59): a blank line, `[name]`, and each key and value
  * the filter kept, which passed its tests and the file reader's rules; none when it holds none.
- * @param {string} name @param {readonly (readonly [string, string | number | boolean])[]} entries
  */
-function table(name, entries) {
+function table(name: string, entries: readonly (readonly [string, string | number | boolean])[]) {
   if (!entries.length) return [];
-  const value = (/** @type {string | number | boolean} */ v) =>
+  const value = (v: string | number | boolean) =>
     typeof v === "string" ? tomlLiteral(v) : String(v);
   return ["", `[${name}]`, ...entries.map(([k, v]) => `${tomlLiteral(k)} = ${value(v)}`)];
 }
@@ -593,21 +651,28 @@ function table(name, entries) {
 /**
  * A proposal's kept values as its question lists them (behaviour 60): the defaults, then the
  * headers, each as [name, value as text].
- * @param {{ headers?: readonly (readonly [string, string])[],
- *   defaults?: readonly (readonly [string, string | number | boolean])[] } | null | undefined}
- *   values
- * @returns {[string, string][]}
  */
-const valuesShown = (values) => [
-  ...(values?.defaults ?? []).map(([k, v]) => /** @type {[string, string]} */ ([k, String(v)])),
-  ...(values?.headers ?? []).map(([k, v]) => /** @type {[string, string]} */ ([k, v])),
+const valuesShown = (values: ShownValues | null | undefined): [string, string][] => [
+  ...(values?.defaults ?? []).map(([k, v]): [string, string] => [k, String(v)]),
+  ...(values?.headers ?? []).map(([k, v]): [string, string] => [k, v]),
 ];
 
 /** How many kept values a question's detail names before it counts the rest. */
 const SHOWN_VALUES = 6;
 
-/** `n` and its noun, `1 read`, `3 writes`. @param {number} n @param {string} noun */
-const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
+/** `n` and its noun, `1 read`, `3 writes`. */
+const counted = (n: number, noun: string) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
+
+/** What recordedKeepNotice reports of a keep. */
+type KeptCounts = {
+  name: string;
+  reads: number;
+  writes: number;
+  write: boolean;
+  writeAllowance: boolean;
+  values?: number;
+  searches?: number;
+};
 
 /**
  * The notice of a keep of a recorded service (behaviours 18 and 19, decision 27): what was kept
@@ -615,10 +680,9 @@ const counted = (n, noun) => `${grouped(n)} ${noun}${n === 1 ? "" : "s"}`;
  * and the commands that turn writes and the allowance off. Writes kept while `write` stays off
  * (a widening kept beside writes the user turned off) are said to be refused, with the command
  * that turns them on.
- * @param {{ name: string, reads: number, writes: number, write: boolean,
- *   writeAllowance: boolean, values?: number, searches?: number }} kept  the counts of the file's
- *   `only` after the keep, `read_ops` applied, and the file's `write` and `write_allowance` after
- *   it; `searches`: how many of the reads `r` labelled, searches sent by `POST` (behaviour 68)
+ * @param kept  the counts of the file's `only` after the keep, `read_ops` applied, and the file's
+ *   `write` and `write_allowance` after it; `searches`: how many of the reads `r` labelled,
+ *   searches sent by `POST` (behaviour 68)
  */
 export function recordedKeepNotice({
   name,
@@ -628,7 +692,7 @@ export function recordedKeepNotice({
   writeAllowance,
   values = 0,
   searches = 0,
-}) {
+}: KeptCounts) {
   // Behaviour 68: the reads `r` labelled are named, and `:api` shows which they are.
   const of = searches
     ? `, ${grouped(searches)} of them ${searches === 1 ? "a search" : "searches"} sent by POST ` +
@@ -654,9 +718,9 @@ export function recordedKeepNotice({
  * The notice of `:api set <name> write on` on a recorded service (behaviour 26): as a keep's that
  * turns writes on (recordedKeepNotice), that each write asks, what `m` on its question allows and
  * the command that turns `m` off; with `write_allowance = false`, only that each write asks.
- * @param {string} name @param {boolean} writeAllowance  the file's `write_allowance`
+ * @param writeAllowance  the file's `write_allowance`
  */
-export const recordedWriteOnNotice = (name, writeAllowance) =>
+export const recordedWriteOnNotice = (name: string, writeAllowance: boolean) =>
   writeAllowance
     ? `${name}: write on; each write asks, and m on its question allows ` +
       `${RECORDED_ALLOWANCE_WRITES} more of its operation (:api set ${name} write_allowance off)`

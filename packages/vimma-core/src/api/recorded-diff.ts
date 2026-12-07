@@ -24,40 +24,61 @@ import { truncate } from "../ui/statusbar.mjs";
 import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.mjs";
 import { MAX_RECORDED_OPERATIONS, needsCookie } from "./recorded-description.ts";
 
-/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.ts" */
+import type { RecordedDescription, RecordedOperation } from "./recorded-description.ts";
 
-/**
- * @typedef {object} RecordedDiff
- * @property {string[]} added  ids only the new recording holds, in its order
- * @property {string[]} gone  ids only the kept description holds, in its order
- * @property {string[]} changed  ids both hold whose operation differs, in the new recording's order
- * @property {string[]} onlyGone  ids of `only` the new recording does not hold, in `only`'s order
- * @property {string[]} [unseen]  ids of the kept description the new recording did not see, which
- *   stay as they were (decision 62), in its order; absent from a plain diffDescriptions
- * @property {string[]} [cleared]  stale ids the new recording saw, whose mark a `y` clears
- * @property {string[]} [stale]  stale ids it did not see, which stay stale after a `y`
- * @property {"needed" | "not needed"} [cookie]  a `y` changes whether calls need a cookie for
- *   the site (decision 57): the new recording sent one and the kept did not, or the reverse;
- *   absent when it stays
- * @property {([string, string | null] | [string, string | null, "Content-Type"])[]} [media]  each
- *   changed operation whose kept `Accept` a `y` changes, with the new one or null for none, and
- *   each whose body's kept `Content-Type` it changes, marked "Content-Type" (behaviour 60);
- *   absent when none does
- * @property {ValueChange[]} [values]  each kept value a `y` writes (diffValues); absent when none
- * @property {[KeptTable, number][]} [full]  per table, the values a `y` does not write because
- *   the table is full; absent when none
- * @property {[KeptTable, number][]} [refused]  per table, the values a `y` does not write because
- *   the file's reader refuses their line; absent when none
- */
+export type RecordedDiff = {
+  /** ids only the new recording holds, in its order */
+  added: string[];
+  /** ids only the kept description holds, in its order */
+  gone: string[];
+  /** ids both hold whose operation differs, in the new recording's order */
+  changed: string[];
+  /** ids of `only` the new recording does not hold, in `only`'s order */
+  onlyGone: string[];
+  /**
+   * ids of the kept description the new recording did not see, which stay as they were (decision
+   * 62), in its order; absent from a plain diffDescriptions
+   */
+  unseen?: string[];
+  /** stale ids the new recording saw, whose mark a `y` clears */
+  cleared?: string[];
+  /** stale ids it did not see, which stay stale after a `y` */
+  stale?: string[];
+  /**
+   * a `y` changes whether calls need a cookie for the site (decision 57): the new recording sent
+   * one and the kept did not, or the reverse; absent when it stays
+   */
+  cookie?: "needed" | "not needed";
+  /**
+   * each changed operation whose kept `Accept` a `y` changes, with the new one or null for none,
+   * and each whose body's kept `Content-Type` it changes, marked "Content-Type" (behaviour 60);
+   * absent when none does
+   */
+  media?: ([string, string | null] | [string, string | null, "Content-Type"])[];
+  /** each kept value a `y` writes (diffValues); absent when none */
+  values?: ValueChange[];
+  /** per table, the values a `y` does not write because the table is full; absent when none */
+  full?: [KeptTable, number][];
+  /**
+   * per table, the values a `y` does not write because the file's reader refuses their line;
+   * absent when none
+   */
+  refused?: [KeptTable, number][];
+};
 
-/** @typedef {"headers" | "defaults"} KeptTable */
-/** @typedef {string | number | boolean} KeptValue */
+export type KeptTable = "headers" | "defaults";
+export type KeptValue = string | number | boolean;
 /**
  * One value a `y` to the diff writes (behaviour 60): its table, its name as the line will hold it
  * (the file's spelling of a header it has, since a header's name is the same in any case), the
  * file's value or null for a new line, and the new recording's value.
- * @typedef {{ table: KeptTable, name: string, was: KeptValue | null, value: KeptValue }} ValueChange
  */
+export type ValueChange = {
+  table: KeptTable;
+  name: string;
+  was: KeptValue | null;
+  value: KeptValue;
+};
 
 /** The most ids diffText names of one group; the rest are counted. */
 export const MAX_SHOWN_IDS = 5;
@@ -69,13 +90,11 @@ const PLAIN_ID = /^[\w./:-]+$/;
 /**
  * JSON with the names of every object sorted, so that two shapes that differ only in the order of
  * their names (a merge sees replies in another order) compare equal.
- * @param {unknown} value
- * @returns {string}
  */
-function canonical(value) {
+function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value !== null && typeof value === "object") {
-    const rec = /** @type {Record<string, unknown>} */ (value);
+    const rec = value as Record<string, unknown>;
     const names = Object.keys(rec).sort();
     return `{${names.map((n) => `${JSON.stringify(n)}:${canonical(rec[n])}`).join(",")}}`;
   }
@@ -90,12 +109,10 @@ function canonical(value) {
  * `replyAlways` in first-seen order while a kept description holds it sorted (descriptionText).
  * A standing allowance keeps it too (recorded-index.mjs RecordedCall.shape), so that "changed"
  * has one definition for the diff and for a covered write (recorded-apis decision 23).
- * @param {RecordedOperation} op
- * @returns {string}
  */
-export function callShape(op) {
+export function callShape(op: RecordedOperation): string {
   const { status, derived, replyAlways, ...rest } = op;
-  const shape = /** @type {Partial<RecordedOperation>} */ (rest);
+  const shape = rest as Partial<RecordedOperation>;
   delete shape.id;
   delete shape.seen;
   const sources = Array.isArray(derived) ? derived.map(canonical).sort() : canonical(derived);
@@ -111,12 +128,9 @@ export function callShape(op) {
 /**
  * A description's operations by id, as text; one of the wrong shape is skipped, so that the
  * diff never throws on what the caller hands it.
- * @param {RecordedDescription} description
- * @returns {Map<string, RecordedOperation>}
  */
-function byId(description) {
-  /** @type {Map<string, RecordedOperation>} */
-  const ops = new Map();
+function byId(description: RecordedDescription): Map<string, RecordedOperation> {
+  const ops: Map<string, RecordedOperation> = new Map();
   const list = Array.isArray(description?.operations) ? description.operations : [];
   for (const op of list) {
     if (op === null || typeof op !== "object") continue;
@@ -135,23 +149,24 @@ function byId(description) {
  * values come from. `onlyGone` holds every id of `only` that is not in both descriptions: one the
  * new recording lacks, and one the kept description never held, which selects nothing today and
  * would come into force on a `y` if it stayed (RA13: a new recording never widens `only`).
- * @param {RecordedDescription} kept  the description in force
- * @param {RecordedDescription} fresh  the new recording's
- * @param {readonly string[]} only  the service's approved ids
- * @returns {RecordedDiff}
+ * @param kept  the description in force
+ * @param fresh  the new recording's
+ * @param only  the service's approved ids
  */
-export function diffDescriptions(kept, fresh, only) {
+export function diffDescriptions(
+  kept: RecordedDescription,
+  fresh: RecordedDescription,
+  only: readonly string[],
+): RecordedDiff {
   const before = byId(kept);
   const after = byId(fresh);
-  /** @type {string[]} */
-  const changed = [];
+  const changed: string[] = [];
   for (const [id, op] of after) {
     const old = before.get(id);
     if (old && callShape(old) !== callShape(op)) changed.push(id);
   }
   const ids = Array.isArray(only) ? only.map((id) => String(id ?? "")) : [];
-  /** @type {NonNullable<RecordedDiff["media"]>} */
-  const media = [];
+  const media: NonNullable<RecordedDiff["media"]> = [];
   for (const id of changed) {
     const was = before.get(id);
     const now = after.get(id);
@@ -170,7 +185,7 @@ export function diffDescriptions(kept, fresh, only) {
     onlyGone: [...new Set(ids)].filter((id) => !(before.has(id) && after.has(id))),
     ...(media.length ? { media } : {}),
     ...(needsCookie(kept) !== needsCookie(fresh)
-      ? { cookie: needsCookie(fresh) ? /** @type {const} */ ("needed") : "not needed" }
+      ? { cookie: needsCookie(fresh) ? "needed" : "not needed" }
       : {}),
   };
 }
@@ -178,10 +193,8 @@ export function diffDescriptions(kept, fresh, only) {
 /**
  * The [name, value] pairs of a table as the caller hands them, those of another shape left out,
  * so that the diff never throws.
- * @param {unknown} list @param {boolean} header
- * @returns {[string, KeptValue][]}
  */
-function pairs(list, header) {
+function pairs(list: unknown, header: boolean): [string, KeptValue][] {
   if (!Array.isArray(list)) return [];
   return list.filter(
     (p) =>
@@ -191,6 +204,17 @@ function pairs(list, header) {
         (!header && (typeof p[1] === "boolean" || Number.isSafeInteger(p[1])))),
   );
 }
+
+/** The service file's tables and its `token_header`, as diffValues reads them. */
+type DiffValuesFile = { headers?: unknown; defaults?: unknown; tokenHeader?: unknown };
+/** The new recording's kept values, as diffValues reads them. */
+type DiffValuesFresh = { headers?: unknown; defaults?: unknown; more?: unknown } | null;
+/** What diffValues adds to a diff. */
+type DiffValuesResult = {
+  values?: ValueChange[];
+  full?: [KeptTable, number][];
+  refused?: [KeptTable, number][];
+};
 
 /**
  * The kept values of behaviour 60's diff: each value of the new recording that the service's file
@@ -204,29 +228,22 @@ function pairs(list, header) {
  * reader refuses on its own (keptLineRefused: a header name past 64 characters, the file's
  * `token_header`, a method-override name) is counted in `refused` and not written either, since its `y`
  * would fail on every new recording.
- * @param {{ headers?: unknown, defaults?: unknown, tokenHeader?: unknown }} file  the service
- *   file's tables and its `token_header`
- * @param {{ headers?: unknown, defaults?: unknown, more?: unknown } | null} fresh  the new
- *   recording's kept values (`more`, those past the filter's caps, is never written)
- * @returns {{ values?: ValueChange[], full?: [KeptTable, number][],
- *   refused?: [KeptTable, number][] }}
+ * @param file  the service file's tables and its `token_header`
+ * @param fresh  the new recording's kept values (`more`, those past the filter's caps, is never
+ *   written)
  */
-export function diffValues(file, fresh) {
-  /** @type {ValueChange[]} */
-  const values = [];
-  /** @type {[KeptTable, number][]} */
-  const full = [];
-  /** @type {[KeptTable, number][]} */
-  const refused = [];
+export function diffValues(file: DiffValuesFile, fresh: DiffValuesFresh): DiffValuesResult {
+  const values: ValueChange[] = [];
+  const full: [KeptTable, number][] = [];
+  const refused: [KeptTable, number][] = [];
   const tokenHeader = typeof file?.tokenHeader === "string" ? file.tokenHeader : null;
-  for (const [table, cap] of /** @type {[KeptTable, number][]} */ ([
+  for (const [table, cap] of [
     ["defaults", MAX_DEFAULTS],
     ["headers", MAX_HEADERS],
-  ])) {
+  ] satisfies [KeptTable, number][]) {
     const header = table === "headers";
-    const key = (/** @type {string} */ name) => (header ? name.toLowerCase() : name);
-    /** @type {Map<string, [string, KeptValue]>} */
-    const had = new Map();
+    const key = (name: string) => (header ? name.toLowerCase() : name);
+    const had: Map<string, [string, KeptValue]> = new Map();
     for (const p of pairs(file?.[table], header)) if (!had.has(key(p[0]))) had.set(key(p[0]), p);
     let lines = had.size;
     let over = 0;
@@ -260,9 +277,8 @@ export function diffValues(file, fresh) {
  * JSON string with every character outside printable ASCII as a \\u escape, so that no bidi,
  * invisible or line-breaking character and no separator of the text can pass for Vimma's; cut in
  * the middle at ID_COLUMNS, because ids are a method and a path and differ at either end.
- * @param {string} id
  */
-function shownId(id) {
+function shownId(id: string) {
   return truncate(PLAIN_ID.test(id) ? id : escaped(id), ID_COLUMNS, "middle");
 }
 
@@ -272,9 +288,8 @@ function shownId(id) {
  * writes it whole and none is written unshown. The reader holds a name to 64 characters (a
  * header's) or DEFAULT_NAME's length and a value to 256, and the recorder keeps values of at most
  * 32, so the text stays bounded.
- * @param {string} text
  */
-const shownWhole = (text) => (PLAIN_ID.test(text) ? text : escaped(text));
+const shownWhole = (text: string) => (PLAIN_ID.test(text) ? text : escaped(text));
 
 /** A default's string that a reader would take for a number or a boolean. */
 const LOOKS_TYPED = /^(?:-?\d+|true|false)$/;
@@ -283,9 +298,9 @@ const LOOKS_TYPED = /^(?:-?\d+|true|false)$/;
  * A kept value as diffText shows it: a number or a boolean as its text; a string whole
  * (shownWhole), and a default's string in quotes when it reads as a number or a boolean, so that
  * `24` and `"24"` read as the two values they are. A header's value is always text.
- * @param {KeptValue} value @param {boolean} typed  whether the table holds other JSON types
+ * @param typed  whether the table holds other JSON types
  */
-function shownValue(value, typed) {
+function shownValue(value: KeptValue, typed: boolean) {
   if (typeof value !== "string") return String(value);
   return typed && LOOKS_TYPED.test(value) ? escaped(value) : shownWhole(value);
 }
@@ -295,9 +310,8 @@ function shownValue(value, typed) {
  * its new value and the old one or `(new)`, whole and none left to count, because no other
  * surface shows a new recording's values of a kept service and none is written unshown; then the
  * values that a full table leaves out, and those whose line the reader refuses.
- * @param {RecordedDiff} diff @returns {string[]}
  */
-function valueParts(diff) {
+function valueParts(diff: RecordedDiff): string[] {
   const changes = (Array.isArray(diff?.values) ? diff.values : []).filter(
     (c) => c && typeof c === "object" && typeof c.name === "string",
   );
@@ -312,8 +326,7 @@ function valueParts(diff) {
           shown.join(", "),
       ]
     : [];
-  /** @param {unknown} list @param {(n: number) => string} why */
-  const notWritten = (list, why) => {
+  const notWritten = (list: unknown, why: (n: number) => string) => {
     for (const [table, n] of Array.isArray(list) ? list : []) {
       if (!(Number.isSafeInteger(n) && n > 0) || (table !== "headers" && table !== "defaults")) {
         continue;
@@ -328,9 +341,8 @@ function valueParts(diff) {
 
 /**
  * One group of the diff: its count, a word, and at most MAX_SHOWN_IDS of its ids.
- * @param {string[]} ids @param {string} word
  */
-function group(ids, word) {
+function group(ids: string[], word: string) {
   const shown = ids.slice(0, MAX_SHOWN_IDS).map(shownId).join(", ");
   const more = ids.length > MAX_SHOWN_IDS ? ` and ${ids.length - MAX_SHOWN_IDS} more` : "";
   return `${word}: ${shown}${more}`;
@@ -339,9 +351,8 @@ function group(ids, word) {
 /**
  * A group of ids as a notice names them: escaped, cut and at most MAX_SHOWN_IDS, the rest
  * counted (`still stale: get-a, get-b`).
- * @param {string} word @param {readonly string[]} ids
  */
-export function idList(word, ids) {
+export function idList(word: string, ids: readonly string[]) {
   return group(Array.isArray(ids) ? ids.map((id) => String(id ?? "")) : [], word);
 }
 
@@ -349,13 +360,10 @@ export function idList(word, ids) {
  * The diff as the notice at a recording's stop shows it, before its `y` and `n`:
  * `2 new, not kept: get-a, get-b · 1 changed: get-y · agents can no longer call: post-x`, each
  * empty group left out.
- * @param {RecordedDiff} diff
  */
-export function diffText(diff) {
-  /** @param {unknown} v @returns {string[]} */
-  const ids = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
-  /** @type {[string[], string][]} */
-  const groups = [
+export function diffText(diff: RecordedDiff) {
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
+  const groups: [string[], string][] = [
     // Decision 60: a new operation joins the description, never `only`.
     [ids(diff?.added), "new, not kept"],
     [ids(diff?.gone), "gone"],
@@ -396,13 +404,14 @@ export function diffText(diff) {
  * The service's `only` after the user's `y` to the diff (RA13): the ids gone from it removed,
  * the rest in their order. Nothing is ever added, whatever the diff holds, because the ids
  * `only` names are the approved ones and a recording is nobody's approval.
- * @param {readonly string[]} only @param {RecordedDiff} diff
- * @returns {string[]}
  */
-export function narrowedOnly(only, diff) {
+export function narrowedOnly(only: readonly string[], diff: RecordedDiff): string[] {
   const gone = new Set(Array.isArray(diff?.onlyGone) ? diff.onlyGone.map(String) : []);
   return (Array.isArray(only) ? only : []).filter((id) => !gone.has(id));
 }
+
+/** What replaceQuestion asks about. */
+type ReplaceWhat = { name: string; site: string; diff: RecordedDiff; dropped?: readonly string[] };
 
 /**
  * The question at the stop of a new recording of a kept service (behaviour 30, decision 62),
@@ -413,12 +422,11 @@ export function narrowedOnly(only, diff) {
  * clears the stale marks of what it saw (behaviour 29).
  * `dropped`: the ids of `read_ops` whose label a `y` drops (droppedRelabels), named so that the
  * `y` is given knowing that those operations ask again as writes.
- * @param {{ name: string, site: string, diff: RecordedDiff, dropped?: readonly string[] }} what
- *   `name` a service name and `site` a kept service's site, both checked when the file was read
+ * @param what  `name` a service name and `site` a kept service's site, both checked when the file
+ *   was read
  */
-export function replaceQuestion({ name, site, diff, dropped = [] }) {
-  /** @param {unknown} v @returns {string[]} */
-  const ids = (v) => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
+export function replaceQuestion({ name, site, diff, dropped = [] }: ReplaceWhat) {
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map((id) => String(id ?? "")) : []);
   const labels = ids(dropped);
   const cleared = ids(diff?.cleared);
   const stale = ids(diff?.stale);
@@ -442,9 +450,9 @@ export function replaceQuestion({ name, site, diff, dropped = [] }) {
  * The notice of `n` (or Esc) to the question of a new recording (decision 62): the kept
  * description stays, and so does each stale mark, which it names, since the user recorded again
  * to clear one.
- * @param {string} name @param {readonly string[]} stale  the service's stale ids
+ * @param stale  the service's stale ids
  */
-export function keptAgainNotice(name, stale) {
+export function keptAgainNotice(name: string, stale: readonly string[]) {
   const list = Array.isArray(stale) ? stale.map((id) => String(id ?? "")) : [];
   const still = list.length
     ? `; still stale: ${list.slice(0, MAX_SHOWN_IDS).map(shownId).join(", ")}`
@@ -453,8 +461,8 @@ export function keptAgainNotice(name, stale) {
   return `${name}: the kept description stays${still}${more}`;
 }
 
-/** Code-unit order, as descriptionText sorts operations. @param {string} a @param {string} b */
-const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+/** Code-unit order, as descriptionText sorts operations. */
+const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * The description a `y` to a new recording writes (decision 62): the kept operations, each one
@@ -465,10 +473,11 @@ const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * when the site changed it (behaviour 29). It goes without a cookie (decision 57) only when every
  * operation it holds was recorded without one. Null past MAX_RECORDED_OPERATIONS together, which
  * no description may hold.
- * @param {RecordedDescription} kept @param {RecordedDescription} fresh
- * @returns {RecordedDescription | null}
  */
-export function mergedDescription(kept, fresh) {
+export function mergedDescription(
+  kept: RecordedDescription,
+  fresh: RecordedDescription,
+): RecordedDescription | null {
   const before = byId(kept);
   const after = byId(fresh);
   const ops = new Map(before);
@@ -480,7 +489,7 @@ export function mergedDescription(kept, fresh) {
   const without = !needsCookie(fresh) && (!unseen || !needsCookie(kept));
   return {
     ...rest,
-    ...(without ? { withoutCookie: /** @type {const} */ (true) } : {}),
+    ...(without ? { withoutCookie: true } : {}),
     operations: [...ops.values()].sort((a, b) => byCode(String(a.id), String(b.id))),
   };
 }
@@ -490,11 +499,14 @@ export function mergedDescription(kept, fresh) {
  * a `y` writes and its diff, with the kept ids it did not see (`unseen`), and of the stale ids
  * the kept description holds, those it saw (`cleared`) and those it did not (`stale`). Null when
  * the two hold more than MAX_RECORDED_OPERATIONS operations together.
- * @param {RecordedDescription} kept @param {RecordedDescription} fresh
- * @param {readonly string[]} only @param {Iterable<string>} staleIds  the service's stale ids
- * @returns {{ merged: RecordedDescription, diff: RecordedDiff } | null}
+ * @param staleIds  the service's stale ids
  */
-export function recordedAgain(kept, fresh, only, staleIds) {
+export function recordedAgain(
+  kept: RecordedDescription,
+  fresh: RecordedDescription,
+  only: readonly string[],
+  staleIds: Iterable<string>,
+): { merged: RecordedDescription; diff: RecordedDiff } | null {
   const merged = mergedDescription(kept, fresh);
   if (!merged) return null;
   const before = byId(kept);
@@ -519,12 +531,9 @@ export function recordedAgain(kept, fresh, only, staleIds) {
  * the new recording adds, since a label for an operation the kept description did not hold was
  * never given for anything the user saw (RA13: a new recording widens nothing). A label of an id
  * neither description holds selects nothing and stays, as the user wrote it.
- * @param {readonly string[]} readOps @param {RecordedDiff} diff
- * @returns {string[]}
  */
-export function droppedRelabels(readOps, diff) {
-  /** @param {unknown} v @returns {string[]} */
-  const ids = (v) => (Array.isArray(v) ? v.map(String) : []);
+export function droppedRelabels(readOps: readonly string[], diff: RecordedDiff): string[] {
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
   const drop = new Set([...ids(diff?.changed), ...ids(diff?.gone), ...ids(diff?.added)]);
   return (Array.isArray(readOps) ? readOps : []).filter((id) => drop.has(id));
 }
@@ -532,10 +541,8 @@ export function droppedRelabels(readOps, diff) {
 /**
  * The service's `read_ops` after the user's `y` to the diff: droppedRelabels' ids removed, the
  * rest in their order. Nothing is ever added.
- * @param {readonly string[]} readOps @param {RecordedDiff} diff
- * @returns {string[]}
  */
-export function narrowedReadOps(readOps, diff) {
+export function narrowedReadOps(readOps: readonly string[], diff: RecordedDiff): string[] {
   const dropped = new Set(droppedRelabels(readOps, diff));
   return (Array.isArray(readOps) ? readOps : []).filter((id) => !dropped.has(id));
 }

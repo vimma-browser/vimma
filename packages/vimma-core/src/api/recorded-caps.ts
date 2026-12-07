@@ -22,23 +22,26 @@ export const DAY_MS = 86_400_000;
  */
 const MAX_KEPT = 5000;
 
-/** @typedef {"read" | "write"} RecordedKind */
-/** @typedef {{ reads: number[], writes: number[] }} RecordedTimes  epoch ms, ascending */
+export type RecordedKind = "read" | "write";
+/** epoch ms, ascending */
+export type RecordedTimes = { reads: number[]; writes: number[] };
 
-const KEYS = /** @type {const} */ ({
-  read: "recorded_reads_per_day",
-  write: "recorded_writes_per_day",
-});
-const LIST = /** @type {const} */ ({ read: "reads", write: "writes" });
+const KEYS: { readonly read: "recorded_reads_per_day"; readonly write: "recorded_writes_per_day" } =
+  {
+    read: "recorded_reads_per_day",
+    write: "recorded_writes_per_day",
+  };
+const LIST: { readonly read: "reads"; readonly write: "writes" } = {
+  read: "reads",
+  write: "writes",
+};
 const PAGES = "use the site's pages";
 
 /**
  * Finite times in the 24 hours before `now`, ascending, at most MAX_KEPT (the latest). A time
  * after `now`, left by a clock set back, is stamped `now`, so that it frees within a day.
- * @param {unknown} list @param {number} now
- * @returns {number[]}
  */
-function pruned(list, now) {
+function pruned(list: unknown, now: number): number[] {
   if (!Array.isArray(list)) return [];
   return list
     .filter((t) => typeof t === "number" && Number.isFinite(t) && t > now - DAY_MS)
@@ -49,13 +52,13 @@ function pruned(list, now) {
 
 /** Each recorded service's calls sent in the last 24 hours, by kind (behaviour 33). */
 export class RecordedCounts {
-  /** @type {Map<string, RecordedTimes>} a Map, so that any name is a service, `__proto__` too */
-  #times = new Map();
+  /** a Map, so that any name is a service, `__proto__` too */
+  #times: Map<string, RecordedTimes> = new Map();
 
   /**
-   * @param {Record<string, { reads: number[], writes: number[] }>} [times]  epoch ms, ascending
+   * @param times  epoch ms, ascending
    */
-  constructor(times = {}) {
+  constructor(times: Record<string, { reads: number[]; writes: number[] }> = {}) {
     for (const [name, { reads = [], writes = [] }] of Object.entries(times)) {
       this.#times.set(name, {
         reads: [...reads].sort((a, b) => a - b),
@@ -67,12 +70,17 @@ export class RecordedCounts {
   /**
    * Whether `n` more calls of `kind` would pass `cap` in the 24 hours before `now`; null when they
    * fit. `cap` 0 refuses every call. Checked before anything is asked (behaviour 33).
-   * @param {string} service @param {RecordedKind} kind @param {number} now
-   * @param {number} cap  the `[mcp]` key in force when the call is made (behaviour 35)
-   * @param {number} [n]  more than one for a batch; less than one is read as one
-   * @returns {{ message: string, retryAfter: number } | null}  retryAfter in ms
+   * @param cap  the `[mcp]` key in force when the call is made (behaviour 35)
+   * @param n  more than one for a batch; less than one is read as one
+   * @returns retryAfter in ms
    */
-  over(service, kind, now, cap, n = 1) {
+  over(
+    service: string,
+    kind: RecordedKind,
+    now: number,
+    cap: number,
+    n = 1,
+  ): { message: string; retryAfter: number } | null {
     n = Math.max(1, n);
     const recent = this.#recent(service, kind, now);
     if (recent.length + n <= cap) return null;
@@ -93,7 +101,7 @@ export class RecordedCounts {
     }
     // The call whose leaving leaves room for the `n`: it exists, since `recent.length + n > cap`
     // and `n <= cap`; it is at most `now`, so the wait is at most a day.
-    const leaving = /** @type {number} */ (recent[recent.length - cap + n - 1]);
+    const leaving = recent[recent.length - cap + n - 1]!;
     const retryAfter = Math.max(1, leaving + DAY_MS - now);
     const calls = recent.length === 1 ? kind : LIST[kind];
     return {
@@ -107,9 +115,8 @@ export class RecordedCounts {
 
   /**
    * Counts `n` calls that were sent.
-   * @param {string} service @param {RecordedKind} kind @param {number} now @param {number} [n]
    */
-  add(service, kind, now, n = 1) {
+  add(service: string, kind: RecordedKind, now: number, n = 1) {
     const times = this.#times.get(service) ?? { reads: [], writes: [] };
     const list = LIST[kind];
     times[list] = pruned([...times[list], ...Array(Math.max(0, n)).fill(now)], now);
@@ -120,9 +127,8 @@ export class RecordedCounts {
    * Takes back one call of `kind` counted at `at` (`add`'s time): the host counts a call as it
    * passes the cap, before it is sent, so that calls made at the same time cannot all fit, and
    * takes it back when nothing was sent after all.
-   * @param {string} service @param {RecordedKind} kind @param {number} at
    */
-  remove(service, kind, at) {
+  remove(service: string, kind: RecordedKind, at: number) {
     const times = this.#times.get(service);
     if (!times) return;
     const list = times[LIST[kind]];
@@ -134,29 +140,25 @@ export class RecordedCounts {
    * A service's calls of `kind` in the 24 hours before `now`, kept pruned. A call stamped after
    * `now` by a clock set back is stamped `now` here and stays so, so that it frees within a day
    * of the first time it is seen, as the refusal said.
-   * @param {string} service @param {RecordedKind} kind @param {number} now
    */
-  #recent(service, kind, now) {
+  #recent(service: string, kind: RecordedKind, now: number) {
     const times = this.#times.get(service);
     if (!times) return [];
     times[LIST[kind]] = pruned(times[LIST[kind]], now);
     return times[LIST[kind]];
   }
 
-  /** @param {string} service */
-  forget(service) {
+  forget(service: string) {
     this.#times.delete(service);
   }
 
   /**
    * What the profile keeps: times only, pruned to 24 hours, services in name order.
-   * @param {number} now
    */
-  text(now) {
-    /** @type {Record<string, RecordedTimes>} */
-    const out = Object.create(null);
+  text(now: number) {
+    const out: Record<string, RecordedTimes> = Object.create(null);
     for (const name of [...this.#times.keys()].sort()) {
-      const t = /** @type {RecordedTimes} */ (this.#times.get(name));
+      const t = this.#times.get(name)!;
       const kept = { reads: pruned(t.reads, now), writes: pruned(t.writes, now) };
       if (kept.reads.length || kept.writes.length) out[name] = kept;
     }
@@ -165,19 +167,15 @@ export class RecordedCounts {
 
   /**
    * Tolerant: anything unreadable is an empty count.
-   * @param {string} text @param {number} now
-   * @returns {RecordedCounts}
    */
-  static read(text, now) {
-    /** @type {unknown} */
-    let value;
+  static read(text: string, now: number): RecordedCounts {
+    let value: unknown;
     try {
       value = JSON.parse(text);
     } catch {
       return new RecordedCounts();
     }
-    /** @type {Record<string, RecordedTimes>} */
-    const times = Object.create(null);
+    const times: Record<string, RecordedTimes> = Object.create(null);
     if (value && typeof value === "object" && !Array.isArray(value)) {
       for (const [name, entry] of Object.entries(value)) {
         if (!entry || typeof entry !== "object") continue;
@@ -192,12 +190,11 @@ export class RecordedCounts {
 /**
  * `recorded 34 days ago; record it again with :api record shop`, or null at 30 days or under, for
  * a day in the future, and for a day that is not one (behaviour 31).
- * @param {string} name  the service's name, as agent-apis behaviour 2 allows it
- * @param {string} recordedDay  the description's `recorded`, `YYYY-MM-DD`
- * @param {string} today  the local day, `YYYY-MM-DD`
- * @returns {string | null}
+ * @param name  the service's name, as agent-apis behaviour 2 allows it
+ * @param recordedDay  the description's `recorded`, `YYYY-MM-DD`
+ * @param today  the local day, `YYYY-MM-DD`
  */
-export function ageWarning(name, recordedDay, today) {
+export function ageWarning(name: string, recordedDay: string, today: string): string | null {
   // describedAge is 0 for a day in the future and for one it cannot read.
   const days = describedAge({ recorded: recordedDay }, today);
   return days > AGE_WARNING_DAYS
