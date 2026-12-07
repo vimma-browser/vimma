@@ -253,7 +253,8 @@ force.
     telemetry writes and what the recording did not cover; behaviours 58, 66 and 69. Since
     changed again: a seen list that no service file holds also waits in the profile and comes
     back after a restart, for 7 days after its stop, and `:api remove <name>` asks before it
-    forgets one; decision 67.)
+    forgets one; decision 67. Since changed again: a stop that saw no operation holds no seen
+    list; decision 72.)
 
     (Since changed: a row of the view leads with the method and the path, as behaviour 17's
     question names an operation, and ends with the id, `operation  GET /api/basket · read ·
@@ -3918,6 +3919,29 @@ value the site sent every time: quantity 1`, as if an agent could only add one; 
     Rejected: a fixed hint with the keys that never apply greyed out, because the line is the
     same length and still asks the user to tell live keys from dead ones; and dropping the
     refusals of keys the hint leaves out, because a key pressed out of habit should say why.
+
+72. **A recording that saw no operation leaves nothing behind.** On Tokmanni, whose search
+    goes to another company's host, a recording saw no operation; its stop read
+    `no operation seen (:api lists them)`, `:api` then listed `tokmanni` with 0 operations as
+    `recorded, not kept`, the status bar showed `○ tokmanni not kept`, a waiting file was
+    written, and `vimma_api_find` offered the agent a proposal of nothing. Each of those asks
+    the user or an agent to act on a list that holds nothing to act on. So a stop that saw no
+    operation holds no seen list: no mark, no waiting file, no row in `:api`, and nothing for
+    an agent to propose. Its notice says what it did see, as before, and ends
+    `nothing to keep` in place of `(:api lists them)`:
+
+    ```text
+    recording shop stopped: no operation seen · 6 replies were page data, not JSON · 9 requests went to search.example, which a recording does not cover · nothing to keep
+    ```
+
+    An earlier seen list of the same name, which this recording would have replaced, stays,
+    because nothing replaced it, and keeps its `○ shop not kept` mark, which is that list's;
+    the empty stop neither counts its operations nor asks behaviour 30's question about a kept
+    service of the name, because there is nothing new to compare. An agent's stop result already says
+    `no operation seen. Do the task on the site's pages.` and is unchanged. Rejected: keeping
+    the empty list for its counts of what was not covered, because the notice and the agent's
+    stop result already carry them, and a list kept only to show counts read as a recording
+    to keep.
 
 ## Security and privacy
 

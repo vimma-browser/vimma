@@ -186,7 +186,7 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
         "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
     );
     expect(recordStopText({ ...base, operations: 0, reason: "agent-gone" })).toBe(
-      "recording shop stopped, its agent disconnected: no operation seen",
+      "recording shop stopped, its agent disconnected: no operation seen · nothing to keep",
     );
   });
 

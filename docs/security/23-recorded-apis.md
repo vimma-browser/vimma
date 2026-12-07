@@ -1354,7 +1354,10 @@ to RA8 and RA12 hold as they are written.
   RA15's filter kept, is written to `vimma/api-recordings/<name>.json` in the profile, the
   profile's own so that another profile never shows it, in a file made empty with mode 0600
   before any text is in it and moved into place, in a folder of mode 0700 (a wider folder is
-  narrowed), and **never** in `apis/`, where it would read as a service. It holds nothing a
+  narrowed), and **never** in `apis/`, where it would read as a service. A recording that saw
+  no operation holds no seen list and writes no file (decision 72), and an earlier file of the
+  name, which it did not replace, stays as it was
+  ([`the_question_the_mark_and_the_stop`](../../tests/browser/browser_vimma_api_record.js)). It holds nothing a
   kept service's two files do not hold together: no raw traffic (RA6), no value the filter
   refused, and no address, header or body value outside RA15's; the values are the same ones a
   keep would write to `apis/<name>.toml` with the same mode, and still go to no model (RA16).
