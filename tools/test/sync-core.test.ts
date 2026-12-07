@@ -294,8 +294,14 @@ describe("syncCore on the real package", () => {
     expect(emitted.filter((p) => p.includes("/") && !p.startsWith("vendor/"))).toEqual([]);
     // Licence and readme stay in packages/: jar.mn packs core/**/*.mjs only.
     expect(emitted.filter((p) => !/\.(mjs|d\.mts)$/.test(p))).toEqual([]);
+    // A TypeScript module (#1246) emits two files: x.mjs and the x.d.mts that types it.
+    const sources = filesUnder(SRC);
+    const typescript = sources.filter(
+      (p) => p.endsWith(".ts") && !p.endsWith(".d.ts") && !p.endsWith(".test.ts"),
+    );
     expect(emitted).toHaveLength(
-      filesUnder(SRC).filter((p) => /\.(mjs|d\.mts)$/.test(p) && !p.endsWith(".test.mjs")).length,
+      sources.filter((p) => /\.(mjs|d\.mts)$/.test(p) && !p.endsWith(".test.mjs")).length +
+        2 * typescript.length,
     );
   });
 
