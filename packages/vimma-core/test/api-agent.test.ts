@@ -1567,6 +1567,10 @@ describe("a recorded service in vimma_api_find (recorded-apis behaviours 15 and 
     const lines = r.operations.split("\n");
     const line = (id: string) => lines.find((l) => l.startsWith(`${id}  `)) ?? "";
     expect(line("get-api-products-p1")).not.toMatch(/not approved$/);
+    // An approved operation's line is the seen list's line, with nothing after it.
+    expect(line("get-api-products-p1")).toBe(
+      "get-api-products-p1  GET /api/products/{p1}  read  query: lang",
+    );
     expect(line("post-api-basket-items")).toMatch(/\S {2}not approved$/);
     expect(line("api:query-SearchProducts")).toMatch(/\S {2}not approved$/);
     const sig = find("shop", index, { operation: "post-api-basket-items" }, { only });

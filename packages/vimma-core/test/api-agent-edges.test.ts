@@ -317,7 +317,7 @@ describe("a read's body on its question (bodyFields, read_ops)", () => {
   });
 
   test("a body without fields to name says so", () => {
-    for (const b of ["[1,2]", "5", "null", "[]"])
+    for (const b of ["[1,2]", "5", "null", "[]", '"ab"'])
       expect(body(b), b).toBe(`a body (${b.length} characters)`);
   });
 
@@ -367,6 +367,11 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
     expect(said(all, { omit: ["error", "message", "errors", "detail"] })).toBe("title");
     expect(said(all, { omit: ["error", "message", "errors", "detail", "title"] })).toBeNull();
     expect(said({ error: "flat", detail: "d" }, { omit: ["error"] })).toBe("d");
+  });
+
+  test("a reply of JSON null or a bare string holds no message", () => {
+    expect(siteMessage("application/json", "null")).toBeNull();
+    expect(siteMessage("application/json", '"Forbidden"')).toBeNull();
   });
 
   test("a blank message is passed over for the next one", () => {
@@ -504,6 +509,22 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
     expect(withheld.body).toBe(
       wrapped("Location: (withheld: the reply holds a value Vimma sends for you)"),
     );
+  });
+
+  test("a redirect without a target, or a check without its pref, names none", () => {
+    const r = callResult(read, { kind: "redirect", status: 302 }, {});
+    expect(r.body).toBe(wrapped("Location: "));
+    expect(agentError(() => callResult(read, { kind: "unchecked" }, {}))).toBe(
+      "Firefox's local network check is off or has an exception (), so Vimma sends no API request",
+    );
+  });
+
+  test("a reply without the field a derived value comes from is shown as it came", () => {
+    const text = JSON.stringify({ id: 1, name: "Rex" });
+    const r = callResult(read, reply({ bytes: bytes(text) }), { omit: ["csrf"] });
+    expect(r.status).toBe(200);
+    expect(r.body).toContain('"name":"Rex"');
+    expect(r.header).toMatch(/^GET https:\/\/pets\.example\/api\/pet\/1 → 200/);
   });
 
   test("a next page's address is cut at 2048 characters", () => {

@@ -491,3 +491,169 @@ describe("the review of Delivery 4", () => {
     );
   });
 });
+
+// The edges of the Link header and of following (RFC 8288 section 3; docs/specs/agent-export.md
+// behaviours 19 to 22): white space where the grammar allows it, a link the reading stops at, the
+// bounds of a header and a target, and the clock and the counts at their limits.
+describe("the edges of the Link header", () => {
+  const T = "https://a.example/2";
+
+  test("white space may surround each ; and =", () => {
+    expect(nextTarget(`<${T}> ; rel=next`)).toBe(T);
+    expect(nextTarget(`<${T}>;rel = "next"`)).toBe(T);
+  });
+
+  test("a parameter without a value is passed over", () => {
+    expect(nextTarget(`<${T}>; foo; rel=next`)).toBe(T);
+  });
+
+  test("a quoted value's backslash takes the next character as it is", () => {
+    expect(nextTarget(`<${T}>; rel="\\next"`)).toBe(T);
+  });
+
+  test("a parameter without a name ends the reading", () => {
+    expect(nextTarget(`<${T}>; ;rel=next`)).toBe("");
+    expect(nextTarget(`<${T}>; "q"rel=next`)).toBe("");
+    expect(nextPage(`<${BASE}/1>; ;rel=prev`, FIRST, BASE, null)).toEqual({ stop: "unread" });
+  });
+
+  test("an unclosed quote ends the reading, and the link is not read", () => {
+    expect(nextTarget(`<${T}>; rel="next`)).toBe("");
+    expect(nextPage(`<${T}>; rel="next`, FIRST, BASE, null)).toEqual({ stop: "unread" });
+  });
+
+  test("a link not followed by a comma is the last one read", () => {
+    expect(nextTarget(`<${T}>; rel=prev <https://a.example/3>; rel=next`)).toBe("");
+    expect(nextTarget(`<${T}>; rel=next <https://a.example/3>`)).toBe(T);
+  });
+
+  test("a header that ends in a comma was read whole", () => {
+    expect(nextPage(`<${BASE}/1>; rel=prev,`, FIRST, BASE, null)).toEqual({ end: true });
+  });
+
+  test("a header longer than 16,384 characters is read up to there, and said to be cut", () => {
+    const head = `<${BASE}/1>; rel=prev`;
+    expect(nextPage(head.padEnd(16_384, ","), FIRST, BASE, null)).toEqual({ end: true });
+    expect(nextPage(head.padEnd(16_385, ","), FIRST, BASE, null)).toEqual({ stop: "unread" });
+  });
+});
+
+describe("the edges of which next target is followed", () => {
+  const follow = (target: string, page = FIRST, base = BASE, tokenQuery: string | null = null) =>
+    nextPage(next(target), page, base, tokenQuery);
+
+  test("a target of exactly 2048 characters is followed; the bound is the target as written", () => {
+    const at = (n: number) => `${BASE}/orders?q=${"a".repeat(n - BASE.length - 10)}`;
+    expect(at(2048)).toHaveLength(2048);
+    expect(follow(at(2048))).toEqual({ url: at(2048) });
+    expect(follow(`${BASE}/orders#${"a".repeat(2100)}`)).toEqual({ stop: "outside" });
+  });
+
+  test("a target that resolves past 2048 characters is not followed", () => {
+    const page = `${BASE}/${"a".repeat(2100)}/x`;
+    expect(follow("y", page)).toEqual({ stop: "outside" });
+    const exact = `${BASE}/${"a".repeat(2048 - BASE.length - 3)}/x`;
+    const url = `${exact.slice(0, -1)}y`;
+    expect(url).toHaveLength(2048);
+    expect(follow("y", exact)).toEqual({ url });
+  });
+
+  test("a target the URL parser cannot read is not followed", () => {
+    expect(follow("https://[bad/2")).toEqual({ stop: "outside" });
+  });
+
+  test("a base that is not an address, or not https, follows nothing", () => {
+    expect(follow(`${BASE}/2`, FIRST, "not an address")).toEqual({ stop: "outside" });
+    const plain = "http://shop.example/api";
+    expect(follow(`${plain}/2`, `${plain}/1`, plain)).toEqual({ stop: "outside" });
+  });
+
+  test("a base written with a slash at its end holds the targets under it", () => {
+    expect(follow(`${BASE}/2`, FIRST, `${BASE}/`)).toEqual({ url: `${BASE}/2` });
+  });
+
+  test("a relative target is checked as the parser resolved it", () => {
+    expect(follow("y", `${BASE}/a%2fb/x`)).toEqual({ stop: "outside" });
+  });
+
+  test("only a segment of dots alone, before any ;, steps out", () => {
+    expect(follow(`${BASE}/a./2`)).toEqual({ url: `${BASE}/a./2` });
+    expect(follow(`${BASE}/.well-known/2`)).toEqual({ url: `${BASE}/.well-known/2` });
+    expect(follow(`${BASE}/..x/2`)).toEqual({ url: `${BASE}/..x/2` });
+    expect(follow(`${BASE}/.../2`)).toEqual({ stop: "outside" });
+  });
+
+  test("the token's parameter is matched with + read as a space, and its ? goes with it", () => {
+    expect(follow(`${BASE}/p?access+token=abc&page=2`, FIRST, BASE, "access token")).toEqual({
+      url: `${BASE}/p?page=2`,
+    });
+    expect(follow(`${BASE}/p?key=abc`, FIRST, BASE, "key")).toEqual({ url: `${BASE}/p` });
+  });
+});
+
+describe("the edges of a page's failure", () => {
+  test("each status is said by its class, each end included", () => {
+    expect(pageFailure(200, "")).toBe("the service replied 200");
+    expect(pageFailure(300, "")).toBe("it answered a redirect (300), which Vimma does not follow");
+    expect(pageFailure(400, "")).toBe("the service refused it (400)");
+    expect(pageFailure(401, "the token was refused")).toBe("the token was refused");
+    expect(pageFailure(500, "")).toBe("the service replied 500");
+  });
+});
+
+describe("the edges of following", () => {
+  test("the clock counts from the start, and a page that arrives at the limit is kept", async () => {
+    const { fetch } = shop(2);
+    const asked: number[] = [];
+    const got = await followPages(firstPage(), {
+      base: BASE,
+      tokenQuery: null,
+      startedAt: MAX_FOLLOW_MS,
+      now: () => MAX_FOLLOW_MS,
+      fetch: (url, n) => {
+        asked.push(n);
+        return fetch(url);
+      },
+    });
+    expect(asked).toEqual([2]);
+    expect(got).toMatchObject({ stop: null });
+    const times = [0, MAX_FOLLOW_MS];
+    const atLimit = await followPages(firstPage(), {
+      base: BASE,
+      tokenQuery: null,
+      startedAt: 0,
+      now: () => times.shift() ?? MAX_FOLLOW_MS,
+      fetch: shop(2).fetch,
+    });
+    expect(atLimit.pages).toHaveLength(2);
+    expect(atLimit.stop).toBeNull();
+  });
+
+  test("pages of exactly 10,000,000 values together are kept", async () => {
+    const got = await followPages(
+      { ...firstPage(), values: MAX_PAGES_VALUES - 5 },
+      {
+        base: BASE,
+        tokenQuery: null,
+        startedAt: 0,
+        now: () => 0,
+        fetch: shop(2, () => ({ values: 5 })).fetch,
+      },
+    );
+    expect(got.pages).toHaveLength(2);
+    expect(got.stop).toBeNull();
+  });
+
+  test("a page named again after another page ends the following", async () => {
+    const loop = shop(3, (i) => (i === 3 ? { link: next(`${BASE}/orders?page=2`) } : {}));
+    const got = await followPages(firstPage(), {
+      base: BASE,
+      tokenQuery: null,
+      startedAt: 0,
+      now: () => 0,
+      fetch: loop.fetch,
+    });
+    expect(got.pages).toHaveLength(3);
+    expect(got.stop).toBe("again");
+  });
+});
