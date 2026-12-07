@@ -27,6 +27,28 @@ describe("npm run typecheck", () => {
     expect(script).toMatch(/\bnode tools\/sjs-typecheck\.ts\b/);
   });
 
+  // #1246: a core module may be TypeScript, which sync-core erases for Firefox. The core gets
+  // tools/'s rules for what can be erased, without Node's types (ADR-005); the root program reads
+  // the .ts sources too, since the browser code's imports reach them through sync-core's .d.mts.
+  it("checks vimma-core's sources as sync-core erases them", () => {
+    const core = json("packages/vimma-core/tsconfig.json");
+    expect(json("package.json").scripts.typecheck).toMatch(
+      /\btsc -p packages\/vimma-core\/tsconfig\.json\b/,
+    );
+    expect(core.extends).toBe("../../tsconfig.json");
+    expect(core.compilerOptions).toEqual({
+      types: [],
+      erasableSyntaxOnly: true,
+      verbatimModuleSyntax: true,
+      allowImportingTsExtensions: true,
+    });
+    expect(core.include).toEqual(["src/**/*.mjs", "src/**/*.ts"]);
+    // The vendored parser is upstream's text, typed by its own .d.mts.
+    expect(core.exclude).toEqual(["src/vendor/"]);
+    expect(root.include).toContain("packages/*/src/**/*.ts");
+    expect(root.compilerOptions.allowImportingTsExtensions).toBe(true);
+  });
+
   it("keeps Node's types out of the browser code's check", () => {
     expect(root.compilerOptions.types).toEqual([]);
     for (const glob of root.include) expect(glob).not.toMatch(/^tools\//);

@@ -140,6 +140,32 @@ describe("TypeScript under tools/ (ADR-025)", () => {
       ]);
     });
 
+    // #1246: a core module written as .ts is linted as the code Firefox gets, and stays pure
+    // (ADR-005).
+    it("lints a vimma-core .ts module under the purity rule, and fails on an enum", async () => {
+      const path = "packages/vimma-core/src/keys/sample.ts";
+      const code = [
+        'import { a } from "resource://gre/modules/A.sys.mjs";',
+        'import { readFileSync } from "node:fs";',
+        "export const b: unknown = [a, readFileSync, ChromeUtils];",
+        "",
+      ].join("\n");
+      const messages = await lint(code, path);
+      expect(messages.map((m) => [m.ruleId, m.line, m.fatal ?? false])).toEqual([
+        ["no-restricted-imports", 1, false],
+        ["no-restricted-imports", 2, false],
+        ["no-restricted-globals", 3, false],
+        ["no-undef", 3, false],
+      ]);
+      const enumMessages = await lint("export enum E {\n  A,\n}\n", path);
+      expect(enumMessages).toHaveLength(1);
+      expect(enumMessages[0]).toMatchObject({
+        fatal: true,
+        line: 1,
+        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+      });
+    });
+
     it("fails on syntax Node cannot erase, at its line and column", async () => {
       const messages = await lint("const a = 1;\nexport enum E {\n  A,\n}\nexport { a };\n");
       expect(messages).toHaveLength(1);

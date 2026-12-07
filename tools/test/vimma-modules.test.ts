@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { jarModules, moduleTypes } from "../gen-vimma-modules.ts";
+import { coreModules, jarModules, moduleTypes } from "../gen-vimma-modules.ts";
+import { tempDir } from "./temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const OUT = new URL("../../types/vimma-modules.d.ts", import.meta.url);
@@ -50,6 +51,20 @@ describe("types/vimma-modules.d.ts (#959, #938)", () => {
     expect([...jarModules(jar, "src/v")]).toEqual([
       ["host/VimmaHost.sys.mjs", "src/v/host/VimmaHost.sys.mjs"],
       ["about/x.mjs", "src/browser/config/vimma/x.mjs"],
+    ]);
+  });
+
+  // #1246: a core module written as .ts is served as core/<name>.mjs, like any other; its
+  // .d.mts shim is a type file, not a URL.
+  it("maps a TypeScript core module to its core/<name>.mjs URL", () => {
+    const src = tempDir("vimma-modules-core-");
+    mkdirSync(join(src, "keys"));
+    mkdirSync(join(src, "page"));
+    writeFileSync(join(src, "keys/keys.ts"), "export const k: number = 1;\n");
+    writeFileSync(join(src, "page/find.mjs"), "export const f = 1;\n");
+    expect([...coreModules(src)].sort()).toEqual([
+      ["core/find.mjs", "src/browser/base/content/vimma/core/find.mjs"],
+      ["core/keys.mjs", "src/browser/base/content/vimma/core/keys.mjs"],
     ]);
   });
 

@@ -9,10 +9,12 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
-    "types": []
+    "types": [],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "packages/*/src/**/*.mjs",
+    "packages/*/src/**/*.ts",
     "src/**/vimma/**/*.mjs",
     "src/browser/base/content/vimma/vimma.js",
     "types/*.d.ts"
