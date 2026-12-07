@@ -3,6 +3,7 @@ import {
   GREP_CAPS,
   GREP_SCOPE_NAMES,
   closedPreview,
+  closedSearchText,
   fitAround,
   grepClosed,
   grepCountText,
@@ -312,6 +313,12 @@ describe("fitAround: a row or preview line fitted to its width, the match in vie
     expect(text.slice(a, b)).toBe("needle");
     expect(text).not.toMatch(/^…?[\udc00-\udfff]/u);
     expect(/[\ud800-\udbff]…?$/u.test(text)).toBe(false);
+  });
+});
+
+describe("fitAround: a line exactly as wide as the box", () => {
+  test("is left whole, with no ellipsis", () => {
+    expect(fitAround("abcdefg", [2, 4], 7, 8)).toEqual({ text: "abcdefg", at: [2, 4] });
   });
 });
 
@@ -767,6 +774,19 @@ const closedTab = (
   agent: false,
   tabs: [],
   ...extra,
+});
+
+describe("closedSearchText: the text the host greps for closed tabs", () => {
+  test("has one field for each title and URL, and nothing else", () => {
+    expect(closedSearchText([closedTab(1, "Ab", "https://c.test/")])).toEqual({
+      text: "Ab\nhttps://c.test/\n",
+      entries: [closedTab(1, "Ab", "https://c.test/")],
+      fields: [
+        { start: 0, entry: 0, tab: 0, field: "title" },
+        { start: 3, entry: 0, tab: 0, field: "url" },
+      ],
+    });
+  });
 });
 
 describe("grepClosed: recently closed tabs and windows match on title and URL", () => {

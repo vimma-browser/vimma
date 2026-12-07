@@ -884,6 +884,26 @@ describe("[addons.keys]", () => {
     });
   });
 
+  test("an id and its _execute_action are one target: one row, and one key on both is no clash", () => {
+    const km = compileKeymap({
+      addons: {
+        keys: {
+          [KEEPASS]: ["ctrl+alt+8", "ctrl+alt+9"],
+          [`${KEEPASS}/_execute_action`]: ["ctrl+alt+9", "ctrl+alt+7"],
+        },
+      },
+    });
+    expect(km.warnings).toEqual([]);
+    expect(km.addonKeys()).toEqual([
+      {
+        name: `addon:${KEEPASS}`,
+        target: { id: KEEPASS, command: null },
+        description: `Open the popup of ${KEEPASS}`,
+        bindings: ["ctrl+alt+8", "ctrl+alt+9", "ctrl+alt+7"],
+      },
+    ]);
+  });
+
   test("an [addons.keys] key that another binding has is refused, naming both", () => {
     const km = compileKeymap({
       keys: { new_tab: ["prefix+c", "ctrl+alt+c"] },

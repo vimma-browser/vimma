@@ -373,11 +373,66 @@ describe("parseHintReply with filterTexts", () => {
     }
   });
 
+  test("a hover target without text gets no text field", () => {
+    const hover = { id: 0, rect, kind: "hover", hoverKind: "listener" };
+    for (const filterTexts of [false, true]) {
+      expect(parseHintReply(one(hover), { hover: true, filterTexts })?.targets).toStrictEqual([
+        hover,
+      ]);
+    }
+  });
+
   test("without the option a hover target with text stays refused and other text is dropped", () => {
     const hover = { id: 0, rect, kind: "hover", hoverKind: "link", text: "Menu" };
     expect(parseHintReply(one(hover), { hover: true })).toBeNull();
     const click = { id: 0, rect, kind: "click", text: "Save" };
     expect(parseHintReply(one(click))?.targets).toEqual([{ id: 0, rect, kind: "click" }]);
+  });
+});
+
+describe("hint text filter: edges", () => {
+  test("a target's text is trimmed, so a filter's last space needs a word after it", () => {
+    const s = type(text(["Go ", "Go on", "Stop"]), "g o");
+    expect(shownTexts(s.state)).toEqual(["Go ", "Go on"]);
+    expect(hintKey(s.state, parseKey("space")).result).toMatchObject({
+      kind: "select",
+      target: { text: "Go on" },
+      byFilter: true,
+    });
+  });
+
+  test("a text session over no targets throws no-targets", () => {
+    expect(() => startHints([], { action: "hint.follow", filter: "text" })).toThrow(
+      expect.objectContaining({ code: "no-targets", message: "no hint targets" }),
+    );
+  });
+
+  test("backspace drops only the filter's last character", () => {
+    const s = type(text(["abcd one", "abcd two", "other"]), "a b c").state;
+    expect(s.filter).toBe("abc");
+    const r = hintKey(s, parseKey("backspace"));
+    expect(r.state.filter).toBe("ab");
+    expect(r.result).toEqual({ kind: "renumber", visible: 2 });
+  });
+
+  test("enter's select is not a filter's, so no keys are swallowed after it", () => {
+    const s = type(text(DOCS), "s e t").state;
+    expect(hintKey(s, parseKey("enter")).result).toEqual({
+      kind: "select",
+      action: "hint.follow",
+      target: s.hints[0]?.target,
+      label: "1",
+      switch: false,
+    });
+  });
+
+  test("a named key is not typed into the filter, even when targets contain its name", () => {
+    const s = text(["tab one", "tab two", "other"]);
+    for (const k of ["tab", "f1", "pagedown"]) {
+      const r = hintKey(s, parseKey(k));
+      expect(r.result, k).toEqual({ kind: "ignored" });
+      expect(r.state, k).toBe(s);
+    }
   });
 });
 
