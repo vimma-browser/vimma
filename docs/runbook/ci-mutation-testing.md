@@ -66,13 +66,15 @@ TypeScript modules: Stryker mutates a core `.ts` module as it does a `.mjs` one,
 `// Stryker disable` comments in it (`tools/mutation/shard.ts` lists both). One gap: Stryker 10.1.1
 treats an `as` expression (`expr as T`, `"x" as const`) as a type node and skips its whole
 subtree, so it makes no mutant of anything inside `expr`, and the module's score looks no worse.
-Core's `.ts` modules therefore use `as` only around a bare identifier, and write `x!`, a type
-argument on a helper or a return type annotation instead (`CONTRIBUTING.md`, "TypeScript in
+Core's `.ts` modules therefore use `as` only around a bare identifier or a plain property read
+of one (`doc.schema as number`), and write `x!`, a type argument on a helper or a return type
+annotation instead (`CONTRIBUTING.md`, "TypeScript in
 vimma-core"). When a folder converts from `.mjs` to `.ts`, run
 `npx stryker run --mutate 'packages/vimma-core/src/<folder>/*.ts'` on the branch and the same
 command with `*.mjs` on the base commit, and compare the two `reports/mutation/mutation.json`:
-the same mutant count, and the same status and mutator for each mutant of each file. A lower
-count means a cast hid code from Stryker. After the conversion merges, the weekly issue's line
+no mutant lost, and no mutant's status or mutator changed, in each file. A lost mutant means a
+cast hid code from Stryker. Extra killed mutants are expected: the parentheses of a JSDoc cast
+(`/** @type {T} */ (x)`) kept Stryker from making some statement-removal mutants. After the conversion merges, the weekly issue's line
 references for those files are out of date until the next run, which re-tests the renamed files
 in full.
 

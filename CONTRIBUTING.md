@@ -387,11 +387,17 @@ Writing a core module in TypeScript:
   survives erasure as a property definition and changes the program.
 - No default export: the `core/<name>.d.mts` that sync-core writes for the browser code's type
   check re-exports with `export *`, which does not carry one, and sync-core refuses it.
-- Avoid `as` except around a bare identifier (`(node as Split)`). Stryker 10.1.1 treats an `as`
-  expression as a type node and skips everything inside it, so `expr as T` and `"x" as const`
-  silently drop every mutant in `expr`, and the same-program check cannot see the loss. Write
-  `x!` to drop `undefined`, a type argument on a helper (`nodeAt<Split>(tree, id)`) to narrow, and
-  a return type annotation instead of `as const`.
+- Use `as` only around a bare identifier (`node as Split`) or a plain property read of one
+  (`doc.schema as number`, with no computed key and no call), which readers of `unknown` data
+  need. Stryker 10.1.1 treats an `as` expression as a type node and skips everything inside it,
+  so `expr as T` and `"x" as const` around anything larger silently drop every mutant in `expr`,
+  and the same-program check cannot see the loss. Write `x!` to drop `undefined`, a type argument
+  on a helper (`nodeAt<Split>(tree, id)`) to narrow, and a return type annotation instead of
+  `as const`.
+- A `// Stryker disable next-line` comment covers one line only. When it sits above a function
+  signature that the added types make longer than the line limit, keep the signature on one line
+  with `// prettier-ignore` and a comment that says why, so the disable still covers the whole
+  signature and the same-program check holds.
 
 Converting a folder follows steps 1 to 7 of "TypeScript in tools/" above, with `Part of #1246`,
 and with these differences:
@@ -407,9 +413,15 @@ and with these differences:
   (positions, comments and the `.mjs` or `.ts` suffix of import specifiers aside), and each
   `// Stryker disable` comment must sit before the same statement. A field without `declare`, a
   type import that became a run-time import, or an edited condition fails it.
-- Then run Stryker on the converted files and on the same files at the base, and compare: the
-  same mutant count, status and mutator per file
-  ([mutation runbook](docs/runbook/ci-mutation-testing.md#mutation-testing-mutationyml)).
+- Then run Stryker on the converted files and on the same files at the base, and compare them
+  per file: no mutant lost and no mutant's status changed
+  ([mutation runbook](docs/runbook/ci-mutation-testing.md#mutation-testing-mutationyml)). Extra
+  killed mutants are expected: a JSDoc cast's parentheses (`/** @type {T} */ (x)`) kept Stryker
+  from making some statement-removal mutants, which the `.ts` file gets.
+- To run the area's mochitests and e2e scenarios, `npm run lane:setup` runs on Node 22, the
+  version in `.nvmrc`, and the lane is rebuilt after the rename with
+  `node tools/artifact-build/artifact-build.ts`
+  ([runbook](docs/runbook/ci-pr-mochitests.md)).
 - A spec that names a converted `.mjs` file is not edited: `docs/specs/README.md` notes the
   rename once for every spec.
 
