@@ -21,7 +21,7 @@ import { isCtlVersion } from "./ctl-version.mjs";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
-import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
+import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.ts";
 import { parseKey } from "../keys/keys.mjs";
 import { MODES } from "../keys/modes.mjs";
 import { STEPS } from "../system/setup-steps.mjs";

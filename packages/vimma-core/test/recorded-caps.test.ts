@@ -3,7 +3,7 @@
 // service over the 24 hours before a call, across connections and across restarts (only times are
 // kept); a call over a cap is busy until the time it frees; 0 writes a day refuses every write.
 import { describe, expect, test } from "vitest";
-import { DAY_MS, RecordedCounts, ageWarning } from "../src/api/recorded-caps.mjs";
+import { DAY_MS, RecordedCounts, ageWarning } from "../src/api/recorded-caps.ts";
 import { clockTime } from "../src/api/api-rate.ts";
 
 const HOUR = 3_600_000;

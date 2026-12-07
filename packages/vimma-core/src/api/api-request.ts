@@ -52,7 +52,7 @@ import { wrapUntrusted } from "../agent/agent.mjs";
 
 import type { ApiIndex, Operation } from "./openapi-index.ts";
 import type { ApiService } from "../config/apis-file.mjs";
-import type { DerivedParam, DerivedValue } from "./recorded-description.mjs";
+import type { DerivedParam, DerivedValue } from "./recorded-description.ts";
 
 /** The longest address built: what common servers and proxies accept in a request line. */
 export const MAX_URL_CHARS = 8192;

@@ -15,9 +15,9 @@ import {
 import type { ApiRequest } from "../src/api/api-request.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
 import type { ApiIndex } from "../src/api/openapi-index.ts";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 
 const WHERE = { granted: true, tried: false, batch: false };

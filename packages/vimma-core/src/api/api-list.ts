@@ -20,22 +20,22 @@ import {
 } from "../config/apis-file.mjs";
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.ts";
 import { clockTime, pausedText } from "./api-rate.ts";
-import { staleText } from "./recorded-drift.mjs";
+import { staleText } from "./recorded-drift.ts";
 import {
   MAX_ONLY_IDS,
   changesWord,
   isOwnHost,
   routeOf,
   routeTexts,
-} from "./recorded-description.mjs";
-import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
+} from "./recorded-description.ts";
+import { recordedRead, relabelRefusal } from "./recorded-index.ts";
 import { keptFor } from "./recorded-constants.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 import { quoteLikes } from "../text/strings.mjs";
 
 import type { ApiAuth } from "../config/apis-file.mjs";
 import type { LastCall, ServicePause } from "./api-rate.ts";
-import type { RecordedDescription, RecordedOperation } from "./recorded-description.mjs";
+import type { RecordedDescription, RecordedOperation } from "./recorded-description.ts";
 import type { NotCovered } from "./recorded-uncovered.mjs";
 
 /** One service file, or one tried service (behaviour 34), as ApiHost lists it. */

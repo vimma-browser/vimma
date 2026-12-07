@@ -11,11 +11,11 @@ import {
   recordedKeepNotice,
   recordedProposeWhat,
   recordedWriteOnNotice,
-} from "../src/api/recorded-propose.mjs";
-import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-propose.ts";
+import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.ts";
 import { keptFor } from "../src/api/recorded-constants.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
 
 const shop = (): RecordedDescription =>
   JSON.parse(

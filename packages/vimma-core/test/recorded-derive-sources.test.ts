@@ -14,8 +14,8 @@ import {
   storageStrings,
   withoutDerivedFields,
   type JarCookie,
-} from "../src/api/recorded-derive.mjs";
-import type { DerivedParam, RecordedOperation } from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-derive.ts";
+import type { DerivedParam, RecordedOperation } from "../src/api/recorded-description.ts";
 
 const TOKEN = "tok-3f9a1c7e5b2d4a6c";
 const HOST = "www.shop.example";

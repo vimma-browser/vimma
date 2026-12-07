@@ -14,7 +14,7 @@ import {
   siteProblem,
   type RecordedDescription,
   type RecordedOperation,
-} from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-description.ts";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),

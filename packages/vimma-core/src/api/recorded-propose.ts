@@ -35,12 +35,12 @@ import {
   changesWord,
   routeOf,
   routeTexts,
-} from "./recorded-description.mjs";
+} from "./recorded-description.ts";
 import { keptFor } from "./recorded-constants.mjs";
-import { isCheckoutBasket, relabelRefusal } from "./recorded-index.mjs";
-import { readsAsPaying } from "./recorded-shape.mjs";
+import { isCheckoutBasket, relabelRefusal } from "./recorded-index.ts";
+import { readsAsPaying } from "./recorded-shape.ts";
 
-/** @import { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { FieldShape, RecordedDescription, RecordedOperation } from "./recorded-description.ts" */
 
 export { MAX_ONLY_IDS };
 

@@ -27,7 +27,7 @@
 
 import { liftSwagger } from "./swagger-lift.ts";
 
-import type { RecordedCall } from "./recorded-index.mjs";
+import type { RecordedCall } from "./recorded-index.ts";
 
 /** Bumped whenever the index's shape or content changes, so a cached index is built again. */
 export const INDEX_VERSION = 7;

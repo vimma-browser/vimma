@@ -9,7 +9,7 @@
 // leak from a name the document may hold: a page's host (`zzfrom.`), a kept `Accept`
 // (`zzaccept`), a GraphQL name (`Zzgql`) and what a recording did not cover (`zzuncovered.`).
 import fc from "fast-check";
-import { readDescription } from "../src/api/recorded-description.mjs";
+import { readDescription } from "../src/api/recorded-description.ts";
 
 const TYPES = ["string", "number", "boolean", "null", "object", "array"];
 

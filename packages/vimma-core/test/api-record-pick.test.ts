@@ -16,15 +16,15 @@ import {
   serviceView,
 } from "../src/api/api-list.ts";
 import { isRead } from "../src/api/openapi-index.ts";
-import { readDescription } from "../src/api/recorded-description.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex, relabelRefusal } from "../src/api/recorded-index.mjs";
+import { readDescription } from "../src/api/recorded-description.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex, relabelRefusal } from "../src/api/recorded-index.ts";
 import {
   MAX_ONLY_IDS,
   checkPicked,
   isPostSearch,
   recordedFileText,
-} from "../src/api/recorded-propose.mjs";
+} from "../src/api/recorded-propose.ts";
 
 /** The picker as the host opens it, with Vimma's reading of a search sent by POST. */
 const pickState = (...args: Parameters<typeof corePickState>) =>

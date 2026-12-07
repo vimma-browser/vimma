@@ -24,15 +24,15 @@
 
 import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.ts";
 import { FORM_TYPE, PLAIN_JSON } from "./api-request.ts";
-import { callShape } from "./recorded-diff.mjs";
-import { hashByGet } from "./recorded-description.mjs";
+import { callShape } from "./recorded-diff.ts";
+import { hashByGet } from "./recorded-description.ts";
 import { searchName } from "./api-words.ts";
-import { derivedParamText } from "./recorded-derive.mjs";
+import { derivedParamText } from "./recorded-derive.ts";
 
 /** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.ts" */
-/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
-/** @import { FieldShape, GraphqlShape } from "./recorded-description.mjs" */
-/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue } from "./recorded-description.ts" */
+/** @import { FieldShape, GraphqlShape } from "./recorded-description.ts" */
+/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.ts" */
 
 /**
  * @typedef {object} RecordedCall  what the tools need of a recorded operation besides the index

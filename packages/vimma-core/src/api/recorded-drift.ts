@@ -17,7 +17,7 @@ import { retryAfterMs } from "./api-rate.ts";
 
 /** @typedef {"status" | "not-json" | "field" | "persisted-query" | "graphql-document"} DriftSignal */
 
-/** @import { GraphqlShape } from "./recorded-description.mjs" */
+/** @import { GraphqlShape } from "./recorded-description.ts" */
 
 /**
  * What driftOf needs of a recorded operation: `Pick<RecordedCall, "status" | "replyTop" |

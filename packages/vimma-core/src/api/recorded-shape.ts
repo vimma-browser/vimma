@@ -43,7 +43,7 @@ import {
   pagingName,
 } from "./recorded-constants.mjs";
 import { readsAsJson } from "./api-reply.ts";
-import { DerivedTracker } from "./recorded-derive.mjs";
+import { DerivedTracker } from "./recorded-derive.ts";
 import {
   DESCRIPTION_FORMAT,
   FIELD_NAME,
@@ -55,11 +55,11 @@ import {
   descriptionText,
   isOwnHost,
   isBatch,
-} from "./recorded-description.mjs";
+} from "./recorded-description.ts";
 
 /**
  * @import { FieldShape, GraphqlShape, JsonType, RecordedDescription, RecordedOperation,
- *   TypeText } from "./recorded-description.mjs"
+ *   TypeText } from "./recorded-description.ts"
  */
 
 /**
@@ -1111,7 +1111,7 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string | null | undefined} contentType  the `Content-Type` every request that sent
  *   a body a call sends again carried, as keptBodyType keeps it (behaviour 56); undefined: no
  *   such body; null: one broke the rule, or two differed
- * @property {import("./recorded-description.mjs").RecordedBody | null} body
+ * @property {import("./recorded-description.ts").RecordedBody | null} body
  * @property {{ name: string, types: Set<string>, unknown: boolean, badVariables: boolean,
  *   variables: Record<string, TypeText>, hash: string | null, document: string | null,
  *   transport: "post" | "get", hashGet: boolean } | null} graphql  `hashGet`: every request
@@ -1166,7 +1166,7 @@ const FORM_NAME = /^[A-Za-z_$][\w$-]{0,63}$/;
  * send again (the operation is not callable); a GET or HEAD with a Content-Type and no body, as
  * axios and fetch wrappers send one, has none. Null: no body.
  * @param {NonNullable<ReturnType<typeof readObservation>>} r
- * @returns {{ body: import("./recorded-description.mjs").RecordedBody,
+ * @returns {{ body: import("./recorded-description.ts").RecordedBody,
  *   fields: Record<string, FieldShape> | null } | null}
  */
 function bodyOf(r) {
@@ -1523,8 +1523,8 @@ function mergeFields(a, b) {
 
 /**
  * Whether two JSON or form bodies are sent alike: with the same type, both a list or neither.
- * @param {import("./recorded-description.mjs").RecordedBody} a
- * @param {import("./recorded-description.mjs").RecordedBody} b
+ * @param {import("./recorded-description.ts").RecordedBody} a
+ * @param {import("./recorded-description.ts").RecordedBody} b
  */
 function sameSending(a, b) {
   if (a.type !== "json" || b.type !== "json") return true;
@@ -2401,7 +2401,7 @@ export class RecordingShapes {
     }
     // A derived value whose source read was left out above cannot be fetched.
     const kept = new Set(operations.map((op) => op.id));
-    /** @param {{ from: import("./recorded-description.mjs").DerivedParam["from"] }} d */
+    /** @param {{ from: import("./recorded-description.ts").DerivedParam["from"] }} d */
     const fetchable = (d) => !("operation" in d.from) || kept.has(d.from.operation);
     operations = operations.map((op) => {
       const { derivedParams, ...rest } = op;

@@ -18,9 +18,9 @@ import {
   isServiceName,
 } from "../config/apis-file.mjs";
 import { MAX_KEPT_DEFAULTS, MAX_KEPT_HEADERS, nameRefused } from "./recorded-constants.mjs";
-import { MAX_DESCRIPTION_CHARS, readDescription } from "./recorded-description.mjs";
+import { MAX_DESCRIPTION_CHARS, readDescription } from "./recorded-description.ts";
 
-/** @import { RecordedDescription } from "./recorded-description.mjs" */
+/** @import { RecordedDescription } from "./recorded-description.ts" */
 
 const WAITING_FORMAT = 1;
 /** How long a recording that was not kept waits after its stop. */

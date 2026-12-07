@@ -22,9 +22,9 @@
 import { escaped } from "./api-agent.ts";
 import { truncate } from "../ui/statusbar.mjs";
 import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.mjs";
-import { MAX_RECORDED_OPERATIONS, needsCookie } from "./recorded-description.mjs";
+import { MAX_RECORDED_OPERATIONS, needsCookie } from "./recorded-description.ts";
 
-/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { RecordedDescription, RecordedOperation } from "./recorded-description.ts" */
 
 /**
  * @typedef {object} RecordedDiff

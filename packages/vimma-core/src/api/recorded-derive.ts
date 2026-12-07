@@ -23,10 +23,10 @@
  * Pure: RecordingShapes (recorded-shape.mjs) feeds it each observed request.
  */
 import { tokenHeaderProblem } from "../config/apis-file.mjs";
-import { MAX_STORAGE_KEYS_READ, STORAGE_KEY } from "./recorded-description.mjs";
+import { MAX_STORAGE_KEYS_READ, STORAGE_KEY } from "./recorded-description.ts";
 
-/** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.mjs" */
-/** @import { FieldShape, RecordedOperation } from "./recorded-description.mjs" */
+/** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.ts" */
+/** @import { FieldShape, RecordedOperation } from "./recorded-description.ts" */
 
 /**
  * The shortest value matched: a short value (`en`, `1`, `true`) equals some field by chance, and

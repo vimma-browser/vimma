@@ -30,7 +30,7 @@ import { addressForAgent } from "./api-request.ts";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.ts";
 import { truncate } from "../ui/statusbar.mjs";
-import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
+import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.ts";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 
 import type { ApiRequest } from "./api-request.ts";

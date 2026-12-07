@@ -7,9 +7,9 @@ import { describe, expect, test } from "vitest";
 import { addressForAgent, ApiRequestError, readKey } from "../src/api/api-request.ts";
 import type { ApiIndex, Operation } from "../src/api/openapi-index.ts";
 import { operationSignature } from "../src/api/openapi-index.ts";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
 import { callResult, recordedFindResult } from "../src/api/api-agent.ts";
 
 const SHOP: RecordedDescription = JSON.parse(

@@ -10,7 +10,7 @@
  */
 
 import { clockTime } from "./api-rate.ts";
-import { AGE_WARNING_DAYS, describedAge } from "./recorded-description.mjs";
+import { AGE_WARNING_DAYS, describedAge } from "./recorded-description.ts";
 
 /** The window of a daily cap. */
 export const DAY_MS = 86_400_000;
