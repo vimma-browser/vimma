@@ -2,6 +2,11 @@ import { describe, test, expect } from "vitest";
 import fc from "fast-check";
 import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
+// Imported here, not inside a test: a module first loaded inside a test gives Stryker per-test
+// coverage of its module-level code, and those mutants then run (and survive) instead of being
+// ignored as static.
+import { createDispatcher } from "../src/keys/dispatcher.mjs";
+import { parseKey } from "../src/keys/keys.mjs";
 import { budget } from "./budget.ts";
 
 describe("actions", () => {
@@ -198,9 +203,7 @@ describe("closest", () => {
 
 // docs/specs/toolbar-toggle.md, decision 1.
 describe("toolbar toggle", () => {
-  test("ctrl+b u runs toggle_toolbar (toolbar.toggle) through the dispatcher", async () => {
-    const { createDispatcher } = await import("../src/keys/dispatcher.mjs");
-    const { parseKey } = await import("../src/keys/keys.mjs");
+  test("ctrl+b u runs toggle_toolbar (toolbar.toggle) through the dispatcher", () => {
     expect(getAction("toggle_toolbar")).toMatchObject({
       id: "toolbar.toggle",
       group: "Navigation",
