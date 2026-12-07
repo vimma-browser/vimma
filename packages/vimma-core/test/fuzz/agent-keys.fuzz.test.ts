@@ -3,11 +3,7 @@
 // limits, or be refused; never a throw, never another action id.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import {
-  AGENT_KEY_ACTIONS,
-  AGENT_KEY_LIMITS,
-  parseAgentKeys,
-} from "../../src/agent/agent-keys.ts";
+import { AGENT_KEY_ACTIONS, AGENT_KEY_LIMITS, parseAgentKeys } from "../../src/agent/agent-keys.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 
 /** Pieces of key notation, refused keys among them, so random joins often parse. */

@@ -13,10 +13,8 @@
 /** The gate's tool for a download: a grant covers it like any other (decision 21). */
 export const DOWNLOAD_TOOL = "vimma_download";
 
-/**
- * @typedef {"executable" | "script" | "installer" | "archive"} DangerKind
- * @typedef {{ kind: DangerKind, text: string }} Danger
- */
+export type DangerKind = "executable" | "script" | "installer" | "archive";
+export type Danger = { kind: DangerKind; text: string };
 
 /** Executables and libraries by extension (decision 31 d), beside Firefox's own list. */
 export const EXECUTABLE_EXTENSIONS = Object.freeze([
@@ -104,16 +102,14 @@ export const ARCHIVE_EXTENSIONS = Object.freeze([
   "img",
 ]);
 
-/** @type {Record<DangerKind, string>} */
-const KIND_TEXT = {
+const KIND_TEXT: Record<DangerKind, string> = {
   executable: "an executable",
   script: "a script",
   installer: "an installer or package",
   archive: "an archive Vimma cannot look inside",
 };
 
-/** @param {DangerKind} kind @param {string} [detail] @returns {Danger} */
-const danger = (kind, detail) => ({
+const danger = (kind: DangerKind, detail?: string): Danger => ({
   kind,
   text: detail ? `${KIND_TEXT[kind]} (${detail})` : KIND_TEXT[kind],
 });
@@ -122,8 +118,8 @@ const danger = (kind, detail) => ({
 // eslint-disable-next-line no-control-regex -- the control characters are what it removes
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
 
-/** @param {unknown} s  one line, without control or bidi characters, cut at `max` */
-function oneLine(s, max = 80) {
+/** @param s  one line, without control or bidi characters, cut at `max` */
+function oneLine(s: unknown, max = 80): string {
   const text = String(s ?? "")
     .replace(UNSAFE, " ")
     .replace(/ {2,}/g, " ")
@@ -135,9 +131,8 @@ function oneLine(s, max = 80) {
 /**
  * A file name's extensions, lower case, last first: `a.tar.gz` → `["gz", "tar"]`. Trailing dots
  * and spaces (which some systems drop) do not hide one.
- * @param {string} name
  */
-function extensions(name) {
+function extensions(name: string): string[] {
   // Stryker disable next-line StringLiteral: no name has no extension, as a name without a dot has none
   const path = String(name ?? "");
   // Stryker disable next-line StringLiteral: split() always gives pop() a part
@@ -153,11 +148,11 @@ function extensions(name) {
 /**
  * Whether a file is dangerous by its name (decision 31 d): core's lists, and Firefox's own
  * executable list when the browser passes it (nsIApplicationReputationService.isExecutable).
- * @param {string} name
- * @param {{ isExecutable?: (name: string) => boolean }} [options]
- * @returns {Danger | null}
  */
-export function dangerousName(name, { isExecutable } = {}) {
+export function dangerousName(
+  name: string,
+  { isExecutable }: { isExecutable?: (name: string) => boolean } = {},
+): Danger | null {
   const [last] = extensions(name);
   if (!last) return null;
   if (SCRIPT_EXTENSIONS.includes(last)) return danger("script");
@@ -174,7 +169,7 @@ export function dangerousName(name, { isExecutable } = {}) {
 }
 
 /** MIME types (decision 31 d), without parameters, lower case. */
-const DANGEROUS_TYPES = /** @type {Record<string, DangerKind>} */ ({
+const DANGEROUS_TYPES: Record<string, DangerKind> = {
   "application/x-executable": "executable",
   "application/x-elf": "executable",
   "application/x-sharedlib": "executable",
@@ -219,25 +214,23 @@ const DANGEROUS_TYPES = /** @type {Record<string, DangerKind>} */ ({
   "application/vnd.rar": "archive",
   "application/x-rar-compressed": "archive",
   "application/x-iso9660-image": "archive",
-});
+};
 
 /**
  * Whether a file is dangerous by the type its server gave.
- * @param {string | undefined | null} type  a Content-Type
- * @returns {Danger | null}
+ * @param type  a Content-Type
  */
-export function dangerousType(type) {
+export function dangerousType(type: string | undefined | null): Danger | null {
   // Stryker disable next-line OptionalChaining,StringLiteral: split() always gives a first part, and no type is no dangerous type
   const bare = String(type ?? "")
     .split(";")[0]
     ?.trim()
     .toLowerCase();
   const kind = bare ? DANGEROUS_TYPES[bare] : undefined;
-  return kind && Object.hasOwn(DANGEROUS_TYPES, /** @type {string} */ (bare)) ? danger(kind) : null;
+  return kind && Object.hasOwn(DANGEROUS_TYPES, bare!) ? danger(kind) : null;
 }
 
-/** @param {Uint8Array} b @param {number[]} sig @param {number} [at] */
-const starts = (b, sig, at = 0) => {
+const starts = (b: Uint8Array, sig: number[], at = 0) => {
   // Stryker disable next-line ConditionalExpression,ArithmeticOperator: defence in depth, also enforced by every() below: past the end b[i] is undefined, which is no byte of a signature
   if (b.length < at + sig.length) return false;
   return sig.every((v, i) => b[at + i] === v);
@@ -249,10 +242,9 @@ export const HEAD_BYTES = 512;
 /**
  * Whether a file is dangerous by its first bytes (decision 31 d): ELF, PE, Mach-O, a `#!` line,
  * and archives Vimma cannot list (gzip, xz, bzip2, 7z, rar, zstd, tar).
- * @param {Uint8Array} head  the first HEAD_BYTES bytes (or fewer: the whole file)
- * @returns {Danger | null}
+ * @param head  the first HEAD_BYTES bytes (or fewer: the whole file)
  */
-export function dangerousContent(head) {
+export function dangerousContent(head: Uint8Array): Danger | null {
   if (starts(head, [0x7f, 0x45, 0x4c, 0x46])) return danger("executable", "ELF");
   if (starts(head, [0x4d, 0x5a])) return danger("executable", "PE");
   for (const sig of [
@@ -285,22 +277,25 @@ export const ZIP_MAX_DIRECTORY = 16 * 1024 * 1024;
 /** The most names listed. */
 export const ZIP_MAX_ENTRIES = 65534;
 
-/** A byte, 0 past the end. @param {Uint8Array} b @param {number} at */
-const byte = (b, at) => b[at] ?? 0;
-/** @param {Uint8Array} b @param {number} at */
-const u16 = (b, at) => byte(b, at) | (byte(b, at + 1) << 8);
-/** @param {Uint8Array} b @param {number} at */
-const u32 = (b, at) => (u16(b, at) | (u16(b, at + 2) << 16)) >>> 0;
+/** A byte, 0 past the end. */
+const byte = (b: Uint8Array, at: number) => b[at] ?? 0;
+const u16 = (b: Uint8Array, at: number) => byte(b, at) | (byte(b, at + 1) << 8);
+const u32 = (b: Uint8Array, at: number) => (u16(b, at) | (u16(b, at + 2) << 16)) >>> 0;
 
 /**
  * Where a zip's central directory is, from the file's tail.
- * @param {Uint8Array} tail  the last ZIP_TAIL_BYTES of the file (or all of it)
- * @param {number} size  the file's size
- * @returns {{ kind: "none" } | { kind: "unlistable" }
- *   | { kind: "zip", offset: number, length: number, entries: number }}
- *   `none`: not a zip; `unlistable`: a zip Vimma will not list (zip64, out of bounds, too big)
+ * @param tail  the last ZIP_TAIL_BYTES of the file (or all of it)
+ * @param size  the file's size
+ * @returns `none`: not a zip; `unlistable`: a zip Vimma will not list (zip64, out of bounds, too
+ *   big)
  */
-export function zipLocate(tail, size) {
+export function zipLocate(
+  tail: Uint8Array,
+  size: number,
+):
+  | { kind: "none" }
+  | { kind: "unlistable" }
+  | { kind: "zip"; offset: number; length: number; entries: number } {
   const base = size - tail.length;
   // Stryker disable next-line ArithmeticOperator: a record starting in the last 21 bytes cannot end with its comment where the tail ends
   for (let i = tail.length - 22; i >= 0; i--) {
@@ -328,24 +323,20 @@ export function zipLocate(tail, size) {
 }
 
 /**
- * @typedef {{ name: string, mode: number | null }} ZipEntry  `mode`: the Unix mode `zip` keeps
- *   in the external attributes when the entry was made on Unix (version made by, high byte 3),
- *   else null
+ * `mode`: the Unix mode `zip` keeps in the external attributes when the entry was made on Unix
+ * (version made by, high byte 3), else null.
  */
+export type ZipEntry = { name: string; mode: number | null };
 
 /**
  * The entries of a central directory, or null when it does not hold `entries` well-formed
  * records.
- * @param {Uint8Array} cd
- * @param {number} entries
- * @returns {ZipEntry[] | null}
  */
-export function zipEntryList(cd, entries) {
+export function zipEntryList(cd: Uint8Array, entries: number): ZipEntry[] | null {
   if (entries > ZIP_MAX_ENTRIES) return null;
   // Stryker disable next-line ObjectLiteral: fatal is false by default; written out, as a name that is not UTF-8 must never throw
   const decoder = new TextDecoder("utf-8", { fatal: false });
-  /** @type {ZipEntry[]} */
-  const out = [];
+  const out: ZipEntry[] = [];
   let at = 0;
   for (let n = 0; n < entries; n++) {
     // Stryker disable next-line ArithmeticOperator,ConditionalExpression: defence in depth, also enforced by the signature check (0 past the end) and `next > cd.length` below
@@ -369,11 +360,8 @@ export function zipEntryList(cd, entries) {
 
 /**
  * The names in a central directory, or null when it does not hold `entries` well-formed records.
- * @param {Uint8Array} cd
- * @param {number} entries
- * @returns {string[] | null}
  */
-export function zipEntryNames(cd, entries) {
+export function zipEntryNames(cd: Uint8Array, entries: number): string[] | null {
   return zipEntryList(cd, entries)?.map((e) => e.name) ?? null;
 }
 
@@ -382,18 +370,18 @@ const S_IFMT = 0o170000;
 const S_IFLNK = 0o120000;
 
 /** Whether an entry's path leaves the folder it is unpacked in: `..`, `/…`, `C:`. */
-const leaves = (/** @type {string} */ name) =>
+const leaves = (name: string) =>
   /^[/\\]/.test(name) || /^[A-Za-z]:/.test(name) || name.split(/[/\\]/).some((seg) => seg === "..");
 
 /**
  * Whether a zip is dangerous by what it holds (decision 31 d; security.md
  * M13): any dangerous name inside, a nested zip (it cannot be listed without extracting), an entry
  * that unpacks with an exec bit or as a symbolic link, or a path that leaves its folder.
- * @param {(string | ZipEntry)[]} entries
- * @param {{ isExecutable?: (name: string) => boolean }} [options]
- * @returns {Danger | null}
  */
-export function zipVerdict(entries, options) {
+export function zipVerdict(
+  entries: (string | ZipEntry)[],
+  options?: { isExecutable?: (name: string) => boolean },
+): Danger | null {
   for (const entry of entries) {
     const { name, mode } = typeof entry === "string" ? { name: entry, mode: null } : entry;
     // No mode (not made on Unix) has no type and no exec bit.
@@ -421,9 +409,8 @@ export function zipVerdict(entries, options) {
 /**
  * `clamscan`'s arguments: fixed, alerting on files it cannot open (encrypted, over its limits),
  * and the path after `--`, so a name starting with `-` is never an option.
- * @param {string} path
  */
-export function clamArguments(path) {
+export function clamArguments(path: string): string[] {
   return [
     "--no-summary",
     "--stdout",
@@ -435,19 +422,26 @@ export function clamArguments(path) {
 }
 
 /** Heuristics that say ClamAV could not look inside, not that it found something. */
-const PARTIAL = /** @type {const} */ ([
+const PARTIAL: readonly (readonly [RegExp, string])[] = [
   [/^Heuristics\.Encrypted\./, "encrypted"],
   [/^Heuristics\.Limits\.Exceeded/, "over ClamAV's limits"],
-]);
+];
 
 /**
  * `clamscan`'s answer: exit 0 clean, 1 infected, anything else an error. Found only by the
  * encrypted or over-the-limits heuristics, it is `partial`: not fully scanned.
- * @param {{ exitCode: number, stdout: string }} run
- * @returns {{ kind: "clean" } | { kind: "infected", signature: string }
- *   | { kind: "partial", reason: string } | { kind: "error" }}
  */
-export function clamVerdict({ exitCode, stdout }) {
+export function clamVerdict({
+  exitCode,
+  stdout,
+}: {
+  exitCode: number;
+  stdout: string;
+}):
+  | { kind: "clean" }
+  | { kind: "infected"; signature: string }
+  | { kind: "partial"; reason: string }
+  | { kind: "error" } {
   if (exitCode === 0) return { kind: "clean" };
   if (exitCode !== 1) return { kind: "error" };
   // Stryker disable next-line StringLiteral: no output has no FOUND line, as "" has none
@@ -455,8 +449,7 @@ export function clamVerdict({ exitCode, stdout }) {
     // Stryker disable next-line StringLiteral: the group always takes part in a match
     String(m[1] ?? ""),
   );
-  /** @type {string | null} */
-  let partial = null;
+  let partial: string | null = null;
   for (const signature of found) {
     const heuristic = PARTIAL.find(([re]) => re.test(signature));
     if (!heuristic) return { kind: "infected", signature: oneLine(signature, 60) || "a virus" };
@@ -472,9 +465,8 @@ export function clamVerdict({ exitCode, stdout }) {
 /**
  * The arguments that make a scanner print its version and its definitions' version and date.
  * `clamdscan` asks clamd for them, so it gets the same config file as the scan.
- * @param {string} [configFile]
  */
-export function clamVersionArguments(configFile) {
+export function clamVersionArguments(configFile?: string): string[] {
   return configFile ? [`--config-file=${configFile}`, "--version"] : ["--version"];
 }
 
@@ -484,10 +476,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
  * The definitions' date from `--version` output (`ClamAV 1.5.4/28156/Sat Oct 17 09:25:46 2026`),
  * in milliseconds. ClamAV prints it with ctime(3), in local time. Null when the output has no
  * date: `clamdscan` with no clamd to ask prints only its own version.
- * @param {string} text
- * @returns {number | null}
  */
-export function clamDefinitionsDate(text) {
+export function clamDefinitionsDate(text: string): number | null {
   const m =
     /^ClamAV [^/\n]+\/\d+\/\w{3} (\w{3}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})\s*$/m.exec(
       // Stryker disable next-line StringLiteral: no output has no date, as "" has none
@@ -506,12 +496,13 @@ export function clamDefinitionsDate(text) {
 /**
  * Why the definitions are too old to call a scan clean, or null when they are not. A date in
  * the future (a clock behind the mirror's) is not stale.
- * @param {number | null} definitionsMs
- * @param {number} nowMs
- * @param {number} maxDays  `[mcp] clamav_max_age_days`
- * @returns {string | null}
+ * @param maxDays  `[mcp] clamav_max_age_days`
  */
-export function staleDefinitions(definitionsMs, nowMs, maxDays) {
+export function staleDefinitions(
+  definitionsMs: number | null,
+  nowMs: number,
+  maxDays: number,
+): string | null {
   if (definitionsMs === null) return "ClamAV's definitions have no date";
   const age = nowMs - definitionsMs;
   if (age <= maxDays * 86_400_000) return null;
@@ -524,10 +515,8 @@ export function staleDefinitions(definitionsMs, nowMs, maxDays) {
  * passed as an open descriptor (clamd runs as another user and may not read the quarantine),
  * and the path after `--`. clamdscan has no `--alert-*` options; `clamdConfig` checks that
  * clamd.conf turns them on.
- * @param {string} configFile
- * @param {string} path
  */
-export function clamdArguments(configFile, path) {
+export function clamdArguments(configFile: string, path: string): string[] {
   return [`--config-file=${configFile}`, "--fdpass", "--no-summary", "--stdout", "--", path];
 }
 
@@ -539,24 +528,20 @@ const CLAMD_TRUE = /^(yes|true|1) *(#.*)?$/i;
 /** clamd's false, read the same way. */
 const CLAMD_FALSE = /^(no|false|0) *(#.*)?$/i;
 
-/** @param {string} value */
-const scanOn = (value) => CLAMD_TRUE.test(value);
-/** @param {string} value */
-const scanOff = (value) => CLAMD_FALSE.test(value);
+const scanOn = (value: string) => CLAMD_TRUE.test(value);
+const scanOff = (value: string) => CLAMD_FALSE.test(value);
 /**
  * A size limit of 0, which clamd reads as no limit (optparser.c turns a size of 0 into the
  * largest it can hold). Any other size is refused: clamscan's own limits are libclamav's
  * CLI_DEFAULT_* values, defined outside optparser.c, so no size can be compared with them.
  * clamd matches a size with `^[0-9]+[KMG]?(( +)?#(.*))?$`, any case.
- * @param {string} value
  */
-const sizeUnlimited = (value) => /^0+[kmg]? *(#.*)?$/i.test(value);
+const sizeUnlimited = (value: string) => /^0+[kmg]? *(#.*)?$/i.test(value);
 /**
  * A number limit of 0, for the limits optparser.c says 0 disables. clamd matches a number with
  * `^[0-9]+((( +)?#(.*))?)$` and reads it with atoi.
- * @param {string} value
  */
-const numberUnlimited = (value) => /^0+ *(#.*)?$/.test(value);
+const numberUnlimited = (value: string) => /^0+ *(#.*)?$/.test(value);
 /**
  * An option that must not be set: a limit whose default is not in optparser.c and that 0 is
  * not said to disable, an option with no default to compare with, or a developer option.
@@ -565,9 +550,8 @@ const neverSet = () => false;
 /**
  * BytecodeTimeout: at least optparser.c's default, 10000 ms, and small enough for clamd's atoi
  * to read as written.
- * @param {string} value
  */
-const bytecodeTimeout = (value) => {
+const bytecodeTimeout = (value: string) => {
   const n = Number(/^(\d+) *(#.*)?$/.exec(value)?.[1] ?? Number.NaN);
   return n >= 10_000 && n <= 2_147_483_647;
 };
@@ -575,31 +559,32 @@ const bytecodeTimeout = (value) => {
  * ExcludePath: clamdscan skips a path that matches it and calls it clean, while clamscan as
  * Vimma runs it excludes nothing. Only optparser.c's own examples are taken, written exactly so:
  * no download can be under /proc or /sys.
- * @param {string} value
  */
-const systemExclude = (value) => value === "^/proc/" || value === "^/sys/";
+const systemExclude = (value: string) => value === "^/proc/" || value === "^/sys/";
 /**
  * DatabaseDirectory: clamscan loads its signatures from CONST_DATADIR, its `--database` default
  * (optparser.c), a build setting that is /var/lib/clamav in the packages Vimma uses. clamd must
  * load the same ones, written exactly so.
- * @param {string} value
  */
-const packagedDatadir = (value) => value === "/var/lib/clamav";
+const packagedDatadir = (value: string) => value === "/var/lib/clamav";
 
-/**
- * @typedef {object} ClamdOption
- * @property {string} [alias]  the command-line name clamd also reads in the file
- * @property {boolean} [multiple]  clamd allows it more than once (FLAG_MULTIPLE)
- * @property {(value: string) => boolean} [scans]  the values with which clamd scans at least as
- *   much as clamscan with its defaults; left unset, the option has the same default in both
- */
+export type ClamdOption = {
+  /** The command-line name clamd also reads in the file. */
+  alias?: string;
+  /** clamd allows it more than once (FLAG_MULTIPLE). */
+  multiple?: boolean;
+  /**
+   * The values with which clamd scans at least as much as clamscan with its defaults; left unset,
+   * the option has the same default in both.
+   */
+  scans?: (value: string) => boolean;
+};
 
 /**
  * The clamd.conf options Vimma reads, with their names, command-line names and defaults from
  * ClamAV's common/optparser.c. An option not FLAG_MULTIPLE is refused when set twice.
- * @type {Map<string, ClamdOption>}
  */
-const CLAMD_OPTIONS = new Map([
+const CLAMD_OPTIONS: Map<string, ClamdOption> = new Map([
   ["LocalSocket", {}],
   ["TCPSocket", {}],
   ["TCPAddr", { multiple: true }],
@@ -679,9 +664,8 @@ const CLAMD_LINE_BYTES = 512;
 /**
  * A control character clamd would keep inside a line (it strips only spaces, tabs and the LF):
  * a CR, so CRLF too; a NUL, which ends what clamd reads of the line; anything else C0 or C1.
- * @param {string} line
  */
-function hasControl(line) {
+function hasControl(line: string): boolean {
   for (const ch of line) {
     const c = ch.charCodeAt(0);
     if ((c < 0x20 && c !== 0x09) || (c >= 0x7f && c <= 0x9f)) return true;
@@ -698,12 +682,9 @@ function hasControl(line) {
  * (CLAMD_OPTIONS). It reads the file as clamd's optparser does (ClamAV common/optparser.c), and
  * wherever the two readings could differ for these options it refuses the file instead: clamd
  * is then not used and clamscan scans.
- * @param {string} text
- * @returns {{ socket: string } | { problem: string }}
  */
-export function clamdConfig(text) {
-  /** @type {Map<string, string[]>} */
-  const keys = new Map();
+export function clamdConfig(text: string): { socket: string } | { problem: string } {
+  const keys = new Map<string, string[]>();
   // Stryker disable next-line StringLiteral: no file sets no LocalSocket, as "" sets none
   const conf = String(text ?? "");
   const lines = conf.split("\n");
@@ -743,7 +724,7 @@ export function clamdConfig(text) {
   }
   // An option's first value, or "" when it is not set.
   // Stryker disable next-line StringLiteral: an unset LocalSocket, AlertEncrypted or AlertExceedsMax is refused below whatever stands in for it, as long as it has no / first and is no yes
-  const first = (/** @type {string} */ option) => keys.get(option)?.[0] ?? "";
+  const first = (option: string) => keys.get(option)?.[0] ?? "";
   if (keys.has("TCPSocket")) return { problem: "clamd listens on TCP" };
   const socket = first("LocalSocket");
   // clamd unquotes a value and drops an inline comment; a socket path written so is not used.
@@ -768,11 +749,8 @@ export function clamdConfig(text) {
 
 /**
  * A user's uid from /etc/passwd, or null.
- * @param {string} text
- * @param {string} name
- * @returns {number | null}
  */
-export function passwdUid(text, name) {
+export function passwdUid(text: string, name: string): number | null {
   // Stryker disable next-line StringLiteral: no file names no user, as "" names none
   const passwd = String(text ?? "");
   for (const line of passwd.split("\n")) {
@@ -787,10 +765,11 @@ export function passwdUid(text, name) {
 /**
  * Whether clamd's socket can be trusted: a socket owned by root or by clamav. One owned by the
  * user (or anyone else) could be a fake clamd that answers clean.
- * @param {{ isSocket: boolean, uid: number }} stat
- * @param {number | null} clamavUid
  */
-export function clamdSocketTrusted({ isSocket, uid }, clamavUid) {
+export function clamdSocketTrusted(
+  { isSocket, uid }: { isSocket: boolean; uid: number },
+  clamavUid: number | null,
+): boolean {
   return isSocket && (uid === 0 || (clamavUid !== null && uid === clamavUid));
 }
 
@@ -808,18 +787,16 @@ export const DOWNLOADS_TOKEN = "<downloads>";
 /**
  * `[mcp] download_dir` as a path: `~` and `<downloads>` expanded, `.` and `..` resolved, no
  * trailing slash.
- * @param {string} raw  valid (config.mjs): `~/…`, `<downloads>/…` or absolute
- * @param {string} home
- * @param {string} downloads  the system's downloads folder, absolute
+ * @param raw  valid (config.mjs): `~/…`, `<downloads>/…` or absolute
+ * @param downloads  the system's downloads folder, absolute
  */
-export function resolveDownloadDir(raw, home, downloads) {
+export function resolveDownloadDir(raw: string, home: string, downloads: string): string {
   let p = raw.trim();
   if (p === "~" || p.startsWith("~/")) p = home + p.slice(1);
   else if (p === DOWNLOADS_TOKEN || p.startsWith(`${DOWNLOADS_TOKEN}/`)) {
     p = downloads + p.slice(DOWNLOADS_TOKEN.length);
   }
-  /** @type {string[]} */
-  const out = [];
+  const out: string[] = [];
   for (const seg of p.split("/")) {
     if (seg === "" || seg === ".") continue;
     if (seg === "..") out.pop();
@@ -835,12 +812,10 @@ const SHARED_DIRS = ["/tmp", "/var/tmp", "/dev/shm"];
  * Why a resolved folder is not a quarantine (decision 31 b; security.md
  * M12), or null: never `/`, home, the Downloads folder itself, a hidden folder of home (where
  * autostart, shell and app configs live) or a folder anyone can write to.
- * @param {string} dir  absolute, resolved
- * @param {string} home
- * @returns {string | null}
+ * @param dir  absolute, resolved
  */
-export function quarantineProblem(dir, home) {
-  const why = (/** @type {string} */ what) => `must not be ${what}`;
+export function quarantineProblem(dir: string, home: string): string | null {
+  const why = (what: string) => `must not be ${what}`;
   if (dir === "/") return why("/");
   if (dir === home) return why("your home folder");
   if (dir.toLowerCase() === `${home}/downloads`.toLowerCase()) {
@@ -859,11 +834,8 @@ export function quarantineProblem(dir, home) {
   return null;
 }
 
-/**
- * A folder as notices show it: `~` for the home folder.
- * @param {string} dir @param {string} home
- */
-export function displayDir(dir, home) {
+/** A folder as notices show it: `~` for the home folder. */
+export function displayDir(dir: string, home: string): string {
   if (home && (dir === home || dir.startsWith(`${home}/`))) return `~${dir.slice(home.length)}`;
   return dir;
 }
@@ -873,9 +845,9 @@ export function displayDir(dir, home) {
 
 /**
  * A size for the question: SI units, one decimal under 10.
- * @param {number} n  bytes, or -1 when unknown
+ * @param n  bytes, or -1 when unknown
  */
-export function formatBytes(n) {
+export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "unknown size";
   if (n < 1000) return `${n} B`;
   const units = ["kB", "MB", "GB", "TB"];
@@ -894,10 +866,17 @@ export function formatBytes(n) {
 
 /**
  * The notice once a download is out of quarantine.
- * @param {{ name: string, dir: string, scan: "clean" | "stale" | "partial" | "none" | "error" }} a
- *   `dir` as shown
+ * @param a  `dir` as shown
  */
-export function downloadSavedNotice({ name, dir, scan }) {
+export function downloadSavedNotice({
+  name,
+  dir,
+  scan,
+}: {
+  name: string;
+  dir: string;
+  scan: "clean" | "stale" | "partial" | "none" | "error";
+}): string {
   const how =
     scan === "clean"
       ? "scanned (ClamAV)"
@@ -911,17 +890,16 @@ export function downloadSavedNotice({ name, dir, scan }) {
   return `saved "${oneLine(name, 60)}" to ${oneLine(dir, 60)}, ${how}`;
 }
 
-/**
- * @typedef {{ kind: "http" } | { kind: "cap", mb: number } | { kind: "place" }
- *   | { kind: "folder", text: string }
- *   | { kind: "infected", signature: string } | { kind: "danger", text: string }} Refusal
- */
+export type Refusal =
+  | { kind: "http" }
+  | { kind: "cap"; mb: number }
+  | { kind: "place" }
+  | { kind: "folder"; text: string }
+  | { kind: "infected"; signature: string }
+  | { kind: "danger"; text: string };
 
-/**
- * The notice when a download is refused before it is saved, or deleted after.
- * @param {string} name @param {Refusal} why
- */
-export function downloadRefusedNotice(name, why) {
+/** The notice when a download is refused before it is saved, or deleted after. */
+export function downloadRefusedNotice(name: string, why: Refusal): string {
   const file = `"${oneLine(name, 60)}"`;
   switch (why.kind) {
     case "http":

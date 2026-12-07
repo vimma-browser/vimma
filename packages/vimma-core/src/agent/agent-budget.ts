@@ -14,13 +14,16 @@
 
 import { DOWNLOAD_TOOL } from "./agent-downloads.ts";
 
-/** @typedef {{ maxSteps: number, maxTokens: number, maxCost: number }} Limits */
-/** @typedef {{ priceIn?: number, priceOut?: number }} Prices  per million tokens */
-/**
- * @typedef {{ limit: "steps" | "tokens" | "cost" | "minutes", used: number, max: number }}
- *   Exceeded
- */
-/** @typedef {{ cli: string, maxMinutes: number, start?: number }} CliRun */
+export type Limits = { maxSteps: number; maxTokens: number; maxCost: number };
+/** Per million tokens. */
+export type Prices = { priceIn?: number; priceOut?: number };
+export type Exceeded = {
+  limit: "steps" | "tokens" | "cost" | "minutes";
+  used: number;
+  max: number;
+};
+export type CliRun = { cli: string; maxMinutes: number; start?: number };
+type RunClock = { start: number; waited: number; waitingSince: number | null };
 
 /**
  * `[agent]`'s defaults (docs/agent-bench.md): a scripted agent on the shortest path needs 51
@@ -33,18 +36,40 @@ const MINUTE_MS = 60_000;
 /**
  * The ms a CLI run has worked: since its start, less the time checkpoints waited
  * (docs/specs/agent-chat-v2.md V3), a wait still going included.
- * @param {{ start: number, waited: number, waitingSince: number | null }} run @param {number} now
  */
-const workedMs = (run, now) =>
+const workedMs = (run: RunClock, now: number) =>
   now - run.start - run.waited - (run.waitingSince === null ? 0 : now - run.waitingSince);
 
-/** Whole minutes a CLI run has worked. @param {Parameters<typeof workedMs>[0]} run @param {number} now */
-const minutesOf = (run, now) => Math.floor(workedMs(run, now) / MINUTE_MS);
+/** Whole minutes a CLI run has worked. */
+const minutesOf = (run: RunClock, now: number) => Math.floor(workedMs(run, now) / MINUTE_MS);
 
 export class Budget {
-  /** @param {Partial<Limits>} [limits] @param {Prices} [prices] @param {CliRun} [run] */
-  constructor(limits = {}, prices = {}, run) {
-    /** @type {Limits} */
+  // `declare`, because a plain field declaration survives type erasure (ADR-027, decision 5).
+  declare limits: Limits;
+  declare prices: { priceIn: number; priceOut: number } | null;
+  declare steps: number;
+  declare input: number;
+  declare output: number;
+  declare estimated: boolean;
+  /** What was used before the last `renew`, so a continued task gets the same budget again. */
+  declare base: { steps: number; tokens: number; cost: number };
+  /**
+   * An agent CLI's run: its name, its time limit, when it started, the ms checkpoints waited,
+   * and since when one waits now.
+   */
+  declare cli: {
+    cli: string;
+    maxMinutes: number;
+    start: number;
+    waited: number;
+    waitingSince: number | null;
+  } | null;
+  /** Whether the CLI reported tokens. */
+  declare tokensReported: boolean;
+  /** The CLI's last reported cost (a run's total so far). */
+  declare reportedCost: number | null;
+
+  constructor(limits: Partial<Limits> = {}, prices: Prices = {}, run?: CliRun) {
     this.limits = { ...DEFAULT_LIMITS, ...limits };
     this.prices =
       typeof prices.priceIn === "number" && typeof prices.priceOut === "number"
@@ -66,52 +91,54 @@ export class Budget {
           maxMinutes: run.maxMinutes,
           start: run.start ?? Date.now(),
           waited: 0,
-          /** @type {number | null} */
           waitingSince: null,
         }
       : null;
     /** Whether the CLI reported tokens; its last reported cost (a run's total so far). */
     this.tokensReported = false;
-    /** @type {number | null} */
     this.reportedCost = null;
   }
 
-  step() {
+  step(): void {
     this.steps++;
   }
 
   /**
    * A count that is not finite, or is below 0, adds nothing: it would keep the sums from ever
    * reaching a limit (security.md M41). The providers drop such counts already.
-   * @param {{ input: number, output: number, estimated: boolean }} usage
    */
-  addUsage({ input, output, estimated }) {
+  addUsage({
+    input,
+    output,
+    estimated,
+  }: {
+    input: number;
+    output: number;
+    estimated: boolean;
+  }): void {
     if (Number.isFinite(input)) this.input += Math.max(0, input);
     if (Number.isFinite(output)) this.output += Math.max(0, output);
     this.estimated ||= estimated;
     this.tokensReported = true;
   }
 
-  /**
-   * The cost an agent CLI reported for its run so far: shown, never a limit (C13).
-   * @param {number} usd
-   */
-  reportCost(usd) {
+  /** The cost an agent CLI reported for its run so far: shown, never a limit (C13). */
+  reportCost(usd: number): void {
     this.reportedCost = usd;
   }
 
-  get tokens() {
+  get tokens(): number {
     return this.input + this.output;
   }
 
   /** The cost so far in the user's currency, or null for a provider without prices. */
-  cost() {
+  cost(): number | null {
     if (!this.prices) return null;
     return (this.input * this.prices.priceIn + this.output * this.prices.priceOut) / 1e6;
   }
 
-  /** Whole minutes an agent CLI's run has taken, or null for a model's task. @param {number} now */
-  minutes(now) {
+  /** Whole minutes an agent CLI's run has taken, or null for a model's task. */
+  minutes(now: number): number | null {
     return this.cli ? minutesOf(this.cli, now) : null;
   }
 
@@ -119,9 +146,8 @@ export class Budget {
    * A checkpoint of the task waits for the user (`on`), or none does any more: the time in
    * between is left out of `max_minutes`, because a budget limits what the agent does, and
    * while it waits it does nothing (docs/specs/agent-chat-v2.md Behaviour 5, V3).
-   * @param {boolean} on @param {number} now
    */
-  waiting(on, now) {
+  waiting(on: boolean, now: number): void {
     const run = this.cli;
     if (!run) return;
     if (on && run.waitingSince === null) run.waitingSince = now;
@@ -134,9 +160,8 @@ export class Budget {
   /**
    * The ms left before an agent CLI's run reaches `max_minutes` if it works on, 0 once it has;
    * Infinity for a model's task.
-   * @param {number} now
    */
-  msLeft(now) {
+  msLeft(now: number): number {
     const run = this.cli;
     if (!run) return Infinity;
     return Math.max(0, run.maxMinutes * MINUTE_MS - workedMs(run, now));
@@ -145,9 +170,8 @@ export class Budget {
   /**
    * `!(used < max)`, not `used >= max`: a use that is NaN (totals that reached Infinity, less
    * the same after `renew`) is at its limit, never under it.
-   * @param {number} [now] @returns {Exceeded | null}
    */
-  exceeded(now = Date.now()) {
+  exceeded(now: number = Date.now()): Exceeded | null {
     const steps = this.steps - this.base.steps;
     if (!(steps < this.limits.maxSteps))
       return { limit: "steps", used: steps, max: this.limits.maxSteps };
@@ -165,21 +189,20 @@ export class Budget {
     return null;
   }
 
-  canStep() {
+  canStep(): boolean {
     return this.exceeded() === null;
   }
 
   /** `continue`: the same budget again, from what is used now. */
-  renew() {
+  renew(): void {
     this.base = { steps: this.steps, tokens: this.tokens, cost: this.cost() ?? 0 };
   }
 
   /**
    * For the status bar: `◇ built-in 14/60 · 212k tok`, `~` when estimated; an agent CLI's also
    * its name, its reported cost and its minutes.
-   * @param {number} [now]
    */
-  status(now = Date.now()) {
+  status(now: number = Date.now()) {
     return {
       steps: this.steps,
       // The counts go on after a continue, each limit given once more (agent-chat-v2 B13).
@@ -192,7 +215,7 @@ export class Budget {
             cli: this.cli.cli,
             tokensReported: this.tokensReported,
             reportedCost: this.reportedCost,
-            minutes: /** @type {number} */ (this.minutes(now)),
+            minutes: this.minutes(now)!,
           }
         : {}),
     };
@@ -203,12 +226,15 @@ export class Budget {
  * Whether an agent CLI's clock stands (docs/specs/agent-chat-v2.md V3): while every call it has
  * in flight waits on a checkpoint with no time limit, because then it does nothing. A call
  * beside them runs, and a download's question holds no call of the CLI's.
- * @param {readonly { conn: unknown, tool: string, deadline: number | null }[]} waiting  the
- *   gate's questions
- * @param {unknown} conn  the CLI's conversation's connection
- * @param {number} inFlight  the CLI's calls running, those waiting on a question included
+ * @param waiting  the gate's questions
+ * @param conn  the CLI's conversation's connection
+ * @param inFlight  the CLI's calls running, those waiting on a question included
  */
-export function cliClockPaused(waiting, conn, inFlight) {
+export function cliClockPaused(
+  waiting: readonly { conn: unknown; tool: string; deadline: number | null }[],
+  conn: unknown,
+  inFlight: number,
+): boolean {
   const held = waiting.filter(
     (q) => q.conn === conn && q.deadline === null && q.tool !== DOWNLOAD_TOOL,
   ).length;
@@ -222,11 +248,8 @@ const KEYS = {
   minutes: "max_minutes",
 };
 
-/**
- * The transcript's line for a task stopped at its budget (Behaviour 34).
- * @param {Exceeded} e
- */
-export function budgetLimitText(e) {
+/** The transcript's line for a task stopped at its budget (Behaviour 34). */
+export function budgetLimitText(e: Exceeded): string {
   const used = e.limit === "cost" ? `cost ${e.used.toFixed(2)}` : `${e.used} ${e.limit}`;
   return `stopped: ${used}, the limit of ${KEYS[e.limit]}`;
 }

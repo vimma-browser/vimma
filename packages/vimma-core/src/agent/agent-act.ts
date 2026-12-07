@@ -25,7 +25,7 @@ export {
   parseAgentForms,
 } from "./agent-element.ts";
 
-/** @import { AgentElementInfo } from "./agent-element.ts" */
+import type { AgentElementInfo } from "./agent-element.ts";
 
 /**
  * F5: at most `max` targets a list, each text and caption cut at `text`, each value at `value`,
@@ -51,25 +51,29 @@ export const AGENT_ELEMENTS = Object.freeze({
  * of a link that is no web page, as the parent decides it for F10); the host of the frame of
  * another site it is in, and its form (`key`: the frame and the form's index there, which tells
  * two forms apart across frames).
- * @typedef {{ rect: { x: number, y: number, width: number, height: number }, href?: string,
- *   site?: string, info: AgentElementInfo, frame?: string,
- *   form?: { key: string, method: string, action: string } }} AgentElementTarget
  */
+export type AgentElementTarget = {
+  rect: { x: number; y: number; width: number; height: number };
+  href?: string;
+  site?: string;
+  info: AgentElementInfo;
+  frame?: string;
+  form?: { key: string; method: string; action: string };
+};
 
 /**
  * The elements with their labels (F5): in reading order, at most AGENT_ELEMENTS.max, labelled
  * over the default hint characters as `f`'s links are; the rest dropped and counted.
- * @template {{ rect: { x: number, y: number, width: number, height: number } }} T
- * @param {readonly T[]} targets
- * @returns {{ elements: { label: string, target: T }[], dropped: number }}
  */
-export function labelAgentElements(targets) {
+export function labelAgentElements<
+  T extends { rect: { x: number; y: number; width: number; height: number } },
+>(targets: readonly T[]): { elements: { label: string; target: T }[]; dropped: number } {
   const { links, dropped } = labelAgentLinks(targets);
   return { elements: links, dropped };
 }
 
-/** @param {unknown} s @param {number} max  one line, shown as the list shows page text */
-const line = (s, max) =>
+/** @param max  one line, shown as the list shows page text */
+const line = (s: unknown, max: number) =>
   cutTo(
     shown(String(s ?? ""))
       .replace(/\s+/g, " ")
@@ -77,17 +81,16 @@ const line = (s, max) =>
     max,
   );
 
-/** @param {unknown} s @param {number} max  a value: its line breaks kept as \n in JSON */
-const valueText = (s, max) => cutTo(shown(String(s ?? "")), max);
+/** @param max  a value: its line breaks kept as \n in JSON */
+const valueText = (s: unknown, max: number) => cutTo(shown(String(s ?? "")), max);
 
 /**
  * One line of the list: no page `<` appears literally, so no page string can spell a delimiter
  * in any escaping, and line and paragraph separators, which JSON.stringify leaves raw, are
  * escaped too, so a value cannot look like a line of its own (security.md M31). JSON.parse reads
  * them back as they were.
- * @param {unknown} o
  */
-const jsonLine = (o) =>
+const jsonLine = (o: unknown) =>
   JSON.stringify(o)
     .replaceAll("<", "\\u003c")
     .replaceAll("\u2028", "\\u2028")
@@ -97,14 +100,16 @@ const jsonLine = (o) =>
  * One element's JSON object, keys in a fixed order: the label, kind and text; for a link its
  * href, or without `hrefs` the site it leaves for (lean-page-reading Design 12); the frame of
  * another site; a field's details; its state; its form's number.
- * @param {string} label @param {AgentElementTarget} t @param {number | undefined} form
- * @param {boolean} hrefs
  */
-function elementObject(label, t, form, hrefs) {
+function elementObject(
+  label: string,
+  t: AgentElementTarget,
+  form: number | undefined,
+  hrefs: boolean,
+): Record<string, unknown> {
   const i = t.info;
   const max = AGENT_ELEMENTS;
-  /** @type {Record<string, unknown>} */
-  const o = { label, kind: i.kind, text: line(i.text, max.text) };
+  const o: Record<string, unknown> = { label, kind: i.kind, text: line(i.text, max.text) };
   if (t.href && hrefs) o.href = agentUrl(t.href, max.href);
   else if (t.href && t.site) o.site = line(t.site, 253);
   if (t.frame) o.frame = line(t.frame, 253);
@@ -112,7 +117,7 @@ function elementObject(label, t, form, hrefs) {
   if (i.name !== undefined) o.name = line(i.name, max.text);
   if (i.autocomplete !== undefined) o.autocomplete = line(i.autocomplete, 64);
   if (i.caption) o.caption = line(i.caption, max.text);
-  for (const key of /** @type {const} */ (["required", "disabled", "readonly"])) {
+  for (const key of ["required", "disabled", "readonly"] satisfies (keyof AgentElementInfo)[]) {
     if (i[key]) o[key] = true;
   }
   // JSON.stringify leaves out a key whose value is undefined: no `checked` or `form` is written
@@ -134,22 +139,18 @@ function elementObject(label, t, form, hrefs) {
   return o;
 }
 
-/**
- * The words of a `query`: NFKC, case-folded, split on white space (builtin-agent B2).
- * @param {string} s
- */
-const words = (s) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? [];
+/** The words of a `query`: NFKC, case-folded, split on white space (builtin-agent B2). */
+const words = (s: string) => s.normalize("NFKC").toLowerCase().match(/\S+/g) ?? [];
 
 /**
  * The elements a list's filters keep (builtin-agent B2, agent-speed Behaviour 4): with `kinds`,
  * those of these kinds; with `query`, those whose label, text, caption or name holds every word
  * of it, NFKC and case-folded, as the list writes them (cut at AGENT_ELEMENTS.text). A value is
  * never matched, so a query cannot probe a field's contents, sensitive or not. Labels are those of the whole page: a filter only leaves lines out.
- * @template {{ label: string, target: { info: AgentElementInfo } }} E
- * @param {readonly E[]} elements @param {{ query?: string, kinds?: readonly string[] }} filters
- * @returns {E[]}
  */
-export function filterAgentElements(elements, { query, kinds }) {
+export function filterAgentElements<
+  E extends { label: string; target: { info: AgentElementInfo } },
+>(elements: readonly E[], { query, kinds }: { query?: string; kinds?: readonly string[] }): E[] {
   const wanted = query === undefined ? [] : words(query);
   const of = kinds === undefined ? null : new Set(kinds);
   return elements.filter(({ label, target: { info } }) => {
@@ -183,35 +184,30 @@ export function filterAgentElements(elements, { query, kinds }) {
  * are always written, since they say what the numbers mean on this page. `given` are the
  * elements the list gave, written or repeated, whose labels the caller remembers; `lines` their
  * lines, the `seen` of the next list of this site.
- * @template {{ label: string, target: AgentElementTarget }} E
- * @param {readonly E[]} elements
- * @param {number} maxBytes
- * @param {ReadonlySet<string>} [seen]
- * @param {{ hrefs?: boolean }} [options]
- * @returns {{ text: string, omitted: number, repeated: string[], given: E[], lines: string[] }}
  */
-export function agentElementList(elements, maxBytes, seen, { hrefs = true } = {}) {
+export function agentElementList<E extends { label: string; target: AgentElementTarget }>(
+  elements: readonly E[],
+  maxBytes: number,
+  seen?: ReadonlySet<string>,
+  { hrefs = true }: { hrefs?: boolean } = {},
+): { text: string; omitted: number; repeated: string[]; given: E[]; lines: string[] } {
   const encoder = new TextEncoder();
-  /** The cost of one more line in the JSON string, with its \n. @param {string} s */
-  const cost = (s) => encoder.encode(JSON.stringify(s)).length - 2 + 2;
-  /** @type {Map<string, { key: string, n: number, line: string }>} */
-  const forms = new Map();
-  /** @type {string[]} the lines written */
-  const shownLines = [];
-  /** @type {string[]} */
-  const repeated = [];
-  /** @type {E[]} */
-  const given = [];
-  /** @type {string[]} */
-  const lines = [];
+  /** The cost of one more line in the JSON string, with its \n. */
+  const cost = (s: string) => encoder.encode(JSON.stringify(s)).length - 2 + 2;
+  const forms = new Map<string, { key: string; n: number; line: string }>();
+  /** The lines written. */
+  const shownLines: string[] = [];
+  const repeated: string[] = [];
+  const given: E[] = [];
+  const lines: string[] = [];
   // Each line counts with a \n (2 bytes in JSON); the string's quotes take the first one's place.
   let bytes = 0;
   for (const element of elements) {
     const { label, target } = element;
     const f = target.form;
     let form = f ? forms.get(f.key) : undefined;
-    /** @type {{ key: string, n: number, line: string } | null} a form this element names first */
-    let fresh = null;
+    /** A form this element names first. */
+    let fresh: { key: string; n: number; line: string } | null = null;
     if (f && !form && forms.size < AGENT_ELEMENTS.forms) {
       const n = forms.size + 1;
       const formLine = jsonLine({
@@ -246,29 +242,27 @@ export function agentElementList(elements, maxBytes, seen, { hrefs = true } = {}
 export class ListedSites {
   static max = 16;
 
+  // `declare`, because a plain field declaration survives type erasure (ADR-027, decision 5).
+  declare byConn: Map<string | number, Map<string, Set<string>>>;
+
   constructor() {
-    /** @type {Map<string | number, Map<string, Set<string>>>} */
     this.byConn = new Map();
   }
 
-  /** @param {string | number} conn @param {string} site */
-  get(conn, site) {
+  get(conn: string | number, site: string): Set<string> | undefined {
     return this.byConn.get(conn)?.get(site);
   }
 
-  /** @param {string | number} conn @param {string} site @param {Iterable<string>} lines */
-  set(conn, site, lines) {
+  set(conn: string | number, site: string, lines: Iterable<string>): void {
     let sites = this.byConn.get(conn);
     if (!sites) this.byConn.set(conn, (sites = new Map()));
     // Most recent last, so the first is the one to let go.
     sites.delete(site);
     sites.set(site, new Set(lines));
-    while (sites.size > ListedSites.max)
-      sites.delete(/** @type {string} */ (sites.keys().next().value));
+    while (sites.size > ListedSites.max) sites.delete(sites.keys().next().value!);
   }
 
-  /** @param {string | number} conn */
-  forget(conn) {
+  forget(conn: string | number): void {
     this.byConn.delete(conn);
   }
 }
@@ -279,9 +273,8 @@ export class ListedSites {
 /**
  * Whether `label` can name an element of a list (F3): 1 to AGENT_LINKS.label of the default hint
  * characters, as the lists are labelled.
- * @param {unknown} label
  */
-export function isAgentLabel(label) {
+export function isAgentLabel(label: unknown): boolean {
   if (typeof label !== "string" || !label || label.length > AGENT_LINKS.label) return false;
   return [...label].every((c) => DEFAULT_HINT_CHARS.includes(c));
 }
@@ -292,37 +285,38 @@ const ACT_FIELDS = Object.freeze(["text", "select", "editable", "file"]);
 /** Form methods a submission can have. */
 const SUBMIT_METHODS = Object.freeze(["get", "post"]);
 
-/**
- * @typedef {{ method: string, action: string, fields: number }} ActSubmit
- * @typedef {object} ActTarget  the element now, as its frame's child sees it just before a click
- * @property {boolean} alive  still in its document (F4)
- * @property {string} [kind]  one of ELEMENT_KINDS
- * @property {string} [text]
- * @property {string} [type]
- * @property {boolean} [disabled]
- * @property {string} [field]  one of ACT_FIELDS: what the click would reach that it refuses
- * @property {string} [href]  the link the click would follow, resolved
- * @property {ActSubmit} [submit]  the form a click would submit (F15)
- */
+export type ActSubmit = { method: string; action: string; fields: number };
+/** The element now, as its frame's child sees it just before a click. */
+export type ActTarget = {
+  /** Still in its document (F4). */
+  alive: boolean;
+  /** One of ELEMENT_KINDS. */
+  kind?: string;
+  text?: string;
+  type?: string;
+  disabled?: boolean;
+  /** One of ACT_FIELDS: what the click would reach that it refuses. */
+  field?: string;
+  /** The link the click would follow, resolved. */
+  href?: string;
+  /** The form a click would submit (F15). */
+  submit?: ActSubmit;
+};
 
-/** @param {unknown} v @param {number} max */
-const isText = (v, max) => typeof v === "string" && v.length <= max;
+const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 
 /**
  * Whether `v` is one of `words`: `includes` compares without coercion, so anything that is no
  * string is refused without a `typeof` check of its own.
- * @param {readonly string[]} words @param {unknown} v
- * @returns {v is string}
  */
-const isOneOf = (words, v) => /** @type {readonly unknown[]} */ (words).includes(v);
+const isOneOf = (words: readonly string[], v: unknown): v is string =>
+  (words as readonly unknown[]).includes(v);
 
 /**
  * A child's account of an element before a click, checked like any reply from a content
  * process: a fresh copy with only the known fields, or null when anything is wrong.
- * @param {unknown} value
- * @returns {ActTarget | null}
  */
-export function parseActTarget(value) {
+export function parseActTarget(value: unknown): ActTarget | null {
   try {
     if (
       typeof value !== "object" ||
@@ -332,16 +326,15 @@ export function parseActTarget(value) {
     ) {
       return null;
     }
-    const v = /** @type {Record<string, unknown>} */ (value);
+    const v = value as Record<string, unknown>;
     if (typeof v.alive !== "boolean") return null;
     if (!v.alive) return { alive: false };
     if (!isOneOf(ELEMENT_KINDS, v.kind)) return null;
     if (!isText(v.text, ELEMENT_REPLY_CAPS.text)) return null;
-    /** @type {ActTarget} */
-    const out = { alive: true, kind: v.kind, text: /** @type {string} */ (v.text) };
+    const out: ActTarget = { alive: true, kind: v.kind, text: v.text };
     if (v.type !== undefined) {
       if (!isText(v.type, ELEMENT_REPLY_CAPS.type)) return null;
-      out.type = /** @type {string} */ (v.type);
+      out.type = v.type;
     }
     if (v.disabled !== undefined) {
       if (typeof v.disabled !== "boolean") return null;
@@ -353,7 +346,7 @@ export function parseActTarget(value) {
     }
     if (v.href !== undefined) {
       if (!isText(v.href, ELEMENT_REPLY_CAPS.action)) return null;
-      out.href = /** @type {string} */ (v.href);
+      out.href = v.href;
     }
     if (v.submit !== undefined) {
       const f = v.submit;
@@ -365,14 +358,14 @@ export function parseActTarget(value) {
       ) {
         return null;
       }
-      const { method, action, fields } = /** @type {Record<string, unknown>} */ (f);
+      const { method, action, fields } = f as Record<string, unknown>;
       if (!isOneOf(SUBMIT_METHODS, method)) return null;
       if (!isText(action, ELEMENT_REPLY_CAPS.action)) return null;
-      if (!Number.isSafeInteger(fields) || /** @type {number} */ (fields) < 0) return null;
+      if (!Number.isSafeInteger(fields) || (fields as number) < 0) return null;
       out.submit = {
         method,
-        action: /** @type {string} */ (action),
-        fields: /** @type {number} */ (fields),
+        action: action,
+        fields: fields as number,
       };
     }
     return out;
@@ -386,11 +379,12 @@ export function parseActTarget(value) {
  * null when it may be asked. `crossSite`: its link goes to another site than the tab's, which
  * the parent decides by registrable domain (mcp-drive D18); `otherScheme`: its link is neither
  * http, https nor `javascript:` (a mail or app link would leave the agent workspace).
- * @param {string} label @param {ActTarget} t
- * @param {{ crossSite: boolean, otherScheme?: boolean }} where
- * @returns {string | null}
  */
-export function actRefusal(label, t, { crossSite, otherScheme = false }) {
+export function actRefusal(
+  label: string,
+  t: ActTarget,
+  { crossSite, otherScheme = false }: { crossSite: boolean; otherScheme?: boolean },
+): string | null {
   if (!t.alive) return "that element is gone: call vimma_elements again";
   if (t.field === "file") {
     return `label "${label}" is a file field; Vimma never clicks it: ask the user to choose the file`;
@@ -406,9 +400,8 @@ export function actRefusal(label, t, { crossSite, otherScheme = false }) {
 /**
  * What a click is, for `:mcp log` and its question (F28): the label, the kind and the text, and
  * for a submit its method, destination and number of fields.
- * @param {string} label @param {ActTarget} t
  */
-export function actDetail(label, t) {
+export function actDetail(label: string, t: ActTarget): string {
   const text = cutTo(
     shown(String(t.text ?? ""))
       .replace(/\s+/g, " ")
@@ -436,40 +429,38 @@ export const AGENT_FILL = Object.freeze({ fields: 32, value: 1024 });
  * selectors and fillers. Text hidden in them would pass the question unseen. The same list is in
  * vimma-ctl's mcp/args.rs.
  */
-export const FILL_INVISIBLE = Object.freeze(
-  /** @type {[number, number][]} */ ([
-    [0xad, 0xad],
-    [0x34f, 0x34f],
-    [0x600, 0x605],
-    [0x61c, 0x61c],
-    [0x6dd, 0x6dd],
-    [0x70f, 0x70f],
-    [0x890, 0x891],
-    [0x8e2, 0x8e2],
-    [0x115f, 0x1160],
-    [0x17b4, 0x17b5],
-    [0x180b, 0x180f],
-    [0x200b, 0x200f],
-    [0x2028, 0x202e],
-    [0x2060, 0x206f],
-    [0x3164, 0x3164],
-    [0xfe00, 0xfe0f],
-    [0xfeff, 0xfeff],
-    [0xffa0, 0xffa0],
-    [0xfff0, 0xfffb],
-    [0x110bd, 0x110bd],
-    [0x110cd, 0x110cd],
-    [0x13430, 0x1343f],
-    [0x1bca0, 0x1bca3],
-    [0x1d173, 0x1d17a],
-    [0xe0000, 0xe0fff],
-  ]),
-);
+export const FILL_INVISIBLE = Object.freeze<[number, number][]>([
+  [0xad, 0xad],
+  [0x34f, 0x34f],
+  [0x600, 0x605],
+  [0x61c, 0x61c],
+  [0x6dd, 0x6dd],
+  [0x70f, 0x70f],
+  [0x890, 0x891],
+  [0x8e2, 0x8e2],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200f],
+  [0x2028, 0x202e],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffb],
+  [0x110bd, 0x110bd],
+  [0x110cd, 0x110cd],
+  [0x13430, 0x1343f],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
+]);
 
-/** Whether `s` holds a character of FILL_INVISIBLE. @param {string} s */
-export function hasInvisible(s) {
+/** Whether `s` holds a character of FILL_INVISIBLE. */
+export function hasInvisible(s: string): boolean {
   for (const c of s) {
-    const n = /** @type {number} */ (c.codePointAt(0));
+    const n = c.codePointAt(0)!;
     if (FILL_INVISIBLE.some(([a, b]) => n >= a && n <= b)) return true;
   }
   return false;
@@ -488,37 +479,40 @@ const FILL_FIELDS = Object.freeze([
   "none",
 ]);
 /** Why a field is sensitive, as the refusal names it (F6). */
-const SECRETS = /** @type {Record<string, string>} */ ({
+const SECRETS: Record<string, string> = {
   password: "password",
   card: "payment card",
   code: "one-time-code",
-});
+};
 
-/**
- * @typedef {object} FillTarget  a field now, as its frame's child sees it just before a fill
- * @property {boolean} alive  still in its document (F4)
- * @property {string} [kind]  one of ELEMENT_KINDS
- * @property {string} [field]  one of FILL_FIELDS
- * @property {string} [type]
- * @property {string} [name]
- * @property {string} [caption]
- * @property {string} [autocomplete]
- * @property {string} [secret]  `password`, `card` or `code`: never filled (F6)
- * @property {boolean} [disabled]
- * @property {boolean} [readonly]
- * @property {boolean} [checked]
- * @property {boolean} [accepts]  the value asked for parses for the field, or names an option
- * @property {ActSubmit} [submit]  where the field's form goes when submitted with its default
- *   button (F15)
- */
+/** A field now, as its frame's child sees it just before a fill. */
+export type FillTarget = {
+  /** Still in its document (F4). */
+  alive: boolean;
+  /** One of ELEMENT_KINDS. */
+  kind?: string;
+  /** One of FILL_FIELDS. */
+  field?: string;
+  type?: string;
+  name?: string;
+  caption?: string;
+  autocomplete?: string;
+  /** `password`, `card` or `code`: never filled (F6). */
+  secret?: string;
+  disabled?: boolean;
+  readonly?: boolean;
+  checked?: boolean;
+  /** The value asked for parses for the field, or names an option. */
+  accepts?: boolean;
+  /** Where the field's form goes when submitted with its default button (F15). */
+  submit?: ActSubmit;
+};
 
 /**
  * A child's account of a field before a fill, checked like any reply from a content process: a
  * fresh copy with only the known fields, or null when anything is wrong.
- * @param {unknown} value
- * @returns {FillTarget | null}
  */
-export function parseFillTarget(value) {
+export function parseFillTarget(value: unknown): FillTarget | null {
   try {
     if (
       typeof value !== "object" ||
@@ -528,19 +522,18 @@ export function parseFillTarget(value) {
     ) {
       return null;
     }
-    const v = /** @type {Record<string, unknown>} */ (value);
+    const v = value as Record<string, unknown>;
     if (typeof v.alive !== "boolean") return null;
     if (!v.alive) return { alive: false };
     if (!isOneOf(ELEMENT_KINDS, v.kind)) return null;
     if (!isOneOf(FILL_FIELDS, v.field)) return null;
-    /** @type {Record<string, unknown>} */
-    const out = { alive: true, kind: v.kind, field: v.field };
-    for (const [key, max] of /** @type {const} */ ([
+    const out: Record<string, unknown> = { alive: true, kind: v.kind, field: v.field };
+    for (const [key, max] of [
       ["type", ELEMENT_REPLY_CAPS.type],
       ["name", ELEMENT_REPLY_CAPS.name],
       ["caption", ELEMENT_REPLY_CAPS.caption],
       ["autocomplete", ELEMENT_REPLY_CAPS.autocomplete],
-    ])) {
+    ] satisfies [string, number][]) {
       if (v[key] === undefined) continue;
       if (!isText(v[key], max)) return null;
       out[key] = v[key];
@@ -562,30 +555,28 @@ export function parseFillTarget(value) {
       if (!submit) return null;
       out.submit = submit;
     }
-    return /** @type {FillTarget} */ (out);
+    return out as FillTarget;
   } catch {
     return null;
   }
 }
 
-/** Why an autocomplete field name makes a field sensitive (F6), or undefined. @param {unknown} name */
-function secretOf(name) {
+/** Why an autocomplete field name makes a field sensitive (F6), or undefined. */
+function secretOf(name: unknown): string | undefined {
   if (!isSensitiveAutocomplete(name)) return undefined;
   if (name === "one-time-code") return "code";
   return String(name).startsWith("cc-") ? "card" : "password";
 }
 
-/** @param {unknown} s  an agent's value, shown in a refusal on one line */
-const shownValue = (s) => cutTo(String(s).replace(/\s+/g, " "), AGENT_ELEMENTS.text);
+/** @param s  an agent's value, shown in a refusal on one line */
+const shownValue = (s: unknown) => cutTo(String(s).replace(/\s+/g, " "), AGENT_ELEMENTS.text);
 
 /**
  * Why a fill of `t` with `value` is refused, before anything is asked (F6, F13; security.md
  * M27), or null when it may be asked. A field whose autocomplete name is sensitive is
  * sensitive, whatever the child says.
- * @param {string} label @param {FillTarget} t @param {string | boolean} value
- * @returns {string | null}
  */
-export function fillRefusal(label, t, value) {
+export function fillRefusal(label: string, t: FillTarget, value: string | boolean): string | null {
   if (!t.alive) return "that element is gone: call vimma_elements again";
   const secret =
     t.secret ?? secretOf(t.autocomplete) ?? (t.type === "password" ? "password" : undefined);
@@ -631,10 +622,11 @@ export function fillRefusal(label, t, value) {
 /**
  * What a fill is, for `:mcp log` (F14, F28): each field's label, name and value in full (the
  * log is in memory only), and for a submit its method, destination and number of fields.
- * @param {readonly { label: string, name: string, value: string | boolean }[]} fields
- * @param {ActSubmit} [submit]
  */
-export function fillDetail(fields, submit) {
+export function fillDetail(
+  fields: readonly { label: string; name: string; value: string | boolean }[],
+  submit?: ActSubmit,
+): string {
   const what = fields
     .map(({ label, name, value }) => {
       const shown =
@@ -674,16 +666,16 @@ export const AGENT_SCREENSHOT_SMALL = Object.freeze({
 /**
  * How a screenshot is encoded (F19, issue #584): the smallest of `smallest` whose base64 fits,
  * else the first of `then` that fits.
- * @param {boolean} full
- * @returns {{ smallest: { type: string, quality?: number }[],
- *   then: { type: string, quality?: number }[] }}
  */
-export function screenshotEncodings(full) {
-  const jpeg = (/** @type {number} */ quality) => ({ type: "image/jpeg", quality });
+export function screenshotEncodings(full: boolean): {
+  smallest: { type: string; quality?: number }[];
+  then: { type: string; quality?: number }[];
+} {
+  const jpeg = (quality: number) => ({ type: "image/jpeg", quality });
   const png = { type: "image/png" };
   if (full) return { smallest: [png], then: AGENT_SCREENSHOT.jpeg.map(jpeg) };
   const [first, ...rest] = AGENT_SCREENSHOT_SMALL.jpeg;
-  return { smallest: [png, jpeg(/** @type {number} */ (first))], then: rest.map(jpeg) };
+  return { smallest: [png, jpeg(first!)], then: rest.map(jpeg) };
 }
 
 /**
@@ -691,11 +683,13 @@ export function screenshotEncodings(full) {
  * or less so the image is at most `maxWidth` (never more than AGENT_SCREENSHOT.width) pixels
  * wide and AGENT_SCREENSHOT.height high; null when there is nothing to draw. Without a height
  * only the width limits it.
- * @param {number} width @param {number} dpr @param {number} [height]
- * @param {number} [maxWidth]
- * @returns {number | null}
  */
-export function screenshotScale(width, dpr, height = 1, maxWidth = AGENT_SCREENSHOT.width) {
+export function screenshotScale(
+  width: number,
+  dpr: number,
+  height = 1,
+  maxWidth: number = AGENT_SCREENSHOT.width,
+): number | null {
   if (!(width > 0) || !(height > 0)) return null;
   const ratio = dpr > 0 ? dpr : 1;
   const wide = Math.min(maxWidth, AGENT_SCREENSHOT.width);
@@ -706,12 +700,14 @@ export function screenshotScale(width, dpr, height = 1, maxWidth = AGENT_SCREENS
  * Where each label of an element list is drawn on a screenshot (F20): at its element's top left
  * corner (top-frame CSS pixels, scaled), kept inside the image; a label whose element is not on
  * the image is left out.
- * @param {Map<string, { rect: { x: number, y: number, width: number, height: number } }>} labels
- * @param {number} scale  positive: AgentShot passes screenshotScale times the zoom
- * @param {{ width: number, height: number }} size  the image's, in pixels
- * @returns {{ label: string, x: number, y: number }[]}
+ * @param scale  positive: AgentShot passes screenshotScale times the zoom
+ * @param size  the image's, in pixels
  */
-export function screenshotLabels(labels, scale, size) {
+export function screenshotLabels(
+  labels: Map<string, { rect: { x: number; y: number; width: number; height: number } }>,
+  scale: number,
+  size: { width: number; height: number },
+): { label: string; x: number; y: number }[] {
   const out = [];
   for (const [label, { rect }] of labels) {
     const x = rect.x * scale;
@@ -762,13 +758,11 @@ const INFO_FLAG = 0x8;
 /**
  * An nsIScriptError's level (F22): `error` or `warn`, as WebDriver BiDi's ConsoleListener maps
  * its flags; null for info and anything that is no flag word, which the reply leaves out.
- * @param {unknown} flags
- * @returns {"error" | "warn" | null}
  */
-export function scriptErrorLevel(flags) {
+export function scriptErrorLevel(flags: unknown): "error" | "warn" | null {
   // Number.isInteger refuses anything that is no number.
-  if (!Number.isInteger(flags) || /** @type {number} */ (flags) < 0) return null;
-  const word = /** @type {number} */ (flags);
+  if (!Number.isInteger(flags) || (flags as number) < 0) return null;
+  const word = flags as number;
   if (word & WARNING_FLAG) return "warn";
   if (word & INFO_FLAG) return null;
   return "error";
@@ -777,10 +771,8 @@ export function scriptErrorLevel(flags) {
 /**
  * Where an nsIScriptError comes from, by Firefox's category for it (F22): a fixed word, so the
  * reply carries no category name of Firefox's that a later version might add.
- * @param {unknown} category
- * @returns {typeof CONSOLE_SOURCES[number]}
  */
-export function scriptErrorSource(category) {
+export function scriptErrorSource(category: unknown): (typeof CONSOLE_SOURCES)[number] {
   // Never coerced: an object's toString is the page's code.
   if (typeof category !== "string") return "other";
   if (/\bCSP\b/.test(category)) return "csp";
@@ -800,9 +792,8 @@ export function scriptErrorSource(category) {
  * decided by the URL it was made under, so an opaque-origin page's `blob:null/…` stays the page's.
  * An empty name is kept: Firefox's own message about the page (a blocked request, a CSP report)
  * names no script.
- * @param {unknown} file
  */
-export function isExtensionScript(file) {
+export function isExtensionScript(file: unknown): boolean {
   if (typeof file !== "string" || file === "") return false;
   const blob = /^blob:/i.test(file);
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(blob ? file.slice(5) : file)?.[1]?.toLowerCase();
@@ -818,9 +809,18 @@ export function isExtensionScript(file) {
  * page's window (dom/script/ScriptSettings.cpp ReportException, dom/promise/Promise.cpp), while
  * the page's own carry their value; one with no script frame on the stack names no file.
  * Firefox's own report about the page (CSP, CORS) names no file either, and is kept.
- * @param {{ file: unknown, category: unknown, hasException: unknown, fromChrome?: unknown }} m
  */
-export function isExtensionError({ file, category, hasException, fromChrome }) {
+export function isExtensionError({
+  file,
+  category,
+  hasException,
+  fromChrome,
+}: {
+  file: unknown;
+  category: unknown;
+  hasException: unknown;
+  fromChrome?: unknown;
+}): boolean {
   if (fromChrome === true || isExtensionScript(file)) return true;
   return file === "" && hasException !== true && scriptErrorSource(category) === "script";
 }
@@ -830,9 +830,8 @@ export function isExtensionError({ file, category, hasException, fromChrome }) {
  * numbers, booleans, bigints, null and undefined as their text, and any other value only as its
  * type in brackets (`[object]`, `[function]`), read with `typeof`, so no getter, `toString` or
  * proxy trap of the page runs.
- * @param {unknown} args
  */
-export function consoleArgsText(args) {
+export function consoleArgsText(args: unknown): string {
   if (!Array.isArray(args)) return "";
   // A page may log a string of any size, or any number of arguments: each is cut, and the
   // joining stops, once there is more than a message's worth (the caller cuts it to size).
@@ -841,10 +840,9 @@ export function consoleArgsText(args) {
   for (let i = 0; i < args.length && out.length < room; i++) {
     const v = args[i];
     const type = typeof v;
-    /** @type {string} */
-    let text;
+    let text: string;
     // Stryker disable next-line MethodExpression: bounds the work only; the joined text is cut to room below
-    if (type === "string") text = /** @type {string} */ (v).slice(0, room);
+    if (type === "string") text = (v as string).slice(0, room);
     else if (v === null) text = "null";
     else if (type === "number" || type === "boolean" || type === "bigint" || type === "undefined") {
       text = String(v);
@@ -867,11 +865,13 @@ const NOT_FAILED = Object.freeze([
 /**
  * Whether a stopped request failed (F22): an HTTP status of 400 or above, or a channel error by
  * its name; null when it did not.
- * @param {number} status  the response's HTTP status, 0 without a response
- * @param {string | null} error  the channel's status name, null when it succeeded
- * @returns {{ status?: number, error?: string } | null}
+ * @param status  the response's HTTP status, 0 without a response
+ * @param error  the channel's status name, null when it succeeded
  */
-export function requestFailure(status, error) {
+export function requestFailure(
+  status: number,
+  error: string | null,
+): { status?: number; error?: string } | null {
   if (error && NOT_FAILED.includes(error)) return null;
   const bad = Number.isInteger(status) && status >= 400 && status <= 999;
   if (!bad && !error) return null;
@@ -881,27 +881,40 @@ export function requestFailure(status, error) {
 /**
  * One error entry: its level and source, the message, the file, line and column it names, and
  * when it was logged (ms since the epoch).
- * @typedef {{ level: "error" | "warn", source: typeof CONSOLE_SOURCES[number], message: string,
- *   file: string, line: number, column: number, time: number }} ConsoleEntry
  */
+export type ConsoleEntry = {
+  level: "error" | "warn";
+  source: (typeof CONSOLE_SOURCES)[number];
+  message: string;
+  file: string;
+  line: number;
+  column: number;
+  time: number;
+};
 
 /**
  * One failed request: method, URL, status or error, Firefox's content type of the request, whether
  * Firefox made it as a preload (#1798), time. A preload is `<link rel=preload>` or the HTML
  * parser's speculative load of a resource the markup names; when it fails before its element
  * asks for it, the element requests the URL again, which is another entry without the mark.
- * @typedef {{ method: string, url: string, status?: number, error?: string, type: string,
- *   preload?: boolean, time: number }} RequestEntry
  */
+export type RequestEntry = {
+  method: string;
+  url: string;
+  status?: number;
+  error?: string;
+  type: string;
+  preload?: boolean;
+  time: number;
+};
 
 /**
  * A tab's failed requests, oldest first, one entry per request, and each entry by the id of the
  * channel that made it.
- * @typedef {{ entries: RequestEntry[], channels: Map<number, RequestEntry> }} RequestLog
  */
+export type RequestLog = { entries: RequestEntry[]; channels: Map<number, RequestEntry> };
 
-/** @returns {RequestLog} */
-export function newRequestLog() {
+export function newRequestLog(): RequestLog {
   return { entries: [], channels: new Map() };
 }
 
@@ -913,10 +926,14 @@ export function newRequestLog() {
  * http-on-stop-request again (nsHttpChannel::CancelInternal, HttpBaseChannel::DoNotifyListener);
  * imagelib cancels an image that way when its 404 page does not decode. A request the page makes
  * again is another channel, and another entry. At most `max` entries are kept, the newest.
- * @param {RequestLog} log @param {RequestEntry} entry @param {number} channel  the channel's id
- * @param {number} [max]
+ * @param channel  the channel's id
  */
-export function logFailedRequest(log, entry, channel, max = AGENT_CONSOLE.log) {
+export function logFailedRequest(
+  log: RequestLog,
+  entry: RequestEntry,
+  channel: number,
+  max: number = AGENT_CONSOLE.log,
+): void {
   const old = log.channels.get(channel);
   if (old) {
     const status = old.status ?? entry.status;
@@ -943,51 +960,51 @@ export function logFailedRequest(log, entry, channel, max = AGENT_CONSOLE.log) {
   }
 }
 
-/** @param {unknown} n */
-const isCountOf = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isCountOf = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+
+/** CONSOLE_SOURCES, whose `includes` takes any value and tells one of its words. */
+type SourceList = { includes(v: unknown): v is ConsoleEntry["source"] } & typeof CONSOLE_SOURCES;
 
 /**
  * An error entry from a frame's child (F22), checked like any reply from a content process: the
  * level, the source and the numbers must be what the child may send, and the strings are cut.
- * @param {unknown} raw
- * @returns {ConsoleEntry | null}
  */
-export function parseConsoleEntry(raw) {
+export function parseConsoleEntry(raw: unknown): ConsoleEntry | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = /** @type {Record<string, unknown>} */ (raw);
+  const r = raw as Record<string, unknown>;
   if (r.level !== "error" && r.level !== "warn") return null;
-  if (!(/** @type {readonly unknown[]} */ (CONSOLE_SOURCES).includes(r.source))) return null;
+  if (!(CONSOLE_SOURCES as SourceList).includes(r.source)) return null;
   if (typeof r.message !== "string" || typeof r.file !== "string") return null;
   if (!isCountOf(r.line) || !isCountOf(r.column) || !isCountOf(r.time)) return null;
   return {
     level: r.level,
-    source: /** @type {ConsoleEntry["source"]} */ (r.source),
+    source: r.source,
     // Sliced first: a content process's string of any size is never spread whole.
     // Stryker disable next-line MethodExpression: bounds the work only; 4,000 code units hold over 1,000 code points, so cutTo cuts the same
     message: cutTo(r.message.slice(0, 4 * AGENT_CONSOLE.message), AGENT_CONSOLE.message),
     file: agentUrl(r.file, AGENT_CONSOLE.url),
-    line: /** @type {number} */ (r.line),
-    column: /** @type {number} */ (r.column),
-    time: /** @type {number} */ (r.time),
+    line: r.line,
+    column: r.column,
+    time: r.time,
   };
 }
 
 /**
  * A frame's entries as it answers them (F24): only those after `since`, newest first, at most
  * `max`, so that no frame sends more than one reply's worth to the parent.
- * @template {{ time: number }} T
- * @param {readonly T[]} entries @param {number} since @param {number} max
- * @returns {T[]}
  */
-export function newestEntries(entries, since, max) {
+export function newestEntries<T extends { time: number }>(
+  entries: readonly T[],
+  since: number,
+  max: number,
+): T[] {
   return entries
     .filter((e) => e.time > since)
     .sort((a, b) => b.time - a.time)
     .slice(0, max);
 }
 
-/** @param {ConsoleEntry} e */
-const errorLine = (e) =>
+const errorLine = (e: ConsoleEntry) =>
   jsonLine({
     level: e.level,
     source: e.source,
@@ -998,8 +1015,7 @@ const errorLine = (e) =>
     time: e.time,
   });
 
-/** @param {RequestEntry} r */
-const requestLine = (r) =>
+const requestLine = (r: RequestEntry) =>
   jsonLine({
     method: line(r.method, 16),
     url: agentUrl(r.url, AGENT_CONSOLE.url),
@@ -1017,13 +1033,14 @@ const requestLine = (r) =>
  * `maxBytes` of the two JSON-encoded texts together the oldest entries of either are left out.
  * Every entry left out is counted in `dropped`. The browser wraps each text in the
  * untrusted-content delimiters.
- * @param {readonly ConsoleEntry[]} errors @param {readonly RequestEntry[]} requests
- * @param {number} since @param {number} maxBytes
- * @returns {{ errors: string, requests: string, dropped: number }}
  */
-export function consoleLists(errors, requests, since, maxBytes) {
-  const newest = (/** @type {{ time: number }} */ a, /** @type {{ time: number }} */ b) =>
-    b.time - a.time;
+export function consoleLists(
+  errors: readonly ConsoleEntry[],
+  requests: readonly RequestEntry[],
+  since: number,
+  maxBytes: number,
+): { errors: string; requests: string; dropped: number } {
+  const newest = (a: { time: number }, b: { time: number }) => b.time - a.time;
   const e = errors.filter((x) => x.time > since).sort(newest);
   const r = requests.filter((x) => x.time > since).sort(newest);
   const total = e.length + r.length;
@@ -1036,10 +1053,8 @@ export function consoleLists(errors, requests, since, maxBytes) {
   const encoder = new TextEncoder();
   // Each line counts with its \n (2 bytes in JSON); newest first across both lists.
   let bytes = 4;
-  /** @type {string[]} */
-  const outE = [];
-  /** @type {string[]} */
-  const outR = [];
+  const outE: string[] = [];
+  const outR: string[] = [];
   for (const x of [...shownE, ...shownR].sort(newest)) {
     const cost = encoder.encode(JSON.stringify(x.text)).length - 2 + 2;
     if (bytes + cost > maxBytes) break;

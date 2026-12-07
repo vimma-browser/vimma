@@ -18,8 +18,9 @@ import { compileKeymap } from "../keys/keymap.mjs";
 import { formatKey, parseBinding, parseKey } from "../keys/keys.mjs";
 import { readerOriginalUrl } from "../page/pageurl.mjs";
 
-/** @import { Chord, BindingElement } from "../keys/keys.mjs" */
-/** @import { Action } from "../keys/dispatcher.mjs" */
+import type { Chord, BindingElement } from "../keys/keys.mjs";
+import type { Action } from "../keys/dispatcher.mjs";
+import type { Keymap } from "../keys/keymap.mjs";
 
 /** The actions `vimma_keys` may run (D9), by id. */
 export const AGENT_KEY_ACTIONS = Object.freeze(
@@ -73,12 +74,16 @@ export const AGENT_LINKS = Object.freeze({
  * of a link the page has since replaced. An element list has no time limit: the child holds each
  * of its elements, so a label of an element that left the page is refused as gone (F4), and a
  * model that takes minutes a step must still be able to click what it was shown (issue #591).
- * @param {{ mark: { doc: number, url: string }, at: number, source: "links" | "elements" }
- *   | null | undefined} session
- * @param {{ now: number, mark: { doc: number, url: string } }} page  the time and the page now
- * @param {number} [linkTtlMs]
+ * @param page  the time and the page now
  */
-export function labelsCurrent(session, { now, mark }, linkTtlMs = AGENT_LINKS.ttlMs) {
+export function labelsCurrent(
+  session:
+    | { mark: { doc: number; url: string }; at: number; source: "links" | "elements" }
+    | null
+    | undefined,
+  { now, mark }: { now: number; mark: { doc: number; url: string } },
+  linkTtlMs: number = AGENT_LINKS.ttlMs,
+): boolean {
   if (!session || session.mark.doc !== mark.doc || session.mark.url !== mark.url) return false;
   return session.source === "elements" || now - session.at < linkTtlMs;
 }
@@ -89,19 +94,24 @@ const LABEL_CHARS = new Set(DEFAULT_HINT_CHARS);
 /**
  * One action to run: the keys that made it as the question shows them, its id, its count, for
  * `/` and `?` the query, and for `f<label>` the label (`f` without one lists the links).
- * @typedef {{ keys: string, action: string, count?: number, query?: string, label?: string }} AgentStep
- * @typedef {{ ok: true, steps: AgentStep[] } | { ok: false, error: string }} AgentKeys
  */
+export type AgentStep = {
+  keys: string;
+  action: string;
+  count?: number;
+  query?: string;
+  label?: string;
+};
+export type AgentKeys = { ok: true; steps: AgentStep[] } | { ok: false; error: string };
 
 /**
  * Vimma's defaults alone (D10): a user's `[keys]` or `[modal.normal]` could bind `j` to
  * `tab.close`, and the tool must mean the same in every install. Built once.
- * @type {import("../keys/keymap.mjs").Keymap | null}
  */
-let keymap = null;
+let keymap: Keymap | null = null;
 
 /** Why each refused action is refused, by id or by id prefix, first match wins. */
-const REASONS = /** @type {const} */ ([
+const REASONS: readonly (readonly [readonly string[], string])[] = [
   [["command.open", "cmdline.run"], "the command line is the user's"],
   [
     ["mode.insert", "urlbar.focus", "page.focus_input", "page.open"],
@@ -127,7 +137,7 @@ const REASONS = /** @type {const} */ ([
     ["workspace.", "window.", "tab.", "pane.", "panel.", "goto.", "sidebar.", "grep."],
     "the tabs, workspaces, windows and layout are the user's",
   ],
-]);
+];
 
 /** Groups of actions.mjs that are the browser's own, never a page's. */
 const USER_GROUPS = new Set([
@@ -143,11 +153,8 @@ const USER_GROUPS = new Set([
 /** Each action id's group: getAction looks actions up by config name, not by id. */
 const GROUP_BY_ID = new Map(ACTIONS.map((a) => [a.id, a.group]));
 
-/**
- * Why `vimma_keys` refuses the action `id`.
- * @param {string} id
- */
-export function refusalReason(id) {
+/** Why `vimma_keys` refuses the action `id`. */
+export function refusalReason(id: string): string {
   for (const [names, why] of REASONS) {
     if (names.some((n) => (n.endsWith(".") ? id.startsWith(n) : id === n))) return why;
   }
@@ -156,29 +163,25 @@ export function refusalReason(id) {
   return "it is not one of the keys vimma_keys runs";
 }
 
-/**
- * Why the keys are refused, naming the first key refused and, when it is bound, its action.
- * @param {string} keys @param {string} why @param {string} [id]
- */
-const refusal = (keys, why, id) => `key "${keys}"${id ? ` (${id})` : ""} is refused: ${why}`;
+/** Why the keys are refused, naming the first key refused and, when it is bound, its action. */
+const refusal = (keys: string, why: string, id?: string) =>
+  `key "${keys}"${id ? ` (${id})` : ""} is refused: ${why}`;
 
-/** @param {string} error @returns {AgentKeys} */
-const refused = (error) => ({ ok: false, error });
+const refused = (error: string): AgentKeys => ({ ok: false, error });
 
 /** Vim's names for the modifiers, in the order `<C-S-x>` writes them. */
-const VIM_MODS = /** @type {const} */ ([
+const VIM_MODS: readonly (readonly ["ctrl" | "alt" | "shift" | "meta", string])[] = [
   ["ctrl", "C"],
   ["alt", "A"],
   ["shift", "S"],
   ["meta", "M"],
-]);
+];
 
 /**
  * A chord as the question shows it: a character as itself (`j`, `G`), anything else in Vim's
  * brackets (`<C-d>`, `<esc>`).
- * @param {Chord} c
  */
-function shownChord(c) {
+function shownChord(c: Chord): string {
   if (!c.ctrl && !c.alt && !c.meta && [...c.key].length === 1) {
     return c.shift ? c.key.toUpperCase() : c.key;
   }
@@ -195,60 +198,56 @@ const QUERY_END = /<cr>/i;
  * this module, so the ranges are written out; a test compares every code point), as vimma-ctl's
  * mcp/args.rs `keys_control`.
  */
-export const CONTROL = Object.freeze(
-  /** @type {const} */ ([
-    [0x00, 0x08],
-    [0x0a, 0x1f],
-    [0x7f, 0x9f],
-    [0xad, 0xad],
-    [0x34f, 0x34f],
-    [0x600, 0x605],
-    [0x61c, 0x61c],
-    [0x6dd, 0x6dd],
-    [0x70f, 0x70f],
-    [0x890, 0x891],
-    [0x8e2, 0x8e2],
-    [0x115f, 0x1160],
-    [0x17b4, 0x17b5],
-    [0x180b, 0x180f],
-    [0x200b, 0x200f],
-    [0x2028, 0x202e],
-    [0x2060, 0x206f],
-    [0x3164, 0x3164],
-    [0xfe00, 0xfe0f],
-    [0xfeff, 0xfeff],
-    [0xffa0, 0xffa0],
-    [0xfff0, 0xfffb],
-    [0x110bd, 0x110bd],
-    [0x110cd, 0x110cd],
-    [0x13430, 0x1343f],
-    [0x1bca0, 0x1bca3],
-    [0x1d173, 0x1d17a],
-    [0xe0000, 0xe0fff],
-  ]),
-);
+export const CONTROL = Object.freeze<readonly (readonly [number, number])[]>([
+  [0x00, 0x08],
+  [0x0a, 0x1f],
+  [0x7f, 0x9f],
+  [0xad, 0xad],
+  [0x34f, 0x34f],
+  [0x600, 0x605],
+  [0x61c, 0x61c],
+  [0x6dd, 0x6dd],
+  [0x70f, 0x70f],
+  [0x890, 0x891],
+  [0x8e2, 0x8e2],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200f],
+  [0x2028, 0x202e],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffb],
+  [0x110bd, 0x110bd],
+  [0x110cd, 0x110cd],
+  [0x13430, 0x1343f],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
+]);
 
-/**
- * Whether `c`'s code point is in one of `ranges`.
- * @param {string} c @param {readonly (readonly [number, number])[]} ranges
- */
-function within(c, ranges) {
-  const cp = /** @type {number} */ (c.codePointAt(0));
+/** Whether `c`'s code point is in one of `ranges`. */
+function within(c: string, ranges: readonly (readonly [number, number])[]): boolean {
+  const cp = c.codePointAt(0)!;
   return ranges.some(([lo, hi]) => cp >= lo && cp <= hi);
 }
 
-/** Whether `s` holds a character of CONTROL. @param {string} s */
-const hasControl = (s) => [...s].some((c) => within(c, CONTROL));
+/** Whether `s` holds a character of CONTROL. */
+const hasControl = (s: string) => [...s].some((c) => within(c, CONTROL));
+/** The default config's prefix is one key, `ctrl+b` (defaults.mjs), never a list. */
+type DefaultPrefix = { keys?: { prefix?: string } };
 /** The default prefix (ctrl+b): it and every binding after it are the user's. */
-const PREFIX = formatKey(parseKey(/** @type {string} */ (DEFAULT_CONFIG.keys?.prefix)));
+const PREFIX = formatKey(parseKey((DEFAULT_CONFIG as DefaultPrefix).keys?.prefix!));
 const PREFIX_WHY = "the prefix, the leader and their bindings are the user's";
 
 /**
  * A whitespace-delimited word that is one key (`esc`, `ctrl+b`, `prefix+x`), as parseBinding
  * reads a `[modal.*]` value; any other word is a run of keys (`gg`, `3j`, `/foo`).
- * @param {string} word
  */
-function isOneKey(word) {
+function isOneKey(word: string): boolean {
   if (word.length < 2 || !/^[A-Za-z0-9+-]+$/.test(word)) return false;
   if (word.includes("+")) return true;
   try {
@@ -263,10 +262,8 @@ function isOneKey(word) {
  * Parse `vimma_keys`'s keys: each step's action id, count and find query, or why not. Notation
  * is the one `[modal.*]` tables use (parseBinding); whitespace between keys is ignored. `/` and
  * `?` take the text up to the next `<CR>` as their query: characters, not keys.
- * @param {string} text
- * @returns {AgentKeys}
  */
-export function parseAgentKeys(text) {
+export function parseAgentKeys(text: string): AgentKeys {
   const chars = [...text];
   if (chars.length > AGENT_KEY_LIMITS.chars) {
     return refused(`keys must be at most ${AGENT_KEY_LIMITS.chars} characters`);
@@ -277,23 +274,19 @@ export function parseAgentKeys(text) {
     );
   keymap ??= compileKeymap();
   const dispatcher = createDispatcher(keymap);
-  /** @type {AgentStep[]} */
-  const steps = [];
+  const steps: AgentStep[] = [];
   /** What the current step has typed so far. */
   let typed = "";
   /** The step that wants its query: the text after its `/` or `?`. */
-  /** @type {AgentStep | null} */
-  let wantsQuery = null;
+  let wantsQuery: AgentStep | null = null;
   /** The `f` that may take a label: the hint characters right after it. */
-  /** @type {AgentStep | null} */
-  let wantsLabel = null;
+  let wantsLabel: AgentStep | null = null;
 
   /**
    * One action from the dispatcher: whitelisted, within the limits.
-   * @param {Action} action
-   * @returns {string | null} why it is refused, or null
+   * @returns why it is refused, or null
    */
-  const take = (action) => {
+  const take = (action: Action): string | null => {
     const keys = typed;
     typed = "";
     if (!AGENT_KEY_ACTIONS.has(action.id))
@@ -307,8 +300,7 @@ export function parseAgentKeys(text) {
     if (steps.length >= AGENT_KEY_LIMITS.actions) {
       return `keys must be at most ${AGENT_KEY_LIMITS.actions} actions`;
     }
-    /** @type {AgentStep} */
-    const step = { keys, action: action.id };
+    const step: AgentStep = { keys, action: action.id };
     if (action.count !== undefined) step.count = action.count;
     steps.push(step);
     if (action.id === "find.forward" || action.id === "find.backward") wantsQuery = step;
@@ -318,10 +310,9 @@ export function parseAgentKeys(text) {
 
   /**
    * One element of the keys into the dispatcher.
-   * @param {BindingElement} el
-   * @returns {string | null} why the keys are refused, or null
+   * @returns why the keys are refused, or null
    */
-  const feed = (el) => {
+  const feed = (el: BindingElement): string | null => {
     if ("special" in el) {
       const name = el.special === "prefix" ? "prefix" : "<leader>";
       return refusal(`${typed}${name}`, PREFIX_WHY);
@@ -344,7 +335,7 @@ export function parseAgentKeys(text) {
 
   let i = 0;
   while (i < text.length) {
-    if (/\s/.test(/** @type {string} */ (text[i]))) {
+    if (/\s/.test(text[i]!)) {
       i++;
       continue;
     }
@@ -352,8 +343,7 @@ export function parseAgentKeys(text) {
     end = end === -1 ? text.length : i + end;
     const word = text.slice(i, end);
     if (isOneKey(word)) {
-      /** @type {BindingElement[]} */
-      let els;
+      let els: BindingElement[];
       try {
         els = parseBinding(word);
       } catch {
@@ -368,20 +358,19 @@ export function parseAgentKeys(text) {
     }
     // A run of keys, one character or `<...>` at a time; a query may run on past this word.
     while (i < end) {
-      /** @type {BindingElement} */
-      let el;
+      let el: BindingElement;
       // The `>` that closes a `<...>` key is in the same word.
       const close = text[i] === "<" ? text.slice(0, end).indexOf(">", i + 1) : -1;
       if (close !== -1) {
         const token = text.slice(i, close + 1);
         try {
-          el = /** @type {BindingElement} */ (parseBinding(token)[0]);
+          el = parseBinding(token)[0]!;
         } catch {
           return refused(refusal(token, "it is not a key"));
         }
         i = close + 1;
       } else {
-        const ch = String.fromCodePoint(/** @type {number} */ (text.codePointAt(i)));
+        const ch = String.fromCodePoint(text.codePointAt(i)!);
         try {
           el = parseKey(ch);
         } catch {
@@ -394,11 +383,11 @@ export function parseAgentKeys(text) {
       if (wantsLabel) {
         // D12: the label is the hint characters right after `f`, up to a space or another key;
         // labels being prefix-free, `fsdG` is a follow of sd, then G.
-        const step = /** @type {AgentStep} */ (wantsLabel);
+        const step = wantsLabel as AgentStep;
         wantsLabel = null;
         let label = "";
         // The word ends at white space or at the text's end, neither of them a label character.
-        while (LABEL_CHARS.has(/** @type {string} */ (text[i]))) label += text[i++];
+        while (LABEL_CHARS.has(text[i]!)) label += text[i++];
         if (label) {
           if (label.length > AGENT_LINKS.label) {
             const why = `a label is at most ${AGENT_LINKS.label} characters`;
@@ -409,7 +398,7 @@ export function parseAgentKeys(text) {
         }
       }
       if (wantsQuery) {
-        const step = /** @type {AgentStep} */ (wantsQuery);
+        const step = wantsQuery as AgentStep;
         wantsQuery = null;
         const rest = text.slice(i);
         const at = rest.search(QUERY_END);
@@ -443,37 +432,34 @@ export function parseAgentKeys(text) {
   const list = steps.findIndex((s) => s.action === "hint.follow" && s.label === undefined);
   if (list !== -1 && list !== steps.length - 1) {
     const why = "f without a label lists the links and must be the last key";
-    return refused(refusal(/** @type {AgentStep} */ (steps[list]).keys, why));
+    return refused(refusal(steps[list]!.keys, why));
   }
   return { ok: true, steps };
 }
 
-/**
- * The keys as they will run (D14): each step's keys, a space between steps.
- * @param {AgentStep[]} steps
- */
-export function shownKeys(steps) {
+/** The keys as they will run (D14): each step's keys, a space between steps. */
+export function shownKeys(steps: AgentStep[]): string {
   return steps.map((s) => s.keys).join(" ");
 }
 
-/**
- * A link as the browser collected it: where it is, and its href and text as the page gave them.
- * @typedef {{ rect: { x: number, y: number, width: number, height: number }, href?: string,
- *   text?: string }} AgentLinkTarget
- */
+/** A link as the browser collected it: where it is, and its href and text as the page gave them. */
+export type AgentLinkTarget = {
+  rect: { x: number; y: number; width: number; height: number };
+  href?: string;
+  text?: string;
+};
 
 /**
  * The links of `f` with their labels (D12): in reading order (orderTargets), at most
  * AGENT_LINKS.max, labelled over DEFAULT_HINT_CHARS; the rest dropped and counted.
- * @template {AgentLinkTarget} T
- * @param {readonly T[]} targets
- * @returns {{ links: { label: string, target: T }[], dropped: number }}
  */
-export function labelAgentLinks(targets) {
+export function labelAgentLinks<T extends AgentLinkTarget>(
+  targets: readonly T[],
+): { links: { label: string; target: T }[]; dropped: number } {
   const kept = orderTargets(targets).slice(0, AGENT_LINKS.max);
   const labels = hintLabels(kept.length, DEFAULT_HINT_CHARS);
   return {
-    links: kept.map((target, i) => ({ label: /** @type {string} */ (labels[i]), target })),
+    links: kept.map((target, i) => ({ label: labels[i]!, target })),
     dropped: Math.max(0, targets.length - kept.length),
   };
 }
@@ -485,38 +471,36 @@ export function labelAgentLinks(targets) {
  * FILL_INVISIBLE but the line and paragraph separators, which are white space too (a test
  * compares every code point).
  */
-export const UNSHOWN = Object.freeze(
-  /** @type {const} */ ([
-    [0x00, 0x08],
-    [0x0e, 0x1f],
-    [0x7f, 0x9f],
-    [0xad, 0xad],
-    [0x34f, 0x34f],
-    [0x600, 0x605],
-    [0x61c, 0x61c],
-    [0x6dd, 0x6dd],
-    [0x70f, 0x70f],
-    [0x890, 0x891],
-    [0x8e2, 0x8e2],
-    [0x115f, 0x1160],
-    [0x17b4, 0x17b5],
-    [0x180b, 0x180f],
-    [0x200b, 0x200f],
-    [0x202a, 0x202e],
-    [0x2060, 0x206f],
-    [0x3164, 0x3164],
-    [0xfe00, 0xfe0f],
-    [0xfeff, 0xfeff],
-    [0xffa0, 0xffa0],
-    [0xfff0, 0xfffb],
-    [0x110bd, 0x110bd],
-    [0x110cd, 0x110cd],
-    [0x13430, 0x1343f],
-    [0x1bca0, 0x1bca3],
-    [0x1d173, 0x1d17a],
-    [0xe0000, 0xe0fff],
-  ]),
-);
+export const UNSHOWN = Object.freeze<readonly (readonly [number, number])[]>([
+  [0x00, 0x08],
+  [0x0e, 0x1f],
+  [0x7f, 0x9f],
+  [0xad, 0xad],
+  [0x34f, 0x34f],
+  [0x600, 0x605],
+  [0x61c, 0x61c],
+  [0x6dd, 0x6dd],
+  [0x70f, 0x70f],
+  [0x890, 0x891],
+  [0x8e2, 0x8e2],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200f],
+  [0x202a, 0x202e],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffb],
+  [0x110bd, 0x110bd],
+  [0x110cd, 0x110cd],
+  [0x13430, 0x1343f],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe0fff],
+]);
 
 /** UNSHOWN as one pattern, so that a text is cleaned in one pass rather than a call a character. */
 const UNSHOWN_PATTERN = new RegExp(
@@ -528,12 +512,11 @@ const UNSHOWN_PATTERN = new RegExp(
  * `s` as shown in the list: NFKC first, so a compatibility character (a fullwidth quote) is
  * what it looks like before the text is quoted and cannot end its JSON string; then without
  * the invisible characters.
- * @param {string} s
  */
-export const shown = (s) => s.normalize("NFKC").replace(UNSHOWN_PATTERN, "");
+export const shown = (s: string) => s.normalize("NFKC").replace(UNSHOWN_PATTERN, "");
 
-/** @param {string} s @param {number} max  at most `max` code points, `…` the last when cut */
-export function cutTo(s, max) {
+/** @param max  at most `max` code points, `…` the last when cut */
+export function cutTo(s: string, max: number): string {
   const chars = [...s];
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : s;
 }
@@ -550,10 +533,9 @@ const NESTED_MAX = 4;
 /**
  * `text` as a URL parser reads it: without tabs and line breaks anywhere, and without the C0
  * controls and spaces it starts with.
- * @param {string} text
  */
 // eslint-disable-next-line no-control-regex -- leading C0 controls are what the parser strips
-const asParsed = (text) => text.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
+const asParsed = (text: string) => text.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, "");
 
 /**
  * How much more query text one call may read closely for user names and passwords (`left`, in
@@ -563,8 +545,8 @@ const asParsed = (text) => text.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u002
  * hold the parent process for seconds (#1352 review). An ordinary parameter, which the quick
  * check passes over, costs nothing, so a page of plain links keeps all its queries. A parameter
  * or query reached once it is spent is dropped: more is dropped that way, never less.
- * @typedef {{ left: number }} QueryWork
  */
+export type QueryWork = { left: number };
 
 /**
  * `text` without the user name and password of its URL, and of the URLs nested in it: the
@@ -575,15 +557,18 @@ const asParsed = (text) => text.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u002
  * whole, and only the scheme and its slashes kept. The URLs percent-encoded in its query and
  * hash go too (queryWithoutUserinfo), and with `path`, those written in its path
  * (pathWithoutUserinfo).
- * @param {string} text @param {boolean} cut @param {number} depth @param {QueryWork} work
- * @param {boolean} [path]
- * @returns {string}
  */
-function withoutUserinfo(text, cut, depth, work, path = true) {
+function withoutUserinfo(
+  text: string,
+  cut: boolean,
+  depth: number,
+  work: QueryWork,
+  path = true,
+): string {
   const s = asParsed(text);
   const m = URL_SCHEME.exec(s);
   if (!m) return s;
-  const name = /** @type {string} */ (m[1]).toLowerCase();
+  const name = m[1]!.toLowerCase();
   const rest = s.slice(m[0].length);
   if (NESTED_SCHEMES.has(name)) {
     // Past NESTED_MAX the rest is not read, so it is dropped: it may hold a user name.
@@ -622,11 +607,14 @@ function withoutUserinfo(text, cut, depth, work, path = true) {
  * is looked for after its scheme, as anywhereWithoutUserinfo does, so an authority that a URL
  * parser would end later (`foo://a\https://user@host`) hides none. Past NESTED_MAX of them, or
  * NESTED_MAX levels, the rest is not read, so it is dropped, query and hash too.
- * @param {string} s @param {number} at @param {boolean} cut @param {number} depth
- * @param {QueryWork} work
- * @returns {string}
  */
-function pathWithoutUserinfo(s, at, cut, depth, work) {
+function pathWithoutUserinfo(
+  s: string,
+  at: number,
+  cut: boolean,
+  depth: number,
+  work: QueryWork,
+): string {
   const rest = s.slice(at).search(/[?#]/);
   let end = rest < 0 ? s.length : at + rest;
   const last = cut && end === s.length;
@@ -660,9 +648,13 @@ const EMBEDDED_URL = /(?<![a-z0-9+.-])(?:[a-z][a-z0-9+.-]*:(?=[/\\])|(?:https?|w
  * `1?next=https://…`; #1352 review). Each is read from where it starts to the end, first to last,
  * so a later one's stripping can never shorten an earlier one's authority; past NESTED_MAX of
  * them the rest is dropped.
- * @param {string} text @param {boolean} cut @param {number} depth @param {QueryWork} work
  */
-function anywhereWithoutUserinfo(text, cut, depth, work) {
+function anywhereWithoutUserinfo(
+  text: string,
+  cut: boolean,
+  depth: number,
+  work: QueryWork,
+): string {
   let out = withoutUserinfo(text, cut, depth, work);
   for (let n = 0, from = 1; ; n++) {
     EMBEDDED_URL.lastIndex = from;
@@ -680,11 +672,15 @@ function anywhereWithoutUserinfo(text, cut, depth, work) {
  * an authority ends where a URL parser ends it (NFKC would make a fullwidth slash one that the
  * parser does not see, and end the authority before its `@`), then as `show` shows it, where a
  * fullwidth `@` is one: only more is dropped that way, never less.
- * @param {string} text @param {boolean} cut @param {number} depth @param {QueryWork} work
- * @param {(s: string) => string} show
- * @param {typeof withoutUserinfo} [strip]
  */
-function bothPasses(text, cut, depth, work, show, strip = withoutUserinfo) {
+function bothPasses(
+  text: string,
+  cut: boolean,
+  depth: number,
+  work: QueryWork,
+  show: (s: string) => string,
+  strip: typeof withoutUserinfo = withoutUserinfo,
+): string {
   return strip(show(strip(text, cut, depth, work)), cut, depth, work);
 }
 
@@ -701,11 +697,14 @@ function bothPasses(text, cut, depth, work, show, strip = withoutUserinfo) {
  * page's address and the rest of its query stay as the page wrote them, and the agent still
  * knows which page it is on. Past NESTED_MAX, or once `work` is spent, the query and the hash
  * are not read, so they are dropped.
- * @param {string} s @param {number} at @param {boolean} cut @param {number} depth
- * @param {QueryWork} work
- * @returns {string}
  */
-function queryWithoutUserinfo(s, at, cut, depth, work) {
+function queryWithoutUserinfo(
+  s: string,
+  at: number,
+  cut: boolean,
+  depth: number,
+  work: QueryWork,
+): string {
   const h = s.indexOf("#", at);
   const main = h === -1 ? s : s.slice(0, h);
   const q = main.indexOf("?", at);
@@ -727,10 +726,8 @@ function queryWithoutUserinfo(s, at, cut, depth, work) {
  * as some servers split them, and the result again at `&` alone, as URLSearchParams and the pages
  * that read their own query split them, so a value they read whole is read whole (a `;` may be in
  * a password). `cut` is passed on to the last.
- * @param {string} text @param {boolean} cut @param {number} depth @param {QueryWork} work
- * @returns {string}
  */
-function paramsWithoutUserinfo(text, cut, depth, work) {
+function paramsWithoutUserinfo(text: string, cut: boolean, depth: number, work: QueryWork): string {
   const once = splitWithoutUserinfo(text, /([&;])/, cut, depth, work);
   return splitWithoutUserinfo(once, /(&)/, cut, depth, work);
 }
@@ -738,11 +735,14 @@ function paramsWithoutUserinfo(text, cut, depth, work) {
 /**
  * `text` split at `separator` (a capturing pattern), each name and value without the user names
  * and passwords of the URLs it encodes; `text` itself when none held any.
- * @param {string} text @param {RegExp} separator @param {boolean} cut @param {number} depth
- * @param {QueryWork} work
- * @returns {string}
  */
-function splitWithoutUserinfo(text, separator, cut, depth, work) {
+function splitWithoutUserinfo(
+  text: string,
+  separator: RegExp,
+  cut: boolean,
+  depth: number,
+  work: QueryWork,
+): string {
   const pieces = text.split(separator);
   // Joined again, pieces that lost nothing give `text` itself, separators and `=` included.
   return pieces
@@ -763,10 +763,8 @@ function splitWithoutUserinfo(text, separator, cut, depth, work) {
  * One name or value of a query, `raw` as written there, without the user names and passwords of
  * the URLs it encodes: `raw` itself when that holds none, else the stripped text encoded again.
  * One still encoded past NESTED_MAX is not read, so it is dropped.
- * @param {string} raw @param {boolean} cut @param {number} depth @param {QueryWork} work
- * @returns {string}
  */
-function paramWithoutUserinfo(raw, cut, depth, work) {
+function paramWithoutUserinfo(raw: string, cut: boolean, depth: number, work: QueryWork): string {
   const value = paramValue(raw);
   // Plain ASCII without a percent sign is a URL with a user name only with a colon and an at
   // sign, unless cut before its at sign: most parameters are, and are passed over quickly.
@@ -794,21 +792,20 @@ function paramWithoutUserinfo(raw, cut, depth, work) {
  * A query's name or value `raw` decoded as URLSearchParams decodes it: `+` a space, and each
  * percent-encoded UTF-8 sequence its character, an invalid one U+FFFD and a `%` that starts none
  * kept.
- * @param {string} raw
  */
-function paramValue(raw) {
+function paramValue(raw: string): string {
   // Stryker disable next-line ConditionalExpression: decodeURIComponent returns a text without `%` or `+` as it is; this skips it for the plain parameters, read uncharged by QueryWork
   if (!/[%+]/.test(raw)) return raw;
   try {
     return decodeURIComponent(raw.replace(/\+/g, " "));
   } catch {
     // `v` is the parameter just written, so get never returns null.
-    return /** @type {string} */ (new URLSearchParams(`v=${raw}`).get("v"));
+    return new URLSearchParams(`v=${raw}`).get("v")!;
   }
 }
 
-/** @param {string} value  as URLSearchParams writes it in a query */
-const encodedParam = (value) => new URLSearchParams([["v", value]]).toString().slice(2);
+/** @param value  as URLSearchParams writes it in a query */
+const encodedParam = (value: string) => new URLSearchParams([["v", value]]).toString().slice(2);
 
 /**
  * A URL as the agent may see it (security.md M21, M30, M31): a script's, file's or request's, a
@@ -819,9 +816,8 @@ const encodedParam = (value) => new URLSearchParams([["v", value]]).toString().s
  * the parser does not see), and again from the shown text, where a fullwidth `@` is one: only
  * more is dropped that way, never less. Only the first `4 * max` code units are read, so the work
  * is bounded however long the URL.
- * @param {unknown} url @param {number} max
  */
-export function agentUrl(url, max) {
+export function agentUrl(url: unknown, max: number): string {
   const raw = String(url ?? "");
   const read = raw.slice(0, 4 * max);
   const cut = read.length < raw.length;
@@ -835,9 +831,8 @@ export function agentUrl(url, max) {
 /**
  * The query text one stripping of `text` may read (QueryWork): each code unit read about four
  * times over, in two passes and through the nesting, and a little more for a short URL.
- * @param {string} text
  */
-const queryWork = (text) => 4 * text.length + 4096;
+const queryWork = (text: string) => 4 * text.length + 4096;
 
 /** What Firefox drops from a URL it makes a tab's label of (#setTabLabel): its scheme and www. */
 const LABEL_SCHEME = /^[^:]+:\/\/(?:www\.)?/;
@@ -847,9 +842,8 @@ const LABEL_SCHEME = /^[^:]+:\/\/(?:www\.)?/;
  * URL (no white space, a scheme and an authority holding a user name or password once shown,
  * also one percent-encoded in its query) loses them as agentUrl drops them. Any other
  * title is the page's text, returned as it is.
- * @param {unknown} label
  */
-export function agentTitle(label) {
+export function agentTitle(label: unknown): string {
   const s = String(label ?? "");
   const t = s.trim();
   if (!t || /\s/.test(t)) return s;
@@ -882,10 +876,13 @@ export function agentTitle(label) {
  * label (no scheme, no www.). While a new tab's first load has not committed, its URL is
  * about:blank, and `typed`, the URL it is loading (Firefox keeps it as typed until the load ends;
  * Tabbrowser addTab), is given instead. A page's own title goes through agentTitle.
- * @param {unknown} label @param {unknown} contentTitle @param {unknown} url
- * @param {unknown} [typed]
  */
-export function agentTabTitle(label, contentTitle, url, typed) {
+export function agentTabTitle(
+  label: unknown,
+  contentTitle: unknown,
+  url: unknown,
+  typed?: unknown,
+): string {
   if (contentTitle === true) return agentTitle(label);
   const at = url === "about:blank" && typeof typed === "string" && typed ? typed : url;
   return agentUrl(at, AGENT_PAGE_URL_MAX).replace(LABEL_SCHEME, "");
@@ -920,9 +917,9 @@ const NULL_PRINCIPAL_TARGET = /^moz-nullprincipal:\{[0-9a-f-]+\}([?#].*)?$/i;
  * every other link against the page, but leaves `#frag` as it is, which then resolves to
  * `moz-nullprincipal:{uuid}#frag`, a URL no agent can use. Applied before
  * markdownWithoutUserinfo, which drops the page URL's user name and password like any target's.
- * @param {string} text @param {string} page  the tab's URL
+ * @param page  the tab's URL
  */
-export function markdownInPageLinks(text, page) {
+export function markdownInPageLinks(text: string, page: string): string {
   // Percent-encoded parentheses, as DOMExtractor's escapeMarkdownLink writes a target. Cut
   // past markdownWithoutUserinfo's window, which reads no further and marks the target as cut:
   // a page can pushState a URL of about 1 MiB, and copying it whole into thousands of `#x`
@@ -951,9 +948,8 @@ export function markdownInPageLinks(text, page) {
  * image's target without its user name and password, as agentUrl drops them. Firefox's
  * extractor writes a link as `[text](href)` with the href resolved against the page's URL, so a
  * page whose URL holds a user name and password would give them to every relative link.
- * @param {string} text
  */
-export function markdownWithoutUserinfo(text) {
+export function markdownWithoutUserinfo(text: string): string {
   // Each target is read as far as a link's href in agentUrl, and all of them share one budget
   // of query work, so a page of many long, deep links costs a bounded time (#1352 review).
   const window = 4 * AGENT_LINKS.href;
@@ -971,14 +967,14 @@ export function markdownWithoutUserinfo(text) {
  * The link list's text (D16, security.md M21), one link a line: the label, the text as a JSON
  * string cut at AGENT_LINKS.text, the href cut at AGENT_LINKS.href. The browser wraps it in the
  * untrusted-content delimiters (wrapUntrusted): every word of it is the page's.
- * @param {readonly { label: string, target: AgentLinkTarget }[]} links
  */
-export function agentLinkLines(links) {
+export function agentLinkLines(
+  links: readonly { label: string; target: AgentLinkTarget }[],
+): string {
   return links.map(linkLine).join("\n");
 }
 
-/** @param {{ label: string, target: AgentLinkTarget }} link */
-function linkLine({ label, target }) {
+function linkLine({ label, target }: { label: string; target: AgentLinkTarget }): string {
   const text = cutTo(
     shown(String(target.text ?? ""))
       .replace(/\s+/g, " ")
@@ -992,10 +988,11 @@ function linkLine({ label, target }) {
 /**
  * The list's lines as far as they fit `maxBytes` once JSON-encoded (the reply is one line of
  * at most 1 MiB, protocol decision 4); the links after are left out and counted.
- * @param {readonly { label: string, target: AgentLinkTarget }[]} links @param {number} maxBytes
- * @returns {{ text: string, omitted: number }}
  */
-export function agentLinkList(links, maxBytes) {
+export function agentLinkList(
+  links: readonly { label: string; target: AgentLinkTarget }[],
+  maxBytes: number,
+): { text: string; omitted: number } {
   const encoder = new TextEncoder();
   const lines = [];
   // The quotes of the JSON string.

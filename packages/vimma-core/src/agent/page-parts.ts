@@ -38,25 +38,28 @@ const LANDMARKS = new Set(["main", "nav", "search", "form"]);
 /**
  * An outline entry as the browser reads it from the live page, in document order: a heading
  * with its level (1 to 6, for h1 to h6) and text, or a landmark with its accessible name.
- * @typedef {{ level: number, text: string } | { landmark: string, name?: string }} OutlineInput
  */
+export type OutlineInput = { level: number; text: string } | { landmark: string; name?: string };
 
 /**
  * An outline entry as an agent gets it: a heading is a section, numbered from 1; a landmark is
  * named but holds no text of its own, since the extracted text marks no landmark.
- * @typedef {{ n: number, level: number, heading: string }} OutlineHeading
- * @typedef {{ landmark: string, name?: string }} OutlineLandmark
  */
+export type OutlineHeading = { n: number; level: number; heading: string };
+export type OutlineLandmark = { landmark: string; name?: string };
 
 /**
  * A field of a form as the browser reads it: its type and caption. Anything else it carries (a
  * value, a label) is never copied (Design 1).
- * @typedef {{ type?: unknown, caption?: unknown }} FieldInput
- * @typedef {{ method?: unknown, action?: unknown, fields?: readonly FieldInput[] }} FormInput
  */
+export type FieldInput = { type?: unknown; caption?: unknown };
+export type FormInput = { method?: unknown; action?: unknown; fields?: readonly FieldInput[] };
 
 /** Links as text, or with URLs (Design 7), and the tab's URL for links within the page. */
-/** @typedef {{ links?: boolean, page?: string }} TextOptions */
+export type TextOptions = { links?: boolean; page?: string };
+
+/** `Number`, whose `isInteger` tells a number. */
+type IntegerTest = { isInteger(n: unknown): n is number } & NumberConstructor;
 
 /**
  * White space that collapses to one space: a run of two or more, or one other than a space. A
@@ -73,7 +76,7 @@ const LOOSE_SPACE = /\s{2,}|[^\S ]/g;
 const PAST_LATIN1 = /[^\0-\xff]/;
 
 /** White space collapsed, NFC, trimmed: how a heading and a line of the text are compared. */
-const flat = (/** @type {string} */ s) =>
+const flat = (s: string) =>
   (PAST_LATIN1.test(s) ? s.normalize("NFC") : s).replace(LOOSE_SPACE, " ").trim();
 
 /**
@@ -81,7 +84,7 @@ const flat = (/** @type {string} */ s) =>
  * link symbol). Firefox's extractor keeps a mark the page hides until hover, which the heading's
  * rendered text leaves out, so a heading and its line are compared without them.
  */
-const MARK = new Set([..." #¶§🔗⚓"].map((c) => /** @type {number} */ (c.codePointAt(0))));
+const MARK = new Set([..." #¶§🔗⚓"].map((c) => c.codePointAt(0)!));
 
 /**
  * A heading or a line as compared (sectionSpans): flat, without permalink marks at either end.
@@ -90,12 +93,12 @@ const MARK = new Set([..." #¶§🔗⚓"].map((c) => /** @type {number} */ (c.co
  * array of a line's characters, sliced and joined again, was garbage per character that
  * overflowed V8's young generation on a long line (#1870).
  */
-function headingKey(/** @type {string} */ s) {
+function headingKey(s: string): string {
   const line = flat(s);
   let from = 0;
   let to = line.length;
   while (from < to) {
-    const c = /** @type {number} */ (line.codePointAt(from));
+    const c = line.codePointAt(from)!;
     if (!MARK.has(c)) break;
     from += c > 0xffff ? 2 : 1;
   }
@@ -105,15 +108,14 @@ function headingKey(/** @type {string} */ s) {
     const low = line.charCodeAt(to - 1);
     const high = to - 2 >= from ? line.charCodeAt(to - 2) : 0;
     const pair = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
-    const c = /** @type {number} */ (line.codePointAt(pair ? to - 2 : to - 1));
+    const c = line.codePointAt(pair ? to - 2 : to - 1)!;
     if (!MARK.has(c)) break;
     to -= pair ? 2 : 1;
   }
   return line.slice(from, to);
 }
 
-/** @param {unknown} s @param {number} max */
-const clean = (s, max) => cutTo(flat(typeof s === "string" ? s : ""), max);
+const clean = (s: unknown, max: number) => cutTo(flat(typeof s === "string" ? s : ""), max);
 
 /**
  * A markdown link's target as Firefox's extractor writes it: its parentheses percent-encoded
@@ -137,10 +139,8 @@ const NESTING = 4;
  * once more, and is unwrapped from the outer link's text in turn. Brackets of the page's prose
  * that are no link stay. Each search back stops at the previous target's `)`, an unescaped mark,
  * so the whole text is read in linear time.
- * @param {string} text @param {number} [depth]
- * @returns {string}
  */
-function linksAsText(text, depth = 0) {
+function linksAsText(text: string, depth = 0): string {
   let out = "";
   let from = 0;
   for (const m of text.matchAll(LINK_TARGET)) {
@@ -175,9 +175,8 @@ function linksAsText(text, depth = 0) {
  * never `moz-nullprincipal:` (markdownInPageLinks); the whole-text read has done this already,
  * and doing it again changes nothing. Offsets count this text, so they hold for one load of the
  * page read the same way (Design 6).
- * @param {string} text @param {TextOptions} [options]
  */
-export function pageText(text, { links = false, page = "" } = {}) {
+export function pageText(text: string, { links = false, page = "" }: TextOptions = {}): string {
   return links ? markdownInPageLinks(text, page) : linksAsText(text);
 }
 
@@ -188,13 +187,14 @@ export function pageText(text, { links = false, page = "" } = {}) {
  * can be its own. The browser gives a `form` landmark only when it has an accessible name, as
  * ARIA makes it a landmark only then. Past the cap, the last listed section runs on through the
  * headings left out, so that no text falls outside a section.
- * @param {readonly OutlineInput[]} input
- * @returns {{ entries: (OutlineHeading | OutlineLandmark)[], texts: string[], more: number }}
- *   `texts`, each numbered heading's whole text, uncut, for finding its line
+ * @returns `texts`, each numbered heading's whole text, uncut, for finding its line
  */
-export function pageOutline(input) {
-  /** @param {OutlineInput} e @returns {e is { level: number, text: string }} */
-  const isHeading = (e) =>
+export function pageOutline(input: readonly OutlineInput[]): {
+  entries: (OutlineHeading | OutlineLandmark)[];
+  texts: string[];
+  more: number;
+} {
+  const isHeading = (e: OutlineInput): e is { level: number; text: string } =>
     "level" in e &&
     Number.isInteger(e.level) &&
     e.level >= 1 &&
@@ -204,10 +204,8 @@ export function pageOutline(input) {
   let sections = 0;
   for (const e of input) if (isHeading(e) && e.level <= 3) sections++;
   const deepest = sections < PAGE_PARTS.fewSections ? 4 : 3;
-  /** @type {(OutlineHeading | OutlineLandmark)[]} */
-  const entries = [];
-  /** @type {string[]} */
-  const texts = [];
+  const entries: (OutlineHeading | OutlineLandmark)[] = [];
+  const texts: string[] = [];
   let kept = 0;
   for (const e of input) {
     if ("level" in e) {
@@ -227,13 +225,12 @@ export function pageOutline(input) {
 }
 
 /** The first of `sorted` (ascending) at or after `from`, or null; a binary search. */
-/** @param {readonly number[]} sorted @param {number} from */
-function firstFrom(sorted, from) {
+function firstFrom(sorted: readonly number[], from: number): number | null {
   let lo = 0;
   let hi = sorted.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (/** @type {number} */ (sorted[mid]) < from) lo = mid + 1;
+    if (sorted[mid]! < from) lo = mid + 1;
     else hi = mid;
   }
   return sorted[lo] ?? null;
@@ -250,16 +247,15 @@ function firstFrom(sorted, from) {
  * caption, a heading that recurs) and the heading's own was dropped. With one such heading,
  * either choice leaves one empty, and the heading takes its line. Lines are compared as their
  * link text, so a heading that is a link is found in a text that keeps URLs.
- * @param {string} text @param {readonly string[]} headings
- * @returns {{ offset: number, length: number }[]}
  */
-function sectionSpans(text, headings) {
+function sectionSpans(
+  text: string,
+  headings: readonly string[],
+): { offset: number; length: number }[] {
   // Each line read once, as the heading it would be; the headings then only look up the lines
   // of their words, so the work grows with the text, not with the text times the headings.
-  /** @type {number[]} */
-  const offsets = [];
-  /** @type {Map<string, number[]>} */
-  const linesOf = new Map();
+  const offsets: number[] = [];
+  const linesOf = new Map<string, number[]>();
   const wanted = headings.map(headingKey);
   // Only a line whose key is as long as a heading's can be that heading's line, so no other line
   // goes into the map. A line is a substring of the text, and V8 14 (Node 26) copies a substring
@@ -278,15 +274,14 @@ function sectionSpans(text, headings) {
     at += line.length + 1;
   }
   const keys = wanted.map((k) => linesOf.get(k) ?? []);
-  /** @type {(number | null)[]} */
-  const starts = [];
+  const starts: (number | null)[] = [];
   let next = 0;
   keys.forEach((lines, i) => {
     const line = firstFrom(lines, next);
     // The later headings that would be left without a line: theirs all lie before this one.
     let stranded = 0;
     for (let k = i + 1; line !== null && k < keys.length; k++) {
-      const later = /** @type {number[]} */ (keys[k]);
+      const later = keys[k]!;
       if (firstFrom(later, next) !== null && firstFrom(later, line) === null) stranded++;
     }
     if (line === null || stranded > 1) starts.push(null);
@@ -306,9 +301,11 @@ function sectionSpans(text, headings) {
 }
 
 /** The number of the section that holds `offset`, or null before the first one. */
-/** @param {readonly { offset: number, length: number }[]} spans @param {number} offset */
-function sectionAt(spans, offset) {
-  let n = null;
+function sectionAt(
+  spans: readonly { offset: number; length: number }[],
+  offset: number,
+): number | null {
+  let n: number | null = null;
   spans.forEach((s, i) => {
     if (s.length > 0 && s.offset <= offset) n = i + 1;
   });
@@ -316,8 +313,7 @@ function sectionAt(spans, offset) {
 }
 
 /** `i`, moved back so that a cut there does not split a surrogate pair. */
-/** @param {string} text @param {number} i */
-function charBoundary(text, i) {
+function charBoundary(text: string, i: number): number {
   if (i <= 0 || i >= text.length) return Math.max(0, Math.min(i, text.length));
   const c = text.charCodeAt(i);
   return c >= 0xdc00 && c <= 0xdfff ? i - 1 : i;
@@ -326,9 +322,8 @@ function charBoundary(text, i) {
 /**
  * The start of `text` in at most `max` characters, cut at the last line or sentence end in the
  * second half of it, else at the last white space there, else at `max` (Design 1).
- * @param {string} text @param {number} max
  */
-function opening(text, max) {
+function opening(text: string, max: number): { opening: string; cut: boolean } {
   if (text.length <= max) return { opening: text, cut: false };
   const head = text.slice(0, charBoundary(text, max));
   let end = head.lastIndexOf("\n");
@@ -339,13 +334,11 @@ function opening(text, max) {
   return { opening: head.slice(0, end).trimEnd(), cut: true };
 }
 
-/** @param {unknown} n @returns {number} */
-const count = (n) =>
-  Number.isSafeInteger(n) && /** @type {number} */ (n) > 0 ? /** @type {number} */ (n) : 0;
+const count = (n: unknown): number =>
+  Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : 0;
 
 /** A form's action's host, or null for none or one that is not http or https. */
-/** @param {unknown} action */
-function actionHost(action) {
+function actionHost(action: unknown): string | null {
   if (typeof action !== "string") return null;
   try {
     const url = new URL(action);
@@ -361,18 +354,31 @@ function actionHost(action) {
  * opening of the text with links as their text, at most `opening` characters or `maxChars` if
  * smaller (Design 11). `length` is the whole text's, for the range that reads on. The browser
  * adds the URL, title and language, as the whole-text read has them.
- * @param {{ text: string, outline: readonly OutlineInput[], forms: readonly FormInput[],
- *   counts: { links?: unknown, buttons?: unknown, fields?: unknown }, maxChars?: number }} page
  */
-export function pageOverview({ text, outline, forms, counts, maxChars }) {
+export function pageOverview({
+  text,
+  outline,
+  forms,
+  counts,
+  maxChars,
+}: {
+  text: string;
+  outline: readonly OutlineInput[];
+  forms: readonly FormInput[];
+  counts: { links?: unknown; buttons?: unknown; fields?: unknown };
+  maxChars?: number;
+}) {
   const plain = pageText(text);
   const { entries, texts, more } = pageOutline(outline);
   const spans = sectionSpans(plain, texts);
   let room = PAGE_PARTS.fields;
   let left = 0;
   let formsLeft = 0;
-  /** @type {{ method: string | null, host: string | null, fields: { type: string, caption: string }[] }[]} */
-  const shownForms = [];
+  const shownForms: {
+    method: string | null;
+    host: string | null;
+    fields: { type: string; caption: string }[];
+  }[] = [];
   for (const { method, action, fields = [] } of forms) {
     // A form whose fields no longer fit is counted, not listed: a page of thousands of forms
     // would otherwise list them all, past the overview's size.
@@ -414,10 +420,13 @@ export function pageOverview({ text, outline, forms, counts, maxChars }) {
  * Section `n` of the outline (Design 2, 4): its text up to `maxChars`, where it starts, its whole
  * length, and the number of the next section, or null after the last. Null when the outline has
  * no section `n`.
- * @param {string} text @param {readonly OutlineInput[]} outline @param {number} n
- * @param {TextOptions & { maxChars?: number }} [options]
  */
-export function pageSection(text, outline, n, { maxChars = Infinity, ...how } = {}) {
+export function pageSection(
+  text: string,
+  outline: readonly OutlineInput[],
+  n: number,
+  { maxChars = Infinity, ...how }: TextOptions & { maxChars?: number } = {},
+) {
   const { entries, texts } = pageOutline(outline);
   if (!Number.isInteger(n) || n < 1 || n > texts.length) return null;
   const whole = pageText(text, how);
@@ -437,14 +446,16 @@ export function pageSection(text, outline, n, { maxChars = Infinity, ...how } = 
   };
 }
 
-/** @param {string} s */
-const escapeRegExp = (s) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+const escapeRegExp = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
 
 /**
  * The first match of `pattern` (global) in `line` at or after `from`, or null.
- * @param {RegExp} pattern @param {string} line @param {number} from
  */
-function matchFrom(pattern, line, from) {
+function matchFrom(
+  pattern: RegExp,
+  line: string,
+  from: number,
+): { at: number; end: number } | null {
   pattern.lastIndex = from;
   const m = pattern.exec(line);
   return m ? { at: m.index, end: m.index + m[0].length } : null;
@@ -461,22 +472,23 @@ function matchFrom(pattern, line, from) {
  *
  * Each word's next match is kept and searched again only once a window has passed it; windows
  * only move forward, so a line is searched once a word, whatever the page and the words.
- * @param {string} text @param {readonly OutlineInput[]} outline @param {string} words
- * @param {TextOptions} [options]
  */
-export function pageFind(text, outline, words, options = {}) {
+export function pageFind(
+  text: string,
+  outline: readonly OutlineInput[],
+  words: string,
+  options: TextOptions = {},
+) {
   const wanted = [...new Set(words.normalize("NFKC").toLowerCase().match(/\S+/g) ?? [])];
   const whole = pageText(text, options);
   const spans = sectionSpans(whole, pageOutline(outline).texts);
-  /** @type {{ section: number | null, offset: number, text: string }[]} */
-  const passages = [];
+  const passages: { section: number | null; offset: number; text: string }[] = [];
   if (!wanted.length) return { passages, more: false };
   const patterns = wanted.map((w) => new RegExp(escapeRegExp(w), "giu"));
   const width = PAGE_PARTS.passage;
   let more = false;
   let at = 0;
-  /** @param {number} from @param {number} to */
-  const add = (from, to) => {
+  const add = (from: number, to: number) => {
     if (passages.length >= PAGE_PARTS.passages) return (more = true);
     passages.push({ section: sectionAt(spans, from), offset: from, text: whole.slice(from, to) });
     return false;
@@ -493,8 +505,7 @@ export function pageFind(text, outline, words, options = {}) {
     }
     const [first, ...others] = patterns;
     if (!first) continue;
-    /** @type {({ at: number, end: number } | null)[]} */
-    const next = others.map(() => ({ at: -1, end: -1 }));
+    const next: ({ at: number; end: number } | null)[] = others.map(() => ({ at: -1, end: -1 }));
     let hit = matchFrom(first, line, 0);
     while (hit && !more) {
       const from = charBoundary(
@@ -527,9 +538,15 @@ export function pageFind(text, outline, words, options = {}) {
 /**
  * Characters `offset` to `offset + maxChars` of the text (Design 6), never splitting a character:
  * `from` and `to` of `total`, and `next`, the offset of the range after it, or null at the end.
- * @param {string} text @param {TextOptions & { offset?: number, maxChars?: number }} [options]
  */
-export function pageRange(text, { offset = 0, maxChars = Infinity, ...how } = {}) {
+export function pageRange(
+  text: string,
+  {
+    offset = 0,
+    maxChars = Infinity,
+    ...how
+  }: TextOptions & { offset?: number; maxChars?: number } = {},
+) {
   const whole = pageText(text, how);
   const total = whole.length;
   const from = charBoundary(whole, Math.min(offset, total));
@@ -553,31 +570,33 @@ export const OUTLINE_REPLY_CAPS = Object.freeze({
   action: 8192,
 });
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** @param {unknown} s @param {number} max */
-const str = (s, max) => (typeof s === "string" ? s.slice(0, max) : null);
+const str = (s: unknown, max: number) => (typeof s === "string" ? s.slice(0, max) : null);
 
 /**
  * The page's outline, forms and counts as the content process sent them (Vimma:AgentOutline,
  * security.md M7), checked as any child's answer: entries and fields of another shape are
  * dropped, every string is cut to its cap, and anything else a field carries (a value) is never
  * copied. Null when the reply is not an outline reply at all.
- * @param {unknown} raw
- * @returns {{ outline: OutlineInput[], forms: { method: string | null, action: string | null,
- *   fields: { type: string, caption: string }[] }[],
- *   counts: { links: number, buttons: number, fields: number } } | null}
  */
-export function parseOutlineReply(raw) {
+export function parseOutlineReply(raw: unknown): {
+  outline: OutlineInput[];
+  forms: {
+    method: string | null;
+    action: string | null;
+    fields: { type: string; caption: string }[];
+  }[];
+  counts: { links: number; buttons: number; fields: number };
+} | null {
   if (!isObj(raw) || !Array.isArray(raw.outline) || !Array.isArray(raw.forms)) return null;
   const C = OUTLINE_REPLY_CAPS;
-  /** @type {OutlineInput[]} */
-  const outline = [];
+  const outline: OutlineInput[] = [];
   for (const e of raw.outline.slice(0, C.entries)) {
     if (!isObj(e)) continue;
-    if (typeof e.text === "string" && Number.isInteger(e.level)) {
-      const level = /** @type {number} */ (e.level);
+    if (typeof e.text === "string" && (Number as IntegerTest).isInteger(e.level)) {
+      const level = e.level;
       if (level >= 1 && level <= 6) outline.push({ level, text: e.text.slice(0, C.text) });
     } else if (typeof e.landmark === "string" && LANDMARKS.has(e.landmark)) {
       const name = str(e.name, C.text);
@@ -616,23 +635,37 @@ export function parseOutlineReply(raw) {
  * What a read asks for (docs/specs/lean-page-reading.md Design 2): one of the overview, a
  * section, a find or a range, with `maxChars` the request's cap (`max_chars`, `[mcp]
  * max_read_chars` and MAX_READ_CHARS, the smallest).
- * @typedef {{ overview?: boolean, section?: string, find?: string, offset?: number,
- *   links?: boolean, maxChars: number }} ReadAsk
- * @typedef {{ url: string, outline: readonly OutlineInput[], forms: readonly FormInput[],
- *   counts: { links?: unknown, buttons?: unknown, fields?: unknown } }} LivePage
  */
+export type ReadAsk = {
+  overview?: boolean;
+  section?: string;
+  find?: string;
+  offset?: number;
+  links?: boolean;
+  maxChars: number;
+};
+export type LivePage = {
+  url: string;
+  outline: readonly OutlineInput[];
+  forms: readonly FormInput[];
+  counts: { links?: unknown; buttons?: unknown; fields?: unknown };
+};
 
-/**
- * What a part holds, numbers and flags only (control.mjs checks it as `agent-read`'s `part`).
- * @typedef {{ kind: "overview", sections: number, length: number, cut: boolean }
- *   | { kind: "section", n: number, offset: number, length: number, next: number | null,
- *       cut: boolean }
- *   | { kind: "find", passages: { section: number | null, offset: number }[], more: boolean }
- *   | { kind: "range", from: number, to: number, total: number, next: number | null }} ReadPartInfo
- */
+/** What a part holds, numbers and flags only (control.mjs checks it as `agent-read`'s `part`). */
+export type ReadPartInfo =
+  | { kind: "overview"; sections: number; length: number; cut: boolean }
+  | {
+      kind: "section";
+      n: number;
+      offset: number;
+      length: number;
+      next: number | null;
+      cut: boolean;
+    }
+  | { kind: "find"; passages: { section: number | null; offset: number }[]; more: boolean }
+  | { kind: "range"; from: number; to: number; total: number; next: number | null };
 
-/** @param {ReturnType<typeof pageOverview>} o */
-function overviewText(o) {
+function overviewText(o: ReturnType<typeof pageOverview>): string {
   const lines = [];
   const sections = o.outline.filter((e) => "n" in e).length;
   if (!o.outline.length) lines.push("Outline: no headings.");
@@ -681,10 +714,12 @@ function overviewText(o) {
  * say what the text holds and how to read on. `text` is the extracted text, already scrubbed
  * and capped as the whole-text read's; `page` what the live page's outline reply says. An
  * `error` for a section the outline does not have.
- * @param {string} text @param {LivePage} page @param {ReadAsk} ask
- * @returns {{ text: string, part: ReadPartInfo } | { error: string }}
  */
-export function readPart(text, page, ask) {
+export function readPart(
+  text: string,
+  page: LivePage,
+  ask: ReadAsk,
+): { text: string; part: ReadPartInfo } | { error: string } {
   const how = { links: ask.links === true, page: page.url };
   if (ask.section !== undefined) {
     const n = Number(ask.section);

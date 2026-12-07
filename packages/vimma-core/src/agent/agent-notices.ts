@@ -9,26 +9,32 @@
 
 import { builtinLabel } from "./agent.ts";
 import { askedText, checkpointAction } from "./agent-prompt.mjs";
+import type { What } from "./agent-prompt.mjs";
 
-/** @typedef {{ notice: string, alert: string }} ChatNotices */
-/** @typedef {{ kind?: string, cli?: string }} LabelProvider  what builtinLabel reads */
+export type ChatNotices = { notice: string; alert: string };
+/** What builtinLabel reads. */
+export type LabelProvider = { kind?: string; cli?: string };
 
 /** The desktop notification's "who" for every conversation: one name, no title. */
 const ALERT_WHO = "Vimma's agent:";
 
-/** @param {string} title @param {LabelProvider} [provider] */
-const who = (title, provider) => builtinLabel(title || "New conversation", provider);
+const who = (title: string, provider?: LabelProvider) =>
+  builtinLabel(title || "New conversation", provider);
 
 /**
  * A conversation's task ended. `end`: the transcript's end line, whose words the notice repeats
  * for any end but `done`; a done task's notice gives its steps instead of a CLI's cost, which
  * stays on the end line.
- * @param {string} title @param {string} outcome  the task's: done, stopped, budget or error
- * @param {string} end @param {number} steps
- * @param {LabelProvider} [provider]  the conversation's, so an agent CLI's is named after it
- * @returns {ChatNotices}
+ * @param outcome  the task's: done, stopped, budget or error
+ * @param provider  the conversation's, so an agent CLI's is named after it
  */
-export function chatEndNotices(title, outcome, end, steps, provider) {
+export function chatEndNotices(
+  title: string,
+  outcome: string,
+  end: string,
+  steps: number,
+  provider?: LabelProvider,
+): ChatNotices {
   const done = outcome === "done";
   const what = done ? `done · ${steps} ${steps === 1 ? "step" : "steps"}` : end;
   const ended = done ? "done" : outcome === "error" ? "failed" : "stopped";
@@ -37,11 +43,13 @@ export function chatEndNotices(title, outcome, end, steps, provider) {
 
 /**
  * A conversation's task asks a checkpoint `q` (core isCheckpoint).
- * @param {string} title @param {{ tool: string, what: import("./agent-prompt.mjs").What }} q
- * @param {LabelProvider} [provider]  the conversation's
- * @returns {ChatNotices}
+ * @param provider  the conversation's
  */
-export function chatAskNotices(title, q, provider) {
+export function chatAskNotices(
+  title: string,
+  q: { tool: string; what: What },
+  provider?: LabelProvider,
+): ChatNotices {
   return {
     notice: `${who(title, provider)} asks to ${checkpointAction(q)}`,
     alert: `${ALERT_WHO} ${askedText(q)}`,
