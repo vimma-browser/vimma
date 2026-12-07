@@ -276,8 +276,10 @@ boundaries. [docs/README.md](docs/README.md) says which document covers what. Th
 
 ## TypeScript in tools/
 
-Code Firefox loads (`src/`) and `packages/vimma-core/src` are JavaScript with JSDoc types
-([ADR-004](docs/adr/004-javascript-jsdoc.md)). The Node-side tools under `tools/` move to TypeScript
+Code Firefox loads (`src/`) is JavaScript with JSDoc types
+([ADR-004](docs/adr/004-javascript-jsdoc.md)); `packages/vimma-core/src` is moving to TypeScript
+erased by sync-core ([ADR-027](docs/adr/027-core-typescript-erased.md), "TypeScript in
+vimma-core" below). The Node-side tools under `tools/` move to TypeScript
 that Node runs as it is ([ADR-025](docs/adr/025-typescript-for-tools.md)), one area (a folder of
 `tools/`) per pull request, and so do vimma-core's tests (`packages/vimma-core/test/`, #1114), one
 group of test files per pull request; new core tests are written as `.ts`. `npm run typecheck`,
@@ -359,6 +361,71 @@ its tests are `.ts`.
    elsewhere (`tools/sites/probes.ts` sends it to Firefox) is proved from a child Node, since
    Vitest strips types its own way: the text has no type syntax, and no function reads the
    module's scope.
+
+### TypeScript in vimma-core
+
+vimma-core's modules move from `.mjs` with JSDoc to `.ts`, one folder per pull request (#1246,
+[ADR-027](docs/adr/027-core-typescript-erased.md)). Firefox still loads JavaScript: `npm run
+sync-core` replaces each `.ts` module's types with spaces and writes `core/<name>.mjs`, so a stack
+trace's line and column point at the same place in the `.ts` file. It fails when the erased text
+differs from the source by anything but blanks, or when the stripper (amaro) meets syntax it
+cannot erase. The code under `src/browser/base/content/vimma/` stays JavaScript with JSDoc
+(ADR-027, decision 11).
+
+Writing a core module in TypeScript:
+
+- A new module is `.ts`. `tools/test/mjs-ratchet.test.ts` allows a core `.mjs` only while it is
+  on `tools/test/mjs-allowlist.txt`, which only shrinks.
+- Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
+  no `<T>x` cast (amaro rejects it). `packages/vimma-core/tsconfig.json` sets
+  `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first. sync-core also refuses
+  two layouts in which amaro moves text instead of blanking it: a return type on its own line
+  before `=>`, and a type alias after a line without a semicolon.
+- A relative import names the real file, `./x.ts` or `../keys/x.ts`, because Node runs core
+  unbuilt from the tools that import it; sync-core rewrites it to the flat `./x.mjs`. A `.mjs`
+  module not yet converted imports a `.ts` one by its real name too, in code and in JSDoc
+  (`@import { T } from "./x.ts"`). A type-only import is `import type`.
+- A class field is declared with `declare` (`declare keys: string[];`): a plain `keys: string[];`
+  survives erasure as a property definition and changes the program.
+- No default export: the `core/<name>.d.mts` that sync-core writes for the browser code's type
+  check re-exports with `export *`, which does not carry one, and sync-core refuses it.
+- Use `as` only around a bare identifier (`node as Split`) or a plain property read of one
+  (`doc.schema as number`, with no computed key and no call), which readers of `unknown` data
+  need. Stryker 10.1.1 treats an `as` expression as a type node and skips everything inside it,
+  so `expr as T` and `"x" as const` around anything larger silently drop every mutant in `expr`,
+  and the same-program check cannot see the loss. Write `x!` to drop `undefined`, a type argument
+  on a helper (`nodeAt<Split>(tree, id)`) to narrow, and a return type annotation instead of
+  `as const`.
+- A `// Stryker disable next-line` comment covers one line only. When it sits above a function
+  signature that the added types make longer than the line limit, keep the signature on one line
+  with `// prettier-ignore` and a comment that says why, so the disable still covers the whole
+  signature and the same-program check holds.
+
+Converting a folder follows steps 1 to 7 of "TypeScript in tools/" above, with `Part of #1246`,
+and with these differences:
+
+- Convert a folder only while no open pull request and no mutation round touches it (ADR-027,
+  decision 9), and keep at most two conversion pull requests open at once.
+- Step 5 writes casts as the rule above says, not as `x as T`.
+- After the rename, and after every `git merge origin/main`, `node tools/core-ts.ts fix-imports`
+  rewrites the imports in `packages/` and `tools/` that still name a converted module by its old
+  extension.
+- Step 7's proof is `node tools/core-ts.ts same-program origin/main`: each converted module,
+  with its types erased, must parse to the same program as the `.mjs` of its name at the base
+  (positions, comments and the `.mjs` or `.ts` suffix of import specifiers aside), and each
+  `// Stryker disable` comment must sit before the same statement. A field without `declare`, a
+  type import that became a run-time import, or an edited condition fails it.
+- Then run Stryker on the converted files and on the same files at the base, and compare them
+  per file: no mutant lost and no mutant's status changed
+  ([mutation runbook](docs/runbook/ci-mutation-testing.md#mutation-testing-mutationyml)). Extra
+  killed mutants are expected: a JSDoc cast's parentheses (`/** @type {T} */ (x)`) kept Stryker
+  from making some statement-removal mutants, which the `.ts` file gets.
+- To run the area's mochitests and e2e scenarios, `npm run lane:setup` runs on Node 22, the
+  version in `.nvmrc`, and the lane is rebuilt after the rename with
+  `node tools/artifact-build/artifact-build.ts`
+  ([runbook](docs/runbook/ci-pr-mochitests.md)).
+- A spec that names a converted `.mjs` file is not edited: `docs/specs/README.md` notes the
+  rename once for every spec.
 
 ## How Vimma is built
 
