@@ -796,6 +796,29 @@ describe("launch and teardown (fake browser)", () => {
     expect(stopped).toBe(1);
   });
 
+  it("with sessionBus, stops a bus that finishes starting after the launch was cancelled", async () => {
+    const controller = new AbortController();
+    let stopped = 0;
+    const launching = start(
+      {},
+      {
+        sessionBus: true,
+        signal: controller.signal,
+        startBus: async () => {
+          controller.abort();
+          await sleep(50);
+          return {
+            address: "unix:path=/nonexistent/late-bus",
+            pid: undefined,
+            stop: async () => void stopped++,
+          };
+        },
+      },
+    );
+    await expect(launching).rejects.toThrow(/launch aborted/);
+    expect(stopped).toBe(1);
+  });
+
   // An `external` step needs the bus for the D-Bus remote: running it with none would fail later
   // on a missing window rather than on the missing dbus-daemon.
   it("with keyring and sessionBus, a bus that cannot start fails the launch", async () => {
