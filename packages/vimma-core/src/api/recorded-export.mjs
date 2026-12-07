@@ -229,7 +229,7 @@ function parameters(op) {
       ordered([
         ["name", name],
         ["in", "query"],
-        // A paging name every recorded request sent is required (recorded-apis decision 73).
+        // A paging name every recorded request sent is required (recorded-apis decision 74).
         ...(op.paging?.includes(name)
           ? [/** @type {[string, unknown]} */ (["required", true])]
           : []),

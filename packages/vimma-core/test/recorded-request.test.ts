@@ -1269,7 +1269,7 @@ describe("a value the agent chose (decision 58)", () => {
   });
 });
 
-// Decision 73: a paging name every recorded request sent is required, so a call without it is
+// Decision 74: a paging name every recorded request sent is required, so a call without it is
 // refused before anything is sent, naming it, and one with it goes out as given.
 describe("a required paging name", () => {
   const SEARCHES = {

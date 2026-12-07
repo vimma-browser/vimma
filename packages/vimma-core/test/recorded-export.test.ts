@@ -132,7 +132,7 @@ describe("the document", () => {
     ]);
   });
 
-  // Recorded-apis decision 73: a paging name every request sent is required, as a call holds it.
+  // Recorded-apis decision 74: a paging name every request sent is required, as a call holds it.
   test("a paging name every request sent is a required query parameter", () => {
     const doc = exported((d) => {
       op(d, GET).query = ["lang", "offset"];

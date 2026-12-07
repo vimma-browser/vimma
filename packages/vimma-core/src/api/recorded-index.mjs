@@ -267,7 +267,7 @@ function renderFields(fields, level, lines, note = () => "") {
 const DEFAULT_NOTE = " (Vimma sends the recorded value when left out)";
 
 /**
- * What the signature says of a paging name every recorded request sent (decision 73): why it is
+ * What the signature says of a paging name every recorded request sent (decision 74): why it is
  * required, never the value the page sent.
  */
 const PAGING_NOTE = " (the site's pages sent it with every request)";
@@ -433,7 +433,7 @@ function entryOf(op, readOps, byId, defaults) {
       type: "string",
     })),
     // A GraphQL operation's query, by GET, is Vimma's to build (recorded-request.mjs). A paging
-    // name every request sent is required (decision 73), so that the agent's first call sends it.
+    // name every request sent is required (decision 74), so that the agent's first call sends it.
     ...(op.kind === "graphql" ? [] : op.query).map((name) => ({
       name,
       in: /** @type {const} */ ("query"),

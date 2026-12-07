@@ -2753,7 +2753,7 @@ describe("RecordingShapes.constants (behaviours 57 and 58)", () => {
     expect(record(both(), both(), both()).constants().defaults).toEqual([["storeId", "N106"]]);
   });
 
-  // Decision 73: K-Ruoka's search answers 400 without the offset its page always sent, which
+  // Decision 74: K-Ruoka's search answers 400 without the offset its page always sent, which
   // decision 68 keeps no value of; the description names it, so the agent is told to pass it.
   test("a paging name every request of an operation sent is named, never its value", () => {
     const search = (words: string, query: string) =>

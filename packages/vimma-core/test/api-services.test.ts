@@ -24,6 +24,8 @@ import {
   exportPlan,
   exportedNotice,
   recordQuestion,
+  recordName,
+  recordStartNotice,
   recordStopText,
   readCacheEntry,
   operationChanges,
@@ -60,13 +62,10 @@ describe("parseApiCommand", () => {
     expect(parseApiCommand("record shop")).toEqual({ kind: "record", name: "shop" });
     expect(parseApiCommand("  record   my-shop2 ")).toEqual({ kind: "record", name: "my-shop2" });
     expect(parseApiCommand("record stop")).toEqual({ kind: "record-stop" });
-    for (const text of [
-      "record",
-      "record Shop",
-      "record shop now",
-      "record stop now",
-      "record 1x",
-    ]) {
+    // Decision 73: no name takes one from the tab's site.
+    expect(parseApiCommand("record")).toEqual({ kind: "record", name: null });
+    expect(parseApiCommand("  record ")).toEqual({ kind: "record", name: null });
+    for (const text of ["record Shop", "record shop now", "record stop now", "record 1x"]) {
       const r = parseApiCommand(text);
       expect(r.kind, text).toBe("refuse");
       expect(r.kind === "refuse" && r.text, text).toMatch(/^:api record takes a name/);
@@ -1121,13 +1120,54 @@ describe("the operations seen under only", () => {
 // recorded-apis behaviour 2: the notice before a recording starts, and behaviour 4: what a stop
 // says, with its reason for every stop but the command's.
 describe("the recording's question and stop notices", () => {
-  test("the question names the site and the name and says what is kept and the risk", () => {
+  test("the question names the site and the name, the risk first, then what is kept", () => {
+    // Decision 73: the risk first, and what is kept in a person's words.
     expect(recordQuestion("shop.example", "shop")).toBe(
-      // Behaviour 62: what is kept, in place of "not their values".
-      'Record shop.example as "shop"? Vimma keeps the shapes of the site\'s JSON requests and, of their values, only ones ' +
-        "the site sends every time, which you see before they are kept. The site may not allow " +
-        "automated use and may restrict your account.   y record · n no",
+      'Record shop.example as "shop"? The site may not allow automated use and may restrict ' +
+        "your account. Vimma keeps how its requests are built, and of their values only fixed " +
+        "ones such as a store's id, which you see first.   y record · n no",
     );
+  });
+
+  test("a site kept under another name says so in the question", () => {
+    expect(recordQuestion("shop.example", "shop2", "shop")).toBe(
+      'Record shop.example as "shop2"? shop.example is already kept as shop (:api record shop ' +
+        "records it again). The site may not allow automated use and may restrict your " +
+        "account. Vimma keeps how its requests are built, and of their values only fixed ones " +
+        "such as a store's id, which you see first.   y record · n no",
+    );
+  });
+
+  test("the start's notice says what to do on the site and how to end", () => {
+    expect(recordStartNotice("shop", "shop.example")).toBe(
+      "recording shop on shop.example: reload the page, then do what agents will do there " +
+        "(search, open a product, add one to the basket) · :api record stop when done",
+    );
+  });
+
+  // Decision 73: a name from the registrable domain, so that `:api record` alone is enough.
+  test("a recording's name from its site", () => {
+    expect(recordName("k-ruoka.fi")).toBe("k-ruoka");
+    expect(recordName("shop.example")).toBe("shop");
+    expect(recordName("example.co.uk")).toBe("example");
+    expect(recordName("Verkkokauppa.COM")).toBe("verkkokauppa");
+    expect(recordName("xn--bcher-kva.de")).toBe("xn--bcher-kva");
+    // A name starts with a letter, and `stop` is the command.
+    expect(recordName("1password.com")).toBe("site-1password");
+    expect(recordName("stop.com")).toBe("stop-site");
+    expect(recordName("stop-.com")).toBe("stop-site");
+    // At most 32 characters, and none ends with a hyphen.
+    const long = recordName(`${"a".repeat(31)}-bcdef.com`);
+    expect(long).toBe("a".repeat(31));
+    for (const site of [
+      "k-ruoka.fi",
+      "1password.com",
+      `${"a".repeat(40)}.com`,
+      "stop.com",
+      "stop-.com",
+    ]) {
+      expect(recordName(site)).toMatch(/^[a-z][a-z0-9-]{0,31}$/);
+    }
   });
 
   test("each stop names its reason, the operations seen and those left out", () => {

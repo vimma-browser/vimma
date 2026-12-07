@@ -123,7 +123,7 @@ describe("readDescription refuses", () => {
     }
   });
 
-  // Decision 73: paging names only the paging names of the operation's own query.
+  // Decision 74: paging names only the paging names of the operation's own query.
   test("a paging list that names no paging name of its query, or none", () => {
     const paging = (query: string[], names: unknown) =>
       refusal(

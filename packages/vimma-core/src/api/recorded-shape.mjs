@@ -1103,7 +1103,7 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {(string | null)[]} segments  a literal, or null for a parameter
  * @property {Set<string>} query
  * @property {Set<string>} queryAlways  the names of `query` that every request carried, of which
- *   the description names the paging ones (decision 73)
+ *   the description names the paging ones (decision 74)
  * @property {Map<string, string>} headers  lower case to the name first seen
  * @property {string | null | undefined} accept  the `Accept` every request that a script set one
  *   for carried, as keptMediaType keeps it; undefined: none was set; null: one broke the rule, or
@@ -1807,7 +1807,7 @@ function ownContentType(h) {
 }
 
 /**
- * Decision 73: the paging names (decision 68) every request of the operation sent in its query,
+ * Decision 74: the paging names (decision 68) every request of the operation sent in its query,
  * names only, which a call then requires, because a site such as K-Ruoka answers 400 to a
  * search without the offset its page always sent. Written only when there is one, so that a
  * description kept before the key reads as it did.

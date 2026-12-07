@@ -109,9 +109,9 @@ describe("the start's question (behaviour 48, decision 30)", () => {
     expect(noGrant(q)).toBe(true);
     const line = questionLine(q, { grantMinutes: 0 });
     expect(text(line)).toBe(
-      '▲ claude-code wants to record shop.example as "shop". Vimma keeps the shapes of the ' +
-        "site's JSON requests and, of their values, only ones the site sends every time, which you " +
-        "see before they are kept. The site may not allow automated use and may restrict your account.",
+      '▲ claude-code wants to record shop.example as "shop". The site may not allow automated ' +
+        "use and may restrict your account. Vimma keeps how its requests are built, and of their " +
+        "values only fixed ones such as a store's id, which you see first.",
     );
     expect(text(line)).toContain(RECORD_SENTENCES);
     expect(line.hint).toBe("y record · n no");

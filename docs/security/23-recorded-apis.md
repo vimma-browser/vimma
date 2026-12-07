@@ -49,7 +49,10 @@ to RA8 and RA12 hold as they are written.
   anything is asked, with words that name `spec` and `base` for a published API; with MCP on, a
   proposal of a name nobody recorded is the tool error of behaviour 5, which says that a
   recording comes first, through `vimma_api_record` or your `:api record <name>` (spec
-  behaviours 1, 2, 5 and 54, decisions 1 and 29). Full control (`:control on`, S13) can type the
+  behaviours 1, 2, 5 and 54, decisions 1 and 29). `:api record` without a name takes it from the tab's site, as
+  Vimma reads it, or from the site's kept service, and the question shows it before your `y`; a
+  made-up name another service holds is refused as a typed one is, so no file is replaced
+  (decision 73). Full control (`:control on`, S13) can type the
   command and its `y` as it can any key; nothing less can. Only the agent role's
   `agent-api-record` names a recording, and the MCP instructions tell an agent to ask for one
   only when you have asked for it:
@@ -758,7 +761,7 @@ to RA8 and RA12 hold as they are written.
   offset kept would page every later call that leaves it out: a name that, split into words as
   M86 splits an id, has offset, page, limit, first or skip as a whole word (`pageSize`,
   `per_page`, `page[number]`). The description names, and a call then requires, a paging name
-  that every request of an operation seen at least three times sent in its query (decision 73), so that a site that
+  that every request of an operation seen at least three times sent in its query (decision 74), so that a site that
   refuses a search without one is not first answered with an error: it holds that name only,
   as it holds every query name, and **never** its value
   ([`a paging name every request of an operation sent is named, never its value`](../../packages/vimma-core/test/recorded-shape.test.ts),

@@ -761,6 +761,34 @@ addShopTask(async function a_kept_service_records_again_only_on_its_site() {
   });
 });
 
+// Decision 73: on a site kept already, no name records the kept service again, and another
+// name's question says the site is kept.
+addShopTask(async function a_kept_site_is_named_in_the_question() {
+  await withStaleShop(async () => {
+    await showShopTab(await openShop());
+    Assert.deepEqual(
+      ApiRecorder.check(window, null),
+      { site: "example.com", name: "shop" },
+      "no name: the kept service's",
+    );
+    Assert.deepEqual(
+      ApiRecorder.check(window, "shop2"),
+      { site: "example.com", name: "shop2", keptAs: "shop" },
+      "another name: the kept one is named",
+    );
+    await typeShopCommand("api record shop2");
+    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    Assert.stringContains(
+      shopPromptText(),
+      'Record example.com as "shop2"? example.com is already kept as shop (:api record shop ' +
+        "records it again). The site may not allow",
+      "the question says the site is kept",
+    );
+    EventUtils.synthesizeKey("n");
+    await until(() => shopNoticeText() === "shop2: not recorded", "n records nothing");
+  });
+});
+
 // Behaviour 60, decision 40 (RA16): the diff of a new recording lists each value the site sent
 // every time that it adds or changes, with the old value; `n` writes none; `y` writes those
 // lines, a changed one in place with its comment and a new one after its table's last line,

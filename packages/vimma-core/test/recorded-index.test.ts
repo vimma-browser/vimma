@@ -383,7 +383,7 @@ describe("recordedIndex", () => {
     );
   });
 
-  // Decision 73: a paging name every recorded request sent is required, in the row and the
+  // Decision 74: a paging name every recorded request sent is required, in the row and the
   // signature, so that the agent's first call sends it.
   test("a paging name every request sent is required, with why, and never a value", () => {
     const op = rest({

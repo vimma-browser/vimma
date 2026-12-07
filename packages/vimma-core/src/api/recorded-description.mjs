@@ -114,7 +114,7 @@ export const AGE_WARNING_DAYS = 30;
  *   own hosts; a call's Origin and Referer are made from it
  * @property {string} path  "/api/products/{p1}"; parameters are p1, p2, … in path order
  * @property {string[]} query  parameter names, sorted, unique
- * @property {string[]} [paging]  decision 73: the paging names of `query` (pagingName) that every
+ * @property {string[]} [paging]  decision 74: the paging names of `query` (pagingName) that every
  *   request sent, sorted, which a call requires; names only, never a value; absent when none
  * @property {string[]} headers  names of the request headers the page's script set, sorted
  * @property {string} [accept]  the `Accept` the page's script set, as keptMediaType keeps it
@@ -1003,7 +1003,7 @@ function checkOperation(value, site, index) {
   }
   checkPath(op.path, where);
   names(op.query, `${where} query`, (s) => QUERY_NAME.test(s));
-  // Decision 73: a name the call requires, so only a paging name the operation's query holds.
+  // Decision 74: a name the call requires, so only a paging name the operation's query holds.
   if (Object.hasOwn(op, "paging")) {
     const query = /** @type {string[]} */ (op.query);
     const paging = names(op.paging, `${where} paging`, (s) => query.includes(s) && pagingName(s));
