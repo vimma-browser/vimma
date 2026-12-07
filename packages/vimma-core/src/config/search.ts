@@ -11,49 +11,48 @@
 import { closest } from "../keys/actions.mjs";
 import { tomlTypeName } from "./toml.ts";
 
-/** @import { Path } from "./toml.ts" */
+import type { Path } from "./toml.ts";
 
-/**
- * @typedef {{ alias: string, kind: "engine", name: string }
- *   | { alias: string, kind: "template", url: string, host: string }} SearchAlias
- *   `alias` without its `@`; a template's `url` in Firefox's form (`{searchTerms}`)
- */
-/**
- * @typedef {object} ResolvedSearch
- * @property {{ kind: "engine", name: string } | { kind: "template", alias: string } | null}
- *   default
- * @property {SearchAlias[]} aliases  sorted by alias
- */
-/**
- * One of the profile's engines, as the host reads it from SearchService.
- * @typedef {object} InstalledEngine
- * @property {string} id
- * @property {string} name
- * @property {string} alias     the user alias (`engine.alias`, "Keyword" in Settings), "" for none
- * @property {string[]} aliases every alias the engine answers to, the user's included
- * @property {boolean} hidden   removed in Settings
- * @property {string} [url]     a user engine's search URL, `{searchTerms}` in it
- */
-/**
- * What Vimma applied last, kept per profile (decision 6).
- * @typedef {object} SearchState
- * @property {{ alias: string, id: string | null, name: string, url: string }[]} created
- *   engines Vimma made from templates; `id` is null until the host has made it
- * @property {{ alias: string, id: string, replaced: string }[]} aliased
- *   installed engines Vimma gave a user alias, with the one it replaced
- * @property {{ set: string | null, previous: string } | null} default
- *   the engine Vimma made the default (null: one it is creating) and the one before
- */
-/**
- * @typedef {{ op: "create", alias: string, name: string, url: string }
- *   | { op: "update", id: string, url: string }
- *   | { op: "rename", id: string, name: string }
- *   | { op: "remove", id: string }
- *   | { op: "set-alias", id: string, alias: string }
- *   | { op: "set-default", id: string }
- *   | { op: "set-default", created: string }} SearchStep
- */
-/** @typedef {{ path: Path, message: string, suggestion?: string }} SearchProblem */
+/** `alias` without its `@`; a template's `url` in Firefox's form (`{searchTerms}`). */
+export type SearchAlias =
+  | { alias: string; kind: "engine"; name: string }
+  | { alias: string; kind: "template"; url: string; host: string };
+export type ResolvedSearch = {
+  default: { kind: "engine"; name: string } | { kind: "template"; alias: string } | null;
+  /** sorted by alias */
+  aliases: SearchAlias[];
+};
+/** One of the profile's engines, as the host reads it from SearchService. */
+export type InstalledEngine = {
+  id: string;
+  name: string;
+  /** the user alias (`engine.alias`, "Keyword" in Settings), "" for none */
+  alias: string;
+  /** every alias the engine answers to, the user's included */
+  aliases: string[];
+  /** removed in Settings */
+  hidden: boolean;
+  /** a user engine's search URL, `{searchTerms}` in it */
+  url?: string;
+};
+/** What Vimma applied last, kept per profile (decision 6). */
+export type SearchState = {
+  /** engines Vimma made from templates; `id` is null until the host has made it */
+  created: { alias: string; id: string | null; name: string; url: string }[];
+  /** installed engines Vimma gave a user alias, with the one it replaced */
+  aliased: { alias: string; id: string; replaced: string }[];
+  /** the engine Vimma made the default (null: one it is creating) and the one before */
+  default: { set: string | null; previous: string } | null;
+};
+export type SearchStep =
+  | { op: "create"; alias: string; name: string; url: string }
+  | { op: "update"; id: string; url: string }
+  | { op: "rename"; id: string; name: string }
+  | { op: "remove"; id: string }
+  | { op: "set-alias"; id: string; alias: string }
+  | { op: "set-default"; id: string }
+  | { op: "set-default"; created: string };
+export type SearchProblem = { path: Path; message: string; suggestion?: string };
 
 /** `[search]`'s keys; `aliases` is a table of its own. */
 export const SEARCH_KEYS = Object.freeze(["default", "aliases"]);
@@ -70,20 +69,19 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 /** A value that means to be a URL (a scheme, `://` or `%s`) is checked as a template. */
 const URL_LIKE = /:\/\/|%s|^[a-z][a-z0-9+.-]*:\S/i;
 
-/** @param {string} key  as written in [search.aliases] */
-export const normalizeAlias = (key) => (key.startsWith("@") ? key.slice(1) : key).toLowerCase();
+/** `key` as written in [search.aliases]. */
+export const normalizeAlias = (key: string) =>
+  (key.startsWith("@") ? key.slice(1) : key).toLowerCase();
 
-/** @param {string} url  a template with one `%s` */
-export const toFirefoxTemplate = (url) => url.replace("%s", "{searchTerms}");
+/** `url`: a template with one `%s`. */
+export const toFirefoxTemplate = (url: string) => url.replace("%s", "{searchTerms}");
 
-/** @param {unknown} v */
-const isTable = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isTable = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * A template's host, or null when it is not an http(s) URL with exactly one `%s`.
- * @param {string} value
  */
-function templateHost(value) {
+function templateHost(value: string) {
   if (!/^https?:\/\//i.test(value) || value.split("%s").length !== 2) return null;
   try {
     return new URL(value.replace("%s", "x")).hostname || null;
@@ -92,35 +90,34 @@ function templateHost(value) {
   }
 }
 
-/** @param {string} name */
-const isEngineName = (name) => name.length >= 1 && name.length <= MAX_NAME && !CONTROL.test(name);
+const isEngineName = (name: string) =>
+  name.length >= 1 && name.length <= MAX_NAME && !CONTROL.test(name);
 
 /**
  * Every problem in `[search]`, with config paths.
- * @param {Record<string, unknown>} search
- * @param {(path: Path, key: string, known: readonly string[]) => void} unknownKey  what to do
+ * @param unknownKey what to do
  *   with a key `[search]` does not have (config.mjs's: a warning, or an error for a near miss)
- * @returns {SearchProblem[]}
  */
-export function validateSearch(search, unknownKey) {
-  /** @type {SearchProblem[]} */
-  const problems = [];
-  /** @param {Path} path @param {string} message @param {string} [suggestion] */
-  const fail = (path, message, suggestion) =>
+export function validateSearch(
+  search: Record<string, unknown>,
+  unknownKey: (path: Path, key: string, known: readonly string[]) => void,
+): SearchProblem[] {
+  const problems: SearchProblem[] = [];
+  const fail = (path: Path, message: string, suggestion?: string) =>
     problems.push(suggestion ? { path, message, suggestion } : { path, message });
 
   for (const key of Object.keys(search)) {
     if (!SEARCH_KEYS.includes(key)) unknownKey(["search", key], key, SEARCH_KEYS);
   }
-  /** @type {Map<string, { key: string, kind: "engine" | "template", name?: string }>} */
-  const aliases = new Map();
-  /** @type {Map<string, string>} engine name, lowercased → the alias key naming it */
-  const engines = new Map();
+  const aliases: Map<string, { key: string; kind: "engine" | "template"; name?: string }> =
+    new Map();
+  /** engine name, lowercased → the alias key naming it */
+  const engines: Map<string, string> = new Map();
   const table = search.aliases;
   if (table !== undefined && !isTable(table)) {
     fail(["search", "aliases"], `expected a table, got ${tomlTypeName(table)}`);
   } else if (table !== undefined) {
-    for (const [key, v] of Object.entries(/** @type {Record<string, unknown>} */ (table))) {
+    for (const [key, v] of Object.entries(table as Record<string, unknown>)) {
       const path = ["search", "aliases", key];
       const alias = normalizeAlias(key);
       if (!ALIAS.test(alias)) {
@@ -176,20 +173,19 @@ export function validateSearch(search, unknownKey) {
 
 /**
  * `[search]` as config.mjs hands it on; null when the file has no `[search]`.
- * @param {{ default?: string, aliases?: Record<string, string> } | undefined} search  valid
- * @returns {ResolvedSearch | null}
+ * @param search valid
  */
-export function resolveSearch(search) {
+export function resolveSearch(
+  search: { default?: string; aliases?: Record<string, string> } | undefined,
+): ResolvedSearch | null {
   if (!search) return null;
   const aliases = Object.entries(search.aliases ?? {})
-    .map(([key, value]) => {
+    .map(([key, value]): SearchAlias => {
       const alias = normalizeAlias(key);
       const host = URL_LIKE.test(value) ? templateHost(value) : null;
-      return /** @type {SearchAlias} */ (
-        host === null
-          ? { alias, kind: "engine", name: value }
-          : { alias, kind: "template", url: toFirefoxTemplate(value), host }
-      );
+      return host === null
+        ? { alias, kind: "engine", name: value }
+        : { alias, kind: "template", url: toFirefoxTemplate(value), host };
     })
     .sort((a, b) => (a.alias < b.alias ? -1 : a.alias > b.alias ? 1 : 0));
   const d = search.default;
@@ -209,24 +205,18 @@ export function resolveSearch(search) {
  * (`previous`), and the problems only the installed engines reveal (decision 9). Steps run in
  * order: the default goes back before the engine it was is removed, and an alias is freed
  * before another engine takes it.
- * @param {SearchState | null} previous
- * @param {ResolvedSearch | null} next
- * @param {{ engines: readonly InstalledEngine[], defaultId: string }} profile
- * @returns {{ steps: SearchStep[], problems: SearchProblem[], state: SearchState | null }}
  */
-export function planSearch(previous, next, { engines, defaultId }) {
-  /** @type {SearchStep[]} */
-  const restoreDefault = [];
-  /** @type {SearchStep[]} */
-  const removals = [];
-  /** @type {SearchStep[]} */
-  const restores = [];
-  /** @type {SearchStep[]} */
-  const changes = [];
-  /** @type {SearchStep[]} */
-  const setDefault = [];
-  /** @type {SearchProblem[]} */
-  const problems = [];
+export function planSearch(
+  previous: SearchState | null,
+  next: ResolvedSearch | null,
+  { engines, defaultId }: { engines: readonly InstalledEngine[]; defaultId: string },
+): { steps: SearchStep[]; problems: SearchProblem[]; state: SearchState | null } {
+  const restoreDefault: SearchStep[] = [];
+  const removals: SearchStep[] = [];
+  const restores: SearchStep[] = [];
+  const changes: SearchStep[] = [];
+  const setDefault: SearchStep[] = [];
+  const problems: SearchProblem[] = [];
   const byId = new Map(engines.map((e) => [e.id, e]));
   const visible = engines.filter((e) => !e.hidden);
   const created = previous?.created ?? [];
@@ -235,15 +225,10 @@ export function planSearch(previous, next, { engines, defaultId }) {
   const aliases = next?.aliases ?? [];
   const wantedTemplates = new Set(aliases.filter((a) => a.kind === "template").map((a) => a.alias));
 
-  /** @type {SearchState} */
-  const state = { created: [], aliased: [], default: null };
+  const state: SearchState = { created: [], aliased: [], default: null };
 
-  /**
-   * The engine `@alias` already belongs to, other than `self` and other than through Vimma.
-   * @param {string} alias
-   * @param {string | null} self
-   */
-  const holder = (alias, self) => {
+  /** The engine `@alias` already belongs to, other than `self` and other than through Vimma. */
+  const holder = (alias: string, self: string | null) => {
     const at = `@${alias}`;
     return engines.find((e) => {
       if (e.id === self || managedIds.has(e.id)) return false;
@@ -253,13 +238,8 @@ export function planSearch(previous, next, { engines, defaultId }) {
     });
   };
 
-  /**
-   * An engine by name (exact, else case-insensitive), or the problem with it.
-   * @param {string} name
-   * @param {Path} path
-   * @returns {InstalledEngine | null}
-   */
-  const findEngine = (name, path) => {
+  /** An engine by name (exact, else case-insensitive), or the problem with it. */
+  const findEngine = (name: string, path: Path): InstalledEngine | null => {
     const lower = name.toLowerCase();
     const found =
       engines.find((e) => e.name === name) ?? engines.find((e) => e.name.toLowerCase() === lower);
@@ -287,8 +267,8 @@ export function planSearch(previous, next, { engines, defaultId }) {
   const taken = new Set(
     engines.filter((e) => !managedIds.has(e.id)).map((e) => e.name.toLowerCase()),
   );
-  /** @type {Map<string, string | null>} alias → the engine's id (null: being created) */
-  const templateIds = new Map();
+  /** alias → the engine's id (null: being created) */
+  const templateIds: Map<string, string | null> = new Map();
   for (const a of aliases) {
     if (a.kind !== "template") continue;
     const path = ["search", "aliases", a.alias];
@@ -320,8 +300,8 @@ export function planSearch(previous, next, { engines, defaultId }) {
   }
 
   // Aliases on installed engines.
-  /** @type {Set<string>} "alias id" pairs kept */
-  const kept = new Set();
+  /** "alias id" pairs kept */
+  const kept: Set<string> = new Set();
   for (const a of aliases) {
     if (a.kind !== "engine") continue;
     const path = ["search", "aliases", a.alias];
@@ -355,8 +335,8 @@ export function planSearch(previous, next, { engines, defaultId }) {
   const before = previous?.default ?? null;
   if (wanted) {
     const path = ["search", "default"];
-    /** @type {string | null | undefined} undefined: not settable now */
-    let target;
+    /** undefined: not settable now */
+    let target: string | null | undefined;
     if (wanted.kind === "engine") target = findEngine(wanted.name, path)?.id;
     else if (templateIds.has(wanted.alias)) target = templateIds.get(wanted.alias);
     if (target === undefined) state.default = before;
@@ -388,12 +368,15 @@ export function planSearch(previous, next, { engines, defaultId }) {
  * The engine config.toml's `[search] default` names among `names`, found as planSearch finds
  * it: an engine by its name (exact, else ignoring case), a template by the engine Vimma made for
  * its alias. The setup page shows it as the current engine (docs/specs/first-run-setup.md).
- * @param {ResolvedSearch["default"]} wanted
- * @param {readonly string[]} names  the profile's visible engines
- * @param {SearchState | null} state  what the last apply recorded
- * @returns {string | null} null when it names none of them
+ * @param names the profile's visible engines
+ * @param state what the last apply recorded
+ * @returns null when it names none of them
  */
-export function configuredEngine(wanted, names, state) {
+export function configuredEngine(
+  wanted: ResolvedSearch["default"],
+  names: readonly string[],
+  state: SearchState | null,
+): string | null {
   if (!wanted) return null;
   if (wanted.kind === "template") {
     const made = state?.created.find((c) => c.alias === wanted.alias)?.name;
@@ -408,11 +391,13 @@ export function configuredEngine(wanted, names, state) {
 /**
  * The aliases about:vimma lists (decision 14): those the last apply recorded, so an alias it
  * skipped (an engine not installed, an alias already taken) shows only as its error.
- * @param {readonly SearchAlias[]} aliases  `[search.aliases]`, resolved
- * @param {SearchState | null} state  what the last apply recorded
- * @returns {SearchAlias[]}
+ * @param aliases `[search.aliases]`, resolved
+ * @param state what the last apply recorded
  */
-export function appliedAliases(aliases, state) {
+export function appliedAliases(
+  aliases: readonly SearchAlias[],
+  state: SearchState | null,
+): SearchAlias[] {
   if (!state) return [];
   const made = new Set(state.created.map((c) => c.alias));
   const given = new Set(state.aliased.map((x) => x.alias));
@@ -421,10 +406,11 @@ export function appliedAliases(aliases, state) {
 
 /**
  * The aliases `:open @` completes, from the host's list (Vimma's and Firefox's own).
- * @param {readonly { alias: string, engine: string }[]} list  `alias` with its `@`
- * @returns {{ name: string, description: string }[]}
+ * @param list `alias` with its `@`
  */
-export function searchCompletions(list) {
+export function searchCompletions(
+  list: readonly { alias: string; engine: string }[],
+): { name: string; description: string }[] {
   return list
     .filter((e) => e.alias.startsWith("@"))
     .map((e) => ({ name: e.alias.toLowerCase(), description: e.engine }))
@@ -437,26 +423,22 @@ const STATE_PREF_NAME = "vimma.search.applied";
  * The state the host recorded (decision 6), read back from its pref. Anything not in the shape
  * Vimma writes is discarded whole, with the reason: a hand-edited or corrupt value must neither
  * stop `[search]` from applying nor name engines for Vimma to remove.
- * @param {string} text  the pref's value; "" when unset
- * @returns {{ state: SearchState | null, problem?: string }}
+ * @param text the pref's value; "" when unset
  */
-export function parseSearchState(text) {
+export function parseSearchState(text: string): { state: SearchState | null; problem?: string } {
   if (text === "" || text === "null") return { state: null };
-  /** @param {string} why */
-  const bad = (why) => ({ state: null, problem: `${STATE_PREF_NAME} ${why}; discarded` });
-  /** @type {unknown} */
-  let v;
+  const bad = (why: string) => ({ state: null, problem: `${STATE_PREF_NAME} ${why}; discarded` });
+  let v: unknown;
   try {
     v = JSON.parse(text);
   } catch {
     return bad("is not JSON");
   }
-  const isString = (/** @type {unknown} */ x) => typeof x === "string";
-  /** @param {unknown} x @param {string[]} keys */
-  const record = (x, keys) =>
-    isTable(x) && keys.every((k) => isString(/** @type {Record<string, unknown>} */ (x)[k]));
+  const isString = (x: unknown) => typeof x === "string";
+  const record = (x: unknown, keys: string[]) =>
+    isTable(x) && keys.every((k) => isString((x as Record<string, unknown>)[k]));
   if (!isTable(v)) return bad("is not an object");
-  const { created, aliased, default: d } = /** @type {Record<string, unknown>} */ (v);
+  const { created, aliased, default: d } = v as Record<string, unknown>;
   if (!Array.isArray(created) || !created.every((c) => record(c, ["alias", "id", "name", "url"]))) {
     return bad('has a malformed "created" list');
   }
@@ -464,5 +446,5 @@ export function parseSearchState(text) {
     return bad('has a malformed "aliased" list');
   }
   if (d !== null && !record(d, ["set", "previous"])) return bad('has a malformed "default"');
-  return { state: /** @type {SearchState} */ (v) };
+  return { state: v as SearchState };
 }

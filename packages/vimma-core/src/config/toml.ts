@@ -8,14 +8,17 @@
  */
 import { TomlError, parse } from "../vendor/smol-toml/smol-toml.mjs";
 
-/** @typedef {(string | number)[]} Path  table keys and array indices, outermost first */
+/** Table keys and array indices, outermost first. */
+export type Path = (string | number)[];
 
-/**
- * @typedef {object} TomlSyntaxError
- * @property {number} line      1-based
- * @property {number} column    1-based
- * @property {string} message   one line, without smol-toml's code block
- */
+export type TomlSyntaxError = {
+  /** 1-based */
+  line: number;
+  /** 1-based */
+  column: number;
+  /** one line, without smol-toml's code block */
+  message: string;
+};
 
 /**
  * Deepest nesting of tables and arrays accepted. Vimma's files need 4 (`keys.new_tab[1]`,
@@ -28,14 +31,11 @@ export const MAX_DEPTH = 32;
 /**
  * The path to the first value nested deeper than MAX_DEPTH, or null. Iterative, so a deep
  * value cannot overflow the stack here.
- * @param {Record<string, unknown>} root
- * @returns {Path | null}
  */
-function tooDeep(root) {
-  /** @type {[unknown, Path][]} */
-  const stack = [[root, []]];
+function tooDeep(root: Record<string, unknown>): Path | null {
+  const stack: [unknown, Path][] = [[root, []]];
   while (stack.length) {
-    const [v, path] = /** @type {[unknown, Path]} */ (stack.pop());
+    const [v, path] = stack.pop()!;
     if (typeof v !== "object" || v === null || v instanceof Date) continue;
     if (path.length >= MAX_DEPTH) return path;
     const entries = Array.isArray(v) ? v.entries() : Object.entries(v);
@@ -45,12 +45,20 @@ function tooDeep(root) {
 }
 
 /**
- * @param {string} text
- * @param {{ integersAsBigInt?: boolean }} [options]
- *   integersAsBigInt: integers become BigInt, so `1.0` (a float) can be told from `1`
- * @returns {{ ok: true, value: Record<string, unknown> } | { ok: false, error: TomlSyntaxError }}
+ * A parse: the document, or the first syntax error. The failure names `value` as never set, so a
+ * caller that already knows the text parses can read `.value!` without narrowing first.
  */
-export function parseToml(text, { integersAsBigInt = false } = {}) {
+export type TomlParse =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; error: TomlSyntaxError; value?: undefined };
+
+/**
+ * @param options integersAsBigInt: integers become BigInt, so `1.0` (a float) can be told from `1`
+ */
+export function parseToml(
+  text: string,
+  { integersAsBigInt = false }: { integersAsBigInt?: boolean } = {},
+): TomlParse {
   try {
     const value = parse(text, { integersAsBigInt, maxDepth: MAX_DEPTH });
     const deep = tooDeep(value);
@@ -105,15 +113,16 @@ export function parseToml(text, { integersAsBigInt = false } = {}) {
  * header earlier in the file (an example pasted with its headers) or by a line before the first
  * header that starts with the dotted key `name.` (a line pasted at the top) (#1270). A rough
  * scan, only used to word a hint: inline tables and quoted names are not looked for.
- * @param {string} text
- * @param {number} line  1-based, where the parser stopped
- * @param {string} message
- * @returns {{ name: string, line: number, dotted: boolean } | undefined}
+ * @param line 1-based, where the parser stopped
  */
-function redefinedHeader(text, line, message) {
+function redefinedHeader(
+  text: string,
+  line: number,
+  message: string,
+): { name: string; line: number; dotted: boolean } | undefined {
   if (!message.startsWith("trying to redefine")) return undefined;
   const lines = text.split("\n");
-  const headerOf = (/** @type {string} */ l) =>
+  const headerOf = (l: string) =>
     /^[ \t]*\[[ \t]*([A-Za-z0-9_.-]+)[ \t]*\][ \t]*(?:#.*)?\r?$/.exec(l)?.[1];
   const name = headerOf(lines[line - 1] ?? "");
   if (!name) return undefined;
@@ -131,19 +140,20 @@ function redefinedHeader(text, line, message) {
  * For a redefinition reported at a `key = …` line: the earlier line of the same table that set
  * that key, so the message names it. A rough scan, only used to word a hint: back to the
  * table's header, bare and dotted keys only.
- * @param {string} text
- * @param {number} line  1-based, where the parser stopped
- * @param {string} message
- * @returns {{ name: string, line: number } | undefined}
+ * @param line 1-based, where the parser stopped
  */
-function redefinedKey(text, line, message) {
+function redefinedKey(
+  text: string,
+  line: number,
+  message: string,
+): { name: string; line: number } | undefined {
   if (!message.startsWith("trying to redefine")) return undefined;
-  const keyOf = (/** @type {string} */ l) => /^[ \t]*([A-Za-z0-9_.-]+)[ \t]*=/.exec(l)?.[1];
+  const keyOf = (l: string) => /^[ \t]*([A-Za-z0-9_.-]+)[ \t]*=/.exec(l)?.[1];
   const lines = text.split("\n");
   const name = keyOf(lines[line - 1] ?? "");
   if (!name) return undefined;
   for (let n = line - 2; n >= 0; n--) {
-    const l = /** @type {string} */ (lines[n]);
+    const l = lines[n]!;
     if (/^[ \t]*\[/.test(l)) return undefined;
     if (keyOf(l) === name) return { name, line: n + 1 };
   }
@@ -154,15 +164,14 @@ function redefinedKey(text, line, message) {
  * The innermost `[` or `{` opened on an earlier line and still open at (line, column):
  * the parser reports an unterminated array where it notices, often at the next table header.
  * Skips strings and comments; a rough scan, only used to word a hint.
- * @param {string} text
- * @param {number} line
- * @param {number} column
- * @returns {{ char: string, line: number, column: number } | undefined}
  */
-function unclosedBracket(text, line, column) {
-  /** @type {{ char: string, line: number, column: number }[]} */
+function unclosedBracket(
+  text: string,
+  line: number,
+  column: number,
+): { char: string; line: number; column: number } | undefined {
   // Stryker disable next-line ArrayDeclaration: an element with no line is never found below
-  const stack = [];
+  const stack: { char: string; line: number; column: number }[] = [];
   let at = 1;
   let lineStart = 0; // index of line `at`'s first character: column is i - lineStart + 1
   for (
@@ -209,9 +218,8 @@ const KEY_TOKEN = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'
 
 /**
  * `keys.new_tab[1]`, `modal.normal."<C-w>h"`: bare keys plain, others as JSON strings.
- * @param {Path} path
  */
-export function formatPath(path) {
+export function formatPath(path: Path) {
   let out = "";
   for (const seg of path) {
     if (typeof seg === "number") out += `[${seg}]`;
@@ -222,12 +230,9 @@ export function formatPath(path) {
 
 /**
  * Inverse of formatPath; also reads KeymapError paths, which quote every modal sequence.
- * @param {string} text
- * @returns {Path}
  */
-export function parsePath(text) {
-  /** @type {Path} */
-  const out = [];
+export function parsePath(text: string): Path {
+  const out: Path = [];
   let i = 0;
   while (i < text.length) {
     const c = text[i];
@@ -246,7 +251,7 @@ export function parsePath(text) {
       // A bare segment, or text formatPath does not write (an unclosed `[` or `"`): up to the
       // next separator, at least one character, so the loop always ends (issue #134).
       const m = /^[\s\S][^.[]*/.exec(text.slice(i));
-      const seg = /** @type {RegExpExecArray} */ (m)[0];
+      const seg = m![0];
       out.push(seg);
       i += seg.length;
     }
@@ -254,45 +259,47 @@ export function parsePath(text) {
   return out;
 }
 
-/** @type {Record<string, string>} */
-const ESCAPES = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b", '"': '"', "\\": "\\" };
+const ESCAPES: Record<string, string> = {
+  b: "\b",
+  t: "\t",
+  n: "\n",
+  f: "\f",
+  r: "\r",
+  e: "\x1b",
+  '"': '"',
+  "\\": "\\",
+};
 
 /**
  * Line of every key, table header, array element and inline-table member in `text`, which must
  * already have parsed (parseToml): the scanner trusts the syntax and only tracks positions.
- * @param {string} text
- * @returns {(path: Path) => number | undefined}  line of `path` or of its nearest located ancestor
+ * @returns line of `path` or of its nearest located ancestor
  */
-export function locateKeys(text) {
-  /** @type {number[]} */
-  const starts = [0];
+export function locateKeys(text: string): (path: Path) => number | undefined {
+  const starts: number[] = [0];
   for (let k = 0; k < text.length; k++) if (text[k] === "\n") starts.push(k + 1);
-  /** @param {number} pos */
-  const lineAt = (pos) => {
+  const lineAt = (pos: number) => {
     let lo = 0;
     // Stryker disable next-line ArithmeticOperator: no index past the end is <= pos, so lo never gets there
     let hi = starts.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (/** @type {number} */ (starts[mid]) <= pos) lo = mid;
+      if (starts[mid]! <= pos) lo = mid;
       else hi = mid - 1;
     }
     return lo + 1;
   };
 
-  /** @type {Map<string, number>} */
-  const lines = new Map();
-  /** @param {Path} path @param {number} pos */
-  const record = (path, pos) => {
+  const lines: Map<string, number> = new Map();
+  const record = (path: Path, pos: number) => {
     const k = JSON.stringify(path);
     if (!lines.has(k)) lines.set(k, lineAt(pos));
   };
   /**
    * Paths deeper than MAX_DEPTH + 1 only occur in a file parseToml refuses, which looks up just
    * that prefix; cutting them keeps the scan linear (each key records every prefix).
-   * @param {Path} path
    */
-  const cap = (path) => (path.length > MAX_DEPTH + 1 ? path.slice(0, MAX_DEPTH + 1) : path);
+  const cap = (path: Path) => (path.length > MAX_DEPTH + 1 ? path.slice(0, MAX_DEPTH + 1) : path);
 
   let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; // BOM
   const ws = () => {
@@ -306,14 +313,13 @@ export function locateKeys(text) {
       else return;
     }
   };
-  /** @param {string} q */
-  const quoted = (q) => {
+  const quoted = (q: string) => {
     let s = "";
     i++;
     while (text[i] !== q) {
-      const c = /** @type {string} */ (text[i]);
+      const c = text[i]!;
       if (q === '"' && c === "\\") {
-        const e = /** @type {string} */ (text[i + 1]);
+        const e = text[i + 1]!;
         const hex = { u: 4, U: 8, x: 2 }[e];
         if (hex) {
           s += String.fromCodePoint(parseInt(text.slice(i + 2, i + 2 + hex), 16));
@@ -330,10 +336,8 @@ export function locateKeys(text) {
     i++;
     return s;
   };
-  /** @returns {string[]} */
-  const key = () => {
-    /** @type {string[]} */
-    const segs = [];
+  const key = (): string[] => {
+    const segs: string[] = [];
     for (;;) {
       ws();
       const c = text[i];
@@ -341,7 +345,7 @@ export function locateKeys(text) {
         segs.push(quoted(c));
       } else {
         const start = i;
-        while (i < text.length && /[A-Za-z0-9_-]/.test(/** @type {string} */ (text[i]))) i++;
+        while (i < text.length && /[A-Za-z0-9_-]/.test(text[i]!)) i++;
         segs.push(text.slice(start, i));
       }
       ws();
@@ -349,8 +353,7 @@ export function locateKeys(text) {
       i++;
     }
   };
-  /** @param {string} delim */
-  const multiline = (delim) => {
+  const multiline = (delim: string) => {
     i += 3;
     for (;;) {
       if (delim === '"""' && text[i] === "\\") i += 2;
@@ -360,8 +363,7 @@ export function locateKeys(text) {
     i += 3;
     while (text[i] === delim[0]) i++; // up to two quotes may end the content
   };
-  /** @param {Path} path */
-  const value = (path) => {
+  const value = (path: Path) => {
     const c = text[i];
     if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
       multiline(text.slice(i, i + 3));
@@ -389,11 +391,10 @@ export function locateKeys(text) {
       }
       i++;
     } else {
-      while (i < text.length && !",]}\r\n#".includes(/** @type {string} */ (text[i]))) i++;
+      while (i < text.length && !",]}\r\n#".includes(text[i]!)) i++;
     }
   };
-  /** @param {Path} base */
-  const keyval = (base) => {
+  const keyval = (base: Path) => {
     // Stryker disable next-line CallExpression: both callers have just skipped the blanks
     ws();
     const at = i;
@@ -405,11 +406,9 @@ export function locateKeys(text) {
     value(full);
   };
 
-  /** @type {Path} */
-  let table = [];
+  let table: Path = [];
   /** `[[name]]` headers seen so far, by name: the next one is element `count` of the array. */
-  /** @type {Map<string, number>} */
-  const arrays = new Map();
+  const arrays: Map<string, number> = new Map();
   for (;;) {
     wsNl();
     if (i >= text.length) break;
@@ -451,9 +450,8 @@ export function locateKeys(text) {
  * "expected a string, got an array" errors: never JavaScript's words ("a object", "a bigint").
  * The config files are read with integersAsBigInt, so a number is a TOML float; null and
  * undefined are not TOML values and come only from callers' own JSON.
- * @param {unknown} v
  */
-export function tomlTypeName(v) {
+export function tomlTypeName(v: unknown) {
   if (typeof v === "string") return "a string";
   if (typeof v === "bigint") return "an integer";
   if (typeof v === "number") return "a float";
@@ -463,15 +461,16 @@ export function tomlTypeName(v) {
   return v !== null && typeof v === "object" ? "a table" : "no value";
 }
 
-/**
- * @typedef {object} TomlEdit
- * @property {string} table  a top-level `[table]`, a bare key
- * @property {string} key    a key in it: written bare when it is a bare key, else quoted
- * @property {string | boolean | number} value
- */
+export type TomlEdit = {
+  /** a top-level `[table]`, a bare key */
+  table: string;
+  /** a key in it: written bare when it is a bare key, else quoted */
+  key: string;
+  value: string | boolean | number;
+};
 
 /** A TOML literal for `value`: a basic string, a boolean or an integer. */
-export function tomlLiteral(/** @type {string | boolean | number} */ value) {
+export function tomlLiteral(value: string | boolean | number) {
   if (typeof value !== "string") return String(value);
   // JSON's escapes are valid TOML except that TOML also requires DEL to be escaped.
   return JSON.stringify(value).replace(/\x7f/g, "\\u007F");
@@ -480,9 +479,8 @@ export function tomlLiteral(/** @type {string | boolean | number} */ value) {
 /**
  * Structural equality of two parsed TOML values (key order ignored). Exported for its tests:
  * setTomlKeys reaches it only with what a wrong line edit could change.
- * @returns {boolean}
  */
-export function sameTomlValue(/** @type {unknown} */ a, /** @type {unknown} */ b) {
+export function sameTomlValue(a: unknown, b: unknown): boolean {
   if (a instanceof Date || b instanceof Date) return String(a) === String(b);
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
     return Object.is(a, b);
@@ -493,10 +491,7 @@ export function sameTomlValue(/** @type {unknown} */ a, /** @type {unknown} */ b
   return (
     ka.length === kb.length &&
     ka.every((k) =>
-      sameTomlValue(
-        /** @type {Record<string, unknown>} */ (a)[k],
-        /** @type {Record<string, unknown>} */ (b)[k],
-      ),
+      sameTomlValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
     )
   );
 }
@@ -504,9 +499,8 @@ export function sameTomlValue(/** @type {unknown} */ a, /** @type {unknown} */ b
 /**
  * The end of a one-line value starting at `line[i]`, or -1 when it is not one: a multi-line
  * string, an array or an inline table, which a line edit cannot replace safely.
- * @param {string} line @param {number} i
  */
-export function valueEnd(line, i) {
+export function valueEnd(line: string, i: number) {
   if (line.startsWith('"""', i) || line.startsWith("'''", i)) return -1;
   const c = line[i];
   if (c === "[" || c === "{") return -1;
@@ -522,13 +516,13 @@ export function valueEnd(line, i) {
     return k < 0 ? -1 : k + 1;
   }
   let k = i;
-  while (k < line.length && !"#\r".includes(/** @type {string} */ (line[k]))) k++;
-  while (k > i && /[ \t]/.test(/** @type {string} */ (line[k - 1]))) k--;
+  while (k < line.length && !"#\r".includes(line[k]!)) k++;
+  while (k > i && /[ \t]/.test(line[k - 1]!)) k--;
   return k;
 }
 
-/** @param {string} s @returns {string} `s` without spaces and tabs at either end */
-function trimBlank(s) {
+/** @returns `s` without spaces and tabs at either end */
+function trimBlank(s: string): string {
   let a = 0;
   let b = s.length;
   while (a < b && (s[a] === " " || s[a] === "\t")) a++;
@@ -540,9 +534,8 @@ function trimBlank(s) {
  * The name in a `[table]` header line, or null. Scanned by hand rather than with a regex,
  * because a pattern with blank runs on both sides of the name backtracks quadratically on a long
  * line of blanks (CodeQL js/polynomial-redos).
- * @param {string} line
  */
-function headerName(line) {
+function headerName(line: string) {
   const s = trimBlank(line.endsWith("\r") ? line.slice(0, -1) : line);
   if (s[0] !== "[") return null;
   const close = s.indexOf("]");
@@ -557,9 +550,8 @@ function headerName(line) {
 /**
  * Whether `line` is the header of a sub-table of `table`: `[table.sub]` or `[[table.sub]]`.
  * A quoted name holding a `]` may be missed; setTomlKeys then refuses the edit as before.
- * @param {string} line @param {string} table
  */
-function subTableHeader(line, table) {
+function subTableHeader(line: string, table: string) {
   const s = trimBlank(line.endsWith("\r") ? line.slice(0, -1) : line);
   if (s[0] !== "[") return false;
   const array = s.startsWith("[[");
@@ -576,15 +568,21 @@ function subTableHeader(line, table) {
  * `table.key = …` lines before the first header, whose line is edited, or after whose last one
  * the new key goes, as `table.key`; or by an inline `table = { … }`, which a line edit cannot
  * change safely, so the message says what to set by hand. setTomlKeys checks the result.
- * @param {string[]} lines
- * @param {(path: Path) => number | undefined} where
- * @param {{ table: string, key: string, literal: string, sub: unknown, plain: boolean,
- *   eol: string }} edit
- * @returns {{ ok: true, text: string } | { ok: false, error: TomlSyntaxError }}
  */
-function dottedKey(lines, where, { table, key, literal, sub, plain, eol }) {
-  const fail = (/** @type {number} */ line, /** @type {string} */ message) => ({
-    ok: /** @type {const} */ (false),
+function dottedKey(
+  lines: string[],
+  where: (path: Path) => number | undefined,
+  {
+    table,
+    key,
+    literal,
+    sub,
+    plain,
+    eol,
+  }: { table: string; key: string; literal: string; sub: unknown; plain: boolean; eol: string },
+): { ok: true; text: string } | { ok: false; error: TomlSyntaxError } {
+  const fail = (line: number, message: string): { ok: false; error: TomlSyntaxError } => ({
+    ok: false,
     error: { line, column: 1, message },
   });
   const at = where([table]) ?? 1;
@@ -602,7 +600,7 @@ function dottedKey(lines, where, { table, key, literal, sub, plain, eol }) {
   // multi-line string is neither a header nor one of the table's keys.
   const keyRe = new RegExp(`^([ \\t]*${table}[ \\t]*\\.[ \\t]*${key}[ \\t]*=[ \\t]*)`);
   // where() answers a missing key with its table's line: the key's own line only when it is set.
-  const own = key in /** @type {Record<string, unknown>} */ (sub) ? where([table, key]) : undefined;
+  const own = key in (sub as Record<string, unknown>) ? where([table, key]) : undefined;
   if (own !== undefined) {
     const line = lines[own - 1] ?? "";
     const m = keyRe.exec(line);
@@ -614,7 +612,7 @@ function dottedKey(lines, where, { table, key, literal, sub, plain, eol }) {
   }
   const dotted = new RegExp(`^[ \\t]*${table}[ \\t]*\\.`);
   // A sub-table with a header of its own (`[theme.colors]`) is no line of the dotted part.
-  const rows = Object.keys(/** @type {Record<string, unknown>} */ (sub))
+  const rows = Object.keys(sub as Record<string, unknown>)
     .map((k) => where([table, k]))
     .filter((n) => n === undefined || !/^[ \t]*\[/.test(lines[n - 1] ?? ""));
   if (!rows.length || rows.some((n) => n === undefined || !dotted.test(lines[n - 1] ?? ""))) {
@@ -631,12 +629,15 @@ function dottedKey(lines, where, { table, key, literal, sub, plain, eol }) {
 
 /**
  * One edit on parsed `text`.
- * @param {string} text @param {Record<string, unknown>} doc  `text`, parsed @param {TomlEdit} edit
- * @returns {{ ok: true, text: string } | { ok: false, error: TomlSyntaxError }}
+ * @param doc `text`, parsed
  */
-function setKey(text, doc, { table, key, value }) {
-  const fail = (/** @type {number} */ line, /** @type {string} */ message) => ({
-    ok: /** @type {const} */ (false),
+function setKey(
+  text: string,
+  doc: Record<string, unknown>,
+  { table, key, value }: TomlEdit,
+): { ok: true; text: string } | { ok: false; error: TomlSyntaxError } {
+  const fail = (line: number, message: string): { ok: false; error: TomlSyntaxError } => ({
+    ok: false,
     error: { line, column: 1, message },
   });
   const where = locateKeys(text);
@@ -655,7 +656,7 @@ function setKey(text, doc, { table, key, value }) {
     // Made by sub-table headers alone (`[theme.colors]` without `[theme]`, setup-v2 decision 6):
     // TOML 1.0 allows the `[table]` header after them too, but before the first one is where a
     // reader looks for it.
-    if (plain && at >= 0 && subTableHeader(/** @type {string} */ (lines[at]), table)) {
+    if (plain && at >= 0 && subTableHeader(lines[at]!, table)) {
       const cr = eol === "\r\n" ? "\r" : "";
       lines.splice(at, 0, `[${table}]${cr}`, `${keyText} = ${literal}${cr}`, cr);
       return { ok: true, text: lines.join("\n") };
@@ -676,7 +677,7 @@ function setKey(text, doc, { table, key, value }) {
   }
   let end = lines.length;
   for (let n = headerAt + 1; n < lines.length; n++) {
-    if (/^[ \t]*\[/.test(/** @type {string} */ (lines[n]))) {
+    if (/^[ \t]*\[/.test(lines[n]!)) {
       end = n;
       break;
     }
@@ -685,7 +686,7 @@ function setKey(text, doc, { table, key, value }) {
   // key's comes from the parser (where), so the pattern only finds where its value starts.
   const keyRe = new RegExp(`^([ \\t]*${KEY_TOKEN}[ \\t]*=[ \\t]*)`);
   for (let n = headerAt + 1; n < end; n++) {
-    const line = /** @type {string} */ (lines[n]);
+    const line = lines[n]!;
     const m = keyRe.exec(line);
     if (!m || where([table, key]) !== n + 1) continue;
     const stop = valueEnd(line, m[0].length);
@@ -700,7 +701,7 @@ function setKey(text, doc, { table, key, value }) {
   let last = headerAt;
   // Stryker disable next-line ArithmeticOperator: the header line would set last to headerAt
   for (let n = headerAt + 1; n < end; n++) {
-    if (!/^[ \t]*(#.*)?\r?$/.test(/** @type {string} */ (lines[n]))) last = n;
+    if (!/^[ \t]*(#.*)?\r?$/.test(lines[n]!)) last = n;
   }
   lines.splice(last + 1, 0, `${keyText} = ${literal}${eol === "\r\n" ? "\r" : ""}`);
   return { ok: true, text: lines.join("\n") };
@@ -711,17 +712,19 @@ function setKey(text, doc, { table, key, value }) {
  * every other line, comment and the key order stay byte for byte. smol-toml has no writer that
  * keeps comments, hence the line edit; the result is parsed again and must equal the old file
  * plus the new values, so an edit the line scan got wrong is an error, never a changed file.
- * @param {string} text  the file; "" for a new one
- * @param {readonly TomlEdit[]} edits
- * @param {{ quotedKeys?: boolean }} [options]  `quotedKeys`: a key that is not bare is written
+ * @param text the file; "" for a new one
+ * @param options `quotedKeys`: a key that is not bare is written
  *   quoted rather than refused, for a recorded service's `[defaults]` and `[headers]`, whose names
  *   (`filter[q]`) are the site's (recorded-apis behaviour 60); config.toml's keys are all bare
- * @returns {{ ok: true, text: string } | { ok: false, error: TomlSyntaxError }}
  */
-export function setTomlKeys(text, edits, { quotedKeys = false } = {}) {
+export function setTomlKeys(
+  text: string,
+  edits: readonly TomlEdit[],
+  { quotedKeys = false }: { quotedKeys?: boolean } = {},
+): { ok: true; text: string } | { ok: false; error: TomlSyntaxError } {
   const before = parseToml(text);
   if (!before.ok) return before;
-  const want = structuredClone(before.value);
+  const want = structuredClone(before.value as Record<string, Record<string, unknown> | undefined>);
   let out = text;
   for (const edit of edits) {
     if (!BARE.test(edit.table) || !(quotedKeys ? edit.key !== "" : BARE.test(edit.key))) {
@@ -734,7 +737,7 @@ export function setTomlKeys(text, edits, { quotedKeys = false } = {}) {
     out = r.text;
     // setKey refused a `table` that is there but is not a table: it is one, or not there yet.
     want[edit.table] = {
-      .../** @type {Record<string, unknown> | undefined} */ (want[edit.table]),
+      ...want[edit.table],
       [edit.key]: edit.value,
     };
   }

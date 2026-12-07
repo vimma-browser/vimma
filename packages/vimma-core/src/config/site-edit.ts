@@ -14,13 +14,11 @@ import { parseConfig } from "./config.ts";
 import { formatConfigTemplate } from "./defaults.ts";
 import { locateKeys, parseToml, sameTomlValue, tomlLiteral } from "./toml.ts";
 
-/**
- * @typedef {{ text: string | null, added: string[], already: string[], removed: string[] }
- *   | { error: string }} SiteEdit
- */
+export type SiteEdit =
+  | { text: string | null; added: string[]; already: string[]; removed: string[] }
+  | { error: string };
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isTable = (v) =>
+const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" &&
   // Stryker disable next-line ConditionalExpression: TOML has no null, and every value here is parseToml's
   v !== null &&
@@ -29,9 +27,8 @@ const isTable = (v) =>
 /**
  * Whether `line` is the header `[sites."<table>"]`, however it is quoted and spaced: the line
  * alone parsed as TOML must make exactly that table.
- * @param {string} line @param {string} table
  */
-function isHeaderOf(line, table) {
+function isHeaderOf(line: string, table: string) {
   if (!/^[ \t]*\[[^[]/.test(line)) return false;
   const r = parseToml(line.endsWith("\r") ? line.slice(0, -1) : line);
   if (!r.ok) return false;
@@ -51,12 +48,12 @@ function isHeaderOf(line, table) {
  * it, and the offset after `]`. Null for anything but a flat array of strings, which `unbind` is
  * once it loads. `text` parsed (the file, or the file with keys removed from this list), so the
  * nulls for an unclosed list, string or a misplaced comma are guards, never reached.
- * @param {string} text @param {number} start
- * @returns {{ elements: { start: number, end: number, comma: number }[], end: number } | null}
  */
-function scanArray(text, start) {
-  /** @type {{ start: number, end: number, comma: number }[]} */
-  const elements = [];
+function scanArray(
+  text: string,
+  start: number,
+): { elements: { start: number; end: number; comma: number }[]; end: number } | null {
+  const elements: { start: number; end: number; comma: number }[] = [];
   let i = start + 1;
   // Past the end, c is undefined, and the last branch ends the scan.
   for (;;) {
@@ -100,9 +97,8 @@ function scanArray(text, start) {
 
 /**
  * The offset where line `n` (1-based) of `text` starts.
- * @param {string} text @param {number} n
  */
-function lineStart(text, n) {
+function lineStart(text: string, n: number) {
   let at = 0;
   for (let k = 1; k < n; k++) at = text.indexOf("\n", at) + 1;
   return at;
@@ -110,9 +106,8 @@ function lineStart(text, n) {
 
 /**
  * `text` without the line holding `at` when that line is now blank and was not before.
- * @param {string} text @param {number} at
  */
-function dropBlankLine(text, at) {
+function dropBlankLine(text: string, at: number) {
   const from = text.lastIndexOf("\n", at - 1) + 1;
   const nl = text.indexOf("\n", at);
   // The list's ] is after at: a line holding at with no line break after it holds the ] too.
@@ -130,22 +125,18 @@ function dropBlankLine(text, at) {
  * Refused when the file has errors now, writes the table some other way than its own header
  * (dotted keys, an inline table), or would not load, or would change anything else, after.
  * `text` is null in the result when nothing is to be written to a missing file.
- * @param {string | null} text
- * @param {string} table  as written in the file, or the new table's host
- * @param {{ add?: readonly string[], remove?: readonly string[] }} change
- * @param {{ mac?: boolean }} [options]
- * @returns {SiteEdit}
+ * @param table as written in the file, or the new table's host
  */
 export function editSiteUnbindText(
-  text,
-  table,
+  text: string | null,
+  table: string,
   {
     add = [],
     // Stryker disable next-line ArrayDeclaration: the default removes nothing whatever it holds
     remove = [],
-  },
-  { mac = false } = {},
-) {
+  }: { add?: readonly string[]; remove?: readonly string[] },
+  { mac = false }: { mac?: boolean } = {},
+): SiteEdit {
   if (
     // Stryker disable next-line ConditionalExpression: the template has no [sites], so the edit below writes nothing either
     text === null &&
@@ -167,17 +158,16 @@ export function editSiteUnbindText(
     return { error: `config.toml has errors; fix them first (:config): ${where}${what}` };
   }
   // parseConfig gives a keymap whenever it gives no error.
-  const keymap = /** @type {NonNullable<typeof now.keymap>} */ (now.keymap);
+  const keymap = now.keymap!;
   // parseToml's tables have no prototype, so a table named `__proto__` (a page at
   // http://__proto__/) is an own key like any other, never Object.prototype; so are the tables
   // made here that a table's name is looked up in or written to.
-  const parsed = () =>
-    /** @type {{ ok: true, value: Record<string, unknown> }} */ (parseToml(base)).value;
+  const parsed = () => parseToml(base).value!;
   const doc = parsed();
   const sites = isTable(doc.sites) ? doc.sites : Object.create(null);
-  const own = isTable(sites[table]) ? /** @type {Record<string, unknown>} */ (sites[table]) : null;
-  const list = own && Array.isArray(own.unbind) ? /** @type {string[]} */ (own.unbind) : [];
-  const canonical = (/** @type {string} */ k) => {
+  const own = isTable(sites[table]) ? (sites[table] as Record<string, unknown>) : null;
+  const list = own && Array.isArray(own.unbind) ? (own.unbind as string[]) : [];
+  const canonical = (k: string) => {
     const r = keymap.siteKey(k);
     return r.ok ? r.key : k;
   };
@@ -192,7 +182,7 @@ export function editSiteUnbindText(
   };
   const eol = base.includes("\r\n") ? "\r\n" : "\n";
   const cr = eol === "\r\n" ? "\r" : "";
-  const kept = list.filter((_, i) => !removed.includes(/** @type {string} */ (listed[i])));
+  const kept = list.filter((_, i) => !removed.includes(listed[i]!));
   const want = [...kept, ...added];
   const literals = added.map(tomlLiteral);
 
@@ -212,7 +202,7 @@ export function editSiteUnbindText(
     out = `${base}${glue}[sites.${tomlLiteral(table)}]${eol}unbind = [${literals.join(", ")}]${eol}`;
   } else {
     if (headers.length !== 1) return leftAlone;
-    const header = /** @type {number} */ (headers[0]);
+    const header = headers[0]!;
     const where = locateKeys(base);
     if (!("unbind" in own)) {
       // After the table's last key: only `insert` can be there in a file that loads.
@@ -237,7 +227,7 @@ export function editSiteUnbindText(
       // Removals first, one at a time from the end, scanning again after each.
       // Stryker disable next-line ArithmeticOperator: listed[list.length] is undefined, never removed
       for (let i = list.length - 1; i >= 0; i--) {
-        if (!removed.includes(/** @type {string} */ (listed[i]))) continue;
+        if (!removed.includes(listed[i]!)) continue;
         const scan = scanArray(out, open);
         // A guard: the scan finds the list it parsed to, key for key.
         // Stryker disable next-line OptionalChaining: see above
@@ -250,15 +240,13 @@ export function editSiteUnbindText(
           out = out.slice(0, at) + out.slice(nl === -1 ? out.length : nl + 1);
           continue;
         }
-        /** @type {number} */
-        let from = e.start;
-        /** @type {number} */
-        let to = e.end;
+        let from: number = e.start;
+        let to: number = e.end;
         if (e.comma !== -1) {
           to = e.comma + 1;
           while (out[to] === " " || out[to] === "\t") to++;
         } else {
-          from = /** @type {{ comma: number }} */ (scan.elements[i - 1]).comma;
+          from = scan.elements[i - 1]!.comma;
         }
         out = dropBlankLine(out.slice(0, from) + out.slice(to), from);
       }
@@ -267,10 +255,9 @@ export function editSiteUnbindText(
         if (Object.keys(own).length === 1) {
           const rest = out.split("\n");
           let end = header + 1;
-          while (end < rest.length - 1 && /^[ \t]*\r?$/.test(/** @type {string} */ (rest[end])))
-            end++;
+          while (end < rest.length - 1 && /^[ \t]*\r?$/.test(rest[end]!)) end++;
           // Defined whenever it is read: the test before it stops at the last line.
-          const next = /** @type {string} */ (rest[end]);
+          const next = rest[end]!;
           if (end >= rest.length - 1 || /^[ \t]*\[/.test(next)) {
             rest.splice(header, end - header);
             out = rest.join("\n");
@@ -288,7 +275,7 @@ export function editSiteUnbindText(
           // comma is kept or left out as the list has it.
           const from = out.lastIndexOf("\n", lastEl.start) + 1;
           // The blanks the line starts with: a match of [ \t]* is at 0, empty or not.
-          const indent = /** @type {RegExpExecArray} */ (/[ \t]*/.exec(out.slice(from)))[0];
+          const indent = /[ \t]*/.exec(out.slice(from))![0];
           const trailing = lastEl.comma !== -1;
           const tail = trailing ? lastEl.comma + 1 : lastEl.end;
           const close = scan.end - 1;
@@ -312,12 +299,12 @@ export function editSiteUnbindText(
 
   // The file as it must read now: the old one with only this list (or table) changed.
   const expected = parsed();
-  const expSites = /** @type {Record<string, unknown>} */ (
-    isTable(expected.sites) ? expected.sites : (expected.sites = Object.create(null))
-  );
-  const expTable = /** @type {Record<string, unknown>} */ (
-    isTable(expSites[table]) ? expSites[table] : (expSites[table] = {})
-  );
+  const expSites: Record<string, unknown> = isTable(expected.sites)
+    ? expected.sites
+    : (expected.sites = Object.create(null));
+  const expTable: Record<string, unknown> = isTable(expSites[table])
+    ? expSites[table]
+    : (expSites[table] = {});
   if (want.length) expTable.unbind = want;
   else delete expTable.unbind;
   const after = parseToml(out);

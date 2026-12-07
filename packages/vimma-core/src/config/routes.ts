@@ -12,23 +12,27 @@
 import { closest } from "../keys/actions.mjs";
 import { tomlTypeName } from "./toml.ts";
 
-/**
- * @typedef {object} RouteDomain
- * @property {string} host  ASCII (punycode), lower case, no trailing dot; IPv6 without brackets
- * @property {boolean} sub  `*.host`: subdomains only
- * @property {boolean} ip   an IP literal: matches only itself
- */
+export type RouteDomain = {
+  /** ASCII (punycode), lower case, no trailing dot; IPv6 without brackets */
+  host: string;
+  /** `*.host`: subdomains only */
+  sub: boolean;
+  /** an IP literal: matches only itself */
+  ip: boolean;
+};
 
-/**
- * @typedef {object} Route
- * @property {number} index        1-based place in the file
- * @property {string} workspace
- * @property {RouteDomain} [domain]
- * @property {string} [url]        a prefix of `URL.href`
- * @property {string} [app]        the application token
- */
+export type Route = {
+  /** 1-based place in the file */
+  index: number;
+  workspace: string;
+  domain?: RouteDomain;
+  /** a prefix of `URL.href` */
+  url?: string;
+  /** the application token */
+  app?: string;
+};
 
-/** @typedef {{ path: (string | number)[], message: string, suggestion?: string }} RouteProblem */
+export type RouteProblem = { path: (string | number)[]; message: string; suggestion?: string };
 
 /** A `[[routes]]` rule's keys. */
 export const ROUTE_KEYS = Object.freeze(["domain", "url", "app", "workspace"]);
@@ -46,9 +50,8 @@ const BAD_DOMAIN =
 /**
  * Whether `s` may be an application name: a lower-case token, never a path or anything a shell
  * would read. Both the launcher and the host check it.
- * @param {unknown} s
  */
-export function isAppToken(s) {
+export function isAppToken(s: unknown) {
   return typeof s === "string" && APP.test(s);
 }
 
@@ -56,13 +59,10 @@ export function isAppToken(s) {
  * The program names a link carries (`-vimma-from`, `VIMMA_FROM`: comma-separated, nearest
  * first), as matching uses them: lower-cased tokens only, consecutive duplicates collapsed, at
  * most MAX_APPS. The value is an untrusted hint, so whatever is not a token is dropped.
- * @param {unknown} raw
- * @returns {string[]}
  */
-export function parseAppList(raw) {
+export function parseAppList(raw: unknown): string[] {
   if (typeof raw !== "string") return [];
-  /** @type {string[]} */
-  const names = [];
+  const names: string[] = [];
   for (const part of raw.split(",")) {
     const name = part.toLowerCase();
     if (!isAppToken(name) || names[names.length - 1] === name) continue;
@@ -72,22 +72,15 @@ export function parseAppList(raw) {
   return names;
 }
 
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-const isTable = (v) =>
+const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
-/** @param {string} s */
-const hasControl = (s) =>
-  [...s].some((ch) => /** @type {number} */ (ch.codePointAt(0)) < 0x20 || ch === "\x7f");
+const hasControl = (s: string) => [...s].some((ch) => ch.codePointAt(0)! < 0x20 || ch === "\x7f");
 
 /**
  * The URL parser's ASCII hostname for `host`, or null.
- * @param {string} host
  */
-function asciiHost(host) {
+function asciiHost(host: string) {
   try {
     return new URL(`http://${host}/`).hostname;
   } /* Stryker disable next-line BlockStatement: callers read undefined as null */ catch {
@@ -97,10 +90,8 @@ function asciiHost(host) {
 
 /**
  * A `domain` value as matching compares it, or null when it is not one.
- * @param {string} text
- * @returns {RouteDomain | null}
  */
-function parseDomain(text) {
+function parseDomain(text: string): RouteDomain | null {
   let s = text.trim().toLowerCase().replace(/\.$/, "");
   const sub = s.startsWith("*.");
   if (sub) s = s.slice(2);
@@ -120,9 +111,8 @@ function parseDomain(text) {
 
 /**
  * What the user probably meant by a `domain` that is not a hostname.
- * @param {string} text
  */
-function domainSuggestion(text) {
+function domainSuggestion(text: string) {
   const host = text
     .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
     .replace(/[/?#].*$/, "")
@@ -132,9 +122,8 @@ function domainSuggestion(text) {
 
 /**
  * A `url` value as matching compares it (`URL.href`), or null.
- * @param {string} text
  */
-function parseUrlPrefix(text) {
+function parseUrlPrefix(text: string) {
   if (!/^[a-z][a-z0-9+.-]*:/i.test(text.trim())) return null;
   try {
     const href = new URL(text.trim()).href;
@@ -146,12 +135,9 @@ function parseUrlPrefix(text) {
 
 /**
  * Every problem of a `routes` value (the parsed `[[routes]]` array), paths relative to it.
- * @param {unknown} value
- * @returns {RouteProblem[]}
  */
-export function validateRoutes(value) {
-  /** @type {RouteProblem[]} */
-  const problems = [];
+export function validateRoutes(value: unknown): RouteProblem[] {
+  const problems: RouteProblem[] = [];
   if (!Array.isArray(value)) {
     return [{ path: [], message: `expected [[routes]] tables, got ${tomlTypeName(value)}` }];
   }
@@ -210,14 +196,11 @@ export function validateRoutes(value) {
 /**
  * Every problem of a `[routing]` table, paths relative to it, as config.toml's are checked
  * (config.mjs `validate`), for routes.toml (docs/specs/routes-file.md decision 4).
- * @param {unknown} value
- * @returns {RouteProblem[]}
  */
-export function validateRouting(value) {
+export function validateRouting(value: unknown): RouteProblem[] {
   if (!isTable(value))
     return [{ path: [], message: `expected a table, got ${tomlTypeName(value)}` }];
-  /** @type {RouteProblem[]} */
-  const problems = [];
+  const problems: RouteProblem[] = [];
   for (const [key, v] of Object.entries(value)) {
     if (key !== "default_workspace") {
       const suggestion = closest(key, ["default_workspace"]);
@@ -239,27 +222,20 @@ export function validateRouting(value) {
 
 /**
  * The rules of a valid `routes` value, as matching uses them.
- * @param {readonly Record<string, string>[]} value  validated by validateRoutes
- * @returns {Route[]}
+ * @param value validated by validateRoutes
  */
-export function resolveRoutes(value) {
+export function resolveRoutes(value: readonly Record<string, string>[]): Route[] {
   return value.map((rule, i) => {
-    /** @type {Route} */
     // Stryker disable next-line StringLiteral: validateRoutes lets no rule through without a workspace
-    const route = { index: i + 1, workspace: rule.workspace ?? "" };
-    if (rule.domain !== undefined)
-      route.domain = /** @type {RouteDomain} */ (parseDomain(rule.domain));
-    if (rule.url !== undefined) route.url = /** @type {string} */ (parseUrlPrefix(rule.url));
+    const route: Route = { index: i + 1, workspace: rule.workspace ?? "" };
+    if (rule.domain !== undefined) route.domain = parseDomain(rule.domain)!;
+    if (rule.url !== undefined) route.url = parseUrlPrefix(rule.url)!;
     if (rule.app !== undefined) route.app = rule.app.toLowerCase();
     return route;
   });
 }
 
-/**
- * @param {URL} u
- * @param {RouteDomain} d
- */
-function domainHit(u, d) {
+function domainHit(u: URL, d: RouteDomain) {
   if (u.protocol !== "http:" && u.protocol !== "https:") return false;
   const host = u.hostname.replace(/\.$/, "").replace(/^\[(.*)\]$/, "$1");
   if (d.ip) return host === d.host;
@@ -271,35 +247,33 @@ function domainHit(u, d) {
 /**
  * `href` starts with `prefix` on a boundary: the prefix ends in "/", or what follows it is the
  * end, "/", "?" or "#" (`/app` is not `/apples`).
- * @param {string} href
- * @param {string} prefix
  */
-function urlHit(href, prefix) {
+function urlHit(href: string, prefix: string) {
   if (!href.startsWith(prefix)) return false;
   if (prefix.endsWith("/") || href.length === prefix.length) return true;
-  return "/?#".includes(/** @type {string} */ (href[prefix.length]));
+  return "/?#".includes(href[prefix.length]!);
 }
 
-/**
- * @param {Route} r
- * @param {URL | null} u
- */
-function keysHit(r, u) {
+function keysHit(r: Route, u: URL | null) {
   if (r.domain && !(u && domainHit(u, r.domain))) return false;
   if (r.url !== undefined && !(u && urlHit(u.href, r.url))) return false;
   return true;
 }
 
+/** Which workspaces a rule's workspace must be among (`workspaces`), and which to pass over (`skip`). */
+type PassOver = { workspaces?: readonly string[]; skip?: readonly string[] };
+
 /**
  * Whether a rule's workspace can take a link: it exists (when `workspaces` is given) and is not
  * one to pass over (`skip`: the agent workspace for a link from another program).
- * @param {Route} r
- * @param {{ workspaces?: readonly string[], skip?: readonly string[] }} options
  */
 // Stryker disable next-line ArrayDeclaration: the default stands for no workspace to skip; a name no workspace has skips nothing either
-function usable(r, { workspaces, skip = [] }) {
+function usable(r: Route, { workspaces, skip = [] }: PassOver) {
   return (!workspaces || workspaces.includes(r.workspace)) && !skip.includes(r.workspace);
 }
+
+type Routes = readonly Route[];
+type Link = { url: string; apps?: readonly string[] };
 
 /**
  * The rule for `url` opened by the programs `apps` (nearest first, from parseAppList; empty:
@@ -309,16 +283,11 @@ function usable(r, { workspaces, skip = [] }) {
  * in `workspaces`, or is in `skip`, is passed over. When a rule with `app` names a skipped
  * workspace (an agent CLI's rule) and that program is among `apps`, every name is dropped, so
  * no rule with `app` applies, wherever that rule sits (decision 5).
- * @param {readonly Route[]} routes
- * @param {{ url: string, apps?: readonly string[] }} what
- * @param {{ workspaces?: readonly string[], skip?: readonly string[] }} [options]
- * @returns {Route | null}
  */
 // Stryker disable next-line ArrayDeclaration: the default stands for no program known; a name that is not a token is filtered out
-export function matchRoute(routes, { url, apps = [] }, options = {}) {
+export function matchRoute(routes: Routes, { url, apps = [] }: Link, options: PassOver = {}) {
   if (!routes.length) return null;
-  /** @type {URL | null} */
-  let u;
+  let u: URL | null;
   try {
     u = new URL(url);
   } /* Stryker disable next-line BlockStatement: keysHit reads undefined as null */ catch {
@@ -334,8 +303,7 @@ export function matchRoute(routes, { url, apps = [] }, options = {}) {
     // Stryker disable next-line ArrayDeclaration: a name that is not a token matches no rule's app
     names = [];
   }
-  /** @type {Route | null} */
-  let best = null;
+  let best: Route | null = null;
   let bestAt = Infinity;
   for (const r of routes) {
     if (!usable(r, options) || !keysHit(r, u)) continue;
@@ -351,10 +319,8 @@ export function matchRoute(routes, { url, apps = [] }, options = {}) {
 
 /**
  * Whether every URL `inner` matches, `outer` matches too (both domains).
- * @param {RouteDomain} outer
- * @param {RouteDomain} inner
  */
-function domainCovers(outer, inner) {
+function domainCovers(outer: RouteDomain, inner: RouteDomain) {
   if (outer.ip || inner.ip) return outer.ip && inner.ip && outer.host === inner.host;
   const below = inner.host.endsWith(`.${outer.host}`);
   if (outer.sub) return below || (inner.sub && inner.host === outer.host);
@@ -363,10 +329,8 @@ function domainCovers(outer, inner) {
 
 /**
  * Whether every URL rule `i` matches, rule `j` matches too, by `domain` and `url` alone.
- * @param {Route} j
- * @param {Route} i
  */
-function covers(j, i) {
+function covers(j: Route, i: Route) {
   if (!j.domain && j.url === undefined) return true;
   if (j.domain) {
     if (i.domain) return domainCovers(j.domain, i.domain);
@@ -378,7 +342,7 @@ function covers(j, i) {
       return false;
     }
   }
-  return i.url !== undefined && urlHit(i.url, /** @type {string} */ (j.url));
+  return i.url !== undefined && urlHit(i.url, j.url!);
 }
 
 /**
@@ -386,12 +350,13 @@ function covers(j, i) {
  * about:vimma's `shadowed by rule N` (app-routes, decision 15). It has no `app` or the same
  * `app`, covers the rule's domain or URL, and is not passed over (`workspaces`, `skip`). A rule
  * with `app` never shadows one without, which also applies to what the user types.
- * @param {readonly Route[]} routes
- * @param {number} i  0-based
- * @param {{ workspaces?: readonly string[], skip?: readonly string[] }} [options]
- * @returns {Route | null}
+ * @param i 0-based
  */
-export function shadowedBy(routes, i, options = {}) {
+export function shadowedBy(
+  routes: readonly Route[],
+  i: number,
+  options: PassOver = {},
+): Route | null {
   const rule = routes[i];
   if (!rule) return null;
   for (const j of routes.slice(0, i)) {
@@ -402,15 +367,14 @@ export function shadowedBy(routes, i, options = {}) {
   return null;
 }
 
+type DefaultFor = { workspaces: readonly string[]; skip?: readonly string[] };
+
 /**
  * `[routing] default_workspace` for a link from another program that no rule matched, when its
  * workspace exists and is not passed over (app-routes, decision 16); else null.
- * @param {string | null} name
- * @param {{ workspaces: readonly string[], skip?: readonly string[] }} options
- * @returns {string | null}
  */
 // Stryker disable next-line ArrayDeclaration: the default stands for no workspace to skip; a name no workspace has skips nothing either
-export function defaultWorkspaceFor(name, { workspaces, skip = [] }) {
+export function defaultWorkspaceFor(name: string | null, { workspaces, skip = [] }: DefaultFor) {
   return name !== null && workspaces.includes(name) && !skip.includes(name) ? name : null;
 }
 
@@ -418,11 +382,12 @@ export function defaultWorkspaceFor(name, { workspaces, skip = [] }) {
  * The `[[routes]]` table `:route add` appends for a `domain` rule, and what goes before it, in
  * the line endings of `text` (a file with CRLF keeps CRLF): JSON's quoting is TOML's for these
  * values, so each stays one string.
- * @param {string} text  the file as it is ("" for a new one)
- * @param {{ domain: string, workspace: string }} rule
- * @returns {string}
+ * @param text the file as it is ("" for a new one)
  */
-export function routeBlockFor(text, { domain, workspace }) {
+export function routeBlockFor(
+  text: string,
+  { domain, workspace }: { domain: string; workspace: string },
+): string {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const glue = text === "" ? "" : text.endsWith("\n") ? eol : eol + eol;
   const lines = ["[[routes]]", `domain = ${JSON.stringify(domain)}`];
@@ -432,9 +397,8 @@ export function routeBlockFor(text, { domain, workspace }) {
 
 /**
  * What a rule matches, for `:route` and about:vimma: `app discord, domain youtube.com`.
- * @param {Route} route
  */
-export function describeRoute(route) {
+export function describeRoute(route: Route) {
   const parts = [];
   if (route.app !== undefined) parts.push(`app ${route.app}`);
   if (route.domain) {
@@ -449,12 +413,9 @@ export function describeRoute(route) {
 /**
  * The `domain` `:route add` writes for a page: its host without a leading `www.`; null for a
  * page that is not http(s).
- * @param {string} url
- * @returns {string | null}
  */
-export function routeDomainFor(url) {
-  /** @type {URL} */
-  let u;
+export function routeDomainFor(url: string): string | null {
+  let u: URL;
   try {
     u = new URL(url);
   } catch {
