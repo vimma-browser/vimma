@@ -11,15 +11,10 @@
 
 import { hintLabels } from "../page/hints.mjs";
 import { inlineText, parseMarkdown } from "./agent-markdown.ts";
+import type { Entry } from "./agent-chat.ts";
+import type { Block, Inline } from "./agent-markdown.ts";
 
-/**
- * @typedef {import("./agent-chat.ts").Entry} Entry
- * @typedef {import("./agent-markdown.ts").Block} Block
- * @typedef {import("./agent-markdown.ts").Inline} Inline
- */
-
-/** @param {Inline[]} parts @param {string[]} out */
-function inlineLinks(parts, out) {
+function inlineLinks(parts: Inline[], out: string[]) {
   for (const p of parts) {
     if (p.type === "link") {
       out.push(p.url);
@@ -32,8 +27,7 @@ function inlineLinks(parts, out) {
   }
 }
 
-/** @param {Block[]} blocks @param {string[]} out */
-function blockLinks(blocks, out) {
+function blockLinks(blocks: Block[], out: string[]) {
   for (const b of blocks) {
     switch (b.type) {
       case "p":
@@ -59,13 +53,10 @@ function blockLinks(blocks, out) {
  * The URLs of an entry's links, as written, in the order the window draws them (the order of
  * its `.vimma-agent-chat-md-link` elements, which the hints label). Only a reply is drawn from
  * Markdown, so only a reply has links; an image is never one.
- * @param {Entry} entry
- * @returns {string[]}
  */
-export function entryLinks(entry) {
+export function entryLinks(entry: Entry): string[] {
   if (entry.kind !== "agent") return [];
-  /** @type {string[]} */
-  const out = [];
+  const out: string[] = [];
   blockLinks(parseMarkdown(entry.text), out);
   return out;
 }
@@ -85,12 +76,9 @@ const SCHEME_COLUMNS = 24;
  * so a look-alike shows as what it is). A relative link has no page to be relative to, and
  * every other scheme (`javascript:`, `data:`, `file:`, `about:`, `chrome:`) could run, read or
  * reach what an agent's own `vimma_open` cannot, so none opens.
- * @param {string} url
- * @returns {{ href: string } | { refused: string }}
  */
-export function linkTarget(url) {
-  /** @type {URL} */
-  let parsed;
+export function linkTarget(url: string): { href: string } | { refused: string } {
+  let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
@@ -109,26 +97,20 @@ export function linkTarget(url) {
   return { href: parsed.href };
 }
 
-/**
- * The y/N before a link opens: the whole address, and where it goes (V19).
- * @param {string} href  linkTarget's
- */
-export const linkQuestion = (href) =>
+/** The y/N before a link opens: the whole address (linkTarget's), and where it goes (V19). */
+export const linkQuestion = (href: string) =>
   `Open ${href} as this conversation's tab in the agent workspace? y/N`;
 
-/**
- * The labels of a reply's links, one per link in drawing order, as page hints are made.
- * @param {number} n
- */
-export const linkHints = (n) => hintLabels(n);
+/** The labels of a reply's links, one per link in drawing order, as page hints are made. */
+export const linkHints = (n: number) => hintLabels(n);
+
+type HintStep = { kind: "pick"; index: number } | { kind: "more"; typed: string } | { kind: "end" };
 
 /**
  * A key while the hints show: the label typed so far plus `key` picks a link, waits for more,
- * or ends the hints (Esc, or a key no label starts with).
- * @param {readonly string[]} labels @param {string} typed @param {string} key  core formatKey
- * @returns {{ kind: "pick", index: number } | { kind: "more", typed: string } | { kind: "end" }}
+ * or ends the hints (Esc, or a key no label starts with). `key`: core formatKey's.
  */
-export function linkHintKey(labels, typed, key) {
+export function linkHintKey(labels: readonly string[], typed: string, key: string): HintStep {
   if ([...key].length !== 1) return { kind: "end" };
   const next = typed + key;
   const index = labels.indexOf(next);

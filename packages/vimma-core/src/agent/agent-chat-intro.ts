@@ -8,14 +8,14 @@
 // the user's own text and key press. The keys are the window's own, which config.toml does not
 // remap, so they are fixed here as the window's hint lines are.
 
-/** @typedef {{ readonly key: string, readonly what: string }} IntroKey */
-/**
- * @typedef {{ readonly lead: string, readonly tasks: readonly string[],
- *   readonly keys: readonly IntroKey[] }} EmptyTranscript
- */
+export type IntroKey = { readonly key: string; readonly what: string };
+export type EmptyTranscript = {
+  readonly lead: string;
+  readonly tasks: readonly string[];
+  readonly keys: readonly IntroKey[];
+};
 
-/** @type {EmptyTranscript} */
-const EMPTY = Object.freeze({
+const EMPTY: EmptyTranscript = Object.freeze({
   lead: "Write a task in the input below, such as:",
   tasks: Object.freeze([
     "Compare the price of oat drink in three shops",
@@ -33,7 +33,7 @@ const EMPTY = Object.freeze({
   ),
 });
 
-/** The empty transcript's lead line, starter tasks and keys. @returns {EmptyTranscript} */
-export function emptyTranscript() {
+/** The empty transcript's lead line, starter tasks and keys. */
+export function emptyTranscript(): EmptyTranscript {
   return EMPTY;
 }

@@ -29,7 +29,7 @@ const TYPES = Object.freeze({
   txt: "text/plain",
 });
 
-/** @typedef {keyof typeof TYPES} SaveExt */
+export type SaveExt = keyof typeof TYPES;
 
 export const SAVE_EXTENSIONS = Object.freeze(Object.keys(TYPES).map((e) => `.${e}`));
 
@@ -73,8 +73,8 @@ const MAX_SAVE_NAME_BYTES = 200;
 /** A surrogate without its other half: text that is not valid Unicode. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 
-/** Code points, so that a character outside the BMP counts once. @param {string} s */
-function charCount(s) {
+/** Code points, so that a character outside the BMP counts once. */
+function charCount(s: string) {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
@@ -87,17 +87,15 @@ function charCount(s) {
   return n;
 }
 
-/** `1,240` @param {number} n */
-const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/** `1,240` */
+const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /**
  * Why `name` is not a name `vimma_save` takes, or null (behaviour 6): a base name of at most
  * MAX_SAVE_NAME characters ending in one of the seven extensions, written in lower case; no path
  * separator, no leading dot, no control character.
- * @param {unknown} name
- * @returns {string | null}
  */
-export function saveNameProblem(name) {
+export function saveNameProblem(name: unknown): string | null {
   if (typeof name !== "string" || name === "") return "name must be a file name";
   if (/[/\\]/.test(name)) return "name must be a file name, with no path separator";
   if (name.startsWith(".")) return "name must not start with a dot";
@@ -124,10 +122,8 @@ const SAVE_AS_EXTENSIONS = Object.freeze([".csv", ".json"]);
 /**
  * Why `name` is not a name `save_as` on `vimma_api_call` takes, or null (behaviour 13): a name
  * under behaviour 6's rules that ends in `.csv` or `.json`.
- * @param {unknown} name
- * @returns {string | null}
  */
-export function saveAsProblem(name) {
+export function saveAsProblem(name: unknown): string | null {
   const problem = saveNameProblem(name);
   if (problem && problem !== ALLOWED) return `save_as: ${problem}`;
   if (typeof name !== "string" || !SAVE_AS_EXTENSIONS.some((e) => name.endsWith(e))) {
@@ -136,26 +132,25 @@ export function saveAsProblem(name) {
   return null;
 }
 
-/** @param {string} name  a name saveNameProblem accepted @returns {SaveExt} */
-const extOf = (name) => /** @type {SaveExt} */ (name.slice(name.lastIndexOf(".") + 1));
+/** `name`: one saveNameProblem accepted, so its extension is a SaveExt. */
+const extOf = (name: string) => name.slice(name.lastIndexOf(".") + 1);
 
 /**
  * The name Vimma tries `n`-th for `name` (behaviour 8): the name itself, then `prices (1).csv`,
- * `prices (2).csv` and so on, so that a file in use is never replaced.
- * @param {string} name  a name saveNameProblem accepted @param {number} n
+ * `prices (2).csv` and so on, so that a file in use is never replaced. `name`: one
+ * saveNameProblem accepted.
  */
-export function saveCandidate(name, n) {
+export function saveCandidate(name: string, n: number) {
   if (n === 0) return name;
   const dot = name.lastIndexOf(".");
   return `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
 }
 
-/** @param {unknown} v @returns {v is string | number | boolean | null} */
-const isScalar = (v) =>
+const isScalar = (v: unknown): v is string | number | boolean | null =>
   v === null || typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * A spreadsheet may read a cell that starts with one of these as a formula (behaviour 10): the
@@ -171,10 +166,8 @@ const TSV_FORMULA = /^[=+\-@"\uff1d\uff0b\uff0d\uff20]/;
 /**
  * Rows as arrays of scalars: objects take the first object's keys as a header row (behaviour
  * 6). A later object with a key the first lacks is refused, so no value is dropped unseen.
- * @param {unknown} rows
- * @returns {{ header: string[] | null, body: unknown[][] }}
  */
-function tableOf(rows) {
+function tableOf(rows: unknown): { header: string[] | null; body: unknown[][] } {
   if (!Array.isArray(rows)) {
     throw new SaveError(`content for a table must be an array of rows ${KINDS}`);
   }
@@ -185,12 +178,12 @@ function tableOf(rows) {
   }
   const scalars = "each row must be an array of scalars or an object of scalars";
   if (!objects) {
-    for (const r of /** @type {unknown[][]} */ (rows)) {
+    for (const r of rows as unknown[][]) {
       if (!r.every(isScalar)) throw new SaveError(scalars);
     }
-    return { header: null, body: /** @type {unknown[][]} */ (rows) };
+    return { header: null, body: rows as unknown[][] };
   }
-  const records = /** @type {Record<string, unknown>[]} */ (rows);
+  const records = rows as Record<string, unknown>[];
   const header = Object.keys(records[0] ?? {});
   const known = new Set(header);
   const body = records.map((r, i) => {
@@ -211,9 +204,8 @@ function tableOf(rows) {
 /**
  * A cell's text: a number as the number, a string with `'` before a formula character, an
  * empty cell for null.
- * @param {unknown} v @param {RegExp} formula
  */
-function cellText(v, formula) {
+function cellText(v: unknown, formula: RegExp) {
   if (v === null || v === undefined) return "";
   if (typeof v !== "string") return String(v);
   return formula.test(v) ? `'${v}` : v;
@@ -224,12 +216,10 @@ function cellText(v, formula) {
  * quoted, not only one with a comma, a quote or a line end, because a spreadsheet set to split
  * on `;` or a tab (Excel in a locale whose list separator is `;`) would otherwise cut
  * `x;=cmd` into a second cell that starts a formula; every spreadsheet keeps a quoted cell whole.
- * @param {unknown} rows
  */
-export function csvText(rows) {
+export function csvText(rows: unknown) {
   const { header, body } = tableOf(rows);
-  /** @param {unknown} v */
-  const cell = (v) => {
+  const cell = (v: unknown) => {
     const t = cellText(v, CSV_FORMULA);
     return typeof v === "string" ? `"${t.replace(/"/g, '""')}"` : t;
   };
@@ -239,12 +229,10 @@ export function csvText(rows) {
 /**
  * A TSV file from rows (behaviour 10): cells joined by a tab, `\n` line ends, no quoting, which
  * `text/tab-separated-values` does not have; a cell that would need it is refused.
- * @param {unknown} rows
  */
-export function tsvText(rows) {
+export function tsvText(rows: unknown) {
   const { header, body } = tableOf(rows);
-  /** @param {unknown} v */
-  const cell = (v) => {
+  const cell = (v: unknown) => {
     const t = cellText(v, TSV_FORMULA);
     if (/[\t\r\n]/.test(t)) {
       throw new SaveError(
@@ -270,10 +258,8 @@ const XML_NAMESPACES = Object.freeze([
  * a namespace a browser runs or a parser follows, or `&` in a namespace's value. A scan of the
  * text, in any case and anywhere, comments and CDATA included: it may refuse a harmless file,
  * never let one of these through.
- * @param {string} text
- * @returns {string | null}
  */
-export function xmlProblem(text) {
+export function xmlProblem(text: string): string | null {
   const lower = text.toLowerCase();
   if (lower.includes("<!doctype") || lower.includes("<!entity")) {
     return "an .xml file must not hold a document type declaration (<!DOCTYPE or <!ENTITY)";
@@ -310,21 +296,21 @@ export const MAX_DEPTH = 64;
  * of the characters `JSON.stringify(value, null, 2)` writes (each string's own, and two spaces
  * of indent a level for each element), so that a value whose text would pass `maxChars` is
  * refused before it is built. A deep value grows that text with the square of its depth.
- * A table's text has no indent, so for one only the strings count.
- * @param {unknown} value @param {number} maxChars
- * @param {{ indent: boolean, limit: string | undefined }} how  `limit`: the cap's words
+ * A table's text has no indent, so for one only the strings count. `limit`: the cap's words.
  */
-function checkValue(value, maxChars, { indent, limit }) {
-  /** @type {[unknown, number][]} */
-  const stack = [[value, 0]];
+function checkValue(
+  value: unknown,
+  maxChars: number,
+  { indent, limit }: { indent: boolean; limit: string | undefined },
+) {
+  const stack: [unknown, number][] = [[value, 0]];
   let chars = 0;
-  /** @param {number} n */
-  const add = (n) => {
+  const add = (n: number) => {
     chars += n;
     if (chars > maxChars) throw new SaveError(tooLong(chars, maxChars, "at least ", limit));
   };
   while (stack.length) {
-    const [v, depth] = /** @type {[unknown, number]} */ (stack.pop());
+    const [v, depth] = stack.pop()!;
     if (depth > MAX_DEPTH)
       throw new SaveError(`content must not be nested deeper than ${MAX_DEPTH}`);
     if (indent) add(2 * depth);
@@ -345,19 +331,15 @@ function checkValue(value, maxChars, { indent, limit }) {
   }
 }
 
-/**
- * @param {number} chars @param {number} maxChars @param {string} [atLeast]
- * @param {string} [limit]  what sets the cap, as the refusal names it
- */
-const tooLong = (chars, maxChars, atLeast = "", limit = SAVE_LIMIT) =>
+/** `limit`: what sets the cap, as the refusal names it. */
+const tooLong = (chars: number, maxChars: number, atLeast = "", limit = SAVE_LIMIT) =>
   `the file would hold ${atLeast}${grouped(chars)} characters, more than ${limit} ` +
   `(${grouped(maxChars)})`;
 
 /** The words of `vimma_save`'s size cap, as its refusal names it. */
 const SAVE_LIMIT = "[mcp] save_max_chars allows";
 
-/** @param {string} s */
-function checkString(s) {
+function checkString(s: string) {
   if (TEXT_CONTROL.test(s)) {
     throw new SaveError(
       "the text must not hold a NUL or a control character other than tab, line feed and carriage return",
@@ -366,36 +348,44 @@ function checkString(s) {
   if (LONE_SURROGATE.test(s)) throw new SaveError("the text must be valid Unicode");
 }
 
-/** The number of lines in `text`: a last line without its line end counts. @param {string} text */
-function lineCount(text) {
+/** The number of lines in `text`: a last line without its line end counts. */
+function lineCount(text: string) {
   if (text === "") return 0;
   const breaks = text.match(/\r\n|\n|\r/g)?.length ?? 0;
   return /(\r\n|\n|\r)$/.test(text) ? breaks : breaks + 1;
 }
 
 /**
- * @typedef {{ name: string, ext: SaveExt, type: string, text: string, rows: number | null,
- *   lines: number, bytes: number }} PreparedSave
- *   `rows`: a table's data rows (its header not counted), null for any other type
+ * `ext`: a SaveExt, typed as the string it is sliced from; `rows`: a table's data rows (its header
+ * not counted), null for any other type.
  */
+export type PreparedSave = {
+  name: string;
+  ext: string;
+  type: string;
+  text: string;
+  rows: number | null;
+  lines: number;
+  bytes: number;
+};
 
 /**
  * The text Vimma will write for `vimma_save(name, content)`, checked (behaviours 6, 9 and 10):
  * a SaveError, whose message is the tool error, for any refusal before the question.
- * @param {unknown} name @param {unknown} content
- * @param {{ maxChars: number, limit?: string }} limits  `maxChars`: `[mcp] save_max_chars`, or
- *   `save_as`'s own cap with `limit`, the words its refusal names it by
- * @returns {PreparedSave}
+ * `maxChars`: `[mcp] save_max_chars`, or `save_as`'s own cap with `limit`, the words its refusal
+ * names it by.
  */
-export function prepareSave(name, content, { maxChars, limit }) {
+export function prepareSave(
+  name: unknown,
+  content: unknown,
+  { maxChars, limit }: { maxChars: number; limit?: string },
+): PreparedSave {
   const problem = saveNameProblem(name);
   if (problem) throw new SaveError(problem);
-  const file = /** @type {string} */ (name);
+  const file = name as string;
   const ext = extOf(file);
-  /** @type {string} */
-  let text;
-  /** @type {number | null} */
-  let rows = null;
+  let text: string;
+  let rows: number | null = null;
   if (ext === "csv" || ext === "tsv") {
     if (!Array.isArray(content)) {
       throw new SaveError(`content for .${ext} must be an array of rows ${KINDS}`);
@@ -426,7 +416,7 @@ export function prepareSave(name, content, { maxChars, limit }) {
   return {
     name: file,
     ext,
-    type: TYPES[ext],
+    type: TYPES[ext as SaveExt],
     text,
     rows,
     lines: lineCount(text),
@@ -434,8 +424,8 @@ export function prepareSave(name, content, { maxChars, limit }) {
   };
 }
 
-/** `38 rows` or `12 lines`. @param {{ rows: number | null, lines: number }} p */
-const measure = ({ rows, lines }) =>
+/** `38 rows` or `12 lines`. */
+const measure = ({ rows, lines }: { rows: number | null; lines: number }) =>
   rows === null
     ? `${grouped(lines)} line${lines === 1 ? "" : "s"}`
     : `${grouped(rows)} row${rows === 1 ? "" : "s"}`;
@@ -443,10 +433,9 @@ const measure = ({ rows, lines }) =>
 /**
  * What a save's question, notices and `:mcp log` row show (behaviours 7 and 11): the name Vimma
  * will use, the type, the size, the rows or lines and the folder; `whole`, the text, is for
- * `:mcp request` alone, and `detail`, the log row's words, never holds it.
- * @param {PreparedSave} p @param {{ name: string, dir: string }} where  `dir` as shown
+ * `:mcp request` alone, and `detail`, the log row's words, never holds it. `dir` as shown.
  */
-export function saveWhat(p, { name, dir }) {
+export function saveWhat(p: PreparedSave, { name, dir }: { name: string; dir: string }) {
   return {
     name,
     type: p.type,
@@ -460,20 +449,16 @@ export function saveWhat(p, { name, dir }) {
   };
 }
 
-/**
- * The size and count in a question: `4.2 kB, 38 rows`.
- * @param {{ size?: unknown, rows?: unknown, lines?: unknown }} w
- */
-export function saveMeasure(w) {
+/** The size and count in a question: `4.2 kB, 38 rows`. */
+export function saveMeasure(w: { size?: unknown; rows?: unknown; lines?: unknown }) {
   const rows = typeof w.rows === "number" ? w.rows : null;
   const lines = typeof w.lines === "number" ? w.lines : 0;
   return `${formatBytes(Number(w.size ?? -1))}, ${measure({ rows, lines })}`;
 }
 
-/**
- * The tool's result, one line with the name Vimma used (behaviour 11).
- * @param {{ name: string, rows: number | null, lines: number, bytes: number, dir: string }} s
- */
-export function saveResultLine({ name, rows, lines, bytes, dir }) {
+type SavedFile = { name: string; rows: number | null; lines: number; bytes: number; dir: string };
+
+/** The tool's result, one line with the name Vimma used (behaviour 11). */
+export function saveResultLine({ name, rows, lines, bytes, dir }: SavedFile) {
   return `saved ${name} (${measure({ rows, lines })}, ${formatBytes(bytes)}) to ${dir}`;
 }

@@ -13,11 +13,11 @@
 import { hasControl } from "../text/strings.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import { budgetLimitText } from "./agent-budget.ts";
+import type { Exceeded } from "./agent-budget.ts";
+import type { CallToolResult } from "./agent-results.ts";
 
-/**
- * @typedef {{ push(chunk: string): CliEvent[], end(): CliEvent[] }} CliStream  a CLI's stdout
- *   read as the transcript's events (C8)
- */
+/** A CLI's stdout read as the transcript's events (C8). */
+export type CliStream = { push(chunk: string): CliEvent[]; end(): CliEvent[] };
 
 /**
  * A supported CLI, with every fact about it that differs from another's, so that the window,
@@ -41,20 +41,41 @@ import { budgetLimitText } from "./agent-budget.ts";
  * closes after the task, so that such a message waits for a run of its own (Behaviour 10);
  * `stream` reads its output, with its usage, cost and own tools (C7, C8, C13). `note` opens
  * every task's text (Behaviour 12): `TOOLS_NOTE`, unless a CLI needs its own words.
- * @typedef {{ mcpConfig: string, vimmaCtl: string, dir: string, model: string,
- *   others: string[] }} RunArgs  `mcpConfig`: the configuration file's path, when the CLI has
- *   one; `dir`: the run's folder; `others`: the MCP servers `servers` listed
- * @typedef {{ id: string, bin: string, title: string, model: string,
- *   models: readonly string[], versionArgs: readonly string[], note: string,
- *   args: (o: RunArgs) => string[],
- *   mcpConfig: (o: { vimmaCtl: string, ticket: string, port: number }) => object | null,
- *   configFile: string, sessions: "none" | "gemini-projects",
- *   env: (o: { ticket: string, port: number, dir: string }) => Record<string, string>,
- *   servers: { args: readonly string[], parse: (stdout: string) => string[] | { problem: string } }
- *     | null,
- *   input: (text: string) => string, live: boolean,
- *   stream: (o?: { model?: string }) => CliStream }} CliInfo
  */
+export type CliInfo = {
+  id: string;
+  bin: string;
+  title: string;
+  model: string;
+  models: readonly string[];
+  versionArgs: readonly string[];
+  note: string;
+  args: (o: RunArgs) => string[];
+  mcpConfig: (o: McpTicket) => object | null;
+  configFile: string;
+  sessions: "none" | "gemini-projects";
+  env: (o: { ticket: string; port: number; dir: string }) => Record<string, string>;
+  servers: {
+    args: readonly string[];
+    parse: (stdout: string) => string[] | { problem: string };
+  } | null;
+  input: (text: string) => string;
+  live: boolean;
+  stream: (o?: { model?: string }) => CliStream;
+};
+/**
+ * `mcpConfig`: the configuration file's path, when the CLI has one; `dir`: the run's folder;
+ * `others`: the MCP servers `servers` listed.
+ */
+export type RunArgs = {
+  mcpConfig: string;
+  vimmaCtl: string;
+  dir: string;
+  model: string;
+  others: string[];
+};
+/** What a CLI's MCP configuration needs to start `vimma-ctl mcp` with the run's ticket. */
+type McpTicket = { vimmaCtl: string; ticket: string; port: number };
 
 /**
  * The sentence a CLI's task starts with (Behaviour 12). A CLI runs headless with only Vimma's
@@ -67,8 +88,7 @@ export const TOOLS_NOTE =
   "(for example, open a search engine's results page with vimma_open and read it with " +
   "vimma_read_page); tools of your own that this run was not allowed in advance are refused.";
 
-/** @type {Readonly<Record<string, Readonly<CliInfo>>>} */
-export const CLIS = Object.freeze({
+export const CLIS: Readonly<Record<string, Readonly<CliInfo>>> = Object.freeze({
   "claude-code": Object.freeze({
     id: "claude-code",
     bin: "claude",
@@ -78,9 +98,8 @@ export const CLIS = Object.freeze({
     models: Object.freeze(["sonnet", "opus", "haiku", ""]),
     versionArgs: Object.freeze(["--version"]),
     note: TOOLS_NOTE,
-    args: (/** @type {RunArgs} */ o) => claudeArguments(o),
-    mcpConfig: (/** @type {{ vimmaCtl: string, ticket: string, port: number }} */ o) =>
-      mcpConfig(o),
+    args: (o: RunArgs) => claudeArguments(o),
+    mcpConfig: (o: McpTicket) => mcpConfig(o),
     configFile: "mcp.json",
     // --no-session-persistence.
     sessions: "none",
@@ -88,7 +107,7 @@ export const CLIS = Object.freeze({
     env: () => ({}),
     // --strict-mcp-config leaves every other server out.
     servers: null,
-    input: (/** @type {string} */ text) => userLine(text),
+    input: (text: string) => userLine(text),
     live: true,
     // Called only once the module has run, after the class is defined.
     stream: () => new ClaudeStream(),
@@ -103,25 +122,25 @@ export const CLIS = Object.freeze({
     models: Object.freeze(["", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna"]),
     versionArgs: Object.freeze(["--version"]),
     note: TOOLS_NOTE,
-    args: (/** @type {RunArgs} */ o) => codexArguments(o),
+    args: (o: RunArgs) => codexArguments(o),
     // Its server is a `-c` table of its arguments.
     mcpConfig: () => null,
     configFile: "",
     // --ephemeral.
     sessions: "none",
     // Forwarded to vimma-ctl by name (`env_vars`), so no value is in an argument (C3).
-    env: (/** @type {{ ticket: string, port: number }} */ { ticket, port }) => ({
+    env: ({ ticket, port }: { ticket: string; port: number }) => ({
       VIMMA_AGENT_TICKET: ticket,
       VIMMA_AGENT_PORT: String(port),
     }),
     servers: Object.freeze({
       args: Object.freeze(["mcp", "list", "--json"]),
-      parse: (/** @type {string} */ stdout) => codexServers(stdout),
+      parse: (stdout: string) => codexServers(stdout),
     }),
     // `codex exec` reads its prompt from stdin to its end.
-    input: (/** @type {string} */ text) => `${text}\n`,
+    input: (text: string) => `${text}\n`,
     live: false,
-    stream: (/** @type {{ model?: string }} */ o = {}) => new CodexStream(o),
+    stream: (o: { model?: string } = {}) => new CodexStream(o),
   }),
   gemini: Object.freeze({
     id: "gemini",
@@ -133,9 +152,8 @@ export const CLIS = Object.freeze({
     models: Object.freeze(["", "pro", "flash", "flash-lite"]),
     versionArgs: Object.freeze(["--version"]),
     note: TOOLS_NOTE,
-    args: (/** @type {RunArgs} */ o) => geminiArguments(o),
-    mcpConfig: (/** @type {{ vimmaCtl: string, ticket: string, port: number }} */ o) =>
-      geminiSettings(o),
+    args: (o: RunArgs) => geminiArguments(o),
+    mcpConfig: (o: McpTicket) => geminiSettings(o),
     // Read from the working directory, which is the run's folder: no argument names it.
     configFile: ".gemini/settings.json",
     // Gemini CLI records every run, with no setting that turns it off (C5).
@@ -143,16 +161,16 @@ export const CLIS = Object.freeze({
     // A headless run needs its folder trusted; --skip-trust trusts it but skips the folder's
     // settings file, which holds Vimma's server. Its error reports hold the conversation and
     // go to TMPDIR, so they stay in the run's folder, which goes when the run ends.
-    env: (/** @type {{ ticket: string, port: number, dir: string }} */ { dir }) => ({
+    env: ({ dir }: { ticket: string; port: number; dir: string }) => ({
       GEMINI_CLI_TRUST_WORKSPACE: "true",
       TMPDIR: dir,
     }),
     // --allowed-mcp-server-names leaves every other server out.
     servers: null,
     // It reads its task from stdin to its end.
-    input: (/** @type {string} */ text) => `${text}\n`,
+    input: (text: string) => `${text}\n`,
     live: false,
-    stream: (/** @type {{ model?: string }} */ o = {}) => new GeminiStream(o),
+    stream: (o: { model?: string } = {}) => new GeminiStream(o),
   }),
 });
 /** The CLIs a provider may name, in the order setup lists them (C12). */
@@ -211,10 +229,8 @@ export const CLI_STREAM_LIMITS = Object.freeze({
 const UNSAFE =
   // eslint-disable-next-line no-control-regex -- the control characters are what it removes
   /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-/** @param {unknown} v */
-const plain = (v) => String(v ?? "").replace(UNSAFE, "");
-/** @param {string} text @param {number} n */
-function cut(text, n = LINE_CHARS) {
+const plain = (v: unknown) => String(v ?? "").replace(UNSAFE, "");
+function cut(text: string, n = LINE_CHARS) {
   const chars = [...text];
   return chars.length > n ? `${chars.slice(0, n - 1).join("")}…` : text;
 }
@@ -226,10 +242,8 @@ function cut(text, n = LINE_CHARS) {
  * config.toml and the command line all apply this rule, so a bad model is refused where it is
  * typed rather than when a task starts or when it is saved. Empty is allowed: the CLI's own
  * default.
- * @param {string} model
- * @returns {string | null}
  */
-export function modelProblem(model) {
+export function modelProblem(model: string): string | null {
   const why = model.startsWith("-")
     ? 'it cannot start with "-"'
     : hasControl(model) || plain(model) !== model
@@ -244,11 +258,12 @@ export function modelProblem(model) {
 
 /**
  * Setup's prompt line for a CLI's model (Behaviour 2): the CLI's suggested model, editable;
- * cleared, the placeholder says that empty leaves the choice to the CLI.
- * @param {string} cli  a key of `clis`
- * @param {Readonly<Record<string, { title: string, model: string }>>} [clis]
+ * cleared, the placeholder says that empty leaves the choice to the CLI. `cli`: a key of `clis`.
  */
-export function modelPrompt(cli, clis = CLIS) {
+export function modelPrompt(
+  cli: string,
+  clis: Readonly<Record<string, { title: string; model: string }>> = CLIS,
+) {
   const info = clis[cli];
   return {
     label: "agent model: ",
@@ -257,23 +272,26 @@ export function modelPrompt(cli, clis = CLIS) {
   };
 }
 
-/**
- * A CLI provider's model as a notice names it.
- * @param {string} cli  a key of `clis`
- * @param {string} model
- * @param {Readonly<Record<string, { title: string }>>} [clis]
- */
-export const cliModelText = (cli, model, clis = CLIS) =>
-  model || `${clis[cli]?.title ?? cli}'s own default model`;
+/** A CLI provider's model as a notice names it; `cli` is a key of `clis`. */
+export const cliModelText = (
+  cli: string,
+  model: string,
+  clis: Readonly<Record<string, { title: string }>> = CLIS,
+) => model || `${clis[cli]?.title ?? cli}'s own default model`;
 
 /**
  * Claude Code's arguments (C2): headless, JSON lines both ways, no session kept, Vimma's MCP
  * server only, which alone gets an allow rule, and no prompt in a run nobody can answer. The
  * CLI's own tools and permission rules stay its settings' (C7). The task goes to stdin.
- * @param {{ mcpConfig: string, model: string }} o  `mcpConfig`: the configuration file's path
- * @returns {string[]}
+ * `mcpConfig`: the configuration file's path.
  */
-export function claudeArguments({ mcpConfig, model }) {
+export function claudeArguments({
+  mcpConfig,
+  model,
+}: {
+  mcpConfig: string;
+  model: string;
+}): string[] {
   const problem = modelProblem(model);
   if (problem) throw new Error(problem);
   return [
@@ -308,10 +326,8 @@ const TICKET_VARIABLES = Object.freeze(["VIMMA_AGENT_TICKET", "VIMMA_AGENT_PORT"
  * approval for Vimma's server (`default_tools_approval_mode`), since a run nobody answers would
  * refuse every call, and the run fails if vimma-ctl does not start (`required`). Its sandbox and
  * approvals stay its configuration's (C7).
- * @param {RunArgs} o
- * @returns {string[]}
  */
-export function codexArguments({ vimmaCtl, dir, model, others }) {
+export function codexArguments({ vimmaCtl, dir, model, others }: RunArgs): string[] {
   const problem = modelProblem(model);
   if (problem) throw new Error(problem);
   for (const name of others) {
@@ -356,10 +372,8 @@ export function codexArguments({ vimmaCtl, dir, model, others }) {
 /**
  * The names of the MCP servers `codex mcp list --json` printed, enabled or not, or why the
  * run may not start: a server Vimma cannot read is one it cannot turn off.
- * @param {string} stdout
- * @returns {string[] | { problem: string }}
  */
-export function codexServers(stdout) {
+export function codexServers(stdout: string): string[] | { problem: string } {
   const problem = { problem: "codex listed its MCP servers in a form Vimma does not read" };
   const list = parseJson(stdout);
   if (
@@ -378,10 +392,8 @@ export function codexServers(stdout) {
  * of their own. Headless because its input is a pipe; the task goes to stdin, never an argument.
  * Its approval mode and policies stay its configuration's (C7): headless, it offers the model
  * only tools that need no confirmation unless a policy of the user's allows more.
- * @param {{ model: string }} o
- * @returns {string[]}
  */
-export function geminiArguments({ model }) {
+export function geminiArguments({ model }: { model: string }): string[] {
   const problem = modelProblem(model);
   if (problem) throw new Error(problem);
   return [
@@ -403,9 +415,8 @@ export function geminiArguments({ model }) {
  * its command getting the ticket; `-e none` turns off only an extension's. This file, trusted
  * through `GEMINI_CLI_TRUST_WORKSPACE`, wins over the user's settings; only the system's
  * settings, an administrator's, come after it.
- * @param {{ vimmaCtl: string, ticket: string, port: number }} o
  */
-export function geminiSettings({ vimmaCtl, ticket, port }) {
+export function geminiSettings({ vimmaCtl, ticket, port }: McpTicket) {
   return {
     mcpServers: {
       [GEMINI_SERVER]: {
@@ -428,35 +439,35 @@ const GEMINI_SLUG = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,254}$/;
 /**
  * Whether `path`, a project in Gemini CLI's registry, is a run folder of Vimma's (C5): a folder
  * named as Vimma names one, right inside one of the folders runs are made in. Nothing else
- * of the user's Gemini CLI projects is ever removed.
- * @param {string} path @param {readonly string[]} bases  where runs are made
+ * of the user's Gemini CLI projects is ever removed. `bases`: where runs are made.
  */
-export function geminiLeftover(path, bases) {
+export function geminiLeftover(path: string, bases: readonly string[]) {
   const at = path.lastIndexOf("/");
   if (at <= 0) return false;
   return bases.includes(path.slice(0, at)) && RUN_FOLDER.test(path.slice(at + 1));
 }
+
+type GeminiRegistry = {
+  text: string | null;
+  removed: { path: string; slug: string | null }[];
+};
 
 /**
  * Gemini CLI's project registry (`~/.gemini/projects.json`, `{ projects: { path: slug } }`)
  * without the projects `ours` picks (C5), and their project folders' names; `slug` is null when
  * the name is not one plain folder name, so no folder is removed for it. `text` is null when
  * there is nothing to change, or the registry is not in that form.
- * @param {string} text @param {(path: string) => boolean} ours
- * @returns {{ text: string | null, removed: { path: string, slug: string | null }[] }}
  */
-export function geminiProjects(text, ours) {
-  const none = { text: null, removed: [] };
+export function geminiProjects(text: string, ours: (path: string) => boolean): GeminiRegistry {
+  const none: GeminiRegistry = { text: null, removed: [] };
   const data = parseJson(text);
   if (!isObject(data) || !isObject(data.projects)) return none;
   const entries = Object.entries(data.projects);
   if (!entries.every(([, v]) => typeof v === "string")) return none;
-  /** @type {{ path: string, slug: string | null }[]} */
-  const removed = [];
-  /** @type {Record<string, string>} */
-  const kept = {};
+  const removed: { path: string; slug: string | null }[] = [];
+  const kept: Record<string, string> = {};
   // Every value is a string, as checked above.
-  for (const [path, slug] of /** @type {[string, string][]} */ (entries)) {
+  for (const [path, slug] of entries as [string, string][]) {
     if (!ours(path)) kept[path] = slug;
     else removed.push({ path, slug: GEMINI_SLUG.test(slug) ? slug : null });
   }
@@ -467,9 +478,8 @@ export function geminiProjects(text, ours) {
 /**
  * The MCP configuration Claude Code reads (C3): `vimma-ctl mcp`, with the run's ticket and the
  * socket's port in its own environment, never in a command line.
- * @param {{ vimmaCtl: string, ticket: string, port: number }} o
  */
-export function mcpConfig({ vimmaCtl, ticket, port }) {
+export function mcpConfig({ vimmaCtl, ticket, port }: McpTicket) {
   return {
     mcpServers: {
       [MCP_SERVER]: {
@@ -487,12 +497,9 @@ export function mcpConfig({ vimmaCtl, ticket, port }) {
  * The CLI's environment (C5): Vimma's own, so the CLI finds its login, HOME and PATH, minus
  * the variables Firefox and Vimma set for themselves, so nothing of the browser's reaches the
  * CLI's shell.
- * @param {Record<string, string>} env
- * @returns {Record<string, string>}
  */
-export function cliEnvironment(env) {
-  /** @type {Record<string, string>} */
-  const out = {};
+export function cliEnvironment(env: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) {
     // XRE_ and XUL_ name the profile and the application files.
     if (!/^(MOZ_|VIMMA_|XRE_|XUL_)/.test(k)) out[k] = v;
@@ -520,10 +527,10 @@ const LAUNCHD_FOLDERS = Object.freeze(["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
 /**
  * Whether Vimma's PATH is launchd's (C4, Since changed): only then is the login shell asked. A
  * PATH with any other folder came from a shell already, a terminal's, and a Vimma started from
- * a terminal shares that terminal, which an interactive shell would try to take over.
- * @param {string} env  Vimma's PATH
+ * a terminal shares that terminal, which an interactive shell would try to take over. `env`:
+ * Vimma's PATH.
  */
-export function launchdPath(env) {
+export function launchdPath(env: string) {
   return env.split(":").every((d) => d === "" || LAUNCHD_FOLDERS.includes(d));
 }
 
@@ -532,10 +539,9 @@ export function launchdPath(env) {
  * and `-i` read the files a terminal's shell reads, `.zprofile` and `.zshrc` among them, where
  * installers and version managers add their folders. `echo` and `;` mean the same in sh, bash,
  * zsh and fish, and `printenv` prints PATH as the environment holds it, whatever the shell's own
- * syntax for lists.
- * @param {string} mark  random hex, so nothing an rc file prints is taken for the answer
+ * syntax for lists. `mark`: random hex, so nothing an rc file prints is taken for the answer.
  */
-export function loginPathArgs(mark) {
+export function loginPathArgs(mark: string) {
   if (!/^[0-9a-f]{16,64}$/.test(mark)) throw new Error("the mark is not hex");
   return ["-l", "-i", "-c", `echo ${mark}; /usr/bin/printenv PATH; echo ${mark}`];
 }
@@ -545,10 +551,8 @@ export function loginPathArgs(mark) {
  * its absolute entries in order. Null when there is no such line, it holds a control character
  * or is longer than LOGIN_PATH_LIMIT, or no entry is absolute, so that a broken or noisy shell
  * gives no answer rather than a wrong one.
- * @param {string} stdout @param {string} mark
- * @returns {string[] | null}
  */
-export function loginPathFrom(stdout, mark) {
+export function loginPathFrom(stdout: string, mark: string): string[] | null {
   const end = stdout.lastIndexOf(`\n${mark}`);
   // Stryker disable next-line EqualityOperator: at 0 the search below starts at 0, where the output begins with "\n", so it finds no mark and returns null too
   if (end < 0) return null;
@@ -561,17 +565,17 @@ export function loginPathFrom(stdout, mark) {
   return dirs.length ? dirs : null;
 }
 
+type SearchFrom = { login: string[] | null; env: string; home: string };
+
 /**
  * The folders setup searches on macOS, and the CLI's PATH there (C4, Since changed): the login
  * shell's PATH (null when it gave none), then Vimma's own, then `~/.local/bin` and MAC_FOLDERS,
  * each once, absolute ones only. An app started from the Dock, Finder or `open` has launchd's
  * PATH (`/usr/bin:/bin:/usr/sbin:/sbin`), which holds none of the folders the CLIs install to.
- * @param {{ login: string[] | null, env: string, home: string }} o
- * @returns {string[]}
  */
-export function searchFolders({ login, env, home }) {
+export function searchFolders({ login, env, home }: SearchFrom): string[] {
   // Stryker disable next-line ArrayDeclaration: the filter below drops any entry that is not an absolute folder, so what this empty start holds never shows
-  const local = [];
+  const local: string[] = [];
   if (home.startsWith("/")) local.push(`${home.replace(/\/+$/, "")}/.local/bin`);
   // Stryker disable next-line ArrayDeclaration: the filter below drops any entry that is not an absolute folder, so what this empty default holds never shows
   const shell = login ?? [];
@@ -582,9 +586,8 @@ export function searchFolders({ login, env, home }) {
 /**
  * One line of Claude Code's input: a user message, as JSON (C2). Its text is data, so a leading
  * `-` or a quote is plain text.
- * @param {string} text
  */
-export function userLine(text) {
+export function userLine(text: string) {
   return `${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`;
 }
 
@@ -594,15 +597,18 @@ const NEW_MESSAGE = "The user's new message:";
  * The task a run is given (C5, Behaviour 12): the CLI's `note`, then the conversation's stored
  * messages, replies and summaries, then the page reads Vimma kept from the last task
  * (agent-chat-v2 Behaviour 24), before the new message, since the CLI keeps no session between
- * tasks.
- * @param {{ role: string, text?: string }[]} messages  the stored conversation, as sent to a model
- * @param {string} text  the new message
- * @param {string} [note]  the CLI's `note`
- * @param {KeptRead[]} [reads]  the kept reads, newest first (KeptReads)
- * @param {string} [nonce]  random for each run, in the markers around each read, so that a page
- *   cannot end its block early (needed with reads)
+ * tasks. `messages`: the stored conversation, as sent to a model; `text`: the new message;
+ * `note`: the CLI's; `reads`: the kept reads, newest first (KeptReads); `nonce`: random for each
+ * run, in the markers around each read, so that a page cannot end its block early (needed with
+ * reads).
  */
-export function taskPrompt(messages, text, note = "", reads = [], nonce = "") {
+export function taskPrompt(
+  messages: { role: string; text?: string }[],
+  text: string,
+  note = "",
+  reads: KeptRead[] = [],
+  nonce = "",
+) {
   const earlier = messages
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.text)
     // Vimma's notes (a stored reply, a task's summary) go as the user's messages to a model,
@@ -618,7 +624,7 @@ export function taskPrompt(messages, text, note = "", reads = [], nonce = "") {
         .replaceAll("\n", "\n  ");
       return `${who}: ${said}`;
     });
-  const parts = [];
+  const parts: string[] = [];
   if (earlier.length) {
     parts.push("Earlier in this conversation (from Vimma's stored copy):", ...earlier);
   }
@@ -641,19 +647,17 @@ const KEPT_CUT = "[cut: Vimma keeps at most 100,000 characters of earlier reads]
  * A `vimma_read_page` result as the CLI was given it (agent-results toolResult, which mirrors
  * mcp/render.rs), as the text to keep for the next run; null for an error. Not rendered here:
  * agent-results reaches config.mjs, which imports this module.
- * @param {import("./agent-results.ts").CallToolResult} rendered
- * @returns {string | null}
  */
-export function keptRead(rendered) {
+export function keptRead(rendered: CallToolResult): string | null {
   const texts = rendered.content.flatMap((c) => (c.type === "text" ? [c.text] : []));
   if (rendered.isError || !texts.length) return null;
   return texts.join("\n");
 }
 
-/** @typedef {{ tab: string, text: string, cut: boolean }} KeptRead */
+export type KeptRead = { tab: string; text: string; cut: boolean };
 
 /** Where `text` may be cut at `at` or before, without splitting a surrogate pair. */
-function cutAt(/** @type {string} */ text, /** @type {number} */ at) {
+function cutAt(text: string, at: number) {
   const code = text.charCodeAt(at - 1);
   return at > 0 && at < text.length && code >= 0xd800 && code <= 0xdbff ? at - 1 : at;
 }
@@ -663,16 +667,16 @@ function cutAt(/** @type {string} */ text, /** @type {number} */ at) {
  * (the read that crosses it cut, older ones left out), each between markers that carry the
  * run's nonce, under a line that says nothing between them is from the user. A page's text
  * loses the nonce and the line that opens the user's new message, so it can neither close its
- * block early nor stand in for the user's message (security.md M74). "" without reads.
- * @param {KeptRead[]} reads  newest first @param {string} nonce
+ * block early nor stand in for the user's message (security.md M74). "" without reads. `reads`:
+ * newest first.
  */
-function keptReadsText(reads, nonce) {
+function keptReadsText(reads: KeptRead[], nonce: string) {
   if (!reads.length) return "";
   if (!/^[0-9a-f]{32}$/.test(nonce)) throw new Error("kept reads need the run's nonce");
-  const open = (/** @type {string} */ tab) => `<<<vimma-read ${nonce} tab ${tab}>>>`;
+  const open = (tab: string) => `<<<vimma-read ${nonce} tab ${tab}>>>`;
   const close = `<<<end-vimma-read ${nonce}>>>`;
   let room = KEPT_READS_CHARS;
-  const blocks = [];
+  const blocks: string[] = [];
   for (const r of reads) {
     if (room <= 0) break;
     const end = cutAt(r.text, Math.min(r.text.length, room));
@@ -701,11 +705,10 @@ function keptReadsText(reads, nonce) {
  * its context.
  */
 export class KeptReads {
-  /** @type {Map<string, { text: string, cut: boolean }>} by tab id, oldest first */
-  #reads = new Map();
+  /** By tab id, oldest first. */
+  #reads = new Map<string, { text: string; cut: boolean }>();
 
-  /** @param {string} tab @param {string} text */
-  keep(tab, text) {
+  keep(tab: string, text: string) {
     this.#reads.delete(tab);
     const end = cutAt(text, Math.min(text.length, KEPT_READS_CHARS));
     this.#reads.set(tab, { text: text.slice(0, end), cut: end < text.length });
@@ -724,8 +727,7 @@ export class KeptReads {
     }
   }
 
-  /** @param {string} tab */
-  drop(tab) {
+  drop(tab: string) {
     this.#reads.delete(tab);
   }
 
@@ -740,10 +742,8 @@ export class KeptReads {
   /**
    * The reads, newest first; a read whose tab `owned` refuses (closed, or no longer the
    * conversation's) is dropped, not only left out.
-   * @param {(tab: string) => boolean} [owned]
-   * @returns {KeptRead[]}
    */
-  newest(owned = () => true) {
+  newest(owned: (tab: string) => boolean = () => true): KeptRead[] {
     for (const tab of [...this.#reads.keys()]) if (!owned(tab)) this.#reads.delete(tab);
     return [...this.#reads].reverse().map(([tab, r]) => ({ tab, ...r }));
   }
@@ -751,13 +751,11 @@ export class KeptReads {
 
 /**
  * Setup's line for a CLI it found (Behaviour 1): `claude 2.1.303 · /home/u/.local/bin/claude`,
- * then what a shim runs (`shimText`) when it is one.
- * @param {CliInfo} cli @param {string} stdout  of `--version` @param {string} path
- * @param {string} [shim]
- * @param {boolean} [late]  `--version` was killed after VERSION_MS: a CLI slow to start (its
- *   first start after an install, a busy machine) is told apart from one that printed no version
+ * then what a shim runs (`shimText`) when it is one. `stdout`: of `--version`; `late`:
+ * `--version` was killed after VERSION_MS: a CLI slow to start (its first start after an install,
+ * a busy machine) is told apart from one that printed no version.
  */
-export function versionText(cli, stdout, path, shim = "", late = false) {
+export function versionText(cli: CliInfo, stdout: string, path: string, shim = "", late = false) {
   const first = plain(stdout.split("\n")[0]).trim();
   // Codex prints `codex-cli 0.163.0`; the line names the program already.
   const named = first.startsWith(`${cli.bin}-cli `) ? first.slice(cli.bin.length + 5) : first;
@@ -774,11 +772,10 @@ export function versionText(cli, stdout, path, shim = "", late = false) {
  * named as the CLI is, named by a version (Claude Code's native installer keeps each version as
  * a file named by it), or named with an extension (npm's `cli.js`, a script its interpreter is
  * given by path). Only the name is read: a dispatcher runs correctly through its link, so the
- * rule only words setup's row and refuses a dispatcher stored without its link.
- * @param {CliInfo} cli @param {string} name  the resolved file's name
- * @returns {string | null}
+ * rule only words setup's row and refuses a dispatcher stored without its link. `name`: the
+ * resolved file's name.
  */
-export function dispatcherOf(cli, name) {
+export function dispatcherOf(cli: CliInfo, name: string): string | null {
   if (
     name === cli.bin ||
     /^v?\d+(\.\d+)*([-+][\w.]+)?$/.test(name) ||
@@ -791,17 +788,16 @@ export function dispatcherOf(cli, name) {
 
 /**
  * What setup's row says of a shim (Behaviour 1): `a mise shim (runs /usr/bin/mise as claude)`.
- * @param {CliInfo} cli @param {string} name  of the dispatcher @param {string} real  its path
+ * `name`: the dispatcher's; `real`: its path.
  */
-export const shimText = (cli, name, real) =>
+export const shimText = (cli: CliInfo, name: string, real: string) =>
   `a ${cut(plain(name), 40)} shim (runs ${plain(real)} as ${cli.bin})`;
 
 /**
  * Why a dispatcher stored without its link may not run (C4): started under its own name, it
- * cannot tell which tool to run, and fails on the CLI's arguments.
- * @param {CliInfo} cli @param {string} name  of the dispatcher
+ * cannot tell which tool to run, and fails on the CLI's arguments. `name`: the dispatcher's.
  */
-export const dispatcherProblem = (cli, name) =>
+export const dispatcherProblem = (cli: CliInfo, name: string) =>
   `it is ${plain(name)}, which runs ${cli.bin} only through a link named ${cli.bin}`;
 
 /** Setup's row that finds a CLI again, as a refusal it can repair names it. */
@@ -810,9 +806,9 @@ export const FINDS_AGAIN = "add: agent CLI finds it again";
 /**
  * A run refused before it started (C4), with the way to repair it when setup can: a program that
  * is gone (an upgrade removed the version a path named) or a dispatcher stored without its link.
- * @param {CliInfo} cli @param {string} path @param {string} problem  from the checks
+ * `problem`: from the checks.
  */
-export function refusedText(cli, path, problem) {
+export function refusedText(cli: CliInfo, path: string, problem: string) {
   const repairable =
     problem === "it does not exist" || problem.endsWith(`only through a link named ${cli.bin}`);
   return `${cli.id} at ${path} is refused: ${problem}${repairable ? `; ${FINDS_AGAIN}` : ""}`;
@@ -821,9 +817,8 @@ export function refusedText(cli, path, problem) {
 /**
  * The CLI's own tools as the header lists them (C7): four, then how many more; `null` (a CLI
  * that does not report them) says the configuration decides.
- * @param {string[] | null} tools
  */
-export function ownToolsText(tools) {
+export function ownToolsText(tools: string[] | null) {
   if (!tools) return "as its configuration allows";
   if (!tools.length) return "none";
   const shown = tools.slice(0, 4).map((t) => cut(plain(t).replace(/\s+/g, " "), 40));
@@ -839,10 +834,13 @@ const RUN_TOOLS = 200;
  * without bound; a CLI that reports none (`null`, Codex) has its configuration named instead.
  * The list itself is the entry's detail (runStartedDetail), shown with Enter (#1696): 27 names
  * on every run took eight lines of a 420 px window.
- * @param {CliInfo} cli @param {string} version @param {string} model
- * @param {string[] | null} tools
  */
-export function runStartedText(cli, version, model, tools) {
+export function runStartedText(
+  cli: CliInfo,
+  version: string,
+  model: string,
+  tools: string[] | null,
+) {
   const head = [`${cli.id}${version ? ` ${cut(plain(version), 40)}` : ""}`];
   head.push(model ? cut(plain(model), 80) : "its default model");
   const count = !tools ? ownToolsText(null) : tools.length ? String(tools.length) : "none";
@@ -852,9 +850,8 @@ export function runStartedText(cli, version, model, tools) {
 /**
  * The run-started entry's detail: every tool of its own the CLI reported, each cut, up to
  * RUN_TOOLS; "" when it reported none or no list.
- * @param {string[] | null} tools
  */
-export function runStartedDetail(tools) {
+export function runStartedDetail(tools: string[] | null) {
   if (!tools?.length) return "";
   const names = tools.slice(0, RUN_TOOLS).map((t) => cut(plain(t).replace(/\s+/g, " "), 24));
   const more = tools.length > RUN_TOOLS ? ` +${tools.length - RUN_TOOLS}` : "";
@@ -900,19 +897,16 @@ const SUBJECT = Object.freeze({
  * or boolean value, as `name: value`; it is cut at SUBJECT_CHARS and the line at 200
  * characters. The window marks the line so it never reads as a step in the browser; the whole
  * input is ownToolDetail's.
- * @param {CliInfo} cli @param {unknown} name @param {unknown} input
  */
-export function ownToolText(cli, name, input) {
+export function ownToolText(cli: CliInfo, name: unknown, input: unknown) {
   // The whole line's white space is collapsed below; no SUBJECT key holds any.
   const tool = plain(name).trim();
   const field = Object.hasOwn(SUBJECT, tool)
-    ? /** @type {Record<string, string>} */ (SUBJECT)[tool]
+    ? (SUBJECT as Record<string, string>)[tool]
     : undefined;
-  const args = /** @type {Record<string, unknown>} */ (
-    input && typeof input === "object" ? input : {}
-  );
-  /** @param {unknown} v */
-  const one = (v) => cut(plain(v).replace(/\s+/g, " ").trim(), SUBJECT_CHARS);
+  const args: Record<string, unknown> =
+    input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const one = (v: unknown) => cut(plain(v).replace(/\s+/g, " ").trim(), SUBJECT_CHARS);
   let subject = "";
   if (field && typeof args[field] === "string") {
     subject = `"${one(args[field])}"`;
@@ -928,9 +922,8 @@ export function ownToolText(cli, name, input) {
 /**
  * An own-tool entry's detail, shown with Enter (#1696): the tool's whole input as indented
  * JSON, plain and cut at DETAIL_CHARS; "" for an input with no fields.
- * @param {unknown} input
  */
-export function ownToolDetail(input) {
+export function ownToolDetail(input: unknown) {
   if (!input || typeof input !== "object" || !Object.keys(input).length) return "";
   return cut(plain(JSON.stringify(input, null, 2) ?? ""), DETAIL_CHARS);
 }
@@ -942,9 +935,8 @@ export const CLAUDE_SETTINGS = "~/.claude/settings.json";
 /**
  * Claude Code's file tools: the rule that covers each, and its path's field. `Edit` rules cover
  * its writes.
- * @type {ReadonlyMap<string, readonly [string, string]>}
  */
-const CLAUDE_FILE_RULES = new Map([
+const CLAUDE_FILE_RULES: ReadonlyMap<string, readonly [string, string]> = new Map([
   ["Read", ["Read", "file_path"]],
   ["Edit", ["Edit", "file_path"]],
   ["MultiEdit", ["Edit", "file_path"]],
@@ -982,20 +974,16 @@ const URL_HOST =
  * that surely matches: a Bash command exactly, when it is one plain command that names no path
  * outside the run's folder; a file tool's absolute path as an absolute (`//`) rule; WebFetch's
  * host as `domain:`; WebSearch by name. MCP tools get none: Vimma's are the gate's, and every other server is kept out (C7).
- * @param {unknown} name @param {unknown} input
- * @returns {string | null}
  */
-export function claudeAllowRule(name, input) {
+export function claudeAllowRule(name: unknown, input: unknown): string | null {
   if (typeof name !== "string") return null;
-  const args = /** @type {Record<string, unknown>} */ (
-    input && typeof input === "object" ? input : {}
-  );
-  /** @param {string} key */
-  const text = (key) => {
+  const args: Record<string, unknown> =
+    input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const text = (key: string) => {
     const v = args[key];
     return typeof v === "string" && plain(v) === v ? v.trim() : "";
   };
-  let rule = null;
+  let rule: string | null = null;
   if (name === "Bash") {
     const command = text("command");
     if (
@@ -1008,7 +996,7 @@ export function claudeAllowRule(name, input) {
       rule = `Bash(${command})`;
     }
   } else if (CLAUDE_FILE_RULES.has(name)) {
-    const [kind, key] = /** @type {readonly [string, string]} */ (CLAUDE_FILE_RULES.get(name));
+    const [kind, key] = CLAUDE_FILE_RULES.get(name)!;
     const path = text(key);
     if (path.startsWith("/") && !PATH_SPECIAL.test(path)) rule = `${kind}(/${path})`;
   } else if (name === "WebFetch") {
@@ -1023,14 +1011,15 @@ export function claudeAllowRule(name, input) {
  * The file a file tool's rule names (#1728), for the browser to check before naming the rule:
  * a path rule covers a folder's whole tree (gitignore syntax, Research), so it is named only
  * for a regular file, or for a file Write would create (`create`). Null for any other tool.
- * @param {unknown} name @param {unknown} input
- * @returns {{ path: string, create: boolean } | null}
  */
-export function claudeRuleFile(name, input) {
+export function claudeRuleFile(
+  name: unknown,
+  input: unknown,
+): { path: string; create: boolean } | null {
   if (typeof name !== "string" || !CLAUDE_FILE_RULES.has(name)) return null;
   const rule = claudeAllowRule(name, input);
   if (!rule) return null;
-  const [kind] = /** @type {readonly [string, string]} */ (CLAUDE_FILE_RULES.get(name));
+  const [kind] = CLAUDE_FILE_RULES.get(name)!;
   // Only Write makes a file: an edit of a missing one fails whatever the rules say.
   return { path: rule.slice(kind.length + 2, -1), create: name === "Write" };
 }
@@ -1038,17 +1027,13 @@ export function claudeRuleFile(name, input) {
 /**
  * What a refused own-tool line adds (#1728): the rule, as the JSON string the settings file
  * holds, and where it goes; null without a rule.
- * @param {string | null} rule
  */
-export function claudeAllowText(rule) {
+export function claudeAllowText(rule: string | null) {
   return rule ? `add ${JSON.stringify(rule)} to permissions.allow in ${CLAUDE_SETTINGS}` : null;
 }
 
-/**
- * What the window asks before a conversation's first task with a CLI (Behaviour 4).
- * @param {CliInfo} cli
- */
-export function cliNotice(cli) {
+/** What the window asks before a conversation's first task with a CLI (Behaviour 4). */
+export function cliNotice(cli: CliInfo) {
   return (
     "Page text the agent reads, field values it sees, screenshots and your messages go to " +
     `${cli.title}, which sends them to the model it is set up for. ${cli.title} also keeps the ` +
@@ -1057,22 +1042,17 @@ export function cliNotice(cli) {
   );
 }
 
-/**
- * Where a CLI's data goes, as the header's first line says it (Behaviour 5).
- * @param {CliInfo} cli
- */
-export const cliWhere = (cli) => `sent where ${cli.title} sends it`;
+/** Where a CLI's data goes, as the header's first line says it (Behaviour 5). */
+export const cliWhere = (cli: CliInfo) => `sent where ${cli.title} sends it`;
 
 /**
  * A run that ended without its result (Behaviour 13): the CLI, its exit code and the last line
  * of its error output, or of its result's error, cut at 200 characters. `ran`, the program
  * started, is named when the CLI printed nothing on its output: it did not start as the CLI,
- * and the program is the first thing to look at.
- * @param {CliInfo} cli @param {number | null} code @param {string} stderr  its last 4 KB
- * @param {string} [error]  the result's error, when the CLI reported one
- * @param {string} [ran]
+ * and the program is the first thing to look at. `stderr`: its last 4 KB; `error`: the result's
+ * error, when the CLI reported one.
  */
-export function exitText(cli, code, stderr, error = "", ran = "") {
+export function exitText(cli: CliInfo, code: number | null, stderr: string, error = "", ran = "") {
   const lines = [error, ...stderr.split("\n").reverse()]
     .map((l) => plain(l).trim())
     .filter(Boolean);
@@ -1088,23 +1068,21 @@ export function exitText(cli, code, stderr, error = "", ran = "") {
 /**
  * An exit by SIGHUP, SIGINT, SIGKILL or SIGTERM: Firefox's process module gives minus the
  * signal's number, and a CLI that catches the signal (Node does) exits with 128 plus it.
- * @param {number | null} code
  */
-const bySignal = (code) => code !== null && (code < 0 || [129, 130, 137, 143].includes(code));
+const bySignal = (code: number | null) =>
+  code !== null && (code < 0 || [129, 130, 137, 143].includes(code));
 
 /**
- * @typedef {{ by: "you" } | { by: "budget", exceeded: import("./agent-budget.ts").Exceeded }
- *   | { by: "lingered" }} CliStop
- *   Why Vimma ended a CLI's process, noted before the signal (agent-chat-v2 V8): the user's
- *   stop, a limit, or a CLI that kept running after its output ended
+ * Why Vimma ended a CLI's process, noted before the signal (agent-chat-v2 V8): the user's stop, a
+ * limit, or a CLI that kept running after its output ended.
  */
+export type CliStop = { by: "you" } | { by: "budget"; exceeded: Exceeded } | { by: "lingered" };
 
 /**
  * The end line of a run Vimma ended (agent-chat-v2 Behaviour 15): the reason, never the exit
  * code its signal left.
- * @param {CliInfo} cli @param {CliStop} stop
  */
-export function cliEndText(cli, stop) {
+export function cliEndText(cli: CliInfo, stop: CliStop) {
   if (stop.by === "you") return "stopped by you";
   if (stop.by === "budget") return budgetLimitText(stop.exceeded);
   return `stopped: ${cli.id} did not exit after its output ended`;
@@ -1113,9 +1091,8 @@ export function cliEndText(cli, stop) {
 /**
  * What each CLI prints when it is not logged in, and its own way to log in (agent-chat-v2
  * Behaviour 12). Gemini CLI has no login command: its first interactive run asks.
- * @type {Readonly<Record<string, { said: RegExp, hint: string }>>}
  */
-const LOGINS = Object.freeze({
+const LOGINS: Readonly<Record<string, { said: RegExp; hint: string }>> = Object.freeze({
   "claude-code": { said: /please run \/login|not logged in/i, hint: "run claude /login" },
   codex: { said: /not logged in|codex login/i, hint: "run codex login" },
   gemini: { said: /auth method|not logged in/i, hint: "run gemini and pick how to sign in" },
@@ -1124,26 +1101,32 @@ const LOGINS = Object.freeze({
 /**
  * The CLI's login command for a run that ended with `text`, when it says the CLI is not
  * logged in; else null.
- * @param {CliInfo} cli @param {string} text
- * @returns {string | null}
  */
-export function cliLoginHint(cli, text) {
+export function cliLoginHint(cli: CliInfo, text: string): string | null {
   const login = Object.hasOwn(LOGINS, cli.id) ? LOGINS[cli.id] : null;
   return login?.said.test(text) ? login.hint : null;
 }
 
+type Owner = "user" | "root" | "other";
+type ProgramFile = {
+  absolute: boolean;
+  regular: boolean;
+  executable: boolean;
+  owner: Owner;
+  othersWrite: boolean;
+  dirOwner: Owner;
+  dirOthersWrite: boolean;
+  linkOwner?: Owner;
+};
+
 /**
  * The program's path checks before each run (C4), from what the browser read of the file:
- * a file another local user can replace would run that user's code as this user.
- * @param {{ absolute: boolean, regular: boolean, executable: boolean,
- *   owner: "user" | "root" | "other", othersWrite: boolean, dirOwner: "user" | "root" | "other",
- *   dirOthersWrite: boolean, linkOwner?: "user" | "root" | "other" }} f  `othersWrite`: group
- *   or others may write it; `dirOwner` and `dirOthersWrite`: every folder the path passes
- *   through, the links' folders included; `linkOwner`: any link on the way, "other" if one is
- *   another user's (a link's own mode means nothing; its folder and owner decide who repoints it)
- * @returns {string | null}
+ * a file another local user can replace would run that user's code as this user. `othersWrite`:
+ * group or others may write it; `dirOwner` and `dirOthersWrite`: every folder the path passes
+ * through, the links' folders included; `linkOwner`: any link on the way, "other" if one is
+ * another user's (a link's own mode means nothing; its folder and owner decide who repoints it).
  */
-export function pathProblem(f) {
+export function pathProblem(f: ProgramFile): string | null {
   if (!f.absolute) return "its path is not absolute";
   if (!f.regular) return "it is not a regular file";
   if (!f.executable) return "it is not executable";
@@ -1155,6 +1138,12 @@ export function pathProblem(f) {
   return null;
 }
 
+type PathWalk = {
+  realDir: string | null;
+  dirs: Iterable<string>;
+  links: Iterable<{ dir: string; owner: Owner }>;
+};
+
 /**
  * The folders and links to judge for vimma-ctl beside Vimma's binary (M56). The folders on the
  * way to the binary, and the links in them, are skipped: whoever can swap one can already change
@@ -1162,15 +1151,14 @@ export function pathProblem(f) {
  * file in the binary's own folder, and only for those folders: a link through any other folder
  * is followed again by the kernel at each run, so that folder and that link are judged even when
  * the chain ends beside the binary. Without `trusted`, or for a file elsewhere, all are judged.
- * @param {{ realDir: string | null, dirs: Iterable<string>,
- *   links: Iterable<{ dir: string, owner: "user" | "root" | "other" }> }} walk  the path as it
- *   resolved: the folder of the file it ends at, every folder an entry was looked up in, and
- *   every link with its folder and owner
- * @param {{ binDir: string, dirs: Iterable<string> } | null} trusted  the binary's real folder,
- *   and every folder looked up on the way to it
- * @returns {{ dirs: string[], linkOwner: "user" | "other" }}
+ * `walk`: the path as it resolved: the folder of the file it ends at, every folder an entry was
+ * looked up in, and every link with its folder and owner; `trusted`: the binary's real folder,
+ * and every folder looked up on the way to it.
  */
-export function besideBinary(walk, trusted) {
+export function besideBinary(
+  walk: PathWalk,
+  trusted: { binDir: string; dirs: Iterable<string> } | null,
+): { dirs: string[]; linkOwner: "user" | "other" } {
   const skip =
     trusted && walk.realDir === trusted.binDir
       ? new Set([...trusted.dirs, trusted.binDir])
@@ -1181,54 +1169,64 @@ export function besideBinary(walk, trusted) {
 }
 
 /**
- * @typedef {{ type: "init", model: string, version: string, tools: string[] | null }
- *   | { type: "reply", text: string }
- *   | { type: "own-tool", id: string, text: string, detail: string }
- *   | { type: "own-tool-refused", id: string, allow?: string | null,
- *       file?: { path: string, create: boolean } }
- *   | { type: "usage", input: number, output: number }
- *   | { type: "result", ok: boolean, error: string | null,
- *       usage: { input: number, output: number } | null,
- *       rest: { input: number, output: number } | null, cost: number | null, queued: number }
- *   | { type: "fail", error: string }} CliEvent
- *   What a CLI's stream means for the transcript (C8). `own-tool-refused`: the CLI's own
- *   settings refused that step; `allow`, where the CLI says what refused it, the settings line
- *   that would allow it, or null when there is none to name (#1728); `file`, the file whose
- *   kind decides whether `allow` stands (claudeRuleFile). `usage`: one model call's tokens, as soon as it is made, so
- *   `max_tokens` can stop a turn before it ends (M59). `rest`: what the turn's `usage` (its
- *   total) adds to the calls already reported. `queued`: turns the CLI still has to run for
- *   lines written during this one. `fail` ends the run. `tools` is null for a CLI that does not
- *   report its own (C7).
+ * What a CLI's stream means for the transcript (C8). `own-tool-refused`: the CLI's own settings
+ * refused that step; `allow`, where the CLI says what refused it, the settings line that would
+ * allow it, or null when there is none to name (#1728); `file`, the file whose kind decides
+ * whether `allow` stands (claudeRuleFile). `usage`: one model call's tokens, as soon as it is
+ * made, so `max_tokens` can stop a turn before it ends (M59). `rest`: what the turn's `usage`
+ * (its total) adds to the calls already reported. `queued`: turns the CLI still has to run for
+ * lines written during this one. `fail` ends the run. `tools` is null for a CLI that does not
+ * report its own (C7).
  */
+export type CliEvent =
+  | { type: "init"; model: string; version: string; tools: string[] | null }
+  | { type: "reply"; text: string }
+  | { type: "own-tool"; id: string; text: string; detail: string }
+  | {
+      type: "own-tool-refused";
+      id: string;
+      allow?: string | null;
+      file?: { path: string; create: boolean };
+    }
+  | { type: "usage"; input: number; output: number }
+  | {
+      type: "result";
+      ok: boolean;
+      error: string | null;
+      usage: Tokens | null;
+      rest: Tokens | null;
+      cost: number | null;
+      queued: number;
+    }
+  | { type: "fail"; error: string };
+type Tokens = { input: number; output: number };
 
-const CLAUDE = /** @type {CliInfo} */ (CLIS["claude-code"]);
+const CLAUDE = CLIS["claude-code"]!;
 
 /**
  * `text` as JSON, or undefined when it is not JSON: JSON itself has no undefined, and every
  * caller refuses what is not an object or an array.
- * @param {string} text @returns {unknown}
  */
-function parseJson(text) {
+function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
     // Every caller refuses undefined as it refuses JSON of the wrong shape.
   }
 }
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-/** @param {unknown} v */
-const count = (v) => {
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const count = (v: unknown) => {
   // Number.isFinite is false for anything that is not a number.
-  const n = /** @type {number} */ (v);
+  const n = v as number;
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
 /**
  * A usage block's input tokens, cache creation and reads included, as the Messages API
  * provider counts them: Claude Code caches its prompt, so most of a call's input is cached.
- * Null when it reports none. @param {Record<string, unknown> | undefined} u
+ * Null when it reports none.
  */
-const inputTokens = (u) => {
+const inputTokens = (u: Record<string, unknown> | undefined) => {
   const parts = [u?.input_tokens, u?.cache_creation_input_tokens, u?.cache_read_input_tokens]
     .map(count)
     .filter((n) => n !== null);
@@ -1241,8 +1239,13 @@ const inputTokens = (u) => {
  * is ignored and counted; each CLI's class reads the objects (`event`).
  */
 class JsonLines {
-  /** @param {CliInfo} cli */
-  constructor(cli) {
+  declare cli: CliInfo;
+  declare buffer: string;
+  declare total: number;
+  declare ignored: number;
+  declare failed: boolean;
+
+  constructor(cli: CliInfo) {
     this.cli = cli;
     this.buffer = "";
     this.total = 0;
@@ -1250,16 +1253,14 @@ class JsonLines {
     this.failed = false;
   }
 
-  /** @param {string} chunk @returns {CliEvent[]} */
-  push(chunk) {
+  push(chunk: string): CliEvent[] {
     if (this.failed) return [];
     this.total += chunk.length;
     if (this.total > CLI_STREAM_LIMITS.total) {
       return this.fail(`${this.cli.id} wrote over 64 MiB`);
     }
     this.buffer += chunk;
-    /** @type {CliEvent[]} */
-    const out = [];
+    const out: CliEvent[] = [];
     let at;
     while ((at = this.buffer.indexOf("\n")) >= 0) {
       const line = this.buffer.slice(0, at);
@@ -1272,51 +1273,42 @@ class JsonLines {
     return out;
   }
 
-  /** @returns {CliEvent[]} */
-  end() {
+  end(): CliEvent[] {
     if (this.failed || !this.buffer.trim()) return [];
     const last = this.buffer;
     this.buffer = "";
     return this.line(last);
   }
 
-  /** @private */
-  tooLong() {
+  private tooLong() {
     return `${this.cli.id} wrote a line over 1 MiB`;
   }
 
-  /** @protected @param {string} error @returns {CliEvent[]} */
-  fail(error) {
+  protected fail(error: string): CliEvent[] {
     // The buffer is left as it is: nothing reads it once the stream failed.
     this.failed = true;
     return [{ type: "fail", error }];
   }
 
-  /** @protected @param {string} [version] */
-  unreadable(version) {
+  protected unreadable(version?: string) {
     const v = version ? ` ${version}` : "";
     return this.fail(`${this.cli.id}${v} speaks a stream Vimma does not read`);
   }
 
-  /** @protected */
-  skip() {
+  protected skip() {
     this.ignored++;
     return [];
   }
 
-  /** @private @param {string} line @returns {CliEvent[]} */
-  line(line) {
+  private line(line: string): CliEvent[] {
     if (!line.trim()) return [];
     const m = parseJson(line);
     return isObject(m) ? this.event(m) : this.skip();
   }
 
-  /**
-   * One JSON object of the stream, read by each CLI's class.
-   * @protected @abstract @param {Record<string, unknown>} m @returns {CliEvent[]}
-   */
+  /** One JSON object of the stream, read by each CLI's class (abstract). */
   // Stryker disable next-line BlockStatement: every class overrides it; JsonLines is not exported
-  event(m) {
+  protected event(m: Record<string, unknown>): CliEvent[] {
     // Stryker disable next-line all: as above, never called
     throw new Error(`${this.cli.id}: no reader for ${typeof m}`);
   }
@@ -1327,20 +1319,24 @@ class JsonLines {
  * not know is ignored and counted.
  */
 export class ClaudeStream extends JsonLines {
+  /** The version from the init, for a stream that stops parsing. */
+  declare version: string | null;
+  /** Model calls whose usage was reported, by message id: each repeats it per block. */
+  declare calls: Set<string>;
+  /** What this turn's calls reported so far. */
+  declare turn: Tokens;
+  /** Own-tool calls by id, for the rule a refusal names. */
+  declare uses: Map<string, { name: string; input: unknown }>;
+
   constructor() {
     super(CLAUDE);
-    /** @type {string | null} the version from the init, for a stream that stops parsing */
     this.version = null;
-    /** Model calls whose usage was reported, by message id: each repeats it per block. */
     this.calls = new Set();
-    /** What this turn's calls reported so far. */
     this.turn = { input: 0, output: 0 };
-    /** Own-tool calls by id, for the rule a refusal names. @type {Map<string, { name: string, input: unknown }>} */
     this.uses = new Map();
   }
 
-  /** @protected @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  event(m) {
+  protected event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "system" && m.subtype === "init") return this.init(m);
     if (m.type === "system" && m.subtype === "permission_denied") {
       if (
@@ -1374,8 +1370,7 @@ export class ClaudeStream extends JsonLines {
     return [];
   }
 
-  /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  init(m) {
+  private init(m: Record<string, unknown>): CliEvent[] {
     if (typeof m.claude_code_version === "string") this.version = plain(m.claude_code_version);
     const tools = m.tools;
     const servers = m.mcp_servers;
@@ -1402,16 +1397,14 @@ export class ClaudeStream extends JsonLines {
     ];
   }
 
-  /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  assistant(m) {
+  private assistant(m: Record<string, unknown>): CliEvent[] {
     // A reply the CLI made up for an error (its model is "<synthetic>") repeats the result's
     // error, which the task's end shows.
     if ("error" in m || !isObject(m.message) || !Array.isArray(m.message.content)) {
       this.ignored++;
       return [];
     }
-    /** @type {CliEvent[]} */
-    const out = [];
+    const out: CliEvent[] = [];
     const { id, usage } = m.message;
     if (typeof id === "string" && isObject(usage) && !this.calls.has(id)) {
       this.calls.add(id);
@@ -1442,8 +1435,7 @@ export class ClaudeStream extends JsonLines {
     return out;
   }
 
-  /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  result(m) {
+  private result(m: Record<string, unknown>): CliEvent[] {
     const usage = m.usage;
     if (typeof m.is_error !== "boolean" || (usage !== undefined && !isObject(usage))) {
       return this.unreadable(this.version ?? "");
@@ -1475,10 +1467,10 @@ export class ClaudeStream extends JsonLines {
   }
 }
 
-const CODEX = /** @type {CliInfo} */ (CLIS.codex);
+const CODEX = CLIS.codex!;
 
 /** A Codex usage block's tokens: its input counts the cached part already. */
-const codexUsage = (/** @type {Record<string, unknown>} */ u) => ({
+const codexUsage = (u: Record<string, unknown>) => ({
   input: count(u.input_tokens) ?? 0,
   output: count(u.output_tokens) ?? 0,
 });
@@ -1493,19 +1485,22 @@ const codexUsage = (/** @type {Record<string, unknown>} */ u) => ({
  * one that still answers came from somewhere Vimma did not see (C7).
  */
 export class CodexStream extends JsonLines {
-  /** @param {{ model?: string }} [o]  the provider's model, "" for Codex's own default */
-  constructor({ model = "" } = {}) {
+  declare model: string;
+  /** Own-tool items already shown, by id: an item is started, then completed. */
+  declare shown: Set<string>;
+  declare resulted: boolean;
+  declare lastError: string | null;
+
+  /** `model`: the provider's model, "" for Codex's own default. */
+  constructor({ model = "" }: { model?: string } = {}) {
     super(CODEX);
     this.model = model;
-    /** Own-tool items already shown, by id: an item is started, then completed. */
     this.shown = new Set();
     this.resulted = false;
-    /** @type {string | null} */
     this.lastError = null;
   }
 
-  /** @protected @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  event(m) {
+  protected event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "thread.started") {
       return [{ type: "init", model: plain(this.model), version: "", tools: null }];
     }
@@ -1525,26 +1520,27 @@ export class CodexStream extends JsonLines {
     return this.skip();
   }
 
-  /** @returns {CliEvent[]} */
-  end() {
+  end(): CliEvent[] {
     const out = super.end();
     if (this.failed || this.resulted || !this.lastError) return out;
     return [...out, ...this.result({ ok: false, error: this.lastError, usage: null })];
   }
 
-  /**
-   * @private
-   * @param {{ ok: boolean, error: string | null, usage: { input: number, output: number } | null }} r
-   * @returns {CliEvent[]}
-   */
-  result({ ok, error, usage }) {
+  private result({
+    ok,
+    error,
+    usage,
+  }: {
+    ok: boolean;
+    error: string | null;
+    usage: Tokens | null;
+  }): CliEvent[] {
     this.resulted = true;
     // No call reports its usage before the turn's end, so the turn's is all of it.
     return [{ type: "result", ok, error, usage, rest: usage, cost: null, queued: 0 }];
   }
 
-  /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  item(m) {
+  private item(m: Record<string, unknown>): CliEvent[] {
     const item = m.item;
     if (!isObject(item)) return this.skip();
     const id = typeof item.id === "string" ? item.id : "";
@@ -1578,15 +1574,15 @@ export class CodexStream extends JsonLines {
   }
 }
 
-/** A file change's files as its line names them: `add notes.txt, update a.md`. @param {unknown[]} changes */
-function changedFiles(changes) {
+/** A file change's files as its line names them: `add notes.txt, update a.md`. */
+function changedFiles(changes: unknown[]) {
   return changes
     .filter(isObject)
     .map((c) => `${plain(c.kind)} ${plain(c.path)}`.trim())
     .join(", ");
 }
 
-const GEMINI = /** @type {CliInfo} */ (CLIS.gemini);
+const GEMINI = CLIS.gemini!;
 /** Tool errors that mean Gemini CLI did not run the tool: not offered, or refused by policy. */
 const GEMINI_REFUSED = new Set(["tool_not_registered", "policy_violation"]);
 
@@ -1610,23 +1606,28 @@ const GEMINI_REFUSED = new Set(["tool_not_registered", "policy_violation"]);
  * are off (`geminiSettings`); that exact name is the boundary.
  */
 export class GeminiStream extends JsonLines {
-  /** @param {{ model?: string }} [o]  the provider's model, "" for Gemini CLI's own default */
-  constructor({ model = "" } = {}) {
+  declare model: string;
+  /** The reply's pieces so far. */
+  declare text: string;
+  /** Tool calls by id: what each one was, for its result. */
+  declare calls: Map<string, string>;
+  /** The ids of the calls not answered yet. */
+  declare open: Set<string>;
+  declare resulted: boolean;
+  declare lastError: string | null;
+
+  /** `model`: the provider's model, "" for Gemini CLI's own default. */
+  constructor({ model = "" }: { model?: string } = {}) {
     super(GEMINI);
     this.model = model;
-    /** The reply's pieces so far. */
     this.text = "";
-    /** Tool calls by id: what each one was, for its result. @type {Map<string, string>} */
     this.calls = new Map();
-    /** The ids of the calls not answered yet. @type {Set<string>} */
     this.open = new Set();
     this.resulted = false;
-    /** @type {string | null} */
     this.lastError = null;
   }
 
-  /** @protected @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  event(m) {
+  protected event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "message" && m.role === "assistant" && typeof m.content === "string") {
       this.text += m.content;
       return [];
@@ -1645,8 +1646,7 @@ export class GeminiStream extends JsonLines {
     return out;
   }
 
-  /** @returns {CliEvent[]} */
-  end() {
+  end(): CliEvent[] {
     const out = [...super.end()];
     if (this.failed) return out;
     out.push(...this.reply());
@@ -1657,15 +1657,13 @@ export class GeminiStream extends JsonLines {
     return [...out, ...this.ended(false, this.lastError, null)];
   }
 
-  /** @private @returns {CliEvent[]} */
-  reply() {
+  private reply(): CliEvent[] {
     const text = this.text;
     this.text = "";
     return text.trim() ? [{ type: "reply", text }] : [];
   }
 
-  /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  use(m) {
+  private use(m: Record<string, unknown>): CliEvent[] {
     if (typeof m.tool_name !== "string") return this.skip();
     const name = m.tool_name;
     const id = typeof m.tool_id === "string" ? m.tool_id : "";
@@ -1693,8 +1691,7 @@ export class GeminiStream extends JsonLines {
     ];
   }
 
-  /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  toolResult(m) {
+  private toolResult(m: Record<string, unknown>): CliEvent[] {
     // `use` keys `calls` and `open` by non-empty strings only, so "" finds no call.
     // Stryker disable next-line ConditionalExpression,StringLiteral: "" is never a call's id
     const id = typeof m.tool_id === "string" ? m.tool_id : "";
@@ -1703,7 +1700,7 @@ export class GeminiStream extends JsonLines {
     if (name === undefined || name.startsWith(`mcp_${GEMINI_SERVER}_`)) return this.skip();
     const kind = isObject(m.error) ? m.error.type : null;
     // A kind that is not a string is in no set of strings.
-    const refused = m.status === "error" && GEMINI_REFUSED.has(/** @type {string} */ (kind));
+    const refused = m.status === "error" && GEMINI_REFUSED.has(kind as string);
     if (refused) return [{ type: "own-tool-refused", id }];
     if (name.startsWith("mcp_")) return this.otherServer(name);
     return this.skip();
@@ -1712,11 +1709,10 @@ export class GeminiStream extends JsonLines {
   /**
    * A call to another MCP server with no answer to its id ends the run (M56): one not refused
    * may have run. Vimma's and the CLI's own calls left open do not.
-   * @private @returns {CliEvent[]}
    */
-  unanswered() {
+  private unanswered(): CliEvent[] {
     for (const id of this.open) {
-      const name = /** @type {string} */ (this.calls.get(id));
+      const name = this.calls.get(id)!;
       if (name.startsWith("mcp_") && !name.startsWith(`mcp_${GEMINI_SERVER}_`)) {
         return this.otherServer(name);
       }
@@ -1724,15 +1720,14 @@ export class GeminiStream extends JsonLines {
     return [];
   }
 
-  /** @private @param {string} name  the tool's name as Gemini CLI gives it @returns {CliEvent[]} */
-  otherServer(name) {
+  /** `name`: the tool's name as Gemini CLI gives it. */
+  private otherServer(name: string): CliEvent[] {
     return this.fail(
       `${GEMINI.id} called an MCP server that is not Vimma's: ${cut(plain(name), 40)}`,
     );
   }
 
-  /** @private @param {Record<string, unknown>} m @returns {CliEvent[]} */
-  result(m) {
+  private result(m: Record<string, unknown>): CliEvent[] {
     const unanswered = this.unanswered();
     if (unanswered.length) return unanswered;
     const stats = m.stats;
@@ -1753,12 +1748,7 @@ export class GeminiStream extends JsonLines {
     return this.ended(false, error, usage);
   }
 
-  /**
-   * @private @param {boolean} ok @param {string | null} error
-   * @param {{ input: number, output: number } | null} usage
-   * @returns {CliEvent[]}
-   */
-  ended(ok, error, usage) {
+  private ended(ok: boolean, error: string | null, usage: Tokens | null): CliEvent[] {
     // No call reports its usage before the run's end, so the result's is all of it.
     return [{ type: "result", ok, error, usage, rest: usage, cost: null, queued: 0 }];
   }
