@@ -1,7 +1,8 @@
 # ADR-004: Language: JavaScript ES modules with JSDoc types
 
 - Status: Accepted; amended by [ADR-025](025-typescript-for-tools.md) (Node-side tooling under
-  `tools/` is TypeScript that Node runs unbuilt)
+  `tools/` is TypeScript that Node runs unbuilt) and by [ADR-027](027-core-typescript-erased.md)
+  (`packages/vimma-core` is TypeScript, whose types `npm run sync-core` erases)
 - Date: 2026-10-09
 
 ## Context
@@ -28,6 +29,14 @@ Amended by [ADR-025](025-typescript-for-tools.md): this decision still covers th
 loads and `packages/vimma-core`; `tools/`, which only Node runs, moves to TypeScript with no build
 step, since Node 22.18 erases the types itself. (Since changed: vimma-core's tests move to
 TypeScript too, and its `src/` stays here; ADR-025 decision 6, #1114.)
+
+Since changed: `packages/vimma-core/src` moves to TypeScript, folder by folder
+([ADR-027](027-core-typescript-erased.md), #1246). `npm run sync-core`, which already rewrote
+each module's imports for the copy Firefox loads, also replaces the types with spaces and checks
+that the copy differs from the source by blanks only. A line and column in the copy are those of
+the `.ts` file, so patches and stack traces still map one to one to the source, and the Firefox
+tree still has no compile step. This decision still covers the code Firefox loads from
+`src/browser/base/content/vimma/`, which stays JavaScript with JSDoc types.
 
 Since changed: the JavaScript under `tests/` (the mochitests in `tests/browser/` and the scripts
 in `tests/e2e/`) is checked the same way (issue #959), with the harness's globals declared in

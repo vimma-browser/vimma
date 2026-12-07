@@ -1,6 +1,7 @@
 # ADR-025: Node-side tooling under `tools/` is TypeScript that Node runs unbuilt
 
-- Status: Accepted
+- Status: Accepted; decision 6 amended by [ADR-027](027-core-typescript-erased.md)
+  (`packages/vimma-core/src` is TypeScript too, erased by `npm run sync-core`)
 - Date: 2026-11-13
 - Amends: [ADR-004](004-javascript-jsdoc.md) ("JavaScript ES modules with JSDoc types"), for
   `tools/` only
@@ -87,6 +88,14 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
    `tools/test/mjs-ratchet.test.ts` counts `packages/vimma-core/test/` against the same allowlist.
    `packages/vimma-core/bench/cases.mjs` stays: `tools/bench/bench.ts` also loads it from the
    baseline commit's checkout.)
+   (Since changed: `packages/vimma-core/src` moves to TypeScript as well, folder by folder
+   ([ADR-027](027-core-typescript-erased.md), #1246). The copy is no longer unbuilt:
+   `tools/sync-core.ts` replaces a `.ts` module's types with spaces, with amaro in strip-only
+   mode, and writes it as `core/<name>.mjs`, after checking that the result differs from the
+   source by blanks only. From the first conversion on, the test above allows a `.ts` file under
+   `packages/vimma-core/src` too, and `tools/test/mjs-ratchet.test.ts` lists the core modules
+   still to convert. Everything Firefox loads from `src/browser/base/content/vimma/` stays
+   JavaScript with JSDoc.)
 7. One exception inside `tools/`: the hooks of `tools/claude-plugin` stay `.mjs`. Claude Code and
    Copilot CLI run them on each contributor's own Node, which may be older than 22.18; there a
    `.ts` hook exits 1 with `ERR_UNKNOWN_FILE_EXTENSION`, and a hook that exits with anything but 2
@@ -119,7 +128,8 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
 - **Firefox and vimma-core stay JavaScript.** Firefox loads `.sys.mjs` and `.mjs` modules from
   `chrome://` and `resource://` URLs and does not strip types; making it load TypeScript would
   need a build step inside the Surfer tree, which ADR-004 rejected. `packages/vimma-core` is
-  copied into that tree unbuilt, so it has the same constraint for as long as it is.
+  copied into that tree unbuilt, so it has the same constraint for as long as it is. (Since
+  changed: it is no longer copied unbuilt; ADR-027.)
 - **amaro, not typescript-eslint.** typescript-eslint's parser needs TypeScript's JavaScript API
   (its peer range is `typescript <6.1`); TypeScript 7, which the repository pins, is a native
   compiler without that API, and npm cannot install both under the name `typescript`. amaro
