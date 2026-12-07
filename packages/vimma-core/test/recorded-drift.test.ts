@@ -461,3 +461,54 @@ describe("replyFits (behaviour 39)", () => {
     ).toBe(true);
   });
 });
+
+// Decision 58's rejected document, read narrowly: only a GraphQL operation's reply of another
+// status class whose `errors` hold one of the document codes, any one of several errors, and
+// never a reply whose `errors` are missing, not a list, or hold entries without the code.
+describe("a GraphQL document the server rejects, read narrowly", () => {
+  const VALIDATION = { message: "x", extensions: { code: "GRAPHQL_VALIDATION_FAILED" } };
+
+  test("the detail names the recorded operation", () => {
+    const r = reply(400, JSON.stringify({ errors: [VALIDATION] }));
+    expect(driftOf(SEARCH, r)).toEqual({
+      signal: "graphql-document",
+      detail: "the site no longer accepts the document of SearchProducts",
+    });
+  });
+
+  test("one document error among others is enough", () => {
+    const r = reply(400, JSON.stringify({ errors: [{ message: "other" }, VALIDATION] }));
+    expect(driftOf(SEARCH, r)?.signal).toBe("graphql-document");
+  });
+
+  test("a reply of another class without document errors is a status change", () => {
+    for (const text of [
+      "[1]",
+      "null",
+      JSON.stringify({ data: null }),
+      JSON.stringify({ errors: "bad" }),
+      JSON.stringify({ errors: [null, "x", { message: "no code" }] }),
+      JSON.stringify({ errors: [{ extensions: null }, { extensions: { code: "OTHER" } }] }),
+    ]) {
+      expect(driftOf(SEARCH, reply(400, text))?.signal, text).toBe("status");
+    }
+  });
+
+  test("a REST operation's errors with a document code are only a status change", () => {
+    const r = reply(400, JSON.stringify({ errors: [VALIDATION] }));
+    expect(driftOf(PRODUCT, r)).toEqual({ signal: "status", detail: "status 400, recorded 200" });
+  });
+
+  test("a document code in a reply of the recorded class is no document drift", () => {
+    const r = reply(200, JSON.stringify({ data: null, errors: [VALIDATION] }));
+    expect(driftOf(SEARCH, r)).toBeNull();
+  });
+});
+
+describe("replyFits of an operation recorded with a 4xx", () => {
+  test("a reply of status 400 never fits, even one that matches the recording", () => {
+    const failed = { ...PRODUCT, status: 400 };
+    expect(driftOf(failed, reply(400, GOOD))).toBeNull();
+    expect(replyFits(failed, reply(400, GOOD))).toBe(false);
+  });
+});
