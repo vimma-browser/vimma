@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
+## [0.1.29](https://github.com/vimma-browser/vimma/compare/v0.1.28...v0.1.29) (2026-12-07)
+
+
+### Added
+
+* **apis:** recorded site APIs are on in every build ([#2008](https://github.com/vimma-browser/vimma/issues/2008)) ([dfb28aa](https://github.com/vimma-browser/vimma/commit/dfb28aa440a9585b69172899ab1e816e13b15568)), closes [#1716](https://github.com/vimma-browser/vimma/issues/1716)
+* **hints:** core of the hint text filter (numbers, folded filter, status segment) ([#2113](https://github.com/vimma-browser/vimma/issues/2113)) ([cd4d1f9](https://github.com/vimma-browser/vimma/commit/cd4d1f99bf5a85f8d8ea629b53e18429f1e3280c))
+* **hints:** type link text to filter hints, numbers to pick (hint_filter = "text") ([#2124](https://github.com/vimma-browser/vimma/issues/2124)) ([62327b5](https://github.com/vimma-browser/vimma/commit/62327b5299aa5469676e4f6faf5a9128cb8ce390)), closes [#1652](https://github.com/vimma-browser/vimma/issues/1652)
+
+
+### Fixed
+
+* **apis:** :api completes every subcommand with what it does ([#2125](https://github.com/vimma-browser/vimma/issues/2125)) ([f9ee8e8](https://github.com/vimma-browser/vimma/commit/f9ee8e8744c7a501b12ee19ee360833f848f242a))
+* **apis:** a paging name every recorded request sent is required in a call ([#2142](https://github.com/vimma-browser/vimma/issues/2142)) ([4c57d00](https://github.com/vimma-browser/vimma/commit/4c57d00e6327b2fb122dd952104fac8c7b2d658d))
+* **apis:** a recording that saw no operation leaves nothing to keep ([#2141](https://github.com/vimma-browser/vimma/issues/2141)) ([2f0423e](https://github.com/vimma-browser/vimma/commit/2f0423e17161f9bc53d8ebdd70f6a92454d04cde))
+* **apis:** starting a recording says the next step, and :api record needs no name ([#2135](https://github.com/vimma-browser/vimma/issues/2135)) ([6454aaf](https://github.com/vimma-browser/vimma/commit/6454aaf781e73f456c17e6676ae718d4e7cb9897))
+* **ci:** the package repositories' check waits out a deploy still rolling out ([#2123](https://github.com/vimma-browser/vimma/issues/2123)) ([5814517](https://github.com/vimma-browser/vimma/commit/58145173f1d2253eb61ea828ea634e4bbde95fe3)), closes [#2110](https://github.com/vimma-browser/vimma/issues/2110)
+* **help:** the bindings overlay says when its filter matches nothing ([#2121](https://github.com/vimma-browser/vimma/issues/2121)) ([f1a483f](https://github.com/vimma-browser/vimma/commit/f1a483fd11ace67b5d1d9689e7b9aaa47c4d6862))
+* **tools:** spec-lint fails on a repeated decision, behaviour or security rule number ([#2133](https://github.com/vimma-browser/vimma/issues/2133)) ([2372d15](https://github.com/vimma-browser/vimma/commit/2372d15a133d52edf61c7de042351091ec908f22))
+
 ## [Unreleased]
 
 ## [0.1.28](https://github.com/vimma-browser/vimma/compare/v0.1.27...v0.1.28) · Firefox 161.0.1 (2026-12-06)
