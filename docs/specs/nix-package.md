@@ -83,6 +83,8 @@ a security release without a step by hand.
 8. **`:restart` keeps the running generation.** `:restart` restarts through Firefox, which runs
    the binary that is already running, so after an update Vimma comes back on the old
    generation; quitting Vimma and starting it again runs the new one (open question 5).
+   **Not checked yet:** this follows from `restartPlan()` (Research), and the implementing pull
+   request checks it on NixOS.
 9. **A rollback meets the downgrade protection.** Started from a generation older than the one
    that last used the profile, Vimma stops at Firefox's prompt that the profile was used by a
    newer version instead of opening it. The guide says how to go back on purpose. The rollback
@@ -119,7 +121,7 @@ a security release without a step by hand.
   since Firefox's binaries use "relrhack" to process their relocations from a fixed offset (the
   comment at firefox-bin's line 103), and `wrapGAppsHook3`, and both ship a
   `distribution/policies.json` with `DisableAppUpdate = true`. firefox-bin has alsa-lib among its
-  build inputs, curl, pciutils and libva as `runtimeDependencies`, and pipewire in
+  build inputs, `curl`, `pciutils` and `libva.out` as `runtimeDependencies`, and pipewire in
   `appendRunpaths` (lines 86-101). floorp-bin removes `updater`, `icons/updater.png`,
   `updater.ini` and `update-settings.ini` (line 97).
 - `wrapFirefox`, `N/pkgs/applications/networking/browsers/firefox/wrapper.nix`, which wraps both
@@ -146,12 +148,21 @@ a security release without a step by hand.
     `distribution/policies.json` and an autoconfig `mozilla.cfg` (lines 566-600), and gives its
     desktop item `exec = "${launcherName} --name ${wmClass} %U"` (line 234), which starts the
     browser by its bare name.
-- In this nixpkgs, `ffmpeg` is 9.0.2, the same as `ffmpeg_9`; `ffmpeg_8` is 8.1.3.
+- In this nixpkgs, the `ffmpeg_N` attributes are `ffmpeg_9` (9.0.2), `ffmpeg_8` (8.1.3),
+  `ffmpeg_7` (7.1.5), `ffmpeg_6` (6.1.6) and `ffmpeg_4` (4.4.8), with no `ffmpeg_5`, and their
+  library outputs hold `libavcodec.so.63`, `.62`, `.61`, `.60` and `.58`, in that order; `ffmpeg`
+  is 9.0.2, the same as `ffmpeg_9`.
 - auto-patchelf takes an ELF file for a static executable only when its type is `ET_EXEC` and it
   has no `.interp` (`N/pkgs/by-name/au/auto-patchelf/source/auto-patchelf.py:34-37`), so it
   patches a static-pie binary (`ET_DYN`) as a library. `autoPatchelfHook` runs from
   `postFixupHooks` (`N/pkgs/by-name/au/autoPatchelfHook/auto-patchelf.sh:86-104`), which stdenv's
   `runHook` runs after a package's own `postFixup` (`N/pkgs/stdenv/generic/setup.sh`, `runHook`).
+- auto-patchelf adds the run-time dependencies, each with `/lib` appended (`auto-patchelf.sh:80`),
+  to the run path of a file with an `.interp` section, a dynamic executable, and of no library
+  (`auto-patchelf.py:40-44` and 403-408). A bare package name stands for the package's first
+  output: curl's is `bin`, which holds only `bin/`, and libva's is `dev`. `lib.getLib` gives the
+  `lib` output, else `out` (`N/lib/attrsets.nix:2026`): curl's `out`, which holds
+  `libcurl.so.4`, pciutils' `out`, with `libpci.so.3`, and libva's `out`, with `libva.so.2`.
 - `callPackage` gives a function argument that nixpkgs lacks its default value: a function of
   `ffmpeg_10 ? null`, `ffmpeg_9 ? null` and `ffmpeg_8 ? null` gets 9.0.2 and 8.1.3 from nixpkgs
   26.11 and `null` for `ffmpeg_10`, which it does not have.
@@ -175,19 +186,35 @@ a security release without a step by hand.
   supply a tarball that is not on GitHub yet without changing the expression.
 - `fetchTarball` without a hash fetches its URL again once Nix's tarball cache is older than
   `tarball-ttl`, 3600 seconds by default (`nix config show tarball-ttl`).
-- In a Nix indented string (`''…''`), `'''` stands for `''`, `''$` for `$`, and `''\` followed by
-  any character for that character. Writing only `''` as `'''` and `${` as `''${` breaks where a
-  `'` comes right before `${`: it becomes `'''${`, which Nix reads as `''` followed by an
-  interpolation (`echo "'${name}'"` fails with `undefined variable 'name'`); and a `'` that ends
-  the text joins the closing `''`. Written as `''\'`, such a `'` comes back as it was
-  (`''\'''${"x"}` evaluates to `'${"x"}`). Nix also strips the indentation that all non-blank
-  lines share, and drops a last line of only spaces; an escaped space, `''\ `, counts as neither.
-  No escape carries a NUL byte: Nix stops with "cannot be represented as Nix string because it
-  contains null bytes". With the rules of decision 5, `tools/package/vimma-open.sh` (12,262
-  bytes, unchanged since 0.1.28) and 21 edge cases (`'` before `${`, `'''`, `''${`, `$${`, a `'`
-  at the end, a text that is only `'`, the empty text, texts whose every line is indented, a
-  last line of only spaces, and tabs) come back byte for byte from
-  `nix-instantiate --eval --raw`, written at column 0 and indented by four spaces.
+- In a Nix indented string (`''…''`), `'''` stands for `''`, `''$` for `$`, `''\n`, `''\r` and
+  `''\t` for a newline, a carriage return and a tab, and `''\` followed by any other character
+  for that character (`unescapeStr`, `src/libexpr/lexer.l`). Writing only `''` as `'''` and `${`
+  as `''${` breaks where a `'` comes right before `${`: it becomes `'''${`, which Nix reads as
+  `''` followed by an interpolation (`echo "'${name}'"` fails with `undefined variable 'name'`);
+  and a `'` that ends the text joins the closing `''`. Written as `''\'`, such a `'` comes back as
+  it was (`''\'''${"x"}` evaluates to `'${"x"}`).
+- Nix strips from the start of every line as many spaces as the least indented line that holds
+  more than spaces begins with, an escaped character such as `''\ ` counting as more than a
+  space, and drops a last line of only spaces (`stripIndentation`,
+  `src/libexpr/include/nix/expr/parser-state.hh`). A text of only spaces and newlines, written
+  without an escape, has no such line, so Nix strips every space at the start of its lines: the
+  string `''`, newline, space, newline, `''` is a single newline.
+- Nix refuses a NUL byte written as itself in a string, indented or not ("input string … cannot
+  be represented as Nix string because it contains null bytes"), but keeps one written after
+  `''\`, or after `\` in a `"…"` string, since `unescapeStr` does not check the escaped byte: an
+  indented string holding `a`, `''\` followed by a NUL byte, `b` and a newline has length 4, and
+  its SHA-256 is that of those four bytes.
+- With the rules of decision 5, 7,163 texts come back byte for byte from Nix, compared by
+  `builtins.hashString "sha256"`, written at column 0, indented by four spaces, and indented by
+  four spaces with empty lines left empty: `tools/package/vimma-open.sh` (12,262 bytes, unchanged
+  since 0.1.28) as it is, indented by two spaces and without its last newline; every text of up
+  to six characters over space, newline and `a`; 3,000 random texts over those three, and 3,000
+  over `'`, `$`, `{`, `}`, `\`, space, newline, tab, carriage return, `a` and `x`; and 67 edge
+  cases (`'` before `${`, `'''`, `''${`, `$${`, a `'` at the end, the empty text, texts of only
+  spaces and newlines, texts whose every line is indented, a last line of only spaces, tabs,
+  carriage returns, control characters and non-ASCII text). A first rule that applied only when
+  every line holding more than spaces began with a space would lose the spaces of 128 of them
+  at column 0, each a text of only spaces and newlines.
 
 ### The prototype
 
@@ -231,8 +258,17 @@ session bus:
   `libpulse.so.0` and `libcanberra.so.0`, and the variables `MOZ_LEGACY_PROFILES` and
   `MOZ_ALLOW_DOWNGRADE` (a search of the binary). It links `libasound.so.2`
   (`patchelf --print-needed`), and in the prototype its run path held alsa-lib's and pipewire's
-  `lib`. Of the tarball's other files, `pingsender` names `libcurl.so.4`, and `gfxtest`
-  `libpci.so.3` and `libva.so.2`.
+  `lib`. Of the tarball's other files, `pingsender` names `libcurl.so.4`, and is the only ELF
+  file in it that names libcurl, and `gfxtest` names `libpci.so.3` and `libva.so.2`.
+- The prototype named curl, pciutils and `libva.out` as run-time dependencies, so auto-patchelf
+  put their `lib` folders at the front of the run paths of its four dynamic executables,
+  `vimma`, `vimma-bin`, `pingsender` and `gfxtest`, and of no library. curl's entry was its
+  `bin` output's `lib`, which does not exist: of every run-path folder of every ELF file in the
+  package, it is the only one missing, on those four files. `libcurl.so.4`, in curl's `out`,
+  reached the prototype only through the wrapper's `LD_LIBRARY_PATH`. `pingsender` sends
+  Firefox's telemetry pings, and nothing in Vimma uploads them
+  (`src/browser/branding/vimma/pref/firefox-branding.js:64-68`), so the gap is not expected to
+  show (**not checked**).
 - **Not checked:** Make Default on NixOS (Firefox's GNOME shell service matching the entry's
   absolute `vimma-open`), and across an update; a cold start through `vimma-open` with no Vimma
   running; `:restart` after an update; a Wayland session (the test ran on X11 under Xvfb); H.264
@@ -320,12 +356,12 @@ session bus:
      (docs/runbook/ci-docs-only-pull-requests.md), so a hash bump would run every required job,
      the mochitests included.
    - **A large input that moves daily.** A flake input fetches the whole repository: a
-     `git archive` of `main` is about 25 MiB as a `tar.gz` (56 MiB as a tar), and `main` had 861
-     commits in the 30 days before 2026-12-07
-     (`git rev-list --count --since=2026-11-07 --until=2026-12-07 origin/main`), so a user
-     following it would download it again at almost every lock update. Its own `flake.lock`
-     would need updates through the same gate, and Dependabot covers npm, cargo, rust-toolchain
-     and GitHub Actions only (`.github/dependabot.yml`).
+     `git archive` of `main` is about 25 MiB as a `tar.gz` (56 MiB as a tar), and `main` had 867
+     commits in the 30 days to 2026-12-07 00:00 UTC
+     (`git rev-list --count --since=2026-11-07T00:00:00Z --until=2026-12-07T00:00:00Z origin/main`),
+     so a user following it would download it again at almost every lock update. Its own
+     `flake.lock` would need updates through the same gate, and Dependabot covers npm, cargo,
+     rust-toolchain and GitHub Actions only (`.github/dependabot.yml`).
 3. **Generated here, distributed there.** `tools/package/nix.ts`, beside
    `tools/package/cask.ts`, renders the package from the constants the other packages use:
    `desktopEntry()`, with the MIME types and desktop actions it holds, and `packageMarker()`
@@ -349,16 +385,23 @@ session bus:
    by Vimma's version rather than Firefox's (Research). The package takes wrapFirefox's list of
    run-time libraries and the rest of its environment, as decision 5 lists them, and nothing
    else from it.
-5. **The package, as the prototype builds it, with these changes:** FFmpeg chosen when the
-   expression is evaluated; the wrapper's environment brought in line with wrapFirefox's for
-   firefox-bin (libcanberra-gtk3 added to `LD_LIBRARY_PATH` and adwaita-icon-theme to
-   `XDG_DATA_DIRS`, with curl, pipewire and alsa-lib left to the run path); the updater's icon
-   removed; and `vimma-open` embedded rather than downloaded.
+5. **The package, as the prototype builds it, with these changes:** each run-time dependency
+   named by the output that holds its library; FFmpeg chosen when the expression is evaluated;
+   the wrapper's environment brought in line with wrapFirefox's for firefox-bin
+   (libcanberra-gtk3 added to `LD_LIBRARY_PATH` and adwaita-icon-theme to `XDG_DATA_DIRS`, with
+   curl, pipewire and alsa-lib left to the run paths); the updater's icon removed; and
+   `vimma-open` embedded rather than downloaded.
    - **ELF patching,** as firefox-bin does it: `autoPatchelfHook` with `patchelfUnstable` and
      `--no-clobber-old-sections`, because Firefox's binaries process their relocations from a
      fixed offset (relrhack); alsa-lib, which `libxul.so` links, among the build inputs; curl,
-     pciutils and libva as run-time dependencies, which `pingsender` and `gfxtest` load; and
-     pipewire appended to every run path.
+     pciutils and libva as run-time dependencies, which auto-patchelf adds to the run path of
+     every dynamic executable and of no library (Research), so that `pingsender` finds libcurl
+     and `gfxtest` libpci and libva; and pipewire appended to every run path. Each run-time
+     dependency is named with `lib.getLib`, where firefox-bin writes a bare `curl` and
+     `libva.out`, because `lib.getLib` names the output that holds the library whatever the
+     package's first output is: a bare `curl` names its `bin` output, whose `lib` folder does not
+     exist, which left the prototype's `pingsender` with libcurl only through `LD_LIBRARY_PATH`
+     (Research). The smoke test checks that every run-path folder exists.
    - **The wrapper's environment** (`bin/vimma`), exactly: `LD_LIBRARY_PATH` with wrapFirefox's
      libraries as it wraps firefox-bin (udev, libva, libgbm, libnotify, libdbusmenu-gtk3,
      libxscrnsaver, cups, pciutils, vulkan-loader, speechd-minimal, FFmpeg, libkrb5, libglvnd,
@@ -368,25 +411,27 @@ session bus:
      `XDG_DATA_DIRS`); and adwaita-icon-theme's `share` at the end of `XDG_DATA_DIRS`. These are
      libraries Firefox loads with `dlopen`, which `libxul.so`'s run path does not name. pipewire
      and alsa-lib are not on `LD_LIBRARY_PATH`, as wrapFirefox leaves them off for firefox-bin,
-     because `libxul.so`'s run path already holds both (Research). The wrapper sets neither
-     `MOZ_APP_LAUNCHER` nor wrapFirefox's own `bin` on `PATH`, which both serve wrapFirefox's bare
-     launcher name, because Vimma sets `MOZ_APP_LAUNCHER` to the absolute `vimma-open` beside its
-     binary (`AppLauncher`, Research).
+     because `libxul.so`'s run path already holds both (Research); nor is curl, which wrapFirefox
+     does not list either, because only `pingsender` loads it, through its run path. The wrapper
+     sets neither `MOZ_APP_LAUNCHER` nor wrapFirefox's own `bin` on `PATH`, which both serve
+     wrapFirefox's bare launcher name, because Vimma sets `MOZ_APP_LAUNCHER` to the absolute
+     `vimma-open` beside its binary (`AppLauncher`, Research).
    - **FFmpeg is chosen when the expression is evaluated.** `package.nix` takes, as optional
-     arguments that default to `null`, the FFmpeg attributes whose libavcodec major the release's
-     Firefox names, newest first (for Firefox 161: `ffmpeg_9`, libavcodec 63, then `ffmpeg_8`,
-     62), and uses the first one the user's nixpkgs has. `nix.ts` keeps that list per Firefox
-     version, as wrapFirefox keeps its tiers (lines 87-92), so a Firefox bump that adds a
-     libavcodec major adds an attribute in front. Reason: one `package.nix` then evaluates on the
-     current NixOS stable release and on nixos-unstable even when only one has the newest
-     attribute, while a required argument would stop every evaluation on the other. With none of
-     them present, evaluation stops with a message naming them, rather than installing a Vimma
-     that cannot play H.264, AAC or MP3, the formats Vimma's `PKGBUILD` names FFmpeg for
+     arguments that default to `null`, every `ffmpeg_N` attribute of nixpkgs whose libavcodec
+     major the release's `libxul.so` names, newest first, and uses the first one the user's
+     nixpkgs has. For 0.1.28, whose `libxul.so` names libavcodec 53 to 63, they are `ffmpeg_9`,
+     `ffmpeg_8`, `ffmpeg_7`, `ffmpeg_6` and `ffmpeg_4` (libavcodec 63, 62, 61, 60 and 58), the
+     ones nixpkgs 26.11 has (Research). `nix.ts` keeps that list per Firefox version, as
+     wrapFirefox keeps its tiers (lines 87-92), so a Firefox bump that adds a libavcodec major
+     adds an attribute in front. Reason: evaluation takes the newest one present, so a nixpkgs
+     without the newest major, an older one included, still finds a supported one, while a
+     required argument would stop every evaluation on a nixpkgs that lacks it. With none of them
+     present, evaluation stops with a message naming them, rather than installing a Vimma that
+     cannot play H.264, AAC or MP3, the formats Vimma's `PKGBUILD` names FFmpeg for
      (`AUR_OPTDEPENDS`). An attribute whose libavcodec major Firefox does not name is never on
      the list, because Firefox loads libavcodec only by the names it holds (wrapper.nix:87-89);
-     an older major that Firefox still names loads too, since the 0.1.28 `libxul.so` names 53 to
-     63 (playback **not checked**). nixpkgs' `ffmpeg` alias is never used, since it moves on its
-     own.
+     an older major on the list loads as the newest does, since `libxul.so` names each (playback
+     **not checked**). nixpkgs' `ffmpeg` alias is never used, since it moves on its own.
    - **`vimma-ctl` is put back** byte for byte from the tarball once auto-patchelf has run,
      because auto-patchelf patches a static-pie binary as a library and the patched `vimma-ctl`
      segfaults (Research). The package sets `dontAutoPatchelf` and calls `autoPatchelf` in its
@@ -422,13 +467,18 @@ session bus:
      downloads only the tarball and its `vimma-open` always matches the release. It is written as
      a Nix indented string, escaped in one pass, left to right: `''` becomes `'''`; `${` becomes
      `''${`; and a `'` right before `${`, or at the end of the text, becomes `''\'`. Two rules
-     keep Nix's indentation handling from changing the text: when every line that holds more than
-     spaces begins with a space, the first space of the first such line becomes `''\ `, and a
-     last line of only spaces, with no newline after it, begins with `''\ ` (Research). Neither
-     applies to `vimma-open.sh`, which begins with `#!/bin/sh` and ends with a newline. With
-     these rules, and the same indentation on every line, any text without a NUL byte comes back
-     from Nix as it was written (Research), so `nix.ts` refuses only a NUL byte, which no Nix
-     string can hold, and an edit to `vimma-open.sh` cannot otherwise block a release. Vitest
+     keep Nix's indentation handling from changing the text: the first space of the first line
+     that begins with a space becomes `''\ `, so that Nix strips only the expression's own
+     indentation, even from a text of only spaces and newlines; and a last line of only spaces,
+     with no newline after it, begins with `''\ ` (the first rule's, when it is that line), so
+     that Nix keeps it (Research). Only the first applies to `vimma-open.sh`, at its first
+     indented line, line 43; the script ends with a newline. With these rules, and the same
+     indentation on every line, Nix strips exactly the indentation the expression adds, so a
+     text comes back as it was written; each of the 7,163 texts tried did (Research). `nix.ts`
+     refuses a text with a NUL byte, because `vimma-open.sh` is a shell script and the desktop
+     entry a text file, in which a NUL byte is a fault to stop on, not text to carry; Nix itself
+     refuses a NUL byte written as itself but keeps one written after `''\` (Research). No other
+     text is refused, so an edit to `vimma-open.sh` cannot otherwise block a release. Vitest
      covers each rule and their order, and the smoke test's comparison of the installed script
      with `tools/package/vimma-open.sh` checks the round trip through Nix itself. The desktop
      entry's text is written the same way. Rejected: fetching it from the tag on
@@ -522,12 +572,14 @@ session bus:
    - **`failure`**, holding only `issues: write`, opens or comments on the `release-failure`
      issue when `start` or the push fails, so that a failed push never leaves the Nix repository
      on an older release unnoticed.
-   - **The gate:** every release step, `vimma.nix` in `release.yml` included, stays off until
-     the repository variable `NIX_RELEASE_ENABLED` is `true`, as `MACOS_RELEASE_ENABLED` gates
-     the macOS jobs and Homebrew, so that `main` stays releasable while the pieces land. Without
-     the key, the push job is skipped with a notice. The pull-request check of open question 3
-     is not gated, as `pkgbuild.yml`'s checks read no repository variable, so that a change to
-     `nix.ts` is tested before the gate opens.
+   - **The gate:** every Nix release step, `vimma.nix` in `release.yml` included, stays off
+     until the repository variable `NIX_RELEASE_ENABLED` is `true`, as `MACOS_RELEASE_ENABLED`
+     gates the macOS jobs and Homebrew, so that `main` stays releasable while the pieces land.
+     Without the key, the push job is skipped with a notice. The pull-request check of open
+     question 3 is not gated, as `pkgbuild.yml`'s checks read no repository variable, so that a
+     change to `nix.ts` is tested before the gate opens; nor are the artifact checks of its
+     option (e), because they guard every release against any job of the run, not only the Nix
+     one.
 
    Rejected: a step in `release.yml`, because it would put the key in the build's workflow and
    push before the release is published; rendering the package in `nix.yml`, because the job
@@ -579,23 +631,35 @@ session bus:
   digits, a Firefox version of digits and dots, a desktop file ID of `[A-Za-z0-9._-]` and a
   repository of the form `owner/name`, which `cask.ts` checks the same way: the values it places
   in Nix strings. The embedded `vimma-open` and the desktop entry's text are protected by the
-  escape, not by validation: any text without a NUL byte comes back from the Nix string as
-  written, so none can add code to the expression, and `nix.ts` refuses a NUL byte, which no Nix
-  string can hold. Each check and each escape rule has a test.
-- **What runs in CI.** Building the package before signing runs Nix's installer, its daemon and
-  a nixpkgs closure from `cache.nixos.org` on a GitHub runner; open question 3 decides where, and
-  its recommendation keeps them out of the job that writes the files `sign` signs. The nixpkgs
-  these checks build against is pinned by revision and hash in this repository.
+  escape, not by validation: every `''` and `${` in them is quoted, and a `'` before `${` or at
+  the end escaped, so no text can close the string or start an interpolation, the two ways to
+  add code to the expression, and the whitespace rules keep Nix from changing the text. `nix.ts`
+  also refuses a NUL byte, which neither file should hold (decision 5). Each check and each
+  escape rule has a test.
+- **What runs in CI.** Building the package before `sign` runs Nix's installer, its daemon and
+  a nixpkgs closure from `cache.nixos.org` on a GitHub runner; open question 3 decides where. Any
+  job of a release run can replace an artifact that a later job of the run downloads
+  (`release.yml`, at `macos-build`'s `manifest_sha256` output), so its recommendation, (e),
+  runs them in a job of their own that starts once whatever the package key and the update key
+  sign has been signed and checked, and has `sign` and `publish` check each artifact they
+  download against a SHA-256 its producer gave as a job output, which no other job can change.
+  The Nix job can still fail the release, and can replace a Sigstore bundle only with one that
+  does not verify. As any job of the run can, it can also reach the macOS jobs' artifacts after
+  `macos-notarise`'s check, which no job output ties to their producers. The nixpkgs these
+  checks build against is pinned by revision and hash in this repository.
 - **No new run-time surface.** Vimma gains one install type, which selects fixed text; nothing in
   Vimma reads the Nix store or runs Nix.
 - **`docs/security/` changes, each with test links:** sub-PR 1 adds a `nix` entry to UP6 in
-  docs/security/16-update-check.md (fixed text, no download, typed by the marker only); sub-PR 2
-  adds `nix.ts`'s validation and escaping to B9 in
-  docs/security/14-build-and-release-supply-chain.md, as the `PKGBUILD`'s and the cask's are
-  there; sub-PR 3 adds a section beside B11 for `nix.yml` (and, with option (a) of open
-  question 2, the lock refresh's key), names `nix.yml` in the page's title, and updates its
-  "Reach" line for the hosts open question 3's choice adds. Each of the three is
-  security-sensitive and gets a review by a fresh session before it merges.
+  docs/security/16-update-check.md (fixed text, no download, typed by the marker only). Sub-PR 2
+  adds to docs/security/14-build-and-release-supply-chain.md `nix.ts`'s validation and escape
+  and the package's check before `sign`, in B9 beside the `PKGBUILD`'s, because `vimma.nix` is a
+  release asset that the `package` job writes, as it writes the `PKGBUILD` (the cask's
+  validation is in B11, with the tap's checks); with option (e) of open question 3, the checks
+  that `sign` and `publish` make on what they download, in B10; and the page's "Reach" line,
+  for the hosts open question 3's choice adds. Sub-PR 3 adds a section beside B11 for `nix.yml`
+  (and, with option (a) of open question 2, the lock refresh's key) and names `nix.yml` in the
+  page's title. Each of the three is security-sensitive and gets a review by a fresh session
+  before it merges.
 
 ## Tests
 
@@ -615,8 +679,8 @@ Written first and seen to fail, by layer.
 - `writes the marker packageMarker("nix") gives`
 - `escapes '' as ''', ${ as ''${, and a ' before ${ or at the end as ''\'`
 - `applies the quoting rules in one pass, left to right`
-- `keeps an indented-only text and a space-only last line with ''\ `
-- `refuses text with a NUL byte, which no Nix string can hold`
+- `keeps a text of only spaces and newlines, indented lines and a space-only last line, with ''\ `
+- `refuses text with a NUL byte`
 - `embeds vimma-open.sh so that unescaping the Nix string gives it back byte for byte`
 - `wraps vimma with exactly the environment of decision 5, without MOZ_ALLOW_DOWNGRADE`
 - `installs the script as libexec/vimma-open and wraps it as lib/vimma/vimma-open with VIMMA_BIN`
@@ -624,6 +688,12 @@ Written first and seen to fail, by layer.
 - `takes FFmpeg as optional arguments, newest first, only majors Firefox names, never ffmpeg`
 - `removes the updater files and installs the 16 to 128 px icons`
 - `offers x86_64-linux only`
+
+**Vitest, `tools/package/test/nix-smoke.test.ts`,** as `rpm-smoke.test.ts` tests its script:
+
+- `is valid bash`
+- `the run-path check fails on an ELF file whose run path names a missing folder, $ORIGIN resolved`,
+  and passes when each folder exists (a fixture package and a stub `patchelf`)
 
 **Vitest, `packages/vimma-core/test/`:**
 
@@ -640,6 +710,14 @@ pull-request check:
 - `sign waits for the Nix check of open question 3, and its failure stops signing`
 - `the pull-request check of the Nix package reads no repository variable`
 
+With option (e) of open question 3, also:
+
+- `the Nix check starts once packages and mar have finished, and holds contents: read only`
+- `package, packages and mar give their SHA256SUMS's SHA-256 as an output, package the notes' too`
+- `sign and publish each refuse a mismatch in any of the three artifacts`
+- `sign and publish refuse a file to sign or upload that its SHA256SUMS does not list`
+- `publish refuses release notes that are not package's`
+
 The same file's `nix.yml` block, beside the `homebrew.yml` one and named as its tests are:
 
 - `has the start job, the push job and its failure report`
@@ -655,7 +733,9 @@ The same file's `nix.yml` block, beside the `homebrew.yml` one and named as its 
 - `runs one push per tag at a time, the release event's run apart`
 - `takes vimma.nix from the published release only, with no GitHub token`
 - `the download step accepts the release's vimma.nix listed in SHA256SUMS`
-- `a release without vimma.nix is an error`
+- `the download step fails on a release without vimma.nix`: the push job runs only once `start`
+  has seen the file on the release, so a missing one there is a fault, unlike in `start`
+  (decision 9)
 - `the download step refuses %s`: a `vimma.nix` that does not match `SHA256SUMS`, a
   `SHA256SUMS` without it, a missing `SHA256SUMS`, a `vimma.nix` of another version
 - `takes the key from the nix environment`
@@ -691,6 +771,8 @@ checks:
 - `lib/vimma/distribution/policies.json` is absent, and so are the updater files (decision 5);
 - `libxul.so`'s run path holds alsa-lib's and pipewire's `lib`, which the wrapper leaves off
   `LD_LIBRARY_PATH` (decision 5);
+- every folder in the run path of every ELF file in the package exists, `$ORIGIN` resolved
+  (decision 5);
 - `desktop-file-validate` passes on the entry, whose `Exec` is the package's own
   `lib/vimma/vimma-open`, and `libexec/vimma-open` equals `tools/package/vimma-open.sh` after
   its first line, the escape's round trip through Nix (behaviours 1 and 5, decision 5);
@@ -755,8 +837,10 @@ decision 8).
   the tarball once it has left their store; and the one-time setup: the repository, its ruleset
   and Actions settings as the tap's, the `nix` environment, the deploy key,
   `NIX_RELEASE_ENABLED`, and, with option (a) of open question 2, the lock refresh's deploy key
-  and its environment. `docs/runbook/ci-release-download-counts.md`: the release files that
-  `nix.yml`, the Nix repository's check and open question 3's job download.
+  and its environment. `docs/runbook/ci-release-download-counts.md`: `nix.yml`'s `start` among
+  the checks that read only the release's metadata, and the release files that `nix.yml`'s push
+  job and the Nix repository's check download; open question 3's job takes the tarball from the
+  run's workflow artifact, which counts no download.
 - `ARCHITECTURE.md`: `nix.yml`, `tools/package/nix.ts`, `tools/package/nix-smoke.sh` and the
   nixpkgs pin.
 - `docs/security/16-update-check.md` and `docs/security/14-build-and-release-supply-chain.md`:
@@ -765,8 +849,11 @@ decision 8).
   `#vimma`, in a change to that repository.
 - `CHANGELOG.md`, written from the commits: "about:vimma and :update show the steps for a nix
   install" with sub-PR 1, and "install and update vimma with nix from vimma-browser/nix" with
-  sub-PR 3, as [macos-homebrew](macos-homebrew.md) names a line for each of its sub-PRs that
-  users meet. Sub-PR 2 is `build(release)` and sub-PR 4 `docs`, types the changelog hides
+  sub-PR 3. Sub-PR 1's line can reach a release before any Nix package exists; it is still a
+  `feat` line, because it says what that release's Vimma does with a Nix install, which holds
+  from then on, and the first Nix package installs a Vimma that has it, since
+  `NIX_RELEASE_ENABLED` is set only after sub-PRs 1 to 3 have landed (Delivery). Sub-PR 2 is
+  `build(release)` and sub-PR 4 `docs`, types the changelog hides
   (`release-please-config.json`): sub-PR 2 adds a release asset that stays off until
   `NIX_RELEASE_ENABLED` is set, which no user sees, and sub-PR 4's pages document what sub-PR
   3's line announces.
@@ -775,7 +862,7 @@ decision 8).
 
 Each sub-PR is mergeable on its own, tested, and leaves every other package unchanged. No
 `vimma.feature.*` pref is needed, because the install type changes nothing until a package
-writes its marker, and `NIX_RELEASE_ENABLED` gates every release step (decision 9). Building
+writes its marker, and `NIX_RELEASE_ENABLED` gates every Nix release step (decision 9). Building
 starts once the spec is accepted. Sub-PRs 1 to 3 touch areas `docs/security/` covers, so each is
 security-sensitive and gets a review by a fresh session before it merges.
 
@@ -784,12 +871,15 @@ security-sensitive and gets a review by a fresh session before it merges.
    Vitest and mochitest tests, and the `nix` entry in UP6 of docs/security/16-update-check.md.
 2. **`build(release): generate the nix package as the release asset vimma.nix`.**
    `tools/package/nix.ts` and its tests, `vimma.nix` in `release.yml`'s `package` job and in
-   `SHA256SUMS`, `tools/package/nix-smoke.sh`, the nixpkgs pin, and the checks of open
-   question 3 (the release steps behind `NIX_RELEASE_ENABLED`, the pull-request check not), with
-   `nix.ts` in B9 of docs/security/14-build-and-release-supply-chain.md.
+   `SHA256SUMS`, `tools/package/nix-smoke.sh` and its tests, the nixpkgs pin, and the checks of
+   open question 3 (the release steps behind `NIX_RELEASE_ENABLED`; the pull-request check and,
+   with (e), the artifact checks of `sign` and `publish` not), with `nix.ts`'s validation and
+   escape and the package's check before `sign` in B9 of
+   docs/security/14-build-and-release-supply-chain.md, the artifact checks in B10, and the
+   page's "Reach" line.
 3. **`feat(release): install and update vimma with nix from vimma-browser/nix`.** `nix.yml` and
-   its tests, the section beside B11 and the "Reach" line in docs/security/14, and the runbook
-   pages.
+   its tests, the section beside B11 in docs/security/14 and `nix.yml` in its title, and the
+   runbook pages.
 4. **`docs: install vimma on nixos`.** The guide (the NixOS section, the default-browser row and
    the "Updates" row), README, limits and vimma.dev pages above; it may join sub-PR 3.
 
@@ -797,8 +887,10 @@ A pull request here cannot change another repository, so the Nix repository's ow
 (`flake.nix`, `default.nix`, the README, the check workflow and, with option (a) of open
 question 2, the lock-refresh workflow) land in a first pull request in that repository, reviewed
 by a fresh session before it merges, as the tap keeps its own `check.yml`. The order is: the
-maintainer creates the Nix repository and its settings; that first pull request lands; then
-`NIX_RELEASE_ENABLED` is set, so that the next release's push finds a repository ready for it.
+maintainer creates the Nix repository and its settings; that first pull request lands; then,
+once sub-PRs 1 to 3 have merged, `NIX_RELEASE_ENABLED` is set, so that the first package
+installs a Vimma that knows the `nix` install type and the next release's push finds a
+repository ready for it.
 
 Only the maintainer can do the one-time setup, as for the tap: create the Nix repository, set its
 ruleset and Actions settings, create the `nix` environment with `main` as its only deployment
@@ -849,7 +941,7 @@ lock refresh's deploy key, in an environment of the Nix repository limited to `m
    (b) adds a pull-request check that builds a stub tarball's package and runs the smoke test on
    pull requests that touch `tools/package/`, as `pkgbuild.yml` does for the `PKGBUILD`, and no
    variable gates it (decision 9). They differ in where the real tarball's package is checked
-   before anything is signed:
+   before `sign` signs the release's files:
    - (a) In `release.yml`'s `package` job, with Nix from its official installer pinned by
      SHA-256 the way `tools/package/fetch-appimagetool.sh` pins its tools: no new job, but the
      installer, a root daemon and a nixpkgs closure from `cache.nixos.org` then run on the host
@@ -862,14 +954,32 @@ lock refresh's deploy key, in an environment of the Nix repository limited to `m
      job that writes `dist/`.
    - (d) As (a), with Nix from the `nixos/nix` container image pinned by digest and `dist/`
      mounted read-only, as `arch-smoke.sh` and `rpm-smoke.sh` run theirs: no installer on the
-     runner, but Nix's sandbox inside a container needs `--privileged`, as `flatpak-smoke.sh`'s
-     container has, or the sandbox off, and the smoke test's Xvfb and D-Bus run inside the
-     container (**not checked**).
-   - (e) A job of its own with `needs: package`, which downloads the `release` artifact, builds
-     the Nix package from it and runs the smoke test, with Nix from its official installer
-     pinned by SHA-256; `sign` also `needs:` it, as it needs `packages` and `mar`, so a failure
-     still stops signing, and no Nix daemon runs in the job that writes `dist/`: one more job
-     between `package` and `sign`.
+     runner, but Nix's sandbox inside a container needs the sandbox off or `--privileged`, as
+     `flatpak-smoke.sh`'s container has, and a privileged container can reach the host's devices
+     and mounts, so the read-only mount no longer protects `dist/`; the smoke test's Xvfb and
+     D-Bus also run inside the container (**not checked**).
+   - (e) A job of its own that downloads the `release` artifact, builds the Nix package from it
+     and runs the smoke test, with Nix from its official installer pinned by SHA-256 and a token
+     that only reads (`contents: read`, no OIDC token). It starts once `packages` and `mar` have
+     finished, under the conditions `sign` sets on them, so that whatever the package key and
+     the update key sign in the run, which their jobs check by name and form only, is signed and
+     checked before it starts; `sign` also `needs:` it, so a failure still stops signing, and no
+     Nix daemon runs in a job that writes or signs the release's files. Since any job of a run
+     can replace an artifact (`release.yml`, at `macos-build`'s `manifest_sha256` output),
+     `package`, `packages` and `mar` each give the SHA-256 of their artifact's `SHA256SUMS` as a
+     job output, which no other job can change, and `package` also that of the two notes files
+     that `publish` adds to the release's text, which `SHA256SUMS` does not list. Before they
+     sign or upload anything, `sign` and `publish` check each of the three artifacts, downloaded
+     to a folder of its own, as `macos-notarise` checks `manifest_sha256`: its `SHA256SUMS`
+     against its producer's output, then every other file of it they sign or upload, the
+     Sigstore bundles aside, against its line, refusing a file with none; `publish` checks the
+     notes against `package`'s second output. The cost is one more job, which runs
+     after `packages` and `mar` rather than beside them, so `sign` waits for it. What the checks
+     leave: the Nix job can still fail the release, by failing or by changing an artifact that a
+     check then refuses; it can replace the Sigstore bundles that `publish` uploads only with
+     bundles that do not verify, since it can get no OIDC token; and, as any job of the run can,
+     it can reach the macOS jobs' artifacts after `macos-notarise`'s check, which no job output
+     ties to their producers.
 
    In (a), (c), (d) and (e), the installer's daemon or the container builds as root, so the
    user-namespace limit that Ubuntu 24.04's AppArmor puts on unprivileged processes on GitHub's
@@ -879,12 +989,13 @@ lock refresh's deploy key, in an environment of the Nix repository limited to `m
    moved by hand to each new NixOS stable release, because the Nix repository's lock does not
    exist when sub-PR 2 lands; the pull-request check uses the same pin, so that a change here is
    checked against the stable release, and the Nix repository's check adds `nixos-unstable`.
-   Whichever is chosen updates the "Reach" line of
+   Each option but (b) updates the "Reach" line of
    docs/security/14-build-and-release-supply-chain.md: nixpkgs' source on github.com, the
    installer on `releases.nixos.org` (Docker Hub's image for (d)), and `cache.nixos.org`.
 
-   **Recommendation: (e), because** it stops signing on a broken package as (a) does, while the
-   job that writes the signed files runs no Nix daemon and fetches nothing from Nix's hosts.
+   **Recommendation: (e), because** it stops `sign` on a broken package as (a) does, while no
+   job that writes or signs the release's files runs Nix or fetches from Nix's hosts, and the
+   artifact checks keep the Nix job from changing what `sign` signs and `publish` uploads.
 
 4. **What `:update` shows for a Nix install.** Every route runs the same store path, so Vimma
    cannot tell a `nix profile` install from a NixOS or Home Manager configuration. (a) A text
