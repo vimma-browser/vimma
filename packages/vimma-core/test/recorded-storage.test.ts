@@ -171,6 +171,101 @@ describe("RecordingShapes derives a parameter from the page's storage", () => {
     const kept = JSON.stringify(shapes.constants());
     expect(kept).not.toContain(SESSION);
   });
+
+  // The value above is refused by test 4 anyway; these pass it, so only behaviour 71's source
+  // keeps them out of the defaults.
+  test("a parameter read from the page's storage is derived and not kept as a default", () => {
+    for (const [name, value] of [
+      ["storeId", "AB12CD34EF56"],
+      ["store", "helsinki-centre"],
+    ] as const) {
+      const store = (q: string) =>
+        search(q, {
+          url: `https://api.shop.example/api/search?q=${q}&${name}=${value}`,
+          storage: storageStrings([["shop.store", value]]),
+        });
+      const shapes = record(store("milk"), store("bread"), store("eggs"), store("tea"));
+      expect(op(shapes).derivedParams, name).toEqual([
+        { in: "query", name, from: { storage: "shop.store", host: "www.shop.example" } },
+      ]);
+      expect(shapes.constants().defaults, name).not.toContainEqual([name, value]);
+      expect(JSON.stringify(shapes.constants()), name).not.toContain(value);
+    }
+  });
+
+  test("a body field read from the page's storage is derived and not kept as a default", () => {
+    const store = (q: string) =>
+      search(q, {
+        method: "POST",
+        url: "https://api.shop.example/api/search",
+        requestContentType: "application/json",
+        requestBody: JSON.stringify({ q, storeId: "AB12CD34EF56" }),
+        storage: storageStrings([["shop.store", "AB12CD34EF56"]]),
+      });
+    const shapes = record(store("milk"), store("bread"), store("eggs"), store("tea"));
+    expect(op(shapes, "api:post-api-search").derivedParams).toEqual([
+      { in: "body", name: "storeId", from: { storage: "shop.store", host: "www.shop.example" } },
+    ]);
+    expect(JSON.stringify(shapes.constants())).not.toContain("AB12CD34EF56");
+  });
+
+  test("a value echoed by later replies is still not kept when it is derived from storage", () => {
+    // Decision 61 keeps a value the page sent before a reply named it back; one described as
+    // read from the page's storage is read at call time instead.
+    const store = (q: string) =>
+      search(q, {
+        url: `https://api.shop.example/api/search?q=${q}&storeId=AB12CD34EF56`,
+        replyBody: JSON.stringify({ store: { id: "AB12CD34EF56" }, products: [] }),
+        storage: storageStrings([["shop.store", "AB12CD34EF56"]]),
+      });
+    const shapes = record(store("milk"), store("bread"), store("eggs"), store("tea"));
+    expect(op(shapes).derivedParams).toEqual([
+      { in: "query", name: "storeId", from: { storage: "shop.store", host: "www.shop.example" } },
+    ]);
+    expect(JSON.stringify(shapes.constants())).not.toContain("AB12CD34EF56");
+  });
+
+  test("the same value is kept where no parameter is described as read from storage", () => {
+    // Decision 61's store id of GraphQL reads, which behaviour 71 never derives (decision 41),
+    // stays kept when another operation sent it once from a page whose storage holds it.
+    const HASH = "85a4eed2f0a1e3269ac49b94276ca952922568369d85ddd5dcee34481e4c0f91";
+    const ext = encodeURIComponent(JSON.stringify({ persistedQuery: { sha256Hash: HASH } }));
+    const storage = storageStrings([["shop.store", "513971200"]]);
+    const products = (queryString: string) =>
+      search(queryString, {
+        url:
+          `https://api.shop.example/?operationName=RemoteFilteredProducts&variables=` +
+          `${encodeURIComponent(JSON.stringify({ storeId: "513971200", queryString }))}` +
+          `&extensions=${ext}`,
+        replyBody: JSON.stringify({ data: { store: { id: "513971200", products: { total: 3 } } } }),
+        storage,
+      });
+    const opening = search("", {
+      url: "https://api.shop.example/api/opening?storeId=513971200",
+      replyBody: JSON.stringify({ open: true }),
+      storage,
+    });
+    const shapes = record(products("maito"), products("kahvi"), products("leipä"), opening);
+    expect(shapes.description(DAY).operations.flatMap((o) => o.derivedParams ?? [])).toEqual([]);
+    expect(shapes.constants().defaults).toContainEqual(["storeId", "513971200"]);
+  });
+
+  test("a value many operations send from a page whose storage holds it is still kept", () => {
+    // Without a parameter described as read from storage, the number of operations that sent
+    // the value does not matter (decision 61's store id).
+    const storage = storageStrings([["shop.store", "513971200"]]);
+    const paths = ["a", "b/c", "d/e/f", "g/h/i/j", "k/l/m/n/o", "p", "q/r", "s/t/u", "v/w/x/y"];
+    const shapes = record(
+      ...paths.map((path) =>
+        search(path, {
+          url: `https://api.shop.example/api/${path}?storeId=513971200`,
+          storage,
+        }),
+      ),
+    );
+    expect(shapes.description(DAY).operations.flatMap((o) => o.derivedParams ?? [])).toEqual([]);
+    expect(shapes.constants().defaults).toContainEqual(["storeId", "513971200"]);
+  });
 });
 
 describe("readDescription holds a storage source to a parameter of the site's own page", () => {

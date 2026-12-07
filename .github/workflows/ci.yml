@@ -53,7 +53,7 @@ jobs:
 
       # .nvmrc's Node for the guard: the runner image's own may be older than the 22.18 a .ts tool
       # needs (ADR-025). No cache here; the setup below adds it when commitlint needs npm ci.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         env:
           YARN_IGNORE_PATH: "1" # its `yarn --version` ignores a .yarnrc yarn-path in the checkout
         with:
@@ -70,7 +70,7 @@ jobs:
 
       # The squash commit's message is new on main (release-please builds the changelog from it,
       # docs/runbook/ci-releases.md "Releases"), so lint it here when the check job below does not run.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.tree.outputs.skip == 'true'
         with:
           node-version-file: .nvmrc
@@ -119,7 +119,7 @@ jobs:
             echo "No classifier on the base: running everything"
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc # exact Node pin (docs/runbook/ci-bench-baseline.md, "Bench baseline")
           cache: npm

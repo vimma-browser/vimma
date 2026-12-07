@@ -375,6 +375,13 @@ describe("matchSiteRule", () => {
     const r: InsertSiteRule = { match: "Example.COM.", insert: "never" };
     expect(matchSiteRule("www.example.com", [r])).toBe(r);
   });
+
+  test("case is folded to lower case, so ß and ss stay different hosts", () => {
+    // Upper case would fold both to SS.
+    const r: InsertSiteRule = { match: "straße.de", insert: "never" };
+    expect(matchSiteRule("strasse.de", [r])).toBeUndefined();
+    expect(matchSiteRule("STRAßE.de", [r])).toBe(r);
+  });
 });
 
 describe("insert mode on focus changes (host contract)", () => {
