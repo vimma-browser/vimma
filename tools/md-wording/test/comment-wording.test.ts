@@ -114,6 +114,7 @@ describe("inScope", () => {
     ["vitest.config.mjs", true],
     ["commitlint.config.mjs", true],
     ["some.config.ts", true],
+    ["packages/vimma-core/src/panes/panes.ts", true],
     ["tools/md-wording/test/comment-wording.test.ts", false],
     ["engine/browser/base/content/browser.js", false],
     ["build.mjs", false],
@@ -126,6 +127,7 @@ describe("commentStyle", () => {
   test.each([
     ["src/browser/base/content/vimma/host/VimmaHost.sys.mjs", "slash"],
     ["tools/arch-lint/arch-lint.ts", "slash"],
+    ["packages/vimma-core/src/panes/panes.ts", "slash"],
     ["tools/vimma-ctl/src/client.rs", "slash"],
     ["src/browser/themes/shared/vimma/statusbar.css", "slash"],
     ["tests/browser/browser_vimma_control.js", "slash"],

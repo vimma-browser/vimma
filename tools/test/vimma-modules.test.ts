@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { coreModules, jarModules, moduleTypes } from "../gen-vimma-modules.ts";
@@ -19,11 +19,13 @@ const TEST_FIREFOX = new URL("../../types/mochitest/firefox-test-modules.d.ts", 
  * ChromeUtils.importESModule, each a literal string; `only` keeps the URLs that match it, and
  * `files` the files it reads.
  */
-function importedUrls(dir: string, only = /^/, files = /\.(m?js)$/): string[] {
+function importedUrls(dir: string, only = /^/, files = /\.(m?js|ts)$/): string[] {
   const urls = new Set<string>();
-  const all = readdirSync(join(ROOT, dir), { recursive: true, encoding: "utf8" });
-  for (const file of all.filter((f) => files.test(f) && !f.includes("node_modules"))) {
-    const text = readFileSync(join(ROOT, dir, file), "utf8");
+  const base = resolve(ROOT, dir);
+  const all = readdirSync(base, { recursive: true, encoding: "utf8" });
+  const read = (f: string) => files.test(f) && !f.endsWith(".d.ts") && !f.includes("node_modules");
+  for (const file of all.filter(read)) {
+    const text = readFileSync(join(base, file), "utf8");
     for (const m of text.matchAll(/importESModule\(\s*["']([^"']+)["']/g)) {
       const url = m[1] ?? "";
       if (only.test(url)) urls.add(url);
@@ -66,6 +68,15 @@ describe("types/vimma-modules.d.ts (#959, #938)", () => {
       ["core/find.mjs", "src/browser/base/content/vimma/core/find.mjs"],
       ["core/keys.mjs", "src/browser/base/content/vimma/core/keys.mjs"],
     ]);
+  });
+
+  // #1246: the product's imports are read from core's TypeScript modules too.
+  it("reads the module URLs a TypeScript core module imports, not a declaration file's", () => {
+    const src = tempDir("vimma-modules-urls-");
+    writeFileSync(join(src, "a.mjs"), 'ChromeUtils.importESModule("resource://a.sys.mjs");\n');
+    writeFileSync(join(src, "b.ts"), 'ChromeUtils.importESModule("resource://b.sys.mjs");\n');
+    writeFileSync(join(src, "c.d.ts"), 'ChromeUtils.importESModule("resource://c.sys.mjs");\n');
+    expect(importedUrls(src)).toEqual(["resource://a.sys.mjs", "resource://b.sys.mjs"]);
   });
 
   it("maps every Vimma module a test imports, so none is left `any`", async () => {

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "amaro";
 import { ESLint } from "eslint";
@@ -100,6 +100,24 @@ describe("TypeScript under tools/ (ADR-025)", () => {
   it("Vitest runs tools/**/test/**/*.test.ts and vimma-core's .ts tests", () => {
     expect(vitestConfig.test?.include).toContain("tools/**/test/**/*.test.ts");
     expect(vitestConfig.test?.include).toContain(`${CORE_TESTS}**/*.test.ts`);
+  });
+
+  // #1246: the coverage gate keeps counting a core module once it is converted to TypeScript.
+  it("measures coverage of core's .mjs and .ts modules, not vendor/ or declaration files", () => {
+    const coverage = vitestConfig.test?.coverage as
+      { include?: string[]; exclude?: string[] } | undefined;
+    const covered = (path: string) =>
+      (coverage?.include ?? []).some((g) => matchesGlob(path, g)) &&
+      !(coverage?.exclude ?? []).some((g) => matchesGlob(path, g));
+    expect(
+      [
+        "packages/vimma-core/src/keys/keys.mjs",
+        "packages/vimma-core/src/panes/panes.ts",
+        "packages/vimma-core/src/panes/panes.d.ts",
+        "packages/vimma-core/src/vendor/smol-toml/index.mjs",
+        "packages/vimma-core/src/vendor/smol-toml/index.d.mts",
+      ].filter(covered),
+    ).toEqual(["packages/vimma-core/src/keys/keys.mjs", "packages/vimma-core/src/panes/panes.ts"]);
   });
 
   describe("eslint", () => {

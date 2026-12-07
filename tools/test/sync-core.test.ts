@@ -15,6 +15,7 @@ import {
   coreLayout,
   flatCore,
   importPositions,
+  isCoreModule,
   rewriteSpecifiers,
   stripTypes,
   syncCore,
@@ -293,8 +294,14 @@ describe("syncCore on the real package", () => {
     expect(emitted.filter((p) => p.includes("/") && !p.startsWith("vendor/"))).toEqual([]);
     // Licence and readme stay in packages/: jar.mn packs core/**/*.mjs only.
     expect(emitted.filter((p) => !/\.(mjs|d\.mts)$/.test(p))).toEqual([]);
+    // A TypeScript module (#1246) emits two files: x.mjs and the x.d.mts that types it.
+    const sources = filesUnder(SRC);
+    const typescript = sources.filter(
+      (p) => p.endsWith(".ts") && !p.endsWith(".d.ts") && !p.endsWith(".test.ts"),
+    );
     expect(emitted).toHaveLength(
-      filesUnder(SRC).filter((p) => /\.(mjs|d\.mts)$/.test(p) && !p.endsWith(".test.mjs")).length,
+      sources.filter((p) => /\.(mjs|d\.mts)$/.test(p) && !p.endsWith(".test.mjs")).length +
+        2 * typescript.length,
     );
   });
 
@@ -381,10 +388,12 @@ function packageDisagreements(src: string): {
   imports: number;
   problems: string[];
 } {
-  const modules = filesUnder(src).filter((p) => p.endsWith(".mjs") && !p.startsWith("vendor/"));
+  const modules = filesUnder(src).filter((p) => isCoreModule(p) && !p.startsWith("vendor/"));
   let imports = 0;
   const problems = modules.flatMap((file) => {
-    const text = readFileSync(join(src, file), "utf8");
+    // A TypeScript module is checked as sync-core rewrites it: erased, at the source's offsets.
+    const source = readFileSync(join(src, file), "utf8");
+    const text = file.endsWith(".ts") ? stripTypes(source, file) : source;
     let parsed: Position[];
     try {
       parsed = parsedImportPositions(text);
@@ -481,6 +490,30 @@ describe("importPositions against a parser", () => {
     expect(packageDisagreements(src).problems).toEqual([
       "agent/zz-scratch.mjs:3: sync-core rewrites ../keys/keys.mjs, which is not an import",
     ]);
+  });
+
+  // #1246: a TypeScript module's imports are checked on its erased text, the program Firefox gets.
+  it("reads a TypeScript module through its erased text, at the source's lines", () => {
+    const src = tempDir("vimma-sync-core-oracle-ts-");
+    mkdirSync(join(src, "keys"));
+    mkdirSync(join(src, "panes"));
+    writeFileSync(join(src, "keys/keys.mjs"), "export const a = 1;\n");
+    writeFileSync(
+      join(src, "panes/zz-typed.ts"),
+      [
+        'import type { a as A } from "../keys/keys.mjs";',
+        'import { a } from "../keys/keys.mjs";',
+        "export const n: typeof A = a;",
+        'export const t: string = `\n} from "../keys/keys.mjs";\n`;',
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(join(src, "panes/zz-typed.d.ts"), "export declare const n: number;\n");
+    const { modules, imports, problems } = packageDisagreements(src);
+    expect(problems).toEqual([
+      "panes/zz-typed.ts:5: sync-core rewrites ../keys/keys.mjs, which is not an import",
+    ]);
+    expect([modules, imports]).toEqual([2, 1]);
   });
 });
 

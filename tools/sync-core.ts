@@ -49,6 +49,15 @@ export function coreLayout(files: readonly string[]): Map<string, string> {
 /** A core module written in TypeScript: `x.ts`, not a declaration file. */
 const isTypeScript = (file: string) => file.endsWith(".ts") && !file.endsWith(".d.ts");
 
+/**
+ * Whether a file of the package is a module, by its name: `x.mjs`, or `x.ts` that is not a
+ * declaration file. The checks that read core's sources (the layering check, the `any` ratchet,
+ * the Stryker shards, the security source tests) select files with it, so that none of them stops
+ * seeing a module once it is converted to TypeScript (#1246). Which folders a check reads, vendor/
+ * or not, stays the check's own choice.
+ */
+export const isCoreModule = (file: string): boolean => file.endsWith(".mjs") || isTypeScript(file);
+
 /** The name a module has in core/: `x.ts` becomes `x.mjs`, the name Firefox and jar.mn know. */
 const flatName = (name: string) => (isTypeScript(name) ? `${name.slice(0, -3)}.mjs` : name);
 
