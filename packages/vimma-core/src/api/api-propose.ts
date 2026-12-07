@@ -34,7 +34,8 @@ import {
 import { tomlLiteral } from "../config/toml.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 
-/** @import { ApiIndex, Scheme, ServerTemplate } from "./openapi-index.mjs" */
+import type { ApiIndex, Scheme, ServerTemplate } from "./openapi-index.mjs";
+import type { ApiAuth } from "../config/apis-file.mjs";
 
 /** Proposals of one connection in any minute (behaviour 22). */
 export const PROPOSE_RATE = Object.freeze({ max: 3, ms: 60_000 });
@@ -65,8 +66,7 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 /** A proposal refused before anything is asked, with a message for the agent. */
 export class ApiProposeError extends Error {
-  /** @param {string} message */
-  constructor(message) {
+  constructor(message: string) {
     super(message);
     this.name = "ApiProposeError";
   }
@@ -76,21 +76,27 @@ export class ApiProposeError extends Error {
  * A proposal as checkProposal accepted it: the values as the agent gave them, which are also
  * their one written form, and the origins the description check compares. `purpose` is null and
  * `only` empty for `:api add`, which takes neither (decision 29).
- * @typedef {{ name: string, spec: string, base: string, origin: string, specOrigin: string,
- *   purpose: string | null, only: string[] }} Proposal
  */
+export type Proposal = {
+  name: string;
+  spec: string;
+  base: string;
+  origin: string;
+  specOrigin: string;
+  purpose: string | null;
+  only: string[];
+};
 
 /** The values a service file is written from. */
-/** @typedef {Pick<Proposal, "name" | "spec" | "base" | "purpose" | "only">} ProposalValues */
+export type ProposalValues = Pick<Proposal, "name" | "spec" | "base" | "purpose" | "only">;
 
 /**
  * An address of a proposal (behaviours 4 and 22): `spec` is held to `base`'s rules, so that a
  * steered agent can neither make Vimma download from the local network nor write an address the
  * URL parser would read as another; and it must be written as checkBase writes it, so that what
  * the question shows is what the file holds.
- * @param {"spec" | "base"} key @param {unknown} raw
  */
-function address(key, raw) {
+function address(key: "spec" | "base", raw: unknown) {
   if (typeof raw === "string" && raw.length > MAX_PROPOSED_ADDRESS) {
     throw new ApiProposeError(`${key} must be at most ${MAX_PROPOSED_ADDRESS} characters`);
   }
@@ -103,11 +109,9 @@ function address(key, raw) {
 /**
  * `only` as a proposal gives it (behaviour 35): at most MAX_PROPOSED_ONLY entries, each one a
  * service file takes (decision 26), so the file a keep writes reads back with the same list.
- * @param {unknown} only
- * @returns {string[]}
  * @throws {ApiProposeError}
  */
-function checkOnly(only) {
+function checkOnly(only: unknown): string[] {
   if (only === undefined) return [];
   const list = `only must be a list of at most ${MAX_PROPOSED_ONLY} tags or paths`;
   if (!Array.isArray(only) || only.length > MAX_PROPOSED_ONLY) throw new ApiProposeError(list);
@@ -117,21 +121,29 @@ function checkOnly(only) {
     const problem = onlyPathProblem(entry);
     if (problem) throw new ApiProposeError(problem);
   }
-  return [.../** @type {string[]} */ (only)];
+  return [...(only as string[])];
 }
+
+/** What an agent or `:api add` hands checkProposal, unchecked. */
+type ProposalGiven = {
+  name: unknown;
+  spec: unknown;
+  base: unknown;
+  purpose?: unknown;
+  only?: unknown;
+};
 
 /**
  * The values of a proposal, checked (behaviours 22 and 35): a name of a-z, 0-9 and - not in
  * `taken`, `spec` and `base` that pass behaviour 4, each in its one written form, a `purpose` of
  * one printable line, which the agent's command requires and `:api add` leaves out, and an
- * optional `only`.
- * @param {{ name: unknown, spec: unknown, base: unknown, purpose?: unknown, only?: unknown }} given
- * @param {{ taken: readonly string[] }} options  the services' names in `apis/` now, files with
- *   an error included
- * @returns {Proposal}
+ * optional `only`. `taken`: the services' names in `apis/` now, files with an error included.
  * @throws {ApiProposeError}
  */
-export function checkProposal({ name, spec, base, purpose, only }, { taken }) {
+export function checkProposal(
+  { name, spec, base, purpose, only }: ProposalGiven,
+  { taken }: { taken: readonly string[] },
+): Proposal {
   if (typeof name !== "string" || !NAME.test(name)) {
     throw new ApiProposeError(
       "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
@@ -169,17 +181,17 @@ export function checkProposal({ name, spec, base, purpose, only }, { taken }) {
   };
 }
 
-/** `n` with its thousands grouped, as `1,281`. @param {number} n */
-const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-/** @param {number} n */
-const operationCount = (n) => `${grouped(n)} operation${n === 1 ? "" : "s"}`;
+/** `n` with its thousands grouped, as `1,281`. */
+const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const operationCount = (n: number) => `${grouped(n)} operation${n === 1 ? "" : "s"}`;
 
 /**
  * How many of the description's operations a proposal's `only` keeps (behaviours 35 and 36).
- * @param {ApiIndex} index @param {readonly string[]} only
- * @returns {{ kept: number, total: number }}
  */
-export function proposalScope(index, only) {
+export function proposalScope(
+  index: ApiIndex,
+  only: readonly string[],
+): { kept: number; total: number } {
   return {
     kept: selectOperations(index, only).operations.length,
     total: index.operations.length,
@@ -191,12 +203,9 @@ export function proposalScope(index, only) {
  * MAX_TAGS_LISTED, or, when no operation has a tag, the first segments of its paths, which an
  * `only` path keeps (behaviour 35). Ties are in name order, so the same description gives the
  * same list.
- * @param {ApiIndex} index
- * @returns {{ tagged: boolean, lines: string[] }}
  */
-function tagCounts(index) {
-  /** @type {Map<string, number>} */
-  const counts = new Map();
+function tagCounts(index: ApiIndex): { tagged: boolean; lines: string[] } {
+  const counts = new Map<string, number>();
   const tagged = index.operations.some((o) => o.tags.length > 0);
   for (const o of index.operations) {
     const keys = tagged ? new Set(o.tags) : [`/${o.path.split("/")[1] ?? ""}`];
@@ -216,12 +225,14 @@ function tagCounts(index) {
  * inside the untrusted-content delimiters, since the tags are the description's text, so that
  * it can choose a narrower `only`.
  * A widening (behaviour 55) is held to the same 100 operations for its whole widened list.
- * @param {ApiIndex} index @param {Pick<Proposal, "only">} p
- * @param {{ widened?: readonly string[] | null }} [options]  `widened`: the list in force with
- *   the proposal's entries added, which the bound applies to in place of `p.only`
- * @returns {string | null}
+ * `widened`: the list in force with the proposal's entries added, which the bound applies to in
+ * place of `p.only`.
  */
-export function scopeProblem(index, p, { widened = null } = {}) {
+export function scopeProblem(
+  index: ApiIndex,
+  p: Pick<Proposal, "only">,
+  { widened = null }: { widened?: readonly string[] | null } = {},
+): string | null {
   const { kept, total } = proposalScope(index, widened ?? p.only);
   if (total === 0) return "the description has no operation";
   // Every entry must keep an operation: an entry the description does not have would put the
@@ -253,18 +264,19 @@ export function scopeProblem(index, p, { widened = null } = {}) {
  * A widening as its question shows it and a try holds it (behaviours 37 and 55, decision 48): the
  * list in force with the proposal's new entries after it, those entries, and how many operations
  * they add to how many in force.
- * @typedef {{ only: string[], added: string[], scope: { added: number, inForce: number } }}
- *   Widening
  */
+export type Widening = {
+  only: string[];
+  added: string[];
+  scope: { added: number; inForce: number };
+};
 
 /**
  * Why a proposal that names a service in force cannot widen it before its index is read
  * (behaviour 37): another `spec` or `base` is another service, refused as taken (behaviour 22).
  * Null when both are the service's.
- * @param {{ spec: string, base: string }} inForce @param {Proposal} p
- * @returns {string | null}
  */
-export function takenAs(inForce, p) {
+export function takenAs(inForce: { spec: string; base: string }, p: Proposal): string | null {
   if (inForce.spec === p.spec && inForce.base === p.base) return null;
   return (
     `Vimma already has a service named ${p.name}, with another spec or base: propose another ` +
@@ -279,13 +291,14 @@ export function takenAs(inForce, p) {
  * (behaviour 22), and a service without `only` holds every operation already. Each new entry
  * must keep an operation, and the widened list at most 100 (behaviour 35), or it is refused
  * with the description's tags, as a proposal is.
- * @param {ApiIndex} index  the description's whole index, as the service in force has it
- * @param {{ spec: string, base: string, only: readonly string[] }} inForce  the service as the
- *   agent sees it now, a widening it tries included
- * @param {Proposal} p
- * @returns {Widening | { taken: string } | { error: string }}
+ * @param index  the description's whole index, as the service in force has it
+ * @param inForce  the service as the agent sees it now, a widening it tries included
  */
-export function widening(index, inForce, p) {
+export function widening(
+  index: ApiIndex,
+  inForce: { spec: string; base: string; only: readonly string[] },
+  p: Proposal,
+): Widening | { taken: string } | { error: string } {
   const has = `Vimma already has a service named ${p.name}`;
   const taken = takenAs(inForce, p);
   if (taken) return { taken };
@@ -311,17 +324,23 @@ export function widening(index, inForce, p) {
  * `:api add`'s description address (behaviour 33): held to a proposal's `spec` rules
  * (Delivery 7), so that what the user typed is downloaded only from a public https address, and
  * the file a keep writes holds it as typed.
- * @param {unknown} spec
- * @returns {{ spec: string, specOrigin: string }}
  * @throws {ApiProposeError}
  */
-export function checkAddSpec(spec) {
+export function checkAddSpec(spec: unknown): { spec: string; specOrigin: string } {
   const s = address("spec", spec);
   if (s.base === s.origin) {
     throw new ApiProposeError("the address must be the description's own, with a path");
   }
   return { spec: s.base, specOrigin: s.origin };
 }
+
+/** proposeWhat's options: `operations` is proposalScope's, once the description is read; `widen` is widening's. */
+type ProposeWhatOptions = {
+  lifetime?: "conversation" | "connection";
+  operations?: { kept: number; total: number };
+  widen?: Widening;
+  access?: string;
+};
 
 /**
  * What the proposal's question, its notices and its `:mcp log` row show (behaviours 23, 30, 36
@@ -333,15 +352,13 @@ export function checkAddSpec(spec) {
  * A widening (behaviours 37 and 55) shows the operations it adds to those in force and its new
  * entries in place of the count, and what the service in force may do (`access`), since a
  * widened service keeps its file's token and writes.
- * @param {Proposal} p
- * @param {{ lifetime?: "conversation" | "connection",
- *   operations?: { kept: number, total: number }, widen?: Widening, access?: string }} [options]
- *   `operations`: proposalScope's, once the description is read; `widen`: widening's
  */
-export function proposeWhat(p, { lifetime = "connection", operations, widen, access } = {}) {
+export function proposeWhat(
+  p: Proposal,
+  { lifetime = "connection", operations, widen, access }: ProposeWhatOptions = {},
+) {
   // Each entry in quotes, so that one cannot pass for the line's own words.
-  const quoted = (/** @type {readonly string[]} */ list) =>
-    list.map((e) => JSON.stringify(e)).join(", ");
+  const quoted = (list: readonly string[]) => list.map((e) => JSON.stringify(e)).join(", ");
   const entries = quoted(widen ? widen.added : p.only);
   const shown = truncate(entries, ONLY_COLUMNS, "end");
   const count = widen
@@ -384,18 +401,15 @@ const CHOICES_LISTED = 6;
  * `enum` values, those that pass behaviour 4 in checkBase's form; the template itself, for the
  * user to fill in, when a variable has none. At most `max` are made, so that a template of many
  * variables costs nothing; `total` counts them all.
- * @param {ServerTemplate} t @param {number} max
- * @returns {{ list: string[], total: number }}
  */
-function templateChoices(t, max) {
+function templateChoices(t: ServerTemplate, max: number): { list: string[]; total: number } {
   if (!/^https:\/\//i.test(t.url)) return { list: [], total: 0 };
   const names = Object.keys(t.variables);
   if (names.some((n) => !t.variables[n]?.length)) return { list: [t.url], total: 1 };
-  /** @type {string[]} */
-  let urls = [t.url];
+  let urls: string[] = [t.url];
   let total = 1;
   for (const n of names) {
-    const values = /** @type {string[]} */ (t.variables[n]);
+    const values = t.variables[n]!;
     total *= values.length;
     urls = urls.flatMap((u) => values.map((v) => u.split(`{${n}}`).join(v))).slice(0, max);
   }
@@ -405,6 +419,9 @@ function templateChoices(t, max) {
   });
   return { list, total: list.length ? total - (urls.length - list.length) : 0 };
 }
+
+/** The part of an index that names its servers. */
+type ServersOf = Pick<ApiIndex, "servers"> & Partial<Pick<ApiIndex, "templates">>;
 
 /**
  * `:api add`'s `base` (behaviours 33 and 54, decisions 29 and 47). A base the user gave is held
@@ -417,16 +434,19 @@ function templateChoices(t, max) {
  * keeps no variables of (a path, or one with too many) is listed as it is. Servers that are all
  * absolute and all fail are refused, never replaced by the description's origin, since the
  * description then says its API is elsewhere.
- * @param {Pick<ApiIndex, "servers"> & Partial<Pick<ApiIndex, "templates">>} index  its servers
- *   as openapi-index.mjs kept them: absolute http(s) addresses, templates among them, and paths
- *   that start with `/`
- * @param {string} spec  the description's address, as checkProposal accepted it
- * @param {string | null} [given]  the base the user typed
- * @param {{ fromTab?: boolean }} [options]  the address is the tab's (behaviour 77), so the
- *   refusal says to give the base after a name
- * @returns {{ base: string } | { error: string }}
+ * @param index  its servers as openapi-index.mjs kept them: absolute http(s) addresses, templates
+ *   among them, and paths that start with `/`
+ * @param spec  the description's address, as checkProposal accepted it
+ * @param given  the base the user typed
+ * @param options  `fromTab`: the address is the tab's (behaviour 77), so the refusal says to give
+ *   the base after a name
  */
-export function addBase(index, spec, given = null, { fromTab = false } = {}) {
+export function addBase(
+  index: ServersOf,
+  spec: string,
+  given: string | null = null,
+  { fromTab = false }: { fromTab?: boolean } = {},
+): { base: string } | { error: string } {
   if (given !== null) {
     const r = checkBase(given);
     return r.ok ? { base: r.base } : { error: r.message };
@@ -434,14 +454,12 @@ export function addBase(index, spec, given = null, { fromTab = false } = {}) {
   const absolute = index.servers.filter((s) => /^https?:\/\//i.test(s));
   const templates = new Map((index.templates ?? []).map((t) => [t.url, t]));
   const origin = new URL(spec).origin;
-  /** @type {Set<string>} */
-  const choices = new Set();
+  const choices = new Set<string>();
   let templated = false;
   let unlisted = 0;
-  /** @type {string | null} */
-  let failed = null;
-  /** @param {string} url  an absolute server */
-  const add = (url) => {
+  let failed: string | null = null;
+  /** `url`: an absolute server */
+  const add = (url: string) => {
     if (!url.includes("{")) {
       const r = checkBase(url);
       if (r.ok) choices.add(r.base);
@@ -472,7 +490,7 @@ export function addBase(index, spec, given = null, { fromTab = false } = {}) {
     if (!choices.size) return { error: failed ?? "the description names no server" };
   }
   const list = [...choices];
-  if (list.length === 1 && !templated) return { base: /** @type {string} */ (list[0]) };
+  if (list.length === 1 && !templated) return { base: list[0]! };
   const rest = list.length + unlisted - Math.min(list.length, CHOICES_LISTED);
   const more = rest > 0 ? `, +${rest} more` : "";
   const where = fromTab
@@ -492,10 +510,8 @@ const NOT_A_NAME = new Set(["api", "www"]);
  * `:api add`'s name when the user gives none (behaviour 33): the first label of `base`'s host
  * that is not `api` or `www`, or null when that label is no service name (the user then names
  * it).
- * @param {string} base
- * @returns {string | null}
  */
-export function derivedName(base) {
+export function derivedName(base: string): string | null {
   let host;
   try {
     host = new URL(base).hostname;
@@ -519,18 +535,19 @@ const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
  * even with an `enum`, and so does a label with two variables. Label by label and without a
  * regular expression built from the template, so that no template can make the check slow (the
  * review of Delivery 11 measured minutes for eight adjacent variables).
- * @param {ServerTemplate} t
- * @param {string} origin  as `new URL(base).origin` gives it
- * @param {(host: string) => string | null} registrable  the host's registrable domain (eTLD+1),
- *   or null when it has none
+ * @param origin  as `new URL(base).origin` gives it
+ * @param registrable  the host's registrable domain (eTLD+1), or null when it has none
  */
-function fitsTemplate(t, origin, registrable) {
+function fitsTemplate(
+  t: ServerTemplate,
+  origin: string,
+  registrable: (host: string) => string | null,
+) {
   // A proposal's base is https (behaviour 4), so an http template is another origin.
   const m = /^https:\/\/([^/?#]*)$|^https:\/\/([^/?#]*)[/?#]/i.exec(t.url);
   const authority = m?.[1] ?? m?.[2];
   if (authority === undefined || /[@[\]\\%]/.test(authority)) return false;
-  /** @param {string} name */
-  const values = (name) => (Object.hasOwn(t.variables, name) ? t.variables[name] : null);
+  const values = (name: string) => (Object.hasOwn(t.variables, name) ? t.variables[name] : null);
   const at = new URL(origin);
   const portMatch = /:(\d+|\{[^{}]*\})$/.exec(authority);
   const portT = portMatch?.[1] ?? "";
@@ -544,8 +561,8 @@ function fitsTemplate(t, origin, registrable) {
   if (templateLabels.length !== labels.length) return false;
   let fixed = 0;
   for (let i = 0; i < labels.length; i++) {
-    const label = /** @type {string} */ (labels[i]);
-    const parts = /** @type {string} */ (templateLabels[i]).split(/\{([^{}]*)\}/);
+    const label = labels[i]!;
+    const parts = templateLabels[i]!.split(/\{([^{}]*)\}/);
     if (parts.length === 1) {
       if ((parts[0] ?? "").toLowerCase() !== label) return false;
       continue;
@@ -576,11 +593,12 @@ function fitsTemplate(t, origin, registrable) {
  * description with its own `base` is refused, since the description says where its API is.
  * A `base` may also fit a server template (behaviour 54) when the caller can tell a host's
  * registrable domain (`registrable`, Services.eTLD in the browser); without it no template fits.
- * @param {Pick<ApiIndex, "servers"> & Partial<Pick<ApiIndex, "templates">>} index
- * @param {Proposal} p
- * @param {{ registrable?: (host: string) => string | null }} [options]
  */
-export function namesBase(index, p, { registrable } = {}) {
+export function namesBase(
+  index: ServersOf,
+  p: Proposal,
+  { registrable }: { registrable?: (host: string) => string | null } = {},
+) {
   const plain = index.servers.filter((s) => !s.includes("{"));
   const origins = plain.flatMap((s) => {
     try {
@@ -598,18 +616,22 @@ export function namesBase(index, p, { registrable } = {}) {
 /**
  * How a service signs in, as `:api add` read it from the description (behaviour 46): the `auth`,
  * `token_header` and `token_query` a kept file holds, and the words its question shows.
- * @typedef {{ auth: import("../config/apis-file.mjs").ApiAuth, tokenHeader: string | null,
- *   tokenQuery: string | null, text: string }} SignIn
  */
+export type SignIn = {
+  auth: ApiAuth;
+  tokenHeader: string | null;
+  tokenQuery: string | null;
+  text: string;
+};
 
 /**
  * How a kept or tried file signs in, without the question's words; `tokenQuery` left out is none.
- * @typedef {Pick<SignIn, "auth" | "tokenHeader"> & { tokenQuery?: string | null }} SignInKeys
  */
+export type SignInKeys = Pick<SignIn, "auth" | "tokenHeader"> & { tokenQuery?: string | null };
 
 /** No way of signing in: an agent's proposal always, and a description that names none. */
 export const NO_SIGN_IN = Object.freeze({
-  auth: /** @type {const} */ ("none"),
+  auth: "none",
   tokenHeader: null,
   tokenQuery: null,
   text: "no token",
@@ -622,11 +644,9 @@ export const NO_SIGN_IN = Object.freeze({
  * a key in a query parameter the rule for `token_query` takes, then basic authentication
  * (behaviour 53). The user named the description and reads the result in the question; what it
  * decides is where in a request the token goes, never where the request goes.
- * @param {Pick<ApiIndex, "schemes">} index
- * @returns {SignIn}
  */
-export function signInOf(index) {
-  const schemes = /** @type {readonly Scheme[]} */ (index.schemes ?? []);
+export function signInOf(index: Pick<ApiIndex, "schemes">): SignIn {
+  const schemes: readonly Scheme[] = index.schemes ?? [];
   for (const s of schemes) {
     if (s.kind === "bearer" || s.kind === "oauth") {
       return {
@@ -668,16 +688,20 @@ export function signInOf(index) {
   return { ...NO_SIGN_IN };
 }
 
+/** How a proposal's file is written: marked as proposed, and how it signs in. */
+type ProposalFileOptions = { proposed?: boolean; signIn?: SignInKeys };
+
 /**
  * The service file a proposal writes (behaviours 24 and 36, decision 27): `spec`, `base`, the
  * `purpose` and `only` the question showed, `write = false` and `proposed = true`, and nothing
  * else. `:api keep` of a service the user added with `:api add` writes it without `proposed`
  * (behaviour 33), since its address came from the user, and with the `auth`, `token_header` and
  * `token_query` its question showed (behaviours 46 and 53).
- * @param {ProposalValues} p
- * @param {{ proposed?: boolean, signIn?: SignInKeys }} [options]
  */
-export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {}) {
+export function proposalFileText(
+  p: ProposalValues,
+  { proposed = true, signIn = NO_SIGN_IN }: ProposalFileOptions = {},
+) {
   const token = signIn.auth === "token";
   return [
     `spec = ${tomlLiteral(p.spec)}`,
@@ -689,7 +713,7 @@ export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {
       ? [`token_header = ${tomlLiteral(signIn.tokenHeader)}`]
       : []),
     ...(token && signIn.tokenHeader === null && (signIn.tokenQuery ?? null) !== null
-      ? [`token_query = ${tomlLiteral(/** @type {string} */ (signIn.tokenQuery))}`]
+      ? [`token_query = ${tomlLiteral(signIn.tokenQuery!)}`]
       : []),
     "write = false",
     ...(proposed ? ["proposed = true"] : []),
@@ -705,12 +729,13 @@ export function proposalFileText(p, { proposed = true, signIn = NO_SIGN_IN } = {
  * The values are checked again here, so that no caller can hand in values checkProposal did not
  * accept. The refusal reaches the agent, so it is in fixed words.
  * A proposal never sets `auth` (behaviour 46): only a service the user added carries one.
- * @param {string | null} existing  the file's text when one is there, else null
- * @param {ProposalValues} p
- * @param {{ proposed?: boolean, signIn?: SignInKeys }} [options]
- * @returns {{ text: string } | { error: string }}
+ * @param existing  the file's text when one is there, else null
  */
-export function proposalFile(existing, p, { proposed = true, signIn = NO_SIGN_IN } = {}) {
+export function proposalFile(
+  existing: string | null,
+  p: ProposalValues,
+  { proposed = true, signIn = NO_SIGN_IN }: ProposalFileOptions = {},
+): { text: string } | { error: string } {
   const nothing = "; nothing was written";
   if (proposed && signIn.auth !== "none") return { error: `a proposal never sets auth${nothing}` };
   try {
