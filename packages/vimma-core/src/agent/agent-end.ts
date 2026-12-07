@@ -6,7 +6,7 @@
 // 12-14, V6, V7): the hint under the end line, whether a `continue` renews the budget, and the
 // task text `r` puts back in the input. Kept apart from agent-chat.mjs, which draws the lines.
 
-import type { StoredEntry } from "./agent-store.mjs";
+import type { StoredEntry } from "./agent-store.ts";
 
 /**
  * `exceeded`: the limit a budget's end met; `status`: the provider's HTTP status when it refused

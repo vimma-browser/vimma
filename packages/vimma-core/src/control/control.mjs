@@ -18,7 +18,7 @@ import {
   isAgentLabel,
 } from "../agent/agent-act.ts";
 import { isCtlVersion } from "./ctl-version.mjs";
-import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
+import { saveAsProblem, saveNameProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";

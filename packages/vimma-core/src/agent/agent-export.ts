@@ -8,10 +8,10 @@
 // export after a restart equals one before it, and step lines, which are not stored, are left
 // out (decision 4). The browser's agent/AgentExport.sys.mjs writes the file.
 
-import { chatText } from "./agent-chat.mjs";
+import { chatText } from "./agent-chat.ts";
 
 /**
- * @typedef {import("./agent-store.mjs").StoredEntry} StoredEntry
+ * @typedef {import("./agent-store.ts").StoredEntry} StoredEntry
  * @typedef {{ users: string[], reply: string | null, summary: string[] }} ExportTask
  *   `summary`: the task's summary and its record lines, one a line
  * @typedef {{ title: string, model: string, first: number, last: number,

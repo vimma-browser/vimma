@@ -7,12 +7,12 @@
 // history (`ctrl+p`, `ctrl+n`) and the final reply of a task (`Y`). The window's keys are in
 // agent-chat.mjs's chatKey; ui/agent-chat-nav.mjs runs these against the open conversation.
 
-import { entryView } from "./agent-chat.mjs";
-import { inlineText, parseMarkdown } from "./agent-markdown.mjs";
+import { entryView } from "./agent-chat.ts";
+import { inlineText, parseMarkdown } from "./agent-markdown.ts";
 
 /**
- * @typedef {import("./agent-chat.mjs").Entry} Entry
- * @typedef {import("./agent-markdown.mjs").Block} Block
+ * @typedef {import("./agent-chat.ts").Entry} Entry
+ * @typedef {import("./agent-markdown.ts").Block} Block
  * @typedef {{ at: number, draft: string }} HistoryState  `at`: the sent message the input
  *   shows; `draft`: what was typed before the first ctrl+p, given back past the newest
  */

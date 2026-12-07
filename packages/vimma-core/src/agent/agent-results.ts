@@ -12,7 +12,7 @@
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.ts";
 import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.mjs";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
-import { saveResultLine } from "./agent-save.mjs";
+import { saveResultLine } from "./agent-save.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.mjs";
 import type { ToolContent } from "./agent-providers.ts";
 

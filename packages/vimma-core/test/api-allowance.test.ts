@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { AgentQueue, mcpActivity } from "../src/agent/agent.ts";
 import type { Admission } from "../src/agent/agent.ts";
-import { Transcript } from "../src/agent/agent-chat.mjs";
+import { Transcript } from "../src/agent/agent-chat.ts";
 import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.ts";
-import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
+import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.ts";
 import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,

@@ -22,9 +22,9 @@
  * @typedef {import("./agent-providers.ts").ChatMessage} ChatMessage
  */
 
-import { CLI_IDS } from "./agent-cli.mjs";
+import { CLI_IDS } from "./agent-cli.ts";
 import { DOWNLOAD_TOOL } from "./agent-downloads.ts";
-import { SAVE_EXTENSIONS, SAVE_TOOL } from "./agent-save.mjs";
+import { SAVE_EXTENSIONS, SAVE_TOOL } from "./agent-save.ts";
 
 /**
  * The record's format; a file of another version is not read. The `record` entry kind

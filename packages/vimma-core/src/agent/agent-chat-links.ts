@@ -10,12 +10,12 @@
 // workspace, never in the user's own.
 
 import { hintLabels } from "../page/hints.mjs";
-import { inlineText, parseMarkdown } from "./agent-markdown.mjs";
+import { inlineText, parseMarkdown } from "./agent-markdown.ts";
 
 /**
- * @typedef {import("./agent-chat.mjs").Entry} Entry
- * @typedef {import("./agent-markdown.mjs").Block} Block
- * @typedef {import("./agent-markdown.mjs").Inline} Inline
+ * @typedef {import("./agent-chat.ts").Entry} Entry
+ * @typedef {import("./agent-markdown.ts").Block} Block
+ * @typedef {import("./agent-markdown.ts").Inline} Inline
  */
 
 /** @param {Inline[]} parts @param {string[]} out */

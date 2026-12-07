@@ -18,7 +18,7 @@ import {
 import { ApiReplyError, joinSave, savePage } from "../src/api/api-reply.mjs";
 import { callSave, savedLine } from "../src/api/api-agent.mjs";
 import { questionLine } from "../src/agent/agent-prompt.ts";
-import { saveWhat } from "../src/agent/agent-save.mjs";
+import { saveWhat } from "../src/agent/agent-save.ts";
 
 const BASE = "https://shop.example/api";
 const FIRST = `${BASE}/orders?status=open`;

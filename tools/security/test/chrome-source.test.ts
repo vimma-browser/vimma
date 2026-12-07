@@ -234,7 +234,7 @@ describe("chrome code", () => {
     expect(text).toContain(
       "await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));",
     );
-    const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.mjs"), "utf8");
+    const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.ts"), "utf8");
     expect(core).toContain('versionArgs: Object.freeze(["--version"]),');
     expect(core).toContain(
       'if (!/^[0-9a-f]{16,64}$/.test(mark)) throw new Error("the mark is not hex");\n' +

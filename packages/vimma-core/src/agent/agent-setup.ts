@@ -10,7 +10,7 @@
 // set, the way Ollama's documentation says to: a new name that shares the original's weights.
 // The caller passes `fetch`, as for the providers.
 
-import { CLIS } from "./agent-cli.mjs";
+import { CLIS } from "./agent-cli.ts";
 import { MAX_PRICE, checkEndpoint, isLocalEndpoint } from "./agent-providers.ts";
 import type { Fetch } from "./agent-providers.ts";
 import type { AgentProviderConfig } from "../config/config.mjs";

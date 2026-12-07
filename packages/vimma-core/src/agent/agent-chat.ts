@@ -14,7 +14,7 @@ import { closest } from "../keys/actions.mjs";
 import { AGENT_GLYPH } from "./agent.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import { endHint } from "./agent-end.ts";
-import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.mjs";
+import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.ts";
 import {
   checkpointText,
   isCheckpoint,
