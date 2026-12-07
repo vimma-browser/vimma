@@ -11,33 +11,34 @@ import { displayKey } from "../keys/keys.mjs";
 import { MODES, isMode } from "../keys/modes.mjs";
 import { ADDONS_GROUP } from "../keys/keymap.mjs";
 
-/** @import { Keymap } from "../keys/keymap.mjs" */
-/**
- * @typedef {object} BindingRow
- * @property {string} id
- * @property {string} name
- * @property {string} group
- * @property {string} description
- * @property {string[]} bindings  the keys a user presses (keymap.keysFor), not config notation
- * @property {boolean} overridden
- * @property {boolean} runnable     false greys the row out (see isRunnable)
- */
+import type { Keymap } from "../keys/keymap.mjs";
+export type BindingRow = {
+  id: string;
+  name: string;
+  group: string;
+  description: string;
+  /** the keys a user presses (keymap.keysFor), not config notation */
+  bindings: string[];
+  overridden: boolean;
+  /** false greys the row out (see isRunnable) */
+  runnable: boolean;
+};
 
 /** The overlay group of the Firefox keys `[firefox] enable` keeps on. */
 export const FIREFOX_ON_GROUP = "Firefox (on in config.toml)";
 
-/**
- * @param {Keymap} keymap
- * @param {{ runnable?: ReadonlySet<string>,
- *   firefox?: readonly { chord: string, id: string, label: string }[] }} [options]
- *   runnable: action ids the host implements, undefined marks every row runnable (isRunnable's
- *   default); firefox: the window's Firefox keys that are on, from the host, last
- *   (docs/specs/firefox-keys.md decision 9)
- * @returns {BindingRow[]}
- */
-export function bindingTable(keymap, { runnable, firefox = [] } = {}) {
-  /** @type {BindingRow[]} */
-  const commands = keymap.commands().map((c) => ({
+type BindingTableOptions = {
+  /** action ids the host implements; undefined marks every row runnable (isRunnable's default) */
+  runnable?: ReadonlySet<string>;
+  /** the window's Firefox keys that are on, from the host, last (firefox-keys.md decision 9) */
+  firefox?: readonly { chord: string; id: string; label: string }[];
+};
+
+export function bindingTable(
+  keymap: Keymap,
+  { runnable, firefox = [] }: BindingTableOptions = {},
+): BindingRow[] {
+  const commands: BindingRow[] = keymap.commands().map((c) => ({
     id: "cmdline.run",
     name: c.name,
     group: "Commands",
@@ -46,8 +47,7 @@ export function bindingTable(keymap, { runnable, firefox = [] } = {}) {
     overridden: false,
     runnable: isRunnable("cmdline.run", runnable),
   }));
-  /** @type {BindingRow[]} */
-  const on = firefox.map((k) => ({
+  const on: BindingRow[] = firefox.map((k) => ({
     id: k.id,
     name: k.id,
     group: FIREFOX_ON_GROUP,
@@ -59,8 +59,7 @@ export function bindingTable(keymap, { runnable, firefox = [] } = {}) {
   const actions = actionRows(keymap, runnable);
   // docs/specs/keyboard-logins.md behaviour 12: the [addons.keys] bindings close the Add-ons
   // group, so it stays one group.
-  /** @type {BindingRow[]} */
-  const addons = keymap.addonKeys().map((k) => ({
+  const addons: BindingRow[] = keymap.addonKeys().map((k) => ({
     id: "addons.run",
     name: k.name,
     group: ADDONS_GROUP,
@@ -82,19 +81,13 @@ const LAST_NUMBERED_TAB = "select_tab_9";
  * How to reach tab 10 and above (issue #1302), from the live keymap: `{N}` before a key of
  * `next_tab` that is one bare sequence (`gt`), where a count applies, and `:tab N`, which works
  * whatever the keys are.
- * @param {Keymap} keymap
  */
-function beyondNine(keymap) {
+function beyondNine(keymap: Keymap) {
   const key = keymap.keysFor("next_tab").find((k) => !k.includes("+") && !k.includes(" "));
   return `tab 10 and above: ${key ? `{N}${key} or ` : ""}:tab N`;
 }
 
-/**
- * @param {Keymap} keymap
- * @param {ReadonlySet<string> | undefined} runnable
- * @returns {BindingRow[]}
- */
-function actionRows(keymap, runnable) {
+function actionRows(keymap: Keymap, runnable: ReadonlySet<string> | undefined): BindingRow[] {
   const beyond = beyondNine(keymap);
   return ACTIONS.map((a) => ({
     id: a.id,
@@ -107,47 +100,43 @@ function actionRows(keymap, runnable) {
   }));
 }
 
-/**
- * One line naming the keys `prefix` and `leader` stand for, to head a listing.
- * @param {Keymap} keymap
- * @returns {string}
- */
-export function keyLegend(keymap) {
+/** One line naming the keys `prefix` and `leader` stand for, to head a listing. */
+export function keyLegend(keymap: Keymap): string {
   return keymap.legend();
 }
 
-/**
- * @typedef {object} JsonKey
- * @property {string} keys      as pressed, e.g. `ctrl+b shift+t`
- * @property {string[]} chords  `keys` split on spaces: `["ctrl+b", "shift+t"]`; `gt` stays one
- * @property {string} [mode]    only on a binding limited to one mode (`esc [help]`)
- */
-/**
- * @typedef {object} JsonAction
- * @property {string} name         the config.toml and `:` command name
- * @property {string} description
- * @property {JsonKey[]} keys      empty when the action has no default key
- */
-/**
- * @typedef {object} BindingsJson
- * @property {1} version  bumped only when the shape changes
- * @property {string} generated
- * @property {string} prefix
- * @property {string} legend
- * @property {string[]} modes
- * @property {{ name: string, actions: JsonAction[] }[]} groups
- */
+export type JsonKey = {
+  /** as pressed, e.g. `ctrl+b shift+t` */
+  keys: string;
+  /** `keys` split on spaces: `["ctrl+b", "shift+t"]`; `gt` stays one */
+  chords: string[];
+  /** only on a binding limited to one mode (`esc [help]`) */
+  mode?: string;
+};
+export type JsonAction = {
+  /** the config.toml and `:` command name */
+  name: string;
+  description: string;
+  /** empty when the action has no default key */
+  keys: JsonKey[];
+};
+export type BindingsJson = {
+  /** bumped only when the shape changes */
+  version: 1;
+  generated: string;
+  prefix: string;
+  legend: string;
+  modes: string[];
+  groups: { name: string; actions: JsonAction[] }[];
+};
 
 /**
  * docs/bindings.json, the machine-readable twin of docs/bindings.md that vimma.dev mirrors
  * (docs/specs/site-keys-mirror.md). Built from bindingTable, so groups and actions keep the
  * overlay's order and keys cannot disagree with it.
- * @param {Keymap} keymap
- * @returns {BindingsJson}
  */
-export function bindingsJson(keymap) {
-  /** @type {BindingsJson["groups"]} */
-  const groups = [];
+export function bindingsJson(keymap: Keymap): BindingsJson {
+  const groups: BindingsJson["groups"] = [];
   for (const r of bindingTable(keymap)) {
     let group = groups.at(-1);
     if (group?.name !== r.group) {
@@ -158,8 +147,7 @@ export function bindingsJson(keymap) {
       const m = / \[([a-z]+)\]$/.exec(text);
       const mode = m?.[1] && (isMode(m[1]) || m[1] === "pdf") ? m[1] : undefined;
       const pressed = mode ? text.slice(0, -` [${mode}]`.length) : text;
-      /** @type {JsonKey} */
-      const key = { keys: pressed, chords: pressed.split(" ") };
+      const key: JsonKey = { keys: pressed, chords: pressed.split(" ") };
       if (mode) key.mode = mode;
       return key;
     });
@@ -177,13 +165,8 @@ export function bindingsJson(keymap) {
   };
 }
 
-/**
- * Case-insensitive substring filter over name, description and bindings.
- * @param {BindingRow[]} rows
- * @param {string} query
- * @returns {BindingRow[]}
- */
-export function filterBindings(rows, query) {
+/** Case-insensitive substring filter over name, description and bindings. */
+export function filterBindings(rows: BindingRow[], query: string): BindingRow[] {
   const q = query.trim().toLowerCase();
   if (!q) return rows;
   return rows.filter((r) =>
@@ -191,16 +174,11 @@ export function filterBindings(rows, query) {
   );
 }
 
-/**
- * Plain-text table grouped by action group. `*` marks user overrides.
- * @param {BindingRow[]} rows
- * @returns {string}
- */
-export function renderHelpText(rows) {
+/** Plain-text table grouped by action group. `*` marks user overrides. */
+export function renderHelpText(rows: BindingRow[]): string {
   const nameW = Math.max(...rows.map((r) => r.name.length));
   const keysW = Math.max(...rows.map((r) => r.bindings.join(", ").length));
-  /** @type {string[]} */
-  const out = [];
+  const out: string[] = [];
   let group = "";
   for (const r of rows) {
     if (r.group !== group) {

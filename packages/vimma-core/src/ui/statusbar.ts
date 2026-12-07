@@ -23,122 +23,190 @@ import { upperLast } from "../page/hints.mjs";
 
 export { textWidth };
 
-/** @import { Mode } from "../keys/modes.mjs" */
-/** @import { ConfigError } from "../config/config.mjs" */
-/** @import { FindStatus } from "../page/find.mjs" */
+import type { Mode } from "../keys/modes.mjs";
+import type { ConfigError } from "../config/config.mjs";
+import type { FindStatus } from "../page/find.mjs";
+import type { HintAction } from "../page/hints.mjs";
+import type { PdfState } from "../page/pdf.mjs";
+import type { UpdateNotice } from "../updates/updates.mjs";
+import type { DownloadSegment } from "./downloads.ts";
 
-/**
- * @typedef {object} Segment
- * @property {string} id
- * @property {string} text
- * @property {string} fg            theme token name (`--vimma-…`)
- * @property {string | null} bg     theme token name, or null for the bar's background
- * @property {"left" | "right"} side
- * @property {number} priority      0 = most important; higher gives way first
- * @property {number} min           shortest width it may be shrunk to
- * @property {"end" | "middle" | "url" | "none"} cut  "url": truncateUrl with `origin`
- * @property {UrlOrigin | null} [origin]  for `cut: "url"`
- * @property {string} [label]  the accessible text, when the shown text leans on a glyph
- *   (m7-a11y: no meaning by glyph alone)
- * @property {boolean} [keep]  never dropped: cut to its `min` while others give way, and past it
- *   only as the last resort
- * @property {boolean} [dot]  the agent segment's alone: it shows the dot of a step that just ran
- *   (`◇ agent ·`), which the control socket's `state.agent.ran` reports as drawn
- */
+export type Segment = {
+  id: string;
+  text: string;
+  /** theme token name (`--vimma-…`) */
+  fg: string;
+  /** theme token name, or null for the bar's background */
+  bg: string | null;
+  side: "left" | "right";
+  /** 0 = most important; higher gives way first */
+  priority: number;
+  /** shortest width it may be shrunk to */
+  min: number;
+  /** "url": truncateUrl with `origin` */
+  cut: "end" | "middle" | "url" | "none";
+  /** for `cut: "url"` */
+  origin?: UrlOrigin | null;
+  /** the accessible text, when the shown text leans on a glyph (m7-a11y: no meaning by glyph alone) */
+  label?: string;
+  /** never dropped: cut to its `min` while others give way, and past it only as the last resort */
+  keep?: boolean;
+  /**
+   * the agent segment's alone: it shows the dot of a step that just ran (`◇ agent ·`), which the
+   * control socket's `state.agent.ran` reports as drawn
+   */
+  dot?: boolean;
+};
 
 /**
  * The host of a URL as the bar shows it, and its registrable domain (eTLD+1; the whole host for
  * an IP address), both in display form, from the host (`Services.eTLD`).
- * @typedef {{ host: string, base: string }} UrlOrigin
  */
+export type UrlOrigin = { host: string; base: string };
+
+/** The pane segment's input (StatusInput's `pane`). */
+type PaneStatus = {
+  index: number;
+  count: number;
+  hidden?: boolean;
+  split?: number;
+  splits?: number;
+};
 
 /**
  * The pane segment: `S2 pane 1/3` while a split shows in a workspace with several, `3 splits
  * hidden` on a lone tab with several (docs/specs/multiple-splits.md decision 14), else as with
  * one split.
- * @param {{ index: number, count: number, hidden?: boolean, split?: number, splits?: number }} pane
  */
-function paneText({ index, count, hidden, split, splits = 1 }) {
+function paneText({ index, count, hidden, split, splits = 1 }: PaneStatus) {
   if (hidden) return splits > 1 ? `${splits} splits hidden` : `split ${count} hidden`;
   const place = `pane ${index}/${count}`;
   return splits > 1 && split !== undefined ? `${splitLabel(split)} ${place}` : place;
 }
 
-/**
- * @typedef {object} StatusInput
- * @property {Mode} mode
- * @property {readonly string[]} [pending]      dispatcher.pending()
- * @property {{ name: string, index: number, color?: string, private?: boolean } | null} [workspace]
- *   `private`: the private workspace (docs/specs/private-workspace.md), `◆ private`
- * @property {number | null} [temporary]  the selected tab's temporary container's number in the
- *   window, `◇ tmp1` (docs/specs/temporary-containers.md decision 16); null for any other tab
- * @property {{ index: number, count: number, title?: string | null, url?: string | null,
- *   label?: string | null, origin?: UrlOrigin | null } | null} [tab]
- * @property {{ index: number, count: number, hidden?: boolean, split?: number, splits?: number }
- *   | null} [pane]  `hidden`: the split is kept as a view that is not shown
- *   (docs/specs/side-panel-unsplit.md decision 27); `split`, the shown split's number, and
- *   `splits`, how many the workspace has (docs/specs/multiple-splits.md decision 14)
- * @property {boolean} [loading]
- * @property {number | null} [progress]          0..1
- * @property {readonly ConfigError[]} [configErrors]
- * @property {string} [configFile]
- * @property {readonly string[]} [alerts]  persistent errors (containers off: no workspaces)
- * @property {FindStatus | null} [find]          the current `/` or `?` find (spec m1-find)
- * @property {{ waiting: number, minutes: number | null, ran: boolean, builtin?: string | null,
- *   allowance?: string | null } | null} [agent]  AI agents (docs/specs/vimma-mcp.md decision
- *   24): questions waiting, the shortest grant's minutes left (Infinity for a grant of the whole
- *   connection), a request that just ran, the built-in agent's running tasks
- *   (docs/specs/builtin-agent.md Behaviour 35), and a standing write allowance in force with the
- *   writes it has left (docs/specs/agent-apis.md behaviour 42)
- * @property {boolean} [toolbarHidden]  Firefox's toolbar is hidden (docs/specs/toolbar-toggle.md):
- *   the bar then carries its security and private-browsing cues; shown, those are left out
- * @property {SecurityLevel} [security]  the selected page's connection (securityFromState)
- * @property {boolean} [privateWindow]  a private browsing window
- * @property {readonly string[]} [sharing]  devices the page uses (sharingCues)
- * @property {UpdateNotice | null} [update]  a newer Vimma, or an update problem
- *   (docs/specs/m6a-updater.md §5, updateNotice)
- * @property {ElementStatus | null} [element]  the focused text block in ELEMENT mode
- * @property {HintStatus | null} [hint]  the hint session (hints.mjs hintStatus)
- * @property {HoverStatus | null} [hover]  the selected tab's hover (docs/specs/hover.md)
- * @property {boolean} [scrollArea]  the scroll keys move an area `gs` or a click chose in the
- *   selected tab, not the page's own (docs/specs/scroll-area.md)
- * @property {import("../page/pdf.mjs").PdfState | null} [pdf]  the PDF viewer's state, when the
- *   selected tab shows it (docs/specs/pdf-mode.md decision 13)
- * @property {string | null} [popups]  the selected page has Firefox's pop-up blocked bar: the cue
- *   (popups.mjs popupCue, docs/specs/popup-blocked.md)
- * @property {import("./downloads.ts").DownloadSegment | null} [downloads]  the window's
- *   downloads (downloads.mjs downloadSegment, docs/specs/downloads.md decision 9)
- * @property {boolean} [tabLineHasTab]  the tab line is drawn and `[statusbar] tab = false`: the
- *   line shows the tab's place and name, so the bar leaves them out (docs/specs/tab-line.md
- *   decision 16); the URL stays
- * @property {{ name: string, count: number } | null} [recording]  a recording of a site's
- *   requests runs: its name and the operations seen so far (docs/specs/recorded-apis.md
- *   behaviour 3)
- * @property {readonly string[]} [unkept]  the names of stopped recordings that are not kept yet,
- *   sorted (docs/specs/recorded-apis.md behaviour 3)
- */
+export type StatusInput = {
+  mode: Mode;
+  /** dispatcher.pending() */
+  pending?: readonly string[];
+  /** `private`: the private workspace (docs/specs/private-workspace.md), `◆ private` */
+  workspace?: { name: string; index: number; color?: string; private?: boolean } | null;
+  /**
+   * the selected tab's temporary container's number in the window, `◇ tmp1`
+   * (docs/specs/temporary-containers.md decision 16); null for every other tab
+   */
+  temporary?: number | null;
+  tab?: {
+    index: number;
+    count: number;
+    title?: string | null;
+    url?: string | null;
+    label?: string | null;
+    origin?: UrlOrigin | null;
+  } | null;
+  /**
+   * `hidden`: the split is kept as a view that is not shown (docs/specs/side-panel-unsplit.md
+   * decision 27); `split`, the shown split's number, and `splits`, how many the workspace has
+   * (docs/specs/multiple-splits.md decision 14)
+   */
+  pane?: PaneStatus | null;
+  loading?: boolean;
+  /** 0..1 */
+  progress?: number | null;
+  configErrors?: readonly ConfigError[];
+  configFile?: string;
+  /** persistent errors (containers off: no workspaces) */
+  alerts?: readonly string[];
+  /** the current `/` or `?` find (spec m1-find) */
+  find?: FindStatus | null;
+  /**
+   * AI agents (docs/specs/vimma-mcp.md decision 24): questions waiting, the shortest grant's
+   * minutes left (Infinity for a grant of the whole connection), a request that just ran, the
+   * built-in agent's running tasks (docs/specs/builtin-agent.md Behaviour 35), and a standing
+   * write allowance in force with the writes it has left (docs/specs/agent-apis.md behaviour 42)
+   */
+  agent?: {
+    waiting: number;
+    minutes: number | null;
+    ran: boolean;
+    builtin?: string | null;
+    allowance?: string | null;
+  } | null;
+  /**
+   * Firefox's toolbar is hidden (docs/specs/toolbar-toggle.md): the bar then carries its
+   * security and private-browsing cues; shown, those are left out
+   */
+  toolbarHidden?: boolean;
+  /** the selected page's connection (securityFromState) */
+  security?: SecurityLevel;
+  /** a private browsing window */
+  privateWindow?: boolean;
+  /** devices the page uses (sharingCues) */
+  sharing?: readonly string[];
+  /** a newer Vimma, or an update problem (docs/specs/m6a-updater.md §5, updateNotice) */
+  update?: UpdateNotice | null;
+  /** the focused text block in ELEMENT mode */
+  element?: ElementStatus | null;
+  /** the hint session (hints.mjs hintStatus) */
+  hint?: HintStatus | null;
+  /** the selected tab's hover (docs/specs/hover.md) */
+  hover?: HoverStatus | null;
+  /**
+   * the scroll keys move an area `gs` or a click chose in the selected tab, not the page's own
+   * (docs/specs/scroll-area.md)
+   */
+  scrollArea?: boolean;
+  /** the PDF viewer's state, when the selected tab shows it (docs/specs/pdf-mode.md decision 13) */
+  pdf?: PdfState | null;
+  /**
+   * the selected page has Firefox's pop-up blocked bar: the cue (popups.ts popupCue,
+   * docs/specs/popup-blocked.md)
+   */
+  popups?: string | null;
+  /** the window's downloads (downloads.ts downloadSegment, docs/specs/downloads.md decision 9) */
+  downloads?: DownloadSegment | null;
+  /**
+   * the tab line is drawn and `[statusbar] tab = false`: the line shows the tab's place and
+   * name, so the bar leaves them out (docs/specs/tab-line.md decision 16); the URL stays
+   */
+  tabLineHasTab?: boolean;
+  /**
+   * a recording of a site's requests runs: its name and the operations seen so far
+   * (docs/specs/recorded-apis.md behaviour 3)
+   */
+  recording?: { name: string; count: number } | null;
+  /**
+   * the names of stopped recordings that are not kept yet, sorted (docs/specs/recorded-apis.md
+   * behaviour 3)
+   */
+  unkept?: readonly string[];
+};
 /**
  * A hint session (docs/specs/follow-link-switch.md decision 8): its action, and the first label
  * still on screen, null until the targets are collected. With text filtering
  * (docs/specs/hint-text-filter.md decision 11) also `text`, the filter typed, how many targets
  * it leaves and how many there are.
- * @typedef {{ action: import("../page/hints.mjs").HintAction, label: string | null,
- *   text?: true, filter?: string, shown?: number, all?: number }} HintStatus
  */
+export type HintStatus = {
+  action: HintAction;
+  label: string | null;
+  text?: true;
+  filter?: string;
+  shown?: number;
+  all?: number;
+};
 /**
  * The selected tab's hover (docs/specs/hover.md decision 8): the element's text, cleaned and cut
  * by hints.mjs hoverStatusText, whether an agent holds it, and `seq`, which changes on every
  * hover, so that each is spoken.
- * @typedef {{ text: string, agent: boolean, seq?: number }} HoverStatus
  */
+export type HoverStatus = { text: string; agent: boolean; seq?: number };
 /**
  * The focused text block (docs/specs/element-focus.md decision 5): its kind, its length in
  * characters, and `seq`, which changes on every focus and move, so that each is spoken.
- * @typedef {{ kind: string, length: number, seq: number }} ElementStatus
  */
-/** @import { UpdateNotice } from "../updates/updates.mjs" */
+export type ElementStatus = { kind: string; length: number; seq: number };
 
-/** @typedef {"secure" | "insecure" | "neutral"} SecurityLevel */
+export type SecurityLevel = "secure" | "insecure" | "neutral";
 
 /**
  * The selected page's connection, decided as Firefox's identity block decides it
@@ -147,12 +215,9 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  * certificate error page, a certificate exception, a broken connection (mixed content, a weak
  * cipher) or a page not served over a secure connection; "neutral" for the rest (about: pages,
  * files, add-on pages, the start page, http on localhost, which Firefox counts as secure).
- * @param {{ scheme: string, secure: boolean, broken: boolean, certOverride: boolean,
- *   errorPage: boolean, secureContext: boolean }} state  `secure`, `broken`, `certOverride`:
- *   the STATE_IS_SECURE, STATE_IS_BROKEN and STATE_CERT_USER_OVERRIDDEN bits of
- *   `browser.securityUI.state`; `errorPage`: a certificate or HTTPS-Only error page;
- *   `secureContext`: the page's window is a secure context
- * @returns {SecurityLevel}
+ * In the state, `secure`, `broken` and `certOverride` are the STATE_IS_SECURE, STATE_IS_BROKEN
+ * and STATE_CERT_USER_OVERRIDDEN bits of `browser.securityUI.state`; `errorPage` is a
+ * certificate or HTTPS-Only error page; `secureContext`: the page's window is a secure context.
  */
 export function securityFromState({
   scheme,
@@ -161,7 +226,14 @@ export function securityFromState({
   certOverride,
   errorPage,
   secureContext,
-}) {
+}: {
+  scheme: string;
+  secure: boolean;
+  broken: boolean;
+  certOverride: boolean;
+  errorPage: boolean;
+  secureContext: boolean;
+}): SecurityLevel {
   if (errorPage) return "insecure";
   if (scheme !== "http" && scheme !== "https") return "neutral";
   if (certOverride || broken) return "insecure";
@@ -169,23 +241,26 @@ export function securityFromState({
   return secureContext ? "neutral" : "insecure";
 }
 
+/** Firefox's per-tab sharing state, as far as sharingCues reads it. */
+type SharingState = {
+  webRTC?: { camera?: unknown; microphone?: unknown; screen?: unknown } | null;
+  geo?: unknown;
+  xr?: unknown;
+  serial?: unknown;
+};
+
 /**
  * What the page is using, from Firefox's per-tab sharing state (`browser._sharingState`, as
  * browser-sitePermissionPanel.js `updateSharingIndicator` reads it), in the address bar's order.
- * @param {{ webRTC?: { camera?: unknown, microphone?: unknown, screen?: unknown } | null,
- *   geo?: unknown, xr?: unknown, serial?: unknown } | null | undefined} state
- * @returns {string[]}
  */
-export function sharingCues(state) {
+export function sharingCues(state: SharingState | null | undefined): string[] {
   if (!state) return [];
-  /** @type {string[]} */
-  const out = [];
+  const out: string[] = [];
   /**
    * Camera and microphone are nsIMediaManagerService states (1 capturing, 2 disabled: paused);
    * screen a string ending in "Paused" when paused (webrtcUI getCombinedStateForBrowser).
-   * @param {string} name @param {unknown} value
    */
-  const add = (name, value) => {
+  const add = (name: string, value: unknown) => {
     if (!value) return;
     const paused = value === 2 || (typeof value === "string" && value.endsWith("Paused"));
     out.push(paused ? `${name} paused` : name);
@@ -224,20 +299,15 @@ const ELLIPSIS = "…";
 
 /**
  * Total width with one separator column between neighbours.
- * @param {readonly Segment[]} segments
  */
-export function statusWidth(segments) {
+export function statusWidth(segments: readonly Segment[]) {
   if (!segments.length) return 0;
   return segments.reduce((n, s) => n + textWidth(s.text), 0) + segments.length - 1;
 }
 
-/**
- * @param {[string, number][]} parts clusters with their widths
- * @param {number} max columns
- */
-function take(parts, max) {
-  /** @type {string[]} */
-  const out = [];
+/** The clusters of `parts` (each with its width) that fit `max` columns. */
+function take(parts: [string, number][], max: number) {
+  const out: string[] = [];
   let used = 0;
   for (const [cluster, w] of parts) {
     if (used + w > max) break;
@@ -250,17 +320,16 @@ function take(parts, max) {
 /**
  * Cuts `text` to at most `width` columns with one ellipsis, never inside a grapheme cluster;
  * `middle` keeps head and tail. At one column it keeps the first character if that fits.
- * @param {string} text
- * @param {number} width
- * @param {"end" | "middle"} how
  */
-export function truncate(text, width, how) {
+export function truncate(text: string, width: number, how: "end" | "middle") {
   if (textWidth(text) <= width) return text;
   if (width <= 0) return "";
-  /** @type {[string, number][]} */
-  const parts = graphemes(text).map(({ segment }) => [segment, clusterWidth(segment)]);
+  const parts: [string, number][] = graphemes(text).map(({ segment }) => [
+    segment,
+    clusterWidth(segment),
+  ]);
   if (width === 1) {
-    const first = /** @type {[string, number]} */ (parts[0]);
+    const first = parts[0]!;
     return first[1] === 1 ? first[0] : ELLIPSIS;
   }
   const budget = width - 1;
@@ -272,11 +341,8 @@ export function truncate(text, width, how) {
 
 /**
  * Where the host is in `text` (a URL as the bar shows it), with an IPv6 host's brackets.
- * @param {string} text
- * @param {string} host
- * @returns {{ start: number, end: number } | null}
  */
-function findHost(text, host) {
+function findHost(text: string, host: string): { start: number; end: number } | null {
   const scheme = text.indexOf("://");
   const from = scheme >= 0 ? scheme + 3 : 0;
   let start = text.indexOf(host, from);
@@ -297,12 +363,12 @@ function findHost(text, host) {
  * time, as Firefox's address bar keeps the base domain in view. Only when even `…<base domain>…`
  * does not fit is the domain's end cut. Without an origin (about:, file:, a URL with no host) the
  * end is cut, never the middle.
- * @param {string} text
- * @param {number} width
- * @param {UrlOrigin | null | undefined} origin
- * @returns {string | null}
  */
-export function truncateUrl(text, width, origin) {
+export function truncateUrl(
+  text: string,
+  width: number,
+  origin: UrlOrigin | null | undefined,
+): string | null {
   if (textWidth(text) <= width) return text;
   const at = origin ? findHost(text, origin.host) : null;
   if (!origin || !at) return width > 0 ? truncate(text, width, "end") : null;
@@ -325,12 +391,11 @@ export function truncateUrl(text, width, origin) {
 }
 
 /**
- * The host with ever more of its leftmost labels cut, down to its registrable domain.
- * @param {string} host  as in the text (an IPv6 host with its brackets)
- * @param {string} base
- * @param {boolean} cutBefore  something before the host (the scheme) was cut
+ * The host with ever more of its leftmost labels cut, down to its registrable domain. `host` is
+ * as in the text (an IPv6 host with its brackets); `cutBefore`: something before the host (the
+ * scheme) was cut.
  */
-function* hostTails(host, base, cutBefore) {
+function* hostTails(host: string, base: string, cutBefore: boolean) {
   if (host === base || host === `[${base}]` || !host.endsWith(`.${base}`)) {
     yield `${ELLIPSIS}${host}`;
     return;
@@ -343,39 +408,35 @@ function* hostTails(host, base, cutBefore) {
   }
 }
 
-/** The narrowest truncateUrl result for `text`, in columns. @param {string} text @param {UrlOrigin} origin */
-function urlMinWidth(text, origin) {
+/** The narrowest truncateUrl result for `text`, in columns. */
+function urlMinWidth(text: string, origin: UrlOrigin) {
   const at = findHost(text, origin.host);
   if (!at) return Math.min(12, textWidth(text));
   const host = text.slice(at.start, at.end);
   const rest = text.slice(at.end) ? 1 : 0;
   const tails = [...hostTails(host, origin.base, at.start > 0)];
-  return Math.min(textWidth(text), textWidth(/** @type {string} */ (tails.at(-1))) + rest);
+  return Math.min(textWidth(text), textWidth(tails.at(-1)!) + rest);
 }
 
 /**
  * The URL as the bar shows it: no `http(s)://`, no lone trailing `/`. `keepHttp` keeps
  * `http://`, which is part of the warning while the toolbar is hidden (toolbar-toggle 12).
- * @param {string} url
- * @param {{ keepHttp?: boolean }} [options]
  */
-export function displayUrl(url, { keepHttp = false } = {}) {
+export function displayUrl(url: string, { keepHttp = false }: { keepHttp?: boolean } = {}) {
   const m = (keepHttp ? /^https:\/\/(.*)$/i : /^https?:\/\/(.*)$/i).exec(url);
   if (!m) return url;
-  const rest = /** @type {string} */ (m[1]);
+  const rest = m[1]!;
   const slash = rest.indexOf("/");
   return slash === rest.length - 1 ? rest.slice(0, -1) : rest;
 }
 
-/** @param {number} n */
-const chars = (n) => `${n} ${n === 1 ? "char" : "chars"}`;
+const chars = (n: number) => `${n} ${n === 1 ? "char" : "chars"}`;
 
 /**
  * "2 errors", "2 warnings", or for a mix both ("1 error, 2 warnings"): a warning's file still
  * applied, so a count of errors alone would claim more went wrong than did.
- * @param {readonly ConfigError[]} list
  */
-function problemCount(list) {
+function problemCount(list: readonly ConfigError[]) {
   const w = list.filter((e) => e.warning).length;
   const n = list.length - w;
   const errs = `${n} ${n === 1 ? "error" : "errors"}`;
@@ -383,11 +444,9 @@ function problemCount(list) {
   return w === 0 ? errs : n === 0 ? warns : `${errs}, ${warns}`;
 }
 
-/**
- * @param {Partial<Segment> & { id: string, text: string, fg: string, priority: number }} s
- * @returns {Segment}
- */
-function seg(s) {
+function seg(
+  s: Partial<Segment> & { id: string; text: string; fg: string; priority: number },
+): Segment {
   return Object.freeze({ bg: null, side: "left", min: 0, cut: "none", ...s });
 }
 
@@ -398,10 +457,8 @@ const UNKEPT_GLYPH = "○";
 
 /**
  * Every segment the input calls for, untruncated, in on-screen order (left side, then right).
- * @param {StatusInput} input
- * @returns {Segment[]}
  */
-export function statusSegments(input) {
+export function statusSegments(input: StatusInput): Segment[] {
   const {
     mode,
     pending = [],
@@ -432,10 +489,8 @@ export function statusSegments(input) {
     recording = null,
     unkept = [],
   } = input;
-  /** @type {Segment[]} */
-  const left = [];
-  /** @type {Segment[]} */
-  const right = [];
+  const left: Segment[] = [];
+  const right: Segment[] = [];
   left.push(
     seg({
       id: "mode",
@@ -524,7 +579,7 @@ export function statusSegments(input) {
       }),
     );
   } else if (workspace) {
-    const tokens = /** @type {Record<string, string>} */ (WORKSPACE_COLOR_TOKENS);
+    const tokens = WORKSPACE_COLOR_TOKENS as Record<string, string>;
     left.push(
       seg({
         id: "workspace",
@@ -589,7 +644,7 @@ export function statusSegments(input) {
   }
   if (configErrors.length) {
     // An error first when there is one: it is what kept something from applying.
-    const e = /** @type {ConfigError} */ (configErrors.find((x) => !x.warning) ?? configErrors[0]);
+    const e = (configErrors.find((x) => !x.warning) ?? configErrors[0])!;
     const first = formatConfigError(e, e.file ?? configFile);
     right.push(
       seg({
@@ -831,10 +886,8 @@ export function statusSegments(input) {
  * The hint segment's text: `gF`'s two outcomes with a label the user can type now, `sd
  * background · sD go there` (only the first half when the label's last character has no upper
  * case); the switching action's one; none for `f` and `F`, whose outcome case does not change.
- * @param {HintStatus | null} hint
- * @returns {string | null}
  */
-function hintSegmentText(hint) {
+function hintSegmentText(hint: HintStatus | null): string | null {
   const outcome = hintOutcomeText(hint);
   if (!hint?.text || !hint.filter) return outcome;
   // The filter as text, its quotes showing a trailing space; the count before gF's outcome, so
@@ -843,11 +896,7 @@ function hintSegmentText(hint) {
   return outcome ? `${counted} · ${outcome}` : counted;
 }
 
-/**
- * @param {HintStatus | null} hint
- * @returns {string | null}
- */
-function hintOutcomeText(hint) {
+function hintOutcomeText(hint: HintStatus | null): string | null {
   if (!hint?.label) return null;
   if (hint.action === "hint.follow_new_tab_fg") return `${hint.label} go there`;
   if (hint.action !== "hint.follow_new_tab") return null;
@@ -862,15 +911,14 @@ const FILTER_COLUMNS = 24;
  * The end of a filter, where the user is typing: the last FILTER_COLUMNS columns, or `…` and
  * as much of the end as fits beside it. A segment cuts only at its end or middle, so the cut at
  * the start is made here.
- * @param {string} filter
  */
-function filterTail(filter) {
+function filterTail(filter: string) {
   if (textWidth(filter) <= FILTER_COLUMNS) return filter;
   const clusters = [...graphemes(filter)].map((g) => g.segment);
   let out = "";
   let used = 0;
   for (let i = clusters.length - 1; i >= 0; i--) {
-    const seg = /** @type {string} */ (clusters[i]);
+    const seg = clusters[i]!;
     const w = clusterWidth(seg);
     if (used + w > FILTER_COLUMNS - 1) break;
     out = seg + out;
@@ -880,18 +928,18 @@ function filterTail(filter) {
 }
 
 /** What a screen reader hears once when a new-tab hint session starts (decision 9). */
-const HINT_OUTCOMES = /** @type {Record<string, string>} */ ({
+const HINT_OUTCOMES: Record<string, string> = {
   "hint.follow_new_tab": "new tab: lower case opens in the background, upper case goes there",
   "hint.follow_new_tab_fg": "new tab: goes there",
-});
+};
 /**
  * The same with text filtering, where gF always opens in the background
  * (hint-text-filter decision 9).
  */
-const HINT_TEXT_OUTCOMES = /** @type {Record<string, string>} */ ({
+const HINT_TEXT_OUTCOMES: Record<string, string> = {
   "hint.follow_new_tab": "new tab: opens in the background",
   "hint.follow_new_tab_fg": "new tab: goes there",
-});
+};
 /** Said once when a hint session with text filtering starts (hint-text-filter decision 12). */
 const HINT_TEXT_HOW = "type text to filter, a number to pick";
 
@@ -899,30 +947,24 @@ const HINT_TEXT_HOW = "type text to filter, a number to pick";
  * Fits segments into `width` columns: least important first, each is shrunk as far as needed
  * (down to its `min`), else dropped; `mode` (priority 0) is cut, never dropped, and keeps at least
  * one column. Returns the input itself when it fits, and no segments at width 0 or less.
- * @param {readonly Segment[]} segments
- * @param {number} width
- * @returns {Segment[]}
  */
-export function fitStatus(segments, width) {
+export function fitStatus(segments: readonly Segment[], width: number): Segment[] {
   if (width <= 0) return [];
-  if (statusWidth(segments) <= width) return /** @type {Segment[]} */ (segments);
-  /** @type {(Segment | null)[]} */
-  const out = segments.slice();
+  if (statusWidth(segments) <= width) return segments as Segment[];
+  const out: (Segment | null)[] = segments.slice();
   const visit = segments
     .map((s, i) => i)
-    .sort(
-      (a, b) =>
-        /** @type {Segment} */ (segments[b]).priority -
-          /** @type {Segment} */ (segments[a]).priority || b - a,
-    );
-  const current = () => /** @type {Segment[]} */ (out.filter(Boolean));
-  /** @type {number[]} segments with `keep` */
-  const kept = [];
+    .sort((a, b) => segments[b]!.priority - segments[a]!.priority || b - a);
+  // Boolean drops the nulls, but tsc reads only a type predicate as narrowing; the cast stays on
+  // the bare identifier, where it hides no mutant from Stryker.
+  const current = () => out.filter(Boolean as unknown as (s: Segment | null) => s is Segment);
+  // Segments with `keep`.
+  const kept: number[] = [];
   let yielded = false;
   for (const i of visit) {
     let excess = statusWidth(current()) - width;
     if (excess <= 0) break;
-    const s = /** @type {Segment} */ (segments[i]);
+    const s = segments[i]!;
     // A kept segment takes room only from less important ones: before anything that outranks
     // it gives way (the mode, the error, security and in-use cues), it is cut further. Another
     // kept segment (the recording mark) is not one of those: it is cut to its `min` first.
@@ -966,8 +1008,8 @@ export function fitStatus(segments, width) {
   // A kept segment takes back what the others freed (with its separator, if it had to go), the
   // most important first (`kept` is in giving-way order), then the mode its full word.
   for (const i of kept.slice().reverse()) {
-    const s = /** @type {Segment} */ (segments[i]);
-    const now = out[i] ? textWidth(/** @type {Segment} */ (out[i]).text) : -1;
+    const s = segments[i]!;
+    const now = out[i] ? textWidth(out[i]!.text) : -1;
     const room = now + width - statusWidth(current());
     out[i] =
       room < keptFloor(s) ? null : room >= textWidth(s.text) ? s : { ...s, text: cutUrl(s, room) };
@@ -984,15 +1026,12 @@ export function fitStatus(segments, width) {
   return current();
 }
 
-/** @param {number} n */
-const left0 = (n) => Math.max(0, n);
+const left0 = (n: number) => Math.max(0, n);
 
 /**
  * Cuts the modes (priority 0) toward one column to free `excess` columns; returns how many.
- * @param {(Segment | null)[]} out
- * @param {number} excess
  */
-function shortenModes(out, excess) {
+function shortenModes(out: (Segment | null)[], excess: number) {
   let freed = 0;
   out.forEach((s, i) => {
     if (!s || s.priority !== 0 || freed >= excess) return;
@@ -1000,7 +1039,7 @@ function shortenModes(out, excess) {
     const room = Math.max(1, w - (excess - freed));
     if (room < w) {
       out[i] = { ...s, text: truncate(s.text, room, "end") };
-      freed += w - textWidth(/** @type {Segment} */ (out[i]).text);
+      freed += w - textWidth(out[i]!.text);
     }
   });
   return freed;
@@ -1020,30 +1059,30 @@ const KEEP_YIELDS_BELOW = 2.5;
  * address cut at its end still points at its origin); any other at its `min`, because the
  * recording mark cut below `● rec…` would be a glyph that means nothing alone (m7-a11y), so it
  * is dropped whole instead.
- * @param {Segment} s
  */
-function keptFloor(s) {
+function keptFloor(s: Segment) {
   return s.cut === "url" ? 1 : Math.max(1, s.min);
 }
 
 /**
  * Cuts the kept segments further, down to nothing as the last resort, to free `excess` columns.
- * @param {(Segment | null)[]} out
- * @param {readonly Segment[]} segments
- * @param {number[]} kept
- * @param {number} excess
- * @returns {boolean} whether that was enough
+ * Returns whether that was enough.
  */
-function yieldKept(out, segments, kept, excess) {
+function yieldKept(
+  out: (Segment | null)[],
+  segments: readonly Segment[],
+  kept: number[],
+  excess: number,
+): boolean {
   let left = excess;
   for (const i of kept) {
     const now = out[i];
     if (!now || left <= 0) continue;
     const w = textWidth(now.text);
     const room = w - left;
-    if (room >= keptFloor(/** @type {Segment} */ (segments[i]))) {
-      out[i] = { ...now, text: cutUrl(/** @type {Segment} */ (segments[i]), room) };
-      left -= w - textWidth(/** @type {Segment} */ (out[i]).text);
+    if (room >= keptFloor(segments[i]!)) {
+      out[i] = { ...now, text: cutUrl(segments[i]!, room) };
+      left -= w - textWidth(out[i]!.text);
     } else {
       out[i] = null;
       left -= w + 1;
@@ -1052,8 +1091,7 @@ function yieldKept(out, segments, kept, excess) {
   return left <= 0;
 }
 
-/** @param {Segment} s @param {number} width */
-function cutUrl(s, width) {
+function cutUrl(s: Segment, width: number) {
   if (s.cut === "url") return truncateUrl(s.text, width, s.origin) ?? ELLIPSIS;
   // `● rec …` reads as a word left out: the ellipsis goes right after the last word kept.
   const cut = truncate(s.text, width, "end");
@@ -1062,28 +1100,40 @@ function cutUrl(s, width) {
   return cut.endsWith(ELLIPSIS) ? `${cut.slice(0, -ELLIPSIS.length).trimEnd()}${ELLIPSIS}` : cut;
 }
 
-/**
- * @param {StatusInput} input
- * @param {number} width columns available
- */
-export function renderStatusBar(input, width) {
+/** The bar for `input` in `width` columns. */
+export function renderStatusBar(input: StatusInput, width: number) {
   return fitStatus(statusSegments(input), width);
 }
 
 /**
  * Modes whose own focused UI tells a screen reader where it is (the help dialog, the command
  * line's combobox, a panel's list): the status bar does not say them again.
- * @type {ReadonlySet<Mode>}
  */
-const SELF_ANNOUNCING = new Set(["help", "command", "panel", "index"]);
+const SELF_ANNOUNCING: ReadonlySet<Mode> = new Set(["help", "command", "panel", "index"]);
 
 /**
  * What the status bar last said: the mode, the failed search (page and query), how many
  * agent questions were waiting, the focused text block's `seq`, and whether this hint session's
  * outcomes were said.
- * @typedef {{ mode: Mode | null, notFound: string | null, agentWaiting?: number,
- *   element?: number | null, hintTold?: boolean, hover?: number | null }} Announced
  */
+export type Announced = {
+  mode: Mode | null;
+  notFound: string | null;
+  agentWaiting?: number;
+  element?: number | null;
+  hintTold?: boolean;
+  hover?: number | null;
+};
+/** What statusAnnouncement reads of the bar's input. */
+type AnnouncementInput = {
+  mode: Mode;
+  find?: FindStatus | null;
+  url?: string | null;
+  agentWaiting?: number;
+  element?: ElementStatus | null;
+  hint?: HintStatus | null;
+  hover?: HoverStatus | null;
+};
 
 /**
  * What the status bar's polite live region says for `input` (spec m7-a11y), or null for
@@ -1091,21 +1141,25 @@ const SELF_ANNOUNCING = new Set(["help", "command", "panel", "index"]);
  * are skipped as if they never happened (so the way back from them is silent too). A search
  * that found nothing is said once, when the line has closed. Titles and URLs are never said: a
  * screen reader reads the bar on demand (role=status).
- * @param {Announced} last
  * An agent question waiting (docs/specs/vimma-mcp.md decision 24) is said when the count rises.
  * A focused text block (docs/specs/element-focus.md decision 16) is said on each focus and
  * move: its kind and length, as "paragraph, 412 characters". A new-tab hint session
  * (docs/specs/follow-link-switch.md decision 9) says how to choose its outcome, once.
  * A hover (docs/specs/hover.md decision 8) is said once per hover, as "hovering <text>"; its
  * release is not said.
- * @param {{ mode: Mode, find?: FindStatus | null, url?: string | null, agentWaiting?: number,
- *   element?: ElementStatus | null, hint?: HintStatus | null, hover?: HoverStatus | null }} input
- * @returns {{ text: string | null, last: Announced }}
  */
 export function statusAnnouncement(
-  last,
-  { mode, find = null, url = null, agentWaiting = 0, element = null, hint = null, hover = null },
-) {
+  last: Announced,
+  {
+    mode,
+    find = null,
+    url = null,
+    agentWaiting = 0,
+    element = null,
+    hint = null,
+    hover = null,
+  }: AnnouncementInput,
+): { text: string | null; last: Announced } {
   const parts = [];
   let { mode: lastMode, notFound } = last;
   // ELEMENT mode is said with the block it focused, once the frame has said what that is.

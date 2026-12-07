@@ -28,6 +28,11 @@ export * from "./workspaces/workspacedefs.mjs";
 export * from "./panes/splitplan.mjs";
 export * from "./workspaces/switchplan.mjs";
 export * from "./text/textwidth.mjs";
+// statusbar.ts re-exports textWidth as well. The flat copy's type check reads statusbar.mjs
+// through its shim, the TypeScript source, which imports this module from packages/ rather than
+// from the flat copy, and so sees two textWidths; naming the export settles it. At run time both
+// are one binding.
+export { textWidth } from "./text/textwidth.mjs";
 export * from "./workspaces/tablabels.mjs";
 export * from "./workspaces/tabsleep.mjs";
 export * from "./page/find.mjs";
