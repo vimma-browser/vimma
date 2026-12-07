@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.29](https://github.com/vimma-browser/vimma/compare/v0.1.28...v0.1.29) (2026-12-07)
+## [Unreleased]
+
+## [0.1.29](https://github.com/vimma-browser/vimma/compare/v0.1.28...v0.1.29) · Firefox 161.0.1 (2026-12-07)
 
 
 ### Added
@@ -21,8 +23,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 * **ci:** the package repositories' check waits out a deploy still rolling out ([#2123](https://github.com/vimma-browser/vimma/issues/2123)) ([5814517](https://github.com/vimma-browser/vimma/commit/58145173f1d2253eb61ea828ea634e4bbde95fe3)), closes [#2110](https://github.com/vimma-browser/vimma/issues/2110)
 * **help:** the bindings overlay says when its filter matches nothing ([#2121](https://github.com/vimma-browser/vimma/issues/2121)) ([f1a483f](https://github.com/vimma-browser/vimma/commit/f1a483fd11ace67b5d1d9689e7b9aaa47c4d6862))
 * **tools:** spec-lint fails on a repeated decision, behaviour or security rule number ([#2133](https://github.com/vimma-browser/vimma/issues/2133)) ([2372d15](https://github.com/vimma-browser/vimma/commit/2372d15a133d52edf61c7de042351091ec908f22))
-
-## [Unreleased]
 
 ## [0.1.28](https://github.com/vimma-browser/vimma/compare/v0.1.27...v0.1.28) · Firefox 161.0.1 (2026-12-06)
 
