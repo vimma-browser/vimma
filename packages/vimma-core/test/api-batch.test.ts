@@ -809,3 +809,346 @@ describe("a recorded service's batch (recorded-apis behaviours 26 and 31)", () =
     );
   });
 });
+
+// The edges of a batch's summary, its question, its idempotency keys and its result
+// (behaviours 38, 51 and 52, decision 44): each case the summary leaves to the numbered lines,
+// the bounds of the held keys, and each item's words.
+describe("the edges of a batch's summary", () => {
+  const SHOP = buildIndex({
+    openapi: "3.0.3",
+    info: { title: "Shop", version: "1" },
+    paths: {
+      "/items/{owner}": {
+        post: {
+          operationId: "addItem",
+          parameters: [
+            { name: "owner", in: "path", required: true, schema: { type: "string" } },
+            { name: "tag", in: "query", schema: { type: "string" } },
+            { name: "flag", in: "query", schema: { type: "boolean" } },
+            { name: "ids", in: "query", schema: { type: "array", items: { type: "integer" } } },
+          ],
+          requestBody: { content: { "application/json": { schema: { type: "object" } } } },
+        },
+      },
+      "/notes/{owner}": {
+        post: {
+          operationId: "addNote",
+          parameters: [{ name: "owner", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: { content: { "application/json": { schema: { type: "object" } } } },
+        },
+      },
+      "/forms": {
+        post: {
+          operationId: "addForm",
+          requestBody: {
+            content: { "application/x-www-form-urlencoded": { schema: { type: "object" } } },
+          },
+        },
+      },
+      "/plain": {
+        post: {
+          operationId: "addPlain",
+          requestBody: { content: { "application/json": { schema: { type: "object" } } } },
+        },
+      },
+    },
+  });
+  const parsed = parseServiceFile(
+    "shop.toml",
+    'spec = "https://example.com/shop.json"\nbase = "https://shop.example"\n',
+  ).service;
+  if (!parsed) throw new Error("the fixture service file did not parse");
+  const shop = parsed;
+  type Call = { operation: string; args?: Record<string, unknown>; body?: unknown };
+  const sum = (calls: Call[]) => batchSummary(shop, SHOP, calls, buildBatch(shop, SHOP, calls));
+  const item = (args: Record<string, unknown>, body: unknown = { n: 1 }) => ({
+    operation: "addItem",
+    args: { owner: "o", ...args },
+    body,
+  });
+
+  test("a batch of two operations with one method is not summed up", () => {
+    expect(
+      sum([item({}), { operation: "addNote", args: { owner: "o" }, body: { n: 1 } }]),
+    ).toBeNull();
+  });
+
+  test("requests that do not match the calls, or none, are not summed up", () => {
+    const calls = [item({}), item({ owner: "p" })];
+    expect(
+      batchSummary(shop, SHOP, [...calls, item({})], buildBatch(shop, SHOP, calls)),
+    ).toBeNull();
+    expect(batchSummary(shop, SHOP, [], [])).toBeNull();
+  });
+
+  test("a form body, or a body that is not a JSON object, is not summed up", () => {
+    expect(
+      sum([
+        { operation: "addForm", body: { n: 1 } },
+        { operation: "addForm", body: { n: 2 } },
+      ]),
+    ).toBeNull();
+    const one = buildBatch(shop, SHOP, [item({}), item({ owner: "p" })]);
+    for (const body of ["[1]", '"abc"']) {
+      const requests = one.map((r) => ({ ...r, body }));
+      expect(batchSummary(shop, SHOP, [item({}), item({ owner: "p" })], requests), body).toBeNull();
+    }
+  });
+
+  test("a call without a body beside one with an empty body is not summed up", () => {
+    expect(sum([item({}, {}), { operation: "addItem", args: { owner: "p" } }])).toBeNull();
+  });
+
+  test("keys and arguments in another order are the same keys", () => {
+    expect(
+      sum([
+        { operation: "addItem", args: { owner: "o", tag: "a" }, body: { n: 1, m: 2 } },
+        { operation: "addItem", args: { tag: "a", owner: "p" }, body: { m: 2, n: 1 } },
+      ]),
+    ).toMatchObject({
+      fields: [
+        { name: "n", value: "1" },
+        { name: "m", value: "2" },
+        { name: "owner", value: "o, p" },
+      ],
+    });
+  });
+
+  test("calls without arguments are summed up by their bodies", () => {
+    expect(
+      sum([
+        { operation: "addPlain", body: { n: 1 } },
+        { operation: "addPlain", body: { n: 2 } },
+      ]),
+    ).toMatchObject({ url: "https://shop.example/plain", fields: [{ name: "n", value: "1–2" }] });
+  });
+
+  test("an argument given to some calls only is not summed up", () => {
+    expect(sum([item({ tag: "a" }), item({})])).toBeNull();
+  });
+
+  test("objects that differ are listed, and a null beside a number is no range", () => {
+    expect(sum([item({}, { n: { a: 1 } }), item({}, { n: { a: 2 } })])?.fields).toEqual([
+      { name: "n", value: '{"a":1}, {"a":2}' },
+    ]);
+    expect(sum([item({}, { n: null }), item({}, { n: 1 })])?.fields).toEqual([
+      { name: "n", value: "null, 1" },
+    ]);
+  });
+
+  test("a list of values is shown only when each one is shown whole", () => {
+    expect(sum([item({}, { n: "a" }), item({}, { n: "x".repeat(60) })])).toBeNull();
+  });
+
+  test("an argument of a list differs as a list, and is not summed up; one of one value is", () => {
+    expect(sum([item({ ids: [1, 2] }), item({ ids: [3, 4] })])).toBeNull();
+    expect(sum([item({ ids: [5] }), item({ ids: [6] })])).toMatchObject({
+      fields: [
+        { name: "n", value: "1" },
+        { name: "ids", value: "5–6" },
+      ],
+    });
+  });
+
+  test("a boolean argument that differs is listed", () => {
+    expect(sum([item({ flag: true }), item({ flag: false })])).toMatchObject({
+      fields: [
+        { name: "n", value: "1" },
+        { name: "flag", value: "true, false" },
+      ],
+    });
+  });
+
+  test("arguments are listed up to 40 columns each", () => {
+    const at = (n: number) => [item({ owner: "x".repeat(n) }), item({ owner: "y".repeat(n) })];
+    expect(sum(at(40))?.fields[1]).toEqual({
+      name: "owner",
+      value: `${"x".repeat(40)}, ${"y".repeat(40)}`,
+    });
+    expect(sum(at(41))).toBeNull();
+  });
+
+  test("an argument the address escapes otherwise is not summed up, whichever request", () => {
+    expect(sum([item({ owner: "a(" }), item({ owner: "b" })])).toBeNull();
+    expect(sum([item({ owner: "b" }), item({ owner: "a(" })])).toBeNull();
+  });
+
+  test("the summary's bound is the longest request's line", () => {
+    const body = (v: string) => ({ a: v, b: v, c: v });
+    const long = "x".repeat(38);
+    expect(sum([item({}, body("s")), item({}, body(long))])).toMatchObject({
+      fields: [
+        { name: "a", value: `"s", "${long}"` },
+        { name: "b", value: `"s", "${long}"` },
+        { name: "c", value: `"s", "${long}"` },
+      ],
+    });
+  });
+
+  test("a batch of equal requests without a body says so", () => {
+    const remove = { operation: "issues/remove-all-labels", args: label(31).args };
+    const calls = [remove, remove];
+    const requests = buildBatch(gh, index, calls);
+    const summary = batchSummary(gh, index, calls, requests);
+    expect(summary).toMatchObject({ fields: [] });
+    expect(batchWhat(requests, { summary: summary ?? undefined }).detail).toBe(
+      `github 2 requests: 2× DELETE ${url(31)}  no body`,
+    );
+  });
+});
+
+describe("the edges of a batch's question", () => {
+  const requests = () => buildBatch(gh, index, [label(31), label(32)]);
+
+  test("the numbered lines join fields with commas, and a request without a body says so", () => {
+    const calls = [
+      { ...label(31), body: { labels: ["a"], note: "b" } },
+      { operation: "issues/remove-all-labels", args: label(32).args },
+    ];
+    expect(batchWhat(buildBatch(gh, index, calls as never)).detail).toBe(
+      `github 2 requests: 1. POST ${url(31)}  labels ["a"], note "b" · ` +
+        `2. DELETE ${url(32)}  no body`,
+    );
+  });
+
+  test("a proposed service's batch is named as proposed, with its base", () => {
+    const what = batchWhat(requests(), { proposed: "https://api.github.com" });
+    expect(what).toMatchObject({ proposed: true, base: "https://api.github.com" });
+    expect(what.detail).toMatch(/^github \(proposed\) 2 requests: /);
+    const plain = batchWhat(requests());
+    for (const key of ["proposed", "base", "session", "signIn"]) {
+      expect(plain, key).not.toHaveProperty(key);
+    }
+  });
+
+  test("headers on any one request are said", () => {
+    const [one, two] = requests();
+    if (!one || !two) throw new Error("no requests");
+    const what = batchWhat([one, { ...two, headers: [["X-Trace", "1"]] } as never]);
+    expect(what).toHaveProperty("headers", true);
+  });
+
+  test("a recorded batch's sign-in is the agent workspace's unless said", () => {
+    expect(batchWhat(requests(), { session: "shop.example" })).toMatchObject({
+      session: "shop.example",
+      signIn: "workspace",
+    });
+  });
+});
+
+describe("the edges of the idempotency keys", () => {
+  const svc = parseServiceFile(
+    "stripe.toml",
+    'spec = "https://example.com/s.json"\nbase = "https://api.stripe.com"\n',
+  ).service;
+  if (!svc) throw new Error("the fixture service file did not parse");
+  const stripe = buildIndex({
+    openapi: "3.0.3",
+    info: { title: "Charges", version: "1" },
+    paths: {
+      "/v1/refunds": {
+        post: {
+          operationId: "PostRefunds",
+          parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }],
+          requestBody: { content: { "application/json": { schema: { type: "object" } } } },
+        },
+      },
+    },
+  });
+  const refund = (charge: string) => buildRequest(svc, stripe, "PostRefunds", { body: { charge } });
+  const keys = () => {
+    let made = 0;
+    return new IdempotencyKeys(() => `key-${++made}`);
+  };
+
+  test("a status of exactly 500 keeps the key", () => {
+    const k = keys();
+    const first = k.key(1, refund("a"));
+    k.settle(1, refund("a"), first, { status: 500 });
+    expect(k.key(1, refund("a"))).toBe(first);
+  });
+
+  test("each unanswered request keeps its own key, and an answer forgets only its own", () => {
+    const k = keys();
+    const a = k.key(1, refund("a"));
+    const b = k.key(1, refund("b"));
+    k.settle(1, refund("a"), a, { unknown: true });
+    k.settle(1, refund("b"), b, { unknown: true });
+    expect([k.key(1, refund("a")), k.key(1, refund("b"))]).toEqual([a, b]);
+    k.settle(1, refund("a"), a, { status: 201 });
+    expect(k.key(1, refund("b"))).toBe(b);
+  });
+
+  test("a request of another content type is another request", () => {
+    const k = keys();
+    const a = k.key(1, refund("a"));
+    k.settle(1, refund("a"), a, { unknown: true });
+    const form = { ...refund("a"), contentType: "application/x-www-form-urlencoded" };
+    expect(k.key(1, form)).not.toBe(a);
+  });
+
+  test("at most 100 keys are held, the oldest going first, a key settled again the newest", () => {
+    const k = keys();
+    const held: string[] = [];
+    for (let i = 0; i < 100; i++) {
+      const key = k.key(1, refund(`c${i}`)) as string;
+      k.settle(1, refund(`c${i}`), key, { unknown: true });
+      held.push(key);
+    }
+    expect(k.key(1, refund("c0"))).toBe(held[0]);
+    // c0 again: now the newest, so c1 is the oldest.
+    k.settle(1, refund("c0"), held[0], { unknown: true });
+    const extra = k.key(1, refund("c100")) as string;
+    k.settle(1, refund("c100"), extra, { unknown: true });
+    expect(k.key(1, refund("c0"))).toBe(held[0]);
+    expect(k.key(1, refund("c1"))).not.toBe(held[1]);
+    expect(k.key(1, refund("c2"))).toBe(held[2]);
+    expect(k.key(1, refund("c100"))).toBe(extra);
+  });
+
+  test("the held requests' characters are bounded, the oldest going first", () => {
+    const k = keys();
+    const big = (c: string) => refund(c.repeat(900 * 1024));
+    const settle = (c: string) => {
+      const key = k.key(1, big(c)) as string;
+      k.settle(1, big(c), key, { unknown: true });
+      return key;
+    };
+    const [a, b, c] = ["a", "b", "c"].map(settle);
+    expect(k.key(1, big("a"))).not.toBe(a);
+    expect([k.key(1, big("b")), k.key(1, big("c"))]).toEqual([b, c]);
+  });
+});
+
+describe("the edges of a batch's result", () => {
+  const one = buildRequest(gh, index, "issues/add-labels", label(31));
+
+  test("a reply's wait is said on its line", () => {
+    const busy = callResult(one, { ...reply(429, { message: "slow" }), retryAfter: "30" }, {});
+    expect(batchResult([{ kind: "failed", result: busy }]).items[0]?.header).toContain(
+      " · Retry-After 30",
+    );
+  });
+
+  test("an item sent again whose outcome is unknown says it waited", () => {
+    const r = batchResult([
+      { kind: "unknown", error: "outcome unknown: no answer", waited: { status: 429, ms: 1500 } },
+    ]);
+    expect(r.items[0]?.header).toBe(
+      "1. (sent again after a wait of 2 s (429)) outcome unknown: no answer",
+    );
+  });
+
+  test("a batch stopped at its first item, or at one not sent, says so", () => {
+    expect(batchResult([{ kind: "failed", error: "refused" }, { kind: "not-sent" }])).toMatchObject(
+      {
+        summary: "the batch stopped at request 1 of 2 (failed): 0 sent before it, 1 not sent",
+        complete: false,
+      },
+    );
+    const ok = callResult(one, reply(201, []), {});
+    expect(batchResult([{ kind: "sent", result: ok }, { kind: "not-sent" }]).summary).toBe(
+      "the batch stopped at request 2 of 2 (not sent): 1 sent before it, 0 not sent",
+    );
+  });
+});
