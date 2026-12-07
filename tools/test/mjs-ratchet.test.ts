@@ -13,12 +13,17 @@ import { describe, expect, it } from "vitest";
 // off the list. Outside the rule: the hooks of tools/claude-plugin and the guards workflows run
 // from the base branch (BASE_GUARDS), which stay .mjs (decision 7), and a script a browser page
 // loads, which is a .js file in a fixtures/ folder. The plugin's tests are inside the rule: only
-// Vitest runs them, on the engines' Node. So are vimma-core's tests (#1114): sync-core copies only
-// the package's src/, which stays JavaScript for Firefox (decision 6), and Vitest alone loads test/.
+// Vitest runs them, on the engines' Node. So are vimma-core's tests (#1114), and since ADR-027 its
+// modules too (#1246): sync-core erases a .ts module's types on the way to Firefox, so a new core
+// module is .ts and the listed ones move folder by folder. The vendored TOML parser stays .mjs,
+// because it is third-party text kept unchanged (ADR-027, decision 1).
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const LIST = new URL("mjs-allowlist.txt", import.meta.url);
-/** vimma-core's tests: Vitest alone loads them; its src/ stays JavaScript (decision 6). */
+/** vimma-core's tests: Vitest alone loads them. */
 const CORE_TESTS = "packages/vimma-core/test/";
+/** vimma-core's modules, which sync-core erases for Firefox (ADR-027); vendor/ is outside. */
+const CORE_SRC = "packages/vimma-core/src/";
+const CORE_VENDOR = "packages/vimma-core/src/vendor/";
 
 /** The listed paths: one per line, `#` starts a comment line. */
 function readAllowlist(text: string): string[] {
@@ -40,11 +45,12 @@ const BASE_GUARDS = [
 ];
 
 /**
- * Whether a tracked path is JavaScript that Node runs under tools/, or one of vimma-core's tests,
- * which the rule covers.
+ * Whether a tracked path is JavaScript that Node runs under tools/, one of vimma-core's tests or
+ * one of its modules, which the rule covers.
  */
 function nodeJavaScript(p: string): boolean {
   if (p.startsWith(CORE_TESTS)) return /\.(?:mjs|cjs|js)$/.test(p);
+  if (p.startsWith(CORE_SRC)) return !p.startsWith(CORE_VENDOR) && /\.(?:mjs|cjs|js)$/.test(p);
   if (!p.startsWith("tools/") || p.startsWith("tools/claude-plugin/hooks/")) return false;
   if (BASE_GUARDS.includes(p)) return false;
   if (p.endsWith(".js") && p.includes("/fixtures/")) return false; // a script a page loads
@@ -75,7 +81,7 @@ function ratchetErrors(tracked: string[], listed: string[]): string[] {
   ];
 }
 
-describe("the .mjs files left under tools/ and in vimma-core's tests (ADR-025, #946, #1114)", () => {
+describe("the .mjs files left under tools/ and in vimma-core (ADR-025, ADR-027, #946, #1114, #1246)", () => {
   it("fails on a new .mjs file and on a listed file that is gone", () => {
     const listed = ["tools/a/old.mjs", "tools/a/moved.mjs"];
     const tracked = ["tools/a/old.mjs", "tools/a/moved.ts", "tools/b/new.mjs", "src/x.mjs"];
@@ -136,14 +142,13 @@ describe("the .mjs files left under tools/ and in vimma-core's tests (ADR-025, #
     expect(hookErrors(tracked)).toEqual([]);
   });
 
-  it("sees vimma-core's tests: only Vitest runs them, on the engines' Node (decision 6)", () => {
+  it("sees vimma-core's tests: only Vitest runs them, on the engines' Node", () => {
     expect(
       ratchetErrors(
         [
           "packages/vimma-core/test/keys.test.mjs",
           "packages/vimma-core/test/fuzz/harness.mjs",
           "packages/vimma-core/test/keys.test.ts",
-          "packages/vimma-core/src/keys/keys.mjs",
           "packages/vimma-core/bench/cases.mjs",
           "packages/other/test/x.test.mjs",
         ],
@@ -152,6 +157,24 @@ describe("the .mjs files left under tools/ and in vimma-core's tests (ADR-025, #
     ).toEqual([
       "packages/vimma-core/test/keys.test.mjs is new: write it as .ts (ADR-025)",
       "packages/vimma-core/test/fuzz/harness.mjs is new: write it as .ts (ADR-025)",
+    ]);
+  });
+
+  it("sees vimma-core's modules, but not the vendored TOML parser (ADR-027, #1246)", () => {
+    expect(
+      ratchetErrors(
+        [
+          "packages/vimma-core/src/keys/keys.mjs",
+          "packages/vimma-core/src/panes/panes.mjs",
+          "packages/vimma-core/src/panes/new.js",
+          "packages/vimma-core/src/panes/layouts.ts",
+          "packages/vimma-core/src/vendor/smol-toml/smol-toml.mjs",
+        ],
+        ["packages/vimma-core/src/keys/keys.mjs"],
+      ),
+    ).toEqual([
+      "packages/vimma-core/src/panes/panes.mjs is new: write it as .ts (ADR-025)",
+      "packages/vimma-core/src/panes/new.js is new: write it as .ts (ADR-025)",
     ]);
   });
 
@@ -169,8 +192,8 @@ describe("the .mjs files left under tools/ and in vimma-core's tests (ADR-025, #
     ]);
   });
 
-  it("lists exactly the .mjs files git tracks under tools/ and vimma-core's tests, sorted", () => {
-    const tracked = execFileSync("git", ["ls-files", "-z", "--", "tools", CORE_TESTS], {
+  it("lists exactly the .mjs files git tracks under tools/ and in vimma-core, sorted", () => {
+    const tracked = execFileSync("git", ["ls-files", "-z", "--", "tools", CORE_TESTS, CORE_SRC], {
       cwd: ROOT,
       encoding: "utf8",
     })
