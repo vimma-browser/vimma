@@ -9,7 +9,7 @@
  * workspace left visible, an extension's `tabs.show`).
  */
 
-import { PlanError } from "../panes/splitplan.mjs";
+import { PlanError } from "../panes/splitplan.ts";
 import { activeWorkspace, findWorkspace } from "./workspaces.mjs";
 
 /** @import { Workspaces, WorkspaceRef } from "./workspaces.mjs" */

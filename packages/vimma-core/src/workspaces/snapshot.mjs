@@ -12,19 +12,19 @@
 
 /** @import { Workspaces } from "./workspaces.mjs" */
 /** @import { WorkspaceState } from "./workspaces.mjs" */
-/** @import { Panes } from "../panes/panes.mjs" */
-/** @import { PaneNode } from "../panes/panes.mjs" */
+/** @import { Panes } from "../panes/panes.ts" */
+/** @import { PaneNode } from "../panes/panes.ts" */
 /** @import { TabLabels, TabLabelWarning } from "./tablabels.mjs" */
-/** @import { NumberedSplit, Splits } from "../panes/splits.mjs" */
+/** @import { NumberedSplit, Splits } from "../panes/splits.ts" */
 /**
  * A step from schema n to n + 1: a schema-n document in, its schema-n + 1 form out (checked).
  * @typedef {(raw: Record<string, unknown>) => unknown} SnapshotMigration
  */
 
-import { MIN_RATIO } from "../panes/panes.mjs";
-import { isLayoutName } from "../panes/layouts.mjs";
+import { MIN_RATIO } from "../panes/panes.ts";
+import { isLayoutName } from "../panes/layouts.ts";
 import { isWorkspaceId, splitsOf } from "./workspaces.mjs";
-import { MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
+import { MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { pruneTabLabels, readTabLabels, writeTabLabels } from "./tablabels.mjs";
 
 export const SCHEMA_VERSION = 1;

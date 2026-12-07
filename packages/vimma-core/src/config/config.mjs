@@ -23,9 +23,9 @@ import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.m
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
 import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
 import { MODES, isKeymapTable } from "../keys/modes.mjs";
-import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.mjs";
-import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
-import { MAIN_SIZE_DEFAULT } from "../panes/layouts.mjs";
+import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
+import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
+import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
 import {
   APPEARANCES,
   BUILTIN_THEMES,
