@@ -132,6 +132,18 @@ describe("the document", () => {
     ]);
   });
 
+  // Recorded-apis decision 73: a paging name every request sent is required, as a call holds it.
+  test("a paging name every request sent is a required query parameter", () => {
+    const doc = exported((d) => {
+      op(d, GET).query = ["lang", "offset"];
+      op(d, GET).paging = ["offset"];
+    });
+    expect(doc.paths["/api/products/{p1}"].get.parameters.slice(1)).toEqual([
+      { name: "lang", in: "query", schema: { type: "string" } },
+      { name: "offset", in: "query", required: true, schema: { type: "string" } },
+    ]);
+  });
+
   test("an operation with no parameter has no parameters list", () => {
     const doc = exported((d) => {
       op(d, POST).headers = [];

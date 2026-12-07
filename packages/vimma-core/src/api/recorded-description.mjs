@@ -13,7 +13,7 @@
  */
 
 import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
-import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
+import { keptBodyType, keptMediaType, pagingName } from "./recorded-constants.mjs";
 import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.mjs";
 
 export const DESCRIPTION_FORMAT = 1;
@@ -114,6 +114,8 @@ export const AGE_WARNING_DAYS = 30;
  *   own hosts; a call's Origin and Referer are made from it
  * @property {string} path  "/api/products/{p1}"; parameters are p1, p2, … in path order
  * @property {string[]} query  parameter names, sorted, unique
+ * @property {string[]} [paging]  decision 73: the paging names of `query` (pagingName) that every
+ *   request sent, sorted, which a call requires; names only, never a value; absent when none
  * @property {string[]} headers  names of the request headers the page's script set, sorted
  * @property {string} [accept]  the `Accept` the page's script set, as keptMediaType keeps it
  *   (behaviour 56): a call sends it in place of Vimma's own; absent when none was kept
@@ -164,6 +166,7 @@ const OPERATION_KEYS = [
   "from",
   "path",
   "query",
+  "paging",
   "headers",
   "accept",
   "contentType",
@@ -296,6 +299,9 @@ function operationOut(op) {
     ["from", op.from],
     ["path", op.path],
     ["query", [...op.query].sort(byCode)],
+    ...(op.paging?.length
+      ? [/** @type {[string, unknown]} */ (["paging", [...op.paging].sort(byCode)])]
+      : []),
     ["headers", [...op.headers].sort(byCode)],
     ...(op.accept === undefined ? [] : [/** @type {[string, unknown]} */ (["accept", op.accept])]),
     ...(op.contentType === undefined
@@ -971,9 +977,10 @@ function checkOperation(value, site, index) {
         k !== "contentType" &&
         k !== "failed" &&
         k !== "created" &&
-        k !== "derivedParams",
+        k !== "derivedParams" &&
+        k !== "paging",
     ),
-    ["graphql", "accept", "contentType", "failed", "created", "derivedParams"],
+    ["graphql", "accept", "contentType", "failed", "created", "derivedParams", "paging"],
   );
   if (typeof op.id !== "string" || !RECORDED_ID.test(op.id)) {
     refuse(`operation ${index + 1} has an id that is not 1 to 100 of A-Z a-z 0-9 _ . / : -`);
@@ -996,6 +1003,12 @@ function checkOperation(value, site, index) {
   }
   checkPath(op.path, where);
   names(op.query, `${where} query`, (s) => QUERY_NAME.test(s));
+  // Decision 73: a name the call requires, so only a paging name the operation's query holds.
+  if (Object.hasOwn(op, "paging")) {
+    const query = /** @type {string[]} */ (op.query);
+    const paging = names(op.paging, `${where} paging`, (s) => query.includes(s) && pagingName(s));
+    if (paging.length === 0) refuse(`${where} paging is empty`);
+  }
   names(op.headers, `${where} headers`, (s) => tokenHeaderProblem(s) === null, true);
   // Held to behaviour 56's rule again, as the recorder kept it: a description is a file of the
   // user's folder, and what it names is sent.

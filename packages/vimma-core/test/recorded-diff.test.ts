@@ -58,6 +58,15 @@ const CHANGES: [string, string, (op: RecordedOperation) => void][] = [
   ["from", READ, (op) => (op.from = "www.shop.example")],
   ["path", READ, (op) => (op.path = "/api/v2/products/{p1}")],
   ["query", READ, (op) => (op.query = ["lang", "page"])],
+  // Decision 73: a paging name every request sent is required, so a call's contract changes.
+  [
+    "paging",
+    READ,
+    (op) => {
+      op.query = ["lang", "offset"];
+      op.paging = ["offset"];
+    },
+  ],
   ["headers", READ, (op) => (op.headers = ["X-Client"])],
   // Behaviour 56: a kept media type is part of what a call sends.
   ["accept", READ, (op) => (op.accept = "application/x.shop+json;version=2")],

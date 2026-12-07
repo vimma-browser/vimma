@@ -129,7 +129,8 @@ function byId(description) {
 /**
  * The diff of behaviour 30: operations added, gone and changed, by id, and the ids of `only` that
  * are gone. An operation has changed when anything a call is made of or checked against differs
- * (callShape): its label as a read, method, hosts, path, query and header names, body and reply
+ * (callShape): its label as a read, method, hosts, path, query and header names, the paging
+ * names a call requires (decision 73), body and reply
  * shapes, the names every reply held, the status class, its GraphQL shape and where its derived
  * values come from. `onlyGone` holds every id of `only` that is not in both descriptions: one the
  * new recording lacks, and one the kept description never held, which selects nothing today and

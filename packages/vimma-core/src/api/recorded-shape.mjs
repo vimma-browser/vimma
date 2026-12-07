@@ -39,6 +39,7 @@ import {
   keptBodyType,
   keptMediaType,
   nameRefused,
+  pagingName,
 } from "./recorded-constants.mjs";
 import { readsAsJson } from "./api-reply.mjs";
 import { DerivedTracker } from "./recorded-derive.mjs";
@@ -1100,6 +1101,8 @@ export function operationId({ kind, method, host, path, graphql }, site) {
  * @property {string} from
  * @property {(string | null)[]} segments  a literal, or null for a parameter
  * @property {Set<string>} query
+ * @property {Set<string>} queryAlways  the names of `query` that every request carried, of which
+ *   the description names the paging ones (decision 73)
  * @property {Map<string, string>} headers  lower case to the name first seen
  * @property {string | null | undefined} accept  the `Accept` every request that a script set one
  *   for carried, as keptMediaType keeps it; undefined: none was set; null: one broke the rule, or
@@ -1331,6 +1334,7 @@ function heldOf(r) {
     from: r.pageHost,
     segments,
     query,
+    queryAlways: new Set(query),
     headers,
     accept: acceptOf(o.requestHeaders),
     contentType: bodyTypeOf(r, body, gql),
@@ -1612,6 +1616,7 @@ function combine(a, b) {
     from: b.from,
     segments: a.segments.map((s, i) => (s === b.segments[i] ? s : null)),
     query: new Set([...a.query, ...b.query].slice(0, MAX_NAMES)),
+    queryAlways: new Set([...a.queryAlways].filter((n) => b.queryAlways.has(n))),
     headers,
     accept: joinAccept(a.accept, b.accept),
     contentType: joinAccept(a.contentType, b.contentType),
@@ -1801,6 +1806,18 @@ function ownContentType(h) {
 }
 
 /**
+ * Decision 73: the paging names (decision 68) every request of the operation sent in its query,
+ * names only, which a call then requires, because a site such as K-Ruoka answers 400 to a
+ * search without the offset its page always sent. Written only when there is one, so that a
+ * description kept before the key reads as it did.
+ * @param {Held} h
+ */
+function pagingOf(h) {
+  const paging = [...h.queryAlways].filter((n) => h.query.has(n) && pagingName(n)).sort();
+  return paging.length ? { paging } : {};
+}
+
+/**
  * @param {Held} h @param {string} id @param {ReadonlySet<string>} notByGet  as heldRead's
  * @returns {RecordedOperation}
  */
@@ -1817,6 +1834,7 @@ function operationOf(h, id, notByGet) {
     from: h.from,
     path: template(h.segments),
     query: [...h.query].sort(),
+    ...pagingOf(h),
     headers: [...h.headers.values()].sort(),
     ...(typeof h.accept === "string" ? { accept: h.accept } : {}),
     ...ownContentType(h),
