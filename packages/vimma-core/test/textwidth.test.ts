@@ -1,4 +1,4 @@
-// Columns of text as a terminal lays it out (text/textwidth.mjs): grapheme clusters, the generated
+// Columns of text as a terminal lays it out (text/textwidth.ts): grapheme clusters, the generated
 // East Asian Wide table at every one of its edges, and the zero-width, emoji and flag rules
 // (mutation testing, #1119).
 import { readFileSync } from "node:fs";

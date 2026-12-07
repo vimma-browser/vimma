@@ -1,4 +1,4 @@
-// The linear-time string edits of text/strings.mjs, case by case. test/fuzz/strings.fuzz.test.ts
+// The linear-time string edits of text/strings.ts, case by case. test/fuzz/strings.fuzz.test.ts
 // checks them against the regular expressions they replaced, but Stryker's suite leaves the fuzz
 // properties out (vitest.config.mjs), so these examples are what kills their mutants (#1119).
 import { describe, expect, test } from "vitest";
