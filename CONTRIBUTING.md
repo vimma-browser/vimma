@@ -378,7 +378,9 @@ Writing a core module in TypeScript:
   on `tools/test/mjs-allowlist.txt`, which only shrinks.
 - Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
   no `<T>x` cast (amaro rejects it). `packages/vimma-core/tsconfig.json` sets
-  `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first.
+  `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first. sync-core also refuses
+  two layouts in which amaro moves text instead of blanking it: a return type on its own line
+  before `=>`, and a type alias after a line without a semicolon.
 - A relative import names the real file, `./x.ts` or `../keys/x.ts`, because Node runs core
   unbuilt from the tools that import it; sync-core rewrites it to the flat `./x.mjs`. A `.mjs`
   module not yet converted imports a `.ts` one by its real name too, in code and in JSDoc
