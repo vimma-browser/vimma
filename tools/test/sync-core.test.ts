@@ -278,6 +278,12 @@ describe("rewriteSpecifiers", () => {
   });
 });
 
+/** The header `surfer license-check` wants on every file under src/ (surfer.json `license`). */
+const MPL_HEADER =
+  "/* This Source Code Form is subject to the terms of the Mozilla Public\n" +
+  " * License, v. 2.0. If a copy of the MPL was not distributed with this\n" +
+  " * file, You can obtain one at http://mozilla.org/MPL/2.0/. */\n";
+
 describe("syncCore on the real package", () => {
   const sync = () => {
     const out = tempDir("vimma-sync-core-");
@@ -722,8 +728,10 @@ describe("TypeScript core modules", () => {
     expect(syncCore(src, to).sort()).toEqual(["find.mjs", "keys.d.mts", "keys.mjs"]);
     expect(filesUnder(to)).toEqual(["find.mjs", "keys.d.mts", "keys.mjs"]);
     const shim = readFileSync(join(to, "keys.d.mts"), "utf8");
-    // One line, as ADR-027 (decision 7) describes it.
-    const target = /^export \* from "([^"]+)";\n$/.exec(shim)?.[1] ?? "";
+    // The MPL header, since `surfer license-check` reads every file under src/; then one line, as
+    // ADR-027 (decision 7) describes it.
+    expect(shim.startsWith(MPL_HEADER)).toBe(true);
+    const target = /^export \* from "([^"]+)";\n$/.exec(shim.slice(MPL_HEADER.length))?.[1] ?? "";
     expect(target).toMatch(/^\.\.\/.*\/keys\/keys\.ts$/);
     expect(posix.join(to.split(sep).join("/"), target)).toBe(
       join(src, "keys/keys.ts").split(sep).join("/"),
