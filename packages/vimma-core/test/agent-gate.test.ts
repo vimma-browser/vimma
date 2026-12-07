@@ -43,7 +43,7 @@ import {
 import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.mjs";
 import { CLI_IDS } from "../src/agent/agent-cli.mjs";
 import { siteKey } from "../src/agent/task-sites.mjs";
-import { callAsk } from "../src/api/api-agent.mjs";
+import { callAsk } from "../src/api/api-agent.ts";
 import { budget } from "./budget.ts";
 import type { Admission, LogOutcome } from "../src/agent/agent.mjs";
 

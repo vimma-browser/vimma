@@ -21,7 +21,7 @@ import {
   shownName,
   tokenItems,
   unusedTokens,
-} from "../src/api/api-list.mjs";
+} from "../src/api/api-list.ts";
 import { pickerKey, openPicker, sectionOf } from "../src/ui/picker.mjs";
 
 const KEPT = {

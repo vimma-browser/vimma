@@ -25,7 +25,7 @@ import {
   shapeReply,
   shownKeys,
 } from "./api-reply.mjs";
-import { nextTarget } from "./api-pages.mjs";
+import { nextTarget } from "./api-pages.ts";
 import { addressForAgent } from "./api-request.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
@@ -1186,7 +1186,7 @@ function leftOut(text, omit, token) {
  * @param {Parameters<typeof callResult>[1]} net
  * @param {Parameters<typeof callResult>[2] & { saveAs: string }} shape
  * @returns {ReturnType<typeof callResult> | { status: number,
- *   page: import("./api-pages.mjs").FetchedPage<import("./api-reply.mjs").SavedPage>,
+ *   page: import("./api-pages.ts").FetchedPage<import("./api-reply.mjs").SavedPage>,
  *   header?: undefined, body?: undefined, next?: undefined, retryAfter?: undefined,
  *   problem?: undefined }}
  * @throws {ApiAgentError}

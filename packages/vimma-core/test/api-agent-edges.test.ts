@@ -26,7 +26,7 @@ import {
   siteServices,
   valueFits,
   writeFields,
-} from "../src/api/api-agent.mjs";
+} from "../src/api/api-agent.ts";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 

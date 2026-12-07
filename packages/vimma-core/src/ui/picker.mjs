@@ -10,7 +10,7 @@
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.mjs";
-import { API_LIST_KEYS } from "../api/api-list.mjs";
+import { API_LIST_KEYS } from "../api/api-list.ts";
 import { deleteWordBackward } from "../text/strings.mjs";
 import { displayLabel } from "../workspaces/tablabels.mjs";
 import { graphemes } from "../text/textwidth.mjs";
@@ -71,7 +71,7 @@ import { graphemes } from "../text/textwidth.mjs";
 /** @import { DownloadItem } from "./downloads.mjs" */
 /** @import { SplitItem } from "../panes/splits.mjs" */
 /** @import { BookmarkItem } from "./bookmark-open.mjs" */
-/** @import { ApiItem } from "../api/api-list.mjs" */
+/** @import { ApiItem } from "../api/api-list.ts" */
 /**
  * @typedef {PickerItem | WorkspaceItem | AddonItem | CommandItem | LogItem | PermissionItem
  *   | PopupItem | DownloadItem | SplitItem | BookmarkItem | ApiItem} AnyItem

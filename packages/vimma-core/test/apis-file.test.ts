@@ -19,7 +19,7 @@ import {
   serviceFiles,
   serviceStem,
 } from "../src/config/apis-file.mjs";
-import { proposalFile, proposalFileText } from "../src/api/api-propose.mjs";
+import { proposalFile, proposalFileText } from "../src/api/api-propose.ts";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
 
 const GITHUB = [

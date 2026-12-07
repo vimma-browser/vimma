@@ -5,7 +5,7 @@
 // skip exactly as it does in a 3.x description.
 import { describe, expect, test } from "vitest";
 import { OpenApiError, buildIndex, indexDescription } from "../src/api/openapi-index.mjs";
-import { addBase, namesBase } from "../src/api/api-propose.mjs";
+import { addBase, namesBase } from "../src/api/api-propose.ts";
 import { liftSwagger } from "../src/api/swagger-lift.mjs";
 
 type Index = ReturnType<typeof buildIndex>;

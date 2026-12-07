@@ -12,7 +12,7 @@ import {
   questionLine,
   requestView,
 } from "../src/agent/agent-prompt.mjs";
-import { ApiAgentError, callResult, callWhat } from "../src/api/api-agent.mjs";
+import { ApiAgentError, callResult, callWhat } from "../src/api/api-agent.ts";
 import {
   IdempotencyKeys,
   MAX_BATCH,
@@ -23,7 +23,7 @@ import {
   batchWhat,
   buildBatch,
   buildRecordedBatch,
-} from "../src/api/api-batch.mjs";
+} from "../src/api/api-batch.ts";
 import { ApiRates, API_WRITE_PER_MINUTE, batchWaitOf } from "../src/api/api-rate.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";

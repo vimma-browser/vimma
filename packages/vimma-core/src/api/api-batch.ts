@@ -19,7 +19,7 @@ import {
   shownName,
   shownValue,
   valueFits,
-} from "./api-agent.mjs";
+} from "./api-agent.ts";
 import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { buildRecordedRequest } from "./recorded-request.mjs";
 
