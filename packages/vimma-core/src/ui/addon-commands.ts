@@ -21,36 +21,52 @@ import {
 import { formatKey } from "../keys/keys.mjs";
 import { xulKeyChord } from "../keys/firefox-keys.mjs";
 
-/** @import { AddonRecord } from "./addons.ts" */
+import type { AddonRecord } from "./addons.ts";
+import type { Chord } from "../keys/keys.mjs";
 
 /**
  * One command as the host reads it from the add-on (ExtensionShortcuts.allCommands): the
  * manifest's, or the user's own shortcut from about:addons.
- * @typedef {{ name: string, description?: string | null, shortcut?: string | null }} DeclaredCommand
  */
-/**
- * @typedef {object} CommandRecord
- * @property {string} addonId
- * @property {string} addon        the add-on's name
- * @property {string} name         the command's name in the manifest
- * @property {string} description  "" when the add-on gives none
- * @property {string} shortcut     "" when the add-on gives none
- */
-/**
- * @typedef {object} CommandItem
- * @property {"command"} kind
- * @property {string} commandId   addonTargetText of the add-on and command: the row's id, which
- *   parseAddonTarget reads back (a button command as the button)
- * @property {string} addonId
- * @property {string} command
- * @property {string} display     the description, or the name when it has none (a button
- *   command's is about:addons' "Activate toolbar button")
- * @property {string} addon       the add-on's name
- * @property {string} shortcut    as the add-on declares it ("Ctrl+Shift+Y"), or ""
- * @property {string | null} takenBy  the Vimma action that has the shortcut's chord, or `prefix`
- *   or `leader` (shortcutTakenBy)
- * @property {boolean} active     never
- */
+export type DeclaredCommand = {
+  name: string;
+  description?: string | null;
+  shortcut?: string | null;
+};
+export type CommandRecord = {
+  addonId: string;
+  /** the add-on's name */
+  addon: string;
+  /** the command's name in the manifest */
+  name: string;
+  /** "" when the add-on gives none */
+  description: string;
+  /** "" when the add-on gives none */
+  shortcut: string;
+};
+export type CommandItem = {
+  kind: "command";
+  /**
+   * addonTargetText of the add-on and command: the row's id, which parseAddonTarget reads back (a
+   * button command as the button)
+   */
+  commandId: string;
+  addonId: string;
+  command: string;
+  /**
+   * the description, or the name when it has none (a button command's is about:addons' "Activate
+   * toolbar button")
+   */
+  display: string;
+  /** the add-on's name */
+  addon: string;
+  /** as the add-on declares it ("Ctrl+Shift+Y"), or "" */
+  shortcut: string;
+  /** the Vimma action that has the shortcut's chord, or `prefix` or `leader` (shortcutTakenBy) */
+  takenBy: string | null;
+  /** never */
+  active: boolean;
+};
 
 /**
  * The commands the picker may list: those of the add-ons the add-on picker lists (isListedAddon:
@@ -59,11 +75,11 @@ import { xulKeyChord } from "../keys/firefox-keys.mjs";
  * page or sidebar action (addon-manager.md, Out of scope), a name over ADDON_COMMAND_MAX or one
  * with a control or format character gives a target parseAddonTarget refuses, and a row that
  * could only say so is left out.
- * @param {readonly AddonRecord[]} addons
- * @param {(addonId: string) => readonly DeclaredCommand[] | undefined} declared
- * @returns {CommandRecord[]}
  */
-export function commandRecords(addons, declared) {
+export function commandRecords(
+  addons: readonly AddonRecord[],
+  declared: (addonId: string) => readonly DeclaredCommand[] | undefined,
+): CommandRecord[] {
   return addons
     .filter((a) => isListedAddon(a) && a.enabled)
     .flatMap((a) =>
@@ -84,10 +100,16 @@ export function commandRecords(addons, declared) {
  * running, in the extension layer's own words, or declares no command the layer would run. The
  * add-on picker stays open, because an empty picker in its place would say less and lose the
  * user's place in the list.
- * @param {{ name: string, enabled: boolean, running: boolean }} addon
- * @returns {string}
  */
-export function noCommandsText({ name, enabled, running }) {
+export function noCommandsText({
+  name,
+  enabled,
+  running,
+}: {
+  name: string;
+  enabled: boolean;
+  running: boolean;
+}): string {
   if (!enabled) {
     const state = { name, enabled, privateAllowed: true, commands: [] };
     const off = planAddonRun({ id: name, command: null }, state, { privateWindow: false });
@@ -107,13 +129,12 @@ const BUTTON_LABEL = "Activate toolbar button";
  * within an add-on in its own order of commands (the sort is stable). The add-on's name, a
  * description and a shortcut are the add-on's own text, so a row carries them without controls
  * (withoutControls); a command's name has none (commandRecords).
- * @param {readonly CommandRecord[]} records
- * @param {{ taken: (shortcut: string) => string | null }} options
- * @returns {CommandItem[]}
  */
-export function commandItems(records, { taken }) {
-  /** @param {CommandRecord} r */
-  const key = (r) => r.addon.toLocaleLowerCase();
+export function commandItems(
+  records: readonly CommandRecord[],
+  { taken }: { taken: (shortcut: string) => string | null },
+): CommandItem[] {
+  const key = (r: CommandRecord) => r.addon.toLocaleLowerCase();
   return [...records]
     .sort(
       (a, b) =>
@@ -123,7 +144,7 @@ export function commandItems(records, { taken }) {
     .map((r) => {
       const shortcut = withoutControls(r.shortcut);
       return Object.freeze({
-        kind: /** @type {const} */ ("command"),
+        kind: "command",
         commandId: addonTargetText({ id: r.addonId, command: r.name }),
         addonId: r.addonId,
         command: r.name,
@@ -138,11 +159,8 @@ export function commandItems(records, { taken }) {
     });
 }
 
-/**
- * The row's right-hand cell: the shortcut, then `key taken by Vimma: <action>` when taken.
- * @param {CommandItem} item
- */
-export function commandRowText(item) {
+/** The row's right-hand cell: the shortcut, then `key taken by Vimma: <action>` when taken. */
+export function commandRowText(item: CommandItem) {
   return [
     ...(item.shortcut ? [item.shortcut] : []),
     ...(item.takenBy ? [`key taken by Vimma: ${item.takenBy}`] : []),
@@ -150,15 +168,13 @@ export function commandRowText(item) {
 }
 
 /** A manifest's named keys that are a character (ShortcutUtils.validate's BASIC_KEYS). */
-/** @type {Readonly<Record<string, string>>} */
-const SHORTCUT_CHARS = Object.freeze({ Comma: ",", Period: "." });
+const SHORTCUT_CHARS: Readonly<Record<string, string>> = Object.freeze({ Comma: ",", Period: "." });
 
 /**
  * ShortcutUtils.chromeModifierKeyMap (toolkit/modules/ShortcutUtils.sys.mjs): `Ctrl` and
  * `Command` are both accel, cmd on macOS and ctrl elsewhere; `MacCtrl` is ctrl.
- * @type {Readonly<Record<string, string>>}
  */
-const SHORTCUT_MODIFIERS = Object.freeze({
+const SHORTCUT_MODIFIERS: Readonly<Record<string, string>> = Object.freeze({
   Alt: "alt",
   Command: "accel",
   Ctrl: "accel",
@@ -171,18 +187,14 @@ const SHORTCUT_MODIFIERS = Object.freeze({
  * (a media key, F13 and up, or text that is no shortcut). It builds the element's attributes as
  * ExtensionShortcuts.buildKeyFromShortcut does and reads them as Firefox's own keys are read
  * (xulKeyChord), so a shifted digit is its symbol, as in Vimma's notation.
- * @param {string} shortcut
- * @param {{ mac?: boolean }} [options]
- * @returns {string | null}
  */
-function shortcutChord(shortcut, { mac = false } = {}) {
+function shortcutChord(shortcut: string, { mac = false }: { mac?: boolean } = {}): string | null {
   const parts = shortcut.split("+").map((p) => p.trim());
-  const key = /** @type {string} */ (parts.pop());
-  /** @type {string[]} */
-  const modifiers = [];
+  const key = parts.pop()!;
+  const modifiers: string[] = [];
   for (const p of parts) {
     if (!Object.hasOwn(SHORTCUT_MODIFIERS, p)) return null;
-    modifiers.push(/** @type {string} */ (SHORTCUT_MODIFIERS[p]));
+    modifiers.push(SHORTCUT_MODIFIERS[p]!);
   }
   const char = Object.hasOwn(SHORTCUT_CHARS, key)
     ? SHORTCUT_CHARS[key]
@@ -205,13 +217,13 @@ function shortcutChord(shortcut, { mac = false } = {}) {
  * Vimma keeps such a chord (keyboard-logins decision 11): the picker marks the command and
  * still runs it. Firefox's keysets of add-ons are never turned off by `[firefox] disable`, so
  * these are all the chords Vimma takes from an add-on.
- * @param {string} shortcut  as the add-on declares it ("Ctrl+Shift+Y")
- * @param {{ prefix: import("../keys/keys.mjs").Chord, leader: import("../keys/keys.mjs").Chord,
- *   keysOutsidePrefix: () => Map<string, string> }} keymap
- * @param {{ mac?: boolean }} [options]
- * @returns {string | null}
+ * @param shortcut as the add-on declares it ("Ctrl+Shift+Y")
  */
-export function shortcutTakenBy(shortcut, keymap, { mac = false } = {}) {
+export function shortcutTakenBy(
+  shortcut: string,
+  keymap: { prefix: Chord; leader: Chord; keysOutsidePrefix: () => Map<string, string> },
+  { mac = false }: { mac?: boolean } = {},
+): string | null {
   const chord = shortcut ? shortcutChord(shortcut, { mac }) : null;
   if (!chord) return null;
   if (chord === formatKey(keymap.prefix)) return "prefix";

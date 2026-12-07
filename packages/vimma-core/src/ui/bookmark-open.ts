@@ -11,7 +11,7 @@
 import { bookmarkKind, formatBookmarkPath } from "./bookmarks.ts";
 import { filterItems } from "./picker.ts";
 
-/** @import { Folder } from "./bookmarks.ts" */
+import type { Folder } from "./bookmarks.ts";
 
 /**
  * A row of the bookmark picker. `display` is the title (an untitled web bookmark shows its URL,
@@ -20,17 +20,20 @@ import { filterItems } from "./picker.ts";
  * `detail` the row's right-hand cell; `title` the stored title, "" when it has none, which is
  * all an exact match compares; `listed` its URL when listed, never drawn, so the host can refuse
  * one that changed before it opens (decision 6).
- * @typedef {object} BookmarkItem
- * @property {"bookmark"} kind
- * @property {string} bookmarkId  the Places guid
- * @property {string} title
- * @property {string} listed
- * @property {string} display
- * @property {string} host
- * @property {string} path
- * @property {string} detail
- * @property {boolean} active  never
  */
+export type BookmarkItem = {
+  kind: "bookmark";
+  /** the Places guid */
+  bookmarkId: string;
+  title: string;
+  listed: string;
+  display: string;
+  host: string;
+  path: string;
+  detail: string;
+  /** never */
+  active: boolean;
+};
 
 /** The longest typed title a refusal repeats, in code points. */
 export const BOOKMARK_OPEN_QUOTE_MAX = 40;
@@ -38,14 +41,12 @@ export const BOOKMARK_OPEN_QUOTE_MAX = 40;
 /** The longest URL an untitled bookmark's row shows as its title, in code points. */
 const UNTITLED_URL_MAX = 200;
 
-/** @param {string} text @param {number} max */
-function cut(text, max) {
+function cut(text: string, max: number) {
   const points = [...text];
   return points.length > max ? `${points.slice(0, max).join("")}…` : text;
 }
 
-/** @param {string} url */
-function hostOf(url) {
+function hostOf(url: string) {
   const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?([^/?#]*)/i.exec(url);
   return m?.[1] ?? "";
 }
@@ -54,9 +55,8 @@ function hostOf(url) {
  * What a row says it is after its folders: the host of a web address, `bookmarklet`, or the
  * scheme of one that does not open from Vimma (bookmarks decision 6), so the refusal is no
  * surprise.
- * @param {string} url
  */
-function what(url) {
+function what(url: string) {
   if (bookmarkKind(url) === "bookmarklet") return "bookmarklet";
   const host = hostOf(url);
   if (host) return host;
@@ -66,14 +66,10 @@ function what(url) {
 /**
  * Every bookmark of `tree` (core fromPlaces of the whole of Places, `"all"`), in the tree's
  * order, folders left out. The Menu's own bookmarks and folders have paths from `menu`.
- * @param {Folder} tree
- * @returns {BookmarkItem[]}
  */
-export function bookmarkOpenItems(tree) {
-  /** @type {BookmarkItem[]} */
-  const out = [];
-  /** @param {Folder} f @param {string[]} names */
-  const walk = (f, names) => {
+export function bookmarkOpenItems(tree: Folder): BookmarkItem[] {
+  const out: BookmarkItem[] = [];
+  const walk = (f: Folder, names: string[]) => {
     for (const node of f.children) {
       if (node.kind === "folder") {
         // The Menu's own folders are under `menu/`, so one named `toolbar` is not taken for
@@ -87,7 +83,7 @@ export function bookmarkOpenItems(tree) {
       const kind = what(node.url);
       out.push(
         Object.freeze({
-          kind: /** @type {const} */ ("bookmark"),
+          kind: "bookmark",
           bookmarkId: node.guid,
           title: node.title,
           listed: node.url,
@@ -105,8 +101,7 @@ export function bookmarkOpenItems(tree) {
   return out;
 }
 
-/** @param {string} text */
-const fold = (text) => text.normalize("NFC").trim().toLowerCase();
+const fold = (text: string) => text.normalize("NFC").trim().toLowerCase();
 
 /**
  * What `:bookmarkopen` does with its text: without one, the picker over every bookmark; with
@@ -114,19 +109,21 @@ const fold = (text) => text.normalize("NFC").trim().toLowerCase();
  * never chosen this way, so neither its URL nor a placeholder opens it), that bookmark; with one
  * any bookmark matches, the picker with the text as its query (a trailing space kept), so the
  * user chooses; else a refusal.
- * @param {readonly BookmarkItem[]} items
- * @param {string | undefined} text
- * @returns {{ kind: "open", id: string } | { kind: "pick", query: string }
- *   | { kind: "refuse", text: string }}
  */
-export function bookmarkOpenTarget(items, text) {
+export function bookmarkOpenTarget(
+  items: readonly BookmarkItem[],
+  text: string | undefined,
+):
+  | { kind: "open"; id: string }
+  | { kind: "pick"; query: string }
+  | { kind: "refuse"; text: string } {
   if (!items.length) return { kind: "refuse", text: "bookmark: none saved yet" };
   const typed = (text ?? "").trim();
   if (!typed) return { kind: "pick", query: "" };
   const want = fold(typed);
   const exact = items.filter((i) => i.title && fold(i.title) === want);
   if (exact.length === 1) {
-    return { kind: "open", id: /** @type {BookmarkItem} */ (exact[0]).bookmarkId };
+    return { kind: "open", id: exact[0]!.bookmarkId };
   }
   // The query keeps a trailing space (quoted in a binding, `:bookmarkopen 'work '`), so the
   // first key typed in the picker starts a new word instead of joining the last one.

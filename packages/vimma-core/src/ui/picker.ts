@@ -15,85 +15,110 @@ import { deleteWordBackward } from "../text/strings.mjs";
 import { displayLabel } from "../workspaces/tablabels.mjs";
 import { graphemes } from "../text/textwidth.mjs";
 
-/** @import { TabLabels } from "../workspaces/tablabels.mjs" */
-/** @import { Workspaces } from "../workspaces/workspaces.mjs" */
-/**
- * @typedef {object} PickerItem
- * @property {string} tabId
- * @property {string} workspaceId
- * @property {string} workspaceName
- * @property {number} workspaceIndex 1-based
- * @property {number} tabIndex       1-based, within its workspace
- * @property {string} title
- * @property {string} url
- * @property {string | null} label   the rename, if any
- * @property {string} display        displayLabel(label, title, url)
- * @property {boolean} active        the active workspace's active tab
- * @property {string} [markers]      searchable marker words: playing, muted, pinned, agent,
- *   closed (docs/specs/tab-search.md, decision 4)
- * @property {number} [window]       another window's number (2..n); absent in this window
- * @property {true} [agent]          a tab of the agent workspace (tab-search decision 6)
- * @property {true} [playing]
- * @property {true} [muted]
- * @property {true} [pinned]
- * @property {true} [closed]         recently closed (a tab, or a window with `closedWindow`)
- * @property {true} [closedWindow]
- * @property {number} [tabCount]     a closed window's tabs
- */
-/**
- * @typedef {object} WorkspaceItem
- * @property {"workspace"} kind
- * @property {string} workspaceId
- * @property {string} workspaceName
- * @property {number} workspaceIndex 1-based, the workspace order
- * @property {number} tabCount
- * @property {number} foreignCount   tabs adopted from a container no workspace owns
- * @property {number} [temporaryCount]  tabs in a temporary container
- *   (docs/specs/temporary-containers.md behaviour 4)
- * @property {string} display        the name (`◇ agent` for the agent workspace)
- * @property {boolean} active        the window's active workspace
- * @property {true} [agent]          the agent workspace (docs/specs/vimma-mcp.md, decision 9)
- */
-/**
- * A row of `:mcp log` (docs/specs/mcp-drive.md D14): read only, Enter and Esc close.
- * @typedef {object} LogItem
- * @property {"log"} kind
- * @property {string} logId
- * @property {string} display  what was called (core agent-prompt.mjs logCells)
- * @property {string} time
- * @property {string} outcome
- * @property {boolean} active  never
- */
-/** @import { AddonItem } from "./addons.ts" */
-/** @import { CommandItem } from "./addon-commands.ts" */
-/** @import { PermissionItem, PermissionOp } from "./sitepermissions.ts" */
-/** @import { PopupItem } from "./popups.mjs" */
-/** @import { DownloadItem } from "./downloads.ts" */
-/** @import { SplitItem } from "../panes/splits.mjs" */
-/** @import { BookmarkItem } from "./bookmark-open.ts" */
-/** @import { ApiItem } from "../api/api-list.mjs" */
-/**
- * @typedef {PickerItem | WorkspaceItem | AddonItem | CommandItem | LogItem | PermissionItem
- *   | PopupItem | DownloadItem | SplitItem | BookmarkItem | ApiItem} AnyItem
- */
-/** @typedef {"display" | "title" | "url" | "workspace" | "markers"} Field */
-/** @typedef {[start: number, end: number]} Range */
-/** @typedef {{ tier: number, score: number, ranges: Range[] }} FieldMatch */
-/**
- * @typedef {object} Match
- * @property {AnyItem} item
- * @property {number} score
- * @property {Partial<Record<Field, Range[]>>} highlights
- */
-/**
- * @typedef {object} PickerState
- * @property {readonly AnyItem[]} items
- * @property {string} query
- * @property {"browse" | "search"} mode
- * @property {readonly Match[]} matches
- * @property {number} selected  index into matches
- * @property {boolean} [typeFirst]  tab search: always typing, Esc closes (tab-search decision 2)
- */
+import type { TabLabels } from "../workspaces/tablabels.mjs";
+import type { Workspaces } from "../workspaces/workspaces.mjs";
+import type { AddonItem } from "./addons.ts";
+import type { CommandItem } from "./addon-commands.ts";
+import type { PermissionItem, PermissionOp } from "./sitepermissions.ts";
+import type { PopupItem } from "./popups.mjs";
+import type { DownloadItem } from "./downloads.ts";
+import type { SplitItem } from "../panes/splits.mjs";
+import type { BookmarkItem } from "./bookmark-open.ts";
+import type { ApiItem } from "../api/api-list.mjs";
+
+export type PickerItem = {
+  tabId: string;
+  workspaceId: string;
+  workspaceName: string;
+  /** 1-based */
+  workspaceIndex: number;
+  /** 1-based, within its workspace */
+  tabIndex: number;
+  title: string;
+  url: string;
+  /** the rename, when there is one */
+  label: string | null;
+  /** displayLabel(label, title, url) */
+  display: string;
+  /** the active workspace's active tab */
+  active: boolean;
+  /**
+   * searchable marker words: playing, muted, pinned, agent, closed (docs/specs/tab-search.md,
+   * decision 4)
+   */
+  markers?: string;
+  /** another window's number (2..n); absent in this window */
+  window?: number;
+  /** a tab of the agent workspace (tab-search decision 6) */
+  agent?: true;
+  playing?: true;
+  muted?: true;
+  pinned?: true;
+  /** recently closed (a tab, or a window with `closedWindow`) */
+  closed?: true;
+  closedWindow?: true;
+  /** a closed window's tabs */
+  tabCount?: number;
+};
+export type WorkspaceItem = {
+  kind: "workspace";
+  workspaceId: string;
+  workspaceName: string;
+  /** 1-based, the workspace order */
+  workspaceIndex: number;
+  tabCount: number;
+  /** tabs adopted from a container no workspace owns */
+  foreignCount: number;
+  /** tabs in a temporary container (docs/specs/temporary-containers.md behaviour 4) */
+  temporaryCount?: number;
+  /** the name (`◇ agent` for the agent workspace) */
+  display: string;
+  /** the window's active workspace */
+  active: boolean;
+  /** the agent workspace (docs/specs/vimma-mcp.md, decision 9) */
+  agent?: true;
+};
+/** A row of `:mcp log` (docs/specs/mcp-drive.md D14): read only, Enter and Esc close. */
+export type LogItem = {
+  kind: "log";
+  logId: string;
+  /** what was called (core agent-prompt.mjs logCells) */
+  display: string;
+  time: string;
+  outcome: string;
+  /** never */
+  active: boolean;
+};
+export type AnyItem =
+  | PickerItem
+  | WorkspaceItem
+  | AddonItem
+  | CommandItem
+  | LogItem
+  | PermissionItem
+  | PopupItem
+  | DownloadItem
+  | SplitItem
+  | BookmarkItem
+  | ApiItem;
+export type Field = "display" | "title" | "url" | "workspace" | "markers";
+export type Range = [start: number, end: number];
+export type FieldMatch = { tier: number; score: number; ranges: Range[] };
+export type Match = {
+  item: AnyItem;
+  score: number;
+  highlights: Partial<Record<Field, Range[]>>;
+};
+export type PickerState = {
+  items: readonly AnyItem[];
+  query: string;
+  mode: "browse" | "search";
+  matches: readonly Match[];
+  /** index into matches */
+  selected: number;
+  /** tab search: always typing, Esc closes (tab-search decision 2) */
+  typeFirst?: boolean;
+};
 /**
  * `select`: Enter on an item (a tab, workspace or add-on id); `move`: `m` on a workspace, the
  * current tab to go there; `addon`: one of an add-on's keys (docs/specs/addon-manager.md);
@@ -102,23 +127,23 @@ import { graphemes } from "../text/textwidth.mjs";
  * on a download row, Enter included, which the host reads with core downloadKey
  * (docs/specs/downloads.md); `api`: a key on a service file's row of `:api list`
  * (docs/specs/agent-apis.md decision 60).
- * @typedef {null | { type: "select" | "move" | "reopen", id: string } | { type: "close" }
- *   | { type: "addon", op: AddonOp, id: string }
- *   | { type: "permission", op: PermissionOp, id: string }
- *   | { type: "download", key: string, id: string }
- *   | { type: "api", key: string, id: string }} PickerEffect
  */
+export type PickerEffect =
+  | null
+  | { type: "select" | "move" | "reopen"; id: string }
+  | { type: "close" }
+  | { type: "addon"; op: AddonOp; id: string }
+  | { type: "permission"; op: PermissionOp; id: string }
+  | { type: "download"; key: string; id: string }
+  | { type: "api"; key: string; id: string };
 /**
  * `commands`: `c`, the command picker with that add-on's commands only
  * (docs/specs/keyboard-logins.md behaviour 11).
- * @typedef {"options" | "toggle" | "remove" | "update" | "private" | "commands"} AddonOp
  */
+export type AddonOp = "options" | "toggle" | "remove" | "update" | "private" | "commands";
 
-/**
- * The add-on picker's own keys in browse mode.
- * @type {Readonly<Record<string, AddonOp>>}
- */
-const ADDON_KEYS = Object.freeze({
+/** The add-on picker's own keys in browse mode. */
+const ADDON_KEYS: Readonly<Record<string, AddonOp>> = Object.freeze({
   o: "options",
   x: "toggle",
   d: "remove",
@@ -127,11 +152,12 @@ const ADDON_KEYS = Object.freeze({
   c: "commands",
 });
 
-/**
- * The site permissions picker's own keys in browse mode; Enter steps to the next state.
- * @type {Readonly<Record<string, PermissionOp>>}
- */
-const PERMISSION_KEYS = Object.freeze({ a: "allow", b: "block", r: "reset" });
+/** The site permissions picker's own keys in browse mode; Enter steps to the next state. */
+const PERMISSION_KEYS: Readonly<Record<string, PermissionOp>> = Object.freeze({
+  a: "allow",
+  b: "block",
+  r: "reset",
+});
 
 /**
  * Match tiers; each owns a score band [tier·1000, tier·1000 + 999]. `folded` (diacritics
@@ -146,24 +172,36 @@ export const TIER = Object.freeze({
   exact: 5,
 });
 
-/** @type {Record<Field, number>} */
-const FIELD_WEIGHT = { display: 300, title: 250, url: 150, workspace: 100, markers: 50 };
+const FIELD_WEIGHT: Record<Field, number> = {
+  display: 300,
+  title: 250,
+  url: 150,
+  workspace: 100,
+  markers: 50,
+};
 
 /**
  * A text as grapheme clusters: `keys` compare exact letters (NFC, lower case per cluster),
  * `folded` compare without diacritics (NFD, marks dropped, lower case); `starts`/`ends` are the
- * clusters' UTF-16 offsets in the original text, for highlight ranges.
- * @typedef {{ clusters: string[], keys: string[], folded: string[], starts: number[],
- *   ends: number[], foldedIdx: number[], foldedKeys: string[], foldedText: string }} Units
- *   `foldedKeys` are the clusters that fold to something, at `foldedIdx`; `foldedText` joins them
+ * clusters' UTF-16 offsets in the original text, for highlight ranges. `foldedKeys` are the
+ * clusters that fold to something, at `foldedIdx`; `foldedText` joins them.
  */
+export type Units = {
+  clusters: string[];
+  keys: string[];
+  folded: string[];
+  starts: number[];
+  ends: number[];
+  foldedIdx: number[];
+  foldedKeys: string[];
+  foldedText: string;
+};
 
 /**
  * Units by text, so a list's titles and URLs are segmented once rather than per key
  * (docs/specs/tab-search.md, decision 10). Cleared when it outgrows a few lists.
- * @type {Map<string, Units>}
  */
-const unitsCache = new Map();
+const unitsCache = new Map<string, Units>();
 const UNITS_CACHE_MAX = 8192;
 let built = 0;
 
@@ -184,11 +222,7 @@ export function matchWork() {
   return { ...work };
 }
 
-/**
- * @param {string} text
- * @returns {Units}
- */
-function units(text) {
+function units(text: string): Units {
   const hit = unitsCache.get(text);
   if (hit) return hit;
   if (unitsCache.size >= UNITS_CACHE_MAX) unitsCache.clear();
@@ -198,16 +232,12 @@ function units(text) {
   return u;
 }
 
-/**
- * @param {string} text
- * @returns {Units}
- */
-function segment(text) {
+function segment(text: string): Units {
   const g = graphemes(text);
   const clusters = g.map((x) => x.segment);
   const folded = clusters.map((c) => c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
   const foldedIdx = folded.flatMap((f, i) => (f ? [i] : []));
-  const foldedKeys = foldedIdx.map((i) => /** @type {string} */ (folded[i]));
+  const foldedKeys = foldedIdx.map((i) => folded[i]!);
   return {
     clusters,
     keys: clusters.map((c) => c.normalize("NFC").toLowerCase()),
@@ -223,10 +253,8 @@ function segment(text) {
 /**
  * Whether the characters of `q` occur in `t` in order: true for every text a term can match in
  * any tier, so a false skips the field at once (most fields of most items, per key).
- * @param {string} t
- * @param {string} q
  */
-function mayMatch(t, q) {
+function mayMatch(t: string, q: string) {
   let at = 0;
   for (const ch of q) {
     at = t.indexOf(ch, at);
@@ -236,29 +264,17 @@ function mayMatch(t, q) {
   return true;
 }
 
-/** @param {string | undefined} c */
-const isAlnum = (c) => !!c && /^[\p{L}\p{N}]/u.test(c);
-/** @param {string | undefined} c */
-const isLower = (c) => !!c && c !== c.toUpperCase() && c === c.toLowerCase();
-/** @param {string | undefined} c */
-const isUpper = (c) => !!c && c !== c.toLowerCase() && c === c.toUpperCase();
+const isAlnum = (c: string | undefined) => !!c && /^[\p{L}\p{N}]/u.test(c);
+const isLower = (c: string | undefined) => !!c && c !== c.toUpperCase() && c === c.toLowerCase();
+const isUpper = (c: string | undefined) => !!c && c !== c.toLowerCase() && c === c.toUpperCase();
 
-/**
- * @param {string[]} clusters
- * @param {number} i
- */
-function isWordStart(clusters, i) {
+function isWordStart(clusters: string[], i: number) {
   const prev = clusters[i - 1];
   return i === 0 || !isAlnum(prev) || (isLower(prev) && isUpper(clusters[i]));
 }
 
-/**
- * Index of `q` as a contiguous run in `t` at or after `from`, or -1.
- * @param {string[]} t
- * @param {string[]} q
- * @param {number} [from]
- */
-function indexOfRun(t, q, from = 0) {
+/** Index of `q` as a contiguous run in `t` at or after `from`, or -1. */
+function indexOfRun(t: string[], q: string[], from = 0) {
   outer: for (let i = from; i + q.length <= t.length; i++) {
     for (let k = 0; k < q.length; k++) if (t[i + k] !== q[k]) continue outer;
     return i;
@@ -266,58 +282,41 @@ function indexOfRun(t, q, from = 0) {
   return -1;
 }
 
-/**
- * Shortest-span alignment of `q` as a subsequence of `t`, earliest on a tie.
- * @param {string[]} t
- * @param {string[]} q
- * @returns {number[] | null}
- */
-function subsequence(t, q) {
-  /** @type {number[] | null} */
-  let best = null;
-  const first = /** @type {string} */ (q[0]);
+/** Shortest-span alignment of `q` as a subsequence of `t`, earliest on a tie. */
+function subsequence(t: string[], q: string[]): number[] | null {
+  let best: number[] | null = null;
+  const first = q[0]!;
   for (let s = t.indexOf(first); s >= 0; s = t.indexOf(first, s + 1)) {
     const pos = [s];
     let at = s + 1;
     for (let k = 1; k < q.length; k++) {
-      const found = t.indexOf(/** @type {string} */ (q[k]), at);
+      const found = t.indexOf(q[k]!, at);
       if (found < 0) return best;
       pos.push(found);
       at = found + 1;
     }
-    if (!best || at - s < /** @type {number} */ (best.at(-1)) + 1 - /** @type {number} */ (best[0]))
-      best = pos;
+    if (!best || at - s < best.at(-1)! + 1 - best[0]!) best = pos;
   }
   return best;
 }
 
-/**
- * @param {number[]} positions unit indices, ascending
- * @param {Units} u
- * @returns {Range[]}
- */
-function toRanges(positions, u) {
-  /** @type {Range[]} */
-  const out = [];
+/** @param positions unit indices, ascending */
+function toRanges(positions: number[], u: Units): Range[] {
+  const out: Range[] = [];
   let prev = -2;
   for (const p of positions) {
     const last = out[out.length - 1];
-    if (last && p === prev + 1) last[1] = /** @type {number} */ (u.ends[p]);
-    else out.push([/** @type {number} */ (u.starts[p]), /** @type {number} */ (u.ends[p])]);
+    if (last && p === prev + 1) last[1] = u.ends[p]!;
+    else out.push([u.starts[p]!, u.ends[p]!]);
     prev = p;
   }
   return out;
 }
 
-/**
- * @param {number} tier
- * @param {number[]} positions
- * @param {number} length text length in clusters
- * @param {Field} field
- */
-function score(tier, positions, length, field) {
-  const start = /** @type {number} */ (positions[0]);
-  const gaps = /** @type {number} */ (positions.at(-1)) + 1 - start - positions.length;
+/** @param length text length in clusters */
+function score(tier: number, positions: number[], length: number, field: Field) {
+  const start = positions[0]!;
+  const gaps = positions.at(-1)! + 1 - start - positions.length;
   return (
     tier * 1000 +
     FIELD_WEIGHT[field] +
@@ -327,21 +326,17 @@ function score(tier, positions, length, field) {
   );
 }
 
-/**
- * @param {number} start
- * @param {number} n
- */
-const run = (start, n) => Array.from({ length: n }, (_, k) => start + k);
+const run = (start: number, n: number) => Array.from({ length: n }, (_, k) => start + k);
 
 /**
  * Case-insensitive, NFC-normalised match of one term against one field's text: exact letters
  * first (tiers subsequence..exact), then with diacritics folded away (tier `folded`).
- * @param {string} text
- * @param {string} term
- * @param {Field} [field]
- * @returns {FieldMatch | null}
  */
-export function scoreField(text, term, field = "display") {
+export function scoreField(
+  text: string,
+  term: string,
+  field: Field = "display",
+): FieldMatch | null {
   if (!term) return null;
   work.tried++;
   const u = units(text);
@@ -350,10 +345,8 @@ export function scoreField(text, term, field = "display") {
   work.full++;
   const q = qu.keys;
   const t = u.keys;
-  /** @type {number} */
-  let tier;
-  /** @type {number[] | null} */
-  let positions;
+  let tier: number;
+  let positions: number[] | null;
   let start = indexOfRun(t, q);
   if (start === 0) {
     tier = t.length === q.length ? TIER.exact : TIER.prefix;
@@ -382,7 +375,7 @@ export function scoreField(text, term, field = "display") {
     const found = at >= 0 ? run(at, qf.length) : subsequence(tf, qf);
     if (!found) return null;
     tier = TIER.folded;
-    positions = found.map((i) => /** @type {number} */ (idx[i]));
+    positions = found.map((i) => idx[i]!);
     work.matched++;
     return { tier, score: score(tier, found, tf.length, field), ranges: toRanges(positions, u) };
   }
@@ -390,15 +383,9 @@ export function scoreField(text, term, field = "display") {
   return { tier, score: score(tier, positions, t.length, field), ranges: toRanges(positions, u) };
 }
 
-/**
- * @param {Range[]} a
- * @param {Range[]} b
- * @returns {Range[]}
- */
-function mergeRanges(a, b) {
+function mergeRanges(a: Range[], b: Range[]): Range[] {
   const all = [...a, ...b].sort((x, y) => x[0] - y[0]);
-  /** @type {Range[]} */
-  const out = [];
+  const out: Range[] = [];
   for (const [s, e] of all) {
     const last = out[out.length - 1];
     if (last && s <= last[1]) last[1] = Math.max(last[1], e);
@@ -410,9 +397,8 @@ function mergeRanges(a, b) {
 /**
  * The id an item is selected by: a tab's, a workspace's, an add-on's, an add-on command's
  * (`<add-on id>/<command>`), a permission's, a pop-up bar row's or a bookmark's.
- * @param {AnyItem} item
  */
-export function itemId(item) {
+export function itemId(item: AnyItem) {
   if (!("kind" in item)) return item.tabId;
   if (item.kind === "log") return item.logId;
   if (item.kind === "permission") return item.permissionId;
@@ -432,14 +418,10 @@ export function itemId(item) {
  * by its host and folders (docs/specs/bookmark-open.md); an add-on's command by its description (or
  * name) and the add-on's name, in the muted cell's field as a bookmark's folders are
  * (docs/specs/keyboard-logins.md behaviour 11).
- * @param {AnyItem} item
- * @param {string} query
- * @returns {Match | null}
  */
-export function matchItem(item, query) {
+export function matchItem(item: AnyItem, query: string): Match | null {
   const terms = query.trim().split(/\s+/).filter(Boolean);
-  /** @type {[Field, string][]} */
-  const fields =
+  const fields: [Field, string][] =
     "kind" in item
       ? item.kind === "download"
         ? [
@@ -465,17 +447,15 @@ export function matchItem(item, query) {
               : [["display", item.display]]
       : [
           ["display", item.display],
-          ...(item.label ? [/** @type {[Field, string]} */ (["title", item.title])] : []),
+          ...(item.label ? [["title", item.title] satisfies [Field, string]] : []),
           ["url", item.url],
           ["workspace", item.workspaceName],
-          ...(item.markers ? [/** @type {[Field, string]} */ (["markers", item.markers])] : []),
+          ...(item.markers ? [["markers", item.markers] satisfies [Field, string]] : []),
         ];
-  /** @type {Partial<Record<Field, Range[]>>} */
-  const highlights = {};
+  const highlights: Partial<Record<Field, Range[]>> = {};
   let score = 0;
   for (const term of terms) {
-    /** @type {{ field: Field, m: FieldMatch } | null} */
-    let best = null;
+    let best: { field: Field; m: FieldMatch } | null = null;
     for (const [field, text] of fields) {
       const m = scoreField(text, term, field);
       if (m && (!best || m.score > best.m.score)) best = { field, m };
@@ -487,18 +467,14 @@ export function matchItem(item, query) {
   return { item, score, highlights };
 }
 
-/** @param {Match} m */
-const agentRank = (m) => ("agent" in m.item && m.item.agent ? 1 : 0);
+const agentRank = (m: Match) => ("agent" in m.item && m.item.agent ? 1 : 0);
 
 /**
  * Matches sorted by score, ties in input order except that an agent workspace's row never
  * ranks above a user's (docs/specs/tab-search.md, decision 6); a blank query lists every item
  * in order.
- * @param {readonly AnyItem[]} items
- * @param {string} query
- * @returns {Match[]}
  */
-export function filterItems(items, query) {
+export function filterItems(items: readonly AnyItem[], query: string): Match[] {
   if (!query.trim()) return items.map((item) => ({ item, score: 0, highlights: {} }));
   return items
     .map((item) => matchItem(item, query))
@@ -506,12 +482,20 @@ export function filterItems(items, query) {
     .sort((a, b) => b.score - a.score || agentRank(a) - agentRank(b));
 }
 
-/**
- * The marker words of a tab (docs/specs/tab-search.md, decision 4).
- * @param {{ playing?: boolean, muted?: boolean, pinned?: boolean, agent?: boolean,
- *   closed?: boolean }} flags
- */
-export function markerWords({ playing, muted, pinned, agent, closed }) {
+/** The marker words of a tab (docs/specs/tab-search.md, decision 4). */
+export function markerWords({
+  playing,
+  muted,
+  pinned,
+  agent,
+  closed,
+}: {
+  playing?: boolean;
+  muted?: boolean;
+  pinned?: boolean;
+  agent?: boolean;
+  closed?: boolean;
+}) {
   return [
     playing && "playing",
     muted && "muted",
@@ -526,9 +510,8 @@ export function markerWords({ playing, muted, pinned, agent, closed }) {
 /**
  * The section an item is listed under: a window's workspace, or recently closed; a download's
  * `active` or `recent`; an API row's `tokens` or none.
- * @param {AnyItem} item
  */
-export function sectionOf(item) {
+export function sectionOf(item: AnyItem) {
   if ("kind" in item && item.kind === "download") return item.section;
   // `:api`'s tokens without a service, after the services (agent-apis behaviour 64).
   if ("kind" in item && item.kind === "api") return item.section ?? "";
@@ -537,23 +520,26 @@ export function sectionOf(item) {
   return "workspaceId" in item ? `${window}/${item.workspaceId}` : "";
 }
 
-/**
- * @typedef {{ title?: string | null, url?: string | null, playing?: boolean, muted?: boolean,
- *   pinned?: boolean }} PickerTabInfo
- */
+export type PickerTabInfo = {
+  title?: string | null;
+  url?: string | null;
+  playing?: boolean;
+  muted?: boolean;
+  pinned?: boolean;
+};
 
 /**
  * Every tab of every workspace, workspace by workspace, in tab order. In this window the
  * current workspace comes first; the agent workspace always comes last (docs/specs/tab-search.md,
  * decisions 3 and 6). `window` numbers another window's items.
- * @param {Workspaces} state
- * @param {(tabId: string) => PickerTabInfo | undefined} info
- * @param {TabLabels} labels
- * @param {{ agentId?: string | null, window?: number }} [options]
- * @returns {PickerItem[]}
  */
-export function pickerItems(state, info, labels, { agentId = null, window } = {}) {
-  const rank = (/** @type {{ id: string }} */ w) =>
+export function pickerItems(
+  state: Workspaces,
+  info: (tabId: string) => PickerTabInfo | undefined,
+  labels: TabLabels,
+  { agentId = null, window }: { agentId?: string | null; window?: number } = {},
+): PickerItem[] {
+  const rank = (w: { id: string }) =>
     w.id === agentId ? 2 : w.id === state.active && window === undefined ? 0 : 1;
   const order = state.workspaces
     .map((w, wi) => ({ w, wi }))
@@ -561,7 +547,7 @@ export function pickerItems(state, info, labels, { agentId = null, window } = {}
   return order.flatMap(({ w, wi }) =>
     w.tabs.map((tabId, ti) => {
       const { title, url, playing, muted, pinned } = info(tabId) ?? {};
-      const label = Object.hasOwn(labels, tabId) ? /** @type {string} */ (labels[tabId]) : null;
+      const label = Object.hasOwn(labels, tabId) ? labels[tabId]! : null;
       const agent = w.id === agentId;
       const markers = markerWords({ playing, muted, pinned, agent });
       return Object.freeze({
@@ -577,10 +563,10 @@ export function pickerItems(state, info, labels, { agentId = null, window } = {}
         active: w.id === state.active && w.activeTab === tabId,
         ...(markers ? { markers } : {}),
         ...(window !== undefined ? { window } : {}),
-        ...(agent ? { agent: /** @type {const} */ (true) } : {}),
-        ...(playing ? { playing: /** @type {const} */ (true) } : {}),
-        ...(muted ? { muted: /** @type {const} */ (true) } : {}),
-        ...(pinned ? { pinned: /** @type {const} */ (true) } : {}),
+        ...(agent ? { agent: true } : {}),
+        ...(playing ? { playing: true } : {}),
+        ...(muted ? { muted: true } : {}),
+        ...(pinned ? { pinned: true } : {}),
       });
     }),
   );
@@ -589,21 +575,17 @@ export function pickerItems(state, info, labels, { agentId = null, window } = {}
 /**
  * One item per workspace, in workspace order, with its tab count (`isForeign` and `isTemporary`
  * tell the foreign and the temporary ones among them).
- * @param {Workspaces} state
- * @param {(tabId: string) => boolean} [isForeign]
- * @param {string | null} [agentId]  the agent workspace's id
- * @param {(tabId: string) => boolean} [isTemporary]
- * @returns {WorkspaceItem[]}
+ * @param agentId the agent workspace's id
  */
 export function workspaceItems(
-  state,
-  isForeign = () => false,
-  agentId = null,
-  isTemporary = () => false,
-) {
+  state: Workspaces,
+  isForeign: (tabId: string) => boolean = () => false,
+  agentId: string | null = null,
+  isTemporary: (tabId: string) => boolean = () => false,
+): WorkspaceItem[] {
   return state.workspaces.map((w, wi) =>
     Object.freeze({
-      kind: /** @type {const} */ ("workspace"),
+      kind: "workspace",
       workspaceId: w.id,
       workspaceName: w.name,
       workspaceIndex: wi + 1,
@@ -613,28 +595,27 @@ export function workspaceItems(
       // The agent workspace's row: `◇ agent` (docs/specs/vimma-mcp.md, decision 9).
       display: w.id === agentId ? `${AGENT_GLYPH} ${w.name}` : w.name,
       active: w.id === state.active,
-      ...(w.id === agentId ? { agent: /** @type {const} */ (true) } : {}),
+      ...(w.id === agentId ? { agent: true } : {}),
     }),
   );
 }
 
-/**
- * @param {PickerState} s
- * @param {Partial<PickerState>} changes
- * @returns {PickerState}
- */
-function update(s, changes) {
+function update(s: PickerState, changes: Partial<PickerState>): PickerState {
   return Object.freeze({ ...s, ...changes });
 }
 
 /**
- * @param {readonly AnyItem[]} items
- * @param {{ activeId?: string | null, typeFirst?: boolean, query?: string }} [options]
- *   the item selected at first (`itemId`); `typeFirst` is tab search's mode: typing from the
- *   first key, with `query` already typed (docs/specs/tab-search.md, decision 2)
- * @returns {PickerState}
+ * @param options the item selected at first (`itemId`); `typeFirst` is tab search's mode: typing
+ *   from the first key, with `query` already typed (docs/specs/tab-search.md, decision 2)
  */
-export function openPicker(items, { activeId = null, typeFirst = false, query = "" } = {}) {
+export function openPicker(
+  items: readonly AnyItem[],
+  {
+    activeId = null,
+    typeFirst = false,
+    query = "",
+  }: { activeId?: string | null; typeFirst?: boolean; query?: string } = {},
+): PickerState {
   const matches = filterItems(items, query);
   const at = query.trim() ? 0 : matches.findIndex((m) => itemId(m.item) === activeId);
   const mode = typeFirst ? "search" : "browse";
@@ -648,21 +629,14 @@ export function openPicker(items, { activeId = null, typeFirst = false, query = 
   });
 }
 
-/**
- * @param {PickerState} state
- * @returns {Match | undefined}
- */
-export function pickerSelection(state) {
+export function pickerSelection(state: PickerState): Match | undefined {
   return state.matches[state.selected];
 }
 
 /**
  * New items (a tab opened, closed or retitled); the selected item stays selected if it survives.
- * @param {PickerState} state
- * @param {readonly AnyItem[]} items
- * @returns {PickerState}
  */
-export function setPickerItems(state, items) {
+export function setPickerItems(state: PickerState, items: readonly AnyItem[]): PickerState {
   const current = pickerSelection(state);
   const id = current && itemId(current.item);
   const matches = filterItems(items, state.query);
@@ -671,20 +645,12 @@ export function setPickerItems(state, items) {
   return update(state, { items, matches, selected });
 }
 
-/**
- * @param {PickerState} s
- * @param {number} to
- */
-function select(s, to) {
+function select(s: PickerState, to: number) {
   const i = Math.max(0, Math.min(to, s.matches.length - 1));
   return i === s.selected || !s.matches.length ? s : update(s, { selected: i });
 }
 
-/**
- * @param {PickerState} s
- * @param {string} query
- */
-function setQuery(s, query) {
+function setQuery(s: PickerState, query: string) {
   if (query === s.query) return s;
   return update(s, { query, matches: filterItems(s.items, query), selected: 0 });
 }
@@ -692,16 +658,14 @@ function setQuery(s, query) {
 /**
  * First match of the section after (`+1`) or at/before (`-1`) the selection; only in the grouped
  * view (blank query).
- * @param {PickerState} s
- * @param {1 | -1} dir
  */
-function jumpSection(s, dir) {
+function jumpSection(s: PickerState, dir: 1 | -1) {
   if (s.query.trim()) return s;
-  const ws = (/** @type {number} */ i) => {
+  const ws = (i: number) => {
     const item = s.matches[i]?.item;
     return item ? sectionOf(item) : undefined;
   };
-  const startOf = (/** @type {number} */ i) => {
+  const startOf = (i: number) => {
     while (i > 0 && ws(i - 1) === ws(i)) i--;
     return i;
   };
@@ -719,10 +683,8 @@ function jumpSection(s, dir) {
  * `tab` / `shift+tab` (docs/specs/tab-search.md, decision 7): the next or previous section, with
  * a query too. Blank, as `right` / `left`; with a query, the best match of the next or previous
  * section, in the order the sections are listed.
- * @param {PickerState} s
- * @param {1 | -1} dir
  */
-function tabSection(s, dir) {
+function tabSection(s: PickerState, dir: 1 | -1) {
   if (!s.query.trim()) return jumpSection(s, dir);
   const current = pickerSelection(s);
   if (!current) return s;
@@ -735,29 +697,25 @@ function tabSection(s, dir) {
   return s;
 }
 
-/** @type {Record<string, string>} */
-const TYPED = { space: " ", minus: "-", plus: "+" };
+const TYPED: Record<string, string> = { space: " ", minus: "-", plus: "+" };
 
 /**
  * The character a key types in search mode, or null.
- * @param {string} key formatKey text
+ * @param key formatKey text
  */
-export function typedChar(key) {
-  if (key in TYPED) return /** @type {string} */ (TYPED[key]);
+export function typedChar(key: string) {
+  if (key in TYPED) return TYPED[key]!;
   if ([...key].length === 1) return key;
   const shifted = /^shift\+([a-z])$/.exec(key);
-  return shifted ? /** @type {string} */ (shifted[1]).toUpperCase() : null;
+  return shifted ? shifted[1]!.toUpperCase() : null;
 }
 
-/**
- * One key (formatKey text) in the picker.
- * @param {PickerState} state
- * @param {string} key
- * @returns {{ state: PickerState, effect: PickerEffect }}
- */
-export function pickerKey(state, key) {
-  /** @param {PickerState} s @param {PickerEffect} [effect] */
-  const done = (s, effect = null) => ({ state: s, effect });
+/** One key (formatKey text) in the picker. */
+export function pickerKey(
+  state: PickerState,
+  key: string,
+): { state: PickerState; effect: PickerEffect } {
+  const done = (s: PickerState, effect: PickerEffect = null) => ({ state: s, effect });
   switch (key) {
     // ctrl+j and ctrl+k too, as in a page's suggestion list (issue #1847): plain j and k type
     // in a type-first picker, and neither chord edits the query.
