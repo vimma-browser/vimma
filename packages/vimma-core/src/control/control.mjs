@@ -20,7 +20,7 @@ import {
 import { isCtlVersion } from "./ctl-version.mjs";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
-import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
+import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
 import { parseKey } from "../keys/keys.mjs";
 import { MODES } from "../keys/modes.mjs";

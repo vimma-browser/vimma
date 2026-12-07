@@ -8,7 +8,7 @@
  * 20, V8), and the outline panel's state and `index` mode keys.
  */
 
-import { PDF_MAX_PAGES, stripInvisible } from "../page/pdf.mjs";
+import { PDF_MAX_PAGES, stripInvisible } from "../page/pdf.ts";
 import { scoreField } from "./picker.mjs";
 
 /** The child stops reading here, as the hint reply does (HINT_REPLY_MAX_TARGETS). */

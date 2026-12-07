@@ -8,13 +8,13 @@
  */
 
 /** @import { Chord } from "../keys/keys.mjs" */
-/** @import { BlockKind } from "./blocks.mjs" */
-/** @import { LinkUrlsReply } from "./link-urls.mjs" */
+/** @import { BlockKind } from "./blocks.ts" */
+/** @import { LinkUrlsReply } from "./link-urls.ts" */
 /** @import { AgentElementInfo, AgentForm } from "../agent/agent-element.mjs" */
 
-import { BLOCK_KINDS } from "./blocks.mjs";
-import { stripInvisible } from "./pdf.mjs";
-import { parseLinkUrlsReply } from "./link-urls.mjs";
+import { BLOCK_KINDS } from "./blocks.ts";
+import { stripInvisible } from "./pdf.ts";
+import { parseLinkUrlsReply } from "./link-urls.ts";
 import { parseAgentElement, parseAgentForms } from "../agent/agent-element.mjs";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
 

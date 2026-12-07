@@ -23,7 +23,7 @@ import {
   setGrepRows,
   stepGrepList,
 } from "../src/ui/grep.mjs";
-import { BLOCK } from "../src/page/motions.mjs";
+import { BLOCK } from "../src/page/motions.ts";
 
 import type {
   GrepClosedEntry,

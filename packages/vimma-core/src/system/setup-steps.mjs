@@ -18,7 +18,7 @@ import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/edi
 import { tomlLiteral } from "../config/toml.mjs";
 import { DEFAULT_THEME_NAME } from "../config/theme.mjs";
 import { mcpAdoptedWarning, mcpState } from "../agent/agent.mjs";
-import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
+import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { defaultKeys } from "../config/defaults.mjs";
 import { parseConfig } from "../config/config.mjs";
 

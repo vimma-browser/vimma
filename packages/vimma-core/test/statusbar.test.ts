@@ -15,7 +15,7 @@ import {
   truncate,
 } from "../src/ui/statusbar.mjs";
 import { THEME_TOKENS } from "../src/config/theme.mjs";
-import { hintKey, hintStatus, startHints } from "../src/page/hints.mjs";
+import { hintKey, hintStatus, startHints } from "../src/page/hints.ts";
 import { parseKey } from "../src/keys/keys.mjs";
 
 import type {

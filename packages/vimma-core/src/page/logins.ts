@@ -11,7 +11,7 @@
  * rectangles the page's process reports and that this module checks.
  */
 
-import { denseArray, exactly, isIndex, parseRect } from "./frame-hints.mjs";
+import { denseArray, exactly, isIndex, parseRect } from "./frame-hints.ts";
 
 /**
  * What the extension layer runs: one of the add-on's commands, or (`command: null`) its toolbar

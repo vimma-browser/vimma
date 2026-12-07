@@ -6,10 +6,10 @@
  * The always-visible status bar as plain data (spec m2-core-logic): segments with text and theme
  * token names, fitted to a character budget. The host renders them; no HTML here.
  */
-import { pdfPageText } from "../page/pdf.mjs";
+import { pdfPageText } from "../page/pdf.ts";
 import { splitLabel } from "../panes/splits.mjs";
 import { formatConfigError } from "../config/config.mjs";
-import { findStatusText } from "../page/find.mjs";
+import { findStatusText } from "../page/find.ts";
 import { displayLabel } from "../workspaces/tablabels.mjs";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
 import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.mjs";
@@ -19,13 +19,13 @@ import {
   TEMPORARY_GLYPH,
   temporaryMarker,
 } from "../workspaces/tempcontainers.mjs";
-import { upperLast } from "../page/hints.mjs";
+import { upperLast } from "../page/hints.ts";
 
 export { textWidth };
 
 /** @import { Mode } from "../keys/modes.mjs" */
 /** @import { ConfigError } from "../config/config.mjs" */
-/** @import { FindStatus } from "../page/find.mjs" */
+/** @import { FindStatus } from "../page/find.ts" */
 
 /**
  * @typedef {object} Segment
@@ -102,7 +102,7 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  * @property {HoverStatus | null} [hover]  the selected tab's hover (docs/specs/hover.md)
  * @property {boolean} [scrollArea]  the scroll keys move an area `gs` or a click chose in the
  *   selected tab, not the page's own (docs/specs/scroll-area.md)
- * @property {import("../page/pdf.mjs").PdfState | null} [pdf]  the PDF viewer's state, when the
+ * @property {import("../page/pdf.ts").PdfState | null} [pdf]  the PDF viewer's state, when the
  *   selected tab shows it (docs/specs/pdf-mode.md decision 13)
  * @property {string | null} [popups]  the selected page has Firefox's pop-up blocked bar: the cue
  *   (popups.mjs popupCue, docs/specs/popup-blocked.md)
@@ -122,7 +122,7 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  * still on screen, null until the targets are collected. With text filtering
  * (docs/specs/hint-text-filter.md decision 11) also `text`, the filter typed, how many targets
  * it leaves and how many there are.
- * @typedef {{ action: import("../page/hints.mjs").HintAction, label: string | null,
+ * @typedef {{ action: import("../page/hints.ts").HintAction, label: string | null,
  *   text?: true, filter?: string, shown?: number, all?: number }} HintStatus
  */
 /**

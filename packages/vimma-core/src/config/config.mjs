@@ -20,7 +20,7 @@ import {
 import { INSERT_SITE_MODES } from "../keys/editable.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.mjs";
-import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
+import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
 import { MODES, isKeymapTable } from "../keys/modes.mjs";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.mjs";
@@ -57,7 +57,7 @@ import {
   inlineSettingNameMessage,
 } from "./bookmarks-file.mjs";
 import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
-import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
+import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import {
   DOWNLOADS_TOKEN,
   quarantineProblem,

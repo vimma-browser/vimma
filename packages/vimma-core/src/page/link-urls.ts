@@ -6,7 +6,7 @@
 // the caret, the selection or the focused block, and what the status bar says. The reply comes
 // from a content process and is untrusted (Security and privacy).
 
-import { stripInvisible } from "./pdf.mjs";
+import { stripInvisible } from "./pdf.ts";
 
 /** At most this many links are taken from one reply (decision 3). */
 export const LINK_URLS_MAX = 100;

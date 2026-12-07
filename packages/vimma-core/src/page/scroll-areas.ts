@@ -8,7 +8,7 @@
  * pick. The content actor finds the areas; the parent merges the frames.
  */
 
-/** @import { Rect } from "./hints.mjs" */
+/** @import { Rect } from "./hints.ts" */
 /**
  * One frame's areas, in its viewport's CSS pixels (`viewport`: its size): `current` is the one
  * the scroll keys move in that frame now, `chosen` the one `gs` or a click chose there. `frames`: its visible subframes,
