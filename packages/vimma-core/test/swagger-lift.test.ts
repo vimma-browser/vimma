@@ -4,9 +4,9 @@
 // is held to the converter's rules: what it cannot map is left for the converter to refuse or
 // skip exactly as it does in a 3.x description.
 import { describe, expect, test } from "vitest";
-import { OpenApiError, buildIndex, indexDescription } from "../src/api/openapi-index.mjs";
+import { OpenApiError, buildIndex, indexDescription } from "../src/api/openapi-index.ts";
 import { addBase, namesBase } from "../src/api/api-propose.ts";
-import { liftSwagger } from "../src/api/swagger-lift.mjs";
+import { liftSwagger } from "../src/api/swagger-lift.ts";
 
 type Index = ReturnType<typeof buildIndex>;
 

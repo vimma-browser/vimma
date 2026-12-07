@@ -25,7 +25,7 @@
  * rather than being built in.
  */
 
-import { liftSwagger } from "./swagger-lift.mjs";
+import { liftSwagger } from "./swagger-lift.ts";
 
 /** @import { RecordedCall } from "./recorded-index.mjs" */
 

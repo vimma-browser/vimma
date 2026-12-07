@@ -27,7 +27,7 @@ import {
   holds,
   searchName,
   wordsOf,
-} from "./api-words.mjs";
+} from "./api-words.ts";
 
 /** Test 3's words, matched as api-allowance.mjs matches (whole words, with their endings). */
 const NAME_WORDS = Object.freeze([

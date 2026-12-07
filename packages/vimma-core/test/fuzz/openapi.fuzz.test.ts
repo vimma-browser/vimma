@@ -16,8 +16,8 @@ import {
   operationLine,
   operationSignature,
   selectOperations,
-} from "../../src/api/openapi-index.mjs";
-import { ApiReplyError, TOKEN_MARK, shapeReply } from "../../src/api/api-reply.mjs";
+} from "../../src/api/openapi-index.ts";
+import { ApiReplyError, TOKEN_MARK, shapeReply } from "../../src/api/api-reply.ts";
 import {
   FUZZ_TIMEOUT,
   PROTO_NAMES,

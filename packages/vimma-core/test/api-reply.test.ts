@@ -21,7 +21,7 @@ import {
   shapeReply,
   shapeSave,
   shownKeys,
-} from "../src/api/api-reply.mjs";
+} from "../src/api/api-reply.ts";
 import { MAX_DEPTH } from "../src/agent/agent-save.mjs";
 import { budget } from "./budget.ts";
 

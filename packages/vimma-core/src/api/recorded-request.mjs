@@ -34,7 +34,7 @@
  */
 
 import { wrapUntrusted } from "../agent/agent.mjs";
-import { ApiRequestError, PLAIN_JSON, buildRequest } from "./api-request.mjs";
+import { ApiRequestError, PLAIN_JSON, buildRequest } from "./api-request.ts";
 import {
   browserSetsHeader,
   isCredentialHeader,
@@ -43,15 +43,15 @@ import {
   MAX_DEFAULTS,
   MAX_HEADERS,
 } from "../config/apis-file.mjs";
-import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.mjs";
+import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.ts";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
 import { STORAGE_KEY, hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
 import { changeText } from "./api-allowance.ts";
 
-/** @import { ApiRequest } from "./api-request.mjs" */
-/** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
+/** @import { ApiRequest } from "./api-request.ts" */
+/** @import { ApiIndex, Operation, Param } from "./openapi-index.ts" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 /** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.mjs" */
 /** @import { GraphqlShape } from "./recorded-description.mjs" */

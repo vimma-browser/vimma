@@ -46,11 +46,11 @@ import {
   isRead,
   pathTemplate,
   selectOperations,
-} from "./openapi-index.mjs";
-import { TOKEN_MARK } from "./api-reply.mjs";
+} from "./openapi-index.ts";
+import { TOKEN_MARK } from "./api-reply.ts";
 import { wrapUntrusted } from "../agent/agent.mjs";
 
-/** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
+/** @import { ApiIndex, Operation } from "./openapi-index.ts" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 /** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
 

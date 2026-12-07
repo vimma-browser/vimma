@@ -4,8 +4,8 @@
 // and GraphQL shape as a tampered index could hold them.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { ApiRequestError } from "../src/api/api-request.mjs";
-import type { ApiIndex, Operation } from "../src/api/openapi-index.mjs";
+import { ApiRequestError } from "../src/api/api-request.ts";
+import type { ApiIndex, Operation } from "../src/api/openapi-index.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";

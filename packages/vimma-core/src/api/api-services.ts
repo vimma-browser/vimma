@@ -22,7 +22,7 @@ import {
   MAX_VARIABLES,
   MAX_VARIABLE_VALUES,
   SCHEME_NAME,
-} from "./openapi-index.mjs";
+} from "./openapi-index.ts";
 import {
   APIS_DIR,
   MAX_PURPOSE_CHARS,
@@ -31,12 +31,12 @@ import {
   isServiceName,
   serviceValueProblem,
 } from "../config/apis-file.mjs";
-import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
+import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.ts";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 import { exportOpenApi, exportText } from "./recorded-export.mjs";
 import { WAIT_DAYS } from "./recorded-waiting.mjs";
 
-/** @import { ApiIndex } from "./openapi-index.mjs" */
+/** @import { ApiIndex } from "./openapi-index.ts" */
 /** @import { NotCovered } from "./recorded-uncovered.mjs" */
 /** @import { ApiService } from "../config/apis-file.mjs" */
 

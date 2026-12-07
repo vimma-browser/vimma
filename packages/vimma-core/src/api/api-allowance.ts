@@ -21,14 +21,14 @@
  * when its value holds a digit.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
-import { FORM_TYPE, encodeLiteral } from "./api-request.mjs";
-import { shownPath } from "./openapi-index.mjs";
-import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.mjs";
+import { FORM_TYPE, encodeLiteral } from "./api-request.ts";
+import { shownPath } from "./openapi-index.ts";
+import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.ts";
 
 export { holds, wordsOf };
 
-import type { ApiRequest } from "./api-request.mjs";
-import type { Operation } from "./openapi-index.mjs";
+import type { ApiRequest } from "./api-request.ts";
+import type { Operation } from "./openapi-index.ts";
 import type { ApiService } from "../config/apis-file.mjs";
 
 /**

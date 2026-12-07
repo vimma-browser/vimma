@@ -30,7 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
 import { changeText, holds, wordsOf } from "./api-allowance.ts";
-import { searchName, searchSegment } from "./api-words.mjs";
+import { searchName, searchSegment } from "./api-words.ts";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
@@ -42,7 +42,7 @@ import {
   nameRefused,
   pagingName,
 } from "./recorded-constants.mjs";
-import { readsAsJson } from "./api-reply.mjs";
+import { readsAsJson } from "./api-reply.ts";
 import { DerivedTracker } from "./recorded-derive.mjs";
 import {
   DESCRIPTION_FORMAT,

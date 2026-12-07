@@ -14,7 +14,7 @@ import {
   operationSignature,
   selectOperations,
   type Operation,
-} from "../src/api/openapi-index.mjs";
+} from "../src/api/openapi-index.ts";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { documentOperation, recordedIndex, takesValue } from "../src/api/recorded-index.mjs";

@@ -15,8 +15,8 @@
  * written only when it reads back as exactly that read-only, proposed service, and only as a new
  * file: no file is ever replaced or edited. Pure: ApiHost downloads, ConfigHost writes.
  */
-import { DEFAULT_MAX_CHARS } from "./api-reply.mjs";
-import { selectOperations } from "./openapi-index.mjs";
+import { DEFAULT_MAX_CHARS } from "./api-reply.ts";
+import { selectOperations } from "./openapi-index.ts";
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { hasInvisible } from "../agent/agent-act.mjs";
 import {
@@ -34,7 +34,7 @@ import {
 import { tomlLiteral } from "../config/toml.mjs";
 import { truncate } from "../ui/statusbar.mjs";
 
-import type { ApiIndex, Scheme, ServerTemplate } from "./openapi-index.mjs";
+import type { ApiIndex, Scheme, ServerTemplate } from "./openapi-index.ts";
 import type { ApiAuth } from "../config/apis-file.mjs";
 
 /** Proposals of one connection in any minute (behaviour 22). */

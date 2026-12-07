@@ -13,7 +13,7 @@
  * quoted value may hold text that reads as another link.
  */
 
-import type { ApiRequest } from "./api-request.mjs";
+import type { ApiRequest } from "./api-request.ts";
 
 /** The most pages one call saves, the first included (behaviour 21). */
 export const MAX_PAGES = 20;

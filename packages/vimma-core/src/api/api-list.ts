@@ -18,8 +18,8 @@ import {
   serviceFiles,
   serviceStem,
 } from "../config/apis-file.mjs";
-import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
-import { clockTime, pausedText } from "./api-rate.mjs";
+import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.ts";
+import { clockTime, pausedText } from "./api-rate.ts";
 import { staleText } from "./recorded-drift.mjs";
 import {
   MAX_ONLY_IDS,
@@ -34,7 +34,7 @@ import { notCoveredText } from "./recorded-uncovered.mjs";
 import { quoteLikes } from "../text/strings.mjs";
 
 import type { ApiAuth } from "../config/apis-file.mjs";
-import type { LastCall, ServicePause } from "./api-rate.mjs";
+import type { LastCall, ServicePause } from "./api-rate.ts";
 import type { RecordedDescription, RecordedOperation } from "./recorded-description.mjs";
 import type { NotCovered } from "./recorded-uncovered.mjs";
 

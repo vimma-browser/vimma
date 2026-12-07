@@ -23,7 +23,7 @@ import {
   holds,
   searchSegment,
   wordsOf,
-} from "./api-words.mjs";
+} from "./api-words.ts";
 import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
 import { tomlLiteral } from "../config/toml.mjs";
 import {

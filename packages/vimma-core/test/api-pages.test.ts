@@ -15,7 +15,7 @@ import {
   pageRequest,
   remainText,
 } from "../src/api/api-pages.ts";
-import { ApiReplyError, joinSave, savePage } from "../src/api/api-reply.mjs";
+import { ApiReplyError, joinSave, savePage } from "../src/api/api-reply.ts";
 import { callSave, savedLine } from "../src/api/api-agent.ts";
 import { questionLine } from "../src/agent/agent-prompt.mjs";
 import { saveWhat } from "../src/agent/agent-save.mjs";

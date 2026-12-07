@@ -24,20 +24,20 @@ import {
   savePage,
   shapeReply,
   shownKeys,
-} from "./api-reply.mjs";
+} from "./api-reply.ts";
 import { nextTarget } from "./api-pages.ts";
-import { addressForAgent } from "./api-request.mjs";
+import { addressForAgent } from "./api-request.ts";
 import { formatBytes } from "../agent/agent-downloads.mjs";
-import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
+import { findOperations, operationSignature, selectOperations } from "./openapi-index.ts";
 import { truncate } from "../ui/statusbar.mjs";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 
-import type { ApiRequest } from "./api-request.mjs";
-import type { ApiIndex } from "./openapi-index.mjs";
+import type { ApiRequest } from "./api-request.ts";
+import type { ApiIndex } from "./openapi-index.ts";
 import type { ApiService } from "../config/apis-file.mjs";
 import type { NotCovered } from "./recorded-uncovered.mjs";
-import type { SavedPage, Secrets } from "./api-reply.mjs";
+import type { SavedPage, Secrets } from "./api-reply.ts";
 import type { FetchedPage } from "./api-pages.ts";
 
 /** How a write whose reply did not come is reported (decision 44). */

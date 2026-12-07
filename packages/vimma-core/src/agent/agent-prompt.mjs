@@ -17,7 +17,7 @@ import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
-import { RECORD_SENTENCES } from "../api/api-services.mjs";
+import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.mjs";
 import { textWidth } from "../text/textwidth.mjs";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.mjs";
