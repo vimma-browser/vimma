@@ -17,15 +17,15 @@ import {
   matchWork,
   unitsBuilt,
   workspaceItems,
-} from "../src/ui/picker.mjs";
-import { downloadSections } from "../src/ui/downloads.mjs";
-import { commandItems } from "../src/ui/addon-commands.mjs";
+} from "../src/ui/picker.ts";
+import { downloadSections } from "../src/ui/downloads.ts";
+import { commandItems } from "../src/ui/addon-commands.ts";
 import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.ts";
 import { budget } from "./budget.ts";
 
-import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
-import type { DownloadRecord } from "../src/ui/downloads.mjs";
+import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
+import type { DownloadRecord } from "../src/ui/downloads.ts";
 
 /**
  * A workspaces model from what the pickers read of each workspace: its id, name, tabs and active

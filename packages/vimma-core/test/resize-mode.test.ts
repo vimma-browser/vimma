@@ -5,7 +5,7 @@ import { parseKey } from "../src/keys/keys.ts";
 import { COUNT_MODES, MODES } from "../src/keys/modes.ts";
 import { resolveEscape } from "../src/keys/escape.ts";
 import { getAction } from "../src/keys/actions.ts";
-import { BADGES } from "../src/config/theme.mjs";
+import { BADGES } from "../src/config/theme.ts";
 
 import type { Mode } from "../src/keys/modes.ts";
 

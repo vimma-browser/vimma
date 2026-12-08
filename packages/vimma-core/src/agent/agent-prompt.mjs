@@ -15,11 +15,11 @@ import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.mjs";
 import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
-import { displayUrl, truncate } from "../ui/statusbar.mjs";
+import { displayUrl, truncate } from "../ui/statusbar.ts";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.mjs";
 import { RECORD_SENTENCES } from "../api/api-services.mjs";
-import { quoteLikes } from "../text/strings.mjs";
-import { textWidth } from "../text/textwidth.mjs";
+import { quoteLikes } from "../text/strings.ts";
+import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.mjs";
 
 /** No key for this long before the question may open by itself (decision 14). */

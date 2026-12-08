@@ -28,7 +28,7 @@ import {
   uniqueNamer,
   utf8Over,
 } from "./bookmarks-file.mjs";
-import { tomlLiteral } from "./toml.mjs";
+import { tomlLiteral } from "./toml.ts";
 
 /** @import { BaseTable, FileItem, PlacesNode } from "./bookmarks-file.mjs" */
 

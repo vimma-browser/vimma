@@ -10,7 +10,7 @@ import {
   parsePdfOutline,
   selectOutlinePage,
   setOutlineQuery,
-} from "../src/ui/pdfoutline.mjs";
+} from "../src/ui/pdfoutline.ts";
 
 // docs/specs/pdf-mode.md decision 10, docs/security/20-pdf-viewer.md section 20 (V8).
 

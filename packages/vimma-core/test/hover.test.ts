@@ -14,8 +14,8 @@ import {
 } from "../src/page/hints.mjs";
 import { getAction, resolveActionName } from "../src/keys/actions.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
-import { statusAnnouncement, statusSegments, fitStatus } from "../src/ui/statusbar.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
+import { statusAnnouncement, statusSegments, fitStatus } from "../src/ui/statusbar.ts";
 
 const rect = { x: 1, y: 2, width: 30, height: 10 };
 const reply = (targets: unknown[]) => ({ targets, frames: [], ms: 1 });

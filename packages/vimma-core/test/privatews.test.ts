@@ -10,14 +10,14 @@ import {
   privateNeighbours,
   privateReturn,
   privateToggle,
-} from "../src/workspaces/privatews.mjs";
+} from "../src/workspaces/privatews.ts";
 import {
   isWorkspaceId,
   lastWorkspace,
   nextWorkspace,
   previousWorkspace,
-} from "../src/workspaces/workspaces.mjs";
-import { workspaceItems, pickerKey, openPicker } from "../src/ui/picker.mjs";
+} from "../src/workspaces/workspaces.ts";
+import { workspaceItems, pickerKey, openPicker } from "../src/ui/picker.ts";
 
 const model = Object.freeze({
   active: "w2",

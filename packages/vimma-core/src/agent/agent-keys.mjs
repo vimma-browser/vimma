@@ -11,7 +11,7 @@
  */
 
 import { ACTIONS } from "../keys/actions.ts";
-import { DEFAULT_CONFIG } from "../config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../config/defaults.ts";
 import { createDispatcher } from "../keys/dispatcher.ts";
 import { DEFAULT_HINT_CHARS, hintLabels, orderTargets } from "../page/hints.mjs";
 import { compileKeymap } from "../keys/keymap.ts";

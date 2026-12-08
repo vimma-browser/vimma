@@ -8,8 +8,8 @@ import {
   parseAgentRequest,
   tokensEqual,
   validateMessage,
-} from "../src/control/control.mjs";
-import type { ValidateOptions } from "../src/control/control.mjs";
+} from "../src/control/control.ts";
+import type { ValidateOptions } from "../src/control/control.ts";
 import { AGENT_FILL, AGENT_SCREENSHOT } from "../src/agent/agent-act.mjs";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
 

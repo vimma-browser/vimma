@@ -3,7 +3,7 @@
 // being refused. Two of the user's own bindings on one key stay an error.
 import { describe, test, expect } from "vitest";
 import { compileKeymap, KeymapError } from "../src/keys/keymap.ts";
-import { parseConfig } from "../src/config/config.mjs";
+import { parseConfig } from "../src/config/config.ts";
 
 const prefixN = (keymap: ReturnType<typeof compileKeymap>) =>
   keymap.trie("normal").children.get("ctrl+b")?.children.get("n")?.action?.name;

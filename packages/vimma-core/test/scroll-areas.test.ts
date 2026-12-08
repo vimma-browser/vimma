@@ -10,8 +10,8 @@ import {
   orderScrollAreas,
   parseScrollAreasReply,
 } from "../src/page/scroll-areas.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { statusSegments } from "../src/ui/statusbar.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { ACTIONS } from "../src/keys/actions.ts";
 
 const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });

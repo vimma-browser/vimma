@@ -2,7 +2,7 @@
 // #mainKeyset Vimma turns off.
 import { readFileSync } from "node:fs";
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
+import { parseConfig } from "../src/config/config.ts";
 import {
   FIREFOX_SHORTCUTS,
   FIREFOX_SHORTCUTS_MACOS,

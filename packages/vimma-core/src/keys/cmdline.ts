@@ -7,12 +7,12 @@
  * § Command line.
  */
 import { ACTIONS, closest, resolveActionName } from "./actions.ts";
-import { scoreField } from "../ui/picker.mjs";
+import { scoreField } from "../ui/picker.ts";
 import { LAYOUTS } from "../panes/layouts.ts";
-import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.mjs";
+import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
 
 import type { Action } from "./dispatcher.ts";
-import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.mjs";
+import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export interface CommandDef {
   name: string;

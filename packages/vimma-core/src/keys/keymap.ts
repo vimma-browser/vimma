@@ -8,7 +8,7 @@
  */
 import { removedAction, resolveActionName, suggestAction } from "./actions.ts";
 import { parseCommandLine } from "./cmdline.ts";
-import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.mjs";
+import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.ts";
 import {
   INSERT_EDIT_DOES,
   insertEditChords,
@@ -26,16 +26,16 @@ import {
   parseKey,
 } from "./keys.ts";
 import { MODES, isKeymapTable } from "./modes.ts";
-import { formatPath } from "../config/toml.mjs";
-import { addonTargetText, parseAddonTarget } from "../ui/addon-run.mjs";
+import { formatPath } from "../config/toml.ts";
+import { addonTargetText, parseAddonTarget } from "../ui/addon-run.ts";
 
 import type { Chord } from "./keys.ts";
 import type { BindingElement } from "./keys.ts";
 import type { ActionDef } from "./actions.ts";
 import type { Mode } from "./modes.ts";
-import type { UserConfig } from "../config/defaults.mjs";
+import type { UserConfig } from "../config/defaults.ts";
 import type { Context } from "./modes.ts";
-import type { AddonTarget } from "../ui/addon-run.mjs";
+import type { AddonTarget } from "../ui/addon-run.ts";
 
 /** The overlay group of the `[addons.keys]` bindings, the actions' own Add-ons group. */
 export const ADDONS_GROUP = "Add-ons";

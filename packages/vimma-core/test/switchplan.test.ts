@@ -1,16 +1,16 @@
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
-import { planWorkspaceSwitch } from "../src/workspaces/switchplan.mjs";
+import { planWorkspaceSwitch } from "../src/workspaces/switchplan.ts";
 import { PlanError } from "../src/panes/splitplan.ts";
 import {
   createWorkspaces,
   openTab,
   selectTab,
   switchWorkspace,
-} from "../src/workspaces/workspaces.mjs";
+} from "../src/workspaces/workspaces.ts";
 
-import type { TabsState, SwitchPlan } from "../src/workspaces/switchplan.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
+import type { TabsState, SwitchPlan } from "../src/workspaces/switchplan.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
 
 const three = () =>
   createWorkspaces([

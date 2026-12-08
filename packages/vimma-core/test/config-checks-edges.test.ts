@@ -8,7 +8,7 @@ import {
   parseConfig,
   rawUpdatesCheck,
   reloadConfig,
-} from "../src/config/config.mjs";
+} from "../src/config/config.ts";
 
 const problems = (text: string) => {
   const r = parseConfig(text);

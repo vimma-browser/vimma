@@ -29,12 +29,12 @@ import {
   uniqueNamer,
 } from "./bookmarks-file.mjs";
 import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.mjs";
-import { PLACES_ROOTS } from "../ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../ui/bookmarks.ts";
 
 /**
  * @import { BaseEntry, BaseTable, BookmarksSource, PlacesNode } from "./bookmarks-file.mjs"
  * @import { LineOp, NewLine, ScanTable } from "./bookmarks-edit.mjs"
- * @import { BookmarkletsSetting } from "../ui/bookmarks.mjs"
+ * @import { BookmarkletsSetting } from "../ui/bookmarks.ts"
  */
 
 /**

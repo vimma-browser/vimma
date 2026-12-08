@@ -42,7 +42,7 @@ import {
   shownNotice,
   stepText,
 } from "../src/agent/agent-prompt.mjs";
-import { textWidth } from "../src/text/textwidth.mjs";
+import { textWidth } from "../src/text/textwidth.ts";
 import type { LogEntry } from "../src/agent/agent.mjs";
 import type { SentWhat } from "../src/agent/agent-prompt.mjs";
 

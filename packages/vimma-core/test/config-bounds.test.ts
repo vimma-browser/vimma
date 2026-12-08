@@ -8,7 +8,7 @@ import {
   parseConfig,
   rawUpdatesCheck,
   reloadConfig,
-} from "../src/config/config.mjs";
+} from "../src/config/config.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
