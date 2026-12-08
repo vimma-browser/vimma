@@ -6,7 +6,7 @@
 // the caret, the selection or the focused block, and what the status bar says. The reply comes
 // from a content process and is untrusted (Security and privacy).
 
-import { stripInvisible } from "./pdf.mjs";
+import { stripInvisible } from "./pdf.ts";
 
 /** At most this many links are taken from one reply (decision 3). */
 export const LINK_URLS_MAX = 100;
@@ -23,8 +23,8 @@ export const TOO_LONG = "link too long to copy";
 /**
  * A frame's reply: the URLs it found, in document order, and how many links it left out
  * because they run a script or are over the cap.
- * @typedef {{ urls: string[], scripts: number, long: number }} LinkUrlsReply
  */
+export type LinkUrlsReply = { urls: string[]; scripts: number; long: number };
 
 /**
  * The schemes whose URL is a script to run, not an address (decision 5): `javascript:`, and
@@ -35,32 +35,28 @@ const SCRIPT_SCHEMES = new Set(["javascript:", "vbscript:"]);
 
 /**
  * Whether `url` runs a script when opened (decision 5).
- * @param {string} url
  */
-export function isScriptUrl(url) {
+export function isScriptUrl(url: string) {
   // Stryker disable next-line StringLiteral: no protocol is the mutant's text
   return SCRIPT_SCHEMES.has(URL.parse(url)?.protocol ?? "");
 }
 
-/** @param {unknown} n */
-const isCount = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isCount = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /**
  * A frame's reply of link URLs from a content process, which may be compromised: a fresh copy
  * when it is an object with an array of at most LINK_URLS_MAX strings and two counts, else null.
- * @param {unknown} value
- * @returns {LinkUrlsReply | null}
  */
-export function parseLinkUrlsReply(value) {
+export function parseLinkUrlsReply(value: unknown): LinkUrlsReply | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { urls, scripts, long } = /** @type {Record<string, unknown>} */ (value);
+  const { urls, scripts, long } = value as Record<string, unknown>;
   if (!Array.isArray(urls) || urls.length > LINK_URLS_MAX) return null;
   if (!isCount(scripts) || !isCount(long)) return null;
   if (!urls.every((u) => typeof u === "string")) return null;
   return {
-    urls: [.../** @type {string[]} */ (urls)],
-    scripts: /** @type {number} */ (scripts),
-    long: /** @type {number} */ (long),
+    urls: [...(urls as string[])],
+    scripts: scripts as number,
+    long: long as number,
   };
 }
 
@@ -70,16 +66,14 @@ export function parseLinkUrlsReply(value) {
  * and format characters, must parse as a URL, is written as the parser writes it, and is dropped
  * when it is a `javascript:` URL or over LINK_URL_MAX. Several URLs are copied one per line,
  * each once, in the order given (decision 13).
- * @param {unknown} reply
- * @returns {{ text: string | null, notice: string }}  text null: nothing is copied
+ * @returns text null: nothing is copied
  */
-export function linkYank(reply) {
+export function linkYank(reply: unknown): { text: string | null; notice: string } {
   const parsed = parseLinkUrlsReply(reply);
   if (!parsed) return { text: null, notice: NO_LINK };
   let script = parsed.scripts > 0;
   let tooLong = parsed.long > 0;
-  /** @type {Set<string>} */
-  const seen = new Set();
+  const seen = new Set<string>();
   for (const raw of parsed.urls) {
     if (raw.length > LINK_URL_MAX) {
       tooLong = true;

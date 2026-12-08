@@ -13,7 +13,7 @@
  */
 
 /** What a frame's target may be: a thing to click, or a field to focus. */
-export const FRAME_HINT_KINDS = Object.freeze(/** @type {const} */ (["click", "input"]));
+export const FRAME_HINT_KINDS: readonly ["click", "input"] = Object.freeze(["click", "input"]);
 
 /** Most targets one frame may report: far past any menu, small enough to label at once. */
 export const FRAME_HINTS_MAX_TARGETS = 500;
@@ -21,8 +21,8 @@ export const FRAME_HINTS_MAX_TARGETS = 500;
 /** Same bound as `parseHintReply`'s (hints.mjs): a coordinate past it is no place on a screen. */
 const MAX_COORD = 1e6;
 
-/** @typedef {{ x: number, y: number, width: number, height: number }} FrameHintRect */
-/** @typedef {{ id: number, rect: FrameHintRect, kind: "click" | "input" }} FrameHintTarget */
+export type FrameHintRect = { x: number; y: number; width: number; height: number };
+export type FrameHintTarget = { id: number; rect: FrameHintRect; kind: "click" | "input" };
 
 const REPLY_KEYS = ["targets", "ms"];
 const TARGET_KEYS = ["id", "rect", "kind"];
@@ -34,19 +34,15 @@ const RECT_KEYS = ["x", "y", "width", "height"];
  * trap never runs (only its `ownKeys` and descriptor traps do) and each value is read once: what
  * is checked is what is copied. A symbol key, a key more or a key missing is a
  * refusal, whatever it holds, because a key the parent ignored could still carry a text.
- * @param {unknown} value
- * @param {readonly string[]} keys
- * @returns {Record<string, unknown> | null}
  */
-export function exactly(value, keys) {
+export function exactly(value: unknown, keys: readonly string[]): Record<string, unknown> | null {
   // No Array.isArray check: an array's own `length` is a key no list here holds.
   // Stryker disable next-line ConditionalExpression,LogicalOperator: Reflect.ownKeys throws on
   // anything but an object, and parseFrameHintsReply catches it: null either way
   if (typeof value !== "object" || value === null) return null;
   const own = Reflect.ownKeys(value);
   if (own.length !== keys.length) return null;
-  /** @type {Record<string, unknown>} */
-  const out = Object.create(null);
+  const out: Record<string, unknown> = Object.create(null);
   for (const key of keys) {
     const d = Reflect.getOwnPropertyDescriptor(value, key);
     // Stryker disable next-line ConditionalExpression,LogicalOperator: `in` throws on a missing
@@ -60,15 +56,12 @@ export function exactly(value, keys) {
 /**
  * The elements of `value` when it is an array of at most `max` elements with no hole and no key of
  * its own beside its indices and `length`; else null.
- * @param {unknown} value
- * @param {number} max
- * @returns {unknown[] | null}
  */
-export function denseArray(value, max) {
+export function denseArray(value: unknown, max: number): unknown[] | null {
   if (!Array.isArray(value) || value.length > max) return null;
   const { length } = value;
   if (Reflect.ownKeys(value).length !== length + 1) return null;
-  const out = [];
+  const out: unknown[] = [];
   for (let i = 0; i < length; i++) {
     const d = Reflect.getOwnPropertyDescriptor(value, String(i));
     // Stryker disable next-line ConditionalExpression,LogicalOperator: with no hole and no key
@@ -80,24 +73,19 @@ export function denseArray(value, max) {
   return out;
 }
 
-/** @param {unknown} n */
-export const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+export const isIndex = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 
-/** @param {unknown} n */
-const isCoord = (n) => Number.isFinite(n) && Math.abs(/** @type {number} */ (n)) < MAX_COORD;
+const isCoord = (n: unknown): n is number =>
+  Number.isFinite(n) && Math.abs(n as number) < MAX_COORD;
 
-/**
- * @param {unknown} value
- * @returns {FrameHintRect | null}
- */
-export function parseRect(value) {
+export function parseRect(value: unknown): FrameHintRect | null {
   const r = exactly(value, RECT_KEYS);
   // Stryker disable next-line ConditionalExpression: destructuring null throws into the caller's
   // catch: null either way
   if (!r) return null;
   const { x, y, width, height } = r;
   if (!isCoord(x) || !isCoord(y) || !isCoord(width) || !isCoord(height)) return null;
-  const rect = /** @type {FrameHintRect} */ ({ x, y, width, height });
+  const rect: FrameHintRect = { x, y, width, height };
   return rect.width > 0 && rect.height > 0 ? rect : null;
 }
 
@@ -111,21 +99,20 @@ export function parseRect(value) {
  * of numbers and a kind from `FRAME_HINT_KINDS`, so no string of the input reaches it. Never
  * throws. The child sends each rect as a plain object: a `DOMRect` survives the structured clone
  * as a `DOMRect`, whose sides are on its prototype, so it has none of the four own keys.
- * @param {unknown} raw
- * @returns {{ targets: FrameHintTarget[], ms: number } | null}
  */
-export function parseFrameHintsReply(raw) {
+export function parseFrameHintsReply(
+  raw: unknown,
+): { targets: FrameHintTarget[]; ms: number } | null {
   try {
     const reply = exactly(raw, REPLY_KEYS);
     // Stryker disable next-line ConditionalExpression: destructuring null throws into the catch
     if (!reply) return null;
     const { ms } = reply;
-    if (!Number.isFinite(ms) || /** @type {number} */ (ms) < 0) return null;
+    if (!Number.isFinite(ms) || (ms as number) < 0) return null;
     const list = denseArray(reply.targets, FRAME_HINTS_MAX_TARGETS);
     // Stryker disable next-line ConditionalExpression: iterating null throws into the catch
     if (!list) return null;
-    /** @type {FrameHintTarget[]} */
-    const targets = [];
+    const targets: FrameHintTarget[] = [];
     const ids = new Set();
     for (const item of list) {
       const t = exactly(item, TARGET_KEYS);
@@ -139,9 +126,9 @@ export function parseFrameHintsReply(raw) {
       // A kind is one of the two known values; `===` also refuses a String object.
       const known = FRAME_HINT_KINDS.find((k) => k === kind);
       if (!known) return null;
-      targets.push({ id: /** @type {number} */ (id), rect, kind: known });
+      targets.push({ id: id as number, rect, kind: known });
     }
-    return { targets, ms: /** @type {number} */ (ms) };
+    return { targets, ms: ms as number };
   } catch {
     return null;
   }

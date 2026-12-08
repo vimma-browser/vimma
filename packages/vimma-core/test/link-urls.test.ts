@@ -11,8 +11,8 @@ import {
   TOO_LONG,
   isScriptUrl,
   linkYank,
-} from "../src/page/link-urls.mjs";
-import { HINT_REPLY_MAX_HREF, parseBlockReply } from "../src/page/hints.mjs";
+} from "../src/page/link-urls.ts";
+import { HINT_REPLY_MAX_HREF, parseBlockReply } from "../src/page/hints.ts";
 
 const reply = (urls: unknown, scripts = 0, long = 0) => ({ urls, scripts, long });
 

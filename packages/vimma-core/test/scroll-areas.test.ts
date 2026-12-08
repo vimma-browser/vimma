@@ -9,7 +9,7 @@ import {
   nextScrollArea,
   orderScrollAreas,
   parseScrollAreasReply,
-} from "../src/page/scroll-areas.mjs";
+} from "../src/page/scroll-areas.ts";
 import { statusSegments } from "../src/ui/statusbar.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { ACTIONS } from "../src/keys/actions.ts";

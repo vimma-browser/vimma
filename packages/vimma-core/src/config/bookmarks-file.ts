@@ -19,8 +19,8 @@ import { formatBookmarkPath, PLACES_ROOTS } from "../ui/bookmarks.ts";
 import { hasControl } from "../text/strings.ts";
 import { locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
-/** @import { BookmarkletsSetting } from "../ui/bookmarks.ts" */
-/** @import { Path } from "./toml.ts" */
+import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
+import type { Path } from "./toml.ts";
 
 export const BOOKMARKS_FILE = "bookmarks.toml";
 /** A larger file is refused before it is parsed (Behaviour 4). */
@@ -38,10 +38,9 @@ export const BOOKMARKS_SETTING_NAMES = Object.freeze(["root", "bookmarklets", "w
 /**
  * `[bookmarks] write_back` (Behaviour 9): which changes reach the file: every change (`"all"`,
  * the default), Vimma's own, or none.
- * @typedef {"all" | "vimma" | "none"} WriteBack
  */
-/** @type {readonly WriteBack[]} */
-export const WRITE_BACK_SETTINGS = Object.freeze(["all", "vimma", "none"]);
+export type WriteBack = "all" | "vimma" | "none";
+export const WRITE_BACK_SETTINGS: readonly WriteBack[] = Object.freeze(["all", "vimma", "none"]);
 /** The same as config.mjs's MAX_WORKSPACE_NAME; a table is named after a workspace. */
 const MAX_TABLE_NAME = 32;
 /** A large deletion asks first (D14): more than this many in one run, */
@@ -66,67 +65,69 @@ const TYPE_BOOKMARK = 1;
 const TYPE_FOLDER = 2;
 const TYPE_SEPARATOR = 3;
 
-/**
- * @typedef {{ kind: "bookmark", title: string, url: string, line: number }} FileBookmark
- * @typedef {{ kind: "folder", title: string, line: number, children: FileItem[] }} FileFolder
- * @typedef {FileBookmark | FileFolder} FileItem
- * @typedef {{ name: string, line: number, children: FileItem[] }} FileTable
- * @typedef {{ line: number, message: string }} LineError  `line` 0: the file as a whole
- * @typedef {{ file: string, line: number, message: string }} BookmarksFileError
- * @typedef {"bookmarks.toml" | "config.toml"} BookmarksSource
- */
+export type FileBookmark = { kind: "bookmark"; title: string; url: string; line: number };
+export type FileFolder = { kind: "folder"; title: string; line: number; children: FileItem[] };
+export type FileItem = FileBookmark | FileFolder;
+export type FileTable = { name: string; line: number; children: FileItem[] };
+export type LineError = {
+  /** 0: the file as a whole */
+  line: number;
+  message: string;
+};
+export type BookmarksFileError = { file: string; line: number; message: string };
+export type BookmarksSource = "bookmarks.toml" | "config.toml";
 
+/** The base (D4): what the file and Places last agreed on, with each item's Places guid. */
+export type BaseEntry = { path: string[]; kind: "bookmark" | "folder"; url?: string; guid: string };
+export type BaseTable = { name: string; folder: string; entries: BaseEntry[] };
 /**
- * The base (D4): what the file and Places last agreed on, with each item's Places guid.
- * @typedef {{ path: string[], kind: "bookmark" | "folder", url?: string, guid: string }} BaseEntry
- * @typedef {{ name: string, folder: string, entries: BaseEntry[] }} BaseTable
  * `forgotten`: `:bookmarks forget` turned the mirror off while the bookmarks file's content had
  * this hash; the mirror starts again only when the content differs (Behaviour 19). `local`: items
  * made in a mirrored folder from a private window, which stay in Places and out of the file
  * (Behaviour 12, Delivery slice 3).
- * @typedef {{ version: 1, source: BookmarksSource, tables: BaseTable[], forgotten?: string,
- *   local?: string[] }} Base
  */
+export type Base = {
+  version: 1;
+  source: BookmarksSource;
+  tables: BaseTable[];
+  forgotten?: string;
+  local?: string[];
+};
 
-/**
- * A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads.
- * @typedef {{ guid?: string, typeCode?: number, title?: string, uri?: string,
- *   children?: PlacesNode[] }} PlacesNode
- */
+/** A node of PlacesUtils.promiseBookmarksTree: the fields the plan reads. */
+export type PlacesNode = {
+  guid?: string;
+  typeCode?: number;
+  title?: string;
+  uri?: string;
+  children?: PlacesNode[];
+};
 
 /**
  * One Places write, in the order the host applies them. An insert and a move append (the
  * host passes DEFAULT_INDEX); a reorder lists every child of the folder.
- * @typedef {{ op: "insert", guid: string, parentGuid: string, kind: "folder", title: string }
- *   | { op: "insert", guid: string, parentGuid: string, kind: "bookmark", title: string,
- *       url: string }
- *   | { op: "update", guid: string, title?: string, url?: string, parentGuid?: string }
- *   | { op: "remove", guid: string }
- *   | { op: "reorder", parentGuid: string, guids: string[] }} MirrorOp
  */
+export type MirrorOp =
+  | { op: "insert"; guid: string; parentGuid: string; kind: "folder"; title: string }
+  | { op: "insert"; guid: string; parentGuid: string; kind: "bookmark"; title: string; url: string }
+  | { op: "update"; guid: string; title?: string; url?: string; parentGuid?: string }
+  | { op: "remove"; guid: string }
+  | { op: "reorder"; parentGuid: string; guids: string[] };
 
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-export const isTable = (v) =>
+export const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
 /** `text` as an error repeats it: JSON-quoted, at most ECHO characters of it. */
-const echo = (/** @type {string} */ text) =>
+const echo = (text: string) =>
   JSON.stringify(text.length > ECHO ? `${text.slice(0, ECHO)}…` : text);
 
-/**
- * Whether `text` is longer than `limit` bytes in UTF-8, stopping once it is.
- * @param {string} text
- * @param {number} limit
- */
-export function utf8Over(text, limit) {
+/** Whether `text` is longer than `limit` bytes in UTF-8, stopping once it is. */
+export function utf8Over(text: string, limit: number) {
   if (text.length > limit) return true;
   if (text.length * 3 <= limit) return false;
   let n = 0;
   for (const ch of text) {
-    const c = /** @type {number} */ (ch.codePointAt(0));
+    const c = ch.codePointAt(0)!;
     n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
     if (n > limit) return true;
   }
@@ -136,15 +137,12 @@ export function utf8Over(text, limit) {
 /**
  * A line's value as the URL Places stores (Behaviour 4: compared by `href`), or why not. Only
  * the schemes Vimma opens, and `javascript:` (D13); `data:` and the rest are errors.
- * @param {string} value
- * @returns {{ url: string } | { error: string }}
  */
-export function lineUrl(value) {
+export function lineUrl(value: string): { url: string } | { error: string } {
   if (value.length > MAX_BOOKMARK_URL) {
     return { error: `URL longer than ${MAX_BOOKMARK_URL} characters` };
   }
-  /** @type {URL} */
-  let url;
+  let url: URL;
   try {
     url = new URL(value);
   } catch {
@@ -161,19 +159,19 @@ export function lineUrl(value) {
 }
 
 /** A `javascript:` URL, which the mirror adds only while bookmarklets are allowed (D13). */
-export const isBookmarklet = (/** @type {string} */ url) => /^\s*javascript:/i.test(url);
+export const isBookmarklet = (url: string) => /^\s*javascript:/i.test(url);
 
 /**
  * A key as quick add reads a path (bookmarks decision 5: `/` separates, `\/` and `\\` escape,
  * names trimmed, empty ones dropped), stopping as soon as it names more than `max`: a 4 MiB
  * key of slashes costs one pass, never a list of millions of names.
- * @param {string} text
- * @param {number} max
- * @returns {{ names: string[], leaf: string | null } | null}  null: deeper than `max`
+ * @returns null: deeper than `max`
  */
-export function splitPath(text, max) {
-  /** @type {string[]} */
-  const names = [];
+export function splitPath(
+  text: string,
+  max: number,
+): { names: string[]; leaf: string | null } | null {
+  const names: string[] = [];
   let cur = "";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -198,10 +196,8 @@ export function splitPath(text, max) {
 
 /**
  * Checks a table name, a workspace name (config.mjs, `[workspaces.<name>]`).
- * @param {string} name
- * @returns {string | null}
  */
-export function tableNameProblem(name) {
+export function tableNameProblem(name: string): string | null {
   const length = [...name].length;
   if (length < 1 || length > MAX_TABLE_NAME) {
     return `workspace name must be 1 to ${MAX_TABLE_NAME} characters`;
@@ -215,25 +211,24 @@ export function tableNameProblem(name) {
 }
 
 /** A path key: the kind, then the names, joined by a character no checked name holds. */
-const keyOf = (/** @type {string} */ kind, /** @type {readonly string[]} */ names) =>
-  `${kind}\u0000${names.join("\u0000")}`;
+const keyOf = (kind: string, names: readonly string[]) => `${kind}\u0000${names.join("\u0000")}`;
 
 /**
  * One table's lines as its tree, in file order (D3): each folder at its first line, its contents
  * together under it. Order comes from the lines, never from the object, whose integer-like keys
  * JavaScript lists first.
- * @param {string} name
- * @param {Record<string, unknown>} raw
- * @param {(path: Path) => number | undefined} lineOf
- * @param {LineError[]} errors
- * @param {{ left: number }} budget  bookmarks and folders all tables may still make; below 0,
+ * @param budget  bookmarks and folders all tables may still make; below 0,
  *   the file is refused (the folders a path makes count, as the plan writes each)
- * @returns {FileTable}
  */
-function readTable(name, raw, lineOf, errors, budget) {
+function readTable(
+  name: string,
+  raw: Record<string, unknown>,
+  lineOf: (path: Path) => number | undefined,
+  errors: LineError[],
+  budget: { left: number },
+): FileTable {
   const headerLine = lineOf(["bookmarks", name]) ?? 0;
-  /** @type {FileTable} */
-  const table = { name, line: headerLine, children: [] };
+  const table: FileTable = { name, line: headerLine, children: [] };
   const nameProblem = tableNameProblem(name);
   if (nameProblem) {
     errors.push({ line: headerLine, message: nameProblem });
@@ -242,11 +237,10 @@ function readTable(name, raw, lineOf, errors, budget) {
   const lines = Object.entries(raw)
     .map(([key, value]) => ({ key, value, line: lineOf(["bookmarks", name, key]) ?? headerLine }))
     .sort((a, b) => a.line - b.line);
-  /** @type {Map<string, number>} path key → the line that first named it */
-  const seen = new Map();
+  /** path key → the line that first named it */
+  const seen = new Map<string, number>();
   /** Each folder's subfolders by name, the table's own too: one level at a time. */
-  /** @type {Map<FileTable | FileFolder, Map<string, FileFolder>>} */
-  const subfolders = new Map();
+  const subfolders = new Map<FileTable | FileFolder, Map<string, FileFolder>>();
   for (const { key, value, line } of lines) {
     if (typeof value !== "string") {
       errors.push({ line, message: `expected a URL string, got ${tomlTypeName(value)}` });
@@ -272,8 +266,7 @@ function readTable(name, raw, lineOf, errors, budget) {
       errors.push({ line, message: "a name with a control or bidirectional character" });
       continue;
     }
-    /** @type {string | null} */
-    let url = null;
+    let url: string | null = null;
     if (isFolder) {
       if (value !== "") {
         errors.push({ line, message: `a folder line (${echo(key)}) must have the value ""` });
@@ -303,8 +296,7 @@ function readTable(name, raw, lineOf, errors, budget) {
     }
     seen.set(pathKey, line);
     // The folders on the way, each made at the first line that names it.
-    /** @type {FileTable | FileFolder} */
-    let into = table;
+    let into: FileTable | FileFolder = table;
     for (const folderName of names) {
       let level = subfolders.get(into);
       if (!level) subfolders.set(into, (level = new Map()));
@@ -321,8 +313,8 @@ function readTable(name, raw, lineOf, errors, budget) {
       if (--budget.left < 0) return table;
       into.children.push({
         kind: "bookmark",
-        title: /** @type {string} */ (leaf),
-        url: /** @type {string} */ (url),
+        title: leaf as string,
+        url: url as string,
         line,
       });
     }
@@ -330,11 +322,8 @@ function readTable(name, raw, lineOf, errors, budget) {
   return table;
 }
 
-/**
- * The number of lines in `[bookmarks]`'s tables, counted before any is read.
- * @param {Record<string, unknown>} section
- */
-function countLines(section) {
+/** The number of lines in `[bookmarks]`'s tables, counted before any is read. */
+function countLines(section: Record<string, unknown>) {
   let n = 0;
   for (const raw of Object.values(section)) if (isTable(raw)) n += Object.keys(raw).length;
   return n;
@@ -350,10 +339,8 @@ const newBudget = () => ({ left: MAX_BOOKMARK_LINES });
  * Reads `bookmarks.toml` (Behaviour 2-4, D12): only `[bookmarks.<name>]` tables, each line a
  * bookmark or an empty folder. Every problem is reported with its line; a file with any is not
  * applied at all (D9).
- * @param {string} text
- * @returns {{ tables: FileTable[], errors: LineError[] }}
  */
-export function parseBookmarksFile(text) {
+export function parseBookmarksFile(text: string): { tables: FileTable[]; errors: LineError[] } {
   if (utf8Over(text, MAX_BOOKMARKS_FILE_BYTES)) {
     return { tables: [], errors: [{ line: 0, message: "larger than 4 MiB; not read" }] };
   }
@@ -366,10 +353,8 @@ export function parseBookmarksFile(text) {
     return { tables: [], errors: [{ line: 0, message: TOO_MANY }] };
   }
   const lineOf = locateKeys(text);
-  /** @type {LineError[]} */
-  const errors = [];
-  /** @type {FileTable[]} */
-  const tables = [];
+  const errors: LineError[] = [];
+  const tables: FileTable[] = [];
   const budget = newBudget();
   for (const [key, value] of Object.entries(parsed.value)) {
     if (key !== "bookmarks") {
@@ -407,10 +392,8 @@ export function parseBookmarksFile(text) {
 /**
  * The inline `[bookmarks.<name>]` tables of config.toml's text, by name and line; [] when it
  * does not parse.
- * @param {string} text
- * @returns {{ name: string, line: number }[]}
  */
-export function inlineBookmarkTables(text) {
+export function inlineBookmarkTables(text: string): { name: string; line: number }[] {
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok || !isTable(parsed.value.bookmarks)) return [];
   const lineOf = locateKeys(text);
@@ -420,11 +403,8 @@ export function inlineBookmarkTables(text) {
     .sort((a, b) => a.line - b.line);
 }
 
-/**
- * The message for an inline table that config.toml's settings shadow (Behaviour 8).
- * @param {string} name
- */
-export const inlineSettingNameMessage = (name) =>
+/** The message for an inline table that config.toml's settings shadow (Behaviour 8). */
+export const inlineSettingNameMessage = (name: string) =>
   `a workspace named "${name}" cannot have its table in config.toml: put [bookmarks.${name}] in bookmarks.toml`;
 
 /**
@@ -434,13 +414,14 @@ export const inlineSettingNameMessage = (name) =>
  * each with a warning at its line. config.toml's settings (`root`, `bookmarklets`) are never
  * tables. `from` is "config.toml" with an error when config.toml does not parse and there is no
  * bookmarks.toml: whether it has tables cannot be told.
- * @param {{ file: string | null, config: string | null }} texts
- * @returns {{ from: BookmarksSource | null, tables: FileTable[], errors: BookmarksFileError[],
- *   warnings: BookmarksFileError[] }}
  */
-export function readBookmarks({ file, config }) {
-  /** @type {BookmarksFileError[]} */
-  const warnings = [];
+export function readBookmarks({ file, config }: { file: string | null; config: string | null }): {
+  from: BookmarksSource | null;
+  tables: FileTable[];
+  errors: BookmarksFileError[];
+  warnings: BookmarksFileError[];
+} {
+  const warnings: BookmarksFileError[] = [];
   if (file !== null) {
     if (config !== null) {
       for (const t of inlineBookmarkTables(config)) {
@@ -474,10 +455,8 @@ export function readBookmarks({ file, config }) {
   const section = isTable(parsed.value.bookmarks) ? parsed.value.bookmarks : null;
   if (!section) return none;
   const lineOf = locateKeys(config);
-  /** @type {LineError[]} */
-  const errors = [];
-  /** @type {FileTable[]} */
-  const tables = [];
+  const errors: LineError[] = [];
+  const tables: FileTable[] = [];
   const budget = newBudget();
   if (countLines(section) > MAX_BOOKMARK_LINES) errors.push({ line: 0, message: TOO_MANY });
   else {
@@ -510,39 +489,32 @@ export function readBookmarks({ file, config }) {
   };
 }
 
-/**
- * `bookmarks.toml:<line>: <message>`, as config.toml's errors read (Behaviour 4).
- * @param {BookmarksFileError} e
- */
-export function formatBookmarksFileError(e) {
+/** `bookmarks.toml:<line>: <message>`, as config.toml's errors read (Behaviour 4). */
+export function formatBookmarksFileError(e: BookmarksFileError) {
   return e.line > 0 ? `${e.file}:${e.line}: ${e.message}` : `${e.file}: ${e.message}`;
 }
 
 /**
  * Whether one run removes enough to ask first (D14): more than 20 bookmarks in all, or more
  * than half of a table that had at least 5.
- * @param {readonly { removed: number, had: number }[]} tables
  */
-export function tooManyRemoved(tables) {
+export function tooManyRemoved(tables: readonly { removed: number; had: number }[]) {
   const total = tables.reduce((n, t) => n + t.removed, 0);
   if (total > MAX_SILENT_REMOVALS) return true;
   return tables.some((t) => t.had >= HALF_FROM && t.removed > t.had / 2);
 }
 
-/** @param {unknown} v @returns {v is string[]} */
-const isPath = (v) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === "string");
+const isPath = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === "string");
 
 /**
  * The base as stored in `<profile>/vimma-bookmarks.json`, or null for anything else (a
  * missing, damaged or newer file): the next run then matches Places by path, as a first load.
  * Its folders are trusted only where planMirror finds them (at the toolbar's top, or the
  * workspace's own), never as stored.
- * @param {string} text
- * @returns {Base | null}
  */
-export function parseBase(text) {
-  /** @type {unknown} */
-  let raw;
+export function parseBase(text: string): Base | null {
+  let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
@@ -551,13 +523,11 @@ export function parseBase(text) {
   if (!isTable(raw) || raw.version !== 1) return null;
   if (raw.source !== "bookmarks.toml" && raw.source !== "config.toml") return null;
   if (!Array.isArray(raw.tables)) return null;
-  /** @type {BaseTable[]} */
-  const tables = [];
+  const tables: BaseTable[] = [];
   for (const t of raw.tables) {
     if (!isTable(t) || typeof t.name !== "string" || typeof t.folder !== "string") return null;
     if (!Array.isArray(t.entries)) return null;
-    /** @type {BaseEntry[]} */
-    const entries = [];
+    const entries: BaseEntry[] = [];
     for (const e of t.entries) {
       if (!isTable(e) || !isPath(e.path) || typeof e.guid !== "string") return null;
       if (e.kind === "folder") entries.push({ path: [...e.path], kind: "folder", guid: e.guid });
@@ -581,17 +551,15 @@ export function parseBase(text) {
   };
 }
 
-/** @param {Base} base */
-export function formatBase(base) {
+export function formatBase(base: Base) {
   return JSON.stringify(base);
 }
 
 /** A title as Places keeps it, for comparing (D5): trimmed, cut to Places' limit. */
-const normTitle = (/** @type {string | undefined} */ t) =>
-  (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
+const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
 
 /** A Places URL as an href, as the file's lines are kept. */
-function normUrl(/** @type {string | undefined} */ u) {
+function normUrl(u: string | undefined) {
   try {
     return new URL(u ?? "").href;
   } catch {
@@ -599,20 +567,18 @@ function normUrl(/** @type {string | undefined} */ u) {
   }
 }
 
-/** @param {PlacesNode} n */
-const kindOf = (n) =>
+const kindOf = (n: PlacesNode) =>
   n.typeCode === TYPE_FOLDER ? "folder" : n.typeCode === TYPE_BOOKMARK ? "bookmark" : null;
 
 /**
  * A Places folder's children as the file would name them: a second item of one title in one
  * folder is `title (2)`, then `(3)` (open question 1, answer a). Separators are left out.
- * @param {readonly PlacesNode[]} children
- * @returns {{ node: PlacesNode, name: string, kind: "bookmark" | "folder" }[]}
  */
-function named(children) {
+function named(
+  children: readonly PlacesNode[],
+): { node: PlacesNode; name: string; kind: "bookmark" | "folder" }[] {
   const unique = uniqueNamer();
-  /** @type {{ node: PlacesNode, name: string, kind: "bookmark" | "folder" }[]} */
-  const out = [];
+  const out: { node: PlacesNode; name: string; kind: "bookmark" | "folder" }[] = [];
   for (const node of children) {
     const kind = kindOf(node);
     if (!kind) continue;
@@ -626,13 +592,10 @@ function named(children) {
  * `name (2)`, `(3)`, …, per kind. Each name's search resumes where its last one ended, so a
  * folder of 20,000 items of one title is named in linear time, not quadratic: a number passed
  * over was taken and stays taken.
- * @returns {(name: string, kind: string) => string}
  */
-export function uniqueNamer() {
-  /** @type {Set<string>} */
-  const taken = new Set();
-  /** @type {Map<string, number>} */
-  const next = new Map();
+export function uniqueNamer(): (name: string, kind: string) => string {
+  const taken = new Set<string>();
+  const next = new Map<string, number>();
   return (name, kind) => {
     const key = `${kind}\0${name}`;
     let out = name;
@@ -647,17 +610,12 @@ export function uniqueNamer() {
   };
 }
 
-/**
- * Every node of `tree` with its parent's guid, walked without recursion.
- * @param {PlacesNode} tree
- */
-function indexPlaces(tree) {
-  /** @type {Map<string, { node: PlacesNode, parent: string | null }>} */
-  const map = new Map();
-  /** @type {[PlacesNode, string | null][]} */
-  const stack = [[tree, null]];
+/** Every node of `tree` with its parent's guid, walked without recursion. */
+function indexPlaces(tree: PlacesNode) {
+  const map = new Map<string, { node: PlacesNode; parent: string | null }>();
+  const stack: [PlacesNode, string | null][] = [[tree, null]];
   while (stack.length) {
-    const [n, parent] = /** @type {[PlacesNode, string | null]} */ (stack.pop());
+    const [n, parent] = stack.pop()!;
     if (n.guid) map.set(n.guid, { node: n, parent });
     for (const c of n.children ?? []) stack.push([c, n.guid ?? null]);
   }
@@ -670,18 +628,19 @@ function indexPlaces(tree) {
  * linked folder (a damaged or edited base names no other); else the workspace's linked folder,
  * wherever it is; else the first top-level toolbar folder of the name; else null. A folder
  * `used` holds is never given again, and the one returned is added to it.
- * @param {Map<string, { node: PlacesNode, parent: string | null }>} all  indexPlaces' map
- * @param {{ tables: BaseTable[] } | null | undefined} base
- * @param {readonly { name: string, folder?: string | null }[]} workspaces
- * @param {Set<string>} used
- * @returns {(name: string) => string | null}
+ * @param all  indexPlaces' map
  */
-function folderResolver(all, base, workspaces, used) {
+function folderResolver(
+  all: Map<string, { node: PlacesNode; parent: string | null }>,
+  base: { tables: BaseTable[] } | null | undefined,
+  workspaces: readonly { name: string; folder?: string | null }[],
+  used: Set<string>,
+): (name: string) => string | null {
   const roots = new Set([...Object.values(PLACES_ROOTS), "root________", "tags________"]);
-  const isFolderGuid = (/** @type {string | null | undefined} */ g) =>
+  const isFolderGuid = (g: string | null | undefined) =>
     !!g && !roots.has(g) && all.get(g)?.node.typeCode === TYPE_FOLDER;
-  const atTop = (/** @type {string} */ g) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
-  const toolbar = all.get(PLACES_ROOTS.toolbar)?.node ?? { guid: PLACES_ROOTS.toolbar };
+  const atTop = (g: string) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
+  const toolbar: PlacesNode = all.get(PLACES_ROOTS.toolbar)?.node ?? { guid: PLACES_ROOTS.toolbar };
   const topFolders = (toolbar.children ?? []).filter((c) => c.typeCode === TYPE_FOLDER);
   const baseTables = new Map((base?.tables ?? []).map((t) => [t.name, t]));
   // The base's folders at the toolbar's top, and whether a base folder is inside one of them
@@ -689,7 +648,7 @@ function folderResolver(all, base, workspaces, used) {
   const baseAtTop = new Set(
     (base?.tables ?? []).map((t) => t.folder).filter((g) => isFolderGuid(g) && atTop(g)),
   );
-  const insideBaseFolder = (/** @type {string} */ g) => {
+  const insideBaseFolder = (g: string) => {
     let p = all.get(g)?.parent ?? null;
     for (let depth = 0; p && depth < 64; depth++) {
       if (baseAtTop.has(p)) return true;
@@ -697,13 +656,11 @@ function folderResolver(all, base, workspaces, used) {
     }
     return false;
   };
-  const unused = (/** @type {string | null | undefined} */ g) =>
-    isFolderGuid(g) && !used.has(/** @type {string} */ (g));
+  const unused = (g: string | null | undefined) => isFolderGuid(g) && !used.has(g as string);
   return (name) => {
     const known = baseTables.get(name) ?? null;
     const linked = workspaces.find((w) => w.name === name)?.folder ?? null;
-    /** @type {string | null} */
-    let guid;
+    let guid: string | null;
     if (
       known &&
       unused(known.folder) &&
@@ -714,9 +671,8 @@ function folderResolver(all, base, workspaces, used) {
       guid = linked;
     } else {
       guid =
-        topFolders.find(
-          (f) => normTitle(f.title) === name && unused(/** @type {string} */ (f.guid)),
-        )?.guid ?? null;
+        topFolders.find((f) => normTitle(f.title) === name && unused(f.guid as string))?.guid ??
+        null;
     }
     if (guid) used.add(guid);
     return guid;
@@ -726,35 +682,61 @@ function folderResolver(all, base, workspaces, used) {
 /**
  * Each table's folder as the mirror's first load finds it (D6), in the order of `names`, one
  * folder per table: null when none exists yet.
- * @param {{ places: PlacesNode, names: readonly string[],
- *   workspaces: readonly { name: string, folder?: string | null }[],
- *   base: { tables: BaseTable[] } | null | undefined }} input
- * @returns {Map<string, string | null>}
  */
-export function resolveTableFolders({ places, names, workspaces, base }) {
+export function resolveTableFolders({
+  places,
+  names,
+  workspaces,
+  base,
+}: {
+  places: PlacesNode;
+  names: readonly string[];
+  workspaces: readonly { name: string; folder?: string | null }[];
+  base: { tables: BaseTable[] } | null | undefined;
+}): Map<string, string | null> {
   const folderOf = folderResolver(indexPlaces(places), base, workspaces, new Set());
-  /** @type {Map<string, string | null>} */
-  const out = new Map();
+  const out = new Map<string, string | null>();
   for (const name of names) if (!out.has(name)) out.set(name, folderOf(name));
   return out;
 }
 
-/**
- * Every node under `root`, the root included, without recursion.
- * @param {PlacesNode} root
- * @returns {PlacesNode[]}
- */
-function subtree(root) {
-  /** @type {PlacesNode[]} */
-  const out = [];
+/** Every node under `root`, the root included, without recursion. */
+function subtree(root: PlacesNode): PlacesNode[] {
+  const out: PlacesNode[] = [];
   const stack = [root];
   while (stack.length) {
-    const n = /** @type {PlacesNode} */ (stack.pop());
+    const n = stack.pop()!;
     out.push(n);
     for (const c of n.children ?? []) stack.push(c);
   }
   return out;
 }
+
+/** What `planMirror` reads. */
+export type MirrorInput = {
+  tables: readonly FileTable[];
+  base: { tables: BaseTable[] } | null;
+  places: PlacesNode;
+  workspaces: readonly { name: string; folder?: string | null }[];
+  bookmarklets: BookmarkletsSetting;
+  approved: number | null;
+  hold?: ReadonlySet<string>;
+  keep?: Iterable<string>;
+  makeGuid: () => string;
+};
+
+/** The plan `planMirror` returns. */
+export type MirrorPlan = {
+  ops: MirrorOp[];
+  base: { tables: BaseTable[] };
+  ask: string | null;
+  removing: number;
+  touched: string[];
+  removed: { table: string; count: number; cause: "file" | "outside" | "adopt" }[];
+  skipped: { table: string; line: number }[];
+  links: { name: string; folder: string }[];
+  adopt: { table: string; items: { names: string[]; url: string | null; from?: string }[] }[];
+};
 
 /**
  * The plan of one run of the read-only mirror (Delivery slice 1): the Places operations that
@@ -780,69 +762,50 @@ function subtree(root) {
  * outside addition the file cannot hold, or one made in a private window); the folders above
  * them are never removed.
  *
- * @param {{ tables: readonly FileTable[], base: { tables: BaseTable[] } | null,
- *   places: PlacesNode,
- *   workspaces: readonly { name: string, folder?: string | null }[],
- *   bookmarklets: BookmarkletsSetting, approved: number | null,
- *   hold?: ReadonlySet<string>, keep?: Iterable<string>, makeGuid: () => string }} input
+ * @param input
  *   `places`: the whole tree (promiseBookmarksTree("")); `workspaces`: each workspace's name and
  *   linked folder
- * @returns {{ ops: MirrorOp[], base: { tables: BaseTable[] }, ask: string | null,
- *   removing: number, touched: string[],
- *   removed: { table: string, count: number, cause: "file" | "outside" | "adopt" }[],
- *   skipped: { table: string, line: number }[], links: { name: string, folder: string }[],
- *   adopt: { table: string, items: { names: string[], url: string | null, from?: string }[] }[] }}
  */
-export function planMirror(input) {
+export function planMirror(input: MirrorInput): MirrorPlan {
   const { tables, base, places, workspaces, bookmarklets, approved, makeGuid } = input;
-  const hold = input.hold ?? new Set();
+  const hold = input.hold ?? new Set<string>();
   const allowScripts = bookmarklets === "user" || bookmarklets === "agent";
   const all = indexPlaces(places);
-  /** @type {Set<string>} */
-  const roots = new Set([...Object.values(PLACES_ROOTS), "root________", "tags________"]);
-  /** @type {Map<string, BaseTable>} */
-  const baseTables = new Map((base?.tables ?? []).map((t) => [t.name, t]));
-  const isFolderGuid = (/** @type {string | null | undefined} */ g) =>
+  const roots = new Set<string>([...Object.values(PLACES_ROOTS), "root________", "tags________"]);
+  const baseTables = new Map<string, BaseTable>((base?.tables ?? []).map((t) => [t.name, t]));
+  const isFolderGuid = (g: string | null | undefined) =>
     !!g && !roots.has(g) && all.get(g)?.node.typeCode === TYPE_FOLDER;
-  const atTop = (/** @type {string} */ g) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
+  const atTop = (g: string) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
 
-  /** @type {MirrorOp[]} */
-  const folderInserts = [];
-  /** @type {MirrorOp[]} */
-  const updates = [];
-  /** @type {MirrorOp[]} */
-  const bookmarkInserts = [];
-  /** @type {MirrorOp[]} */
-  const removes = [];
-  /** @type {Set<string>} tables whose folder an operation changes */
-  const touched = new Set();
-  /** @type {Map<string, string>} each folder the run orders → its table */
-  const orderTable = new Map();
-  /** @type {Map<string, string[]>} folder guid → its children's guids once the run is done */
-  const finalOrder = new Map();
-  /** @type {{ table: string, count: number, cause: "file" | "outside" | "adopt" }[]} */
-  const removed = [];
-  /** @type {{ table: string, line: number }[]} */
-  const skipped = [];
-  /** @type {{ name: string, folder: string }[]} */
-  const links = [];
-  /** @type {{ removed: number, had: number }[]} */
-  const counts = [];
-  /** @type {string[]} */
-  const removingTables = [];
+  const folderInserts: MirrorOp[] = [];
+  const updates: MirrorOp[] = [];
+  const bookmarkInserts: MirrorOp[] = [];
+  const removes: MirrorOp[] = [];
+  /** tables whose folder an operation changes */
+  const touched = new Set<string>();
+  /** each folder the run orders → its table */
+  const orderTable = new Map<string, string>();
+  /** folder guid → its children's guids once the run is done */
+  const finalOrder = new Map<string, string[]>();
+  const removed: { table: string; count: number; cause: "file" | "outside" | "adopt" }[] = [];
+  const skipped: { table: string; line: number }[] = [];
+  const links: { name: string; folder: string }[] = [];
+  const counts: { removed: number; had: number }[] = [];
+  const removingTables: string[] = [];
   let adoptCount = 0;
-  /** @type {string[]} */
-  const adoptTables = [];
+  const adoptTables: string[] = [];
 
   // D6, for every table before any is filled (folderOf), else a new one.
-  /** @type {Set<string>} */
-  const usedFolders = new Set();
+  const usedFolders = new Set<string>();
   const folderOf = folderResolver(all, base, workspaces, usedFolders);
-  /** @type {{ table: FileTable, known: BaseTable | null, folder: string,
-   *   node: PlacesNode | null }[]} */
-  const resolved = [];
-  /** @type {{ table: FileTable, known: BaseTable, folder: string, node: PlacesNode | null }[]} */
-  const held = [];
+  const resolved: {
+    table: FileTable;
+    known: BaseTable | null;
+    folder: string;
+    node: PlacesNode | null;
+  }[] = [];
+  const held: { table: FileTable; known: BaseTable; folder: string; node: PlacesNode | null }[] =
+    [];
   for (const table of tables) {
     const known = baseTables.get(table.name) ?? null;
     if (hold.has(table.name) && known) {
@@ -867,8 +830,7 @@ export function planMirror(input) {
     } else {
       // Behaviour 20 (read-only): a renamed folder gets its name back, a moved one goes back to
       // the toolbar's top.
-      /** @type {{ title?: string, parentGuid?: string }} */
-      const change = {};
+      const change: { title?: string; parentGuid?: string } = {};
       if (normTitle(node.title) !== table.name) change.title = table.name;
       if (!atTop(folderGuid)) change.parentGuid = PLACES_ROOTS.toolbar;
       if (Object.keys(change).length) {
@@ -882,13 +844,13 @@ export function planMirror(input) {
   }
 
   /** Every guid inside a table's folder now: the only items a run may claim or remove. */
-  /** @type {Map<string, string>} guid → the table whose folder holds it */
-  const mirroredIn = new Map();
+  /** guid → the table whose folder holds it */
+  const mirroredIn = new Map<string, string>();
   for (const r of resolved) {
     if (!r.node) continue;
     const stack = [r.node];
     while (stack.length) {
-      const n = /** @type {PlacesNode} */ (stack.pop());
+      const n = stack.pop()!;
       // A table's folder inside another's belongs to its own table with all it holds, so that
       // table's sweep reaches them in this run: its own walk, or the held tables' loop below,
       // maps them.
@@ -905,21 +867,18 @@ export function planMirror(input) {
   // D13: under "none", a javascript: bookmark in a mirrored folder is never changed or removed,
   // nor any folder above it removed; a line may still claim those folders, so that the file's
   // folder of that name is the one that holds it, not a second one.
-  /** @type {Set<string>} */
-  const kept = new Set();
+  const kept = new Set<string>();
   /** The folders above a kept item: never removed, though a line may still claim them. */
-  /** @type {Set<string>} */
-  const shield = new Set();
-  /** @param {string} g @param {string | undefined} [top]  stop below this folder */
-  const keepItem = (g, top) => {
+  const shield = new Set<string>();
+  /** @param top  stop below this folder */
+  const keepItem = (g: string, top?: string | undefined) => {
     kept.add(g);
     for (let p = all.get(g)?.parent; p && p !== top && !usedFolders.has(p);) {
       shield.add(p);
       p = all.get(p)?.parent ?? null;
     }
   };
-  /** @param {PlacesNode} root */
-  const protect = (root) => {
+  const protect = (root: PlacesNode) => {
     if (allowScripts) return;
     for (const n of subtree(root)) {
       if (n.typeCode !== TYPE_BOOKMARK || !n.guid || !isBookmarklet(n.uri ?? "")) continue;
@@ -932,23 +891,19 @@ export function planMirror(input) {
   }
 
   /** One set for every table: the tables' folders and every item a table placed. */
-  /** @type {Set<string>} */
-  const claimed = new Set(usedFolders);
+  const claimed = new Set<string>(usedFolders);
   for (const h of held) {
     if (h.node) for (const n of subtree(h.node)) if (n.guid) claimed.add(n.guid);
   }
-  const free = (/** @type {string | undefined} */ g) =>
+  const free = (g: string | undefined) =>
     !!g && !claimed.has(g) && !kept.has(g) && mirroredIn.has(g);
 
-  /** @type {BaseTable[]} */
-  const nextTables = [];
-  /** @type {Map<string, Map<string, string[]>>} table → each item's path in it */
-  const pathsByTable = new Map();
+  const nextTables: BaseTable[] = [];
+  /** table → each item's path in it */
+  const pathsByTable = new Map<string, Map<string, string[]>>();
   for (const { table, known, folder: tableFolder, node: folderNode } of resolved) {
-    /** @type {Map<string, BaseEntry>} */
-    const baseByPath = new Map();
-    /** @type {Map<string, BaseEntry[]>} */
-    const baseByUrl = new Map();
+    const baseByPath = new Map<string, BaseEntry>();
+    const baseByUrl = new Map<string, BaseEntry[]>();
     for (const e of known?.entries ?? []) {
       baseByPath.set(keyOf(e.kind, e.path), e);
       if (e.kind === "bookmark" && e.url) {
@@ -958,12 +913,10 @@ export function planMirror(input) {
       }
     }
     /** Paths the file has now, so a URL match never takes a line that is still there. */
-    /** @type {Set<string>} */
-    const filePaths = new Set();
-    /** @type {[readonly FileItem[], string[]][]} */
-    const pending = [[table.children, []]];
+    const filePaths = new Set<string>();
+    const pending: [readonly FileItem[], string[]][] = [[table.children, []]];
     while (pending.length) {
-      const [items, at] = /** @type {[readonly FileItem[], string[]]} */ (pending.pop());
+      const [items, at] = pending.pop()!;
       for (const i of items) {
         const p = [...at, i.title];
         filePaths.add(keyOf(i.kind, p));
@@ -972,16 +925,14 @@ export function planMirror(input) {
     }
 
     /** Places' items under the table's folder, by kind and path (duplicates as `title (n)`). */
-    /** @type {Map<string, PlacesNode>} */
-    const placesByPath = new Map();
-    /** @type {Map<string, string[]>} guid → its path in the table */
-    const pathOf = new Map();
+    const placesByPath = new Map<string, PlacesNode>();
+    /** guid → its path in the table */
+    const pathOf = new Map<string, string[]>();
     pathsByTable.set(table.name, pathOf);
     if (folderNode) {
-      /** @type {[PlacesNode, string[]][]} */
-      const walk = [[folderNode, []]];
+      const walk: [PlacesNode, string[]][] = [[folderNode, []]];
       while (walk.length) {
-        const [f, at] = /** @type {[PlacesNode, string[]]} */ (walk.pop());
+        const [f, at] = walk.pop()!;
         // Deeper than any line can be: nothing there can match.
         if (at.length >= MAX_BOOKMARK_DEPTH) continue;
         for (const { node, name, kind } of named(f.children ?? [])) {
@@ -993,20 +944,12 @@ export function planMirror(input) {
       }
     }
 
-    /** @type {BaseEntry[]} */
-    const entries = [];
-    const node = (/** @type {string | undefined} */ g) => (g ? all.get(g)?.node : undefined);
+    const entries: BaseEntry[] = [];
+    const node = (g: string | undefined) => (g ? all.get(g)?.node : undefined);
 
     // The file's tree, depth first; it is at most MAX_BOOKMARK_DEPTH deep.
-    /**
-     * @param {readonly FileItem[]} items
-     * @param {string} parentGuid
-     * @param {string[]} at
-     * @returns {string[]}
-     */
-    const place = (items, parentGuid, at) => {
-      /** @type {string[]} */
-      const order = [];
+    const place = (items: readonly FileItem[], parentGuid: string, at: string[]): string[] => {
+      const order: string[] = [];
       for (const item of items) {
         const path = [...at, item.title];
         const key = keyOf(item.kind, path);
@@ -1015,10 +958,8 @@ export function planMirror(input) {
           continue;
         }
         const wanted = item.kind === "folder" ? TYPE_FOLDER : TYPE_BOOKMARK;
-        const fits = (/** @type {string | undefined} */ g) =>
-          free(g) && node(g)?.typeCode === wanted;
-        /** @type {string | undefined} */
-        let guid;
+        const fits = (g: string | undefined) => free(g) && node(g)?.typeCode === wanted;
+        let guid: string | undefined;
         const byPath = baseByPath.get(key);
         if (byPath && fits(byPath.guid)) guid = byPath.guid;
         if (!guid && item.kind === "bookmark") {
@@ -1040,9 +981,8 @@ export function planMirror(input) {
         }
         if (guid) {
           claimed.add(guid);
-          const n = /** @type {PlacesNode} */ (node(guid));
-          /** @type {{ title?: string, url?: string, parentGuid?: string }} */
-          const change = {};
+          const n = node(guid)!;
+          const change: { title?: string; url?: string; parentGuid?: string } = {};
           if (normTitle(n.title) !== item.title) change.title = item.title;
           if (item.kind === "bookmark" && normUrl(n.uri) !== item.url) change.url = item.url;
           if (all.get(guid)?.parent !== parentGuid) change.parentGuid = parentGuid;
@@ -1099,19 +1039,19 @@ export function planMirror(input) {
    * the claimed items in it moved out (updates run before removals). Claimed items, kept
    * bookmarklets and other tables' folders stay; a folder that stays is searched instead.
    * Returns the bookmarks removed, by whether the base knew them.
-   * @param {PlacesNode} root
-   * @param {(guid: string) => boolean} removable
-   * @param {ReadonlySet<string>} baseGuids
    */
-  const sweep = (root, removable, baseGuids) => {
+  const sweep = (
+    root: PlacesNode,
+    removable: (guid: string) => boolean,
+    baseGuids: ReadonlySet<string>,
+  ) => {
     let known = 0;
     let other = 0;
-    /** @type {PlacesNode[]} */
-    const tops = [];
+    const tops: PlacesNode[] = [];
     // Reversed onto the stack, so that removals keep Places' order.
     const stack = [...(root.children ?? [])].reverse();
     while (stack.length) {
-      const c = /** @type {PlacesNode} */ (stack.pop());
+      const c = stack.pop()!;
       const g = c.guid;
       if (!g || c.typeCode === TYPE_SEPARATOR || usedFolders.has(g)) continue;
       if (claimed.has(g) || kept.has(g) || shield.has(g) || !removable(g)) {
@@ -1129,21 +1069,17 @@ export function planMirror(input) {
     return { known, other, tops };
   };
 
-  /** @type {{ table: string, items: { names: string[], url: string | null, from?: string }[] }[]} */
-  const adopt = [];
+  const adopt: MirrorPlan["adopt"] = [];
   /**
    * What a taken-over folder holds that the file lacks, as lines in Places order: each bookmark,
    * and each folder with nothing in it.
-   * @param {string} name
-   * @param {readonly PlacesNode[]} tops
    */
-  const adoptLines = (name, tops) => {
-    const pathOf = pathsByTable.get(name) ?? new Map();
-    /** @type {{ names: string[], url: string | null, from?: string }[]} */
-    const items = [];
+  const adoptLines = (name: string, tops: readonly PlacesNode[]) => {
+    const pathOf = pathsByTable.get(name) ?? new Map<string, string[]>();
+    const items: { names: string[]; url: string | null; from?: string }[] = [];
     const stack = [...tops].reverse();
     while (stack.length) {
-      const n = /** @type {PlacesNode} */ (stack.pop());
+      const n = stack.pop()!;
       const names = n.guid ? pathOf.get(n.guid) : undefined;
       if (!names || !n.guid || claimed.has(n.guid)) continue;
       if (n.typeCode === TYPE_BOOKMARK) {
@@ -1188,7 +1124,7 @@ export function planMirror(input) {
     if (tables.some((t) => t.name === known.name) || hold.has(known.name)) continue;
     if (usedFolders.has(known.folder) || !isFolderGuid(known.folder)) continue;
     if (!atTop(known.folder)) continue; // a base folder elsewhere is not trusted (above)
-    const folderNode = /** @type {PlacesNode} */ (all.get(known.folder)?.node);
+    const folderNode = all.get(known.folder)?.node!;
     const baseGuids = new Set(known.entries.map((e) => e.guid));
     protect(folderNode);
     const r = sweep(folderNode, (g) => baseGuids.has(g) && !mirroredIn.has(g), baseGuids);
@@ -1203,11 +1139,10 @@ export function planMirror(input) {
   }
 
   const removing = counts.reduce((s, t) => s + t.removed, 0) + adoptCount;
-  /** @type {string | null} */
-  let ask = null;
+  let ask: string | null = null;
   // Only a number a `y` gave approves; anything else asks.
   if (typeof approved !== "number" || removing > approved) {
-    const names = (/** @type {string[]} */ list) => list.map((n) => JSON.stringify(n)).join(", ");
+    const names = (list: string[]) => list.map((n) => JSON.stringify(n)).join(", ");
     const plural = removing === 1 ? "" : "s";
     if (tooManyRemoved(counts) || (adoptCount && counts.length)) {
       const from = names([...removingTables, ...adoptTables]);
@@ -1236,11 +1171,11 @@ export function planMirror(input) {
   // item they followed; only a folder whose order the inserts and moves leave wrong is reordered.
   // Each op is indexed once, so the cost is the number of ops plus the folders' children.
   const ops = [...folderInserts, ...updates, ...bookmarkInserts, ...removes];
-  const removedGuids = new Set(removes.map((o) => /** @type {{ guid: string }} */ (o).guid));
-  /** @type {Map<string, string>} guid → the folder an update moves it to */
-  const movedTo = new Map();
-  /** @type {Map<string, string[]>} folder → what the run appends to it, in op order */
-  const appended = new Map();
+  const removedGuids = new Set(removes.map((o) => (o as { guid: string }).guid));
+  /** guid → the folder an update moves it to */
+  const movedTo = new Map<string, string>();
+  /** folder → what the run appends to it, in op order */
+  const appended = new Map<string, string[]>();
   for (const o of ops) {
     if ((o.op === "insert" || o.op === "update") && o.parentGuid !== undefined) {
       if (o.op === "update") movedTo.set(o.guid, o.parentGuid);
@@ -1249,19 +1184,15 @@ export function planMirror(input) {
       appended.set(o.parentGuid, list);
     }
   }
-  /** @type {MirrorOp[]} */
-  const reorders = [];
+  const reorders: MirrorOp[] = [];
   for (const [parent, order] of finalOrder) {
-    const current = (all.get(parent)?.node.children ?? []).map(
-      (c) => /** @type {string} */ (c.guid),
-    );
+    const current = (all.get(parent)?.node.children ?? []).map((c) => c.guid as string);
     // What Places will hold: the children that stay where they are, then what the run appends.
     const staying = current.filter((g) => !removedGuids.has(g) && !movedTo.has(g));
     const expected = [...staying, ...(appended.get(parent) ?? [])];
     const inOrder = new Set(order);
-    /** @type {Map<string | null, string[]>} */
-    const anchored = new Map();
-    let anchor = /** @type {string | null} */ (null);
+    const anchored = new Map<string | null, string[]>();
+    let anchor: string | null = null;
     for (const g of staying) {
       if (inOrder.has(g)) anchor = g;
       else {

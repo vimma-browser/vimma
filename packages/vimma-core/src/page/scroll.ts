@@ -20,13 +20,9 @@ export const SCROLL_STEP_MAX = 2000;
 
 /**
  * The step to scroll by: `v` when it is an integer that config.toml could set, else the default.
- * @param {unknown} v
- * @returns {number}
  */
-export function scrollStep(v) {
-  return Number.isInteger(v) &&
-    /** @type {number} */ (v) >= SCROLL_STEP_MIN &&
-    /** @type {number} */ (v) <= SCROLL_STEP_MAX
-    ? /** @type {number} */ (v)
+export function scrollStep(v: unknown): number {
+  return Number.isInteger(v) && (v as number) >= SCROLL_STEP_MIN && (v as number) <= SCROLL_STEP_MAX
+    ? (v as number)
     : SCROLL_STEP_DEFAULT;
 }

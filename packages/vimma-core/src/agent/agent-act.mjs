@@ -11,7 +11,7 @@
  */
 
 import { AGENT_LINKS, agentUrl, cutTo, labelAgentLinks, shown } from "./agent-keys.mjs";
-import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
+import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { ELEMENT_KINDS, ELEMENT_REPLY_CAPS, isSensitiveAutocomplete } from "./agent-element.mjs";
 
 // The console read's URLs go through the same stripper as every other URL the agent sees.

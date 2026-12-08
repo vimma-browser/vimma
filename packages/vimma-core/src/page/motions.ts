@@ -17,12 +17,10 @@
 /** Stands for a block boundary (U+2029 PARAGRAPH SEPARATOR): blank, and ends a line. */
 export const BLOCK = " ";
 
-/** @typedef {"f" | "F" | "t" | "T"} FindKind */
-/** @typedef {{ kind: FindKind, char: string }} Find */
-/**
- * @typedef {"word_end" | "word_end_backward" | "bigword_forward" | "bigword_backward"
- *   | "bigword_end"} TextMotion
- */
+export type FindKind = "f" | "F" | "t" | "T";
+export type Find = { kind: FindKind; char: string };
+export type TextMotion =
+  "word_end" | "word_end_backward" | "bigword_forward" | "bigword_backward" | "bigword_end";
 
 /** The motions `textMotion` knows. */
 export const TEXT_MOTIONS = Object.freeze([
@@ -36,15 +34,13 @@ export const TEXT_MOTIONS = Object.freeze([
 const BLANK = /\s/u;
 const WORD = /[\p{L}\p{M}\p{N}_]/u;
 /** Ends a line for f/t, iw/aw and ^. */
-const isBreak = (/** @type {string | undefined} */ c) => c === "\n" || c === "\r" || c === BLOCK;
+const isBreak = (c: string | undefined) => c === "\n" || c === "\r" || c === BLOCK;
 
 /**
  * Vim's character classes: 0 blank, 1 punctuation, 2 word. A WORD (big) has only blank and
  * non-blank.
- * @param {string | undefined} c
- * @param {boolean} big
  */
-function cls(c, big) {
+function cls(c: string | undefined, big: boolean) {
   if (c === undefined || BLANK.test(c)) return 0;
   if (big) return 1;
   return WORD.test(c) ? 2 : 1;
@@ -53,11 +49,8 @@ function cls(c, big) {
 /**
  * Whether a word (or WORD) ends at caret position j: the character before it is not blank and
  * the one after is of another class (or there is none).
- * @param {string} text
- * @param {number} j
- * @param {boolean} big
  */
-function isEnd(text, j, big) {
+function isEnd(text: string, j: number, big: boolean) {
   // Stryker disable next-line ConditionalExpression,EqualityOperator: at 0, text[-1] is undefined,
   // whose class is blank: false as well
   if (j <= 0) return false;
@@ -67,11 +60,8 @@ function isEnd(text, j, big) {
 
 /**
  * Whether a word (or WORD) starts at caret position j.
- * @param {string} text
- * @param {number} j
- * @param {boolean} big
  */
-function isStart(text, j, big) {
+function isStart(text: string, j: number, big: boolean) {
   // Stryker disable next-line ConditionalExpression,EqualityOperator: at the end, text[j] is
   // undefined, whose class is blank: false as well
   if (j >= text.length) return false;
@@ -81,12 +71,8 @@ function isStart(text, j, big) {
 
 /**
  * The next caret position after (or before) `i` where `test` holds, or null.
- * @param {string} text
- * @param {number} i
- * @param {1 | -1} step
- * @param {(j: number) => boolean} test
  */
-function scan(text, i, step, test) {
+function scan(text: string, i: number, step: 1 | -1, test: (j: number) => boolean) {
   for (let j = i + step; j >= 0 && j <= text.length; j += step) if (test(j)) return j;
   return null;
 }
@@ -94,15 +80,10 @@ function scan(text, i, step, test) {
 /**
  * Where a word motion takes the caret from `i`, `count` times; null when it cannot move at
  * all. A count that runs out of text stops at the last target found (Vim's does too).
- * @param {string} text
- * @param {number} i
- * @param {string} motion  one of TEXT_MOTIONS
- * @param {number} [count]
- * @returns {number | null}
+ * @param motion one of TEXT_MOTIONS
  */
-export function textMotion(text, i, motion, count = 1) {
-  /** @type {(j: number) => number | null} */
-  let step;
+export function textMotion(text: string, i: number, motion: string, count = 1): number | null {
+  let step: (j: number) => number | null;
   switch (motion) {
     case "word_end":
       step = (j) => scan(text, j, 1, (k) => isEnd(text, k, false));
@@ -122,8 +103,7 @@ export function textMotion(text, i, motion, count = 1) {
     default:
       throw new Error(`unknown text motion "${motion}"`);
   }
-  /** @type {number | null} */
-  let at = null;
+  let at: number | null = null;
   for (let n = 0, from = i; n < count; n++) {
     const next = step(from);
     if (next === null) break;
@@ -134,22 +114,15 @@ export function textMotion(text, i, motion, count = 1) {
 
 /**
  * `^`: the first non-blank character at or after a line start; a blank line stays put.
- * @param {string} text
- * @param {number} lineStart
- * @returns {number}
  */
-export function firstNonBlank(text, lineStart) {
+export function firstNonBlank(text: string, lineStart: number): number {
   for (let j = lineStart; j < text.length && !isBreak(text[j]); j++) {
-    if (!BLANK.test(/** @type {string} */ (text[j]))) return j;
+    if (!BLANK.test(text[j]!)) return j;
   }
   return lineStart;
 }
 
-/**
- * @param {unknown} k
- * @returns {k is FindKind}
- */
-export function isFindKind(k) {
+export function isFindKind(k: unknown): k is FindKind {
   return k === "f" || k === "F" || k === "t" || k === "T";
 }
 
@@ -157,13 +130,8 @@ export function isFindKind(k) {
  * `f`, `F`, `t`, `T`: the `count`th `char` on the caret's line (between line breaks), or null.
  * f ends after the character and t before it (forward); F before it and T after it (back).
  * t and T skip a match right next to the caret, so `;` after them moves on.
- * @param {string} text
- * @param {number} i
- * @param {Find} find
- * @param {number} [count]
- * @returns {number | null}
  */
-export function findChar(text, i, { kind, char }, count = 1) {
+export function findChar(text: string, i: number, { kind, char }: Find, count = 1): number | null {
   const forward = kind === "f" || kind === "t";
   const len = char.length;
   let at = i;
@@ -187,18 +155,20 @@ export function findChar(text, i, { kind, char }, count = 1) {
 }
 
 /** `,` runs the last find the other way. */
-const REVERSED = Object.freeze({ f: "F", F: "f", t: "T", T: "t" });
+const REVERSED: Readonly<Record<FindKind, FindKind>> = Object.freeze({
+  f: "F",
+  F: "f",
+  t: "T",
+  T: "t",
+});
 
 /**
  * `;` (same direction) and `,` (reversed): the find to run again, or null when there was none.
- * @param {Find | null} last
- * @param {boolean} reverse
- * @returns {Find | null}
  */
-export function repeatFind(last, reverse) {
+export function repeatFind(last: Find | null, reverse: boolean): Find | null {
   if (!last) return null;
   return {
-    kind: reverse ? /** @type {FindKind} */ (REVERSED[last.kind]) : last.kind,
+    kind: reverse ? REVERSED[last.kind] : last.kind,
     char: last.char,
   };
 }
@@ -208,26 +178,22 @@ export function repeatFind(last, reverse) {
  * punctuation or blanks) that the character after the caret belongs to (the one before it at a
  * line's end). `aw` adds the blanks after a word, or before it when none follow, and the word
  * after a run of blanks. Never crosses a line break; null for no text.
- * @param {string} text
- * @param {number} i
- * @param {boolean} around
- * @returns {[number, number] | null}
  */
-export function wordObject(text, i, around) {
+export function wordObject(text: string, i: number, around: boolean): [number, number] | null {
   let c = i;
   if (c >= text.length || isBreak(text[c])) c--;
   if (c < 0 || isBreak(text[c])) return null;
-  const run = (/** @type {number} */ at) => {
+  const run = (at: number): [number, number] => {
     const k = cls(text[at], false);
     let s = at;
     let e = at + 1;
     while (s > 0 && !isBreak(text[s - 1]) && cls(text[s - 1], false) === k) s--;
     while (e < text.length && !isBreak(text[e]) && cls(text[e], false) === k) e++;
-    return /** @type {[number, number]} */ ([s, e]);
+    return [s, e];
   };
   const [s, e] = run(c);
   if (!around) return [s, e];
-  const blank = (/** @type {number} */ at) =>
+  const blank = (at: number) =>
     // Stryker disable next-line BooleanLiteral: big or not, a blank's class is 0
     at >= 0 && at < text.length && !isBreak(text[at]) && cls(text[at], false) === 0;
   // Stryker disable next-line BooleanLiteral: big or not, a blank's class is 0

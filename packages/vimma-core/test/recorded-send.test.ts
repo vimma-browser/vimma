@@ -10,7 +10,7 @@ import { operationSignature } from "../src/api/openapi-index.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { callResult, recordedFindResult } from "../src/api/api-agent.mjs";
+import { callResult, recordedFindResult } from "../src/api/api-agent.ts";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),

@@ -13,10 +13,10 @@
 import { ACTIONS } from "../keys/actions.ts";
 import { DEFAULT_CONFIG } from "../config/defaults.ts";
 import { createDispatcher } from "../keys/dispatcher.ts";
-import { DEFAULT_HINT_CHARS, hintLabels, orderTargets } from "../page/hints.mjs";
+import { DEFAULT_HINT_CHARS, hintLabels, orderTargets } from "../page/hints.ts";
 import { compileKeymap } from "../keys/keymap.ts";
 import { formatKey, parseBinding, parseKey } from "../keys/keys.ts";
-import { readerOriginalUrl } from "../page/pageurl.mjs";
+import { readerOriginalUrl } from "../page/pageurl.ts";
 
 /** @import { Chord, BindingElement } from "../keys/keys.ts" */
 /** @import { Action } from "../keys/dispatcher.ts" */

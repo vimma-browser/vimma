@@ -11,7 +11,7 @@ import {
   parseHintReply,
   parseHoverReply,
   startHints,
-} from "../src/page/hints.mjs";
+} from "../src/page/hints.ts";
 import { getAction, resolveActionName } from "../src/keys/actions.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";

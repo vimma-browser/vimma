@@ -26,9 +26,9 @@ import {
   siteServices,
   valueFits,
   writeFields,
-} from "../src/api/api-agent.mjs";
+} from "../src/api/api-agent.ts";
 import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 
 const wrapped = (s: string) => `${UNTRUSTED_OPEN}\n${s}\n${UNTRUSTED_CLOSE}`;
 const bytes = (s: string) => new TextEncoder().encode(s);

@@ -20,7 +20,7 @@ import {
 import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
-import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
+import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
@@ -55,9 +55,9 @@ import {
   BOOKMARKS_SETTING_NAMES,
   WRITE_BACK_SETTINGS,
   inlineSettingNameMessage,
-} from "./bookmarks-file.mjs";
+} from "./bookmarks-file.ts";
 import { PANEL_NUMBERS } from "../ui/sidepanel.ts";
-import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
+import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import {
   DOWNLOADS_TOKEN,
   quarantineProblem,
@@ -85,7 +85,7 @@ import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts";
 import type { Route } from "./routes.ts";
 import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
-import type { WriteBack } from "./bookmarks-file.mjs";
+import type { WriteBack } from "./bookmarks-file.ts";
 import type { PanelNumbers } from "../ui/sidepanel.ts";
 import type { ResolvedSearch } from "./search.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";

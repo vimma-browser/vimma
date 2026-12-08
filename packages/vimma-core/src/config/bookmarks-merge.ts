@@ -27,38 +27,56 @@ import {
   readBookmarks,
   tableNameProblem,
   uniqueNamer,
-} from "./bookmarks-file.mjs";
-import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.mjs";
+} from "./bookmarks-file.ts";
+import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.ts";
 import { PLACES_ROOTS } from "../ui/bookmarks.ts";
 
-/**
- * @import { BaseEntry, BaseTable, BookmarksSource, PlacesNode } from "./bookmarks-file.mjs"
- * @import { LineOp, NewLine, ScanTable } from "./bookmarks-edit.mjs"
- * @import { BookmarkletsSetting } from "../ui/bookmarks.ts"
- */
+import type {
+  BaseEntry,
+  BaseTable,
+  BookmarksSource,
+  FileItem,
+  PlacesNode,
+} from "./bookmarks-file.ts";
+import type { LineOp, NewLine, ScanLine, ScanTable } from "./bookmarks-edit.ts";
+import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
 /**
  * A node of the merged tree: a bookmark, or a folder with its children in order. `id` is the
  * item's guid in the base (or in Places, for an item only Places had); `line`, the file's line
  * that holds it (a bookmark's, or an empty folder's); `raw`, that line's value as written.
- * @typedef {{ kind: "bookmark" | "folder", name: string, url: string | null, id: string | null,
- *   parent: MNode | null, children: MNode[], fileKids: MNode[], line: number | null,
- *   raw: string | null, hadLines: boolean, fromPlaces: boolean, dropped: boolean,
- *   same: boolean }} MNode
  */
+type MNode = {
+  kind: "bookmark" | "folder";
+  name: string;
+  url: string | null;
+  id: string | null;
+  parent: MNode | null;
+  children: MNode[];
+  fileKids: MNode[];
+  line: number | null;
+  raw: string | null;
+  hadLines: boolean;
+  fromPlaces: boolean;
+  dropped: boolean;
+  same: boolean;
+};
 
-/**
- * An item of a table's folder in Places, named as the file would name it.
- * @typedef {{ kind: "bookmark" | "folder", name: string, url: string | null, parent: string,
- *   real: string, depth: number }} PItem
- */
+/** An item of a table's folder in Places, named as the file would name it. */
+type PItem = {
+  kind: "bookmark" | "folder";
+  name: string;
+  url: string | null;
+  parent: string;
+  real: string;
+  depth: number;
+};
 
 /**
  * A line of the merged table, in order: `ref` the file's line that holds it, or null for a new
  * one, which gets `id`.
- * @typedef {{ ref: number | null, id?: string, names: string[], folder: boolean, value: string }}
- *   Leaf
  */
+type Leaf = { ref: number | null; id?: string; names: string[]; folder: boolean; value: string };
 
 /** A folder whose title is empty is written with this name. */
 export const UNTITLED_FOLDER = "(untitled)";
@@ -67,20 +85,19 @@ const TYPE_BOOKMARK = 1;
 const TYPE_FOLDER = 2;
 
 /** A path key: the kind, then the names, joined by a character no checked name holds. */
-const keyOf = (/** @type {string} */ kind, /** @type {readonly string[]} */ names) =>
-  `${kind}\u0000${names.join("\u0000")}`;
+const keyOf = (kind: string, names: readonly string[]) => `${kind}\u0000${names.join("\u0000")}`;
 
-/** @param {readonly string[]} a @param {readonly string[]} b */
-const samePath = (a, b) => a.length === b.length && a.every((s, i) => s === b[i]);
+const samePath = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((s, i) => s === b[i]);
 
 /** Whether a line's value is `url` as the file reads it, so the line is not rewritten (D5). */
-function sameUrl(/** @type {string} */ value, /** @type {string | null} */ url) {
+function sameUrl(value: string, url: string | null) {
   const u = lineUrl(value);
   return "url" in u && u.url === url;
 }
 
 /** A Places URL as an href, as the file's lines are kept. */
-function normUrl(/** @type {string | undefined} */ u) {
+function normUrl(u: string | undefined) {
   try {
     return new URL(u ?? "").href;
   } catch {
@@ -88,17 +105,12 @@ function normUrl(/** @type {string | undefined} */ u) {
   }
 }
 
-/**
- * Every node of `tree` with its parent's guid, walked without recursion.
- * @param {PlacesNode} tree
- */
-function indexPlaces(tree) {
-  /** @type {Map<string, { node: PlacesNode, parent: string | null }>} */
-  const map = new Map();
-  /** @type {[PlacesNode, string | null][]} */
-  const stack = [[tree, null]];
+/** Every node of `tree` with its parent's guid, walked without recursion. */
+function indexPlaces(tree: PlacesNode) {
+  const map = new Map<string, { node: PlacesNode; parent: string | null }>();
+  const stack: [PlacesNode, string | null][] = [[tree, null]];
   while (stack.length) {
-    const [n, parent] = /** @type {[PlacesNode, string | null]} */ (stack.pop());
+    const [n, parent] = stack.pop()!;
     if (n.guid) map.set(n.guid, { node: n, parent });
     for (const c of n.children ?? []) stack.push([c, n.guid ?? null]);
   }
@@ -108,9 +120,8 @@ function indexPlaces(tree) {
 /**
  * The name the file gives a Places item (Behaviour 15): its title cleaned as the file holds names,
  * the URL for a bookmark without one.
- * @param {PlacesNode} node
  */
-function placesTitle(node) {
+function placesTitle(node: PlacesNode) {
   const title = cleanName(node.title ?? "");
   if (title) return title;
   return node.typeCode === TYPE_BOOKMARK ? cleanName(normUrl(node.uri)) : UNTITLED_FOLDER;
@@ -124,18 +135,22 @@ function placesTitle(node) {
  * changed is the one made unique. Otherwise an addition or a move above an existing bookmark of
  * its title would read as that bookmark renamed to `name (2)`, which rewrites the file's line,
  * retitles the bookmark in Places, and brings back a bookmark the file removed.
- * @param {readonly PlacesNode[]} children
- * @param {string} here  the folder's guid
- * @param {ReadonlyMap<string, { name: string, parent: string | null }>} inBase  guid → its name
+ * @param here  the folder's guid
+ * @param inBase  guid → its name
  *   and its parent's guid in the base
- * @param {ReadonlyMap<string, string>} deduped  Places guid → the base guid it stands for, for an
+ * @param deduped  Places guid → the base guid it stands for, for an
  *   item whose guid Sync's dedupe changed
  */
-function placesNamed(children, here, inBase, deduped) {
+function placesNamed(
+  children: readonly PlacesNode[],
+  here: string,
+  inBase: ReadonlyMap<string, { name: string; parent: string | null }>,
+  deduped: ReadonlyMap<string, string>,
+) {
   // Linear even for thousands of one title (Sync, an import): slice 4's shared namer.
   const unique = uniqueNamer();
-  /** @type {{ node: PlacesNode, kind: "bookmark" | "folder", title: string, tier: number }[]} */
-  const items = [];
+  const items: { node: PlacesNode; kind: "bookmark" | "folder"; title: string; tier: number }[] =
+    [];
   for (const node of children) {
     const kind =
       node.typeCode === TYPE_BOOKMARK
@@ -149,8 +164,7 @@ function placesNamed(children, here, inBase, deduped) {
     const tier = b?.name !== title ? 2 : b.parent === here ? 0 : 1;
     items.push({ node, kind, title, tier });
   }
-  /** @type {string[]} */
-  const names = new Array(items.length);
+  const names: string[] = new Array(items.length);
   for (let tier = 0; tier <= 2; tier++) {
     items.forEach((i, k) => {
       if (i.tier === tier) names[k] = unique(i.title, i.kind);
@@ -159,18 +173,12 @@ function placesNamed(children, here, inBase, deduped) {
   return items.map(({ node, kind }, k) => ({
     node,
     kind,
-    name: /** @type {string} */ (names[k]),
+    name: names[k]!,
     url: kind === "bookmark" ? normUrl(node.uri) : null,
   }));
 }
 
-/**
- * @param {"bookmark" | "folder"} kind
- * @param {string} name
- * @param {string | null} url
- * @returns {MNode}
- */
-function mk(kind, name, url) {
+function mk(kind: "bookmark" | "folder", name: string, url: string | null): MNode {
   return {
     kind,
     name,
@@ -188,27 +196,21 @@ function mk(kind, name, url) {
   };
 }
 
-/** @param {MNode} parent @param {MNode} node */
-function attach(parent, node) {
+function attach(parent: MNode, node: MNode) {
   node.parent = parent;
   parent.children.push(node);
 }
 
-/** @param {MNode} node */
-function detach(node) {
+function detach(node: MNode) {
   const p = node.parent;
   if (p) p.children = p.children.filter((c) => c !== node);
   node.parent = null;
 }
 
-/**
- * A table's lines as a tree, in file order: each folder at its first line (D3).
- * @param {ScanTable} t
- */
-function fileTree(t) {
+/** A table's lines as a tree, in file order: each folder at its first line (D3). */
+function fileTree(t: ScanTable) {
   const root = mk("folder", "", null);
-  /** @type {Map<string, MNode>} */
-  const folders = new Map([["", root]]);
+  const folders = new Map<string, MNode>([["", root]]);
   for (const l of t.lines) {
     const names = l.folder ? l.names : l.names.slice(0, -1);
     let at = root;
@@ -216,7 +218,7 @@ function fileTree(t) {
       const key = names.slice(0, i + 1).join("\0");
       let f = folders.get(key);
       if (!f) {
-        f = mk("folder", /** @type {string} */ (names[i]), null);
+        f = mk("folder", names[i]!, null);
         at.hadLines = true;
         attach(at, f);
         folders.set(key, f);
@@ -228,72 +230,55 @@ function fileTree(t) {
       continue;
     }
     const u = lineUrl(l.value);
-    const b = mk("bookmark", /** @type {string} */ (l.names.at(-1)), "url" in u ? u.url : l.value);
+    const b = mk("bookmark", l.names.at(-1)!, "url" in u ? u.url : l.value);
     b.line = l.line;
     b.raw = l.value;
     at.hadLines = true;
     attach(at, b);
   }
-  /** @type {MNode[]} */
-  const stack = [root];
+  const stack: MNode[] = [root];
   while (stack.length) {
-    const n = /** @type {MNode} */ (stack.pop());
+    const n = stack.pop()!;
     n.fileKids = [...n.children];
     for (const c of n.children) if (c.kind === "folder") stack.push(c);
   }
   return root;
 }
 
-/**
- * Every node under `root` with its path, depth first, in order.
- * @param {MNode} root
- * @returns {{ node: MNode, path: string[] }[]}
- */
-function walk(root) {
-  /** @type {{ node: MNode, path: string[] }[]} */
-  const out = [];
-  /** @type {[MNode, string[]][]} */
-  const stack = [...root.children]
+/** Every node under `root` with its path, depth first, in order. */
+function walk(root: MNode): { node: MNode; path: string[] }[] {
+  const out: { node: MNode; path: string[] }[] = [];
+  const stack: [MNode, string[]][] = [...root.children]
     .reverse()
-    .map((c) => /** @type {[MNode, string[]]} */ ([c, [c.name]]));
+    .map((c): [MNode, string[]] => [c, [c.name]]);
   while (stack.length) {
-    const [n, path] = /** @type {[MNode, string[]]} */ (stack.pop());
+    const [n, path] = stack.pop()!;
     out.push({ node: n, path });
     for (let i = n.children.length - 1; i >= 0; i--) {
-      const c = /** @type {MNode} */ (n.children[i]);
+      const c = n.children[i]!;
       stack.push([c, [...path, c.name]]);
     }
   }
   return out;
 }
 
-/**
- * A tree's shape for comparing: names, kinds, URLs and order.
- * @param {MNode} root
- */
-function shapeOf(root) {
+/** A tree's shape for comparing: names, kinds, URLs and order. */
+function shapeOf(root: MNode) {
   return JSON.stringify(
     walk(root).map(({ node, path }) => [node.kind, path, node.kind === "bookmark" ? node.url : ""]),
   );
 }
 
-/**
- * The shape of a parsed table, as shapeOf gives a merged one.
- * @param {readonly import("./bookmarks-file.mjs").FileItem[]} items
- */
-function parsedShape(items) {
-  /** @type {[string, string[], string][]} */
-  const out = [];
-  /** @type {[import("./bookmarks-file.mjs").FileItem, string[]][]} */
-  const stack = [...items].reverse().map((i) => [i, [i.title]]);
+/** The shape of a parsed table, as shapeOf gives a merged one. */
+function parsedShape(items: readonly FileItem[]) {
+  const out: [string, string[], string][] = [];
+  const stack: [FileItem, string[]][] = [...items].reverse().map((i) => [i, [i.title]]);
   while (stack.length) {
-    const [i, path] = /** @type {[import("./bookmarks-file.mjs").FileItem, string[]]} */ (
-      stack.pop()
-    );
+    const [i, path] = stack.pop()!;
     out.push([i.kind, path, i.kind === "bookmark" ? i.url : ""]);
     if (i.kind === "folder") {
       for (let k = i.children.length - 1; k >= 0; k--) {
-        const c = /** @type {import("./bookmarks-file.mjs").FileItem} */ (i.children[k]);
+        const c = i.children[k]!;
         stack.push([c, [...path, c.title]]);
       }
     }
@@ -304,56 +289,42 @@ function parsedShape(items) {
 /**
  * The line numbers of the longest run of `refs` that is already in order: those lines stay, the
  * others move (so a moved bookmark is one line of diff).
- * @param {readonly number[]} refs
- * @returns {Set<number>}
  */
-function inOrder(refs) {
-  /** @type {number[]} tails[k]: index in refs of the smallest tail of a run of length k + 1 */
-  const tails = [];
-  /** @type {number[]} */
-  const prev = new Array(refs.length).fill(-1);
+function inOrder(refs: readonly number[]): Set<number> {
+  /** tails[k]: index in refs of the smallest tail of a run of length k + 1 */
+  const tails: number[] = [];
+  const prev: number[] = new Array(refs.length).fill(-1);
   for (let i = 0; i < refs.length; i++) {
-    const v = /** @type {number} */ (refs[i]);
+    const v = refs[i]!;
     let lo = 0;
     let hi = tails.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (/** @type {number} */ (refs[/** @type {number} */ (tails[mid])]) < v) lo = mid + 1;
+      if (refs[tails[mid]!]! < v) lo = mid + 1;
       else hi = mid;
     }
-    if (lo > 0) prev[i] = /** @type {number} */ (tails[lo - 1]);
+    if (lo > 0) prev[i] = tails[lo - 1]!;
     tails[lo] = i;
   }
-  /** @type {Set<number>} */
-  const out = new Set();
-  for (
-    let i = tails.length ? /** @type {number} */ (tails.at(-1)) : -1;
-    i >= 0;
-    i = /** @type {number} */ (prev[i])
-  ) {
-    out.add(/** @type {number} */ (refs[i]));
+  const out = new Set<number>();
+  for (let i = tails.length ? tails.at(-1)! : -1; i >= 0; i = prev[i]!) {
+    out.add(refs[i]!);
   }
   return out;
 }
 
-/**
- * The order of each folder that `seq` makes (each folder at its first line), by path key.
- * @param {readonly Leaf[]} seq
- */
-function orderOfLines(seq) {
-  /** @type {Map<string, string[]>} folder path → its children as `kind\0name`, in order */
-  const order = new Map([["", []]]);
-  /** @type {Set<string>} */
-  const seen = new Set();
+/** The order of each folder that `seq` makes (each folder at its first line), by path key. */
+function orderOfLines(seq: readonly Leaf[]) {
+  /** folder path → its children as `kind\0name`, in order */
+  const order = new Map<string, string[]>([["", []]]);
+  const seen = new Set<string>();
   for (const l of seq) {
     const folders = l.folder ? l.names : l.names.slice(0, -1);
     for (let i = 0; i <= folders.length; i++) {
       const parent = folders.slice(0, i).join("\0");
       const isLeaf = i === folders.length;
       if (isLeaf && l.folder) break;
-      const name = isLeaf
-        ? /** @type {string} */ (l.names.at(-1))
-        : /** @type {string} */ (folders[i]);
+      const name = isLeaf ? l.names.at(-1)! : folders[i]!;
       const kind = isLeaf ? "bookmark" : "folder";
       const key = `${parent}\u0001${kind}\0${name}`;
       if (seen.has(key)) continue;
@@ -368,6 +339,32 @@ function orderOfLines(seq) {
   }
   return order;
 }
+
+/** What `mergeOutside` reads. */
+export type MergeInput = {
+  text: string;
+  source: BookmarksSource;
+  base: { tables: BaseTable[] };
+  places: PlacesNode;
+  bookmarklets: BookmarkletsSetting;
+  hold?: ReadonlySet<string>;
+  local?: ReadonlySet<string>;
+  putBackGuids?: ReadonlySet<string>;
+  keepRemovals?: boolean;
+};
+
+/** A merge `mergeOutside` made. */
+export type MergeResult = {
+  ok: true;
+  text: string | null;
+  base: { tables: BaseTable[] };
+  removing: { table: string; count: number; had: number }[];
+  conflicts: { table: string; path: string[]; what: "change" | "removal" }[];
+  putBack: { table: string; id: string }[];
+  renamed: { table: string; from: string; to: string }[];
+  keep: string[];
+  local: string[];
+};
 
 /**
  * Merges Places' outside changes into the bookmarks file (Delivery slice 3). Returns the file's
@@ -389,23 +386,12 @@ function orderOfLines(seq) {
  * removal Places made, a workspace folder's included, is put back from the file, while the rest
  * of the change (additions, renames, moves) is still written, so declining a removal never
  * deletes what the same batch added.
- *
- * @param {{ text: string, source: BookmarksSource, base: { tables: BaseTable[] },
- *   places: PlacesNode, bookmarklets: BookmarkletsSetting, hold?: ReadonlySet<string>,
- *   local?: ReadonlySet<string>, putBackGuids?: ReadonlySet<string>,
- *   keepRemovals?: boolean }} input
- * @returns {{ ok: true, text: string | null, base: { tables: BaseTable[] },
- *   removing: { table: string, count: number, had: number }[],
- *   conflicts: { table: string, path: string[], what: "change" | "removal" }[],
- *   putBack: { table: string, id: string }[],
- *   renamed: { table: string, from: string, to: string }[],
- *   keep: string[], local: string[] } | { ok: false, error: string }}
  */
-export function mergeOutside(input) {
+export function mergeOutside(input: MergeInput): MergeResult | { ok: false; error: string } {
   const { text, source, base, places, bookmarklets } = input;
-  const hold = input.hold ?? new Set();
-  const local = input.local ?? new Set();
-  const noWrite = input.putBackGuids ?? new Set();
+  const hold = input.hold ?? new Set<string>();
+  const local = input.local ?? new Set<string>();
+  const noWrite = input.putBackGuids ?? new Set<string>();
   const keepRemovals = input.keepRemovals === true;
   const s = scanBookmarkLines(text);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
@@ -413,8 +399,8 @@ export function mergeOutside(input) {
   const toolbar = all.get(PLACES_ROOTS.toolbar)?.node;
   const baseFolders = new Set(base.tables.map((t) => t.folder));
   const everyBaseGuid = new Set(base.tables.flatMap((t) => t.entries.map((e) => e.guid)));
-  /** @type {Map<string, { name: string, parent: string | null }>} guid → base name and parent */
-  const inBase = new Map();
+  /** guid → base name and parent */
+  const inBase = new Map<string, { name: string; parent: string | null }>();
   for (const t of base.tables) {
     const folderAt = new Map(
       t.entries.filter((e) => e.kind === "folder").map((e) => [e.path.join("\0"), e.guid]),
@@ -422,42 +408,37 @@ export function mergeOutside(input) {
     for (const e of t.entries) {
       const parent =
         e.path.length === 1 ? t.folder : (folderAt.get(e.path.slice(0, -1).join("\0")) ?? null);
-      inBase.set(e.guid, { name: /** @type {string} */ (e.path.at(-1)), parent });
+      inBase.set(e.guid, { name: e.path.at(-1)!, parent });
     }
   }
   const fileTables = new Map(s.tables.map((t) => [t.name, t]));
 
-  /** @type {{ table: string, count: number, had: number }[]} */
-  const removing = [];
-  /** @type {{ table: string, path: string[], what: "change" | "removal" }[]} */
-  const conflicts = [];
-  /** @type {{ table: string, id: string }[]} */
-  const putBack = [];
-  /** @type {{ table: string, from: string, to: string }[]} */
-  const renamed = [];
-  /** @type {string[]} */
-  const keep = [];
-  /** @type {Set<string>} */
-  const localNow = new Set();
-  /** @type {LineOp[]} */
-  const ops = [];
-  /** @type {LineOp[]} renames and removals of tables, after the line edits (they name tables) */
-  const tail = [];
-  /** @type {Map<string, BaseTable>} table name → its next base, by the base's order */
-  const next = new Map();
-  /** @type {Map<string, MNode>} final table name → its merged tree, to check the edit against */
-  const merged = new Map();
-  /** @type {Set<string>} the file's table names once the edit is done */
-  const names = new Set(fileTables.keys());
+  const removing: MergeResult["removing"] = [];
+  const conflicts: MergeResult["conflicts"] = [];
+  const putBack: MergeResult["putBack"] = [];
+  const renamed: MergeResult["renamed"] = [];
+  const keep: string[] = [];
+  const localNow = new Set<string>();
+  const ops: LineOp[] = [];
+  /** renames and removals of tables, after the line edits (they name tables) */
+  const tail: LineOp[] = [];
+  /** table name → its next base, by the base's order */
+  const next = new Map<string, BaseTable>();
+  /** final table name → its merged tree, to check the edit against */
+  const merged = new Map<string, MNode>();
+  /** the file's table names once the edit is done */
+  const names = new Set<string>(fileTables.keys());
 
   /**
    * Each base table's folder now (D6): the base's while it is at the toolbar's top, else (a guid
    * Sync's dedupe changed) the one top-level folder of the table's name no other table holds.
-   * @type {{ t: BaseTable, folder: string | null, status: "ok" | "held" | "fileGone" | "gone" }[]}
    */
-  const resolved = [];
-  /** @type {Set<string>} */
-  const taken = new Set();
+  const resolved: {
+    t: BaseTable;
+    folder: string | null;
+    status: "ok" | "held" | "fileGone" | "gone";
+  }[] = [];
+  const taken = new Set<string>();
   for (const t of base.tables) {
     if (hold.has(t.name)) {
       resolved.push({ t, folder: t.folder, status: "held" });
@@ -494,7 +475,7 @@ export function mergeOutside(input) {
   }
 
   /** A table's file lines as (kind, path, url) keys: whether the file changed it since the base. */
-  const fileChanged = (/** @type {BaseTable} */ t, /** @type {ScanTable} */ ft) => {
+  const fileChanged = (t: BaseTable, ft: ScanTable) => {
     const want = new Set(
       t.entries.map((e) => `${keyOf(e.kind, e.path)}\u0001${e.kind === "bookmark" ? e.url : ""}`),
     );
@@ -509,14 +490,14 @@ export function mergeOutside(input) {
 
   // Tables whose folder went (Behaviour 20, "all"): a removal of the table, unless the file
   // changed it meanwhile, which keeps it and its folder is made again.
-  /** @type {Set<string>} the folders of tables that stay: no other table writes what they hold */
-  const tableFolders = new Set();
+  /** the folders of tables that stay: no other table writes what they hold */
+  const tableFolders = new Set<string>();
   for (const r of resolved) {
     if (r.status !== "gone") {
       if (r.folder) tableFolders.add(r.folder);
       continue;
     }
-    const ft = /** @type {ScanTable} */ (fileTables.get(r.t.name));
+    const ft = fileTables.get(r.t.name)!;
     if (keepRemovals) {
       r.status = "fileGone"; // declined: the run makes its folder again
       tableFolders.add(r.t.folder);
@@ -542,9 +523,9 @@ export function mergeOutside(input) {
     }
     if (r.status !== "ok") continue;
     const t = r.t;
-    const ft = /** @type {ScanTable} */ (fileTables.get(t.name));
-    const folderNode = /** @type {PlacesNode} */ (all.get(/** @type {string} */ (r.folder))?.node);
-    const table = mergeTable(t, ft, /** @type {string} */ (r.folder), folderNode);
+    const ft = fileTables.get(t.name)!;
+    const folderNode = all.get(r.folder!)?.node!;
+    const table = mergeTable(t, ft, r.folder!, folderNode);
     if ("error" in table) return { ok: false, error: table.error };
     // The workspace's folder renamed (Behaviour 20, "all"): the table's header is renamed, when
     // the new name is one a table can have and the file has no table of it.
@@ -560,25 +541,24 @@ export function mergeOutside(input) {
       } else putBack.push({ table: t.name, id: "table" });
     }
     merged.set(name, table.root);
-    next.set(t.name, { name, folder: /** @type {string} */ (r.folder), entries: table.entries });
+    next.set(t.name, { name, folder: r.folder!, entries: table.entries });
   }
 
   /**
    * The merge of one table whose folder is there.
-   * @param {BaseTable} t
-   * @param {ScanTable} ft
-   * @param {string} folder  its folder's guid now
-   * @param {PlacesNode} folderNode
-   * @returns {{ root: MNode, entries: BaseEntry[] } | { error: string }}
+   * @param folder  its folder's guid now
    */
-  function mergeTable(t, ft, folder, folderNode) {
+  function mergeTable(
+    t: BaseTable,
+    ft: ScanTable,
+    folder: string,
+    folderNode: PlacesNode,
+  ): { root: MNode; entries: BaseEntry[] } | { error: string } {
     const root = fileTree(ft);
     // The base: each entry by path, by URL, its parent's guid ("" for the folder itself), and each
     // folder's children in the order both sides last agreed on.
-    /** @type {Map<string, BaseEntry>} */
-    const byPath = new Map();
-    /** @type {Map<string, BaseEntry[]>} */
-    const byUrl = new Map();
+    const byPath = new Map<string, BaseEntry>();
+    const byUrl = new Map<string, BaseEntry[]>();
     for (const e of t.entries) {
       byPath.set(keyOf(e.kind, e.path), e);
       if (e.kind === "bookmark" && e.url) {
@@ -588,11 +568,9 @@ export function mergeOutside(input) {
       }
     }
     const baseGuids = new Set(t.entries.map((e) => e.guid));
-    /** @param {BaseEntry} e */
-    const baseParent = (e) =>
+    const baseParent = (e: BaseEntry) =>
       e.path.length === 1 ? "" : (byPath.get(keyOf("folder", e.path.slice(0, -1)))?.guid ?? null);
-    /** @type {Map<string, string[]>} */
-    const baseKids = new Map();
+    const baseKids = new Map<string, string[]>();
     for (const e of t.entries) {
       const p = baseParent(e);
       if (p === null) continue;
@@ -605,8 +583,8 @@ export function mergeOutside(input) {
     // bookmark by the one base entry of its URL whose path the file no longer has.
     const nodes = walk(root);
     const filePaths = new Set(nodes.map(({ node, path }) => keyOf(node.kind, path)));
-    /** @type {Map<string, MNode>} base guid → the file's node */
-    const fileOf = new Map();
+    /** base guid → the file's node */
+    const fileOf = new Map<string, MNode>();
     for (const { node, path } of nodes) {
       const e = byPath.get(keyOf(node.kind, path));
       if (!e) continue;
@@ -616,7 +594,7 @@ export function mergeOutside(input) {
     }
     for (const { node } of nodes) {
       if (node.id || node.kind !== "bookmark") continue;
-      const list = byUrl.get(/** @type {string} */ (node.url)) ?? [];
+      const list = byUrl.get(node.url as string) ?? [];
       const only = list.length === 1 ? list[0] : undefined;
       if (only && !filePaths.has(keyOf("bookmark", only.path)) && !fileOf.has(only.guid)) {
         node.id = only.guid;
@@ -629,32 +607,30 @@ export function mergeOutside(input) {
     // folders left to them. An item the base does not know that the file will not hold (a URL it
     // refuses, a path deeper than it allows, one made in a private window) stays in Places as it
     // is, with everything in it, and takes no name from the items the file holds.
-    /** @type {Map<string, PItem>} Places guid → item */
-    const byReal = new Map();
-    /** @type {Map<string, string[]>} Places parent ("" the table's folder) → children */
-    const realKids = new Map();
-    /** @type {string[]} Places folders holding an item that stays: never removed with it */
-    const stayIn = [];
+    /** Places guid → item */
+    const byReal = new Map<string, PItem>();
+    /** Places parent ("" the table's folder) → children */
+    const realKids = new Map<string, string[]>();
+    /** Places folders holding an item that stays: never removed with it */
+    const stayIn: string[] = [];
     // A base item whose guid Sync's dedupe changed, found before Places' items are named so that it
     // keeps its name as any unchanged item does (#1925): an item no base knows, of the kind, name
     // and URL of a base item gone from Places, in the folder that held it. Otherwise a same-titled
     // addition above it takes its name, and it reads as removed.
-    /** @type {Map<string, BaseEntry>} parent's base guid, kind, name and URL → a gone entry */
-    const gone = new Map();
+    /** parent's base guid, kind, name and URL → a gone entry */
+    const gone = new Map<string, BaseEntry>();
     for (const e of t.entries) {
       const b = inBase.get(e.guid);
       if (all.has(e.guid) || !b?.parent) continue;
       gone.set(`${b.parent}\0${keyOf(e.kind, [b.name])}\0${e.url ?? ""}`, e);
     }
-    /** @type {Map<string, string>} Places guid → base guid */
-    const deduped = new Map();
-    /** @type {[PlacesNode, string, number][]} */
-    const stack = [[folderNode, "", 0]];
+    /** Places guid → base guid */
+    const deduped = new Map<string, string>();
+    const stack: [PlacesNode, string, number][] = [[folderNode, "", 0]];
     while (stack.length) {
-      const [n, id, depth] = /** @type {[PlacesNode, string, number]} */ (stack.pop());
+      const [n, id, depth] = stack.pop()!;
       const here = id ? (deduped.get(id) ?? id) : t.folder;
-      /** @type {PlacesNode[]} */
-      const kids = [];
+      const kids: PlacesNode[] = [];
       for (const c of n.children ?? []) {
         if (!c.guid || tableFolders.has(c.guid)) continue;
         if (c.typeCode !== TYPE_BOOKMARK && c.typeCode !== TYPE_FOLDER) continue;
@@ -670,17 +646,16 @@ export function mergeOutside(input) {
         }
         if (isPrivate) localNow.add(c.guid);
         else stayIn.push(id);
-        /** @type {PlacesNode[]} */
-        const under = [c];
+        const under: PlacesNode[] = [c];
         while (under.length) {
-          const x = /** @type {PlacesNode} */ (under.pop());
+          const x = under.pop()!;
           if (x.guid && (x.typeCode === TYPE_BOOKMARK || x.typeCode === TYPE_FOLDER))
             keep.push(x.guid);
           under.push(...(x.children ?? []));
         }
       }
       for (const c of kids) {
-        const g = /** @type {string} */ (c.guid);
+        const g = c.guid as string;
         if (everyBaseGuid.has(g)) continue;
         const kind = c.typeCode === TYPE_BOOKMARK ? "bookmark" : "folder";
         const url = kind === "bookmark" ? normUrl(c.uri) : "";
@@ -690,10 +665,9 @@ export function mergeOutside(input) {
         deduped.set(g, e.guid);
         gone.delete(key);
       }
-      /** @type {string[]} */
-      const list = [];
+      const list: string[] = [];
       for (const k of placesNamed(kids, here, inBase, deduped)) {
-        const g = /** @type {string} */ (k.node.guid);
+        const g = k.node.guid!;
         byReal.set(g, {
           kind: k.kind,
           name: k.name,
@@ -707,10 +681,8 @@ export function mergeOutside(input) {
       }
       realKids.set(id, list);
     }
-    /** @param {string} g @returns {string[]} */
-    const placesPath = (g) => {
-      /** @type {string[]} */
-      const out = [];
+    const placesPath = (g: string): string[] => {
+      const out: string[] = [];
       for (let at = byReal.get(g); at; at = at.parent ? byReal.get(at.parent) : undefined) {
         out.unshift(at.name);
         if (out.length > MAX_BOOKMARK_DEPTH + 1) break;
@@ -723,11 +695,10 @@ export function mergeOutside(input) {
     // guid the base has never seen, so an item moved in from another table is a move, and a base
     // guid still anywhere in Places (moved to another table, or out of every table) is that item,
     // and a new one in its old place is an addition.
-    /** @type {Map<string, string>} new guid → base guid */
-    const aliasOf = new Map(deduped);
+    /** new guid → base guid */
+    const aliasOf = new Map<string, string>(deduped);
     const aliased = new Set(deduped.values());
-    /** @type {Map<string, string>} */
-    const unknown = new Map();
+    const unknown = new Map<string, string>();
     for (const [g, p] of byReal) {
       if (!everyBaseGuid.has(g))
         unknown.set(`${keyOf(p.kind, placesPath(g))}\u0001${p.url ?? ""}`, g);
@@ -737,31 +708,26 @@ export function mergeOutside(input) {
       const g = unknown.get(`${keyOf(e.kind, e.path)}\u0001${e.kind === "bookmark" ? e.url : ""}`);
       if (g && !aliasOf.has(g)) aliasOf.set(g, e.guid);
     }
-    const canon = (/** @type {string} */ g) => aliasOf.get(g) ?? g;
-    /** @type {Map<string, PItem>} identity (base guid, else Places guid) → item */
-    const P = new Map();
+    const canon = (g: string) => aliasOf.get(g) ?? g;
+    /** identity (base guid, else Places guid) → item */
+    const P = new Map<string, PItem>();
     for (const [g, p] of byReal) P.set(canon(g), { ...p, parent: p.parent ? canon(p.parent) : "" });
-    /** @type {Map<string, string[]>} */
-    const porder = new Map();
+    const porder = new Map<string, string[]>();
     for (const [parent, list] of realKids) porder.set(parent ? canon(parent) : "", list.map(canon));
-    const real = (/** @type {string} */ id) => P.get(id)?.real ?? id;
+    const real = (id: string) => P.get(id)?.real ?? id;
 
-    /** @param {PItem} p */
-    const writable = (p) =>
+    const writable = (p: PItem) =>
       p.depth <= MAX_BOOKMARK_DEPTH &&
-      (p.kind === "folder" ||
-        !("error" in writableUrl(/** @type {string} */ (p.url), bookmarklets)));
+      (p.kind === "folder" || !("error" in writableUrl(p.url as string, bookmarklets)));
 
-    /** @type {Map<string, MNode>} identity → its node in the merged tree */
-    const nodeOf = new Map(fileOf);
+    /** identity → its node in the merged tree */
+    const nodeOf = new Map<string, MNode>(fileOf);
     /**
      * The file's own items (no base guid) of each folder, by kind, name and URL: an item Places
      * added there too is the same item.
-     * @type {Map<MNode, Map<string, MNode>>}
      */
-    const fileOnly = new Map();
-    /** @param {MNode} folder @param {string} key */
-    const takeFileOnly = (folder, key) => {
+    const fileOnly = new Map<MNode, Map<string, MNode>>();
+    const takeFileOnly = (folder: MNode, key: string) => {
       let index = fileOnly.get(folder);
       if (!index) {
         index = new Map();
@@ -775,10 +741,8 @@ export function mergeOutside(input) {
       if (n) index.delete(key);
       return n;
     };
-    /** @param {string} id @returns {MNode} */
-    const ensureFolder = (id) => {
-      /** @type {string[]} */
-      const chain = [];
+    const ensureFolder = (id: string): MNode => {
+      const chain: string[] = [];
       let at = id;
       while (at !== "" && !nodeOf.has(at) && chain.length <= MAX_BOOKMARK_DEPTH + 1) {
         const p = P.get(at);
@@ -788,7 +752,7 @@ export function mergeOutside(input) {
       }
       let parent = at === "" ? root : (nodeOf.get(at) ?? root);
       for (const c of chain.reverse()) {
-        const p = /** @type {PItem} */ (P.get(c));
+        const p = P.get(c)!;
         // A folder the file added under the same name is the same folder.
         let n = takeFileOnly(parent, `folder\0${p.name}\0`);
         if (n) n.id = c;
@@ -803,26 +767,20 @@ export function mergeOutside(input) {
       }
       return id === "" ? root : (nodeOf.get(id) ?? root);
     };
-    /** @param {MNode} n */
-    const pathOf = (n) => {
-      /** @type {string[]} */
-      const out = [];
-      for (let at = /** @type {MNode | null} */ (n); at && at !== root; at = at.parent)
-        out.unshift(at.name);
+    const pathOf = (n: MNode) => {
+      const out: string[] = [];
+      for (let at: MNode | null = n; at && at !== root; at = at.parent) out.unshift(at.name);
       return out;
     };
-    /** @param {MNode} n @param {"change" | "removal"} what */
-    const conflict = (n, what) => {
+    const conflict = (n: MNode, what: "change" | "removal") => {
       const path = pathOf(n);
       conflicts.push({ table: t.name, path, what });
       putBack.push({ table: t.name, id: n.id ? `guid\0${n.id}` : keyOf(n.kind, path) });
     };
 
     // Each base item, by what each side did to it since the base.
-    /** @type {string[]} */
-    const accepted = [];
-    /** @type {string[]} */
-    const fromPlaces = [];
+    const accepted: string[] = [];
+    const fromPlaces: string[] = [];
     let dropped = 0;
     for (const e of t.entries) {
       const p = P.get(e.guid);
@@ -849,34 +807,32 @@ export function mergeOutside(input) {
       }
       if (pState === "changed") {
         if (fState === "same") accepted.push(e.guid);
-        else if (fState === "changed") conflict(/** @type {MNode} */ (f), "change");
+        else if (fState === "changed") conflict(f!, "change");
         else if (e.kind === "bookmark") fromPlaces.push(e.guid);
       } else if (pState === "removed") {
         if (fState === "same") {
-          const n = /** @type {MNode} */ (f);
+          const n = f!;
           if (n.kind === "bookmark") {
             detach(n);
             nodeOf.delete(e.guid);
             dropped++;
           } else n.dropped = true;
-        } else if (fState === "changed") conflict(/** @type {MNode} */ (f), "removal");
+        } else if (fState === "changed") conflict(f!, "removal");
       }
     }
     // Items only Places has, in Places' order: written where Places has them.
-    /** @type {string[]} */
-    const added = [];
-    /** @type {string[]} */
-    const order = [""];
+    const added: string[] = [];
+    const order: string[] = [""];
     for (let i = 0; i < order.length; i++) {
-      for (const id of porder.get(/** @type {string} */ (order[i])) ?? []) {
+      for (const id of porder.get(order[i]!) ?? []) {
         if (P.get(id)?.kind === "folder") order.push(id);
         if (!baseGuids.has(id)) added.push(id);
       }
     }
 
     for (const id of accepted) {
-      const n = /** @type {MNode} */ (nodeOf.get(id));
-      const p = /** @type {PItem} */ (P.get(id));
+      const n = nodeOf.get(id)!;
+      const p = P.get(id)!;
       n.name = p.name;
       n.fromPlaces = true;
       if (n.kind === "bookmark" && n.url !== p.url) {
@@ -890,7 +846,7 @@ export function mergeOutside(input) {
       }
     }
     for (const id of [...fromPlaces, ...added]) {
-      const p = /** @type {PItem} */ (P.get(id));
+      const p = P.get(id)!;
       if (p.kind === "folder") {
         ensureFolder(id);
         continue;
@@ -938,8 +894,7 @@ export function mergeOutside(input) {
     // Names and order, folder by folder: a name Places gives that the file already uses is made
     // unique (Behaviour 15); a folder whose order the file did not change takes Places' order,
     // with the file's own new lines after the line they followed.
-    /** @type {MNode[]} */
-    const folders = [
+    const folders: MNode[] = [
       root,
       ...walk(root)
         .map((x) => x.node)
@@ -968,18 +923,15 @@ export function mergeOutside(input) {
       const fileRel = d.fileKids.map((n) => n.id).filter((id) => id !== null && wasSet.has(id));
       const fileSet = new Set(fileRel);
       const baseRel = was.filter((id) => fileSet.has(id));
-      if (!samePath(/** @type {string[]} */ (fileRel), baseRel)) continue; // the file's order wins
-      /** @type {MNode[]} */
-      const result = (porder.get(pid) ?? [])
-        .map((id) => /** @type {MNode} */ (nodeOf.get(id)))
+      if (!samePath(fileRel as string[], baseRel)) continue; // the file's order wins
+      const result: MNode[] = (porder.get(pid) ?? [])
+        .map((id) => nodeOf.get(id)!)
         .filter((n) => inPlaces.has(n));
       // The others (the file's own lines) go after the child they follow in the file's order:
       // each run of them hangs on the last placed child before it, or at the front.
       const placed = new Set(result);
-      /** @type {Map<MNode | null, MNode[]>} */
-      const after = new Map();
-      /** @type {MNode | null} */
-      let anchor = null;
+      const after = new Map<MNode | null, MNode[]>();
+      let anchor: MNode | null = null;
       for (const o of d.children) {
         if (placed.has(o)) anchor = o;
         else {
@@ -997,24 +949,21 @@ export function mergeOutside(input) {
     // The next base: every merged item at its path, with its guid in Places; a base item the file
     // removed and Places still has stays at its old path, so the run removes it as the file's
     // removal (Behaviour 6).
-    /** @type {BaseEntry[]} */
-    const entries = [];
-    /** @type {Set<string>} */
-    const keys = new Set();
-    /** @type {Set<string>} */
-    const placed = new Set();
+    const entries: BaseEntry[] = [];
+    const keys = new Set<string>();
+    const placed = new Set<string>();
     for (const { node, path } of walk(root)) {
       if (node.id === null) continue;
       if (node.kind === "bookmark" && !P.has(node.id) && !baseGuids.has(node.id)) continue;
-      const e =
+      const e: BaseEntry =
         node.kind === "bookmark"
           ? {
               path,
-              kind: /** @type {const} */ ("bookmark"),
-              url: /** @type {string} */ (node.url),
+              kind: "bookmark",
+              url: node.url as string,
               guid: real(node.id),
             }
-          : { path, kind: /** @type {const} */ ("folder"), guid: real(node.id) };
+          : { path, kind: "folder", guid: real(node.id) };
       entries.push(e);
       keys.add(keyOf(e.kind, path));
       placed.add(node.id);
@@ -1027,26 +976,20 @@ export function mergeOutside(input) {
     // The lines: the merged tree depth first; existing lines keep their place and value where they
     // can, new ones go after the line before them, and a folder whose order the lines do not give
     // is laid out again in the merged order.
-    /** @type {Leaf[]} */
-    const leaves = [];
+    const leaves: Leaf[] = [];
     for (const { node, path } of walk(root)) {
       if (node.kind === "bookmark") {
         const value =
-          node.raw !== null && sameUrl(node.raw, node.url)
-            ? node.raw
-            : /** @type {string} */ (node.url);
+          node.raw !== null && sameUrl(node.raw, node.url) ? node.raw : (node.url as string);
         leaves.push({ ref: node.line, names: path, folder: false, value });
       } else if (!node.children.length || (node.line !== null && node.hadLines)) {
         leaves.push({ ref: node.line, names: path, folder: true, value: "" });
       }
     }
-    /** @type {Map<number, Leaf>} */
-    const byRef = new Map();
+    const byRef = new Map<number, Leaf>();
     for (const l of leaves) if (l.ref !== null) byRef.set(l.ref, l);
-    /** @type {Map<Leaf | null, Leaf[]>} */
-    const runs = new Map();
-    /** @type {Leaf | null} */
-    let anchor = null;
+    const runs = new Map<Leaf | null, Leaf[]>();
+    let anchor: Leaf | null = null;
     let made = 0;
     for (const l of leaves) {
       if (l.ref !== null) anchor = l;
@@ -1057,14 +1000,15 @@ export function mergeOutside(input) {
         runs.set(anchor, list);
       }
     }
-    /** @type {Leaf[]} */
-    let seq = [...(runs.get(null) ?? [])];
+    let seq: Leaf[] = [...(runs.get(null) ?? [])];
     for (const l of ft.lines) {
       const leaf = byRef.get(l.line);
       if (leaf) seq.push(leaf, ...(runs.get(leaf) ?? []));
     }
-    /** @type {Map<string, string[]>} folder path → its children, as the merged tree orders them */
-    const wantOrder = new Map([["", root.children.map((c) => `${c.kind}\0${c.name}`)]]);
+    /** folder path → its children, as the merged tree orders them */
+    const wantOrder = new Map<string, string[]>([
+      ["", root.children.map((c) => `${c.kind}\0${c.name}`)],
+    ]);
     for (const { node, path } of walk(root)) {
       if (node.kind === "folder")
         wantOrder.set(
@@ -1076,8 +1020,7 @@ export function mergeOutside(input) {
     // folder that no wrong folder holds is laid out again in the merged order, all in one pass.
     const wrongFolders = () => {
       const got = orderOfLines(seq);
-      /** @type {Set<string>} */
-      const out = new Set();
+      const out = new Set<string>();
       for (const [path, want] of wantOrder) {
         if (!samePath(got.get(path) ?? [], want)) out.add(path);
       }
@@ -1088,7 +1031,7 @@ export function mergeOutside(input) {
       if (!wrong.size) break;
       if (tries > 2) return { error: "the merged order could not be written" };
       /** The topmost wrong folder a line is in (its own empty-folder line included), or null. */
-      const groupOf = (/** @type {Leaf} */ l) => {
+      const groupOf = (l: Leaf) => {
         const depth = l.folder ? l.names.length : l.names.length - 1;
         for (let i = 0; i <= depth; i++) {
           const key = l.names.slice(0, i).join("\0");
@@ -1096,8 +1039,8 @@ export function mergeOutside(input) {
         }
         return null;
       };
-      /** @type {Map<string, Leaf[]>} each group's lines, in the merged order */
-      const groups = new Map();
+      /** each group's lines, in the merged order */
+      const groups = new Map<string, Leaf[]>();
       for (const l of leaves) {
         const g = groupOf(l);
         if (g === null) continue;
@@ -1105,10 +1048,8 @@ export function mergeOutside(input) {
         list.push(l);
         groups.set(g, list);
       }
-      /** @type {Leaf[]} */
-      const next = [];
-      /** @type {Set<string>} */
-      const laid = new Set();
+      const next: Leaf[] = [];
+      const laid = new Set<string>();
       for (const l of seq) {
         const g = groupOf(l);
         if (g === null) next.push(l);
@@ -1124,9 +1065,8 @@ export function mergeOutside(input) {
     for (const l of ft.lines) if (!byRef.has(l.line)) ops.push({ op: "remove", line: l.line });
     for (const l of leaves) {
       if (l.ref === null) continue;
-      const was = /** @type {import("./bookmarks-edit.mjs").ScanLine} */ (scanned.get(l.ref));
-      /** @type {Extract<LineOp, { op: "replace" }>} */
-      const op = { op: "replace", line: l.ref };
+      const was: ScanLine = scanned.get(l.ref)!;
+      const op: Extract<LineOp, { op: "replace" }> = { op: "replace", line: l.ref };
       if (!samePath(was.names, l.names) || was.folder !== l.folder) {
         op.names = l.names;
         op.folder = l.folder;
@@ -1135,25 +1075,23 @@ export function mergeOutside(input) {
       if (op.names || op.value !== undefined) ops.push(op);
     }
     const stays = inOrder(seq.flatMap((l) => (l.ref === null ? [] : [l.ref])));
-    /** @type {number | string} */
-    let prev = 0;
+    let prev: number | string = 0;
     for (let i = 0; i < seq.length;) {
-      const l = /** @type {Leaf} */ (seq[i]);
+      const l = seq[i]!;
       if (l.ref === null) {
-        /** @type {NewLine[]} */
-        const lines = [];
-        while (i < seq.length && /** @type {Leaf} */ (seq[i]).ref === null) {
-          const n = /** @type {Leaf} */ (seq[i]);
+        const lines: NewLine[] = [];
+        while (i < seq.length && seq[i]!.ref === null) {
+          const n = seq[i]!;
           lines.push({
             names: n.names,
             folder: n.folder,
             value: n.value,
-            id: /** @type {string} */ (n.id),
+            id: n.id as string,
           });
           i++;
         }
         ops.push({ op: "add", table: t.name, after: prev, lines });
-        prev = /** @type {string} */ (lines.at(-1)?.id);
+        prev = lines.at(-1)?.id!;
         continue;
       }
       if (!stays.has(l.ref)) ops.push({ op: "move", line: l.ref, table: t.name, after: prev });
@@ -1163,8 +1101,7 @@ export function mergeOutside(input) {
     return { root, entries };
   }
 
-  /** @type {BaseTable[]} */
-  const tables = [];
+  const tables: BaseTable[] = [];
   for (const t of base.tables) {
     const n = next.get(t.name);
     if (n) tables.push(n);
