@@ -269,6 +269,18 @@ session bus:
   Firefox's telemetry pings, and nothing in Vimma uploads them
   (`src/browser/branding/vimma/pref/firefox-branding.js:64-68`), so the gap is not expected to
   show (**not checked**).
+- On a laptop with an Intel Core i5-1235U (10 cores, 12 threads), 15 GiB of memory and an NVMe disk,
+  under NixOS 26.11 and Nix 2.35.6, with every input already in its store, a fresh build of the
+  prototype (`nix-build --no-out-link` of a derivation changed by one attribute) took 13 s, 3.4 s of
+  it unpacking the tarball, and the prototype's smoke test, without its screenshots, which starts
+  Vimma twice under Xvfb and runs `vimma-ctl` and `vimma-open`, took 14 s. Against an empty store,
+  `nix-build --dry-run` lists 422 store paths to fetch from `cache.nixos.org` for the package and
+  the smoke test's Xvfb, D-Bus, `desktop-file-utils` and `patchelf`: 327.7 MiB to download, 1.3 GiB
+  unpacked. Nix 2.35.6's installer fetches `nix-2.35.6-x86_64-linux.tar.xz`, 26 MiB (27,377,140
+  bytes). In 0.1.28's release run (run 47638586974), the `release` artifact (about 370 MiB: the
+  tarball, the AppImage, the `.deb`, the `.rpm` and the SBOM) took 5 s to download in `sign`, 27 s
+  in `packages` and 28 s in `publish`. How long the installer and the fetch take on GitHub's runners
+  is **not checked**.
 - **Not checked:** Make Default on NixOS (Firefox's GNOME shell service matching the entry's
   absolute `vimma-open`), and across an update; a cold start through `vimma-open` with no Vimma
   running; `:restart` after an update; a Wayland session (the test ran on X11 under Xvfb); H.264
@@ -639,27 +651,32 @@ session bus:
 - **What runs in CI.** Building the package before `sign` runs Nix's installer, its daemon and
   a nixpkgs closure from `cache.nixos.org` on a GitHub runner; open question 3 decides where. Any
   job of a release run can replace an artifact that a later job of the run downloads
-  (`release.yml`, at `macos-build`'s `manifest_sha256` output), so its recommendation, (e),
-  runs them in a job of their own that starts once whatever the package key and the update key
-  sign has been signed and checked, and has `sign` and `publish` check each artifact they
-  download against a SHA-256 its producer gave as a job output, which no other job can change.
-  The Nix job can still fail the release, and can replace a Sigstore bundle only with one that
-  does not verify. As any job of the run can, it can also reach the macOS jobs' artifacts after
-  `macos-notarise`'s check, which no job output ties to their producers. The nixpkgs these
-  checks build against is pinned by revision and hash in this repository.
+  (`release.yml`, at `macos-build`'s `manifest_sha256` output), and whether a job's artifact
+  token stays valid once the job has ended is not checked. So its recommendation, (e), runs Nix
+  in a job of its own: it starts once whatever the package key and the update key sign has
+  been signed and checked; `sign` and `publish` both wait for it, so its failure stops signing
+  and uploading; and every job that can run after it has started, the macOS jobs included,
+  checks each artifact it downloads against a SHA-256 that a job output gives, which no other
+  job can change, before it uses it. The `macos` artifact is among them: it holds `vimma.rb`,
+  Ruby that `brew` runs on users' Macs, and without the checks a cask replaced after
+  `macos-smoke` downloaded it would be signed, published and pushed to the tap (B11). Against the
+  release's files, the Nix job can then only fail the release. The nixpkgs these checks build
+  against is pinned by revision and hash in this repository.
 - **No new run-time surface.** Vimma gains one install type, which selects fixed text; nothing in
   Vimma reads the Nix store or runs Nix.
 - **`docs/security/` changes, each with test links:** sub-PR 1 adds a `nix` entry to UP6 in
-  docs/security/16-update-check.md (fixed text, no download, typed by the marker only). Sub-PR 2
-  adds to docs/security/14-build-and-release-supply-chain.md `nix.ts`'s validation and escape
-  and the package's check before `sign`, in B9 beside the `PKGBUILD`'s, because `vimma.nix` is a
-  release asset that the `package` job writes, as it writes the `PKGBUILD` (the cask's
-  validation is in B11, with the tap's checks); with option (e) of open question 3, the checks
-  that `sign` and `publish` make on what they download, in B10; and the page's "Reach" line,
-  for the hosts open question 3's choice adds. Sub-PR 3 adds a section beside B11 for `nix.yml`
-  (and, with option (a) of open question 2, the lock refresh's key) and names `nix.yml` in the
-  page's title. Each of the three is security-sensitive and gets a review by a fresh session
-  before it merges.
+  docs/security/16-update-check.md (fixed text, no download, typed by the marker only). With
+  option (e) of open question 3, sub-PR 2 adds the artifact checks to
+  docs/security/14-build-and-release-supply-chain.md: those of `sign` and `publish` in B10, and
+  those of the macOS jobs in B14, beside `macos-notarise`'s manifest check, with what B14 says a
+  replaced artifact can do brought up to date. Sub-PR 3 adds to the same page `nix.ts`'s
+  validation and escape and the package's check before `sign`, in B9 beside the `PKGBUILD`'s,
+  because `vimma.nix` is a release asset that the `package` job writes, as it writes the
+  `PKGBUILD` (the cask's validation is in B11, with the tap's checks), and the page's "Reach"
+  line, for the hosts open question 3's choice adds. Sub-PR 4 adds a section beside B11 for
+  `nix.yml` (and, with option (a) of open question 2, the lock refresh's key) and names
+  `nix.yml` in the page's title. Each of the four is security-sensitive and gets a review by a
+  fresh session before it merges.
 
 ## Tests
 
@@ -707,16 +724,30 @@ pull-request check:
 
 - `package writes vimma.nix and lists it in SHA256SUMS before the sign job runs`
 - `package writes vimma.nix only while NIX_RELEASE_ENABLED is true`
-- `sign waits for the Nix check of open question 3, and its failure stops signing`
+- `sign and publish need the Nix check, and its failure stops sign and publish`
+- `sign and publish still run when the Nix check is skipped and NIX_RELEASE_ENABLED is not true`
 - `the pull-request check of the Nix package reads no repository variable`
 
 With option (e) of open question 3, also:
 
 - `the Nix check starts once packages and mar have finished, and holds contents: read only`
+- `the Nix check refuses a release artifact that is not package's, before it installs Nix`
 - `package, packages and mar give their SHA256SUMS's SHA-256 as an output, package the notes' too`
 - `sign and publish each refuse a mismatch in any of the three artifacts`
 - `sign and publish refuse a file to sign or upload that its SHA256SUMS does not list`
+- `sign gives the SHA-256 of its list of the bundles it made as an output`
+- `publish refuses a mismatch in signatures, and a file that sign's list does not name`
 - `publish refuses release notes that are not package's`
+- `every macOS artifact a later job downloads has its list's SHA-256 as its producer's output`
+- `%s refuses a mismatch in %s, and a file its list does not name`, for each macOS job and each
+  artifact it downloads, `macos-notarise` aside, whose manifest check has its tests
+- `the jobs after macos-pack check macos against its output, or macos-build's when ad hoc`
+- `every download outside packages, mar and the jobs they need is checked against a job output`,
+  which finds those jobs from `needs:` (the Nix check, `sign`, `publish` and the macOS jobs), so
+  that a job or an artifact added later cannot skip the check
+
+`macos-notarise` must still equal its golden copy, `tools/package/test/macos-notarise.golden.txt`
+(B14), which changes with its new output.
 
 The same file's `nix.yml` block, beside the `homebrew.yml` one and named as its tests are:
 
@@ -841,6 +872,11 @@ decision 8).
   the checks that read only the release's metadata, and the release files that `nix.yml`'s push
   job and the Nix repository's check download; open question 3's job takes the tarball from the
   run's workflow artifact, which counts no download.
+- With option (e) of open question 3, the job chain in `docs/runbook/ci-release-packages.md`
+  gains the Nix check between `mar` and `sign`, and the checks that `sign` and `publish` make on
+  what they download, and `docs/runbook/ci-macos-build.md`, "Developer ID signing", those of the
+  macOS jobs; each says that a mismatch means an artifact changed after the job that wrote it
+  uploaded it.
 - `ARCHITECTURE.md`: `nix.yml`, `tools/package/nix.ts`, `tools/package/nix-smoke.sh` and the
   nixpkgs pin.
 - `docs/security/16-update-check.md` and `docs/security/14-build-and-release-supply-chain.md`:
@@ -849,46 +885,54 @@ decision 8).
   `#vimma`, in a change to that repository.
 - `CHANGELOG.md`, written from the commits: "about:vimma and :update show the steps for a nix
   install" with sub-PR 1, and "install and update vimma with nix from vimma-browser/nix" with
-  sub-PR 3. Sub-PR 1's line can reach a release before any Nix package exists; it is still a
+  sub-PR 4. Sub-PR 1's line can reach a release before any Nix package exists; it is still a
   `feat` line, because it says what that release's Vimma does with a Nix install, which holds
   from then on, and the first Nix package installs a Vimma that has it, since
-  `NIX_RELEASE_ENABLED` is set only after sub-PRs 1 to 3 have landed (Delivery). Sub-PR 2 is
-  `build(release)` and sub-PR 4 `docs`, types the changelog hides
-  (`release-please-config.json`): sub-PR 2 adds a release asset that stays off until
-  `NIX_RELEASE_ENABLED` is set, which no user sees, and sub-PR 4's pages document what sub-PR
-  3's line announces.
+  `NIX_RELEASE_ENABLED` is set only after sub-PRs 1 to 4 have landed (Delivery). Sub-PR 2 is
+  `ci(release)`, sub-PR 3 `build(release)` and sub-PR 5 `docs`, types the changelog hides
+  (`release-please-config.json`): sub-PR 2 changes only what the release's jobs check, sub-PR 3
+  adds a release asset that stays off until `NIX_RELEASE_ENABLED` is set, neither of which users
+  see, and sub-PR 5's pages document what sub-PR 4's line announces.
 
 ## Delivery
 
 Each sub-PR is mergeable on its own, tested, and leaves every other package unchanged. No
 `vimma.feature.*` pref is needed, because the install type changes nothing until a package
 writes its marker, and `NIX_RELEASE_ENABLED` gates every Nix release step (decision 9). Building
-starts once the spec is accepted. Sub-PRs 1 to 3 touch areas `docs/security/` covers, so each is
+starts once the spec is accepted. Sub-PRs 1 to 4 touch areas `docs/security/` covers, so each is
 security-sensitive and gets a review by a fresh session before it merges.
 
 1. **`feat(updates): about:vimma and :update show the steps for a nix install`.** Decision 7:
    `installTypeFrom`, `updateSteps` and the `InstallType` typedef, about:vimma's label, their
    Vitest and mochitest tests, and the `nix` entry in UP6 of docs/security/16-update-check.md.
-2. **`build(release): generate the nix package as the release asset vimma.nix`.**
+2. **`ci(release): check what release jobs download against job outputs`,** with option (e) of
+   open question 3 only. The job outputs and the artifact checks of `sign`, `publish` and the
+   macOS jobs, not gated (decision 9), with their tests and the test that every download
+   outside `packages`, `mar` and the jobs they need is checked; B10 and B14 of
+   docs/security/14-build-and-release-supply-chain.md; and the runbook's passages. It lands
+   before sub-PR 3 adds the Nix check, because the checks harden every release by themselves,
+   the cask that `brew` runs included, and the Nix check is safe only once they are in place.
+3. **`build(release): generate the nix package as the release asset vimma.nix`.**
    `tools/package/nix.ts` and its tests, `vimma.nix` in `release.yml`'s `package` job and in
    `SHA256SUMS`, `tools/package/nix-smoke.sh` and its tests, the nixpkgs pin, and the checks of
-   open question 3 (the release steps behind `NIX_RELEASE_ENABLED`; the pull-request check and,
-   with (e), the artifact checks of `sign` and `publish` not), with `nix.ts`'s validation and
-   escape and the package's check before `sign` in B9 of
-   docs/security/14-build-and-release-supply-chain.md, the artifact checks in B10, and the
-   page's "Reach" line.
-3. **`feat(release): install and update vimma with nix from vimma-browser/nix`.** `nix.yml` and
+   open question 3 (the release steps behind `NIX_RELEASE_ENABLED`, the pull-request check not),
+   with `nix.ts`'s validation and escape and the package's check before `sign` in B9 of
+   docs/security/14-build-and-release-supply-chain.md, the page's "Reach" line, and the Nix
+   check in the runbook's job chain. Its pull-request check runs Nix's installer and fetches the
+   same closure on GitHub's runners, so their time there is measured before
+   `NIX_RELEASE_ENABLED` is set.
+4. **`feat(release): install and update vimma with nix from vimma-browser/nix`.** `nix.yml` and
    its tests, the section beside B11 in docs/security/14 and `nix.yml` in its title, and the
    runbook pages.
-4. **`docs: install vimma on nixos`.** The guide (the NixOS section, the default-browser row and
-   the "Updates" row), README, limits and vimma.dev pages above; it may join sub-PR 3.
+5. **`docs: install vimma on nixos`.** The guide (the NixOS section, the default-browser row and
+   the "Updates" row), README, limits and vimma.dev pages above; it may join sub-PR 4.
 
 A pull request here cannot change another repository, so the Nix repository's own files
 (`flake.nix`, `default.nix`, the README, the check workflow and, with option (a) of open
 question 2, the lock-refresh workflow) land in a first pull request in that repository, reviewed
 by a fresh session before it merges, as the tap keeps its own `check.yml`. The order is: the
 maintainer creates the Nix repository and its settings; that first pull request lands; then,
-once sub-PRs 1 to 3 have merged, `NIX_RELEASE_ENABLED` is set, so that the first package
+once sub-PRs 1 to 4 have merged, `NIX_RELEASE_ENABLED` is set, so that the first package
 installs a Vimma that knows the `nix` install type and the next release's push finds a
 repository ready for it.
 
@@ -941,7 +985,7 @@ lock refresh's deploy key, in an environment of the Nix repository limited to `m
    (b) adds a pull-request check that builds a stub tarball's package and runs the smoke test on
    pull requests that touch `tools/package/`, as `pkgbuild.yml` does for the `PKGBUILD`, and no
    variable gates it (decision 9). They differ in where the real tarball's package is checked
-   before `sign` signs the release's files:
+   before `sign` signs the release's files and `publish` uploads them:
    - (a) In `release.yml`'s `package` job, with Nix from its official installer pinned by
      SHA-256 the way `tools/package/fetch-appimagetool.sh` pins its tools: no new job, but the
      installer, a root daemon and a nixpkgs closure from `cache.nixos.org` then run on the host
@@ -958,43 +1002,77 @@ lock refresh's deploy key, in an environment of the Nix repository limited to `m
      `flatpak-smoke.sh`'s container has, and a privileged container can reach the host's devices
      and mounts, so the read-only mount no longer protects `dist/`; the smoke test's Xvfb and
      D-Bus also run inside the container (**not checked**).
-   - (e) A job of its own that downloads the `release` artifact, builds the Nix package from it and
-     runs the smoke test, with Nix from its official installer pinned by SHA-256 and a token that
-     only reads (`contents: read`, no OIDC token). It starts once `packages` and `mar` have
-     finished, under the conditions `sign` sets on them, so that whatever the package key and the
-     update key sign in the run, which their jobs check by name and form but against no job output,
-     is signed and checked before it starts; `sign` also `needs:` it, so a failure still stops
-     signing, and no Nix daemon runs in a job that writes or signs the release's files. Since any
-     job of a run can replace an artifact (`release.yml`, at `macos-build`'s `manifest_sha256`
-     output), `package`, `packages` and `mar` each give the SHA-256 of their artifact's `SHA256SUMS`
-     as a job output, which no other job can change, and `package` also that of the two notes files
-     that `publish` adds to the release's text, which `SHA256SUMS` does not list. Before they sign
-     or upload anything, `sign` and `publish` check each of the three artifacts, downloaded to a
-     folder of its own, as `macos-notarise` checks `manifest_sha256`: its `SHA256SUMS` against its
-     producer's output, then every other file of it they sign or upload, the Sigstore bundles aside,
-     against its line, refusing a file with none; `publish` checks the notes against `package`'s
-     second output. The cost is one more job, which runs after `packages` and `mar` rather than
-     beside them, so `sign` waits for it. What the checks leave: the Nix job can still fail the
-     release, by failing or by changing an artifact that a check then refuses; it can replace the
-     Sigstore bundles that `publish` uploads only with bundles that do not verify, since it can get
-     no OIDC token; and, as any job of the run can, it can reach the macOS jobs' artifacts after
-     `macos-notarise`'s check, which no job output ties to their producers.
+   - (e) A job of its own that downloads the `release` artifact, builds the Nix package from it
+     and runs the smoke test, with Nix from its official installer pinned by SHA-256 and a token
+     that only reads (`contents: read`, no OIDC token), so that no Nix daemon runs in a job that
+     writes or signs the release's files.
+     - **When it runs.** It starts once `packages` and `mar` have finished, under the conditions
+       `sign` sets on them, so that whatever the package key and the update key sign in the run,
+       which their jobs check by name and form but against no job output, is signed and checked
+       before it starts. `sign` and `publish` both `needs:` it and take its result as they take
+       those of `packages` and `mar`: success, or skipped while `NIX_RELEASE_ENABLED` is not
+       `true`. `publish` checks that result itself, as it checks theirs, because it also runs
+       when `sign` is skipped, as `sign` is while `SIGNING_ENABLED` is unset; so a failed Nix job
+       stops both signing and uploading.
+     - **The artifact checks.** Any job of a run can replace an artifact (`release.yml`, at
+       `macos-build`'s `manifest_sha256` output), and whether a job's artifact token stays valid
+       once the job has ended is not checked, so the checks cover every download after the Nix job
+       has started, not only those while it runs: the downloads of the Nix job and of every job it
+       does not wait for, which are those of `sign`, `publish` and the macOS jobs, since no job
+       orders the macOS jobs against it. The job that writes an artifact gives, as a job output,
+       which no other job can change, the SHA-256 of a list of the artifact's files with their
+       SHA-256s: its `SHA256SUMS` for `release`, `release-packages` and `release-mar`;
+       `SHA256SUMS-macos` for `macos`, which `macos-build` writes and `macos-pack` replaces for a
+       Developer ID release; and a list written for the purpose for `signatures` and
+       `macos-signatures`, of the bundles `sign` and `macos-sign` made, and for `macos-ctl`,
+       `macos-dmg-tools`, `macos-volume` and `macos-signed-app`. `package` also gives the SHA-256 of
+       the two notes files that `publish` adds to the release's text, which `SHA256SUMS` does not
+       list. Each job downloads each artifact to a folder of its own and, before it uses it, checks
+       it as `macos-notarise` checks `manifest_sha256`: the list against the output of the job that
+       wrote it, then each file against its line, refusing a file the list does not name, other than
+       the `release` artifact's `aur/` and `pacman/` folders, which no later job signs or uploads,
+       and the notes, which `publish` checks against `package`'s second output. So `publish` checks
+       `signatures` as it checks the other three artifacts. `macos-notarise` needs no new check,
+       since it takes only the app from `macos-volume`, which it already checks against
+       `manifest_sha256`.
+     - **What the macOS checks protect.** The `macos` artifact holds `vimma.rb`, Ruby that `brew`
+       runs on users' Macs. A cask replaced after `macos-smoke` downloaded it would otherwise be
+       signed by `macos-sign`, uploaded by `macos-publish` and pushed to the tap, because
+       `homebrew.yml` checks only that `SHA256SUMS-macos` lists it, its version and its
+       signature.
+     - **Cost.** One more job, run in series between `mar` and `sign` on every Linux release: about
+       5 minutes, with `timeout-minutes: 20`, four times that, because two of its steps fetch from
+       Nix's hosts. The 5 minutes are an estimate from the figures in Research: on a laptop, one
+       build of the prototype took 13 s and its smoke test 14 s, and the smoke script builds the
+       package twice, at two store paths (behaviour 3); a fresh runner also installs Nix (a 26 MiB
+       tarball) and fetches 328 MiB from `cache.nixos.org` and the `release` artifact, about
+       370 MiB. The time on GitHub's runners is **not checked**; sub-PR 3's pull-request check
+       measures the installer and the fetch there. (a) would add about the same minutes inside
+       `package`. The checks also change every job that downloads an artifact after the Nix job has
+       started, the macOS jobs included, which widens this option well beyond the Nix job; Delivery
+       gives them a sub-PR of their own.
+     - **What remains.** Against the release's files, the Nix job can only fail the release: by
+       failing, or by changing or deleting an artifact, which stops the job that downloads it.
 
-   In (a), (c), (d) and (e), the installer's daemon or the container builds as root, so the
-   user-namespace limit that Ubuntu 24.04's AppArmor puts on unprivileged processes on GitHub's
-   runners ([flatpak](flatpak.md), decision 9) is not expected to matter (**not checked**). The
-   nixpkgs these checks build against, a revision of the current NixOS stable branch, is pinned
-   in this repository by revision and hash in one small file, `tools/package/nixpkgs.json`,
-   moved by hand to each new NixOS stable release, because the Nix repository's lock does not
-   exist when sub-PR 2 lands; the pull-request check uses the same pin, so that a change here is
-   checked against the stable release, and the Nix repository's check adds `nixos-unstable`.
-   Each option but (b) updates the "Reach" line of
-   docs/security/14-build-and-release-supply-chain.md: nixpkgs' source on github.com, the
-   installer on `releases.nixos.org` (Docker Hub's image for (d)), and `cache.nixos.org`.
+   In (a) and (c), and in (d) with `--privileged`, Nix runs in `package`, which can replace the
+   run's artifacts as every job can, before the jobs of the package key and the update key download
+   what they sign, so the checks of (e) would have to reach those jobs too. In (a), (c), (d) and
+   (e), the installer's daemon or the container builds as root, so the user-namespace limit that
+   Ubuntu 24.04's AppArmor puts on unprivileged processes on GitHub's runners
+   ([flatpak](flatpak.md), decision 9) is not expected to matter (**not checked**). The nixpkgs
+   these checks build against, a revision of the current NixOS stable branch, is pinned in this
+   repository by revision and hash in one small file, `tools/package/nixpkgs.json`, moved by hand to
+   each new NixOS stable release, because the Nix repository's lock does not exist when sub-PR 3
+   lands; the pull-request check uses the same pin, so that a change here is checked against the
+   stable release, and the Nix repository's check adds `nixos-unstable`. Each option but (b) updates
+   the "Reach" line of docs/security/14-build-and-release-supply-chain.md: nixpkgs' source on
+   github.com, the installer on `releases.nixos.org` (Docker Hub's image for (d)), and
+   `cache.nixos.org`.
 
-   **Recommendation: (e), because** it stops `sign` on a broken package as (a) does, while no
-   job that writes or signs the release's files runs Nix or fetches from Nix's hosts, and the
-   artifact checks keep the Nix job from changing what `sign` signs and `publish` uploads.
+   **Recommendation: (e), because** it stops `sign` and `publish` on a broken package as (a)
+   does, while no job that writes or signs the release's files runs Nix or fetches from Nix's
+   hosts, and the artifact checks keep the Nix job from changing anything a later job signs, runs
+   or uploads, the Homebrew cask included.
 
 4. **What `:update` shows for a Nix install.** Every route runs the same store path, so Vimma
    cannot tell a `nix profile` install from a NixOS or Home Manager configuration. (a) A text
