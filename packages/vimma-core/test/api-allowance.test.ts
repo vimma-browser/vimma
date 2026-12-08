@@ -2011,4 +2011,25 @@ describe("a covered write's notice names its fields", () => {
       }),
     ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
   });
+
+  test("a write that is not an object names nothing; a field without a name and value is left out", () => {
+    const bare = "shop POST https://shop.example/api/basket/items (allowed, 1 of 50)";
+    expect(allowanceNotice(request, 1, 50, null)).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, "product 3")).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, { fields: "product 3", more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    const fields = [
+      null,
+      "product 3",
+      { name: "a" },
+      { value: "b" },
+      { name: 1, value: "c" },
+      Object.assign(function named() {}, { value: "d" }),
+      { name: "quantity", value: "1" },
+    ];
+    expect(allowanceNotice(request, 1, 50, { fields, more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items quantity 1 (allowed, 1 of 50)",
+    );
+  });
 });

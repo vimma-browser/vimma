@@ -995,6 +995,31 @@ describe("the edges of a batch's summary", () => {
     expect(of(13)).toBeNull();
   });
 
+  test("requests of another operation, method or type than their calls are not summed up", () => {
+    const calls = [item({}), item({ owner: "p" })];
+    const sent = buildBatch(shop, SHOP, calls);
+    expect(batchSummary(shop, SHOP, calls, sent)).not.toBeNull();
+    for (const change of [
+      { operation: "addNote" },
+      { method: "PUT" },
+      { contentType: "application/x-www-form-urlencoded" },
+    ]) {
+      const changed = sent.map((r, i) => (i ? { ...r, ...change } : r));
+      expect(batchSummary(shop, SHOP, calls, changed), JSON.stringify(change)).toBeNull();
+    }
+  });
+
+  test("an argument named by one call only, or a list beside one value, is not summed up", () => {
+    const sent = buildBatch(shop, SHOP, [item({}), item({})]);
+    expect(batchSummary(shop, SHOP, [item({}), item({ tag: undefined })], sent)).toBeNull();
+    expect(sum([item({ ids: [1, 2] }), item({ ids: [5] })])).toBeNull();
+  });
+
+  test("an argument whose value reads as another's marker is not summed up", () => {
+    const tag = "Vimma0Differs2x";
+    expect(sum([item({ owner: "a", tag }), item({ owner: "b", tag })])).toBeNull();
+  });
+
   test("a batch of equal requests without a body says so", () => {
     const remove = { operation: "issues/remove-all-labels", args: label(31).args };
     const calls = [remove, remove];
@@ -1127,6 +1152,28 @@ describe("the edges of the idempotency keys", () => {
     const [a, b, c] = ["a", "b", "c"].map(settle);
     expect(k.key(1, big("a"))).not.toBe(a);
     expect([k.key(1, big("b")), k.key(1, big("c"))]).toEqual([b, c]);
+  });
+
+  test("no key is held without one, for a request that takes none, or after an answer", () => {
+    const k = keys();
+    k.settle(1, refund("a"), undefined, { unknown: true });
+    // A request of an operation that declares no key: as buildRequest makes it, without the flag.
+    const { idempotent, ...plain } = refund("a");
+    expect(idempotent).toBe(true);
+    k.settle(1, plain, "key-x", { unknown: true });
+    expect(k.held.size).toBe(0);
+    const a = k.key(1, refund("a"));
+    k.settle(1, refund("a"), a, { unknown: true });
+    k.settle(1, refund("a"), a, { status: 201 });
+    expect(k.held.has(1)).toBe(false);
+  });
+
+  test("a request longer than the bound alone keeps its key", () => {
+    const k = keys();
+    const long = { ...refund("a"), body: "x".repeat(2 * 1024 * 1024 + 1) };
+    const key = k.key(1, long);
+    k.settle(1, long, key, { unknown: true });
+    expect(k.key(1, long)).toBe(key);
   });
 
   test("held requests of exactly 2 MiB stay, and one character more lets the oldest go", () => {
