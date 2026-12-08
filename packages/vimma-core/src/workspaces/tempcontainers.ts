@@ -117,6 +117,7 @@ export function withoutTemporary(
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
+  // Stryker disable next-line ConditionalExpression: the file is parsed JSON, and a JSON value that is no object has no fields
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 const positive = (id: unknown): id is number => Number.isInteger(id) && (id as number) > 0;

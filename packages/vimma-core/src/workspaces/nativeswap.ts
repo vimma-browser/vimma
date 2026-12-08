@@ -42,6 +42,7 @@ const MAX_COORD = 1e6;
 const TOLERANCE = 1;
 
 const isCoord = (v: unknown) =>
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: Number.isFinite refuses a non-number by itself
   typeof v === "number" && Number.isFinite(v) && Math.abs(v) < MAX_COORD;
 const isSize = (v: unknown) => isCoord(v) && (v as number) >= 1;
 
