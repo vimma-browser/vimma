@@ -23,8 +23,8 @@ import {
   fitsAllowance,
   readsAsLasting,
   writeShape,
-} from "../src/api/api-allowance.mjs";
-import { callWhat } from "../src/api/api-agent.mjs";
+} from "../src/api/api-allowance.ts";
+import { callWhat } from "../src/api/api-agent.ts";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import type { ApiIndex } from "../src/api/openapi-index.mjs";

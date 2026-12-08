@@ -29,7 +29,7 @@
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";
-import { changeText, holds, wordsOf } from "./api-allowance.mjs";
+import { changeText, holds, wordsOf } from "./api-allowance.ts";
 import { searchName, searchSegment } from "./api-words.mjs";
 import {
   BARE_MEDIA_TYPE,

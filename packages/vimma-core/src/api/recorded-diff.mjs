@@ -19,7 +19,7 @@
  * docs/security/12-agents-mcp.md M90). Pure: ApiRecorder and ApiHost hold the descriptions.
  */
 
-import { escaped } from "./api-agent.mjs";
+import { escaped } from "./api-agent.ts";
 import { truncate } from "../ui/statusbar.ts";
 import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.ts";
 import { MAX_RECORDED_OPERATIONS, needsCookie } from "./recorded-description.mjs";

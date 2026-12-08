@@ -16,7 +16,7 @@ import { pageText } from "./agent-checkpoint.mjs";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.ts";
-import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.mjs";
+import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
 import { RECORD_SENTENCES } from "../api/api-services.mjs";
 import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";

@@ -39,12 +39,6 @@ packages/vimma-core/src/agent/agent.mjs
 packages/vimma-core/src/agent/load-errors.mjs
 packages/vimma-core/src/agent/page-parts.mjs
 packages/vimma-core/src/agent/task-sites.mjs
-packages/vimma-core/src/api/api-agent.mjs
-packages/vimma-core/src/api/api-allowance.mjs
-packages/vimma-core/src/api/api-batch.mjs
-packages/vimma-core/src/api/api-list.mjs
-packages/vimma-core/src/api/api-pages.mjs
-packages/vimma-core/src/api/api-propose.mjs
 packages/vimma-core/src/api/api-rate.mjs
 packages/vimma-core/src/api/api-reply.mjs
 packages/vimma-core/src/api/api-request.mjs

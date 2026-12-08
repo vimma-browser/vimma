@@ -18,7 +18,7 @@ import {
   pickState,
   serviceView,
   tokenItems,
-} from "../src/api/api-list.mjs";
+} from "../src/api/api-list.ts";
 import { clockTime } from "../src/api/api-rate.mjs";
 import { tokenSetText } from "../src/api/api-services.mjs";
 import { APIS_DIR } from "../src/config/apis-file.ts";

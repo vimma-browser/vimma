@@ -6,7 +6,7 @@
 // to 33): the limits on asking, and the words of the tool's results, which vimma-ctl's
 // mcp/render.rs (`api_record_text`) gives an MCP agent in the same words.
 
-import { PROPOSALS_PER_CONNECTION, PROPOSE_RATE } from "./api-propose.mjs";
+import { PROPOSALS_PER_CONNECTION, PROPOSE_RATE } from "./api-propose.ts";
 
 /**
  * Starts of one caller in any minute (behaviour 49): the numbers of a proposal, since both are

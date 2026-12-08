@@ -11,7 +11,7 @@ import {
   coveredBy,
   fitsAllowance,
   writeShape,
-} from "../src/api/api-allowance.mjs";
+} from "../src/api/api-allowance.ts";
 import type { ApiRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import type { ApiIndex } from "../src/api/openapi-index.mjs";
