@@ -15,8 +15,11 @@ import {
   operationLine,
   operationSignature,
   outsideWithin,
+  pathTemplate,
   selectOperations,
+  splitPathKey,
 } from "../src/api/openapi-index.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 
 type Index = ReturnType<typeof buildIndex>;
 type Operation = Index["operations"][number];
@@ -1442,4 +1445,38 @@ describe("finding", () => {
     expect(found(i, `${"x".repeat(199)} pets`)).toEqual([]);
     expect(found(i, `${"x".repeat(194)} pets`)).toEqual(["pets"]);
   });
+});
+
+describe("a path key and a path template at their edges (behaviours 11 and 78)", () => {
+  test("a key longer than a path is refused, also when its path is short", () => {
+    const pair = (i: number) => `${String(i).padEnd(64, "n")}=${"v".repeat(64)}`;
+    const key = `/r?${[0, 1, 2, 3].map(pair).join("&")}`;
+    expect(key.length).toBeGreaterThan(512);
+    expect(splitPathKey(key)).toBeNull();
+    expect(splitPathKey(key.slice(0, key.lastIndexOf("&")))).toMatchObject({ path: "/r" });
+  });
+
+  test("a fragment or a query at the key's start is read as one", () => {
+    expect(splitPathKey("#!")).toBeNull();
+    expect(splitPathKey("#x")).toEqual({ path: "", query: [] });
+    expect(splitPathKey("?a=1")).toEqual({ path: "", query: [{ name: "a", value: "1" }] });
+  });
+
+  test("a path longer than 512 characters, or with a space, has no template", () => {
+    expect(pathTemplate(`/${"a".repeat(511)}`)).toEqual([]);
+    expect(pathTemplate(`/${"a".repeat(512)}`)).toBeNull();
+    expect(pathTemplate("/a b")).toBeNull();
+  });
+});
+
+test("operations found alike are listed in the description's order", () => {
+  const i = buildIndex(
+    doc({ "/a": { get: { operationId: "pets" } }, "/b": { get: { operationId: "pets2" } } }),
+  );
+  const cmp = comparatorOf<Record<string, number>>(
+    () => findOperations(i, "pets"),
+    hasKey("order"),
+  );
+  const rows = [0, 1, 2].map((order) => ({ matched: 1, score: 4, depth: 2, order }));
+  expectOrderSigns(cmp, rows, rows[1]!);
 });

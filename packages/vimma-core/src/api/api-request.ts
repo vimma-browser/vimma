@@ -537,6 +537,7 @@ export function buildRequest(
     ...op.params
       .filter((p) => p.in === "query" && values.has(p.name))
       .flatMap((p) =>
+        // Stryker disable next-line ArrayDeclaration: the filter above keeps only names in values
         (values.get(p.name) ?? []).map((v) => `${encode(p.name, p.name)}=${encode(v, p.name)}`),
       ),
     // Last, so that sentUrl finds it at the end; `[` and `]` stay as they are in a query.
@@ -640,6 +641,7 @@ export function sentUrl(request: Pick<ApiRequest, "url">, tokenQuery: string, to
   const place = `${tokenQuery}=${TOKEN_MARK}`;
   const url = request.url;
   const at = url.length - place.length;
+  // Stryker disable next-line StringLiteral: no fallback text holds ? or &, so either refuses
   if (tokenQueryProblem(tokenQuery) || !url.endsWith(place) || !/[?&]/.test(url[at - 1] ?? "")) {
     return fail("the address has no place for the token; nothing was sent");
   }
