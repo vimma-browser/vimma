@@ -7,7 +7,7 @@
 // otherwise look like a dead click. Pure: AgentPages shows it.
 
 import { stepKeys } from "../system/setup-steps.ts";
-import type { Keymap } from "../keys/keymap.mjs";
+import type { Keymap } from "../keys/keymap.ts";
 
 /**
  * At most one notice per tab in this interval. A page can script such clicks while it holds the

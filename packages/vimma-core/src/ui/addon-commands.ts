@@ -18,11 +18,11 @@ import {
   shown,
   withoutControls,
 } from "./addon-run.ts";
-import { formatKey } from "../keys/keys.mjs";
-import { xulKeyChord } from "../keys/firefox-keys.mjs";
+import { formatKey } from "../keys/keys.ts";
+import { xulKeyChord } from "../keys/firefox-keys.ts";
 
 import type { AddonRecord } from "./addons.ts";
-import type { Chord } from "../keys/keys.mjs";
+import type { Chord } from "../keys/keys.ts";
 
 /**
  * One command as the host reads it from the add-on (ExtensionShortcuts.allCommands): the

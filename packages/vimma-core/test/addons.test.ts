@@ -14,7 +14,7 @@ import {
   commandRowText,
   shortcutTakenBy,
 } from "../src/ui/addon-commands.ts";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
 import {
   ADDON_COMMAND_MAX,
   UNSUPPORTED_COMMANDS,
@@ -22,8 +22,8 @@ import {
   parseAddonTarget,
 } from "../src/ui/addon-run.ts";
 import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
-import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
-import { getAction } from "../src/keys/actions.mjs";
+import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.ts";
+import { getAction } from "../src/keys/actions.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
 import type { AddonRecord } from "../src/ui/addons.ts";

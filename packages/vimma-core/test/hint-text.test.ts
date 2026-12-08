@@ -16,7 +16,7 @@ import {
   startHints,
   visibleHints,
 } from "../src/page/hints.ts";
-import { parseKey } from "../src/keys/keys.mjs";
+import { parseKey } from "../src/keys/keys.ts";
 
 import type { HintAction, HintState } from "../src/page/hints.ts";
 

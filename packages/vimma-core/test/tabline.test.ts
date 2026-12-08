@@ -16,7 +16,7 @@ import {
   tabLineShown,
 } from "../src/ui/tabline.ts";
 import { textWidth } from "../src/text/textwidth.ts";
-import { parseKey } from "../src/keys/keys.mjs";
+import { parseKey } from "../src/keys/keys.ts";
 import { budget } from "./budget.ts";
 
 import type { TabLineEntry, TabLineFit } from "../src/ui/tabline.ts";

@@ -18,7 +18,7 @@ import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
-import type { InsertSiteMode } from "../keys/editable.mjs";
+import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 

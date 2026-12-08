@@ -10,11 +10,11 @@
  * The page sends the host a step id and a choice index only, never a key or a value (decision 7).
  */
 
-import { COMMANDS } from "../keys/cmdline.mjs";
-import { getAction } from "../keys/actions.mjs";
-import { displayBinding, formatKey, parseBinding, parseKey } from "../keys/keys.mjs";
-import { firefoxShortcuts } from "../keys/firefox-keys.mjs";
-import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.mjs";
+import { COMMANDS } from "../keys/cmdline.ts";
+import { getAction } from "../keys/actions.ts";
+import { displayBinding, formatKey, parseBinding, parseKey } from "../keys/keys.ts";
+import { firefoxShortcuts } from "../keys/firefox-keys.ts";
+import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.ts";
 import { tomlLiteral } from "../config/toml.ts";
 import { DEFAULT_THEME_NAME } from "../config/theme.ts";
 import { mcpAdoptedWarning, mcpState } from "../agent/agent.ts";
@@ -22,10 +22,10 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { defaultKeys } from "../config/defaults.ts";
 import { parseConfig } from "../config/config.ts";
 
-import type { Keymap } from "../keys/keymap.mjs";
+import type { Keymap } from "../keys/keymap.ts";
 import type { ResolvedConfig } from "../config/config.ts";
 import type { TomlEdit } from "../config/toml.ts";
-import type { Chord } from "../keys/keys.mjs";
+import type { Chord } from "../keys/keys.ts";
 
 export type SetupChoice = {
   label: string;

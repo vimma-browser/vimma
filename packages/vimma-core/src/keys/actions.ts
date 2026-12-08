@@ -11,40 +11,40 @@
  * `id` with different `arg`s (select_tab_1..9 → tab.goto with arg 1..9).
  */
 
-/**
- * @typedef {object} ActionDef
- * @property {string} name
- * @property {string} id
- * @property {string} group
- * @property {string} description
- * @property {number} [arg]
- * @property {readonly string[]} [aliases]
- * @property {boolean} [takesChar]  the key after it is its character (`f x`), not a binding
- * @property {string} [line]  a `:` binding's command line (docs/specs/firefox-keys.md decision 5)
- * @property {{ id: string, command: string | null }} [addon]  an `[addons.keys]` binding's add-on
- *   and its command, or null for its toolbar button (docs/specs/keyboard-logins.md behaviour 12)
- */
+export interface ActionDef {
+  name: string;
+  id: string;
+  group: string;
+  description: string;
+  arg?: number;
+  aliases?: readonly string[];
+  /** the key after it is its character (`f x`), not a binding */
+  takesChar?: boolean;
+  /** a `:` binding's command line (docs/specs/firefox-keys.md decision 5) */
+  line?: string;
+  /**
+   * an `[addons.keys]` binding's add-on and its command, or null for its toolbar button
+   * (docs/specs/keyboard-logins.md behaviour 12)
+   */
+  addon?: { id: string; command: string | null };
+}
 
-/** @type {ActionDef[]} */
-const defs = [];
+const defs: ActionDef[] = [];
 
-/**
- * @param {string} group
- * @param {Array<[name: string, id: string, description: string, extra?: Partial<ActionDef>]>} rows
- */
-function group(group, rows) {
+function group(
+  group: string,
+  rows: Array<[name: string, id: string, description: string, extra?: Partial<ActionDef>]>,
+) {
   for (const [name, id, description, extra] of rows) {
     defs.push(Object.freeze({ name, id, group, description, ...extra }));
   }
 }
 
-/**
- * @param {string} name
- * @param {string} id
- * @param {(n: number) => string} describe
- * @returns {Array<[string, string, string, Partial<ActionDef>]>}
- */
-function numbered(name, id, describe) {
+function numbered(
+  name: string,
+  id: string,
+  describe: (n: number) => string,
+): Array<[string, string, string, Partial<ActionDef>]> {
   return Array.from({ length: 9 }, (_, i) => [
     `${name}_${i + 1}`,
     id,
@@ -533,13 +533,10 @@ group("PDF outline", [
   ["index_filter", "index.filter", "Outline: filter the entries by their titles"],
 ]);
 
-/** @type {readonly ActionDef[]} */
-export const ACTIONS = Object.freeze(defs);
+export const ACTIONS: readonly ActionDef[] = Object.freeze(defs);
 
-/** @type {Map<string, ActionDef>} */
-const byName = new Map();
-/** @type {Map<string, ActionDef[]>} */
-const byId = new Map();
+const byName = new Map<string, ActionDef>();
+const byId = new Map<string, ActionDef[]>();
 for (const a of ACTIONS) {
   byName.set(a.name, a);
   for (const alias of a.aliases ?? []) byName.set(alias, a);
@@ -549,19 +546,18 @@ for (const a of ACTIONS) {
 /**
  * The one rule for greying out actions the host has not built yet, used by the bindings overlay.
  * Without a set (undefined) every action counts as runnable.
- * @param {string} id action id
- * @param {ReadonlySet<string>} [runnable] ids the host implements
+ * @param id action id
+ * @param runnable ids the host implements
  */
-export function isRunnable(id, runnable) {
+export function isRunnable(id: string, runnable?: ReadonlySet<string>) {
   return runnable ? runnable.has(id) : true;
 }
 
 /**
  * Actions that existed and were removed, by config name and id, with why: a config written before
  * the removal says so instead of suggesting a look-alike action.
- * @type {Readonly<Record<string, string>>}
  */
-const REMOVED = Object.freeze({
+const REMOVED: Readonly<Record<string, string>> = Object.freeze({
   // docs/specs/firefox-surfaces-trim.md decision 12.
   ai_chatbot_sidebar: "Firefox's AI chatbot is off in Vimma",
   "browser.sidebar_chatbot": "Firefox's AI chatbot is off in Vimma",
@@ -569,62 +565,45 @@ const REMOVED = Object.freeze({
 
 /**
  * Why `text` no longer names an action, when it named one that was removed.
- * @param {string} text
- * @returns {string | undefined}
  */
-export function removedAction(text) {
+export function removedAction(text: string): string | undefined {
   return Object.hasOwn(REMOVED, text) ? REMOVED[text] : undefined;
 }
 
 /**
  * Look up by config name (or alias).
- * @param {string} name
- * @returns {ActionDef | undefined}
  */
-export function getAction(name) {
+export function getAction(name: string): ActionDef | undefined {
   return byName.get(name);
 }
 
 /**
  * Resolve a config value: a config name, an alias, or a dotted id that names exactly one action.
- * @param {string} text
- * @returns {ActionDef | undefined}
  */
-export function resolveActionName(text) {
+export function resolveActionName(text: string): ActionDef | undefined {
   const named = byName.get(text);
   if (named) return named;
   const ids = byId.get(text);
   return ids && ids.length === 1 ? ids[0] : undefined;
 }
 
-/**
- * @param {string} a
- * @param {string} b
- */
-function editDistance(a, b) {
-  /** @type {number[]} */
-  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+function editDistance(a: string, b: string) {
+  let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      cur[j] = Math.min(
-        /** @type {number} */ (prev[j]) + 1,
-        /** @type {number} */ (cur[j - 1]) + 1,
-        /** @type {number} */ (prev[j - 1]) + cost,
-      );
+      cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + cost);
     }
     prev = cur;
   }
-  return /** @type {number} */ (prev[b.length]);
+  return prev[b.length]!;
 }
 
 /**
  * Closest valid action spelling, in the same style (dotted id vs config name) as the input.
- * @param {string} text
- * @returns {string | undefined}
  */
-export function suggestAction(text) {
+export function suggestAction(text: string): string | undefined {
   return closest(text, text.includes(".") ? [...byId.keys()] : [...byName.keys()]);
 }
 
@@ -633,13 +612,10 @@ export function suggestAction(text) {
  * The length difference is a lower bound on the distance, so a candidate it rules out is never
  * measured: a text far longer than every candidate (a megabyte of hostile config) costs one
  * comparison per candidate, not a text-by-candidate table (#196).
- * @param {string} text
- * @param {Iterable<string>} pool
- * @returns {string | undefined}
  */
-export function closest(text, pool) {
+export function closest(text: string, pool: Iterable<string>): string | undefined {
   const near = Math.max(2, Math.floor(text.length / 3));
-  let best;
+  let best: string | undefined;
   let bestD = Infinity;
   for (const cand of pool) {
     const gap = Math.abs(text.length - cand.length);
@@ -656,19 +632,15 @@ export function closest(text, pool) {
 /**
  * The human label of a dispatched action: the description of the action with its id and arg,
  * else the id itself.
- * @param {{ id: string, arg?: number }} action
- * @returns {string}
  */
-export function describeAction(action) {
+export function describeAction(action: { id: string; arg?: number }): string {
   const def = byId.get(action.id)?.find((a) => a.arg === action.arg);
   return def?.description ?? action.id;
 }
 
 /**
  * What the host shows for a bound action it cannot run yet (spec: docs/specs/m2-tab-keys.md).
- * @param {{ id: string, arg?: number }} action
- * @returns {string}
  */
-export function notImplementedText(action) {
+export function notImplementedText(action: { id: string; arg?: number }): string {
   return `${describeAction(action)}: not implemented yet`;
 }

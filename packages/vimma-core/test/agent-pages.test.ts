@@ -4,7 +4,7 @@
 // fill the status bar.
 import { describe, expect, test } from "vitest";
 import { CLICK_NOTICE_MS, clickNoticeDue, droppedClickNotice } from "../src/agent/agent-pages.ts";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
 
 describe("droppedClickNotice", () => {
   test("names the default key", () => {

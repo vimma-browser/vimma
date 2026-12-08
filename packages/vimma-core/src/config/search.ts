@@ -8,7 +8,7 @@
  * reconcile the host runs against the profile's engines; `searchCompletions` feeds `:open @`.
  * Core imports nothing from Firefox: the host passes the engines in.
  */
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import { tomlTypeName } from "./toml.ts";
 
 import type { Path } from "./toml.ts";

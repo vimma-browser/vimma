@@ -7,7 +7,7 @@
  * See docs/specs/m1-core-logic.md § Hints.
  */
 
-import type { Chord } from "../keys/keys.mjs";
+import type { Chord } from "../keys/keys.ts";
 import type { BlockKind } from "./blocks.ts";
 import type { LinkUrlsReply } from "./link-urls.ts";
 import type { AgentElementInfo, AgentForm } from "../agent/agent-element.ts";

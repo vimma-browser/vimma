@@ -11,8 +11,8 @@ import { textWidth } from "../text/textwidth.ts";
 import { truncate } from "./statusbar.ts";
 import { temporaryMarker } from "../workspaces/tempcontainers.ts";
 
-import type { Chord } from "../keys/keys.mjs";
-import type { Mode } from "../keys/modes.mjs";
+import type { Chord } from "../keys/keys.ts";
+import type { Mode } from "../keys/modes.ts";
 
 import type { TabLineSetting } from "../config/defaults.ts";
 

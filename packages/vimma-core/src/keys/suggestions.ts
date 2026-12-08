@@ -8,55 +8,57 @@
  * arrow key the parent presses.
  */
 
-/**
- * An element a field's `aria-controls` or `aria-owns` names.
- * @typedef {object} PopupSnapshot
- * @property {string} role
- * @property {boolean} rendered  it has a layout box
- * @property {boolean} visible  checkVisibility()
- * @property {boolean} hasOption  it holds a `role="option"`
- */
+/** An element a field's `aria-controls` or `aria-owns` names. */
+export interface PopupSnapshot {
+  role: string;
+  /** it has a layout box */
+  rendered: boolean;
+  /** checkVisibility() */
+  visible: boolean;
+  /** it holds a `role="option"` */
+  hasOption: boolean;
+}
 
-/**
- * @typedef {object} FieldSnapshot
- * @property {string} role
- * @property {string} expanded  the `aria-expanded` attribute, or ""
- * @property {PopupSnapshot[]} popups  the elements its aria-controls and aria-owns name
- */
+export interface FieldSnapshot {
+  role: string;
+  /** the `aria-expanded` attribute, or "" */
+  expanded: string;
+  /** the elements its aria-controls and aria-owns name */
+  popups: PopupSnapshot[];
+}
 
-/**
- * @typedef {object} SuggestionSnapshot
- * @property {FieldSnapshot | null} focused  the focused element
- * @property {FieldSnapshot | null} combobox  its nearest `role="combobox"` ancestor
- * @property {boolean} autocompletePopup  the frame's AutoComplete actor has its popup open
- */
+export interface SuggestionSnapshot {
+  /** the focused element */
+  focused: FieldSnapshot | null;
+  /** its nearest `role="combobox"` ancestor */
+  combobox: FieldSnapshot | null;
+  /** the frame's AutoComplete actor has its popup open */
+  autocompletePopup: boolean;
+}
 
-/** @typedef {"page.suggestion_next" | "page.suggestion_prev"} SuggestionAction */
+export type SuggestionAction = "page.suggestion_next" | "page.suggestion_prev";
 
 /** The two action ids, page-first in insert mode (decision 3). */
 export const SUGGESTION_ACTIONS = Object.freeze(
-  new Set(/** @type {SuggestionAction[]} */ (["page.suggestion_next", "page.suggestion_prev"])),
+  new Set<SuggestionAction>(["page.suggestion_next", "page.suggestion_prev"]),
 );
 
-/** @param {PopupSnapshot} p */
-const shown = (p) => p.rendered && p.visible;
+const shown = (p: PopupSnapshot) => p.rendered && p.visible;
 
 /**
  * An expanded combobox. Its popup's role is not checked: the combobox pattern defines ArrowDown
  * for every popup kind. A named popup must show, because sites often leave aria-expanded="true"
  * on a field whose list they hid.
- * @param {FieldSnapshot | null} f
  */
-function expandedCombobox(f) {
+function expandedCombobox(f: FieldSnapshot | null) {
   if (!f || f.role !== "combobox" || f.expanded !== "true") return false;
   return f.popups.length === 0 || f.popups.some(shown);
 }
 
 /**
  * Whether the focused field's suggestion list is open (decision 4).
- * @param {SuggestionSnapshot} s
  */
-export function suggestionListOpen(s) {
+export function suggestionListOpen(s: SuggestionSnapshot) {
   if (s.autocompletePopup) return true;
   if (expandedCombobox(s.focused) || expandedCombobox(s.combobox)) return true;
   // A field that says it is collapsed is, whatever its listbox shows.
@@ -67,11 +69,11 @@ export function suggestionListOpen(s) {
 /**
  * What a suggestion key does: press an arrow key in the field, or fall back to the chord's
  * `[keys]` binding (decision 6).
- * @param {string} actionId
- * @param {boolean} listOpen
- * @returns {{ kind: "press", key: "ArrowDown" | "ArrowUp" } | { kind: "fallback" }}
  */
-export function suggestionStep(actionId, listOpen) {
+export function suggestionStep(
+  actionId: string,
+  listOpen: boolean,
+): { kind: "press"; key: "ArrowDown" | "ArrowUp" } | { kind: "fallback" } {
   if (!listOpen) return { kind: "fallback" };
   return { kind: "press", key: actionId === "page.suggestion_prev" ? "ArrowUp" : "ArrowDown" };
 }

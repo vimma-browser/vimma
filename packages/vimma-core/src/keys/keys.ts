@@ -7,21 +7,25 @@
  * See docs/specs/m0-core-dispatcher.md § Key notation.
  */
 
-/**
- * @typedef {object} Chord
- * @property {string} key   lowercase letter, printable character, or a name from NAMED_KEYS
- * @property {boolean} ctrl
- * @property {boolean} alt
- * @property {boolean} shift
- * @property {boolean} meta
- */
+export interface Chord {
+  /** lowercase letter, printable character, or a name from NAMED_KEYS */
+  key: string;
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
+  meta: boolean;
+}
 
-/** @typedef {{ special: "prefix" | "leader" }} Special */
-/** @typedef {Chord | Special} BindingElement */
+export interface Special {
+  special: "prefix" | "leader";
+}
+export type BindingElement = Chord | Special;
+
+type Modifier = "ctrl" | "alt" | "shift" | "meta";
+type Modifiers = Partial<Record<Modifier, boolean>>;
 
 export class KeyNotationError extends Error {
-  /** @param {string} message */
-  constructor(message) {
+  constructor(message: string) {
     super(message);
     this.name = "KeyNotationError";
   }
@@ -51,16 +55,12 @@ const NAMED = new Set(NAMED_KEYS);
 /**
  * `table[key]` among the table's own entries only. Key text is input (config.toml, the control
  * socket): a plain lookup of "constructor" or "__proto__" would find Object's members.
- * @template T
- * @param {Record<string, T>} table
- * @param {string} key
- * @returns {T | undefined}
  */
-const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
+const own = <T>(table: Record<string, T>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
 
 /** Aliases (lowercase) → canonical key. Includes DOM `KeyboardEvent.key` names. */
-/** @type {Record<string, string>} */
-const KEY_ALIASES = {
+const KEY_ALIASES: Record<string, string> = {
   escape: "esc",
   return: "enter",
   cr: "enter",
@@ -79,11 +79,9 @@ const KEY_ALIASES = {
 };
 
 /** Canonical key → name used when formatting, for keys that would be ambiguous as text. */
-/** @type {Record<string, string>} */
-const FORMAT_NAMES = { "-": "minus", "+": "plus" };
+const FORMAT_NAMES: Record<string, string> = { "-": "minus", "+": "plus" };
 
-/** @type {Record<string, "ctrl" | "alt" | "shift" | "meta">} */
-const MODIFIERS = {
+const MODIFIERS: Record<string, Modifier> = {
   ctrl: "ctrl",
   control: "ctrl",
   alt: "alt",
@@ -97,18 +95,20 @@ const MODIFIERS = {
 };
 
 /** Vim `<X-...>` modifier letters. */
-/** @type {Record<string, "ctrl" | "alt" | "shift" | "meta">} */
-const VIM_MODIFIERS = { c: "ctrl", a: "alt", m: "alt", s: "shift", d: "meta" };
+const VIM_MODIFIERS: Record<string, Modifier> = {
+  c: "ctrl",
+  a: "alt",
+  m: "alt",
+  s: "shift",
+  d: "meta",
+};
 
-const MOD_ORDER = /** @type {const} */ (["ctrl", "alt", "shift", "meta"]);
+const MOD_ORDER: readonly Modifier[] = ["ctrl", "alt", "shift", "meta"];
 
 /**
  * Normalise a key name and fold shift into it where the character already carries it.
- * @param {string} raw
- * @param {boolean} shift
- * @returns {{ key: string, shift: boolean } | null}
  */
-function normaliseKey(raw, shift) {
+function normaliseKey(raw: string, shift: boolean): { key: string; shift: boolean } | null {
   if (raw.length === 1) {
     if (raw === " ") return { key: "space", shift };
     const lower = raw.toLowerCase();
@@ -129,12 +129,7 @@ function normaliseKey(raw, shift) {
   return null;
 }
 
-/**
- * @param {string} key
- * @param {Partial<Record<"ctrl" | "alt" | "shift" | "meta", boolean>>} mods
- * @returns {Chord}
- */
-function makeChord(key, mods) {
+function makeChord(key: string, mods: Modifiers): Chord {
   return {
     key,
     ctrl: !!mods.ctrl,
@@ -146,29 +141,24 @@ function makeChord(key, mods) {
 
 /**
  * Canonical text for a key and modifiers, as `formatKey` writes it (`+` with ctrl → `ctrl+plus`).
- * @param {string} key  one character or a name from NAMED_KEYS
- * @param {Partial<Record<"ctrl" | "alt" | "shift" | "meta", boolean>>} mods
- * @returns {string}
+ * @param key  one character or a name from NAMED_KEYS
  */
-export function makeChordText(key, mods) {
+export function makeChordText(key: string, mods: Modifiers): string {
   return formatKey(makeChord(key, mods));
 }
 
 /**
  * Parse one chord in Herdr notation: `ctrl+b`, `shift+t`, `T`, `?`, `minus`, `esc`, `ctrl+alt+]`.
- * @param {string} text
- * @returns {Chord}
  */
-export function parseKey(text) {
+export function parseKey(text: string): Chord {
   if (text === "") throw new KeyNotationError("empty key");
   if (text === " " || text === "+") return makeChord(text === " " ? "space" : "+", {});
   // A trailing "++" means the key is "+" itself: "ctrl++".
   const plusKey = text.endsWith("++");
   const parts = (plusKey ? text.slice(0, -2) : text).split("+");
-  const rawKey = plusKey ? "+" : /** @type {string} */ (parts.pop());
+  const rawKey = plusKey ? "+" : parts.pop()!;
   if (rawKey === "") throw new KeyNotationError(`missing key in "${text}"`);
-  /** @type {Partial<Record<"ctrl" | "alt" | "shift" | "meta", boolean>>} */
-  const mods = {};
+  const mods: Modifiers = {};
   for (const p of plusKey && parts.length === 1 && parts[0] === "" ? [] : parts) {
     const m = own(MODIFIERS, p.toLowerCase());
     if (!m) throw new KeyNotationError(`unknown modifier "${p}" in "${text}"`);
@@ -182,10 +172,8 @@ export function parseKey(text) {
 
 /**
  * Canonical text for a chord. Non-canonical input (e.g. shift on "?") is canonicalised.
- * @param {Chord} chord
- * @returns {string}
  */
-export function formatKey(chord) {
+export function formatKey(chord: Chord): string {
   const norm = normaliseKey(chord.key, chord.shift) ?? { key: chord.key, shift: chord.shift };
   const c = { ...chord, ...norm };
   const mods = MOD_ORDER.filter((m) => c[m]);
@@ -194,18 +182,15 @@ export function formatKey(chord) {
 
 /**
  * Parse a Vim `<...>` token's inner text (without brackets).
- * @param {string} inner
- * @returns {BindingElement | null}
  */
-function parseAngle(inner) {
+function parseAngle(inner: string): BindingElement | null {
   const lower = inner.toLowerCase();
   if (lower === "leader") return { special: "leader" };
   const parts = inner.split("-");
   // "<C-->" means ctrl+minus
   if (inner.endsWith("--")) parts.splice(-2, 2, "-");
-  const rawKey = /** @type {string} */ (parts.pop());
-  /** @type {Partial<Record<"ctrl" | "alt" | "shift" | "meta", boolean>>} */
-  const mods = {};
+  const rawKey = parts.pop()!;
+  const mods: Modifiers = {};
   for (const p of parts) {
     const m = own(VIM_MODIFIERS, p.toLowerCase());
     if (!m || mods[m]) return null;
@@ -218,10 +203,8 @@ function parseAngle(inner) {
 
 /**
  * Parse a whitespace-free segment.
- * @param {string} seg
- * @returns {BindingElement[]}
  */
-function parseSegment(seg) {
+function parseSegment(seg: string): BindingElement[] {
   if (seg.toLowerCase().startsWith("prefix+")) {
     return [{ special: "prefix" }, parseKey(seg.slice("prefix+".length))];
   }
@@ -229,10 +212,9 @@ function parseSegment(seg) {
   if (!seg.startsWith("<") && seg.length > 1 && (seg.includes("+") || normaliseKey(seg, false))) {
     return [parseKey(seg)];
   }
-  /** @type {BindingElement[]} */
-  const out = [];
+  const out: BindingElement[] = [];
   for (let i = 0; i < seg.length; i++) {
-    const ch = /** @type {string} */ (seg[i]);
+    const ch = seg[i]!;
     if (ch === "<") {
       const close = seg.indexOf(">", i + 1);
       if (close === -1) {
@@ -255,10 +237,8 @@ function parseSegment(seg) {
 
 /**
  * Parse a binding into a sequence of chords and symbolic `prefix` / `leader` elements.
- * @param {string} text
- * @returns {BindingElement[]}
  */
-export function parseBinding(text) {
+export function parseBinding(text: string): BindingElement[] {
   const segs = text.trim().split(/\s+/).filter(Boolean);
   if (segs.length === 0) throw new KeyNotationError("empty binding");
   return segs.flatMap(parseSegment);
@@ -266,10 +246,8 @@ export function parseBinding(text) {
 
 /**
  * A chord as a user reads it: canonical, except that a bare `-` or `+` shows as itself.
- * @param {Chord} chord
- * @returns {string}
  */
-export function displayKey(chord) {
+export function displayKey(chord: Chord): string {
   const text = formatKey(chord);
   return text === "minus" ? "-" : text === "plus" ? "+" : text;
 }
@@ -279,13 +257,12 @@ export function displayKey(chord) {
  * shows as `ctrl+b b` and `<leader>n` as `space n` with the given prefix and leader, `<C-w>h`
  * as `ctrl+w h`. Keys are separated by spaces, as the guide writes them, except that a run of
  * plain characters stays as written (`gg`, `gT`, `G`). The binding must be valid notation.
- * @param {string} text
- * @param {{ prefix: Chord, leader: Chord }} keys
- * @returns {string}
  */
-export function displayBinding(text, { prefix, leader }) {
-  /** @type {string[]} */
-  const words = [];
+export function displayBinding(
+  text: string,
+  { prefix, leader }: { prefix: Chord; leader: Chord },
+): string {
+  const words: string[] = [];
   for (const seg of text.trim().split(/\s+/).filter(Boolean)) {
     if (seg.toLowerCase().startsWith("prefix+")) {
       words.push(displayKey(prefix), displayKey(parseKey(seg.slice("prefix+".length))));
@@ -317,14 +294,11 @@ export function displayBinding(text, { prefix, leader }) {
 /**
  * Canonical, space-separated text for a binding. `prefix` followed by a chord prints as
  * `prefix+<chord>`; `leader` prints as `<leader>`.
- * @param {BindingElement[]} elements
- * @returns {string}
  */
-export function formatBinding(elements) {
-  /** @type {string[]} */
-  const out = [];
+export function formatBinding(elements: BindingElement[]): string {
+  const out: string[] = [];
   for (let i = 0; i < elements.length; i++) {
-    const el = /** @type {BindingElement} */ (elements[i]);
+    const el = elements[i]!;
     if ("special" in el) {
       const next = elements[i + 1];
       if (el.special === "prefix" && next && !("special" in next)) {
@@ -341,8 +315,7 @@ export function formatBinding(elements) {
 }
 
 /** What each physical key (`KeyboardEvent.code`) types on a US layout: [plain, with shift]. */
-/** @type {Record<string, [string, string]>} */
-const US_CODES = {
+const US_CODES: Record<string, [string, string]> = {
   Backquote: ["`", "~"],
   Minus: ["-", "_"],
   Equal: ["=", "+"],
@@ -364,11 +337,8 @@ const US_CODES = {
  * and AltGr compose other characters (`å`, `€`, `@`). Any other character on a letter key is
  * composed; on another key it is judged by a US layout at the same shift state. An unknown
  * `code` (a synthesized event) counts digits as the key's own too.
- * @param {string} key
- * @param {string | undefined} code
- * @param {boolean} shift
  */
-function ownCharacter(key, code, shift) {
+function ownCharacter(key: string, code: string | undefined, shift: boolean) {
   if (/^[a-z]$/i.test(key)) return true;
   if (code && /^Key[A-Z]$/.test(code)) return false;
   const us = code ? own(US_CODES, code) : undefined;
@@ -384,11 +354,16 @@ function ownCharacter(key, code, shift) {
  * `getModifierState("AltGraph")` says so, or ctrl and alt are down together (Windows' ctrl+alt
  * emulation of AltGr), or alt is down and the event cannot say (no `getModifierState`). Ctrl
  * goes too when it came with alt. Alt alone with AltGraph up is a real alt chord.
- * @param {{ key: string, ctrlKey: boolean, altKey: boolean, shiftKey: boolean, metaKey: boolean,
- *   code?: string, getModifierState?: (key: string) => boolean }} e
- * @returns {Chord | null}
  */
-export function chordFromEvent(e) {
+export function chordFromEvent(e: {
+  key: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+  code?: string;
+  getModifierState?: (key: string) => boolean;
+}): Chord | null {
   const norm = normaliseKey(e.key, e.shiftKey);
   if (!norm) return null;
   let { ctrlKey: ctrl, altKey: alt } = e;

@@ -1,6 +1,6 @@
 // Hovering an element with a hint (docs/specs/hover.md): the pure half.
 import { describe, test, expect } from "vitest";
-import { resolveEscape } from "../src/keys/escape.mjs";
+import { resolveEscape } from "../src/keys/escape.ts";
 import {
   HINT_ACTIONS,
   HOVER_KINDS,
@@ -12,8 +12,8 @@ import {
   parseHoverReply,
   startHints,
 } from "../src/page/hints.ts";
-import { getAction, resolveActionName } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { getAction, resolveActionName } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { statusAnnouncement, statusSegments, fitStatus } from "../src/ui/statusbar.ts";
 

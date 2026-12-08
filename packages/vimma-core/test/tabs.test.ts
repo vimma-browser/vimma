@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { describeAction, notImplementedText } from "../src/keys/actions.mjs";
+import { describeAction, notImplementedText } from "../src/keys/actions.ts";
 import { tabIds, tabTarget } from "../src/workspaces/tabs.ts";
 
 // Spec: docs/specs/m2-tab-keys.md
