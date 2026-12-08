@@ -32,7 +32,7 @@ import {
 import { parseToml, locateKeys, sameTomlValue, tomlLiteral, valueEnd } from "./toml.ts";
 
 import type { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.ts";
-import type { BookmarkletsSetting } from "../ui/bookmarks.mjs";
+import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
 /**
  * One line of a table, as the file holds it: `line` its first line, `end` its last (a value in

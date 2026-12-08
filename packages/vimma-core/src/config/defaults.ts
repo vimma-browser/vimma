@@ -8,19 +8,19 @@
  */
 
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
-import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.mjs";
-import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
-import { MAIN_SIZE_DEFAULT } from "../panes/layouts.mjs";
+import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
+import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
+import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
 import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
-import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
-import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.mjs";
+import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
+import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import type { InsertSiteMode } from "../keys/editable.mjs";
-import type { CloseLast } from "../workspaces/closelast.mjs";
-import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.mjs";
+import type { CloseLast } from "../workspaces/closelast.ts";
+import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
 

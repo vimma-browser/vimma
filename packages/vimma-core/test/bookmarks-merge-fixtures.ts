@@ -4,7 +4,7 @@
 import { expect } from "vitest";
 import { mergeOutside } from "../src/config/bookmarks-merge.ts";
 import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.ts";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 
 export type Item = {
   guid: string;

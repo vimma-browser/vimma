@@ -16,11 +16,11 @@ import {
   downloadSegment,
   downloadEnds,
   nameFromUrl,
-} from "../src/ui/downloads.mjs";
+} from "../src/ui/downloads.ts";
 import { statusSegments } from "../src/ui/statusbar.mjs";
-import { DOWNLOAD_SEGMENTS } from "../src/control/control.mjs";
+import { DOWNLOAD_SEGMENTS } from "../src/control/control.ts";
 
-import type { DownloadRecord } from "../src/ui/downloads.mjs";
+import type { DownloadRecord } from "../src/ui/downloads.ts";
 
 const MB = 1024 * 1024;
 

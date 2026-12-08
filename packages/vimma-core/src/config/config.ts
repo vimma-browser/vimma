@@ -8,7 +8,7 @@
  * Core does no I/O: the host passes file contents.
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
-import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
+import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
   DEFAULT_CONFIG,
@@ -18,14 +18,14 @@ import {
   formatConfigTemplate,
 } from "./defaults.ts";
 import { INSERT_SITE_MODES } from "../keys/editable.mjs";
-import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
-import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.mjs";
+import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
+import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
 import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
 import { MODES, isKeymapTable } from "../keys/modes.mjs";
-import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.mjs";
-import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
-import { MAIN_SIZE_DEFAULT } from "../panes/layouts.mjs";
+import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
+import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
+import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
 import {
   APPEARANCES,
   BUILTIN_THEMES,
@@ -50,7 +50,7 @@ import {
 } from "./toml.ts";
 import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
 import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
-import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
+import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.ts";
 import {
   BOOKMARKS_SETTING_NAMES,
   WRITE_BACK_SETTINGS,
@@ -72,23 +72,23 @@ import {
   MAX_MODEL,
   modelProblem,
 } from "../agent/agent-cli.mjs";
-import { hasControl } from "../text/strings.mjs";
-import { hasUnsafeTargetChar } from "../ui/addon-run.mjs";
+import { hasControl } from "../text/strings.ts";
+import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 import type { Keymap } from "../keys/keymap.mjs";
-import type { CloseLast } from "../workspaces/closelast.mjs";
+import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabLineSetting, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.mjs";
 import type { Route } from "./routes.ts";
-import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.mjs";
+import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
 import type { WriteBack } from "./bookmarks-file.ts";
 import type { PanelNumbers } from "../ui/sidepanel.mjs";
 import type { ResolvedSearch } from "./search.ts";
-import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.mjs";
+import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 /**
  * A `[sites."<host>"]` table: its insert mode, and whether its tabs may sleep

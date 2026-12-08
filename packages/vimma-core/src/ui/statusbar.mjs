@@ -7,18 +7,18 @@
  * token names, fitted to a character budget. The host renders them; no HTML here.
  */
 import { pdfPageText } from "../page/pdf.mjs";
-import { splitLabel } from "../panes/splits.mjs";
+import { splitLabel } from "../panes/splits.ts";
 import { formatConfigError } from "../config/config.ts";
 import { findStatusText } from "../page/find.mjs";
-import { displayLabel } from "../workspaces/tablabels.mjs";
-import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
-import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.mjs";
+import { displayLabel } from "../workspaces/tablabels.ts";
+import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
+import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.ts";
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import {
   TEMPORARY_COLOR_TOKEN,
   TEMPORARY_GLYPH,
   temporaryMarker,
-} from "../workspaces/tempcontainers.mjs";
+} from "../workspaces/tempcontainers.ts";
 import { upperLast } from "../page/hints.mjs";
 
 export { textWidth };
@@ -106,7 +106,7 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  *   selected tab shows it (docs/specs/pdf-mode.md decision 13)
  * @property {string | null} [popups]  the selected page has Firefox's pop-up blocked bar: the cue
  *   (popups.mjs popupCue, docs/specs/popup-blocked.md)
- * @property {import("./downloads.mjs").DownloadSegment | null} [downloads]  the window's
+ * @property {import("./downloads.ts").DownloadSegment | null} [downloads]  the window's
  *   downloads (downloads.mjs downloadSegment, docs/specs/downloads.md decision 9)
  * @property {boolean} [tabLineHasTab]  the tab line is drawn and `[statusbar] tab = false`: the
  *   line shows the tab's place and name, so the bar leaves them out (docs/specs/tab-line.md

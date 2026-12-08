@@ -29,7 +29,7 @@ import {
   uniqueNamer,
 } from "./bookmarks-file.ts";
 import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.ts";
-import { PLACES_ROOTS } from "../ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../ui/bookmarks.ts";
 
 import type {
   BaseEntry,
@@ -39,7 +39,7 @@ import type {
   PlacesNode,
 } from "./bookmarks-file.ts";
 import type { LineOp, NewLine, ScanLine, ScanTable } from "./bookmarks-edit.ts";
-import type { BookmarkletsSetting } from "../ui/bookmarks.mjs";
+import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
 
 /**
  * A node of the merged tree: a bookmark, or a folder with its children in order. `id` is the
