@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatConfigTemplate } from "../src/config/defaults.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatConfigTemplate } from "../src/config/defaults.ts";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { boundChords } from "../src/keys/firefox-keys.mjs";
 import { KeymapError, compileKeymap } from "../src/keys/keymap.mjs";

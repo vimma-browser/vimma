@@ -18,7 +18,7 @@
 
 import { wrapUntrusted } from "../agent/agent.mjs";
 import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.mjs";
-import { nfkc } from "../text/strings.mjs";
+import { nfkc } from "../text/strings.ts";
 import type { PreparedSave } from "../agent/agent-save.mjs";
 import { MAX_PAGES_BYTES } from "./api-pages.ts";
 

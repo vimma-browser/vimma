@@ -40,7 +40,7 @@ import {
 } from "../src/api/api-services.ts";
 import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.ts";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "../src/api/api-reply.ts";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 
 const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
 

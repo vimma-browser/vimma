@@ -91,10 +91,15 @@ developer's own keyring (issue #1837). The runners keep it off that bus by defau
   Where libsecret is installed and no Secret Service starts (no `gnome-keyring-daemon`), the run
   says why and those tests fail; without `dbus-daemon` the browser gets
   `DBUS_SESSION_BUS_ADDRESS=disabled:`. On macOS there is no session bus to replace.
-- The e2e harness (`npm run e2e`, and `npm run sites`, the promo recorder and the agent bench, which
-  use its launcher) gives the browser `DBUS_SESSION_BUS_ADDRESS=disabled:`. A scenario with an
-  `external` step (the D-Bus remote of `issue-635-app-routes`) gets a private bus of its own
-  instead, as before.
+- The e2e harness (`npm run e2e`) gives each browser on Linux the same kind of bus, with a
+  throwaway Secret Service on it, in a folder of the profile. Without one, a machine where
+  libsecret is installed stores the agent's conversations with the saved passwords' key, and the
+  chat draws a line about it that CI's runners, without libsecret, never draw (`m0-agent-apis`
+  counted one more entry there). The same bus carries the D-Bus remote of an `external` step
+  (`issue-635-app-routes`). Without `dbus-daemon` the browser gets
+  `DBUS_SESSION_BUS_ADDRESS=disabled:`, and without `gnome-keyring-daemon` the run says that what
+  libsecret stores falls back. `npm run sites`, the promo recorder and the agent bench use the
+  same launcher with `DBUS_SESSION_BUS_ADDRESS=disabled:`.
 
 The address is always set, never just removed: without one, GLib uses `$XDG_RUNTIME_DIR/bus`, the
 desktop's bus. With no notification server on the bus, Firefox's system notification backend shows

@@ -31,8 +31,8 @@ import type { ApiIndex } from "../src/api/openapi-index.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+import { parseServiceFile } from "../src/config/apis-file.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
 
 const pathParams = (...names: string[]) =>
   names.map((name) => ({ name, in: "path", required: true, schema: { type: "string" } }));

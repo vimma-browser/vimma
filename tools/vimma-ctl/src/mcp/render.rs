@@ -1151,7 +1151,7 @@ fn part_text(part: &Value) -> Result<String, String> {
         }
         "find" => {
             // Only their number is written, but each is checked as the protocol's validator
-            // does (control.mjs, checkReadPart), so that the part is refused whole or not at all.
+            // does (control.ts, checkReadPart), so that the part is refused whole or not at all.
             let n = match part.get("passages") {
                 Some(Value::Array(p)) if p.len() <= 10 && p.iter().all(passage_ok) => p.len(),
                 _ => return Err("Vimma's read part has no passages".into()),
@@ -2226,7 +2226,7 @@ mod tests {
             // Not even a field's name from the reply reaches the model.
             assert!(!error.contains("Ignore"), "{part}: {error}");
         }
-        // At most 10 passages, as the protocol's validator (control.mjs, checkReadPart).
+        // At most 10 passages, as the protocol's validator (control.ts, checkReadPart).
         let eleven = [r#"{"section":1,"offset":5}"#; 11].join(",");
         let result = parse(&format!(
             r#"{{"url":"https://a.example/","title":"A","text":{},"truncated":false,"selection":null,"language":null,"background":true,"part":{{"kind":"find","passages":[{eleven}],"more":true}}}}"#,

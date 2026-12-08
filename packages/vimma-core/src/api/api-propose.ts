@@ -30,12 +30,12 @@ import {
   serviceFileName,
   tokenHeaderProblem,
   tokenQueryProblem,
-} from "../config/apis-file.mjs";
-import { tomlLiteral } from "../config/toml.mjs";
-import { truncate } from "../ui/statusbar.mjs";
+} from "../config/apis-file.ts";
+import { tomlLiteral } from "../config/toml.ts";
+import { truncate } from "../ui/statusbar.ts";
 
 import type { ApiIndex, Scheme, ServerTemplate } from "./openapi-index.ts";
-import type { ApiAuth } from "../config/apis-file.mjs";
+import type { ApiAuth } from "../config/apis-file.ts";
 
 /** Proposals of one connection in any minute (behaviour 22). */
 export const PROPOSE_RATE = Object.freeze({ max: 3, ms: 60_000 });

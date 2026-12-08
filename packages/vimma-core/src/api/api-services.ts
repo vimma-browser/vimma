@@ -30,7 +30,7 @@ import {
   isLocalHost,
   isServiceName,
   serviceValueProblem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.ts";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 import { exportOpenApi, exportText } from "./recorded-export.mjs";
@@ -38,7 +38,7 @@ import { WAIT_DAYS } from "./recorded-waiting.mjs";
 
 import type { ApiIndex } from "./openapi-index.ts";
 import type { NotCovered } from "./recorded-uncovered.mjs";
-import type { ApiService } from "../config/apis-file.mjs";
+import type { ApiService } from "../config/apis-file.ts";
 import type { LeftOut, LeftOutReason } from "./recorded-export.mjs";
 import type { RecordedDescription } from "./recorded-description.mjs";
 

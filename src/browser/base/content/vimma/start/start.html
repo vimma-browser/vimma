@@ -27,9 +27,14 @@
         <span class="vimma-logo-wordmark" aria-hidden="true"></span>
       </div>
       <p class="hint">
-        <kbd>ctrl+b ?</kbd> keys · <kbd>:</kbd> commands · <kbd>f</kbd> hints ·
-        <kbd>ctrl+b shift+b</kbd> bookmarks<span id="vimma-theme-tip" hidden>
-          · <kbd>:theme</kbd> light/dark</span
+        <span data-action="show_keybinds"><kbd>ctrl+b ?</kbd> keys</span>
+        <span data-action="command_line"><span class="sep">· </span><kbd>:</kbd> commands</span>
+        <span data-action="follow_link"><span class="sep">· </span><kbd>f</kbd> hints</span>
+        <span data-action="toggle_bookmarks"
+          ><span class="sep">· </span><kbd>ctrl+b shift+b</kbd> bookmarks</span
+        >
+        <span id="vimma-theme-tip" hidden
+          ><span class="sep">· </span><kbd>:theme</kbd> light/dark</span
         >
       </p>
     </main>

@@ -3,12 +3,12 @@
 // `.json` file from the reply after the token scrub, asked about once the reply has arrived; the
 // model gets the header line and one line with nothing of the reply's values.
 import { describe, expect, test } from "vitest";
-import { parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 import { ApiReplyError, SAVE_AS_MAX_CHARS, TOKEN_MARK, shapeSave } from "../src/api/api-reply.ts";
 import { callSave, savedLine } from "../src/api/api-agent.ts";
 import { buildRequest } from "../src/api/api-request.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 import { builtinLabel } from "../src/agent/agent.mjs";
 import {
   checkpointText,

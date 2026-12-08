@@ -119,7 +119,7 @@ export function modelChoices(found) {
  * @typedef {"available" | "gone" | "down" | "unknown"} ModelState  whether a local server still
  *   has a model: it lists it, it lists others, nothing answers on its port, or it could not say
  *   (no model list, no answer in time, a provider off this machine that is never asked)
- * @typedef {import("../config/config.mjs").AgentProviderConfig} AgentProviderConfig
+ * @typedef {import("../config/config.ts").AgentProviderConfig} AgentProviderConfig
  */
 
 /** The same kind, endpoint and model: one model, whatever its provider is named. */

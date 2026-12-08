@@ -56,7 +56,7 @@ import {
 import { toolResult } from "../src/agent/agent-results.mjs";
 import { STORE_VERSION, modelMessages, readRecord } from "../src/agent/agent-store.mjs";
 import { AGENT_TOOL_LIST } from "../src/agent/agent-tools-data.mjs";
-import { parseToml } from "../src/config/toml.mjs";
+import { parseToml } from "../src/config/toml.ts";
 
 /**
  * The CLIS entry `id`; throws when there is none, so a test never reads one that is missing.

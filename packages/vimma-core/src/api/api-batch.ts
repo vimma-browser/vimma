@@ -9,7 +9,7 @@
  * what became of each item. ctl/agent-commands.mjs asks the gate once and sends the items one by
  * one through ApiHost; nothing here reaches the network.
  */
-import { MAX_API_CALLS } from "../control/control.mjs";
+import { MAX_API_CALLS } from "../control/control.ts";
 import {
   ApiAgentError,
   WRITE_VALUE_COLUMNS,
@@ -25,7 +25,7 @@ import { buildRecordedRequest } from "./recorded-request.mjs";
 
 import type { ApiRequest } from "./api-request.ts";
 import type { ApiIndex } from "./openapi-index.ts";
-import type { ApiService } from "../config/apis-file.mjs";
+import type { ApiService } from "../config/apis-file.ts";
 
 /** One call of a batch, as the agent sent it. */
 export type BatchCall = { operation: unknown; args?: unknown; body?: unknown };

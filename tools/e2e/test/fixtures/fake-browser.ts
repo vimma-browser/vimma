@@ -33,7 +33,7 @@ writeFileSync(
     cold,
     env: Object.fromEntries(
       Object.entries(process.env).filter(([k]) =>
-        /^(DISPLAY|XUL_APP_FILE|GDK_|QT_|MOZ_|WAYLAND_DISPLAY|PATH$|XDG_RUNTIME_DIR|FONTCONFIG_)/.test(
+        /^(DISPLAY|XUL_APP_FILE|GDK_|QT_|MOZ_|WAYLAND_DISPLAY|PATH$|XDG_RUNTIME_DIR|FONTCONFIG_|DBUS_SESSION_BUS_ADDRESS$)/.test(
           k,
         ),
       ),

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../../packages/vimma-core/src/config/config.mjs";
+import { parseConfig } from "../../../packages/vimma-core/src/config/config.ts";
 import {
   HOSTS,
   KeyTrack,

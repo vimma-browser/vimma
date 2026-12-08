@@ -23,7 +23,7 @@ import {
 } from "../src/agent/agent-keys.mjs";
 import { FILL_INVISIBLE } from "../src/agent/agent-act.mjs";
 import { budget } from "./budget.ts";
-import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.mjs";
+import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.ts";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 
 const ids = (keys: string) => {

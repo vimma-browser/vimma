@@ -1,7 +1,7 @@
 // Keys a site keeps: [sites."<host>"] unbind (docs/specs/site-unbind.md).
 import { beforeAll, describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { formatKey, parseKey } from "../src/keys/keys.mjs";
