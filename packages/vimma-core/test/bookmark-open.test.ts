@@ -14,7 +14,7 @@ import { compileKeymap } from "../src/keys/keymap.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
 import { ACTIONS } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.ts";
 
 import type { PlacesItem } from "../src/ui/bookmarks.ts";

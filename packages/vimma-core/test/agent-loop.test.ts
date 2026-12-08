@@ -17,7 +17,7 @@ import {
 } from "../src/agent/agent-loop.mjs";
 import { toolResult } from "../src/agent/agent-results.mjs";
 import { untrustedHeader } from "../src/agent/agent.ts";
-import { AGENT_DEFAULTS } from "../src/config/config.mjs";
+import { AGENT_DEFAULTS } from "../src/config/config.ts";
 import type { ChatMessage, Provider, ToolDef } from "../src/agent/agent-providers.mjs";
 
 const provider = { kind: "openai", endpoint: "http://127.0.0.1:11434/v1", model: "m" };

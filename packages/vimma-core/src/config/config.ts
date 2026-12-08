@@ -63,7 +63,7 @@ import {
   quarantineProblem,
   resolveDownloadDir,
 } from "../agent/agent-downloads.ts";
-import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.mjs";
+import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.ts";
 import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
 import {
   CLI_IDS,
