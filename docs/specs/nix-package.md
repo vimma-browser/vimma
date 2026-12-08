@@ -90,8 +90,8 @@ a security release without a step by hand.
    newer version instead of opening it. The guide says how to go back on purpose. The rollback
    itself was **not checked**.
 10. **Publishing.** A published release's package reaches the Nix repository within minutes, with no
-    step beyond publishing the release; a failed check or push in `nix.yml` opens or comments on the
-    `release-failure` issue.
+    step beyond publishing the release; a failed push in `nix.yml`, or, with option (f) of open
+    question 3, a failed check before it, opens or comments on the `release-failure` issue.
 
 ## Research
 
@@ -326,9 +326,13 @@ session bus:
 - `docs/guide.md`, "FAQ and troubleshooting": a build refuses a profile that a newer build has
   used, and `--allow-downgrade` starts it anyway.
 - The Actions cache is kept per ref. A run can restore the caches created on its own ref, on the
-  default branch and, for a pull request, on its base branch, and no run can restore those created
-  for another tag (GitHub's documentation, [Restrictions for accessing a
+  default branch and, for a pull request, on its base and head branches, and no run can restore
+  those created for another tag (GitHub's documentation, [Restrictions for accessing a
   cache](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)).
+  Only runs that `push`, `workflow_dispatch`, `repository_dispatch`, `delete`, `registry_package`,
+  `page_build` or `schedule` start "can create or overwrite caches in the default branch's scope"
+  ([Cache access for low-trust workflow
+  triggers](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers)).
   A `release` event's run has the release's tag as its ref, and a `workflow_dispatch` run the branch
   or tag it was started on ([Events that trigger
   workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)).
@@ -338,6 +342,20 @@ session bus:
   requests, which also restore `main`'s caches; `claude.yml` turns that cache off (lines 122-123)
   because its job runs in `main`'s cache scope (docs/security/14-build-and-release-supply-chain.md,
   B23).
+- Every run on a release's tag shares that tag's cache scope. A published release runs the release
+  event's jobs of `aur.yml`, `flatpak.yml`, `homebrew.yml`, `site-dispatch.yml` and
+  `update-publish.yml` on its tag, and their re-runs run there too: `aur.yml`'s `aur` job, which
+  holds `AUR_SSH_KEY` in the `aur` environment, whose deployment refs are `main` and `v*` tags;
+  `flatpak.yml`'s `release` job; the `start` jobs of the other three; and the `failure` jobs that
+  follow a failed job. None of these jobs restores an Actions cache: none runs `actions/cache`; of
+  them, only `flatpak.yml`'s `release` job runs `setup-node`, without `cache:`, and `setup-node`
+  caches nothing by itself while `package.json` names npm in neither `packageManager` nor
+  `devEngines.packageManager` (`tools/test/runner-node.test.ts`); and `sigstore/cosign-installer` at
+  881c63bd, which `aur` and that job run, is a composite action of shell steps, none of which
+  touches the cache. Any workflow with a `workflow_dispatch` trigger can also be started on a tag,
+  and no guard keeps the jobs that restore `cache: npm` off a tag's ref: a dispatch on a tag of
+  `ci.yml`, `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` or `sites.yml`, or of a workflow
+  that calls `e2e.yml`, restores it in the tag's scope.
 
 ## Design
 
@@ -578,32 +596,40 @@ session bus:
      which `needs:` it. It runs only on the tag's ref: in the published release's run, and in a
      dispatch started on the tag, the runbook's retry, in which `start` then runs too. It holds
      `contents: read` alone, with no OIDC token, no environment and no secret, and, as `start` does,
-     builds nothing and says so in a notice for a release without `vimma.nix`.
-   - **`start`**, run by a published release (`released`, never a pre-release), holds only
-     `actions: write` and `contents: read`, no environment and no secret, runs no repository
-     code, and starts `main`'s copy of `nix.yml` for the tag once the release's metadata lists
-     `vimma.nix`, because a release event runs the tag's copy of the workflow, which anyone with
-     write access can edit on a tag of their own (B11). A release without `vimma.nix` starts
-     nothing and says so in a notice, as every release-metadata check does
-     (`tools/test/release-asset-checks.test.ts`), because a release built while
-     `NIX_RELEASE_ENABLED` is `true` always has it: the `package` job writes it before `sign`,
-     and `publish` uploads the Linux files only to a draft unless a re-run sets
+     builds nothing and says so in a notice for a release without `vimma.nix`. It gives the SHA-256
+     of the `vimma.nix` it checked as a job output.
+   - **`start`**, run by a published release (`released`, never a pre-release) and, with option (f)
+     of open question 3, by a dispatch on the tag, holds only `actions: write` and `contents: read`,
+     no environment and no secret, runs no repository code, and starts `main`'s copy of `nix.yml`
+     for the tag once the release's metadata lists `vimma.nix`, because a release event runs the
+     tag's copy of the workflow, which anyone with write access can edit on a tag of their own
+     (B11). A release without `vimma.nix` starts nothing and says so in a notice, as every
+     release-metadata check does (`tools/test/release-asset-checks.test.ts`), because a release
+     built while `NIX_RELEASE_ENABLED` is `true` always has it: the `package` job writes it before
+     `sign`, and `publish` uploads the Linux files only to a draft unless a re-run sets
      `replace_published`. A release without it was built before the gate opened, and the next
-     release brings the package.
+     release brings the package. With (f), `start` takes from `check` only its result and that
+     SHA-256, which it passes to `main`'s copy as an input once it has checked its form, and its tag
+     comes from the release event or the dispatch's `tag` input, never from `check`.
    - **The push job** runs only by `workflow_dispatch` from `main`, in a `nix` environment whose
      only deployment policy is the branch `main` and which holds a write deploy key of the Nix
      repository alone. It has no GitHub token, runs no repository code and no Nix, and restores no
      Actions cache. It takes `vimma.nix` from the release's public download URL, which answers 404
      for a draft; checks it against `SHA256SUMS` and, with signing on, `SHA256SUMS` against
-     `IDENTITY_REGEXP` with cosign; checks the version in `vimma.nix` against the tag; never
-     replaces a newer package with an older one; and pushes only `package.nix`, over SSH with
-     github.com's host key pinned, never with `--force`. When the Nix repository's `main` has moved
-     since its clone, as the lock refresh of open question 2 (a) can move it, the job fetches,
-     rebases its one-file commit and pushes again, once, since the two writers change different
-     files; otherwise it fails.
+     `IDENTITY_REGEXP` with cosign; with option (f) of open question 3, refuses a `vimma.nix` whose
+     SHA-256 is not the one `start` passed on from `check`, when it passed one; checks the version
+     in `vimma.nix` against the tag; never replaces a newer package with an older one; and pushes
+     only `package.nix`, over SSH with github.com's host key pinned, never with `--force`. When the
+     Nix repository's `main` has moved since its clone, as the lock refresh of open question 2 (a)
+     can move it, the job fetches, rebases its one-file commit and pushes again, once, since the two
+     writers change different files; otherwise it fails.
    - **`failure`**, holding only `issues: write`, opens or comments on the `release-failure` issue
      when `start`, the push or, with option (f) of open question 3, `check` fails, so that a failed
-     push never leaves the Nix repository on an older release unnoticed.
+     push never leaves the Nix repository on an older release unnoticed. With (f), it reports a
+     failed `check` or `start` in a dispatch on the tag, the runbook's retry, as it does in the
+     release event's run, so its condition takes in the tag's ref beside the release event and
+     `main`, the two that `homebrew.yml`'s takes; and the issue's re-run line is
+     `gh workflow run nix.yml --ref vX.Y.Z -f tag=vX.Y.Z`, so that the retry runs the check.
    - **The gate:** every Nix release step, `vimma.nix` in `release.yml` included, stays off
      until the repository variable `NIX_RELEASE_ENABLED` is `true`, as `MACOS_RELEASE_ENABLED`
      gates the macOS jobs and Homebrew, so that `main` stays releasable while the pieces land.
@@ -653,9 +679,10 @@ session bus:
   environment, whose only deployment policy is `main`, so no tag or other branch can read the key;
   no GitHub token; no repository code, no Nix and no Actions cache; public download URLs only;
   github.com's host key pinned; `package.nix` only; no `--force`, and one rebase onto a moved
-  `main`; never an older package over a newer one. `start` holds `actions: write` and
-  `contents: read`, no environment and no secret. A stolen key can change the Nix repository but not
-  the release, and users' locks keep the revision they had until they update.
+  `main`; never an older package over a newer one; with option (f) of open question 3, no
+  `vimma.nix` but the one whose SHA-256 `check` gave, when `start` passes one on. `start` holds
+  `actions: write` and `contents: read`, no environment and no secret. A stolen key can change the
+  Nix repository but not the release, and users' locks keep the revision they had until they update.
 - **What runs on the user's machine.** Nix evaluates `package.nix` and builds it in its
   sandbox: the build unpacks the pinned tarball, patches it, and writes the wrapper, the desktop
   entry and the marker from fixed text; `vimma-open` is the release's own script. `nix.ts`
@@ -673,9 +700,16 @@ session bus:
   recommendation, (f), runs them in `nix.yml`'s `check` job, after the release is published and
   before the push: a job with a read-only token and no environment or secret, run only on the
   release's tag, whose cache entries no run on `main` or on a pull request can restore, and whose
-  failure holds back only the Nix update. `start` starts the push job, which holds the deploy key,
-  only once `check` has passed, and the push takes nothing from `check` and runs no Nix. In
-  `release.yml`, as in options (a), (c), (d) and (e), Nix would run on `main`'s ref, in the cache
+  failure holds back only the Nix update. Every run on the same tag shares that scope: the release
+  event's runs of `aur.yml`, whose `aur` job holds `AUR_SSH_KEY` in the `aur` environment,
+  `flatpak.yml`, `homebrew.yml`, `site-dispatch.yml` and `update-publish.yml`, their re-runs, and
+  any dispatch started on the tag. None of the release event's jobs restores an Actions cache today,
+  and (f) relies on this; a dispatch on the tag of the six workflows that restore `cache: npm` would
+  restore it there, so sub-PR 3 makes it a tested rule that no job a release event or a dispatch on
+  a tag can run restores an Actions cache (Research). `start` starts the push job, which holds the
+  deploy key, only once `check` has passed, and the push takes from `check` only the SHA-256 of the
+  `vimma.nix` it checked, which the file it pushes must match, and runs no Nix. In `release.yml`, as
+  in options (a), (c), (d) with `--privileged`, and (e), Nix would run on `main`'s ref, in the cache
   scope that `cache: npm` restores in six workflows (Research), which no check of what a job
   downloads closes; and with (e), every job that can run after the Nix job would have to check each
   artifact it downloads against a job output, because any job of a release run can replace an
@@ -691,10 +725,11 @@ session bus:
   it writes the `PKGBUILD` (the cask's validation is in B11, with the tap's checks). Sub-PR 3 adds a
   section beside B11 for `nix.yml`, the `check` job of open question 3's recommendation included
   (and, with option (a) of open question 2, the lock refresh's key), names `nix.yml` in the page's
-  title, and adds the hosts `check` reaches to the page's "Reach" line. Each of the three is
-  security-sensitive and gets a review by a fresh session before it merges. With option (e) of open
-  question 3 instead, the package's check before `sign` joins B9 and the "Reach" line changes in
-  sub-PR 2, and a sub-PR before it adds the artifact checks to B10 and B14.
+  title, adds the hosts `check` reaches to the page's "Reach" line, and states the rule that no job
+  a release event or a dispatch on a tag can run restores an Actions cache, with its test link. Each
+  of the three is security-sensitive and gets a review by a fresh session before it merges. With
+  option (e) of open question 3 instead, the package's check before `sign` joins B9 and the "Reach"
+  line changes in sub-PR 2, and a sub-PR before it adds the artifact checks to B10 and B14.
 
 ## Tests
 
@@ -764,9 +799,8 @@ With option (e) of open question 3, also:
 - `every download outside packages, mar and the jobs they need is checked against a job output`,
   which finds those jobs from `needs:` (the Nix check, `sign`, `publish` and the macOS jobs), so
   that a job or an artifact added later cannot skip the check
-
-`macos-notarise` must still equal its golden copy, `tools/package/test/macos-notarise.golden.txt`
-(B14), which changes with its new output.
+- `macos-notarise` must still equal its golden copy, `tools/package/test/macos-notarise.golden.txt`
+  (B14), which changes with its new output
 
 The same file's `nix.yml` block, beside the `homebrew.yml` one and named as its tests are:
 
@@ -811,7 +845,15 @@ With option (f) of open question 3, also:
 - `start needs the check job, so the push starts only once the check has passed`
 - `start runs only on the tag's ref: the published release's run, or a dispatch on the tag`
 - `the runs on the tag's ref have a concurrency group apart from the push's`
-- `the failure report also covers the check job`
+- `the check job gives the SHA-256 of the vimma.nix it checked as an output`
+- `start passes the check's SHA-256 of vimma.nix to main's copy once its form is checked`
+- `start takes its tag from the release event or the tag input, never from the check job`
+- `the push checks the form of the check's SHA-256, when given, before anything is fetched`
+- `the push takes a vimma.nix whose SHA-256 is the one the check gave`
+- `the push refuses a vimma.nix whose SHA-256 is not the one the check gave`
+- `without the check's SHA-256, the push takes the release's vimma.nix unchecked`
+- `the failure report also covers check and start, on the release event and on the tag`
+- `the failure issue's re-run line runs nix.yml on the tag's ref, so that the check runs`
 
 `nix.yml`'s start step joins the release-metadata checks of
 `tools/test/release-asset-checks.test.ts`, and so gets its tests:
@@ -819,6 +861,14 @@ With option (f) of open question 3, also:
 `starts the run once vimma.nix is on the published release`, `starts nothing, green, when %s`,
 `fails when the release API answers %i` and `fails when %s`. It also joins the list of
 `finds the release-metadata checks` in `tools/test/github-api-auth-workflow.test.ts`.
+
+With option (f) of open question 3, also, in `tools/test/runner-node.test.ts` beside
+`a setup-node before a guard or a token-holding tool never caches by itself`:
+
+- `no job that a release event or a dispatch on a tag can run restores an Actions cache`: on a tag's
+  ref, a called workflow's jobs included, none uses `actions/cache` or `setup-node`'s `cache:`, and
+  each `setup-node` sets `package-manager-cache: false`, so that what `nix.yml`'s check could write
+  to the tag's scope reaches no job
 
 **Mochitest, `tests/browser/browser_vimma_update_check.js`:** with the install type set to `nix`,
 `:update` shows the Nix steps and about:vimma names the type.
@@ -897,8 +947,9 @@ decision 8).
   (`tools/vimma-ctl/src/discovery.rs:197-198`), which need not be the one the Nix package opens.
 - `docs/runbook/ci-release-packages.md`: the `vimma.nix` asset; `nix.yml` with its jobs and its
   retry (`gh workflow run nix.yml -f tag=vX.Y.Z`, with `--ref vX.Y.Z` under option (f) of open
-  question 3, so that the check runs before the push); `nix.yml` among the workflows to run again
-  after `replace_published`, whose warning (lines 247-252) also names Nix users whose lock or
+  question 3, so that the check runs before the push; without `--ref`, the dispatch runs `main`'s
+  copy, which pushes unchecked); `nix.yml` among the workflows to run again after
+  `replace_published`, whose warning (lines 247-252) also names Nix users whose lock or
   `fetchTarball` pins an earlier Nix-repository revision: they hold the old hash and cannot fetch
   the tarball once it has left their store; and the one-time setup: the repository, its ruleset and
   Actions settings as the tap's, the `nix` environment, the deploy key, `NIX_RELEASE_ENABLED`, and,
@@ -949,8 +1000,10 @@ security-sensitive and gets a review by a fresh session before it merges.
    is measured before `NIX_RELEASE_ENABLED` is set.
 3. **`feat(release): install and update vimma with nix from vimma-browser/nix`.** `nix.yml`, with
    the `check` job of open question 3's recommendation, `start`, the push job and `failure`, and
-   their tests; the section beside B11 in docs/security/14, `nix.yml` in its title and the hosts
-   `check` reaches in its "Reach" line; and the runbook pages.
+   their tests; the rule that no job a release event or a dispatch on a tag can run restores an
+   Actions cache, with its test and the workflow changes it needs ((f), "Where it runs"); the
+   section beside B11 in docs/security/14, `nix.yml` in its title and the hosts `check` reaches in
+   its "Reach" line; and the runbook pages.
 4. **`docs: install vimma on nixos`.** The guide (the NixOS section, the default-browser row and the
    "Updates" row), README, limits and vimma.dev pages above; it may join sub-PR 3.
 
@@ -1086,10 +1139,12 @@ refresh's deploy key, in an environment of the Nix repository limited to `main`)
        the Nix job, because the Nix job is safe only once they are in place.
      - **What remains.** Against the release's files, the Nix job can only fail the release: by
        failing, or by changing or deleting an artifact, which stops the job that downloads it.
-       Beyond them, `release.yml` runs on `main`'s ref, so the Nix job runs in `main`'s cache scope
-       and can write cache entries there, which `cache: npm` restores in `ci.yml`, `e2e.yml`,
-       `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` and `sites.yml` (Research); the artifact checks do
-       not close this.
+       Beyond them, `release.yml` runs on `main`'s ref, started by `workflow_dispatch`, one of the
+       triggers whose runs "can create or overwrite caches in the default branch's scope" (GitHub's
+       documentation, "Cache access for low-trust workflow triggers"; Research), so the Nix job can
+       write cache entries there, which `cache: npm` restores in `ci.yml`, `e2e.yml`, `fuzz.yml`,
+       `mutation.yml`, `pkgbuild.yml` and `sites.yml` (Research); the artifact checks do not close
+       this.
    - (f) A `check` job in `nix.yml`, run after the release is published and before the push: it
      builds the published release's `vimma.nix` against the pinned nixpkgs, with Nix from its
      official installer pinned by SHA-256, and runs the smoke test on the release tarball, both
@@ -1101,17 +1156,29 @@ refresh's deploy key, in an environment of the Nix repository limited to `main`)
        dispatch from a branch runs no Nix, because its run would be in that branch's cache scope.
        The cache entries `check` could write are scoped to the tag, and no run on `main` or on a
        pull request can restore them, since a run restores only the caches of its own ref, of the
-       default branch and, for a pull request, of its base branch (GitHub's documentation,
-       "Restrictions for accessing a cache"; Research). No job of `nix.yml` restores a cache.
+       default branch and, for a pull request, of its base and head branches (GitHub's
+       documentation, "Restrictions for accessing a cache"; Research). Every run on the same tag
+       shares that scope: the release event's runs of `aur.yml`, whose `aur` job holds
+       `AUR_SSH_KEY`, `flatpak.yml`, `homebrew.yml`, `site-dispatch.yml` and `update-publish.yml`,
+       their re-runs, and any workflow dispatched on the tag (Research). None of the release event's
+       jobs restores an Actions cache today, and (f) relies on that; but a dispatch on the tag of
+       `ci.yml`, `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` or `sites.yml` restores
+       `cache: npm` there. So sub-PR 3 makes it a rule, tested, that no job a release event or a
+       dispatch on a tag can run restores an Actions cache: those six workflows keep `cache: npm`
+       off a tag's ref, and every `setup-node` in a job that can run there sets
+       `package-manager-cache: false`, so that a `packageManager` field added to `package.json`
+       later turns on no cache. No job of `nix.yml` restores a cache.
      - **How the push waits for it.** The push runs from `main`'s copy of `nix.yml`, in a run that
        `start` dispatches (decision 9), so it cannot `needs:` a job of the release's run; `start`
-       `needs: check` instead, and starts the push only once the check has passed. The push job
-       takes nothing from `check`: it downloads `vimma.nix` from the release itself and checks it
-       against `SHA256SUMS`, and `SHA256SUMS` against its cosign bundle, as `homebrew.yml` checks
-       the cask, and it runs no Nix. `check` runs from the tag's copy of `nix.yml`, as `start` does,
-       so it stops a broken package, not someone with write access, whom the push job's own checks
-       bound (B11). A dispatch of `main`'s copy, as `start` makes, pushes without a check of its
-       own, so the runbook's retry dispatches the tag instead.
+       `needs: check` instead, and starts the push only once the check has passed, passing on the
+       SHA-256 of the `vimma.nix` that `check` checked. The push refuses a `vimma.nix` with another
+       SHA-256, so a `replace_published` run between the check and the push cannot get an unchecked
+       package pushed. The push job takes nothing else from `check`: it downloads `vimma.nix` from
+       the release itself and checks it against `SHA256SUMS`, and `SHA256SUMS` against its cosign
+       bundle, as `homebrew.yml` checks the cask, and it runs no Nix. `check` runs from the tag's
+       copy of `nix.yml`, as `start` does, so it stops a broken package, not someone with write
+       access, whom the push job's own checks bound (B11). A dispatch of `main`'s copy without that
+       SHA-256 pushes without a check, so the runbook's retry dispatches the tag instead.
      - **Trade-offs.** A package that the real tarball breaks is found only once the release is out
        in the other formats: Nix users stay on the previous version until a fixed release, and
        `nix.yml`'s `failure` job tells the maintainer on the `release-failure` issue. In return, a
@@ -1119,7 +1186,10 @@ refresh's deploy key, in an environment of the Nix repository limited to `main`)
        included, and `release.yml` gains no job and no time. Nix users get each update one check
        later: about 5 minutes, estimated as for (e) with the 85 MiB release tarball in place of the
        `release` artifact, with `timeout-minutes: 20`. The time on GitHub's runners is **not
-       checked**; sub-PR 2's pull-request check measures the installer and the fetch there.
+       checked**; sub-PR 2's pull-request check measures the installer and the fetch there. A retry
+       on a tag runs that tag's copy of `check`, so a fix to `check` on `main` applies only from the
+       next release, and an earlier tag can then be pushed only unchecked, by a dispatch of `main`'s
+       copy.
 
    In (a) and (c), and in (d) with `--privileged`, Nix runs in `package`, which can replace the
    run's artifacts as every job can, before the jobs of the package key and the update key download
