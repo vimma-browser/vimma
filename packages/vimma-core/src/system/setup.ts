@@ -79,6 +79,8 @@ export const ADDON_STEPS: Readonly<Record<string, readonly CuratedAddon[]>> = Ob
 
 /** @returns a step that offers add-ons */
 export const isAddonStep = (id: string | undefined): boolean =>
+  // Stryker disable next-line ConditionalExpression: ADDON_STEPS has no "undefined" key, so
+  // Object.hasOwn gives false for undefined as well
   id !== undefined && Object.hasOwn(ADDON_STEPS, id);
 
 /**
@@ -134,6 +136,8 @@ export type AddonEntry = {
 /** A localised AMO string: the en-US text, else the first one. */
 function text(v: unknown) {
   if (typeof v === "string") return v;
+  // Stryker disable next-line ConditionalExpression: a number or boolean has no own values, so it
+  // reads as "" either way
   if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;
     const s = o["en-US"] ?? Object.values(o)[0];
@@ -144,6 +148,8 @@ function text(v: unknown) {
 
 /** A JSON object (not null, not an array): AMO's answer is read one level at a time. */
 function isRecord(v: unknown): v is Record<string, unknown> {
+  // Stryker disable next-line ConditionalExpression: a string, number or boolean read as a record
+  // has none of AMO's fields, so amoEntries skips it or reads "" from it either way
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
@@ -185,6 +191,8 @@ export function amoEntries(
     const file = isRecord(version) && isRecord(version.file) ? version.file : undefined;
     const url = file?.url;
     const hash = file?.hash;
+    // Stryker disable next-line ConditionalExpression: amoFile refuses a url that is not a string;
+    // the check here narrows its type
     if (typeof url !== "string" || !amoFile(url)) continue;
     if (typeof hash !== "string" || !/^sha256:[0-9a-f]+$/i.test(hash)) continue;
     if (curated && !list.some((c) => c.slug === slug && c.guid === guid)) continue;
@@ -196,6 +204,8 @@ export function amoEntries(
       name: text(r.name) || slug,
       author: isRecord(first) ? text(first.name) : "",
       summary: text(r.summary),
+      // Stryker disable next-line ConditionalExpression: Number.isFinite is false for anything
+      // but a number
       users: typeof users === "number" && Number.isFinite(users) ? users : 0,
       url,
       hash,
@@ -210,6 +220,8 @@ export function amoEntries(
 /** "1.2M users" style, for the list. */
 export function formatUsers(n: number) {
   // Round first, then pick the unit, so 999_999 reads as 1.0M rather than 1000k (#1190).
+  // Stryker disable next-line EqualityOperator,ConditionalExpression: from 1e6 up, n / 1e3 rounds
+  // to 1000 or more, so the second test alone gives the same unit
   if (n >= 1e6 || Math.round(n / 1e3) >= 1000) return `${scaledUsers(n / 1e6)}M users`;
   if (n >= 1e3) return `${scaledUsers(n / 1e3)}k users`;
   return `${n} users`;

@@ -470,9 +470,10 @@ const sequenceOf = (key: string): string => {
   // (`gF` is `g shift+f`). Shown keys carry no prefix or leader element: displayBinding spells
   // them out.
   try {
-    return parseBinding(key)
-      .map((e) => ("special" in e ? e.special : formatKey(e)))
-      .join(" ");
+    // Stryker disable next-line StringLiteral: no normal sequence has a prefix or leader word, nor
+    // formatKey's text for such an element
+    const words = parseBinding(key).map((e) => ("special" in e ? e.special : formatKey(e)));
+    return words.join(" ");
   } /* Stryker disable next-line BlockStatement: parseBinding reads every key keysFor shows */ catch {
     return key;
   }
@@ -504,7 +505,9 @@ function commandOf(action: string): string {
 /** @returns `<kbd>a</kbd>, <kbd>b</kbd> or <kbd>c</kbd>` */
 function kbdList(keys: string[]): string {
   const k = keys.map((key) => `<kbd>${key}</kbd>`);
-  return k.length < 2 ? k.join("") : `${k.slice(0, -1).join(", ")} or ${k.at(-1)}`;
+  // Stryker disable next-line StringLiteral: a list of one key or none has no separator to join with
+  if (k.length < 2) return k.join("");
+  return `${k.slice(0, -1).join(", ")} or ${k.at(-1)}`;
 }
 
 /**
@@ -1005,6 +1008,7 @@ export function planAtEnter(
   { omarchy = false }: { omarchy?: boolean } = {},
 ): TomlEdit[] | null {
   if (choice.keep) return [];
+  // Stryker disable next-line ConditionalExpression: agentsTurnOn is false for any other step
   if (step.id === "agents" && agentsTurnOn(step, choice, inForce)) {
     // Held off by `:mcp off` with the file already on: the consent alone turns agents on.
     return inForce["mcp.file"] === true ? [] : planChoice(choice, inForce);
