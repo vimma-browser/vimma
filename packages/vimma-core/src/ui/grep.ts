@@ -9,7 +9,7 @@
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import { scoreField, typedChar } from "./picker.ts";
-import { deleteWordBackward } from "../text/strings.mjs";
+import { deleteWordBackward } from "../text/strings.ts";
 import { newestClosedFirst } from "./tabsearch.ts";
 
 /**

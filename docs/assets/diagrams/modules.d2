@@ -67,7 +67,9 @@ omarchy -> layer1.ui { class: down-lazy }
 setup -> config { class: down }
 setup -> host { class: down }
 setup -> layer1: "3" { class: down }
+start -> config { class: down }
+start -> host { class: down }
 start -> layer1.ui { class: down }
 workspaces -> layer1.split { class: down }
 
-legend: "An arrow points from a folder to one it imports: solid when the import loads with the\nmodule (eager), dashed when a getter or a call loads it later (lazy).\nGrey: down the layers, as ADR-026 allows.\nAn arrow to a band: imports that many of its folders.\nNo arrow points up: ADR-026 allows no upward import.\nvimma.js imports every folder drawn here.\ncore/ is imported by every folder drawn here except omarchy/ and start/." { class: legend }
+legend: "An arrow points from a folder to one it imports: solid when the import loads with the\nmodule (eager), dashed when a getter or a call loads it later (lazy).\nGrey: down the layers, as ADR-026 allows.\nAn arrow to a band: imports that many of its folders.\nNo arrow points up: ADR-026 allows no upward import.\nvimma.js imports every folder drawn here.\ncore/ is imported by every folder drawn here except omarchy/." { class: legend }
