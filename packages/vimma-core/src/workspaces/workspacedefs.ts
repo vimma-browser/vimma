@@ -389,6 +389,12 @@ export function setLastActive(defs: Definitions, id: string): Definitions {
   return defs.lastActive === id ? defs : { ...defs, lastActive: id };
 }
 
+// userWorkspace's parameter types have short names so that its signature fits on one line: the
+// Stryker comment above it covers the line after it only, which holds the `exclude` default.
+type Defs = Definitions;
+type Ids = readonly (string | null | undefined)[];
+type Opts = { agent?: string | null; exclude?: readonly string[] };
+
 /**
  * The workspace a tab you did not open inside the agent workspace takes: a link from another
  * app, a new window's first tab, the first tab at startup (docs/specs/vimma-mcp.md, decision
@@ -399,10 +405,8 @@ export function setLastActive(defs: Definitions, id: string): Definitions {
  * @param options  `exclude`: ids that are the agent workspace too, under a name not yet read from
  *   config.toml
  */
-// The signature stays on one line: the Stryker comment covers the line after it only.
-// prettier-ignore
 // Stryker disable next-line ArrayDeclaration: no workspace id is the text a mutant would add
-export function userWorkspace(defs: Definitions, wanted: readonly (string | null | undefined)[], { agent = null, exclude = [] }: { agent?: string | null; exclude?: readonly string[] } = {}): WorkspaceDefinition | null {
+export function userWorkspace(defs: Defs, wanted: Ids, { agent = null, exclude = [] }: Opts = {}) {
   const usable = (w: WorkspaceDefinition) =>
     w.userContextId !== null && !isAgent(w, agent) && !exclude.includes(w.id);
   for (const id of wanted) {
