@@ -31,7 +31,7 @@ import {
 import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
 import { keptFor } from "./recorded-constants.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
-import { quoteLikes } from "../text/strings.mjs";
+import { quoteLikes } from "../text/strings.ts";
 
 /** @import { LastCall, ServicePause } from "./api-rate.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */

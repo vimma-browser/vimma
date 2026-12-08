@@ -11,7 +11,7 @@ import { splitLabel } from "../panes/splits.ts";
 import { formatConfigError } from "../config/config.mjs";
 import { findStatusText } from "../page/find.mjs";
 import { displayLabel } from "../workspaces/tablabels.ts";
-import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
+import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
 import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.ts";
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import {

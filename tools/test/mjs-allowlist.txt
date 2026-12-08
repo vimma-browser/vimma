@@ -106,8 +106,6 @@ packages/vimma-core/src/page/pageurl.mjs
 packages/vimma-core/src/page/pdf.mjs
 packages/vimma-core/src/page/scroll-areas.mjs
 packages/vimma-core/src/page/scroll.mjs
-packages/vimma-core/src/text/strings.mjs
-packages/vimma-core/src/text/textwidth.mjs
 packages/vimma-core/src/ui/addon-commands.mjs
 packages/vimma-core/src/ui/addon-run.mjs
 packages/vimma-core/src/ui/addons.mjs

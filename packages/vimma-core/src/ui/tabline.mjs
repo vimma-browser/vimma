@@ -7,7 +7,7 @@
  * in columns, and `gb`'s labels. The host renders it (ui/tabline.mjs); no HTML here.
  */
 import { hintLabelCase, hintLabels } from "../page/hints.mjs";
-import { textWidth } from "../text/textwidth.mjs";
+import { textWidth } from "../text/textwidth.ts";
 import { truncate } from "./statusbar.mjs";
 import { temporaryMarker } from "../workspaces/tempcontainers.ts";
 
