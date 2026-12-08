@@ -29,7 +29,7 @@ export { holds, wordsOf };
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { Operation } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { ApiService } from "../config/apis-file.ts" */
 
 /**
  * How many writes after the one asked an allowance covers (decision 37): fixed, half of a batch's

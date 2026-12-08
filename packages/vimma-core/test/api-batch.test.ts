@@ -27,7 +27,7 @@ import {
 import { ApiRates, API_WRITE_PER_MINUTE, batchWaitOf } from "../src/api/api-rate.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { readFileSync } from "node:fs";

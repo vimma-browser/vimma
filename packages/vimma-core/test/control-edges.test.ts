@@ -862,6 +862,16 @@ describe("agent-read's part: each refusal named (lean-page-reading Design 1 to 6
     ]);
   });
 
+  // The empty list a part other than a find adds to its fields must stay empty: any name it
+  // held, Stryker's placeholder for a mutated list among them, would pass as a part's field.
+  test("a part other than a find takes no field beyond its own, whatever its name", () => {
+    for (const name of ["passages", "text", "Stryker was here"]) {
+      expect(check({ kind: "overview", sections: 1, length: 9, cut: true, [name]: 1 })).toEqual([
+        `unknown field "result.part.${name}"`,
+      ]);
+    }
+  });
+
   test("a step's read names its own part", () => {
     const step = {
       url: "https://a/",

@@ -42,7 +42,7 @@ import {
   isHeaderValue,
   MAX_DEFAULTS,
   MAX_HEADERS,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.mjs";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
 import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
@@ -52,7 +52,7 @@ import { changeText } from "./api-allowance.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex, Operation, Param } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { ApiService } from "../config/apis-file.ts" */
 /** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.mjs" */
 /** @import { GraphqlShape } from "./recorded-description.mjs" */
 /** @import { RecordedCall } from "./recorded-index.mjs" */
