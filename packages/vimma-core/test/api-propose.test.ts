@@ -1138,6 +1138,19 @@ describe("the edges of :api add's servers", () => {
     );
   });
 
+  test("a template's addresses past the seven checked are counted unchecked", () => {
+    // Only the addresses listed and one more are made and checked, so that a template of many
+    // values costs nothing; the rest count as more, local ones too.
+    const url = "https://{host}/api";
+    const hosts = [..."abcdefg"].map((c) => `${c}.pets.example`);
+    const templates = [{ url, variables: { host: [...hosts, "localhost", "127.0.0.1"] } }];
+    const shown = hosts.slice(0, 6).map((h) => `https://${h}/api`);
+    expect(error(addBase({ servers: [url], templates }, SPEC))).toBe(
+      `the description names several servers: ${shown.join(", ")}, +3 more; give the one you ` +
+        "mean after the address (or after the name)",
+    );
+  });
+
   test("a template's address that fails the rules is neither listed nor counted", () => {
     const url = "https://{host}/api";
     const templates = [{ url, variables: { host: ["localhost", "pets.example"] } }];

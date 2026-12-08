@@ -1,7 +1,7 @@
 // `:api` and `:api list` (docs/specs/agent-apis.md behaviours 68 and 69, decision 60): one row a
 // service file, by name, with its state, file, base, auth and token state, write and operations,
 // and a file with an error listed with that error; `d` on a row is the one key that acts.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   API_LIST_KEYS,
   API_VIEW_KEYS,
@@ -305,6 +305,28 @@ describe("apiItems", () => {
       detail:
         "broken.toml:2: base: base must start with https:// (in lower case) · ~/.config/vimma/apis/broken.toml",
     });
+  });
+
+  test("the order holds whichever row the sort passes first, and a full tie compares equal", () => {
+    // V8 passes the later row first, so Node's sort alone cannot tell a comparison that is only
+    // right one way round; Firefox runs this under SpiderMonkey's sort. Each pair is compared
+    // both ways, and a row with itself.
+    const sorted = [BROKEN, KEPT, PROPOSED];
+    const sort = vi.spyOn(Array.prototype, "sort");
+    let compare: ((a: object, b: object) => number) | undefined;
+    try {
+      apiItems(sorted);
+      compare = sort.mock.calls[0]?.[0] as typeof compare;
+    } finally {
+      sort.mockRestore();
+    }
+    expect(compare).toBeTypeOf("function");
+    sorted.forEach((a, i) =>
+      sorted.forEach((b, j) => {
+        expect(Math.sign(compare!(a, b)), `${a.name} vs ${b.name}`).toBe(Math.sign(i - j));
+      }),
+    );
+    expect(compare!(KEPT, { ...KEPT })).toBe(0);
   });
 
   // Behaviours 34 and 36: a kept or tried service's purpose, as an escaped string after base, in

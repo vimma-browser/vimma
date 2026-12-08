@@ -517,6 +517,15 @@ describe("the edges of the Link header", () => {
     expect(nextPage(`<${BASE}/1>; ;rel=prev`, FIRST, BASE, null)).toEqual({ stop: "unread" });
   });
 
+  test("a parameter name after another character ends the reading, and the link is not read", () => {
+    expect(nextTarget(`<${T}>; rel=next; @x`)).toBe("");
+  });
+
+  test("a target without its > ends the reading, also after a leading comma", () => {
+    expect(nextTarget(`,<${T}`)).toBe("");
+    expect(nextPage(`,<${T}`, FIRST, BASE, null)).toEqual({ stop: "unread" });
+  });
+
   test("an unclosed quote ends the reading, and the link is not read", () => {
     expect(nextTarget(`<${T}>; rel="next`)).toBe("");
     expect(nextPage(`<${T}>; rel="next`, FIRST, BASE, null)).toEqual({ stop: "unread" });
