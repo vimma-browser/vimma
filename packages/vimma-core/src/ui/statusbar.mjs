@@ -7,18 +7,18 @@
  * token names, fitted to a character budget. The host renders them; no HTML here.
  */
 import { pdfPageText } from "../page/pdf.ts";
-import { splitLabel } from "../panes/splits.mjs";
+import { splitLabel } from "../panes/splits.ts";
 import { formatConfigError } from "../config/config.mjs";
 import { findStatusText } from "../page/find.ts";
-import { displayLabel } from "../workspaces/tablabels.mjs";
-import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
-import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.mjs";
+import { displayLabel } from "../workspaces/tablabels.ts";
+import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
+import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.ts";
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import {
   TEMPORARY_COLOR_TOKEN,
   TEMPORARY_GLYPH,
   temporaryMarker,
-} from "../workspaces/tempcontainers.mjs";
+} from "../workspaces/tempcontainers.ts";
 import { upperLast } from "../page/hints.ts";
 
 export { textWidth };

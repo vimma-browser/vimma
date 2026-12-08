@@ -25,8 +25,8 @@ import {
   repliesOk,
   splitReplies,
   workspaceTarget,
-} from "../src/workspaces/hyprswap.mjs";
-import type { Client, Command, ShowPlan } from "../src/workspaces/hyprswap.mjs";
+} from "../src/workspaces/hyprswap.ts";
+import type { Client, Command, ShowPlan } from "../src/workspaces/hyprswap.ts";
 
 // docs/specs/private-swap.md decisions 3, 4, 5, 6, 7 and 9; ADR-017.
 

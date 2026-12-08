@@ -16,7 +16,7 @@ import { BLOCK_KINDS } from "./blocks.ts";
 import { stripInvisible } from "./pdf.ts";
 import { parseLinkUrlsReply } from "./link-urls.ts";
 import { parseAgentElement, parseAgentForms } from "../agent/agent-element.mjs";
-import { clusterWidth, graphemes, textWidth } from "../text/textwidth.mjs";
+import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Target = { rect: Rect };

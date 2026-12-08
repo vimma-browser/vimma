@@ -4,7 +4,7 @@
 
 /**
  * Tiling layouts (docs/specs/tiling-layouts.md): tmux's presets (`select-layout`, `next-layout`)
- * and Hyprland's dwindle, as pure builders over the pane tree (panes.mjs). A preset rearranges
+ * and Hyprland's dwindle, as pure builders over the pane tree (panes.ts). A preset rearranges
  * the leaves it is given, pane ids and tabs untouched, so the host moves panels and never
  * recreates a page.
  */
@@ -18,30 +18,26 @@ import {
   layout,
   leaves,
   makeSplit,
-} from "./panes.mjs";
+} from "./panes.ts";
+import type { Leaf, LayoutRect, PaneNode, Panes, SplitDirection, SplitRefusal } from "./panes.ts";
 
-/** @import { Leaf, LayoutRect, PaneNode, Panes, SplitDirection, SplitRefusal } from "./panes.mjs" */
-/**
- * @typedef {"even-horizontal" | "even-vertical" | "main-vertical" | "main-horizontal" | "tiled"
- *   | "dwindle"} LayoutName
- */
+export type LayoutName =
+  "even-horizontal" | "even-vertical" | "main-vertical" | "main-horizontal" | "tiled" | "dwindle";
 /**
  * `area`: the content area in px, for dwindle's longer-side choice (default 16∶9).
  * `mainSize`: the main pane's share in main-* (default MAIN_SIZE_DEFAULT).
- * @typedef {{ area?: LayoutRect, mainSize?: number }} ArrangeOptions
  */
+export type ArrangeOptions = { area?: LayoutRect; mainSize?: number };
 
 /** The presets, in the order `next layout` (`prefix+space`) cycles through them. */
-export const LAYOUTS = /** @type {readonly LayoutName[]} */ (
-  Object.freeze([
-    "even-horizontal",
-    "even-vertical",
-    "main-vertical",
-    "main-horizontal",
-    "tiled",
-    "dwindle",
-  ])
-);
+export const LAYOUTS: readonly LayoutName[] = Object.freeze([
+  "even-horizontal",
+  "even-vertical",
+  "main-vertical",
+  "main-horizontal",
+  "tiled",
+  "dwindle",
+]);
 
 /** Default of config `[panes] main_size` (60 %): the main pane's share in main-*. */
 export const MAIN_SIZE_DEFAULT = 0.6;
@@ -49,72 +45,43 @@ export const MAIN_SIZE_DEFAULT = 0.6;
 const EPS = 1e-9;
 const WIDE = Object.freeze({ x: 0, y: 0, width: 16, height: 9 });
 
-/**
- * @param {unknown} name
- * @returns {name is LayoutName}
- */
-export function isLayoutName(name) {
+export function isLayoutName(name: unknown): name is LayoutName {
   // Stryker disable next-line ConditionalExpression: LAYOUTS holds strings only, so includes()
   // already refuses anything else; the typeof check narrows the type for the checker.
-  return typeof name === "string" && /** @type {readonly string[]} */ (LAYOUTS).includes(name);
+  return typeof name === "string" && (LAYOUTS as readonly string[]).includes(name);
 }
 
-/**
- * The preset an action id applies (`pane.layout_main_vertical` → `main-vertical`), or undefined.
- * @param {string} id
- * @returns {LayoutName | undefined}
- */
-export function layoutOfAction(id) {
+/** The preset an action id applies (`pane.layout_main_vertical` → `main-vertical`), or undefined. */
+export function layoutOfAction(id: string): LayoutName | undefined {
   if (!id.startsWith("pane.layout_")) return undefined;
   const name = id.slice("pane.layout_".length).replace("_", "-");
   return isLayoutName(name) ? name : undefined;
 }
 
-/**
- * The preset after `current` in LAYOUTS, wrapping; the first when there is none (or unknown).
- * @param {string | null | undefined} current
- * @returns {LayoutName}
- */
-export function nextLayout(current) {
+/** The preset after `current` in LAYOUTS, wrapping; the first when there is none (or unknown). */
+export function nextLayout(current: string | null | undefined): LayoutName {
   const i = isLayoutName(current) ? LAYOUTS.indexOf(current) : -1;
-  return /** @type {LayoutName} */ (LAYOUTS[(i + 1) % LAYOUTS.length]);
+  return LAYOUTS[(i + 1) % LAYOUTS.length]!;
 }
 
 /**
  * Where a pane opened without a direction goes (dwindle): `vertical` (side by side) when the
  * focused pane is at least as wide as tall in `area`, else `horizontal` (stacked). A zoom is
  * ignored: the pane's place in the tree counts.
- * @param {Panes} s
- * @param {LayoutRect} area
- * @returns {SplitDirection}
  */
-export function dwindleDirection(s, area) {
+export function dwindleDirection(s: Panes, area: LayoutRect): SplitDirection {
   const rects = layout(Object.freeze({ ...s, zoom: null }), area, { round: false });
-  const r = /** @type {{ rect: LayoutRect }} */ (rects.find((p) => p.pane === s.focus)).rect;
+  const r = rects.find((p) => p.pane === s.focus)!.rect;
   return r.width >= r.height ? "vertical" : "horizontal";
 }
 
-/**
- * @param {readonly Leaf[]} list
- * @returns {number[]}
- */
-const even = (list) => list.map(() => 1 / list.length);
+const even = (list: readonly Leaf[]): number[] => list.map(() => 1 / list.length);
 
-/**
- * @param {"x" | "y"} axis
- * @param {readonly Leaf[]} list
- * @returns {PaneNode}
- */
-const row = (axis, list) => makeSplit(axis, list, even(list));
+const row = (axis: "x" | "y", list: readonly Leaf[]): PaneNode => makeSplit(axis, list, even(list));
 
-/**
- * @param {readonly Leaf[]} list
- * @param {LayoutRect} rect
- * @returns {PaneNode}
- */
-function spiral(list, rect) {
+function spiral(list: readonly Leaf[], rect: LayoutRect): PaneNode {
   const [first, ...rest] = list;
-  if (!rest.length) return /** @type {Leaf} */ (first);
+  if (!rest.length) return first!;
   const wide = rect.width >= rect.height;
   const other = wide
     ? {
@@ -130,22 +97,11 @@ function spiral(list, rect) {
         y: rect.y + rect.height / 2,
         height: rect.height / 2,
       };
-  return makeSplit(
-    wide ? "x" : "y",
-    [/** @type {Leaf} */ (first), spiral(rest, other)],
-    [0.5, 0.5],
-  );
+  return makeSplit(wide ? "x" : "y", [first!, spiral(rest, other)], [0.5, 0.5]);
 }
 
-/**
- * The tree of preset `name` over `list` (the order its builder uses).
- * @param {LayoutName} name
- * @param {readonly Leaf[]} list
- * @param {number} main
- * @param {LayoutRect} area
- * @returns {PaneNode}
- */
-function build(name, list, main, area) {
+/** The tree of preset `name` over `list` (the order its builder uses). */
+function build(name: LayoutName, list: readonly Leaf[], main: number, area: LayoutRect): PaneNode {
   switch (name) {
     case "even-horizontal":
       return row("x", list);
@@ -156,15 +112,14 @@ function build(name, list, main, area) {
       const [first, ...rest] = list;
       const [outer, inner] = name === "main-vertical" ? ["x", "y"] : ["y", "x"];
       return makeSplit(
-        /** @type {"x" | "y"} */ (outer),
-        [/** @type {Leaf} */ (first), row(/** @type {"x" | "y"} */ (inner), rest)],
+        outer as "x" | "y",
+        [first!, row(inner as "x" | "y", rest)],
         [main, 1 - main],
       );
     }
     case "tiled": {
       const columns = Math.ceil(Math.sqrt(list.length));
-      /** @type {PaneNode[]} */
-      const rows = [];
+      const rows: PaneNode[] = [];
       for (let i = 0; i < list.length; i += columns)
         rows.push(row("x", list.slice(i, i + columns)));
       return makeSplit(
@@ -178,22 +133,14 @@ function build(name, list, main, area) {
   }
 }
 
-/**
- * @param {unknown} name
- * @returns {LayoutName}
- */
-function checkName(name) {
+function checkName(name: unknown): LayoutName {
   if (!isLayoutName(name)) {
     throw new PaneError("bad-direction", `unknown layout "${String(name)}"`);
   }
   return name;
 }
 
-/**
- * @param {unknown} m
- * @returns {number}
- */
-function checkMain(m) {
+function checkMain(m: unknown): number {
   if (typeof m === "number" && m >= MIN_RATIO - EPS && m <= 1 - MIN_RATIO + EPS) return m;
   throw new PaneError("bad-amount", `main size must be between ${MIN_RATIO} and ${1 - MIN_RATIO}`);
 }
@@ -201,21 +148,16 @@ function checkMain(m) {
 /**
  * The leaves in the order preset `name` places them: reading order, the focused pane first for
  * main-* (the main pane).
- * @param {Panes} s
- * @param {LayoutName} name
  */
-function ordered(s, name) {
+function ordered(s: Panes, name: LayoutName): Leaf[] {
   const list = leaves(s);
   if (!name.startsWith("main-")) return list;
-  const focus = /** @type {Leaf} */ (list.find((l) => l.pane === s.focus));
+  const focus = list.find((l) => l.pane === s.focus)!;
   return [focus, ...list.filter((l) => l !== focus)];
 }
 
-/**
- * @param {PaneNode} node
- * @returns {boolean} every share at least MIN_RATIO
- */
-function roomy(node) {
+/** Whether every share is at least MIN_RATIO. */
+function roomy(node: PaneNode): boolean {
   return (
     node.type === "leaf" ||
     // Stryker disable next-line MethodExpression: the builders give a split equal shares, or main
@@ -227,12 +169,12 @@ function roomy(node) {
 /**
  * Why preset `name` cannot arrange `s`, or null: `no-space` when a pane would get less than
  * MIN_RATIO of its split (even-* past 10 panes, main-* past 11).
- * @param {Panes} s
- * @param {LayoutName} name
- * @param {ArrangeOptions} [options]
- * @returns {SplitRefusal | null}
  */
-export function layoutRefusal(s, name, { area = WIDE, mainSize = MAIN_SIZE_DEFAULT } = {}) {
+export function layoutRefusal(
+  s: Panes,
+  name: LayoutName,
+  { area = WIDE, mainSize = MAIN_SIZE_DEFAULT }: ArrangeOptions = {},
+): SplitRefusal | null {
   checkName(name);
   const list = ordered(s, name);
   // Stryker disable next-line ConditionalExpression,EqualityOperator: one pane builds a leaf and
@@ -245,12 +187,12 @@ export function layoutRefusal(s, name, { area = WIDE, mainSize = MAIN_SIZE_DEFAU
  * Rearranges the panes into preset `name`: same panes, same tabs, focus and MRU kept, zoom
  * ended (tmux's select-layout unzooms), `layout` set to `name`. One pane, or a refusal
  * (`layoutRefusal`): the input itself.
- * @param {Panes} s
- * @param {LayoutName} name
- * @param {ArrangeOptions} [options]
- * @returns {Panes}
  */
-export function arrange(s, name, { area = WIDE, mainSize = MAIN_SIZE_DEFAULT } = {}) {
+export function arrange(
+  s: Panes,
+  name: LayoutName,
+  { area = WIDE, mainSize = MAIN_SIZE_DEFAULT }: ArrangeOptions = {},
+): Panes {
   checkName(name);
   const main = checkMain(mainSize);
   const list = ordered(s, name);
@@ -266,19 +208,21 @@ export function arrange(s, name, { area = WIDE, mainSize = MAIN_SIZE_DEFAULT } =
  * `mode`: config `[panes] layout`, used without one: dwindle, or a row for "manual".
  * `focus`: the tab whose pane gets focus (default, or not listed: the first).
  * `max`: config `[panes] max` (default unbounded).
- * @typedef {ArrangeOptions & { preset?: string, mode?: "dwindle" | "manual", focus?: string,
- *   max?: number }} TogetherOptions
  */
+export type TogetherOptions = ArrangeOptions & {
+  preset?: string;
+  mode?: "dwindle" | "manual";
+  focus?: string;
+  max?: number;
+};
 
 /**
  * The preset tabs shown together take: the stored one, else dwindle, else ("manual") a row,
  * which is even-horizontal's tree.
- * @param {TogetherOptions} options
- * @returns {LayoutName}
  */
 // Stryker disable next-line StringLiteral: any mode other than "manual" gives dwindle, so the
 // default's text is never compared.
-function togetherName({ preset, mode = "dwindle" }) {
+function togetherName({ preset, mode = "dwindle" }: TogetherOptions): LayoutName {
   if (isLayoutName(preset)) return preset;
   return mode === "manual" ? "even-horizontal" : "dwindle";
 }
@@ -286,11 +230,12 @@ function togetherName({ preset, mode = "dwindle" }) {
 /**
  * Why `ids` cannot be shown together, or null: `max-panes` past `max`, or `no-space` when the
  * layout would give a pane less than MIN_RATIO.
- * @param {readonly string[]} ids  two tabs or more
- * @param {TogetherOptions} [options]
- * @returns {SplitRefusal | null}
+ * @param ids  two tabs or more
  */
-export function togetherRefusal(ids, options = {}) {
+export function togetherRefusal(
+  ids: readonly string[],
+  options: TogetherOptions = {},
+): SplitRefusal | null {
   const { max = Infinity } = options;
   if (ids.length > max) {
     return { code: "max-panes", message: `at most ${max} pane${max === 1 ? "" : "s"}` };
@@ -304,11 +249,8 @@ export function togetherRefusal(ids, options = {}) {
  * so the trees are exactly the presets'. Focus on `focus`, the MRU in reading order after it, no
  * zoom. The stored preset stays stored; without one none is set. A refusal
  * (`togetherRefusal`, without `max`) throws: check it first.
- * @param {readonly string[]} ids
- * @param {TogetherOptions} [options]
- * @returns {Panes}
  */
-export function showTogether(ids, options = {}) {
+export function showTogether(ids: readonly string[], options: TogetherOptions = {}): Panes {
   if (ids.length < 2) throw new PaneError("bad-tabs", "showing tabs together needs two");
   const refusal = togetherRefusal(ids, { ...options, max: Infinity });
   if (refusal) throw new PaneError("bad-amount", refusal.message);
@@ -319,12 +261,8 @@ export function showTogether(ids, options = {}) {
   return Object.freeze(isLayoutName(options.preset) ? { ...tree, layout: options.preset } : tree);
 }
 
-/**
- * Whether `ids` only drops tabs from `s` (or keeps them all): no tab joins.
- * @param {Panes | null} s
- * @param {readonly string[]} ids
- */
-function removalsOnly(s, ids) {
+/** Whether `ids` only drops tabs from `s` (or keeps them all): no tab joins. */
+function removalsOnly(s: Panes | null, ids: readonly string[]): boolean {
   if (!s) return false;
   const shown = new Set(leaves(s).map((l) => l.tab));
   return ids.every((id) => shown.has(id));
@@ -333,12 +271,13 @@ function removalsOnly(s, ids) {
 /**
  * Why the split `s` cannot become `ids`, or null (docs/specs/side-panel-unsplit.md): removals
  * never refuse; with a tab joining, `togetherRefusal` with the stored preset.
- * @param {Panes | null} s
- * @param {readonly string[]} ids  two tabs or more
- * @param {TogetherOptions} [options]
- * @returns {SplitRefusal | null}
+ * @param ids  two tabs or more
  */
-export function repaneRefusal(s, ids, options = {}) {
+export function repaneRefusal(
+  s: Panes | null,
+  ids: readonly string[],
+  options: TogetherOptions = {},
+): SplitRefusal | null {
   if (removalsOnly(s, ids)) return null;
   return togetherRefusal(ids, { ...options, preset: options.preset ?? s?.layout });
 }
@@ -349,12 +288,13 @@ export function repaneRefusal(s, ids, options = {}) {
  * keep their shape and sizes and the stored preset stays; with a tab joining (or no tree) the set
  * is arranged afresh by `showTogether`, with `s`'s stored preset unless `preset` is given. Focus
  * on `focus`'s pane when it is shown. A refusal (`repaneRefusal`) throws: check it first.
- * @param {Panes | null} s
- * @param {readonly string[]} ids  two tabs or more
- * @param {TogetherOptions} [options]
- * @returns {Panes}
+ * @param ids  two tabs or more
  */
-export function repane(s, ids, options = {}) {
+export function repane(
+  s: Panes | null,
+  ids: readonly string[],
+  options: TogetherOptions = {},
+): Panes {
   if (ids.length < 2) throw new PaneError("bad-tabs", "a split needs two tabs");
   if (!s || !removalsOnly(s, ids)) {
     return showTogether(ids, { ...options, preset: options.preset ?? s?.layout });
