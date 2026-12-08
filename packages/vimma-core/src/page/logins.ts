@@ -157,6 +157,7 @@ export function resolveLoginManager(
  */
 function ownValue(obj: object, key: string): unknown {
   const desc = Object.getOwnPropertyDescriptor(obj, key);
+  // Stryker disable next-line LogicalOperator: the caller asks only for own keys, so desc is set
   return desc && "value" in desc ? desc.value : undefined;
 }
 
@@ -227,7 +228,14 @@ export function isLoginList(field: LoginListRect, frame: LoginListRect): boolean
   const widest = Math.max(LOGIN_LIST_MAX_WIDTH, field.width + 2 * LOGIN_LIST_GAP);
   if (frame.width < LOGIN_LIST_MIN_WIDTH || frame.width > widest) return false;
   if (frame.x < field.x - LOGIN_LIST_GAP) return false;
-  if (frame.x >= field.x + field.width || frame.x + frame.width <= field.x) return false;
+  if (
+    frame.x >= field.x + field.width ||
+    // Stryker disable next-line ConditionalExpression: a list starts at most LOGIN_LIST_GAP left of
+    // the field and is at least LOGIN_LIST_MIN_WIDTH wide, so it always ends past the field's left
+    frame.x + frame.width <= field.x
+  ) {
+    return false;
+  }
   const bottom = field.y + field.height;
   const below = frame.y >= bottom - LOGIN_LIST_OVERLAP && frame.y - bottom <= LOGIN_LIST_GAP;
   const above =
