@@ -9,7 +9,7 @@
 
 import { trimTrailing } from "../text/strings.ts";
 
-/** @import { DispatchResult } from "../keys/dispatcher.mjs" */
+import type { DispatchResult } from "../keys/dispatcher.mjs";
 
 /** Any `scheme://…` up to whitespace: web pages, file:///, extensions. */
 const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/\S*?(?=[\s,;)\]]|[.,;:!?]?(?:\s|$))/gi;
@@ -39,10 +39,8 @@ const ENDS_BMP = new Uint8Array(0x10000);
 
 /**
  * Whether the text at `at` ends a name: the end, or a character of {@link ENDS_NAME}.
- * @param {string} text
- * @param {number} at
  */
-function endsName(text, at) {
+function endsName(text: string, at: number) {
   if (at === text.length) return true;
   // Most of what follows a near miss is an ASCII letter or digit: no need for the expression.
   const code = text.charCodeAt(at);
@@ -63,10 +61,8 @@ function endsName(text, at) {
 
 /**
  * The last index in `sorted` (ascending) whose value is at most `n` (0 if none is).
- * @param {number[]} sorted
- * @param {number} n
  */
-function lastAtMost(sorted, n) {
+function lastAtMost(sorted: number[], n: number) {
   let lo = 0;
   let hi = sorted.length - 1;
   while (lo < hi) {
@@ -81,10 +77,8 @@ function lastAtMost(sorted, n) {
  * Where a run's clusters (a non-mark and the marks after it) start in the run and in its NFD:
  * the only offsets inside a run that NFD changes that map back. If the clusters ever
  * decomposed apart differently from the run as a whole, only the run's edges map.
- * @param {string} run
- * @returns {{ text: number[], nfd: number[] }}
  */
-function clusterOffsets(run) {
+function clusterOffsets(run: string): { text: number[]; nfd: number[] } {
   const text = [0];
   const nfd = [0];
   let t = 0;
@@ -101,13 +95,15 @@ function clusterOffsets(run) {
   return d === run.normalize("NFD").length ? { text, nfd } : { text: [0], nfd: [0] };
 }
 
-/**
- * @typedef {object} Piece  a stretch of the text, from where it starts in the text and in NFD
- * @property {number} text
- * @property {number} nfd
- * @property {string} [run]  a run NFD changes; the other stretches map one to one
- * @property {{ text: number[], nfd: number[] }} [clusters]  the run's, once a match needs them
- */
+/** A stretch of the text, from where it starts in the text and in NFD. */
+type Piece = {
+  text: number;
+  nfd: number;
+  /** a run NFD changes; the other stretches map one to one */
+  run?: string;
+  /** the run's, once a match needs them */
+  clusters?: { text: number[]; nfd: number[] };
+};
 
 /**
  * The next stretch of the text: ASCII, which is its own NFD and never reorders with its
@@ -122,20 +118,15 @@ const STRETCH = /[\0-\x7f]+|[^\0-\x7f]{1,64}\p{M}*/uy;
  * normal forms still match (an NFD $HOME is common on macOS) while the output keeps the text's
  * own characters. The NFD is one native call; the way back is built only as far as the matches
  * that need it, which arrive in order, one {@link STRETCH} at a time.
- * @param {string} text
- * @returns {{ nfd: string, toText: (at: number) => number | undefined }}
  */
-function decomposed(text) {
+function decomposed(text: string): { nfd: string; toText: (at: number) => number | undefined } {
   const nfd = text.normalize("NFD");
-  /** @type {Piece[]} */
-  const pieces = [{ text: 0, nfd: 0 }];
-  /** @type {number[]} */
-  const starts = [0];
+  const pieces: Piece[] = [{ text: 0, nfd: 0 }];
+  const starts: number[] = [0];
   // Where the walk has got to, in step in both strings.
   let t = 0;
   let d = 0;
-  /** @param {number} n */
-  const toText = (n) => {
+  const toText = (n: number) => {
     // Stryker disable next-line ConditionalExpression,EqualityOperator: walking past `n` maps the same offsets, sooner
     while (d <= n && t < text.length) {
       STRETCH.lastIndex = t;
@@ -168,12 +159,9 @@ function decomposed(text) {
  * The report as `:bug` copies it: every URL becomes `<url>` and every path under `home` starts
  * with `~`. The home matches whatever the normal form on either side, and only as a whole name:
  * {@link ENDS_NAME} must follow it. Titles never enter the report, so there is nothing else to
- * strip. Limits: docs/security/22-bug-report.md.
- * @param {string} text
- * @param {string} home  $HOME; "" leaves paths alone
- * @returns {string}
+ * strip. Limits: docs/security/22-bug-report.md. `home` is $HOME; "" leaves paths alone.
  */
-export function redactReport(text, home) {
+export function redactReport(text: string, home: string): string {
   const out = text.replace(URL_RE, "<url>");
   // Linear scans rather than a regular expression built from $HOME (CodeQL js/polynomial-redos).
   const h = trimTrailing(home, "/").normalize("NFD");
@@ -198,10 +186,10 @@ export function redactReport(text, home) {
 /**
  * What the dispatcher made of a key, for about:vimma's key log: the action id, or pass, cancel,
  * or `…` while a sequence is pending.
- * @param {Pick<DispatchResult, "kind"> & { action?: { id: string } }} result
- * @returns {string}
  */
-export function describeOutcome(result) {
+export function describeOutcome(
+  result: Pick<DispatchResult, "kind"> & { action?: { id: string } },
+): string {
   if (result.kind === "action" && result.action) return result.action.id;
   if (result.kind === "pending") return "…";
   return result.kind;
@@ -209,13 +197,10 @@ export function describeOutcome(result) {
 
 /**
  * A duration in its two largest units: `4s`, `1m 30s`, `3h 12m`, `1d 2h` (seconds rounded down).
- * @param {number} ms
- * @returns {string}
  */
-export function formatAge(ms) {
+export function formatAge(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
-  /** @type {[number, string][]} */
-  const units = [
+  const units: [number, string][] = [
     [Math.floor(s / 86400), "d"],
     [Math.floor(s / 3600) % 24, "h"],
     [Math.floor(s / 60) % 60, "m"],
@@ -233,27 +218,38 @@ export function formatAge(ms) {
 /** The longest error the report keeps, in characters. */
 const ERROR_MAX = 200;
 
-/**
- * @typedef {object} WorkspaceReportData
- * @property {number} count  workspace definitions
- * @property {{ name: string, tabs: number, panes: number }[]} window  this window's workspaces
- * @property {number | null} live  this window's open unpinned tabs; null without workspaces
- * @property {number | null} pendingMs  how long a restore into the window has been under way
- * @property {{ reason: string, afterMs: number, agoMs: number } | null} recovered  the last
- *   restore that never finished and the rebuild that ended the wait: why, how long after the
- *   restore began, and how long ago
- * @property {string | null} lastError  the last failed rebuild's error
- */
+export type WorkspaceReportData = {
+  /** workspace definitions */
+  count: number;
+  /** this window's workspaces */
+  window: { name: string; tabs: number; panes: number }[];
+  /** this window's open unpinned tabs; null without workspaces */
+  live: number | null;
+  /** how long a restore into the window has been under way */
+  pendingMs: number | null;
+  /**
+   * the last restore that never finished and the rebuild that ended the wait: why, how long
+   * after the restore began, and how long ago
+   */
+  recovered: { reason: string; afterMs: number; agoMs: number } | null;
+  /** the last failed rebuild's error */
+  lastError: string | null;
+};
 
 /**
  * The report's workspace lines: the definitions, this window's workspaces with their tab and
  * pane counts, the open tabs beside the tabs the model holds (tab search and the side panel list
  * the model's, the status bar and `gt` the open ones: issue #546), then a restore still pending,
  * the last one that never finished, and the last rebuild error.
- * @param {WorkspaceReportData} data
- * @returns {string[]}
  */
-export function workspaceReport({ count, window, live, pendingMs, recovered, lastError }) {
+export function workspaceReport({
+  count,
+  window,
+  live,
+  pendingMs,
+  recovered,
+  lastError,
+}: WorkspaceReportData): string[] {
   const names = window.map((w) => `${w.name} ${w.tabs}t/${w.panes}p`).join(", ") || "none";
   let first = `Workspaces: ${count}; this window: ${names}`;
   if (window.length && live !== null) {

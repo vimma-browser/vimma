@@ -17,7 +17,7 @@ import {
   downloadEnds,
   nameFromUrl,
 } from "../src/ui/downloads.ts";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+import { statusSegments } from "../src/ui/statusbar.ts";
 import { DOWNLOAD_SEGMENTS } from "../src/control/control.ts";
 
 import type { DownloadRecord } from "../src/ui/downloads.ts";

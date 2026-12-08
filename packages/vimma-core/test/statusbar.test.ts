@@ -13,7 +13,7 @@ import {
   statusWidth,
   textWidth,
   truncate,
-} from "../src/ui/statusbar.mjs";
+} from "../src/ui/statusbar.ts";
 import { THEME_TOKENS } from "../src/config/theme.ts";
 import { hintKey, hintStatus, startHints } from "../src/page/hints.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
@@ -24,7 +24,7 @@ import type {
   SecurityLevel,
   StatusInput,
   UrlOrigin,
-} from "../src/ui/statusbar.mjs";
+} from "../src/ui/statusbar.ts";
 
 const base = {
   mode: "normal" as const,

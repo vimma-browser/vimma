@@ -7,6 +7,8 @@
  * (docs/specs/m2-tab-keys.md, "Since changed"; issue #1686).
  */
 
+import type { LogItem } from "./picker.ts";
+
 /** `[ui] notice_ms`: the base time, in milliseconds, that every other time scales with. */
 export const NOTICE_BASE_MS = Object.freeze({ min: 500, max: 6000, default: 1500 });
 /** How many notices `:messages` keeps, as the window's last ones. */
@@ -20,16 +22,19 @@ const MAX_MS = 10000;
 /** The shortest an error stays, at the default base: it is the notice most worth reading. */
 const ERROR_MIN_MS = 6000;
 
+type NoticeTiming = { base?: number; error?: boolean; ms?: number };
+
 /**
  * How long `text` stays: the base plus 50 ms a character, at least 3 s and at most 10 s, an error
  * at least 6 s, all at the default base of 1.5 s. A different `[ui] notice_ms` scales every one of
  * these times alike, because a reader who needs more time for a short notice needs it for a long
- * one too. An explicit `ms` longer than that is kept (an update announcement's 6 s).
- * @param {string} text
- * @param {{ base?: number, error?: boolean, ms?: number }} [options]
- * @returns {number} milliseconds
+ * one too. An explicit `ms` longer than that is kept (an update announcement's 6 s). Returns
+ * milliseconds.
  */
-export function noticeDuration(text, { base = NOTICE_BASE_MS.default, error = false, ms } = {}) {
+export function noticeDuration(
+  text: string,
+  { base = NOTICE_BASE_MS.default, error = false, ms }: NoticeTiming = {},
+): number {
   // Characters, not UTF-16 units: an emoji is read as one.
   const chars = [...text].length;
   const read = Math.min(MAX_MS, Math.max(MIN_MS, NOTICE_BASE_MS.default + PER_CHAR_MS * chars));
@@ -37,22 +42,20 @@ export function noticeDuration(text, { base = NOTICE_BASE_MS.default, error = fa
   return ms === undefined ? scaled : Math.max(ms, scaled);
 }
 
-/**
- * @typedef {object} NoticeEntry  one notice as `:messages` lists it
- * @property {string} text
- * @property {boolean} error
- * @property {number} at  when it was shown, epoch milliseconds
- */
+/** One notice as `:messages` lists it. */
+export type NoticeEntry = {
+  text: string;
+  error: boolean;
+  /** when it was shown, epoch milliseconds */
+  at: number;
+};
 
 /**
  * The list with `entry` added, oldest first, the last NOTICE_HISTORY kept. The same notice as the
  * newest one only moves its time: a key held down that is refused each time would otherwise fill
  * the list with one line.
- * @param {readonly NoticeEntry[]} list
- * @param {NoticeEntry} entry
- * @returns {NoticeEntry[]}
  */
-export function rememberNotice(list, entry) {
+export function rememberNotice(list: readonly NoticeEntry[], entry: NoticeEntry): NoticeEntry[] {
   const last = list.at(-1);
   const kept =
     last && last.text === entry.text && last.error === entry.error ? list.slice(0, -1) : list;
@@ -60,19 +63,18 @@ export function rememberNotice(list, entry) {
 }
 
 /**
- * `:messages`' rows: newest first, each with its local time and `error` for an error.
- * @param {readonly NoticeEntry[]} list  oldest first, as rememberNotice keeps it
- * @returns {import("./picker.ts").LogItem[]}
+ * `:messages`' rows: newest first, each with its local time and `error` for an error. `list` is
+ * oldest first, as rememberNotice keeps it.
  */
-export function messageItems(list) {
+export function messageItems(list: readonly NoticeEntry[]): LogItem[] {
   return list
-    .map((e, i) => {
+    .map((e, i): LogItem => {
       const d = new Date(e.at);
       const time = [d.getHours(), d.getMinutes(), d.getSeconds()]
         .map((n) => String(n).padStart(2, "0"))
         .join(":");
       return {
-        kind: /** @type {const} */ ("log"),
+        kind: "log",
         logId: String(i),
         display: e.text,
         time,

@@ -4,7 +4,7 @@
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
 import { deleteWordBackward, trimBlanks, trimTrailing } from "../../src/text/strings.ts";
-import { redactReport } from "../../src/ui/report.mjs";
+import { redactReport } from "../../src/ui/report.ts";
 import { FUZZ_TIMEOUT, fuzz, nastyString, within } from "./harness.ts";
 
 /** Strings rich in the characters the old expressions backtracked on. */

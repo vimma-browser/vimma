@@ -10,51 +10,47 @@
  * Firefox.
  */
 
-/**
- * What the host reads for the selected page.
- * @typedef {object} BlockedPopups
- * @property {string} site          the host the allow row names (Firefox's uriHost)
- * @property {readonly string[]} popups  each blocked pop-up's URL, in Firefox's report order
- * @property {string | null} redirect    the blocked redirect's URL, if any
- * @property {boolean} allowLocked  `dom.disable_open_during_load` is locked: Firefox hides allow
- * @property {boolean} showMessage  `privacy.popups.showBrowserMessage`: the bar is on
- * @property {"allow" | "block" | null} permission  the site's own pop-up permission, if it has one
- */
-/**
- * @typedef {object} PopupItem
- * @property {"popup"} kind
- * @property {string} popupId  `allow`, `block`, `reset`, `popup:<n>`, `redirect`, `hide` or
- *   `settings`
- * @property {string} display
- * @property {string} detail   the row's right-hand cell
- * @property {boolean} active  never
- */
-/**
- * @typedef {{ op: "allow" | "block" | "reset" | "redirect" | "hide" | "settings" }
- *   | { op: "popup", index: number }} PopupOp
- */
+/** What the host reads for the selected page. */
+export type BlockedPopups = {
+  /** the host the allow row names (Firefox's uriHost) */
+  site: string;
+  /** each blocked pop-up's URL, in Firefox's report order */
+  popups: readonly string[];
+  /** the blocked redirect's URL, or null when there is none */
+  redirect: string | null;
+  /** `dom.disable_open_during_load` is locked: Firefox hides allow */
+  allowLocked: boolean;
+  /** `privacy.popups.showBrowserMessage`: the bar is on */
+  showMessage: boolean;
+  /** the site's own pop-up permission, when it has one */
+  permission: "allow" | "block" | null;
+};
+export type PopupItem = {
+  kind: "popup";
+  /** `allow`, `block`, `reset`, `popup:<n>`, `redirect`, `hide` or `settings` */
+  popupId: string;
+  display: string;
+  /** the row's right-hand cell */
+  detail: string;
+  /** never */
+  active: boolean;
+};
+type BarOp = "allow" | "block" | "reset" | "redirect" | "hide" | "settings";
+export type PopupOp = { op: BarOp } | { op: "popup"; index: number };
 
 export const NOTHING_BLOCKED = "no pop-ups blocked on this page";
 export const AGENT_REFUSED = "pop-ups stay blocked in the agent workspace";
 
-/**
- * @param {string} popupId
- * @param {string} display
- * @param {string} detail
- * @returns {PopupItem}
- */
-const row = (popupId, display, detail) =>
-  Object.freeze({ kind: /** @type {const} */ ("popup"), popupId, display, detail, active: false });
+const row = (popupId: string, display: string, detail: string): PopupItem =>
+  Object.freeze({ kind: "popup", popupId, display, detail, active: false });
 
 /**
  * The rows for the site's own permission. A site blocked with `n` can be allowed again or reset
  * to Firefox's default, an allowed one blocked, so a mistaken answer is undone here rather than in
  * Firefox's settings. A locked `dom.disable_open_during_load` leaves the permission alone, as
  * Firefox's Page Info does.
- * @param {BlockedPopups} b
- * @returns {PopupItem[]}
  */
-function siteRows(b) {
+function siteRows(b: BlockedPopups): PopupItem[] {
   if (b.allowLocked) return [];
   const detail = b.popups.length > 0 || b.redirect ? "opens them all" : "this site";
   if (b.permission === "allow") return [row("block", `Block pop-ups for ${b.site}`, "this site")];
@@ -66,10 +62,8 @@ function siteRows(b) {
 /**
  * The picker's rows, in the order of Firefox's options menu, after the site's permission rows.
  * None when nothing is blocked and the site has no permission of its own.
- * @param {BlockedPopups} b
- * @returns {PopupItem[]}
  */
-export function popupItems(b) {
+export function popupItems(b: BlockedPopups): PopupItem[] {
   const blocked = b.popups.length > 0 || !!b.redirect;
   if (!blocked && !b.permission) return [];
   return [
@@ -83,27 +77,23 @@ export function popupItems(b) {
   ];
 }
 
-/**
- * The bar action a row's id stands for, or null.
- * @param {string} id
- * @returns {PopupOp | null}
- */
-export function parsePopupId(id) {
+/** The bar action a row's id stands for, or null. */
+export function parsePopupId(id: string): PopupOp | null {
   if (["allow", "block", "reset", "redirect", "hide", "settings"].includes(id)) {
-    return /** @type {PopupOp} */ ({ op: id });
+    return { op: id as BarOp };
   }
   const m = /^popup:(\d+)$/.exec(id);
   return m ? { op: "popup", index: Number(m[1]) } : null;
 }
 
+type PopupCueState = { bar: boolean; hint: string | null; siteBlocked?: boolean; agent?: boolean };
+
 /**
  * The status bar's cue. While the selected page has the bar: the bar's keys once they count
  * (popupBarHint), none before, and none in the agent workspace, where nothing answers the bar.
  * Without the bar, on a site blocked with `n`: the way to undo it. Else none.
- * @param {{ bar: boolean, hint: string | null, siteBlocked?: boolean, agent?: boolean }} s
- * @returns {string | null}
  */
-export function popupCue({ bar, hint, siteBlocked = false, agent = false }) {
+export function popupCue({ bar, hint, siteBlocked = false, agent = false }: PopupCueState) {
   if (bar) return !agent && hint ? `pop-up blocked · ${hint}` : "pop-up blocked";
   return siteBlocked && !agent ? "pop-ups blocked · :popups to allow" : null;
 }
