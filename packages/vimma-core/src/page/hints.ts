@@ -10,12 +10,12 @@
 import type { Chord } from "../keys/keys.ts";
 import type { BlockKind } from "./blocks.ts";
 import type { LinkUrlsReply } from "./link-urls.ts";
-import type { AgentElementInfo, AgentForm } from "../agent/agent-element.mjs";
+import type { AgentElementInfo, AgentForm } from "../agent/agent-element.ts";
 
 import { BLOCK_KINDS } from "./blocks.ts";
 import { stripInvisible } from "./pdf.ts";
 import { parseLinkUrlsReply } from "./link-urls.ts";
-import { parseAgentElement, parseAgentForms } from "../agent/agent-element.mjs";
+import { parseAgentElement, parseAgentForms } from "../agent/agent-element.ts";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
 
 export type Rect = { x: number; y: number; width: number; height: number };

@@ -2,7 +2,7 @@
 // services write it (`/web/2020/https://…`), loses its user name and password too, within the
 // same nesting and time bounds as a URL in a query.
 import { describe, expect, test } from "vitest";
-import { agentTitle, agentUrl, markdownWithoutUserinfo } from "../src/agent/agent-keys.mjs";
+import { agentTitle, agentUrl, markdownWithoutUserinfo } from "../src/agent/agent-keys.ts";
 import { budget } from "./budget.ts";
 
 describe("a URL in another URL's path (#1372)", () => {

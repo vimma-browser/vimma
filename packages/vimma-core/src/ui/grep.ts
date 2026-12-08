@@ -7,7 +7,7 @@
  * per-line matching each frame runs on its text model, the checks the parent applies to a
  * content process's reply, the merged rows, the picker's keys and the grep list for `]q`/`[q`.
  */
-import { AGENT_GLYPH } from "../agent/agent.mjs";
+import { AGENT_GLYPH } from "../agent/agent.ts";
 import { scoreField, typedChar } from "./picker.ts";
 import { deleteWordBackward } from "../text/strings.ts";
 import { newestClosedFirst } from "./tabsearch.ts";

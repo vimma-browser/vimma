@@ -13,7 +13,7 @@
  * body, its next page's address and a redirect's target, goes back inside the untrusted-content
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
-import { wrapUntrusted } from "../agent/agent.mjs";
+import { wrapUntrusted } from "../agent/agent.ts";
 import { nfkc } from "../text/strings.ts";
 import {
   ApiReplyError,
@@ -27,7 +27,7 @@ import {
 } from "./api-reply.mjs";
 import { nextTarget } from "./api-pages.ts";
 import { addressForAgent } from "./api-request.mjs";
-import { formatBytes } from "../agent/agent-downloads.mjs";
+import { formatBytes } from "../agent/agent-downloads.ts";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
 import { truncate } from "../ui/statusbar.ts";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";

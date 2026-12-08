@@ -16,14 +16,11 @@ export const NEW_SITE = "a site this task has not used";
 /** The hint of that question: `y` adds the site to the task for the rest of the grant. */
 export const NEW_SITE_HINT = "y allow this site · n deny";
 
-/** The allowance key of a site the task may write to (T3). @param {string} site */
-export const siteKey = (site) => `site:${site}`;
+/** The allowance key of a site the task may write to (T3). */
+export const siteKey = (site: string) => `site:${site}`;
 
-/**
- * Whether an allowance key is a task's site (T3) rather than a form's button (K5).
- * @param {unknown} key
- */
-export const isSiteKey = (key) => typeof key === "string" && key.startsWith("site:");
+/** Whether an allowance key is a task's site (T3) rather than a form's button (K5). */
+export const isSiteKey = (key: unknown) => typeof key === "string" && key.startsWith("site:");
 
 /** The most hosts one message gives the task (T2): a long paste adds no more. */
 export const MAX_TEXT_HOSTS = 64;
@@ -39,12 +36,9 @@ const HOST =
  * The host names the user's own message names (T2), lower case, each once, in the order
  * written, at most MAX_TEXT_HOSTS: an address, a bare name (`k-ruoka.fi`) or an e-mail address's
  * domain. The site of each is the host side's to work out.
- * @param {string} text
- * @returns {string[]}
  */
-export function hostsInText(text) {
-  /** @type {string[]} */
-  const hosts = [];
+export function hostsInText(text: string): string[] {
+  const hosts: string[] = [];
   for (const m of String(text).matchAll(HOST)) {
     const host = m[0].toLowerCase();
     if (!hosts.includes(host)) hosts.push(host);
@@ -56,9 +50,10 @@ export function hostsInText(text) {
 /**
  * The show and pay questions' words for the fields a page asks for (T7): a password field, a
  * payment card field, or both; empty when it has neither.
- * @param {{ password?: unknown, card?: unknown } | null | undefined} secrets
  */
-export function secretWords(secrets) {
+export function secretWords(
+  secrets: { password?: unknown; card?: unknown } | null | undefined,
+): string {
   const password = !!secrets?.password;
   const card = !!secrets?.card;
   if (password && card) return "asks for a password and a payment card";

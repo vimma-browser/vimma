@@ -33,7 +33,7 @@
  * GraphQL shape, all refuse the call.
  */
 
-import { wrapUntrusted } from "../agent/agent.mjs";
+import { wrapUntrusted } from "../agent/agent.ts";
 import { ApiRequestError, PLAIN_JSON, buildRequest } from "./api-request.mjs";
 import {
   browserSetsHeader,

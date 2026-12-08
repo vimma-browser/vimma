@@ -8,7 +8,7 @@ import { editSiteUnbindText } from "../src/config/site-edit.ts";
 import { compileKeymap, withSiteUnbinds } from "../src/keys/keymap.ts";
 import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
 import { formatKey, parseKey } from "../src/keys/keys.ts";
-import { AGENT_KEY_ACTIONS, parseAgentKeys, refusalReason } from "../src/agent/agent-keys.mjs";
+import { AGENT_KEY_ACTIONS, parseAgentKeys, refusalReason } from "../src/agent/agent-keys.ts";
 import {
   bindMessage,
   createTemporarySiteUnbinds,

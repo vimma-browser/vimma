@@ -15,7 +15,7 @@ import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
-import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
+import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";

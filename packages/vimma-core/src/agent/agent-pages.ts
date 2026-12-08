@@ -7,8 +7,7 @@
 // otherwise look like a dead click. Pure: AgentPages shows it.
 
 import { stepKeys } from "../system/setup-steps.ts";
-
-/** @typedef {import("../keys/keymap.ts").Keymap} Keymap */
+import type { Keymap } from "../keys/keymap.ts";
 
 /**
  * At most one notice per tab in this interval. A page can script such clicks while it holds the
@@ -24,10 +23,10 @@ export const CLICK_NOTICE_SHOW_MS = 4000;
 /**
  * The notice's text. It is fixed, apart from the key, which is the user's own: it carries no page
  * text, title or URL, which are the page's to choose.
- * @param {Keymap} keymap  the keymap in force; the first key of `follow_link_new_tab` that runs it
- *   from a page is named (stepKeys: no other mode's binding, none that normal mode rebinds)
+ * @param keymap  the keymap in force; the first key of `follow_link_new_tab` that runs it from a
+ *   page is named (stepKeys: no other mode's binding, none that normal mode rebinds)
  */
-export function droppedClickNotice(keymap) {
+export function droppedClickNotice(keymap: Keymap): string {
   const key = stepKeys(keymap, "follow_link_new_tab")[0];
   const how = key ? `${key} or the context menu` : "the context menu";
   return `the click opened nothing: in agent tabs, open a link in a new tab with ${how}`;
@@ -35,10 +34,9 @@ export function droppedClickNotice(keymap) {
 
 /**
  * Whether a dropped click shows the notice.
- * @param {number | undefined} last  when this tab's last notice showed (ms), undefined for none
- * @param {number} now
+ * @param last  when this tab's last notice showed (ms), undefined for none
  */
-export function clickNoticeDue(last, now) {
+export function clickNoticeDue(last: number | undefined, now: number): boolean {
   // A clock that went back (now < last) counts as due, so the notice is never silenced for good.
   return last === undefined || now < last || now - last >= CLICK_NOTICE_MS;
 }

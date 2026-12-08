@@ -3,7 +3,7 @@
 // it comes at most once per tab every CLICK_NOTICE_MS, so a page that scripts such clicks cannot
 // fill the status bar.
 import { describe, expect, test } from "vitest";
-import { CLICK_NOTICE_MS, clickNoticeDue, droppedClickNotice } from "../src/agent/agent-pages.mjs";
+import { CLICK_NOTICE_MS, clickNoticeDue, droppedClickNotice } from "../src/agent/agent-pages.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
 
 describe("droppedClickNotice", () => {

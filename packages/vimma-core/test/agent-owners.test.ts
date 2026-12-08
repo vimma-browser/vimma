@@ -10,7 +10,7 @@ import {
   planConversationCleanup,
   restoredTabsQuestion,
   transcriptTabTitle,
-} from "../src/agent/agent-owners.mjs";
+} from "../src/agent/agent-owners.ts";
 
 describe("TabOwners", () => {
   test("a tab belongs to the conversation that opened it", () => {

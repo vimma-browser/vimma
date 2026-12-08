@@ -150,7 +150,7 @@ describe("chrome code", () => {
     expect(text).not.toMatch(/lazy\s*\[|nsIProcess|\/bin\/sh|"sh"|"-c"/);
     // clamArguments: fixed, with the path last, after `--`.
     const core = readFileSync(
-      join(ROOT, "packages/vimma-core/src/agent/agent-downloads.mjs"),
+      join(ROOT, "packages/vimma-core/src/agent/agent-downloads.ts"),
       "utf8",
     );
     expect(core).toMatch(/"--alert-exceeds-max=yes",\s*"--",\s*path,\s*\]/);

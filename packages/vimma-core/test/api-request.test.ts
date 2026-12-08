@@ -3,7 +3,7 @@
 // an address under the service's base, with each path argument one encoded segment, and the agent
 // can set neither a header nor the method.
 import { describe, expect, test } from "vitest";
-import { wrapUntrusted } from "../src/agent/agent.mjs";
+import { wrapUntrusted } from "../src/agent/agent.ts";
 import { MAX_FIXED_QUERY, buildIndex } from "../src/api/openapi-index.mjs";
 import {
   ApiRequestError,

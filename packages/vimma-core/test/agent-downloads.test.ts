@@ -31,7 +31,7 @@ import {
   zipEntryNames,
   zipLocate,
   zipVerdict,
-} from "../src/agent/agent-downloads.mjs";
+} from "../src/agent/agent-downloads.ts";
 
 const enc = new TextEncoder();
 

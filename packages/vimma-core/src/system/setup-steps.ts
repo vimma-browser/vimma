@@ -17,7 +17,7 @@ import { firefoxShortcuts } from "../keys/firefox-keys.ts";
 import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.ts";
 import { tomlLiteral } from "../config/toml.ts";
 import { DEFAULT_THEME_NAME } from "../config/theme.ts";
-import { mcpAdoptedWarning, mcpState } from "../agent/agent.mjs";
+import { mcpAdoptedWarning, mcpState } from "../agent/agent.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { defaultKeys } from "../config/defaults.ts";
 import { parseConfig } from "../config/config.ts";

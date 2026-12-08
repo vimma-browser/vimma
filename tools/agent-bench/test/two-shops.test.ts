@@ -3,7 +3,7 @@ import {
   agentTools,
   AGENT_INSTRUCTIONS,
 } from "../../../packages/vimma-core/src/agent/agent-tools.mjs";
-import { OPEN_RATE } from "../../../packages/vimma-core/src/agent/agent.mjs";
+import { OPEN_RATE } from "../../../packages/vimma-core/src/agent/agent.ts";
 import { runOne, tabIds, waitOutRate } from "../run.ts";
 import { passes } from "../score.ts";
 import { SCRIPTED_PROVIDER, scriptedFetch } from "../scripted.ts";

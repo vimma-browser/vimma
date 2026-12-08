@@ -2,7 +2,7 @@
 // conversation's task ends or asks a checkpoint, and the desktop notification, which names no
 // conversation, host or address.
 import { describe, expect, test } from "vitest";
-import { chatAskNotices, chatEndNotices } from "../src/agent/agent-notices.mjs";
+import { chatAskNotices, chatEndNotices } from "../src/agent/agent-notices.ts";
 import { prepareSave, saveWhat } from "../src/agent/agent-save.mjs";
 
 const pay = {
