@@ -17,10 +17,10 @@
  */
 import { formatBookmarkPath, PLACES_ROOTS } from "../ui/bookmarks.ts";
 import { hasControl } from "../text/strings.ts";
-import { locateKeys, parseToml, tomlTypeName } from "./toml.mjs";
+import { locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
 /** @import { BookmarkletsSetting } from "../ui/bookmarks.ts" */
-/** @import { Path } from "./toml.mjs" */
+/** @import { Path } from "./toml.ts" */
 
 export const BOOKMARKS_FILE = "bookmarks.toml";
 /** A larger file is refused before it is parsed (Behaviour 4). */

@@ -2,7 +2,7 @@
 // keys, the tables configTables names (the config reference and gen-docs look them up by name),
 // and the brief keymap the reference page shows.
 import { describe, expect, test } from "vitest";
-import { MAC_KEYS, configTables, defaultKeys } from "../src/config/defaults.mjs";
+import { MAC_KEYS, configTables, defaultKeys } from "../src/config/defaults.ts";
 
 describe("defaultKeys", () => {
   test("without options it is Linux's, without macOS's keys", () => {

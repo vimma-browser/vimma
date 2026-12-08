@@ -10,10 +10,10 @@ import {
   fromPlaces,
   openBookmarks,
 } from "../src/ui/bookmarks.ts";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 import type { PlacesItem } from "../src/ui/bookmarks.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.

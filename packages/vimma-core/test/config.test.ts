@@ -4,12 +4,12 @@ import {
   mergeWithDefaults,
   parseConfig,
   reloadConfig,
-} from "../src/config/config.mjs";
+} from "../src/config/config.ts";
 import { compileKeymap } from "../src/keys/keymap.mjs";
-import { formatDefaultsToml } from "../src/config/defaults.mjs";
+import { formatDefaultsToml } from "../src/config/defaults.ts";
 import { MODES } from "../src/keys/modes.mjs";
 
-import type { ConfigError } from "../src/config/config.mjs";
+import type { ConfigError } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 

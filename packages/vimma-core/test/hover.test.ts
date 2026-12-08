@@ -14,7 +14,7 @@ import {
 } from "../src/page/hints.mjs";
 import { getAction, resolveActionName } from "../src/keys/actions.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { statusAnnouncement, statusSegments, fitStatus } from "../src/ui/statusbar.mjs";
 
 const rect = { x: 1, y: 2, width: 30, height: 10 };

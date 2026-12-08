@@ -9,8 +9,8 @@ import {
   parseConfig,
   rawUpdatesCheck,
   setConfigKeysText,
-} from "../src/config/config.mjs";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
+} from "../src/config/config.ts";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
 import { withSiteUnbinds } from "../src/keys/keymap.mjs";
 import { resolveActionName } from "../src/keys/actions.mjs";
 

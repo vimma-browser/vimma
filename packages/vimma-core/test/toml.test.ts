@@ -9,7 +9,7 @@ import {
   setTomlKeys,
   tomlLiteral,
   valueEnd,
-} from "../src/config/toml.mjs";
+} from "../src/config/toml.ts";
 import { TomlError, parse } from "../src/vendor/smol-toml/smol-toml.mjs";
 import { budget } from "./budget.ts";
 
