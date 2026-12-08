@@ -5,14 +5,15 @@
 #
 # pull_request, never pull_request_target: nothing here needs a token that can write, and the
 # label is in the event payload for fork pull requests too. labeled and unlabeled re-run the
-# check when the label is added or removed; the newest run for the head commit is the one the
-# ruleset reads. The job is skipped only on a merged pull request: release-please relabels a
-# merged release pull request (`autorelease: pending` to `autorelease: tagged`) after its head
-# branch is deleted, and a run started then cannot find the head commit (#357). A skipped job
-# reports success, which is safe only once merged, because the head is already in main. A closed,
-# unmerged pull request still runs on a label change, so its head commit cannot gain a passing
-# check that a later pull request with the same head would inherit. The detection runs from the
-# base branch's copy of tools/ci/key-guard.mjs; the pull request's own copy runs only while the base has none.
+# check when the label is added or removed; which of two same-named runs on the head commit the
+# ruleset reads is not documented (docs/runbook/ci-mozillas-release-key.md). The job is skipped
+# only on a merged pull request: release-please relabels a merged release pull request
+# (`autorelease: pending` to `autorelease: tagged`) after its head branch is deleted, and a run
+# started then cannot find the head commit (#357). A skipped job reports success, which is safe
+# only once merged, because the head is already in main. A closed, unmerged pull request still
+# runs on a label change, so its head commit cannot gain a passing check that a later pull request
+# with the same head would inherit. The detection runs from the base branch's copy of
+# tools/ci/key-guard.mjs; the pull request's own copy runs only while the base has none.
 name: key-guard
 
 on:
@@ -22,9 +23,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: key-guard-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group. Opening a pull request with labels fires opened and labeled within a
+# second; a group kept whichever run reached it last, which was not always the newest-created,
+# and cancelled the rest, and the ruleset then left the required check unreported until someone
+# re-ran the cancelled run. Each run judges the labels of its own event and takes seconds, so
+# every run is left to finish.
 
 jobs:
   key-guard:
