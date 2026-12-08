@@ -96,6 +96,7 @@ export function wordsOf(s: string) {
 function hasStem(word: string, stem: string) {
   const roots = new Set([stem]);
   if (stem.endsWith("e")) roots.add(stem.slice(0, -1));
+  // Stryker disable next-line StringLiteral: a stem comes from wordsOf, which keeps no empty word
   const last = stem.at(-1) ?? "";
   if (/[bcdfgklmnprstvz]/.test(last)) roots.add(stem + last);
   for (const root of roots) {
@@ -249,6 +250,7 @@ function searchParts(name: string) {
 export function searchName(name: string) {
   const words = wordsOf(name);
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
+  // Stryker disable next-line StringLiteral: "" and the mutant's text: no qualifier, no "able" end
   const last = words.at(-1) ?? "";
   if (
     SEARCH_QUALIFIERS.includes(last) ||
