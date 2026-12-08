@@ -61,6 +61,7 @@ export function lastTaskText(stored: readonly StoredEntry[]): string | null {
   while (stored[end - 1]?.kind === "record") end--;
   if (stored[end - 1]?.kind === "summary") end--;
   let start = end;
+  // Stryker disable next-line OptionalChaining: start > 0 keeps start - 1 inside the array
   while (start > 0 && stored[start - 1]?.kind !== "summary") start--;
   return stored.slice(start, end).find((e) => e.kind === "user")?.text ?? null;
 }

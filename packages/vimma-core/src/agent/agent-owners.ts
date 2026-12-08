@@ -118,6 +118,8 @@ export function conversationContainerName(uid: string): string {
  * container.
  */
 export function conversationOfContainer(name: string | null | undefined): string | null {
+  // Stryker disable next-line StringLiteral: no other string stands in for a missing name, as
+  // "null" and "undefined" do not match the pattern either
   return CONTAINER_NAME.exec(String(name ?? ""))?.[1] ?? null;
 }
 
