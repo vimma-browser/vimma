@@ -99,25 +99,29 @@ export function commandRecords(
  * Why `c` on a row of the add-on picker opens no command picker: the add-on is disabled or not
  * running, in the extension layer's own words, or declares no command the layer would run. The
  * add-on picker stays open, because an empty picker in its place would say less and lose the
- * user's place in the list.
+ * user's place in the list. An add-on whose name shows as nothing (only controls) is named by its
+ * id, as planAddonRun names it, and as "This add-on" when the id shows as nothing too.
  */
 export function noCommandsText({
   name,
+  id,
   enabled,
   running,
 }: {
   name: string;
+  id: string;
   enabled: boolean;
   running: boolean;
 }): string {
+  const subject = shown(name) || shown(id) || "This add-on";
   if (!enabled) {
     // Stryker disable next-line ArrayDeclaration,BooleanLiteral: a disabled add-on is refused before its permission or commands are read
-    const state = { name, enabled, privateAllowed: true, commands: [] };
+    const state = { name: subject, enabled, privateAllowed: true, commands: [] };
     // Stryker disable next-line BooleanLiteral: a disabled add-on is refused before the window is read
-    const off = planAddonRun({ id: name, command: null }, state, { privateWindow: false });
+    const off = planAddonRun({ id: subject, command: null }, state, { privateWindow: false });
     if ("refuse" in off) return off.refuse;
   }
-  return running ? `${shown(name)} has no commands` : `${shown(name)} is not running`;
+  return running ? `${subject} has no commands` : `${subject} is not running`;
 }
 
 /**

@@ -89,6 +89,7 @@ export async function openAddonCommands(s, addonId = null) {
     if (!item) return ADDON_GONE;
     return noCommandsText({
       name: item.display,
+      id: addonId,
       enabled: item.enabled,
       running: !!runningPolicy(addonId),
     });
