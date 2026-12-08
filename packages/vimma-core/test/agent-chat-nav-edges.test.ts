@@ -4,13 +4,13 @@
 // closed. docs/specs/agent-chat-v2.md Behaviours 30-32, V18; the main suite is
 // agent-chat-nav.test.ts.
 import { describe, expect, test } from "vitest";
-import type { Entry } from "../src/agent/agent-chat.mjs";
+import type { Entry } from "../src/agent/agent-chat.ts";
 import {
   entrySearchText,
   findEntry,
   finalReply,
   historyStep,
-} from "../src/agent/agent-chat-nav.mjs";
+} from "../src/agent/agent-chat-nav.ts";
 
 const user = (text: string): Entry => ({ kind: "user", text });
 const agent = (text: string): Entry => ({ kind: "agent", text });

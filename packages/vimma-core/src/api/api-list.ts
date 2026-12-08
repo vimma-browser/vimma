@@ -17,7 +17,7 @@ import {
   serviceFileName,
   serviceFiles,
   serviceStem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.ts";
 import { clockTime, pausedText } from "./api-rate.ts";
 import { staleText } from "./recorded-drift.ts";
@@ -31,9 +31,9 @@ import {
 import { recordedRead, relabelRefusal } from "./recorded-index.ts";
 import { keptFor } from "./recorded-constants.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
-import { quoteLikes } from "../text/strings.mjs";
+import { quoteLikes } from "../text/strings.ts";
 
-import type { ApiAuth } from "../config/apis-file.mjs";
+import type { ApiAuth } from "../config/apis-file.ts";
 import type { LastCall, ServicePause } from "./api-rate.ts";
 import type { RecordedDescription, RecordedOperation } from "./recorded-description.ts";
 import type { NotCovered } from "./recorded-uncovered.mjs";
@@ -1380,6 +1380,7 @@ export function pickState(
           scoped: scoped.map(([k, v, ids]): [string, string, string[]] => {
             return [cut(k), cut(String(v)), [...ids]];
           }),
+          // Stryker disable next-line OptionalChaining: scoped has entries only when values is set
           carried: (values?.carried ?? []).map(([k, ids]): [string, string[]] => {
             return [cut(k), [...ids]];
           }),
@@ -1448,6 +1449,7 @@ export function pickKey(
     return { state: selected === state.selected ? state : { ...state, selected } };
   };
   const row = state.rows[state.selected];
+  // Stryker disable next-line StringLiteral: `shown` is said only when there is a row
   const shown = row ? row.route : "";
   switch (key) {
     case "j":
@@ -1724,12 +1726,14 @@ export function tokenItems(tokens: readonly UnusedToken[]): ApiItem[] {
         {
           state: "token",
           name: t.name,
+          // Stryker disable BooleanLiteral: keysOf gives a token row `d` alone, whatever these say
           recorded: false,
           write: false,
           tokenTry: false,
           unseen: false,
           off: false,
         },
+        // Stryker restore BooleanLiteral
         true,
       ),
       active: false,

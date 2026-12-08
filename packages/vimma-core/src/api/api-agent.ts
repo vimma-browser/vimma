@@ -13,8 +13,8 @@
  * body, its next page's address and a redirect's target, goes back inside the untrusted-content
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
-import { wrapUntrusted } from "../agent/agent.mjs";
-import { nfkc } from "../text/strings.mjs";
+import { wrapUntrusted } from "../agent/agent.ts";
+import { nfkc } from "../text/strings.ts";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
@@ -27,15 +27,15 @@ import {
 } from "./api-reply.ts";
 import { nextTarget } from "./api-pages.ts";
 import { addressForAgent } from "./api-request.ts";
-import { formatBytes } from "../agent/agent-downloads.mjs";
+import { formatBytes } from "../agent/agent-downloads.ts";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.ts";
-import { truncate } from "../ui/statusbar.mjs";
+import { truncate } from "../ui/statusbar.ts";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.ts";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 
 import type { ApiRequest } from "./api-request.ts";
 import type { ApiIndex } from "./openapi-index.ts";
-import type { ApiService } from "../config/apis-file.mjs";
+import type { ApiService } from "../config/apis-file.ts";
 import type { NotCovered } from "./recorded-uncovered.mjs";
 import type { SavedPage, Secrets } from "./api-reply.ts";
 import type { FetchedPage } from "./api-pages.ts";
@@ -857,7 +857,8 @@ export function graphqlVariables(request: Readonly<ApiRequest>): Record<string, 
   try {
     text =
       request.body !== null
-        ? JSON.parse(request.body)?.variables
+        ? // Stryker disable next-line OptionalChaining: for JSON null, the catch also gives {}
+          JSON.parse(request.body)?.variables
         : new URL(request.url).searchParams.get("variables");
     const v = typeof text === "string" ? JSON.parse(text) : text;
     return v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -1179,6 +1180,7 @@ export function callResult(
           "shown: use the service's pages if the status does not say what was wrong",
       }
     : leftOut(replyText, omit, token);
+  // Stryker disable next-line StringLiteral: RETRY_AFTER matches neither "" nor the mutant's text
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
   const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
   if (!("text" in trimmed)) {
@@ -1228,6 +1230,7 @@ export function callResult(
     throw new ApiAgentError(e.message);
   }
   // The derived values too: a next page's address may carry one as well.
+  // Stryker disable next-line StringLiteral: a text that is no Link header gives no next page
   const next = nextOf(scrubToken(net.link ?? "", secrets));
   return {
     ...shaped,
@@ -1357,6 +1360,7 @@ export function writeRecord(
     // recorded-apis behaviours 61 and 63: a model reads the record later, so it holds no value
     // Vimma filled in or fetched.
     url: addressForAgent(request),
+    // Stryker disable next-line OptionalChaining: `sent` is true only when outcome is set
     status: sent ? (outcome?.status ?? null) : null,
     sent,
   };

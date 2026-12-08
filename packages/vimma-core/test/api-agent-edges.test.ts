@@ -6,7 +6,7 @@
 // call or a save returns for each kind of network answer. api-agent.test.ts holds the behaviours
 // themselves.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 import {
   ApiAgentError,
   callResult,
@@ -28,7 +28,7 @@ import {
   writeFields,
 } from "../src/api/api-agent.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 
 const wrapped = (s: string) => `${UNTRUSTED_OPEN}\n${s}\n${UNTRUSTED_CLOSE}`;
 const bytes = (s: string) => new TextEncoder().encode(s);

@@ -272,8 +272,8 @@ deletes it.
 
 **The chat window** (`ui/agent-chat.mjs`; `ui/agent-chat-view.mjs`, which builds its box and
 draws every value in it as text; `ui/agent-chat-markdown.mjs`, which draws an agent's reply from
-core's Markdown tree, `agent-markdown.mjs`; `ui/agent-chat-nav.mjs`, find, the input's history,
-`Y` and `gx` on a reply's links, by core's `agent-chat-nav.mjs` and `agent-chat-links.mjs`;
+core's Markdown tree, `agent-markdown.ts`; `ui/agent-chat-nav.mjs`, find, the input's history,
+`Y` and `gx` on a reply's links, by core's `agent-chat-nav.ts` and `agent-chat-links.ts`;
 `ui/agent-chat-key.mjs`, the API key entry and its masked field;
 `ui/agent-chat-models.mjs`, the model picker and setup, which checks a new endpoint with
 `checkEndpoint` and asks for its key only through the window, and whose `RESTRICTED` entry in

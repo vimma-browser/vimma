@@ -9,7 +9,7 @@ import {
   mergeWithDefaults,
   parseConfig,
   rawUpdatesCheck,
-} from "../src/config/config.mjs";
+} from "../src/config/config.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

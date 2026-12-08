@@ -264,7 +264,7 @@ pub fn clean_label(text: &str, max: usize) -> Option<String> {
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
-/// vimma-core's `unprintable` (control.mjs), the same set: C0, DEL, C1, Unicode's whole
+/// vimma-core's `unprintable` (control.ts), the same set: C0, DEL, C1, Unicode's whole
 /// `Bidi_Control` set (the Arabic letter mark among them), the line and paragraph separators and
 /// the deprecated format characters U+206A to U+206F. A label holding one the core refuses
 /// would make Vimma refuse the whole hello.
@@ -651,7 +651,7 @@ mod tests {
         );
         assert_eq!(clean_label(&"é".repeat(80), 64), Some("é".repeat(64)));
         assert_eq!(clean_label("\u{1}\u{2}", 64), None);
-        // The rest of control.mjs's set: the Arabic letter mark (Bidi_Control), the separators
+        // The rest of control.ts's set: the Arabic letter mark (Bidi_Control), the separators
         // and the deprecated format characters, else Vimma refuses the whole hello.
         assert_eq!(
             clean_label("a\u{61c}b\u{2028}c\u{2029}d\u{206a}e\u{206f}f", 64),

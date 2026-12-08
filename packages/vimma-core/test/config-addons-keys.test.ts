@@ -1,8 +1,8 @@
 // docs/specs/keyboard-logins.md behaviour 12, decisions 10 and 18: `[addons.keys]` in config.toml,
 // checked when the file loads (docs/security/08-config-toml.md F13).
 import { describe, expect, test } from "vitest";
-import { configTables, formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { parseConfig } from "../src/config/config.mjs";
+import { configTables, formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
+import { parseConfig } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 const UBLOCK = "uBlock0@raymondhill.net";

@@ -4,7 +4,7 @@
 // each limit and each refusal the mutation run (issue #1693) found unpinned. Accepted values sit
 // exactly on a limit; refused ones are one step past it, or of a type a loose check would let in.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.ts";
 import {
   AGENT_COMMANDS,
   CONTROL_COMMANDS,
@@ -12,7 +12,7 @@ import {
   RESERVED_COMMANDS,
   parseAgentRequest,
   validateMessage,
-} from "../src/control/control.mjs";
+} from "../src/control/control.ts";
 
 const req = (command: string, args: Record<string, unknown>) => ({
   type: "request",
@@ -190,6 +190,15 @@ describe("agent-api-find's result: the services", () => {
     expect(services([{ ...service, left_out: 0 }])).toEqual([
       "result.services[0].left_out must be a positive integer when present",
     ]);
+  });
+
+  test("proposals, when there, is false alone, and a true is refused by name (behaviour 22)", () => {
+    expect(result("agent-api-find", { services: [service], proposals: false })).toEqual([]);
+    for (const proposals of [true, "off", null]) {
+      expect(result("agent-api-find", { services: [service], proposals })).toEqual([
+        "result.proposals must be false when present",
+      ]);
+    }
   });
 });
 

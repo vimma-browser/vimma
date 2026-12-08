@@ -16,7 +16,7 @@ import {
   browserSetsHeader,
   isHeaderName,
   isServiceName,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { MAX_KEPT_DEFAULTS, MAX_KEPT_HEADERS, nameRefused } from "./recorded-constants.mjs";
 import { MAX_DESCRIPTION_CHARS, readDescription } from "./recorded-description.ts";
 

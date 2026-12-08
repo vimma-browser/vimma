@@ -24,7 +24,7 @@ import {
   removedStems,
   signsIn,
   siteProblem,
-} from "../src/config/apis-file.mjs";
+} from "../src/config/apis-file.ts";
 import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS } from "../src/api/api-reply.ts";
 
 /** checkBase's refusal with `why` after its fixed start. */

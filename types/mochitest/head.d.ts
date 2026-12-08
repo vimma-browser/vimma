@@ -110,6 +110,16 @@ declare function historyOf(browser: MozBrowser): nsISHistory;
  */
 declare function unloadTab(tab: MozTabbrowserTab): Promise<boolean>;
 
+// tests/browser/head_vimma_agent_cli.js
+
+/**
+ * The programs the fake runs by name (python3 for its own `#!/usr/bin/env python3`, and sleep),
+ * each a script in a folder of its own that runs the system's copy. A PATH of the fake's folder
+ * and this one holds no agent CLI the machine has installed, where `/usr/bin` may hold claude or
+ * codex. @param {string} dir  the fake's folder
+ */
+declare function installTools(dir: string): Promise<string>;
+
 // tests/browser/head_vimma_agent_model.js
 
 declare const HttpServer: any;

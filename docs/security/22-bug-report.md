@@ -1,4 +1,4 @@
-## 22. The `:bug` report (`ui/report.mjs`)
+## 22. The `:bug` report (`ui/report.ts`)
 
 `:bug` (or **Copy redacted report** on `about:vimma`) copies a plain-text report of Vimma's state
 to the clipboard, made to be pasted into a public GitHub issue. These rules keep addresses and

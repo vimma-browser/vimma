@@ -14,7 +14,7 @@
  * (agent/agent-prompt.mjs, docs/security/12-agents-mcp.md M90). Pure: ApiHost reads the seen
  * list and asks the gate, ConfigHost writes.
  */
-import { hasInvisible } from "../agent/agent-act.mjs";
+import { hasInvisible } from "../agent/agent-act.ts";
 import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.ts";
 import {
   ACCOUNT_RAW,
@@ -24,8 +24,8 @@ import {
   searchSegment,
   wordsOf,
 } from "./api-words.ts";
-import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
-import { tomlLiteral } from "../config/toml.mjs";
+import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.ts";
+import { tomlLiteral } from "../config/toml.ts";
 import {
   MAX_ONLY_IDS,
   MAX_PROPOSED_IDS,

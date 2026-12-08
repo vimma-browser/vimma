@@ -22,8 +22,8 @@ import {
   signInOf,
   widening,
 } from "../src/api/api-propose.ts";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
-import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
+import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.ts";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
 
@@ -1082,6 +1082,16 @@ describe("the edges of a proposal's values", () => {
         "Vimma already has a service named petstore, and your only adds no operation to the 5 " +
         "in force: use it (vimma_api_find)",
     });
+    // Even when its only would keep none on its own.
+    const none = widening(index, { spec: PET.spec, base: PET.base, only: [] }, proposal(["x"]));
+    expect(none).toHaveProperty("taken");
+  });
+
+  test("a proposal without its checked purpose or only is not written", () => {
+    const p = proposal();
+    const refused = { error: "the proposal is not one Vimma checked; nothing was written" };
+    expect(proposalFile(null, { ...p, purpose: undefined } as never)).toEqual(refused);
+    expect(proposalFile(null, { ...p, only: undefined } as never)).toEqual(refused);
   });
 
   test("a name is never taken from a host of api and www alone", () => {
@@ -1110,6 +1120,12 @@ describe("the edges of :api add's servers", () => {
     expect(error(addBase({ servers: ["http://{region}.pets.example"] }, SPEC))).toBe(
       "no server of the description passes the rules for base (https, not a local address): " +
         "http://{region}.pets.example",
+    );
+    // Nor is one whose variable has no values listed as it is.
+    const url = "http://{region}.pets.example";
+    const templates = [{ url, variables: { region: null } }];
+    expect(error(addBase({ servers: [url], templates }, SPEC))).toBe(
+      `no server of the description passes the rules for base (https, not a local address): ${url}`,
     );
   });
 

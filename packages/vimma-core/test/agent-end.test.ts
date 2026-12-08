@@ -1,7 +1,7 @@
 // docs/specs/agent-chat-v2.md Behaviours 12-14, V6, V7: how a task's end says to go on, when
 // `continue` renews the budget, and the task text `r` brings back.
 import { describe, expect, test } from "vitest";
-import { endHint, isContinue, lastTaskText } from "../src/agent/agent-end.mjs";
+import { endHint, isContinue, lastTaskText } from "../src/agent/agent-end.ts";
 
 describe("the hint under an end line (Behaviour 12)", () => {
   test("one hint per outcome", () => {
@@ -34,6 +34,10 @@ describe("the hint under an end line (Behaviour 12)", () => {
     expect(endHint({ outcome: "done" })).toBe(null);
     expect(endHint({ outcome: "error", error: "500: down", status: 500 })).toBe(null);
     expect(endHint({ outcome: "error", error: "the task failed" })).toBe(null);
+    // Only an error's fields name a next step: a finished task carrying them gets none.
+    expect(
+      endHint({ outcome: "done", status: 401, waited: true, login: "run claude /login" }),
+    ).toBe(null);
   });
 });
 
@@ -87,6 +91,13 @@ describe("the task r brings back (Behaviour 14)", () => {
   test("a task without a summary yet, and none at all", () => {
     expect(lastTaskText([{ kind: "user", text: "only" }])).toBe("only");
     expect(lastTaskText([])).toBe(null);
+    // With no summary at all, the task starts at the first message.
+    expect(
+      lastTaskText([
+        { kind: "user", text: "the task" },
+        { kind: "user", text: "and oat milk" },
+      ]),
+    ).toBe("the task");
     expect(lastTaskText([{ kind: "summary", text: "task done" }])).toBe(null);
   });
 });

@@ -20,7 +20,7 @@ import {
   keptRead,
   ownToolText,
   taskPrompt,
-} from "../src/agent/agent-cli.mjs";
+} from "../src/agent/agent-cli.ts";
 
 const CLAUDE = CLIS["claude-code"];
 if (!CLAUDE) throw new Error("no CLI claude-code");

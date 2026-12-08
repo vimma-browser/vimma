@@ -14,8 +14,8 @@ import {
   tableNameProblem,
   uniqueNamer,
   utf8Over,
-} from "../src/config/bookmarks-file.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+} from "../src/config/bookmarks-file.ts";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 
 const errorsOf = (text: string) => parseBookmarksFile(text).errors;
 const URL_A = "https://e.com/a";

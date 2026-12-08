@@ -25,20 +25,24 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 - `npm test`: Vitest for `packages/vimma-core` and `tools/` (fast, run constantly).
 - `npm run typecheck`: `tsc --checkJs` over `src/**/vimma/**` and `packages/**` (`tsconfig.json`,
-  no Node types), then over `tools/`, tests included (`tools/tsconfig.json`, with Node's),
-  then over `packages/vimma-core`'s tests (`packages/vimma-core/test/tsconfig.json`,
-  with Node's), then over the mochitests and their helpers (`tests/tsconfig.json`, with the
-  harness's globals from `types/mochitest/`), then over the `.sjs` handlers in `tests/browser/`
-  (`tools/sjs-typecheck.ts`, with httpd.js's sandbox globals from `types/sjs/`).
-  `tools/` and vimma-core's tests are moving to TypeScript that Node runs unbuilt (ADR-025); the
-  code Firefox loads and `packages/vimma-core/src` stay JavaScript with JSDoc.
+  no Node types), then over vimma-core's source with only erasable syntax allowed
+  (`packages/vimma-core/tsconfig.json`), then over `tools/`, tests included
+  (`tools/tsconfig.json`, with Node's), then over `packages/vimma-core`'s tests
+  (`packages/vimma-core/test/tsconfig.json`, with Node's), then over the mochitests and their
+  helpers (`tests/tsconfig.json`, with the harness's globals from `types/mochitest/`), then over
+  the `.sjs` handlers in `tests/browser/` (`tools/sjs-typecheck.ts`, with httpd.js's sandbox
+  globals from `types/sjs/`).
+  `tools/` and vimma-core's tests are moving to TypeScript that Node runs unbuilt (ADR-025), and
+  `packages/vimma-core/src` to TypeScript whose types sync-core erases on the way to the browser
+  (ADR-027; `CONTRIBUTING.md`, "TypeScript in vimma-core"). The code Firefox loads from
+  `src/browser/base/content/vimma/` stays JavaScript with JSDoc.
 - `npm run lint`: eslint, prettier, the Markdown and comment wording checks (`tools/md-wording`),
   spec-lint, and arch-lint (`ARCHITECTURE.md` names every `vimma/` folder, `tools/` folder and
   workflow).
 - `npm run gen-docs`: regenerate `docs/bindings.md`, `docs/bindings.json`, `docs/config.md` and
-  `defaults.toml` after changing `actions.mjs` or `defaults.mjs`.
+  `defaults.toml` after changing `actions.ts` or `defaults.ts`.
 - `npm run gen-agent-tools`: regenerate the built-in agent's tool list and system text
-  (`packages/vimma-core/src/agent/agent-tools-data.mjs`) after changing vimma-ctl's MCP tool fixture
+  (`packages/vimma-core/src/agent/agent-tools-data.ts`) after changing vimma-ctl's MCP tool fixture
   (`tools/vimma-ctl/tests/fixtures/mcp/tools-list.json`) or `INSTRUCTIONS` in
   `tools/vimma-ctl/src/mcp/instructions.rs`.
 - `npm run gen-mochitest-head`: regenerate `types/mochitest/head.d.ts`, the type check's
@@ -80,7 +84,11 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   sleep or skip; without evidence of a cause, record the findings on its issue and leave it open.
 - **Core stays pure.** `packages/vimma-core` imports nothing from Firefox (enforced by eslint; do
   not disable the rule). `src/browser/base/content/vimma/core/` is a git-ignored copy made by
-  sync-core: edit `packages/vimma-core` instead.
+  sync-core, with the types of `.ts` modules erased: edit `packages/vimma-core` instead.
+- **New core modules are `.ts`.** `tools/test/mjs-ratchet.test.ts` allows only the `.mjs`
+  modules still to convert. A conversion changes no logic, and
+  `node tools/core-ts.ts same-program origin/main` proves it (`CONTRIBUTING.md`, "TypeScript in
+  vimma-core").
 - **Upstream files.** Vimma's code lives in `src/browser/base/content/vimma/`. Touch upstream
   files only to inject Vimma's, in the smallest hunk possible; a new `.patch` needs a line in
   ADR-003's patch register.
@@ -100,7 +108,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   commits, so do not edit it by hand. Run a squash message through `npx commitlint` before merging.
 - **User-visible change** → update `docs/guide.md` (and its "Features at a glance", or the
   README's status line, when it changes what works).
-- **Keymap changes** (`actions.mjs`, `defaults.mjs`) go one pull request at a time: each
+- **Keymap changes** (`actions.ts`, `defaults.ts`) go one pull request at a time: each
   regenerates the bindings docs and the help snapshot. Screenshot the `ctrl+b ?` overlay.
 - **Baselines and snapshots.** Never change a screenshot baseline or snapshot without saying why
   in the commit body.
@@ -124,7 +132,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 `ARCHITECTURE.md` is the full map, with a line per folder; in short:
 
-- `packages/vimma-core`: dispatcher, key notation, `actions.mjs`, keymap, config, theme, control
+- `packages/vimma-core`: dispatcher, key notation, `actions.ts`, keymap, config, theme, control
   protocol validator, agent gate logic, state tree (pure).
 - `src/browser/base/content/vimma/`:
   - `host/`: `VimmaHost.sys.mjs` (key capture, applies actions to `gBrowser`), `*-ops.mjs` and
@@ -142,6 +150,8 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   `tools/test/mjs-ratchet.test.ts` fails on a new `.mjs`, `.js` or `.cjs` file).
   The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs`; its tests are `.ts`.
   `packages/vimma-core/test/` is under the same ratchet: its tests move to `.ts` (#1114).
+  So is `packages/vimma-core/src`: a new core module is `.ts`, and the `.mjs` modules on the
+  allowlist convert folder by folder (ADR-027, #1246).
 - `tests/browser`: mochitests; `tests/e2e`: socket scenarios and baselines; `tests/contract`:
   protocol fixtures.
 - `docs/`: `README.md` (the index), `guide.md` (users), `security/`, `limits.md`, `runbook/`,
