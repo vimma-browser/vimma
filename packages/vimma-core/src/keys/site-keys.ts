@@ -12,7 +12,7 @@
 
 import { matchSiteRule } from "./editable.ts";
 
-/** @import { Keymap } from "./keymap.ts" */
+import type { Keymap } from "./keymap.ts";
 
 /** Between keys in every message: one key at a time, never run together (decision 3). */
 export const KEY_SEPARATOR = " · ";
@@ -28,23 +28,25 @@ const OPTIONS = Object.freeze({
  * written as in config.toml, a sequence is several arguments (`g c`); the first argument that
  * is not one key refuses the whole line, naming it (decision 2). Keys come back canonical
  * (`<C-k>` is `ctrl+k`) and once each, in the order typed.
- * @param {"siteunbind" | "sitebind"} command
- * @param {string | undefined} text  the argument, as the command line passes it
- * @param {Pick<Keymap, "siteKey">} keymap  the keymap in force, for its prefix and leader
- * @returns {{ kind: "list" }
- *   | { kind: "keys", keys: string[], save: boolean, delete: boolean }
- *   | { kind: "refuse", text: string }}
+ * @param text  the argument, as the command line passes it
+ * @param keymap  the keymap in force, for its prefix and leader
  */
-export function parseSiteKeysCommand(command, text, keymap) {
+export function parseSiteKeysCommand(
+  command: "siteunbind" | "sitebind",
+  text: string | undefined,
+  keymap: Pick<Keymap, "siteKey">,
+):
+  | { kind: "list" }
+  | { kind: "keys"; keys: string[]; save: boolean; delete: boolean }
+  | { kind: "refuse"; text: string } {
   const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
   const { takes, not } = OPTIONS[command];
-  const refuse = (/** @type {string} */ why) => ({
-    kind: /** @type {const} */ ("refuse"),
+  const refuse = (why: string): { kind: "refuse"; text: string } => ({
+    kind: "refuse",
     text: why,
   });
   let option = false;
-  /** @type {string[]} */
-  const keys = [];
+  const keys: string[] = [];
   for (const word of words) {
     // `-` is the minus key; an option is `--` and a word.
     if (word.startsWith("--") && word.length > 2) {
@@ -92,12 +94,9 @@ export function parseSiteKeysCommand(command, text, keymap) {
  * The host of a page with a site: http and https only (decision 5), lower case, without a port,
  * IPv6 without brackets, as the keymap matches `<browser>.currentURI.host`. Null for about:,
  * file:, data:, an extension's page and anything that is not a URL.
- * @param {string} url
- * @returns {string | null}
  */
-export function siteOfUrl(url) {
-  /** @type {URL} */
-  let u;
+export function siteOfUrl(url: string): string | null {
+  let u: URL;
   try {
     u = new URL(url);
   } catch {
@@ -113,11 +112,10 @@ export function siteOfUrl(url) {
  * matches the host, among config.toml's and those `:siteunbind` made, so a key joins the rule
  * that applies there; else the host without a leading `www.`, so that `www.reddit.com` and
  * `old.reddit.com` share one. A trailing dot is dropped.
- * @param {string} host  siteOfUrl's
- * @param {readonly string[]} tables  as written
- * @returns {string}
+ * @param host  siteOfUrl's
+ * @param tables  as written
  */
-export function siteTableFor(host, tables) {
+export function siteTableFor(host: string, tables: readonly string[]): string {
   const hit = matchSiteRule(
     host,
     tables.map((match) => ({ match })),
@@ -132,24 +130,22 @@ export function siteTableFor(host, tables) {
  * for every window, never written anywhere.
  */
 export function createTemporarySiteUnbinds() {
-  /** @type {Map<string, string[]>} */
-  const tables = new Map();
+  const tables = new Map<string, string[]>();
   return {
     /**
-     * @param {string} table @param {readonly string[]} keys  canonical
-     * @returns {string[]} the keys that were not there yet
+     * @param keys  canonical
+     * @returns the keys that were not there yet
      */
-    add(table, keys) {
+    add(table: string, keys: readonly string[]): string[] {
       const now = tables.get(table) ?? [];
       const added = keys.filter((k) => !now.includes(k));
       if (added.length) tables.set(table, [...now, ...added]);
       return added;
     },
     /**
-     * @param {string} table @param {readonly string[]} keys
-     * @returns {string[]} the keys that were there
+     * @returns the keys that were there
      */
-    remove(table, keys) {
+    remove(table: string, keys: readonly string[]): string[] {
       const now = tables.get(table) ?? [];
       const removed = keys.filter((k) => now.includes(k));
       const left = now.filter((k) => !keys.includes(k));
@@ -157,29 +153,29 @@ export function createTemporarySiteUnbinds() {
       else tables.delete(table);
       return removed;
     },
-    /** @param {string} table */
-    keys: (table) => [...(tables.get(table) ?? [])],
+    keys: (table: string) => [...(tables.get(table) ?? [])],
     tables: () => [...tables.keys()],
-    /** @returns {ReadonlyMap<string, readonly string[]>} for keymap `withSiteUnbinds` */
-    entries: () => new Map(tables),
+    /** for keymap `withSiteUnbinds` */
+    entries: (): ReadonlyMap<string, readonly string[]> => new Map(tables),
   };
 }
 
-/** @typedef {ReturnType<typeof createTemporarySiteUnbinds>} TemporarySiteUnbinds */
+export type TemporarySiteUnbinds = ReturnType<typeof createTemporarySiteUnbinds>;
 
-/** @param {readonly string[]} keys */
-const joined = (keys) => keys.join(KEY_SEPARATOR);
-/** @param {readonly string[]} keys @param {string} one @param {string} many */
-const verb = (keys, one, many) => (keys.length === 1 ? one : many);
+const joined = (keys: readonly string[]) => keys.join(KEY_SEPARATOR);
+const verb = (keys: readonly string[], one: string, many: string) =>
+  keys.length === 1 ? one : many;
 
 /**
  * What `:siteunbind` says: the keys it gave the page, and for how long (decision 3).
- * @param {string} table
- * @param {readonly string[]} added
- * @param {readonly string[]} already  keys the site gave the page before
- * @param {"temporary" | "saved"} how
+ * @param already  keys the site gave the page before
  */
-export function unbindMessage(table, added, already, how) {
+export function unbindMessage(
+  table: string,
+  added: readonly string[],
+  already: readonly string[],
+  how: "temporary" | "saved",
+) {
   if (added.length === 0) {
     return `${table}: ${joined(already)} ${verb(already, "goes", "go")} to the page already`;
   }
@@ -193,13 +189,18 @@ export function unbindMessage(table, added, already, how) {
 /**
  * What `:sitebind` says (decision 7): the keys that are Vimma's again; those config.toml still
  * gives the page, which only `--delete` takes back; and those the site did not have.
- * @param {string} table
- * @param {{ bound: readonly string[], saved: readonly string[], idle: readonly string[] }} keys
- * @param {{ deleted?: boolean }} [options]  `--delete` removed `bound` from config.toml too
+ * @param options  `--delete` removed `bound` from config.toml too
  */
-export function bindMessage(table, { bound, saved, idle }, { deleted = false } = {}) {
-  /** @type {string[]} */
-  const parts = [];
+export function bindMessage(
+  table: string,
+  {
+    bound,
+    saved,
+    idle,
+  }: { bound: readonly string[]; saved: readonly string[]; idle: readonly string[] },
+  { deleted = false }: { deleted?: boolean } = {},
+) {
+  const parts: string[] = [];
   if (bound.length) {
     const from = deleted ? " (removed from config.toml)" : "";
     parts.push(`${table}: ${joined(bound)} ${verb(bound, "is", "are")} Vimma's again${from}`);
@@ -219,12 +220,12 @@ export function bindMessage(table, { bound, saved, idle }, { deleted = false } =
 /**
  * What `:siteunbind` alone says: the site's keys, those until restart and those in config.toml
  * marked apart (decision 8).
- * @param {string} table
- * @param {{ temporary: readonly string[], saved: readonly string[] }} keys
  */
-export function listMessage(table, { temporary, saved }) {
-  /** @type {string[]} */
-  const parts = [];
+export function listMessage(
+  table: string,
+  { temporary, saved }: { temporary: readonly string[]; saved: readonly string[] },
+) {
+  const parts: string[] = [];
   if (temporary.length) {
     parts.push(`${joined(temporary)} ${verb(temporary, "goes", "go")} to the page until restart`);
   }

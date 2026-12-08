@@ -1,9 +1,5 @@
 import { describe, test, expect } from "vitest";
-import {
-  suggestionListOpen,
-  suggestionStep,
-  SUGGESTION_ACTIONS,
-} from "../src/keys/suggestions.ts";
+import { suggestionListOpen, suggestionStep, SUGGESTION_ACTIONS } from "../src/keys/suggestions.ts";
 
 // docs/specs/page-suggestions.md decision 4: what counts as an open suggestion list.
 

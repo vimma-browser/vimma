@@ -7,12 +7,20 @@
  * tracks a pending prefix itself and the host shows it in the status bar via `pending()`.
  * `element` is a focused text block (docs/specs/element-focus.md): the mode `v` and `y` start from.
  * `index` is the PDF viewer's outline panel (docs/specs/pdf-mode.md decision 10).
- * @typedef {"normal" | "insert" | "visual" | "command" | "hint" | "element" | "help" | "panel"
- *   | "resize" | "index"} Mode
  */
+export type Mode =
+  | "normal"
+  | "insert"
+  | "visual"
+  | "command"
+  | "hint"
+  | "element"
+  | "help"
+  | "panel"
+  | "resize"
+  | "index";
 
-/** @type {readonly Mode[]} */
-export const MODES = Object.freeze([
+export const MODES: readonly Mode[] = Object.freeze([
   "normal",
   "insert",
   "visual",
@@ -30,27 +38,20 @@ export const MODES = Object.freeze([
  * bindings normal mode has, by the document the selected tab shows. `pdf` is Firefox's PDF viewer,
  * whose trie is normal's with `[modal.pdf]` merged over it; `page` is every other document. Every
  * other mode has one trie whatever the context.
- * @typedef {"page" | "pdf"} Context
  */
+export type Context = "page" | "pdf";
 
-/** @type {readonly Context[]} */
-export const CONTEXTS = Object.freeze(["page", "pdf"]);
+export const CONTEXTS: readonly Context[] = Object.freeze(["page", "pdf"]);
 
-/**
- * @param {string} context
- * @returns {context is Context}
- */
-export function isContext(context) {
-  return /** @type {readonly string[]} */ (CONTEXTS).includes(context);
+export function isContext(context: string): context is Context {
+  return (CONTEXTS as readonly string[]).includes(context);
 }
 
 /**
  * The names a `[modal.<name>]` table and an `[unbind] <name>` list take: a mode, or a context
  * other than `page` (whose bindings are normal mode's).
- * @param {string} name
- * @returns {name is Mode | "pdf"}
  */
-export function isKeymapTable(name) {
+export function isKeymapTable(name: string): name is Mode | "pdf" {
   return isMode(name) || (name !== "page" && isContext(name));
 }
 
@@ -58,8 +59,13 @@ export function isKeymapTable(name) {
  * Modes in which leading digits are a count (`3gt`); in the side panel `4j` and `12G`
  * (docs/specs/side-panel-counts.md decision 1).
  */
-/** @type {ReadonlySet<Mode>} */
-export const COUNT_MODES = new Set(["normal", "visual", "element", "resize", "panel"]);
+export const COUNT_MODES: ReadonlySet<Mode> = new Set([
+  "normal",
+  "visual",
+  "element",
+  "resize",
+  "panel",
+]);
 
 /**
  * Modes whose own keys a question never takes: a hint label is typed from any `[modal]
@@ -68,14 +74,9 @@ export const COUNT_MODES = new Set(["normal", "visual", "element", "resize", "pa
  * permission prompt timed to the mode, and one agent grant releases a whole task's calls, so
  * Firefox's permission prompts, the agent question and the update question stand back in these
  * modes as they do for Vimma's own surfaces; Esc leaves the mode, and then `y` answers.
- * @type {ReadonlySet<Mode>}
  */
-export const KEY_KEEPING_MODES = new Set(["hint", "visual", "element"]);
+export const KEY_KEEPING_MODES: ReadonlySet<Mode> = new Set(["hint", "visual", "element"]);
 
-/**
- * @param {string} mode
- * @returns {mode is Mode}
- */
-export function isMode(mode) {
-  return /** @type {readonly string[]} */ (MODES).includes(mode);
+export function isMode(mode: string): mode is Mode {
+  return (MODES as readonly string[]).includes(mode);
 }

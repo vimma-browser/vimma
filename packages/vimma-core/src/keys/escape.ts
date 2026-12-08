@@ -8,18 +8,22 @@
  */
 import { isMode } from "./modes.ts";
 
-/** @import { Mode } from "./modes.ts" */
+import type { Mode } from "./modes.ts";
 
-/**
- * @typedef {{ kind: "pass" }
- *   | { kind: "cancel", mode: Mode }
- *   | { kind: "action", action: { id: string }, mode: Mode, blur?: true,
- *       collapseSelection?: true, afterPage?: true }} EscapeResult
- */
+export type EscapeResult =
+  | { kind: "pass" }
+  | { kind: "cancel"; mode: Mode }
+  | {
+      kind: "action";
+      action: { id: string };
+      mode: Mode;
+      blur?: true;
+      collapseSelection?: true;
+      afterPage?: true;
+    };
 
 /** Per mode: the action Esc runs, and whether it returns to the mode an overlay came from. */
-/** @type {Record<Exclude<Mode, "normal">, { id: string, back?: true, extra?: object }>} */
-const EXITS = {
+const EXITS: Record<Exclude<Mode, "normal">, { id: string; back?: true; extra?: object }> = {
   insert: { id: "mode.normal", extra: { blur: true } },
   visual: { id: "mode.normal", extra: { collapseSelection: true } },
   command: { id: "command.cancel" },
@@ -32,14 +36,25 @@ const EXITS = {
   index: { id: "index.close", back: true },
 };
 
+interface EscapeState {
+  mode: Mode;
+  pending?: boolean;
+  previous?: Mode;
+  hovering?: boolean;
+}
+
 /**
- * @param {{ mode: Mode, pending?: boolean, previous?: Mode, hovering?: boolean }} state
+ * @param state
  *   `pending`: a prefix, key sequence or count is pending; `previous`: the mode an overlay
  *   (help, panel, resize) was opened from; `hovering`: the selected tab holds a hover
  *   (docs/specs/hover.md decision 5)
- * @returns {EscapeResult}
  */
-export function resolveEscape({ mode, pending = false, previous = "normal", hovering = false }) {
+export function resolveEscape({
+  mode,
+  pending = false,
+  previous = "normal",
+  hovering = false,
+}: EscapeState): EscapeResult {
   for (const m of [mode, previous]) if (!isMode(m)) throw new Error(`unknown mode "${m}"`);
   if (pending) return Object.freeze({ kind: "cancel", mode });
   // Firefox's stop, once the page has had Esc and left it alone (docs/specs/firefox-keys.md
