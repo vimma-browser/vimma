@@ -174,6 +174,7 @@ export function parseKey(text: string): Chord {
  * Canonical text for a chord. Non-canonical input (e.g. shift on "?") is canonicalised.
  */
 export function formatKey(chord: Chord): string {
+  // Stryker disable next-line ObjectLiteral: the fallback repeats chord's own key and shift, which the spread below already copies
   const norm = normaliseKey(chord.key, chord.shift) ?? { key: chord.key, shift: chord.shift };
   const c = { ...chord, ...norm };
   const mods = MOD_ORDER.filter((m) => c[m]);
@@ -263,6 +264,7 @@ export function displayBinding(
   { prefix, leader }: { prefix: Chord; leader: Chord },
 ): string {
   const words: string[] = [];
+  // Stryker disable next-line MethodExpression: an empty segment adds no word, so leaving the empty strings in changes nothing
   for (const seg of text.trim().split(/\s+/).filter(Boolean)) {
     if (seg.toLowerCase().startsWith("prefix+")) {
       words.push(displayKey(prefix), displayKey(parseKey(seg.slice("prefix+".length))));
@@ -327,6 +329,7 @@ const US_CODES: Record<string, [string, string]> = {
   Comma: [",", "<"],
   Period: [".", ">"],
   Slash: ["/", "?"],
+  // Stryker disable next-line StringLiteral: the ten digits index the ten shifted characters, so the fallback is never read
   ...Object.fromEntries([..."0123456789"].map((d, i) => [`Digit${d}`, [d, ")!@#$%^&*("[i] ?? ""]])),
 };
 

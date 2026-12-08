@@ -799,6 +799,7 @@ export function completeCommandLine(line: string, { limit = 20, args = {}, hidde
   if (m?.[2]) {
     const entry = byWord.get(word);
     // A hidden command (an unfinished feature's) completes no argument, as it does not run.
+    // Stryker disable next-line StringLiteral: no command word is also an action name, so with no kind isHidden reads the same command meaning
     const command = entry && !isHidden(word, hidden, "command") ? entry.name : undefined;
     if (command === "tab") {
       const text = rest.slice(m[1]!.length + 1);
@@ -867,6 +868,7 @@ export function pushHistory(h: History, line: string): History {
   if (
     parsed.kind === "run" &&
     parsed.command === "api" &&
+    // Stryker disable next-line StringLiteral: with no text, the placeholder does not start with the word token, as "" does not
     /^token(?:\s|$)/i.test((parsed.text ?? "").trim())
   ) {
     return Object.freeze({ ...h, index: null, draft: "" });
