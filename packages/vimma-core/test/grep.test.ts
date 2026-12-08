@@ -3,6 +3,7 @@ import {
   GREP_CAPS,
   GREP_SCOPE_NAMES,
   closedPreview,
+  closedRows,
   closedSearchText,
   fitAround,
   grepClosed,
@@ -1562,5 +1563,43 @@ describe("live grep: more edges", () => {
     let r = grepPickerKey(s, "ctrl+space").state;
     for (const k of "undefined") r = grepPickerKey(r, k).state;
     expect(r.rows).toEqual([]);
+  });
+});
+
+describe("grep: edges of the replies, the preview and the closed rows", () => {
+  test("null, as a reply, a match or a preview, is dropped", () => {
+    expect(parseGrepReply(null)).toBeNull();
+    expect(parseGrepReply({ count: 1, matches: [null] })).toBeNull();
+    expect(parsePreviewReply(null)).toBeNull();
+  });
+
+  test("blank lines before the match stay out of the preview", () => {
+    const text = "a\n\n\nb\nc";
+    expect(previewLines(text, 6, 7)).toEqual({
+      first: 1,
+      line: 2,
+      at: [0, 1],
+      lines: ["a", "b", "c"],
+    });
+  });
+
+  test("among replies of one rank the earlier keeps its matches", () => {
+    const entries = [0, 1, 2].map(() => ({ rank: 0, reply: reply(2) }));
+    const held = holdReplies(entries, { rows: 3 });
+    expect(held.map((e) => e.reply.matches.length)).toEqual([2, 1, 0]);
+  });
+
+  test("a match outside every field, or in a closed window's missing tab, is no harm", () => {
+    const entries = [closedTab(1, "Ab", "https://c.test/", { closedWindow: true })];
+    expect(closedRows({ text: "Ab", entries, fields: [] }, [{ start: 0, end: 1 }])).toEqual([]);
+    const fields = [{ start: 0, entry: 0, tab: 0, field: "title" as const }];
+    const [row] = closedRows({ text: "Ab", entries, fields }, [{ start: 0, end: 1 }]);
+    expect(row).toMatchObject({ title: "", url: "", host: "", tabCount: 0 });
+  });
+
+  test("tab and shift+tab with no rows leave the picker as it is", () => {
+    const s = openGrepPicker("x");
+    expect(grepPickerKey(s, "tab").state).toBe(s);
+    expect(grepPickerKey(s, "shift+tab").state).toBe(s);
   });
 });
