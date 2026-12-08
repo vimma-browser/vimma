@@ -37,8 +37,10 @@ export async function headTypes(): Promise<string> {
   const out = mkdtempSync(join(tmpdir(), "vimma-mochitest-head-"));
   try {
     // A script (not a module) declares its top-level names globally, which is how the harness
-    // runs a head file. No --checkJs: the head files are checked with the tests, in
-    // tests/tsconfig.json; this only emits.
+    // runs a head file. No --checkJs, and --noCheck: the head files are checked with the tests,
+    // in tests/tsconfig.json, and the browser modules they import with the root tsconfig.json;
+    // this only emits. A browser module written as .mts is always checked otherwise, and this
+    // program lacks the module maps (types/*-modules.d.ts) its imports are typed with.
     const tsc = spawnSync(
       process.execPath,
       [
@@ -47,6 +49,7 @@ export async function headTypes(): Promise<string> {
         "--allowJs",
         "--declaration",
         "--emitDeclarationOnly",
+        "--noCheck",
         // A head file reaches core's .ts sources through sync-core's core/<name>.d.mts (ADR-027).
         "--allowImportingTsExtensions",
         "--outDir",

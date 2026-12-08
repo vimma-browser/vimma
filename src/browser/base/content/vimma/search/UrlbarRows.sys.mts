@@ -21,13 +21,12 @@ const GENERAL_PARENT = "generalParent";
 
 let started = false;
 
-/**
- * @typedef {object} ResultGroup
- * @property {string} [group]
- * @property {number} [flex]
- * @property {boolean} [flexChildren]
- * @property {ResultGroup[]} [children]
- */
+export type ResultGroup = {
+  group?: string;
+  flex?: number;
+  flexChildren?: boolean;
+  children?: ResultGroup[];
+};
 
 /**
  * Gives the pages 4 and the suggestions 5 when the address bar's groups put the pages first with
@@ -35,10 +34,8 @@ let started = false;
  * Firefox 161's zero-prefix layout for temporal suggestions (7:6). The groups are built in code
  * (UrlbarPrefs.sys.mjs, makeDefaultResultGroups) and no pref sets a group's share. Idempotent:
  * Firefox caches the groups it returns, so the same object can come back here.
- * @param {ResultGroup} rootGroup
- * @returns {ResultGroup}
  */
-export function pagesFirstFlex(rootGroup) {
+export function pagesFirstFlex(rootGroup: ResultGroup): ResultGroup {
   const main = rootGroup?.children?.at(-1);
   const [pages, suggestions, ...more] = main?.children ?? [];
   if (
@@ -71,8 +68,8 @@ export const UrlbarRows = {
       "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
     );
     const firefoxGetResultGroups = UrlbarPrefs.getResultGroups;
-    /** @param {{ context: { sapName: string } }} options the one argument on 160 and 161 */
-    UrlbarPrefs.getResultGroups = function (options) {
+    /** @param options  the one argument on 160 and 161 */
+    UrlbarPrefs.getResultGroups = function (options: { context: { sapName: string } }) {
       const rootGroup = firefoxGetResultGroups.call(this, options);
       return options?.context?.sapName === "urlbar" ? pagesFirstFlex(rootGroup) : rootGroup;
     };

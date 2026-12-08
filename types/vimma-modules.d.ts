@@ -17,9 +17,9 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/caret.mjs": typeof import("../src/browser/base/content/vimma/actors/caret.mjs");
   "chrome://browser/content/vimma/actors/enter-key.mjs": typeof import("../src/browser/base/content/vimma/actors/enter-key.mjs");
   "chrome://browser/content/vimma/actors/extension-frame.mjs": typeof import("../src/browser/base/content/vimma/actors/extension-frame.mjs");
-  "chrome://browser/content/vimma/actors/grep-matcher.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-matcher.mjs");
+  "chrome://browser/content/vimma/actors/grep-matcher.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-matcher.mts");
   "chrome://browser/content/vimma/actors/grep-page.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-page.mjs");
-  "chrome://browser/content/vimma/actors/grep-worker.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-worker.mjs");
+  "chrome://browser/content/vimma/actors/grep-worker.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-worker.mts");
   "chrome://browser/content/vimma/actors/hint-collect.mjs": typeof import("../src/browser/base/content/vimma/actors/hint-collect.mjs");
   "chrome://browser/content/vimma/actors/hover.mjs": typeof import("../src/browser/base/content/vimma/actors/hover.mjs");
   "chrome://browser/content/vimma/actors/link-at.mjs": typeof import("../src/browser/base/content/vimma/actors/link-at.mjs");
@@ -253,8 +253,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/window-state.mjs": typeof import("../src/browser/base/content/vimma/host/window-state.mjs");
   "chrome://browser/content/vimma/host/workspace-ops.mjs": typeof import("../src/browser/base/content/vimma/host/workspace-ops.mjs");
   "chrome://browser/content/vimma/omarchy/OmarchyHook.sys.mjs": typeof import("../src/browser/base/content/vimma/omarchy/OmarchyHook.sys.mjs");
-  "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mjs");
-  "chrome://browser/content/vimma/search/UrlbarRows.sys.mjs": typeof import("../src/browser/base/content/vimma/search/UrlbarRows.sys.mjs");
+  "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mts");
+  "chrome://browser/content/vimma/search/UrlbarRows.sys.mjs": typeof import("../src/browser/base/content/vimma/search/UrlbarRows.sys.mts");
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs");
   "chrome://browser/content/vimma/services/ApiKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiKeys.sys.mjs");
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs");
@@ -272,8 +272,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/setup/flow.mjs": typeof import("../src/browser/base/content/vimma/setup/flow.mjs");
   "chrome://browser/content/vimma/split/PaneView.mjs": typeof import("../src/browser/base/content/vimma/split/PaneView.mjs");
   "chrome://browser/content/vimma/split/layout.mjs": typeof import("../src/browser/base/content/vimma/split/layout.mjs");
-  "chrome://browser/content/vimma/start/StartPage.sys.mjs": typeof import("../src/browser/base/content/vimma/start/StartPage.sys.mjs");
-  "chrome://browser/content/vimma/start/start.mjs": typeof import("../src/browser/base/content/vimma/start/start.mjs");
+  "chrome://browser/content/vimma/start/StartPage.sys.mjs": typeof import("../src/browser/base/content/vimma/start/StartPage.sys.mts");
+  "chrome://browser/content/vimma/start/start.mjs": typeof import("../src/browser/base/content/vimma/start/start.mts");
   "chrome://browser/content/vimma/ui/agent-chat-key.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-key.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-markdown.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-markdown.mjs");
   "chrome://browser/content/vimma/ui/agent-chat-models.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-models.mjs");
