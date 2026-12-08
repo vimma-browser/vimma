@@ -9,7 +9,7 @@
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.ts";
-import { NOTICE_BASE_MS } from "../ui/notice.mjs";
+import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import {
   DEFAULT_CONFIG,
   TABLINE_SETTINGS,
@@ -56,7 +56,7 @@ import {
   WRITE_BACK_SETTINGS,
   inlineSettingNameMessage,
 } from "./bookmarks-file.mjs";
-import { PANEL_NUMBERS } from "../ui/sidepanel.mjs";
+import { PANEL_NUMBERS } from "../ui/sidepanel.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import {
   DOWNLOADS_TOKEN,
@@ -86,7 +86,7 @@ import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.mjs";
 import type { Route } from "./routes.ts";
 import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
 import type { WriteBack } from "./bookmarks-file.mjs";
-import type { PanelNumbers } from "../ui/sidepanel.mjs";
+import type { PanelNumbers } from "../ui/sidepanel.ts";
 import type { ResolvedSearch } from "./search.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 

@@ -8,7 +8,7 @@ export * from "./keys/actions.mjs";
 export * from "./config/defaults.ts";
 export * from "./keys/keymap.mjs";
 export * from "./keys/dispatcher.mjs";
-export * from "./ui/help.mjs";
+export * from "./ui/help.ts";
 export { FIREFOX_SHORTCUTS } from "./keys/firefox-keys.mjs";
 export * from "./workspaces/tabs.ts";
 export * from "./config/toml.ts";
@@ -28,17 +28,22 @@ export * from "./workspaces/workspacedefs.ts";
 export * from "./panes/splitplan.ts";
 export * from "./workspaces/switchplan.ts";
 export * from "./text/textwidth.ts";
+// statusbar.ts re-exports textWidth as well. The flat copy's type check reads statusbar.mjs
+// through its shim, the TypeScript source, which imports this module from packages/ rather than
+// from the flat copy, and so sees two textWidths; naming the export settles it. At run time both
+// are one binding.
+export { textWidth } from "./text/textwidth.ts";
 export * from "./workspaces/tablabels.ts";
 export * from "./workspaces/tabsleep.ts";
 export * from "./page/find.mjs";
-export * from "./ui/statusbar.mjs";
+export * from "./ui/statusbar.ts";
 export * from "./ui/picker.ts";
 export * from "./ui/addons.ts";
-export * from "./ui/sidepanel.mjs";
-export * from "./ui/tabline.mjs";
+export * from "./ui/sidepanel.ts";
+export * from "./ui/tabline.ts";
 export * from "./ui/bookmarks.ts";
 export * from "./control/control.ts";
-export * from "./ui/report.mjs";
+export * from "./ui/report.ts";
 export * from "./config/routes.ts";
 export * from "./page/pageurl.mjs";
 export * from "./panes/layouts.ts";

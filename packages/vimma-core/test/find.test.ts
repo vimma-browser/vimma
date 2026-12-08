@@ -6,7 +6,7 @@ import {
   isCaseSensitive,
   parseScrollPosition,
 } from "../src/page/find.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+import { statusSegments } from "../src/ui/statusbar.ts";
 
 describe("smartcase", () => {
   test.each([
