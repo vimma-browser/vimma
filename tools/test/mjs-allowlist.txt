@@ -55,14 +55,6 @@ packages/vimma-core/src/config/bookmarks-edit.mjs
 packages/vimma-core/src/config/bookmarks-export.mjs
 packages/vimma-core/src/config/bookmarks-file.mjs
 packages/vimma-core/src/config/bookmarks-merge.mjs
-packages/vimma-core/src/config/config.mjs
-packages/vimma-core/src/config/defaults.mjs
-packages/vimma-core/src/config/routes-file.mjs
-packages/vimma-core/src/config/routes.mjs
-packages/vimma-core/src/config/search.mjs
-packages/vimma-core/src/config/site-edit.mjs
-packages/vimma-core/src/config/theme.mjs
-packages/vimma-core/src/config/toml.mjs
 packages/vimma-core/src/index.mjs
 packages/vimma-core/src/keys/actions.mjs
 packages/vimma-core/src/keys/cmdline.mjs

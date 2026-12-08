@@ -19,12 +19,12 @@ import { tomlLiteral } from "../config/toml.mjs";
 import { DEFAULT_THEME_NAME } from "../config/theme.mjs";
 import { mcpAdoptedWarning, mcpState } from "../agent/agent.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
-import { defaultKeys } from "../config/defaults.mjs";
-import { parseConfig } from "../config/config.mjs";
+import { defaultKeys } from "../config/defaults.ts";
+import { parseConfig } from "../config/config.ts";
 
 import type { Keymap } from "../keys/keymap.mjs";
-import type { ResolvedConfig } from "../config/config.mjs";
-import type { TomlEdit } from "../config/toml.mjs";
+import type { ResolvedConfig } from "../config/config.ts";
+import type { TomlEdit } from "../config/toml.ts";
 import type { Chord } from "../keys/keys.mjs";
 
 export type SetupChoice = {

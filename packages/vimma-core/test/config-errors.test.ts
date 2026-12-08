@@ -2,9 +2,9 @@
 // the file Vimma creates (#1270, #1273, #1283, #1284): each names the line the user wrote and
 // says what to write instead.
 import { describe, expect, test } from "vitest";
-import { addAgentProviderText, formatConfigError, parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate } from "../src/config/defaults.mjs";
-import { parseToml } from "../src/config/toml.mjs";
+import { addAgentProviderText, formatConfigError, parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate } from "../src/config/defaults.ts";
+import { parseToml } from "../src/config/toml.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

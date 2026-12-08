@@ -12,8 +12,8 @@ import {
   resolveRoutes,
   routeDomainFor,
   validateRoutes,
-} from "../../src/config/routes.mjs";
-import { appendRouteFileText, parseRoutesFile } from "../../src/config/routes-file.mjs";
+} from "../../src/config/routes.ts";
+import { appendRouteFileText, parseRoutesFile } from "../../src/config/routes-file.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 
 /** The one route a valid rule resolves to; throws when it resolves to none. */

@@ -2,8 +2,8 @@
 // ConfigHost.setConfigKeys. The edit is parsed with parseConfig before the host renames it over
 // config.toml, so a setting step can never leave a file that does not load.
 import { describe, expect, test } from "vitest";
-import { parseConfig, setConfigKeysText } from "../src/config/config.mjs";
-import { formatConfigTemplate } from "../src/config/defaults.mjs";
+import { parseConfig, setConfigKeysText } from "../src/config/config.ts";
+import { formatConfigTemplate } from "../src/config/defaults.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
