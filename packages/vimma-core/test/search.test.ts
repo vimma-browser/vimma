@@ -12,6 +12,7 @@ import {
   searchCompletions,
   toFirefoxTemplate,
 } from "../src/config/search.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 
 import type { ResolvedConfig } from "../src/config/config.ts";
 import type { InstalledEngine } from "../src/config/search.ts";
@@ -689,6 +690,22 @@ describe("[search] values at their edges", () => {
         { alias: "@c", engine: "C" },
       ]).map((c) => c.name),
     ).toEqual(["@a", "@b", "@c"]);
+  });
+
+  // test/comparator.ts: V8 cannot tell these comparators' mutants apart through the order.
+  test("the alias and completion comparators give each pair its sign, and 0 on a tie", () => {
+    const aliases = comparatorOf<{ alias: string }>(
+      () => resolveSearch({ aliases: { b: "B", a: "A", c: "C" } }),
+      hasKey("alias"),
+    );
+    const byAlias = ["a", "b", "c"].map((alias) => ({ alias }));
+    expectOrderSigns(aliases, byAlias, byAlias[1]!);
+    const names = comparatorOf<{ name: string }>(
+      () => searchCompletions([{ alias: "@b", engine: "B" }]),
+      hasKey("name"),
+    );
+    const byName = ["@a", "@b", "@c"].map((name) => ({ name }));
+    expectOrderSigns(names, byName, byName[1]!);
   });
 });
 

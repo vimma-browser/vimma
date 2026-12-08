@@ -26,6 +26,7 @@ import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.ts";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
+import { comparatorOf, expectOrderSigns } from "./comparator.ts";
 
 const PET = {
   name: "petstore",
@@ -646,6 +647,22 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     // Decision 26: a path that keeps every operation, or none, is refused as a file's is.
     expect(refusal({ ...PET, purpose: PURPOSE, only: ["/"] })).toMatch(/keeps every operation/);
     expect(refusal({ ...PET, purpose: PURPOSE, only: ["/a/../b"] })).toMatch(/can match no/);
+  });
+
+  // test/comparator.ts: V8 cannot tell the tie-break's mutants apart through the order.
+  test("the tags' comparator orders by count, then by name, and gives 0 on a tie", () => {
+    const tagCount = (x: unknown) => Array.isArray(x) && typeof x[1] === "number";
+    const cmp = comparatorOf<[string, number]>(
+      () => scopeProblem(described({ a: 101 }), proposal({})),
+      tagCount,
+    );
+    const counts: [string, number][] = [
+      ["z", 5],
+      ["a", 2],
+      ["b", 2],
+      ["c", 1],
+    ];
+    expectOrderSigns(cmp, counts, ["a", 2]);
   });
 
   test("a description of more than 100 operations without only is refused with its tags", () => {
