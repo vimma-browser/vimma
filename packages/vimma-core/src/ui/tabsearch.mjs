@@ -9,7 +9,7 @@
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import { markerWords, sectionOf } from "./picker.mjs";
-import { displayLabel } from "../workspaces/tablabels.mjs";
+import { displayLabel } from "../workspaces/tablabels.ts";
 
 /** @import { PickerItem } from "./picker.mjs" */
 

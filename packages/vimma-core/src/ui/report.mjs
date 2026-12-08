@@ -47,12 +47,16 @@ function endsName(text, at) {
   // Most of what follows a near miss is an ASCII letter or digit: no need for the expression.
   const code = text.charCodeAt(at);
   const c = code | 0x20;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator: a shortcut; ENDS_NAME says the same
   if ((c >= 0x61 && c <= 0x7a) || (c >= 0x30 && c <= 0x39)) return false;
   // A character past ASCII decides alone (`.!?` need what follows): remember each answer.
+  // Stryker disable next-line all: a cache; a character past ASCII decides alone, so its remembered answer is its answer
   const memo = code >= 0x80 && (code < 0xd800 || code > 0xdfff);
+  // Stryker disable next-line ConditionalExpression: a cache; without it ENDS_NAME answers the same
   if (memo && ENDS_BMP[code]) return ENDS_BMP[code] === 1;
   ENDS_NAME.lastIndex = at;
   const ends = ENDS_NAME.test(text);
+  // Stryker disable next-line ConditionalExpression: a cache; only `memo` codes are read back
   if (memo) ENDS_BMP[code] = ends ? 1 : 2;
   return ends;
 }
@@ -93,6 +97,7 @@ function clusterOffsets(run) {
   }
   // Unreachable with the Unicode data Node ships (no non-mark reorders past a cluster's edge,
   // checked over every code point); kept so a future Unicode cannot map an offset wrongly.
+  // Stryker disable next-line all: the fallback is unreachable (above)
   return d === run.normalize("NFD").length ? { text, nfd } : { text: [0], nfd: [0] };
 }
 
@@ -131,9 +136,12 @@ function decomposed(text) {
   let d = 0;
   /** @param {number} n */
   const toText = (n) => {
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: walking past `n` maps the same offsets, sooner
     while (d <= n && t < text.length) {
       STRETCH.lastIndex = t;
+      // Stryker disable next-line OptionalChaining,MethodExpression: STRETCH matches at every offset of a non-empty rest
       const stretch = STRETCH.exec(text)?.[0] ?? text.slice(t);
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: NFD leaves ASCII and U+0080 as they are
       const decomposedStretch = stretch.charCodeAt(0) < 0x80 ? stretch : stretch.normalize("NFD");
       if (decomposedStretch !== stretch) {
         pieces.push({ text: t, nfd: d, run: stretch });
@@ -143,6 +151,7 @@ function decomposed(text) {
       t += stretch.length;
       d += decomposedStretch.length;
     }
+    // Stryker disable next-line ObjectLiteral: `pieces` always holds the piece at 0, which `starts` finds
     const piece = pieces[lastAtMost(starts, n)] ?? { text: 0, nfd: 0 };
     const offset = n - piece.nfd;
     if (offset === 0 || piece.run === undefined) return piece.text + offset;

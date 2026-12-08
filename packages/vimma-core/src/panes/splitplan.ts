@@ -8,9 +8,8 @@
  * match the tree. The host (`PaneView.reconcile`) only applies them, in the documented order.
  */
 
-import { leaves } from "./panes.mjs";
-
-/** @import { Panes } from "./panes.mjs" */
+import { leaves } from "./panes.ts";
+import type { Panes } from "./panes.ts";
 
 /**
  * Firefox's side, as the host reads it. `members`: the tabs of the workspace's
@@ -18,13 +17,14 @@ import { leaves } from "./panes.mjs";
  * `docShellIsActive` is true (only members, leaves and `hidden` tabs are looked at). `hidden`:
  * tabs whose panel carries the visual hiding of zoom (`-moz-subtree-hidden-only-visually`), so
  * the zoomed pane is the member that is not hidden.
- * @typedef {{ members: readonly string[], active: readonly string[],
- *   hidden: readonly string[] }} SplitGroupState
  */
-/**
- * `before: null` moves the panel after the last member.
- * @typedef {{ tab: string, before: string | null }} MoveBefore
- */
+export type SplitGroupState = {
+  members: readonly string[];
+  active: readonly string[];
+  hidden: readonly string[];
+};
+/** `before: null` moves the panel after the last member. */
+export type MoveBefore = { tab: string; before: string | null };
 /**
  * The host applies, in this order: membership (`leave` non-empty: `unsplitTabs()`, then
  * `addTabSplitView` of the remaining members followed by `join`, when they are at least two;
@@ -32,66 +32,66 @@ import { leaves } from "./panes.mjs";
  * `order` moveBefore sequence (computed for that membership: remaining members in their order,
  * then `join`), `showVisually` / `hideVisually`, then `activate` / `deactivate` (docShellIsActive).
  * Every list is empty when Firefox already matches the tree.
- * @typedef {{ join: string[], leave: string[], order: MoveBefore[], activate: string[],
- *   deactivate: string[], hideVisually: string[], showVisually: string[] }} SplitPlan
  */
+export type SplitPlan = {
+  join: string[];
+  leave: string[];
+  order: MoveBefore[];
+  activate: string[];
+  deactivate: string[];
+  hideVisually: string[];
+  showVisually: string[];
+};
+
+export type PlanErrorCode = "cross-workspace" | "bad-state" | "unknown-workspace";
 
 export class PlanError extends Error {
-  /**
-   * @param {"cross-workspace" | "bad-state" | "unknown-workspace"} code
-   * @param {string} message
-   */
-  constructor(code, message) {
+  // `declare`, because a plain field declaration survives type erasure (ADR-027, decision 5).
+  declare code: PlanErrorCode;
+
+  constructor(code: PlanErrorCode, message: string) {
     super(message);
     this.name = "PlanError";
     this.code = code;
   }
 }
 
-/**
- * @param {readonly string[]} list
- * @param {string} what
- */
-function checkUnique(list, what) {
+function checkUnique(list: readonly string[], what: string): void {
   if (new Set(list).size !== list.length) {
     throw new PlanError("bad-state", `${what} lists a tab twice: ${JSON.stringify(list)}`);
   }
 }
 
-/**
- * Positions (in `seq`) of a longest increasing subsequence of `seq`.
- * @param {number[]} seq
- * @returns {Set<number>}
- */
-function longestIncreasing(seq) {
+/** Positions (in `seq`) of a longest increasing subsequence of `seq`. */
+function longestIncreasing(seq: number[]): Set<number> {
   // A seeded first entry is overwritten by the first element, and an empty seq keeps nothing
   // from `from` either way; seq holds distinct ranks, so < and <= find the same run.
   // Stryker disable next-line ArrayDeclaration: see above
-  /** @type {number[]} */
-  const tails = []; // tails[k]: index in seq of the smallest tail of an increasing run of k + 1
+  // tails[k]: index in seq of the smallest tail of an increasing run of k + 1
+  const tails: number[] = [];
   // Stryker disable next-line ArrayDeclaration: see above
-  /** @type {number[]} */
-  const prev = [];
+  // prev[i]: the index before i in its run, or -1
+  const prev: number[] = [];
   seq.forEach((v, i) => {
     let lo = 0;
     let hi = tails.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       // Stryker disable next-line EqualityOperator: see above
-      if (/** @type {number} */ (seq[/** @type {number} */ (tails[mid])]) < v) lo = mid + 1;
+      if (seq[tails[mid]!]! < v) lo = mid + 1;
       else hi = mid;
     }
     // Stryker disable next-line ConditionalExpression,EqualityOperator: tails[-1] is undefined,
     // which ends the walk below as -1 does.
-    prev[i] = lo > 0 ? /** @type {number} */ (tails[lo - 1]) : -1;
+    prev[i] = lo > 0 ? tails[lo - 1]! : -1;
     tails[lo] = i;
   });
-  const keep = new Set();
+  const keep = new Set<number>();
   for (
     // Stryker disable next-line UnaryOperator: see above
-    let i = tails.length ? /** @type {number} */ (tails.at(-1)) : -1;
+    let i = tails.length ? tails.at(-1)! : -1;
     i >= 0;
-    i = /** @type {number} */ (prev[i])
+    i = prev[i]!
   ) {
     keep.add(i);
   }
@@ -101,18 +101,14 @@ function longestIncreasing(seq) {
 /**
  * The fewest moveBefore steps that turn `from` into `to` (same tabs): every tab outside a longest
  * run already in order moves, right to left, before its successor in `to`.
- * @param {readonly string[]} from
- * @param {readonly string[]} to
- * @returns {MoveBefore[]}
  */
-function moves(from, to) {
+function moves(from: readonly string[], to: readonly string[]): MoveBefore[] {
   const rank = new Map(to.map((t, i) => [t, i]));
-  const seq = from.map((t) => /** @type {number} */ (rank.get(t)));
+  const seq = from.map((t) => rank.get(t)!);
   const kept = new Set([...longestIncreasing(seq)].map((i) => from[i]));
-  /** @type {MoveBefore[]} */
-  const out = [];
+  const out: MoveBefore[] = [];
   for (let i = to.length - 1; i >= 0; i--) {
-    const tab = /** @type {string} */ (to[i]);
+    const tab = to[i]!;
     if (!kept.has(tab)) out.push({ tab, before: to[i + 1] ?? null });
   }
   return out;
@@ -124,11 +120,11 @@ function moves(from, to) {
  * visually and inactive, every other leaf is active, and tabs that left are inactive.
  * Decision 14 (one split = one workspace): a member of another workspace simply leaves, and a
  * tree showing a tab outside `workspace.tabs` throws `PlanError("cross-workspace")`.
- * @param {{ readonly tabs: readonly string[], readonly panes: Panes | null }} workspace
- * @param {SplitGroupState} current
- * @returns {SplitPlan}
  */
-export function planSplit(workspace, current) {
+export function planSplit(
+  workspace: { readonly tabs: readonly string[]; readonly panes: Panes | null },
+  current: SplitGroupState,
+): SplitPlan {
   checkUnique(current.members, "members");
   const shown = workspace.panes ? leaves(workspace.panes) : [];
   const tabs = shown.map((l) => l.tab);

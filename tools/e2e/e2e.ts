@@ -308,6 +308,9 @@ async function main() {
         fontconfig: scenarioFontconfig(),
         // The D-Bus remote vimma-open forwards over needs a session bus (Linux only).
         sessionBus: scenario.steps.some((s) => s.external !== undefined),
+        // A Secret Service of the run's own on Linux, so the agent's transcripts are the same
+        // whether or not the machine has libsecret (it carries the D-Bus remote's bus too).
+        keyring: process.platform === "linux",
         discoveryTimeoutMs,
         signal,
         // registered before the browser starts, so SIGINT during the launch cleans it up

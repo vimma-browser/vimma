@@ -14,7 +14,7 @@
  * strict character set, integers and the constant PARK. Anything else refuses (decision 4).
  */
 
-import { pairStep as neutralStep, parkedWindow } from "./privatepair.mjs";
+import { pairStep as neutralStep, parkedWindow } from "./privatepair.ts";
 
 /** Where the window not in use waits: a special workspace, hidden unless toggled. */
 export const PARK = "special:vimma";
@@ -27,34 +27,34 @@ export const QUERY_VERSION = "j/version";
 /** The Lua dialect's no-op: `ok` with a Lua config, an error with a legacy one. */
 export const PROBE_LUA = "dispatch hl.dsp.no_op()";
 
-/** @typedef {"lua" | "legacy"} Dialect */
-/** @typedef {number | { name: string } | typeof PARK} HyprWorkspace */
+export type Dialect = "lua" | "legacy";
+export type HyprWorkspace = number | { name: string } | typeof PARK;
 
-/**
- * @typedef {{ verb: "move", window: string, workspace: HyprWorkspace }
- *   | { verb: "focus", window: string }
- *   | { verb: "swap", window: string, other: string }
- *   | { verb: "fullscreen", window: string, internal: number, client: number }
- *   | { verb: "float", window: string, on: boolean }
- *   | { verb: "resize", window: string, x: number, y: number }
- *   | { verb: "position", window: string, x: number, y: number }
- *   | { verb: "noop" }} Command
- */
+export type Command =
+  | { verb: "move"; window: string; workspace: HyprWorkspace }
+  | { verb: "focus"; window: string }
+  | { verb: "swap"; window: string; other: string }
+  | { verb: "fullscreen"; window: string; internal: number; client: number }
+  | { verb: "float"; window: string; on: boolean }
+  | { verb: "resize"; window: string; x: number; y: number }
+  | { verb: "position"; window: string; x: number; y: number }
+  | { verb: "noop" };
 
-/**
- * A window as the swap needs it: never its title (decision 8).
- * @typedef {object} Client
- * @property {string} address
- * @property {number} pid
- * @property {{ id: number, name: string }} workspace
- * @property {boolean} floating
- * @property {number} fullscreen        0 none, 1 maximized, 2 fullscreen, 3 both
- * @property {number} fullscreenClient  what the client was told
- * @property {boolean} grouped
- * @property {boolean} pinned
- * @property {[number, number]} at
- * @property {[number, number]} size
- */
+/** A window as the swap needs it: never its title (decision 8). */
+export type Client = {
+  address: string;
+  pid: number;
+  workspace: { id: number; name: string };
+  floating: boolean;
+  /** 0 none, 1 maximized, 2 fullscreen, 3 both */
+  fullscreen: number;
+  /** what the client was told */
+  fullscreenClient: number;
+  grouped: boolean;
+  pinned: boolean;
+  at: [number, number];
+  size: [number, number];
+};
 
 const SIGNATURE = /^[A-Za-z0-9_]{1,128}$/;
 const ADDRESS = /^0x[0-9a-f]{1,16}$/;
@@ -63,16 +63,19 @@ const NONCE = /^vimma-[0-9a-f]{32}$/;
 const MAX_WORKSPACE = 2147483647;
 const MAX_COORD = 1e9;
 
-/** @param {unknown} a @returns {a is string} */
-export const isAddress = (a) => typeof a === "string" && ADDRESS.test(a);
+export const isAddress = (a: unknown): a is string => typeof a === "string" && ADDRESS.test(a);
 
 /**
  * The instance's request and event sockets, or null when the environment does not name one
  * properly (decision 3): no other location, no override.
- * @param {{ signature: string | undefined, runtimeDir: string | undefined }} env
- * @returns {{ request: string, events: string } | null}
  */
-export function hyprSockets({ signature, runtimeDir }) {
+export function hyprSockets({
+  signature,
+  runtimeDir,
+}: {
+  signature: string | undefined;
+  runtimeDir: string | undefined;
+}): { request: string; events: string } | null {
   if (typeof signature !== "string" || !SIGNATURE.test(signature)) return null;
   if (typeof runtimeDir !== "string" || !runtimeDir.startsWith("/")) return null;
   if (runtimeDir.split("/").some((part) => part === "." || part === "..")) return null;
@@ -85,11 +88,11 @@ export function hyprSockets({ signature, runtimeDir }) {
 
 /**
  * The dialect from the replies to QUERY_VERSION and PROBE_LUA.
- * @param {string} versionReply
- * @param {string} probeReply
- * @returns {{ dialect: Dialect, version: string } | { error: string }}
  */
-export function detectDialect(versionReply, probeReply) {
+export function detectDialect(
+  versionReply: string,
+  probeReply: string,
+): { dialect: Dialect; version: string } | { error: string } {
   let info;
   try {
     info = JSON.parse(versionReply);
@@ -106,42 +109,31 @@ export function detectDialect(versionReply, probeReply) {
   return { error: "neither dialect" };
 }
 
-/**
- * A batch's replies, in command order.
- * @param {string} text
- */
-export const splitReplies = (text) => text.split("\n\n\n");
+/** A batch's replies, in command order. */
+export const splitReplies = (text: string) => text.split("\n\n\n");
 
 /**
  * Whether every command of a batch of `count` succeeded. Hyprland runs the rest of a batch
  * after a failure (it is not a transaction), so each reply is checked.
- * @param {string} text
- * @param {number} count
  */
-export function repliesOk(text, count) {
+export function repliesOk(text: string, count: number) {
   const replies = splitReplies(text);
   return replies.length === count && replies.every((r) => r.trim() === "ok");
 }
 
-/** @param {unknown} v @returns {v is number} */
-const isInt = (v) => Number.isSafeInteger(v);
-/** @param {unknown} v */
-const isCoord = (v) => isInt(v) && Math.abs(/** @type {number} */ (v)) < MAX_COORD;
-/** @param {unknown} v */
-const isSize = (v) => isCoord(v) && /** @type {number} */ (v) >= 1;
-/** @param {unknown} v */
-const isFullscreen = (v) => isInt(v) && /** @type {number} */ (v) >= 0 && v <= 3;
+const isInt = (v: unknown): v is number => Number.isSafeInteger(v);
+const isCoord = (v: unknown) => isInt(v) && Math.abs(v as number) < MAX_COORD;
+const isSize = (v: unknown) => isCoord(v) && (v as number) >= 1;
+const isFullscreen = (v: unknown) => isInt(v) && (v as number) >= 0 && v <= 3;
 
 /**
  * A workspace reference the encoder takes, as Lua and legacy text; null when it is not one.
- * @param {unknown} ws
- * @returns {{ lua: string, legacy: string } | null}
  */
-function workspaceText(ws) {
+function workspaceText(ws: unknown): { lua: string; legacy: string } | null {
   if (ws === PARK) return { lua: `"${PARK}"`, legacy: PARK };
   if (isInt(ws) && ws >= 1 && ws <= MAX_WORKSPACE) return { lua: `${ws}`, legacy: `${ws}` };
   if (ws && typeof ws === "object" && "name" in ws) {
-    const { name } = /** @type {{ name: unknown }} */ (ws);
+    const { name } = ws as { name: unknown };
     if (typeof name === "string" && NAME.test(name)) {
       return { lua: `"name:${name}"`, legacy: `name:${name}` };
     }
@@ -153,10 +145,10 @@ function workspaceText(ws) {
  * Where a window's slot is, as the encoder takes it: a numbered workspace by id, a named one
  * by name. Null for a special workspace (the user's scratchpad) or a name outside the safe set:
  * that switch is shown as a window instead.
- * @param {{ id: number, name: string } | null | undefined} ws
- * @returns {HyprWorkspace | null}
  */
-export function workspaceTarget(ws) {
+export function workspaceTarget(
+  ws: { id: number; name: string } | null | undefined,
+): HyprWorkspace | null {
   if (!ws) return null;
   if (isInt(ws.id) && ws.id >= 1 && ws.id <= MAX_WORKSPACE) return ws.id;
   if (typeof ws.name === "string" && NAME.test(ws.name)) return { name: ws.name };
@@ -166,11 +158,8 @@ export function workspaceTarget(ws) {
 /**
  * One command as request text, in `dialect`; the legacy verbs that act on the focused window
  * focus it first. Null when anything is not in the closed set (decision 4).
- * @param {Dialect} dialect
- * @param {Command} cmd
- * @returns {string[] | null}
  */
-export function encodeCommand(dialect, cmd) {
+export function encodeCommand(dialect: Dialect, cmd: Command): string[] | null {
   if (dialect !== "lua" && dialect !== "legacy") return null;
   if (!cmd || typeof cmd !== "object") return null;
   const lua = dialect === "lua";
@@ -227,14 +216,13 @@ export function encodeCommand(dialect, cmd) {
 
 /**
  * Commands as one request: `[[BATCH]]a;b`, one round trip. Null when any command is refused.
- * @param {Dialect} dialect
- * @param {readonly Command[]} commands
- * @returns {{ text: string, count: number } | null}
  */
-export function encodeBatch(dialect, commands) {
+export function encodeBatch(
+  dialect: Dialect,
+  commands: readonly Command[],
+): { text: string; count: number } | null {
   if (!commands.length) return null;
-  /** @type {string[]} */
-  const parts = [];
+  const parts: string[] = [];
   for (const cmd of commands) {
     const encoded = encodeCommand(dialect, cmd);
     if (!encoded) return null;
@@ -272,9 +260,8 @@ const COMMAND = new RegExp(
 /**
  * Whether `text` is a request Vimma may send: one of the two queries, or commands of the
  * closed set, alone or as a batch. HyprIpc refuses anything else.
- * @param {string} text
  */
-export function isAllowedRequest(text) {
+export function isAllowedRequest(text: string) {
   if (text === QUERY_CLIENTS || text === QUERY_VERSION || text === QUERY_ACTIVE_WORKSPACE)
     return true;
   const body = text.startsWith("[[BATCH]]") ? text.slice("[[BATCH]]".length) : text;
@@ -282,16 +269,14 @@ export function isAllowedRequest(text) {
   return body !== "" && body.split(";").every((c) => COMMAND.test(c));
 }
 
-/** @param {unknown} v @returns {v is [number, number]} */
-const isPair = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number");
+const isPair = (v: unknown): v is [number, number] =>
+  Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number");
 
 /**
  * `j/clients` as the swap's records. Titles are dropped here (decision 8); malformed entries
  * are skipped.
- * @param {string} json
- * @returns {Client[]}
  */
-export function parseClients(json) {
+export function parseClients(json: string): Client[] {
   let list;
   try {
     list = JSON.parse(json);
@@ -299,8 +284,7 @@ export function parseClients(json) {
     return [];
   }
   if (!Array.isArray(list)) return [];
-  /** @type {Client[]} */
-  const out = [];
+  const out: Client[] = [];
   for (const c of list) {
     if (!c || typeof c !== "object" || !isAddress(c.address) || !isInt(c.pid)) continue;
     const ws = c.workspace;
@@ -325,12 +309,9 @@ export function parseClients(json) {
 /**
  * The fallback when no title event came: the address of our process's window titled `nonce`.
  * Titles are compared and dropped, never kept.
- * @param {string} json  `j/clients`
- * @param {string} nonce
- * @param {number} pid
- * @returns {string | null}
+ * @param json `j/clients`
  */
-export function findNonce(json, nonce, pid) {
+export function findNonce(json: string, nonce: string, pid: number): string | null {
   if (!isNonceTitle(nonce)) return null;
   let list;
   try {
@@ -344,28 +325,26 @@ export function findNonce(json, nonce, pid) {
   return hit ? hit.address : null;
 }
 
-/** @param {unknown} t */
-export const isNonceTitle = (t) => typeof t === "string" && NONCE.test(t);
+export const isNonceTitle = (t: unknown) => typeof t === "string" && NONCE.test(t);
 
 /**
  * The title a window carries for a moment so Hyprland's event names its address: random,
  * saying nothing about the window (decision 5).
- * @param {Uint8Array} bytes  16 random bytes
+ * @param bytes 16 random bytes
  */
-export function nonceTitle(bytes) {
+export function nonceTitle(bytes: Uint8Array) {
   if (bytes.length !== 16) throw new Error("a nonce takes 16 bytes");
   return `vimma-${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/**
- * @typedef {{ type: "nonce", address: string, nonce: string }
- *   | { type: "close", address: string }
- *   | { type: "open", address: string }
- *   | { type: "move", address: string, workspace: string }} HyprEvent
- */
+export type HyprEvent =
+  | { type: "nonce"; address: string; nonce: string }
+  | { type: "close"; address: string }
+  | { type: "open"; address: string }
+  | { type: "move"; address: string; workspace: string };
 
-/** @param {string} hex  an event's address, without 0x */
-const eventAddress = (hex) => {
+/** @param hex  an event's address, without 0x */
+const eventAddress = (hex: string) => {
   const a = `0x${hex}`;
   return isAddress(a) ? a : null;
 };
@@ -373,11 +352,8 @@ const eventAddress = (hex) => {
 /**
  * One `.socket2.sock` line. A title is compared with the pending nonces and dropped; no other
  * title leaves this function (decision 8).
- * @param {string} line
- * @param {ReadonlySet<string>} nonces
- * @returns {HyprEvent | null}
  */
-export function parseEvent(line, nonces) {
+export function parseEvent(line: string, nonces: ReadonlySet<string>): HyprEvent | null {
   const at = line.indexOf(">>");
   // Stryker disable next-line ConditionalExpression,EqualityOperator: without ">>", data starts in
   // the event's name, which is no hex address; at 0 the name is empty, which no case takes.
@@ -418,10 +394,8 @@ export function parseEvent(line, nonces) {
 
 /**
  * `j/activeworkspace` as a target the encoder takes, or null.
- * @param {string} json
- * @returns {HyprWorkspace | null}
  */
-export function parseActiveWorkspace(json) {
+export function parseActiveWorkspace(json: string): HyprWorkspace | null {
   try {
     const ws = JSON.parse(json);
     // Stryker disable next-line ConditionalExpression,LogicalOperator: workspaceTarget refuses
@@ -436,17 +410,17 @@ export function parseActiveWorkspace(json) {
  * After a swap could not be done: whichever window is in PARK comes out, to the other window's
  * workspace, else the active one, else workspace 1, and the window to show is focused. A window
  * is never left in special:vimma.
- * @param {Client | undefined} show
- * @param {Client | undefined} place
- * @param {HyprWorkspace | null} active  from parseActiveWorkspace
- * @returns {Command[]}
+ * @param active from parseActiveWorkspace
  */
-export function planRescue(show, place, active) {
+export function planRescue(
+  show: Client | undefined,
+  place: Client | undefined,
+  active: HyprWorkspace | null,
+): Command[] {
   const stuck = [show, place].find((c) => c?.workspace.name === PARK);
   const other = stuck === show ? place : show;
   const otherWs = other && other.workspace.name !== PARK ? workspaceTarget(other.workspace) : null;
-  /** @type {Command[]} */
-  const commands = [];
+  const commands: Command[] = [];
   if (stuck) {
     commands.push({ verb: "move", window: stuck.address, workspace: otherWs ?? active ?? 1 });
   }
@@ -455,24 +429,18 @@ export function planRescue(show, place, active) {
   return commands;
 }
 
-/**
- * @typedef {{ kind: "swap" | "plain", parks: boolean, commands: Command[] }
- *   | { kind: "refuse", reason: string }} ShowPlan
- */
+export type ShowPlan =
+  | { kind: "swap" | "plain"; parks: boolean; commands: Command[] }
+  | { kind: "refuse"; reason: string };
 
 /**
  * Show `show` exactly where `place` is, and park `place` (Design: the mechanism). A tiled slot:
  * move in, swap, park, focus; the other tiles keep their boxes. A floating one: exact size and
  * position. Fullscreen is unset first and set again on the shown window. A grouped or pinned
  * slot is not swapped: the window is moved there and focused, nothing parked (decision 6).
- * @param {Dialect} dialect
- * @param {Client} show
- * @param {Client} place
- * @returns {ShowPlan}
  */
-export function planShow(dialect, show, place) {
-  /** @param {string} reason @returns {ShowPlan} */
-  const refuse = (reason) => ({ kind: "refuse", reason });
+export function planShow(dialect: Dialect, show: Client, place: Client): ShowPlan {
+  const refuse = (reason: string): ShowPlan => ({ kind: "refuse", reason });
   if (!isAddress(show.address) || !isAddress(place.address)) return refuse("bad address");
   if (show.address === place.address) return refuse("the same window");
   const ws = workspaceTarget(place.workspace);
@@ -486,21 +454,19 @@ export function planShow(dialect, show, place) {
     if (!isFullscreen(v)) return refuse("bad fullscreen state");
   const X = show.address;
   const Y = place.address;
-  const moveIn =
+  const moveIn: Command[] =
     show.workspace.id === place.workspace.id ? [] : [{ verb: "move", window: X, workspace: ws }];
-  /** @type {Command[]} */
-  let commands;
-  /** @type {"swap" | "plain"} */
-  let kind = "swap";
+  let commands: Command[];
+  let kind: "swap" | "plain" = "swap";
   if (place.grouped || place.pinned) {
     kind = "plain";
-    commands = [.../** @type {Command[]} */ (moveIn), { verb: "focus", window: X }];
+    commands = [...moveIn, { verb: "focus", window: X }];
   } else {
     commands = [];
     if (place.fullscreen) commands.push({ verb: "fullscreen", window: Y, internal: 0, client: 0 });
     if (show.fullscreen) commands.push({ verb: "fullscreen", window: X, internal: 0, client: 0 });
     if (place.floating) {
-      commands.push(.../** @type {Command[]} */ (moveIn));
+      commands.push(...moveIn);
       if (!show.floating) commands.push({ verb: "float", window: X, on: true });
       commands.push(
         { verb: "resize", window: X, x: place.size[0], y: place.size[1] },
@@ -508,7 +474,7 @@ export function planShow(dialect, show, place) {
       );
     } else {
       if (show.floating) commands.push({ verb: "float", window: X, on: false });
-      commands.push(.../** @type {Command[]} */ (moveIn), { verb: "swap", window: X, other: Y });
+      commands.push(...moveIn, { verb: "swap", window: X, other: Y });
     }
     commands.push({ verb: "move", window: Y, workspace: PARK }, { verb: "focus", window: X });
     if (place.fullscreen) {
@@ -527,27 +493,24 @@ export function planShow(dialect, show, place) {
 /**
  * The normal window private was entered from and the private window shown in its place; at most
  * one of them is parked. In memory only (decision 8). Window identifiers are Hyprland addresses.
- * @typedef {import("./privatepair.mjs").Pair} Pair
  */
+export type Pair = import("./privatepair.ts").Pair;
 
-/** @typedef {import("./privatepair.mjs").ShowOp} ShowOp */
+export type ShowOp = import("./privatepair.ts").ShowOp;
 
 /**
  * Hyprland's pair events: core's backend-neutral ones (privatepair.mjs), and `moved` for a
  * movewindowv2 event, which ends the pair only when the parked window left special:vimma.
- * @typedef {import("./privatepair.mjs").PairEvent
- *   | { type: "moved", window: string, workspace: string }} PairEvent
  */
+export type PairEvent =
+  import("./privatepair.ts").PairEvent | { type: "moved"; window: string; workspace: string };
 
 export { parkedWindow };
 
 /**
  * The pair's state machine (decisions 6, 7), privatepair.mjs's, for Hyprland's events.
- * @param {Pair} pair
- * @param {PairEvent} event
- * @returns {{ state: Pair, ops: ShowOp[] }}
  */
-export function pairStep(pair, event) {
+export function pairStep(pair: Pair, event: PairEvent): { state: Pair; ops: ShowOp[] } {
   if (event.type !== "moved") return neutralStep(pair, event);
   if (event.workspace === PARK) return { state: pair, ops: [] };
   return neutralStep(pair, { type: "unparked", window: event.window });
