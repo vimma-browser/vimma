@@ -27,7 +27,7 @@ export * from "./workspaces/snapshot.ts";
 export * from "./workspaces/workspacedefs.ts";
 export * from "./panes/splitplan.ts";
 export * from "./workspaces/switchplan.ts";
-export * from "./text/textwidth.mjs";
+export * from "./text/textwidth.ts";
 export * from "./workspaces/tablabels.ts";
 export * from "./workspaces/tabsleep.ts";
 export * from "./page/find.mjs";

@@ -8,30 +8,27 @@
  * names the expression it replaces; test/fuzz/strings.fuzz.test.ts checks them against it.
  */
 
-/** @param {string} c  one UTF-16 code unit */
-const isSpace = (c) => /\s/.test(c);
+/** @param c  one UTF-16 code unit */
+const isSpace = (c: string) => /\s/.test(c);
 
-/** @param {string} c */
-const isBlank = (c) => c === " " || c === "\t";
+const isBlank = (c: string) => c === " " || c === "\t";
 
 /**
  * `s` without the leading and trailing spaces and tabs: `s.replace(/^[ \t]+|[ \t]+$/g, "")`.
- * @param {string} s
  */
-export function trimBlanks(s) {
+export function trimBlanks(s: string) {
   let start = 0;
   let end = s.length;
-  while (start < end && isBlank(/** @type {string} */ (s[start]))) start++;
-  while (end > start && isBlank(/** @type {string} */ (s[end - 1]))) end--;
+  while (start < end && isBlank(s[start]!)) start++;
+  while (end > start && isBlank(s[end - 1]!)) end--;
   return s.slice(start, end);
 }
 
 /**
  * `s` without its trailing run of `ch`: `s.replace(/ch+$/, "")`.
- * @param {string} s
- * @param {string} ch  one UTF-16 code unit
+ * @param ch  one UTF-16 code unit
  */
-export function trimTrailing(s, ch) {
+export function trimTrailing(s: string, ch: string) {
   let end = s.length;
   while (end > 0 && s[end - 1] === ch) end--;
   return s.slice(0, end);
@@ -40,22 +37,20 @@ export function trimTrailing(s, ch) {
 /**
  * Vim's insert-mode ctrl-w on the end of `s`: the trailing whitespace and the word before it go,
  * as `s.replace(/\S*\s*$/, "")`.
- * @param {string} s
  */
-export function deleteWordBackward(s) {
+export function deleteWordBackward(s: string) {
   let end = s.length;
-  while (end > 0 && isSpace(/** @type {string} */ (s[end - 1]))) end--;
-  while (end > 0 && !isSpace(/** @type {string} */ (s[end - 1]))) end--;
+  while (end > 0 && isSpace(s[end - 1]!)) end--;
+  while (end > 0 && !isSpace(s[end - 1]!)) end--;
   return s.slice(0, end);
 }
 
 /**
  * Whether `s` holds a C0 control character (tab and line feed included) or DEL: the rule for
  * text that `config.toml` gives and for an agent CLI's model wherever it is taken.
- * @param {string} s
  */
-export const hasControl = (s) =>
-  [...s].some((ch) => /** @type {number} */ (ch.codePointAt(0)) < 0x20 || ch === "\x7f");
+export const hasControl = (s: string) =>
+  [...s].some((ch) => ch.codePointAt(0)! < 0x20 || ch === "\x7f");
 
 /** Combining grapheme joiner: a starter that composes with nothing and NFKC keeps. */
 const CGJ = "͏";
@@ -63,15 +58,20 @@ const CGJ = "͏";
 const MAX_NON_STARTERS = 30;
 const MARK = /\p{M}/u;
 
+interface NonStarters {
+  lead: number;
+  trail: number;
+  all: boolean;
+}
+
 /**
  * Whether one code point of an NFKD string has a canonical combining class other than 0. The
  * engine's own normaliser says so, so the answer follows the Unicode data it normalises with,
  * and no table goes stale: NFD moves a non-starter of class above 1 before U+0334 (class 1),
  * and one of class 1 to 239 before U+0345 (class 240, the highest). Every non-starter is a mark
  * (`\p{M}`), so other code points skip the probe.
- * @param {string} c
  */
-function isNonStarter(c) {
+function isNonStarter(c: string) {
   if (!MARK.test(c)) return false;
   const low = `${c}̴`;
   const high = `ͅ${c}`;
@@ -81,16 +81,14 @@ function isNonStarter(c) {
 /**
  * The non-starters at the start and at the end of a code point's NFKD, and whether it is all
  * non-starters (then `lead` counts them all).
- * @param {string} c
- * @returns {{ lead: number, trail: number, all: boolean }}
  */
-function nonStarters(c) {
+function nonStarters(c: string): NonStarters {
   const parts = [...c.normalize("NFKD")];
   let lead = 0;
-  while (lead < parts.length && isNonStarter(/** @type {string} */ (parts[lead]))) lead++;
+  while (lead < parts.length && isNonStarter(parts[lead]!)) lead++;
   if (lead === parts.length) return { lead, trail: lead, all: true };
   let trail = 0;
-  while (isNonStarter(/** @type {string} */ (parts[parts.length - 1 - trail]))) trail++;
+  while (isNonStarter(parts[parts.length - 1 - trail]!)) trail++;
   return { lead, trail, all: false };
 }
 
@@ -105,13 +103,10 @@ function nonStarters(c) {
  * in the NFKD of each character as the format does. No real text has such a run, so other text normalises
  * exactly as before; in one that does, marks past the joiner no longer move before it or
  * compose with the starter before the run, which leaves them as visible marks.
- * @param {string} s
  */
-export function nfkc(s) {
-  /** @type {Map<string, { lead: number, trail: number, all: boolean }>} */
-  const seen = new Map();
-  /** @type {string[]} */
-  const out = [];
+export function nfkc(s: string) {
+  const seen = new Map<string, NonStarters>();
+  const out: string[] = [];
   let from = 0;
   let run = 0;
   let at = 0;
@@ -141,9 +136,8 @@ export function nfkc(s) {
  * Quote marks other than `"` (typographic, guillemets, full-width, CJK corner brackets) as
  * \u escapes: the purpose comes before Vimma's facts, and one of them could look like the end
  * of its quotes. Letters outside ASCII stay as they are.
- * @param {string} s
  */
-export const quoteLikes = (s) =>
+export const quoteLikes = (s: string) =>
   s.replace(
     /[\p{Pi}\p{Pf}\uFF02\uFF07\u2033\u2036\u3003\u300C-\u300F\u301D-\u301F]/gu,
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
