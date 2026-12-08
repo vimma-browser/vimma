@@ -98,7 +98,7 @@ nothing:
 2. The server (`Connection.handshake` in `VimmaControl.sys.mjs`) validates it with core's
    `validateMessage`, refuses a role that is off (`role-off`), and answers with a `challenge`:
    HMAC-SHA256 of the token over `vimma-server` NUL and the nonce (`CHALLENGE_CONTEXT` in
-   `packages/vimma-core/src/control/control.mjs`).
+   `packages/vimma-core/src/control/control.ts`).
 3. The client computes the same value (`protocol::challenge_proof`, with the std-only HMAC in
    `hmac.rs`) and compares in constant time. A mismatch ends the attempt as an impostor, with the
    token unsent.
