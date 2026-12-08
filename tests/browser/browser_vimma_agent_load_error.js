@@ -84,11 +84,13 @@ add_task(async function test_builtin_open_names_the_error_page() {
     const r = await runAgentCommand(conn, state, "agent-open", { url: FAILING, elements: true });
     const tab = tabById(r.tab);
     Assert.ok(tab, "the tab stays open");
-    // The page it shows: a loaded tab's browser has its document.
-    const shown = found(tab.linkedBrowser.documentURI).spec;
-    Assert.ok(
-      shown.startsWith("about:neterror?e=deniedPortAccess"),
-      `the load ended on Firefox's error page: ${shown}`,
+    // The page it shows. The open answers from the top window global's document, which the
+    // browser's own documentURI follows only with a later location change (AgentAct.loadError):
+    // on macOS that change can still be on its way when the reply comes.
+    const shownURI = () => String(tab.linkedBrowser.documentURI?.spec ?? "");
+    await until(
+      () => shownURI().startsWith("about:neterror?e=deniedPortAccess"),
+      "the load ended on Firefox's error page",
     );
     // An open that listed its page, or names none, fails here, as the reads below would.
     if (!("unlisted" in r)) throw new Error(`the open lists a page: ${JSON.stringify(r)}`);
