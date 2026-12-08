@@ -12,7 +12,7 @@ import {
   isPageData,
   isSearchAddress,
   notCoveredText,
-} from "../src/api/recorded-uncovered.mjs";
+} from "../src/api/recorded-uncovered.ts";
 
 describe("page data", () => {
   test("HTML and React Server Components are page data, parameters and case aside", () => {

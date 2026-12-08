@@ -29,14 +29,14 @@ import {
   routeTexts,
 } from "./recorded-description.ts";
 import { recordedRead, relabelRefusal } from "./recorded-index.ts";
-import { keptFor } from "./recorded-constants.mjs";
-import { notCoveredText } from "./recorded-uncovered.mjs";
+import { keptFor } from "./recorded-constants.ts";
+import { notCoveredText } from "./recorded-uncovered.ts";
 import { quoteLikes } from "../text/strings.ts";
 
 import type { ApiAuth } from "../config/apis-file.ts";
 import type { LastCall, ServicePause } from "./api-rate.ts";
 import type { RecordedDescription, RecordedOperation } from "./recorded-description.ts";
-import type { NotCovered } from "./recorded-uncovered.mjs";
+import type { NotCovered } from "./recorded-uncovered.ts";
 
 /** One service file, or one tried service (behaviour 34), as ApiHost lists it. */
 export type ApiListRow = {

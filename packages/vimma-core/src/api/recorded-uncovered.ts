@@ -53,9 +53,8 @@ const MAX_ADDRESS_NAMES = 64;
  * or a query parameter's name holds one of SEARCH_ADDRESS_WORDS whole, or a query parameter is
  * named `q` (Algolia's `/1/indexes/{index}/queries`, Klevu's `/cs/v2/search`, `?q=`). The recorder
  * passes only the answer here; no part of the address is held.
- * @param {string} url
  */
-export function isSearchAddress(url) {
+export function isSearchAddress(url: string) {
   let u;
   try {
     u = new URL(url);
@@ -73,20 +72,20 @@ export function isSearchAddress(url) {
   );
 }
 
-/**
- * @typedef {object} NotCovered
- * @property {number} pageData  own-host script replies that were HTML or RSC
- * @property {Record<string, number>} hosts  at most NAMED_HOSTS other hosts and their requests
- *   with a JSON reply
- * @property {number} elsewhere  requests with a JSON reply to other hosts not named
- */
+export type NotCovered = {
+  /** own-host script replies that were HTML or RSC */
+  pageData: number;
+  /** at most NAMED_HOSTS other hosts and their requests with a JSON reply */
+  hosts: Record<string, number>;
+  /** requests with a JSON reply to other hosts not named */
+  elsewhere: number;
+};
 
 /**
  * Whether a reply's media type is page data: HTML or React Server Components, parameters and
  * case aside.
- * @param {string} contentType
  */
-export function isPageData(contentType) {
+export function isPageData(contentType: string) {
   const type = String(contentType).split(";")[0]?.trim().toLowerCase() ?? "";
   return PAGE_DATA_TYPES.includes(type);
 }
@@ -95,27 +94,24 @@ export function isPageData(contentType) {
  * Whether `host` is held to the characters of a host name (lower-case ASCII letters, digits, `-`
  * inside a label, `.` between labels, at most 253 characters), so that a name a page chose
  * cannot carry spaces, markup or invisible characters into the line.
- * @param {unknown} host
  */
-export function isHostName(host) {
+export function isHostName(host: unknown) {
   return typeof host === "string" && host.length <= 253 && HOST_NAME.test(host);
 }
 
 /** The counts of one recording, kept beside its shapes until the stop. */
 export class Uncovered {
   #pageData = 0;
-  /** @type {Map<string, number>} */
-  #hosts = new Map();
+  #hosts: Map<string, number> = new Map();
   #elsewhere = 0;
-  /** The counted hosts that a search's request went to (isSearchAddress). @type {Set<string>} */
-  #search = new Set();
+  /** The counted hosts that a search's request went to (isSearchAddress). */
+  #search: Set<string> = new Set();
 
   /**
    * Whether a request to `host` could still change the hosts named by being a search's: so that
    * the recorder reads an address only when its answer counts.
-   * @param {string} host
    */
-  wantsSearch(host) {
+  wantsSearch(host: string) {
     if (this.#search.has(host)) return false;
     return this.#hosts.has(host) || (isHostName(host) && this.#hosts.size < MAX_COUNTED_HOSTS);
   }
@@ -129,9 +125,8 @@ export class Uncovered {
    * A script request to another company's host with a JSON reply. A name outside a host name's
    * characters, or past MAX_COUNTED_HOSTS, is counted without it. `search`: the request's
    * address read as a search's (isSearchAddress).
-   * @param {string} host @param {boolean} [search]
    */
-  otherHost(host, search = false) {
+  otherHost(host: string, search = false) {
     const n = this.#hosts.get(host);
     if (n !== undefined) this.#hosts.set(host, n + 1);
     else if (isHostName(host) && this.#hosts.size < MAX_COUNTED_HOSTS) this.#hosts.set(host, 1);
@@ -147,9 +142,8 @@ export class Uncovered {
    * null when nothing was counted. The hosts a search went to are named first, because they are
    * the part of the site a recording misses that a task needs, where a chat, a video or a
    * feature-flag service may be busier; then those with the most requests, ties by name.
-   * @returns {NotCovered | null}
    */
-  summary() {
+  summary(): NotCovered | null {
     const ranked = [...this.#hosts].sort(
       ([a, m], [b, n]) =>
         Number(this.#search.has(b)) - Number(this.#search.has(a)) || n - m || (a < b ? -1 : 1),
@@ -171,7 +165,7 @@ export class Uncovered {
 }
 
 /** A host's name cut in the middle at HOST_COLUMNS; held to ASCII, so one column a character. */
-const cut = (/** @type {string} */ host) =>
+const cut = (host: string) =>
   host.length <= HOST_COLUMNS
     ? host
     : `${host.slice(0, Math.ceil((HOST_COLUMNS - 1) / 2))}…${host.slice(-Math.floor((HOST_COLUMNS - 1) / 2))}`;
@@ -181,9 +175,8 @@ const cut = (/** @type {string} */ host) =>
  * JSON · 9 requests went to a81f-dsn.search.example, which a recording does not cover`. Hosts
  * with the most requests first. It names no purpose, because a page chooses its addresses
  * (decision 55).
- * @param {NotCovered | null | undefined} nc
  */
-export function notCoveredText(nc) {
+export function notCoveredText(nc: NotCovered | null | undefined) {
   if (!nc) return "";
   const parts = [];
   if (nc.pageData > 0) {
@@ -192,13 +185,13 @@ export function notCoveredText(nc) {
     );
   }
   const hosts = Object.entries(nc.hosts).sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1));
-  const went = (/** @type {number} */ n) => `${n} request${n === 1 ? "" : "s"} went to`;
+  const went = (n: number) => `${n} request${n === 1 ? "" : "s"} went to`;
   const items = hosts.map(([host, n], i) => `${i === 0 ? went(n) : `${n} to`} ${cut(host)}`);
   if (nc.elsewhere > 0) {
     items.push(items.length ? `${nc.elsewhere} elsewhere` : `${went(nc.elsewhere)} other hosts`);
   }
   if (items.length) {
-    const last = /** @type {string} */ (items.pop());
+    const last = items.pop()!;
     const listed = items.length ? `${items.join(", ")} and ${last}` : last;
     parts.push(`${listed}, which a recording does not cover`);
   }

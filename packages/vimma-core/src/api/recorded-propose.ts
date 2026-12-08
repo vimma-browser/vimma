@@ -36,7 +36,7 @@ import {
   routeOf,
   routeTexts,
 } from "./recorded-description.ts";
-import { keptFor } from "./recorded-constants.mjs";
+import { keptFor } from "./recorded-constants.ts";
 import { isCheckoutBasket, relabelRefusal } from "./recorded-index.ts";
 import { readsAsPaying } from "./recorded-shape.ts";
 

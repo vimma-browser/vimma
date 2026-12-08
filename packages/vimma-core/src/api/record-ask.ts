@@ -23,42 +23,33 @@ export const RECORD_STARTS = PROPOSALS_PER_CONNECTION;
  * `forget`. A question that ends without an answer holds nothing but its count.
  */
 export class RecordAsks {
-  /** @type {Map<string | number, { task: number, starts: number, noes: Set<string> }>} */
-  #by = new Map();
+  #by: Map<string | number, { task: number; starts: number; noes: Set<string> }> = new Map();
 
-  /** @param {string | number} conn @param {number} task */
-  #of(conn, task) {
+  #of(conn: string | number, task: number) {
     let c = this.#by.get(conn);
     if (!c || c.task !== task) this.#by.set(conn, (c = { task, starts: 0, noes: new Set() }));
     return c;
   }
 
-  /**
-   * Counts a start; false when it is over RECORD_STARTS, which is then refused as `busy`.
-   * @param {string | number} conn @param {number} task
-   */
-  take(conn, task) {
+  /** Counts a start; false when it is over RECORD_STARTS, which is then refused as `busy`. */
+  take(conn: string | number, task: number) {
     const c = this.#of(conn, task);
     if (c.starts >= RECORD_STARTS) return false;
     c.starts++;
     return true;
   }
 
-  /**
-   * Whether a no answered a start of `site` for this caller in this task or connection.
-   * @param {string | number} conn @param {string} site @param {number} task
-   */
-  refused(conn, site, task) {
+  /** Whether a no answered a start of `site` for this caller in this task or connection. */
+  refused(conn: string | number, site: string, task: number) {
     return this.#of(conn, task).noes.has(site);
   }
 
-  /** @param {string | number} conn @param {string} site @param {number} task */
-  sayNo(conn, site, task) {
+  sayNo(conn: string | number, site: string, task: number) {
     this.#of(conn, task).noes.add(site);
   }
 
-  /** The connection ended. @param {string | number} conn */
-  forget(conn) {
+  /** The connection ended. */
+  forget(conn: string | number) {
     this.#by.delete(conn);
   }
 }
@@ -67,9 +58,8 @@ export class RecordAsks {
  * Why a recording had ended when its agent's stop came (behaviour 52), in the agent's words.
  * Each stop reason the result may carry (control.mjs, RECORD_STOPS) has words; an unknown one
  * has neutral ones.
- * @type {Record<string, string>}
  */
-const END_WORDS = {
+const END_WORDS: Record<string, string> = {
   agent: "you stopped it before",
   command: "the user stopped it",
   "task-ended": "the task it was asked for ended",
@@ -82,18 +72,28 @@ const END_WORDS = {
   requests: "it reached its cap of requests",
 };
 
-/** @param {string} reason */
-export const recordEndWords = (reason) =>
+export const recordEndWords = (reason: string) =>
   Object.hasOwn(END_WORDS, reason) ? END_WORDS[reason] : "it ended";
 
-/**
- * @typedef {{ recording: string, site: string, state: "recording" | "stopped",
- *   minutes?: number, requests?: number, operations?: number, excluded?: number,
- *   telemetry?: number, reason?: string, replace_asked?: boolean, not_covered?: string }}
- *   RecordResult  `agent-api-record`'s result; `telemetry`: the writes left out as telemetry
- *   (behaviour 66); `not_covered`: what the recording did not cover, as Vimma wrapped it inside
- *   the untrusted-content delimiters (behaviour 69)
- */
+/** `agent-api-record`'s result. */
+export type RecordResult = {
+  recording: string;
+  site: string;
+  state: "recording" | "stopped";
+  minutes?: number;
+  requests?: number;
+  operations?: number;
+  excluded?: number;
+  /** the writes left out as telemetry (behaviour 66) */
+  telemetry?: number;
+  reason?: string;
+  replace_asked?: boolean;
+  /**
+   * what the recording did not cover, as Vimma wrapped it inside the untrusted-content delimiters
+   * (behaviour 69)
+   */
+  not_covered?: string;
+};
 
 /**
  * The words before what a recording did not cover in a stop's result (behaviour 69), which
@@ -104,14 +104,10 @@ export const NOT_COVERED_INTRO =
   "Use the site's pages for what the recording did not cover; Vimma's count of it names hosts " +
   "that the site's page chose, untrusted content:";
 
-/** @param {number} n */
-const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/**
- * A start's result (behaviour 48): that the recording runs, its caps, and how it goes on.
- * @param {RecordResult} r
- */
-export function recordStartText(r) {
+/** A start's result (behaviour 48): that the recording runs, its caps, and how it goes on. */
+export function recordStartText(r: RecordResult) {
   return (
     `recording ${r.recording} on ${r.site} in your tabs, for at most ${r.minutes ?? 0} minutes ` +
     `or ${grouped(r.requests ?? 0)} requests. Use the site's pages for the task, then call ` +
@@ -124,9 +120,8 @@ export function recordStartText(r) {
  * A stop's result (behaviours 52, 53, 66 and 69): the operations seen, the requests left out as
  * ordering or paying and as telemetry, why it had ended already, whether the user is asked to
  * replace a kept description, and what the recording did not cover.
- * @param {RecordResult} r
  */
-export function recordStopResultText(r) {
+export function recordStopResultText(r: RecordResult) {
   const n = r.operations ?? 0;
   const out = r.excluded ?? 0;
   const seen = n === 0 ? "no operation seen" : `${n} operation${n === 1 ? "" : "s"} seen`;
