@@ -419,7 +419,8 @@ and with these differences:
   extension.
 - Step 7's proof is `node tools/core-ts.ts same-program origin/main`: each converted module,
   with its types erased, must parse to the same program as the `.mjs` of its name at the base
-  (positions, comments and the `.mjs` or `.ts` suffix of import specifiers aside), and each
+  (positions, comments and the `.mjs` or `.ts` suffix of import specifiers aside); a module
+  already `.ts` at the base is held to that `.ts`, its types erased too. Each
   `// Stryker disable` comment must sit before the same statement. A field without `declare`, a
   type import that became a run-time import, or an edited condition fails it.
 - Then run Stryker on the converted files and on the same files at the base, and compare them
