@@ -525,13 +525,26 @@ export function parseOmarchyColors(
   }
   const palette: Palette = {};
   for (const key of PALETTE_KEYS) {
+    // Stryker disable next-line StringLiteral: no key is "", and palette.mode is set again below
     if (key === "mode") continue;
-    const from = [key, ...(BASE_ALIASES[key] ?? [])].find((k) => k in given);
+    const from = [
+      key,
+      // Stryker disable next-line ArrayDeclaration: no colour is named "Stryker was here"
+      ...(BASE_ALIASES[key] ?? []),
+    ].find((k) => k in given);
     if (from) palette[key] = given[from]!;
   }
   for (const key of BASE_KEYS) {
     // A key or stand-in with an invalid value is reported already, at its line.
-    if (key in palette || [key, ...(BASE_ALIASES[key] ?? [])].some((k) => k in raw)) continue;
+    if (
+      key in palette ||
+      [
+        key,
+        // Stryker disable next-line ArrayDeclaration: no key is named "Stryker was here"
+        ...(BASE_ALIASES[key] ?? []),
+      ].some((k) => k in raw)
+    )
+      continue;
     const ansi = BASE_ALIASES[key]?.find((k) => k.startsWith("color"));
     const or = ansi ? ` (or its ANSI name "${ansi}")` : "";
     errors.push({ path: formatPath([key]), message: `missing key "${key}"${or}` });
@@ -844,6 +857,7 @@ export function resolveTheme({
   theme,
   omarchy = null,
   omarchyLightMode = false,
+  // Stryker disable next-line StringLiteral: only "light" picks the light variant
   scheme = "dark",
 }: {
   theme: ThemeConfig;
@@ -948,6 +962,7 @@ export function themeStylesheet({
   omarchyLightMode?: boolean;
   selector?: string;
 }): { css: string; errors: ThemeError[]; warnings: string[] } {
+  // Stryker disable next-line StringLiteral: only "light" picks the light variant
   const dark = resolveTheme({ ...input, scheme: "dark" });
   const tokens = dark.adaptive
     ? dark.tokens

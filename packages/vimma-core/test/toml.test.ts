@@ -962,3 +962,32 @@ describe("setTomlKeys: a dotted line is no sub-table header", () => {
     });
   });
 });
+
+// recorded-apis behaviour 60: `quotedKeys` writes a key that is not bare quoted (a recorded
+// service's `filter[q]`), but an empty key is still no key, and a table made only by dotted
+// lines is matched by the bare key's text, so a quoted one there is refused with its line.
+describe("setTomlKeys: quoted keys", () => {
+  const quoted = (text: string, key: string) =>
+    setTomlKeys(text, [{ table: "defaults", key, value: "x" }], { quotedKeys: true });
+
+  test("an empty key is refused, as without quotedKeys", () => {
+    expect(quoted("[defaults]\na = 1\n", "")).toEqual({
+      ok: false,
+      error: { line: 1, column: 1, message: "not a bare key" },
+    });
+  });
+
+  test("a key that is not bare is written quoted under the table's header", () => {
+    expect(quoted("[defaults]\na = 1\n", "filter[q]")).toEqual({
+      ok: true,
+      text: '[defaults]\na = 1\n"filter[q]" = "x"\n',
+    });
+  });
+
+  test("a key that is not bare in a table made by dotted lines is refused at the table's line", () => {
+    expect(quoted("x = 1\ndefaults.a = 1\n", "filter[q]")).toEqual({
+      ok: false,
+      error: { line: 2, column: 1, message: "defaults is not a plain [defaults] table" },
+    });
+  });
+});

@@ -617,7 +617,7 @@ function isHintCharset(chars: unknown): boolean {
   try {
     hintLabels(0, chars as string);
     return true;
-  } catch {
+  } /* Stryker disable next-line BlockStatement: the one caller reads undefined as false */ catch {
     return false;
   }
 }
@@ -726,6 +726,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       const path = ["keys", name];
       if ((TOP_KEYS.includes(name) && isTable(v)) || strayCheck({ [name]: v })) {
         // A misplaced table's line (#1270) or an update opt-out: unknownKey's errors.
+        // Stryker disable next-line ArrayDeclaration: no near miss is wanted, and no key is near "Stryker was here"
         unknownKey(path, name, []);
         continue;
       }
@@ -1937,6 +1938,7 @@ export function setConfigKeysText(
 
 /** @param raw  parsed TOML @returns everything but `[agent]`, comparable */
 const withoutAgent = (raw: Record<string, unknown>): string =>
+  // Stryker disable next-line ObjectLiteral: a guard: the block goes after the file's last line, under its own header
   JSON.stringify({ ...raw, agent: undefined });
 
 /**
