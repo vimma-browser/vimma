@@ -254,7 +254,6 @@ export function childBlock(descs: readonly BlockDescriptor[], index: number): nu
 }
 
 function within(descs: readonly BlockDescriptor[], i: number, ancestor: number) {
-  // Stryker disable next-line OptionalChaining: every caller passes an index of descs
   for (let p = descs[i]?.parent ?? -1, steps = 0; p >= 0 && steps < descs.length; steps++) {
     if (p === ancestor) return true;
     p = descs[p]?.parent ?? -1;

@@ -478,7 +478,7 @@ describe("hint text filter: properties", () => {
 // Sessions built by hand, as no startHints call makes them: a text session without its filter or
 // its list, and labels a digit can begin without completing. Each pins a fallback that only such
 // a state reaches (#1693).
-describe("hint text filter: hand-built sessions (mutation-tested)", () => {
+describe("hint text filter: hand-built sessions", () => {
   const bare = (labels: string[], extra: Partial<HintState<T>> = {}): HintState<T> => ({
     action: "hint.follow",
     chars: HINT_FILTER_DIGITS,
