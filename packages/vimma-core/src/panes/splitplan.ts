@@ -138,6 +138,8 @@ export function planSplit(
   }
   const target = tabs.length >= 2 ? tabs : [];
   const zoom = workspace.panes?.zoom;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: without a target, hidden
+  // below filters an empty list, and a null zoom finds no pane, so either test only saves work.
   const zoomTab = target.length && zoom ? shown.find((l) => l.pane === zoom)?.tab : undefined;
   // Stryker disable next-line ArrayDeclaration: no tab id is the mutant's text
   const hidden = new Set(zoomTab ? target.filter((t) => t !== zoomTab) : []);

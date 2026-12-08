@@ -112,6 +112,8 @@ export function makeSplit(
   children.forEach((c, i) => {
     const r = ratios[i]!;
     if (
+      // Stryker disable next-line ConditionalExpression: a leaf has no axis, so the axis test
+      // below already refuses it.
       c.type === "split" &&
       c.axis === axis &&
       c.ratios.every((cr) => cr * r >= MIN_RATIO - EPS)
@@ -315,6 +317,8 @@ export function split(
   const parentPath = path.slice(0, -1);
   const parent = path.length ? nodeAt<Split>(s.root, parentPath) : null;
   let root: PaneNode;
+  // Stryker disable next-line ConditionalExpression: the else branch builds the same tree, as the
+  // MethodExpression note above says: replaceAt's makeSplit flattens the halves into the parent.
   if (parent && parent.axis === axis) {
     const i = path[path.length - 1]!;
     const half = parent.ratios[i]! / 2;
@@ -437,7 +441,11 @@ function neighbour(s: Panes, direction: Direction): string | undefined {
         Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > EPS;
   const candidates = new Set(
     rects
-      .filter((r) => r.pane !== s.focus && touches(r.rect) && overlaps(r.rect))
+      .filter(
+        // Stryker disable next-line ConditionalExpression: the focused pane never touches its own
+        // edge (that needs a width or height of 0), so touches() already leaves it out.
+        (r) => r.pane !== s.focus && touches(r.rect) && overlaps(r.rect),
+      )
       .map((r) => r.pane),
   );
   return s.mru.find((p) => candidates.has(p));
@@ -577,10 +585,10 @@ export type PickTab = {
  * "alone" it shows alone and the caller puts it beside the split ("beside",
  * docs/specs/new-tab-in-split.md). Outside a hidden view nothing changes.
  */
-// Stryker disable next-line StringLiteral: newTab is only compared with "pane"
 export function pickTab(
   s: Panes,
   tabId: string,
+  // Stryker disable next-line StringLiteral: newTab is only compared with "pane"
   { opened = false, canJoin = true, newTab = "alone" }: PickTabOptions = {},
 ): PickTab {
   const pane = paneOfTab(s, tabId);
