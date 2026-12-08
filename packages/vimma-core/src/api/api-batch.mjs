@@ -25,7 +25,7 @@ import { buildRecordedRequest } from "./recorded-request.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { ApiService } from "../config/apis-file.ts" */
 
 /** The most writes a batch holds (decision 34): its question stays readable whole. */
 export const MAX_BATCH = MAX_API_CALLS;

@@ -3,8 +3,8 @@
 // renamed or removed with its folder, items the file cannot hold, conflicts on folders, order, and
 // the refusals that write nothing. The everyday cases are in bookmarks-merge.test.ts.
 import { describe, expect, test } from "vitest";
-import { mergeOutside, UNTITLED_FOLDER } from "../src/config/bookmarks-merge.mjs";
-import { MAX_BOOKMARK_DEPTH } from "../src/config/bookmarks-file.mjs";
+import { mergeOutside, UNTITLED_FOLDER } from "../src/config/bookmarks-merge.ts";
+import { MAX_BOOKMARK_DEPTH } from "../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import {
   type Item,

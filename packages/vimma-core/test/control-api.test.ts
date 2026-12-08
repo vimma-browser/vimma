@@ -191,6 +191,15 @@ describe("agent-api-find's result: the services", () => {
       "result.services[0].left_out must be a positive integer when present",
     ]);
   });
+
+  test("proposals, when there, is false alone, and a true is refused by name (behaviour 22)", () => {
+    expect(result("agent-api-find", { services: [service], proposals: false })).toEqual([]);
+    for (const proposals of [true, "off", null]) {
+      expect(result("agent-api-find", { services: [service], proposals })).toEqual([
+        "result.proposals must be false when present",
+      ]);
+    }
+  });
 });
 
 describe("agent-api-find's result: operations or a signature", () => {

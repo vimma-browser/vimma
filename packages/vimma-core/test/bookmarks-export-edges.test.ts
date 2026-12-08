@@ -2,13 +2,13 @@
 // is left out, the names an item left out keeps from the written ones, the depth, line and size
 // limits at their edges, and how describeBookmarksFile names a file's tables.
 import { describe, expect, test } from "vitest";
-import { describeBookmarksFile, exportBookmarks } from "../src/config/bookmarks-export.mjs";
+import { describeBookmarksFile, exportBookmarks } from "../src/config/bookmarks-export.ts";
 import {
   MAX_BOOKMARK_DEPTH,
   MAX_BOOKMARK_LINES,
   MAX_BOOKMARK_TITLE,
   parseBookmarksFile,
-} from "../src/config/bookmarks-file.mjs";
+} from "../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 
 type Node = { guid?: string; typeCode?: number; title?: string; uri?: string; children?: Node[] };

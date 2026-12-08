@@ -9,7 +9,7 @@
  * config.toml's, so moving a rule never changes what it means (decision 4). `:route add`
  * appends to whichever file is the routes file. Pure: the host reads and writes the files.
  */
-import { utf8Over } from "./bookmarks-file.mjs";
+import { utf8Over } from "./bookmarks-file.ts";
 import { formatPath, locateKeys, parseToml } from "./toml.ts";
 import { resolveRoutes, routeBlockFor, validateRouting, validateRoutes } from "./routes.ts";
 

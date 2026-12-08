@@ -55,7 +55,7 @@ import {
   BOOKMARKS_SETTING_NAMES,
   WRITE_BACK_SETTINGS,
   inlineSettingNameMessage,
-} from "./bookmarks-file.mjs";
+} from "./bookmarks-file.ts";
 import { PANEL_NUMBERS } from "../ui/sidepanel.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import {
@@ -85,7 +85,7 @@ import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.mjs";
 import type { Route } from "./routes.ts";
 import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
-import type { WriteBack } from "./bookmarks-file.mjs";
+import type { WriteBack } from "./bookmarks-file.ts";
 import type { PanelNumbers } from "../ui/sidepanel.ts";
 import type { ResolvedSearch } from "./search.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";

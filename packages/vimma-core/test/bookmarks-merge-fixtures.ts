@@ -2,8 +2,8 @@
 // Places trees as promiseBookmarksTree("") gives them, a plan applied to them as BookmarksFile
 // applies it, and the merge run to a quiet state.
 import { expect } from "vitest";
-import { mergeOutside } from "../src/config/bookmarks-merge.mjs";
-import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.mjs";
+import { mergeOutside } from "../src/config/bookmarks-merge.ts";
+import { parseBookmarksFile, planMirror } from "../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 
 export type Item = {
