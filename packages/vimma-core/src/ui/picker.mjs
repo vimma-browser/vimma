@@ -12,11 +12,11 @@ import { AGENT_GLYPH } from "../agent/agent.mjs";
 import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.mjs";
 import { API_LIST_KEYS } from "../api/api-list.mjs";
 import { deleteWordBackward } from "../text/strings.ts";
-import { displayLabel } from "../workspaces/tablabels.mjs";
+import { displayLabel } from "../workspaces/tablabels.ts";
 import { graphemes } from "../text/textwidth.ts";
 
-/** @import { TabLabels } from "../workspaces/tablabels.mjs" */
-/** @import { Workspaces } from "../workspaces/workspaces.mjs" */
+/** @import { TabLabels } from "../workspaces/tablabels.ts" */
+/** @import { Workspaces } from "../workspaces/workspaces.ts" */
 /**
  * @typedef {object} PickerItem
  * @property {string} tabId
@@ -69,7 +69,7 @@ import { graphemes } from "../text/textwidth.ts";
 /** @import { PermissionItem, PermissionOp } from "./sitepermissions.mjs" */
 /** @import { PopupItem } from "./popups.mjs" */
 /** @import { DownloadItem } from "./downloads.mjs" */
-/** @import { SplitItem } from "../panes/splits.mjs" */
+/** @import { SplitItem } from "../panes/splits.ts" */
 /** @import { BookmarkItem } from "./bookmark-open.mjs" */
 /** @import { ApiItem } from "../api/api-list.mjs" */
 /**
