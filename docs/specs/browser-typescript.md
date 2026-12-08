@@ -1,6 +1,6 @@
 # Spec: browser-typescript
 
-Status: draft · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
+Status: accepted · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
 becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-browser.ts`,
 `tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check),
 `package.json` scripts, `tsconfig.json`, `eslint.config.mjs`, `tools/gen-vimma-modules.ts`,
@@ -182,8 +182,13 @@ code (`host/` 110, `services/` 89, `ctl/` 85, `ui/` 49, `actors/` 32) and 231 to
    style across a feature's core half, browser half and tests. The gain in type safety is small,
    because this code is already checked with `strict` and `noUncheckedIndexedAccess`, and the
    hand-written declarations of Firefox's own interfaces (`types/firefox.d.ts`) stay as they are.
-   The conversion stops after the pilot if the pilot shows a cost this spec did not find (open
-   question 1).
+   The conversion stops after the pilot if the pilot shows a cost this spec did not find, because
+   the pilot is the first time the step meets each way a module is loaded. Rejected: leaving the
+   browser code as JavaScript with JSDoc, as ADR-027 decision 11 says today, because two ways of
+   writing types would then stay for good; a ratchet in which old modules convert only when
+   someone chooses to, because it leaves a mixed tree with no end date; and converting everything
+   except `ctl/`, `actors/`, `updates/` and the agent gate, because the most sensitive code would
+   stay the least readable.
 2. **Sources are `.mts`, and imports do not change.** A module `x.mjs` becomes `x.mts` and
    `Foo.sys.mjs` becomes `Foo.sys.mts`, because the type checker resolves an import of `./x.mjs`
    to `x.mts` (Research), so every import, in code and in JSDoc, keeps the specifier Firefox
@@ -241,7 +246,10 @@ code (`host/` 110, `services/` 89, `ctl/` 85, `ui/` 49, `actors/` 32) and 231 to
    erased files must exist when Surfer links them and when the build is configured (Research).
    A new or converted module still needs `npm run import` and `npx surfer build --ui`
    (decision 4). The same commands run
-   `sync-core` too, so that an edit to core stops needing a manual step. A build started without
+   `sync-core` too, so that an edit to core stops needing a manual step. Rejected: a manual
+   `npm run sync-browser` after each edit, because a forgotten run fails silently, and a file
+   watcher, because it is one more process to start and it misses edits made while it is not
+   running. A build started without
    these commands (the binary run by hand) runs the last erased files, as it runs the last copy
    of core today.
 8. **Only erasable syntax.** The configuration that checks `.mts` files sets
@@ -276,7 +284,11 @@ code (`host/` 110, `services/` 89, `ctl/` 85, `ui/` 49, `actors/` 32) and 231 to
     a content process and a worker), because loading is where erasure can fail in a way no unit
     test sees. `ctl/`, `actors/`, `host/AgentGate.sys.mjs`, `services/` and `updates/` convert
     last, so that the step has run on the rest of the tree and through several releases before
-    it touches the control socket, the agent gate, the content process and the updater.
+    it touches the control socket, the agent gate, the content process and the updater. Each of
+    their slices gets a security review by a fresh session, and `updates/` also an update
+    rehearsal (decision 14), because a mistake there reaches the agent boundary or the update
+    chain. Rejected: these folders first, while reviewers are most alert, because the step would
+    then meet its first unknowns in the code where a fault costs most.
 12. **Feature work has the right of way.** In 14 days 215 commits touched this code (Research),
     so a conversion is planned around features, not the other way round:
     - one browser-side conversion pull request is open at a time, because slices of `host/`
@@ -304,7 +316,17 @@ code (`host/` 110, `services/` 89, `ctl/` 85, `ui/` 49, `actors/` 32) and 231 to
     approval, as ADR-027 decision 10 requires for core's. Each slice of a security-sensitive
     folder gets a security review by a fresh session (Security and privacy). Every other slice
     gets a fresh reviewer who re-runs the same-program check and reads the diff of types, and
-    merges when green, since that check shows the slice changes no behaviour.
+    merges when green, since that check shows the slice changes no behaviour. The maintainer
+    approves step 2 of Delivery only; agents merge every other pull request once it is green and
+    its review has passed, including the security-sensitive slices, because the same-program
+    check shows that a slice changes no behaviour and the security review reads the types.
+15. **The groundwork runs alongside core's conversion, the pilot after it.** Steps 1 to 3 of
+    Delivery may merge while core's conversion (#1246) is still under way, because they convert
+    no file and conflict with nothing. The pilot (step 4) and the wave wait until core's
+    conversion has closed, so that the two waves never rename files at the same time. Rejected:
+    waiting for core's conversion and a release with core fully erased before any step, because
+    the groundwork gains nothing from the wait; and converting browser modules in parallel with
+    core's wave, because two renaming waves would conflict.
 
 ## Security and privacy
 
@@ -394,7 +416,7 @@ Each pull request is `Part of` the issue; the last one closes it. Sizes are sour
    module), `search/` (two system modules) and `actors/grep-matcher.mjs` with
    `actors/grep-worker.mjs` (a content-process module and its worker); the ratchet with its
    allowlist of the 148 modules left. It merges right after a release is tagged, and a nightly
-   run must be green before step 5. Go or stop is decided here (open question 1).
+   run must be green before step 5. Go or stop is decided here (decision 1).
 5. docs: `CONTRIBUTING.md`, the contributor instructions, `ARCHITECTURE.md`, the runbook, the note in
    `docs/specs/README.md`.
 6. The wave, one slice per pull request, in this order:
@@ -414,38 +436,4 @@ That is about 35 pull requests.
 
 ## Open questions
 
-1. **Scope.** (a) Convert all 154 modules, with a decision to go on or stop after the pilot.
-   (b) Leave the browser code as JavaScript with JSDoc, as ADR-027 decision 11 says today: no
-   new step and no rename, and two ways of writing types stay for good. (c) A ratchet only: new
-   modules are `.mts`, old ones convert when someone chooses to; the least disruption, and a
-   mixed tree with no end date. (d) Convert everything except `ctl/`, `actors/`, `updates/` and
-   the agent gate: less review, and the most sensitive code stays the least readable.
-   Recommendation: (a), because the mechanism costs little once core has built it (one tool, one
-   line per module in `jar.mn`, no import changes) and a mixed tree is the worst end state; the
-   honest gain is readability and one style, not safety.
-2. **Where the erased files live.** (a) One git-ignored folder, `erased/`, named by `jar.mn`
-   (decisions 3 and 4). (b) Beside each source, with `jar.mn` and the packaging rule untouched and no import or
-   build after a slice, at the price of a generated ignore list and of a source and its twin in
-   one folder. (c) Sources move to a package and all of `<vimma>` is generated. (d) Generated inside
-   `mach build` into the object directory. Recommendation: (a), because the
-   import and build after a slice is a cost contributors already meet whenever a module is
-   added, and it ends with the conversion, while twins in every folder would stay.
-3. **Extension.** (a) `.mts`, with imports unchanged (decision 2). (b) `.ts`, as in core and
-   `tools/`, with `./x.ts` imports that sync rewrites: one extension in the repository, at the
-   price of editing every importer in every conversion and of rewriting the erased text.
-   Recommendation: (a).
-4. **The development loop.** (a) The commands that start a build run the step themselves
-   (decision 7). (b) A manual `npm run sync-browser` after each edit, as `sync-core` is today.
-   (c) A file watcher. Recommendation: (a), and the same for `sync-core`.
-5. **When to start.** (a) After core's conversion (#1246) has closed and one release has shipped
-   with core fully erased, so that the erase step has a record and the two waves never rename
-   files at the same time. (b) Steps 1 to 3 of Delivery alongside core's wave, the pilot after
-   it. (c) Everything now, in parallel. Recommendation: (b), because steps 1 to 3 convert no
-   file and conflict with nothing.
-6. **Security-sensitive folders.** (a) Last, each slice with a security review by a fresh
-   session, `updates/` with a rehearsal (decisions 11 and 14). (b) First, while the step is new
-   and reviewers are most alert. (c) Never (question 1, option (d)). Recommendation: (a).
-7. **Who merges.** (a) The maintainer approves step 2 of Delivery; agents merge every other pull
-   request once it is green and its review has passed (decision 14). (b) The maintainer also
-   approves each security-sensitive slice. Recommendation: (a), because the same-program check
-   shows that a slice changes no behaviour, and the security review reads the types.
+None. The questions this spec raised are answered in Design, decisions 1, 2, 3, 7, 11, 14 and 15.
