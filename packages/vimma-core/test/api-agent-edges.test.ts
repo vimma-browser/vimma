@@ -374,6 +374,10 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
     expect(siteMessage("application/json", '"Forbidden"')).toBeNull();
   });
 
+  test("a reply under a JSON type that does not parse holds no message", () => {
+    expect(siteMessage("application/json", '{"message":"Forbidden"')).toBeNull();
+  });
+
   test("a blank message is passed over for the next one", () => {
     expect(said({ message: "  \t ", detail: "the real one" })).toBe("the real one");
   });
@@ -487,6 +491,14 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
     expect(agentError(() => callResult(write, net, {}))).toMatch(
       /^outcome unknown: the reply is over 2 MiB and was not read, /,
     );
+  });
+
+  // Only a 2xx says that a write was made; a withheld reply of any other status keeps it.
+  test("a withheld reply below 200 keeps its status and says no change was made", () => {
+    const page = reply({ status: 199, contentType: "text/html", bytes: bytes("<p>Hi Ada</p>") });
+    const r = callResult(write, page, { recorded: true });
+    expect(r.status).toBe(199);
+    expect(r.header).toBe("POST https://pets.example/api/pet → 199, its body not shown");
   });
 
   test("an answer without a status or a body, or of another kind, is a network error", () => {

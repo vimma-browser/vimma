@@ -671,6 +671,7 @@ const SAID_CHARS = 200;
 export function siteMessage(
   contentType: string,
   text: string,
+  // Stryker disable next-line ArrayDeclaration: its entry names no field a message is in
   { secrets, omit = [] }: { secrets?: Secrets; omit?: readonly string[] } = {},
 ): string | null {
   // As a recorded call's reply is read (readsAsJson): JSON under a text or script type too.
@@ -1172,6 +1173,7 @@ export function callResult(
   // (recorded-apis behaviour 29). A 2xx one becomes the tool error below.
   // JSON under a text or script type counts, as the recording read it (behaviour 7).
   const replyText = new TextDecoder("utf-8").decode(net.bytes);
+  // Stryker disable next-line StringLiteral: no type/subtype; mediaType reads both as ""
   const errorPage = recorded && !readsAsJson(net.contentType ?? "", replyText, MAX_REPLY_BYTES);
   const trimmed = errorPage
     ? {
