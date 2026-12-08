@@ -9,7 +9,7 @@
  * holds across connections, and keeps its text in the profile, since it holds across restarts.
  */
 
-import { clockTime } from "./api-rate.mjs";
+import { clockTime } from "./api-rate.ts";
 import { AGE_WARNING_DAYS, describedAge } from "./recorded-description.mjs";
 
 /** The window of a daily cap. */

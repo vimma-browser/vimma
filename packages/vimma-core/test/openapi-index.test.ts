@@ -21,7 +21,7 @@ import {
   operationLine,
   operationSignature,
   selectOperations,
-} from "../src/api/openapi-index.mjs";
+} from "../src/api/openapi-index.ts";
 import { budget, growth, LINEAR_GROWTH } from "./budget.ts";
 
 const fixture = (name: string) =>

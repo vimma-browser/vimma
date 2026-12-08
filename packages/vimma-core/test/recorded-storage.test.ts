@@ -20,7 +20,7 @@ import {
 } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { addressForAgent, ApiRequestError } from "../src/api/api-request.mjs";
+import { addressForAgent, ApiRequestError } from "../src/api/api-request.ts";
 
 const SITE = "shop.example";
 const DAY = "2026-12-06";

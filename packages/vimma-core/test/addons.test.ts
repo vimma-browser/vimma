@@ -25,6 +25,7 @@ import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts"
 import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.ts";
 import { getAction } from "../src/keys/actions.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 
 import type { AddonRecord } from "../src/ui/addons.ts";
 import type { CommandRecord } from "../src/ui/addon-commands.ts";
@@ -358,6 +359,17 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
       "Open the vault",
       "plain",
     ]);
+  });
+
+  // test/comparator.ts: V8 cannot tell the id tie-break's mutants apart through the order.
+  test("the rows' comparator gives each pair its sign, and 0 on a tie", () => {
+    const cmp = comparatorOf<CommandRecord>(() => commandItems([cmd({})], none), hasKey("addonId"));
+    const records = [
+      cmd({ addon: "Alpha", addonId: "b@x" }),
+      cmd({ addon: "beta", addonId: "a@x" }),
+      cmd({ addon: "Beta", addonId: "b@x" }),
+    ];
+    expectOrderSigns(cmp, records, records[1]!);
   });
 
   test("a row carries no control or bidi character of the add-on's own text", () => {

@@ -4,7 +4,7 @@
 // can set neither a header nor the method.
 import { describe, expect, test } from "vitest";
 import { wrapUntrusted } from "../src/agent/agent.ts";
-import { MAX_FIXED_QUERY, buildIndex } from "../src/api/openapi-index.mjs";
+import { MAX_FIXED_QUERY, buildIndex } from "../src/api/openapi-index.ts";
 import {
   ApiRequestError,
   MAX_BODY_CHARS,
@@ -13,7 +13,7 @@ import {
   MAX_URL_CHARS,
   buildRequest,
   sentUrl,
-} from "../src/api/api-request.mjs";
+} from "../src/api/api-request.ts";
 
 const p = (name: string, where: "path" | "query", extra: Record<string, unknown> = {}) => ({
   name,

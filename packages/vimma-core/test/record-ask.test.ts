@@ -17,7 +17,7 @@ import {
   recordQuestion,
   recordStartedNotice,
   recordStopText,
-} from "../src/api/api-services.mjs";
+} from "../src/api/api-services.ts";
 import {
   agentAlertText,
   checkpointNotice,

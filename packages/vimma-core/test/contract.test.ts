@@ -6,8 +6,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { parseConfig } from "../src/config/config.ts";
 import { parseOmarchyColors } from "../src/config/theme.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import { ApiRequestError, buildRequest } from "../src/api/api-request.mjs";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { ApiRequestError, buildRequest } from "../src/api/api-request.ts";
 
 const contract = new URL("../../../tests/contract/", import.meta.url);
 

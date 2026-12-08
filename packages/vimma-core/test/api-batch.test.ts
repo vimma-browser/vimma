@@ -24,9 +24,9 @@ import {
   buildBatch,
   buildRecordedBatch,
 } from "../src/api/api-batch.ts";
-import { ApiRates, API_WRITE_PER_MINUTE, batchWaitOf } from "../src/api/api-rate.mjs";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
+import { ApiRates, API_WRITE_PER_MINUTE, batchWaitOf } from "../src/api/api-rate.ts";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";

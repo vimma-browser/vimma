@@ -6,8 +6,8 @@
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { addressForAgent, ApiRequestError } from "../src/api/api-request.mjs";
-import type { ApiIndex, Operation } from "../src/api/openapi-index.mjs";
+import { addressForAgent, ApiRequestError } from "../src/api/api-request.ts";
+import type { ApiIndex, Operation } from "../src/api/openapi-index.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest, pendingRefusal } from "../src/api/recorded-request.mjs";

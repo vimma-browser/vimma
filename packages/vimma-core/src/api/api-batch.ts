@@ -20,11 +20,11 @@ import {
   shownValue,
   valueFits,
 } from "./api-agent.ts";
-import { ApiRequestError, buildRequest } from "./api-request.mjs";
+import { ApiRequestError, buildRequest } from "./api-request.ts";
 import { buildRecordedRequest } from "./recorded-request.mjs";
 
-import type { ApiRequest } from "./api-request.mjs";
-import type { ApiIndex } from "./openapi-index.mjs";
+import type { ApiRequest } from "./api-request.ts";
+import type { ApiIndex } from "./openapi-index.ts";
 import type { ApiService } from "../config/apis-file.ts";
 
 /** One call of a batch, as the agent sent it. */

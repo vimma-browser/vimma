@@ -4,8 +4,8 @@
 // module did not refuse with its own error.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { buildIndex } from "../../src/api/openapi-index.mjs";
-import { ApiRequestError, buildRequest } from "../../src/api/api-request.mjs";
+import { buildIndex } from "../../src/api/openapi-index.ts";
+import { ApiRequestError, buildRequest } from "../../src/api/api-request.ts";
 import { checkBase, isLocalHost, parseServiceFile } from "../../src/config/apis-file.ts";
 import {
   ApiProposeError,

@@ -46,13 +46,13 @@ import {
   isRead,
   pathTemplate,
   selectOperations,
-} from "./openapi-index.mjs";
-import { TOKEN_MARK } from "./api-reply.mjs";
+} from "./openapi-index.ts";
+import { TOKEN_MARK } from "./api-reply.ts";
 import { wrapUntrusted } from "../agent/agent.ts";
 
-/** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.ts" */
-/** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
+import type { ApiIndex, Operation } from "./openapi-index.ts";
+import type { ApiService } from "../config/apis-file.ts";
+import type { DerivedParam, DerivedValue } from "./recorded-description.mjs";
 
 /** The longest address built: what common servers and proxies accept in a request line. */
 export const MAX_URL_CHARS = 8192;
@@ -83,81 +83,95 @@ const SHOWN = /^[\x21-\x7e]{1,64}$/;
 
 /** A request vimma_api_call cannot make, with a message for the agent. */
 export class ApiRequestError extends Error {
-  /** @param {string} message */
-  constructor(message) {
+  constructor(message: string) {
     super(message);
     this.name = "ApiRequestError";
   }
 }
 
-/**
- * @typedef {object} ApiRequest
- * @property {string} service
- * @property {string} operation
- * @property {string} method
- * @property {string} url
- * @property {boolean} read           false: a write, asked every time (behaviour 17)
- * @property {string | null} contentType
- * @property {string | null} body
- * @property {true} [idempotent]   the operation declares an `Idempotency-Key` header, whose value
- *   Vimma generates when it sends the request (behaviour 51)
- * @property {ReadonlyArray<readonly [string, string]>} [headers]  the headers sent besides the
- *   content type, the token and Vimma's own: a required header's fixed value from the index, and
- *   the service's `[headers]` (behaviour 52); left out when there are none
- * @property {{ site: string, from: string, derived: readonly DerivedValue[],
- *   graphql?: { name: string, type: string }, accept?: string, contentType?: string,
- *   agentUrl?: string, filled?: readonly string[], params?: readonly DerivedParam[],
- *   fetched?: readonly (DerivedParam & { value: string })[],
- *   pending?: readonly DerivedParam[], agentArgs?: true }} [recorded]
- *   a recorded service's request (recorded-request.mjs): sent on the session channel with the
- *   agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
- *   name and type of a GraphQL operation, which its write's question shows (recorded-apis
- *   behaviour 26); `accept`: the `Accept` sent in place of Vimma's own, and `contentType` the
- *   body's type, which is also the request's own `contentType` (behaviour 56);
- *   `agentUrl`: the address as an agent is told it, each value Vimma filled in from the
- *   service's `[defaults]` read `[recorded]` (behaviour 61), when one is in the address (a
- *   GraphQL variable's too, as the string `[recorded]` whatever its type); `filled`: the names
- *   of the parameters, fields and variables Vimma filled in, when there are any; `params`: the
- *   operation's derived parameters (recorded-apis behaviour 63), `fetched`: those Vimma fetched
- *   for this request, with their values, which reach no agent; `pending`: those left out and not
- *   fetched, which make a request that is never sent; `agentArgs`: the agent chose a path
- *   argument, a query parameter, a body field or a variable of it (decision 58)
- */
+export type ApiRequest = {
+  service: string;
+  operation: string;
+  method: string;
+  url: string;
+  /** false: a write, asked every time (behaviour 17) */
+  read: boolean;
+  contentType: string | null;
+  body: string | null;
+  /**
+   * the operation declares an `Idempotency-Key` header, whose value Vimma generates when it sends
+   * the request (behaviour 51)
+   */
+  idempotent?: true;
+  /**
+   * the headers sent besides the content type, the token and Vimma's own: a required header's
+   * fixed value from the index, and the service's `[headers]` (behaviour 52); left out when there
+   * are none
+   */
+  headers?: ReadonlyArray<readonly [string, string]>;
+  /**
+   * a recorded service's request (recorded-request.mjs): sent on the session channel with the
+   * agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
+   * name and type of a GraphQL operation, which its write's question shows (recorded-apis
+   * behaviour 26); `accept`: the `Accept` sent in place of Vimma's own, and `contentType` the
+   * body's type, which is also the request's own `contentType` (behaviour 56);
+   * `agentUrl`: the address as an agent is told it, each value Vimma filled in from the
+   * service's `[defaults]` read `[recorded]` (behaviour 61), when one is in the address (a
+   * GraphQL variable's too, as the string `[recorded]` whatever its type); `filled`: the names
+   * of the parameters, fields and variables Vimma filled in, when it filled in one or more;
+   * `params`: the operation's derived parameters (recorded-apis behaviour 63), `fetched`: those
+   * Vimma fetched for this request, with their values, which reach no agent; `pending`: those
+   * left out and not fetched, which make a request that is never sent; `agentArgs`: the agent
+   * chose a path argument, a query parameter, a body field or a variable of it (decision 58)
+   */
+  recorded?: {
+    site: string;
+    from: string;
+    derived: readonly DerivedValue[];
+    graphql?: { name: string; type: string };
+    accept?: string;
+    contentType?: string;
+    agentUrl?: string;
+    filled?: readonly string[];
+    params?: readonly DerivedParam[];
+    fetched?: readonly (DerivedParam & { value: string })[];
+    pending?: readonly DerivedParam[];
+    agentArgs?: true;
+  };
+};
 
 /**
  * The address of `request` as a text Vimma gives an agent names it (a call's result): the
  * request's own, but a recorded call's with each kept value Vimma filled in named without it,
  * since no kept value is ever sent to a model (docs/specs/recorded-apis.md behaviour 61, RA16).
  * The user's surfaces (a question, `:mcp request`, `:mcp log`, a notice) show `request.url`.
- * @param {Pick<ApiRequest, "url" | "recorded">} request
  */
-export const addressForAgent = (request) => request.recorded?.agentUrl ?? request.url;
+export const addressForAgent = (request: Pick<ApiRequest, "url" | "recorded">) =>
+  request.recorded?.agentUrl ?? request.url;
 
 /**
  * What the agent-apis rule against the same read again (behaviour 49) compares of `request`: its
  * method, address and body, with each value Vimma filled in from `[defaults]` marked as such, so
  * that an agent that passes a value of its own never learns from a refusal that it equals the one
  * Vimma sends (recorded-apis behaviour 61).
- * @param {Pick<ApiRequest, "method" | "url" | "body" | "recorded">} request
  */
-export const readKey = (request) =>
+export const readKey = (request: Pick<ApiRequest, "method" | "url" | "body" | "recorded">) =>
   `${request.method} ${addressForAgent(request)}\n${request.body ?? ""}` +
   (request.recorded?.filled?.length ? `\nfilled ${request.recorded.filled.join(",")}` : "");
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** @param {string} message @returns {never} */
-const fail = (message) => {
+const fail = (message: string): never => {
   throw new ApiRequestError(message);
 };
 
 /**
  * `s` percent-encoded as one URI component, `!'()*` included (RFC 3986 unreserved characters
  * only stay as they are).
- * @param {string} s @param {string} name  the parameter, for the error
+ * @param name  the parameter, for the error
  */
-function encode(s, name) {
+function encode(s: string, name: string) {
   try {
     return encodeURIComponent(s).replace(
       /[!'()*]/g,
@@ -172,9 +186,8 @@ function encode(s, name) {
 /**
  * The literal part of a path as an address holds it: printable ASCII the converter allowed, with
  * anything outside RFC 3986's path characters, and a `%` not starting an escape, encoded.
- * @param {string} s
  */
-export const encodeLiteral = (s) =>
+export const encodeLiteral = (s: string) =>
   s.replace(
     /%(?![0-9A-Fa-f]{2})|[^\w\-.~!$&'()*+,;=:@/%]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
@@ -188,11 +201,9 @@ export const encodeLiteral = (s) =>
  * IIS trims trailing dots and spaces. So the value as given, after NFKC and after one decoding is
  * split at `/` and `\`, each piece is cut at `;`, and a piece of only dots and spaces (one or
  * more dots) refuses it.
- * @param {string} text
  */
-function stepsOut(text) {
-  /** @type {string[]} */
-  const forms = [text];
+function stepsOut(text: string) {
+  const forms: string[] = [text];
   try {
     forms.push(decodeURIComponent(text));
   } catch {
@@ -204,17 +215,15 @@ function stepsOut(text) {
   );
 }
 
-/** @param {unknown} v @returns {v is string | number | boolean} */
-const isScalar = (v) =>
+const isScalar = (v: unknown): v is string | number | boolean =>
   typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
 
 /**
  * Names the description chose (its parameters, headers, fixed query and body types), after `lead`: inside
  * the untrusted-content delimiters, as the rest of a description's text reaches the agent
  * (security M70), since together they can read as a sentence.
- * @param {string} lead @param {readonly string[]} names
  */
-const described = (lead, names) =>
+const described = (lead: string, names: readonly string[]) =>
   `${lead}:\n` +
   wrapUntrusted(
     names.slice(0, LISTED).join(", ") +
@@ -225,18 +234,16 @@ const described = (lead, names) =>
  * A parameter name as servers may read it: in any case, cut at a NUL (a C string), without
  * leading spaces, and with `.` and a space as `_`, as PHP reads names, so that `api.key` and
  * `API KEY` reach such a server as `api_key`.
- * @param {string} name
  */
-const flat = (name) =>
+const flat = (name: string) =>
   (name.split("\0")[0] ?? "").replace(/^ +/, "").toLowerCase().replace(/[. ]/g, "_");
 
 /**
  * The names a server may read `name` as: `flat`, and PHP's two readings of its first `[`, the
  * name before it (`api_key[x]` as a list of `api_key`) and, unmatched, as `_` (`api[key`).
  * PHP turns only that first `[` into `_`, and leaves the rest of the name as it is.
- * @param {string} name
  */
-const readings = (name) => {
+const readings = (name: string) => {
   const at = name.indexOf("[");
   if (at < 0) return [flat(name)];
   return [flat(name.slice(0, at)), flat(`${name.slice(0, at)}_${name.slice(at + 1)}`)];
@@ -245,9 +252,8 @@ const readings = (name) => {
 /**
  * Throws when an index entry is not one the converter makes: a method, a path template, path
  * parameters matching the template, parameter names and a body as openapi-index.mjs keeps them.
- * @param {Operation} op @param {string} service
  */
-function checkOperation(op, service) {
+function checkOperation(op: Operation, service: string) {
   const unusable = () =>
     fail(
       `the index entry of ${op.id} is not usable; rebuild the index with :api refresh ${service}`,
@@ -258,7 +264,7 @@ function checkOperation(op, service) {
   if (typeof op.path !== "string") unusable();
   const template = pathTemplate(op.path);
   if (!template || !Array.isArray(op.params)) return unusable();
-  const names = new Set();
+  const names = new Set<string>();
   for (const p of op.params) {
     if (!isObj(p) || typeof p.name !== "string" || !PARAM_NAME.test(p.name)) unusable();
     if (p.in !== "path" && p.in !== "query") unusable();
@@ -311,11 +317,10 @@ function checkOperation(op, service) {
 /**
  * A form body's fields as `name=value` pairs, objects and lists in brackets (`metadata[key]`,
  * `items[0][price]`), as Stripe and other form APIs read them.
- * @param {unknown} value @param {string} key  the encoded name so far
- * @param {string} at  the dotted path, for errors @param {number} depth
- * @param {string[]} out
+ * @param key  the encoded name so far
+ * @param at  the dotted path, for errors
  */
-function formFields(value, key, at, depth, out) {
+function formFields(value: unknown, key: string, at: string, depth: number, out: string[]) {
   if (isScalar(value)) {
     if (out.length >= MAX_FORM_FIELDS) {
       fail(
@@ -330,11 +335,8 @@ function formFields(value, key, at, depth, out) {
   }
   if (depth > MAX_FORM_DEPTH) fail(`${at}: a form body is nested deeper than ${MAX_FORM_DEPTH}`);
   const entries = Array.isArray(value)
-    ? value.map((v, i) => /** @type {[string, unknown]} */ ([String(i), v]))
-    : Object.keys(value).map(
-        (k) =>
-          /** @type {[string, unknown]} */ ([k, /** @type {Record<string, unknown>} */ (value)[k]]),
-      );
+    ? value.map((v, i): [string, unknown] => [String(i), v])
+    : Object.keys(value).map((k): [string, unknown] => [k, (value as Record<string, unknown>)[k]]);
   for (const [k, v] of entries) {
     const name = encode(k, at);
     formFields(
@@ -347,6 +349,14 @@ function formFields(value, key, at, depth, out) {
   }
 }
 
+/** A service as headersOf reads it. */
+type HeaderService = {
+  name: string;
+  auth?: string;
+  tokenHeader?: string | null;
+  headers?: readonly (readonly [string, string])[];
+};
+
 /**
  * The headers a request of `op` carries (behaviour 52): each header the operation requires, with
  * its fixed value, then the service's `[headers]`, whose value wins for the same name in any
@@ -355,19 +365,17 @@ function formFields(value, key, at, depth, out) {
  * credential is never sent from the description, which a mirror can serve with its own, so it
  * is covered by the token or refused; and a required header without a value is refused with
  * the place the user sets it.
- * @param {Operation} op
- * @param {{ name: string, auth?: string, tokenHeader?: string | null,
- *   headers?: readonly (readonly [string, string])[] }} service
- * @returns {ReadonlyArray<readonly [string, string]>}
  */
-function headersOf(op, service) {
+function headersOf(
+  op: Operation,
+  service: HeaderService,
+): ReadonlyArray<readonly [string, string]> {
   const file = `${APIS_DIR}/${serviceFileName(service.name)}`;
   const table = service.headers ?? [];
   const inTable = new Set(table.map(([name]) => name.toLowerCase()));
   const tokenHeader = (service.tokenHeader ?? "Authorization").toLowerCase();
   const signed = service.auth !== undefined && service.auth !== "none";
-  /** @type {(readonly [string, string])[]} */
-  const out = [];
+  const out: (readonly [string, string])[] = [];
   for (const { name, value } of op.headers ?? []) {
     const lower = name.toLowerCase();
     if (inTable.has(lower) || browserSetsHeader(name)) continue;
@@ -411,18 +419,23 @@ function headersOf(op, service) {
   return Object.freeze(out);
 }
 
+/** A service as buildRequest reads it. */
+type RequestService = Pick<ApiService, "name" | "base" | "only" | "readOps" | "write"> &
+  Partial<Pick<ApiService, "auth" | "tokenHeader" | "tokenQuery" | "headers">>;
+
 /**
  * The request for `operationId` of a service with these arguments (behaviours 11 and 13).
- * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">
- *   & Partial<Pick<ApiService, "auth" | "tokenHeader" | "tokenQuery" | "headers">>} service
+ * @param service
  *   `headers`: the user's `[headers]`; `auth` and `tokenHeader` say which header the token covers
- * @param {ApiIndex} index  the service's whole index; `only` is applied here
- * @param {unknown} operationId
- * @param {{ args?: unknown, body?: unknown }} [input]
- * @returns {Readonly<ApiRequest>}
+ * @param index  the service's whole index; `only` is applied here
  * @throws {ApiRequestError}
  */
-export function buildRequest(service, index, operationId, { args, body } = {}) {
+export function buildRequest(
+  service: RequestService,
+  index: ApiIndex,
+  operationId: unknown,
+  { args, body }: { args?: unknown; body?: unknown } = {},
+): Readonly<ApiRequest> {
   const checked = checkBase(service.base);
   if (!checked.ok || checked.base !== service.base) {
     return fail(
@@ -441,7 +454,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   const headers = headersOf(op, service);
 
   if (args !== undefined && args !== null && !isObj(args)) fail("args is an object of parameters");
-  const given = /** @type {Record<string, unknown>} */ (args ?? {});
+  const given: Record<string, unknown> = (args as Record<string, unknown> | null | undefined) ?? {};
   const tokenQuery = service.tokenQuery ?? null;
   if (tokenQuery !== null && tokenQueryProblem(tokenQuery)) {
     return fail("the service's token_query is not usable; nothing was sent");
@@ -449,10 +462,9 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   // Behaviour 53: the token's place is added only while Vimma sends the token.
   const placed = tokenQuery !== null && service.auth === "token";
   /** Whether `key` names the token's parameter as some server may read it (`readings`). */
-  const isTokenName = (/** @type {string} */ key) =>
+  const isTokenName = (key: string) =>
     tokenQuery !== null && readings(key).includes(flat(tokenQuery));
-  /** @type {Map<string, string[]>} */
-  const values = new Map();
+  const values = new Map<string, string[]>();
   for (const key of Object.keys(given)) {
     // Behaviour 53: the token's parameter is Vimma's to set, so the agent can neither choose the
     // value sent nor learn it from a reply to a value of its own.
@@ -492,8 +504,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     .map((p) => p.name);
   if (missing.length) fail(described(`${op.id} needs parameters the description names`, missing));
 
-  /** @type {Record<string, string>} */
-  const segments = {};
+  const segments: Record<string, string> = {};
   for (const p of op.params) {
     const text = values.get(p.name)?.[0];
     if (p.in !== "path" || text === undefined) continue;
@@ -503,9 +514,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
   }
   const path = op.path
     .split(/(\{[^{}]*\})/)
-    .map((part, i) =>
-      i % 2 ? /** @type {string} */ (segments[part.slice(1, -1)]) : encodeLiteral(part),
-    )
+    .map((part, i) => (i % 2 ? segments[part.slice(1, -1)]! : encodeLiteral(part)))
     .join("");
   const fixed = op.fixedQuery ?? [];
   // A description served from a mirror must not choose a credential the request carries: not
@@ -555,10 +564,8 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     );
   }
 
-  /** @type {string | null} */
-  let contentType = null;
-  /** @type {string | null} */
-  let text = null;
+  let contentType: string | null = null;
+  let text: string | null = null;
   const hasBody = body !== undefined && body !== null;
   if (!op.body) {
     if (hasBody) fail(`${op.id} takes no body`);
@@ -600,8 +607,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
       }
       contentType = op.body.contentType;
     } else {
-      /** @type {string[]} */
-      const fields = [];
+      const fields: string[] = [];
       formFields(body, "", "body", 0, fields);
       text = fields.join("&");
       contentType = FORM_TYPE;
@@ -618,7 +624,7 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
     read,
     contentType,
     body: text,
-    ...(op.idempotencyKey ? { idempotent: /** @type {const} */ (true) } : {}),
+    ...(op.idempotencyKey ? { idempotent: true } : {}),
     ...(headers.length ? { headers } : {}),
   });
 }
@@ -627,11 +633,10 @@ export function buildRequest(service, index, operationId, { args, body } = {}) {
  * The address to send for a request built with `token_query` (behaviour 53): the request's own,
  * with `token`, encoded, in the place of the `[token]` that ends it. Only the host calls it, as it
  * sends; the address it returns is never shown or kept.
- * @param {Pick<ApiRequest, "url">} request  as buildRequest made it
- * @param {string} tokenQuery @param {string} token
+ * @param request  as buildRequest made it
  * @throws {ApiRequestError} when the address does not end with the token's place
  */
-export function sentUrl(request, tokenQuery, token) {
+export function sentUrl(request: Pick<ApiRequest, "url">, tokenQuery: string, token: string) {
   const place = `${tokenQuery}=${TOKEN_MARK}`;
   const url = request.url;
   const at = url.length - place.length;

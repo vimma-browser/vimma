@@ -25,7 +25,7 @@ import {
   signsIn,
   siteProblem,
 } from "../src/config/apis-file.ts";
-import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS } from "../src/api/api-reply.mjs";
+import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS } from "../src/api/api-reply.ts";
 
 /** checkBase's refusal with `why` after its fixed start. */
 const no = (why: string) => ({ ok: false, message: `base must be an https:// address ${why}` });
