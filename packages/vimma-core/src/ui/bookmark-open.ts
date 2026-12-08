@@ -127,6 +127,7 @@ export function bookmarkOpenTarget(
   }
   // The query keeps a trailing space (quoted in a binding, `:bookmarkopen 'work '`), so the
   // first key typed in the picker starts a new word instead of joining the last one.
+  // Stryker disable next-line StringLiteral: unreachable, `text` is set when `typed` is not empty
   const query = (text ?? "").trimStart();
   if (exact.length > 1 || filterItems(items, typed).length) return { kind: "pick", query };
   return {
