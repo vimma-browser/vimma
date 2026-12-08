@@ -210,7 +210,7 @@ export function parseRoutesCache(text: string): { file: string; routes: Route[] 
   let v: unknown;
   try {
     v = JSON.parse(text);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: undefined is no table, so the test below gives none too */ catch {
     return none;
   }
   if (Array.isArray(v)) return { file: "config.toml", routes: v.filter(isCachedRoute) };
