@@ -40,23 +40,23 @@ sequenceDiagram
 Every rule about what a workspace or a pane holds is a pure function in
 `packages/vimma-core/src/`, which returns a new frozen state, or its input for a no-op:
 
-- `workspaces.mjs`: a window's workspaces in order, each with an id, a name, its container
+- `workspaces.ts`: a window's workspaces in order, each with an id, a name, its container
   (opaque to core), its ordered tab ids, its selected tab and its splits, plus the active
   workspace and the alternate one (`ctrl+^`). `openTab`, `closeTab`, `selectTab`, `moveTab`,
   `switchWorkspace`, `nextWorkspace` and the rest.
-- `panes.mjs`: one pane tree, splits and leaves, one tab per leaf, each split with an axis and
+- `panes.ts`: one pane tree, splits and leaves, one tab per leaf, each split with an axis and
   ratios of at least `MIN_RATIO` (0.1); `split`, `closePane`, `focus`, `swap`, `toggleZoom`,
   `resize`, and `layout`, which turns a tree and a rectangle into one rectangle per pane. At most
   8 panes by default, 16 at most (`[panes] max`).
-- `splits.mjs`: several numbered trees per workspace, at most one of them shown
-  ([multiple-splits](../specs/multiple-splits.md)); `layouts.mjs`: tmux's presets and Hyprland's
+- `splits.ts`: several numbered trees per workspace, at most one of them shown
+  ([multiple-splits](../specs/multiple-splits.md)); `layouts.ts`: tmux's presets and Hyprland's
   dwindle as builders over a tree.
-- `switchplan.mjs` (`planWorkspaceSwitch`) and `splitplan.mjs` (`planSplit`): the planners. Each
+- `switchplan.ts` (`planWorkspaceSwitch`) and `splitplan.ts` (`planSplit`): the planners. Each
   compares the model with a plain description of Firefox's tabs and returns the operations that
   make Firefox match, so the host only applies them, and a plan also repairs drift (a tab of
   another workspace left visible by an extension).
-- `workspacedefs.mjs`: the app's list of workspace definitions (id, name, container, colour,
-  icon) and its reconcile with `config.toml`'s `[workspaces]`; `snapshot.mjs`: the versioned JSON
+- `workspacedefs.ts`: the app's list of workspace definitions (id, name, container, colour,
+  icon) and its reconcile with `config.toml`'s `[workspaces]`; `snapshot.ts`: the versioned JSON
   of one window's state.
 
 Tests: [workspaces.test.ts](../../packages/vimma-core/test/workspaces.test.ts),
@@ -163,7 +163,7 @@ Two places hold the state, written at different times:
   and its workspace in `vimma-workspace`, and the window value `vimma-workspaces` gets core's
   snapshot (`toSnapshot`: the order, each workspace's selected tab, the pane trees with uuids in
   place of panels, the tab labels). It writes nothing while a restore is under way, nor over a
-  window value from a newer schema (`canWrite` in `snapshot.mjs`). A snapshot that fails its own
+  window value from a newer schema (`canWrite` in `snapshot.ts`). A snapshot that fails its own
   check is written without the pane trees.
 
 Tests: `save_and_load_round_trip` and `a_newer_file_is_never_overwritten` in
@@ -210,7 +210,7 @@ profile.
 ## Routing: which workspace a new tab opens in
 
 `workspaces/WorkspaceRouter.sys.mjs` applies `config.toml`'s `[[routes]]` rules (core
-`routes.mjs`, `matchRoute`), which `ConfigHost` hands it with `setRoutes`; it keeps a copy in a
+`routes.ts`, `matchRoute`), which `ConfigHost` hands it with `setRoutes`; it keeps a copy in a
 pref, so a cold start routes before `config.toml` is read. It routes only links from outside the
 browser (workspace-routing, decision 9): what you open inside Vimma stays in the active
 workspace. It only chooses the container of a tab or window being created, and never moves one,
@@ -232,7 +232,7 @@ security.md §2.
 
 The private workspace is Firefox's own private window, shown as one more workspace; every
 privacy guarantee is Firefox's. `host/private-ops.mjs` finds, opens, focuses and closes those
-windows, and core `privatews.mjs` holds the rules: `ctrl+b )` and `ctrl+b (` never enter it, a tab
+windows, and core `privatews.ts` holds the rules: `ctrl+b )` and `ctrl+b (` never enter it, a tab
 moves in only after a question and never out, and Vimma keeps what it knows of it in memory
 only; that the pages leave nothing on disk is Firefox's private browsing guarantee. Inside a
 private window `WindowWorkspaces` does not start, `WorkspaceStore` gives no container, and

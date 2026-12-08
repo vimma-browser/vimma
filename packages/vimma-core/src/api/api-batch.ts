@@ -19,13 +19,27 @@ import {
   shownName,
   shownValue,
   valueFits,
-} from "./api-agent.mjs";
+} from "./api-agent.ts";
 import { ApiRequestError, buildRequest } from "./api-request.mjs";
 import { buildRecordedRequest } from "./recorded-request.mjs";
 
-/** @import { ApiRequest } from "./api-request.mjs" */
-/** @import { ApiIndex } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.ts" */
+import type { ApiRequest } from "./api-request.mjs";
+import type { ApiIndex } from "./openapi-index.mjs";
+import type { ApiService } from "../config/apis-file.ts";
+
+/** One call of a batch, as the agent sent it. */
+export type BatchCall = { operation: unknown; args?: unknown; body?: unknown };
+
+/** batchWhat's options. */
+export type BatchWhatOptions = {
+  token?: boolean;
+  proposed?: string;
+  batch?: number;
+  summary?: BatchSummary;
+  session?: string;
+  signIn?: "conversation" | "workspace";
+  age?: string | null;
+};
 
 /** The most writes a batch holds (decision 34): its question stays readable whole. */
 export const MAX_BATCH = MAX_API_CALLS;
@@ -37,13 +51,13 @@ export const BATCH_PACE_MS = 1000;
  * frozen; one item that fails refuses the whole batch before anything is asked, naming the item.
  * A read is refused: reads run under the grant one by one and gain nothing from a question
  * (decision 34). So is a body whose top-level fields the question could not all show.
- * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">} service
- * @param {ApiIndex} index
- * @param {readonly { operation: unknown, args?: unknown, body?: unknown }[]} calls
- * @returns {readonly Readonly<ApiRequest>[]}
  * @throws {ApiAgentError}
  */
-export function buildBatch(service, index, calls) {
+export function buildBatch(
+  service: Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">,
+  index: ApiIndex,
+  calls: readonly BatchCall[],
+): readonly Readonly<ApiRequest>[] {
   return batchOf(calls, (call) =>
     buildRequest(service, index, call.operation, { args: call.args, body: call.body }),
   );
@@ -53,15 +67,17 @@ export function buildBatch(service, index, calls) {
  * A recorded service's batch (docs/specs/recorded-apis.md behaviour 26): each item built and
  * checked as a single recorded call is (buildRecordedRequest, behaviour 23), with the same
  * refusals as buildBatch's.
- * @param {Pick<ApiService, "name" | "only" | "write"> & { site: string }
- *   & Partial<Pick<ApiService, "headers" | "defaults">>} service  `headers` and `defaults`: its
- *   kept values (recorded-apis behaviour 61)
- * @param {ApiIndex} index  the recorded description's (recorded-index.mjs)
- * @param {readonly { operation: unknown, args?: unknown, body?: unknown }[]} calls
- * @returns {readonly Readonly<ApiRequest>[]}
+ * @param service  `headers` and `defaults`: its kept values (recorded-apis behaviour 61)
+ * @param index  the recorded description's (recorded-index.mjs)
  * @throws {ApiAgentError}
  */
-export function buildRecordedBatch(service, index, calls) {
+export function buildRecordedBatch(
+  service: Pick<ApiService, "name" | "only" | "write"> & { site: string } & Partial<
+      Pick<ApiService, "headers" | "defaults">
+    >,
+  index: ApiIndex,
+  calls: readonly BatchCall[],
+): readonly Readonly<ApiRequest>[] {
   return batchOf(calls, (call) =>
     buildRecordedRequest(service, index, call.operation, { args: call.args, body: call.body }),
   );
@@ -70,15 +86,13 @@ export function buildRecordedBatch(service, index, calls) {
 /**
  * The items of a batch made by `build`, in order and frozen; a read, a request that does not
  * build and a body the question could not show refuse the batch, naming the item.
- * @param {readonly { operation: unknown, args?: unknown, body?: unknown }[]} calls
- * @param {(call: { operation: unknown, args?: unknown, body?: unknown }) => Readonly<ApiRequest>}
- *   build
- * @returns {readonly Readonly<ApiRequest>[]}
  */
-function batchOf(calls, build) {
+function batchOf(
+  calls: readonly BatchCall[],
+  build: (call: BatchCall) => Readonly<ApiRequest>,
+): readonly Readonly<ApiRequest>[] {
   const requests = calls.map((call, i) => {
-    /** @type {Readonly<ApiRequest>} */
-    let request;
+    let request: Readonly<ApiRequest>;
     try {
       request = build(call);
       if (request.read) {
@@ -99,12 +113,17 @@ function batchOf(calls, build) {
 }
 
 /**
- * @typedef {{ count: number, method: string, url: string, host: string,
- *   fields: { name: string, value: string }[] }} BatchSummary
- *   A batch of one operation as its question sums it up (behaviour 51): the method and the
- *   address with each path or query argument that differs as `{name}`, then each top-level field
- *   of the body, and each argument that differs, with its one value, its range or its list.
+ * A batch of one operation as its question sums it up (behaviour 51): the method and the
+ * address with each path or query argument that differs as `{name}`, then each top-level field
+ * of the body, and each argument that differs, with its one value, its range or its list.
  */
+export type BatchSummary = {
+  count: number;
+  method: string;
+  url: string;
+  host: string;
+  fields: { name: string; value: string }[];
+};
 
 /** A path or query argument shown as it is: what the address carries unescaped. */
 const PLAIN_ARG = /^[A-Za-z0-9_.~-]+$/;
@@ -116,19 +135,19 @@ const WHOLE_ARG = /^(?:0|-?[1-9]\d{0,14})$/;
  * once when they are all equal; as a range when they are whole numbers that follow each other
  * without a gap, in the batch's order; else as a list in that order, only when every value is
  * shown whole; null when a value would be cut, since the summary would then leave it out.
- * @param {readonly string[]} keys  each value as compared: equal keys are equal values
- * @param {readonly (number | null)[]} wholes  each value as a whole number, or null
- * @param {readonly string[]} shown  each value as the question shows it
- * @param {readonly boolean[]} fits  whether each is shown whole
- * @returns {string | null}
+ * @param keys  each value as compared: equal keys are equal values
+ * @param wholes  each value as a whole number, or null
+ * @param shown  each value as the question shows it
+ * @param fits  whether each is shown whole
  */
-function valuesText(keys, wholes, shown, fits) {
-  if (keys.every((k) => k === keys[0])) return /** @type {string} */ (shown[0]);
-  if (
-    wholes.every(
-      (w, i) => w !== null && (i === 0 || w === /** @type {number} */ (wholes[i - 1]) + 1),
-    )
-  ) {
+function valuesText(
+  keys: readonly string[],
+  wholes: readonly (number | null)[],
+  shown: readonly string[],
+  fits: readonly boolean[],
+): string | null {
+  if (keys.every((k) => k === keys[0])) return shown[0]!;
+  if (wholes.every((w, i) => w !== null && (i === 0 || w === wholes[i - 1]! + 1))) {
     return `${wholes[0]}–${wholes[wholes.length - 1]}`;
   }
   return fits.every(Boolean) ? shown.join(", ") : null;
@@ -143,50 +162,47 @@ function valuesText(keys, wholes, shown, fits) {
  * and the address each request goes to, as a single write's question does (behaviour 17). A
  * form body, an argument that differs and has a list of values, and an argument that differs
  * and has the name of a body key are not summed up.
- * @param {Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">} service
- * @param {ApiIndex} index
- * @param {readonly { operation: unknown, args?: unknown, body?: unknown }[]} calls
- * @param {readonly Readonly<ApiRequest>[]} requests  buildBatch's, from these calls
- * @returns {BatchSummary | null}
+ * @param requests  buildBatch's, from these calls
  */
-export function batchSummary(service, index, calls, requests) {
+export function batchSummary(
+  service: Pick<ApiService, "name" | "base" | "only" | "readOps" | "write">,
+  index: ApiIndex,
+  calls: readonly BatchCall[],
+  requests: readonly Readonly<ApiRequest>[],
+): BatchSummary | null {
   const first = requests[0];
   if (!first || requests.length !== calls.length) return null;
   if (requests.some((r) => r.operation !== first.operation || r.method !== first.method)) {
     return null;
   }
   // The body each request sends, as parsed from the bytes that will be sent.
-  /** @type {Record<string, unknown>[]} */
-  const bodies = [];
+  const bodies: Record<string, unknown>[] = [];
   for (const r of requests) {
     if (r.body === null) {
       bodies.push({});
       continue;
     }
     if (r.contentType === "application/x-www-form-urlencoded") return null;
-    /** @type {unknown} */
-    let v;
+    let v: unknown;
     try {
       v = JSON.parse(r.body);
     } catch {
       return null;
     }
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-    bodies.push(/** @type {Record<string, unknown>} */ (v));
+    bodies.push(v as Record<string, unknown>);
   }
-  const keysOf = (/** @type {object} */ o) => JSON.stringify(Object.keys(o).sort());
-  const bodyKeys = Object.keys(/** @type {Record<string, unknown>} */ (bodies[0]));
-  if (bodies.some((b) => keysOf(b) !== keysOf(/** @type {object} */ (bodies[0])))) return null;
+  const keysOf = (o: object) => JSON.stringify(Object.keys(o).sort());
+  const bodyKeys = Object.keys(bodies[0]!);
+  if (bodies.some((b) => keysOf(b) !== keysOf(bodies[0]!))) return null;
   if (requests.some((r) => (r.body === null) !== (first.body === null))) return null;
-  const args = calls.map(
-    (c) =>
-      /** @type {Record<string, unknown>} */ (c.args && typeof c.args === "object" ? c.args : {}),
+  const args = calls.map((c): Record<string, unknown> =>
+    c.args && typeof c.args === "object" ? (c.args as Record<string, unknown>) : {},
   );
-  const argNames = Object.keys(/** @type {Record<string, unknown>} */ (args[0]));
-  if (args.some((a) => keysOf(a) !== keysOf(/** @type {object} */ (args[0])))) return null;
+  const argNames = Object.keys(args[0]!);
+  if (args.some((a) => keysOf(a) !== keysOf(args[0]!))) return null;
 
-  /** @type {{ name: string, value: string }[]} */
-  const fields = [];
+  const fields: { name: string; value: string }[] = [];
   for (const key of bodyKeys) {
     const values = bodies.map((b) => b[key]);
     const text = valuesText(
@@ -204,7 +220,7 @@ export function batchSummary(service, index, calls, requests) {
     const texts = args.map((a) => JSON.stringify(argText(a[name])));
     return texts.some((t) => t !== texts[0]);
   });
-  const shownArgs = (/** @type {unknown} */ v) => {
+  const shownArgs = (v: unknown) => {
     const t = argText(v);
     return typeof t === "string" ? (PLAIN_ARG.test(t) ? t : escaped(t)) : null;
   };
@@ -215,12 +231,12 @@ export function batchSummary(service, index, calls, requests) {
     const values = args.map((a) => a[name]);
     const shown = values.map(shownArgs);
     if (shown.some((v) => v === null)) return null;
-    const texts = values.map((v) => /** @type {string} */ (argText(v)));
+    const texts = values.map((v) => argText(v)!);
     const text = valuesText(
       texts,
       texts.map((t) => (WHOLE_ARG.test(t) ? Number(t) : null)),
-      /** @type {string[]} */ (shown),
-      shown.map((v) => /** @type {string} */ (v).length <= WRITE_VALUE_COLUMNS),
+      shown as string[],
+      shown.map((v) => v!.length <= WRITE_VALUE_COLUMNS),
     );
     if (text === null) return null;
     // A parameter's name is printable ASCII the index admitted (letters, digits and
@@ -230,15 +246,14 @@ export function batchSummary(service, index, calls, requests) {
 
   // The address with a marker in place of each argument that differs, built as the requests
   // were, then the markers named; it must give back every request's address exactly.
-  const marker = (/** @type {number} */ i) => `Vimma${i}Differs${requests.length}x`;
-  /** @type {Record<string, unknown>} */
-  const marked = { ...args[0] };
+  const marker = (i: number) => `Vimma${i}Differs${requests.length}x`;
+  const marked: Record<string, unknown> = { ...args[0] };
   for (const [i, name] of differs.entries()) marked[name] = marker(i);
   let url;
   try {
     url = buildRequest(service, index, first.operation, {
       args: marked,
-      body: /** @type {{ body?: unknown }} */ (calls[0]).body,
+      body: calls[0]!.body,
     }).url;
   } catch {
     return null;
@@ -259,8 +274,7 @@ export function batchSummary(service, index, calls, requests) {
   // An argument whose text the address escapes otherwise than encodeURIComponent does (`!'()*`)
   // fails the check, and the batch is shown one numbered line a request.
   if (!rebuilt) return null;
-  /** @type {BatchSummary} */
-  const summary = {
+  const summary: BatchSummary = {
     count: requests.length,
     method: first.method,
     url: template,
@@ -280,23 +294,16 @@ export function batchSummary(service, index, calls, requests) {
   return summaryText(summary).length <= 2 * longest ? summary : null;
 }
 
-/**
- * An argument's text as its address carries it before escaping, or null for a list.
- * @param {unknown} v
- * @returns {string | null}
- */
-function argText(v) {
+/** An argument's text as its address carries it before escaping, or null for a list. */
+function argText(v: unknown): string | null {
   if (Array.isArray(v)) return v.length === 1 ? argText(v[0]) : null;
   return typeof v === "string" || typeof v === "number" || typeof v === "boolean"
     ? String(v)
     : null;
 }
 
-/**
- * A write's top-level fields as its question shows them, or `no body`.
- * @param {{ fields: { name: string, value: string }[] }} write
- */
-const fieldsText = (write) =>
+/** A write's top-level fields as its question shows them, or `no body`. */
+const fieldsText = (write: { fields: { name: string; value: string }[] }) =>
   write.fields.map((f) => `${f.name} ${f.value}`).join(", ") || "no body";
 
 /**
@@ -308,17 +315,15 @@ const fieldsText = (write) =>
  * it from the same requests, which the question and the log row show in place of the numbered
  * lines. `long`: how many bodies are longer than LONG_BODY_CHARS, said once on the question
  * (behaviour 56).
- * @param {readonly Readonly<ApiRequest>[]} requests  as buildBatch made them
- * @param {{ token?: boolean, proposed?: string, batch?: number, summary?: BatchSummary,
- *   session?: string, signIn?: "conversation" | "workspace", age?: string | null }}
- *   [options]  `token`, `proposed`, `session`, `signIn` and `age` as callWhat takes them (a
+ * @param requests  as buildBatch made them
+ * @param options  `token`, `proposed`, `session`, `signIn` and `age` as callWhat takes them (a
  *   recorded service's batch names the sign-in its requests use and an old description's age,
  *   docs/specs/recorded-apis.md behaviours 26 and 31); `batch`: the batch's number this session,
  *   which its log row names as its items' rows do
  */
 export function batchWhat(
-  requests,
-  { token = false, proposed, batch, summary, session, signIn, age } = {},
+  requests: readonly Readonly<ApiRequest>[],
+  { token = false, proposed, batch, summary, session, signIn, age }: BatchWhatOptions = {},
 ) {
   const items = requests.map((r) => {
     const w = callWhat(r);
@@ -326,7 +331,7 @@ export function batchWhat(
     const write = "write" in w ? w.write : { fields: [], more: 0 };
     return { method: w.method, url: w.url, host: w.host, service: w.service, write };
   });
-  const first = /** @type {(typeof items)[number]} */ (items[0]);
+  const first = items[0]!;
   const named = proposed === undefined ? first.service : `${first.service} (proposed)`;
   const lines = summary
     ? [summaryText(summary)]
@@ -352,11 +357,8 @@ export function batchWhat(
   };
 }
 
-/**
- * A batch's summary as its log row says it (behaviour 51), in the words of its question.
- * @param {BatchSummary} summary
- */
-const summaryText = (summary) =>
+/** A batch's summary as its log row says it (behaviour 51), in the words of its question. */
+const summaryText = (summary: BatchSummary) =>
   `${summary.count}× ${summary.method} ${summary.url}  ` +
   (summary.fields.map((f) => `${f.name} ${f.value}`).join(" · ") || "no body");
 
@@ -375,18 +377,20 @@ const MAX_HELD_CHARS = 2 * 1024 * 1024;
  * `make`, which names nothing of the user's.
  */
 export class IdempotencyKeys {
-  /** @param {() => string} make */
-  constructor(make) {
+  declare make: () => string;
+  /** by connection, then the request's bytes */
+  declare held: Map<unknown, Map<string, string>>;
+
+  constructor(make: () => string) {
     this.make = make;
-    /** @type {Map<unknown, Map<string, string>>} by connection, then the request's bytes */
     this.held = new Map();
   }
 
   /**
    * The key to send with `request`, or undefined when its operation declares none.
-   * @param {unknown} owner  the connection @param {Readonly<ApiRequest>} request
+   * @param owner  the connection
    */
-  key(owner, request) {
+  key(owner: unknown, request: Readonly<ApiRequest>) {
     if (!request.idempotent) return undefined;
     return this.held.get(owner)?.get(bytesOf(request)) ?? this.make();
   }
@@ -394,10 +398,13 @@ export class IdempotencyKeys {
   /**
    * What became of the request sent with `key`: kept for a byte-identical retry after an
    * unknown outcome or a status of 500 or above, forgotten after any other answer or none.
-   * @param {unknown} owner @param {Readonly<ApiRequest>} request @param {string | undefined} key
-   * @param {{ unknown?: boolean, status?: number }} outcome
    */
-  settle(owner, request, key, { unknown = false, status }) {
+  settle(
+    owner: unknown,
+    request: Readonly<ApiRequest>,
+    key: string | undefined,
+    { unknown = false, status }: { unknown?: boolean; status?: number },
+  ) {
     if (!request.idempotent || key === undefined) return;
     // Its review: a try that never reached the service (a name that did not resolve, a refusal
     // before the request was written, a change of the service) leaves a held key as it was.
@@ -424,8 +431,8 @@ export class IdempotencyKeys {
     if (held?.size === 0) this.held.delete(owner);
   }
 
-  /** The connection closed: its keys go with it. @param {unknown} owner */
-  forget(owner) {
+  /** The connection closed: its keys go with it. */
+  forget(owner: unknown) {
     this.held.delete(owner);
   }
 }
@@ -433,29 +440,27 @@ export class IdempotencyKeys {
 /**
  * A request's bytes as sent, but for the headers Vimma adds, and the service it goes through, so
  * that two services with one base (two accounts) never share a key (its review).
- * @param {Readonly<ApiRequest>} r
  */
-const bytesOf = (r) =>
+const bytesOf = (r: Readonly<ApiRequest>) =>
   `${r.service}\n${r.method} ${r.url}\n${r.contentType ?? ""}\n${r.body ?? ""}`;
 
 /**
  * Every request of a batch as `:mcp request` shows it (behaviour 38): numbered, its method and
  * whole address, then its body whole as a single write's (requestText).
- * @param {readonly Readonly<ApiRequest>[]} requests
  */
-export function batchText(requests) {
+export function batchText(requests: readonly Readonly<ApiRequest>[]) {
   return requests.map((r, i) => `${i + 1}. ${r.method} ${r.url}\n${requestText(r)}`).join("\n\n");
 }
 
 /**
  * One item's `:mcp log` row (behaviour 38): the single write's, and the batch it belongs to.
- * @template {{ detail: string }} W
- * @param {W} what  callWhat's
- * @param {{ batch: number, index: number, count: number }} at  the batch's number this session,
- *   and the item's place in it, from 1
- * @returns {W}
+ * @param what  callWhat's
+ * @param at  the batch's number this session, and the item's place in it, from 1
  */
-export function batchItemWhat(what, { batch, index, count }) {
+export function batchItemWhat<W extends { detail: string }>(
+  what: W,
+  { batch, index, count }: { batch: number; index: number; count: number },
+): W {
   // First, so that the log's cut of a long row at 120 columns keeps it.
   return { ...what, detail: `batch ${batch}, ${index} of ${count}: ${what.detail}` };
 }
@@ -463,27 +468,33 @@ export function batchItemWhat(what, { batch, index, count }) {
 /**
  * Each reply's share of the batch's cap: the replies together are held to `max_chars`, shared
  * equally among the items (behaviour 38).
- * @param {number} cap  the batch's, as replyCap makes it @param {number} n  its items
+ * @param cap  the batch's, as replyCap makes it
+ * @param n  its items
  */
-export const batchCap = (cap, n) => Math.max(1, Math.floor(cap / n));
+export const batchCap = (cap: number, n: number) => Math.max(1, Math.floor(cap / n));
 
+export type ItemReply = {
+  header: string;
+  body: string;
+  status: number;
+  retryAfter?: string;
+  problem?: string;
+};
+export type Waited = { status: number; ms: number };
 /**
- * @typedef {{ header: string, body: string, status: number, retryAfter?: string,
- *   problem?: string }} ItemReply
- * @typedef {{ status: number, ms: number }} Waited
- * @typedef {{ kind: "sent", result: ItemReply, waited?: Waited }
- *   | { kind: "failed", result: ItemReply, error?: undefined, waited?: Waited }
- *   | { kind: "failed", error: string, result?: undefined, waited?: Waited }
- *   | { kind: "unknown", error: string, waited?: Waited }
- *   | { kind: "not-sent" }} BatchItem
- *   `sent`: answered below 400; `failed`: answered 400 or above (with the reply), or refused
- *   before it went out (with the reason); `unknown`: sent and not answered (decision 44);
- *   `not-sent`: after the item that stopped the batch. `waited`: the item was refused with
- *   `status`, waited `ms` and was sent once more (behaviour 51)
+ * `sent`: answered below 400; `failed`: answered 400 or above (with the reply), or refused
+ * before it went out (with the reason); `unknown`: sent and not answered (decision 44);
+ * `not-sent`: after the item that stopped the batch. `waited`: the item was refused with
+ * `status`, waited `ms` and was sent once more (behaviour 51)
  */
+export type BatchItem =
+  | { kind: "sent"; result: ItemReply; waited?: Waited }
+  | { kind: "failed"; result: ItemReply; error?: undefined; waited?: Waited }
+  | { kind: "failed"; error: string; result?: undefined; waited?: Waited }
+  | { kind: "unknown"; error: string; waited?: Waited }
+  | { kind: "not-sent" };
 
-/** @param {ItemReply} r */
-const replyLine = (r) =>
+const replyLine = (r: ItemReply) =>
   `${r.header}${r.retryAfter ? ` · Retry-After ${r.retryAfter}` : ""}${r.problem ? ` · ${r.problem}` : ""}`;
 
 /**
@@ -491,10 +502,12 @@ const replyLine = (r) =>
  * `sent` with the status and the reply inside the delimiters, `failed` with the reason (and the
  * reply, which usually says what was wrong), `outcome unknown`, or `not sent`; `complete` when
  * every item was sent and answered below 400.
- * @param {readonly BatchItem[]} items
- * @returns {{ summary: string, items: { header: string, body?: string }[], complete: boolean }}
  */
-export function batchResult(items) {
+export function batchResult(items: readonly BatchItem[]): {
+  summary: string;
+  items: { header: string; body?: string }[];
+  complete: boolean;
+} {
   const n = items.length;
   const lines = items.map((it, i) => {
     if (it.kind === "not-sent") return { header: `${i + 1}. not sent` };
@@ -513,7 +526,7 @@ export function batchResult(items) {
   });
   const stop = items.findIndex((it) => it.kind !== "sent");
   if (stop < 0) return { summary: `all ${n} requests sent`, items: lines, complete: true };
-  const at = /** @type {BatchItem} */ (items[stop]);
+  const at = items[stop]!;
   const why =
     at.kind === "unknown" ? "outcome unknown" : at.kind === "failed" ? "failed" : "not sent";
   return {

@@ -15,7 +15,7 @@
  * list and asks the gate, ConfigHost writes.
  */
 import { hasInvisible } from "../agent/agent-act.ts";
-import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.mjs";
+import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.ts";
 import {
   ACCOUNT_RAW,
   ACCOUNT_WORDS,

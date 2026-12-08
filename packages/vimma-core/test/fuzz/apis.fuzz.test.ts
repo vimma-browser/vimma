@@ -13,8 +13,8 @@ import {
   proposalFile,
   proposeWhat,
   scopeProblem,
-} from "../../src/api/api-propose.mjs";
-import { findResult, serviceRow } from "../../src/api/api-agent.mjs";
+} from "../../src/api/api-propose.ts";
+import { findResult, serviceRow } from "../../src/api/api-agent.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, throwsOnly, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 

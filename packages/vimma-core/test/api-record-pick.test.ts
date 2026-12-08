@@ -14,7 +14,7 @@ import {
   pickLines,
   pickState as corePickState,
   serviceView,
-} from "../src/api/api-list.mjs";
+} from "../src/api/api-list.ts";
 import { isRead } from "../src/api/openapi-index.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";

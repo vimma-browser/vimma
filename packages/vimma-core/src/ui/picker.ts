@@ -10,7 +10,7 @@
  */
 import { AGENT_GLYPH } from "../agent/agent.ts";
 import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
-import { API_LIST_KEYS } from "../api/api-list.mjs";
+import { API_LIST_KEYS } from "../api/api-list.ts";
 import { deleteWordBackward } from "../text/strings.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
 import { graphemes } from "../text/textwidth.ts";
@@ -24,7 +24,7 @@ import type { PopupItem } from "./popups.ts";
 import type { DownloadItem } from "./downloads.ts";
 import type { SplitItem } from "../panes/splits.ts";
 import type { BookmarkItem } from "./bookmark-open.ts";
-import type { ApiItem } from "../api/api-list.mjs";
+import type { ApiItem } from "../api/api-list.ts";
 
 export type PickerItem = {
   tabId: string;

@@ -51,7 +51,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
 - S6. A token file left by a crash **must** be removed at start; a symlink or directory in its
   place is never followed. [`test_stale_discovery_file_removed_at_start`](../../tests/browser/browser_vimma_control.js)
 - S7. Only the commands of the connection's role **must** run (`full`: the four of protocol 1;
-  `agent`: the agent commands, `AGENT_COMMANDS` in `control.mjs`); anything else, and any unknown argument, is refused.
+  `agent`: the agent commands, `AGENT_COMMANDS` in `control.ts`); anything else, and any unknown argument, is refused.
   [`test_handshake`](../../tests/browser/browser_vimma_control.js),
   [`protocol version 1 with the commands of ADR-007`](../../packages/vimma-core/test/control.test.ts),
   [`protocols 1 and 2, two roles, the agent commands apart from v1's`](../../packages/vimma-core/test/control-v2.test.ts),

@@ -27,9 +27,9 @@ import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./a
 
 export { holds, wordsOf };
 
-/** @import { ApiRequest } from "./api-request.mjs" */
-/** @import { Operation } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.ts" */
+import type { ApiRequest } from "./api-request.mjs";
+import type { Operation } from "./openapi-index.mjs";
+import type { ApiService } from "../config/apis-file.ts";
 
 /**
  * How many writes after the one asked an allowance covers (decision 37): fixed, half of a batch's
@@ -79,9 +79,8 @@ const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "b
  * Whether `text` holds a word of behaviour 50's list or a payment phrase of mcp-checkpoints C6,
  * as whole words with their endings, or one of their irregular forms. recorded-propose.mjs reads
  * a search's id and path by it too (recorded-apis behaviour 68).
- * @param {string} text
  */
-export function lastingText(text) {
+export function lastingText(text: string) {
   const words = wordsOf(text);
   if (words.some((w) => IRREGULAR.includes(w))) return true;
   return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
@@ -116,9 +115,8 @@ const CHANGE_WORDS = Object.freeze([
 /**
  * Whether `text` names a change (recorded-apis behaviour 68): a word of CHANGE_WORDS or of
  * lastingText's lists, with their endings, split as wordsOf splits (`addToCart` holds `add`).
- * @param {string} text
  */
-export function changeText(text) {
+export function changeText(text: string) {
   const words = wordsOf(text);
   return lastingText(text) || CHANGE_WORDS.some((word) => holds(words, word));
 }
@@ -136,16 +134,17 @@ export function changeText(text) {
  * name, or a word of the lists or of the account in a query value or a body value without spaces
  * (ACTION_VALUE). A write on a settings page changes what the account signs in with, so a name
  * that reaches it anywhere in the body keeps the question.
- * @param {Pick<Operation, "id" | "path" | "summary" | "recorded">} op
- * @param {Readonly<ApiRequest>} [request]
  */
-export function readsAsLasting(op, request) {
+export function readsAsLasting(
+  op: Pick<Operation, "id" | "path" | "summary" | "recorded">,
+  request?: Readonly<ApiRequest>,
+) {
   const lasting = lastingText;
-  const account = (/** @type {string} */ text) => {
+  const account = (text: string) => {
     const words = wordsOf(text);
     return ACCOUNT_RAW.test(text) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
   };
-  const valuePhrase = (/** @type {string} */ text) => {
+  const valuePhrase = (text: string) => {
     const words = wordsOf(text);
     return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
   };
@@ -175,19 +174,20 @@ export function readsAsLasting(op, request) {
 /**
  * The key of an allowance: the service by name and origin, and the operation, so that another
  * service's operation of the same id, or this one's after its base moved, is never covered.
- * @param {Pick<ApiService, "name" | "origin">} service @param {string} op
  */
-export const writeKey = (service, op) => `api:${service.name}:${service.origin}:${op}`;
+export const writeKey = (service: Pick<ApiService, "name" | "origin">, op: string) =>
+  `api:${service.name}:${service.origin}:${op}`;
 
 /**
  * An allowance's operation as its record line names it (agent-chat-v2 V32): the path from the
  * host, as each asked write's line names its own, so a published service's base path comes
  * first (`/api/v3` of `https://ghe.example/api/v3/`); a recorded operation's path is the host's
  * already.
- * @param {Pick<ApiService, "base" | "origin">} service
- * @param {Pick<Operation, "path" | "fixedQuery" | "recorded">} op
  */
-export const allowancePath = (service, op) =>
+export const allowancePath = (
+  service: Pick<ApiService, "base" | "origin">,
+  op: Pick<Operation, "path" | "fixedQuery" | "recorded">,
+) =>
   `${op.recorded ? "" : service.base.slice(service.origin.length).replace(/\/+$/, "")}${shownPath(op)}`;
 
 /**
@@ -201,11 +201,24 @@ export const allowancePath = (service, op) =>
  * and `shape`, its RecordedCall.shape. Its body is the variables for GraphQL, and `chars` their
  * length as JSON. `leaves`: the values of a JSON body (a GraphQL operation's variables) by the
  * JSON of their field path, for the kinds a covered write keeps (valueKinds).
- * @typedef {{ matched: boolean, key: string, service: string, op: string, method: string,
- *   path: string, args: { name: string, value: string }[], query: string[],
- *   body: string[] | null, chars: number, inner?: string[], queryFixed?: string[],
- *   shape?: string, leaves: Map<string, unknown[]> | null, formPaths?: string[] }} WriteShape
  */
+export type WriteShape = {
+  matched: boolean;
+  key: string;
+  service: string;
+  op: string;
+  method: string;
+  path: string;
+  args: { name: string; value: string }[];
+  query: string[];
+  body: string[] | null;
+  chars: number;
+  inner?: string[];
+  queryFixed?: string[];
+  shape?: string;
+  leaves: Map<string, unknown[]> | null;
+  formPaths?: string[];
+};
 
 /**
  * What a covered write must keep at one field path of the write asked (recorded-apis decision
@@ -221,12 +234,14 @@ export const allowancePath = (service, op) =>
  * the most elements asked; `object`, which stays an object; `free`, a longer number or free
  * text, which stays a single value, never a boolean, and null only where one was asked
  * (`nulls`). A published service's tokens are free.
- * @typedef {{ path: string, kind: "same", values: (boolean | string | null)[] }
- *   | { path: string, kind: "token", ascii: boolean, max: number, punct: string }
- *   | { path: string, kind: "small", sum: number, types: string[] }
- *   | { path: string, kind: "list", max: number } | { path: string, kind: "object" }
- *   | { path: string, kind: "free", nulls: boolean }} ValueKind
  */
+export type ValueKind =
+  | { path: string; kind: "same"; values: (boolean | string | null)[] }
+  | { path: string; kind: "token"; ascii: boolean; max: number; punct: string }
+  | { path: string; kind: "small"; sum: number; types: string[] }
+  | { path: string; kind: "list"; max: number }
+  | { path: string; kind: "object" }
+  | { path: string; kind: "free"; nulls: boolean };
 
 /** The largest number that stays bounded in a covered write (recorded-apis decision 49). */
 const SMALL_NUMBER = 999;
@@ -252,18 +267,13 @@ const ID_PUNCT = /[^A-Za-z0-9]/g;
  * the value holds more than FIELD_NAMES values or is deeper than FIELD_DEPTH, which offers no `m`
  * and covers nothing, since a value past them would not be checked. `query`: the address's
  * query, each value under `?` and its name, a key no JSON path has.
- * @param {unknown} value @param {URLSearchParams} [query]
- * @returns {Map<string, unknown[]> | null}
  */
-function leavesOf(value, query) {
-  /** @type {Map<string, unknown[]>} */
-  const out = new Map();
+function leavesOf(value: unknown, query?: URLSearchParams): Map<string, unknown[]> | null {
+  const out = new Map<string, unknown[]>();
   let count = 0;
   let overflow = false;
-  /** @param {string} key @param {unknown} v */
-  const add = (key, v) => out.set(key, [...(out.get(key) ?? []), v]);
-  /** @param {unknown} v @param {(string | number)[]} path */
-  const walk = (v, path) => {
+  const add = (key: string, v: unknown) => out.set(key, [...(out.get(key) ?? []), v]);
+  const walk = (v: unknown, path: (string | number)[]) => {
     if (overflow) return;
     if (path.length > FIELD_DEPTH || ++count > FIELD_NAMES) {
       overflow = true;
@@ -286,9 +296,9 @@ function leavesOf(value, query) {
 
 /**
  * One value's kind (recorded-apis decision 49): null for a free one, a longer number or text
- * with spaces. An empty value is a token. @param {unknown} v
+ * with spaces. An empty value is a token.
  */
-const kindOf = (v) =>
+const kindOf = (v: unknown) =>
   v === null || typeof v === "boolean" || v === "true" || v === "false"
     ? "same"
     : (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= SMALL_NUMBER) ||
@@ -302,37 +312,34 @@ const kindOf = (v) =>
             ? "token"
             : null;
 
-/** A small value's number. @param {unknown} v */
-const smallNumber = (v) => (typeof v === "number" ? v : Number(v));
+/** A small value's number. */
+const smallNumber = (v: unknown) => (typeof v === "number" ? v : Number(v));
 
 /**
  * The kinds the write asked holds, one for each field path (recorded-apis decision 49): the
  * entries an allowance keeps, or null when a path mixes a number, a list or an object with
  * another kind, or a boolean with text, which offers no `m`: the bound of either would leave the
  * other free. Text and ids together, and null beside them, are free.
- * @param {Map<string, unknown[]> | null} leaves
- * @param {boolean} tokens  whether text that is one token keeps the token kind
- * @returns {ValueKind[] | null}
+ * @param tokens  whether text that is one token keeps the token kind
  */
-function valueKinds(leaves, tokens) {
-  /** @type {ValueKind[]} */
-  const out = [];
+function valueKinds(leaves: Map<string, unknown[]> | null, tokens: boolean): ValueKind[] | null {
+  const out: ValueKind[] = [];
   if (!leaves) return null;
   for (const [path, values] of leaves) {
     const kinds = new Set(values.map(kindOf));
     const [kind] = kinds;
     if (kinds.size === 1 && kind === "same") {
-      out.push({ path, kind, values: /** @type {(boolean | string | null)[]} */ (values) });
+      out.push({ path, kind, values: values as (boolean | string | null)[] });
     } else if (kinds.size === 1 && kind === "small") {
-      const sum = values.reduce((/** @type {number} */ n, v) => n + smallNumber(v), 0);
+      const sum = values.reduce((n: number, v) => n + smallNumber(v), 0);
       out.push({ path, kind, sum, types: [...new Set(values.map((v) => typeof v))].sort() });
     } else if (kinds.size === 1 && kind === "list") {
-      const max = Math.max(...values.map((v) => /** @type {unknown[]} */ (v).length));
+      const max = Math.max(...values.map((v) => (v as unknown[]).length));
       out.push({ path, kind, max });
     } else if (kinds.size === 1 && kind === "object") {
       out.push({ path, kind });
     } else if (kinds.size === 1 && kind === "token" && tokens) {
-      const texts = /** @type {string[]} */ (values).map((v) => v.trim());
+      const texts = (values as string[]).map((v) => v.trim());
       out.push({
         path,
         kind,
@@ -354,8 +361,8 @@ function valueKinds(leaves, tokens) {
   return out;
 }
 
-/** Whether a field path lies in a list, which may now hold none. @param {string} path */
-const inList = (path) => {
+/** Whether a field path lies in a list, which may now hold none. */
+const inList = (path: string) => {
   try {
     const parts = JSON.parse(path);
     return Array.isArray(parts) && parts.includes(0);
@@ -366,9 +373,9 @@ const inList = (path) => {
 
 /**
  * Whether the values at one path of a covered write keep the kind asked there.
- * @param {Record<string, unknown>} k  as the allowance holds it @param {unknown[]} values
+ * @param k  as the allowance holds it
  */
-function keepsKind(k, values) {
+function keepsKind(k: Record<string, unknown>, values: unknown[]) {
   if (k.kind === "same") {
     const asked = k.values;
     return Array.isArray(asked) && values.every((v) => asked.includes(v));
@@ -380,7 +387,7 @@ function keepsKind(k, values) {
       if (typeof v !== "string" || (kindOf(v) !== "token" && kindOf(v) !== "small")) return false;
       const t = v.trim();
       return (
-        t.length <= /** @type {number} */ (k.max) &&
+        t.length <= (k.max as number) &&
         !HIDDEN.test(v) &&
         (!k.ascii ||
           // `=` pads a base64 id, whatever its length.
@@ -417,9 +424,8 @@ function keepsKind(k, values) {
 /**
  * Whether a value at a path the write asked had none of is one the user did not see the like
  * of there: a boolean, null, a number of any size, or such a value sent as text.
- * @param {unknown} v
  */
-const unseen = (v) =>
+const unseen = (v: unknown) =>
   kindOf(v) === "same" ||
   typeof v === "number" ||
   (typeof v === "string" && NUMBER_TEXT.test(v.trim()));
@@ -428,13 +434,12 @@ const unseen = (v) =>
  * Whether a covered write keeps the kind the write asked had at each of its paths, and holds
  * no boolean, null or number at a path the write asked had none (recorded-apis decision 49),
  * since the user saw none there.
- * @param {unknown} kinds  as the allowance holds them
- * @param {Map<string, unknown[]> | null} leaves  the covered write's
+ * @param kinds  as the allowance holds them
+ * @param leaves  the covered write's
  */
-function keepsKinds(kinds, leaves) {
+function keepsKinds(kinds: unknown, leaves: Map<string, unknown[]> | null) {
   if (!Array.isArray(kinds) || !leaves) return false;
-  /** @type {Set<string>} */
-  const asked = new Set();
+  const asked = new Set<string>();
   for (const k of kinds) {
     if (!isObj(k) || typeof k.path !== "string") return false;
     asked.add(k.path);
@@ -463,12 +468,9 @@ const FORM_INDEX = /^(?:0|[1-9]\d{0,3})$/;
  * named `__proto__` is a field like any other. null when the names do not make one object (a
  * name that is a value in one field and holds fields in another, an index past FIELD_NAMES),
  * which offers no `m`.
- * @param {string} body
- * @returns {Record<string, unknown> | null}
  */
-function formTree(body) {
-  /** @type {Record<string, unknown>} */
-  const out = Object.create(null);
+function formTree(body: string): Record<string, unknown> | null {
+  const out: Record<string, unknown> = Object.create(null);
   /** The lists and objects the names made, apart from a list of a name's repeated values. */
   const made = new WeakSet();
   for (const [name, value] of new URLSearchParams(body)) {
@@ -477,18 +479,14 @@ function formTree(body) {
     // follows a `]` and turns a lone `[` into `_`), and so is a name with none before it.
     if (!m && /[[\]]/.test(name)) return null;
     if (m && m[1] === "") return null;
-    const path = m
-      ? [/** @type {string} */ (m[1]), ...(m[2] ?? "").slice(1, -1).split("][")]
-      : [name];
+    const path = m ? [m[1]!, ...(m[2] ?? "").slice(1, -1).split("][")] : [name];
     // Digits that are no index buildRequest writes (`00`, `10000`) some servers still read as
     // a list's element.
     if (path.slice(1).some((part) => /^\d+$/.test(part) && !FORM_INDEX.test(part))) return null;
-    /** @type {Record<string, unknown> | unknown[]} */
-    let at = out;
+    let at: Record<string, unknown> | unknown[] = out;
     for (const [i, part] of path.entries()) {
       const last = i === path.length - 1;
-      /** @type {string | number} */
-      let key = part;
+      let key: string | number = part;
       if (Array.isArray(at)) {
         // `items[]` adds an element, as PHP and Rails read it.
         if (part === "") key = at.length;
@@ -498,7 +496,7 @@ function formTree(body) {
       } else if (i > 0 && (part === "" || FORM_INDEX.test(part))) {
         return null;
       }
-      const holder = /** @type {Record<string | number, unknown>} */ (at);
+      const holder = at as Record<string | number, unknown>;
       const had = Object.hasOwn(holder, key) ? holder[key] : undefined;
       if (last) {
         if (typeof had === "object" && had !== null && made.has(had)) return null;
@@ -519,7 +517,7 @@ function formTree(body) {
       ) {
         return null;
       }
-      at = /** @type {Record<string, unknown> | unknown[]} */ (holder[key]);
+      at = holder[key] as Record<string, unknown> | unknown[];
     }
   }
   return out;
@@ -532,10 +530,12 @@ function formTree(body) {
  * reads it), or a form's fields (formTree). `ok` is false for any other body: JSON that is not
  * an object (a list of lines), text that is not the JSON its type names, a form whose names do
  * not make one object, another type; such a write offers no `m` and is never covered.
- * @param {Readonly<ApiRequest>} request
- * @returns {{ ok: boolean, fields: Record<string, unknown> | null, form?: true }}
  */
-function publishedFields(request) {
+function publishedFields(request: Readonly<ApiRequest>): {
+  ok: boolean;
+  fields: Record<string, unknown> | null;
+  form?: true;
+} {
   const body = request.body;
   if (body === null) return { ok: true, fields: null };
   const type = (String(request.contentType ?? "").split(";")[0] ?? "").trim().toLowerCase();
@@ -554,11 +554,9 @@ function publishedFields(request) {
   return { ok: false, fields: null };
 }
 
-/** @param {string} s */
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** @param {string} s */
-const decoded = (s) => {
+const decoded = (s: string) => {
   try {
     return decodeURIComponent(s);
   } catch {
@@ -569,10 +567,8 @@ const decoded = (s) => {
 /**
  * The top-level keys of a body as the request sends it, sorted: a JSON object's keys, or a
  * form's field names before their first `[`.
- * @param {string | null} body
- * @returns {string[] | null}
  */
-function bodyKeys(body) {
+function bodyKeys(body: string | null): string[] | null {
   if (body === null) return null;
   try {
     const v = JSON.parse(body);
@@ -587,17 +583,19 @@ function bodyKeys(body) {
   return [...new Set(names)].sort();
 }
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * The parsed JSON object a recorded request sends as its body: the body itself, or a GraphQL
  * operation's variables, read from the body by POST and from the `variables` query parameter by
  * GET (recorded-request.mjs); null for none.
- * @param {Pick<Operation, "recorded">} op @param {Readonly<ApiRequest>} request @param {URL} url
- * @returns {Record<string, unknown> | null}
  */
-function recordedBody(op, request, url) {
+function recordedBody(
+  op: Pick<Operation, "recorded">,
+  request: Readonly<ApiRequest>,
+  url: URL,
+): Record<string, unknown> | null {
   try {
     if (op.recorded?.graphql) {
       const sent = request.body !== null ? JSON.parse(request.body) : null;
@@ -619,9 +617,8 @@ function recordedBody(op, request, url) {
  * arguments, its query names, its body's (or variables') top-level names and its field paths at
  * every depth beneath them, and the body's length; `names`: every name a word of the account is
  * looked for in.
- * @param {Pick<Operation, "path" | "recorded">} op @param {Readonly<ApiRequest>} request
  */
-function recordedParts(op, request) {
+function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readonly<ApiRequest>) {
   const url = new URL(request.url);
   const host = op.recorded?.host;
   const { m, args, guessed } = pathMatch(op.path, url.pathname, "");
@@ -637,19 +634,15 @@ function recordedParts(op, request) {
   // (an array element is 0 in it, a name is a string): what a covered write must hold the same of
   // beneath the top level, and where a word of the account is looked for, since a name two
   // levels down, or in a list of lines, changes as much as one at the top and is as unseen.
-  /** @type {Set<string>} */
-  const paths = new Set();
-  /** @type {string[]} */
-  const below = [];
+  const paths = new Set<string>();
+  const below: string[] = [];
   let overflow = false;
-  /** @type {string[]} */
   // Every query value is read: they are short, and one may name the action whatever it holds.
   const all = [...url.searchParams.values()];
   const values = all.slice(0, FIELD_NAMES);
   // More query values than are read: nothing is covered, as with a body over the cap.
   if (all.length > FIELD_NAMES) overflow = true;
-  /** @param {unknown} value @param {(string | number)[]} path */
-  const walk = (value, path) => {
+  const walk = (value: unknown, path: (string | number)[]) => {
     if (typeof value === "string" && ACTION_VALUE.test(value.trim())) {
       // Counted with the names: a list of 100,000 ids offers no `m` rather than stall.
       if (values.length >= FIELD_NAMES) overflow = true;
@@ -720,10 +713,9 @@ function recordedParts(op, request) {
  * The path arguments of `pathname` read with `template` under `basePath`, as buildRequest writes
  * the literal parts into an address (encodeLiteral), so that a path with `|` or `[` in it still
  * matches; `guessed`: a segment holds two arguments, whose split would be a guess.
- * @param {string} template @param {string} pathname @param {string} basePath
  */
-function pathMatch(template, pathname, basePath) {
-  const names = [...template.matchAll(/\{([^{}]*)\}/g)].map((m) => /** @type {string} */ (m[1]));
+function pathMatch(template: string, pathname: string, basePath: string) {
+  const names = [...template.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!);
   const pattern = new RegExp(
     `^${escapeRe(basePath)}${template
       .split(/\{[^{}]*\}/)
@@ -738,12 +730,12 @@ function pathMatch(template, pathname, basePath) {
 
 /**
  * The shape of a write `request` of `op` sent to `service` (decision 42).
- * @param {Pick<Operation, "id" | "method" | "path" | "fixedQuery" | "recorded">} op
- * @param {Readonly<ApiRequest>} request
- * @param {Pick<ApiService, "name" | "origin" | "base">} service
- * @returns {WriteShape}
  */
-export function writeShape(op, request, service) {
+export function writeShape(
+  op: Pick<Operation, "id" | "method" | "path" | "fixedQuery" | "recorded">,
+  request: Readonly<ApiRequest>,
+  service: Pick<ApiService, "name" | "origin" | "base">,
+): WriteShape {
   const head = {
     key: writeKey(service, op.id),
     service: service.name,
@@ -813,29 +805,59 @@ export function writeShape(op, request, service) {
  * asked write was sent in, `session`, the site whose sign-in the writes use, and `inner`, the
  * field names beneath the top level, at every depth, and `queryFixed`, the query values without a
  * digit.
- * @typedef {{ key: string, service: string, origin: string, op: string, method: string,
- *   path: string, count: number, fixed: { name: string, value: string }[], free: string | null,
- *   args: { name: string, value: string }[], query: string[], body: string[] | null,
- *   maxChars: number, kinds: ValueKind[], shape?: string, container?: number,
- *   session?: string, inner?: string[], queryFixed?: string[], formPaths?: string[] }}
- *   AllowanceOffer
  */
+export type AllowanceOffer = {
+  key: string;
+  service: string;
+  origin: string;
+  op: string;
+  method: string;
+  path: string;
+  count: number;
+  fixed: { name: string; value: string }[];
+  free: string | null;
+  args: { name: string; value: string }[];
+  query: string[];
+  body: string[] | null;
+  maxChars: number;
+  kinds: ValueKind[];
+  shape?: string;
+  container?: number;
+  session?: string;
+  inner?: string[];
+  queryFixed?: string[];
+  formPaths?: string[];
+};
 
-/** Whether a path argument's value, as the address holds it, holds a digit. @param {string} v */
-const hasDigit = (v) => /\d/.test(decoded(v));
+/** Whether a path argument's value, as the address holds it, holds a digit. */
+const hasDigit = (v: string) => /\d/.test(decoded(v));
 
 /**
  * Whether a recorded last path argument may be free: one token holding a digit, also once its
  * escapes are decoded twice, so that `1%2Fadd` (which some servers route as `/1/add`) is fixed.
- * @param {string} v  as the address holds it
+ * @param v  as the address holds it
  */
-const freeValue = (v) => {
+const freeValue = (v: string) => {
   const once = decoded(v);
   return hasDigit(v) && [v, once, decoded(once)].every((f) => /^[\w.~-]+$/.test(f));
 };
 
-/** @param {unknown} c @returns {c is number} */
-const isContainer = (c) => typeof c === "number" && Number.isSafeInteger(c) && c >= 0;
+const isContainer = (c: unknown): c is number =>
+  typeof c === "number" && Number.isSafeInteger(c) && c >= 0;
+
+/** The service of a write an allowance may cover: its entry, and whether it is recorded. */
+type AllowanceService = Pick<
+  ApiService,
+  "name" | "origin" | "base" | "writeAllowance" | "proposed"
+> & { source?: string; site?: string | null };
+
+/** The operation of a write an allowance may cover. */
+type AllowanceOperation = Pick<Operation, "id" | "method" | "path" | "summary" | "recorded"> & {
+  body?: Operation["body"];
+};
+
+/** Where a write is asked: under a grant, of a tried service, in a batch, in which container. */
+type AllowanceWhere = { granted: boolean; tried: boolean; batch: boolean; container?: number };
 
 /**
  * Whether a single write's question offers `m` (behaviours 39, 40 and 50), and what it would
@@ -845,16 +867,15 @@ const isContainer = (c) => typeof c === "number" && Number.isSafeInteger(c) && c
  * A recorded service's write (`service.source === "recorded"`, recorded-apis behaviour 37) is
  * offered `m` with a count of 50 only with the caller's container, on the operation's recorded
  * host, and when readsAsLasting reads none of its words in its names and path arguments.
- * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">
- *   & { source?: string, site?: string | null }} service
- * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded"> & { body?: Operation["body"] }} op
- * @param {Readonly<ApiRequest>} request
- * @param {{ granted: boolean, tried: boolean, batch: boolean, container?: number }} where
- *   `granted`: the connection has a grant in force; `tried`: the service is tried, not kept;
- *   `container`: the userContextId the write is sent in (a recorded service's)
- * @returns {AllowanceOffer | null}
+ * @param where  `granted`: the connection has a grant in force; `tried`: the service is tried,
+ *   not kept; `container`: the userContextId the write is sent in (a recorded service's)
  */
-export function allowanceOffer(service, op, request, { granted, tried, batch, container }) {
+export function allowanceOffer(
+  service: AllowanceService,
+  op: AllowanceOperation,
+  request: Readonly<ApiRequest>,
+  { granted, tried, batch, container }: AllowanceWhere,
+): AllowanceOffer | null {
   if (request.read || !granted || tried || batch || !service.writeAllowance) return null;
   // A kept service an agent proposed has a description the agent chose, whose operation ids,
   // summaries and paths could steer clear of the word list: no `m` until `:api confirm`.
@@ -897,8 +918,8 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
     ...(shape.formPaths ? { formPaths: shape.formPaths } : {}),
     ...(recorded
       ? {
-          shape: /** @type {string} */ (shape.shape),
-          container: /** @type {number} */ (container),
+          shape: shape.shape!,
+          container: container!,
           session: String(service.site ?? ""),
           inner: shape.inner ?? [],
           queryFixed: shape.queryFixed ?? [],
@@ -907,9 +928,27 @@ export function allowanceOffer(service, op, request, { granted, tried, batch, co
   };
 }
 
-/** @param {readonly string[] | null} a @param {readonly string[] | null} b */
-const sameList = (a, b) =>
+const sameList = (a: readonly string[] | null, b: readonly string[] | null) =>
   a === null || b === null ? a === b : a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** What fitsAllowance compares of an allowance. */
+type HeldAllowance = Pick<
+  AllowanceOffer,
+  | "key"
+  | "method"
+  | "path"
+  | "args"
+  | "query"
+  | "body"
+  | "maxChars"
+  | "free"
+  | "shape"
+  | "container"
+  | "inner"
+  | "queryFixed"
+  | "kinds"
+  | "formPaths"
+>;
 
 /**
  * Whether a later write is covered by `allowance` (behaviours 41 and 50, decision 42): the same
@@ -921,12 +960,9 @@ const sameList = (a, b) =>
  * as it was recorded, the container it was given for, the same field paths at every depth, the
  * same query values where they hold no digit, and,
  * when its last argument was free, a digit in the covered write's; when it was fixed, its value.
- * @param {Pick<AllowanceOffer, "key" | "method" | "path" | "args" | "query" | "body" | "maxChars"
- *   | "free" | "shape" | "container" | "inner" | "queryFixed" | "kinds" | "formPaths">} allowance
- * @param {WriteShape} shape
- * @param {number} [container]  the userContextId the covered write is about to be sent in
+ * @param container  the userContextId the covered write is about to be sent in
  */
-export function fitsAllowance(allowance, shape, container) {
+export function fitsAllowance(allowance: HeldAllowance, shape: WriteShape, container?: number) {
   if (!shape.matched || shape.key !== allowance.key) return false;
   // A held allowance is data the gate kept: one of another shape covers nothing.
   if (!Array.isArray(allowance.args) || !Array.isArray(allowance.query)) return false;
@@ -977,17 +1013,20 @@ export function fitsAllowance(allowance, shape, container) {
  * entry read before a wait, must not stand for the file as it is (review of Delivery 13).
  * For a recorded service the offer is read from this write's own path arguments and field names,
  * in `container`, the one it is about to be sent in (recorded-apis behaviour 38).
- * @param {unknown} held
- * @param {Pick<ApiService, "name" | "origin" | "base" | "writeAllowance" | "proposed">
- *   & { source?: string, site?: string | null }} service  the entry in force
- * @param {Pick<Operation, "id" | "method" | "path" | "summary" | "recorded"> & { body?: Operation["body"] }} op
- * @param {Readonly<ApiRequest>} request
- * @param {number} rev  the service's revision now
- * @param {number} [container]  the userContextId the write is about to be sent in
+ * @param service  the entry in force
+ * @param rev  the service's revision now
+ * @param container  the userContextId the write is about to be sent in
  */
-export function coveredBy(held, service, op, request, rev, container) {
+export function coveredBy(
+  held: unknown,
+  service: AllowanceService,
+  op: AllowanceOperation,
+  request: Readonly<ApiRequest>,
+  rev: number,
+  container?: number,
+) {
   if (!held || typeof held !== "object") return false;
-  const a = /** @type {AllowanceOffer & { rev?: unknown }} */ (held);
+  const a = held as AllowanceOffer & { rev?: unknown };
   if (typeof a.rev !== "number" || a.rev !== rev) return false;
   if (
     !allowanceOffer(service, op, request, { granted: true, tried: false, batch: false, container })
@@ -999,31 +1038,35 @@ export function coveredBy(held, service, op, request, rev, container) {
 
 /**
  * The `why` of a covered write's `:mcp log` row, after `allowed` (behaviour 42).
- * @param {string} op @param {number} n  which of the allowance's writes this is
- * @param {number} [of]  the allowance's count (takeWrite's `of`)
+ * @param n  which of the allowance's writes this is
+ * @param of  the allowance's count (takeWrite's `of`)
  */
-export const allowanceOutcome = (op, n, of = ALLOWANCE_WRITES) => `writes of ${op}, ${n} of ${of}`;
+export const allowanceOutcome = (op: string, n: number, of = ALLOWANCE_WRITES) =>
+  `writes of ${op}, ${n} of ${of}`;
 
 /**
  * A covered write's notice and transcript line (behaviour 42): the service, the method, the
  * whole address and the body's fields as its question would show them, with its number, so that
  * the user sees what each write the allowance lets through sends without opening the site.
- * @param {Pick<ApiRequest, "service" | "method" | "url">} request @param {number} n
- * @param {number} [of]  the allowance's count (takeWrite's `of`)
- * @param {unknown} [write]  the call's `what.write`: `fields`, each name and value as
- *   api-agent.mjs escaped and cut them, and `more`, how many it left out
+ * @param of  the allowance's count (takeWrite's `of`)
+ * @param write  the call's `what.write`: `fields`, each name and value as api-agent.mjs escaped
+ *   and cut them, and `more`, how many it left out
  */
-export const allowanceNotice = (request, n, of = ALLOWANCE_WRITES, write = undefined) =>
+export const allowanceNotice = (
+  request: Pick<ApiRequest, "service" | "method" | "url">,
+  n: number,
+  of = ALLOWANCE_WRITES,
+  write: unknown = undefined,
+) =>
   `${request.service} ${request.method} ${request.url}${fieldsText(write)} (allowed, ${n} of ${of})`;
 
 /**
  * A write's fields as a covered write's notice names them: ` product 3, quantity 1`, the rest
  * counted, ` no body` without any; "" when the caller passed none.
- * @param {unknown} write
  */
-function fieldsText(write) {
+function fieldsText(write: unknown) {
   if (!write || typeof write !== "object") return "";
-  const w = /** @type {{ fields?: unknown, more?: unknown, graphql?: unknown }} */ (write);
+  const w = write as { fields?: unknown; more?: unknown; graphql?: unknown };
   // A GraphQL write names its operation, then its variables, as its question does.
   const gql = typeof w.graphql === "string" ? ` ${w.graphql}` : "";
   const fields = Array.isArray(w.fields)
@@ -1044,12 +1087,11 @@ function fieldsText(write) {
  * fewest writes left, and how many more allowances there are; null with none. It names the
  * service and the writes, not the operation: an id such as `post-api-basket-items` is Vimma's
  * word, not the user's, and the question that made the allowance showed its address.
- * @param {readonly { left: number, data: unknown }[]} allowances
  */
-export function allowanceStatus(allowances) {
+export function allowanceStatus(allowances: readonly { left: number; data: unknown }[]) {
   const first = [...allowances].sort((a, b) => a.left - b.left)[0];
   if (!first) return null;
-  const d = /** @type {{ service?: unknown }} */ (first.data ?? {});
+  const d: { service?: unknown } = (first.data as { service?: unknown } | null | undefined) ?? {};
   // The others are counted as allowances, so that `+1` is not read as one more write.
   const others = allowances.length - 1;
   const more = others ? ` +${others} ${others === 1 ? "allowance" : "allowances"}` : "";

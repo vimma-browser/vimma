@@ -130,7 +130,7 @@ after that, and always while MCP is off, its commands reach the host on the toke
 5. The status bar, help overlay and pickers redraw from the same state. `ctrl+b ?` renders the
    binding table the dispatcher uses, so the help cannot drift from the keys.
 
-The keymap is vimma-core's defaults (`defaults.mjs`) merged with the user's `config.toml`; every
+The keymap is vimma-core's defaults (`defaults.ts`) merged with the user's `config.toml`; every
 key, the prefix and the leader can be remapped. `npm run gen-docs` writes
 [docs/bindings.md](docs/bindings.md) from the same tables, and the config.toml reference
 [docs/config.md](docs/config.md) from the defaults' annotated lines. Which keys Vimma takes from Firefox and
@@ -184,7 +184,7 @@ they test.
 | Folder                                | Role                                                                                                                                                                                                                                         |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/vimma-core/src/keys/`       | Key notation (`keys.mjs`), modes, the action list (`actions.mjs`), keymap compilation, the dispatcher, Escape, the `:` command line, insert-mode detection, Firefox's own shortcuts, keys left to the page, prompt and suggestion-list keys. |
-| `packages/vimma-core/src/config/`     | `config.toml`: TOML (`toml.mjs`, on the vendored parser), validation and migrations (`config.mjs`), the defaults (`defaults.mjs`), theme tokens, `[search]`, `[[routes]]`.                                                                   |
+| `packages/vimma-core/src/config/`     | `config.toml`: TOML (`toml.ts`, on the vendored parser), validation and migrations (`config.ts`), the defaults (`defaults.ts`), theme tokens, `[search]`, `[[routes]]`.                                                                      |
 | `packages/vimma-core/src/workspaces/` | The workspace model and definitions, the switch planner, the state snapshot, tab labels and tab selection, the private workspace and its in-place swap on Hyprland and macOS.                                                                |
 | `packages/vimma-core/src/panes/`      | The pane tree, several splits per workspace, tiling layouts, the split reconcile planner.                                                                                                                                                    |
 | `packages/vimma-core/src/page/`       | What Vimma does in a page: hints, text blocks, copy-mode motions, find, page URLs, the PDF viewer's state.                                                                                                                                   |

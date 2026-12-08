@@ -23,12 +23,6 @@ packages/vimma-core/src/agent/agent-setup.mjs
 packages/vimma-core/src/agent/agent-store.mjs
 packages/vimma-core/src/agent/agent-tools-data.mjs
 packages/vimma-core/src/agent/agent-tools.mjs
-packages/vimma-core/src/api/api-agent.mjs
-packages/vimma-core/src/api/api-allowance.mjs
-packages/vimma-core/src/api/api-batch.mjs
-packages/vimma-core/src/api/api-list.mjs
-packages/vimma-core/src/api/api-pages.mjs
-packages/vimma-core/src/api/api-propose.mjs
 packages/vimma-core/src/api/api-rate.mjs
 packages/vimma-core/src/api/api-reply.mjs
 packages/vimma-core/src/api/api-request.mjs
