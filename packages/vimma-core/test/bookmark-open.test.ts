@@ -134,6 +134,11 @@ describe("bookmarkOpenItems: what a row says after its folders", () => {
     expect(one(`${at}q`, "").display).toBe(`${at}\u2026`);
   });
 
+  test("a URL with no scheme at its start says nothing after its folders", () => {
+    // Not even a scheme further in: `url:` here is a word, not where the address starts.
+    expect(one("not a url: x")).toMatchObject({ host: "", detail: "menu" });
+  });
+
   test("a tree rooted at the toolbar puts no folder under menu", () => {
     const rows = bookmarkOpenItems(fromPlaces(places, "toolbar"));
     expect(rows.map((i) => [i.bookmarkId, i.path])).toEqual([
@@ -241,6 +246,37 @@ describe("bookmarkOpenTarget: what the typed title does", () => {
   test("the typed text is only compared with titles: a URL or script typed matches nothing", () => {
     expect(bookmarkOpenTarget(items(), "javascript:alert(1)").kind).toBe("refuse");
     expect(bookmarkOpenTarget(items(), "https://evil.example/").kind).toBe("refuse");
+  });
+});
+
+describe("bookmarkOpenTarget: titles compared in lower case", () => {
+  const titled = (...titles: string[]) =>
+    bookmarkOpenItems(
+      fromPlaces(
+        folder("r", "", [
+          folder(
+            PLACES_ROOTS.menu,
+            "menu",
+            titles.map((t, i) => bm(`b${i}`, t, `https://b${i}.example/`)),
+          ),
+        ]),
+      ),
+    );
+
+  test("ß is not SS: a title with ß is not an exact match for ss", () => {
+    // Upper-cased both would read STRASSE; lower-cased they differ, so nothing opens at once.
+    expect(bookmarkOpenTarget(titled("Straße"), "strasse").kind).not.toBe("open");
+    expect(bookmarkOpenTarget(titled("Straße"), "STRASSE").kind).not.toBe("open");
+    expect(bookmarkOpenTarget(titled("Straße"), "straße")).toEqual({ kind: "open", id: "b0" });
+  });
+
+  test("two exact titles go to the picker even when its own match misses them", () => {
+    // Lower-cased as a whole, ΟΔΟΣ ends in a final sigma (οδος); the picker lower-cases one
+    // character at a time (σ), so its match finds neither row. Two titles still mean the user
+    // chooses, rather than a refusal that says none matches.
+    const two = titled("ΟΔΟΣ", "ΟΔΟΣ");
+    expect(filterItems(two, "οδος")).toEqual([]);
+    expect(bookmarkOpenTarget(two, "οδος")).toEqual({ kind: "pick", query: "οδος" });
   });
 });
 

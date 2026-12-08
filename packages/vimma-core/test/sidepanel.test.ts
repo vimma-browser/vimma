@@ -215,6 +215,11 @@ describe("panelKey", () => {
     });
   });
 
+  test("Enter without a range leaves the panel's state as it was", () => {
+    // The panel redraws only when panelKey hands back another state (ui/side-panel.mjs).
+    expect(press(s, [{ id: "panel.open" }]).state).toBe(s);
+  });
+
   test("a digit selects that row's tab", () => {
     expect(press(s, [{ id: "panel.select", arg: 3 }]).effect).toEqual({ type: "select", id: "t4" });
   });

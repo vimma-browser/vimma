@@ -1,4 +1,4 @@
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import {
   addonChanged,
   addonItems,
@@ -203,6 +203,35 @@ describe("row order and fields, whatever order AddonManager reports them in", ()
     const ids = ["h@x", "g@x", "f@x", "e@x", "d@x", "c@x", "b@x", "a@x"];
     const items = addonItems(ids.map((id) => rec({ id, name: "Same" })));
     expect(items.map((i) => i.addonId)).toEqual([...ids].reverse());
+  });
+
+  test("the order holds whichever row the sort passes first, and a full tie compares equal", () => {
+    // V8 passes the later element first, so Node's sort alone cannot tell a comparison that is
+    // only right one way round; Firefox runs this under SpiderMonkey's sort. Each pair is
+    // compared both ways, and a row with itself (as two records that tie on name and id).
+    const sorted = [
+      rec({ id: "a@x", name: "A" }),
+      rec({ id: "b@x", name: "a" }),
+      rec({ id: "c@x", name: "a" }),
+      rec({ id: "a@x", name: "B" }),
+    ];
+    const sort = vi.spyOn(Array.prototype, "sort");
+    let compare: ((a: AddonRecord, b: AddonRecord) => number) | undefined;
+    try {
+      addonItems(sorted);
+      compare = sort.mock.calls[0]?.[0] as typeof compare;
+    } finally {
+      sort.mockRestore();
+    }
+    const cmp = defined(compare);
+    sorted.forEach((a, i) =>
+      sorted.forEach((b, j) => {
+        expect(Math.sign(cmp(a, b)), `${a.name}/${a.id} vs ${b.name}/${b.id}`).toBe(
+          Math.sign(i - j),
+        );
+      }),
+    );
+    expect(cmp(sorted[0]!, { ...sorted[0]! })).toBe(0);
   });
 
   test("names compare lower-cased: ß is not SS", () => {

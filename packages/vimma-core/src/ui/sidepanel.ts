@@ -161,6 +161,7 @@ export function openPanel(
   {
     color,
     selectedId = null,
+    // Stryker disable next-line ArrayDeclaration: the split keeps listed tabs only
     panes = [],
     paneFocus = null,
     paneHidden = false,
@@ -373,6 +374,7 @@ function markRange(state: PanelState): PanelState {
  */
 function openMarked(state: PanelState): PanelStep {
   const ids = [...state.marked];
+  // Stryker disable next-line OptionalChaining: changed marks mean rows, the highlight on one
   const here = state.rows[state.selected]?.tabId;
   const removed = !!here && state.panes.includes(here) && !ids.includes(here);
   if (ids.length < 2 && state.panes.length) {
