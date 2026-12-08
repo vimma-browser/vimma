@@ -7,18 +7,19 @@
  * the tabs the user can select: today Firefox's visible tabs, from M3 the workspace's.
  */
 
-/** @import { Action } from "../keys/dispatcher.mjs" */
+import type { Action } from "../keys/dispatcher.mjs";
 
 /**
- * @param {Action} action  tab.next, tab.previous or tab.goto
- * @param {number} current  index of the selected tab, -1 when it is not among them
- * @param {number} length  how many tabs there are
- * @returns {number | null}  the index to select, or null for nothing to do
+ * @param action  tab.next, tab.previous or tab.goto
+ * @param current  index of the selected tab, -1 when it is not among them
+ * @param length  how many tabs there are
+ * @returns  the index to select, or null for nothing to do
  */
-export function tabTarget(action, current, length) {
+export function tabTarget(action: Action, current: number, length: number): number | null {
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: with no tabs, current >= length holds for every current not below 0
   if (length <= 0 || current < 0 || current >= length) return null;
-  /** @param {number} n  1-based; Herdr ignores a tab number past the last tab */
-  const nth = (n) => (n >= 1 && n <= length ? n - 1 : null);
+  /** @param n  1-based; Herdr ignores a tab number past the last tab */
+  const nth = (n: number) => (n >= 1 && n <= length ? n - 1 : null);
   switch (action.id) {
     case "tab.goto":
       // Stryker disable next-line ConditionalExpression: nth(undefined) is null as well; the check
@@ -47,28 +48,23 @@ export function tabTarget(action, current, length) {
  * "Unload Tab" and every restored background tab), so it gets an id of its own, kept for as long
  * as the tab lives, and `find` still takes that id once the tab has loaded: a row listed while
  * the tab was unloaded selects it.
- * @template {{ linkedPanel: string | null }} T
- * @param {string} [prefix]  sets these ids apart from panels and workspace uuids
+ * @param prefix  sets these ids apart from panels and workspace uuids
  */
-export function tabIds(prefix = "lazy-") {
-  /** @type {WeakMap<T, string>} */
-  const unloaded = new WeakMap();
+export function tabIds<T extends { linkedPanel: string | null }>(prefix = "lazy-") {
+  const unloaded = new WeakMap<T, string>();
   let next = 0;
   return {
-    /** @param {T} tab */
-    idOf(tab) {
+    idOf(tab: T) {
       if (tab.linkedPanel) return tab.linkedPanel;
       let id = unloaded.get(tab);
       if (!id) unloaded.set(tab, (id = `${prefix}${++next}`));
       return id;
     },
     /**
-     * @param {readonly T[]} tabs
-     * @param {string} id  never empty; a missing one names no tab (an unloaded tab's panel is
-     *   null, and a tab never listed has no unloaded id)
-     * @returns {T | undefined}
+     * @param id  never empty; a missing one names no tab (an unloaded tab's panel is null, and a
+     *   tab never listed has no unloaded id)
      */
-    find(tabs, id) {
+    find(tabs: readonly T[], id: string): T | undefined {
       if (!id) return undefined;
       return tabs.find((t) => t.linkedPanel === id || unloaded.get(t) === id);
     },

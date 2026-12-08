@@ -16,7 +16,7 @@
  * at a time, and the walks over Places iterative (docs/security/08-config-toml.md F6).
  */
 import { formatBookmarkPath, PLACES_ROOTS } from "../ui/bookmarks.mjs";
-import { hasControl } from "../text/strings.mjs";
+import { hasControl } from "../text/strings.ts";
 import { locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
 /** @import { BookmarkletsSetting } from "../ui/bookmarks.mjs" */

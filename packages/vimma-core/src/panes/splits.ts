@@ -4,71 +4,65 @@
 
 /**
  * Several splits per workspace (docs/specs/multiple-splits.md): a list of pane trees, each with a
- * number from 1 to 9, at most one of them shown. The operations on one tree stay in panes.mjs;
+ * number from 1 to 9, at most one of them shown. The operations on one tree stay in panes.ts;
  * these choose which tree a tab, a selection or a step reaches. Every operation is pure and
  * returns a new frozen state; a no-op returns the input itself.
  */
 
-import { closePane, createRow, focusPane, leaves, paneOfTab, showView } from "./panes.mjs";
+import { closePane, createRow, focusPane, leaves, paneOfTab, showView } from "./panes.ts";
+import type { Panes } from "./panes.ts";
 
-/** @import { Panes } from "./panes.mjs" */
 /**
  * A split: a pane tree of two panes or more, and its number (decision 8). It never carries
  * `hidden`: which split shows is `Splits.shown`.
- * @typedef {Panes & { readonly number: number }} NumberedSplit
  */
+export type NumberedSplit = Panes & { readonly number: number };
 /**
  * `splits` in number order; `shown`, the number of the split on screen (null while a tab in no
  * split shows alone); `last`, the split shown last, which `]s` and `[s` go back to from a lone
  * tab (behaviour 8). Both name a split of the list, or are null.
- * @typedef {{ readonly splits: readonly NumberedSplit[], readonly shown: number | null,
- *   readonly last: number | null }} Splits
  */
-/**
- * `max`: config `[panes] max_splits` (MAX_SPLITS_DEFAULT when not given).
- * @typedef {{ max?: number }} SplitsOptions
- */
+export type Splits = {
+  readonly splits: readonly NumberedSplit[];
+  readonly shown: number | null;
+  readonly last: number | null;
+};
+/** `max`: config `[panes] max_splits` (MAX_SPLITS_DEFAULT when not given). */
+export type SplitsOptions = { max?: number };
 
 /** Default of config `[panes] max_splits` (decision 7): the picker's digits reach every split. */
 export const MAX_SPLITS_DEFAULT = 9;
 /** Largest `[panes] max_splits`: one palette colour per split number (decision 11). */
 export const MAX_SPLITS_LIMIT = 9;
 
+export type SplitsErrorCode = "bad-max" | "unknown-split" | "bad-tabs";
+
 export class SplitsError extends Error {
-  /**
-   * @param {"bad-max" | "unknown-split" | "bad-tabs"} code
-   * @param {string} message
-   */
-  constructor(code, message) {
+  // `declare`, because a plain field declaration survives type erasure (ADR-027, decision 5).
+  declare code: SplitsErrorCode;
+
+  constructor(code: SplitsErrorCode, message: string) {
     super(message);
     this.name = "SplitsError";
     this.code = code;
   }
 }
 
-/** @type {Splits} */
-const EMPTY = Object.freeze({ splits: Object.freeze([]), shown: null, last: null });
+const EMPTY: Splits = Object.freeze({ splits: Object.freeze([]), shown: null, last: null });
 
 /** A workspace without splits. */
-export function createSplits() {
+export function createSplits(): Splits {
   return EMPTY;
 }
 
-/**
- * The label a split goes by in the side panel, the picker and the status bar: `S1` to `S9`.
- * @param {number} number
- */
-export function splitLabel(number) {
+/** The label a split goes by in the side panel, the picker and the status bar: `S1` to `S9`. */
+export function splitLabel(number: number): string {
   return `S${number}`;
 }
 
-/**
- * @param {unknown} max
- * @returns {number}
- */
-function checkMax(max) {
-  if (Number.isInteger(max) && /** @type {number} */ (max) >= 1) {
-    if (/** @type {number} */ (max) <= MAX_SPLITS_LIMIT) return /** @type {number} */ (max);
+function checkMax(max: unknown): number {
+  if (Number.isInteger(max) && (max as number) >= 1) {
+    if ((max as number) <= MAX_SPLITS_LIMIT) return max as number;
   }
   throw new SplitsError(
     "bad-max",
@@ -76,15 +70,10 @@ function checkMax(max) {
   );
 }
 
-/**
- * @param {readonly NumberedSplit[]} splits
- * @param {number | null} shown
- * @param {number | null} last
- * @returns {Splits}
- */
-function make(splits, shown, last) {
+function make(splits: readonly NumberedSplit[], shown: number | null, last: number | null): Splits {
   const list = Object.freeze(splits.slice().sort((a, b) => a.number - b.number));
-  const has = (/** @type {number | null} */ n) => n !== null && list.some((x) => x.number === n);
+  // Stryker disable next-line ConditionalExpression: no split number is null, so some() refuses it
+  const has = (n: number | null) => n !== null && list.some((x) => x.number === n);
   return Object.freeze({
     splits: list,
     shown: has(shown) ? shown : null,
@@ -92,43 +81,26 @@ function make(splits, shown, last) {
   });
 }
 
-/**
- * A tree as split `number`, without a `hidden` flag.
- * @param {Panes} panes
- * @param {number} number
- * @returns {NumberedSplit}
- */
-function numbered(panes, number) {
+/** A tree as split `number`, without a `hidden` flag. */
+function numbered(panes: Panes, number: number): NumberedSplit {
   return Object.freeze({ ...showView(panes), number });
 }
 
-/**
- * @param {Splits} s
- * @param {number} number
- * @returns {NumberedSplit}
- */
-function mustSplit(s, number) {
+function mustSplit(s: Splits, number: number): NumberedSplit {
   const found = s.splits.find((x) => x.number === number);
   if (!found) throw new SplitsError("unknown-split", `no split ${number}`);
   return found;
 }
 
-/**
- * The split that shows `tabId` in one of its panes.
- * @param {Splits} s
- * @param {string} tabId
- * @returns {NumberedSplit | undefined}
- */
-export function splitOfTab(s, tabId) {
+/** The split that shows `tabId` in one of its panes. */
+export function splitOfTab(s: Splits, tabId: string): NumberedSplit | undefined {
   return s.splits.find((x) => paneOfTab(x, tabId) !== undefined);
 }
 
-/**
- * The split on screen, if any.
- * @param {Splits} s
- * @returns {NumberedSplit | undefined}
- */
-export function shownSplit(s) {
+/** The split on screen, if any. */
+export function shownSplit(s: Splits): NumberedSplit | undefined {
+  // Stryker disable next-line ConditionalExpression: no split number is null, so find() gives
+  // undefined as well.
   return s.shown === null ? undefined : s.splits.find((x) => x.number === s.shown);
 }
 
@@ -136,10 +108,8 @@ export function shownSplit(s) {
  * A workspace's one pane tree as splits (decision 15: a snapshot or a model from before several
  * splits). A tree of two panes or more is split 1, shown unless it is a hidden view; one pane, or
  * none, is no split.
- * @param {Panes | null | undefined} panes
- * @returns {Splits}
  */
-export function splitsFromPanes(panes) {
+export function splitsFromPanes(panes: Panes | null | undefined): Splits {
   if (!panes || panes.root.type !== "split") return EMPTY;
   return make([numbered(panes, 1)], panes.hidden === true ? null : 1, 1);
 }
@@ -147,12 +117,8 @@ export function splitsFromPanes(panes) {
 /**
  * Split `number` with tree `panes`. A tree left with fewer than two panes ends the split; one
  * showing a tab of another split is an error (decision 2).
- * @param {Splits} s
- * @param {number} number
- * @param {Panes} panes
- * @returns {Splits}
  */
-export function updateSplit(s, number, panes) {
+export function updateSplit(s: Splits, number: number, panes: Panes): Splits {
   const old = mustSplit(s, number);
   if (leaves(panes).length < 2) return endSplit(s, number);
   for (const l of leaves(panes)) {
@@ -166,13 +132,8 @@ export function updateSplit(s, number, panes) {
   return make(splits, s.shown, s.last);
 }
 
-/**
- * Ends split `number`: its tabs stay open, in no split, and its number is free again.
- * @param {Splits} s
- * @param {number} number
- * @returns {Splits}
- */
-export function endSplit(s, number) {
+/** Ends split `number`: its tabs stay open, in no split, and its number is free again. */
+export function endSplit(s: Splits, number: number): Splits {
   const old = mustSplit(s, number);
   return make(
     s.splits.filter((x) => x !== old),
@@ -184,28 +145,22 @@ export function endSplit(s, number) {
 /**
  * A closed tab leaves its split: its pane closes as `ctrl+b x` closes it, and a split left with
  * one pane ends. A tab in no split changes nothing.
- * @param {Splits} s
- * @param {string} tabId
- * @returns {Splits}
  */
-export function removeSplitTab(s, tabId) {
+export function removeSplitTab(s: Splits, tabId: string): Splits {
   const owner = splitOfTab(s, tabId);
   if (!owner) return s;
   // Stryker disable next-line ConditionalExpression,EqualityOperator: closing one of two panes
   // leaves one, and updateSplit ends a split of one pane as well.
   if (leaves(owner).length <= 2) return endSplit(s, owner.number);
-  const pane = /** @type {string} */ (paneOfTab(owner, tabId));
+  const pane = paneOfTab(owner, tabId)!;
   return updateSplit(s, owner.number, closePane(owner, pane));
 }
 
 /**
  * Shows split `number` as it was (tree, sizes, zoom and focused pane); every other split is
  * hidden (behaviour 2).
- * @param {Splits} s
- * @param {number} number
- * @returns {Splits}
  */
-export function showSplit(s, number) {
+export function showSplit(s: Splits, number: number): Splits {
   mustSplit(s, number);
   return s.shown === number && s.last === number ? s : make(s.splits, number, number);
 }
@@ -214,18 +169,20 @@ export function showSplit(s, number) {
  * What selecting `tabId` does (behaviour 2). A tab of a split shows that split with focus on the
  * tab's pane ("show"), or only moves the focus when it already shows ("focus", "none"). A tab in
  * no split shows alone: the shown split is hidden and remembered as the last ("hide").
- * @param {Splits} s
- * @param {string} tabId
- * @returns {{ splits: Splits, change: "none" | "focus" | "show" | "hide" }}
  */
-export function selectSplitTab(s, tabId) {
+export function selectSplitTab(
+  s: Splits,
+  tabId: string,
+): { splits: Splits; change: "none" | "focus" | "show" | "hide" } {
   const owner = splitOfTab(s, tabId);
   if (!owner) {
     if (s.shown === null) return { splits: s, change: "none" };
     return { splits: make(s.splits, null, s.shown), change: "hide" };
   }
-  const pane = /** @type {string} */ (paneOfTab(owner, tabId));
-  const focused = /** @type {NumberedSplit} */ (focusPane(owner, pane));
+  const pane = paneOfTab(owner, tabId)!;
+  const focused = focusPane(owner, pane) as NumberedSplit;
+  // Stryker disable next-line ConditionalExpression: mapping an unchanged owner copies the same
+  // splits, which make() copies and sorts anyway, and the "none" return below ignores them.
   const splits = focused === owner ? s.splits : s.splits.map((x) => (x === owner ? focused : x));
   if (s.shown === owner.number) {
     if (focused === owner) return { splits: s, change: "none" };
@@ -234,33 +191,27 @@ export function selectSplitTab(s, tabId) {
   return { splits: make(splits, owner.number, owner.number), change: "show" };
 }
 
-/**
- * The lowest number no split of `s` has (decision 8).
- * @param {Splits} s
- */
-function freeNumber(s) {
+/** The lowest number no split of `s` has (decision 8). */
+function freeNumber(s: Splits): number {
   const used = new Set(s.splits.map((x) => x.number));
   let number = 1;
   while (used.has(number)) number++;
   return number;
 }
 
-/**
- * Behaviour 5's refusal at `max` splits.
- * @param {number} max
- */
-function maxRefusal(max) {
+/** Behaviour 5's refusal at `max` splits. */
+function maxRefusal(max: number): string {
   return `new split: at most ${max} ${max === 1 ? "split" : "splits"} in a workspace`;
 }
 
 /**
  * Why a new split from a key on a lone tab is refused (split-from-lone-tab.md): `max` splits already, `max`
  * 1 included, so a key never ends a hidden split. Null when there is room.
- * @param {Splits} s
- * @param {SplitsOptions} [options]
- * @returns {string | null}
  */
-export function splitLimitRefusal(s, { max = MAX_SPLITS_DEFAULT } = {}) {
+export function splitLimitRefusal(
+  s: Splits,
+  { max = MAX_SPLITS_DEFAULT }: SplitsOptions = {},
+): string | null {
   const limit = checkMax(max);
   return s.splits.length >= limit ? maxRefusal(limit) : null;
 }
@@ -270,12 +221,13 @@ export function splitLimitRefusal(s, { max = MAX_SPLITS_DEFAULT } = {}) {
  * tree's own focus; the split shown before, if any, is hidden (split-from-lone-tab.md: `ctrl+b v` on a tab
  * shown alone). Its tabs must be in no split. At `max` splits it is refused (`max` 1 included)
  * and `splits` is the input itself.
- * @param {Splits} s
- * @param {Panes} panes  two panes or more
- * @param {SplitsOptions} [options]
- * @returns {{ splits: Splits, refusal: string | null }}
+ * @param panes  two panes or more
  */
-export function addSplit(s, panes, options = {}) {
+export function addSplit(
+  s: Splits,
+  panes: Panes,
+  options: SplitsOptions = {},
+): { splits: Splits; refusal: string | null } {
   const refusal = splitLimitRefusal(s, options);
   const tabs = leaves(panes).map((l) => l.tab);
   if (tabs.length < 2) throw new SplitsError("bad-tabs", "a new split needs two panes or more");
@@ -297,12 +249,12 @@ export function addSplit(s, panes, options = {}) {
  * closes there, and a split left with one pane ends. With `max` splits after those moves, the
  * change is refused and `splits` is the input itself; at `max` 1 the new split replaces the old
  * one instead, as a workspace held one split before (decision 7).
- * @param {Splits} s
- * @param {readonly string[]} tabIds
- * @param {SplitsOptions & { focus?: string }} [options]
- * @returns {{ splits: Splits, refusal: string | null }}
  */
-export function newSplit(s, tabIds, { max = MAX_SPLITS_DEFAULT, focus } = {}) {
+export function newSplit(
+  s: Splits,
+  tabIds: readonly string[],
+  { max = MAX_SPLITS_DEFAULT, focus }: SplitsOptions & { focus?: string } = {},
+): { splits: Splits; refusal: string | null } {
   const limit = checkMax(max);
   if (tabIds.length < 2 || new Set(tabIds).size !== tabIds.length) {
     throw new SplitsError("bad-tabs", "a new split needs two different tabs or more");
@@ -321,22 +273,18 @@ export function newSplit(s, tabIds, { max = MAX_SPLITS_DEFAULT, focus } = {}) {
  * `]s` (`by` 1) and `[s` (`by` -1): the next or previous split by number, wrapping (behaviour 8).
  * From a lone tab both first show the split shown last, else the first one in that direction.
  * Without splits: refused with `no splits`.
- * @param {Splits} s
- * @param {1 | -1} by
- * @returns {{ splits: Splits, refusal: string | null }}
  */
-export function stepSplit(s, by) {
+export function stepSplit(s: Splits, by: 1 | -1): { splits: Splits; refusal: string | null } {
   const n = s.splits.length;
   if (!n) return { splits: s, refusal: "no splits" };
-  /** @type {number} */
-  let number;
+  let number: number;
   if (s.shown === null) {
     // Stryker disable next-line EqualityOperator: by is 1 or -1, never 0
-    const first = /** @type {NumberedSplit} */ (s.splits[by > 0 ? 0 : n - 1]);
+    const first = s.splits[by > 0 ? 0 : n - 1]!;
     number = s.last ?? first.number;
   } else {
     const at = s.splits.findIndex((x) => x.number === s.shown);
-    number = /** @type {NumberedSplit} */ (s.splits[(((at + by) % n) + n) % n]).number;
+    number = s.splits[(((at + by) % n) + n) % n]!.number;
   }
   return { splits: showSplit(s, number), refusal: null };
 }
@@ -344,29 +292,27 @@ export function stepSplit(s, by) {
 /** The split picker's notice in a workspace without splits; it does not open (behaviour 7). */
 export const NO_SPLITS_TO_PICK = "no splits in this workspace";
 
-/**
- * A row of the split picker (behaviour 7, decision 12).
- * @typedef {object} SplitItem
- * @property {"split"} kind
- * @property {string} splitId  the number as text: the picker selects by string ids
- * @property {number} number
- * @property {string} label    `S1` to `S9`
- * @property {number} paneCount
- * @property {string} display  the panes' tab titles in pane order, joined with ` · `
- * @property {boolean} active  the split shown
- */
+/** A row of the split picker (behaviour 7, decision 12). */
+export interface SplitItem {
+  kind: "split";
+  /** the number as text: the picker selects by string ids */
+  splitId: string;
+  number: number;
+  /** `S1` to `S9` */
+  label: string;
+  paneCount: number;
+  /** the panes' tab titles in pane order, joined with ` · ` */
+  display: string;
+  /** the split shown */
+  active: boolean;
+}
 
-/**
- * The split picker's rows, one per split in number order.
- * @param {Splits} s
- * @param {(tabId: string) => string} titleOf
- * @returns {SplitItem[]}
- */
-export function splitPickerItems(s, titleOf) {
-  return s.splits.map((x) => {
+/** The split picker's rows, one per split in number order. */
+export function splitPickerItems(s: Splits, titleOf: (tabId: string) => string): SplitItem[] {
+  return s.splits.map((x): SplitItem => {
     const tabs = leaves(x).map((l) => l.tab);
     return Object.freeze({
-      kind: /** @type {const} */ ("split"),
+      kind: "split",
       splitId: String(x.number),
       number: x.number,
       label: splitLabel(x.number),
@@ -380,11 +326,8 @@ export function splitPickerItems(s, titleOf) {
 /**
  * The tab to select to show split `number`: its focused pane's, so the split comes back with
  * the focus it had (behaviour 2). Null without that split.
- * @param {Splits} s
- * @param {number} number
- * @returns {string | null}
  */
-export function splitFocusTab(s, number) {
+export function splitFocusTab(s: Splits, number: number): string | null {
   const x = s.splits.find((y) => y.number === number);
   return x ? (leaves(x).find((l) => l.pane === x.focus)?.tab ?? null) : null;
 }

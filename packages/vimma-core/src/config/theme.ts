@@ -6,7 +6,7 @@
  * Theme tokens: CSS custom properties from a palette in Omarchy's colors.toml vocabulary.
  * See docs/specs/m5-core-config-and-theme.md § Theme tokens. The host applies them.
  */
-import { trimBlanks } from "../text/strings.mjs";
+import { trimBlanks } from "../text/strings.ts";
 import { formatPath, locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
 /** PALETTE_KEYS → "#rrggbb", plus mode */

@@ -18,7 +18,7 @@ import {
   nameFromUrl,
 } from "../src/ui/downloads.mjs";
 import { statusSegments } from "../src/ui/statusbar.mjs";
-import { DOWNLOAD_SEGMENTS } from "../src/control/control.mjs";
+import { DOWNLOAD_SEGMENTS } from "../src/control/control.ts";
 
 import type { DownloadRecord } from "../src/ui/downloads.mjs";
 

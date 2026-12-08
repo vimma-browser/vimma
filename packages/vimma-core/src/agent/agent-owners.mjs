@@ -149,7 +149,7 @@ export function agentTabVisible(tab, viewer) {
  * no longer stored, as after a crash between deleting the file and deleting the container, or a
  * `keep_days` run while Vimma was closed. A container a workspace owns, one whose name is not
  * Vimma's, and one of a conversation in `keep` (in memory, not saved yet) are left alone.
- * @param {readonly import("../workspaces/workspacedefs.mjs").Identity[]} identities
+ * @param {readonly import("../workspaces/workspacedefs.ts").Identity[]} identities
  *   ContextualIdentityService.getPublicIdentities()
  * @param {{ stored: Iterable<string>, workspaceContainers: readonly (number | null)[],
  *   keep: Iterable<string> }} o  the stored ids, every workspace's container, and the ids to keep

@@ -170,6 +170,27 @@ describe("sameProgramAt", () => {
       `${SRC}/panes/x.ts:10: the program differs from the .mjs at line 10`,
     );
   });
+
+  it("compares a module already .ts at the base with that .ts, its types erased", () => {
+    const root = repo({
+      [`${SRC}/panes/x.ts`]: TS,
+      [`${SRC}/panes/b.ts`]: "export const b = (n: number): number => n;\n",
+      [`${SRC}/keys/k.mjs`]: MJS,
+    });
+    renameSync(join(root, SRC, "keys/k.mjs"), join(root, SRC, "keys/k.ts"));
+    writeFileSync(join(root, SRC, "keys/k.ts"), TS);
+    // A type that changes erases to the same program.
+    writeFileSync(join(root, SRC, "panes/b.ts"), "export const b = (n: unknown): unknown => n;\n");
+    expect(sameProgramAt(root, "HEAD")).toEqual({ files: 3, problems: [] });
+  });
+
+  it("finds a changed program in a module already .ts at the base", () => {
+    const root = repo({ [`${SRC}/panes/x.ts`]: TS });
+    writeFileSync(join(root, SRC, "panes/x.ts"), TS.replace("t.n > 0", "t.n < 0"));
+    expect(sameProgramAt(root, "HEAD").problems).toEqual([
+      `${SRC}/panes/x.ts:10: the program differs from the .ts at line 10`,
+    ]);
+  });
 });
 
 describe("fixImports", () => {

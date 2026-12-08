@@ -17,14 +17,14 @@ import {
   hasInvisible,
   isAgentLabel,
 } from "../agent/agent-act.mjs";
-import { isCtlVersion } from "./ctl-version.mjs";
+import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
 import { parseKey } from "../keys/keys.mjs";
 import { MODES } from "../keys/modes.mjs";
-import { STEPS } from "../system/setup-steps.mjs";
+import { STEPS } from "../system/setup-steps.ts";
 
 /** Protocol 1: what a hello without a role speaks (the `full` role). */
 export const CONTROL_PROTOCOL = 1;
@@ -185,9 +185,8 @@ const TAB_ID = /^[1-9][0-9]{0,15}$/;
  * read as something else; the deprecated format characters U+206A to U+206F, which change how
  * the text around them is shaped; and the line and paragraph separators, which break the line
  * and end a bidi paragraph (security.md S11).
- * @param {number} cp
  */
-const unprintable = (cp) =>
+const unprintable = (cp: number) =>
   cp <= 0x1f ||
   (cp >= 0x7f && cp <= 0x9f) ||
   cp === 0x061c ||
@@ -205,53 +204,45 @@ export const CHALLENGE_CONTEXT = "vimma-server\0";
  */
 export const TICKET_CONTEXT = "vimma-ticket\0";
 
-/**
- * @typedef {"hello" | "challenge" | "auth" | "welcome" | "request" | "response" | "discovery"} MessageKind
- * @typedef {{ kind?: MessageKind, command?: string }} ValidateOptions
- * @typedef {{ valid: boolean, errors: string[] }} Validation
- * @typedef {Record<string, unknown>} Obj
- */
+export type MessageKind =
+  "hello" | "challenge" | "auth" | "welcome" | "request" | "response" | "discovery";
+export type ValidateOptions = { kind?: MessageKind; command?: string };
+export type Validation = { valid: boolean; errors: string[] };
+export type Obj = Record<string, unknown>;
 
-/** @param {unknown} v @returns {v is Obj} */
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-/** @param {unknown} v @param {number} min @param {number} max */
-const isInt = (v, min, max) =>
-  Number.isInteger(v) && /** @type {number} */ (v) >= min && /** @type {number} */ (v) <= max;
-/** @param {unknown} v */
-const isToken = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const isInt = (v: unknown, min: number, max: number) =>
+  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const isToken = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
-/**
- * @param {Obj} obj
- * @param {readonly string[]} allowed
- * @param {string[]} errors
- * @param {string} [prefix]
- */
-function noExtraFields(obj, allowed, errors, prefix = "") {
+function noExtraFields(
+  obj: Obj,
+  allowed: readonly string[],
+  errors: string[],
+  prefix: string = "",
+) {
   for (const key of Object.keys(obj)) {
     if (!allowed.includes(key)) errors.push(`unknown field "${prefix}${key}"`);
   }
 }
 
-/** @param {Obj} m @param {string[]} errors */
-function checkProtocol(m, errors) {
+function checkProtocol(m: Obj, errors: string[]) {
   if (!isInt(m.protocol, 1, MAX_ID)) errors.push("protocol must be an integer >= 1");
 }
 
-/** From protocol 2 a hello and a welcome name the connection's role. @param {Obj} m */
-const hasRoles = (m) => isInt(m.protocol, 2, MAX_ID);
+/** From protocol 2 a hello and a welcome name the connection's role. */
+const hasRoles = (m: Obj) => isInt(m.protocol, 2, MAX_ID);
 
-/** @param {Obj} m @param {string[]} errors */
-function checkRole(m, errors) {
-  if (!(/** @type {readonly unknown[]} */ (ROLES).includes(m.role)))
+function checkRole(m: Obj, errors: string[]) {
+  if (!(ROLES as readonly unknown[]).includes(m.role))
     errors.push('role must be "agent" or "full"');
 }
 
 /**
  * The handshake (spec m0-control-protocol-and-vimma-ctl): hello {nonce} → challenge {proof} →
  * auth {token} → welcome. The token is sent only after the server proved it knows it.
- * @param {Obj} m @param {string[]} errors
  */
-function checkHello(m, errors) {
+function checkHello(m: Obj, errors: string[]) {
   const roles = hasRoles(m);
   noExtraFields(
     m,
@@ -268,17 +259,13 @@ function checkHello(m, errors) {
   }
 }
 
-/**
- * proof = HMAC-SHA256(key: the token, message: CHALLENGE_CONTEXT + the hello's nonce), ASCII.
- * @param {Obj} m @param {string[]} errors
- */
-function checkChallenge(m, errors) {
+/** proof = HMAC-SHA256(key: the token, message: CHALLENGE_CONTEXT + the hello's nonce), ASCII. */
+function checkChallenge(m: Obj, errors: string[]) {
   checkProtocol(m, errors);
   if (!isToken(m.proof)) errors.push("proof must be 64 lowercase hex characters");
 }
 
-/** @param {Obj} m @param {string[]} errors */
-function checkAuth(m, errors) {
+function checkAuth(m: Obj, errors: string[]) {
   noExtraFields(m, ["type", "token", "code", "ticket"], errors);
   // A ticket stands in for the token, never beside it, and no full-control code goes with it.
   if ("ticket" in m) {
@@ -297,16 +284,14 @@ function checkAuth(m, errors) {
 /** auth's optional code (docs/specs/vimma-mcp.md decision 29 C; security.md S13). */
 export const AUTH_CODE = /^[2-9A-HJ-NP-Z]{4}$/;
 
-/** @param {Obj} m @param {string[]} errors */
-function checkWelcome(m, errors) {
+function checkWelcome(m: Obj, errors: string[]) {
   checkProtocol(m, errors);
   if (typeof m.app !== "string") errors.push("app must be a string");
   if (typeof m.version !== "string") errors.push("version must be a string");
   if (hasRoles(m)) checkRole(m, errors);
 }
 
-/** @param {Obj} m @param {string[]} errors */
-function checkDiscovery(m, errors) {
+function checkDiscovery(m: Obj, errors: string[]) {
   checkProtocol(m, errors);
   if (!isInt(m.port, 1, 65535)) errors.push("port must be an integer from 1 to 65535");
   if (!isToken(m.token)) errors.push("token must be 64 lowercase hex characters");
@@ -332,8 +317,7 @@ function checkDiscovery(m, errors) {
   }
 }
 
-/** @param {Obj} args @param {string[]} errors */
-function checkSendKeysArgs(args, errors) {
+function checkSendKeysArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["keys"], errors, "args.");
   if (typeof args.keys !== "string") {
     errors.push("keys must be a string");
@@ -353,8 +337,7 @@ function checkSendKeysArgs(args, errors) {
   }
 }
 
-/** @param {Obj} args @param {string[]} errors */
-function checkOpenArgs(args, errors) {
+function checkOpenArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["url", "where"], errors, "args.");
   const { url } = args;
   if (typeof url !== "string") errors.push("url must be a string");
@@ -373,25 +356,20 @@ function checkOpenArgs(args, errors) {
   }
 }
 
-/**
- * A label of 1 to `max` printable characters (code points).
- * @param {unknown} v @param {number} max
- */
-const isLabel = (v, max) =>
+/** A label of 1 to `max` printable characters (code points). */
+const isLabel = (v: unknown, max: number) =>
   typeof v === "string" &&
   v.length > 0 &&
   [...v].length <= max &&
-  ![...v].some((c) => unprintable(/** @type {number} */ (c.codePointAt(0))));
+  ![...v].some((c) => unprintable(c.codePointAt(0)!));
 
-/** @param {Obj} args @param {string[]} errors */
-function checkTabArg(args, errors) {
+function checkTabArg(args: Obj, errors: string[]) {
   if (typeof args.tab !== "string" || !TAB_ID.test(args.tab)) {
     errors.push("tab must be a tab id (digits)");
   }
 }
 
-/** @param {Obj} args @param {string[]} errors */
-function checkAgentHelloArgs(args, errors) {
+function checkAgentHelloArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["client", "via", "ctl", "session"], errors, "args.");
   const { client } = args;
   if (!isObject(client)) errors.push("client must be an object");
@@ -416,8 +394,7 @@ function checkAgentHelloArgs(args, errors) {
 
 const SESSION_ID = /^[0-9a-f]{32,128}$/;
 
-/** @param {Obj} args @param {string[]} errors */
-function checkAgentReadArgs(args, errors) {
+function checkAgentReadArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["tab", "format", "max_chars", ...READ_PART_ARGS], errors, "args.");
   checkTabArg(args, errors);
   if ("format" in args && args.format !== "markdown" && args.format !== "text") {
@@ -441,9 +418,8 @@ const MAX_READ_SECTION = 50;
  * and the whole text has them already; `format` picks the extraction a part cuts, so it does
  * not come with the overview, which is the read without a format. `find` is held to an element
  * list's `query` (MAX_LIST_QUERY), as it matches words the same way.
- * @param {Obj} args @param {string[]} errors
  */
-function checkReadPartArgs(args, errors) {
+function checkReadPartArgs(args: Obj, errors: string[]) {
   const { section, find } = args;
   if ("overview" in args && typeof args.overview !== "boolean") {
     errors.push("overview must be a boolean");
@@ -485,9 +461,8 @@ function checkReadPartArgs(args, errors) {
 /**
  * An agent loads only http and https (vimma-mcp decision 4): no local files, privileged pages
  * or script URLs through the browser.
- * @param {Obj} args @param {string[]} errors
  */
-function checkAgentOpenArgs(args, errors) {
+function checkAgentOpenArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["url", "tab", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkElementsFlag(args, errors);
   checkReadFlag(args, errors);
@@ -503,11 +478,8 @@ function checkAgentOpenArgs(args, errors) {
   if ("tab" in args) checkTabArg(args, errors);
 }
 
-/**
- * A step's `elements` (issue #584): whether it returns the page's element list afterwards.
- * @param {Obj} args @param {string[]} errors
- */
-function checkElementsFlag(args, errors) {
+/** A step's `elements` (issue #584): whether it returns the page's element list afterwards. */
+function checkElementsFlag(args: Obj, errors: string[]) {
   if ("elements" in args && typeof args.elements !== "boolean") {
     errors.push("elements must be a boolean");
   }
@@ -524,9 +496,8 @@ function checkElementsFlag(args, errors) {
  * A page-changing step's `read` (lean-page-reading Design 13): whether it returns the overview
  * of the page it leaves the tab on, read under the read's own question or grant. It needs no
  * list, and a list's own arguments still need theirs.
- * @param {Obj} args @param {string[]} errors
  */
-function checkReadFlag(args, errors) {
+function checkReadFlag(args: Obj, errors: string[]) {
   if ("read" in args && typeof args.read !== "boolean") errors.push("read must be a boolean");
 }
 
@@ -541,9 +512,8 @@ const MAX_LIST_QUERY = 200;
  * line, and `kinds`, distinct kinds of ELEMENT_KINDS; and `hrefs`, whether its links keep their
  * hrefs (lean-page-reading Design 12): agents ask for a list without them, and a list asked
  * without `hrefs` keeps them, as a script on the socket reads it.
- * @param {Obj} args @param {string[]} errors
  */
-function checkListFilters(args, errors) {
+function checkListFilters(args: Obj, errors: string[]) {
   const { query, kinds } = args;
   if ("hrefs" in args && typeof args.hrefs !== "boolean") errors.push("hrefs must be a boolean");
   if (
@@ -579,9 +549,8 @@ const KEYS_CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/;
 /**
  * `agent-keys` (mcp-drive D15): which keys run is the browser's parse (core agent-keys.mjs);
  * this checks only their size and characters.
- * @param {Obj} args @param {string[]} errors
  */
-function checkAgentKeysArgs(args, errors) {
+function checkAgentKeysArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["tab", "keys"], errors, "args.");
   checkTabArg(args, errors);
   const { keys } = args;
@@ -590,8 +559,7 @@ function checkAgentKeysArgs(args, errors) {
   } else if (KEYS_CONTROL.test(keys)) errors.push("keys must not contain control characters");
 }
 
-/** @param {Obj} args @param {string[]} errors */
-function checkAgentActivateArgs(args, errors) {
+function checkAgentActivateArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["tab", "label", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
@@ -604,9 +572,8 @@ function checkAgentActivateArgs(args, errors) {
 /**
  * `agent-hover` (docs/specs/hover.md decision 9): a label from the connection's list, with the
  * list after it as after a click, or `release: true` alone; one of the two, never both.
- * @param {Obj} args @param {string[]} errors
  */
-function checkAgentHoverArgs(args, errors) {
+function checkAgentHoverArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["tab", "label", "release", ...STEP_LIST_ARGS], errors, "args.");
   checkTabArg(args, errors);
   if ("release" in args && args.release !== true) {
@@ -633,16 +600,15 @@ function checkAgentHoverArgs(args, errors) {
 // eslint-disable-next-line no-control-regex -- the control characters are what it refuses
 const FILL_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/;
 
-/** @param {unknown} v  a fill's value: true, false, or a text within its cap (mcp-forms F14) */
-const isFillValue = (v) =>
+/** @param v  a fill's value: true, false, or a text within its cap (mcp-forms F14) */
+const isFillValue = (v: unknown) =>
   typeof v === "boolean" ||
   (typeof v === "string" &&
     [...v].length <= AGENT_FILL.value &&
     !FILL_CONTROL.test(v) &&
     !hasInvisible(v));
 
-/** @param {Obj} args @param {string[]} errors */
-function checkAgentFillArgs(args, errors) {
+function checkAgentFillArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["tab", "fields", "submit", ...STEP_LIST_ARGS, "read"], errors, "args.");
   checkTabArg(args, errors);
   checkElementsFlag(args, errors);
@@ -695,18 +661,14 @@ const SERVICE_TEXT =
 const OPERATION_TEXT =
   "operation must be an operation id of 1 to 100 letters, digits and _ . / : -";
 
-/** @param {unknown} v @returns {v is string} */
-const isApiService = (v) => typeof v === "string" && API_SERVICE.test(v);
-/** @param {unknown} v @returns {v is string} */
-const isApiOperation = (v) => typeof v === "string" && API_OPERATION.test(v);
-/** @param {unknown} v @returns {v is string} */
-const isApiQuery = (v) =>
+const isApiService = (v: unknown): v is string => typeof v === "string" && API_SERVICE.test(v);
+const isApiOperation = (v: unknown): v is string => typeof v === "string" && API_OPERATION.test(v);
+const isApiQuery = (v: unknown): v is string =>
   typeof v === "string" &&
   v.length > 0 &&
   v.length <= MAX_API_QUERY &&
   !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);
-/** @param {unknown} v @returns {v is string[]} */
-const isApiFields = (v) =>
+const isApiFields = (v: unknown): v is string[] =>
   Array.isArray(v) &&
   v.length <= MAX_API_FIELDS &&
   v.every(
@@ -720,11 +682,10 @@ const isApiFields = (v) =>
 /**
  * `agent-api-find` (agent-apis behaviours 9 and 10): nothing (the services), or a service with
  * a query or an operation id; never an address, since services come from apis/ alone.
- * @param {Obj} args @param {string[]} errors
  */
-function checkAgentApiFindArgs(args, errors) {
+function checkAgentApiFindArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["service", "query", "operation"], errors, "args.");
-  const has = (/** @type {string} */ k) => k in args;
+  const has = (k: string) => k in args;
   if (has("service") && !isApiService(args.service)) errors.push(SERVICE_TEXT);
   if (has("query") && !isApiQuery(args.query)) {
     errors.push(`query must be 1 to ${MAX_API_QUERY} characters without control characters`);
@@ -744,9 +705,8 @@ function checkAgentApiFindArgs(args, errors) {
  * query arguments by name, a body, the fields to keep and a cap; never a method, an address or a
  * header. What the arguments may hold is checked against the operation in the browser
  * (api-request.mjs), which alone has the service's index.
- * @param {Obj} args @param {string[]} errors
  */
-function checkAgentApiCallArgs(args, errors) {
+function checkAgentApiCallArgs(args: Obj, errors: string[]) {
   noExtraFields(
     args,
     ["service", "operation", "args", "body", "calls", "fields", "max_chars", "save_as"],
@@ -791,24 +751,22 @@ const BODY_TEXT = "body must be an object, or a list of objects";
  * An API call's body: an object, or a list of objects for an operation whose body a site's page
  * sends as a JSON list (recorded-apis decision 53); whether the operation takes it is the
  * browser's check, against its index.
- * @param {unknown} v @returns {v is Obj | Obj[]}
  */
-const isApiBody = (v) => isObject(v) || (Array.isArray(v) && v.every(isObject));
+const isApiBody = (v: unknown): v is Obj | Obj[] =>
+  isObject(v) || (Array.isArray(v) && v.every(isObject));
 
 /** The fewest and the most writes of a batch (agent-apis behaviour 38, decision 34). */
 export const MIN_API_CALLS = 2;
 export const MAX_API_CALLS = 20;
-/** @param {unknown} calls @returns {calls is unknown[]} */
-const isApiCallList = (calls) =>
+const isApiCallList = (calls: unknown): calls is unknown[] =>
   Array.isArray(calls) && calls.length >= MIN_API_CALLS && calls.length <= MAX_API_CALLS;
 
 /**
  * A batch's `calls` (agent-apis behaviour 38): 2 to 20 objects, each an operation with its
  * `args` and `body`, as a single call takes them; whether each is a write of the service is the
  * browser's check, against its index (api-batch.mjs).
- * @param {unknown} calls @param {string[]} errors
  */
-function checkApiCalls(calls, errors) {
+function checkApiCalls(calls: unknown, errors: string[]) {
   if (!isApiCallList(calls)) {
     errors.push(
       `calls must be a list of ${MIN_API_CALLS} to ${MAX_API_CALLS} writes, each an object ` +
@@ -832,8 +790,7 @@ function checkApiCalls(calls, errors) {
 
 /** The longest `spec` or `base` a proposal takes (apis-file.mjs, MAX_ADDRESS_CHARS). */
 const MAX_API_ADDRESS = 2048;
-/** @param {unknown} v @returns {v is string} */
-const isApiAddress = (v) =>
+const isApiAddress = (v: unknown): v is string =>
   typeof v === "string" && v.length <= MAX_API_ADDRESS && /^[\x21-\x7e]+$/.test(v);
 
 /** `purpose`'s longest text (apis-file.mjs, MAX_PURPOSE_CHARS). */
@@ -843,15 +800,13 @@ const MAX_API_ONLY = 16;
 const MAX_API_ONLY_CHARS = 200;
 /** Text with no control, format, separator or lone surrogate: one printable line. */
 const PRINTABLE_LINE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]+$/u;
-/** @param {unknown} v @returns {v is string} */
-const isApiPurpose = (v) =>
+const isApiPurpose = (v: unknown): v is string =>
   typeof v === "string" &&
   v.trim() !== "" &&
   [...v].length <= MAX_API_PURPOSE &&
   PRINTABLE_LINE.test(v) &&
   !hasInvisible(v);
-/** @param {unknown} v @returns {v is string[]} */
-const isApiOnly = (v) =>
+const isApiOnly = (v: unknown): v is string[] =>
   Array.isArray(v) &&
   v.length <= MAX_API_ONLY &&
   v.every(
@@ -867,9 +822,8 @@ const isApiOnly = (v) =>
  * each of the characters an id is made of (behaviour 11), so that no id holds a space and the
  * question's and the list's marks stay Vimma's. Whether each is in the seen list is the
  * browser's check (recorded-propose.mjs), which alone has the list.
- * @param {unknown} v @returns {v is string[]}
  */
-const isRecordedOnly = (v) =>
+const isRecordedOnly = (v: unknown): v is string[] =>
   Array.isArray(v) &&
   v.length >= MIN_PROPOSED_IDS &&
   v.length <= MAX_PROPOSED_IDS &&
@@ -878,9 +832,8 @@ const isRecordedOnly = (v) =>
 /**
  * Whether a proposal names a recording rather than a published API: neither `spec` nor `base`
  * (recorded-apis behaviour 16). One of the two alone is neither, and refused.
- * @param {Obj} args
  */
-const proposesRecording = (args) => !("spec" in args) && !("base" in args);
+const proposesRecording = (args: Obj) => !("spec" in args) && !("base" in args);
 
 /**
  * `agent-api-propose` (agent-apis behaviours 22 and 35, decisions 21 and 30): a name, a `spec`,
@@ -889,9 +842,8 @@ const proposesRecording = (args) => !("spec" in args) && !("base" in args);
  * behaviour 4 and `only` against decision 26 (api-propose.mjs) before it asks. A proposal of a
  * recording (recorded-apis behaviour 16) gives neither address, and `only` is then 1 to 20 seen
  * operation ids; `spec` and `base` come together or not at all.
- * @param {Obj} args @param {string[]} errors
  */
-function checkAgentApiProposeArgs(args, errors) {
+function checkAgentApiProposeArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["name", "spec", "base", "purpose", "only"], errors, "args.");
   if (!isApiService(args.name)) {
     errors.push("name must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter");
@@ -936,9 +888,8 @@ const RECORDED_ONLY =
  * `agent-api-record` (docs/specs/recorded-apis.md behaviour 46, security M94): an `action`, and
  * for a start a service name and one of the caller's tabs; a stop takes neither. Nothing sets a
  * site, a host, a cap or a shape: the site is the tab's, read by Vimma.
- * @param {Obj} args @param {string[]} errors
  */
-function checkAgentApiRecordArgs(args, errors) {
+function checkAgentApiRecordArgs(args: Obj, errors: string[]) {
   noExtraFields(args, ["action", "name", "tab"], errors, "args.");
   if (args.action === "start") {
     if (!isApiService(args.name)) {
@@ -954,8 +905,7 @@ function checkAgentApiRecordArgs(args, errors) {
   }
 }
 
-/** @param {Obj} m @param {string[]} errors */
-function checkRequest(m, errors) {
+function checkRequest(m: Obj, errors: string[]) {
   noExtraFields(m, ["type", "id", "command", "args"], errors);
   if (!isInt(m.id, 1, MAX_ID)) errors.push("id must be an integer from 1 to 2^53-1");
   const { command, args } = m;
@@ -1022,9 +972,7 @@ function checkRequest(m, errors) {
   } else if (command === "agent-cancel") {
     noExtraFields(args, ["id"], errors, "args.");
     if (!isInt(args.id, 1, MAX_ID)) errors.push("id must be an integer from 1 to 2^53-1");
-  } else if (
-    ["state", "reload-theme", "agent-tabs", "agent-ping"].includes(/** @type {string} */ (command))
-  ) {
+  } else if (["state", "reload-theme", "agent-tabs", "agent-ping"].includes(command as string)) {
     noExtraFields(args, [], errors, "args.");
   }
 }
@@ -1032,59 +980,87 @@ function checkRequest(m, errors) {
 /**
  * The arguments of each agent command as checkRequest accepts them, in the shape the browser's
  * handlers read (ctl/agent-commands.mjs).
- * @typedef {{ elements?: boolean, query?: string, kinds?: string[], hrefs?: boolean }} StepListArgs
- * @typedef {{ tab: string }} TabArgs
- * @typedef {{ label: string, value: string | boolean }} FillField
- * @typedef {{
- *   "agent-hello": { client: { name: string, version?: string }, via?: string, ctl?: string,
- *     session?: string },
- *   "agent-tabs": Record<string, never>,
- *   "agent-read": TabArgs & { format?: "markdown" | "text", max_chars?: number,
- *     overview?: boolean, section?: string, find?: string, offset?: number, links?: boolean },
- *   "agent-open": StepListArgs & { url: string, tab?: string, read?: boolean },
- *   "agent-close": TabArgs,
- *   "agent-ping": Record<string, never>,
- *   "agent-cancel": { id: number },
- *   "agent-keys": TabArgs & { keys: string },
- *   "agent-show": TabArgs,
- *   "agent-elements": TabArgs & { query?: string, kinds?: string[], hrefs?: boolean,
- *     full?: boolean },
- *   "agent-activate": TabArgs & StepListArgs & { label: string, read?: boolean },
- *   "agent-fill": TabArgs & StepListArgs & { fields: FillField[], submit?: true | string,
- *     read?: boolean },
- *   "agent-screenshot": TabArgs & { labels?: boolean, full?: boolean },
- *   "agent-console": TabArgs & { since?: number },
- *   "agent-bookmarklet": TabArgs & { name: string },
- *   "agent-hover": TabArgs & StepListArgs & ({ label: string, release?: undefined }
- *     | { release: true, label?: undefined }),
- *   "agent-api-find": { service?: string, query?: string, operation?: string },
- *   "agent-api-call": { service: string, fields?: string[], max_chars?: number }
- *     & ({ operation: string, args?: Record<string, unknown>,
- *       body?: Record<string, unknown> | Record<string, unknown>[], calls?: undefined,
- *       save_as?: string }
- *     | { calls: { operation: string, args?: Record<string, unknown>,
- *       body?: Record<string, unknown> | Record<string, unknown>[] }[], operation?: undefined,
- *       save_as?: undefined }),
- *   "agent-api-propose": { name: string, purpose: string }
- *     & ({ spec: string, base: string, only?: string[] }
- *     | { spec?: undefined, base?: undefined, only: string[] }),
- *   "agent-api-record": { action: "start", name: string, tab: string }
- *     | { action: "stop", name?: undefined, tab?: undefined },
- *   "agent-save": { name: string, content: unknown },
- * }} AgentArgs
- * @typedef {keyof AgentArgs} AgentCommand
- * @typedef {{ [C in AgentCommand]: { command: C, args: AgentArgs[C] } }[AgentCommand]} AgentRequest
  */
+export type StepListArgs = {
+  elements?: boolean;
+  query?: string;
+  kinds?: string[];
+  hrefs?: boolean;
+};
+export type TabArgs = { tab: string };
+export type FillField = { label: string; value: string | boolean };
+export type AgentArgs = {
+  "agent-hello": {
+    client: { name: string; version?: string };
+    via?: string;
+    ctl?: string;
+    session?: string;
+  };
+  "agent-tabs": Record<string, never>;
+  "agent-read": TabArgs & {
+    format?: "markdown" | "text";
+    max_chars?: number;
+    overview?: boolean;
+    section?: string;
+    find?: string;
+    offset?: number;
+    links?: boolean;
+  };
+  "agent-open": StepListArgs & { url: string; tab?: string; read?: boolean };
+  "agent-close": TabArgs;
+  "agent-ping": Record<string, never>;
+  "agent-cancel": { id: number };
+  "agent-keys": TabArgs & { keys: string };
+  "agent-show": TabArgs;
+  "agent-elements": TabArgs & { query?: string; kinds?: string[]; hrefs?: boolean; full?: boolean };
+  "agent-activate": TabArgs & StepListArgs & { label: string; read?: boolean };
+  "agent-fill": TabArgs &
+    StepListArgs & { fields: FillField[]; submit?: true | string; read?: boolean };
+  "agent-screenshot": TabArgs & { labels?: boolean; full?: boolean };
+  "agent-console": TabArgs & { since?: number };
+  "agent-bookmarklet": TabArgs & { name: string };
+  "agent-hover": TabArgs &
+    StepListArgs &
+    ({ label: string; release?: undefined } | { release: true; label?: undefined });
+  "agent-api-find": { service?: string; query?: string; operation?: string };
+  "agent-api-call": { service: string; fields?: string[]; max_chars?: number } & (
+    | {
+        operation: string;
+        args?: Record<string, unknown>;
+        body?: Record<string, unknown> | Record<string, unknown>[];
+        calls?: undefined;
+        save_as?: string;
+      }
+    | {
+        calls: {
+          operation: string;
+          args?: Record<string, unknown>;
+          body?: Record<string, unknown> | Record<string, unknown>[];
+        }[];
+        operation?: undefined;
+        save_as?: undefined;
+      }
+  );
+  "agent-api-propose": { name: string; purpose: string } & (
+    | { spec: string; base: string; only?: string[] }
+    | { spec?: undefined; base?: undefined; only: string[] }
+  );
+  "agent-api-record":
+    | { action: "start"; name: string; tab: string }
+    | { action: "stop"; name?: undefined; tab?: undefined };
+  "agent-save": { name: string; content: unknown };
+};
+export type AgentCommand = keyof AgentArgs;
+export type AgentRequest = {
+  [C in AgentCommand]: { command: C; args: AgentArgs[C] };
+}[AgentCommand];
 
-/**
- * A bookmark title as `agent-bookmarklet` takes it: 1 to MAX_BOOKMARKLET_NAME code points.
- * @param {unknown} v @returns {v is string}
- */
-const isBookmarkletName = (v) =>
+/** A bookmark title as `agent-bookmarklet` takes it: 1 to MAX_BOOKMARKLET_NAME code points. */
+const isBookmarkletName = (v: unknown): v is string =>
   typeof v === "string" && v.length > 0 && [...v].length <= MAX_BOOKMARKLET_NAME;
 
-/** @param {unknown} v @returns {v is string[]} */
-const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
+const isStrings = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((s) => typeof s === "string");
 
 /**
  * An agent command with its arguments, checked as a request's are (checkRequest) and copied
@@ -1092,24 +1068,20 @@ const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string
  * `command` is no agent command or the validator refuses the arguments. The browser's handlers
  * read nothing else, so arguments that reach them by another way than the socket's validator
  * (the built-in agent's tool calls, a test) are held to the same checks.
- * @param {string} command @param {unknown} given
- * @returns {AgentRequest | null}
  */
-export function parseAgentRequest(command, given) {
+export function parseAgentRequest(command: string, given: unknown): AgentRequest | null {
   if (!AGENT_COMMANDS.includes(command) || !isObject(given)) return null;
   // Checked and read from one copy of the caller's own data, made as the socket's JSON makes
   // it: an in-process caller's getter or inherited property cannot hand the handler a value
   // other than the one checked.
-  /** @type {unknown} */
-  let args;
+  let args: unknown;
   try {
     args = JSON.parse(JSON.stringify(given));
   } /* Stryker disable next-line BlockStatement: an emptied catch leaves args undefined, which the next line refuses */ catch {
     return null;
   }
   if (!isObject(args)) return null;
-  /** @type {string[]} */
-  const errors = [];
+  const errors: string[] = [];
   // Stryker disable next-line StringLiteral: checkRequest never reads a request's type, only its keys
   checkRequest({ type: "request", id: 1, command, args }, errors);
   if (errors.length) return null;
@@ -1165,8 +1137,7 @@ export function parseAgentRequest(command, given) {
       ...(typeof max_chars === "number" ? { max_chars } : {}),
     };
     if (isApiCallList(calls)) {
-      /** @type {{ operation: string, args?: Obj, body?: Obj | Obj[] }[]} */
-      const items = [];
+      const items: { operation: string; args?: Obj; body?: Obj | Obj[] }[] = [];
       for (const call of calls) {
         if (!isObject(call) || !isApiOperation(call.operation)) return null;
         items.push({
@@ -1276,8 +1247,7 @@ export function parseAgentRequest(command, given) {
   if (command === "agent-fill") {
     const { fields, submit } = args;
     if (!Array.isArray(fields)) return null;
-    /** @type {FillField[]} */
-    const copied = [];
+    const copied: FillField[] = [];
     for (const f of fields) {
       if (!isObject(f) || typeof f.label !== "string") return null;
       const { value } = f;
@@ -1314,13 +1284,17 @@ export function parseAgentRequest(command, given) {
   return null;
 }
 
-/**
- * Fields of `result` that must be strings, booleans, or strings or null.
- * @param {Obj} result @param {string} prefix
- * @param {{ strings?: string[], flags?: string[], nullable?: string[] }} shape
- * @param {string[]} errors
- */
-function checkFields(result, prefix, { strings = [], flags = [], nullable = [] }, errors) {
+/** Fields of `result` that must be strings, booleans, or strings or null. */
+function checkFields(
+  result: Obj,
+  prefix: string,
+  {
+    strings = [],
+    flags = [],
+    nullable = [],
+  }: { strings?: string[]; flags?: string[]; nullable?: string[] },
+  errors: string[],
+) {
   for (const key of strings) {
     if (typeof result[key] !== "string") errors.push(`${prefix}.${key} must be a string`);
   }
@@ -1337,24 +1311,21 @@ function checkFields(result, prefix, { strings = [], flags = [], nullable = [] }
 /**
  * A list of the page's (`f`'s links, `vimma_elements`' elements): one string inside the
  * untrusted-content delimiters, each exactly once (security.md M21, M31).
- * @param {unknown} list
  */
-const insideDelimiters = (list) =>
+const insideDelimiters = (list: unknown) =>
   typeof list === "string" &&
   list.startsWith(`${UNTRUSTED_OPEN}\n`) &&
   list.endsWith(`\n${UNTRUSTED_CLOSE}`) &&
   list.split(UNTRUSTED_OPEN).length === 2 &&
   list.split(UNTRUSTED_CLOSE).length === 2;
 
-/** @param {unknown} n */
-const isCount = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isCount = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /**
  * `agent-elements`' result (mcp-forms F2, F5): the page, its element list inside the
  * untrusted-content delimiters, and how many elements were left out (security.md M31).
- * @param {Obj} result @param {string[]} errors
  */
-function checkElementsResult(result, errors) {
+function checkElementsResult(result: Obj, errors: string[]) {
   noExtraFields(result, ["url", "title", "elements", "dropped", "repeated"], errors, "result.");
   checkRepeated(result, errors);
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
@@ -1367,9 +1338,8 @@ function checkElementsResult(result, errors) {
 /**
  * The labels a compact list left out as given in the conversation's last list of the site
  * (agent-speed S4): Vimma's own words, labels only, never the page's, and only with a list.
- * @param {Obj} result @param {string[]} errors
  */
-function checkRepeated(result, errors) {
+function checkRepeated(result: Obj, errors: string[]) {
   if (!("repeated" in result)) return;
   const r = result.repeated;
   if (!("elements" in result)) errors.push("result.repeated comes only with result.elements");
@@ -1387,9 +1357,8 @@ function checkRepeated(result, errors) {
  * The element list a step returns when asked with `elements` (issue #584), checked as
  * `agent-elements`' own (security.md M31): inside the untrusted-content delimiters with how many
  * were left out, or why there is none, in fixed words.
- * @param {Obj} result @param {string[]} errors
  */
-function checkStepList(result, errors) {
+function checkStepList(result: Obj, errors: string[]) {
   checkRepeated(result, errors);
   const listed = "elements" in result;
   if (listed !== "dropped" in result) {
@@ -1401,7 +1370,7 @@ function checkStepList(result, errors) {
     if (!isCount(result.dropped)) errors.push("result.dropped must be a non-negative integer");
   }
   if ("unlisted" in result) {
-    if (!(/** @type {readonly unknown[]} */ (STEP_UNLISTED).includes(result.unlisted))) {
+    if (!(STEP_UNLISTED as readonly unknown[]).includes(result.unlisted)) {
       errors.push(`result.unlisted must be one of ${STEP_UNLISTED.join(", ")}`);
     } else if (listed) errors.push("result.unlisted comes only without result.elements");
   }
@@ -1411,9 +1380,8 @@ function checkStepList(result, errors) {
 /**
  * Firefox's error page that a step's list or read met (issue #643): one of the codes Vimma
  * names, with `unlisted` or `unread` error, and only with one of them.
- * @param {Obj} result @param {string[]} errors
  */
-function checkLoadError(result, errors) {
+function checkLoadError(result: Obj, errors: string[]) {
   if ("loadError" in result !== (result.unlisted === "error" || result.unread === "error")) {
     errors.push(
       "result.loadError comes with result.unlisted or result.unread error, and only with it",
@@ -1440,9 +1408,8 @@ const READ_SHAPE = Object.freeze({
  * The overview a step returns when asked with `read` (lean-page-reading Design 13; security.md
  * M7), checked as agent-read's own and stricter: the overview only, its text and selection
  * inside the untrusted-content delimiters, nothing else; or why there is none, in fixed words.
- * @param {Obj} result @param {string[]} errors
  */
-function checkStepRead(result, errors) {
+function checkStepRead(result: Obj, errors: string[]) {
   if ("read" in result) {
     if ("unread" in result) errors.push("result.unread comes only without result.read");
     const read = result.read;
@@ -1461,10 +1428,7 @@ function checkStepRead(result, errors) {
     if (!isObject(read.part) || read.part.kind !== "overview") {
       errors.push("result.read.part must be an overview");
     } else checkReadPart(read.part, errors, "result.read.part");
-  } else if (
-    "unread" in result &&
-    !(/** @type {readonly unknown[]} */ (STEP_UNREAD).includes(result.unread))
-  ) {
+  } else if ("unread" in result && !(STEP_UNREAD as readonly unknown[]).includes(result.unread)) {
     errors.push(`result.unread must be one of ${STEP_UNREAD.join(", ")}`);
   }
 }
@@ -1473,9 +1437,8 @@ function checkStepRead(result, errors) {
  * `agent-open`'s result: the tab's id; asked with `elements`, also the page it loaded and its
  * element list, or why there is none (issue #584); asked with `read`, the page's overview, or
  * why there is none (lean-page-reading Design 13).
- * @param {Obj} result @param {string[]} errors
  */
-function checkOpenResult(result, errors) {
+function checkOpenResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
     [
@@ -1507,9 +1470,8 @@ function checkOpenResult(result, errors) {
  * `agent-console`'s result (mcp-forms F22, F24; security.md M31): the page, Vimma's clock when
  * it read them, its errors and its failed requests each inside the untrusted-content
  * delimiters, and how many entries were left out.
- * @param {Obj} result @param {string[]} errors
  */
-function checkConsoleResult(result, errors) {
+function checkConsoleResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
     ["url", "title", "time", "errors", "requests", "dropped"],
@@ -1535,9 +1497,8 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
  * `agent-screenshot`'s result (mcp-forms F19, F20; security.md M31): the page, a PNG or JPEG in
  * base64 that fits the reply line, its size in pixels, and with labels asked how many were drawn
  * and whether the element list was stale.
- * @param {Obj} result @param {string[]} errors
  */
-function checkScreenshotResult(result, errors) {
+function checkScreenshotResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
     ["url", "title", "mimeType", "data", "width", "height", "labels", "stale"],
@@ -1545,7 +1506,7 @@ function checkScreenshotResult(result, errors) {
     "result.",
   );
   checkFields(result, "result", { strings: ["url", "title"] }, errors);
-  if (!(/** @type {readonly unknown[]} */ (SCREENSHOT_TYPES).includes(result.mimeType))) {
+  if (!(SCREENSHOT_TYPES as readonly unknown[]).includes(result.mimeType)) {
     errors.push(`result.mimeType must be one of ${SCREENSHOT_TYPES.join(", ")}`);
   }
   const data = result.data;
@@ -1579,9 +1540,8 @@ const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
  * `agent-activate`'s result (mcp-forms F11, F16): the page after the click, a dialog it opened
  * with its text inside the untrusted-content delimiters, the host of a submission Vimma stopped,
  * why the wait stopped early, and what changed in place when no page loaded (#510).
- * @param {Obj} result @param {string[]} errors
  */
-function checkActivateResult(result, errors, extra = /** @type {string[]} */ ([])) {
+function checkActivateResult(result: Obj, errors: string[], extra: string[] = []) {
   noExtraFields(
     result,
     [
@@ -1617,7 +1577,7 @@ function checkActivateResult(result, errors, extra = /** @type {string[]} */ ([]
     if (!isObject(d)) errors.push("result.dialog must be an object");
     else {
       noExtraFields(d, ["type", "text"], errors, "result.dialog.");
-      if (!(/** @type {readonly unknown[]} */ (DIALOG_TYPES).includes(d.type))) {
+      if (!(DIALOG_TYPES as readonly unknown[]).includes(d.type)) {
         errors.push(`result.dialog.type must be one of ${DIALOG_TYPES.join(", ")}`);
       }
       if (!insideDelimiters(d.text)) {
@@ -1628,10 +1588,7 @@ function checkActivateResult(result, errors, extra = /** @type {string[]} */ ([]
   if ("blocked" in result && !(typeof result.blocked === "string" && HOST.test(result.blocked))) {
     errors.push("result.blocked must be a host");
   }
-  if (
-    "stopped" in result &&
-    !(/** @type {readonly unknown[]} */ (ACTIVATE_STOPS).includes(result.stopped))
-  ) {
+  if ("stopped" in result && !(ACTIVATE_STOPS as readonly unknown[]).includes(result.stopped)) {
     errors.push(`result.stopped must be ${ACTIVATE_STOPS.join(" or ")}`);
   }
   if (
@@ -1639,7 +1596,7 @@ function checkActivateResult(result, errors, extra = /** @type {string[]} */ ([]
     !(
       Array.isArray(result.changed) &&
       new Set(result.changed).size === result.changed.length &&
-      result.changed.every((c) => /** @type {readonly unknown[]} */ (ACTIVATE_CHANGES).includes(c))
+      result.changed.every((c) => (ACTIVATE_CHANGES as readonly unknown[]).includes(c))
     )
   ) {
     errors.push(`result.changed must be a list of distinct ${ACTIVATE_CHANGES.join(", ")}`);
@@ -1649,9 +1606,8 @@ function checkActivateResult(result, errors, extra = /** @type {string[]} */ ([]
 /**
  * `agent-hover`'s result (docs/specs/hover.md decision 9): the page after the hover as after a
  * click, and whether the hover still holds; or, for a release, whether there was one to end.
- * @param {Obj} result @param {string[]} errors
  */
-function checkHoverResult(result, errors) {
+function checkHoverResult(result: Obj, errors: string[]) {
   if ("released" in result) {
     if ("hovered" in result) {
       errors.push("result.hovered and result.released do not come together");
@@ -1668,9 +1624,8 @@ function checkHoverResult(result, errors) {
 /**
  * `agent-fill`'s result (mcp-forms F12): how many fields were set, the labels of those whose
  * value the page put back, then the page as after a click (F11, F16).
- * @param {Obj} result @param {string[]} errors
  */
-function checkFillResult(result, errors) {
+function checkFillResult(result: Obj, errors: string[]) {
   checkActivateResult(result, errors, ["filled", "reset", ...STEP_READ_FIELDS]);
   if (!isCount(result.filled)) errors.push("result.filled must be a non-negative integer");
   if (
@@ -1685,9 +1640,8 @@ function checkFillResult(result, errors) {
  * `agent-keys`'s result (mcp-drive D16): the page after the steps, each step, why it stopped,
  * the last find's outcome, and `f`'s link list (D12) inside the untrusted-content delimiters
  * with how many links were left out (security.md M21).
- * @param {Obj} result @param {string[]} errors
  */
-function checkKeysResult(result, errors) {
+function checkKeysResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
     ["url", "title", "loading", "scroll", "steps", "stopped", "find", "links", "dropped"],
@@ -1718,10 +1672,7 @@ function checkKeysResult(result, errors) {
       }
     });
   }
-  if (
-    "stopped" in result &&
-    !(/** @type {readonly unknown[]} */ (KEYS_STOPS).includes(result.stopped))
-  ) {
+  if ("stopped" in result && !(KEYS_STOPS as readonly unknown[]).includes(result.stopped)) {
     errors.push(`result.stopped must be one of ${KEYS_STOPS.join(", ")}`);
   }
   if ("links" in result !== "dropped" in result) {
@@ -1745,9 +1696,8 @@ function checkKeysResult(result, errors) {
  * `agent-api-find`'s result (agent-apis behaviours 9 and 10, decision 14): the services, in
  * the service files' own words, never a token; or a service's operation lines, or one operation's
  * signature, inside the untrusted-content delimiters, since a description is someone else's text.
- * @param {Obj} result @param {string[]} errors
  */
-function checkApiFindResult(result, errors) {
+function checkApiFindResult(result: Obj, errors: string[]) {
   const kinds = ["services", "operations", "signature"].filter((k) => k in result);
   if (kinds.length !== 1) {
     errors.push("result has services, operations or a signature, one of them");
@@ -1831,9 +1781,8 @@ function checkApiFindResult(result, errors) {
  * `recorded` only as true; with it, `approved` only as false (a seen list nobody approved yet)
  * and `stale`, a positive count. A recorded service has no token: its calls carry the
  * container's cookies (behaviour 24), so its row says `auth: "none"` and `token: false`.
- * @param {Obj} s @param {string} at @param {string[]} errors
  */
-function checkRecordedRow(s, at, errors) {
+function checkRecordedRow(s: Obj, at: string, errors: string[]) {
   if ("recorded" in s && s.recorded !== true) {
     errors.push(`${at}.recorded must be true when present`);
   }
@@ -1860,9 +1809,8 @@ const SIGN_INS = ["workspace", "conversation", "shared"];
  * caller's calls use, `workspace` (the agent workspace's, an MCP agent's own), `conversation` (a
  * conversation's own) or `shared` (the agent workspace's, which a conversation's own pages do
  * not have). Only with `recorded`, since a published service's calls carry no sign-in.
- * @param {Obj} o @param {string} at @param {string[]} errors
  */
-function checkSignIn(o, at, errors) {
+function checkSignIn(o: Obj, at: string, errors: string[]) {
   if (!("sign_in" in o)) return;
   if (o.recorded !== true) errors.push(`${at}.sign_in is for a recorded service`);
   else if (typeof o.sign_in !== "string" || !SIGN_INS.includes(o.sign_in)) {
@@ -1874,9 +1822,8 @@ function checkSignIn(o, at, errors) {
  * `agent-api-call`'s result (agent-apis behaviours 12 and 14, decision 8): Vimma's header line,
  * the reply and the next page's address inside the untrusted-content delimiters, the status,
  * the wait a 429 asks for, and what to do next when the service did not answer with a success.
- * @param {Obj} result @param {string[]} errors
  */
-function checkApiCallResult(result, errors) {
+function checkApiCallResult(result: Obj, errors: string[]) {
   if ("items" in result) {
     checkApiBatchResult(result, errors);
     return;
@@ -1909,9 +1856,8 @@ function checkApiCallResult(result, errors) {
 /**
  * A saved reply's result (docs/specs/agent-export.md behaviour 17): the call's header line, its
  * status and Vimma's one line in place of the reply; no body, so nothing of the reply.
- * @param {Obj} result @param {string[]} errors
  */
-function checkApiSavedResult(result, errors) {
+function checkApiSavedResult(result: Obj, errors: string[]) {
   noExtraFields(result, ["header", "status", "saved"], errors, "result.");
   checkFields(result, "result", { strings: ["header", "saved"] }, errors);
   if (typeof result.saved === "string" && /[\r\n\u2028\u2029]/.test(result.saved)) {
@@ -1924,9 +1870,8 @@ function checkApiSavedResult(result, errors) {
  * A batch's result (agent-apis behaviour 38): Vimma's summary, one header line an item, in
  * order, each reply inside the untrusted-content delimiters, and whether every item was sent and
  * answered below 400.
- * @param {Obj} result @param {string[]} errors
  */
-function checkApiBatchResult(result, errors) {
+function checkApiBatchResult(result: Obj, errors: string[]) {
   noExtraFields(result, ["summary", "items", "complete"], errors, "result.");
   checkFields(result, "result", { strings: ["summary"] }, errors);
   if (typeof result.complete !== "boolean") errors.push("result.complete must be a boolean");
@@ -1952,9 +1897,8 @@ function checkApiBatchResult(result, errors) {
  * `agent-api-propose`'s result (agent-apis behaviours 24, 31 and 55): the name added to apis/,
  * tried in memory for this agent alone, or widened for it, and its operations, nothing of the
  * description's.
- * @param {Obj} result @param {string[]} errors
  */
-function checkApiProposeResult(result, errors) {
+function checkApiProposeResult(result: Obj, errors: string[]) {
   const key = "tried" in result ? "tried" : "widened" in result ? "widened" : "added";
   noExtraFields(result, [key, "operations", "recorded", "sign_in"], errors, "result.");
   checkFields(result, "result", { strings: [key] }, errors);
@@ -1969,9 +1913,8 @@ function checkApiProposeResult(result, errors) {
 /**
  * `agent-api-record`'s result (docs/specs/recorded-apis.md behaviours 48 and 52): the name, the
  * site, whether it runs, its caps or its counts, and why it had ended; no value of the traffic.
- * @param {Obj} result @param {string[]} errors
  */
-function checkApiRecordResult(result, errors) {
+function checkApiRecordResult(result: Obj, errors: string[]) {
   noExtraFields(
     result,
     [
@@ -1999,7 +1942,7 @@ function checkApiRecordResult(result, errors) {
       errors.push(`result.${key} must be a non-negative integer`);
     }
   }
-  if ("reason" in result && !RECORD_STOPS.includes(/** @type {string} */ (result.reason))) {
+  if ("reason" in result && !RECORD_STOPS.includes(result.reason as string)) {
     errors.push(`result.reason must be one of ${RECORD_STOPS.join(", ")}`);
   }
   if ("replace_asked" in result && typeof result.replace_asked !== "boolean") {
@@ -2040,9 +1983,8 @@ const MAX_API_HINT = 32;
 /**
  * `agent-save`'s result (agent-export behaviour 11): the name Vimma used, its rows (null for a
  * type that has none), lines and bytes and the folder as shown; nothing of the text.
- * @param {Obj} result @param {string[]} errors
  */
-function checkSaveResult(result, errors) {
+function checkSaveResult(result: Obj, errors: string[]) {
   noExtraFields(result, ["saved", "rows", "lines", "bytes", "dir"], errors, "result.");
   checkFields(result, "result", { strings: ["saved", "dir"] }, errors);
   if (!(result.rows === null || isCount(result.rows))) {
@@ -2054,21 +1996,20 @@ function checkSaveResult(result, errors) {
 }
 
 /** The fields of each kind of read part, and whether each may be null. */
-const READ_PARTS = /** @type {Record<string, Record<string, "count" | "count?" | "flag">>} */ ({
+const READ_PARTS: Record<string, Record<string, "count" | "count?" | "flag">> = {
   overview: { sections: "count", length: "count", cut: "flag" },
   section: { n: "count", offset: "count", length: "count", next: "count?", cut: "flag" },
   find: { more: "flag" },
   range: { from: "count", to: "count", total: "count", next: "count?" },
-});
+};
 
 /**
  * `agent-read`'s `part` (lean-page-reading Design 1 to 6): what a part of the page's text
  * holds, as numbers and flags only, so that nothing of the page's stands outside the
  * untrusted-content delimiters (security.md M7). `at` names it in the errors: a step's read
  * holds one too (Design 13).
- * @param {unknown} part @param {string[]} errors @param {string} [at]
  */
-function checkReadPart(part, errors, at = "result.part") {
+function checkReadPart(part: unknown, errors: string[], at: string = "result.part") {
   const kind = isObject(part) ? part.kind : undefined;
   const fields = typeof kind === "string" && Object.hasOwn(READ_PARTS, kind) && READ_PARTS[kind];
   if (!isObject(part) || !fields) {
@@ -2107,8 +2048,7 @@ function checkReadPart(part, errors, at = "result.part") {
   }
 }
 
-/** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
-function checkAgentResult(result, command, errors) {
+function checkAgentResult(result: Obj, command: string | undefined, errors: string[]) {
   if ("api" in result) {
     // Only service names, Vimma's own words: never a page's text.
     const api = result.api;
@@ -2130,8 +2070,7 @@ function checkAgentResult(result, command, errors) {
   checkPageResult(result, command, errors);
 }
 
-/** @param {Obj} result @param {string | undefined} command @param {string[]} errors */
-function checkPageResult(result, command, errors) {
+function checkPageResult(result: Obj, command: string | undefined, errors: string[]) {
   if (command === "agent-hello") {
     checkFields(result, "result", { strings: ["workspace"], flags: ["exists"] }, errors);
   } else if (command === "agent-tabs") {
@@ -2194,9 +2133,8 @@ function checkPageResult(result, command, errors) {
   }
 }
 
-/** @param {Obj} result @param {string[]} errors */
-function checkStateResult(result, errors) {
-  if (!(/** @type {readonly unknown[]} */ (MODES).includes(result.mode))) {
+function checkStateResult(result: Obj, errors: string[]) {
+  if (!(MODES as readonly unknown[]).includes(result.mode)) {
     errors.push(`result.mode must be one of ${MODES.join(", ")}`);
   }
   for (const key of ["pending", "workspace"]) {
@@ -2285,16 +2223,16 @@ export const SETUP_SCREENS = Object.freeze([
 /**
  * `state.setup`: null unless the selected tab shows the setup page, else `{ screen }`, the
  * screen it draws as a word from SETUP_SCREENS. Null in a private window (security.md S9).
- * @param {unknown} value @param {boolean} hidden  a private window's @param {string[]} errors
+ * @param hidden  a private window's
  */
-function checkSetup(value, hidden, errors) {
+function checkSetup(value: unknown, hidden: boolean, errors: string[]) {
   if (value === null) return;
   if (!isObject(value)) {
     errors.push("result.setup must be an object or null");
     return;
   }
   noExtraFields(value, ["screen"], errors, "result.setup.");
-  if (!(/** @type {readonly unknown[]} */ (SETUP_SCREENS).includes(value.screen))) {
+  if (!(SETUP_SCREENS as readonly unknown[]).includes(value.screen)) {
     errors.push(`result.setup.screen must be one of ${SETUP_SCREENS.join(", ")}`);
   }
   if (hidden) errors.push("result.setup must be null in a private window");
@@ -2307,10 +2245,15 @@ function checkSetup(value, hidden, errors) {
  * has drawn every page in view): null while closed, else an object with that one boolean. Null
  * in a private window, whose search, typing and documents are part of its browsing
  * (security.md S9).
- * @param {unknown} value @param {string} name @param {string} flag
- * @param {boolean} hidden  a private window's @param {string[]} errors
+ * @param hidden  a private window's
  */
-function checkFlagObject(value, name, flag, hidden, errors) {
+function checkFlagObject(
+  value: unknown,
+  name: string,
+  flag: string,
+  hidden: boolean,
+  errors: string[],
+) {
   if (value === null) return;
   if (!isObject(value)) {
     errors.push(`result.${name} must be an object or null`);
@@ -2342,9 +2285,8 @@ export const UPDATE_STAGES = Object.freeze(["none", "pending", "staged"]);
  * `state.agent`: the status bar's agent segment (docs/specs/vimma-mcp.md, decision 24), or null
  * while it is hidden: how many questions wait (`◇ agent 2?`) and whether a step ran in the last
  * RAN_MS (`◇ agent ·`). An allow-list, as `chat`.
- * @param {unknown} agent @param {string[]} errors
  */
-function checkAgentSegment(agent, errors) {
+function checkAgentSegment(agent: unknown, errors: string[]) {
   if (agent === null) return;
   if (!isObject(agent)) {
     errors.push("result.agent must be an object or null");
@@ -2367,11 +2309,11 @@ export const DOWNLOAD_SEGMENTS = Object.freeze(["progress", "paused", "done", "f
  * `state.downloads`: a word from DOWNLOAD_SEGMENTS, or null while no segment is drawn; never
  * the segment's text, a file's name or its site (security.md S9). Null in a private window,
  * whose downloads are part of its browsing, as its URLs and titles are.
- * @param {unknown} downloads @param {boolean} hidden  a private window's @param {string[]} errors
+ * @param hidden  a private window's
  */
-function checkDownloads(downloads, hidden, errors) {
+function checkDownloads(downloads: unknown, hidden: boolean, errors: string[]) {
   if (downloads === null) return;
-  if (!(/** @type {readonly unknown[]} */ (DOWNLOAD_SEGMENTS).includes(downloads))) {
+  if (!(DOWNLOAD_SEGMENTS as readonly unknown[]).includes(downloads)) {
     errors.push(`result.downloads must be null or one of ${DOWNLOAD_SEGMENTS.join(", ")}`);
   } else if (hidden) {
     errors.push("result.downloads must be null in a private window");
@@ -2386,9 +2328,9 @@ export const CHAT_VIEWS = Object.freeze(["chat", "models", "list", "key"]);
  * draws, and its question slot, or null while it is closed. An allow-list of counts and flags,
  * so that no text (a row's label, an entry, the question) reaches the socket unless a change
  * here lets it (security.md S9); never open in a private window.
- * @param {unknown} chat @param {boolean} hidden  a private window's @param {string[]} errors
+ * @param hidden  a private window's
  */
-function checkChat(chat, hidden, errors) {
+function checkChat(chat: unknown, hidden: boolean, errors: string[]) {
   if (chat === null) return;
   if (!isObject(chat)) {
     errors.push("result.chat must be an object or null");
@@ -2396,7 +2338,7 @@ function checkChat(chat, hidden, errors) {
   }
   if (hidden) errors.push("result.chat must be null in a private window");
   noExtraFields(chat, ["view", "rows", "entries", "question"], errors, "result.chat.");
-  if (!(/** @type {readonly unknown[]} */ (CHAT_VIEWS).includes(chat.view))) {
+  if (!(CHAT_VIEWS as readonly unknown[]).includes(chat.view)) {
     errors.push(`result.chat.view must be one of ${CHAT_VIEWS.join(", ")}`);
   }
   for (const key of ["rows", "entries"]) {
@@ -2419,11 +2361,18 @@ function checkChat(chat, hidden, errors) {
  * added to the update state later reaches the socket only by a change here (decision 41). The
  * refusal's reason, the manifest's serial and key, the release and MAR URLs and the advisories
  * stay in about:vimma.
- * @param {{ enabled: boolean, outcome: string, checkedAt: number | null, stage: string,
- *   offer: { displayVersion: string, buildId: string, urgent: boolean } | null }} status
- * @param {string | null} installType  null until VimmaUpdates knows it
+ * @param installType  null until VimmaUpdates knows it
  */
-export function controlUpdateState(status, installType) {
+export function controlUpdateState(
+  status: {
+    enabled: boolean;
+    outcome: string;
+    checkedAt: number | null;
+    stage: string;
+    offer: { displayVersion: string; buildId: string; urgent: boolean } | null;
+  },
+  installType: string | null,
+) {
   const { offer } = status;
   return {
     enabled: status.enabled,
@@ -2438,8 +2387,7 @@ export function controlUpdateState(status, installType) {
   };
 }
 
-/** @param {unknown} update @param {string[]} errors */
-function checkUpdate(update, errors) {
+function checkUpdate(update: unknown, errors: string[]) {
   if (!isObject(update)) {
     errors.push("result.update must be an object");
     return;
@@ -2448,7 +2396,7 @@ function checkUpdate(update, errors) {
   if (update.installType !== null && typeof update.installType !== "string") {
     errors.push("result.update.installType must be a string or null");
   }
-  if (!(/** @type {readonly unknown[]} */ (UPDATE_OUTCOMES).includes(update.outcome))) {
+  if (!(UPDATE_OUTCOMES as readonly unknown[]).includes(update.outcome)) {
     errors.push(`result.update.outcome must be one of ${UPDATE_OUTCOMES.join(", ")}`);
   }
   if (update.checkedAt !== null && !isInt(update.checkedAt, 0, Number.MAX_SAFE_INTEGER)) {
@@ -2466,13 +2414,12 @@ function checkUpdate(update, errors) {
       errors.push("result.update.offer.urgent must be a boolean");
     }
   }
-  if (!(/** @type {readonly unknown[]} */ (UPDATE_STAGES).includes(update.stage))) {
+  if (!(UPDATE_STAGES as readonly unknown[]).includes(update.stage)) {
     errors.push(`result.update.stage must be one of ${UPDATE_STAGES.join(", ")}`);
   }
 }
 
-/** @param {unknown} splits @param {string[]} errors */
-function checkSplits(splits, errors) {
+function checkSplits(splits: unknown, errors: string[]) {
   if (!Array.isArray(splits)) {
     errors.push("result.splits must be an array");
     return;
@@ -2489,8 +2436,7 @@ function checkSplits(splits, errors) {
   });
 }
 
-/** @param {unknown} result @param {string | undefined} command @param {string[]} errors */
-function checkResult(result, command, errors) {
+function checkResult(result: unknown, command: string | undefined, errors: string[]) {
   if (!isObject(result)) {
     errors.push("result must be an object");
     return;
@@ -2507,13 +2453,12 @@ function checkResult(result, command, errors) {
     errors.push("result.changed must be a boolean");
   } else if (command === "state") {
     checkStateResult(result, errors);
-  } else if (AGENT_COMMANDS.includes(/** @type {string} */ (command))) {
+  } else if (AGENT_COMMANDS.includes(command as string)) {
     checkAgentResult(result, command, errors);
   }
 }
 
-/** @param {Obj} m @param {string | undefined} command @param {string[]} errors */
-function checkResponse(m, command, errors) {
+function checkResponse(m: Obj, command: string | undefined, errors: string[]) {
   noExtraFields(m, ["type", "id", "ok", "result", "error"], errors);
   if (m.id !== null && !isInt(m.id, 1, MAX_ID)) {
     errors.push("id must be an integer from 1 to 2^53-1 or null");
@@ -2540,13 +2485,13 @@ function checkResponse(m, command, errors) {
     return;
   }
   noExtraFields(error, ["code", "message", "reason", "retryAfter"], errors, "error.");
-  if (!(/** @type {readonly unknown[]} */ (ERROR_CODES).includes(error.code))) {
+  if (!(ERROR_CODES as readonly unknown[]).includes(error.code)) {
     errors.push(`error.code must be one of ${ERROR_CODES.join(", ")}`);
   }
   if (typeof error.message !== "string") errors.push("error.message must be a string");
   // A denial says why (protocol 2); nothing else carries a reason.
   if (error.code === "denied") {
-    if (!(/** @type {readonly unknown[]} */ (DENY_REASONS).includes(error.reason))) {
+    if (!(DENY_REASONS as readonly unknown[]).includes(error.reason)) {
       errors.push(`error.reason must be one of ${DENY_REASONS.join(", ")}`);
     }
   } else if ("reason" in error) errors.push("error.reason is only for denied");
@@ -2563,9 +2508,8 @@ function checkResponse(m, command, errors) {
 /**
  * A value for an error message, without calling anything on it: an object from JSON.parse can
  * carry a `toString` that is not a function, and String() would throw.
- * @param {unknown} v
  */
-function describe(v) {
+function describe(v: unknown) {
   if (typeof v === "string") return JSON.stringify(v);
   if (v === null || typeof v !== "object") return String(v);
   return Array.isArray(v) ? "(an array)" : "(an object)";
@@ -2575,13 +2519,12 @@ function describe(v) {
  * Validate one decoded protocol message (or the discovery file, `kind: "discovery"`).
  * Without `kind`, it is taken from the message's `type`. For responses, `command` names the
  * request's command so the result shape can be checked; without it only the envelope is.
- * @param {unknown} message
- * @param {ValidateOptions} [options]
- * @returns {Validation}
  */
-export function validateMessage(message, { kind, command } = {}) {
-  /** @type {string[]} */
-  const errors = [];
+export function validateMessage(
+  message: unknown,
+  { kind, command }: ValidateOptions = {},
+): Validation {
+  const errors: string[] = [];
   if (!isObject(message)) {
     errors.push("message must be a JSON object");
     return { valid: false, errors };
@@ -2630,22 +2573,25 @@ export function validateMessage(message, { kind, command } = {}) {
  * `max + 1` bytes of it. Pure, so the fuzzer can drive it (docs/specs/m7-fuzzing.md).
  */
 export class LineFramer {
-  /** @param {number} [max] */
-  constructor(max = MAX_LINE_LENGTH) {
+  declare max: number;
+  /** the partial line, as pushed */
+  declare chunks: Uint8Array[];
+  declare length: number;
+  declare overflow: boolean;
+
+  constructor(max: number = MAX_LINE_LENGTH) {
     this.max = max;
-    /** @type {Uint8Array[]} the partial line, as pushed */
     this.chunks = [];
     this.length = 0;
     this.overflow = false;
   }
 
   /**
-   * @param {Uint8Array} bytes  kept by reference until its partial line completes
-   * @returns {Uint8Array[]} the lines `bytes` completed, in order, without their line ends
+   * @param bytes  kept by reference until its partial line completes
+   * @returns the lines `bytes` completed, in order, without their line ends
    */
-  push(bytes) {
-    /** @type {Uint8Array[]} */
-    const lines = [];
+  push(bytes: Uint8Array): Uint8Array[] {
+    const lines: Uint8Array[] = [];
     let start = 0;
     while (!this.overflow && start < bytes.length) {
       const nl = bytes.indexOf(0x0a, start);
@@ -2685,10 +2631,8 @@ export class LineFramer {
 /**
  * Compare two tokens in time that depends only on their lengths, not on where they differ.
  * Empty or non-string tokens are never equal.
- * @param {string} a
- * @param {string} b
  */
-export function tokensEqual(a, b) {
+export function tokensEqual(a: string, b: string) {
   if (typeof a !== "string" || typeof b !== "string" || a.length === 0) return false;
   const length = Math.max(a.length, b.length);
   let diff = a.length ^ b.length;

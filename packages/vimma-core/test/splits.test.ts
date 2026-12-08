@@ -9,7 +9,7 @@ import {
   leaves,
   paneOfTab,
   split,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 import {
   MAX_SPLITS_DEFAULT,
   NO_SPLITS_TO_PICK,
@@ -31,9 +31,9 @@ import {
   splitsFromPanes,
   stepSplit,
   updateSplit,
-} from "../src/panes/splits.mjs";
+} from "../src/panes/splits.ts";
 
-import type { Splits } from "../src/panes/splits.mjs";
+import type { Splits } from "../src/panes/splits.ts";
 
 const numbers = (s: Splits) => s.splits.map((x) => x.number);
 const tabsOf = (s: Splits, n: number) =>
