@@ -10,47 +10,43 @@
  * the native backend. Pure; in memory only.
  */
 
-/**
- * @typedef {{ normal: string, private: string, parked: "normal" | "private" } | null} Pair
- */
+export type Pair = { normal: string; private: string; parked: "normal" | "private" } | null;
 
 /**
  * `unparked`: the hidden window was shown by someone other than Vimma (the user moved it out of
  * Hyprland's special workspace).
- * @typedef {{ type: "enter", normal: string, private: string }
- *   | { type: "leave" }
- *   | { type: "closing", window: string }
- *   | { type: "activated", window: string }
- *   | { type: "unparked", window: string }
- *   | { type: "failed" }} PairEvent
  */
+export type PairEvent =
+  | { type: "enter"; normal: string; private: string }
+  | { type: "leave" }
+  | { type: "closing"; window: string }
+  | { type: "activated"; window: string }
+  | { type: "unparked"; window: string }
+  | { type: "failed" };
 
-/** @typedef {{ show: string, place: string }} ShowOp */
+export type ShowOp = { show: string; place: string };
 
-/** @param {Pair} pair @returns {string | null} the hidden window's identifier */
-export function parkedWindow(pair) {
+/** @returns the hidden window's identifier */
+export function parkedWindow(pair: Pair): string | null {
   if (!pair) return null;
   return pair.parked === "normal" ? pair.normal : pair.private;
 }
 
-/** @param {NonNullable<Pair>} pair @param {string} w */
-const otherOf = (pair, w) => (w === pair.normal ? pair.private : pair.normal);
+const otherOf = (pair: NonNullable<Pair>, w: string) =>
+  w === pair.normal ? pair.private : pair.normal;
 
 /**
  * The pair's state machine: what to show where, in order, and the next state.
- * @param {Pair} pair
- * @param {PairEvent} event
- * @returns {{ state: Pair, ops: ShowOp[] }}
  */
-export function pairStep(pair, event) {
+export function pairStep(pair: Pair, event: PairEvent): { state: Pair; ops: ShowOp[] } {
   const parked = parkedWindow(pair);
   switch (event.type) {
     case "enter": {
-      const next = /** @type {Pair} */ ({
+      const next: Pair = {
         normal: event.normal,
         private: event.private,
         parked: "normal",
-      });
+      };
       if (pair?.parked === "normal") {
         if (pair.normal === event.normal && pair.private === event.private) {
           return { state: pair, ops: [] };

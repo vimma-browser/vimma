@@ -34,8 +34,8 @@ import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
-import { createWorkspaces } from "../src/workspaces/workspaces.mjs";
-import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.mjs";
+import { createWorkspaces } from "../src/workspaces/workspaces.ts";
+import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.ts";
 
 /** The workspace state a snapshot restores to, without its tab renames. */
 const stateOf = (input: unknown, options?: Parameters<typeof readSnapshot>[1]) =>

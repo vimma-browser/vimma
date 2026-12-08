@@ -8,7 +8,7 @@
  * refusals. The host owns the windows (host/private-ops.mjs).
  */
 
-/** @import { WorkspaceItem } from "../ui/picker.mjs" */
+import type { WorkspaceItem } from "../ui/picker.mjs";
 
 /**
  * The private workspace's id in the pickers and the side panel. It has a space, so it is never
@@ -22,12 +22,9 @@ export const PRIVATE_GLYPH = "◆";
 /** The theme token of its colour (decision 6: the theme's magenta). */
 export const PRIVATE_COLOR_TOKEN = "--vimma-text-magenta";
 
-/**
- * @typedef {"move-out-of-private" | "permanent-private" | "policy-disabled"} PrivateRefusal
- */
+export type PrivateRefusal = "move-out-of-private" | "permanent-private" | "policy-disabled";
 
-/** @type {Readonly<Record<PrivateRefusal, string>>} */
-export const PRIVATE_REFUSALS = Object.freeze({
+export const PRIVATE_REFUSALS: Readonly<Record<PrivateRefusal, string>> = Object.freeze({
   "move-out-of-private": "a private tab cannot leave the private workspace",
   "permanent-private": "every window is private (permanent private browsing)",
   "policy-disabled": "private browsing is turned off by policy",
@@ -37,11 +34,12 @@ export const PRIVATE_REFUSALS = Object.freeze({
  * Where `ctrl+b )` / `ctrl+b (` go from the private workspace (decision 5): the first or the
  * last normal workspace, in the most recent normal window. Cycling leaves private but never
  * enters it. Null without a normal workspace.
- * @param {readonly string[]} order  the normal workspaces' ids, in workspace order
- * @param {"next" | "previous"} dir
- * @returns {string | null}
+ * @param order the normal workspaces' ids, in workspace order
  */
-export function cycleFromPrivate(order, dir) {
+export function cycleFromPrivate(
+  order: readonly string[],
+  dir: "next" | "previous",
+): string | null {
   const id = dir === "next" ? order[0] : order[order.length - 1];
   return id ?? null;
 }
@@ -51,14 +49,16 @@ export function cycleFromPrivate(order, dir) {
  * ctrl+b ) target]`, the names of the last and the first normal workspace (cycleFromPrivate).
  * Workspaces in `skip` (the agent workspace, docs/specs/vimma-mcp.md decision 9) are never a
  * cycle's target, so they are never named.
- * @param {readonly { id: string, name: string }[]} workspaces  the normal window's, in order
- * @param {ReadonlySet<string>} [skip]  workspace ids
- * @returns {readonly [string | null, string | null]}
+ * @param workspaces the normal window's, in order
+ * @param skip workspace ids
  */
-export function privateNeighbours(workspaces, skip = new Set()) {
+export function privateNeighbours(
+  workspaces: readonly { id: string; name: string }[],
+  skip: ReadonlySet<string> = new Set(),
+): readonly [string | null, string | null] {
   const usable = workspaces.filter((w) => !skip.has(w.id));
   const order = usable.map((w) => w.id);
-  const name = (/** @type {string | null} */ id) => usable.find((w) => w.id === id)?.name ?? null;
+  const name = (id: string | null) => usable.find((w) => w.id === id)?.name ?? null;
   return Object.freeze([
     // Stryker disable next-line StringLiteral: cycleFromPrivate treats every dir but "next" as
     // previous.
@@ -70,49 +70,61 @@ export function privateNeighbours(workspaces, skip = new Set()) {
 /**
  * `ctrl+^` (and the toggle) from the private workspace: the workspace left, while it still
  * exists; null to show the normal window as it is.
- * @param {string | null | undefined} left  the workspace active when private was entered
- * @param {readonly string[]} order  the normal window's workspace ids
- * @returns {string | null}
+ * @param left the workspace active when private was entered
+ * @param order the normal window's workspace ids
  */
-export function privateReturn(left, order) {
+export function privateReturn(
+  left: string | null | undefined,
+  order: readonly string[],
+): string | null {
   return left && order.includes(left) ? left : null;
 }
 
-/**
- * @typedef {{ kind: "open" } | { kind: "focus" } | { kind: "back" }
- *   | { kind: "refuse", text: string }} PrivateToggle
- */
+export type PrivateToggle =
+  { kind: "open" } | { kind: "focus" } | { kind: "back" } | { kind: "refuse"; text: string };
 
 /**
  * What `workspace.private` does (decisions 2 and 3): outside private it goes there, opening it
  * when no private window is open; inside it goes back. Refused when private browsing is off by
  * policy or every window is private already.
- * @param {{ enabled: boolean, permanent: boolean, inPrivate: boolean, open: boolean }} at
- * @returns {PrivateToggle}
  */
-export function privateToggle({ enabled, permanent, inPrivate, open }) {
+export function privateToggle({
+  enabled,
+  permanent,
+  inPrivate,
+  open,
+}: {
+  enabled: boolean;
+  permanent: boolean;
+  inPrivate: boolean;
+  open: boolean;
+}): PrivateToggle {
   if (!enabled) return { kind: "refuse", text: PRIVATE_REFUSALS["policy-disabled"] };
   if (permanent) return { kind: "refuse", text: PRIVATE_REFUSALS["permanent-private"] };
   if (inPrivate) return { kind: "back" };
   return open ? { kind: "focus" } : { kind: "open" };
 }
 
-/**
- * @typedef {WorkspaceItem & { private: true, countText: string }} PrivateItem
- */
+export type PrivateItem = WorkspaceItem & { private: true; countText: string };
 
 /**
  * The workspace picker's last row (decision 5): `◆ private · 5 tabs`, or `new` while no private
  * window is open. Never a title or a URL (decision 8b).
- * @param {{ tabCount: number, index: number, active: boolean }} row  `index`: its place, after
- *   the normal workspaces
- * @returns {Readonly<PrivateItem>}
+ * @param row `index`: its place, after the normal workspaces
  */
-export function privateItem({ tabCount, index, active }) {
+export function privateItem({
+  tabCount,
+  index,
+  active,
+}: {
+  tabCount: number;
+  index: number;
+  active: boolean;
+}): Readonly<PrivateItem> {
   const countText = tabCount ? `${tabCount} ${tabCount === 1 ? "tab" : "tabs"}` : "new";
   return Object.freeze({
-    kind: /** @type {const} */ ("workspace"),
-    private: /** @type {const} */ (true),
+    kind: "workspace",
+    private: true,
     workspaceId: PRIVATE_WORKSPACE_ID,
     workspaceName: PRIVATE_NAME,
     workspaceIndex: index,
@@ -126,9 +138,9 @@ export function privateItem({ tabCount, index, active }) {
 
 /**
  * Closing it (`ctrl+b shift+d`, `:wd` or `:private close` in it; decision 3).
- * @param {number} tabs  in every private window
+ * @param tabs in every private window
  */
-export function closePrivateQuestion(tabs) {
+export function closePrivateQuestion(tabs: number) {
   const count = `${tabs} tab${tabs === 1 ? "" : "s"}`;
   return (
     `Close the private workspace (${count})? Its history, cookies and site data are ` +
@@ -146,10 +158,10 @@ export function movePrivateQuestion() {
 
 /**
  * `:private [close]`.
- * @param {string | undefined} text
- * @returns {{ kind: "toggle" } | { kind: "close" } | { kind: "refuse", text: string }}
  */
-export function parsePrivateCommand(text) {
+export function parsePrivateCommand(
+  text: string | undefined,
+): { kind: "toggle" } | { kind: "close" } | { kind: "refuse"; text: string } {
   const word = (text ?? "").trim().toLowerCase();
   if (!word) return { kind: "toggle" };
   if (word === "close") return { kind: "close" };
