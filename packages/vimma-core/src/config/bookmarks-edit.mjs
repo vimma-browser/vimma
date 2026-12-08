@@ -33,7 +33,7 @@ import { parseToml, locateKeys, sameTomlValue, tomlLiteral, valueEnd } from "./t
 
 /**
  * @import { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.mjs"
- * @import { BookmarkletsSetting } from "../ui/bookmarks.mjs"
+ * @import { BookmarkletsSetting } from "../ui/bookmarks.ts"
  */
 
 /**

@@ -8,9 +8,9 @@
  * content process's reply, the merged rows, the picker's keys and the grep list for `]q`/`[q`.
  */
 import { AGENT_GLYPH } from "../agent/agent.mjs";
-import { scoreField, typedChar } from "./picker.mjs";
+import { scoreField, typedChar } from "./picker.ts";
 import { deleteWordBackward } from "../text/strings.ts";
-import { newestClosedFirst } from "./tabsearch.mjs";
+import { newestClosedFirst } from "./tabsearch.ts";
 
 /**
  * The limits of decision 14: matches listed and counted per frame, rows in the list, a row's
@@ -36,68 +36,79 @@ const NOT_BLANK = /\S/;
 /** Line ends: a line break, a carriage return, a block boundary (motions.mjs BLOCK). */
 const LINE_END = /[\n\r\u2029]/g;
 
-/**
- * @typedef {object} GrepQuery
- * @property {string} source  what was typed
- * @property {RegExp} regex  global, with the `u` flag; `i` when case is ignored
- * @property {boolean} literal  the query did not compile and is matched as typed
- * @property {boolean} caseSensitive
- */
-/**
- * @typedef {object} GrepMatch  one match in a frame's text
- * @property {number} start  index in the frame's text
- * @property {number} end
- * @property {number} line  1-based, in the frame
- * @property {number} ordinal  0-based, among the frame's matches
- * @property {string} context  the line, cut to GREP_CAPS.context around the match
- * @property {[number, number]} at  the match in `context`
- */
+export type GrepQuery = {
+  /** what was typed */
+  source: string;
+  /** global, with the `u` flag; `i` when case is ignored */
+  regex: RegExp;
+  /** the query did not compile and is matched as typed */
+  literal: boolean;
+  caseSensitive: boolean;
+};
+/** one match in a frame's text */
+export type GrepMatch = {
+  /** index in the frame's text */
+  start: number;
+  end: number;
+  /** 1-based, in the frame */
+  line: number;
+  /** 0-based, among the frame's matches */
+  ordinal: number;
+  /** the line, cut to GREP_CAPS.context around the match */
+  context: string;
+  /** the match in `context` */
+  at: [number, number];
+};
 /**
  * A frame's answer. `timedOut`: its matching ran out of time and was stopped; `cut`: its text
  * was longer than the model holds.
- * @typedef {{ gen?: number, count: number, matches: GrepMatch[], timedOut?: boolean,
- *   cut?: boolean }} GrepReply
  */
-/**
- * @typedef {object} GrepPreview  the lines around a match
- * @property {number} first  the line number of `lines[0]`
- * @property {number} line  the matched line's index in `lines`
- * @property {[number, number]} at  the match in that line
- * @property {string[]} lines
- */
+export type GrepReply = {
+  gen?: number;
+  count: number;
+  matches: GrepMatch[];
+  timedOut?: boolean;
+  cut?: boolean;
+};
+/** the lines around a match */
+export type GrepPreview = {
+  /** the line number of `lines[0]` */
+  first: number;
+  /** the matched line's index in `lines` */
+  line: number;
+  /** the match in that line */
+  at: [number, number];
+  lines: string[];
+};
 
-/** @param {string} c */
-const isUpper = (c) => c !== c.toLowerCase();
+const isUpper = (c: string) => c !== c.toLowerCase();
 
 /**
  * Whether the pattern has a literal character, and an upper-case one, as ripgrep's smart case
  * reads a pattern (grep-regex's AstAnalysis): escapes such as `\w`, `\b` and `\p{Lu}`, group
  * syntax and counted repetition are not literals; an escaped character and the characters of a
  * bracketed class are.
- * @param {string} source
  */
-function literals(source) {
+function literals(source: string) {
   let any = false;
   let upper = false;
-  /** @param {string} c */
-  const lit = (c) => {
+  const lit = (c: string) => {
     any = true;
     if (isUpper(c)) upper = true;
   };
   let inClass = false;
   for (let i = 0; i < source.length;) {
-    const c = /** @type {string} */ (source[i]);
+    const c = source[i]!;
     const rest = source.slice(i);
     if (c === "\\") {
       const n = source[i + 1];
       if (n === undefined) break;
-      /** @type {RegExpExecArray | null} */
-      let m;
+      let m: RegExpExecArray | null;
       if ((m = /^\\[pP]\{[^}]*\}/.exec(rest))) i += m[0].length;
       else if (
         (m = /^\\u\{([0-9a-fA-F]+)\}|^\\u([0-9a-fA-F]{4})|^\\x([0-9a-fA-F]{2})/.exec(rest))
       ) {
-        const cp = parseInt(/** @type {string} */ (m[1] ?? m[2] ?? m[3]), 16);
+        const cp = parseInt((m[1] ?? m[2] ?? m[3])!, 16);
         if (cp <= 0x10ffff) lit(String.fromCodePoint(cp));
         i += m[0].length;
       } else if ((m = /^\\k<[^>]*>|^\\[1-9]\d*|^\\c[a-zA-Z]/.exec(rest))) {
@@ -140,7 +151,7 @@ function literals(source) {
       i++;
       continue;
     }
-    const cp = String.fromCodePoint(/** @type {number} */ (source.codePointAt(i)));
+    const cp = String.fromCodePoint(source.codePointAt(i)!);
     lit(cp);
     i += cp.length;
   }
@@ -151,13 +162,10 @@ function literals(source) {
  * The query as a regular expression (decision 3): JavaScript syntax with the `u` flag, case
  * ignored when it has a literal character and no upper-case one (ripgrep's `--smart-case`).
  * One that does not compile is matched literally, flagged `literal`. An empty query is none.
- * @param {string} query
- * @returns {GrepQuery | null}
  */
-export function parseQuery(query) {
+export function parseQuery(query: string): GrepQuery | null {
   if (!query) return null;
-  /** @param {string} source @param {boolean} ignore */
-  const compile = (source, ignore) => new RegExp(source, ignore ? "giu" : "gu");
+  const compile = (source: string, ignore: boolean) => new RegExp(source, ignore ? "giu" : "gu");
   const { any, upper } = literals(query);
   try {
     const caseSensitive = !(any && !upper);
@@ -169,13 +177,8 @@ export function parseQuery(query) {
   }
 }
 
-/**
- * Moves a cut off the inside of a surrogate pair.
- * @param {string} s
- * @param {number} i
- * @param {1 | -1} dir
- */
-function onCodePoint(s, i, dir) {
+/** Moves a cut off the inside of a surrogate pair. */
+function onCodePoint(s: string, i: number, dir: 1 | -1) {
   const c = s.charCodeAt(i);
   return i > 0 && i < s.length && c >= 0xdc00 && c <= 0xdfff ? i + dir : i;
 }
@@ -183,14 +186,14 @@ function onCodePoint(s, i, dir) {
 /**
  * A line cut to `width` around [s, e] with at most `before` characters before it, an ellipsis
  * where cut.
- * @param {string} line
- * @param {number} s
- * @param {number} e
- * @param {number} width
- * @param {number} before
- * @returns {{ text: string, at: [number, number] }}
  */
-function cutAround(line, s, e, width, before) {
+function cutAround(
+  line: string,
+  s: number,
+  e: number,
+  width: number,
+  before: number,
+): { text: string; at: [number, number] } {
   if (line.length <= width) return { text: line, at: [s, e] };
   let from = Math.max(0, s - before);
   let to = Math.min(line.length, from + width);
@@ -199,7 +202,7 @@ function cutAround(line, s, e, width, before) {
   to = onCodePoint(line, to, -1);
   const pre = from > 0 ? ELLIPSIS : "";
   const post = to < line.length ? ELLIPSIS : "";
-  const clip = (/** @type {number} */ x) => Math.min(Math.max(x, from), to) - from + pre.length;
+  const clip = (x: number) => Math.min(Math.max(x, from), to) - from + pre.length;
   return { text: pre + line.slice(from, to) + post, at: [clip(s), clip(e)] };
 }
 
@@ -210,25 +213,24 @@ function cutAround(line, s, e, width, before) {
  * ellipsis at each cut, counted in the width. A match wider than the box shows its start; at
  * least two characters are kept, so a box narrower than four still shows some of the match (a
  * surrogate pair is never split, and one character could be half of one).
- * @param {string} text
- * @param {[number, number]} at  the match in `text`
- * @param {number} width  characters the box shows
- * @param {number} before  the most context kept before the match
- * @returns {{ text: string, at: [number, number] }}
+ * @param at  the match in `text`
+ * @param width  characters the box shows
+ * @param before  the most context kept before the match
  */
-export function fitAround(text, [s, e], width, before) {
+export function fitAround(
+  text: string,
+  [s, e]: [number, number],
+  width: number,
+  before: number,
+): { text: string; at: [number, number] } {
   if (text.length <= width) return { text, at: [s, e] };
   const room = Math.max(2, width - 2);
   const keep = Math.max(0, Math.min(before, Math.floor(room / 3), room - (e - s)));
   return cutAround(text, s, e, room, keep);
 }
 
-/**
- * Index after an empty match at `i`: the next code point.
- * @param {string} s
- * @param {number} i
- */
-function stepOver(s, i) {
+/** Index after an empty match at `i`: the next code point. */
+function stepOver(s: string, i: number) {
   const cp = s.codePointAt(i);
   return i + (cp !== undefined && cp > 0xffff ? 2 : 1);
 }
@@ -236,18 +238,24 @@ function stepOver(s, i) {
 /**
  * Matches the query against a frame's text, line by line (decision 4): every non-empty match
  * up to `counted`, the first `listed` with their line of context.
- * @param {string} text  the frame's text model
- * @param {GrepQuery} query
- * @param {{ listed: number, counted: number, context: number, before: number,
- *   firstPerLine?: boolean }} [caps]  `firstPerLine`: one match a line, so that one long line
- *   cannot use up the count (recently closed titles and URLs, one a line)
- * @returns {{ matches: GrepMatch[], count: number }}
+ * @param text  the frame's text model
+ * @param caps  `firstPerLine`: one match a line, so that one long line cannot use up the count
+ *   (recently closed titles and URLs, one a line)
  */
-export function grepText(text, query, caps = GREP_CAPS) {
+export function grepText(
+  text: string,
+  query: GrepQuery,
+  caps: {
+    listed: number;
+    counted: number;
+    context: number;
+    before: number;
+    firstPerLine?: boolean;
+  } = GREP_CAPS,
+): { matches: GrepMatch[]; count: number } {
   const re = new RegExp(query.regex.source, query.regex.flags);
   const ends = new RegExp(LINE_END.source, "g");
-  /** @type {GrepMatch[]} */
-  const matches = [];
+  const matches: GrepMatch[] = [];
   let count = 0;
   let line = 0;
   for (let pos = 0; pos <= text.length && count < caps.counted;) {
@@ -293,23 +301,17 @@ export function grepText(text, query, caps = GREP_CAPS) {
  * The lines around a match for the preview (decision 6): `n` lines each side of the matched
  * line, fewer at the ends of the text, each cut to `width`. Blank lines are left out, as
  * grepText leaves them out of its numbering.
- * @param {string} text
- * @param {number} start
- * @param {number} end
- * @param {number} [n]
- * @param {number} [width]
- * @returns {GrepPreview}
  */
 export function previewLines(
-  text,
-  start,
-  end,
-  n = GREP_CAPS.previewLines,
-  width = GREP_CAPS.previewWidth,
-) {
+  text: string,
+  start: number,
+  end: number,
+  n: number = GREP_CAPS.previewLines,
+  width: number = GREP_CAPS.previewWidth,
+): GrepPreview {
   const ends = new RegExp(LINE_END.source, "g");
-  /** @type {[number, number][]} the non-blank lines seen, [start, end) */
-  const lines = [];
+  /** the non-blank lines seen, [start, end) */
+  const lines: [number, number][] = [];
   let at = -1;
   for (let pos = 0; pos <= text.length;) {
     ends.lastIndex = pos;
@@ -326,12 +328,10 @@ export function previewLines(
   if (at < 0) at = Math.max(0, lines.length - 1);
   const lo = Math.max(0, at - n);
   const hi = Math.min(lines.length - 1, at + n);
-  /** @type {string[]} */
-  const out = [];
-  /** @type {[number, number]} */
-  let range = [0, 0];
+  const out: string[] = [];
+  let range: [number, number] = [0, 0];
   for (let i = lo; i <= hi; i++) {
-    const [from, to] = /** @type {[number, number]} */ (lines[i]);
+    const [from, to] = lines[i]!;
     const line = text.slice(from, to);
     if (i === at) {
       const cut = cutAround(line, start - from, Math.min(end, to) - from, width, GREP_CAPS.before);
@@ -344,168 +344,164 @@ export function previewLines(
   return { first: lo + 1, line: at - lo, at: range, lines: out };
 }
 
-/**
- * @param {unknown} n
- * @returns {n is number}
- */
-const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isIndex = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
-/**
- * @param {unknown} at
- * @returns {at is [number, number]}
- */
-const isRange = (at) =>
+const isRange = (at: unknown): at is [number, number] =>
   Array.isArray(at) && at.length === 2 && isIndex(at[0]) && isIndex(at[1]) && at[0] <= at[1];
 
-/**
- * @param {string} s
- * @param {number} max
- */
-const cutText = (s, max) => (s.length > max ? s.slice(0, max) : s);
+const cutText = (s: string, max: number) => (s.length > max ? s.slice(0, max) : s);
 
 /**
  * A frame's reply to `Vimma:Grep`, from a content process that may be compromised: a fresh,
  * checked copy, cut to the caps, or null.
- * @param {unknown} raw
- * @returns {GrepReply | null}
  */
-export function parseGrepReply(raw) {
+export function parseGrepReply(raw: unknown): GrepReply | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = /** @type {Record<string, unknown>} */ (raw);
+  const r = raw as Record<string, unknown>;
   if (r.gen !== undefined && !isIndex(r.gen)) return null;
   if (!isIndex(r.count) || !Array.isArray(r.matches)) return null;
   for (const flag of ["timedOut", "cut"]) {
     if (r[flag] !== undefined && typeof r[flag] !== "boolean") return null;
   }
-  /** @type {GrepMatch[]} */
-  const matches = [];
+  const matches: GrepMatch[] = [];
   const max = GREP_CAPS.context + 2;
   for (const m of r.matches.slice(0, GREP_CAPS.listed)) {
     if (!m || typeof m !== "object") return null;
-    const { start, end, line, ordinal, context, at } = /** @type {Record<string, unknown>} */ (m);
+    const { start, end, line, ordinal, context, at } = m as Record<string, unknown>;
     if (!isIndex(start) || !isIndex(end) || end < start || !isIndex(line) || !isIndex(ordinal)) {
       return null;
     }
     if (typeof context !== "string" || !isRange(at)) return null;
     const text = cutText(context, max);
-    const clip = (/** @type {number} */ x) => Math.min(x, text.length);
+    const clip = (x: number) => Math.min(x, text.length);
     matches.push({ start, end, line, ordinal, context: text, at: [clip(at[0]), clip(at[1])] });
   }
   return {
-    ...(r.gen !== undefined ? { gen: /** @type {number} */ (r.gen) } : {}),
+    ...(r.gen !== undefined ? { gen: r.gen as number } : {}),
     count: Math.min(r.count, GREP_CAPS.counted),
     matches,
-    ...(r.timedOut !== undefined ? { timedOut: /** @type {boolean} */ (r.timedOut) } : {}),
-    ...(r.cut !== undefined ? { cut: /** @type {boolean} */ (r.cut) } : {}),
+    ...(r.timedOut !== undefined ? { timedOut: r.timedOut as boolean } : {}),
+    ...(r.cut !== undefined ? { cut: r.cut as boolean } : {}),
   };
 }
 
-/**
- * A frame's reply to `Vimma:GrepPreview`, checked as parseGrepReply checks.
- * @param {unknown} raw
- * @returns {GrepPreview | null}
- */
-export function parsePreviewReply(raw) {
+/** A frame's reply to `Vimma:GrepPreview`, checked as parseGrepReply checks. */
+export function parsePreviewReply(raw: unknown): GrepPreview | null {
   if (!raw || typeof raw !== "object") return null;
-  const { first, line, at, lines } = /** @type {Record<string, unknown>} */ (raw);
+  const { first, line, at, lines } = raw as Record<string, unknown>;
   if (!isIndex(first) || !isIndex(line) || !isRange(at) || !Array.isArray(lines)) return null;
   if (!lines.every((l) => typeof l === "string")) return null;
   const kept = lines
     .slice(0, 2 * GREP_CAPS.previewLines + 1)
-    .map((l) => cutText(/** @type {string} */ (l), GREP_CAPS.previewWidth + 2));
+    .map((l) => cutText(l as string, GREP_CAPS.previewWidth + 2));
   if (line >= kept.length) return null;
-  const length = /** @type {string} */ (kept[line]).length;
+  const length = kept[line]!.length;
   return { first, line, at: [Math.min(at[0], length), Math.min(at[1], length)], lines: kept };
 }
 
-/**
- * A tab in the search's scope, in the order the list shows tabs.
- * @typedef {object} GrepTab
- * @property {string} tabId
- * @property {number} index  its number in its workspace (`ctrl+b 1..9`)
- * @property {string} title
- * @property {string} host
- * @property {string} workspace
- * @property {boolean} agent  in the agent workspace
- * @property {boolean} loaded  has a document to search
- * @property {number} window  its window's mark: 1 for the window searching, then 2, 3… most
- *   recently used first (`w2`, as tab search marks windows)
- */
+/** A tab in the search's scope, in the order the list shows tabs. */
+export type GrepTab = {
+  tabId: string;
+  /** its number in its workspace (`ctrl+b 1..9`) */
+  index: number;
+  title: string;
+  host: string;
+  workspace: string;
+  /** in the agent workspace */
+  agent: boolean;
+  /** has a document to search */
+  loaded: boolean;
+  /**
+   * its window's mark: 1 for the window searching, then 2, 3… most recently used first (`w2`, as
+   * tab search marks windows)
+   */
+  window: number;
+};
 /**
  * A frame's reply, with the frame's key (stable for the search) and its host when the frame
  * is from another site than its tab's page.
- * @typedef {{ key: string, host: string | null, reply: GrepReply }} GrepFrame
  */
-/**
- * @typedef {object} GrepMatchRow
- * @property {"match"} kind
- * @property {string} id
- * @property {string} tabId
- * @property {number} tabIndex
- * @property {string} title
- * @property {string} host  the tab's host
- * @property {number} window
- * @property {string} workspace
- * @property {boolean} agent
- * @property {string} frameKey
- * @property {string | null} frameHost
- * @property {number} line
- * @property {string} context
- * @property {[number, number]} at
- * @property {number} start
- * @property {number} end
- * @property {number} ordinal
- */
-/**
- * @typedef {object} GrepUnloadedRow
- * @property {"unloaded"} kind
- * @property {string} id
- * @property {string} tabId
- * @property {number} tabIndex
- * @property {string} title
- * @property {string} host
- * @property {number} window
- * @property {string} workspace
- * @property {boolean} agent
- */
+export type GrepFrame = { key: string; host: string | null; reply: GrepReply };
+export type GrepMatchRow = {
+  kind: "match";
+  id: string;
+  tabId: string;
+  tabIndex: number;
+  title: string;
+  /** the tab's host */
+  host: string;
+  window: number;
+  workspace: string;
+  agent: boolean;
+  frameKey: string;
+  frameHost: string | null;
+  line: number;
+  context: string;
+  at: [number, number];
+  start: number;
+  end: number;
+  ordinal: number;
+};
+export type GrepUnloadedRow = {
+  kind: "unloaded";
+  id: string;
+  tabId: string;
+  tabIndex: number;
+  title: string;
+  host: string;
+  window: number;
+  workspace: string;
+  agent: boolean;
+};
 /**
  * A recently closed tab or window whose title or URL matches (decision 10): Firefox keeps no
  * page text for it, so only those are searched.
- * @typedef {object} GrepClosedRow
- * @property {"closed"} kind
- * @property {string} id  `closed:<closedId>` for a tab, `closedwin:<closedId>` for a window
- * @property {string} tabId  the same as `id`
- * @property {number} closedId  SessionStore's
- * @property {boolean} closedWindow
- * @property {number} tabIndex  0: a closed tab has no number
- * @property {number} window  the open window it was closed from, 0 for a closed window
- * @property {string} title  the tab's title (a closed window: the first of its tabs that matches)
- * @property {[number, number] | null} titleAt  the match in `title`
- * @property {string} url
- * @property {[number, number] | null} urlAt  the match in `url`
- * @property {string} host
- * @property {string} workspace
- * @property {boolean} agent
- * @property {number} tabCount  a closed window's tabs (1 for a tab)
- * @property {{ title: string, url: string }[]} tabs  a closed window's first tabs, for the preview
  */
-/** @typedef {GrepMatchRow | GrepUnloadedRow | GrepClosedRow} GrepRow */
+export type GrepClosedRow = {
+  kind: "closed";
+  /** `closed:<closedId>` for a tab, `closedwin:<closedId>` for a window */
+  id: string;
+  /** the same as `id` */
+  tabId: string;
+  /** SessionStore's */
+  closedId: number;
+  closedWindow: boolean;
+  /** 0: a closed tab has no number */
+  tabIndex: number;
+  /** the open window it was closed from, 0 for a closed window */
+  window: number;
+  /** the tab's title (a closed window: the first of its tabs that matches) */
+  title: string;
+  /** the match in `title` */
+  titleAt: [number, number] | null;
+  url: string;
+  /** the match in `url` */
+  urlAt: [number, number] | null;
+  host: string;
+  workspace: string;
+  agent: boolean;
+  /** a closed window's tabs (1 for a tab) */
+  tabCount: number;
+  /** a closed window's first tabs, for the preview */
+  tabs: { title: string; url: string }[];
+};
+export type GrepRow = GrepMatchRow | GrepUnloadedRow | GrepClosedRow;
 
 /**
  * The rows of the list, best first (decision 5): matches in tab order, the agent workspace's
  * tabs last, each tab's frames in order and their matches in document order; then a row per
  * tab that is not loaded (decision 11). Recently closed matches (core grepClosed) come between
  * the two: they matched, but on their title and URL only. At most `rows` rows.
- * @param {readonly GrepTab[]} tabs
- * @param {ReadonlyMap<string, readonly GrepFrame[]>} frames  replies so far, by tab id
- * @param {{ rows: number }} [caps]
- * @param {readonly GrepClosedRow[]} [closed]
- * @returns {{ rows: GrepRow[], count: number, tabsWithMatches: number }}
+ * @param frames  replies so far, by tab id
  */
-export function grepRows(tabs, frames, caps = GREP_CAPS, closed = []) {
+export function grepRows(
+  tabs: readonly GrepTab[],
+  frames: ReadonlyMap<string, readonly GrepFrame[]>,
+  caps: { rows: number } = GREP_CAPS,
+  closed: readonly GrepClosedRow[] = [],
+): { rows: GrepRow[]; count: number; tabsWithMatches: number } {
   const ordered = [...tabs.filter((t) => !t.agent), ...tabs.filter((t) => t.agent)];
-  /** @type {GrepRow[]} */
-  const rows = [];
+  const rows: GrepRow[] = [];
   let count = 0;
   let tabsWithMatches = 0;
   for (const t of ordered) {
@@ -583,26 +579,30 @@ export const GREP_CLOSED_CAPS = Object.freeze({
 /**
  * A recently closed tab or window, as the host reads it from SessionStore: its title and the
  * URL of its current history entry, which is all Firefox keeps that can be searched.
- * @typedef {object} GrepClosedEntry
- * @property {number} closedId
- * @property {boolean} closedWindow
- * @property {string} title
- * @property {string} url
- * @property {number} closedAt
- * @property {number} window  the open window it was closed from, 0 for a closed window
- * @property {string} workspace
- * @property {boolean} agent
- * @property {{ title: string, url: string, workspace?: string, agent?: boolean }[]} tabs  a
- *   closed window's tabs, each with the workspace its container belongs to
  */
+export type GrepClosedEntry = {
+  closedId: number;
+  closedWindow: boolean;
+  title: string;
+  url: string;
+  closedAt: number;
+  /** the open window it was closed from, 0 for a closed window */
+  window: number;
+  workspace: string;
+  agent: boolean;
+  /** a closed window's tabs, each with the workspace its container belongs to */
+  tabs: { title: string; url: string; workspace?: string; agent?: boolean }[];
+};
 /**
  * The text the closed entries are matched in: one line per title and per URL, so that the same
  * matcher as page text (grepText, in a worker) finds them and a match never spans two fields.
- * @typedef {object} GrepClosedText
- * @property {string} text
- * @property {GrepClosedEntry[]} entries  newest first, capped, the agent's last
- * @property {{ start: number, entry: number, tab: number, field: "title" | "url" }[]} fields
  */
+export type GrepClosedText = {
+  text: string;
+  /** newest first, capped, the agent's last */
+  entries: GrepClosedEntry[];
+  fields: { start: number; entry: number; tab: number; field: "title" | "url" }[];
+};
 
 /** The longest host a row shows; a real host name is far shorter. */
 const HOST_WIDTH = 64;
@@ -611,9 +611,8 @@ const HOST_WIDTH = 64;
  * A URL's host for a row, the preview title and an option's name: "" for a URL without one
  * (`about:`, `data:`, `file:`), never the URL itself, which a page can make a megabyte long;
  * cut to 64 characters.
- * @param {string} url
  */
-export function grepHost(url) {
+export function grepHost(url: string) {
   let host;
   try {
     host = new URL(url).host;
@@ -623,33 +622,26 @@ export function grepHost(url) {
   return host.length > HOST_WIDTH ? `${host.slice(0, HOST_WIDTH - 1)}${ELLIPSIS}` : host;
 }
 
-/**
- * @param {string} s
- * @param {number} max
- */
-const oneLine = (s, max) => s.slice(0, max).replace(/[\n\r\u2029]/g, " ");
+const oneLine = (s: string, max: number) => s.slice(0, max).replace(/[\n\r\u2029]/g, " ");
 
-/**
- * The closed entries searched and the text to match them in.
- * @param {readonly GrepClosedEntry[]} entries
- * @param {typeof GREP_CLOSED_CAPS} [caps]
- * @returns {GrepClosedText}
- */
-export function closedSearchText(entries, caps = GREP_CLOSED_CAPS) {
-  const newest = (/** @type {boolean} */ win, /** @type {number} */ cap) =>
+/** The closed entries searched and the text to match them in. */
+export function closedSearchText(
+  entries: readonly GrepClosedEntry[],
+  caps: typeof GREP_CLOSED_CAPS = GREP_CLOSED_CAPS,
+): GrepClosedText {
+  const newest = (win: boolean, cap: number) =>
     entries
       .filter((e) => e.closedWindow === win)
       .sort(newestClosedFirst)
       .slice(0, cap);
   const picked = [...newest(false, caps.tabs), ...newest(true, caps.windows)];
   const ordered = [...picked.filter((e) => !e.agent), ...picked.filter((e) => e.agent)];
-  /** @type {GrepClosedText["fields"]} */
-  const fields = [];
+  const fields: GrepClosedText["fields"] = [];
   let text = "";
   ordered.forEach((e, entry) => {
     const tabs = e.closedWindow ? e.tabs.slice(0, caps.windowTabs) : [e];
     tabs.forEach((t, tab) => {
-      for (const field of /** @type {const} */ (["title", "url"])) {
+      for (const field of ["title", "url"] satisfies GrepClosedText["fields"][number]["field"][]) {
         fields.push({ start: text.length, entry, tab, field });
         text += `${oneLine(t[field] ?? "", caps.field)}\n`;
       }
@@ -661,20 +653,19 @@ export function closedSearchText(entries, caps = GREP_CLOSED_CAPS) {
 /**
  * The closed rows from the matches grepText found in closedSearchText's text: one row per entry
  * with a match, showing the first of its tabs that matches, each field's first match marked.
- * @param {GrepClosedText} closed
- * @param {readonly { start: number, end: number }[]} matches  in text order
- * @returns {GrepClosedRow[]}
+ * @param matches  in text order
  */
-export function closedRows(closed, matches) {
-  /** @type {Map<number, { tab: number, title: [number, number] | null, url: [number, number] | null }>} */
-  const hits = new Map();
+export function closedRows(
+  closed: GrepClosedText,
+  matches: readonly { start: number; end: number }[],
+): GrepClosedRow[] {
+  const hits = new Map<
+    number,
+    { tab: number; title: [number, number] | null; url: [number, number] | null }
+  >();
   let f = 0;
   for (const m of matches) {
-    while (
-      f + 1 < closed.fields.length &&
-      /** @type {GrepClosedText["fields"][number]} */ (closed.fields[f + 1]).start <= m.start
-    )
-      f++;
+    while (f + 1 < closed.fields.length && closed.fields[f + 1]!.start <= m.start) f++;
     const field = closed.fields[f];
     if (!field) continue;
     const hit = hits.get(field.entry) ?? { tab: field.tab, title: null, url: null };
@@ -682,13 +673,12 @@ export function closedRows(closed, matches) {
     if (hit.tab !== field.tab || hit[field.field]) continue;
     hit[field.field] = [m.start - field.start, m.end - field.start];
   }
-  /** @type {GrepClosedRow[]} */
-  const rows = [];
+  const rows: GrepClosedRow[] = [];
   closed.entries.forEach((e, i) => {
     const hit = hits.get(i);
     if (!hit) return;
     const shown = e.closedWindow ? e.tabs[hit.tab] : e;
-    const cut = (/** @type {string} */ s, /** @type {[number, number] | null} */ at) => {
+    const cut = (s: string, at: [number, number] | null) => {
       const line = oneLine(s, GREP_CLOSED_CAPS.field);
       if (!at) return { text: cutAround(line, 0, 0, GREP_CAPS.context, 0).text, at: null };
       const c = cutAround(line, at[0], at[1], GREP_CAPS.context, GREP_CAPS.before);
@@ -737,11 +727,8 @@ export function closedRows(closed, matches) {
  * Recently closed tabs and windows whose title or URL matches the query (decision 10), newest
  * first, tabs before windows, the agent workspace's last. The host runs the same steps with the
  * matching in a worker; this is them in one call.
- * @param {readonly GrepClosedEntry[]} entries
- * @param {GrepQuery} query
- * @returns {GrepClosedRow[]}
  */
-export function grepClosed(entries, query) {
+export function grepClosed(entries: readonly GrepClosedEntry[], query: GrepQuery): GrepClosedRow[] {
   const closed = closedSearchText(entries);
   const { matches } = grepText(closed.text, query, CLOSED_MATCH_CAPS);
   return closedRows(closed, matches);
@@ -750,10 +737,8 @@ export function grepClosed(entries, query) {
 /**
  * The preview of a closed row: what it is, its title and URL, what Enter does. Built in chrome
  * from the row, since a closed tab has no page to ask.
- * @param {GrepClosedRow} row
- * @returns {GrepPreview}
  */
-export function closedPreview(row) {
+export function closedPreview(row: GrepClosedRow): GrepPreview {
   const at = row.titleAt ?? [0, 0];
   if (!row.closedWindow) {
     return {
@@ -788,42 +773,36 @@ export function closedPreview(row) {
 /** Windows the scope box lists one by one; the rest are one line (decision 10). */
 const SCOPE_WINDOWS = 5;
 
-/**
- * @param {number} n
- * @param {string} word
- */
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * The scope box (decision 10): its title names the scope, and a line per window says what is
  * searched there, workspace by workspace, so a search never runs out of sight.
- * @param {GrepScope} scope
- * @param {readonly GrepTab[]} tabs  the tabs in scope
- * @param {{ tabs: number, windows: number } | null} closed  what recently closed holds
- * @returns {{ title: string, lines: string[] }}
+ * @param tabs  the tabs in scope
+ * @param closed  what recently closed holds
  */
-export function grepScopeText(scope, tabs, closed) {
-  /** @type {Map<number, GrepTab[]>} */
-  const byWindow = new Map();
+export function grepScopeText(
+  scope: GrepScope,
+  tabs: readonly GrepTab[],
+  closed: { tabs: number; windows: number } | null,
+): { title: string; lines: string[] } {
+  const byWindow = new Map<number, GrepTab[]>();
   for (const t of tabs) byWindow.set(t.window, [...(byWindow.get(t.window) ?? []), t]);
-  const totals = (/** @type {readonly GrepTab[]} */ ts) => {
+  const totals = (ts: readonly GrepTab[]) => {
     const unloaded = ts.filter((t) => !t.loaded).length;
     return `${plural(ts.length, "tab")}${unloaded ? `, ${unloaded} not loaded` : ""}`;
   };
-  /** @type {string[]} */
-  const lines = [];
+  const lines: string[] = [];
   const windows = [...byWindow.keys()].sort((a, b) => a - b);
   for (const w of windows.slice(0, SCOPE_WINDOWS)) {
-    const ts = /** @type {GrepTab[]} */ (byWindow.get(w));
-    /** @type {Map<string, { n: number, agent: boolean }>} */
-    const spaces = new Map();
+    const ts = byWindow.get(w)!;
+    const spaces = new Map<string, { n: number; agent: boolean }>();
     for (const t of ts) {
       const s = spaces.get(t.workspace) ?? { n: 0, agent: t.agent };
       s.n++;
       spaces.set(t.workspace, s);
     }
-    const name = (/** @type {string} */ ws, /** @type {boolean} */ agent) =>
-      `${agent ? `${AGENT_GLYPH} ` : ""}${ws || "tabs"}`;
+    const name = (ws: string, agent: boolean) => `${agent ? `${AGENT_GLYPH} ` : ""}${ws || "tabs"}`;
     const names =
       spaces.size === 1
         ? [...spaces].map(([ws, s]) => name(ws, s.agent))
@@ -851,12 +830,11 @@ export function grepScopeText(scope, tabs, closed) {
  * rows best first. A reply is ranked by its tab's place in the list, then its frame's; among
  * equal ranks the earlier reply is better. The reply that fits only in part keeps its first
  * matches, so exactly `rows` are held. The array keeps its order.
- * @template {{ rank: number, reply: GrepReply }} T
- * @param {readonly T[]} entries
- * @param {{ rows: number }} [caps]
- * @returns {T[]}
  */
-export function holdReplies(entries, caps = GREP_CAPS) {
+export function holdReplies<T extends { rank: number; reply: GrepReply }>(
+  entries: readonly T[],
+  caps: { rows: number } = GREP_CAPS,
+): T[] {
   const total = entries.reduce((n, e) => n + e.reply.matches.length, 0);
   if (total <= caps.rows) return [...entries];
   const order = entries
@@ -864,8 +842,8 @@ export function holdReplies(entries, caps = GREP_CAPS) {
     .filter(({ e }) => e.reply.matches.length)
     .sort((a, b) => a.e.rank - b.e.rank || a.i - b.i);
   let room = caps.rows;
-  /** @type {Map<number, number>} matches kept, by entry */
-  const keep = new Map();
+  /** matches kept, by entry */
+  const keep = new Map<number, number>();
   for (const { e, i } of order) {
     const n = Math.min(e.reply.matches.length, room);
     keep.set(i, n);
@@ -881,35 +859,31 @@ export function holdReplies(entries, caps = GREP_CAPS) {
 
 /**
  * What the live region says once results settle (decision 15).
- * @param {number} listed  match rows in the list
- * @param {number} count  matches found
- * @param {number} tabs  tabs with a match
+ * @param listed  match rows in the list
+ * @param count  matches found
+ * @param tabs  tabs with a match
  */
-export function grepCountText(listed, count, tabs) {
+export function grepCountText(listed: number, count: number, tabs: number) {
   if (!count) return "no matches";
   const head = `${count} ${count === 1 ? "match" : "matches"} in ${tabs} ${tabs === 1 ? "tab" : "tabs"}`;
   return listed < count ? `${head}, ${listed} listed` : head;
 }
 
-/**
- * The window's grep list after a jump (decision 8).
- * @typedef {{ query: string, rows: readonly GrepRow[], index: number }} GrepList
- */
+/** The window's grep list after a jump (decision 8). */
+export type GrepList = { query: string; rows: readonly GrepRow[]; index: number };
 
-/**
- * The next (`1`) or previous (`-1`) result whose tab is still open, wrapping; null when none is.
- * @param {GrepList} list
- * @param {1 | -1} dir
- * @param {(tabId: string) => boolean} alive
- * @returns {GrepList | null}
- */
-export function stepGrepList(list, dir, alive) {
+/** The next (`1`) or previous (`-1`) result whose tab is still open, wrapping; null when none is. */
+export function stepGrepList(
+  list: GrepList,
+  dir: 1 | -1,
+  alive: (tabId: string) => boolean,
+): GrepList | null {
   const n = list.rows.length;
   // Index -1 is "before row 0" (pruneGrepList): `]q` goes to row 0, `[q` to the last row.
   const from = list.index < 0 && dir < 0 ? 0 : list.index;
   for (let k = 1; k <= n; k++) {
     const index = (((from + dir * k) % n) + n) % n;
-    const row = /** @type {GrepRow} */ (list.rows[index]);
+    const row = list.rows[index]!;
     if (alive(row.tabId)) return { ...list, index };
   }
   return null;
@@ -918,11 +892,8 @@ export function stepGrepList(list, dir, alive) {
 /**
  * The grep list without the rows of tabs that have closed; the index stays on its row, or
  * just before where it was, so the next step goes on from there. Null when no row is left.
- * @param {GrepList} list
- * @param {(tabId: string) => boolean} alive
- * @returns {GrepList | null}
  */
-export function pruneGrepList(list, alive) {
+export function pruneGrepList(list: GrepList, alive: (tabId: string) => boolean): GrepList | null {
   const rows = list.rows.filter((r) => alive(r.tabId));
   if (!rows.length) return null;
   const before = list.rows.slice(0, list.index).filter((r) => alive(r.tabId)).length;
@@ -931,53 +902,53 @@ export function pruneGrepList(list, alive) {
   return { ...list, rows, index };
 }
 
-/** @param {GrepList} list */
-export function grepListText(list) {
+export function grepListText(list: GrepList) {
   return `grep ${list.index + 1}/${list.rows.length}`;
 }
 
-/** @typedef {"workspace" | "window" | "windows" | "closed"} GrepScope */
-/** @type {readonly GrepScope[]} `ctrl+s` cycles them in this order (decision 10). */
-const SCOPES = ["workspace", "window", "windows", "closed"];
-/** @type {Readonly<Record<GrepScope, string>>} */
-export const GREP_SCOPE_NAMES = Object.freeze({
+export type GrepScope = "workspace" | "window" | "windows" | "closed";
+/** `ctrl+s` cycles them in this order (decision 10). */
+const SCOPES: readonly GrepScope[] = ["workspace", "window", "windows", "closed"];
+export const GREP_SCOPE_NAMES: Readonly<Record<GrepScope, string>> = Object.freeze({
   workspace: "this workspace",
   window: "this window",
   windows: "all windows",
   closed: "all windows + closed",
 });
 
-/**
- * @typedef {object} GrepPickerState
- * @property {string} query  the grep query
- * @property {"search" | "browse"} mode
- * @property {GrepScope} scope
- * @property {readonly GrepRow[]} all  the search's rows, best first
- * @property {readonly GrepRow[]} rows  the rows shown: `all`, or refine's filtered rows
- * @property {number} selected  index into `rows`; 0 is the best, next to the prompt
- * @property {{ query: string, base: readonly GrepRow[] } | null} refine  `ctrl+space`
- * @property {boolean} preview  the preview is shown (ctrl+d/ctrl+u scroll it)
- * @property {boolean} g  a `g` waits for the second of `gg`
- */
-/**
- * @typedef {null | { type: "query", query: string } | { type: "scope", scope: GrepScope }
- *   | { type: "preview", by: 1 | -1 } | { type: "select", row: GrepRow }
- *   | { type: "close" }} GrepEffect
- */
+export type GrepPickerState = {
+  /** the grep query */
+  query: string;
+  mode: "search" | "browse";
+  scope: GrepScope;
+  /** the search's rows, best first */
+  all: readonly GrepRow[];
+  /** the rows shown: `all`, or refine's filtered rows */
+  rows: readonly GrepRow[];
+  /** index into `rows`; 0 is the best, next to the prompt */
+  selected: number;
+  /** `ctrl+space` */
+  refine: { query: string; base: readonly GrepRow[] } | null;
+  /** the preview is shown (ctrl+d/ctrl+u scroll it) */
+  preview: boolean;
+  /** a `g` waits for the second of `gg` */
+  g: boolean;
+};
+export type GrepEffect =
+  | null
+  | { type: "query"; query: string }
+  | { type: "scope"; scope: GrepScope }
+  | { type: "preview"; by: 1 | -1 }
+  | { type: "select"; row: GrepRow }
+  | { type: "close" };
 
-/**
- * @param {GrepPickerState} s
- * @param {Partial<GrepPickerState>} changes
- * @returns {GrepPickerState}
- */
-const update = (s, changes) => Object.freeze({ ...s, ...changes });
+const update = (s: GrepPickerState, changes: Partial<GrepPickerState>): GrepPickerState =>
+  Object.freeze({ ...s, ...changes });
 
-/**
- * @param {string} query
- * @param {{ preview?: boolean }} [options]
- * @returns {GrepPickerState}
- */
-export function openGrepPicker(query, { preview = false } = {}) {
+export function openGrepPicker(
+  query: string,
+  { preview = false }: { preview?: boolean } = {},
+): GrepPickerState {
   return Object.freeze({
     query,
     mode: "search",
@@ -993,15 +964,11 @@ export function openGrepPicker(query, { preview = false } = {}) {
 
 /**
  * Refine's fuzzy filter over a row's line (a not-loaded row: its title), best score first.
- * @param {readonly GrepRow[]} rows
- * @param {string} query
- * @returns {GrepRow[]}
  */
-function refineRows(rows, query) {
+function refineRows(rows: readonly GrepRow[], query: string): GrepRow[] {
   const terms = query.trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return [...rows];
-  /** @type {{ row: GrepRow, score: number }[]} */
-  const kept = [];
+  const kept: { row: GrepRow; score: number }[] = [];
   for (const row of rows) {
     const text =
       row.kind === "match"
@@ -1024,47 +991,30 @@ function refineRows(rows, query) {
   return kept.sort((a, b) => b.score - a.score).map((k) => k.row);
 }
 
-/**
- * Rows shown with the selected row kept, if it is still there.
- * @param {GrepPickerState} s
- * @param {readonly GrepRow[]} rows
- */
-function show(s, rows) {
+/** Rows shown with the selected row kept, if it is still there. */
+function show(s: GrepPickerState, rows: readonly GrepRow[]) {
   const id = s.rows[s.selected]?.id;
   const at = rows.findIndex((r) => r.id === id);
   return { rows, selected: at >= 0 ? at : 0 };
 }
 
-/**
- * New rows from the search; the selected result stays selected while it is listed.
- * @param {GrepPickerState} state
- * @param {readonly GrepRow[]} rows
- * @returns {GrepPickerState}
- */
-export function setGrepRows(state, rows) {
+/** New rows from the search; the selected result stays selected while it is listed. */
+export function setGrepRows(state: GrepPickerState, rows: readonly GrepRow[]): GrepPickerState {
   if (state.refine) return update(state, { all: rows });
   // Untouched, the selection is the best result, whichever that is once more tabs answer.
   if (state.selected === 0) return update(state, { all: rows, rows });
   return update(state, { all: rows, ...show(state, rows) });
 }
 
-/**
- * @param {GrepPickerState} s
- * @param {number} to
- */
-function select(s, to) {
+function select(s: GrepPickerState, to: number) {
   const i = Math.max(0, Math.min(to, s.rows.length - 1));
   return i === s.selected || !s.rows.length ? s : update(s, { selected: i });
 }
 
-/**
- * The first row of the next (`1`) tab, or of this or the previous (`-1`) one.
- * @param {GrepPickerState} s
- * @param {1 | -1} dir
- */
-function jumpTab(s, dir) {
-  const tab = (/** @type {number} */ i) => s.rows[i]?.tabId;
-  const startOf = (/** @type {number} */ i) => {
+/** The first row of the next (`1`) tab, or of this or the previous (`-1`) one. */
+function jumpTab(s: GrepPickerState, dir: 1 | -1) {
+  const tab = (i: number) => s.rows[i]?.tabId;
+  const startOf = (i: number) => {
     while (i > 0 && tab(i - 1) === tab(i)) i--;
     return i;
   };
@@ -1078,13 +1028,8 @@ function jumpTab(s, dir) {
   return here > 0 ? select(s, startOf(here - 1)) : s;
 }
 
-/**
- * A new text in the prompt: refine filters at once; the grep query asks for a search.
- * @param {GrepPickerState} s
- * @param {string} text
- * @returns {{ state: GrepPickerState, effect: GrepEffect }}
- */
-function edit(s, text) {
+/** A new text in the prompt: refine filters at once; the grep query asks for a search. */
+function edit(s: GrepPickerState, text: string): { state: GrepPickerState; effect: GrepEffect } {
   if (s.refine) {
     if (text === s.refine.query) return { state: s, effect: null };
     const rows = refineRows(s.refine.base, text);
@@ -1100,14 +1045,13 @@ function edit(s, text) {
 /**
  * One key (formatKey text) in the grep picker (decision 9). Moving keys follow the screen:
  * the best result is at the bottom, next to the prompt, so down moves toward it.
- * @param {GrepPickerState} state
- * @param {string} key
- * @returns {{ state: GrepPickerState, effect: GrepEffect }}
  */
-export function grepPickerKey(state, key) {
+export function grepPickerKey(
+  state: GrepPickerState,
+  key: string,
+): { state: GrepPickerState; effect: GrepEffect } {
   const s = state.g && key !== "g" ? update(state, { g: false }) : state;
-  /** @param {GrepPickerState} next @param {GrepEffect} [effect] */
-  const done = (next, effect = null) => ({ state: next, effect });
+  const done = (next: GrepPickerState, effect: GrepEffect = null) => ({ state: next, effect });
   switch (key) {
     // ctrl+j and ctrl+k as in the other pickers (issue #1847).
     case "down":
@@ -1127,9 +1071,7 @@ export function grepPickerKey(state, key) {
       return done(s, row ? { type: "select", row } : null);
     }
     case "ctrl+s": {
-      const scope = /** @type {GrepScope} */ (
-        SCOPES[(SCOPES.indexOf(s.scope) + 1) % SCOPES.length]
-      );
+      const scope = SCOPES[(SCOPES.indexOf(s.scope) + 1) % SCOPES.length]!;
       return done(update(s, { scope, selected: 0 }), { type: "scope", scope });
     }
     case "ctrl+space":

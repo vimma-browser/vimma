@@ -8,7 +8,7 @@
  * Core does no I/O: the host passes file contents.
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
-import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
+import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
   DEFAULT_CONFIG,
@@ -50,7 +50,7 @@ import {
 } from "./toml.ts";
 import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
 import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
-import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
+import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.ts";
 import {
   BOOKMARKS_SETTING_NAMES,
   WRITE_BACK_SETTINGS,
@@ -73,7 +73,7 @@ import {
   modelProblem,
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.ts";
-import { hasUnsafeTargetChar } from "../ui/addon-run.mjs";
+import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
@@ -84,11 +84,11 @@ import type { Path, TomlEdit } from "./toml.ts";
 import type { ThemeConfig } from "./theme.ts";
 import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.mjs";
 import type { Route } from "./routes.ts";
-import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.mjs";
+import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
 import type { WriteBack } from "./bookmarks-file.mjs";
 import type { PanelNumbers } from "../ui/sidepanel.mjs";
 import type { ResolvedSearch } from "./search.ts";
-import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.mjs";
+import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 /**
  * A `[sites."<host>"]` table: its insert mode, and whether its tabs may sleep

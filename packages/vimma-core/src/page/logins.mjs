@@ -15,7 +15,7 @@ import { denseArray, exactly, isIndex, parseRect } from "./frame-hints.mjs";
 
 /**
  * What the extension layer runs: one of the add-on's commands, or (`command: null`) its toolbar
- * button. The same shape as ui/addon-run.mjs's AddonTarget.
+ * button. The same shape as ui/addon-run.ts's AddonTarget.
  * @typedef {{ id: string, command: string | null }} AddonTarget
  */
 

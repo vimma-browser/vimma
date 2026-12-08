@@ -22,7 +22,7 @@ import {
   pruneGrepList,
   setGrepRows,
   stepGrepList,
-} from "../src/ui/grep.mjs";
+} from "../src/ui/grep.ts";
 import { BLOCK } from "../src/page/motions.mjs";
 
 import type {
@@ -31,7 +31,7 @@ import type {
   GrepPickerState,
   GrepRow,
   GrepTab,
-} from "../src/ui/grep.mjs";
+} from "../src/ui/grep.ts";
 
 /**
  * The characters `run`'s regular expressions read: for each exec, from where it starts (lastIndex

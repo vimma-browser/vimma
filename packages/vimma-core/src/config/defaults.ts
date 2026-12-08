@@ -20,7 +20,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import type { InsertSiteMode } from "../keys/editable.mjs";
 import type { CloseLast } from "../workspaces/closelast.ts";
-import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.mjs";
+import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
 

@@ -33,77 +33,106 @@ export const DOWNLOAD_ROW_CAP = 100;
 /** How long `↓ done` stays on the status bar (decision 9). */
 export const DONE_MS = 10_000;
 
-/**
- * What the host reads from one Firefox `Download`.
- * @typedef {object} DownloadRecord
- * @property {number} id          the host's per-session id for the Download object
- * @property {string} name        the target file's leaf name
- * @property {string} url         the source URL (never shown, decision 13; `y` copies it)
- * @property {string} path        the target file's path
- * @property {string | null} referrer  the referring page, if any
- * @property {boolean} stopped
- * @property {boolean} succeeded
- * @property {boolean} canceled
- * @property {boolean} deleted    the file was deleted from Firefox's UI
- * @property {boolean} hasProgress  the total size is known
- * @property {boolean} hasPartialData
- * @property {boolean} hasBlockedData
- * @property {number} currentBytes
- * @property {number} totalBytes
- * @property {number} size        the finished file's size (`target.size`; a history entry has no
- *   byte counts)
- * @property {number} speed       bytes a second
- * @property {boolean} targetExists
- * @property {boolean} partFileExists
- * @property {DownloadError | null} error
- * @property {number} startTime   ms since the epoch
- * @property {number | null} endTime
- * @property {boolean} viewsInternally  a type Firefox shows itself (a PDF): `shift+o` applies
- * @property {string | null} workspace  another workspace's name, for a session download
- * @property {boolean} agent      a download of the agent workspace (ctl/AgentDownloads.sys.mjs)
- */
+/** What the host reads from one Firefox `Download`. */
+export type DownloadRecord = {
+  /** the host's per-session id for the Download object */
+  id: number;
+  /** the target file's leaf name */
+  name: string;
+  /** the source URL (never shown, decision 13; `y` copies it) */
+  url: string;
+  /** the target file's path */
+  path: string;
+  /** the referring page, when there is one */
+  referrer: string | null;
+  stopped: boolean;
+  succeeded: boolean;
+  canceled: boolean;
+  /** the file was deleted from Firefox's UI */
+  deleted: boolean;
+  /** the total size is known */
+  hasProgress: boolean;
+  hasPartialData: boolean;
+  hasBlockedData: boolean;
+  currentBytes: number;
+  totalBytes: number;
+  /** the finished file's size (`target.size`; a history entry has no byte counts) */
+  size: number;
+  /** bytes a second */
+  speed: number;
+  targetExists: boolean;
+  partFileExists: boolean;
+  error: DownloadError | null;
+  /** ms since the epoch */
+  startTime: number;
+  endTime: number | null;
+  /** a type Firefox shows itself (a PDF): `shift+o` applies */
+  viewsInternally: boolean;
+  /** another workspace's name, for a session download */
+  workspace: string | null;
+  /** a download of the agent workspace (ctl/AgentDownloads.sys.mjs) */
+  agent: boolean;
+};
 /**
  * `kind`: what stopped it. `parental`, `reputation` and `contentAnalysis` are Firefox's
  * `becauseBlockedBy…` flags; `failed` is any other error.
- * @typedef {object} DownloadError
- * @property {"failed" | "parental" | "reputation" | "contentAnalysis"} kind
- * @property {string} verdict  `Malware`, `PotentiallyUnwanted`, `Insecure`, `Uncommon`,
- *   `DownloadSpam`, or ""
- * @property {string} reason   Firefox's own wording of the verdict
  */
-/**
- * A picker row. `section`: `active` (downloading, paused, blocked with data kept) or `recent`.
- * @typedef {object} DownloadItem
- * @property {"download"} kind
- * @property {string} downloadId
- * @property {string} display   the file's name
- * @property {string} state     the state as a word: `42%`, `paused`, `done`, `failed`, …
- * @property {string} detail    size or progress
- * @property {string} host      the host it came from, never the URL
- * @property {string} ended     when it finished: `14:07` today, `3 Nov` before
- * @property {string | null} workspace  another workspace's name, or `◇ agent`
- * @property {boolean} agent
- * @property {"active" | "recent"} section
- * @property {boolean} active   never: no download is the picker's current one
- */
+export type DownloadError = {
+  kind: "failed" | "parental" | "reputation" | "contentAnalysis";
+  /** `Malware`, `PotentiallyUnwanted`, `Insecure`, `Uncommon`, `DownloadSpam`, or "" */
+  verdict: string;
+  /** Firefox's own wording of the verdict */
+  reason: string;
+};
+/** A picker row. `section`: `active` (downloading, paused, blocked with data kept) or `recent`. */
+export type DownloadItem = {
+  kind: "download";
+  downloadId: string;
+  /** the file's name */
+  display: string;
+  /** the state as a word: `42%`, `paused`, `done`, `failed`, … */
+  state: string;
+  /** size or progress */
+  detail: string;
+  /** the host it came from, never the URL */
+  host: string;
+  /** when it finished: `14:07` today, `3 Nov` before */
+  ended: string;
+  /** another workspace's name, or `◇ agent` */
+  workspace: string | null;
+  agent: boolean;
+  section: "active" | "recent";
+  /** never: no download is the picker's current one */
+  active: boolean;
+};
 /**
  * What a picker key does to a download: `run` an op, say a `notice` (Enter on a blocked one),
  * `refuse` with the reason, or `none` (not a downloads key, or nothing to do).
- * @typedef {{ type: "run", op: DownloadOp } | { type: "notice", text: string }
- *   | { type: "refuse", text: string } | { type: "none" }} DownloadKeyResult
  */
-/**
- * @typedef {"open" | "openSystem" | "show" | "copyLink" | "copyPath" | "pauseResume" | "cancel"
- *   | "retry" | "referrer" | "remove" | "delete" | "unblock" | "library"} DownloadOp
- */
+export type DownloadKeyResult =
+  | { type: "run"; op: DownloadOp }
+  | { type: "notice"; text: string }
+  | { type: "refuse"; text: string }
+  | { type: "none" };
+export type DownloadOp =
+  | "open"
+  | "openSystem"
+  | "show"
+  | "copyLink"
+  | "copyPath"
+  | "pauseResume"
+  | "cancel"
+  | "retry"
+  | "referrer"
+  | "remove"
+  | "delete"
+  | "unblock"
+  | "library";
 
 const S = DOWNLOAD_STATE;
 
-/**
- * `DownloadsCommon.stateOfDownload`, on a record.
- * @param {DownloadRecord} r
- */
-export function downloadState(r) {
+/** `DownloadsCommon.stateOfDownload`, on a record. */
+export function downloadState(r: DownloadRecord) {
   if (!r.stopped) return S.DOWNLOADING;
   if (r.succeeded) return S.FINISHED;
   if (r.error) {
@@ -118,24 +147,21 @@ export function downloadState(r) {
   return S.NOT_STARTED;
 }
 
-/** @param {number} state */
-const isBlocked = (state) =>
+const isBlocked = (state: number) =>
   state === S.DIRTY ||
   state === S.BLOCKED_CONTENT_ANALYSIS ||
   state === S.BLOCKED_PARENTAL ||
   state === S.BLOCKED_POLICY;
 
-/** @param {DownloadRecord} r */
-const percent = (r) =>
+const percent = (r: DownloadRecord) =>
   r.hasProgress && r.totalBytes > 0 ? Math.floor((r.currentBytes / r.totalBytes) * 100) : null;
 
 /**
  * The state as the row's word. Every word fits the picker's 9ch state column (picker.css), because
  * a longer one runs into the name (#1311): with no known size, a download in progress reads
  * `running`, not a byte count, which the size column already shows.
- * @param {DownloadRecord} r
  */
-function stateWord(r) {
+function stateWord(r: DownloadRecord) {
   const state = downloadState(r);
   if (state === S.DOWNLOADING) {
     const p = percent(r);
@@ -154,28 +180,21 @@ const UNITS = ["B", "KB", "MB", "GB", "TB"];
 /**
  * The unit a size is shown in, chosen after rounding to one decimal, so that a size just under
  * a unit boundary reads `1.0 MB`, never `1024.0 KB`.
- * @param {number} bytes
  */
-function unitOf(bytes) {
+function unitOf(bytes: number) {
   let i = 0;
   while (i < UNITS.length - 1 && Number((bytes / 1024 ** i).toFixed(1)) >= 1024) i++;
   return i;
 }
 
-/**
- * Bytes in a given unit, one decimal past bytes (Firefox's DownloadUtils counts in 1024s).
- * @param {number} bytes
- * @param {number} unit
- */
-function inUnit(bytes, unit) {
+/** Bytes in a given unit, one decimal past bytes (Firefox's DownloadUtils counts in 1024s). */
+function inUnit(bytes: number, unit: number) {
   return unit === 0 ? String(Math.round(bytes)) : (bytes / 1024 ** unit).toFixed(1);
 }
 
-/** @param {number} bytes */
-const size = (bytes) => `${inUnit(bytes, unitOf(bytes))} ${UNITS[unitOf(bytes)]}`;
+const size = (bytes: number) => `${inUnit(bytes, unitOf(bytes))} ${UNITS[unitOf(bytes)]}`;
 
-/** @param {number} seconds */
-function clock(seconds) {
+function clock(seconds: number) {
   const s = Math.max(0, Math.round(seconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -186,9 +205,8 @@ function clock(seconds) {
 /**
  * Size or progress: `3.1 / 7.4 MB · 1.2 MB/s · 0:35 left` while it runs, `3.1 MB · 1.2 MB/s`
  * with no known size, `3.1 / 7.4 MB` paused, the size when done.
- * @param {DownloadRecord} r
  */
-export function downloadProgress(r) {
+export function downloadProgress(r: DownloadRecord) {
   const state = downloadState(r);
   if (state === S.FINISHED) return r.size > 0 ? size(r.size) : "";
   if (state !== S.DOWNLOADING && state !== S.PAUSED) return "";
@@ -211,12 +229,8 @@ export function downloadProgress(r) {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/**
- * When it finished, in local time: the time today, the day before.
- * @param {number | null} at
- * @param {number} now
- */
-function endedText(at, now) {
+/** When it finished, in local time: the time today, the day before. */
+function endedText(at: number | null, now: number) {
   if (at === null) return "";
   const d = new Date(at);
   const today = new Date(now);
@@ -229,9 +243,8 @@ function endedText(at, now) {
 /**
  * The host of a URL, or "" for one with none (`data:`, `blob:` of an opaque origin). A row
  * shows the host only, so that a token in the link is never on screen (decision 13).
- * @param {string} url
  */
-function hostOf(url) {
+function hostOf(url: string) {
   try {
     return new URL(url).hostname;
   } catch {
@@ -242,9 +255,8 @@ function hostOf(url) {
 /**
  * A name for a download with no file path (an old history entry): its URL's last path segment,
  * else its host, never the whole URL, so a token in the link stays off screen (decision 13).
- * @param {string} url
  */
-export function nameFromUrl(url) {
+export function nameFromUrl(url: string) {
   try {
     const u = new URL(url);
     if (u.protocol !== "http:" && u.protocol !== "https:" && u.protocol !== "ftp:") {
@@ -267,9 +279,8 @@ export function nameFromUrl(url) {
 /**
  * Whether a download is listed under `active`: downloading, paused, or blocked with its data
  * kept (decision 3).
- * @param {DownloadRecord} r
  */
-function isActive(r) {
+function isActive(r: DownloadRecord) {
   const state = downloadState(r);
   return (
     state === S.DOWNLOADING ||
@@ -281,11 +292,9 @@ function isActive(r) {
 
 /**
  * The picker's row for a download.
- * @param {DownloadRecord} r
- * @param {number} now  ms since the epoch, for the end time's day
- * @returns {DownloadItem}
+ * @param now  ms since the epoch, for the end time's day
  */
-export function downloadRow(r, now) {
+export function downloadRow(r: DownloadRecord, now: number): DownloadItem {
   return {
     kind: "download",
     downloadId: String(r.id),
@@ -301,13 +310,8 @@ export function downloadRow(r, now) {
   };
 }
 
-/**
- * The picker's rows: `active` then `recent`, each newest first, at most DOWNLOAD_ROW_CAP.
- * @param {readonly DownloadRecord[]} records
- * @param {number} now
- * @returns {DownloadItem[]}
- */
-export function downloadSections(records, now) {
+/** The picker's rows: `active` then `recent`, each newest first, at most DOWNLOAD_ROW_CAP. */
+export function downloadSections(records: readonly DownloadRecord[], now: number): DownloadItem[] {
   const rows = [...records]
     .sort((a, b) => b.startTime - a.startTime)
     .map((r) => downloadRow(r, now));
@@ -318,16 +322,12 @@ export function downloadSections(records, now) {
   ].slice(0, DOWNLOAD_ROW_CAP);
 }
 
-/**
- * What `/` matches a row by: name, host, state word and workspace (Behaviour 6).
- * @param {DownloadItem} row
- */
-export function downloadSearchText(row) {
+/** What `/` matches a row by: name, host, state word and workspace (Behaviour 6). */
+export function downloadSearchText(row: DownloadItem) {
   return [row.display, row.host, row.state, row.workspace ?? ""].filter(Boolean).join(" ");
 }
 
-/** @type {Readonly<Record<string, DownloadOp>>} */
-const KEY_OPS = Object.freeze({
+const KEY_OPS: Readonly<Record<string, DownloadOp>> = Object.freeze({
   o: "open",
   "shift+o": "openSystem",
   s: "show",
@@ -363,21 +363,16 @@ export const DOWNLOAD_PICKER_KEYS = Object.freeze([
 /** The ops that ask `y/N` first, with the picker closed (decision 6). */
 const ASKS = new Set(["cancel", "delete"]);
 
-/**
- * Whether an op asks `y/N` before it runs.
- * @param {DownloadOp} op
- */
-export function downloadAsks(op) {
+/** Whether an op asks `y/N` before it runs. */
+export function downloadAsks(op: DownloadOp) {
   return ASKS.has(op);
 }
 
 /**
  * The `y/N` question for an op that asks (decision 6). The name is text the page chose; the
  * prompt sets it as text (docs/security/21-downloads-picker.md D1).
- * @param {DownloadRecord} r
- * @param {"cancel" | "delete"} op
  */
-export function downloadQuestion(r, op) {
+export function downloadQuestion(r: DownloadRecord, op: "cancel" | "delete") {
   // Format characters (bidi overrides, zero-width) could reorder the line, and a long name could
   // push `(y/N)` out of view: both are the page's choice.
   const clean = r.name.replace(/\p{Cf}/gu, "");
@@ -392,13 +387,16 @@ export function downloadQuestion(r, op) {
  * docs/security/21-downloads-picker.md D3 and D5): gone from the list, in another state, its file
  * at another path or gone, or the op no longer applies. Bytes moving on while the question is open
  * do not count.
- * @param {DownloadRecord} asked  the download as it was when the question showed
- * @param {DownloadRecord | null} now  as it is at the answer, or null when it has gone
- * @param {DownloadOp} op
- * @param {{ allowOverride: boolean }} [ctx]  `browser.safebrowsing.allowOverride` at the answer;
- *   only unblock reads it
+ * @param asked  the download as it was when the question showed
+ * @param now  as it is at the answer, or null when it has gone
+ * @param ctx  `browser.safebrowsing.allowOverride` at the answer; only unblock reads it
  */
-export function downloadChanged(asked, now, op, ctx = { allowOverride: false }) {
+export function downloadChanged(
+  asked: DownloadRecord,
+  now: DownloadRecord | null,
+  op: DownloadOp,
+  ctx: { allowOverride: boolean } = { allowOverride: false },
+) {
   if (!now || now.id !== asked.id) return true;
   if (downloadState(now) !== downloadState(asked)) return true;
   if (now.path !== asked.path || now.targetExists !== asked.targetExists) return true;
@@ -412,12 +410,13 @@ const AGENT_NEVER_OPENED = "agent downloads are never opened by Vimma";
  * Why an op does not apply to a download, or null when it does. The table follows Firefox's
  * `DownloadsViewUI.isCommandEnabled`, narrowed where the spec is stricter: `!` never for a
  * `Malware` verdict (decision 7), and the agent refusals (decision 8).
- * @param {DownloadRecord} r
- * @param {DownloadOp} op
- * @param {{ allowOverride: boolean }} ctx  `browser.safebrowsing.allowOverride`
- * @returns {string | null}
+ * @param ctx  `browser.safebrowsing.allowOverride`
  */
-function refusal(r, op, { allowOverride }) {
+function refusal(
+  r: DownloadRecord,
+  op: DownloadOp,
+  { allowOverride }: { allowOverride: boolean },
+): string | null {
   const state = downloadState(r);
   const contentAnalysisMalware = state === S.BLOCKED_CONTENT_ANALYSIS;
   switch (op) {
@@ -471,17 +470,15 @@ function refusal(r, op, { allowOverride }) {
   }
 }
 
-/**
- * Enter on a blocked download: Firefox's reason and the keys that apply (decision 7).
- * @param {DownloadRecord} r
- * @param {{ allowOverride: boolean }} ctx
- */
-function blockedNotice(r, ctx) {
-  const keys = /** @type {[DownloadOp, string][]} */ ([
-    ["unblock", "! allow or remove"],
-    ["remove", "d remove"],
-    ["delete", "shift+d delete"],
-  ])
+/** Enter on a blocked download: Firefox's reason and the keys that apply (decision 7). */
+function blockedNotice(r: DownloadRecord, ctx: { allowOverride: boolean }) {
+  const keys = (
+    [
+      ["unblock", "! allow or remove"],
+      ["remove", "d remove"],
+      ["delete", "shift+d delete"],
+    ] satisfies [DownloadOp, string][]
+  )
     .filter(([op]) => refusal(r, op, ctx) === null)
     .map(([, words]) => words);
   return ["blocked: " + (r.error?.reason || "blocked by Firefox"), ...keys].join(" · ");
@@ -491,14 +488,14 @@ function blockedNotice(r, ctx) {
  * What a picker key does to a download (the table under Behaviour). Enter is the state's
  * default, as Firefox's `currentDefaultCommandName`: open when done, resume when paused, retry
  * when failed or canceled, the reason when blocked, nothing while it runs.
- * @param {DownloadRecord} r
- * @param {string} key  key notation (`o`, `shift+o`, `enter`)
- * @param {{ allowOverride: boolean }} ctx
- * @returns {DownloadKeyResult}
+ * @param key  key notation (`o`, `shift+o`, `enter`)
  */
-export function downloadKey(r, key, ctx) {
-  /** @type {DownloadOp | undefined} */
-  let op = KEY_OPS[key];
+export function downloadKey(
+  r: DownloadRecord,
+  key: string,
+  ctx: { allowOverride: boolean },
+): DownloadKeyResult {
+  let op: DownloadOp | undefined = KEY_OPS[key];
   if (key === "enter") {
     const state = downloadState(r);
     if (isBlocked(state)) return { type: "notice", text: blockedNotice(r, ctx) };
@@ -516,16 +513,10 @@ export function downloadKey(r, key, ctx) {
   return { type: "run", op };
 }
 
-/**
- * The window's downloads in progress or paused, as Firefox's `summarizeDownloads` counts them.
- * @typedef {{ count: number, paused: number, percent: number | null }} DownloadSummary
- */
+/** The window's downloads in progress or paused, as Firefox's `summarizeDownloads` counts them. */
+export type DownloadSummary = { count: number; paused: number; percent: number | null };
 
-/**
- * @param {readonly DownloadRecord[]} records
- * @returns {DownloadSummary}
- */
-export function downloadSummary(records) {
+export function downloadSummary(records: readonly DownloadRecord[]): DownloadSummary {
   let count = 0;
   let paused = 0;
   let total = 0;
@@ -543,25 +534,29 @@ export function downloadSummary(records) {
   return { count, paused, percent: total > 0 ? Math.floor((done / total) * 100) : null };
 }
 
-/** @typedef {"done" | "failed" | "blocked"} DownloadEndState */
+export type DownloadEndState = "done" | "failed" | "blocked";
 /**
  * The segment: its text, its accessible text (never only the arrow, m7-a11y) and whether it is a
  * problem (error colour, outlasts the title).
  * `kind`: which of the segments it is, one of the control protocol's DOWNLOAD_SEGMENTS, which
  * the control socket's `state.downloads` reports as drawn (#1006) in place of the text.
- * @typedef {{ text: string, label: string, problem: boolean,
- *   kind: "progress" | "paused" | "done" | "failed" | "blocked" }} DownloadSegment
  */
+export type DownloadSegment = {
+  text: string;
+  label: string;
+  problem: boolean;
+  kind: "progress" | "paused" | "done" | "failed" | "blocked";
+};
 
 /**
  * The status bar's `↓` segment (Behaviour 12, decision 9): downloads in progress, else the last
  * end: `done` for DONE_MS, `failed` or `blocked` until the host clears it (the picker opened).
- * @param {DownloadSummary} summary
- * @param {{ state: DownloadEndState, at: number } | null} end
- * @param {number} now
- * @returns {DownloadSegment | null}
  */
-export function downloadSegment(summary, end, now) {
+export function downloadSegment(
+  summary: DownloadSummary,
+  end: { state: DownloadEndState; at: number } | null,
+  now: number,
+): DownloadSegment | null {
   const { count, paused, percent: p } = summary;
   if (count > 0) {
     if (paused === count) {
@@ -595,8 +590,7 @@ export function downloadSegment(summary, end, now) {
   return { text: `↓ ${end.state}`, label: `download ${end.state}`, problem: true, kind: end.state };
 }
 
-/** @param {number} state @returns {DownloadEndState | null} */
-function endOf(state) {
+function endOf(state: number): DownloadEndState | null {
   if (state === S.FINISHED) return "done";
   if (state === S.FAILED) return "failed";
   if (isBlocked(state)) return "blocked";
@@ -614,18 +608,15 @@ const END_WORDS = { done: "finished", failed: "failed", blocked: "blocked" };
  * because history entries and restored downloads reach the list late, after the seed. One with
  * no start time is new: Firefox adds an insecure download already blocked, before it starts
  * (DownloadLegacy.sys.mjs).
- * @param {ReadonlyMap<number, number>} seen
- * @param {readonly DownloadRecord[]} records
- * @param {{ seed?: boolean, since?: number }} [options]
- * @returns {{ texts: string[], end: DownloadEndState | null, seen: Map<number, number> }}
  */
-export function downloadEnds(seen, records, { seed = false, since = -Infinity } = {}) {
-  /** @type {Map<number, number>} */
-  const next = new Map();
-  /** @type {string[]} */
-  const texts = [];
-  /** @type {DownloadEndState | null} */
-  let worst = null;
+export function downloadEnds(
+  seen: ReadonlyMap<number, number>,
+  records: readonly DownloadRecord[],
+  { seed = false, since = -Infinity }: { seed?: boolean; since?: number } = {},
+): { texts: string[]; end: DownloadEndState | null; seen: Map<number, number> } {
+  const next = new Map<number, number>();
+  const texts: string[] = [];
+  let worst: DownloadEndState | null = null;
   for (const r of records) {
     const state = downloadState(r);
     next.set(r.id, state);
