@@ -15,13 +15,18 @@ import { truncate } from "./statusbar.mjs";
 /**
  * What the layer runs: one of the add-on's commands, or (`command: null`) its toolbar button,
  * which opens its popup or fires its click.
- * @typedef {{ id: string, command: string | null }} AddonTarget
  */
+export type AddonTarget = { id: string; command: string | null };
 /**
  * What the host read for the target's add-on, through the add-on picker's filter; null when no
  * listed add-on has the id.
- * @typedef {{ name: string, enabled: boolean, privateAllowed: boolean, commands: readonly string[] }} AddonRunState
  */
+export type AddonRunState = {
+  name: string;
+  enabled: boolean;
+  privateAllowed: boolean;
+  commands: readonly string[];
+};
 
 export const ADDON_ID_MAX = 128;
 export const ADDON_COMMAND_MAX = 128;
@@ -50,39 +55,27 @@ const UNSAFE_TARGET = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}\p{Cs}]/u;
 /**
  * Whether `text` holds a character no add-on id or command name may: also the rule for
  * `[passwords] manager` and `fill_command` (docs/security/08-config-toml.md F13).
- * @param {string} text
  */
-export const hasUnsafeTargetChar = (text) => UNSAFE_TARGET.test(text);
+export const hasUnsafeTargetChar = (text: string) => UNSAFE_TARGET.test(text);
 // What an add-on's own name may not carry into a notice: the controls, and the bidi controls that
 // could reorder the rest of the line. Other zero-width characters stay: they reorder nothing, and
 // emoji names need the joiner.
 // eslint-disable-next-line no-control-regex -- the control characters are what it removes
 const UNSAFE_SHOWN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
 
-/**
- * Characters, not UTF-16 units: a limit counts what the user wrote.
- * @param {string} text
- */
-const length = (text) => [...text].length;
+/** Characters, not UTF-16 units: a limit counts what the user wrote. */
+const length = (text: string) => [...text].length;
 
 /**
  * An add-on's own text (its name, a command's description or shortcut) without the controls and
  * bidi controls that could make a row or a notice read as something else.
- * @param {string} text
  */
-export const withoutControls = (text) => text.replace(UNSAFE_SHOWN, "");
+export const withoutControls = (text: string) => text.replace(UNSAFE_SHOWN, "");
 
-/**
- * A name, label, id or command as a notice shows it: without controls, at most 64 columns.
- * @param {string} text
- */
-export const shown = (text) => truncate(withoutControls(text), SHOWN_MAX, "end");
+/** A name, label, id or command as a notice shows it: without controls, at most 64 columns. */
+export const shown = (text: string) => truncate(withoutControls(text), SHOWN_MAX, "end");
 
-/**
- * @param {string} command
- * @returns {string}
- */
-const unsupportedText = (command) =>
+const unsupportedText = (command: string): string =>
   `${shown(command)}: page actions and sidebars are not run from Vimma`;
 
 const EMPTY_COMMAND = `the command after "/" is empty (write the id alone for the add-on's button)`;
@@ -92,10 +85,8 @@ const EMPTY_COMMAND = `the command after "/" is empty (write the id alone for th
  * at the first "/": an add-on id has none. Refuses, with a one-line reason: an empty id or
  * command, either over its limit, a control character, an UNSUPPORTED_COMMANDS name. A
  * BUTTON_COMMANDS name gives `command: null`.
- * @param {string} text
- * @returns {{ target: AddonTarget } | { error: string }}
  */
-export function parseAddonTarget(text) {
+export function parseAddonTarget(text: string): { target: AddonTarget } | { error: string } {
   const slash = text.indexOf("/");
   const id = slash < 0 ? text : text.slice(0, slash);
   const command = slash < 0 ? null : text.slice(slash + 1);
@@ -121,11 +112,8 @@ export function parseAddonTarget(text) {
 }
 
 /**
- * parseAddonTarget's inverse: the id alone for the button, `<id>/<command>` for a command.
- * @param {AddonTarget} target
- * @returns {string}
- */
-export function addonTargetText(target) {
+ * parseAddonTarget's inverse: the id alone for the button, `<id>/<command>` for a command. */
+export function addonTargetText(target: AddonTarget): string {
   return target.command === null ? target.id : `${target.id}/${target.command}`;
 }
 
@@ -136,14 +124,20 @@ export function addonTargetText(target) {
  * A target built by hand with one of Firefox's button names is the button, and one with an empty
  * command, a page action or a sidebar is refused as parseAddonTarget refuses it. An add-on whose
  * name is empty is named by its id.
- * @param {AddonTarget} target
- * @param {AddonRunState | null} addon
- * @param {{ privateWindow: boolean, missing?: "refuse" | "popup", label?: string }} options
- *   missing: what a command the add-on does not declare does; label: the name to say when the
- *   add-on is not installed (else its id)
- * @returns {Readonly<{ run: "button", notice?: string } | { run: "command", command: string } | { refuse: string }>}
+ * @param options missing: what a command the add-on does not declare does; label: the name to
+ *   say when the add-on is not installed (else its id)
  */
-export function planAddonRun(target, addon, { privateWindow, missing = "refuse", label }) {
+export function planAddonRun(
+  target: AddonTarget,
+  addon: AddonRunState | null,
+  {
+    privateWindow,
+    missing = "refuse",
+    label,
+  }: { privateWindow: boolean; missing?: "refuse" | "popup"; label?: string },
+): Readonly<
+  { run: "button"; notice?: string } | { run: "command"; command: string } | { refuse: string }
+> {
   if (!addon) return Object.freeze({ refuse: `${shown(label ?? target.id)} is not installed` });
   const name = shown(addon.name) || shown(target.id);
   if (!addon.enabled) {
@@ -154,19 +148,19 @@ export function planAddonRun(target, addon, { privateWindow, missing = "refuse",
   }
   const { command } = target;
   if (command === null || BUTTON_COMMANDS.includes(command)) {
-    return Object.freeze({ run: /** @type {const} */ ("button") });
+    return Object.freeze({ run: "button" });
   }
   if (!command) return Object.freeze({ refuse: EMPTY_COMMAND });
   if (UNSUPPORTED_COMMANDS.includes(command)) {
     return Object.freeze({ refuse: unsupportedText(command) });
   }
   if (addon.commands.includes(command)) {
-    return Object.freeze({ run: /** @type {const} */ ("command"), command });
+    return Object.freeze({ run: "command", command });
   }
   const none = `${name} has no command ${shown(command)}`;
   if (missing === "popup") {
     return Object.freeze({
-      run: /** @type {const} */ ("button"),
+      run: "button",
       notice: `${none}: opened its popup`,
     });
   }

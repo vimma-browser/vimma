@@ -8,7 +8,7 @@
  * out the outcome (decision 3), so every rule here is about what happens after the close.
  */
 
-import type { WorkspaceItem } from "../ui/picker.mjs";
+import type { WorkspaceItem } from "../ui/picker.ts";
 
 export type CloseLast = "picker" | "new_tab" | "ask" | "quit" | "keep";
 

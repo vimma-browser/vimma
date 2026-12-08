@@ -67,7 +67,7 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  *   (docs/specs/private-swap.md)
  * @property {{ check?: boolean }} [updates]  update checks (docs/specs/m6a-updater.md)
  * @property {{ toolbar?: "shown" | "hidden",
- *   bookmarks_toolbar?: import("../ui/bookmarks-toolbar.mjs").BookmarksToolbarSetting,
+ *   bookmarks_toolbar?: import("../ui/bookmarks-toolbar.ts").BookmarksToolbarSetting,
  *   pdf_outline?: "shown" | "hidden", tabline?: TabLineSetting,
  *   tabline_width?: number, tabline_mouse?: boolean, notice_ms?: number }} [ui]
  *   Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar

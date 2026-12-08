@@ -22,7 +22,7 @@ import {
   tokenItems,
   unusedTokens,
 } from "../src/api/api-list.mjs";
-import { pickerKey, openPicker, sectionOf } from "../src/ui/picker.mjs";
+import { pickerKey, openPicker, sectionOf } from "../src/ui/picker.ts";
 
 const KEPT = {
   fileName: "github.toml",
