@@ -41,7 +41,7 @@ import {
   parseAgentElement,
 } from "../src/agent/agent-act.ts";
 import { AGENT_LINKS, agentUrl as keysAgentUrl } from "../src/agent/agent-keys.ts";
-import { parseHintReply } from "../src/page/hints.mjs";
+import { parseHintReply } from "../src/page/hints.ts";
 import { budget } from "./budget.ts";
 import type { AgentElementTarget } from "../src/agent/agent-act.ts";
 import type { AgentElementInfo } from "../src/agent/agent-element.ts";

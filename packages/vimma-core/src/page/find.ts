@@ -6,30 +6,37 @@
  * Find in page (spec m1-find): the pure rules. The host drives Firefox's own finder.
  */
 
-/**
- * @typedef {object} FindStatus  what the status bar shows about the current find
- * @property {string} query
- * @property {boolean} [backward]   started with `?`
- * @property {number} [current]     1-based position of the selected match, 0 if unknown
- * @property {number} [total]       matches in the page and its frames; -1 over `limit`
- * @property {number} [limit]       the finder's count limit
- * @property {boolean} [notFound]
- */
+/** What the status bar shows about the current find. */
+export type FindStatus = {
+  query: string;
+  /** started with `?` */
+  backward?: boolean;
+  /** 1-based position of the selected match, 0 if unknown */
+  current?: number;
+  /** matches in the page and its frames; -1 over `limit` */
+  total?: number;
+  /** the finder's count limit */
+  limit?: number;
+  notFound?: boolean;
+};
 
 /**
  * Vim's smartcase: a query with any upper-case letter matches case, an all lower-case one
  * does not. The same test as Firefox's find bar in its "auto" case mode.
- * @param {string} query
  */
-export function isCaseSensitive(query) {
+export function isCaseSensitive(query: string) {
   return query !== query.toLowerCase();
 }
 
-/**
- * `/word [2/5]`, `?word`, `/word [>1000]`, `/zzz not found`.
- * @param {FindStatus} find
- */
-export function findStatusText({ query, backward = false, current = 0, total, limit, notFound }) {
+/** `/word [2/5]`, `?word`, `/word [>1000]`, `/zzz not found`. */
+export function findStatusText({
+  query,
+  backward = false,
+  current = 0,
+  total,
+  limit,
+  notFound,
+}: FindStatus) {
   const head = `${backward ? "?" : "/"}${query}`;
   if (notFound) return `${head} not found`;
   const count = findCountText({ current, total, limit });
@@ -39,9 +46,16 @@ export function findStatusText({ query, backward = false, current = 0, total, li
 /**
  * The match count as the find bar and the status bar show it: `[2/5]`, `[>1000]` over the
  * finder's limit, "" while unknown.
- * @param {{ current?: number, total?: number, limit?: number }} count
  */
-export function findCountText({ current = 0, total, limit }) {
+export function findCountText({
+  current = 0,
+  total,
+  limit,
+}: {
+  current?: number;
+  total?: number;
+  limit?: number;
+}) {
   if (total === -1) return limit ? `[>${limit}]` : "";
   if (!total) return "";
   return `[${current}/${total}]`;
@@ -52,10 +66,8 @@ export function findCountText({ current = 0, total, limit }) {
  * `{ x, y }` of finite numbers, or null for anything else. The answer comes from a content
  * process, which may be compromised; a caller that compares two positions then sees no position
  * rather than one that never compares equal or always does.
- * @param {unknown} raw
- * @returns {{ x: number, y: number } | null}
  */
-export function parseScrollPosition(raw) {
+export function parseScrollPosition(raw: unknown): { x: number; y: number } | null {
   if (!raw || typeof raw !== "object" || !("x" in raw) || !("y" in raw)) return null;
   const { x, y } = raw;
   // Stryker disable next-line ConditionalExpression,LogicalOperator: Number.isFinite below is false

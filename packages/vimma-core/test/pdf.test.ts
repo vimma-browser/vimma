@@ -16,7 +16,7 @@ import {
   pdfZoomPercent,
   pdfZoomStep,
   stripInvisible,
-} from "../src/page/pdf.mjs";
+} from "../src/page/pdf.ts";
 
 // docs/specs/pdf-mode.md, docs/security/ section 18 (V6).
 // `doc` counts the documents pdf.js has opened in this viewer (V11).

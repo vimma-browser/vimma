@@ -11,25 +11,30 @@
  * rectangles the page's process reports and that this module checks.
  */
 
-import { denseArray, exactly, isIndex, parseRect } from "./frame-hints.mjs";
+import { denseArray, exactly, isIndex, parseRect } from "./frame-hints.ts";
 
 /**
  * What the extension layer runs: one of the add-on's commands, or (`command: null`) its toolbar
  * button. The same shape as ui/addon-run.ts's AddonTarget.
- * @typedef {{ id: string, command: string | null }} AddonTarget
  */
+export type AddonTarget = { id: string; command: string | null };
 
 /**
  * One manager of behaviour 6. Ids and command names only (decision 7): Vimma ships no manager's
  * code and reads nothing from a vault, so an entry can go stale but cannot do harm. `readAt` is
  * the add-on version the id and command were read from (the spec's Research, "The common
  * managers"); `fill: null` means the popup.
- * @typedef {{ name: string, id: string, label: string, fill: string | null, readAt: string }} LoginManager
  */
+export type LoginManager = {
+  name: string;
+  id: string;
+  label: string;
+  fill: string | null;
+  readAt: string;
+};
 
-/** @type {readonly Readonly<LoginManager>[]} */
-export const LOGIN_MANAGERS = Object.freeze(
-  /** @type {LoginManager[]} */ ([
+export const LOGIN_MANAGERS: readonly Readonly<LoginManager>[] = Object.freeze(
+  [
     {
       name: "bitwarden",
       id: "{446900e4-71c2-419f-a6a7-df9c091e268b}",
@@ -86,35 +91,28 @@ export const LOGIN_MANAGERS = Object.freeze(
       fill: null,
       readAt: "18.3.1",
     },
-  ]).map((m) => Object.freeze(m)),
+  ].map((m) => Object.freeze(m)),
 );
 
 export const NO_LOGIN_FIELD = "no login field on this page";
 export const SAVED_LOGINS_OFF = "saved logins are off ([passwords] save)";
 export const SEVERAL_MANAGERS = "several password managers: set [passwords] manager in config.toml";
 
-/**
- * @param {string} host  the login field's host
- * @returns {string}
- */
-export function noSavedLoginText(host) {
+/** @param host the login field's host */
+export function noSavedLoginText(host: string): string {
   return `no saved login for ${host}`;
 }
 
-/**
- * @typedef {{ kind: "browser" }
- *   | { kind: "addon", target: AddonTarget, label?: string }
- *   | { kind: "refuse", text: string }} LoginManagerChoice
- */
+export type LoginManagerChoice =
+  | { kind: "browser" }
+  | { kind: "addon"; target: AddonTarget; label?: string }
+  | { kind: "refuse"; text: string };
 
 /**
  * A table entry as a target, with a non-empty `fill_command` in place of the table's command
  * (behaviour 7). A fresh object each time, so that no caller can change the table.
- * @param {Readonly<LoginManager>} entry
- * @param {string} fillCommand
- * @returns {LoginManagerChoice}
  */
-function entryChoice(entry, fillCommand) {
+function entryChoice(entry: Readonly<LoginManager>, fillCommand: string): LoginManagerChoice {
   return {
     kind: "addon",
     target: { id: entry.id, command: fillCommand || entry.fill },
@@ -132,11 +130,13 @@ function entryChoice(entry, fillCommand) {
  * else is an add-on id, whose empty `fill_command` means its popup.
  *
  * The caller runs an `addon` choice with `missing: "popup"` (behaviour 7).
- * @param {{ manager: string, fillCommand: string }} setting  Passwords.loginManager()
- * @param {readonly string[]} enabledIds  ids of the enabled add-ons the add-on picker lists
- * @returns {LoginManagerChoice}
+ * @param setting Passwords.loginManager()
+ * @param enabledIds ids of the enabled add-ons the add-on picker lists
  */
-export function resolveLoginManager(setting, enabledIds) {
+export function resolveLoginManager(
+  setting: { manager: string; fillCommand: string },
+  enabledIds: readonly string[],
+): LoginManagerChoice {
   const { manager, fillCommand } = setting;
   if (manager === "browser") return { kind: "browser" };
   if (manager === "auto") {
@@ -154,11 +154,8 @@ export function resolveLoginManager(setting, enabledIds) {
 
 /**
  * An own data property of `obj`, or undefined.
- * @param {object} obj
- * @param {string} key
- * @returns {unknown}
  */
-function ownValue(obj, key) {
+function ownValue(obj: object, key: string): unknown {
   const desc = Object.getOwnPropertyDescriptor(obj, key);
   return desc && "value" in desc ? desc.value : undefined;
 }
@@ -170,10 +167,10 @@ function ownValue(obj, key) {
  * supplies a value. A structured-cloned reply holds no accessor or proxy; the check is for a
  * caller that hands in anything else. The prototype is compared by shape, not with this realm's
  * `Object.prototype`, because the reply may come from another global.
- * @param {unknown} raw
- * @returns {{ kind: "username" | "password", focused: boolean } | null}
  */
-export function parseLoginFieldReply(raw) {
+export function parseLoginFieldReply(
+  raw: unknown,
+): { kind: "username" | "password"; focused: boolean } | null {
   try {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
     const proto = Object.getPrototypeOf(raw);
@@ -190,7 +187,7 @@ export function parseLoginFieldReply(raw) {
   }
 }
 
-/** @typedef {{ x: number, y: number, width: number, height: number }} LoginListRect */
+export type LoginListRect = { x: number; y: number; width: number; height: number };
 
 /**
  * A manager's list is at least this wide, in CSS pixels: its icon in or beside a field (Bitwarden's
@@ -224,11 +221,8 @@ export const LOGIN_LIST_MAX_FRAMES = 16;
  * and at most LOGIN_LIST_GAP away. A frame over the field, such as the
  * manager's icon in it, is not a list: labelling it would leave the user a button to open the
  * list rather than its logins.
- * @param {LoginListRect} field
- * @param {LoginListRect} frame
- * @returns {boolean}
  */
-export function isLoginList(field, frame) {
+export function isLoginList(field: LoginListRect, frame: LoginListRect): boolean {
   // A manager may size its list to a wide field (Bitwarden's menu follows the field's width).
   const widest = Math.max(LOGIN_LIST_MAX_WIDTH, field.width + 2 * LOGIN_LIST_GAP);
   if (frame.width < LOGIN_LIST_MIN_WIDTH || frame.width > widest) return false;
@@ -242,7 +236,10 @@ export function isLoginList(field, frame) {
   return below || above;
 }
 
-/** @typedef {{ field: LoginListRect | null, frames: { id: number, rect: LoginListRect }[] }} LoginListReply */
+export type LoginListReply = {
+  field: LoginListRect | null;
+  frames: { id: number; rect: LoginListRect }[];
+};
 
 /**
  * A `Vimma:LoginList` reply, from a content process, which may be compromised: exactly
@@ -251,10 +248,8 @@ export function isLoginList(field, frame) {
  * `{ x, y, width, height }`, finite and of positive size. Anything more or else makes the whole
  * reply null, as for an extension frame's hints (frame-hints.mjs), because a reply that carries
  * a key more could carry a text of the page. A fresh copy of numbers; never throws.
- * @param {unknown} raw
- * @returns {LoginListReply | null}
  */
-export function parseLoginListReply(raw) {
+export function parseLoginListReply(raw: unknown): LoginListReply | null {
   try {
     const reply = exactly(raw, ["field", "frames"]);
     if (!reply) return null;
@@ -262,8 +257,7 @@ export function parseLoginListReply(raw) {
     if (reply.field !== null && !field) return null;
     const list = denseArray(reply.frames, LOGIN_LIST_MAX_FRAMES);
     if (!list) return null;
-    /** @type {LoginListReply["frames"]} */
-    const frames = [];
+    const frames: LoginListReply["frames"] = [];
     const ids = new Set();
     for (const item of list) {
       const f = exactly(item, ["id", "rect"]);
@@ -271,7 +265,7 @@ export function parseLoginListReply(raw) {
       ids.add(f.id);
       const rect = parseRect(f.rect);
       if (!rect) return null;
-      frames.push({ id: /** @type {number} */ (f.id), rect });
+      frames.push({ id: f.id as number, rect });
     }
     return { field, frames };
   } catch {

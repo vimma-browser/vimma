@@ -6,10 +6,10 @@
  * The always-visible status bar as plain data (spec m2-core-logic): segments with text and theme
  * token names, fitted to a character budget. The host renders them; no HTML here.
  */
-import { pdfPageText } from "../page/pdf.mjs";
+import { pdfPageText } from "../page/pdf.ts";
 import { splitLabel } from "../panes/splits.ts";
 import { formatConfigError } from "../config/config.ts";
-import { findStatusText } from "../page/find.mjs";
+import { findStatusText } from "../page/find.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
 import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.ts";
@@ -19,15 +19,15 @@ import {
   TEMPORARY_GLYPH,
   temporaryMarker,
 } from "../workspaces/tempcontainers.ts";
-import { upperLast } from "../page/hints.mjs";
+import { upperLast } from "../page/hints.ts";
 
 export { textWidth };
 
 import type { Mode } from "../keys/modes.mjs";
 import type { ConfigError } from "../config/config.ts";
-import type { FindStatus } from "../page/find.mjs";
-import type { HintAction } from "../page/hints.mjs";
-import type { PdfState } from "../page/pdf.mjs";
+import type { FindStatus } from "../page/find.ts";
+import type { HintAction } from "../page/hints.ts";
+import type { PdfState } from "../page/pdf.ts";
 import type { UpdateNotice } from "../updates/updates.mjs";
 import type { DownloadSegment } from "./downloads.ts";
 

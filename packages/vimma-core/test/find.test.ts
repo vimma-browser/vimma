@@ -5,7 +5,7 @@ import {
   findStatusText,
   isCaseSensitive,
   parseScrollPosition,
-} from "../src/page/find.mjs";
+} from "../src/page/find.ts";
 import { statusSegments } from "../src/ui/statusbar.ts";
 
 describe("smartcase", () => {

@@ -7,12 +7,12 @@
  * packages/vimma-core/defaults.toml is generated from this (npm run gen-docs).
  */
 
-import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
+import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
 import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
-import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
+import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
