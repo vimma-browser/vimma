@@ -17,7 +17,7 @@ import {
   isHeaderName,
   isServiceName,
 } from "../config/apis-file.mjs";
-import { MAX_KEPT_DEFAULTS, MAX_KEPT_HEADERS, nameRefused } from "./recorded-constants.mjs";
+import { MAX_KEPT_DEFAULTS, MAX_KEPT_HEADERS, nameRefused } from "./recorded-constants.ts";
 import { MAX_DESCRIPTION_CHARS, readDescription } from "./recorded-description.ts";
 
 /** @import { RecordedDescription } from "./recorded-description.ts" */

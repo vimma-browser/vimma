@@ -39,11 +39,6 @@ packages/vimma-core/src/agent/agent.mjs
 packages/vimma-core/src/agent/load-errors.mjs
 packages/vimma-core/src/agent/page-parts.mjs
 packages/vimma-core/src/agent/task-sites.mjs
-packages/vimma-core/src/api/record-ask.mjs
-packages/vimma-core/src/api/recorded-constants.mjs
-packages/vimma-core/src/api/recorded-export.mjs
-packages/vimma-core/src/api/recorded-uncovered.mjs
-packages/vimma-core/src/api/recorded-waiting.mjs
 packages/vimma-core/src/config/apis-file.mjs
 packages/vimma-core/src/config/bookmarks-edit.mjs
 packages/vimma-core/src/config/bookmarks-export.mjs

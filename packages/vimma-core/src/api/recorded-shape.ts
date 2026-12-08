@@ -41,7 +41,7 @@ import {
   MIN_CONSTANT_REQUESTS,
   nameRefused,
   pagingName,
-} from "./recorded-constants.mjs";
+} from "./recorded-constants.ts";
 import { readsAsJson } from "./api-reply.ts";
 import { DerivedTracker } from "./recorded-derive.ts";
 import {

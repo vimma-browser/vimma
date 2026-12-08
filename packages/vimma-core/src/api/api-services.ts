@@ -32,14 +32,14 @@ import {
   serviceValueProblem,
 } from "../config/apis-file.mjs";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.ts";
-import { notCoveredText } from "./recorded-uncovered.mjs";
-import { exportOpenApi, exportText } from "./recorded-export.mjs";
-import { WAIT_DAYS } from "./recorded-waiting.mjs";
+import { notCoveredText } from "./recorded-uncovered.ts";
+import { exportOpenApi, exportText } from "./recorded-export.ts";
+import { WAIT_DAYS } from "./recorded-waiting.ts";
 
 import type { ApiIndex } from "./openapi-index.ts";
-import type { NotCovered } from "./recorded-uncovered.mjs";
+import type { NotCovered } from "./recorded-uncovered.ts";
 import type { ApiService } from "../config/apis-file.mjs";
-import type { LeftOut, LeftOutReason } from "./recorded-export.mjs";
+import type { LeftOut, LeftOutReason } from "./recorded-export.ts";
 import type { RecordedDescription } from "./recorded-description.ts";
 
 /** Bumped when the cache file's own shape changes; part of the key. */

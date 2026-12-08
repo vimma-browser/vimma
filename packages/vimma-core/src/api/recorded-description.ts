@@ -13,11 +13,11 @@
  */
 
 import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
-import { keptBodyType, keptMediaType, pagingName } from "./recorded-constants.mjs";
-import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.mjs";
+import { keptBodyType, keptMediaType, pagingName } from "./recorded-constants.ts";
+import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.ts";
 
-import type { BodyFormat } from "./recorded-constants.mjs";
-import type { NotCovered } from "./recorded-uncovered.mjs";
+import type { BodyFormat } from "./recorded-constants.ts";
+import type { NotCovered } from "./recorded-uncovered.ts";
 
 export const DESCRIPTION_FORMAT = 1;
 /** `apis/<name>.recorded.json`, written with mode 0600 (behaviour 21). */

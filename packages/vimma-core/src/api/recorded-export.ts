@@ -12,7 +12,7 @@
  * reader of the file does not take a part of the recording for the whole.
  */
 
-import { BARE_MEDIA_TYPE } from "./recorded-constants.mjs";
+import { BARE_MEDIA_TYPE } from "./recorded-constants.ts";
 
 /** @typedef {import("./recorded-description.ts").RecordedDescription} RecordedDescription */
 /** @typedef {import("./recorded-description.ts").RecordedOperation} RecordedOperation */
