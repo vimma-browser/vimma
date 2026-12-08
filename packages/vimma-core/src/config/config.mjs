@@ -73,7 +73,7 @@ import {
   modelProblem,
 } from "../agent/agent-cli.mjs";
 import { hasControl } from "../text/strings.ts";
-import { hasUnsafeTargetChar } from "../ui/addon-run.mjs";
+import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 

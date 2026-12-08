@@ -9,7 +9,7 @@
  * workspace picker (m3-workspaces 5) is the same machine over one item per workspace.
  */
 import { AGENT_GLYPH } from "../agent/agent.ts";
-import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.mjs";
+import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
 import { API_LIST_KEYS } from "../api/api-list.mjs";
 import { deleteWordBackward } from "../text/strings.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
