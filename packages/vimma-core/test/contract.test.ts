@@ -3,8 +3,8 @@
 // no schema any more (#1379): the line is ignored, so every valid file here loads with every key.
 import { describe, test, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { parseConfig } from "../src/config/config.mjs";
-import { parseOmarchyColors } from "../src/config/theme.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { parseOmarchyColors } from "../src/config/theme.ts";
 import { parseServiceFile } from "../src/config/apis-file.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { ApiRequestError, buildRequest } from "../src/api/api-request.mjs";

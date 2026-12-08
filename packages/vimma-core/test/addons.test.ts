@@ -24,7 +24,7 @@ import {
 import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
 import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
 import type { AddonRecord } from "../src/ui/addons.ts";
 import type { CommandRecord } from "../src/ui/addon-commands.ts";

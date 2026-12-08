@@ -4,7 +4,7 @@
 // is added to each layout, and the result's fields and messages. docs/specs/site-unbind-command.md
 // decision 10, docs/security/08-config-toml.md F1; the main suite is site-keys.test.ts.
 import { describe, expect, test } from "vitest";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
 
 type Change = { add?: string[]; remove?: string[] };
 const edit = (text: string | null, change: Change, table = "a.b") =>

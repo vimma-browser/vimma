@@ -9,7 +9,7 @@ import {
 } from "../src/ui/help.ts";
 import { MODES } from "../src/keys/modes.mjs";
 import { ACTIONS } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
 const DEFAULT_KEYS = DEFAULT_CONFIG.keys;
 if (!DEFAULT_KEYS) throw new Error("the defaults have no [keys]");

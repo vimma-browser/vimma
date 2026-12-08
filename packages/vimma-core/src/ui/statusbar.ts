@@ -8,7 +8,7 @@
  */
 import { pdfPageText } from "../page/pdf.mjs";
 import { splitLabel } from "../panes/splits.ts";
-import { formatConfigError } from "../config/config.mjs";
+import { formatConfigError } from "../config/config.ts";
 import { findStatusText } from "../page/find.mjs";
 import { displayLabel } from "../workspaces/tablabels.ts";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
@@ -24,7 +24,7 @@ import { upperLast } from "../page/hints.mjs";
 export { textWidth };
 
 import type { Mode } from "../keys/modes.mjs";
-import type { ConfigError } from "../config/config.mjs";
+import type { ConfigError } from "../config/config.ts";
 import type { FindStatus } from "../page/find.mjs";
 import type { HintAction } from "../page/hints.mjs";
 import type { PdfState } from "../page/pdf.mjs";

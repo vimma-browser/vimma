@@ -39,13 +39,13 @@ import {
 } from "../src/updates/updates.mjs";
 import type { Offer, PinnedKey } from "../src/updates/updates.mjs";
 import { UPDATE_KEYS } from "../src/updates/update-keys.mjs";
-import { parseConfig, rawUpdatesCheck } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { parseConfig, rawUpdatesCheck } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import { parseCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { statusSegments } from "../src/ui/statusbar.ts";
-import { THEME_TOKENS } from "../src/config/theme.mjs";
+import { THEME_TOKENS } from "../src/config/theme.ts";
 import { budget } from "./budget.ts";
 
 const subtle = globalThis.crypto.subtle;

@@ -11,107 +11,157 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
-import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.mjs";
+import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.mjs";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
+import type { InsertSiteMode } from "../keys/editable.mjs";
+import type { CloseLast } from "../workspaces/closelast.ts";
+import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
-/** @typedef {"off" | "always" | "auto"} TabLineSetting */
+export type TabLineSetting = "off" | "always" | "auto";
 
 /** `[ui] tabline`'s words (docs/specs/tab-line.md decision 3). */
-export const TABLINE_SETTINGS = Object.freeze(
-  /** @type {TabLineSetting[]} */ (["off", "always", "auto"]),
-);
+export const TABLINE_SETTINGS = Object.freeze<TabLineSetting[]>(["off", "always", "auto"]);
 
 /** `[ui] tabline_width`, the columns of one tab's name (docs/specs/tab-line.md decision 4). */
 export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
 
-/**
- * @typedef {object} UserConfig
- * @property {Record<string, string | string[]>} [keys]
- * @property {{ leader?: string, timeout_ms?: number } & Record<string, unknown>} [modal]
- * @property {Record<string, string[]>} [unbind]
- * @property {{ keys?: Record<string, string | string[]> }} [addons]  `[addons.keys]`: keys for an
- *   add-on's popup or one of its commands, by `<id>` or `<id>/<command>`
- *   (docs/specs/keyboard-logins.md behaviour 12)
- * @property {unknown} [schema]  ignored: older files carry it (spec m5-core-config-and-theme)
- * @property {Record<string, WorkspaceInput>} [workspaces]
- * @property {ThemeInput} [theme]
- * @property {{ max?: number, max_splits?: number, layout?: "dwindle" | "manual",
- *   main_size?: number, new_tab?: "alone" | "pane" }} [panes]
- * @property {Record<string, { insert?: import("../keys/editable.mjs").InsertSiteMode,
- *   unbind?: string[], sleep?: boolean }>} [sites]  per-site insert mode, keys the page keeps
- *   (docs/specs/site-unbind.md) and whether its tabs may sleep (docs/specs/tab-sleep.md)
- * @property {{ sleep_after?: number, sleep_on_low_memory?: boolean,
- *   close_last?: import("../workspaces/closelast.ts").CloseLast }} [tabs]  minutes a tab
- *   stays loaded unseen, and whether Firefox unloads tabs when memory runs low
- *   (docs/specs/tab-sleep.md); what closing a window's last tab does
- *   (docs/specs/close-last-tab.md)
- * @property {Record<string, string>[]} [routes]  `[[routes]]` (workspace-routing)
- * @property {{ default_workspace?: string }} [routing]  where links from other programs that no
- *   rule matches open (docs/specs/app-routes.md)
- * @property {{ disable?: "all" | readonly string[], enable?: readonly string[] }} [firefox]
- *   Firefox's own shortcuts that are off (docs/specs/key-handling-batch.md)
- * @property {{ root?: "workspace" | "toolbar" | "all", bookmarklets?: "none" | "user" | "agent",
- *   write_back?: "all" | "vimma" | "none" }}
- *   [bookmarks]  the bookmarks panel's root (docs/specs/bookmarks.md) and who may run
- *   bookmarklets (docs/specs/bookmarklets.md)
- * @property {{ numbers?: "absolute" | "relative" | "hybrid" }} [panel]  the side panel's and
- *   bookmarks panel's row numbers (docs/specs/side-panel-counts.md)
- * @property {{ step?: number }} [scroll]  how far j, k, h and l scroll, in CSS pixels
- *   (docs/specs/m1-actor-insert-scroll.md, "Follow-up: scroll step")
- * @property {{ placement?: "swap" | "window" }} [private]  where the private workspace is shown
- *   (docs/specs/private-swap.md)
- * @property {{ check?: boolean }} [updates]  update checks (docs/specs/m6a-updater.md)
- * @property {{ toolbar?: "shown" | "hidden",
- *   bookmarks_toolbar?: import("../ui/bookmarks-toolbar.ts").BookmarksToolbarSetting,
- *   pdf_outline?: "shown" | "hidden", tabline?: TabLineSetting,
- *   tabline_width?: number, tabline_mouse?: boolean, notice_ms?: number }} [ui]
- *   Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
- *   (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
- *   (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
- *   notice stays (docs/specs/m2-tab-keys.md, Since changed)
- * @property {{ save?: boolean, fill_on_load?: boolean, manager?: string,
- *   fill_command?: string }} [passwords]  saving and filling saved logins, Firefox's
- *   `signon.rememberSignons` and `signon.autofillForms` (docs/specs/password-storage.md), and the
- *   password manager the login key uses with the command it runs there
- *   (docs/specs/keyboard-logins.md behaviours 2 and 7)
- * @property {{ tab?: boolean }} [statusbar]  whether the status bar keeps its tab and title while
- *   the tab line is drawn (docs/specs/tab-line.md decision 16)
- * @property {{ enabled?: boolean, workspace?: string, ask_timeout?: number,
- *   grant_minutes?: number, grant_max_minutes?: number, max_read_chars?: number,
- *   notify?: boolean, download_dir?: string, download_max_mb?: number,
- *   clamav_max_age_days?: number, open_per_minute?: number,
- *   load_per_minute?: number, api_per_minute?: number, api_propose?: string,
- *   save_max_chars?: number, record_max_minutes?: number, record_max_requests?: number,
- *   recorded_reads_per_day?: number, recorded_writes_per_day?: number }} [mcp]  AI agents and
- *   the agent workspace (docs/specs/vimma-mcp.md)
- * @property {{ default?: string, aliases?: Record<string, string> }} [search]  the default
- *   search engine and `@alias` keywords (docs/specs/search-engines.md)
- * @property {Record<string, unknown>} [agent]  the built-in agent (docs/specs/builtin-agent.md),
- *   checked field by field by config.mjs before it is resolved
- */
+export type UserConfig = {
+  keys?: Record<string, string | string[]>;
+  modal?: { leader?: string; timeout_ms?: number } & Record<string, unknown>;
+  unbind?: Record<string, string[]>;
+  /**
+   * `[addons.keys]`: keys for an add-on's popup or one of its commands, by `<id>` or
+   * `<id>/<command>` (docs/specs/keyboard-logins.md behaviour 12)
+   */
+  addons?: { keys?: Record<string, string | string[]> };
+  /** ignored: older files carry it (spec m5-core-config-and-theme) */
+  schema?: unknown;
+  workspaces?: Record<string, WorkspaceInput>;
+  theme?: ThemeInput;
+  panes?: {
+    max?: number;
+    max_splits?: number;
+    layout?: "dwindle" | "manual";
+    main_size?: number;
+    new_tab?: "alone" | "pane";
+  };
+  /**
+   * per-site insert mode, keys the page keeps (docs/specs/site-unbind.md) and whether its tabs
+   * may sleep (docs/specs/tab-sleep.md)
+   */
+  sites?: Record<string, { insert?: InsertSiteMode; unbind?: string[]; sleep?: boolean }>;
+  /**
+   * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
+   * (docs/specs/tab-sleep.md); what closing a window's last tab does
+   * (docs/specs/close-last-tab.md)
+   */
+  tabs?: { sleep_after?: number; sleep_on_low_memory?: boolean; close_last?: CloseLast };
+  /** `[[routes]]` (workspace-routing) */
+  routes?: Record<string, string>[];
+  /** where links from other programs that no rule matches open (docs/specs/app-routes.md) */
+  routing?: { default_workspace?: string };
+  /** Firefox's own shortcuts that are off (docs/specs/key-handling-batch.md) */
+  firefox?: { disable?: "all" | readonly string[]; enable?: readonly string[] };
+  /**
+   * the bookmarks panel's root (docs/specs/bookmarks.md) and who may run bookmarklets
+   * (docs/specs/bookmarklets.md)
+   */
+  bookmarks?: {
+    root?: "workspace" | "toolbar" | "all";
+    bookmarklets?: "none" | "user" | "agent";
+    write_back?: "all" | "vimma" | "none";
+  };
+  /** the side panel's and bookmarks panel's row numbers (docs/specs/side-panel-counts.md) */
+  panel?: { numbers?: "absolute" | "relative" | "hybrid" };
+  /**
+   * how far j, k, h and l scroll, in CSS pixels (docs/specs/m1-actor-insert-scroll.md,
+   * "Follow-up: scroll step")
+   */
+  scroll?: { step?: number };
+  /** where the private workspace is shown (docs/specs/private-swap.md) */
+  private?: { placement?: "swap" | "window" };
+  /** update checks (docs/specs/m6a-updater.md) */
+  updates?: { check?: boolean };
+  /**
+   * Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
+   * (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
+   * (docs/specs/pdf-mode.md decision 19), the tab line (docs/specs/tab-line.md), and how long a
+   * notice stays (docs/specs/m2-tab-keys.md, Since changed)
+   */
+  ui?: {
+    toolbar?: "shown" | "hidden";
+    bookmarks_toolbar?: BookmarksToolbarSetting;
+    pdf_outline?: "shown" | "hidden";
+    tabline?: TabLineSetting;
+    tabline_width?: number;
+    tabline_mouse?: boolean;
+    notice_ms?: number;
+  };
+  /**
+   * saving and filling saved logins, Firefox's `signon.rememberSignons` and
+   * `signon.autofillForms` (docs/specs/password-storage.md), and the password manager the login
+   * key uses with the command it runs there (docs/specs/keyboard-logins.md behaviours 2 and 7)
+   */
+  passwords?: { save?: boolean; fill_on_load?: boolean; manager?: string; fill_command?: string };
+  /**
+   * whether the status bar keeps its tab and title while the tab line is drawn
+   * (docs/specs/tab-line.md decision 16)
+   */
+  statusbar?: { tab?: boolean };
+  /** AI agents and the agent workspace (docs/specs/vimma-mcp.md) */
+  mcp?: {
+    enabled?: boolean;
+    workspace?: string;
+    ask_timeout?: number;
+    grant_minutes?: number;
+    grant_max_minutes?: number;
+    max_read_chars?: number;
+    notify?: boolean;
+    download_dir?: string;
+    download_max_mb?: number;
+    clamav_max_age_days?: number;
+    open_per_minute?: number;
+    load_per_minute?: number;
+    api_per_minute?: number;
+    api_propose?: string;
+    save_max_chars?: number;
+    record_max_minutes?: number;
+    record_max_requests?: number;
+    recorded_reads_per_day?: number;
+    recorded_writes_per_day?: number;
+  };
+  /** the default search engine and `@alias` keywords (docs/specs/search-engines.md) */
+  search?: { default?: string; aliases?: Record<string, string> };
+  /**
+   * the built-in agent (docs/specs/builtin-agent.md), checked field by field by config.ts before
+   * it is resolved
+   */
+  agent?: Record<string, unknown>;
+};
 
-/**
- * @typedef {object} WorkspaceInput
- * @property {string} [color]
- * @property {string} [icon]
- * @property {string} [home]
- * @property {boolean} [autofill]
- */
+export type WorkspaceInput = {
+  color?: string;
+  icon?: string;
+  home?: string;
+  autofill?: boolean;
+};
 
-/**
- * @typedef {object} ThemeInput
- * @property {"omarchy" | "file"} [source]
- * @property {string} [name]   the built-in palette: "vimma"
- * @property {"system" | "dark" | "light"} [appearance]  the built-in palette's variant
- * @property {string} [font]
- * @property {number | bigint} [font_size]  CSS pixels; the TOML parser gives a bigint
- * @property {Record<string, string>} [colors]
- */
+export type ThemeInput = {
+  source?: "omarchy" | "file";
+  /** the built-in palette: "vimma" */
+  name?: string;
+  /** the built-in palette's variant */
+  appearance?: "system" | "dark" | "light";
+  font?: string;
+  /** CSS pixels; the TOML parser gives a bigint */
+  font_size?: number | bigint;
+  colors?: Record<string, string>;
+};
 
 /**
  * Herdr's default keymap (https://herdr.dev/docs/keyboard/), plus vimma's own global chords and
@@ -246,9 +296,8 @@ const keys = {
  * XP_UNIX, macOS included (232-235), focusURLBar accel+L without the alt+D twin (146-151), and
  * key_selectTab1..8 / key_selectLastTab accel+1..9 outside XP_GNOME (382-396). goHome stays
  * alt+home (236): Option+Home types nothing. Every other key is Linux's on both.
- * @type {Readonly<Record<string, string[]>>}
  */
-export const MAC_KEYS = Object.freeze({
+export const MAC_KEYS: Readonly<Record<string, string[]>> = Object.freeze({
   ...Object.fromEntries(
     Array.from({ length: 8 }, (_, i) => [
       `select_tab_${i + 1}`,
@@ -263,19 +312,18 @@ export const MAC_KEYS = Object.freeze({
 
 /**
  * The default `[keys]` of a platform: Linux's, with MAC_KEYS on macOS.
- * @param {{ mac?: boolean }} [options]
- * @returns {Readonly<Record<string, string | string[]>>}
  */
-export function defaultKeys({ mac = false } = {}) {
+export function defaultKeys({ mac = false }: { mac?: boolean } = {}): Readonly<
+  Record<string, string | string[]>
+> {
   return mac ? MAC_MERGED : keys;
 }
 
 /**
  * zathura's keys that the PDF viewer leaves to Vimma's meaning (docs/specs/pdf-mode.md decision
  * 21), as `[modal.pdf]` lines: config.toml shows them commented out, for those who want zathura's.
- * @type {Readonly<Record<string, string>>}
  */
-export const ZATHURA_PDF_KEYS = Object.freeze({
+export const ZATHURA_PDF_KEYS: Readonly<Record<string, string>> = Object.freeze({
   d: "pdf.dual_page",
   r: "pdf.rotate",
   H: "pdf.page_top",
@@ -570,16 +618,15 @@ const MAC_MERGED = Object.freeze({ ...keys, ...MAC_KEYS });
 /** Values a `[workspaces.<name>]` table takes for keys it leaves out. */
 export const WORKSPACE_DEFAULTS = Object.freeze({ color: "gray", icon: "circle", autofill: true });
 
-const theme = {
-  source: /** @type {const} */ ("omarchy"),
+const theme: ThemeInput = {
+  source: "omarchy",
   name: DEFAULT_THEME_NAME,
   font: "monospace",
   font_size: FONT_SIZE_DEFAULT,
   colors: {},
 };
 
-/** @type {Readonly<UserConfig>} */
-export const DEFAULT_CONFIG = Object.freeze({
+export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
   keys,
   modal,
   unbind: {},
@@ -588,28 +635,28 @@ export const DEFAULT_CONFIG = Object.freeze({
   panes: {
     max: PANES_MAX_DEFAULT,
     max_splits: MAX_SPLITS_DEFAULT,
-    layout: /** @type {const} */ ("dwindle"),
+    layout: "dwindle",
     main_size: MAIN_SIZE_DEFAULT * 100,
-    new_tab: /** @type {const} */ ("alone"),
+    new_tab: "alone",
   },
   sites: {},
-  firefox: { disable: /** @type {"all"} */ ("all"), enable: [] },
+  firefox: { disable: "all", enable: [] },
   bookmarks: {
-    root: /** @type {const} */ ("workspace"),
-    bookmarklets: /** @type {const} */ ("none"),
-    write_back: /** @type {const} */ ("all"),
+    root: "workspace",
+    bookmarklets: "none",
+    write_back: "all",
   },
-  panel: { numbers: /** @type {const} */ ("absolute") },
+  panel: { numbers: "absolute" },
   scroll: { step: SCROLL_STEP_DEFAULT },
-  private: { placement: /** @type {const} */ ("swap") },
+  private: { placement: "swap" },
   ui: {
     // Hidden since 19 Nov 2026 (docs/specs/toolbar-toggle.md decision 3): the status bar carries
     // the site and its security cues (decision 12). branding's vimma.ui.toolbar.hidden agrees.
-    toolbar: /** @type {const} */ ("hidden"),
-    pdf_outline: /** @type {const} */ ("shown"),
+    toolbar: "hidden",
+    pdf_outline: "shown",
     // "auto" since 20 Nov 2026 (docs/specs/tab-line.md decision 3): a lone tab's window keeps
     // its row, and a second tab shows the line. ui/tabline.mjs falls back to it too.
-    tabline: /** @type {const} */ ("auto"),
+    tabline: "auto",
     tabline_width: TABLINE_WIDTH.default,
     // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).
     tabline_mouse: false,
@@ -636,7 +683,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     load_per_minute: LOAD_RATE.max,
     // docs/specs/agent-apis.md decision 17 and behaviour 22.
     api_per_minute: API_RATE.max,
-    api_propose: /** @type {const} */ ("ask"),
+    api_propose: "ask",
     // docs/specs/agent-export.md decision 17: the most characters one vimma_save file holds.
     save_max_chars: SAVE_MAX_CHARS.default,
     // docs/specs/recorded-apis.md behaviour 34: the caps of a recording and of a recorded
@@ -648,14 +695,11 @@ export const DEFAULT_CONFIG = Object.freeze({
   },
 });
 
-/** @param {string} s */
-const tomlString = (s) => JSON.stringify(s);
+const tomlString = (s: string) => JSON.stringify(s);
 
-/** @param {string} k */
-const tomlKey = (k) => (/^[A-Za-z0-9_-]+$/.test(k) ? k : tomlString(k));
+const tomlKey = (k: string) => (/^[A-Za-z0-9_-]+$/.test(k) ? k : tomlString(k));
 
-/** @param {unknown} v @returns {string} */
-function tomlValue(v) {
+function tomlValue(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(tomlValue).join(", ")}]`;
   if (typeof v === "string") return tomlString(v);
   return String(v);
@@ -665,8 +709,8 @@ function tomlValue(v) {
  * One line of the annotated file: a setting written as its default (`code`) with a note on what
  * it takes and what changing it does; a commented example (`example`) for a key with no default;
  * or a note alone (no `code`).
- * @typedef {{ code?: string, note?: string, example?: boolean }} RefLine
  */
+export type RefLine = { code?: string; note?: string; example?: boolean };
 
 /** formatConfigTemplate comments every setting out, so a line of this file may take 98 columns. */
 const REF_WIDTH = 98;
@@ -675,12 +719,9 @@ const NOTE_COLUMN_MAX = 32;
 
 /**
  * `text` in lines of at most `width` characters, broken between words.
- * @param {string} text @param {number} width
- * @returns {string[]}
  */
-function wrap(text, width) {
-  /** @type {string[]} */
-  const lines = [];
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {
     if (line && line.length + 1 + word.length > width) {
@@ -693,12 +734,9 @@ function wrap(text, width) {
 
 /**
  * Lines with their notes after the values, lined up, as people write a config file.
- * @param {RefLine[]} entries
- * @returns {string[]}
  */
-function annotate(entries) {
-  /** @param {RefLine} e */
-  const code = (e) => (e.example ? `# ${e.code}` : `${e.code}`);
+function annotate(entries: RefLine[]): string[] {
+  const code = (e: RefLine) => (e.example ? `# ${e.code}` : `${e.code}`);
   // A setting counts 2 columns more: the template comments it out, and its note keeps its column.
   const widths = entries
     .filter((e) => e.code !== undefined && e.note)
@@ -717,27 +755,23 @@ function annotate(entries) {
 
 /**
  * A setting at its default.
- * @param {string} key @param {unknown} value @param {string} note
- * @returns {RefLine}
  */
-const set = (key, value, note) => ({ code: `${key} = ${tomlValue(value)}`, note });
+const set = (key: string, value: unknown, note: string): RefLine => ({
+  code: `${key} = ${tomlValue(value)}`,
+  note,
+});
 
 /**
  * A commented example: a key without a default, or a table that is not there by default.
- * @param {string} code @param {string} [note]
- * @returns {RefLine}
  */
-const example = (code, note) => ({ code, note, example: true });
+const example = (code: string, note?: string): RefLine => ({ code, note, example: true });
 
-/** @param {string} note @returns {RefLine} */
-const say = (note) => ({ note });
+const say = (note: string): RefLine => ({ note });
 
 /**
  * `[keys]` and `[modal]` with every default binding (`full`), or with one of each for the guide.
- * @param {boolean} full
- * @returns {{ keys: string[], modal: string[] }}
  */
-function keymapLines(full) {
+function keymapLines(full: boolean): { keys: string[]; modal: string[] } {
   const keyLines = [
     "[keys]",
     ...annotate([
@@ -831,15 +865,17 @@ function keymapLines(full) {
  * config.toml reference in docs/guide.md (npm run gen-docs) are both made of these, so they
  * agree: every key config.toml takes, at its default or as a commented example when it has none,
  * with a note on what it takes and what changing it does.
- * @param {{ brief?: boolean }} [opts]  brief: `[keys]` and `[modal.normal]` with one binding each
- * @returns {{ name: string, lines: string[] }[]}
+ * @param opts brief: `[keys]` and `[modal.normal]` with one binding each
  */
-export function configTables({ brief = false } = {}) {
-  const c = /** @type {Required<UserConfig>} */ (DEFAULT_CONFIG);
-  const panes = /** @type {Required<NonNullable<UserConfig["panes"]>>} */ (c.panes);
-  const bookmarks = /** @type {Required<NonNullable<UserConfig["bookmarks"]>>} */ (c.bookmarks);
-  const ui = /** @type {Required<NonNullable<UserConfig["ui"]>>} */ (c.ui);
-  const m = /** @type {Required<NonNullable<UserConfig["mcp"]>>} */ (c.mcp);
+export function configTables({ brief = false }: { brief?: boolean } = {}): {
+  name: string;
+  lines: string[];
+}[] {
+  const c = DEFAULT_CONFIG as Required<UserConfig>;
+  const panes = c.panes as Required<NonNullable<UserConfig["panes"]>>;
+  const bookmarks = c.bookmarks as Required<NonNullable<UserConfig["bookmarks"]>>;
+  const ui = c.ui as Required<NonNullable<UserConfig["ui"]>>;
+  const m = c.mcp as Required<NonNullable<UserConfig["mcp"]>>;
   const keymap = keymapLines(!brief);
   return [
     { name: "keys", lines: keymap.keys },
@@ -1365,9 +1401,8 @@ export function configTables({ brief = false } = {}) {
 
 /**
  * Render DEFAULT_CONFIG as defaults.toml.
- * @returns {string}
  */
-export function formatDefaultsToml() {
+export function formatDefaultsToml(): string {
   return [
     "# vimma default configuration.",
     "# Generated from packages/vimma-core/src/config/defaults.mjs by `npm run gen-docs`; do not edit.",
@@ -1388,9 +1423,8 @@ const DEFAULTS_HEADER = 3;
  * with every setting commented out, so the file means exactly the defaults until a line is
  * uncommented. Table headers stay, so an uncommented line lands in its table. A setting keeps its
  * note's column: the `# ` it gains comes out of the spaces before the note.
- * @returns {string}
  */
-export function formatConfigTemplate() {
+export function formatConfigTemplate(): string {
   const body = formatDefaultsToml()
     .split("\n")
     .slice(DEFAULTS_HEADER)

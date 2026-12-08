@@ -1,8 +1,8 @@
 // `[scroll] step` (docs/specs/m1-actor-insert-scroll.md, "Follow-up: scroll step", issue #1074):
 // how far j, k, h and l scroll, checked in config.toml and again by the content actor.
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import {
   SCROLL_STEP_DEFAULT,
   SCROLL_STEP_MAX,
@@ -10,7 +10,7 @@ import {
   scrollStep,
 } from "../src/page/scroll.mjs";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

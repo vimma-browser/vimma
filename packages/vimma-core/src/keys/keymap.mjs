@@ -8,7 +8,7 @@
  */
 import { removedAction, resolveActionName, suggestAction } from "./actions.mjs";
 import { parseCommandLine } from "./cmdline.mjs";
-import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.mjs";
+import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.ts";
 import {
   INSERT_EDIT_DOES,
   insertEditChords,
@@ -26,14 +26,14 @@ import {
   parseKey,
 } from "./keys.mjs";
 import { MODES, isKeymapTable } from "./modes.mjs";
-import { formatPath } from "../config/toml.mjs";
+import { formatPath } from "../config/toml.ts";
 import { addonTargetText, parseAddonTarget } from "../ui/addon-run.ts";
 
 /** @import { Chord } from "./keys.mjs" */
 /** @import { BindingElement } from "./keys.mjs" */
 /** @import { ActionDef } from "./actions.mjs" */
 /** @import { Mode } from "./modes.mjs" */
-/** @import { UserConfig } from "../config/defaults.mjs" */
+/** @import { UserConfig } from "../config/defaults.ts" */
 /** @import { Context } from "./modes.mjs" */
 /** @import { AddonTarget } from "../ui/addon-run.ts" */
 

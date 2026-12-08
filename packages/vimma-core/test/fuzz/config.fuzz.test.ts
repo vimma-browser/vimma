@@ -9,10 +9,10 @@ import {
   appendRouteText,
   parseConfig,
   reloadConfig,
-} from "../../src/config/config.mjs";
-import type { ParseResult, ResolvedConfig } from "../../src/config/config.mjs";
-import { formatPath, parsePath, parseToml } from "../../src/config/toml.mjs";
-import { PALETTE_KEYS } from "../../src/config/theme.mjs";
+} from "../../src/config/config.ts";
+import type { ParseResult, ResolvedConfig } from "../../src/config/config.ts";
+import { formatPath, parsePath, parseToml } from "../../src/config/toml.ts";
+import { PALETTE_KEYS } from "../../src/config/theme.ts";
 import { INSERT_SITE_MODES } from "../../src/keys/editable.mjs";
 import { PANES_MAX_LIMIT } from "../../src/panes/panes.ts";
 import { resolveDownloadDir } from "../../src/agent/agent-downloads.mjs";

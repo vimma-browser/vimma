@@ -14,7 +14,7 @@ import { temporaryMarker } from "../workspaces/tempcontainers.ts";
 import type { Chord } from "../keys/keys.mjs";
 import type { Mode } from "../keys/modes.mjs";
 
-import type { TabLineSetting } from "../config/defaults.mjs";
+import type { TabLineSetting } from "../config/defaults.ts";
 
 /**
  * One tab of the line, before it is fitted. `asleep`: drawn muted, in the same columns
