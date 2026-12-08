@@ -17,8 +17,8 @@ import {
 } from "../src/api/api-pages.ts";
 import { ApiReplyError, joinSave, savePage } from "../src/api/api-reply.ts";
 import { callSave, savedLine } from "../src/api/api-agent.ts";
-import { questionLine } from "../src/agent/agent-prompt.mjs";
-import { saveWhat } from "../src/agent/agent-save.mjs";
+import { questionLine } from "../src/agent/agent-prompt.ts";
+import { saveWhat } from "../src/agent/agent-save.ts";
 
 const BASE = "https://shop.example/api";
 const FIRST = `${BASE}/orders?status=open`;
@@ -515,6 +515,15 @@ describe("the edges of the Link header", () => {
     expect(nextTarget(`<${T}>; ;rel=next`)).toBe("");
     expect(nextTarget(`<${T}>; "q"rel=next`)).toBe("");
     expect(nextPage(`<${BASE}/1>; ;rel=prev`, FIRST, BASE, null)).toEqual({ stop: "unread" });
+  });
+
+  test("a parameter name after another character ends the reading, and the link is not read", () => {
+    expect(nextTarget(`<${T}>; rel=next; @x`)).toBe("");
+  });
+
+  test("a target without its > ends the reading, also after a leading comma", () => {
+    expect(nextTarget(`,<${T}`)).toBe("");
+    expect(nextPage(`,<${T}`, FIRST, BASE, null)).toEqual({ stop: "unread" });
   });
 
   test("an unclosed quote ends the reading, and the link is not read", () => {

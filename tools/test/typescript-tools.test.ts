@@ -21,17 +21,22 @@ const ROOT_TS_CONFIGS = ["commitlint.config.ts", "vitest.config.ts"];
 // modules (ADR-027, #1246): sync-core erases their types on the way to Firefox.
 const CORE_TESTS = "packages/vimma-core/test/";
 const CORE_SRC = "packages/vimma-core/src/";
+/** The vendored TOML parser: third-party text kept as it is published (ADR-027, decision 1). */
+const CORE_VENDOR = "packages/vimma-core/src/vendor/";
 
 /**
  * The TypeScript files outside the places ADR-025 and ADR-027 allow it: tools/, the root configs,
  * and vimma-core's tests and modules (as `.ts` only, the one extension their tsconfigs, eslint,
- * Vitest and sync-core read).
+ * Vitest and sync-core read), but not under vendor/.
  */
 function outsideTypeScriptHomes(paths: string[]): string[] {
   return paths.filter(
     (p) =>
       !p.startsWith("tools/") &&
-      !((p.startsWith(CORE_TESTS) || p.startsWith(CORE_SRC)) && p.endsWith(".ts")) &&
+      !(
+        (p.startsWith(CORE_TESTS) || (p.startsWith(CORE_SRC) && !p.startsWith(CORE_VENDOR))) &&
+        p.endsWith(".ts")
+      ) &&
       !ROOT_TS_CONFIGS.includes(p),
   );
 }
@@ -269,16 +274,18 @@ describe("TypeScript under tools/ (ADR-025)", () => {
   });
 
   // #1246: sync-core erases a core .ts module for Firefox (ADR-027); .mts and .cts it does not read.
-  it("lets .ts through in vimma-core's src/, but not .mts or .cts", () => {
+  it("lets .ts through in vimma-core's src/, but not .mts, .cts or a .ts under vendor/", () => {
     const sample = [
       "packages/vimma-core/src/panes/panes.ts",
       "packages/vimma-core/src/panes/panes.mts",
       "packages/vimma-core/src/keys/keys.cts",
+      "packages/vimma-core/src/vendor/smol-toml/x.ts",
       "packages/other/src/x.ts",
     ];
     expect(outsideTypeScriptHomes(sample)).toEqual([
       "packages/vimma-core/src/panes/panes.mts",
       "packages/vimma-core/src/keys/keys.cts",
+      "packages/vimma-core/src/vendor/smol-toml/x.ts",
       "packages/other/src/x.ts",
     ]);
   });

@@ -5,10 +5,10 @@
 // then reaches a handler is still a string label and string kinds (docs/security/12-agents-mcp.md;
 // the mutation run of issue #1119).
 import { describe, test, expect, vi } from "vitest";
-import { parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 
-vi.mock("../src/agent/agent-act.mjs", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/agent/agent-act.mjs")>();
+vi.mock("../src/agent/agent-act.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/agent/agent-act.ts")>();
   return {
     ...real,
     isAgentLabel: (v: unknown) => v === 7 || real.isAgentLabel(v),

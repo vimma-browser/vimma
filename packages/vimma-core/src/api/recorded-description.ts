@@ -12,7 +12,7 @@
  * instead of widening where a call with the user's session may go.
  */
 
-import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.mjs";
+import { isLocalHost, tokenHeaderProblem } from "../config/apis-file.ts";
 import { keptBodyType, keptMediaType, pagingName } from "./recorded-constants.ts";
 import { NAMED_HOSTS, isHostName } from "./recorded-uncovered.ts";
 

@@ -12,7 +12,7 @@ import {
   pauseNotice,
   pausedText,
 } from "../src/api/api-rate.ts";
-import { API_RATE } from "../src/agent/agent.mjs";
+import { API_RATE } from "../src/agent/agent.ts";
 
 const GH = { name: "github", origin: "https://api.github.com" };
 const PET = { name: "petstore", origin: "https://petstore.example" };

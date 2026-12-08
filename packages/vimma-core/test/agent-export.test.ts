@@ -2,7 +2,7 @@
 // `:agent export` and `:agent export reply`; the Markdown of a conversation and of a reply, the
 // file's name, the notices, and which task a transcript entry belongs to.
 import { describe, expect, test } from "vitest";
-import { chatKey, parseAgentCommand } from "../src/agent/agent-chat.mjs";
+import { chatKey, parseAgentCommand } from "../src/agent/agent-chat.ts";
 import {
   conversationMarkdown,
   exportName,
@@ -11,8 +11,8 @@ import {
   savedNotice,
   taskOfEntry,
   uniqueNames,
-} from "../src/agent/agent-export.mjs";
-import type { StoredEntry } from "../src/agent/agent-store.mjs";
+} from "../src/agent/agent-export.ts";
+import type { StoredEntry } from "../src/agent/agent-store.ts";
 
 // 2026-11-29 12:00 local time.
 const DAY = new Date(2026, 10, 29, 12).getTime();

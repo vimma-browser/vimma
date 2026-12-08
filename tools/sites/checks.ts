@@ -37,7 +37,7 @@ import type { Site } from "./site-list.ts";
 import { FOLLOW_TARGET, SNAPSHOT_CSP } from "./snapshot.ts";
 
 /**
- * Vimma's single normal-mode keys (packages/vimma-core/src/config/defaults.mjs, `modal.normal`),
+ * Vimma's single normal-mode keys (packages/vimma-core/src/config/defaults.ts, `modal.normal`),
  * pressed for the page alone (contentPressKey) to see which ones the site uses itself.
  */
 export const SHORTCUT_KEYS = Object.freeze(

@@ -15,6 +15,14 @@ const { VimmaHost } = ChromeUtils.importESModule(
 );
 const { AboutNewTab } = ChromeUtils.importESModule("resource:///modules/AboutNewTab.sys.mjs");
 const { HomePage } = ChromeUtils.importESModule("resource:///modules/HomePage.sys.mjs");
+const { compileKeymap } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/keymap.mjs",
+);
+const { CONFIG_READ_TOPIC } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
+const MAC = AppConstants.platform === "macosx";
 
 const START = "chrome://browser/content/vimma/start/start.html";
 const CMDLINE_ID = "vimma-cmdline";
@@ -123,10 +131,44 @@ add_task(async function vimma_keys_work_on_the_start_page() {
   BrowserTestUtils.removeTab(tab);
 });
 
+/**
+ * The key hint as shown, once it reads `want`.
+ * @param {XULBrowserElement} browser @param {string} want
+ * @returns {Promise<string>}
+ */
+function hintShowing(browser, want) {
+  return SpecialPowers.spawn(browser, [want], async (w) => {
+    const hint = /** @type {HTMLElement} */ (content.document.querySelector(".hint"));
+    const text = () => hint.innerText.replace(/\s+/g, " ").trim();
+    await ContentTaskUtils.waitForCondition(() => text().includes(w), `the hint shows ${w}`);
+    return text();
+  });
+}
+
+add_task(async function the_hint_shows_the_keys_config_toml_binds() {
+  /** @param {Parameters<typeof compileKeymap>[0]} user */
+  const bind = (user) => VimmaHost.configure({ keymap: compileKeymap(user, { mac: MAC }) });
+  bind({ keys: { prefix: "ctrl+a" }, unbind: { normal: ["f"] } });
+  try {
+    const tab = await openStartTab();
+    const remapped = await hintShowing(tab.linkedBrowser, "ctrl+a ? keys");
+    Assert.stringContains(remapped, "ctrl+a shift+b bookmarks", "every key under the new prefix");
+    Assert.ok(!remapped.includes("ctrl+b"), `no ctrl+b is left in "${remapped}"`);
+    Assert.ok(!remapped.includes("hints"), `an unbound key is left out of "${remapped}"`);
+    Assert.ok(!remapped.includes("· ·"), `and leaves no empty gap in "${remapped}"`);
+
+    // A reload of config.toml redraws an open start page.
+    bind({});
+    Services.obs.notifyObservers(null, CONFIG_READ_TOPIC);
+    const back = await hintShowing(tab.linkedBrowser, "ctrl+b ? keys");
+    Assert.stringContains(back, "ctrl+b ? keys · : commands · f hints · ctrl+b shift+b bookmarks");
+    BrowserTestUtils.removeTab(tab);
+  } finally {
+    bind({});
+  }
+});
+
 add_task(async function the_page_shows_the_vimma_and_firefox_versions() {
-  const { AppConstants } = ChromeUtils.importESModule(
-    "resource://gre/modules/AppConstants.sys.mjs",
-  );
   const tab = await openStartTab();
   const state = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
     const doc = content.document;

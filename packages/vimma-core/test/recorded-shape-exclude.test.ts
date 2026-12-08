@@ -4,7 +4,7 @@
 // shape, only its count.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
+import { PAY_PHRASES } from "../src/agent/agent-checkpoint.ts";
 import { EXCLUDE_WORDS, RecordingShapes, excludedBy } from "../src/api/recorded-shape.ts";
 import type { Observation } from "../src/api/recorded-shape.ts";
 import { descriptionText } from "../src/api/recorded-description.ts";

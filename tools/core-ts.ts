@@ -7,7 +7,8 @@
 // moves its types from JSDoc into syntax, and must change nothing in the program Firefox loads:
 //
 //   node tools/core-ts.ts same-program <base>   each core .ts module against the .mjs of its name
-//                                               at <base>: the same program once its types are
+//                                               at <base>, or the .ts when it had converted
+//                                               already: the same program once its types are
 //                                               erased, and each Stryker comment before the same
 //                                               statement
 //   node tools/core-ts.ts fix-imports           rewrite the relative imports that name a core
@@ -173,12 +174,18 @@ function strykerComments(ast: AstNode & { comments: Comment[] }): StrykerComment
  * JavaScript module it replaces: the same syntax tree, positions, comments and the extension of
  * import specifiers aside, and each Stryker comment before the same statement at the same
  * distance (`next-line` means the line right below it).
- * @param before  the .mjs module's text
+ * @param before  the .mjs module's text, or a .ts module's with its types erased
  * @param after  the .ts module's text
  * @param file  the .ts module's path, for messages
+ * @param was  the extension `before` had, for messages
  * @returns  one message per difference; none when the program is the same
  */
-export function programDifferences(before: string, after: string, file: string): string[] {
+export function programDifferences(
+  before: string,
+  after: string,
+  file: string,
+  was: ".mjs" | ".ts" = ".mjs",
+): string[] {
   let erased: string;
   try {
     erased = stripTypes(after, file);
@@ -188,10 +195,10 @@ export function programDifferences(before: string, after: string, file: string):
   const [a, b] = [parse(before), parse(erased)];
   const d = firstDifference(a, b, [1, 1]);
   // A comment's place is a path in the tree, which means the same in both only when the trees are.
-  if (d) return [`${file}:${d[1]}: the program differs from the .mjs at line ${d[0]}`];
+  if (d) return [`${file}:${d[1]}: the program differs from the ${was} at line ${d[0]}`];
   const [sa, sb] = [strykerComments(a), strykerComments(b)];
   if (sa.length !== sb.length) {
-    return [`${file}: ${sb.length} Stryker comments, where the .mjs has ${sa.length}`];
+    return [`${file}: ${sb.length} Stryker comments, where the ${was} has ${sa.length}`];
   }
   const i = sa.findIndex(
     (c, j) =>
@@ -204,8 +211,8 @@ export function programDifferences(before: string, after: string, file: string):
   const [ca, cb] = [sa[i], sb[i]];
   if (!ca || !cb) return [];
   return [
-    `${file}: the Stryker comments differ from the .mjs's: \`${cb.text}\` before line ` +
-      `${cb.line} instead of the statement at the .mjs's line ${ca.line}`,
+    `${file}: the Stryker comments differ from the ${was}'s: \`${cb.text}\` before line ` +
+      `${cb.line} instead of the statement at the ${was}'s line ${ca.line}`,
   ];
 }
 
@@ -230,7 +237,9 @@ function filesUnder(root: string, dir: string, keep: (name: string) => boolean):
 
 /**
  * Runs programDifferences on each TypeScript module of the package in the working tree at `root`,
- * against the .mjs module of the same path at the commit `base`.
+ * against the .mjs module of the same path at the commit `base`, or, for a module that was
+ * TypeScript already there, against that .ts with its types erased: a later conversion branch
+ * must not change those modules' programs either.
  * @returns  how many modules were compared, and the problems
  */
 export function sameProgramAt(root: string, base: string): { files: number; problems: string[] } {
@@ -241,19 +250,39 @@ export function sameProgramAt(root: string, base: string): { files: number; prob
   let files = 0;
   for (const file of modules) {
     const was = file.replace(/\.ts$/, ".mjs");
-    let before: string;
-    try {
-      before = execFileSync("git", ["show", `${base}:${was}`], {
-        cwd: root,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    } catch {
+    const show = (path: string): string | null => {
+      try {
+        return execFileSync("git", ["show", `${base}:${path}`], {
+          cwd: root,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+      } catch {
+        return null;
+      }
+    };
+    const after = readFileSync(join(root, file), "utf8");
+    const mjs = show(was);
+    if (mjs !== null) {
+      files++;
+      problems.push(...programDifferences(mjs, after, file));
+      continue;
+    }
+    const ts = show(file);
+    if (ts === null) {
       problems.push(`${file}: no ${was} at ${base} to compare with`);
       continue;
     }
     files++;
-    problems.push(...programDifferences(before, readFileSync(join(root, file), "utf8"), file));
+    if (ts === after) continue;
+    let erased: string;
+    try {
+      erased = stripTypes(ts, file);
+    } catch (e) {
+      problems.push(`${file} at ${base}: ${(e as Error).message}`);
+      continue;
+    }
+    problems.push(...programDifferences(erased, after, file, ".ts"));
   }
   return { files, problems };
 }

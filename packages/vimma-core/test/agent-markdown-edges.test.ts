@@ -11,7 +11,7 @@ import {
   parseMarkdown,
   type Block,
   type Inline,
-} from "../src/agent/agent-markdown.mjs";
+} from "../src/agent/agent-markdown.ts";
 
 const text = (t: string): Inline => ({ type: "text", text: t });
 const p = (...children: Inline[]): Block => ({ type: "p", children });

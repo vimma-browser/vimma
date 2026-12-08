@@ -12,7 +12,7 @@ import type { RecordedDescription, RecordedOperation } from "../src/api/recorded
 import { recordedIndex } from "../src/api/recorded-index.ts";
 import { buildRecordedRequest, pendingRefusal } from "../src/api/recorded-request.ts";
 import { EXCLUDE_WORDS } from "../src/api/recorded-shape.ts";
-import { PAY_PHRASES } from "../src/agent/agent-checkpoint.mjs";
+import { PAY_PHRASES } from "../src/agent/agent-checkpoint.ts";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),

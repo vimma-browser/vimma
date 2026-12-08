@@ -21,7 +21,7 @@ import {
 } from "../src/api/api-list.ts";
 import { clockTime } from "../src/api/api-rate.ts";
 import { tokenSetText } from "../src/api/api-services.ts";
-import { APIS_DIR } from "../src/config/apis-file.mjs";
+import { APIS_DIR } from "../src/config/apis-file.ts";
 import { readDescription } from "../src/api/recorded-description.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
 import { MAX_ONLY_IDS, isPostSearch } from "../src/api/recorded-propose.ts";

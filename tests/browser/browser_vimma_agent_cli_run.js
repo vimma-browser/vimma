@@ -13,10 +13,12 @@
 
 /* global focusContent -- from head.js */
 /* global tidyTask -- from head_vimma_control.js */
+/* global installTools -- from head_vimma_agent_cli.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global AppConstants, FileUtils -- the browser window's */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_agent_cli.js", this);
 
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
@@ -161,29 +163,33 @@ async function needCtl() {
  * Starts the fake once, untimed, with the PATH its setup test gives it, so that its interpreter
  * has started before setup's `--version` gets VERSION_MS: the first python3 start of a fresh
  * macOS runner took 2 to 5 s, and the first fake the suite runs was listed with no version
- * (#917). @param {string} bin @param {string} dir  the fake's folder
+ * (#917). @param {string} bin @param {string} dir  the fake's PATH
  */
 async function startInterpreter(bin, dir) {
   const proc = await Subprocess.call({
     command: bin,
     arguments: ["--version"],
-    environment: { PATH: `${dir}:/usr/bin:/bin` },
+    environment: { PATH: dir },
     environmentAppend: true,
   });
   await proc.wait();
 }
 
-/** The fake CLI, copied as `claude` into a fresh 0700 folder; its report file beside it. */
+/**
+ * The fake CLI, copied as `claude` into a fresh 0700 folder; its report file beside it, and
+ * `path`, a PATH that finds it and the programs it runs but no agent CLI of the machine's.
+ */
 async function installFake() {
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-fake-cli", 0o700);
   const bin = PathUtils.join(dir, "claude");
   await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_cli.py"), bin);
   await IOUtils.setPermissions(bin, 0o700);
-  await startInterpreter(bin, dir);
+  const path = `${dir}:${await installTools(dir)}`;
+  await startInterpreter(bin, path);
   const report = PathUtils.join(dir, "report.json");
   Services.env.set("FAKE_CLI_REPORT", report);
   Services.prefs.setStringPref(pathPref("claude-code"), bin);
-  return { dir, bin, report };
+  return { dir, bin, report, path };
 }
 
 /**
@@ -226,7 +232,7 @@ const texts = (/** @type {number} */ id) =>
 
 /**
  * The fake CLI that setup installs.
- * @type {{ dir: string, bin: string, report: string }}
+ * @type {{ dir: string, bin: string, report: string, path: string }}
  */
 let fake;
 /** @type {AgentConfig | null} */
@@ -282,8 +288,8 @@ add_setup(async () => {
 addTidyTask(async function test_setup_lists_only_found_clis_and_stores_the_path() {
   const path = Services.env.get("PATH");
   try {
-    // The fake's own folder, and the system's for python3: no real CLI of the machine's.
-    Services.env.set("PATH", `${fake.dir}:/usr/bin:/bin`);
+    // The fake's own folder and the programs it runs: no real CLI of the machine's.
+    Services.env.set("PATH", fake.path);
     const found = await AgentCli.find();
     Assert.deepEqual(
       found.map((f) => f.cli),
@@ -828,7 +834,7 @@ addTidyTask(async function test_elsewhere_the_login_shell_is_never_run() {
     Assert.ok(!(await IOUtils.exists(login.ran)), "Linux's PATH is the session's own");
     // A macOS Vimma started from a terminal has that terminal's PATH, and an interactive shell
     // it started would share the terminal.
-    Services.env.set("PATH", `${fake.dir}:/usr/bin:/bin`);
+    Services.env.set("PATH", fake.path);
     AgentCli._macOS = true;
     const found = await AgentCli.find();
     Assert.ok(!(await IOUtils.exists(login.ran)), "nor on macOS when a terminal gave the PATH");

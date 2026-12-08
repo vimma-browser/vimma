@@ -50,18 +50,23 @@ function linksOf(header: string): { links: Link[]; cut: boolean } {
 }
 
 function linksIn(s: string): { links: Link[]; cut: boolean } {
+  // Stryker disable next-line ArrayDeclaration: find skips a string, whose anchor is a method
   const links: Link[] = [];
   const done = (cut = true) => ({ links, cut });
   let i = 0;
   const space = () => {
+    // Stryker disable next-line StringLiteral: read only while i < s.length, so s[i] is a char
     while (i < s.length && /[ \t]/.test(s[i] ?? "")) i++;
   };
   while (i < s.length) {
+    // Stryker disable next-line StringLiteral: read only while i < s.length, so s[i] is a char
     while (i < s.length && /[ \t,]/.test(s[i] ?? "")) i++;
     if (i >= s.length) break;
     if (s[i] !== "<") return done();
+    // Stryker disable next-line ArithmeticOperator: s[i] is "<"; s[i - 1] a comma, space or none
     const end = s.indexOf(">", i + 1);
     if (end < 0) return done();
+    // Stryker disable next-line StringLiteral: the mutant's rel holds no next either
     const link = { target: s.slice(i + 1, end), rel: "", anchor: false };
     let relSeen = false;
     i = end + 1;
@@ -82,12 +87,14 @@ function linksIn(s: string): { links: Link[]; cut: boolean } {
           i++;
           while (i < s.length && s[i] !== '"') {
             if (s[i] === "\\") i++;
+            // Stryker disable next-line StringLiteral: only past a final \, where done() drops it
             value += s[i] ?? "";
             i++;
           }
           if (i >= s.length) return done();
           i++;
         } else {
+          // Stryker disable next-line OptionalChaining,StringLiteral: a * pattern always matches
           const token = /^[^\s;,]*/.exec(s.slice(i))?.[0] ?? "";
           value = token;
           i += token.length;
@@ -101,6 +108,7 @@ function linksIn(s: string): { links: Link[]; cut: boolean } {
       }
       if (key === "anchor") link.anchor = true;
     }
+    // Stryker disable next-line CallExpression: the loop's own space() skipped these already
     space();
     if (i < s.length && s[i] !== ",") {
       links.push(link);

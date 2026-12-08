@@ -1,13 +1,9 @@
 import { describe, test, expect } from "vitest";
-import {
-  suggestionListOpen,
-  suggestionStep,
-  SUGGESTION_ACTIONS,
-} from "../src/keys/suggestions.mjs";
+import { suggestionListOpen, suggestionStep, SUGGESTION_ACTIONS } from "../src/keys/suggestions.ts";
 
 // docs/specs/page-suggestions.md decision 4: what counts as an open suggestion list.
 
-const popup = (p: Partial<import("../src/keys/suggestions.mjs").PopupSnapshot> = {}) => ({
+const popup = (p: Partial<import("../src/keys/suggestions.ts").PopupSnapshot> = {}) => ({
   role: "listbox",
   rendered: true,
   visible: true,
@@ -15,7 +11,7 @@ const popup = (p: Partial<import("../src/keys/suggestions.mjs").PopupSnapshot> =
   ...p,
 });
 
-const field = (f: Partial<import("../src/keys/suggestions.mjs").FieldSnapshot> = {}) => ({
+const field = (f: Partial<import("../src/keys/suggestions.ts").FieldSnapshot> = {}) => ({
   role: "",
   expanded: "",
   popups: [],

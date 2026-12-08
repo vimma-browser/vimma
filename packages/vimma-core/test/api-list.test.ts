@@ -22,7 +22,8 @@ import {
   tokenItems,
   unusedTokens,
 } from "../src/api/api-list.ts";
-import { pickerKey, openPicker, sectionOf } from "../src/ui/picker.mjs";
+import { pickerKey, openPicker, sectionOf } from "../src/ui/picker.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 
 const KEPT = {
   fileName: "github.toml",
@@ -282,6 +283,13 @@ describe("a tried service's token", () => {
 });
 
 describe("apiItems", () => {
+  // test/comparator.ts: V8 cannot tell the name comparator's mutants apart through the order.
+  test("the name comparator gives each pair its sign, and 0 on a tie", () => {
+    const cmp = comparatorOf<{ name: string }>(() => apiItems([KEPT]), hasKey("fileName"));
+    const rows = ["broken", "github", "petstore"].map((name) => ({ name }));
+    expectOrderSigns(cmp, rows, rows[1]!);
+  });
+
   test("one row a file, sorted by name, each saying its state, base, token, write and operations", () => {
     const items = apiItems([PROPOSED, KEPT, BROKEN]);
     expect(items.map((i) => i.display)).toEqual(["broken", "github", "petstore"]);

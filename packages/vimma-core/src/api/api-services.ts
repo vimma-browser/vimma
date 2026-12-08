@@ -12,7 +12,7 @@
  * is read back only when its key is the one asked for and its index has the shape the converter
  * makes, so a stale or damaged file is downloaded again rather than trusted.
  */
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import {
   FIXED_QUERY,
   INDEX_VERSION,
@@ -30,7 +30,7 @@ import {
   isLocalHost,
   isServiceName,
   serviceValueProblem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.ts";
 import { notCoveredText } from "./recorded-uncovered.ts";
 import { exportOpenApi, exportText } from "./recorded-export.ts";
@@ -38,7 +38,7 @@ import { WAIT_DAYS } from "./recorded-waiting.ts";
 
 import type { ApiIndex } from "./openapi-index.ts";
 import type { NotCovered } from "./recorded-uncovered.ts";
-import type { ApiService } from "../config/apis-file.mjs";
+import type { ApiService } from "../config/apis-file.ts";
 import type { LeftOut, LeftOutReason } from "./recorded-export.ts";
 import type { RecordedDescription } from "./recorded-description.ts";
 

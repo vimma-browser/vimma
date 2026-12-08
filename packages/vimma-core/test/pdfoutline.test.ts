@@ -10,7 +10,7 @@ import {
   parsePdfOutline,
   selectOutlinePage,
   setOutlineQuery,
-} from "../src/ui/pdfoutline.mjs";
+} from "../src/ui/pdfoutline.ts";
 
 // docs/specs/pdf-mode.md decision 10, docs/security/20-pdf-viewer.md section 20 (V8).
 
@@ -219,6 +219,8 @@ describe("selectOutlinePage", () => {
     ]);
     expect(selectOutlinePage(at5, 5)).toBe(at5);
     expect(selectedTitle(selectOutlinePage(at5, 6))).toBe("Chapter 2");
+    // Only the entries on the path are opened; the walk stops at the top.
+    expect(at5.expanded).toEqual([false, true, false, false, true, false, false, false]);
   });
 
   test("a filtered outline stays as typed", () => {

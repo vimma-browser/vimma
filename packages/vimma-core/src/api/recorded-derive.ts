@@ -22,7 +22,7 @@
  *
  * Pure: RecordingShapes (recorded-shape.mjs) feeds it each observed request.
  */
-import { tokenHeaderProblem } from "../config/apis-file.mjs";
+import { tokenHeaderProblem } from "../config/apis-file.ts";
 import { MAX_STORAGE_KEYS_READ, STORAGE_KEY } from "./recorded-description.ts";
 
 import type { DerivedParam, DerivedValue } from "./recorded-description.ts";

@@ -1,7 +1,7 @@
 import { describe, test, expect } from "vitest";
-import { compileKeymap, KeymapError } from "../src/keys/keymap.mjs";
-import { chordFromEvent, formatKey, parseKey, KeyNotationError } from "../src/keys/keys.mjs";
-import { completeCommandLine } from "../src/keys/cmdline.mjs";
+import { compileKeymap, KeymapError } from "../src/keys/keymap.ts";
+import { chordFromEvent, formatKey, parseKey, KeyNotationError } from "../src/keys/keys.ts";
+import { completeCommandLine } from "../src/keys/cmdline.ts";
 
 // Issue #1175: what the mutation tests of keys/ left unpinned.
 

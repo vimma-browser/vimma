@@ -39,13 +39,13 @@ import {
   parseMcpCommand,
   untrustedHeader,
   wrapUntrusted,
-} from "../src/agent/agent.mjs";
-import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.mjs";
-import { CLI_IDS } from "../src/agent/agent-cli.mjs";
-import { siteKey } from "../src/agent/task-sites.mjs";
+} from "../src/agent/agent.ts";
+import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.ts";
+import { CLI_IDS } from "../src/agent/agent-cli.ts";
+import { siteKey } from "../src/agent/task-sites.ts";
 import { callAsk } from "../src/api/api-agent.ts";
 import { budget } from "./budget.ts";
-import type { Admission, LogOutcome } from "../src/agent/agent.mjs";
+import type { Admission, LogOutcome } from "../src/agent/agent.ts";
 
 const MIN = 60_000;
 const READ = "vimma_read_page";
@@ -1778,6 +1778,19 @@ describe("forms by consequence (mcp-consequence K1, K5)", () => {
     expect(q.ask(1, ACT, 8001, { always: true, covered: "j" }).kind).toBe("run");
   });
 
+  test("a call that runs under the grant without asking is not counted as a send", () => {
+    const q = granted();
+    const first = waiting(q.ask(1, ACT, 1000, { always: true, covered: "k" }));
+    q.answer(first.id, { kind: "here", key: "k" }, 1000);
+    for (let i = 0; i < 60; i++) {
+      expect(q.ask(1, ACT, 2000 + i, { covered: "k" }).kind).toBe("run");
+    }
+    for (let i = 0; i < 50; i++) {
+      expect(q.ask(1, ACT, 3000 + i, { always: true, covered: "k" }).kind).toBe("run");
+    }
+    expect(q.ask(1, ACT, 4000, { always: true, covered: "k" }).kind).toBe("wait");
+  });
+
   test("a new grant starts without the old allowance or its count", () => {
     const q = granted();
     const first = waiting(q.ask(1, ACT, 1000, { always: true, covered: "k" }));
@@ -2425,6 +2438,38 @@ describe("a standing write allowance (agent-apis behaviours 39 to 42)", () => {
     const q = allowed(500);
     for (let i = 0; i < 50; i++) expect(q.takeWrite(1, KEY, 2)).not.toBeNull();
     expect(q.takeWrite(1, KEY, 2)).toBeNull();
+    // Only a plain offer's count is read: a function carrying one gets the default.
+    const fn = new AgentQueue();
+    fn.connect(1);
+    fn.answer(waiting(fn.ask(1, READ, 0)).id, { kind: "grant", minutes: 10 }, 0);
+    const offer = Object.assign(() => {}, { count: 3, shape: "s" });
+    fn.answer(
+      waiting(fn.ask(1, "vimma_api_call", 1, { always: true })).id,
+      {
+        kind: "more",
+        key: KEY,
+        data: offer,
+      },
+      1,
+    );
+    expect(fn.takeWrite(1, KEY, 2)?.of).toBe(10);
+  });
+
+  test("a taken write is held until the grant's last millisecond, and not while muted", () => {
+    const end = 10 * 60_000;
+    const q = allowed(50);
+    const gen = q.takeWrite(1, KEY, 2)?.gen ?? -1;
+    expect(q.holdsWrite(1, KEY, gen, end - 1)).toBe(true);
+    expect(q.holdsWrite(1, KEY, gen, end)).toBe(false);
+    // Three noes in a row mute the connection for a minute: no write it took is sent meanwhile.
+    const muted = allowed(50);
+    const g = muted.takeWrite(1, KEY, 2)?.gen ?? -1;
+    for (let i = 0; i < 3; i++) {
+      const asked = waiting(muted.ask(1, "vimma_api_call", 3, { always: true }));
+      muted.answer(asked.id, { kind: "deny" }, 3);
+    }
+    expect(muted.holdsWrite(1, KEY, g, 3 + MUTE_MS - 1)).toBe(false);
+    expect(muted.holdsWrite(1, KEY, g, 3 + MUTE_MS)).toBe(true);
   });
 
   test("m at or after the grant's end stores no allowance, as none may outlast the grant", () => {

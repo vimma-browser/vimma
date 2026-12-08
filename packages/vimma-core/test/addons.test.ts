@@ -1,4 +1,4 @@
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import {
   addonChanged,
   addonItems,
@@ -6,28 +6,29 @@ import {
   bestAddon,
   isListedAddon,
   removeAddonQuestion,
-} from "../src/ui/addons.mjs";
+} from "../src/ui/addons.ts";
 import {
   commandItems,
   commandRecords,
   noCommandsText,
   commandRowText,
   shortcutTakenBy,
-} from "../src/ui/addon-commands.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+} from "../src/ui/addon-commands.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 import {
   ADDON_COMMAND_MAX,
   UNSUPPORTED_COMMANDS,
   addonTargetText,
   parseAddonTarget,
-} from "../src/ui/addon-run.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
-import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
-import { getAction } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+} from "../src/ui/addon-run.ts";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
+import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 
-import type { AddonRecord } from "../src/ui/addons.mjs";
-import type { CommandRecord } from "../src/ui/addon-commands.mjs";
+import type { AddonRecord } from "../src/ui/addons.ts";
+import type { CommandRecord } from "../src/ui/addon-commands.ts";
 
 /** `value`, failing the test where it is missing. */
 const defined = <T>(value: T | undefined): T => {
@@ -205,6 +206,35 @@ describe("row order and fields, whatever order AddonManager reports them in", ()
     expect(items.map((i) => i.addonId)).toEqual([...ids].reverse());
   });
 
+  test("the order holds whichever row the sort passes first, and a full tie compares equal", () => {
+    // V8 passes the later element first, so Node's sort alone cannot tell a comparison that is
+    // only right one way round; Firefox runs this under SpiderMonkey's sort. Each pair is
+    // compared both ways, and a row with itself (as two records that tie on name and id).
+    const sorted = [
+      rec({ id: "a@x", name: "A" }),
+      rec({ id: "b@x", name: "a" }),
+      rec({ id: "c@x", name: "a" }),
+      rec({ id: "a@x", name: "B" }),
+    ];
+    const sort = vi.spyOn(Array.prototype, "sort");
+    let compare: ((a: AddonRecord, b: AddonRecord) => number) | undefined;
+    try {
+      addonItems(sorted);
+      compare = sort.mock.calls[0]?.[0] as typeof compare;
+    } finally {
+      sort.mockRestore();
+    }
+    const cmp = defined(compare);
+    sorted.forEach((a, i) =>
+      sorted.forEach((b, j) => {
+        expect(Math.sign(cmp(a, b)), `${a.name}/${a.id} vs ${b.name}/${b.id}`).toBe(
+          Math.sign(i - j),
+        );
+      }),
+    );
+    expect(cmp(sorted[0]!, { ...sorted[0]! })).toBe(0);
+  });
+
   test("names compare lower-cased: ß is not SS", () => {
     // Upper-cased, "Straße" and "Strasse" would tie and go by id (a@x first); lower-cased they
     // differ, and the collator puts "strasse" first.
@@ -331,6 +361,17 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
     ]);
   });
 
+  // test/comparator.ts: V8 cannot tell the id tie-break's mutants apart through the order.
+  test("the rows' comparator gives each pair its sign, and 0 on a tie", () => {
+    const cmp = comparatorOf<CommandRecord>(() => commandItems([cmd({})], none), hasKey("addonId"));
+    const records = [
+      cmd({ addon: "Alpha", addonId: "b@x" }),
+      cmd({ addon: "beta", addonId: "a@x" }),
+      cmd({ addon: "Beta", addonId: "b@x" }),
+    ];
+    expectOrderSigns(cmp, records, records[1]!);
+  });
+
   test("a row carries no control or bidi character of the add-on's own text", () => {
     const [item] = commandItems(
       [
@@ -354,18 +395,37 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
   });
 
   test("c on an add-on with nothing to list says why, as the layer would", () => {
-    expect(noCommandsText({ name: "Plain", enabled: true, running: true })).toBe(
+    expect(noCommandsText({ name: "Plain", id: "plain@x", enabled: true, running: true })).toBe(
       "Plain has no commands",
     );
-    expect(noCommandsText({ name: "Off", enabled: false, running: false })).toBe(
+    expect(noCommandsText({ name: "Off", id: "off@x", enabled: false, running: false })).toBe(
       "Off is disabled (x in ctrl+b e enables it)",
     );
-    expect(noCommandsText({ name: "Gone", enabled: true, running: false })).toBe(
+    expect(noCommandsText({ name: "Gone", id: "gone@x", enabled: true, running: false })).toBe(
       "Gone is not running",
     );
     // The add-on's own name, without controls and cut to the notice's width.
-    expect(noCommandsText({ name: `B\u202e${"x".repeat(80)}`, enabled: true, running: true })).toBe(
-      `B${"x".repeat(62)}… has no commands`,
+    expect(
+      noCommandsText({ name: `B\u202e${"x".repeat(80)}`, id: "b@x", enabled: true, running: true }),
+    ).toBe(`B${"x".repeat(62)}… has no commands`);
+  });
+
+  test("an add-on whose name shows as nothing is named by its id, else as this add-on", () => {
+    const blank = "\u202e\u0000";
+    expect(noCommandsText({ name: blank, id: "off@x", enabled: false, running: false })).toBe(
+      "off@x is disabled (x in ctrl+b e enables it)",
+    );
+    expect(noCommandsText({ name: blank, id: "gone@x", enabled: true, running: false })).toBe(
+      "gone@x is not running",
+    );
+    expect(noCommandsText({ name: blank, id: "\u202e", enabled: false, running: false })).toBe(
+      "This add-on is disabled (x in ctrl+b e enables it)",
+    );
+    expect(noCommandsText({ name: "", id: "", enabled: true, running: true })).toBe(
+      "This add-on has no commands",
+    );
+    expect(noCommandsText({ name: "", id: "", enabled: true, running: false })).toBe(
+      "This add-on is not running",
     );
   });
 
@@ -567,5 +627,17 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
     expect(items.map((i) => i.addon)).toEqual(
       addonItems([rec({ id: "bw@x", name: "Bitwarden" })]).map((i) => i.display),
     );
+  });
+
+  test("names that differ only in case sort by id", () => {
+    const items = commandItems(
+      [cmd({ addonId: "b@x", addon: "foo" }), cmd({ addonId: "a@x", addon: "Foo" })],
+      none,
+    );
+    expect(items.map((i) => i.addonId)).toEqual(["a@x", "b@x"]);
+  });
+
+  test("spaces around a shortcut's parts are read as Firefox reads them", () => {
+    expect(shortcutTakenBy(" Ctrl + Shift + Y ", compileKeymap())).toBe("downloads");
   });
 });

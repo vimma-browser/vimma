@@ -9,7 +9,7 @@ import {
   FRAME_HINT_KINDS,
   FRAME_HINTS_MAX_TARGETS,
   parseFrameHintsReply,
-} from "../../src/page/frame-hints.mjs";
+} from "../../src/page/frame-hints.ts";
 import { FUZZ_TIMEOUT, fuzz, nastyString, throwsOnly } from "./harness.ts";
 
 const coord = fc.oneof(
