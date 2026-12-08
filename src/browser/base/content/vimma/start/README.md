@@ -7,6 +7,7 @@ The start page, used as the home page and the new-tab page, and as the stand-in 
 **Entry points:** `StartPage.init(window)`, called by `vimma.js`.
 
 **May import (layer 6, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** every folder below it;
-today `core/` and `ui/theme-host.mjs`. Not `about/`, `setup/` or `omarchy/` (same layer).
+today `core/`, `ui/theme-host.mjs`, `host/VimmaHost.sys.mjs` and `config/ConfigHost.sys.mjs`
+(the hint's keys). Not `about/`, `setup/` or `omarchy/` (same layer).
 
 **Read more:** [start-page](../../../../../../docs/specs/start-page.md).
