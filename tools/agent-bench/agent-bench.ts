@@ -47,11 +47,8 @@ import { join } from "node:path";
 import { cpus, release, totalmem } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { keepResultsFor } from "../../packages/vimma-core/src/agent/agent-loop.mjs";
-import {
-  agentTools,
-  AGENT_INSTRUCTIONS,
-} from "../../packages/vimma-core/src/agent/agent-tools.mjs";
+import { keepResultsFor } from "../../packages/vimma-core/src/agent/agent-loop.ts";
+import { agentTools, AGENT_INSTRUCTIONS } from "../../packages/vimma-core/src/agent/agent-tools.ts";
 import { ControlSessions } from "../e2e/control-client.ts";
 import { findVimmaCtl } from "../e2e/driver.ts";
 import { findBuild, launch, quitBrowser } from "../e2e/launcher.ts";
@@ -68,7 +65,7 @@ import { SCRIPTED_PROVIDER, scriptedFetch, shopper } from "./scripted.ts";
 import { OFFLINE_PREFS } from "../sites/sites.ts";
 import { startShop } from "./shop.ts";
 import { loadTwoShops, startTwoShops, twoShopShopper, twoShopsScenario } from "./two-shops.ts";
-import type { Provider } from "../../packages/vimma-core/src/agent/agent-providers.mjs";
+import type { Provider } from "../../packages/vimma-core/src/agent/agent-providers.ts";
 import type { Scenario } from "./run.ts";
 import type { ShoppingList } from "./score.ts";
 import type { Script } from "./scripted.ts";

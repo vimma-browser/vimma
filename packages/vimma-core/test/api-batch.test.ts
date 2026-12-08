@@ -11,7 +11,7 @@ import {
   opensRequestList,
   questionLine,
   requestView,
-} from "../src/agent/agent-prompt.mjs";
+} from "../src/agent/agent-prompt.ts";
 import { ApiAgentError, callResult, callWhat } from "../src/api/api-agent.ts";
 import {
   IdempotencyKeys,

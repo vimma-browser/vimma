@@ -3,7 +3,7 @@
 // result or the error of a call, by what the network answered.
 import { describe, expect, test } from "vitest";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
-import { questionLine } from "../src/agent/agent-prompt.mjs";
+import { questionLine } from "../src/agent/agent-prompt.ts";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,

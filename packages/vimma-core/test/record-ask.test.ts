@@ -30,7 +30,7 @@ import {
   questionLine,
   requestView,
   stepText,
-} from "../src/agent/agent-prompt.mjs";
+} from "../src/agent/agent-prompt.ts";
 import { AGENT_TOOLS, ALWAYS_ASK } from "../src/agent/agent.ts";
 
 const text = (line: { parts: { text: string }[] }) => line.parts.map((p) => p.text).join("");

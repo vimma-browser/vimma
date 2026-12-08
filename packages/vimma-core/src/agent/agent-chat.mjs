@@ -21,14 +21,14 @@ import {
   moreAnswerText,
   refusedCall,
   stepText,
-} from "./agent-prompt.mjs";
-import { LOCAL_SERVERS } from "./agent-setup.mjs";
+} from "./agent-prompt.ts";
+import { LOCAL_SERVERS } from "./agent-setup.ts";
 import { formatConfigError } from "../config/config.ts";
 
 /**
- * @typedef {import("./agent-loop.mjs").TaskEvent} TaskEvent
+ * @typedef {import("./agent-loop.ts").TaskEvent} TaskEvent
  * @typedef {import("./agent-budget.ts").Exceeded} Exceeded
- * @typedef {import("./agent-providers.mjs").ToolCall} ToolCall
+ * @typedef {import("./agent-providers.ts").ToolCall} ToolCall
  * @typedef {{ kind: "user" | "agent" | "step" | "checkpoint" | "notice" | "end" | "own"
  *   | "hint", text: string, outcome?: string, warn?: boolean, id?: string, detail?: string }} Entry
  *   `outcome`: a step's or a checkpoint's, as it changes; `warn`: an end the user should read;

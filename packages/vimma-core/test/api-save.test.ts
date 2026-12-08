@@ -16,8 +16,8 @@ import {
   noGrant,
   questionLine,
   requestView,
-} from "../src/agent/agent-prompt.mjs";
-import { toolCommand, toolResult } from "../src/agent/agent-results.mjs";
+} from "../src/agent/agent-prompt.ts";
+import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { saveAsProblem, saveWhat } from "../src/agent/agent-save.mjs";
 import { budget } from "./budget.ts";
 

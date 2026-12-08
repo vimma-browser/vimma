@@ -40,7 +40,7 @@ import {
   untrustedHeader,
   wrapUntrusted,
 } from "../src/agent/agent.ts";
-import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.mjs";
+import { logCells, logRow, promptKey } from "../src/agent/agent-prompt.ts";
 import { CLI_IDS } from "../src/agent/agent-cli.mjs";
 import { siteKey } from "../src/agent/task-sites.ts";
 import { callAsk } from "../src/api/api-agent.ts";

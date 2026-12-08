@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildRequest } from "../../../packages/vimma-core/src/agent/agent-providers.mjs";
+import { buildRequest } from "../../../packages/vimma-core/src/agent/agent-providers.ts";
 import { formatBreakdown, requestParts, timedFetch } from "../breakdown.ts";
 import type {
   ChatMessage,
   ToolDef,
-} from "../../../packages/vimma-core/src/agent/agent-providers.mjs";
+} from "../../../packages/vimma-core/src/agent/agent-providers.ts";
 
 const TOOLS: ToolDef[] = [
   { name: "vimma_open", description: "Opens a page.", inputSchema: { type: "object" } },

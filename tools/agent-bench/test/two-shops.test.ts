@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   agentTools,
   AGENT_INSTRUCTIONS,
-} from "../../../packages/vimma-core/src/agent/agent-tools.mjs";
+} from "../../../packages/vimma-core/src/agent/agent-tools.ts";
 import { OPEN_RATE } from "../../../packages/vimma-core/src/agent/agent.ts";
 import { runOne, tabIds, waitOutRate } from "../run.ts";
 import { passes } from "../score.ts";
@@ -19,7 +19,7 @@ import {
   twoShopsScenario,
   twoShopsTask,
 } from "../two-shops.ts";
-import type { RunTool } from "../../../packages/vimma-core/src/agent/agent-loop.mjs";
+import type { RunTool } from "../../../packages/vimma-core/src/agent/agent-loop.ts";
 import type { ScriptRequest } from "../scripted.ts";
 import type { Shop } from "../two-shops.ts";
 

@@ -10,7 +10,7 @@ import {
   planMcpSwitch,
   mcpState,
 } from "../src/agent/agent.ts";
-import { logMatches, logPlace } from "../src/agent/agent-prompt.mjs";
+import { logMatches, logPlace } from "../src/agent/agent-prompt.ts";
 import { workspaceItems } from "../src/ui/picker.ts";
 import { parseCommandLine as parseCommand } from "../src/keys/cmdline.ts";
 import { ACTIONS, getAction } from "../src/keys/actions.ts";

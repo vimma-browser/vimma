@@ -10,46 +10,65 @@
 // the browser runs it against its agent commands. Everything that keeps the agent safe (the
 // gate, grants, checkpoints, confinement) is the runner's side; the loop only bounds the task.
 
-import { ProviderError, callModel, isLocalEndpoint } from "./agent-providers.mjs";
-import { isFinalRefusal } from "./agent-results.mjs";
+import { ProviderError, callModel, isLocalEndpoint } from "./agent-providers.ts";
+import { isFinalRefusal } from "./agent-results.ts";
 import { UNTRUSTED_FROM } from "./agent.ts";
+import type {
+  ChatMessage,
+  Fetch,
+  Provider,
+  ToolCall,
+  ToolContent,
+  ToolDef,
+  ToolResult,
+  Usage,
+} from "./agent-providers.ts";
+import type { Budget, Exceeded } from "./agent-budget.ts";
 
 /**
- * @typedef {import("./agent-providers.mjs").ChatMessage} ChatMessage
- * @typedef {import("./agent-providers.mjs").ToolCall} ToolCall
- * @typedef {import("./agent-providers.mjs").ToolResult} ToolResult
- * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
- * @typedef {import("./agent-providers.mjs").ToolDef} ToolDef
- * @typedef {import("./agent-providers.mjs").Provider} Provider
- * @typedef {import("./agent-providers.mjs").Fetch} Fetch
- * @typedef {import("./agent-providers.mjs").Usage} Usage
- * @typedef {import("./agent-budget.ts").Budget} Budget
- * @typedef {import("./agent-budget.ts").Exceeded} Exceeded
- *
- * @typedef {(name: string, args: Record<string, unknown>, opts: { signal: AbortSignal })
- *   => Promise<{ content?: ToolContent[], isError?: boolean }>} RunTool
- *   One tool call, answered as MCP's CallToolResult: through the gate, so it may wait for the
- *   user's answer and come back denied (`isError`).
- * @typedef {{ type: "usage", usage: Usage }
- *   | { type: "reply", text: string }
- *   | { type: "call", call: ToolCall }
- *   | { type: "refused", call: ToolCall, reason: string }
- *   | { type: "result", call: ToolCall, result: ToolResult }
- *   | { type: "steer", text: string }
- *   | { type: "server-error", error: string }
- *   | { type: "waiting", seconds: number, reason: "rate limit" | "network error" }} TaskEvent
- *   What the transcript shows as the task runs. `waiting`: the provider's turn is sent again
- *   after `seconds` (docs/specs/agent-chat-v2.md Behaviour 10).
- * @typedef {(ms: number, signal: AbortSignal) => Promise<void>} Sleep
- *   Resolves after `ms`, or as soon as `signal` aborts.
- * @typedef {{ outcome: "done" | "stopped" | "budget" | "error", messages: ChatMessage[],
- *   reply?: string, exceeded?: Exceeded, error?: string, after?: ToolCall | null,
- *   status?: number, waited?: boolean, by?: string, login?: string }} TaskResult
- *   `after`: for a stopped task, the step that ran last (`stopped after "clicked …"`);
- *   `status`: the provider's HTTP status when it refused the request; `waited`: a rate limit or
- *   network error that outlasted its waits; `by`, `login`: an agent CLI's, agent-cli.mjs's
- *   CliStop and cliLoginHint
+ * One tool call, answered as MCP's CallToolResult: through the gate, so it may wait for the
+ * user's answer and come back denied (`isError`).
  */
+export type RunTool = (
+  name: string,
+  args: Record<string, unknown>,
+  opts: { signal: AbortSignal },
+) => Promise<{ content?: ToolContent[]; isError?: boolean }>;
+/**
+ * What the transcript shows as the task runs. `waiting`: the provider's turn is sent again
+ * after `seconds` (docs/specs/agent-chat-v2.md Behaviour 10).
+ */
+export type TaskEvent =
+  | { type: "usage"; usage: Usage }
+  | { type: "reply"; text: string }
+  | { type: "call"; call: ToolCall }
+  | { type: "refused"; call: ToolCall; reason: string }
+  | { type: "result"; call: ToolCall; result: ToolResult }
+  | { type: "steer"; text: string }
+  | { type: "server-error"; error: string }
+  | { type: "waiting"; seconds: number; reason: "rate limit" | "network error" };
+/** A wait for the provider: its seconds and why, or the text that ends the task. */
+type Wait = { seconds: number; reason: "rate limit" | "network error" } | { end: string | null };
+/** Resolves after `ms`, or as soon as `signal` aborts. */
+export type Sleep = (ms: number, signal: AbortSignal) => Promise<void>;
+/**
+ * `after`: for a stopped task, the step that ran last (`stopped after "clicked …"`);
+ * `status`: the provider's HTTP status when it refused the request; `waited`: a rate limit or
+ * network error that outlasted its waits; `by`, `login`: an agent CLI's, agent-cli.mjs's
+ * CliStop and cliLoginHint.
+ */
+export type TaskResult = {
+  outcome: "done" | "stopped" | "budget" | "error";
+  messages: ChatMessage[];
+  reply?: string;
+  exceeded?: Exceeded;
+  error?: string;
+  after?: ToolCall | null;
+  status?: number;
+  waited?: boolean;
+  by?: string;
+  login?: string;
+};
 
 const STOPPED = "Not run: the task was stopped.";
 const OVER_BUDGET = "Not run: the task reached its budget.";
@@ -87,10 +106,8 @@ export const MAX_RETRY_AFTER = 120;
 /**
  * The seconds a `Retry-After` header asks for (RFC 9110 10.2.3: whole seconds, or an HTTP date),
  * or null when it says neither. A date in the past is 0.
- * @param {string | null | undefined} header @param {number} now
- * @returns {number | null}
  */
-export function retryAfterSeconds(header, now) {
+export function retryAfterSeconds(header: string | null | undefined, now: number): number | null {
   const value = (header ?? "").trim();
   if (!value) return null;
   if (/^\d+$/.test(value)) return Number(value);
@@ -104,21 +121,20 @@ export function retryAfterSeconds(header, now) {
 /**
  * A Sleep on the given timers: the loop's own uses the global's, and a module whose global has
  * none (a chrome `.sys.mjs`) passes Timer.sys.mjs's.
- * @template T
- * @param {(f: () => void, ms: number) => T} set @param {(timer: T) => void} clear
- * @returns {Sleep}
  */
-export const sleepWith = (set, clear) => (ms, signal) =>
-  new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const done = () => {
-      clear(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = set(done, ms);
-    signal.addEventListener("abort", done);
-  });
+export const sleepWith =
+  <T>(set: (f: () => void, ms: number) => T, clear: (timer: T) => void): Sleep =>
+  (ms, signal) =>
+    new Promise((resolve) => {
+      if (signal.aborted) return resolve();
+      const done = () => {
+        clear(timer);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = set(done, ms);
+      signal.addEventListener("abort", done);
+    });
 
 /**
  * How many of the latest tool results a request to a hosted provider carries whole, when
@@ -137,9 +153,8 @@ export const KEEP_RESULTS_LOCAL = 20;
 /**
  * The `keepResults` a task runs with: `[agent] keep_results` when set, else by where the
  * provider runs.
- * @param {Provider} provider @param {number | null | undefined} configured
  */
-export function keepResultsFor(provider, configured) {
+export function keepResultsFor(provider: Provider, configured: number | null | undefined) {
   if (configured != null) return configured;
   return isLocalEndpoint(provider.endpoint) ? KEEP_RESULTS_LOCAL : KEEP_RESULTS;
 }
@@ -160,10 +175,8 @@ export const LEFT_OUT =
  * messages and the agent's replies are never touched, nor a result no longer than its left-out form (one line already, or
  * a short step's report).
  * `keep` 0 leaves nothing out.
- * @param {ChatMessage[]} messages @param {number} keep
- * @returns {ChatMessage[]}
  */
-export function pruneResults(messages, keep) {
+export function pruneResults(messages: ChatMessage[], keep: number): ChatMessage[] {
   const leave = leftOutCount(messages, keep);
   if (leave === 0) return messages;
   let seen = 0;
@@ -179,9 +192,8 @@ export function pruneResults(messages, keep) {
 /**
  * How many of the oldest tool results pruneResults leaves out (some of them may be short enough
  * to stay as they are).
- * @param {ChatMessage[]} messages @param {number} keep
  */
-function leftOutCount(messages, keep) {
+function leftOutCount(messages: ChatMessage[], keep: number) {
   if (!(keep > 0)) return 0;
   let total = 0;
   for (const m of messages) if (m.role === "tool") total += m.results.length;
@@ -189,8 +201,7 @@ function leftOutCount(messages, keep) {
   return total < keep ? 0 : Math.floor((total - keep) / keep) * keep;
 }
 
-/** @param {ToolResult} r @returns {ToolResult} */
-function leaveOut(r) {
+function leaveOut(r: ToolResult): ToolResult {
   if (r.isError) return r;
   const first = r.content.find((c) => c.type === "text");
   // A page's line is kept whole, even when its title breaks it, so the title never loses the
@@ -210,8 +221,7 @@ function leaveOut(r) {
   return { ...r, content: [{ type: "text", text }] };
 }
 
-/** @type {Record<string, (v: unknown) => boolean>} */
-const TYPES = {
+const TYPES: Record<string, (v: unknown) => boolean> = {
   string: (v) => typeof v === "string",
   integer: (v) => Number.isInteger(v),
   // Only a number is finite.
@@ -226,15 +236,13 @@ const TYPES = {
  * exist, arguments that are not an object, a missing or unknown argument, a wrong type at the
  * top level); the runner checks the rest, as it does for MCP agents. Refusing these here gives
  * the model a plain reason and spends no gate question on them.
- * @param {ToolCall} call @param {ToolDef[]} tools
- * @returns {string | null}
  */
-export function checkToolCall(call, tools) {
+export function checkToolCall(call: ToolCall, tools: ToolDef[]): string | null {
   if (call.error) return call.error;
   const tool = tools.find((t) => t.name === call.name);
   if (!tool) return `there is no tool named ${JSON.stringify(call.name)}`;
   // A call without an error has an object as its arguments (agent-providers.mjs, toolCall).
-  const args = /** @type {Record<string, unknown>} */ (call.args);
+  const args = call.args!;
   const schema = tool.inputSchema;
   const props = schema.properties ?? {};
   for (const name of schema.required ?? [])
@@ -249,7 +257,7 @@ export function checkToolCall(call, tools) {
     }
     // No type, or a list of types (a key of their names joined by commas), has no check in
     // TYPES: the runner checks those. `type` is from Vimma's own tools/list, never the model's.
-    const type = /** @type {string} */ (prop.type);
+    const type = prop.type as string;
     const is = TYPES[type];
     if (is && !is(value)) {
       const article = /^[aeiou]/.test(type) ? "an" : "a";
@@ -263,22 +271,18 @@ export function checkToolCall(call, tools) {
  * The conversation as a reopened or cleared one sends it (Behaviour 21-22): the user's
  * messages (Vimma's task summaries among them) and the agent's replies, without tool calls,
  * tool results or the page text in them.
- * @param {ChatMessage[]} messages
- * @returns {ChatMessage[]}
  */
-export function clearContext(messages) {
+export function clearContext(messages: ChatMessage[]): ChatMessage[] {
   return messages.flatMap(clearOne);
 }
 
-/** @param {ChatMessage} m @returns {ChatMessage[]} */
-function clearOne(m) {
+function clearOne(m: ChatMessage): ChatMessage[] {
   if (m.role === "user") return [{ role: "user", text: m.text }];
   if (m.role === "assistant" && m.text) return [{ role: "assistant", text: m.text, toolCalls: [] }];
   return [];
 }
 
-/** @param {ToolCall} call @param {string} text @returns {ToolResult} */
-const notRun = (call, text) => ({
+const notRun = (call: ToolCall, text: string): ToolResult => ({
   id: call.id,
   name: call.name,
   isError: true,
@@ -290,25 +294,33 @@ const notRun = (call, text) => ({
  * message that reaches the model at its next turn (Behaviour 15); `stop` aborts the request
  * in flight and starts no further step, while a step already running finishes, since a click
  * that has happened cannot be undone (Behaviour 16).
- * @param {{ provider: Provider, fetch: Fetch, key: string, system: string,
- *   tools: ToolDef[] | (() => ToolDef[]),
- *   messages: ChatMessage[], runTool: RunTool, budget: Budget, localOnly?: boolean,
- *   keepResults?: number | null, onEvent?: (e: TaskEvent) => void, onLeftOut?: () => void,
- *   sleep?: Sleep, now?: () => number }} opts
- *   `tools`: the list, or a function read for each request and each tool call's check, so that a
- *   tool added during the task is offered from the next request and one taken away is refused
- *   from then (docs/specs/recorded-apis.md behaviour 54).
- *   `keepResults`: see pruneResults; keepResultsFor the provider when left out.
- *   `sleep`: how a wait for the provider waits (the global's timers when left out); `now`: the
- *   clock a `Retry-After` date is read against.
- *   `onLeftOut`: called before a request that leaves out a block of results the conversation's
- *   requests so far had whole, so the runner can stop pointing at them (agent-speed S4).
- * @returns {{ steer(text: string): void, stop(): void, done: Promise<TaskResult> }}
+ * `tools`: the list, or a function read for each request and each tool call's check, so that a
+ * tool added during the task is offered from the next request and one taken away is refused
+ * from then (docs/specs/recorded-apis.md behaviour 54).
+ * `keepResults`: see pruneResults; keepResultsFor the provider when left out.
+ * `sleep`: how a wait for the provider waits (the global's timers when left out); `now`: the
+ * clock a `Retry-After` date is read against.
+ * `onLeftOut`: called before a request that leaves out a block of results the conversation's
+ * requests so far had whole, so the runner can stop pointing at them (agent-speed S4).
  */
-export function startTask(opts) {
+export function startTask(opts: {
+  provider: Provider;
+  fetch: Fetch;
+  key: string;
+  system: string;
+  tools: ToolDef[] | (() => ToolDef[]);
+  messages: ChatMessage[];
+  runTool: RunTool;
+  budget: Budget;
+  localOnly?: boolean;
+  keepResults?: number | null;
+  onEvent?: (e: TaskEvent) => void;
+  onLeftOut?: () => void;
+  sleep?: Sleep;
+  now?: () => number;
+}): { steer(text: string): void; stop(): void; done: Promise<TaskResult> } {
   const abort = new AbortController();
-  /** @type {string[]} */
-  const pending = [];
+  const pending: string[] = [];
   // Started on a later microtask, so a `stop` right after `startTask` sends nothing.
   const done = Promise.resolve().then(() => run(opts, abort.signal, pending));
   return {
@@ -318,12 +330,11 @@ export function startTask(opts) {
   };
 }
 
-/**
- * @param {Parameters<typeof startTask>[0]} opts
- * @param {AbortSignal} signal @param {string[]} pending
- * @returns {Promise<TaskResult>}
- */
-async function run(opts, signal, pending) {
+async function run(
+  opts: Parameters<typeof startTask>[0],
+  signal: AbortSignal,
+  pending: string[],
+): Promise<TaskResult> {
   const { provider, budget, runTool } = opts;
   const tools = () => (typeof opts.tools === "function" ? opts.tools() : opts.tools);
   const emit = opts.onEvent ?? (() => {});
@@ -331,9 +342,8 @@ async function run(opts, signal, pending) {
   const keep = keepResultsFor(provider, opts.keepResults);
   // An earlier task of the conversation sent these left out already.
   let leftOut = leftOutCount(messages, keep);
-  /** @type {ToolCall | null} */
-  let after = null;
-  const stopped = () => ({ outcome: /** @type {const} */ ("stopped"), messages, after });
+  let after: ToolCall | null = null;
+  const stopped = (): TaskResult => ({ outcome: "stopped", messages, after });
 
   let serverErrors = 0;
   // 429s and network errors in a row, each counted on its own as SERVER_ERRORS is: only an
@@ -345,11 +355,8 @@ async function run(opts, signal, pending) {
   /**
    * How a provider's error is waited out: the seconds and why, `end` when it ends the task
    * (null: with the error's own text), or null when it is no wait's (Behaviours 8-9).
-   * @param {ProviderError} e
-   * @returns {{ seconds: number, reason: "rate limit" | "network error" }
-   *   | { end: string | null } | null}
    */
-  const waitFor = (e) => {
+  const waitFor = (e: ProviderError): Wait | null => {
     if (e.network) {
       const seconds = NETWORK_WAITS[networkErrors++];
       return seconds === undefined ? { end: null } : { seconds, reason: "network error" };
@@ -365,11 +372,10 @@ async function run(opts, signal, pending) {
   /**
    * The last refused call as `name args`, and how many times in a row it was refused; null when
    * the last call was not refused.
-   * @type {{ key: string, times: number } | null}
    */
-  let refused = null;
-  /** @param {ToolCall} call @param {boolean} wasRefused @returns {boolean} the limit is reached */
-  const count = (call, wasRefused) => {
+  let refused: { key: string; times: number } | null = null;
+  /** Whether the limit is reached. */
+  const count = (call: ToolCall, wasRefused: boolean): boolean => {
     if (!wasRefused) {
       refused = null;
       return false;
@@ -437,7 +443,7 @@ async function run(opts, signal, pending) {
       messages.push({
         role: "user",
         text: `(Vimma: the model server failed on your last turn with HTTP status ${
-          /** @type {ProviderError} */ (e).status
+          (e as ProviderError).status
         }. Go on with the task.)`,
       });
       continue;
@@ -456,13 +462,10 @@ async function run(opts, signal, pending) {
       return { outcome: "done", messages, reply: message.text };
     }
 
-    /** @type {ToolResult[]} */
-    const results = [];
+    const results: ToolResult[] = [];
     messages.push({ role: "tool", results });
-    /** @type {Exceeded | null} */
-    let exceeded = budget.exceeded();
-    /** @type {ToolCall | null} */
-    let repeated = null;
+    let exceeded: Exceeded | null = budget.exceeded();
+    let repeated: ToolCall | null = null;
     for (const call of message.toolCalls) {
       if (repeated) {
         results.push(notRun(call, STOPPED));
@@ -488,10 +491,9 @@ async function run(opts, signal, pending) {
         continue;
       }
       emit({ type: "call", call });
-      /** @type {ToolResult} */
-      let result;
+      let result: ToolResult;
       try {
-        const r = await runTool(call.name, /** @type {Record<string, unknown>} */ (call.args), {
+        const r = await runTool(call.name, call.args!, {
           signal,
         });
         result = { id: call.id, name: call.name, isError: !!r?.isError, content: r?.content ?? [] };

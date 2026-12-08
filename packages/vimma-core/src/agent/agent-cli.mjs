@@ -641,7 +641,7 @@ const KEPT_CUT = "[cut: Vimma keeps at most 100,000 characters of earlier reads]
  * A `vimma_read_page` result as the CLI was given it (agent-results toolResult, which mirrors
  * mcp/render.rs), as the text to keep for the next run; null for an error. Not rendered here:
  * agent-results reaches config.mjs, which imports this module.
- * @param {import("./agent-results.mjs").CallToolResult} rendered
+ * @param {import("./agent-results.ts").CallToolResult} rendered
  * @returns {string | null}
  */
 export function keptRead(rendered) {
