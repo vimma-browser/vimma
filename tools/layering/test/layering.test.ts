@@ -406,6 +406,16 @@ describe("jarErrors: a module is packaged from its own path or from erased/ with
     ).toEqual([]);
   });
 
+  // sync-browser erases no declaration file, so erased/<path>.d.mjs is never its output.
+  test("a declaration file's name is not a module's erased copy", () => {
+    expect(
+      jarErrors(
+        jar("        content/browser/vimma/host/types.d.mjs      (erased/host/types.d.mjs)"),
+        new Set(["host/types.d.mts"]),
+      ),
+    ).toEqual([MOVED(2, "host/types.d.mjs", "erased/host/types.d.mjs")]);
+  });
+
   test("erased/ without its .mts source, with a .mjs twin, or under another URL fails", () => {
     expect(
       jarErrors(

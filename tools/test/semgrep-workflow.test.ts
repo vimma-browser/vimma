@@ -3,7 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { load } from "js-yaml";
@@ -22,6 +29,8 @@ const IGNORE = new URL("../../.semgrepignore", import.meta.url);
 interface Step {
   name?: string;
   run?: string;
+  uses?: string;
+  with?: Record<string, string>;
 }
 interface Workflow {
   jobs: { scan: { env: Record<string, string>; steps: Step[] } };
@@ -34,19 +43,50 @@ const step = (name: string) => {
   return found.run;
 };
 
-/** A docker stand-in that records its arguments and writes the outputs semgrep would. */
-const FAKE_DOCKER = `#!/bin/sh
-printf '%s\\n' "$@" > "$CALLS"
+/**
+ * A docker stand-in that records the arguments of each call and writes the reports semgrep would,
+ * through the `-v <host>:/out` mount: one finding per pass, `first` for the walk of the tree and
+ * `mts` for the pass with --scan-unknown-extensions. With FAKE_SILENT set it writes nothing.
+ */
+const FAKE_DOCKER = `#!/bin/bash
+printf '%s\\n' "$@" >> "$CALLS"
+printf '%s\\n' "-----" >> "$CALLS"
+[ -n "$FAKE_SILENT" ] && exit 0
+out=""
+pass=first
 for a in "$@"; do
   case "$a" in
-    --sarif-output=*) printf '%s' '{"version":"2.1.0","runs":[{"results":[{"ruleId":"mts.rule"}]}]}' > "\${a#*=}" ;;
-    --json-output=*) printf '%s' '{"results":[{"path":"mts","extra":{"severity":"ERROR"}}],"errors":[]}' > "\${a#*=}" ;;
+    *:/out) out="\${a%:/out}" ;;
+    --scan-unknown-extensions) pass=mts ;;
+  esac
+done
+for a in "$@"; do
+  case "$a" in
+    --sarif-output=/out/*) printf '{"version":"2.1.0","runs":[{"results":[{"ruleId":"%s.rule"}]}]}' "$pass" > "$out/\${a#--sarif-output=/out/}" ;;
+    --json-output=/out/*) printf '{"results":[{"path":"%s","extra":{"severity":"ERROR"}}],"errors":[]}' "$pass" > "$out/\${a#--json-output=/out/}" ;;
   esac
 done
 `;
 
-/** Runs the .mts pass in a git repository holding `files`, after a first pass's outputs. */
-function runPass(files: string[]) {
+/** Runs a step's script in `root` with the fake docker; returns the process result. */
+function runStep(root: string, name: string, extra: Record<string, string> = {}) {
+  return spawnSync("bash", ["-e", "-c", step(name)], {
+    cwd: root,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${join(root, ".bin")}:${process.env["PATH"] ?? ""}`,
+      CALLS: join(root, ".calls"),
+      RUNNER_TEMP: join(root, ".runner-temp"),
+      GITHUB_STEP_SUMMARY: join(root, ".summary"),
+      SEMGREP_IMAGE: "semgrep-image",
+      ...extra,
+    },
+  });
+}
+
+/** A git repository holding `files`, with the fake docker beside it. */
+function checkout(files: string[]): string {
   const root = tempDir("vimma-semgrep-");
   for (const f of files) {
     mkdirSync(dirname(join(root, f)), { recursive: true });
@@ -54,36 +94,31 @@ function runPass(files: string[]) {
   }
   execFileSync("git", ["init", "-q"], { cwd: root });
   execFileSync("git", ["add", "."], { cwd: root });
-  writeFileSync(
-    join(root, "semgrep.sarif"),
-    '{"version":"2.1.0","runs":[{"results":[{"ruleId":"first.rule"}]}]}',
-  );
-  writeFileSync(
-    join(root, "semgrep.json"),
-    '{"results":[{"path":"first","extra":{"severity":"WARNING"}}],"errors":[]}',
-  );
-  const bin = join(root, ".bin");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "docker"), FAKE_DOCKER);
-  chmodSync(join(bin, "docker"), 0o755);
-  const calls = join(root, ".calls");
-  const runnerTemp = join(root, ".runner-temp");
-  mkdirSync(runnerTemp);
-  const run = spawnSync("bash", ["-e", "-c", step("Semgrep scan of .mts files")], {
-    cwd: root,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${bin}:${process.env["PATH"] ?? ""}`,
-      CALLS: calls,
-      RUNNER_TEMP: runnerTemp,
-      SEMGREP_IMAGE: "semgrep-image",
-    },
-  });
-  const read = (f: string) => JSON.parse(readFileSync(join(root, f), "utf8")) as unknown;
+  mkdirSync(join(root, ".bin"));
+  writeFileSync(join(root, ".bin/docker"), FAKE_DOCKER);
+  chmodSync(join(root, ".bin/docker"), 0o755);
+  mkdirSync(join(root, ".runner-temp"));
+  return root;
+}
+
+/** Runs both passes in a checkout holding `files`. */
+function runPass(files: string[], prepare: (root: string) => void = () => {}) {
+  const root = checkout(files);
+  prepare(root);
+  const first = runStep(root, "Semgrep scan");
+  const run = runStep(root, "Semgrep scan of .mts files");
+  const calls = existsSync(join(root, ".calls"))
+    ? readFileSync(join(root, ".calls"), "utf8").split("-----\n").filter(Boolean)
+    : [];
+  const report = join(root, ".runner-temp/semgrep");
+  const read = (f: string) => JSON.parse(readFileSync(join(report, f), "utf8")) as unknown;
   return {
+    root,
+    first,
     run,
-    args: existsSync(calls) ? readFileSync(calls, "utf8").split("\n").filter(Boolean) : null,
+    // The .mts pass's call, when it ran.
+    args: calls[1]?.split("\n").filter(Boolean) ?? null,
+    firstArgs: calls[0]?.split("\n").filter(Boolean) ?? [],
     sarif: read("semgrep.sarif") as { runs: { results: { ruleId: string }[] }[] },
     json: read("semgrep.json") as { results: { path: string }[] },
   };
@@ -116,6 +151,41 @@ describe("semgrep.yml scans the .mts files too", () => {
     ]);
   });
 
+  // The checkout's paths are the pull request's: the reports are written to and read from the
+  // runner's temp folder, mounted at /out, whatever the checkout holds under their names.
+  it("writes every report outside the checkout, whatever the checkout holds under their names", () => {
+    const names = ["semgrep.json", "semgrep.sarif", "semgrep-mts.json", "semgrep-mts.sarif"];
+    const { first, run, firstArgs, args, json } = runPass(
+      ["src/browser/base/content/vimma/start/start.mts"],
+      (root) => {
+        for (const n of names) symlinkSync("/dev/null", join(root, n));
+        execFileSync("git", ["add", "."], { cwd: root });
+      },
+    );
+    expect(first.status, first.stderr).toBe(0);
+    expect(run.status, run.stderr).toBe(0);
+    for (const a of [...firstArgs, ...(args ?? [])].filter((x) => /^--\w+-output=/.test(x)))
+      expect(a).toMatch(/^--(?:sarif|json)-output=\/out\/[\w.-]+$/);
+    expect(json.results.map((r) => r.path)).toEqual(["first", "mts"]);
+  });
+
+  it("fails when a pass leaves no report, rather than merge what is there", () => {
+    const root = checkout(["src/browser/base/content/vimma/start/start.mts"]);
+    expect(runStep(root, "Semgrep scan").status).toBe(0);
+    expect(runStep(root, "Semgrep scan of .mts files", { FAKE_SILENT: "1" }).status).not.toBe(0);
+    const silent = checkout(["tools/a.ts"]);
+    expect(runStep(silent, "Semgrep scan", { FAKE_SILENT: "1" }).status).not.toBe(0);
+  });
+
+  it("fails the job on an ERROR finding of either pass, and on a report it cannot read", () => {
+    const { root } = runPass(["src/browser/base/content/vimma/start/start.mts"]);
+    const fail = runStep(root, "Fail on ERROR findings");
+    expect(fail.status).toBe(1);
+    expect(fail.stdout).toContain("ERROR mts:");
+    writeFileSync(join(root, ".runner-temp/semgrep/semgrep.json"), "not json");
+    expect(runStep(root, "Fail on ERROR findings").status).not.toBe(0);
+  });
+
   it("merges its results into the SARIF the job uploads and the JSON it fails on", () => {
     const { sarif, json } = runPass(["src/browser/base/content/vimma/start/start.mts"]);
     expect(sarif.runs.flatMap((r) => r.results.map((x) => x.ruleId))).toEqual([
@@ -138,7 +208,9 @@ describe("semgrep.yml scans the .mts files too", () => {
     expect(at("Semgrep scan")).toBeGreaterThanOrEqual(0);
     expect(at("Semgrep scan of .mts files")).toBe(at("Semgrep scan") + 1);
     expect(at("Fail on ERROR findings")).toBeGreaterThan(at("Semgrep scan of .mts files"));
-    expect(step("Fail on ERROR findings")).toMatch(/\bsemgrep\.json\b/);
+    const upload = scan.steps.find((s) => s.uses?.startsWith("actions/upload-artifact@"));
+    expect(upload?.with?.["path"]).toBe("${{ runner.temp }}/semgrep/semgrep.sarif");
+    expect(step("Fail on ERROR findings")).toMatch(/\$RUNNER_TEMP\/semgrep\/semgrep\.json\b/);
   });
 
   // The first pass walks the tree, where a local run finds sync-browser's erased copies: they

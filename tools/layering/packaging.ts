@@ -117,7 +117,13 @@ export function jarErrors(jar: string, files: ReadonlySet<string> = new Set()): 
         errors.push(
           `jar.mn:${n}: erased/ is packaged only as a module's erased copy, under the module's own URL; ${WIDEN}`,
         );
-      else if (from !== `erased/${url}` || !files.has(`${url.slice(0, -4)}.mts`) || files.has(url))
+      else if (
+        from !== `erased/${url}` ||
+        // sync-browser erases no declaration file (isBrowserSource), so x.d.mjs is no erased copy.
+        url.endsWith(".d.mjs") ||
+        !files.has(`${url.slice(0, -4)}.mts`) ||
+        files.has(url)
+      )
         errors.push(
           `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; ${OWN_PATH}`,
         );

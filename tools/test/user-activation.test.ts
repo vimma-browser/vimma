@@ -34,7 +34,9 @@ function sources(dir: string): Map<string, string> {
   const read = (f: string) =>
     /\.(m?js|mts|html|xhtml)$/.test(f) && !f.endsWith(".d.mts") && !/^(core|erased)\//.test(f);
   for (const file of all.filter(read)) {
-    out.set(modulePath(file), strip(readFileSync(join(dir, file), "utf8")));
+    const name = modulePath(file);
+    if (out.has(name)) throw new Error(`${name} has two sources, .mjs and .mts`);
+    out.set(name, strip(readFileSync(join(dir, file), "utf8")));
   }
   return out;
 }
@@ -101,6 +103,15 @@ describe("user activation comes only from the user's hint (M26, #1303)", () => {
     writeFileSync(join(dir, "actors/user-gesture.mts"), code);
     writeFileSync(join(dir, "erased/actors/user-gesture.mjs"), code);
     expect(rules.activation(sources(dir))).toEqual(["actors/user-gesture.mjs"]);
+  });
+
+  // Two sources for one module would hide one of them under the shared name.
+  it("refuses a module with both a .mjs and a .mts source", () => {
+    const dir = tempDir("vimma-user-activation-twin-");
+    mkdirSync(join(dir, "actors"));
+    writeFileSync(join(dir, "actors/a.mjs"), "x.setHandlingUserInput(true);\n");
+    writeFileSync(join(dir, "actors/a.mts"), "export {};\n");
+    expect(() => sources(dir)).toThrow("actors/a.mjs has two sources");
   });
 
   it("each rule names a file that breaks it", () => {
