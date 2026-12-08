@@ -12,7 +12,7 @@
 
 import { ProviderError, callModel, isLocalEndpoint } from "./agent-providers.mjs";
 import { isFinalRefusal } from "./agent-results.mjs";
-import { UNTRUSTED_FROM } from "./agent.mjs";
+import { UNTRUSTED_FROM } from "./agent.ts";
 
 /**
  * @typedef {import("./agent-providers.mjs").ChatMessage} ChatMessage
@@ -23,8 +23,8 @@ import { UNTRUSTED_FROM } from "./agent.mjs";
  * @typedef {import("./agent-providers.mjs").Provider} Provider
  * @typedef {import("./agent-providers.mjs").Fetch} Fetch
  * @typedef {import("./agent-providers.mjs").Usage} Usage
- * @typedef {import("./agent-budget.mjs").Budget} Budget
- * @typedef {import("./agent-budget.mjs").Exceeded} Exceeded
+ * @typedef {import("./agent-budget.ts").Budget} Budget
+ * @typedef {import("./agent-budget.ts").Exceeded} Exceeded
  *
  * @typedef {(name: string, args: Record<string, unknown>, opts: { signal: AbortSignal })
  *   => Promise<{ content?: ToolContent[], isError?: boolean }>} RunTool

@@ -2,7 +2,7 @@
 // tables as an own key only, so "toString", "constructor" and "__proto__" never reach an
 // inherited property of the table (docs/security/12-agents-mcp.md: values from an agent are data).
 import { describe, expect, test } from "vitest";
-import { fillRefusal, parseFillTarget } from "../src/agent/agent-act.mjs";
+import { fillRefusal, parseFillTarget } from "../src/agent/agent-act.ts";
 import { chatKey } from "../src/agent/agent-chat.mjs";
 import { CLIS, ownToolText } from "../src/agent/agent-cli.mjs";
 import { checkToolCall } from "../src/agent/agent-loop.mjs";

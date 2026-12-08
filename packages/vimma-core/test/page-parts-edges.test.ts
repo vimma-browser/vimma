@@ -14,7 +14,7 @@ import {
   pageText,
   parseOutlineReply,
   readPart,
-} from "../src/agent/page-parts.mjs";
+} from "../src/agent/page-parts.ts";
 
 const h2 = (...texts: string[]) => texts.map((text) => ({ level: 2, text }));
 const lengths = (outline: ReturnType<typeof pageOverview>["outline"]) =>

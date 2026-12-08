@@ -10,7 +10,7 @@
  * the total before it (actors/agent-fields.mjs); every string here is the page's.
  */
 
-import { FILL_INVISIBLE } from "./agent-act.mjs";
+import { FILL_INVISIBLE } from "./agent-act.ts";
 import { truncate } from "../ui/statusbar.ts";
 
 /**
@@ -134,19 +134,14 @@ export const CHECKPOINT_CAPS = Object.freeze({
 /**
  * Text folded for a match: lower case, and `ß` as `ss`, which is what an upper-case `ß` becomes
  * (`ABSCHLIESSEN`), so a page's capitals never hide a phrase.
- * @param {string} s
  */
-const fold = (s) => s.toLowerCase().replace(/ß/g, "ss");
+const fold = (s: string) => s.toLowerCase().replace(/ß/g, "ss");
 
 /** A letter or a mark next to a phrase makes it part of another word. */
 const LETTER = "[\\p{L}\\p{M}]";
-/** @param {string} phrase */
-const escape = (phrase) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/**
- * One expression for a list: each entry whole, its words apart by any white space.
- * @param {readonly string[]} list
- */
-const wholeWords = (list) =>
+const escape = (phrase: string) => phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** One expression for a list: each entry whole, its words apart by any white space. */
+const wholeWords = (list: readonly string[]) =>
   new RegExp(
     `(?<!${LETTER})(?:${list.map((p) => fold(p).split(" ").map(escape).join("\\s+")).join("|")})(?!${LETTER})`,
     "u",
@@ -174,37 +169,35 @@ const INVISIBLE = new RegExp(
  * The page's text as a checkpoint reads and shows it (C7; Behaviour 4): NFKC, white space as
  * one space, and control, bidirectional and invisible characters dropped, so that nothing hides
  * a phrase from the match or reorders the question.
- * @param {unknown} s
  */
-export function pageText(s) {
+export function pageText(s: unknown): string {
   const nfkc = String(s ?? "").normalize("NFKC");
   // Stryker disable next-line Regex: runs of spaces are made one again below, after the characters dropped between them
   const spaced = nfkc.replace(/\s+/g, " ");
   return spaced.replace(CONTROL, "").replace(INVISIBLE, "").replace(/ {2,}/g, " ").trim();
 }
 
-/**
- * Whether a control's text, accessible name or value holds a pay phrase (C6).
- * @param {unknown} text
- */
-export function hasPayPhrase(text) {
+/** Whether a control's text, accessible name or value holds a pay phrase (C6). */
+export function hasPayPhrase(text: unknown): boolean {
   return PAY.test(fold(pageText(text)));
 }
 
 /**
  * Whether a step may pay (C5, C6): the tab's page holds a payment card field in any frame, or the
  * control the step acts on has a pay phrase in any of its words.
- * @param {{ cards: boolean, texts: readonly unknown[] }} signals
  */
-export function isPayStep({ cards, texts }) {
+export function isPayStep({
+  cards,
+  texts,
+}: {
+  cards: boolean;
+  texts: readonly unknown[];
+}): boolean {
   return cards || texts.some(hasPayPhrase);
 }
 
-/**
- * Whether an element's text states a total (C7): a total word and an amount of money.
- * @param {unknown} text
- */
-export function isStatedTotal(text) {
+/** Whether an element's text states a total (C7): a total word and an amount of money. */
+export function isStatedTotal(text: unknown): boolean {
   const t = fold(pageText(text));
   return TOTAL.test(t) && MONEY.test(t);
 }
@@ -212,76 +205,75 @@ export function isStatedTotal(text) {
 /**
  * The total as a payment's question quotes it (C7): the page's text, cleaned, cut at
  * TOTAL_COLUMNS; null when it states no total.
- * @param {unknown} text
- * @returns {string | null}
  */
-export function statedTotal(text) {
+export function statedTotal(text: unknown): string | null {
   if (!isStatedTotal(text)) return null;
   return truncate(pageText(text), TOTAL_COLUMNS, "end");
 }
 
-/** @param {unknown} v @param {number} max */
-const isText = (v, max) => typeof v === "string" && v.length <= max;
+const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 
-/** @param {unknown} v */
-const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * The child's words for the control a step acts on (C6) and the text of the total before it
  * (C7), checked: a fresh copy, or null when anything is malformed or over its cap.
- * @param {unknown} raw
- * @returns {{ texts: string[], total?: string } | null}
  */
-export function parsePayInfo(raw) {
+export function parsePayInfo(raw: unknown): { texts: string[]; total?: string } | null {
   if (!isRecord(raw)) return null;
-  const v = /** @type {Record<string, unknown>} */ (raw);
+  const v = raw as Record<string, unknown>;
   if (!Array.isArray(v.texts) || v.texts.length > CHECKPOINT_CAPS.texts) return null;
   if (!v.texts.every((t) => isText(t, CHECKPOINT_CAPS.text))) return null;
-  /** @type {{ texts: string[], total?: string }} */
-  const out = { texts: /** @type {string[]} */ ([...v.texts]) };
+  const out: { texts: string[]; total?: string } = { texts: [...v.texts] };
   if (v.total !== undefined) {
     if (!isText(v.total, CHECKPOINT_CAPS.text)) return null;
-    out.total = /** @type {string} */ (v.total);
+    out.total = v.total;
   }
   return out;
 }
 
 /**
- * @typedef {{ name: string, value?: string, secret?: true, file?: true, opaque?: true,
- *   text?: true, identity?: true, cut?: true }} SentField  one field a submission sends: its
- *   value, or `secret` (a password, card or one-time-code field, whose value is never read), or
- *   `file`, or `opaque` (an entry none of the form's HTML fields accounts for, such as a
- *   form-associated custom element's, whose value is never read; with `file` when it is a
- *   file); `text`: a field someone types into (a textarea, a text-like input), `identity`: a
- *   name, contact, address or birth-date field (docs/specs/mcp-consequence.md K2); `cut`: its
- *   value was longer than the child sends, so what it holds past the cut is not known (K3)
- * @typedef {{ fields: SentField[], hidden: number, more: number, unread?: true }} SentFields
- *   `hidden`: hidden fields sent but not listed; `more`: fields past the cap; `unread`: the
- *   page's script may add to what is sent as the form's entries are built (a `formdata`
- *   listener), or the child could not build them, so what it sends is not known whole (K3)
+ * One field a submission sends: its value, or `secret` (a password, card or one-time-code field,
+ * whose value is never read), or `file`, or `opaque` (an entry none of the form's HTML fields
+ * accounts for, such as a form-associated custom element's, whose value is never read; with
+ * `file` when it is a file); `text`: a field someone types into (a textarea, a text-like input),
+ * `identity`: a name, contact, address or birth-date field (docs/specs/mcp-consequence.md K2);
+ * `cut`: its value was longer than the child sends, so what it holds past the cut is not known
+ * (K3).
  */
+export type SentField = {
+  name: string;
+  value?: string;
+  secret?: true;
+  file?: true;
+  opaque?: true;
+  text?: true;
+  identity?: true;
+  cut?: true;
+};
+/**
+ * `hidden`: hidden fields sent but not listed; `more`: fields past the cap; `unread`: the page's
+ * script may add to what is sent as the form's entries are built (a `formdata` listener), or the
+ * child could not build them, so what it sends is not known whole (K3).
+ */
+export type SentFields = { fields: SentField[]; hidden: number; more: number; unread?: true };
 
-/** @param {unknown} n */
-const isCount = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isCount = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /**
  * What a form submission sends (Behaviour 4), as the child read it, checked: a fresh copy, or
  * null when anything is malformed or over its cap, or a secret field carries a value.
- * @param {unknown} raw
- * @returns {SentFields | null}
  */
-export function parseSentFields(raw) {
+export function parseSentFields(raw: unknown): SentFields | null {
   if (!isRecord(raw)) return null;
-  const v = /** @type {Record<string, unknown>} */ (raw);
+  const v = raw as Record<string, unknown>;
   if (!Array.isArray(v.fields) || v.fields.length > CHECKPOINT_CAPS.fields) return null;
   if (!isCount(v.hidden) || !isCount(v.more)) return null;
   if (v.unread !== undefined && v.unread !== true) return null;
-  /** @type {SentField[]} */
-  const fields = [];
+  const fields: SentField[] = [];
   for (const f of v.fields) {
     if (!isRecord(f)) return null;
-    const { name, value, secret, file, opaque, text, identity, cut } =
-      /** @type {Record<string, unknown>} */ (f);
+    const { name, value, secret, file, opaque, text, identity, cut } = f as Record<string, unknown>;
     if (!isText(name, CHECKPOINT_CAPS.name)) return null;
     for (const mark of [secret, file, opaque, text, identity, cut]) {
       if (mark !== undefined && mark !== true) return null;
@@ -292,8 +284,7 @@ export function parseSentFields(raw) {
     ) {
       return null;
     }
-    /** @type {SentField} */
-    const out = { name: /** @type {string} */ (name) };
+    const out: SentField = { name: name };
     if (secret) out.secret = true;
     else if (file) out.file = true;
     else if (!opaque) out.value = typeof value === "string" ? value : "";
@@ -305,9 +296,9 @@ export function parseSentFields(raw) {
   }
   return {
     fields,
-    hidden: /** @type {number} */ (v.hidden),
-    more: /** @type {number} */ (v.more),
-    ...(v.unread ? { unread: /** @type {const} */ (true) } : {}),
+    hidden: v.hidden,
+    more: v.more,
+    ...(v.unread ? { unread: true } : {}),
   };
 }
 
@@ -369,9 +360,8 @@ const NUMBER_ONLY = /^[-+]?[0-9]{1,3}(?:[.,][0-9]{1,3})?$/;
  * field or free text (a typed value that is not empty and not only a quantity); or what it
  * sends is not known whole (`sent` null, fields past the cap, a value cut or not read, the
  * page's script adding to it), because a doubt asks.
- * @param {{ pay: boolean, sent: SentFields | null }} step
  */
-export function isConsequential({ pay, sent }) {
+export function isConsequential({ pay, sent }: { pay: boolean; sent: SentFields | null }): boolean {
   if (pay || !sent || sent.more > 0 || sent.unread) return true;
   return sent.fields.some(
     (f) =>
@@ -391,9 +381,8 @@ export function isConsequential({ pay, sent }) {
  * when what it sends is not known whole (`sent` null, fields past the cap, a value cut or not
  * read, the page's script adding to it), since an allowance must not rest on a form Vimma did
  * not read whole.
- * @param {{ pay: boolean, sent: SentFields | null }} step
  */
-export function mayAllowHere({ pay, sent }) {
+export function mayAllowHere({ pay, sent }: { pay: boolean; sent: SentFields | null }): boolean {
   if (pay || !sent || sent.more > 0 || sent.unread) return false;
   return !sent.fields.some((f) => f.secret || f.file || f.opaque || f.cut);
 }
@@ -402,12 +391,20 @@ export function mayAllowHere({ pay, sent }) {
  * The allowance `a` makes (docs/specs/mcp-consequence.md K5): the tab's site, the form's method,
  * its destination's scheme, host, port and path (not the query, which differs per product), and
  * the pressed button's text as a checkpoint cleans it; null when one is missing.
- * @param {{ site: string, method: string, action: string, text: string }} step
- * @returns {string | null}
  */
-export function allowanceKey({ site, method, action, text }) {
+export function allowanceKey({
+  site,
+  method,
+  action,
+  text,
+}: {
+  site: string;
+  method: string;
+  action: string;
+  text: string;
+}): string | null {
   if (!site) return null;
-  let to;
+  let to: string;
   try {
     const url = new URL(action);
     to = `${url.protocol}//${url.host}${url.pathname}`;

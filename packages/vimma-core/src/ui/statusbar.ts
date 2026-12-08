@@ -13,7 +13,7 @@ import { findStatusText } from "../page/find.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
 import { PRIVATE_COLOR_TOKEN, PRIVATE_GLYPH, PRIVATE_NAME } from "../workspaces/privatews.ts";
-import { AGENT_GLYPH } from "../agent/agent.mjs";
+import { AGENT_GLYPH } from "../agent/agent.ts";
 import {
   TEMPORARY_COLOR_TOKEN,
   TEMPORARY_GLYPH,

@@ -10,8 +10,8 @@ import {
   validateMessage,
 } from "../src/control/control.ts";
 import type { ValidateOptions } from "../src/control/control.ts";
-import { AGENT_FILL, AGENT_SCREENSHOT } from "../src/agent/agent-act.mjs";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { AGENT_FILL, AGENT_SCREENSHOT } from "../src/agent/agent-act.ts";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 
 const NONCE = "fedcba9876543210".repeat(4);
 const TOKEN = "0123456789abcdef".repeat(4);

@@ -7,7 +7,7 @@
  * closed tabs and windows, its sections, the private filter, the caps and the accessible names.
  * Pure; the host (host/tab-search.mjs) collects the windows and SessionStore's closed data.
  */
-import { AGENT_GLYPH } from "../agent/agent.mjs";
+import { AGENT_GLYPH } from "../agent/agent.ts";
 import { markerWords, sectionOf } from "./picker.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
 

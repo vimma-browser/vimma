@@ -28,12 +28,17 @@ export const AGENT_WAITS = Object.freeze({
  * Whether a frame has settled: "quiet" once it has not changed for `quiet` ms since its last
  * change (or, with no change yet, for `still` ms) and no request the step started is still
  * open; "busy" when `max` ms have passed regardless; null to keep waiting.
- * @param {{ elapsed: number, sinceChange: number | null, netBusy: boolean }} now
- *   `elapsed`: ms since the wait began; `sinceChange`: ms since the last change, null for none
- * @param {{ quiet: number, still: number, max: number }} limits
- * @returns {"quiet" | "busy" | null}
+ * @param now  `elapsed`: ms since the wait began; `sinceChange`: ms since the last change, null
+ *   for none
  */
-export function quietVerdict({ elapsed, sinceChange, netBusy }, { quiet, still, max }) {
+export function quietVerdict(
+  {
+    elapsed,
+    sinceChange,
+    netBusy,
+  }: { elapsed: number; sinceChange: number | null; netBusy: boolean },
+  { quiet, still, max }: { quiet: number; still: number; max: number },
+): "quiet" | "busy" | null {
   if (!Number.isFinite(elapsed) || elapsed >= max) return "busy";
   if (netBusy) return null;
   if (sinceChange === null) return elapsed >= still ? "quiet" : null;

@@ -5,7 +5,7 @@
 // beside `yy`. The dispatcher then runs the shorter binding when the next key does not continue
 // it, and a sequence the keys end on resolves as it would after the timeout.
 import { describe, expect, test, vi } from "vitest";
-import { parseAgentKeys } from "../src/agent/agent-keys.mjs";
+import { parseAgentKeys } from "../src/agent/agent-keys.ts";
 
 import type * as Defaults from "../src/config/defaults.ts";
 

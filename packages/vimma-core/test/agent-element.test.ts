@@ -6,7 +6,7 @@ import {
   ELEMENT_REPLY_CAPS,
   parseAgentElement,
   parseAgentForms,
-} from "../src/agent/agent-element.mjs";
+} from "../src/agent/agent-element.ts";
 
 const link = { kind: "link", text: "Home" };
 /** Not an object, but carrying every field an element needs. */

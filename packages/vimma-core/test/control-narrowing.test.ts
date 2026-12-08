@@ -7,8 +7,8 @@
 import { describe, test, expect, vi } from "vitest";
 import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 
-vi.mock("../src/agent/agent-act.mjs", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/agent/agent-act.mjs")>();
+vi.mock("../src/agent/agent-act.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/agent/agent-act.ts")>();
   return {
     ...real,
     isAgentLabel: (v: unknown) => v === 7 || real.isAgentLabel(v),

@@ -60,10 +60,10 @@ export const NOT_LOADED = "the page did not load: ";
 
 /**
  * A load error in Vimma's words, as the model reads it (mcp/render.rs, `with_load_error`).
- * @param {string} code  a LOAD_ERRORS code
+ * @param code  a LOAD_ERRORS code
  */
-export function errorPageText(code) {
-  return `Firefox showed its error page, ${/** @type {Record<string, string>} */ (LOAD_ERRORS)[code]} (${code})`;
+export function errorPageText(code: string): string {
+  return `Firefox showed its error page, ${(LOAD_ERRORS as Record<string, string>)[code]} (${code})`;
 }
 
 /** The error pages a load ends on: `about:<page>?e=<code>&u=<url>`. */
@@ -72,10 +72,8 @@ const ERROR_PAGES = /^about:(neterror|certerror|blocked|httpsonlyerror)(?:[?#]|$
 /**
  * Firefox's error for a top document's URI: a LOAD_ERRORS code, `other` for an error page whose
  * code is not one, or null for a page that is not an error page.
- * @param {string} documentUri
- * @returns {string | null}
  */
-export function loadErrorOf(documentUri) {
+export function loadErrorOf(documentUri: string): string | null {
   const page = ERROR_PAGES.exec(documentUri)?.[1];
   if (!page) return null;
   if (page === "httpsonlyerror") return "httpsOnly";
