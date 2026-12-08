@@ -323,6 +323,7 @@ function checkSendKeysArgs(args: Obj, errors: string[]) {
     errors.push("keys must be a string");
     return;
   }
+  // Stryker disable next-line Regex: chords are split on one space or a run of them alike, since empty pieces are filtered out
   const chords = args.keys.split(/\s+/).filter(Boolean);
   if (chords.length < 1 || chords.length > MAX_CHORDS) {
     errors.push(`keys must contain 1 to ${MAX_CHORDS} chords`);
@@ -674,6 +675,7 @@ const isApiFields = (v: unknown): v is string[] =>
   v.every(
     (f) =>
       typeof f === "string" &&
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern after it already needs one character
       f.length > 0 &&
       f.length <= MAX_API_FIELD_CHARS &&
       /^[\x20-\x7e]+$/.test(f),
@@ -1080,6 +1082,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   } /* Stryker disable next-line BlockStatement: an emptied catch leaves args undefined, which the next line refuses */ catch {
     return null;
   }
+  // Stryker disable next-line ConditionalExpression: a copy that is no object fails checkRequest's args check below
   if (!isObject(args)) return null;
   const errors: string[] = [];
   // Stryker disable next-line StringLiteral: checkRequest never reads a request's type, only its keys
@@ -1098,7 +1101,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   const read = typeof args.read === "boolean" ? { read: args.read } : {};
   if (command === "agent-hello") {
     const { client, via, ctl, session } = args;
-    // Stryker disable next-line LogicalOperator: equivalent while checkAgentHelloArgs holds (client an object, its name a string); defence in depth (S11)
+    // Stryker disable next-line LogicalOperator,ConditionalExpression: equivalent while checkAgentHelloArgs holds (client an object, its name a string); defence in depth (S11)
     if (!isObject(client) || typeof client.name !== "string") return null;
     return {
       command,
@@ -1115,6 +1118,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   }
   if (command === "agent-tabs" || command === "agent-ping") return { command, args: {} };
   if (command === "agent-cancel") {
+    // Stryker disable next-line ConditionalExpression: checkRequest refused an id that is not an integer
     return typeof args.id === "number" ? { command, args: { id: args.id } } : null;
   }
   if (command === "agent-api-find") {
@@ -1130,7 +1134,9 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   }
   if (command === "agent-api-call") {
     const { service, operation, args: params, body, calls, fields, max_chars, save_as } = args;
+    // Stryker disable next-line ConditionalExpression: checkRequest refused the service
     if (!isApiService(service)) return null;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: checkRequest refused save_as with calls or a bad name
     if ("save_as" in args && ("calls" in args || saveAsProblem(save_as) !== null)) return null;
     const shape = {
       ...(isApiFields(fields) ? { fields: [...fields] } : {}),
@@ -1139,6 +1145,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     if (isApiCallList(calls)) {
       const items: { operation: string; args?: Obj; body?: Obj | Obj[] }[] = [];
       for (const call of calls) {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: checkApiCalls refused each call that is no object with an operation
         if (!isObject(call) || !isApiOperation(call.operation)) return null;
         items.push({
           operation: call.operation,
@@ -1148,6 +1155,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
       }
       return { command, args: { service, calls: items, ...shape } };
     }
+    // Stryker disable next-line ConditionalExpression: checkRequest refused the operation
     if (!isApiOperation(operation)) return null;
     return {
       command,
@@ -1164,18 +1172,22 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   if (command === "agent-api-record") {
     const { action, name } = args;
     if (action === "stop") return { command, args: { action } };
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused a start without its name and tab
     return action === "start" && isApiService(name) && typeof tab === "string"
       ? { command, args: { action, name, tab } }
       : null;
   }
   if (command === "agent-api-propose") {
     const { name, spec, base, purpose, only } = args;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused the name and the purpose
     if (!isApiService(name) || !isApiPurpose(purpose)) return null;
     // recorded-apis behaviour 16: a recording's proposal carries no address, only seen ids.
     if (proposesRecording(args)) {
       return isRecordedOnly(only) ? { command, args: { name, purpose, only: [...only] } } : null;
     }
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused both addresses
     if (!isApiAddress(spec) || !isApiAddress(base)) return null;
+    // Stryker disable next-line ConditionalExpression,StringLiteral: checkRequest refused a published API's only
     if ("only" in args && !isApiOnly(only)) return null;
     return {
       command,
@@ -1184,18 +1196,21 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   }
   if (command === "agent-save") {
     const { name, content } = args;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: checkRequest refused the name with the same saveNameProblem
     return typeof name === "string" && saveNameProblem(name) === null
       ? { command, args: { name, content } }
       : null;
   }
   if (command === "agent-open") {
     const { url } = args;
+    // Stryker disable next-line ConditionalExpression: checkRequest refused a url that is no string
     if (typeof url !== "string") return null;
     return {
       command,
       args: { url, ...(typeof tab === "string" ? { tab } : {}), ...list, ...read },
     };
   }
+  // Stryker disable next-line ConditionalExpression: every command from here on had its tab checked by checkTabArg
   if (typeof tab !== "string") return null;
   if (command === "agent-close" || command === "agent-show") return { command, args: { tab } };
   if (command === "agent-bookmarklet") {
@@ -1218,6 +1233,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     };
   }
   if (command === "agent-keys") {
+    // Stryker disable next-line ConditionalExpression: checkRequest refused keys that are no string
     return typeof args.keys === "string" ? { command, args: { tab, keys: args.keys } } : null;
   }
   if (command === "agent-elements") {
@@ -1240,17 +1256,20 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
   }
   if (command === "agent-hover") {
     if (args.release === true) return { command, args: { tab, release: true } };
+    // Stryker disable next-line ConditionalExpression: checkRequest refused a hover without a label or release
     return typeof args.label === "string"
       ? { command, args: { tab, label: args.label, ...list } }
       : null;
   }
   if (command === "agent-fill") {
     const { fields, submit } = args;
+    // Stryker disable next-line ConditionalExpression: checkRequest refused fields that are no list
     if (!Array.isArray(fields)) return null;
     const copied: FillField[] = [];
     for (const f of fields) {
       if (!isObject(f) || typeof f.label !== "string") return null;
       const { value } = f;
+      // Stryker disable next-line ConditionalExpression: isFillValue refused a value that is no string or boolean
       if (typeof value !== "string" && typeof value !== "boolean") return null;
       copied.push({ label: f.label, value });
     }
@@ -1277,6 +1296,7 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
       },
     };
   }
+  // Stryker disable next-line ConditionalExpression: agent-console is the only command left by this line
   if (command === "agent-console") {
     const { since } = args;
     return { command, args: { tab, ...(typeof since === "number" ? { since } : {}) } };
@@ -1541,6 +1561,7 @@ const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
  * with its text inside the untrusted-content delimiters, the host of a submission Vimma stopped,
  * why the wait stopped early, and what changed in place when no page loaded (#510).
  */
+// Stryker disable next-line ArrayDeclaration: every caller passes extra, so the default is never used
 function checkActivateResult(result: Obj, errors: string[], extra: string[] = []) {
   noExtraFields(
     result,
@@ -1589,6 +1610,7 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
     errors.push("result.blocked must be a host");
   }
   if ("stopped" in result && !(ACTIVATE_STOPS as readonly unknown[]).includes(result.stopped)) {
+    // Stryker disable next-line StringLiteral: ACTIVATE_STOPS holds one word, so the separator is never written
     errors.push(`result.stopped must be ${ACTIVATE_STOPS.join(" or ")}`);
   }
   if (
@@ -1813,7 +1835,11 @@ const SIGN_INS = ["workspace", "conversation", "shared"];
 function checkSignIn(o: Obj, at: string, errors: string[]) {
   if (!("sign_in" in o)) return;
   if (o.recorded !== true) errors.push(`${at}.sign_in is for a recorded service`);
-  else if (typeof o.sign_in !== "string" || !SIGN_INS.includes(o.sign_in)) {
+  else if (
+    // Stryker disable next-line ConditionalExpression: SIGN_INS.includes refuses every value that is no string; the typeof narrows
+    typeof o.sign_in !== "string" ||
+    !SIGN_INS.includes(o.sign_in)
+  ) {
     errors.push(`${at}.sign_in must be "workspace", "conversation" or "shared"`);
   }
 }
@@ -2052,6 +2078,7 @@ function checkAgentResult(result: Obj, command: string | undefined, errors: stri
   if ("api" in result) {
     // Only service names, Vimma's own words: never a page's text.
     const api = result.api;
+    // Stryker disable next-line StringLiteral: checkAgentResult runs only for an agent command, so command is never undefined
     if (!API_HINT_COMMANDS.includes(command ?? "")) {
       errors.push("result.api is only for a result that shows a page");
     } else if (

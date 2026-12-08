@@ -44,6 +44,7 @@ export function compareVersions(a: string, b: string): number {
  * either version cannot be compared.
  */
 export function ctlIsCurrent(ctl: string | undefined, vimma: string): boolean {
+  // Stryker disable next-line ConditionalExpression: compareVersions with no ctl is NaN, and NaN >= 0 is false
   return ctl !== undefined && compareVersions(ctl, vimma) >= 0;
 }
 
