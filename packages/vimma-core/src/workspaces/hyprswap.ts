@@ -99,6 +99,7 @@ export function detectDialect(
   } /* Stryker disable next-line BlockStatement: info stays undefined, which !info refuses too */ catch {
     info = null;
   }
+  // Stryker disable next-line ConditionalExpression: a JSON value that is no object has no string version either
   if (!info || typeof info !== "object" || Array.isArray(info) || typeof info.version !== "string")
     return { error: "no version reply" };
   const version = /^\d+(?:\.\d+){0,3}$/.test(info.version) ? info.version : "unknown";
@@ -286,6 +287,7 @@ export function parseClients(json: string): Client[] {
   if (!Array.isArray(list)) return [];
   const out: Client[] = [];
   for (const c of list) {
+    // Stryker disable next-line ConditionalExpression: a JSON value that is no object has no address either
     if (!c || typeof c !== "object" || !isAddress(c.address) || !isInt(c.pid)) continue;
     const ws = c.workspace;
     if (!ws || !isInt(ws.id) || typeof ws.name !== "string") continue;
@@ -370,6 +372,7 @@ export function parseEvent(line: string, nonces: ReadonlySet<string>): HyprEvent
   if (!address) return null;
   switch (name) {
     case "windowtitlev2":
+      // Stryker disable next-line ConditionalExpression: nonces holds strings only, so has(null) is false
       return rest !== null && nonces.has(rest) ? { type: "nonce", address, nonce: rest } : null;
     case "closewindow":
       return { type: "close", address };
@@ -379,6 +382,7 @@ export function parseEvent(line: string, nonces: ReadonlySet<string>): HyprEvent
       const parts = rest === null ? [] : rest.split(",");
       // Stryker disable next-line ConditionalExpression: "" is never a nonce
       const title = parts.length >= 3 ? parts.slice(2).join(",") : null;
+      // Stryker disable next-line ConditionalExpression: nonces holds strings only, so has(null) is false
       if (title !== null && nonces.has(title)) return { type: "nonce", address, nonce: title };
       return { type: "open", address };
     }
@@ -419,6 +423,7 @@ export function planRescue(
 ): Command[] {
   const stuck = [show, place].find((c) => c?.workspace.name === PARK);
   const other = stuck === show ? place : show;
+  // Stryker disable next-line ConditionalExpression: PARK is a special workspace, which workspaceTarget gives null for too
   const otherWs = other && other.workspace.name !== PARK ? workspaceTarget(other.workspace) : null;
   const commands: Command[] = [];
   if (stuck) {

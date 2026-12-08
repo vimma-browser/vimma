@@ -19,7 +19,9 @@ const isBlank = (c: string) => c === " " || c === "\t";
 export function trimBlanks(s: string) {
   let start = 0;
   let end = s.length;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: s[s.length] is undefined, which is no blank
   while (start < end && isBlank(s[start]!)) start++;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: only an all-blank s gets below start, and slice() of a reversed range is empty too
   while (end > start && isBlank(s[end - 1]!)) end--;
   return s.slice(start, end);
 }
@@ -30,6 +32,7 @@ export function trimBlanks(s: string) {
  */
 export function trimTrailing(s: string, ch: string) {
   let end = s.length;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: s[-1] is undefined, never ch
   while (end > 0 && s[end - 1] === ch) end--;
   return s.slice(0, end);
 }
@@ -40,6 +43,7 @@ export function trimTrailing(s: string, ch: string) {
  */
 export function deleteWordBackward(s: string) {
   let end = s.length;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: s[-1] is undefined, which is no space
   while (end > 0 && isSpace(s[end - 1]!)) end--;
   while (end > 0 && !isSpace(s[end - 1]!)) end--;
   return s.slice(0, end);
@@ -72,6 +76,7 @@ interface NonStarters {
  * (`\p{M}`), so other code points skip the probe.
  */
 function isNonStarter(c: string) {
+  // Stryker disable next-line ConditionalExpression: a shortcut only: the probe answers false for every code point that is no mark (checked over all of Unicode)
   if (!MARK.test(c)) return false;
   const low = `${c}̴`;
   const high = `ͅ${c}`;
@@ -85,6 +90,7 @@ function isNonStarter(c: string) {
 function nonStarters(c: string): NonStarters {
   const parts = [...c.normalize("NFKD")];
   let lead = 0;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: parts[parts.length] is undefined, which is no mark
   while (lead < parts.length && isNonStarter(parts[lead]!)) lead++;
   if (lead === parts.length) return { lead, trail: lead, all: true };
   let trail = 0;
@@ -111,12 +117,15 @@ export function nfkc(s: string) {
   let run = 0;
   let at = 0;
   for (const c of s) {
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: a shortcut only: nonStarters() of ASCII or U+0080 sets run to 0 too
     if (c < "\u0080") {
       run = 0;
     } else {
       let info = seen.get(c);
+      // Stryker disable next-line ConditionalExpression: a cache only: nonStarters() gives the same answer each time
       if (info === undefined) {
         info = nonStarters(c);
+        // Stryker disable next-line CallExpression: a cache only: nonStarters() gives the same answer each time
         seen.set(c, info);
       }
       if (run + info.lead > MAX_NON_STARTERS) {

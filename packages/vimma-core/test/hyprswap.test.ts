@@ -242,6 +242,11 @@ describe("the encoder (decision 4)", () => {
     expect(encodeCommand("legacy", cmd as any)).toBeNull();
   });
 
+  test("a command that is no plain object is refused, whatever fields it carries", () => {
+    const fn = Object.assign(() => {}, { verb: "noop" });
+    expect(encodeCommand("lua", fn as any)).toBeNull();
+  });
+
   test("an unknown dialect encodes nothing", () => {
     expect(encodeCommand("sway" as any, { verb: "focus", window: A })).toBeNull();
   });

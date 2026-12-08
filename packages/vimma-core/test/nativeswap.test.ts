@@ -54,6 +54,12 @@ describe("planNativeShow: show X in Y's place (Design: the mechanism)", () => {
     expect(planNativeShow(frame(), y)).toMatchObject({ kind: "swap", frame: ZOOMED, zoom: true });
   });
 
+  test("a zoomed Y whose restored frame is no plain record falls back to the zoomed frame", () => {
+    const restored = Object.assign(() => {}, RESTORED);
+    const y = frame({ ...ZOOMED, sizemode: "maximized", restored });
+    expect(planNativeShow(frame(), y)).toMatchObject({ kind: "swap", frame: ZOOMED });
+  });
+
   test("X zoomed and Y not: X is restored first", () => {
     const x = frame({ ...ZOOMED, sizemode: "maximized", restored: RESTORED });
     expect(planNativeShow(x, frame())).toEqual({
