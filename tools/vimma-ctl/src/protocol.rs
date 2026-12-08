@@ -4,7 +4,7 @@
 
 //! Protocol messages, versions 1 and 2: encoding what the client sends (`hello`, requests) and
 //! decoding what it receives (`welcome`, responses, results) and the discovery file. The rules
-//! mirror `packages/vimma-core/src/control/control.mjs`; both are tested against
+//! mirror `packages/vimma-core/src/control/control.ts`; both are tested against
 //! `tests/contract/control/v1/` and `v2/`. Protocol 2 adds the hello's role
 //! (docs/specs/vimma-mcp.md, decision 2): vimma-ctl's own commands use `full`.
 

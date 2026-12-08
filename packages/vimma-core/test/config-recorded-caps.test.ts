@@ -2,12 +2,12 @@
 // behaviours 34 and 35): four integer keys, each an error outside its bounds, none of which turns
 // its cap off. docs/security/08-config-toml.md F12.
 import { describe, expect, test } from "vitest";
-import { MCP_BOUNDS, parseConfig, reloadConfig } from "../src/config/config.mjs";
+import { MCP_BOUNDS, parseConfig, reloadConfig } from "../src/config/config.ts";
 import {
   DEFAULT_CONFIG,
   formatConfigTemplate,
   formatDefaultsToml,
-} from "../src/config/defaults.mjs";
+} from "../src/config/defaults.ts";
 
 // A config.toml whose first line is a comment, so the key's error is on line 3.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

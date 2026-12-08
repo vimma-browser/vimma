@@ -14,7 +14,7 @@
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.mjs";
-import { nfkc } from "../text/strings.mjs";
+import { nfkc } from "../text/strings.ts";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
@@ -29,13 +29,13 @@ import { nextTarget } from "./api-pages.ts";
 import { addressForAgent } from "./api-request.mjs";
 import { formatBytes } from "../agent/agent-downloads.mjs";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.mjs";
-import { truncate } from "../ui/statusbar.mjs";
+import { truncate } from "../ui/statusbar.ts";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 
 import type { ApiRequest } from "./api-request.mjs";
 import type { ApiIndex } from "./openapi-index.mjs";
-import type { ApiService } from "../config/apis-file.mjs";
+import type { ApiService } from "../config/apis-file.ts";
 import type { NotCovered } from "./recorded-uncovered.mjs";
 import type { SavedPage, Secrets } from "./api-reply.mjs";
 import type { FetchedPage } from "./api-pages.ts";

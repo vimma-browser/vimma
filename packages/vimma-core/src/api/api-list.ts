@@ -17,7 +17,7 @@ import {
   serviceFileName,
   serviceFiles,
   serviceStem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
 import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
@@ -31,9 +31,9 @@ import {
 import { recordedRead, relabelRefusal } from "./recorded-index.mjs";
 import { keptFor } from "./recorded-constants.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
-import { quoteLikes } from "../text/strings.mjs";
+import { quoteLikes } from "../text/strings.ts";
 
-import type { ApiAuth } from "../config/apis-file.mjs";
+import type { ApiAuth } from "../config/apis-file.ts";
 import type { LastCall, ServicePause } from "./api-rate.mjs";
 import type { RecordedDescription, RecordedOperation } from "./recorded-description.mjs";
 import type { NotCovered } from "./recorded-uncovered.mjs";

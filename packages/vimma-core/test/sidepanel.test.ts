@@ -10,13 +10,13 @@ import {
   refreshPanel,
   rowNumber,
   rowSplitName,
-} from "../src/ui/sidepanel.mjs";
+} from "../src/ui/sidepanel.ts";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
 
-import type { PanelState, PanelTabInfo } from "../src/ui/sidepanel.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
+import type { PanelState, PanelTabInfo } from "../src/ui/sidepanel.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
 import type { Mode } from "../src/keys/modes.mjs";
 
 const model: Workspaces = {

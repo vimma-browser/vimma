@@ -18,7 +18,7 @@ import {
   removedStems,
   serviceFiles,
   serviceStem,
-} from "../src/config/apis-file.mjs";
+} from "../src/config/apis-file.ts";
 import { proposalFile, proposalFileText } from "../src/api/api-propose.ts";
 import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
 

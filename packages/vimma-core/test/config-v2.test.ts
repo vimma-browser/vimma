@@ -2,13 +2,13 @@
 // and the rest. Every key is valid in every file (#1379).
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
-import { parseConfig } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import { DEFAULT_HINT_CHARS } from "../src/page/hints.mjs";
-import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../src/panes/panes.mjs";
-import { MAX_SPLITS_DEFAULT } from "../src/panes/splits.mjs";
+import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../src/panes/panes.ts";
+import { MAX_SPLITS_DEFAULT } from "../src/panes/splits.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 // A config.toml whose first line is a comment, so errors are on the lines they always were.

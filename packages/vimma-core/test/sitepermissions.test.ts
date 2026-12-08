@@ -4,13 +4,13 @@ import {
   permissionItems,
   permissionPlan,
   permissionTitle,
-} from "../src/ui/sitepermissions.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
+} from "../src/ui/sitepermissions.ts";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
 import { parseCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
-import type { PermissionRecord } from "../src/ui/sitepermissions.mjs";
+import type { PermissionRecord } from "../src/ui/sitepermissions.ts";
 
 const { UNKNOWN, ALLOW, BLOCK, PROMPT } = PERMISSION_STATE;
 

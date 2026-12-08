@@ -18,7 +18,7 @@
  * The lists are English and never complete: the filter is the first line, and the user, who
  * sees every kept value before it is written, the second (decision 40). Pure.
  */
-import { browserSetsHeader, isCredentialHeader } from "../config/apis-file.mjs";
+import { browserSetsHeader, isCredentialHeader } from "../config/apis-file.ts";
 import {
   ACCOUNT_RAW,
   ACCOUNT_WORDS,

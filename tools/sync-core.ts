@@ -314,8 +314,18 @@ export function flatCore(from: string, strip: Stripper = amaroStrip): Map<string
 }
 
 /**
- * core/x.d.mts for each TypeScript module: one line that re-exports its source, by a path relative
- * to `to`, so tsc checks the browser code's imports of core/x.mjs against the .ts file's own types.
+ * The MPL header: the shims are files under src/, and `surfer license-check` refuses any file
+ * there without it.
+ */
+const SHIM_HEADER =
+  "/* This Source Code Form is subject to the terms of the Mozilla Public\n" +
+  " * License, v. 2.0. If a copy of the MPL was not distributed with this\n" +
+  " * file, You can obtain one at http://mozilla.org/MPL/2.0/. */\n";
+
+/**
+ * core/x.d.mts for each TypeScript module: the MPL header, then one line that re-exports its
+ * source, by a path relative to `to`, so tsc checks the browser code's imports of core/x.mjs
+ * against the .ts file's own types.
  * @returns  path in core/ -> text
  */
 function shims(from: string, to: string): Map<string, string> {
@@ -327,7 +337,7 @@ function shims(from: string, to: string): Map<string, string> {
       .join("/");
     out.set(
       shimName(dest),
-      `export * from ${JSON.stringify(source.startsWith(".") ? source : `./${source}`)};\n`,
+      `${SHIM_HEADER}export * from ${JSON.stringify(source.startsWith(".") ? source : `./${source}`)};\n`,
     );
   }
   return out;
