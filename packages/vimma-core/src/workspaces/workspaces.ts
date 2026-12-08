@@ -17,13 +17,13 @@ import {
   paneOfTab,
   setPaneTab,
   split,
-} from "../panes/panes.mjs";
-import { removeSplitTab, splitsFromPanes } from "../panes/splits.mjs";
+} from "../panes/panes.ts";
+import { removeSplitTab, splitsFromPanes } from "../panes/splits.ts";
 
-import type { Panes } from "../panes/panes.mjs";
-import type { SplitDirection, SplitOptions } from "../panes/panes.mjs";
-import type { Leaf } from "../panes/panes.mjs";
-import type { NumberedSplit, Splits } from "../panes/splits.mjs";
+import type { Panes } from "../panes/panes.ts";
+import type { SplitDirection, SplitOptions } from "../panes/panes.ts";
+import type { Leaf } from "../panes/panes.ts";
+import type { NumberedSplit, Splits } from "../panes/splits.ts";
 /**
  * `splits`, `shown` and `last` (docs/specs/multiple-splits.md decision 1, `Splits`) are the
  * workspace's splits once its host keeps several; without them, `panes` is the workspace's one

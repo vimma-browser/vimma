@@ -12,14 +12,14 @@
 
 import type { Workspaces } from "./workspaces.ts";
 import type { WorkspaceState } from "./workspaces.ts";
-import type { Panes } from "../panes/panes.mjs";
-import type { PaneNode } from "../panes/panes.mjs";
+import type { Panes } from "../panes/panes.ts";
+import type { PaneNode } from "../panes/panes.ts";
 import type { TabLabels, TabLabelWarning } from "./tablabels.ts";
-import type { NumberedSplit, Splits } from "../panes/splits.mjs";
-import { MIN_RATIO } from "../panes/panes.mjs";
-import { isLayoutName } from "../panes/layouts.mjs";
+import type { NumberedSplit, Splits } from "../panes/splits.ts";
+import { MIN_RATIO } from "../panes/panes.ts";
+import { isLayoutName } from "../panes/layouts.ts";
 import { isWorkspaceId, splitsOf } from "./workspaces.ts";
-import { MAX_SPLITS_LIMIT } from "../panes/splits.mjs";
+import { MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { pruneTabLabels, readTabLabels, writeTabLabels } from "./tablabels.ts";
 
 /**

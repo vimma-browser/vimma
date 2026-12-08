@@ -27,7 +27,7 @@ import {
   leaveSkipped,
   splitsOf,
 } from "../src/workspaces/workspaces.ts";
-import { createSplits, newSplit } from "../src/panes/splits.mjs";
+import { createSplits, newSplit } from "../src/panes/splits.ts";
 import {
   closePane,
   focus,
@@ -36,10 +36,10 @@ import {
   setPaneTab,
   swap,
   toggleZoom,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 import { toSnapshot, readSnapshot } from "../src/workspaces/snapshot.ts";
 
-import type { Panes } from "../src/panes/panes.mjs";
+import type { Panes } from "../src/panes/panes.ts";
 
 /** The workspace state a snapshot restores to, without its tab renames. */
 const stateOf = (input: unknown, options?: Parameters<typeof readSnapshot>[1]) =>

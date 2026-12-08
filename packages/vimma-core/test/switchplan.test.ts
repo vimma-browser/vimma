@@ -1,7 +1,7 @@
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
 import { planWorkspaceSwitch } from "../src/workspaces/switchplan.ts";
-import { PlanError } from "../src/panes/splitplan.mjs";
+import { PlanError } from "../src/panes/splitplan.ts";
 import {
   createWorkspaces,
   openTab,

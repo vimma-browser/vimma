@@ -6,6 +6,7 @@ import {
   deleteWordBackward,
   hasControl,
   nfkc,
+  quoteLikes,
   trimBlanks,
   trimTrailing,
 } from "../src/text/strings.mjs";
@@ -169,4 +170,16 @@ describe("nfkc", () => {
     },
     120_000,
   );
+});
+
+describe("quoteLikes", () => {
+  test('writes each quote mark other than " as a four-digit \\u escape', () => {
+    expect(quoteLikes("«a» “b” ＂c＂ 「d」")).toBe(
+      "\\u00aba\\u00bb \\u201cb\\u201d \\uff02c\\uff02 \\u300cd\\u300d",
+    );
+  });
+
+  test("leaves the ASCII quote and letters outside ASCII as they are", () => {
+    expect(quoteLikes('"é漢"')).toBe('"é漢"');
+  });
 });

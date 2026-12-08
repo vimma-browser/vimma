@@ -47,6 +47,14 @@ main {
   font-size: 0.9em;
 }
 
+/* a separator only after a part that is shown, so a key config.toml unbinds leaves no gap */
+.sep {
+  display: none;
+}
+.hint > span:not([hidden]) ~ span > .sep {
+  display: inline;
+}
+
 /* the keys themselves in the text colour, a step brighter than the hint around them */
 kbd {
   font: inherit;

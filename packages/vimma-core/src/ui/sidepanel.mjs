@@ -8,7 +8,7 @@
  */
 import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces/workspaces.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
-import { splitLabel } from "../panes/splits.mjs";
+import { splitLabel } from "../panes/splits.ts";
 
 /** @import { Workspaces } from "../workspaces/workspaces.ts" */
 

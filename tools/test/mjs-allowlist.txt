@@ -106,10 +106,6 @@ packages/vimma-core/src/page/pageurl.mjs
 packages/vimma-core/src/page/pdf.mjs
 packages/vimma-core/src/page/scroll-areas.mjs
 packages/vimma-core/src/page/scroll.mjs
-packages/vimma-core/src/panes/layouts.mjs
-packages/vimma-core/src/panes/panes.mjs
-packages/vimma-core/src/panes/splitplan.mjs
-packages/vimma-core/src/panes/splits.mjs
 packages/vimma-core/src/system/default-browser.mjs
 packages/vimma-core/src/system/setup-steps.mjs
 packages/vimma-core/src/system/setup.mjs

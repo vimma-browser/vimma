@@ -14,7 +14,7 @@ import {
   swap,
   toggleZoom,
   MIN_RATIO,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 import {
   LAYOUTS,
   MAIN_SIZE_DEFAULT,
@@ -28,7 +28,7 @@ import {
   repaneRefusal,
   showTogether,
   togetherRefusal,
-} from "../src/panes/layouts.mjs";
+} from "../src/panes/layouts.ts";
 import { getAction } from "../src/keys/actions.mjs";
 import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
