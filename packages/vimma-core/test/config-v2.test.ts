@@ -4,7 +4,7 @@ import { describe, test, expect } from "vitest";
 import fc from "fast-check";
 import { parseConfig } from "../src/config/config.ts";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
-import { DEFAULT_HINT_CHARS } from "../src/page/hints.mjs";
+import { DEFAULT_HINT_CHARS } from "../src/page/hints.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../src/panes/panes.ts";
 import { MAX_SPLITS_DEFAULT } from "../src/panes/splits.ts";
 

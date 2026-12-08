@@ -8,7 +8,7 @@ import {
   SCROLL_STEP_MAX,
   SCROLL_STEP_MIN,
   scrollStep,
-} from "../src/page/scroll.mjs";
+} from "../src/page/scroll.ts";
 
 import type { ResolvedConfig } from "../src/config/config.ts";
 

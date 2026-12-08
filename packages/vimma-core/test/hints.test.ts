@@ -23,11 +23,11 @@ import {
   HINT_TOP_TIMEOUT_MS,
   HINT_AGENT_FRAMES_MS,
   HINT_SIZE_WAIT_MS,
-} from "../src/page/hints.mjs";
+} from "../src/page/hints.ts";
 import { ACTIONS } from "../src/keys/actions.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
 
-import type { HintState, ReplyTarget } from "../src/page/hints.mjs";
+import type { HintState, ReplyTarget } from "../src/page/hints.ts";
 
 /** `value`, failing the test where it is missing. */
 const defined = <T>(value: T | undefined): T => {
