@@ -3,7 +3,7 @@
 // `.json` file from the reply after the token scrub, asked about once the reply has arrived; the
 // model gets the header line and one line with nothing of the reply's values.
 import { describe, expect, test } from "vitest";
-import { parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 import { ApiReplyError, SAVE_AS_MAX_CHARS, TOKEN_MARK, shapeSave } from "../src/api/api-reply.mjs";
 import { callSave, savedLine } from "../src/api/api-agent.mjs";
 import { buildRequest } from "../src/api/api-request.mjs";

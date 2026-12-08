@@ -2110,7 +2110,7 @@ export class RecordingShapes {
     // This request's own values are judged against earlier replies only.
     this.#constantsOf(r, h, true, key);
     if (read) this.#rememberReply(reply);
-    const matched = this.#derive.request({
+    const { matched, unheld } = this.#derive.request({
       op: key,
       read,
       headers,
@@ -2123,8 +2123,11 @@ export class RecordingShapes {
     // Test 2 refuses a value described as derived; which ones are is known only at the stop, so
     // every value that matched a source here counts, which is the stricter side, except one the
     // page sent before a reply held it (decision 61): no operation derives that one from a reply
-    // in every request, and a cookie's value is test 2's by #originOf.
+    // in every request, and a cookie's value is test 2's by #originOf. Such a value the page sent
+    // first that matched its storage is judged at the stop (#storageOrigin), except one past the
+    // tracker's bound for its parameter.
     for (const value of matched) if (!this.#sentFirst.has(value)) this.#origin.add(value);
+    for (const value of unheld) this.#origin.add(value);
   }
 
   /**
@@ -2197,6 +2200,7 @@ export class RecordingShapes {
    */
   constants() {
     const { held, idOf } = this.#named();
+    this.#storageOrigin(held, idOf);
     // Decision 68: a write's body is the agent's to fill, so a value only writes' bodies sent is
     // not kept. A POST whose path ends in a search's word, or in one word after it (a search's
     // words below MERGE_LITERALS distinct ones stay literal: `product-search/oat`), is read as a
@@ -2219,6 +2223,20 @@ export class RecordingShapes {
       if (!search) for (const key of h.keys) writes.add(key);
     }
     return this.#constants.kept(idOf, writes);
+  }
+
+  /**
+   * Hands test 2 the values of each parameter described as derived from page storage (behaviour
+   * 71): a call reads them from the page's storage, so they are not also kept as fixed values,
+   * also when the page sent them before any reply held them (decision 61's excuse is for a
+   * reply's echo). Only such parameters' values: one that matched the page's storage elsewhere
+   * is judged as any other value is, so that a value decision 61 keeps for another operation
+   * stays kept.
+   * @param {[Held, string][]} held @param {Map<string, string>} idOf
+   */
+  #storageOrigin(held, idOf) {
+    const operations = held.map(([h, id]) => operationOf(h, id, this.#notByGet));
+    for (const value of this.#derive.storageValues(operations, idOf)) this.#origin.add(value);
   }
 
   /**
@@ -2320,6 +2338,8 @@ export class RecordingShapes {
    */
   description(day) {
     const { held, idOf } = this.#named();
+    // Before the media types below are judged, so that the order of the calls does not matter.
+    this.#storageOrigin(held, idOf);
     /** @type {RecordedOperation[]} */
     let operations = held.map(([h, id]) => operationOf(h, id, this.#notByGet));
     const derived = this.#derive.sources(operations, idOf);

@@ -9,7 +9,7 @@
  * what became of each item. ctl/agent-commands.mjs asks the gate once and sends the items one by
  * one through ApiHost; nothing here reaches the network.
  */
-import { MAX_API_CALLS } from "../control/control.mjs";
+import { MAX_API_CALLS } from "../control/control.ts";
 import {
   ApiAgentError,
   WRITE_VALUE_COLUMNS,

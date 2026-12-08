@@ -81,6 +81,10 @@ written against.
 - Since #1114, `packages/vimma-core/test/<name>.test.mjs` in a spec is now `<name>.test.ts`, and
   the helpers there (`budget.mjs`, `fuzz/harness.mjs`, `fuzz/toml-arb.mjs`) are `.ts` too
   ([ADR-025](../adr/025-typescript-for-tools.md) decision 6).
+- (Since changed: vimma-core's folders convert to TypeScript one by one, #1246. Once a folder has
+  converted, `packages/vimma-core/src/<name>.mjs` in a spec names `<name>.ts`; the browser still
+  loads it as `core/<name>.mjs`, with its types erased by sync-core
+  ([ADR-027](../adr/027-core-typescript-erased.md)).)
 
 ### Keeping statuses current
 

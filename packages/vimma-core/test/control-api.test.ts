@@ -12,7 +12,7 @@ import {
   RESERVED_COMMANDS,
   parseAgentRequest,
   validateMessage,
-} from "../src/control/control.mjs";
+} from "../src/control/control.ts";
 
 const req = (command: string, args: Record<string, unknown>) => ({
   type: "request",

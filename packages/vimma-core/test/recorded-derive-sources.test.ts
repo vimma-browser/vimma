@@ -495,7 +495,77 @@ describe("what the tracker returns and holds", () => {
           ["query", "t", "tok-1111111111111111"],
         ],
       }),
-    ).toEqual([TOKEN, TOKEN]);
+    ).toEqual({ matched: [TOKEN, TOKEN], unheld: [] });
+  });
+
+  test("past 8 values of one parameter, request names the ones that matched the page's storage", () => {
+    const t = tracker();
+    const sent = (op: string, value: string) =>
+      t.request({
+        op,
+        read: false,
+        reply: undefined,
+        headers: [],
+        cookie: "",
+        params: [["query", "store", value]],
+        pageHost: "www.shop.example",
+        storage: [["shop.store", "", value]],
+      });
+    const value = (i: number) => `store-${String(i).padStart(10, "0")}`;
+    for (let i = 0; i < 8; i++) expect(sent("search", value(i)).unheld).toEqual([]);
+    expect(sent("search", value(8))).toEqual({ matched: [value(8)], unheld: [value(8)] });
+    // A value already held is still held, and another parameter has its own bound.
+    expect(sent("search", value(7)).unheld).toEqual([]);
+    expect(sent("other", value(8)).unheld).toEqual([]);
+    expect(t.size.stored).toBe(9);
+    // One value that many operations send is held for each of them.
+    for (let i = 0; i < 200; i++) expect(sent(`op${i}`, value(1)).unheld).toEqual([]);
+    t.clear();
+    expect(t.size.stored).toBe(0);
+  });
+
+  test("past 4,096 values in all, or past 32 characters, a value that matched storage is unheld", () => {
+    const t = tracker();
+    const sent = (op: string, value: string) =>
+      t.request({
+        op,
+        read: false,
+        reply: undefined,
+        headers: [],
+        cookie: "",
+        params: [["query", "store", value]],
+        pageHost: "www.shop.example",
+        storage: [["shop.store", "", value]],
+      });
+    const long = `store-${"0".repeat(27)}`;
+    expect(sent("search", long)).toEqual({ matched: [long], unheld: [long] });
+    for (let i = 0; i < 4096; i++) {
+      const value = `store-${String(i).padStart(10, "0")}`;
+      expect(sent(`op${Math.floor(i / 8)}`, value).unheld).toEqual([]);
+    }
+    expect(t.size.stored).toBe(4096);
+    expect(sent("op9999", "store-9999999999").unheld).toEqual(["store-9999999999"]);
+    expect(t.size.stored).toBe(4096);
+  });
+
+  test("request matches the parameter values the page's storage held, held to the stop", () => {
+    const t = tracker();
+    expect(
+      t.request({
+        op: "search",
+        read: false,
+        reply: undefined,
+        headers: [],
+        cookie: `c=${TOKEN}`,
+        params: [
+          ["query", "s", TOKEN],
+          ["query", "store", "store-0000000001"],
+          ["query", "q", "milk-and-bread"],
+        ],
+        pageHost: "www.shop.example",
+        storage: [["shop.store", "", "store-0000000001"]],
+      }),
+    ).toEqual({ matched: [TOKEN, "store-0000000001"], unheld: [] });
   });
 
   test("size counts operations, headers, parameters, candidates and values exactly", () => {
@@ -512,7 +582,14 @@ describe("what the tracker returns and holds", () => {
       cookie: `c=${TOKEN}`,
       params: [["query", "s", TOKEN]],
     });
-    expect(t.size).toEqual({ operations: 1, headers: 2, params: 1, candidates: 4, values: 1 });
+    expect(t.size).toEqual({
+      operations: 1,
+      headers: 2,
+      params: 1,
+      candidates: 4,
+      values: 1,
+      stored: 0,
+    });
     const empty = tracker();
     empty.request({ op: "add", read: false, reply: undefined, headers: [], cookie: "" });
     expect(empty.size).toEqual({
@@ -521,6 +598,7 @@ describe("what the tracker returns and holds", () => {
       params: 0,
       candidates: 0,
       values: 0,
+      stored: 0,
     });
   });
 });

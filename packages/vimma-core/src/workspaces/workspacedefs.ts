@@ -11,9 +11,9 @@
  */
 
 import { CONTAINER_COLORS, CONTAINER_ICONS, MAX_WORKSPACE_NAME } from "../config/config.mjs";
-import { isWorkspaceId } from "./workspaces.mjs";
+import { isWorkspaceId } from "./workspaces.ts";
 
-/** @import { Workspace } from "../config/config.mjs" */
+import type { Workspace } from "../config/config.mjs";
 
 export const DEFINITIONS_SCHEMA_VERSION = 1;
 /** Decision 5: without `[workspaces]`, the one workspace a profile starts with. */
@@ -28,8 +28,8 @@ export const AGENT_LOOKS = Object.freeze({ color: "cyan", icon: "fingerprint" })
  * `agent`: the name of the agent workspace (`[mcp] workspace`), which the reconcile ensures and
  * keeps last, and which cannot be renamed or deleted (vimma-mcp decisions 8 and 9). Left out (or
  * null), no workspace is the agent's.
- * @typedef {{ agent?: string | null }} AgentOption
  */
+export type AgentOption = { agent?: string | null };
 const HOME = /^(?:https?:\/\/|about:)\S+$/;
 /** A Places guid (toolkit/components/places/PlacesUtils.sys.mjs isValidGuid). */
 const PLACES_GUID = /^[a-zA-Z0-9\-_]{12}$/;
@@ -39,30 +39,52 @@ const PLACES_GUID = /^[a-zA-Z0-9\-_]{12}$/;
  * `"config"` for a `[workspaces]` entry, `"runtime"` for one made while running (or `main`).
  * `bookmarksFolder` is the Places guid of its folder in the Bookmarks Toolbar, once it has one
  * (docs/specs/bookmarks.md, decision 11); without it, the folder is found by name.
- * @typedef {{ id: string, name: string, userContextId: number | null, color: string,
- *   icon: string, home?: string, source: "config" | "runtime",
- *   bookmarksFolder?: string }} WorkspaceDefinition
  */
+export type WorkspaceDefinition = {
+  id: string;
+  name: string;
+  userContextId: number | null;
+  color: string;
+  icon: string;
+  home?: string;
+  source: "config" | "runtime";
+  bookmarksFolder?: string;
+};
 /**
  * Workspaces in workspace order: config ones in file order, then runtime ones.
- * @typedef {{ schema: number, lastActive: string | null,
- *   workspaces: WorkspaceDefinition[] }} Definitions
  */
+export type Definitions = {
+  schema: number;
+  lastActive: string | null;
+  workspaces: WorkspaceDefinition[];
+};
 /**
  * A container as `ContextualIdentityService.getPublicIdentities()` lists it. Firefox's defaults
  * have an `l10nId` and no `name`.
- * @typedef {{ userContextId: number, name?: string, color: string, icon: string }} Identity
  */
+export type Identity = { userContextId: number; name?: string; color: string; icon: string };
+
+export type DefinitionsErrorCode =
+  | "syntax"
+  | "invalid"
+  | "unsupported-schema"
+  | "unknown-workspace"
+  | "duplicate-name"
+  | "duplicate-id"
+  | "bad-id"
+  | "bad-name"
+  | "bad-color"
+  | "bad-icon"
+  | "config-workspace"
+  | "last-workspace"
+  | "agent-workspace";
 
 export class DefinitionsError extends Error {
-  /**
-   * @param {"syntax" | "invalid" | "unsupported-schema" | "unknown-workspace" | "duplicate-name"
-   *   | "duplicate-id" | "bad-id" | "bad-name" | "bad-color" | "bad-icon" | "config-workspace"
-   *   | "last-workspace" | "agent-workspace"} code
-   * @param {string} path
-   * @param {string} message
-   */
-  constructor(code, path, message) {
+  // `declare`, because a plain field declaration survives type erasure (ADR-027, decision 5).
+  declare code: DefinitionsErrorCode;
+  declare path: string;
+
+  constructor(code: DefinitionsErrorCode, path: string, message: string) {
     super(path ? `${path}: ${message}` : message);
     this.name = "DefinitionsError";
     this.code = code;
@@ -70,33 +92,29 @@ export class DefinitionsError extends Error {
   }
 }
 
-/** @returns {Definitions} */
-export function emptyDefinitions() {
+export function emptyDefinitions(): Definitions {
   return { schema: DEFINITIONS_SCHEMA_VERSION, lastActive: null, workspaces: [] };
 }
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** @param {unknown} s @returns {s is string} */
-const validName = (s) =>
+const validName = (s: unknown): s is string =>
   typeof s === "string" &&
   [...s].length >= 1 &&
   [...s].length <= MAX_WORKSPACE_NAME &&
-  ![...s].some((ch) => /** @type {number} */ (ch.codePointAt(0)) < 0x20 || ch === "\x7f");
+  ![...s].some((ch) => ch.codePointAt(0)! < 0x20 || ch === "\x7f");
 
 /**
  * Validates a definitions file (its text or parsed JSON) and returns it as a Definitions.
- * @param {unknown} input
- * @returns {Definitions}
  */
-export function readDefinitions(input) {
+export function readDefinitions(input: unknown): Definitions {
   let doc = input;
   if (typeof input === "string") {
     try {
       doc = JSON.parse(input);
     } catch (e) {
-      throw new DefinitionsError("syntax", "", `not JSON: ${/** @type {Error} */ (e).message}`);
+      throw new DefinitionsError("syntax", "", `not JSON: ${(e as Error).message}`);
     }
   }
   if (!isObject(doc)) throw new DefinitionsError("invalid", "", "must be a JSON object");
@@ -116,7 +134,7 @@ export function readDefinitions(input) {
   const ids = new Set();
   const names = new Set();
   const workspaces = doc.workspaces.map((w, i) => {
-    const at = (/** @type {string} */ k) => `workspaces[${i}]${k ? `.${k}` : ""}`;
+    const at = (k: string) => `workspaces[${i}]${k ? `.${k}` : ""}`;
     if (!isObject(w)) throw new DefinitionsError("invalid", at(""), "must be an object");
     if (!isWorkspaceId(w.id)) throw new DefinitionsError("bad-id", at("id"), "not a valid id");
     if (ids.has(w.id)) throw new DefinitionsError("duplicate-id", at("id"), `"${w.id}" twice`);
@@ -128,7 +146,7 @@ export function readDefinitions(input) {
     }
     const ucid = w.userContextId;
     // An integer once Number.isInteger passed.
-    if (ucid !== null && !(Number.isInteger(ucid) && /** @type {number} */ (ucid) > 0)) {
+    if (ucid !== null && !(Number.isInteger(ucid) && (ucid as number) > 0)) {
       throw new DefinitionsError("invalid", at("userContextId"), "a positive integer or null");
     }
     checkLooks(w, at);
@@ -145,20 +163,18 @@ export function readDefinitions(input) {
     }
     ids.add(w.id);
     names.add(w.name);
-    /** @type {WorkspaceDefinition} */
-    const def = {
+    const def: WorkspaceDefinition = {
       id: w.id,
       name: w.name,
       // Each was checked above: a positive integer or null, and checkLooks' colour and icon.
-      userContextId: /** @type {number | null} */ (ucid),
-      color: /** @type {string} */ (w.color),
-      icon: /** @type {string} */ (w.icon),
+      userContextId: ucid as number | null,
+      color: w.color as string,
+      icon: w.icon as string,
       source: w.source,
     };
     if (w.home !== undefined) def.home = w.home;
     // A guid, checked as `folder` above.
-    if (w.bookmarksFolder !== undefined)
-      def.bookmarksFolder = /** @type {string} */ (w.bookmarksFolder);
+    if (w.bookmarksFolder !== undefined) def.bookmarksFolder = w.bookmarksFolder as string;
     return def;
   });
   const last = doc.lastActive;
@@ -167,21 +183,17 @@ export function readDefinitions(input) {
   }
   // `last` is null or a workspace's id, and the schema DEFINITIONS_SCHEMA_VERSION: checked above.
   return {
-    schema: /** @type {number} */ (doc.schema),
-    lastActive: /** @type {string | null} */ (last),
+    schema: doc.schema as number,
+    lastActive: last as string | null,
     workspaces,
   };
 }
 
-/**
- * @param {{ color?: unknown, icon?: unknown }} w
- * @param {(k: string) => string} at
- */
-function checkLooks(w, at) {
-  if (!CONTAINER_COLORS.includes(/** @type {string} */ (w.color))) {
+function checkLooks(w: { color?: unknown; icon?: unknown }, at: (k: string) => string) {
+  if (!CONTAINER_COLORS.includes(w.color as string)) {
     throw new DefinitionsError("bad-color", at("color"), `unknown colour "${w.color}"`);
   }
-  if (!CONTAINER_ICONS.includes(/** @type {string} */ (w.icon))) {
+  if (!CONTAINER_ICONS.includes(w.icon as string)) {
     throw new DefinitionsError("bad-icon", at("icon"), `unknown icon "${w.icon}"`);
   }
 }
@@ -189,10 +201,9 @@ function checkLooks(w, at) {
 /**
  * Whether the host may overwrite the definitions file it found: false only for a file written
  * by a newer vimma (schema above ours). Missing (null) or unreadable files may be overwritten.
- * @param {unknown} existing the file's text, its parsed JSON, or null
- * @returns {boolean}
+ * @param existing the file's text, its parsed JSON, or null
  */
-export function canWriteDefinitions(existing) {
+export function canWriteDefinitions(existing: unknown): boolean {
   let doc = existing;
   if (typeof existing === "string") {
     try {
@@ -203,23 +214,21 @@ export function canWriteDefinitions(existing) {
   }
   const schema = isObject(doc) ? doc.schema : undefined;
   // An integer once Number.isInteger passed.
-  return !(Number.isInteger(schema) && /** @type {number} */ (schema) > DEFINITIONS_SCHEMA_VERSION);
+  return !(Number.isInteger(schema) && (schema as number) > DEFINITIONS_SCHEMA_VERSION);
 }
 
 /** Why the agent workspace is never renamed (vimma-mcp decision 8). */
 const AGENT_RENAME = "its name is [mcp] workspace in config.toml";
 
-/**
- * @param {WorkspaceDefinition} w
- * @param {string | null | undefined} agent
- */
-const isAgent = (w, agent) => !!agent && w.name === agent;
+const isAgent = (w: WorkspaceDefinition, agent: string | null | undefined) =>
+  !!agent && w.name === agent;
 
 // In reconcileDefinitions, the only caller, a definition at the same index with the same name
-// is the same workspace, so its container and bookmarks folder match too: those checks guard a
-// future caller, and no input reconcile accepts tells them apart.
-/** @param {WorkspaceDefinition} a @param {WorkspaceDefinition} b */
-const sameDef = (a, b) =>
+// is the same workspace, so its id, container and bookmarks folder match too, and one with
+// another name has another id: those checks guard a future caller, and no input reconcile
+// accepts tells them apart.
+const sameDef = (a: WorkspaceDefinition, b: WorkspaceDefinition) =>
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: see above
   a.id === b.id &&
   // Stryker disable next-line ConditionalExpression: see above
   a.name === b.name &&
@@ -239,20 +248,19 @@ const sameDef = (a, b) =>
  * removed); an empty result gets `main`. With `agent` (vimma-mcp decision 8), the workspace of
  * that name is ensured: one of that name is adopted, else a runtime one is appended in
  * AGENT_LOOKS (`agentCreated` is its id); either way it goes last (decision 9). Idempotent.
- * @param {Definitions} defs
- * @param {readonly Pick<Workspace, "name" | "color" | "icon" | "home">[]} config
- * @param {() => string} mintId a new global workspace id (`ws-<uuid>`)
- * @param {AgentOption} [options]
- * @returns {{ definitions: Definitions, changed: boolean, agentCreated: string | null }}
+ * @param mintId a new global workspace id (`ws-<uuid>`)
  */
-export function reconcileDefinitions(defs, config, mintId, { agent = null } = {}) {
+export function reconcileDefinitions(
+  defs: Definitions,
+  config: readonly Pick<Workspace, "name" | "color" | "icon" | "home">[],
+  mintId: () => string,
+  { agent = null }: AgentOption = {},
+): { definitions: Definitions; changed: boolean; agentCreated: string | null } {
   const byName = new Map(defs.workspaces.map((w) => [w.name, w]));
   const configNames = new Set(config.map((c) => c.name));
-  /** @type {WorkspaceDefinition[]} */
-  const workspaces = config.map((c) => {
+  const workspaces: WorkspaceDefinition[] = config.map((c) => {
     const old = byName.get(c.name);
-    /** @type {WorkspaceDefinition} */
-    const def = {
+    const def: WorkspaceDefinition = {
       id: old?.id ?? mintId(),
       name: c.name,
       userContextId: old?.userContextId ?? null,
@@ -279,8 +287,7 @@ export function reconcileDefinitions(defs, config, mintId, { agent = null } = {}
       source: "runtime",
     });
   }
-  /** @type {string | null} */
-  let agentCreated = null;
+  let agentCreated: string | null = null;
   if (agent) {
     const at = workspaces.findIndex((w) => w.name === agent);
     if (at < 0) {
@@ -292,18 +299,23 @@ export function reconcileDefinitions(defs, config, mintId, { agent = null } = {}
         ...AGENT_LOOKS,
         source: "runtime",
       });
-    } else if (at !== workspaces.length - 1) {
+    } else if (
+      // Stryker disable ConditionalExpression,ArithmeticOperator: moving the last workspace to the end changes nothing
+      at !==
+      workspaces.length - 1
+    ) {
+      // Stryker restore ConditionalExpression,ArithmeticOperator
       workspaces.push(...workspaces.splice(at, 1));
     }
   }
   const lastActive = workspaces.some((w) => w.id === defs.lastActive)
     ? defs.lastActive
-    : /** @type {WorkspaceDefinition} */ (workspaces[0]).id;
+    : workspaces[0]!.id;
   const changed =
     lastActive !== defs.lastActive ||
     defs.schema !== DEFINITIONS_SCHEMA_VERSION ||
     workspaces.length !== defs.workspaces.length ||
-    workspaces.some((w, i) => !sameDef(w, /** @type {WorkspaceDefinition} */ (defs.workspaces[i])));
+    workspaces.some((w, i) => !sameDef(w, defs.workspaces[i]!));
   if (!changed) return { definitions: defs, changed, agentCreated };
   return {
     definitions: { schema: DEFINITIONS_SCHEMA_VERSION, lastActive, workspaces },
@@ -317,14 +329,18 @@ export function reconcileDefinitions(defs, config, mintId, { agent = null } = {}
  * it stored when that container still carries the workspace's name; otherwise (none yet, gone,
  * or the id reused after a `containers.json` reset) it needs a new one. Containers are only ever
  * matched by stored id, so Firefox's defaults and other containers are never adopted.
- * @param {Definitions} defs
- * @param {readonly Identity[]} identities
- * @returns {{ adopt: string[], update: string[], create: string[] }} workspace ids
+ * @returns workspace ids
  */
-export function planContainers(defs, identities) {
+export function planContainers(
+  defs: Definitions,
+  identities: readonly Identity[],
+): { adopt: string[]; update: string[]; create: string[] } {
   const byId = new Map(identities.map((i) => [i.userContextId, i]));
-  /** @type {{ adopt: string[], update: string[], create: string[] }} */
-  const plan = { adopt: [], update: [], create: [] };
+  const plan: { adopt: string[]; update: string[]; create: string[] } = {
+    adopt: [],
+    update: [],
+    create: [],
+  };
   for (const w of defs.workspaces) {
     // Stryker disable next-line ConditionalExpression: identities carry numeric ids, so get(null) is undefined too
     const identity = w.userContextId === null ? undefined : byId.get(w.userContextId);
@@ -338,11 +354,7 @@ export function planContainers(defs, identities) {
   return plan;
 }
 
-/**
- * @param {Definitions} defs
- * @param {string} id
- */
-function mustIndex(defs, id) {
+function mustIndex(defs: Definitions, id: string) {
   const i = defs.workspaces.findIndex((w) => w.id === id);
   if (i < 0) throw new DefinitionsError("unknown-workspace", "", `no workspace "${id}"`);
   return i;
@@ -350,12 +362,8 @@ function mustIndex(defs, id) {
 
 /**
  * Records the container of workspace `id`.
- * @param {Definitions} defs
- * @param {string} id
- * @param {number} userContextId
- * @returns {Definitions}
  */
-export function withContainer(defs, id, userContextId) {
+export function withContainer(defs: Definitions, id: string, userContextId: number): Definitions {
   const i = mustIndex(defs, id);
   // Stryker disable next-line OptionalChaining: mustIndex returned an index that exists
   if (defs.workspaces[i]?.userContextId === userContextId) return defs;
@@ -365,17 +373,17 @@ export function withContainer(defs, id, userContextId) {
 
 /**
  * Links workspace `id` to its bookmarks folder (a Places guid), or unlinks it (null).
- * @param {Definitions} defs
- * @param {string} id
- * @param {string | null} guid
- * @returns {Definitions}
  */
-export function withBookmarksFolder(defs, id, guid) {
+export function withBookmarksFolder(
+  defs: Definitions,
+  id: string,
+  guid: string | null,
+): Definitions {
   const i = mustIndex(defs, id);
   if (guid !== null && !PLACES_GUID.test(guid)) {
     throw new DefinitionsError("invalid", "bookmarksFolder", "a Places guid");
   }
-  const w = /** @type {WorkspaceDefinition} */ (defs.workspaces[i]);
+  const w = defs.workspaces[i]!;
   if ((w.bookmarksFolder ?? null) === guid) return defs;
   const next = { ...w, bookmarksFolder: guid ?? undefined };
   if (guid === null) delete next.bookmarksFolder;
@@ -383,15 +391,16 @@ export function withBookmarksFolder(defs, id, guid) {
   return { ...defs, workspaces };
 }
 
-/**
- * @param {Definitions} defs
- * @param {string} id
- * @returns {Definitions}
- */
-export function setLastActive(defs, id) {
+export function setLastActive(defs: Definitions, id: string): Definitions {
   mustIndex(defs, id);
   return defs.lastActive === id ? defs : { ...defs, lastActive: id };
 }
+
+// userWorkspace's parameter types have short names so that its signature fits on one line: the
+// Stryker comment above it covers the line after it only, which holds the `exclude` default.
+type Defs = Definitions;
+type Ids = readonly (string | null | undefined)[];
+type Opts = { agent?: string | null; exclude?: readonly string[] };
 
 /**
  * The workspace a tab you did not open inside the agent workspace takes: a link from another
@@ -399,15 +408,13 @@ export function setLastActive(defs, id) {
  * 42). The first of `wanted` that exists, has a container and is not the agent workspace, else
  * the first such workspace in order, else null. The agent workspace is never returned: its
  * pages are read by agents, so a login link landing there would hand them the session.
- * @param {Definitions} defs
- * @param {readonly (string | null | undefined)[]} wanted  workspace ids, most wanted first
- * @param {{ agent?: string | null, exclude?: readonly string[] }} [options]  `exclude`: ids
- *   that are the agent workspace too, under a name not yet read from config.toml
- * @returns {WorkspaceDefinition | null}
+ * @param wanted  workspace ids, most wanted first
+ * @param options  `exclude`: ids that are the agent workspace too, under a name not yet read from
+ *   config.toml
  */
 // Stryker disable next-line ArrayDeclaration: no workspace id is the text a mutant would add
-export function userWorkspace(defs, wanted, { agent = null, exclude = [] } = {}) {
-  const usable = (/** @type {WorkspaceDefinition} */ w) =>
+export function userWorkspace(defs: Defs, wanted: Ids, { agent = null, exclude = [] }: Opts = {}) {
+  const usable = (w: WorkspaceDefinition) =>
     w.userContextId !== null && !isAgent(w, agent) && !exclude.includes(w.id);
   for (const id of wanted) {
     const w = id ? defs.workspaces.find((x) => x.id === id) : undefined;
@@ -419,12 +426,12 @@ export function userWorkspace(defs, wanted, { agent = null, exclude = [] } = {})
 /**
  * Adds a runtime workspace (no container yet) at the end, or just before the agent workspace
  * when that is last (it sorts last, vimma-mcp decision 9).
- * @param {Definitions} defs
- * @param {{ id: string, name: string, color: string, icon: string, home?: string }} w
- * @param {AgentOption} [options]
- * @returns {Definitions}
  */
-export function addRuntimeWorkspace(defs, w, { agent = null } = {}) {
+export function addRuntimeWorkspace(
+  defs: Definitions,
+  w: { id: string; name: string; color: string; icon: string; home?: string },
+  { agent = null }: AgentOption = {},
+): Definitions {
   if (!isWorkspaceId(w.id)) throw new DefinitionsError("bad-id", "id", "not a valid id");
   if (defs.workspaces.some((x) => x.id === w.id)) {
     throw new DefinitionsError("duplicate-id", "id", `"${w.id}" exists`);
@@ -434,8 +441,7 @@ export function addRuntimeWorkspace(defs, w, { agent = null } = {}) {
     throw new DefinitionsError("duplicate-name", "name", `"${w.name}" exists`);
   }
   checkLooks(w, (k) => k);
-  /** @type {WorkspaceDefinition} */
-  const def = {
+  const def: WorkspaceDefinition = {
     id: w.id,
     name: w.name,
     userContextId: null,
@@ -454,14 +460,14 @@ export function addRuntimeWorkspace(defs, w, { agent = null } = {}) {
  * Removes a runtime workspace (decision 7: a config workspace stays while it is in
  * `config.toml`; the last workspace stays; the agent workspace stays, vimma-mcp decision 8).
  * The host removes `removed.userContextId`.
- * @param {Definitions} defs
- * @param {string} id
- * @param {AgentOption} [options]
- * @returns {{ definitions: Definitions, removed: WorkspaceDefinition }}
  */
-export function removeWorkspaceDefinition(defs, id, { agent = null } = {}) {
+export function removeWorkspaceDefinition(
+  defs: Definitions,
+  id: string,
+  { agent = null }: AgentOption = {},
+): { definitions: Definitions; removed: WorkspaceDefinition } {
   const i = mustIndex(defs, id);
-  const removed = /** @type {WorkspaceDefinition} */ (defs.workspaces[i]);
+  const removed = defs.workspaces[i]!;
   if (isAgent(removed, agent)) {
     throw new DefinitionsError(
       "agent-workspace",
@@ -477,10 +483,7 @@ export function removeWorkspaceDefinition(defs, id, { agent = null } = {}) {
     throw new DefinitionsError("last-workspace", "", "cannot delete the last workspace");
   }
   const workspaces = defs.workspaces.filter((_, k) => k !== i);
-  const lastActive =
-    defs.lastActive === id
-      ? /** @type {WorkspaceDefinition} */ (workspaces[0]).id
-      : defs.lastActive;
+  const lastActive = defs.lastActive === id ? workspaces[0]!.id : defs.lastActive;
   return { definitions: { ...defs, lastActive, workspaces }, removed };
 }
 
@@ -488,9 +491,8 @@ export function removeWorkspaceDefinition(defs, id, { agent = null } = {}) {
  * A name a user gives a workspace (new or rename). Besides the file's rules (validName), not
  * digits only: `:wsmove 2` / `:workspace 2` read those as a place, so a workspace named "2"
  * could never be named and would take another's tab. A file's existing names are not checked.
- * @param {string} name
  */
-function checkNewName(name) {
+function checkNewName(name: string) {
   if (!validName(name)) {
     throw new DefinitionsError("bad-name", "name", `1 to ${MAX_WORKSPACE_NAME} characters`);
   }
@@ -509,15 +511,15 @@ function checkNewName(name) {
  * `config.toml`, and so is the agent workspace (`[mcp] workspace`, vimma-mcp decision 8), so
  * agent access never follows or loses a workspace. The same name returns `defs` itself. The host
  * renames the container too.
- * @param {Definitions} defs
- * @param {string} id
- * @param {string} name
- * @param {AgentOption} [options]
- * @returns {Definitions}
  */
-export function renameWorkspaceDefinition(defs, id, name, { agent = null } = {}) {
+export function renameWorkspaceDefinition(
+  defs: Definitions,
+  id: string,
+  name: string,
+  { agent = null }: AgentOption = {},
+): Definitions {
   const i = mustIndex(defs, id);
-  const w = /** @type {WorkspaceDefinition} */ (defs.workspaces[i]);
+  const w = defs.workspaces[i]!;
   if (w.name === name) return defs;
   if (isAgent(w, agent)) throw new DefinitionsError("agent-workspace", "", AGENT_RENAME);
   if (w.source === "config") {
@@ -535,11 +537,13 @@ export function renameWorkspaceDefinition(defs, id, name, { agent = null } = {})
  * The y/N question before closing a workspace (decision 7): a runtime workspace goes with its
  * container and so its site data; a config one only loses its tabs, and so does the agent
  * workspace, which keeps its container (vimma-mcp decision 8).
- * @param {WorkspaceDefinition} w
- * @param {number} tabs  its open tabs, in every window
- * @param {AgentOption} [options]
+ * @param tabs its open tabs, in every window
  */
-export function closeWorkspaceQuestion(w, tabs, { agent = null } = {}) {
+export function closeWorkspaceQuestion(
+  w: WorkspaceDefinition,
+  tabs: number,
+  { agent = null }: AgentOption = {},
+) {
   const count = `${tabs} tab${tabs === 1 ? "" : "s"}`;
   if (isAgent(w, agent)) {
     return (
@@ -556,11 +560,11 @@ export function closeWorkspaceQuestion(w, tabs, { agent = null } = {}) {
  * After yes to closing a runtime workspace whose bookmarks folder has items: what becomes of
  * them (docs/specs/bookmarks.md, decision 12). Keeping the folder is the default (any other key,
  * Enter, Esc); `m` moves them to `moveTo` (none: no other workspace), `d` deletes them.
- * @param {string} name  the workspace
- * @param {number} count  items in its folder, folders included
- * @param {string | null} moveTo  the workspace `m` moves them to
+ * @param name the workspace
+ * @param count items in its folder, folders included
+ * @param moveTo the workspace `m` moves them to
  */
-export function deleteBookmarksQuestion(name, count, moveTo) {
+export function deleteBookmarksQuestion(name: string, count: number, moveTo: string | null) {
   const what = `The ${count} bookmark${count === 1 ? "" : "s"} of "${name}"`;
   const them = count === 1 ? "it" : "them";
   return moveTo === null
@@ -572,10 +576,9 @@ export function deleteBookmarksQuestion(name, count, moveTo) {
  * The y/N question before the workspace picker's `m` moves the current tab (decision 6: the tab
  * is reopened by URL in the target's container). Into the agent workspace it says that agents
  * can read it there, with the agent's cookies (vimma-mcp decision 11).
- * @param {string} name  the target workspace
- * @param {AgentOption} [options]
+ * @param name the target workspace
  */
-export function moveTabQuestion(name, { agent = null } = {}) {
+export function moveTabQuestion(name: string, { agent = null }: AgentOption = {}) {
   if (agent && name === agent) {
     return (
       `Move this tab to "${name}"? Agents you allow can read it there. It is reopened with the ` +
@@ -592,10 +595,8 @@ export function moveTabQuestion(name, { agent = null } = {}) {
  * The status bar's persistent alert for workspaces whose container was gone (or reused by
  * someone else) at startup and was replaced by a new, empty one: their sign-ins are gone, which
  * a notice that times out could hide (sub-spec 4a). Null when none was lost.
- * @param {readonly string[]} names
- * @returns {string | null}
  */
-export function lostContainersAlert(names) {
+export function lostContainersAlert(names: readonly string[]): string | null {
   if (!names.length) return null;
   const list = names.map((n) => `"${n}"`).join(", ");
   return names.length === 1
@@ -608,9 +609,9 @@ export function lostContainersAlert(names) {
 /**
  * The notice after a tab pinned outside Vimma (an extension, an imported session) is unpinned:
  * `hideTab` refuses pinned tabs, so it would show in every workspace (decision 11).
- * @param {string} label  the tab's label, or "" when it has none
+ * @param label the tab's label, or "" when it has none
  */
-export function unpinnedNotice(label) {
+export function unpinnedNotice(label: string) {
   const what = label ? `"${label}"` : "a tab";
   return `unpinned ${what}: a pinned tab would show in every workspace`;
 }
@@ -621,13 +622,10 @@ const NEW_COLORS = ["blue", "green", "orange", "purple", "red", "yellow", "pink"
 /**
  * A runtime workspace's colour and icon: the first colour no workspace uses (all used: by
  * count), so neighbours in workspace order look different; the icon is a circle.
- * @param {Definitions} defs
- * @returns {{ color: string, icon: string }}
  */
-export function newWorkspaceLooks(defs) {
+export function newWorkspaceLooks(defs: Definitions): { color: string; icon: string } {
   const used = new Set(defs.workspaces.map((w) => w.color));
   const color =
-    NEW_COLORS.find((c) => !used.has(c)) ??
-    /** @type {string} */ (NEW_COLORS[defs.workspaces.length % NEW_COLORS.length]);
+    NEW_COLORS.find((c) => !used.has(c)) ?? NEW_COLORS[defs.workspaces.length % NEW_COLORS.length]!;
   return { color, icon: "circle" };
 }

@@ -9,7 +9,7 @@
  * untrusted-content delimiters of page text ("Marking content untrusted").
  */
 
-import { nfkc } from "../text/strings.mjs";
+import { nfkc } from "../text/strings.ts";
 import { CLI_IDS } from "./agent-cli.mjs";
 import { isSiteKey } from "./task-sites.ts";
 

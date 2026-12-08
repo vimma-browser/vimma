@@ -903,3 +903,11 @@ describe("renderStart at its edges", () => {
     expect(renderStart(2000, 1990, 1950)).toBe(1900);
   });
 });
+
+describe("the filter with no terms (mutation slice of #1693)", () => {
+  test("filterBookmarks with no terms lists every bookmark in tree order", () => {
+    const all = ["gh", "mdn", "jira", "lua", "js"];
+    expect(filterBookmarks(root, "").map((r) => r.guid)).toEqual(all);
+    expect(filterBookmarks(root, " \t ").map((r) => r.guid)).toEqual(all);
+  });
+});

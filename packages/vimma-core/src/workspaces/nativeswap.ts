@@ -9,72 +9,66 @@
  * (host/native-swap.mjs); the pair's state machine is privatepair.mjs.
  */
 
-/** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
+export type Rect = { x: number; y: number; width: number; height: number };
 
 /**
  * A window's frame as the host reads it. Position in desktop pixels, size in CSS pixels
  * (decision 2). `sizemode` is Firefox's `windowState` as a word; `restored` is a zoomed
  * window's un-zoomed frame from its root element's persisted attributes, or null.
- * @typedef {object} Frame
- * @property {number} x
- * @property {number} y
- * @property {number} width
- * @property {number} height
- * @property {"normal" | "maximized" | "minimized" | "fullscreen"} sizemode
- * @property {Rect | null} restored
  */
+export type Frame = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  sizemode: "normal" | "maximized" | "minimized" | "fullscreen";
+  restored: Rect | null;
+};
 
 /**
  * `swap`: put X at `frame` (restoring it first if `restoreFirst`), zoom it if `zoom`, show it,
  * hide Y. `fullscreen`: Y is in a native fullscreen Space and is never hidden (decision 7).
  * `refuse`: no swap; the window is shown as a window of its own.
- * @typedef {{ kind: "swap", frame: Rect, restoreFirst: boolean, zoom: boolean }
- *   | { kind: "fullscreen" }
- *   | { kind: "refuse", reason: string }} NativePlan
  */
+export type NativePlan =
+  | { kind: "swap"; frame: Rect; restoreFirst: boolean; zoom: boolean }
+  | { kind: "fullscreen" }
+  | { kind: "refuse"; reason: string };
 
-/** @type {ReadonlySet<unknown>} */
-const SIZEMODES = new Set(["normal", "maximized", "minimized", "fullscreen"]);
+const SIZEMODES: ReadonlySet<unknown> = new Set(["normal", "maximized", "minimized", "fullscreen"]);
 /** Larger than any desktop; a coordinate past it is a broken read. */
 const MAX_COORD = 1e6;
 /** Rounding between desktop and CSS pixels on a scaled screen. */
 const TOLERANCE = 1;
 
-/** @param {unknown} v */
-const isCoord = (v) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < MAX_COORD;
-/** @param {unknown} v */
-const isSize = (v) => isCoord(v) && /** @type {number} */ (v) >= 1;
+const isCoord = (v: unknown) =>
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: Number.isFinite refuses a non-number by itself
+  typeof v === "number" && Number.isFinite(v) && Math.abs(v) < MAX_COORD;
+const isSize = (v: unknown) => isCoord(v) && (v as number) >= 1;
 
-/** @param {unknown} r @returns {r is Rect} */
-function isRect(r) {
+function isRect(r: unknown): r is Rect {
   if (!r || typeof r !== "object") return false;
-  const { x, y, width, height } = /** @type {Record<string, unknown>} */ (r);
+  const { x, y, width, height } = r as Record<string, unknown>;
   return isCoord(x) && isCoord(y) && isSize(width) && isSize(height);
 }
 
-/** @param {unknown} f @returns {f is Frame} */
-const isFrame = (f) =>
-  isRect(f) && SIZEMODES.has(/** @type {{ sizemode?: unknown }} */ (f).sizemode);
+const isFrame = (f: unknown): f is Frame =>
+  isRect(f) && SIZEMODES.has((f as { sizemode?: unknown }).sizemode);
 
-/** @param {Rect} r @returns {Rect} */
-const rectOf = ({ x, y, width, height }) => ({ x, y, width, height });
+const rectOf = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height });
 
 /**
  * The frame a window put in `place`'s slot gets before any zoom: a zoomed window's restored
  * frame when it is usable, so that un-zooming goes to a real smaller frame, else the frame
  * itself (decision 2).
- * @param {Frame} place
  */
-const slotRect = (place) =>
+const slotRect = (place: Frame) =>
   place.sizemode === "maximized" && isRect(place.restored) ? rectOf(place.restored) : rectOf(place);
 
 /**
  * Show `show` exactly where `place` is (Design: the mechanism).
- * @param {Frame} show
- * @param {Frame} place
- * @returns {NativePlan}
  */
-export function planNativeShow(show, place) {
+export function planNativeShow(show: Frame, place: Frame): NativePlan {
   if (!isFrame(show) || !isFrame(place)) return { kind: "refuse", reason: "a bad frame" };
   if (show.sizemode === "minimized" || place.sizemode === "minimized") {
     return { kind: "refuse", reason: "the window is minimized" };
@@ -94,10 +88,8 @@ export function planNativeShow(show, place) {
 /**
  * Where a new private window opens to take `from`'s place: its frame, or its restored frame
  * when zoomed. Null for a window it will not replace (full screen, minimized, a bad frame).
- * @param {Frame} from
- * @returns {Rect | null}
  */
-export function openFrame(from) {
+export function openFrame(from: Frame): Rect | null {
   if (!isFrame(from) || from.sizemode === "fullscreen" || from.sizemode === "minimized") {
     return null;
   }
@@ -107,14 +99,12 @@ export function openFrame(from) {
 /**
  * Whether the shown window reports the frame a swap gave it (decision 9): the same frame to a
  * pixel of rounding, or zoomed when the plan zoomed it.
- * @param {Extract<NativePlan, { kind: "swap" }>} plan
- * @param {Frame} actual
  */
-export function frameApplied(plan, actual) {
+export function frameApplied(plan: Extract<NativePlan, { kind: "swap" }>, actual: Frame) {
   if (!isFrame(actual)) return false;
   if (plan.zoom) return actual.sizemode === "maximized";
   if (actual.sizemode !== "normal") return false;
-  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= TOLERANCE;
+  const near = (a: number, b: number) => Math.abs(a - b) <= TOLERANCE;
   const f = plan.frame;
   return (
     near(actual.x, f.x) &&

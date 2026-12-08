@@ -7,7 +7,7 @@
  * token names, fitted to a character budget. The host renders them; no HTML here.
  */
 import { pdfPageText } from "../page/pdf.mjs";
-import { splitLabel } from "../panes/splits.mjs";
+import { splitLabel } from "../panes/splits.ts";
 import { formatConfigError } from "../config/config.mjs";
 import { findStatusText } from "../page/find.mjs";
 import { displayLabel } from "../workspaces/tablabels.mjs";
@@ -18,7 +18,7 @@ import {
   TEMPORARY_COLOR_TOKEN,
   TEMPORARY_GLYPH,
   temporaryMarker,
-} from "../workspaces/tempcontainers.mjs";
+} from "../workspaces/tempcontainers.ts";
 import { upperLast } from "../page/hints.mjs";
 
 export { textWidth };

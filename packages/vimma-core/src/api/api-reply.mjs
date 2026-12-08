@@ -18,7 +18,7 @@
 
 import { wrapUntrusted } from "../agent/agent.ts";
 import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.mjs";
-import { nfkc } from "../text/strings.mjs";
+import { nfkc } from "../text/strings.ts";
 import { MAX_PAGES_BYTES } from "./api-pages.mjs";
 
 /** The cap of a reply when neither the service nor the agent sets one (decision 13). */

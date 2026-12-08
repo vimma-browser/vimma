@@ -1217,6 +1217,22 @@ describe(":api completion", () => {
       "export shop": "save a recorded service as an OpenAPI file",
     });
   });
+
+  test("only the whole of token <name> --forget removes a token; an unknown word is a command", () => {
+    const words = ["token github --forget now", "retoken github --forget", "record stop ", "later"];
+    const said = Object.fromEntries(
+      completeCommandLine("api ", { args: { api: words } }).candidates.map((c) => [
+        c.label,
+        c.description,
+      ]),
+    );
+    expect(said).toEqual({
+      "token github --forget now": "enter a service's token",
+      "retoken github --forget": "API command",
+      "record stop ": "end the recording",
+      later: "API command",
+    });
+  });
 });
 
 // docs/specs/keyboard-logins.md behaviours 1 and 11: `:login` and `:addoncommands`, and the

@@ -825,7 +825,11 @@ to RA8 and RA12 hold as they are written.
   JSON, read as its runs between quotes, spaces and markup): the page had the value first and the
   reply names it back (a store's id that each reply's store carries), so the site's reply did not
   hand it out (decision 61). Past 16,384 values sent first, or 16,384 strings of other replies, no
-  further value is counted as sent first. A value
+  further value is counted as sent first. The values of a parameter that the description says
+  come from page storage (RA23) are test 2's also when they were sent first, since a call reads
+  them from the page storage and they are not also kept as fixed values; the recorder holds up
+  to 8 such values of each parameter, of at most 32 characters, and 4,096 in all, and a further
+  value that matched page storage is test 2's at once. A header's value is never described so (RA23). A value
   longer than 32 characters is never held, since test 4 refuses it. An own host's request that
   left no shape counts for no name, and refuses one it carried with another value. At most 1,024
   names are followed across hosts, and past that nothing is kept.
@@ -1350,6 +1354,13 @@ to RA8 and RA12 hold as they are written.
   [`a key that reads as data is never named`](../../packages/vimma-core/test/recorded-storage.test.ts),
   [`a header that sent the storage's value is not derived from it`](../../packages/vimma-core/test/recorded-storage.test.ts),
   [`the value is never kept as a value the site sends every time`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a parameter read from the page's storage is derived and not kept as a default`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a body field read from the page's storage is derived and not kept as a default`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a value echoed by later replies is still not kept when it is derived from storage`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`the same value is kept where no parameter is described as read from storage`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`a value many operations send from a page whose storage holds it is still kept`](../../packages/vimma-core/test/recorded-storage.test.ts),
+  [`past 8 values of one parameter, request names the ones that matched the page's storage`](../../packages/vimma-core/test/recorded-derive-sources.test.ts),
+  [`past 4,096 values in all, or past 32 characters, a value that matched storage is unheld`](../../packages/vimma-core/test/recorded-derive-sources.test.ts),
   [`a header is never derived from page storage`](../../packages/vimma-core/test/recorded-storage.test.ts),
   [`another host's entry of the same key is never read`](../../packages/vimma-core/test/recorded-storage.test.ts),
   [`a description whose storage source is another site's host cannot be called`](../../packages/vimma-core/test/recorded-storage.test.ts),

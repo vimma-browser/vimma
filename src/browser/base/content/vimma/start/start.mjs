@@ -30,6 +30,31 @@ ThemeHost.followsOmarchy().then((omarchy) => {
   tip.dataset.ready = "true";
 });
 
+// The hint's keys as config.toml binds them (a remapped prefix, an unbound key left out), the way
+// the setup page draws them (stepKeys); redrawn when config.toml is read again. The page is a
+// chrome:// document in the parent process, so no web page reaches the keymap through it.
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
+const { CONFIG_READ_TOPIC } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+);
+const { stepKeys } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/core/setup-steps.mjs",
+);
+const drawKeys = () => {
+  const keymap = VimmaHost.baseKeymap();
+  for (const part of document.querySelectorAll(".hint [data-action]")) {
+    const key = stepKeys(keymap, /** @type {HTMLElement} */ (part).dataset.action ?? "")[0];
+    /** @type {HTMLElement} */ (part).hidden = !key;
+    const kbd = part.querySelector("kbd");
+    if (key && kbd) kbd.textContent = key;
+  }
+};
+drawKeys();
+Services.obs.addObserver(drawKeys, CONFIG_READ_TOPIC);
+window.addEventListener("unload", () => Services.obs.removeObserver(drawKeys, CONFIG_READ_TOPIC));
+
 // The versions in the footer, read from the running app, never written into the page: Vimma's
 // own (surfer.json displayVersion -> MOZ_APP_VERSION_DISPLAY, what `vimma --version` prints)
 // and the Firefox it is built on (appinfo.version, spec m0-app-version).

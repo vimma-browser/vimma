@@ -203,6 +203,7 @@ const indexes = new WeakMap();
 /** @param {Folder} tree */
 function index(tree) {
   let i = indexes.get(tree);
+  // Stryker disable next-line ConditionalExpression: a cache; indexOf builds an equal map each time
   if (!i) indexes.set(tree, (i = indexOf(tree)));
   return i;
 }
