@@ -168,8 +168,8 @@ const EDITION_WORDS = Object.freeze([
   "assortment",
 ]);
 
-/** Test 1's count for `name`: one request for an edition's name, else three. @param {string} name */
-const minRequests = (name) =>
+/** Test 1's count for `name`: one request for an edition's name, else three. */
+const minRequests = (name: string) =>
   EDITION_WORDS.some((w) => holds(wordsOf(name), w)) ? 1 : MIN_CONSTANT_REQUESTS;
 
 /**
@@ -177,9 +177,8 @@ const minRequests = (name) =>
  * account's, a person's or an anti-bot check's. It also refuses what the file's reader refuses
  * (isCredentialHeader, which finds a credential's word anywhere), so that a keep never writes a
  * line its own reader would refuse (behaviour 57).
- * @param {string} name
  */
-export function nameRefused(name) {
+export function nameRefused(name: string) {
   if (typeof name !== "string" || name === "") return true;
   if (isCredentialHeader(name) || METHOD_OVERRIDE.test(name) || ACCOUNT_RAW.test(name)) return true;
   const words = wordsOf(name);
@@ -200,9 +199,8 @@ const JWT = /[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/;
  * Test 4: whether `value` has the form of a credential or of a person's number (behaviour 57).
  * `name` is the value's own name, which may let it hold up to 12 digits; keptMediaType passes ""
  * for every part of a media type, a parameter's value included.
- * @param {string} value @param {string} name
  */
-export function formRefused(value, name) {
+export function formRefused(value: string, name: string) {
   if (typeof value !== "string" || !/^[\x21-\x7e]{1,32}$/.test(value) || value.includes("@")) {
     return true;
   }
@@ -229,17 +227,15 @@ const MAX_ORIGIN_VALUES = 4096;
  * floods it with cookies cannot push one out.
  */
 export class OriginValues {
-  /** @type {Set<string>} */ #values = new Set();
+  #values: Set<string> = new Set();
   #full = false;
-  #max;
+  #max: number;
 
-  /** @param {{ max?: number }} [options] */
-  constructor({ max = MAX_ORIGIN_VALUES } = {}) {
+  constructor({ max = MAX_ORIGIN_VALUES }: { max?: number } = {}) {
     this.#max = max;
   }
 
-  /** @param {unknown} value */
-  add(value) {
+  add(value: unknown) {
     if (typeof value !== "string" || value.length < MIN_ORIGIN_CHARS || this.#values.has(value)) {
       return;
     }
@@ -247,8 +243,8 @@ export class OriginValues {
     else this.#values.add(value);
   }
 
-  /** Whether `value` fails test 2. @param {string} value */
-  taints(value) {
+  /** Whether `value` fails test 2. */
+  taints(value: string) {
     if (this.#full && value.length >= MIN_ORIGIN_CHARS) return true;
     for (const v of this.#values) {
       if ((value.length >= MIN_ORIGIN_CHARS && v.includes(value)) || value.includes(v)) return true;
@@ -284,8 +280,8 @@ const MAX_MEDIA_WORD = 20;
 const MAX_MEDIA_VALUE = 16;
 const MIXED_CASE = /[a-z][A-Z]|[A-Z]{2}[a-z]/;
 
-/** Whether a part of a media type reads as a format's words. @param {string} part */
-const mediaWords = (part) =>
+/** Whether a part of a media type reads as a format's words. */
+const mediaWords = (part: string) =>
   !MIXED_CASE.test(part) && part.split(/[.+-]/).every((w) => w.length <= MAX_MEDIA_WORD);
 
 /**
@@ -297,21 +293,17 @@ const mediaWords = (part) =>
  * form of mediaWords, and each parameter name test 3. A space after a comma or beside a `;` is
  * allowed and dropped. Test 2 needs the recording's values, so the caller holds it to
  * OriginValues as well.
- * @param {unknown} value @param {{ list: boolean }} options
- * @returns {string | null}
  */
-export function keptMediaType(value, { list }) {
+export function keptMediaType(value: unknown, { list }: { list: boolean }): string | null {
   if (typeof value !== "string" || value.length > MAX_MEDIA_CHARS) return null;
   // The Fetch standard's `Accept` for a request whose script set none (behaviour 56).
   if (list && value === "*/*") return null;
   const ranges = value.split(",");
   if (ranges.length > (list ? MAX_MEDIA_RANGES : 1)) return null;
-  /** @type {string[]} */
-  const kept = [];
+  const kept: string[] = [];
   for (const [i, range] of ranges.entries()) {
     const parts = (i === 0 ? range : range.replace(/^ +/, "")).split(";");
-    /** @type {string[]} */
-    const out = [];
+    const out: string[] = [];
     for (const [k, raw] of parts.entries()) {
       // Spaces beside a `;`: after the part before it, and before the part after it.
       let part = raw;
@@ -322,7 +314,7 @@ export function keptMediaType(value, { list }) {
         if (more !== undefined || !TOKEN.test(type ?? "") || !TOKEN.test(subtype ?? "")) {
           return null;
         }
-        for (const word of /** @type {string[]} */ ([type, subtype])) {
+        for (const word of [type!, subtype!]) {
           if (formRefused(word, "") || !mediaWords(word)) return null;
         }
       } else {
@@ -348,8 +340,8 @@ export function keptMediaType(value, { list }) {
  */
 const PAGING_WORDS = Object.freeze(["offset", "page", "limit", "first", "skip"]);
 
-/** Whether a parameter's name is a paging one (decision 68). @param {string} name */
-export function pagingName(name) {
+/** Whether a parameter's name is a paging one (decision 68). */
+export function pagingName(name: string) {
   return wordsOf(name).some((word) => PAGING_WORDS.includes(word));
 }
 
@@ -357,10 +349,9 @@ export function pagingName(name) {
  * The formats of a body Vimma sends again (behaviour 56): a JSON object or GraphQL by POST
  * (`json`), JSON sent as text (`text`), and a form. Each has the type a call sends it with when
  * no other was kept, as buildRequest sends it.
- * @typedef {"json" | "text" | "form"} BodyFormat
  */
-/** @type {Readonly<Record<BodyFormat, string>>} */
-export const OWN_BODY_TYPES = Object.freeze({
+export type BodyFormat = "json" | "text" | "form";
+export const OWN_BODY_TYPES: Readonly<Record<BodyFormat, string>> = Object.freeze({
   json: "application/json",
   text: "text/plain;charset=UTF-8",
   form: "application/x-www-form-urlencoded",
@@ -376,10 +367,8 @@ export const OWN_BODY_TYPES = Object.freeze({
  * writes every body in (a server that honours UTF-7 reads `+ACI-` as a quote), a `boundary` is
  * never kept, and neither is a parameter named twice or in RFC 2231's extended form (`name*`),
  * which servers resolve differently.
- * @param {unknown} value @param {BodyFormat} format
- * @returns {string | null}
  */
-export function keptBodyType(value, format) {
+export function keptBodyType(value: unknown, format: BodyFormat): string | null {
   const kept = keptMediaType(value, { list: false });
   if (kept === null) return null;
   const [bare = "", ...params] = kept.split(";");
@@ -391,8 +380,7 @@ export function keptBodyType(value, format) {
         ? type === "text/plain"
         : type === OWN_BODY_TYPES.form;
   if (!fits) return null;
-  /** @type {Set<string>} */
-  const names = new Set();
+  const names: Set<string> = new Set();
   for (const param of params) {
     const at = param.indexOf("=");
     const name = param.slice(0, at).toLowerCase();
@@ -430,19 +418,25 @@ const MAX_FOLLOWED = 1024;
  * gave it (null when only a query carried it), how many requests carried it, whether it can no
  * longer be kept, and of those requests, how many of each operation carried it in a JSON body or
  * as a variable, which kept() discounts for a write's (decision 68).
- * @typedef {{ name: string, text: string | null, type: string | null, count: number,
- *   bad: boolean, body: Map<string, number> }} Followed
  */
+type Followed = {
+  name: string;
+  text: string | null;
+  type: string | null;
+  count: number;
+  bad: boolean;
+  body: Map<string, number>;
+};
+
+/** A value as test 1 compares it. */
+type Plain = { text: string; type: string | null };
 
 /**
  * A value as test 1 compares it: its text, and its JSON type (null for a query's text). A value
  * that can never be kept (a list, an object, a float, null, text no test 4 passes) is undefined.
- * @param {unknown} value @param {"query" | "json"} from
- * @returns {{ text: string, type: string | null } | undefined}
  */
-function plainOf(value, from) {
-  /** @type {{ text: string, type: string | null } | undefined} */
-  let out;
+function plainOf(value: unknown, from: "query" | "json"): Plain | undefined {
+  let out: Plain | undefined;
   if (from === "query") out = typeof value === "string" ? { text: value, type: null } : undefined;
   else if (typeof value === "string") out = { text: value, type: "string" };
   else if (typeof value === "boolean") out = { text: String(value), type: "boolean" };
@@ -450,6 +444,51 @@ function plainOf(value, from) {
   // Longer than test 4 allows: never kept, so never held.
   return out && /^[\x21-\x7e]{1,32}$/.test(out.text) ? out : undefined;
 }
+
+/** One request that left a shape, as ConstantsTracker.request takes it. */
+export type ConstantsRequest = {
+  host: string;
+  /** the headers the page's script set, as sent, a name as often as it was sent */
+  headers: readonly (readonly [string, string])[];
+  /**
+   * each parameter: its name, its value as sent, and whether a query (text) or JSON carried it
+   */
+  params: readonly (readonly [string, unknown, "query" | "json"])[];
+  /**
+   * false for an own host's request that left no shape: its values refuse a name carried with
+   * another value, and add nothing to test 1's count
+   */
+  counts?: boolean;
+  /**
+   * the key of the operation the request was merged into, which kept() names by the
+   * description's id; none for a request that left no shape
+   */
+  op?: string;
+};
+
+/** The values a seen list keeps (ConstantsTracker.kept). */
+export type KeptValues = {
+  headers: [string, string][];
+  defaults: [string, string | number | boolean][];
+  scoped?: [string, string | number | boolean, string[]][];
+  carried?: [string, string[]][];
+  more: number;
+};
+
+/** One name a request carried: its key, its name, its value, and whether a JSON body did. */
+type Carried = [string, string, Plain | undefined, boolean];
+
+/** A seen list's values, as keptFor reads them. */
+export type SeenValues = {
+  headers: readonly (readonly [string, string])[];
+  defaults: readonly (readonly [string, string | number | boolean])[];
+  scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[];
+  carried?: readonly (readonly [string, readonly string[]])[];
+  more: number;
+};
+
+/** A value that passed the tests, with the requests that carried it. */
+type Passed = { name: string; text: string; type: string | null; count: number };
 
 /**
  * The values of a recording's traffic that the filter of behaviours 57 and 58 may keep: the
@@ -460,43 +499,31 @@ function plainOf(value, from) {
  * four tests and the caps. Nothing it returns is written or sent by this module.
  */
 export class ConstantsTracker {
-  /** @type {OriginValues} */ #origin;
-  /** host, then lower-case header name. @type {Map<string, Map<string, Followed>>} */
-  #headers = new Map();
-  /** host, then parameter name. @type {Map<string, Map<string, Followed>>} */
-  #params = new Map();
-  /** Names not followed on some host, which are never kept. @type {Set<string>} */
-  #unfollowed = new Set();
+  #origin: OriginValues;
+  /** host, then lower-case header name. */
+  #headers: Map<string, Map<string, Followed>> = new Map();
+  /** host, then parameter name. */
+  #params: Map<string, Map<string, Followed>> = new Map();
+  /** Names not followed on some host, which are never kept. */
+  #unfollowed: Set<string> = new Set();
   #followed = 0;
   #overflow = false;
   /** Test 3 of each spelling judged, so that a name is judged once, not at every request. */
-  /** @type {Map<string, boolean>} */ #judged = new Map();
-  /** Decision 61: operation key, then parameter name. @type {Map<string, Map<string, Followed>>} */
-  #byOp = new Map();
-  /** The parameters of requests that left no shape. @type {Map<string, Followed>} */
-  #outside = new Map();
+  #judged: Map<string, boolean> = new Map();
+  /** Decision 61: operation key, then parameter name. */
+  #byOp: Map<string, Map<string, Followed>> = new Map();
+  /** The parameters of requests that left no shape. */
+  #outside: Map<string, Followed> = new Map();
   #opFollowed = 0;
   #opOverflow = false;
 
-  /** @param {{ origin: OriginValues }} options  test 2's values, shared with the recording */
-  constructor({ origin }) {
+  /** @param options  test 2's values, shared with the recording */
+  constructor({ origin }: { origin: OriginValues }) {
     this.#origin = origin;
   }
 
-  /**
-   * Takes one request that left a shape.
-   * @param {object} request
-   * @param {string} request.host
-   * @param {readonly (readonly [string, string])[]} request.headers  the headers the page's
-   *   script set, as sent, a name as often as it was sent
-   * @param {readonly (readonly [string, unknown, "query" | "json"])[]} request.params  each
-   *   parameter: its name, its value as sent, and whether a query (text) or JSON carried it
-   * @param {boolean} [request.counts]  false for an own host's request that left no shape: its
-   *   values refuse a name carried with another value, and add nothing to test 1's count
-   * @param {string} [request.op]  the key of the operation the request was merged into, which
-   *   kept() names by the description's id; none for a request that left no shape
-   */
-  request({ host, headers, params, counts = true, op }) {
+  /** Takes one request that left a shape. */
+  request({ host, headers, params, counts = true, op }: ConstantsRequest) {
     if (this.#overflow) return;
     this.#takeOp(counts ? op : undefined, params);
     this.#take(
@@ -505,7 +532,7 @@ export class ConstantsTracker {
       MAX_HEADER_NAMES,
       "h",
       counts,
-      headers.map(([name, value]) => {
+      headers.map(([name, value]): Carried => {
         return [name.toLowerCase(), name, plainOf(value, "query"), false];
       }),
     );
@@ -515,7 +542,7 @@ export class ConstantsTracker {
       MAX_PARAM_NAMES,
       "p",
       counts,
-      params.map(([name, value, from]) => {
+      params.map(([name, value, from]): Carried => {
         return [name, name, plainOf(value, from), from === "json"];
       }),
       op,
@@ -523,19 +550,26 @@ export class ConstantsTracker {
   }
 
   /**
-   * @param {Map<string, Map<string, Followed>>} all @param {string} host @param {number} max
-   * @param {string} kind @param {boolean} counts
-   * @param {[string, string, { text: string, type: string | null } | undefined, boolean][]}
-   *   carried  each name's key, name, value, and whether a JSON body or variables carried it
-   * @param {string} [op]  the operation's key, which a body's count is noted under
+   * @param carried  each name's key, name, value, and whether a JSON body or variables carried it
+   * @param op  the operation's key, which a body's count is noted under
    */
-  #take(all, host, max, kind, counts, carried, op) {
+  #take(
+    all: Map<string, Map<string, Followed>>,
+    host: string,
+    max: number,
+    kind: string,
+    counts: boolean,
+    carried: Carried[],
+    op?: string,
+  ) {
     const forHost = all.get(host) ?? new Map();
     all.set(host, forHost);
     // This request's value of each name: two values in one request are no constant. A query's
     // text and a body's value of one name are one value when their text is the same.
-    /** @type {Map<string, { name: string, value: { text: string, type: string | null } | undefined, two: boolean, refused: boolean, body: boolean }>} */
-    const once = new Map();
+    const once: Map<
+      string,
+      { name: string; value: Plain | undefined; two: boolean; refused: boolean; body: boolean }
+    > = new Map();
     for (const [key, name, value, body] of carried) {
       // Test 3 on every spelling sent, since a header's name is one name in any case.
       const refused = this.#refused(name);
@@ -585,24 +619,19 @@ export class ConstantsTracker {
    * left no shape, the values it sent outside any operation, which refuse every other value of
    * their name. Past MAX_FOLLOWED names of operations nothing more is followed, and no value is
    * kept with an operation.
-   * @param {string | undefined} op
-   * @param {readonly (readonly [string, unknown, "query" | "json"])[]} params
    */
-  #takeOp(op, params) {
+  #takeOp(op: string | undefined, params: ConstantsRequest["params"]) {
     if (this.#opOverflow) return;
-    /** @type {Map<string, Followed>} */
-    let forOp;
+    let forOp: Map<string, Followed>;
     if (op === undefined) forOp = this.#outside;
     else {
       forOp = this.#byOp.get(op) ?? new Map();
       this.#byOp.set(op, forOp);
     }
-    /** @type {Map<string, { text: string, type: string | null } | null>} */
-    const once = new Map();
-    /** The names a JSON body or variables carried, and a query. @type {Set<string>} */
-    const inBody = new Set();
-    /** @type {Set<string>} */
-    const inQuery = new Set();
+    const once: Map<string, Plain | null> = new Map();
+    /** The names a JSON body or variables carried, and a query. */
+    const inBody: Set<string> = new Set();
+    const inQuery: Set<string> = new Set();
     for (const [name, value, from] of params) {
       (from === "json" ? inBody : inQuery).add(name);
       const plain = plainOf(value, from) ?? null;
@@ -634,8 +663,8 @@ export class ConstantsTracker {
     }
   }
 
-  /** nameRefused, remembered for MAX_FOLLOWED spellings. @param {string} name */
-  #refused(name) {
+  /** nameRefused, remembered for MAX_FOLLOWED spellings. */
+  #refused(name: string) {
     const known = this.#judged.get(name);
     if (known !== undefined) return known;
     const refused = nameRefused(name);
@@ -655,16 +684,16 @@ export class ConstantsTracker {
    * A value that only writes' bodies sent is not kept (decision 68): a request of an operation of
    * `writes` counts for test 1 and still refuses another value, but at least one request that
    * carried the value must be another's, or carry it outside a JSON body or variables.
-   * @param {ReadonlyMap<string, string>} [idOf]  each operation key's id in the description; a
-   *   key without one is its own id
-   * @param {ReadonlySet<string>} [writes]  the keys of the operations that are writes, not reads
-   *   nor searches sent by `POST`
-   * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][],
-   *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
-   *   more: number }}  `carried`: for each name of `scoped`, every operation that sent it,
-   *   also one whose value was not kept, which keptFor reads as disagreeing
+   * `carried` in the result: for each name of `scoped`, every operation that sent it, also one
+   * whose value was not kept, which keptFor reads as disagreeing.
+   * @param idOf  each operation key's id in the description; a key without one is its own id
+   * @param writes  the keys of the operations that are writes, not reads nor searches sent by
+   *   `POST`
    */
-  kept(idOf = new Map(), writes = new Set()) {
+  kept(
+    idOf: ReadonlyMap<string, string> = new Map(),
+    writes: ReadonlySet<string> = new Set(),
+  ): KeptValues {
     if (this.#overflow) return { headers: [], defaults: [], more: 0 };
     // A name the service file's reader refuses is never kept (behaviour 57), and a header's
     // starts with a letter, since a reader puts a name of digits first and the keep would not
@@ -675,14 +704,13 @@ export class ConstantsTracker {
     // Decision 51: a search's words are the person's, never a value the site sends every time,
     // however often the same word was searched; nor are they counted among those past the caps.
     // Decision 68: nor is a paging name, which would page every later call.
-    const keepable = (/** @type {string} */ name) =>
+    const keepable = (name: string) =>
       DEFAULT_NAME.test(name) && !searchName(name) && !pagingName(name);
     const service = this.#pass(this.#params, "p", writes).filter(({ name }) => keepable(name));
     const named = new Set(service.map(({ name }) => name));
     const found = this.#scoped(idOf, writes);
     const scoped = found.values.filter(({ name }) => keepable(name) && !named.has(name));
-    /** @param {{ text: string, type: string | null }} v */
-    const typed = ({ text, type }) =>
+    const typed = ({ text, type }: Plain) =>
       type === "number" ? Number(text) : type === "boolean" ? text === "true" : text;
     const defaults = [...service, ...scoped]
       .sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
@@ -693,20 +721,19 @@ export class ConstantsTracker {
     const cut = new Set(scoped.filter((d) => !kept.has(d)).map((d) => d.name));
     const out = scoped
       .filter((d) => kept.has(d) && !cut.has(d.name))
-      .map(
-        (d) =>
-          /** @type {[string, string | number | boolean, string[]]} */ ([d.name, typed(d), d.ids]),
-      );
+      .map((d): [string, string | number | boolean, string[]] => [d.name, typed(d), d.ids]);
     return {
       headers: headers.slice(0, MAX_KEPT_HEADERS).map(({ name, text }) => [name, text]),
-      defaults: service.filter((d) => kept.has(d)).map(({ name, ...v }) => [name, typed(v)]),
+      defaults: service
+        .filter((d) => kept.has(d))
+        .map(({ name, ...v }): [string, string | number | boolean] => [name, typed(v)]),
       ...(out.length
         ? {
             scoped: out,
-            carried: [...new Set(out.map(([name]) => name))].map(
-              (name) =>
-                /** @type {[string, string[]]} */ ([name, [...(found.carried.get(name) ?? [])]]),
-            ),
+            carried: [...new Set(out.map(([name]) => name))].map((name): [string, string[]] => [
+              name,
+              [...(found.carried.get(name) ?? [])],
+            ]),
           }
         : {}),
       more:
@@ -721,16 +748,16 @@ export class ConstantsTracker {
    * request outside the operations sent otherwise, and that tests 3 and 4 and test 2 pass. A name
    * followed past a host's bound is not kept, as #pass does not keep it.
    * A value whose every operation is a write that carried it in its body is not kept (decision 68):
-   * a write that agrees is named with it, so that a keep of both still writes it.
-   * @param {ReadonlyMap<string, string>} idOf @param {ReadonlySet<string>} writes
-   * @returns {{ values: { name: string, text: string, type: string | null, count: number,
-   *   ids: string[] }[], carried: Map<string, string[]> }}  `carried`: each name's operations,
-   *   whatever their values
+   * a write that agrees is named with it, so that a keep of both still writes it. `carried` in
+   * the result: each name's operations, whatever their values.
    */
-  #scoped(idOf, writes) {
+  #scoped(
+    idOf: ReadonlyMap<string, string>,
+    writes: ReadonlySet<string>,
+  ): { values: (Passed & { ids: string[] })[]; carried: Map<string, string[]> } {
     if (this.#opOverflow) return { values: [], carried: new Map() };
-    /** One operation id's merged value of each name. @type {Map<string, Map<string, Followed>>} */
-    const byId = new Map();
+    /** One operation id's merged value of each name. */
+    const byId: Map<string, Map<string, Followed>> = new Map();
     for (const [key, forOp] of this.#byOp) {
       const id = idOf.get(key) ?? key;
       const merged = byId.get(id) ?? new Map();
@@ -747,10 +774,11 @@ export class ConstantsTracker {
       }
     }
     /** name, then value's text and type, then its operations and count. */
-    /** @type {Map<string, Map<string, { text: string, type: string | null, ids: string[], count: number, own: boolean }>>} */
-    const values = new Map();
-    /** @type {Map<string, string[]>} */
-    const carried = new Map();
+    const values: Map<
+      string,
+      Map<string, { text: string; type: string | null; ids: string[]; count: number; own: boolean }>
+    > = new Map();
+    const carried: Map<string, string[]> = new Map();
     for (const [id, merged] of byId) {
       for (const [name, f] of merged) {
         carried.set(name, [...(carried.get(name) ?? []), id].sort());
@@ -767,8 +795,7 @@ export class ConstantsTracker {
         v.own ||= f.count > fromWrites(f, writes);
       }
     }
-    /** @type {{ name: string, text: string, type: string | null, count: number, ids: string[] }[]} */
-    const out = [];
+    const out: (Passed & { ids: string[] })[] = [];
     for (const [name, forName] of values) {
       if (this.#unfollowed.has(`p${name}`) || nameRefused(name)) continue;
       for (const { own, ...v } of forName.values()) {
@@ -779,22 +806,19 @@ export class ConstantsTracker {
     return { values: out, carried };
   }
 
-  /**
-   * @param {Map<string, Map<string, Followed>>} all @param {string} kind
-   * @param {ReadonlySet<string>} writes
-   * @returns {{ name: string, text: string, type: string | null, count: number }[]}
-   */
-  #pass(all, kind, writes) {
-    /** @type {Map<string, Followed[]>} */
-    const byKey = new Map();
+  #pass(
+    all: Map<string, Map<string, Followed>>,
+    kind: string,
+    writes: ReadonlySet<string>,
+  ): Passed[] {
+    const byKey: Map<string, Followed[]> = new Map();
     for (const forHost of all.values()) {
       for (const [key, f] of forHost) byKey.set(key, [...(byKey.get(key) ?? []), f]);
     }
-    /** @type {{ name: string, text: string, type: string | null, count: number }[]} */
-    const out = [];
+    const out: Passed[] = [];
     for (const [key, list] of byKey) {
       if (this.#unfollowed.has(`${kind}${key}`)) continue;
-      const first = /** @type {Followed} */ (list[0]);
+      const first = list[0] as Followed;
       const text = first.text;
       if (text === null || list.some((f) => f.bad || f.text !== text)) continue;
       const types = new Set(list.map((f) => f.type).filter((t) => t !== null));
@@ -806,7 +830,7 @@ export class ConstantsTracker {
       // Decision 68: some request that carried it was not a write's body.
       if (!list.some((f) => f.count > fromWrites(f, writes))) continue;
       if (nameRefused(name) || formRefused(text, name) || this.#origin.taints(text)) continue;
-      const type = /** @type {string | null} */ ([...types][0] ?? null);
+      const type: string | null = [...types][0] ?? null;
       out.push({ name, text, type, count: list.reduce((n, f) => n + f.count, 0) });
     }
     return out.sort(
@@ -829,11 +853,8 @@ export class ConstantsTracker {
   }
 }
 
-/**
- * How many of the requests that carried a followed name were writes' bodies (decision 68).
- * @param {Followed} f @param {ReadonlySet<string>} writes
- */
-function fromWrites(f, writes) {
+/** How many of the requests that carried a followed name were writes' bodies (decision 68). */
+function fromWrites(f: Followed, writes: ReadonlySet<string>) {
   let n = 0;
   for (const [op, count] of f.body) if (writes.has(op)) n += count;
   return n;
@@ -845,22 +866,18 @@ function fromWrites(f, writes) {
  * names, when every one of them that sent the name kept that value; a name they send with two
  * values, one that a kept operation sent without a kept value, and one that none of them
  * sends, is not written, so that a value goes only with an operation whose requests sent it.
- * @param {{ headers: readonly (readonly [string, string])[],
- *   defaults: readonly (readonly [string, string | number | boolean])[],
- *   scoped?: readonly (readonly [string, string | number | boolean, readonly string[]])[],
- *   carried?: readonly (readonly [string, readonly string[]])[],
- *   more: number } | null | undefined} values  the seen list's
- * @param {Iterable<string>} ids  the operations the keep names
- * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   more: number }}
+ * @param values  the seen list's
+ * @param ids  the operations the keep names
  */
-export function keptFor(values, ids) {
+export function keptFor(
+  values: SeenValues | null | undefined,
+  ids: Iterable<string>,
+): { headers: [string, string][]; defaults: [string, string | number | boolean][]; more: number } {
   if (!values) return { headers: [], defaults: [], more: 0 };
   const named = new Set(ids);
-  /** @type {Map<string, (string | number | boolean)[]>} */
-  const byName = new Map();
-  /** The kept operations that sent each name with a kept value. @type {Map<string, Set<string>>} */
-  const valued = new Map();
+  const byName: Map<string, (string | number | boolean)[]> = new Map();
+  /** The kept operations that sent each name with a kept value. */
+  const valued: Map<string, Set<string>> = new Map();
   for (const [name, value, from] of values.scoped ?? []) {
     if (!from.some((id) => named.has(id))) continue;
     byName.set(name, [...(byName.get(name) ?? []), value]);
@@ -870,17 +887,15 @@ export function keptFor(values, ids) {
   }
   // A seen list without `carried` (none kept per operation) has nothing to compare.
   const carried = new Map(values.carried ?? []);
-  const agree = (/** @type {string} */ name) =>
+  const agree = (name: string) =>
     (carried.get(name) ?? []).every((id) => !named.has(id) || valued.get(name)?.has(id));
   const scoped = [...byName]
     .filter(([name, list]) => list.length === 1 && agree(name))
-    .map(([name, [value]]) => /** @type {[string, string | number | boolean]} */ ([name, value]));
+    .map(([name, [value]]): [string, string | number | boolean] => [name, value!]);
   return {
-    headers: values.headers.map(([k, v]) => /** @type {[string, string]} */ ([k, v])),
+    headers: values.headers.map(([k, v]): [string, string] => [k, v]),
     defaults: [
-      ...values.defaults.map(
-        ([k, v]) => /** @type {[string, string | number | boolean]} */ ([k, v]),
-      ),
+      ...values.defaults.map(([k, v]): [string, string | number | boolean] => [k, v]),
       ...scoped,
     ],
     more: values.more,
