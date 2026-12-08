@@ -16,7 +16,7 @@
  */
 import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MIN_MAX_CHARS } from "../api/api-reply.mjs";
 import { pathTemplate } from "../api/openapi-index.mjs";
-import { utf8Over } from "./bookmarks-file.mjs";
+import { utf8Over } from "./bookmarks-file.ts";
 import { DEFAULT_NAME, METHOD_OVERRIDE } from "../api/api-words.mjs";
 import {
   formatPath,

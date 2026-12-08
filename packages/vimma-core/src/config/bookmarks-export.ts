@@ -14,7 +14,7 @@
  * bookmark is written whatever `bookmarklets` says, because it is the user's own (Behaviour 17);
  * the mirror still adds none from the file while bookmarklets are off (D13).
  */
-import { bookmarkKey, cleanName, tableKey } from "./bookmarks-edit.mjs";
+import { bookmarkKey, cleanName, tableKey } from "./bookmarks-edit.ts";
 import {
   BOOKMARKS_FILE,
   MAX_BOOKMARKS_FILE_BYTES,
@@ -27,10 +27,10 @@ import {
   tableNameProblem,
   uniqueNamer,
   utf8Over,
-} from "./bookmarks-file.mjs";
+} from "./bookmarks-file.ts";
 import { tomlLiteral } from "./toml.ts";
 
-/** @import { BaseTable, FileItem, PlacesNode } from "./bookmarks-file.mjs" */
+/** @import { BaseTable, FileItem, PlacesNode } from "./bookmarks-file.ts" */
 
 const TYPE_BOOKMARK = 1;
 const TYPE_FOLDER = 2;

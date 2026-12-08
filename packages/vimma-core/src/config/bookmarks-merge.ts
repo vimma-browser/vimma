@@ -27,13 +27,13 @@ import {
   readBookmarks,
   tableNameProblem,
   uniqueNamer,
-} from "./bookmarks-file.mjs";
-import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.mjs";
+} from "./bookmarks-file.ts";
+import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.ts";
 import { PLACES_ROOTS } from "../ui/bookmarks.mjs";
 
 /**
- * @import { BaseEntry, BaseTable, BookmarksSource, PlacesNode } from "./bookmarks-file.mjs"
- * @import { LineOp, NewLine, ScanTable } from "./bookmarks-edit.mjs"
+ * @import { BaseEntry, BaseTable, BookmarksSource, PlacesNode } from "./bookmarks-file.ts"
+ * @import { LineOp, NewLine, ScanTable } from "./bookmarks-edit.ts"
  * @import { BookmarkletsSetting } from "../ui/bookmarks.mjs"
  */
 
@@ -279,21 +279,21 @@ function shapeOf(root) {
 
 /**
  * The shape of a parsed table, as shapeOf gives a merged one.
- * @param {readonly import("./bookmarks-file.mjs").FileItem[]} items
+ * @param {readonly import("./bookmarks-file.ts").FileItem[]} items
  */
 function parsedShape(items) {
   /** @type {[string, string[], string][]} */
   const out = [];
-  /** @type {[import("./bookmarks-file.mjs").FileItem, string[]][]} */
+  /** @type {[import("./bookmarks-file.ts").FileItem, string[]][]} */
   const stack = [...items].reverse().map((i) => [i, [i.title]]);
   while (stack.length) {
-    const [i, path] = /** @type {[import("./bookmarks-file.mjs").FileItem, string[]]} */ (
+    const [i, path] = /** @type {[import("./bookmarks-file.ts").FileItem, string[]]} */ (
       stack.pop()
     );
     out.push([i.kind, path, i.kind === "bookmark" ? i.url : ""]);
     if (i.kind === "folder") {
       for (let k = i.children.length - 1; k >= 0; k--) {
-        const c = /** @type {import("./bookmarks-file.mjs").FileItem} */ (i.children[k]);
+        const c = /** @type {import("./bookmarks-file.ts").FileItem} */ (i.children[k]);
         stack.push([c, [...path, c.title]]);
       }
     }
@@ -1124,7 +1124,7 @@ export function mergeOutside(input) {
     for (const l of ft.lines) if (!byRef.has(l.line)) ops.push({ op: "remove", line: l.line });
     for (const l of leaves) {
       if (l.ref === null) continue;
-      const was = /** @type {import("./bookmarks-edit.mjs").ScanLine} */ (scanned.get(l.ref));
+      const was = /** @type {import("./bookmarks-edit.ts").ScanLine} */ (scanned.get(l.ref));
       /** @type {Extract<LineOp, { op: "replace" }>} */
       const op = { op: "replace", line: l.ref };
       if (!samePath(was.names, l.names) || was.folder !== l.folder) {

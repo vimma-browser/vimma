@@ -39,7 +39,7 @@ import {
   isHeaderValue,
   serviceFileName,
   tokenQueryProblem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import {
   FIXED_QUERY,
   MAX_FIXED_QUERY,
@@ -51,7 +51,7 @@ import { TOKEN_MARK } from "./api-reply.mjs";
 import { wrapUntrusted } from "../agent/agent.mjs";
 
 /** @import { ApiIndex, Operation } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { ApiService } from "../config/apis-file.ts" */
 /** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
 
 /** The longest address built: what common servers and proxies accept in a request line. */

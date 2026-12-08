@@ -66,11 +66,6 @@ packages/vimma-core/src/api/recorded-shape.mjs
 packages/vimma-core/src/api/recorded-uncovered.mjs
 packages/vimma-core/src/api/recorded-waiting.mjs
 packages/vimma-core/src/api/swagger-lift.mjs
-packages/vimma-core/src/config/apis-file.mjs
-packages/vimma-core/src/config/bookmarks-edit.mjs
-packages/vimma-core/src/config/bookmarks-export.mjs
-packages/vimma-core/src/config/bookmarks-file.mjs
-packages/vimma-core/src/config/bookmarks-merge.mjs
 packages/vimma-core/src/control/control.mjs
 packages/vimma-core/src/control/ctl-version.mjs
 packages/vimma-core/src/index.mjs

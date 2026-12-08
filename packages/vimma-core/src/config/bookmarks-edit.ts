@@ -28,11 +28,11 @@ import {
   readBookmarks,
   splitPath,
   tableNameProblem,
-} from "./bookmarks-file.mjs";
+} from "./bookmarks-file.ts";
 import { parseToml, locateKeys, sameTomlValue, tomlLiteral, valueEnd } from "./toml.ts";
 
 /**
- * @import { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.mjs"
+ * @import { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.ts"
  * @import { BookmarkletsSetting } from "../ui/bookmarks.mjs"
  */
 

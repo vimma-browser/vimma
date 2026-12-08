@@ -28,7 +28,7 @@
  * (services/ApiRecorder.sys.mjs) does the observing.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.mjs";
-import { browserSetsHeader, isHeaderName } from "../config/apis-file.mjs";
+import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";
 import { changeText, holds, wordsOf } from "./api-allowance.mjs";
 import { searchName, searchSegment } from "./api-words.mjs";
 import {

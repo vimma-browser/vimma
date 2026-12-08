@@ -30,7 +30,7 @@ import {
   serviceFileName,
   tokenHeaderProblem,
   tokenQueryProblem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { tomlLiteral } from "../config/toml.ts";
 import { truncate } from "../ui/statusbar.mjs";
 
@@ -598,7 +598,7 @@ export function namesBase(index, p, { registrable } = {}) {
 /**
  * How a service signs in, as `:api add` read it from the description (behaviour 46): the `auth`,
  * `token_header` and `token_query` a kept file holds, and the words its question shows.
- * @typedef {{ auth: import("../config/apis-file.mjs").ApiAuth, tokenHeader: string | null,
+ * @typedef {{ auth: import("../config/apis-file.ts").ApiAuth, tokenHeader: string | null,
  *   tokenQuery: string | null, text: string }} SignIn
  */
 

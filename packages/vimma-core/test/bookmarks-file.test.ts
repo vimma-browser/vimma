@@ -12,7 +12,7 @@ import {
   planMirror,
   readBookmarks,
   tooManyRemoved,
-} from "../src/config/bookmarks-file.mjs";
+} from "../src/config/bookmarks-file.ts";
 import { parseConfig } from "../src/config/config.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
 // Linear-time checks, not benches: the quadratic code they guard against took minutes or ran out
