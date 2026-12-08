@@ -2393,7 +2393,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   the service takes nor learn the token from a reply that echoes a value of its own. A query
   parameter the description requires under that name is not asked of the agent; a path
   parameter of that name stays required, so such an operation cannot be called. `token_query`
-  is a name of RFC 3986 unreserved characters (`apis-file.mjs`, `tokenQueryProblem`) and is an
+  is a name of RFC 3986 unreserved characters (`apis-file.ts`, `tokenQueryProblem`) and is an
   error beside `token_header`. The request carries no `Referer` (a channel of the parent's,
   following no redirect) and adds nothing to the history.
   With `auth = "basic"` the field takes a user name and a password as `user name:password` (a
