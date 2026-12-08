@@ -44,18 +44,18 @@ import {
   MAX_HEADERS,
 } from "../config/apis-file.ts";
 import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.ts";
-import { graphqlSendable, isCheckoutBasket } from "./recorded-index.mjs";
+import { graphqlSendable, isCheckoutBasket } from "./recorded-index.ts";
 import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
-import { STORAGE_KEY, hashByGet, isOwnHost, siteProblem } from "./recorded-description.mjs";
-import { readPathRefusal, readsAsPaying } from "./recorded-shape.mjs";
+import { STORAGE_KEY, hashByGet, isOwnHost, siteProblem } from "./recorded-description.ts";
+import { readPathRefusal, readsAsPaying } from "./recorded-shape.ts";
 import { changeText } from "./api-allowance.ts";
 
-/** @import { ApiRequest } from "./api-request.ts" */
-/** @import { ApiIndex, Operation, Param } from "./openapi-index.ts" */
-/** @import { ApiService } from "../config/apis-file.ts" */
-/** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.mjs" */
-/** @import { GraphqlShape } from "./recorded-description.mjs" */
-/** @import { RecordedCall } from "./recorded-index.mjs" */
+import type { ApiRequest } from "./api-request.ts";
+import type { ApiIndex, Operation, Param } from "./openapi-index.ts";
+import type { ApiService } from "../config/apis-file.ts";
+import type { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.ts";
+import type { GraphqlShape } from "./recorded-description.ts";
+import type { RecordedCall } from "./recorded-index.ts";
 
 /**
  * A host as a recorded description holds one: lower-case ASCII labels, at least two, no port,
@@ -81,41 +81,36 @@ export const MAX_LIST_ELEMENTS = 32;
 /** Names listed in an error before "+N more". */
 const LISTED = 20;
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** @param {string} message @returns {never} */
-const fail = (message) => {
+const fail = (message: string): never => {
   throw new ApiRequestError(message);
 };
 
 /**
  * Names the recording holds, after `lead`, inside the untrusted-content delimiters: they come
  * from the site's traffic (security M90).
- * @param {string} lead @param {readonly string[]} names
  */
-const recordedNames = (lead, names) =>
+const recordedNames = (lead: string, names: readonly string[]) =>
   `${lead}:\n` +
   wrapUntrusted(
     names.slice(0, LISTED).join(", ") +
       (names.length > LISTED ? `, +${names.length - LISTED} more` : ""),
   );
 
-/** @param {string} site @param {unknown} host */
-const ownHost = (site, host) => isHostName(host) && isOwnHost(site, host);
+const ownHost = (site: string, host: unknown) => isHostName(host) && isOwnHost(site, host);
 /**
  * A host name: HOST, and not an IPv4 address, whose last label is all digits (WHATWG URL reads
  * `1.2.3.4` and `0x7f.1` as addresses).
- * @param {unknown} host @returns {host is string}
  */
-const isHostName = (host) =>
+const isHostName = (host: unknown): host is string =>
   typeof host === "string" && HOST.test(host) && !/(?:^|\.)(?:\d+|0x[0-9a-f]*)$/.test(host);
 
 /**
  * The GraphQL shape of a recorded entry, checked, or a refusal.
- * @param {RecordedCall} rec @param {Operation} op @param {() => never} unusable
  */
-function graphqlOf(rec, op, unusable) {
+function graphqlOf(rec: RecordedCall, op: Operation, unusable: () => never) {
   const g = rec.graphql;
   if (!isObj(g)) return unusable();
   const { name, type, hash, document, transport } = g;
@@ -128,11 +123,11 @@ function graphqlOf(rec, op, unusable) {
   if (op.method !== (transport === "post" ? "POST" : "GET")) unusable();
   // Its query, by GET, is Vimma's to build.
   if (op.params.some((p) => p.in !== "path")) unusable();
-  if (!graphqlSendable(/** @type {GraphqlShape} */ (g))) unusable();
+  if (!graphqlSendable(g as GraphqlShape)) unusable();
   // Only `read_ops` makes a write a read, and never a mutation, a subscription or an operation
   // of unknown type; one of unknown type is a read only as a hash sent by GET (behaviour 67).
   if (rec.read && (type === "mutation" || type === "subscription")) unusable();
-  if (rec.read && type === "unknown" && !hashByGet(op.method, /** @type {GraphqlShape} */ (g))) {
+  if (rec.read && type === "unknown" && !hashByGet(op.method, g as GraphqlShape)) {
     unusable();
   }
   return g;
@@ -142,10 +137,12 @@ function graphqlOf(rec, op, unusable) {
  * The derived values of an entry (behaviour 27), checked and copied: each header one the page's
  * script may set and not a credential the browser or the session carries, each source a cookie
  * name, or a field of at most three names in the reply of a read of the same index.
- * @param {unknown[]} list @param {ApiIndex} index @param {() => never} unusable
- * @returns {readonly DerivedValue[]}
  */
-function derivedOf(list, index, unusable) {
+function derivedOf(
+  list: unknown[],
+  index: ApiIndex,
+  unusable: () => never,
+): readonly DerivedValue[] {
   return Object.freeze(
     list.map((d) => {
       if (!isObj(d) || !isObj(d.from)) return unusable();
@@ -166,7 +163,7 @@ function derivedOf(list, index, unusable) {
       if (names.length > 3 || !names.every((n) => FIELD_PART.test(n))) unusable();
       return Object.freeze({
         header,
-        from: Object.freeze({ operation: /** @type {string} */ (operation), field }),
+        from: Object.freeze({ operation: operation as string, field }),
       });
     }),
   );
@@ -180,10 +177,12 @@ const FETCHED = "[fetched]";
 /**
  * A page storage source of a derived parameter (behaviour 71), checked and copied: a key
  * STORAGE_KEY allows, one of the site's own hosts, and a field of one to three names or none.
- * @param {Record<string, unknown>} from @param {string} site @param {() => never} unusable
- * @returns {Readonly<StorageSource>}
  */
-function storageSourceOf(from, site, unusable) {
+function storageSourceOf(
+  from: Record<string, unknown>,
+  site: string,
+  unusable: () => never,
+): Readonly<StorageSource> {
   const keys = Object.keys(from).sort().join(",");
   if (keys !== "host,storage" && keys !== "field,host,storage") return unusable();
   const { storage, host, field } = from;
@@ -202,11 +201,15 @@ function storageSourceOf(from, site, unusable) {
  * a query parameter or a top-level field of the JSON or form body of the operation itself, named
  * once, each source as a derived header's (derivedOf) or an entry of the page storage of one of
  * the site's own hosts (behaviour 71). A GraphQL operation has none.
- * @param {unknown} list @param {Operation} op @param {RecordedCall} rec @param {ApiIndex} index
- * @param {string} site @param {() => never} unusable
- * @returns {readonly DerivedParam[]}
  */
-function derivedParamsOf(list, op, rec, index, site, unusable) {
+function derivedParamsOf(
+  list: unknown,
+  op: Operation,
+  rec: RecordedCall,
+  index: ApiIndex,
+  site: string,
+  unusable: () => never,
+): readonly DerivedParam[] {
   if (list === undefined) return Object.freeze([]);
   if (!Array.isArray(list) || rec.graphql !== undefined) return unusable();
   const seen = new Set();
@@ -225,12 +228,12 @@ function derivedParamsOf(list, op, rec, index, site, unusable) {
       if (!holds) unusable();
       if (Object.hasOwn(d.from, "storage")) {
         const from = storageSourceOf(d.from, site, unusable);
-        return Object.freeze({ in: /** @type {DerivedParam["in"]} */ (place), name, from });
+        return Object.freeze({ in: place as DerivedParam["in"], name, from });
       }
       // The source is held to a derived header's rules, under a stand-in header's name.
       const [checked] = derivedOf([{ header: "X-Derived", from: d.from }], index, unusable);
-      const { from } = /** @type {DerivedValue} */ (checked);
-      return Object.freeze({ in: /** @type {DerivedParam["in"]} */ (place), name, from });
+      const { from } = checked!;
+      return Object.freeze({ in: place as DerivedParam["in"], name, from });
     }),
   );
 }
@@ -238,14 +241,19 @@ function derivedParamsOf(list, op, rec, index, site, unusable) {
 /**
  * A request's derived parameters that the agent's arguments leave out (behaviour 63): what Vimma
  * fetches for the call under a grant, and what a call without one must pass.
- * @param {readonly DerivedParam[]} params @param {unknown} args @param {unknown} body
  */
-const leftOut = (params, args, body) =>
+const leftOut = (params: readonly DerivedParam[], args: unknown, body: unknown) =>
   params.filter((d) =>
     d.in === "body"
       ? !(isObj(body) && Object.hasOwn(body, d.name))
       : !(isObj(args) && Object.hasOwn(args, d.name)),
   );
+
+/** A service's kept values as keptOf checks them. */
+type KeptValues = {
+  headers: [string, string][];
+  defaults: [string, string | number | boolean][];
+};
 
 /**
  * The service's kept values, checked again as the file's reader checks them (recorded-apis
@@ -254,22 +262,20 @@ const leftOut = (params, args, body) =>
  * one a request can carry and neither a credential's nor another method's, with such a string,
  * a whole number or a boolean; at most MAX_HEADERS and MAX_DEFAULTS names, none twice (a header's
  * in any case). A table that breaks one refuses the call, naming no value.
- * @param {unknown} headers @param {unknown} defaults @param {() => never} unusable
- * @returns {{ headers: [string, string][], defaults: [string, string | number | boolean][] }}
  */
-function keptOf(headers, defaults, unusable) {
-  const pairs = (/** @type {unknown} */ table) => {
+function keptOf(headers: unknown, defaults: unknown, unusable: () => never): KeptValues {
+  const pairs = (table: unknown) => {
     if (table === undefined) return [];
     if (!Array.isArray(table)) return unusable();
     return table.map((p) => (Array.isArray(p) && p.length === 2 ? p : unusable()));
   };
-  const h = pairs(headers).map(([name, value]) => {
+  const h = pairs(headers).map(([name, value]): [string, string] => {
     if (!isHeaderName(name) || browserSetsHeader(name) || isCredentialHeader(name)) unusable();
     if (/^(?:authorization|cookie2?|host|origin|referer)$/i.test(name)) unusable();
     if (!isHeaderValue(value) || value === "") unusable();
-    return /** @type {[string, string]} */ ([name, value]);
+    return [name, value];
   });
-  const d = pairs(defaults).map(([name, value]) => {
+  const d = pairs(defaults).map(([name, value]): [string, string | number | boolean] => {
     if (typeof name !== "string" || !DEFAULT_NAME.test(name)) unusable();
     if (isCredentialHeader(name) || METHOD_OVERRIDE.test(name)) unusable();
     const plain =
@@ -277,7 +283,7 @@ function keptOf(headers, defaults, unusable) {
       Number.isSafeInteger(value) ||
       (isHeaderValue(value) && value !== "");
     if (!plain) unusable();
-    return /** @type {[string, string | number | boolean]} */ ([name, value]);
+    return [name, value];
   });
   if (h.length > MAX_HEADERS || d.length > MAX_DEFAULTS) unusable();
   if (new Set(h.map(([name]) => name.toLowerCase())).size !== h.length) unusable();
@@ -290,23 +296,29 @@ function keptOf(headers, defaults, unusable) {
 /**
  * `object` with `name` set to `value` as an own property, a copy: `__proto__` is a name a page
  * may send, and an assignment would set the prototype instead.
- * @param {Record<string, unknown>} object @param {string} name @param {unknown} value
  */
-const withField = (object, name, value) =>
+const withField = (object: Record<string, unknown>, name: string, value: unknown) =>
   Object.fromEntries([...Object.entries(object), [name, value]]);
+
+/** Where the values Vimma fetched for a call sit in its address. */
+type FetchedPlaces = { query: readonly string[]; path: ReadonlyMap<number, string> };
 
 /**
  * The address an agent is told (behaviour 61, addressForAgent): `url` with the value of each
  * query parameter in `filled` read as FILLED, and a GraphQL query's `variables` as `variables`;
  * and each value Vimma fetched for the call (behaviour 63) named without it: a query value as
  * FETCHED, a path segment as its `{pN}`.
- * @param {string} url @param {readonly string[]} filled
- * @param {Record<string, unknown> | null} variables  the variables, each filled one as FILLED;
- *   null when no variable was filled in the address
- * @param {{ query: readonly string[], path: ReadonlyMap<number, string> }} [fetched]  the
- *   fetched query names, and the fetched path parameters by their segment's index
+ * @param variables  the variables, each filled one as FILLED; null when no variable was filled in
+ *   the address
+ * @param fetched  the fetched query names, and the fetched path parameters by their segment's
+ *   index
  */
-function agentAddress(url, filled, variables, fetched = { query: [], path: new Map() }) {
+function agentAddress(
+  url: string,
+  filled: readonly string[],
+  variables: Record<string, unknown> | null,
+  fetched: FetchedPlaces = { query: [], path: new Map() },
+) {
   // Behaviour 63: a fetched path parameter is named by its `{pN}`.
   if (fetched.path.size) {
     const parsed = new URL(url);
@@ -342,9 +354,9 @@ function agentAddress(url, filled, variables, fetched = { query: [], path: new M
  * The tool error of a call that leaves a derived parameter out without a grant (recorded-apis
  * behaviour 63): Vimma fetches a value before the call's question only for an agent the user
  * allowed, since the read would otherwise be a request nobody allowed (M1).
- * @param {Readonly<ApiRequest>} request  built with `recorded.pending`
+ * @param request  built with `recorded.pending`
  */
-export function pendingRefusal(request) {
+export function pendingRefusal(request: Readonly<ApiRequest>) {
   const names = (request.recorded?.pending ?? []).map((d) => d.name);
   const list =
     names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : `${names[0]}`;
@@ -361,12 +373,11 @@ const READ_METHODS = ["GET", "HEAD"];
 /**
  * A path argument as a server may read it: as given, and decoded once and twice, since the
  * recorder decodes a segment twice too and some servers decode again.
- * @param {string} text @returns {string[]}
  */
-function valueForms(text) {
+function valueForms(text: string): string[] {
   const forms = [text];
   for (let i = 0; i < 2; i++) {
-    const last = /** @type {string} */ (forms.at(-1));
+    const last = forms.at(-1)!;
     try {
       const next = decodeURIComponent(last);
       if (next === last) break;
@@ -382,9 +393,8 @@ function valueForms(text) {
  * A segment as a server routes it: without a `;` matrix part, without a final `.ext` (Rails and
  * Shopify route `/cart/add.js` as `/cart/add`), without spaces around it or trailing slashes or
  * dots, lower case.
- * @param {string} segment
  */
-function routedAs(segment) {
+function routedAs(segment: string) {
   // NFKC, as a server may fold `ａｄｄ` to `add`; IIS trims trailing dots and spaces, so the
   // trims and the extension's removal repeat until nothing changes (`add.js.` is `add`).
   // Control and format characters too: a server that reads the path as a C string cuts it at a
@@ -411,11 +421,15 @@ function routedAs(segment) {
  * (behaviour 65), one holding a word or phrase of behaviour 8, whatever the operation's label,
  * since `read_ops` is the user's word on what an operation does and not on what an agent's value
  * makes of it.
- * @param {string} service  its name, for the error
- * @param {Operation} op @param {string} host @param {ApiIndex} index
- * @param {Record<string, unknown>} args
+ * @param service  its name, for the error
  */
-function checkPathArgs(service, op, host, index, args) {
+function checkPathArgs(
+  service: string,
+  op: Operation,
+  host: string,
+  index: ApiIndex,
+  args: Record<string, unknown>,
+) {
   const segments = op.path.split("/");
   // A REST operation the index does not call a read is checked as a write whatever its method
   // (a basket under checkout, a GET recorded as a write), so that its arguments cannot name an
@@ -425,12 +439,12 @@ function checkPathArgs(service, op, host, index, args) {
     !isObj(op.recorded) ||
     op.recorded.read !== true ||
     isCheckoutBasket(op.path);
-  /** Each segment's forms as sent, a literal's alone. @type {string[][]} */
-  const sent = [];
+  /** Each segment's forms as sent, a literal's alone. */
+  const sent: string[][] = [];
   for (const [place, segment] of segments.entries()) {
     const m = /^\{([^{}]*)\}$/.exec(segment);
     if (!m) continue;
-    const name = /** @type {string} */ (m[1]);
+    const name = m[1]!;
     const value = args[name];
     if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
       continue;
@@ -479,7 +493,7 @@ function checkPathArgs(service, op, host, index, args) {
   // twice more reads it.
   // Each depth a server may decode to (the once-decoded form is what a recording reads), each
   // also as a server that folds case and drops invisible characters routes it (`OrDers`).
-  const fold = (/** @type {string} */ f) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
+  const fold = (f: string) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
   const whys = [0, 1, 2].flatMap((depth) =>
     [false, true].map((folded) =>
       readPathRefusal(
@@ -487,7 +501,7 @@ function checkPathArgs(service, op, host, index, args) {
         segments.map((seg, i) => {
           const forms = sent[i];
           if (!forms) return seg;
-          const f = /** @type {string} */ (forms[Math.min(depth, forms.length - 1)]);
+          const f = forms[Math.min(depth, forms.length - 1)]!;
           return folded ? fold(f) : f;
         }),
       ),
@@ -509,29 +523,46 @@ function checkPathArgs(service, op, host, index, args) {
   }
 }
 
+/** A recorded service as buildRecordedRequest reads it. */
+type RecordedService = Pick<ApiService, "name" | "only" | "write"> & {
+  site: string;
+} & Partial<Pick<ApiService, "headers" | "defaults">>;
+
+/** What an agent's call passes buildRecordedRequest. */
+type RecordedInput = { args?: unknown; body?: unknown; fetched?: ReadonlyMap<string, string> };
+
+/** A derived parameter with the value Vimma fetched for it. */
+type FetchedParam = {
+  in: DerivedParam["in"];
+  name: string;
+  from: DerivedParam["from"];
+  value: string;
+};
+
 /**
  * A recorded operation's request (behaviour 23). Same errors and same frozen result as
  * buildRequest, which it calls with `base: "https://" + recorded.host`.
- * @param {Pick<ApiService, "name" | "only" | "write"> & { site: string }
- *   & Partial<Pick<ApiService, "headers" | "defaults">>} service  source "recorded";
- *   `headers` and `defaults`: the values its file keeps, or its try holds (behaviour 61)
- * @param {ApiIndex} index  recordedIndex's, whole; `only` is applied here
- * @param {unknown} operationId
- * @param {{ args?: unknown, body?: unknown, fetched?: ReadonlyMap<string, string> }} [input]  for
- *   GraphQL, `body` is the variables; `fetched`: the values Vimma fetched for the derived
- *   parameters the agent left out, keyed `<in> <name>` (derivedParamValues, behaviour 63). A
- *   derived parameter left out and not fetched makes the request pending (`recorded.pending`):
+ * @param service  source "recorded"; `headers` and `defaults`: the values its file keeps, or its
+ *   try holds (behaviour 61)
+ * @param index  recordedIndex's, whole; `only` is applied here
+ * @param input  for GraphQL, `body` is the variables; `fetched`: the values Vimma fetched for the
+ *   derived parameters the agent left out, keyed `<in> <name>` (derivedParamValues, behaviour 63).
+ *   A derived parameter left out and not fetched makes the request pending (`recorded.pending`):
  *   it is built for the checks of step 1 of behaviour 24, with a stand-in, and never sent
- * @returns {Readonly<ApiRequest>}
  * @throws {ApiRequestError}
  */
-export function buildRecordedRequest(service, index, operationId, { args, body, fetched } = {}) {
+export function buildRecordedRequest(
+  service: RecordedService,
+  index: ApiIndex,
+  operationId: unknown,
+  { args, body, fetched }: RecordedInput = {},
+): Readonly<ApiRequest> {
   const shownId = typeof operationId === "string" && SHOWN.test(operationId) ? operationId : "";
   // A recording holds every operation seen, sign-out and deletes included, so only the ids in
   // the service file's `only` are callable: never all of them for an empty `only`, nor a path
   // prefix as selectOperations reads an entry starting with `/`.
   const only = Array.isArray(service.only) ? service.only : [];
-  const op = only.includes(/** @type {string} */ (operationId))
+  const op = only.includes(operationId as string)
     ? index.operations.find((o) => o.id === operationId)
     : undefined;
   if (!op) {
@@ -587,7 +618,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   if (!ownHost(site, rec.host) || !ownHost(site, rec.from)) {
     return fail(`${op.id} names a host that is not one of ${site}'s own hosts; nothing was sent`);
   }
-  const host = /** @type {string} */ (rec.host);
+  const host = rec.host as string;
   if (rec.read && NEVER_READ.includes(op.method)) unusable();
   // A GET or HEAD sends no body (readDescription refuses one too).
   const bodyless = op.method === "GET" || op.method === "HEAD";
@@ -618,10 +649,8 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
     (args === undefined || args === null || isObj(args)) &&
     (body === undefined || body === null || isObj(body));
   const missing = shaped ? leftOut(derivedParams, args, body) : [];
-  /** @type {{ in: DerivedParam["in"], name: string, from: DerivedParam["from"], value: string }[]} */
-  const filledIn = [];
-  /** @type {DerivedParam[]} */
-  const pending = [];
+  const filledIn: FetchedParam[] = [];
+  const pending: DerivedParam[] = [];
   for (const d of missing) {
     const value = fetched?.get(`${d.in} ${d.name}`);
     if (typeof value !== "string") {
@@ -644,8 +673,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   const list = op.body?.list === true;
   if (list && (op.body?.media !== "json" || rec.graphql !== undefined)) unusable();
   if (body !== undefined && body !== null) {
-    /** @type {Record<string, unknown>[]} */
-    let elements;
+    let elements: Record<string, unknown>[];
     if (list) {
       if (
         !Array.isArray(body) ||
@@ -703,17 +731,15 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   const graphqlNames = rec.graphql !== undefined;
   // A list body has no top-level field for a default (decision 53).
   const jsonBody = graphqlNames || (op.body?.media === "json" && !list);
-  /** @type {unknown} */
-  let filledArgs = args;
-  /** @type {unknown} */
-  let filledBody = body;
-  /** Query parameters filled in. @type {string[]} */
-  const filledQuery = [];
-  /** Body fields or variables filled in. @type {string[]} */
-  const filledFields = [];
+  let filledArgs: unknown = args;
+  let filledBody: unknown = body;
+  /** Query parameters filled in. */
+  const filledQuery: string[] = [];
+  /** Body fields or variables filled in. */
+  const filledFields: string[] = [];
   // Behaviour 63: a derived parameter takes no default; its value is fetched for the call.
-  /** @param {DerivedParam["in"]} place @param {string} name */
-  const isDerived = (place, name) => derivedParams.some((d) => d.in === place && d.name === name);
+  const isDerived = (place: DerivedParam["in"], name: string) =>
+    derivedParams.some((d) => d.in === place && d.name === name);
   for (const [name, value] of kept.defaults) {
     const inQuery =
       !graphqlNames &&
@@ -742,8 +768,8 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   args = filledArgs;
   body = filledBody;
 
-  /** The entry as buildRequest takes it: only what a recorded entry holds. @type {Operation} */
-  const entry = {
+  /** The entry as buildRequest takes it: only what a recorded entry holds. */
+  const entry: Operation = {
     id: op.id,
     declared: true,
     method: op.method,
@@ -755,10 +781,8 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
     signature: "",
     recorded: rec,
   };
-  /** @type {Record<string, unknown> | undefined} */
-  let sentArgs = isObj(args) ? args : undefined;
-  /** @type {unknown} */
-  let sentBody = body;
+  let sentArgs: Record<string, unknown> | undefined = isObj(args) ? args : undefined;
+  let sentBody: unknown = body;
   if (rec.graphql !== undefined) {
     const g = graphqlOf(rec, op, unusable);
     if (args !== undefined && args !== null && !isObj(args))
@@ -797,8 +821,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
     } else {
       entry.body = null;
       sentBody = undefined;
-      /** @type {Record<string, string>} */
-      const query = {};
+      const query: Record<string, string> = {};
       for (const [name, value] of Object.entries(sent)) {
         try {
           query[name] = typeof value === "string" ? value : JSON.stringify(value);
@@ -808,9 +831,12 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
       }
       entry.params = [
         ...op.params,
-        ...Object.keys(query).map(
-          (name) => /** @type {Param} */ ({ name, in: "query", required: true, type: "string" }),
-        ),
+        ...Object.keys(query).map((name): Param => ({
+          name,
+          in: "query",
+          required: true,
+          type: "string",
+        })),
       ];
       sentArgs = { ...(isObj(args) ? args : {}), ...query };
     }
@@ -844,8 +870,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
   // Behaviour 63: where each fetched value sits in the address, so that the agent's is told
   // without it: a query name, or a path parameter by its segment's index.
   const fetchedQuery = filledIn.filter((d) => d.in === "query").map((d) => d.name);
-  /** @type {Map<number, string>} */
-  const fetchedPath = new Map();
+  const fetchedPath: Map<number, string> = new Map();
   for (const d of filledIn) {
     if (d.in === "path") fetchedPath.set(op.path.split("/").indexOf(`{${d.name}}`), d.name);
   }
@@ -871,7 +896,7 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
     ...(contentType === undefined ? {} : { contentType }),
     recorded: Object.freeze({
       site,
-      from: /** @type {string} */ (rec.from),
+      from: rec.from as string,
       derived,
       ...(agentArgs ? { agentArgs: true } : {}),
       // Behaviour 56: the operation's kept Accept, sent in place of Vimma's own.
@@ -903,8 +928,8 @@ export function buildRecordedRequest(service, index, operationId, { args, body, 
         ? {}
         : {
             graphql: Object.freeze({
-              name: /** @type {GraphqlShape} */ (rec.graphql).name,
-              type: /** @type {GraphqlShape} */ (rec.graphql).type,
+              name: (rec.graphql as GraphqlShape).name,
+              type: (rec.graphql as GraphqlShape).type,
             }),
           }),
     }),

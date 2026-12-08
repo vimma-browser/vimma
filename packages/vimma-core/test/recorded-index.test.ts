@@ -15,10 +15,10 @@ import {
   selectOperations,
   type Operation,
 } from "../src/api/openapi-index.ts";
-import { readDescription } from "../src/api/recorded-description.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { documentOperation, recordedIndex, takesValue } from "../src/api/recorded-index.mjs";
-import { callShape } from "../src/api/recorded-diff.mjs";
+import { readDescription } from "../src/api/recorded-description.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { documentOperation, recordedIndex, takesValue } from "../src/api/recorded-index.ts";
+import { callShape } from "../src/api/recorded-diff.ts";
 
 // Read as the host reads a kept description.
 const read = readDescription(

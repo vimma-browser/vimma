@@ -40,7 +40,7 @@ import type { ApiIndex } from "./openapi-index.ts";
 import type { NotCovered } from "./recorded-uncovered.mjs";
 import type { ApiService } from "../config/apis-file.ts";
 import type { LeftOut, LeftOutReason } from "./recorded-export.mjs";
-import type { RecordedDescription } from "./recorded-description.mjs";
+import type { RecordedDescription } from "./recorded-description.ts";
 
 /** Bumped when the cache file's own shape changes; part of the key. */
 export const CACHE_FORMAT = 1;

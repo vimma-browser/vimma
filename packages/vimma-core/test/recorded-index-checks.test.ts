@@ -4,9 +4,9 @@
 // the picker's keep refuses.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { documentOperation, graphqlSendable } from "../src/api/recorded-index.mjs";
-import { checkPicked, isPostSearch } from "../src/api/recorded-propose.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { documentOperation, graphqlSendable } from "../src/api/recorded-index.ts";
+import { checkPicked, isPostSearch } from "../src/api/recorded-propose.ts";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),

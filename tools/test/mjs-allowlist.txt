@@ -7,17 +7,8 @@
 # base-branch guards (tools/ci/docs-only.mjs, tools/ci/key-guard.mjs and its test) and the vendored
 # TOML parser (packages/vimma-core/src/vendor/) stay .mjs and are not listed.
 packages/vimma-core/src/api/record-ask.mjs
-packages/vimma-core/src/api/recorded-caps.mjs
 packages/vimma-core/src/api/recorded-constants.mjs
-packages/vimma-core/src/api/recorded-derive.mjs
-packages/vimma-core/src/api/recorded-description.mjs
-packages/vimma-core/src/api/recorded-diff.mjs
-packages/vimma-core/src/api/recorded-drift.mjs
 packages/vimma-core/src/api/recorded-export.mjs
-packages/vimma-core/src/api/recorded-index.mjs
-packages/vimma-core/src/api/recorded-propose.mjs
-packages/vimma-core/src/api/recorded-request.mjs
-packages/vimma-core/src/api/recorded-shape.mjs
 packages/vimma-core/src/api/recorded-uncovered.mjs
 packages/vimma-core/src/api/recorded-waiting.mjs
 packages/vimma-core/src/index.mjs

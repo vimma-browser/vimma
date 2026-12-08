@@ -21,13 +21,13 @@ import {
   narrowedReadOps,
   recordedAgain,
   replaceQuestion,
-} from "../src/api/recorded-diff.mjs";
+} from "../src/api/recorded-diff.ts";
 import {
   MAX_RECORDED_OPERATIONS,
   descriptionText,
   readDescription,
-} from "../src/api/recorded-description.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-description.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
 
 const shop = (): RecordedDescription =>
   JSON.parse(
