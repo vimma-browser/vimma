@@ -7,9 +7,8 @@
  * (docs/specs/first-run-setup.md), and the chapter flow (docs/specs/setup-v2.md).
  */
 
-import { CHAPTERS } from "./setup-steps.mjs";
-
-/** @import { SetupChapter } from "./setup-steps.mjs" */
+import { CHAPTERS } from "./setup-steps.ts";
+import type { SetupChapter, SetupStep } from "./setup-steps.ts";
 
 /**
  * The curated content blockers, pinned by GUID and slug (decision 13): all three are AMO
@@ -67,29 +66,30 @@ export const PASSWORD_MANAGERS = Object.freeze([
   },
 ]);
 
-/** @typedef {typeof CURATED[number]} CuratedAddon */
+export type CuratedAddon = (typeof CURATED)[number];
 
 /**
  * The steps that offer add-ons, each with its curated list: the same list, search, marks and
  * install path for both (password-storage decision 6).
- * @type {Readonly<Record<string, readonly CuratedAddon[]>>}
  */
-export const ADDON_STEPS = Object.freeze({
+export const ADDON_STEPS: Readonly<Record<string, readonly CuratedAddon[]>> = Object.freeze({
   content_blocker: CURATED,
   password_manager: PASSWORD_MANAGERS,
 });
 
-/** @param {string | undefined} id @returns {boolean} a step that offers add-ons */
-export const isAddonStep = (id) => id !== undefined && Object.hasOwn(ADDON_STEPS, id);
+/** @returns a step that offers add-ons */
+export const isAddonStep = (id: string | undefined): boolean =>
+  id !== undefined && Object.hasOwn(ADDON_STEPS, id);
 
 /**
  * The curated list before AMO answers, or offline (behaviour 7): shown, but with no file to
  * install, so it cannot be marked.
- * @param {Set<string>} [installed]
- * @param {readonly CuratedAddon[]} [list]  the step's curated list
- * @returns {AddonEntry[]}
+ * @param list  the step's curated list
  */
-export function curatedOffline(installed = new Set(), list = CURATED) {
+export function curatedOffline(
+  installed: Set<string> = new Set(),
+  list: readonly CuratedAddon[] = CURATED,
+): AddonEntry[] {
   return list.map((c) => ({
     ...c,
     users: 0,
@@ -105,56 +105,50 @@ export const AMO_TIMEOUT_MS = 10_000;
 /** AMO's public search: no key, no account (Research). */
 export const AMO_API = "https://addons.mozilla.org/api/v5/addons/";
 
-/** @param {string} terms @param {string} [base] */
-export function amoSearchUrl(terms, base = AMO_API) {
+export function amoSearchUrl(terms: string, base: string = AMO_API) {
   const q = new URLSearchParams({ q: terms, app: "firefox", type: "extension", sort: "users" });
   return `${base}search/?${q}`;
 }
 
-/**
- * The curated entries in one request: AMO's search takes a comma-separated `guid` list.
- * @param {string} [base] @param {readonly CuratedAddon[]} [list]
- */
-export function amoCuratedUrl(base = AMO_API, list = CURATED) {
+/** The curated entries in one request: AMO's search takes a comma-separated `guid` list. */
+export function amoCuratedUrl(base: string = AMO_API, list: readonly CuratedAddon[] = CURATED) {
   const q = new URLSearchParams({ guid: list.map((c) => c.guid).join(","), app: "firefox" });
   return `${base}search/?${q}`;
 }
 
-/**
- * @typedef {object} AddonEntry
- * @property {string} guid
- * @property {string} slug
- * @property {string} name
- * @property {string} author
- * @property {string} summary
- * @property {number} users      average daily users
- * @property {string} url        the signed .xpi on addons.mozilla.org
- * @property {string} hash       "sha256:…"
- * @property {boolean} installed
- */
+export type AddonEntry = {
+  guid: string;
+  slug: string;
+  name: string;
+  author: string;
+  summary: string;
+  /** average daily users */
+  users: number;
+  /** the signed .xpi on addons.mozilla.org */
+  url: string;
+  /** "sha256:…" */
+  hash: string;
+  installed: boolean;
+};
 
 /** A localised AMO string: the en-US text, else the first one. */
-function text(/** @type {unknown} */ v) {
+function text(v: unknown) {
   if (typeof v === "string") return v;
   if (v && typeof v === "object") {
-    const o = /** @type {Record<string, unknown>} */ (v);
+    const o = v as Record<string, unknown>;
     const s = o["en-US"] ?? Object.values(o)[0];
     return typeof s === "string" ? s : "";
   }
   return "";
 }
 
-/**
- * A JSON object (not null, not an array): AMO's answer is read one level at a time.
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-function isRecord(v) {
+/** A JSON object (not null, not an array): AMO's answer is read one level at a time. */
+function isRecord(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
 /** Only an https file on addons.mozilla.org itself (decision 4). */
-function amoFile(/** @type {unknown} */ url) {
+function amoFile(url: unknown) {
   // Stryker disable next-line ConditionalExpression,BooleanLiteral: amoEntries checks that the url
   // is a string before it asks
   if (typeof url !== "string") return false;
@@ -170,16 +164,17 @@ function amoFile(/** @type {unknown} */ url) {
  * AMO results the setup may offer (decision 4, Security "Only AMO, only signed"): an extension,
  * its file https on addons.mozilla.org with a sha256 hash. With `curated`, only the pinned
  * slug and GUID pairs of `list` pass.
- * @param {unknown[]} results  `results` of an AMO search answer
- * @param {{ curated?: boolean, installed?: Set<string>, list?: readonly CuratedAddon[] }} [options]
- * @returns {AddonEntry[]}
+ * @param results  `results` of an AMO search answer
  */
 export function amoEntries(
-  results,
-  { curated = false, installed = new Set(), list = CURATED } = {},
-) {
-  /** @type {AddonEntry[]} */
-  const out = [];
+  results: unknown[],
+  {
+    curated = false,
+    installed = new Set(),
+    list = CURATED,
+  }: { curated?: boolean; installed?: Set<string>; list?: readonly CuratedAddon[] } = {},
+): AddonEntry[] {
+  const out: AddonEntry[] = [];
   // Stryker disable next-line ArrayDeclaration: the mutant's one entry is a string, no record, and
   // is skipped
   for (const r of Array.isArray(results) ? results : []) {
@@ -207,14 +202,13 @@ export function amoEntries(
       installed: installed.has(guid),
     });
   }
-  /** @param {string} guid */
-  const at = (guid) => list.findIndex((c) => c.guid === guid);
+  const at = (guid: string) => list.findIndex((c) => c.guid === guid);
   if (curated) out.sort((a, b) => at(a.guid) - at(b.guid));
   return out;
 }
 
 /** "1.2M users" style, for the list. */
-export function formatUsers(/** @type {number} */ n) {
+export function formatUsers(n: number) {
   // Round first, then pick the unit, so 999_999 reads as 1.0M rather than 1000k (#1190).
   if (n >= 1e6 || Math.round(n / 1e3) >= 1000) return `${scaledUsers(n / 1e6)}M users`;
   if (n >= 1e3) return `${scaledUsers(n / 1e3)}k users`;
@@ -222,7 +216,7 @@ export function formatUsers(/** @type {number} */ n) {
 }
 
 /** One decimal below 10 of the unit, whole units from there: 9.9k, then 10k rather than 10.0k. */
-function scaledUsers(/** @type {number} */ x) {
+function scaledUsers(x: number) {
   const tenths = x.toFixed(1);
   return Number(tenths) < 10 ? tenths : x.toFixed(0);
 }
@@ -251,76 +245,94 @@ export const BUILT_STEPS = Object.freeze([
 /**
  * The chapters with only `built` steps, chapters left without one dropped; each keeps its
  * digit, so a later chapter's key never changes.
- * @param {readonly string[]} [built]
- * @returns {SetupChapter[]}
  */
-export function flowChapters(built = BUILT_STEPS) {
+export function flowChapters(built: readonly string[] = BUILT_STEPS): SetupChapter[] {
   return CHAPTERS.map((c) => ({ ...c, steps: c.steps.filter((s) => built.includes(s.id)) })).filter(
     (c) => c.steps.length,
   );
 }
 
-/**
- * @typedef {object} FlowSaved  what one step of this run wrote, for the footer and stop screen
- * @property {string} chapter
- * @property {string} step
- * @property {string[]} lines
- */
+/** What one step of this run wrote, for the footer and stop screen. */
+export type FlowSaved = {
+  chapter: string;
+  step: string;
+  lines: string[];
+};
 
-/**
- * @typedef {object} FlowState
- * @property {"welcome" | "step" | "stop" | "closed"} screen
- * @property {readonly SetupChapter[]} chapters
- * @property {number} chapter  index into `chapters`
- * @property {number} step     index into the chapter's steps
- * @property {number} cursor
- * @property {boolean} searching  the content blocker's search field has the keys
- * @property {Map<string, AddonEntry>} marked  by GUID, kept across searches
- * @property {FlowSaved[]} saved
- * @property {boolean} blocked  setting steps can only skip (a parse error, a private window)
- * @property {boolean} done     the stop screen is the last one
- * @property {FlowRecording | null} recording  the prefix step waits for a key (decision 21)
- * @property {boolean} offer  the saved passwords step offers a primary password, after keep
- *   (password-storage behaviour 5): two rows, set one now or not now
- */
+export type FlowState = {
+  screen: "welcome" | "step" | "stop" | "closed";
+  chapters: readonly SetupChapter[];
+  /** index into `chapters` */
+  chapter: number;
+  /** index into the chapter's steps */
+  step: number;
+  cursor: number;
+  /** the content blocker's search field has the keys */
+  searching: boolean;
+  /** by GUID, kept across searches */
+  marked: Map<string, AddonEntry>;
+  saved: FlowSaved[];
+  /** setting steps can only skip (a parse error, a private window) */
+  blocked: boolean;
+  /** the stop screen is the last one */
+  done: boolean;
+  /** the prefix step waits for a key (decision 21) */
+  recording: FlowRecording | null;
+  /**
+   * the saved passwords step offers a primary password, after keep (password-storage
+   * behaviour 5): two rows, set one now or not now
+   */
+  offer: boolean;
+};
 
 /**
  * The prefix step's wait for a key combination (decision 21): the chord pressed last, in
  * canonical notation, and why it cannot be the prefix. Kept in the page only: nothing of it
  * reaches the host but the chord saved at `enter`.
- * @typedef {object} FlowRecording
- * @property {string | null} chord
- * @property {string | null} refused
  */
+export type FlowRecording = {
+  chord: string | null;
+  refused: string | null;
+};
 
 /**
  * What the page knows of the open step: the rows of its list, the row of the value in force of
  * any step (behaviour 9), and the content blocker's add-ons.
- * @typedef {object} FlowContext
- * @property {number} count
- * @property {(chapter: number, step: number) => number} selected
- * @property {readonly AddonEntry[]} addons
- * @property {boolean} ready  the open step's list, as the host sent it, is drawn: until then
- *   `enter` names no row, since an index would point into a list the user has not seen
- * @property {(row: number) => "new" | "in-force" | null} [recordRow]  whether a row is the
- *   prefix step's own key: "new" waits for a key at `enter`, "in-force" (a prefix of the user's
- *   own) writes nothing at `enter`; `space` waits for a key on either
  */
+export type FlowContext = {
+  count: number;
+  selected: (chapter: number, step: number) => number;
+  addons: readonly AddonEntry[];
+  /**
+   * the open step's list, as the host sent it, is drawn: until then `enter` names no row, since
+   * an index would point into a list the user has not seen
+   */
+  ready: boolean;
+  /**
+   * whether a row is the prefix step's own key: "new" waits for a key at `enter`, "in-force" (a
+   * prefix of the user's own) writes nothing at `enter`; `space` waits for a key on either
+   */
+  recordRow?: (row: number) => "new" | "in-force" | null;
+};
 
-/**
- * @typedef {{ type: "close" } | { type: "search" } | { type: "blur" } | { type: "run-search" }
- *   | { type: "save", step: string, index: number, chord?: string }
- *   | { type: "action", step: string, index: number }
- *   | { type: "install", addons: AddonEntry[] }
- *   | { type: "primary-password" }
- *   | { type: "chapter-done", chapter: string }} FlowEffect
- */
+export type FlowEffect =
+  | { type: "close" }
+  | { type: "search" }
+  | { type: "blur" }
+  | { type: "run-search" }
+  | { type: "save"; step: string; index: number; chord?: string }
+  | { type: "action"; step: string; index: number }
+  | { type: "install"; addons: AddonEntry[] }
+  | { type: "primary-password" }
+  | { type: "chapter-done"; chapter: string };
 
-/**
- * @param {{ chapters: readonly SetupChapter[], blocked?: boolean }} init
- * @returns {FlowState}
- */
-export function initialFlow({ chapters, blocked = false }) {
+export function initialFlow({
+  chapters,
+  blocked = false,
+}: {
+  chapters: readonly SetupChapter[];
+  blocked?: boolean;
+}): FlowState {
   return {
     screen: "welcome",
     chapters,
@@ -337,17 +349,17 @@ export function initialFlow({ chapters, blocked = false }) {
   };
 }
 
-/** @param {FlowState} s @returns {import("./setup-steps.mjs").SetupStep | undefined} */
-export const flowStep = (s) =>
+export const flowStep = (s: FlowState): SetupStep | undefined =>
   // Stryker disable next-line OptionalChaining: chapter is always an index of chapters: every
   // screen takes it from there
   s.screen === "step" ? s.chapters[s.chapter]?.steps[s.step] : undefined;
 
-/**
- * @param {FlowState} s @param {number} chapter @param {number} step @param {FlowContext} ctx
- * @returns {{ state: FlowState, effect: FlowEffect | null }}
- */
-function openStep(s, chapter, step, ctx) {
+function openStep(
+  s: FlowState,
+  chapter: number,
+  step: number,
+  ctx: FlowContext,
+): { state: FlowState; effect: FlowEffect | null } {
   return {
     state: {
       ...s,
@@ -366,12 +378,8 @@ function openStep(s, chapter, step, ctx) {
   };
 }
 
-/**
- * The stop screen of chapter `chapter` (behaviour 10); reaching it finishes the chapter.
- * @param {FlowState} s @param {number} chapter
- * @returns {{ state: FlowState, effect: FlowEffect | null }}
- */
-function openStop(s, chapter) {
+/** The stop screen of chapter `chapter` (behaviour 10); reaching it finishes the chapter. */
+function openStop(s: FlowState, chapter: number): { state: FlowState; effect: FlowEffect | null } {
   // Stryker disable next-line OptionalChaining,StringLiteral: as in flowStep, chapter is always an
   // index of chapters
   const id = s.chapters[chapter]?.id ?? "";
@@ -394,8 +402,8 @@ function openStop(s, chapter) {
   };
 }
 
-/** @param {FlowState} s @param {string} id @returns {FlowSaved | undefined} */
-const savedFor = (s, id) => s.saved.find((x) => x.step === id);
+const savedFor = (s: FlowState, id: string): FlowSaved | undefined =>
+  s.saved.find((x) => x.step === id);
 
 /**
  * The step after the open one, or its chapter's stop screen; a step that wrote `lines` is
@@ -404,11 +412,13 @@ const savedFor = (s, id) => s.saved.find((x) => x.step === id);
  * save that wrote nothing, keeps what this run saved for the step: that write is still in the
  * file, and the stop screens list it. So an action step that did nothing this time keeps what
  * it did before: that cannot be undone.
- * @param {FlowState} s @param {FlowContext} ctx
- * @param {readonly string[]} [lines]  what the step wrote; none for a skip or "writes nothing"
- * @returns {{ state: FlowState, effect: FlowEffect | null }}
+ * @param lines  what the step wrote; none for a skip or "writes nothing"
  */
-export function flowAdvance(s, ctx, lines = []) {
+export function flowAdvance(
+  s: FlowState,
+  ctx: FlowContext,
+  lines: readonly string[] = [],
+): { state: FlowState; effect: FlowEffect | null } {
   const step = flowStep(s);
   if (!step) return { state: s, effect: null };
   const chapter = s.chapters[s.chapter];
@@ -435,10 +445,8 @@ export function flowAdvance(s, ctx, lines = []) {
  * The saved passwords step's primary password offer, after keep was saved with no primary
  * password set (password-storage behaviour 5): its two rows, "set one now" first. The same
  * state on any other step.
- * @param {FlowState} s
- * @returns {FlowState}
  */
-export function flowOffer(s) {
+export function flowOffer(s: FlowState): FlowState {
   if (flowStep(s)?.id !== "saved_passwords") return s;
   return { ...s, offer: true, cursor: 0 };
 }
@@ -450,11 +458,10 @@ const OFFER_ROWS = 2;
  * A key combination pressed while the prefix step waits for one (decision 21): shown with why
  * it cannot be the prefix, if it cannot; `enter` then saves it. The same state when the page is
  * not waiting.
- * @param {FlowState} s @param {string} chord  canonical
- * @param {string | null} refused  prefixRefusal's answer
- * @returns {FlowState}
+ * @param chord  canonical
+ * @param refused  prefixRefusal's answer
  */
-export function flowRecord(s, chord, refused) {
+export function flowRecord(s: FlowState, chord: string, refused: string | null): FlowState {
   if (!s.recording) return s;
   return { ...s, recording: { chord, refused } };
 }
@@ -463,15 +470,18 @@ export function flowRecord(s, chord, refused) {
  * One key on the page (behaviours 3-11), in Vimma's key notation; in the search field only
  * `enter` and `esc` reach here. `enter` on a step returns what to do, and the page calls
  * flowAdvance once it is done; a failed save keeps the step open.
- * @param {FlowState} s @param {string} key @param {FlowContext} ctx
- * @returns {{ state: FlowState, effect: FlowEffect | null }}
  */
-export function flowKey(s, key, ctx) {
+export function flowKey(
+  s: FlowState,
+  key: string,
+  ctx: FlowContext,
+): { state: FlowState; effect: FlowEffect | null } {
   const stay = { state: s, effect: null };
-  /** @type {{ state: FlowState, effect: FlowEffect }} */
+  // The statement stays on one line: the Stryker comment covers the line after it only.
+  // prettier-ignore
   // Stryker disable next-line BooleanLiteral: close is returned only when the search field is not
   // open
-  const close = { state: { ...s, screen: "closed", searching: false }, effect: { type: "close" } };
+  const close: { state: FlowState; effect: FlowEffect } = { state: { ...s, screen: "closed", searching: false }, effect: { type: "close" } };
   if (s.screen === "closed") return stay;
   // Waiting for a key (decision 21): every other key is the chord itself, which the page hands
   // to flowRecord; only esc, back to the list, and enter, which saves a chord taken, are ours.
@@ -509,7 +519,7 @@ export function flowKey(s, key, ctx) {
   // so a step is open
   if (!step) return stay;
   const count = s.offer ? OFFER_ROWS : ctx.count;
-  const move = (/** @type {number} */ d) =>
+  const move = (d: number) =>
     // Stryker disable next-line ConditionalExpression: with no rows the cursor is 0, and clamping
     // keeps it there
     count === 0
