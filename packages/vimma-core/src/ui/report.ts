@@ -7,7 +7,7 @@
  * redaction `:bug` applies before the report reaches the clipboard.
  */
 
-import { trimTrailing } from "../text/strings.mjs";
+import { trimTrailing } from "../text/strings.ts";
 
 import type { DispatchResult } from "../keys/dispatcher.mjs";
 

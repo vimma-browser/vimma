@@ -39,7 +39,7 @@ import { readFileSync } from "node:fs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { validateMessage } from "../src/control/control.mjs";
+import { validateMessage } from "../src/control/control.ts";
 
 const DESCRIPTION = {
   openapi: "3.0.3",

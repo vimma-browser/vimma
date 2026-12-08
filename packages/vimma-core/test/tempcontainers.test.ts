@@ -1,10 +1,10 @@
 // docs/specs/temporary-containers.md: the pure rules of temporary containers (decision 11).
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { readDefinitions } from "../src/workspaces/workspacedefs.mjs";
+import { readDefinitions } from "../src/workspaces/workspacedefs.ts";
 import { THEME_TOKENS } from "../src/config/theme.mjs";
 import { WORKSPACE_COLOR_TOKENS } from "../src/ui/statusbar.ts";
-import { PRIVATE_COLOR_TOKEN } from "../src/workspaces/privatews.mjs";
+import { PRIVATE_COLOR_TOKEN } from "../src/workspaces/privatews.ts";
 import {
   TEMPORARY_COLOR_TOKEN,
   TEMPORARY_GLYPH,
@@ -22,9 +22,9 @@ import {
   temporaryWorkspaceOf,
   withTemporary,
   withoutTemporary,
-} from "../src/workspaces/tempcontainers.mjs";
+} from "../src/workspaces/tempcontainers.ts";
 
-import type { TemporaryRecord } from "../src/workspaces/tempcontainers.mjs";
+import type { TemporaryRecord } from "../src/workspaces/tempcontainers.ts";
 
 const NAME = temporaryName("0123abcd");
 const rec = (userContextId: number, workspace = "ws-a", name = NAME): TemporaryRecord => ({

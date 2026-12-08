@@ -17,8 +17,8 @@ import {
   DOWNLOAD_SEGMENTS,
   SETUP_SCREENS,
   controlUpdateState,
-} from "../src/control/control.mjs";
-import type { ValidateOptions } from "../src/control/control.mjs";
+} from "../src/control/control.ts";
+import type { ValidateOptions } from "../src/control/control.ts";
 
 const FIXTURES = fileURLToPath(new URL("../../../tests/contract/control/v1/", import.meta.url));
 const files = readdirSync(FIXTURES).filter((f) => f.endsWith(".json"));

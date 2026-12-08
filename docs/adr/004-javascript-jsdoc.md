@@ -1,8 +1,10 @@
 # ADR-004: Language: JavaScript ES modules with JSDoc types
 
 - Status: Accepted; amended by [ADR-025](025-typescript-for-tools.md) (Node-side tooling under
-  `tools/` is TypeScript that Node runs unbuilt) and by [ADR-027](027-core-typescript-erased.md)
-  (`packages/vimma-core` is TypeScript, whose types `npm run sync-core` erases)
+  `tools/` is TypeScript that Node runs unbuilt), by [ADR-027](027-core-typescript-erased.md)
+  (`packages/vimma-core` is TypeScript, whose types `npm run sync-core` erases) and by
+  [ADR-028](028-browser-typescript-erased.md) (the modules under
+  `src/browser/base/content/vimma/` are TypeScript, whose types `npm run sync-browser` erases)
 - Date: 2026-10-09
 
 ## Context
@@ -37,6 +39,16 @@ that the copy differs from the source by blanks only. A line and column in the c
 the `.ts` file, so patches and stack traces still map one to one to the source, and the Firefox
 tree still has no compile step. This decision still covers the code Firefox loads from
 `src/browser/base/content/vimma/`, which stays JavaScript with JSDoc types.
+
+Since changed: the modules under `src/browser/base/content/vimma/` move to TypeScript too, as
+`.mts` files, behind a pilot and then folder by folder
+([ADR-028](028-browser-typescript-erased.md), #2174). `npm run sync-browser` writes each one with
+its types replaced by spaces into the git-ignored `erased/` folder there, after the check that
+the copy differs from the source by blanks only, and `jar.mn` packages that copy under the URL
+the module had. The step runs in Node before `surfer import`, so the Firefox tree still has no
+compile step, and a line and column in a stack trace are those of the `.mts` file. This decision
+still covers the mochitests with their helpers and `.sjs` handlers, `vimma.js` and the
+default-pref files, which stay JavaScript.
 
 Since changed: the JavaScript under `tests/` (the mochitests in `tests/browser/` and the scripts
 in `tests/e2e/`) is checked the same way (issue #959), with the harness's globals declared in

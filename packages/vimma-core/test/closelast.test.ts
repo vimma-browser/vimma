@@ -8,10 +8,10 @@ import {
   closeWindowQuestion,
   lastTabRows,
   quitQuestion,
-} from "../src/workspaces/closelast.mjs";
-import { privateItem } from "../src/workspaces/privatews.mjs";
+} from "../src/workspaces/closelast.ts";
+import { privateItem } from "../src/workspaces/privatews.ts";
 
-import type { CloseLastWindow } from "../src/workspaces/closelast.mjs";
+import type { CloseLastWindow } from "../src/workspaces/closelast.ts";
 import type { WorkspaceItem } from "../src/ui/picker.ts";
 
 /** The last normal window, with no other tabs anywhere. */

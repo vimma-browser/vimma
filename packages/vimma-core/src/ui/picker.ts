@@ -11,18 +11,18 @@
 import { AGENT_GLYPH } from "../agent/agent.mjs";
 import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
 import { API_LIST_KEYS } from "../api/api-list.mjs";
-import { deleteWordBackward } from "../text/strings.mjs";
-import { displayLabel } from "../workspaces/tablabels.mjs";
-import { graphemes } from "../text/textwidth.mjs";
+import { deleteWordBackward } from "../text/strings.ts";
+import { displayLabel } from "../workspaces/tablabels.ts";
+import { graphemes } from "../text/textwidth.ts";
 
-import type { TabLabels } from "../workspaces/tablabels.mjs";
-import type { Workspaces } from "../workspaces/workspaces.mjs";
+import type { TabLabels } from "../workspaces/tablabels.ts";
+import type { Workspaces } from "../workspaces/workspaces.ts";
 import type { AddonItem } from "./addons.ts";
 import type { CommandItem } from "./addon-commands.ts";
 import type { PermissionItem, PermissionOp } from "./sitepermissions.ts";
 import type { PopupItem } from "./popups.ts";
 import type { DownloadItem } from "./downloads.ts";
-import type { SplitItem } from "../panes/splits.mjs";
+import type { SplitItem } from "../panes/splits.ts";
 import type { BookmarkItem } from "./bookmark-open.ts";
 import type { ApiItem } from "../api/api-list.mjs";
 

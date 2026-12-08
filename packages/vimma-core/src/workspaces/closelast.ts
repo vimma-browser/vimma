@@ -8,15 +8,20 @@
  * out the outcome (decision 3), so every rule here is about what happens after the close.
  */
 
-/** @import { WorkspaceItem } from "../ui/picker.ts" */
-/** @typedef {"picker" | "new_tab" | "ask" | "quit" | "keep"} CloseLast */
+import type { WorkspaceItem } from "../ui/picker.ts";
+
+export type CloseLast = "picker" | "new_tab" | "ask" | "quit" | "keep";
 
 /** The values `close_last` takes (behaviour 1), in the order the docs list them. */
-export const CLOSE_LAST_VALUES = Object.freeze(
-  /** @type {CloseLast[]} */ (["picker", "new_tab", "ask", "quit", "keep"]),
-);
+export const CLOSE_LAST_VALUES = Object.freeze<CloseLast[]>([
+  "picker",
+  "new_tab",
+  "ask",
+  "quit",
+  "keep",
+]);
 /** Decision 2. */
-export const CLOSE_LAST_DEFAULT = /** @type {CloseLast} */ ("picker");
+export const CLOSE_LAST_DEFAULT: CloseLast = "picker";
 
 /** The notice of a refused close (behaviour 7, decision 8). */
 export const KEEP_TEXT = "last tab: not closed";
@@ -25,48 +30,55 @@ export const LAST_TAB_TITLE = "last tab closed";
 /** The id of the picker's last row, which quits Vimma or closes the window. */
 export const CLOSE_LAST_QUIT_ID = "vimma-close-last-quit";
 
-/**
- * What is open besides the closing tab, read before it closes.
- * @typedef {object} CloseLastWindow
- * @property {boolean} inPrivate  the window is the private workspace's
- * @property {number} otherTabs  open tabs of the window's other workspaces, the agent
- *   workspace's included (a normal window)
- * @property {number} otherWorkspaces  how many of the window's other workspaces have tabs
- * @property {number} privateTabs  tabs of the private workspace, 0 when it is closed
- * @property {boolean} lastNormalWindow  no other normal window is open
- * @property {number} otherPrivateTabs  in a private window: other private windows' tabs
- */
+/** What is open besides the closing tab, read before it closes. */
+export type CloseLastWindow = {
+  /** the window is the private workspace's */
+  inPrivate: boolean;
+  /** open tabs of the window's other workspaces, the agent workspace's included (a normal window) */
+  otherTabs: number;
+  /** how many of the window's other workspaces have tabs */
+  otherWorkspaces: number;
+  /** tabs of the private workspace, 0 when it is closed */
+  privateTabs: number;
+  /** no other normal window is open */
+  lastNormalWindow: boolean;
+  /** in a private window: other private windows' tabs */
+  otherPrivateTabs: number;
+};
 
 /**
- * @typedef {{ kind: "new_tab" } | { kind: "keep" } | { kind: "quit" } | { kind: "close_window" }
- *   | { kind: "close_private" }
- *   | { kind: "picker", quitRow: "quit Vimma" | "close this window", privateQuestion: string | null }
- *   | { kind: "ask", question: string } | { kind: "ask_close_window", question: string }}
- *   CloseLastOutcome  `privateQuestion`: what the picker's `quit Vimma` row asks first, when
- *   private tabs would be discarded (decision 7)
+ * `privateQuestion`: what the picker's `quit Vimma` row asks first, when private tabs would be
+ * discarded (decision 7).
  */
+export type CloseLastOutcome =
+  | { kind: "new_tab" }
+  | { kind: "keep" }
+  | { kind: "quit" }
+  | { kind: "close_window" }
+  | { kind: "close_private" }
+  | { kind: "picker"; quitRow: "quit Vimma" | "close this window"; privateQuestion: string | null }
+  | { kind: "ask"; question: string }
+  | { kind: "ask_close_window"; question: string };
 
-/**
- * @param {number} n
- * @param {string} one
- * @param {string} many
- */
-const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/**
- * `14 tabs in 3 other workspaces`.
- * @param {number} tabs
- * @param {number} workspaces
- */
-const othersText = (tabs, workspaces) =>
+/** `14 tabs in 3 other workspaces`. */
+const othersText = (tabs: number, workspaces: number) =>
   `${count(tabs, "tab", "tabs")} in ${count(workspaces, "other workspace", "other workspaces")}`;
 
 /**
  * Behaviour 5's question before a quit: the other workspaces' tabs come back, private tabs are
  * discarded; either part is left out when it counts nothing.
- * @param {{ otherTabs: number, otherWorkspaces: number, privateTabs: number }} counts
  */
-export function quitQuestion({ otherTabs, otherWorkspaces, privateTabs }) {
+export function quitQuestion({
+  otherTabs,
+  otherWorkspaces,
+  privateTabs,
+}: {
+  otherTabs: number;
+  otherWorkspaces: number;
+  privateTabs: number;
+}) {
   const parts = [];
   if (otherTabs > 0) {
     const verb = otherTabs === 1 ? "comes" : "come";
@@ -81,9 +93,14 @@ export function quitQuestion({ otherTabs, otherWorkspaces, privateTabs }) {
 
 /**
  * Behaviour 5's question before closing a window that is not the last normal one.
- * @param {{ otherTabs: number, otherWorkspaces: number }} counts
  */
-export function closeWindowQuestion({ otherTabs, otherWorkspaces }) {
+export function closeWindowQuestion({
+  otherTabs,
+  otherWorkspaces,
+}: {
+  otherTabs: number;
+  otherWorkspaces: number;
+}) {
   const verb = otherTabs === 1 ? "goes" : "go";
   return (
     `close this window? ${othersText(otherTabs, otherWorkspaces)} ${verb} to the recently ` +
@@ -96,11 +113,8 @@ export function closeWindowQuestion({ otherTabs, otherWorkspaces }) {
  * would quit closes only the window unless it is the last normal one (decision 9); private tabs
  * count as the window's other tabs only in the last normal window, the only one whose close
  * discards them.
- * @param {CloseLast} setting
- * @param {CloseLastWindow} w
- * @returns {CloseLastOutcome}
  */
-export function closeLastOutcome(setting, w) {
+export function closeLastOutcome(setting: CloseLast, w: CloseLastWindow): CloseLastOutcome {
   if (setting === "keep") return { kind: "keep" };
   if (setting === "new_tab") return { kind: "new_tab" };
   if (w.inPrivate) {
@@ -110,9 +124,7 @@ export function closeLastOutcome(setting, w) {
   const last = w.lastNormalWindow;
   const privateTabs = last ? w.privateTabs : 0;
   const hasOthers = w.otherTabs > 0 || privateTabs > 0;
-  const ending = /** @type {CloseLastOutcome} */ (
-    last ? { kind: "quit" } : { kind: "close_window" }
-  );
+  const ending: CloseLastOutcome = last ? { kind: "quit" } : { kind: "close_window" };
   const asked = { otherTabs: w.otherTabs, otherWorkspaces: w.otherWorkspaces, privateTabs };
   switch (setting) {
     case "picker":
@@ -142,18 +154,23 @@ export function closeLastOutcome(setting, w) {
  * The picker's rows after the last tab closed (behaviour 3, decision 4): the window's other
  * workspaces that have tabs, in workspace order, none marked current; the private row when it
  * is among the window's other tabs; and the row that quits or closes the window.
- * @param {readonly WorkspaceItem[]} items  the window's workspace rows (`prefix+w`'s)
- * @param {{ closedWorkspaceId: string | null, quitRow: string, privateRow?: WorkspaceItem }} o
- * @returns {WorkspaceItem[]}
+ * @param items the window's workspace rows (`prefix+w`'s)
  */
-export function lastTabRows(items, { closedWorkspaceId, quitRow, privateRow }) {
-  const rows = items
+export function lastTabRows(
+  items: readonly WorkspaceItem[],
+  {
+    closedWorkspaceId,
+    quitRow,
+    privateRow,
+  }: { closedWorkspaceId: string | null; quitRow: string; privateRow?: WorkspaceItem },
+): WorkspaceItem[] {
+  const rows: WorkspaceItem[] = items
     .filter((i) => i.workspaceId !== closedWorkspaceId && i.tabCount > 0)
     .map((i) => Object.freeze({ ...i, active: false }));
   if (privateRow) rows.push(Object.freeze({ ...privateRow, active: false }));
   rows.push(
     Object.freeze({
-      kind: /** @type {const} */ ("workspace"),
+      kind: "workspace",
       workspaceId: CLOSE_LAST_QUIT_ID,
       workspaceName: quitRow,
       workspaceIndex: 0,

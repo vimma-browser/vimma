@@ -6,11 +6,11 @@
  * The side panel (docs/specs/m3-workspaces.md, sub-spec 6): what it lists and what its keys do,
  * as pure functions over the workspace model. The host renders it (ui/side-panel.mjs).
  */
-import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces/workspaces.mjs";
-import { displayLabel } from "../workspaces/tablabels.mjs";
-import { splitLabel } from "../panes/splits.mjs";
+import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces/workspaces.ts";
+import { displayLabel } from "../workspaces/tablabels.ts";
+import { splitLabel } from "../panes/splits.ts";
 
-import type { Workspaces } from "../workspaces/workspaces.mjs";
+import type { Workspaces } from "../workspaces/workspaces.ts";
 
 /**
  * What the host knows of a tab; undefined for one it no longer has.
