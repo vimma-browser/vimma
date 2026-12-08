@@ -13,6 +13,7 @@ import {
   closePane,
   createPanes,
   focusPane,
+  isHidden,
   leaves,
   paneOfTab,
   setPaneTab,
@@ -100,6 +101,7 @@ export class WorkspaceError extends Error {
 function indexOf(s: Workspaces, ref: WorkspaceRef): number {
   if ("id" in ref) return s.workspaces.findIndex((w) => w.id === ref.id);
   if ("name" in ref) return s.workspaces.findIndex((w) => w.name === ref.name);
+  // Stryker disable next-line ConditionalExpression: an index below 1 gives a position below 0, which every caller reads as none
   return Number.isInteger(ref.index) && ref.index >= 1 && ref.index <= s.workspaces.length
     ? ref.index - 1
     : -1;
@@ -148,6 +150,7 @@ function updateState(
   const left = next.active !== s.active && next.workspaces.some((w) => w.id === s.active);
   const alternate = left ? s.active : s.alternate;
   const keep =
+    // Stryker disable next-line ConditionalExpression: no workspace has an undefined id, so some() refuses it
     alternate !== undefined &&
     alternate !== next.active &&
     next.workspaces.some((w) => w.id === alternate);
@@ -190,14 +193,19 @@ function checkNewTab(s: Workspaces, tabId: string, except?: string) {
 
 /**
  * Makes `tabId` (already in `w.tabs`) the active tab: focus its pane, or show it in the focused one.
+ * A hidden view is left as it is for a tab outside it: that tab shows alone over the view
+ * (docs/specs/side-panel-unsplit.md decisions 21 and 24).
  */
 function showTab(w: WorkspaceState, tabId: string): WorkspaceState {
+  // The active tab is the focused pane's, or the one shown alone over a hidden view (the
+  // snapshot reader and withPanes keep it so): nothing to change.
+  if (w.activeTab === tabId) return w;
   const panes = w.panes!;
   const shownIn = paneOfTab(panes, tabId);
-  const next = shownIn ? focusPane(panes, shownIn) : setPaneTab(panes, panes.focus, tabId);
-  return next === panes && w.activeTab === tabId
-    ? w
-    : updateWs(w, { panes: next, activeTab: tabId });
+  let next = panes;
+  if (shownIn) next = focusPane(panes, shownIn);
+  else if (!isHidden(panes)) next = setPaneTab(panes, panes.focus, tabId);
+  return updateWs(w, { panes: next, activeTab: tabId });
 }
 
 /**
@@ -268,6 +276,7 @@ export function addWorkspace(
     {},
   );
   const workspaces = [...s.workspaces];
+  // Stryker disable next-line ConditionalExpression: no workspace has an undefined id, so findIndex() gives -1 too
   const at = before === undefined ? -1 : workspaces.findIndex((x) => x.id === before);
   workspaces.splice(at < 0 ? workspaces.length : at, 0, w);
   return updateState(s, {
@@ -377,6 +386,7 @@ export function leaveSkipped(
   next: Workspaces,
   skip: ReadonlySet<string>,
 ): Workspaces {
+  // Stryker disable next-line ConditionalExpression: with the same active workspace the next two tests return next too
   if (next.active === prev.active || !skip.has(prev.active) || skip.has(next.active)) return next;
   if (next.alternate !== prev.active) return next;
   return setAlternate(next, prev.alternate);
@@ -387,6 +397,7 @@ export function leaveSkipped(
  * active one, else none. The input itself when nothing changes.
  */
 export function setAlternate(s: Workspaces, id: string | undefined): Workspaces {
+  // Stryker disable next-line ConditionalExpression: no workspace has an undefined id, so some() refuses it
   const usable = id !== undefined && id !== s.active && s.workspaces.some((w) => w.id === id);
   const alternate = usable ? id : undefined;
   if (alternate === s.alternate) return s;
@@ -516,6 +527,7 @@ export function moveTab(
   const to = mustIndex(s, ref);
   if (from === to) return s;
   const target = s.workspaces[to]!;
+  // Stryker disable next-line ConditionalExpression: a tab is in one workspace only, so the target never holds tabId
   if (newTabId !== tabId && target.tabs.includes(newTabId)) return closeTab(s, tabId);
   // Stryker disable next-line CallExpression: openTab makes the same check; this one fails early
   checkNewTab(s, newTabId, tabId);

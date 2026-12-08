@@ -7,35 +7,43 @@
  * See docs/specs/m5-core-config-and-theme.md § Theme tokens. The host applies them.
  */
 import { trimBlanks } from "../text/strings.ts";
-import { formatPath, locateKeys, parseToml, tomlTypeName } from "./toml.mjs";
+import { formatPath, locateKeys, parseToml, tomlTypeName } from "./toml.ts";
 
-/** @typedef {Record<string, string>} Palette  PALETTE_KEYS → "#rrggbb", plus mode */
-/** @typedef {Record<string, string>} Tokens   "--vimma-*" → CSS value */
+/** PALETTE_KEYS → "#rrggbb", plus mode */
+export type Palette = Record<string, string>;
+/** "--vimma-*" → CSS value */
+export type Tokens = Record<string, string>;
 
-/**
- * @typedef {object} ThemeError
- * @property {number} [line]
- * @property {number} [column]
- * @property {string} path
- * @property {string} message
- */
+export type ThemeError = { line?: number; column?: number; path: string; message: string };
 
-/**
- * @typedef {object} ThemeToken
- * @property {string} name          CSS custom property
- * @property {string} [from]        palette key the value comes from
- * @property {string} [textOn]      token this one is text on: the value is picked for contrast
- * @property {boolean} [readable]   text on every SURFACE_TOKENS: `from`, moved toward black or
- *   white just far enough to reach MIN_CONTRAST on each (spec m7-a11y)
- * @property {boolean} [focus]      a focus indicator: `from`, moved toward black or white just
- *   far enough to reach MIN_FOCUS_CONTRAST on every FOCUS_SURFACE_TOKENS
- * @property {boolean} [badge]    a status-bar badge: `from`, unless an earlier badge already
- *   has that colour (badgeColors)
- * @property {string} [override]  the `[theme.colors]` key that sets this token alone (`split_N`),
- *   over `from`; adjusted like `from` would be
- * @property {boolean} [fontScale]  `[theme] font_size` as a factor of the default size
- * @property {string} description
- */
+export type ThemeToken = {
+  /** CSS custom property */
+  name: string;
+  /** palette key the value comes from */
+  from?: string;
+  /** token this one is text on: the value is picked for contrast */
+  textOn?: string;
+  /**
+   * text on every SURFACE_TOKENS: `from`, moved toward black or white just far enough to reach
+   * MIN_CONTRAST on each (spec m7-a11y)
+   */
+  readable?: boolean;
+  /**
+   * a focus indicator: `from`, moved toward black or white just far enough to reach
+   * MIN_FOCUS_CONTRAST on every FOCUS_SURFACE_TOKENS
+   */
+  focus?: boolean;
+  /** a status-bar badge: `from`, unless an earlier badge already has that colour (badgeColors) */
+  badge?: boolean;
+  /**
+   * the `[theme.colors]` key that sets this token alone (`split_N`), over `from`; adjusted like
+   * `from` would be
+   */
+  override?: string;
+  /** `[theme] font_size` as a factor of the default size */
+  fontScale?: boolean;
+  description: string;
+};
 
 /** Keys of an Omarchy 4 colors.toml, in its file order (docs/notes/omarchy-theming.md). */
 export const PALETTE_KEYS = Object.freeze([
@@ -87,9 +95,8 @@ const BASE_KEYS = Object.freeze([
  * Names that stand in for a missing palette key, first match wins: Omarchy's short names, then
  * the ANSI colours of themes made before its named palette (omarchy-theme-color,
  * resolve_theme_colors, Omarchy 4.0.0.alpha; docs/specs/m5-core-config-and-theme.md).
- * @type {Readonly<Record<string, readonly string[]>>}
  */
-const BASE_ALIASES = Object.freeze({
+const BASE_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   background: ["bg", "color0"],
   foreground: ["fg", "color7"],
   dark_background: ["dark_bg"],
@@ -130,9 +137,8 @@ const READ_KEYS = Object.freeze([
  * "derived" have no colour on the site: each is picked to sit with the site's yellow, red and
  * neons at about their lightness and saturation. The site's --green is a shade of the aqua, so
  * green here is a true green: it is the insert badge, and must not read as normal's aqua.
- * @type {Readonly<Palette>}
  */
-export const VIMMA_DARK = Object.freeze({
+export const VIMMA_DARK: Readonly<Palette> = Object.freeze({
   mode: "dark",
   accent: "#2cf5d2", // --accent, the aqua
   selection: "#123532", // --selection
@@ -165,9 +171,8 @@ export const VIMMA_DARK = Object.freeze({
  * Vimma's own palette, light: vimma.dev under prefers-color-scheme: light. The aqua is too pale
  * for text on an off-white, so the accent is the site's deep teal of the same hue and the hints
  * its deep berry magenta, with light text on it.
- * @type {Readonly<Palette>}
  */
-export const VIMMA_LIGHT = Object.freeze({
+export const VIMMA_LIGHT: Readonly<Palette> = Object.freeze({
   mode: "light",
   accent: "#006b5e", // --accent, the deep teal
   selection: "#c3efe6", // --selection
@@ -196,15 +201,14 @@ export const VIMMA_LIGHT = Object.freeze({
   bright_magenta: "#7b3f99", // derived: a deep violet beside the magenta, for the element badge
 });
 
-/**
- * @typedef {object} BuiltinTheme
- * @property {Readonly<Palette>} dark
- * @property {Readonly<Palette>} light  the theme follows prefers-color-scheme between the two
- */
+export type BuiltinTheme = {
+  dark: Readonly<Palette>;
+  /** the theme follows prefers-color-scheme between the two */
+  light: Readonly<Palette>;
+};
 
 /** The built-in palettes, by `[theme] name`. */
-/** @type {Readonly<Record<string, Readonly<BuiltinTheme>>>} */
-export const BUILTIN_THEMES = Object.freeze({
+export const BUILTIN_THEMES: Readonly<Record<string, Readonly<BuiltinTheme>>> = Object.freeze({
   vimma: Object.freeze({ dark: VIMMA_DARK, light: VIMMA_LIGHT }),
 });
 
@@ -214,18 +218,16 @@ export const DEFAULT_THEME_NAME = "vimma";
 /**
  * `[theme] appearance` (docs/specs/theme-appearance.md): the built-in palette's variant. "system"
  * follows prefers-color-scheme, live; "dark" and "light" fix it. Omarchy themes decide their own.
- * @typedef {"system" | "dark" | "light"} Appearance
  */
-/** @type {readonly Appearance[]} */
-export const APPEARANCES = Object.freeze(/** @type {Appearance[]} */ (["system", "dark", "light"]));
+export type Appearance = "system" | "dark" | "light";
+export const APPEARANCES: readonly Appearance[] = Object.freeze(["system", "dark", "light"]);
 
 /**
  * Tokens a built-in takes from another palette key than THEME_TOKENS says: vimma's link hints
  * are its magenta, the second neon of vimma.dev's palette, where an Omarchy theme's are its
  * yellow.
- * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
  */
-const BUILTIN_ROLES = Object.freeze({
+const BUILTIN_ROLES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   vimma: Object.freeze({ "--vimma-hint-bg": "magenta" }),
 });
 
@@ -285,8 +287,7 @@ export const THEME_COLOR_KEYS = Object.freeze([...PALETTE_KEYS, ...SPLIT_OVERRID
 const ANSI = ["red", "yellow", "orange", "green", "cyan", "blue", "magenta", "brown"];
 const BRIGHT = ["red", "yellow", "green", "cyan", "blue", "magenta"];
 
-/** @type {readonly ThemeToken[]} */
-export const THEME_TOKENS = Object.freeze([
+export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze([
   { name: "--vimma-color-scheme", from: "mode", description: "dark or light, for color-scheme" },
   { name: "--vimma-font", description: "font family list from [theme] font" },
   {
@@ -439,49 +440,44 @@ const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /**
  * `#rgb` or `#rrggbb`. No alpha: contrast needs opaque colours.
- * @param {unknown} value
- * @returns {value is string}
  */
-export function isHexColor(value) {
+export function isHexColor(value: unknown): value is string {
   return typeof value === "string" && HEX.test(value);
 }
 
 /**
- * @param {string} hex  a hex colour (isHexColor)
- * @returns {string} lowercase #rrggbb
+ * @param hex a hex colour (isHexColor)
+ * @returns lowercase #rrggbb
  */
-export function normalizeHex(hex) {
+export function normalizeHex(hex: string): string {
   const h = hex.toLowerCase();
   return h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
 }
 
 /**
  * The colour's linear-light sRGB channels, 0 to 1.
- * @param {string} hex  a hex colour
- * @returns {[number, number, number]}
+ * @param hex a hex colour
  */
-function linearRgb(hex) {
+function linearRgb(hex: string): [number, number, number] {
   const h = normalizeHex(hex);
-  /** @param {number} at */
-  const channel = (at) => {
+  const channel = (at: number) => {
     const c = parseInt(h.slice(at, at + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
   return [channel(1), channel(3), channel(5)];
 }
 
-/** @param {string} hex */
-function luminance(hex) {
+function luminance(hex: string) {
   const [r, g, b] = linearRgb(hex);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 /**
  * WCAG 2.x contrast ratio, 1 to 21.
- * @param {string} a  hex colour
- * @param {string} b  hex colour
+ * @param a hex colour
+ * @param b hex colour
  */
-export function contrastRatio(a, b) {
+export function contrastRatio(a: string, b: string) {
   const la = luminance(a);
   const lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
@@ -491,9 +487,8 @@ export function contrastRatio(a, b) {
  * A wrong value as an error names it: a string as written, anything else by its TOML kind. A
  * number is "a number": colors.toml is read without integersAsBigInt, so its integers and floats
  * are the same JavaScript type and `1.0` cannot be told from `1`.
- * @param {unknown} v
  */
-function describe(v) {
+function describe(v: unknown) {
   if (typeof v === "string") return JSON.stringify(v);
   return typeof v === "number" ? "a number" : tomlTypeName(v);
 }
@@ -502,21 +497,19 @@ function describe(v) {
  * Read an Omarchy colors.toml. A file with only the base set (BASE_KEYS, by name or ANSI colour)
  * is complete: every other key is derived as Omarchy derives it (deriveMissing). Keys Vimma does
  * not read (hyprland_*, cursor, …) are ignored; Omarchy owns them.
- * @param {string} text
- * @param {{ lightMode?: boolean }} [options]  lightMode: the theme ships a light.mode file
- * @returns {{ palette: Palette | null, errors: ThemeError[] }}
+ * @param options lightMode: the theme ships a light.mode file
  */
-export function parseOmarchyColors(text, { lightMode = false } = {}) {
+export function parseOmarchyColors(
+  text: string,
+  { lightMode = false }: { lightMode?: boolean } = {},
+): { palette: Palette | null; errors: ThemeError[] } {
   const parsed = parseToml(text);
   if (!parsed.ok) return { palette: null, errors: [{ path: "", ...parsed.error }] };
   const raw = parsed.value;
   const lineOf = locateKeys(text);
-  /** @param {string} key */
-  const at = (key) => ({ line: lineOf([key]), path: formatPath([key]) });
-  /** @type {ThemeError[]} */
-  const errors = [];
-  /** @type {Record<string, string>} */
-  const given = {};
+  const at = (key: string) => ({ line: lineOf([key]), path: formatPath([key]) });
+  const errors: ThemeError[] = [];
+  const given: Record<string, string> = {};
   for (const key of READ_KEYS) {
     const v = raw[key];
     if (v === undefined) continue;
@@ -530,12 +523,11 @@ export function parseOmarchyColors(text, { lightMode = false } = {}) {
   if (raw.mode !== undefined && raw.mode !== "dark" && raw.mode !== "light") {
     errors.push({ ...at("mode"), message: `must be "dark" or "light", got ${describe(raw.mode)}` });
   }
-  /** @type {Palette} */
-  const palette = {};
+  const palette: Palette = {};
   for (const key of PALETTE_KEYS) {
     if (key === "mode") continue;
     const from = [key, ...(BASE_ALIASES[key] ?? [])].find((k) => k in given);
-    if (from) palette[key] = /** @type {string} */ (given[from]);
+    if (from) palette[key] = given[from]!;
   }
   for (const key of BASE_KEYS) {
     // A key or stand-in with an invalid value is reported already, at its line.
@@ -549,13 +541,12 @@ export function parseOmarchyColors(text, { lightMode = false } = {}) {
   palette.mode =
     raw.mode === "dark" || raw.mode === "light"
       ? raw.mode
-      : lightMode || channelSum(/** @type {string} */ (palette.background)) > 382
+      : lightMode || channelSum(palette.background as string) > 382
         ? "light"
         : "dark";
   // In PALETTE_KEYS order, as the built-in palettes are written.
-  /** @type {Palette} */
-  const ordered = {};
-  for (const k of PALETTE_KEYS) ordered[k] = /** @type {string} */ (palette[k]);
+  const ordered: Palette = {};
+  for (const k of PALETTE_KEYS) ordered[k] = palette[k]!;
   return { palette: ordered, errors };
 }
 
@@ -563,12 +554,12 @@ export function parseOmarchyColors(text, { lightMode = false } = {}) {
  * Fill the keys a colors.toml left out from the base set, in place. Each rule is Omarchy's
  * (omarchy-theme-color, Omarchy 4.0.0.alpha), so Vimma shows what the terminal and the bar show,
  * except where Vimma's chrome needs more (selection) or kept its own rule (brown).
- * @param {Palette} p  the base set present, plus any other key the file gave
- * @param {Record<string, string>} given  every colour the file gave, by its own name
+ * @param p the base set present, plus any other key the file gave
+ * @param given every colour the file gave, by its own name
  */
-function deriveMissing(p, given) {
-  const bg = /** @type {string} */ (p.background);
-  const fg = /** @type {string} */ (p.foreground);
+function deriveMissing(p: Palette, given: Record<string, string>) {
+  const bg = p.background as string;
+  const fg = p.foreground as string;
   p.light_foreground ??= fg;
   p.bright_foreground ??= fg;
   p.lighter_background ??= bg;
@@ -576,27 +567,27 @@ function deriveMissing(p, given) {
   p.muted ??= p.dark_foreground;
   p.dark_background ??= mix(bg, "#000000", 0.25);
   p.darker_background ??= mix(bg, "#000000", 0.5);
-  for (const c of BRIGHT) p[`bright_${c}`] ??= mix(/** @type {string} */ (p[c]), "#ffffff", 0.2);
+  for (const c of BRIGHT) p[`bright_${c}`] ??= mix(p[c]!, "#ffffff", 0.2);
   // Keys some stock themes leave out. orange is Omarchy's rule; brown (the resize badge) keeps
   // Vimma's: Omarchy's orange at half brightness would recolour stock themes without a brown.
-  p.orange ??= /** @type {string} */ (p.yellow);
-  p.brown ??= /** @type {string} */ (p.dark_foreground);
+  p.orange ??= p.yellow as string;
+  p.brown ??= p.dark_foreground as string;
   // Omarchy takes the terminal's selection colour, made for selection_foreground text. Vimma draws
   // foreground on a selected row, so the colour moves toward background until that reads.
   if (!p.selection) {
     const from = given.selection_background ?? given.color8 ?? bg;
-    p.selection = towardReadable(from, bg, [fg, /** @type {string} */ (p.bright_foreground)]);
+    p.selection = towardReadable(from, bg, [fg, p.bright_foreground as string]);
   }
 }
 
 /**
  * `color`, or the first 5% step from it toward `to` on which every `texts` colour reaches
  * MIN_CONTRAST: the hue stays, the text reads. `to` when no step does.
- * @param {string} color  #rrggbb
- * @param {string} to  #rrggbb
- * @param {readonly string[]} texts  #rrggbb
+ * @param color #rrggbb
+ * @param to #rrggbb
+ * @param texts #rrggbb
  */
-function towardReadable(color, to, texts) {
+function towardReadable(color: string, to: string, texts: readonly string[]) {
   for (let step = 0; step <= 20; step++) {
     const c = mix(color, to, step / 20);
     if (texts.every((t) => contrastRatio(t, c) >= MIN_CONTRAST)) return c;
@@ -607,9 +598,9 @@ function towardReadable(color, to, texts) {
 /**
  * Red + green + blue, 0 to 765: Omarchy's test for a light background (over 382) when a theme
  * names no mode.
- * @param {string} hex  #rrggbb
+ * @param hex #rrggbb
  */
-function channelSum(hex) {
+function channelSum(hex: string) {
   return [1, 3, 5].reduce((sum, at) => sum + parseInt(hex.slice(at, at + 2), 16), 0);
 }
 
@@ -632,23 +623,21 @@ const GENERIC_FONTS = new Set([
 /**
  * `Caskaydia Mono` → `"Caskaydia Mono", monospace`; generic families stay bare. The config
  * validator has already rejected quotes, semicolons, braces and backslashes.
- * @param {string} font
  */
-function cssFontFamily(font) {
+function cssFontFamily(font: string) {
   const families = font.split(",").map(trimBlanks).filter(Boolean);
   const out = families.map((f) => (GENERIC_FONTS.has(f) ? f : cssString(f)));
-  if (!GENERIC_FONTS.has(/** @type {string} */ (families.at(-1)))) out.push("monospace");
+  if (!GENERIC_FONTS.has(families.at(-1)!)) out.push("monospace");
   return out.join(", ");
 }
 
 /**
  * A CSS string literal; defensive even though the config validator rejects these characters.
- * @param {string} s
  */
-function cssString(s) {
+function cssString(s: string) {
   let body = "";
   for (const c of s) {
-    const code = /** @type {number} */ (c.codePointAt(0));
+    const code = c.codePointAt(0)!;
     if (c === "\\" || c === '"') body += `\\${c}`;
     else if (code < 0x20 || code === 0x7f) body += `\\${code.toString(16)} `;
     else body += c;
@@ -659,51 +648,45 @@ function cssString(s) {
 /**
  * Text colour for `bg`: the palette's background or foreground, whichever contrasts more;
  * black or white if neither reaches MIN_CONTRAST (one of them always does, at ≥ 4.58:1).
- * @param {string} bg
- * @param {Palette} palette
  */
-function textOn(bg, palette) {
-  /** @param {string[]} candidates */
-  const best = (candidates) =>
-    /** @type {string} */ (
-      candidates.reduce((a, b) => (contrastRatio(b, bg) > contrastRatio(a, bg) ? b : a))
-    );
-  const pick = best([
-    /** @type {string} */ (palette.background),
-    /** @type {string} */ (palette.foreground),
-  ]);
+function textOn(bg: string, palette: Palette) {
+  const best = (candidates: string[]) =>
+    candidates.reduce((a, b) => (contrastRatio(b, bg) > contrastRatio(a, bg) ? b : a));
+  const pick = best([palette.background as string, palette.foreground as string]);
   return contrastRatio(pick, bg) >= MIN_CONTRAST ? pick : best(["#000000", "#ffffff"]);
 }
 
 /**
- * @param {Palette} palette  complete: every PALETTE_KEYS entry
- * @param {string} font
- * @param {string} scale  --vimma-font-scale (fontScale)
- * @param {Readonly<Record<string, string>>} [roles]  token → palette key, over THEME_TOKENS' from
- * @param {Readonly<Record<string, string>>} [overrides]  validated `split_N` colours, by key
- * @returns {Tokens}
+ * @param palette complete: every PALETTE_KEYS entry
+ * @param scale --vimma-font-scale (fontScale)
+ * @param roles token → palette key, over THEME_TOKENS' from
+ * @param overrides validated `split_N` colours, by key
  */
-function paletteToTokens(palette, font, scale, roles = {}, overrides = {}) {
-  /** @type {Tokens} */
-  const tokens = {};
+function paletteToTokens(
+  palette: Palette,
+  font: string,
+  scale: string,
+  roles: Readonly<Record<string, string>> = {},
+  overrides: Readonly<Record<string, string>> = {},
+): Tokens {
+  const tokens: Tokens = {};
   const badges = badgeColors(palette);
   for (const t of THEME_TOKENS) {
     const from = Object.hasOwn(roles, t.name) ? roles[t.name] : t.from;
     if (t.override && Object.hasOwn(overrides, t.override)) {
-      tokens[t.name] = /** @type {string} */ (overrides[t.override]);
+      tokens[t.name] = overrides[t.override]!;
     } else if (t.fontScale) tokens[t.name] = scale;
-    else if (t.badge) tokens[t.name] = /** @type {string} */ (badges[t.name]);
-    else if (t.textOn) tokens[t.name] = textOn(/** @type {string} */ (tokens[t.textOn]), palette);
-    else if (from) tokens[t.name] = /** @type {string} */ (palette[from]);
+    else if (t.badge) tokens[t.name] = badges[t.name]!;
+    else if (t.textOn) tokens[t.name] = textOn(tokens[t.textOn]!, palette);
+    else if (from) tokens[t.name] = palette[from]!;
     else tokens[t.name] = cssFontFamily(font);
   }
   // Once every surface has its value.
-  /** @param {readonly string[]} names */
-  const values = (names) => names.map((s) => /** @type {string} */ (tokens[s]));
+  const values = (names: readonly string[]) => names.map((s) => tokens[s]!);
   const surfaces = values(SURFACE_TOKENS);
   const focusSurfaces = values(FOCUS_SURFACE_TOKENS);
   for (const t of THEME_TOKENS) {
-    const value = /** @type {string} */ (tokens[t.name]);
+    const value = tokens[t.name]!;
     if (t.readable) tokens[t.name] = readable(value, surfaces, MIN_CONTRAST);
     else if (t.focus) tokens[t.name] = readable(value, focusSurfaces, MIN_FOCUS_CONTRAST);
   }
@@ -717,31 +700,23 @@ function paletteToTokens(palette, font, scale, roles = {}, overrides = {}) {
  * 5% step that sets it apart from every badge placed so far: a shade of the colour asked for keeps
  * the badge recognisable (ELEMENT a deeper VISUAL), where taking another slot would push that
  * slot's badge on in turn. Badge text is chosen after (textOn), so every pick still gets AA text.
- * @param {Palette} palette
- * @returns {Record<string, string>}
  */
-function badgeColors(palette) {
-  /** @type {Record<string, string>} */
-  const out = {};
-  /** @type {string[]} */
-  const placed = [];
-  /** @param {string} c */
-  const apart = (c) => placed.every((p) => colorDistance(c, p) >= MIN_BADGE_DISTANCE);
+function badgeColors(palette: Palette): Record<string, string> {
+  const out: Record<string, string> = {};
+  const placed: string[] = [];
+  const apart = (c: string) => placed.every((p) => colorDistance(c, p) >= MIN_BADGE_DISTANCE);
   const wants = Object.entries(BADGE_COLORS).map(([badge, slot]) => ({
     name: `--vimma-mode-${badge}`,
-    want: /** @type {string} */ (palette[slot]),
+    want: palette[slot]!,
   }));
-  /** @type {typeof wants} */
-  const moved = [];
+  const moved: typeof wants = [];
   for (const w of wants) {
     if (!apart(w.want)) moved.push(w);
     else placed.push((out[w.name] = w.want));
   }
-  /** @param {string} c */
-  const room = (c) => Math.min(...placed.map((p) => colorDistance(c, p)));
+  const room = (c: string) => Math.min(...placed.map((p) => colorDistance(c, p)));
   for (const { name, want } of moved) {
-    /** @type {string[]} */
-    const shades = [];
+    const shades: string[] = [];
     for (let step = 1; step <= 20; step++) {
       shades.push(mix(want, "#ffffff", step / 20), mix(want, "#000000", step / 20));
     }
@@ -754,13 +729,11 @@ function badgeColors(palette) {
 
 /**
  * CIELAB (D65) L*, a*, b*.
- * @param {string} hex  a hex colour
- * @returns {[number, number, number]}
+ * @param hex a hex colour
  */
-function lab(hex) {
+function lab(hex: string): [number, number, number] {
   const [r, g, b] = linearRgb(hex);
-  /** @param {number} t */
-  const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
   const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
   const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
   const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
@@ -769,10 +742,10 @@ function lab(hex) {
 
 /**
  * CIE76 delta E between two colours (sRGB, D65): 0 for one colour, 100 from black to white.
- * @param {string} a  hex colour
- * @param {string} b  hex colour
+ * @param a hex colour
+ * @param b hex colour
  */
-export function colorDistance(a, b) {
+export function colorDistance(a: string, b: string) {
   const [l1, a1, b1] = lab(a);
   const [l2, a2, b2] = lab(b);
   return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
@@ -781,14 +754,13 @@ export function colorDistance(a, b) {
 /**
  * `color`, or the first step of 5% toward black or white (whichever contrasts more with the
  * surfaces) that reaches `min` on every one of them: the hue stays, the text (or ring) shows.
- * @param {string} color  #rrggbb
- * @param {readonly string[]} surfaces  #rrggbb
- * @param {number} min  contrast ratio to reach
- * @returns {string} #rrggbb
+ * @param color #rrggbb
+ * @param surfaces #rrggbb
+ * @param min contrast ratio to reach
+ * @returns #rrggbb
  */
-function readable(color, surfaces, min) {
-  /** @param {string} c */
-  const worst = (c) => Math.min(...surfaces.map((s) => contrastRatio(c, s)));
+function readable(color: string, surfaces: readonly string[], min: number): string {
+  const worst = (c: string) => Math.min(...surfaces.map((s) => contrastRatio(c, s)));
   if (worst(color) >= min) return color;
   const target = worst("#000000") >= worst("#ffffff") ? "#000000" : "#ffffff";
   for (let step = 1; step < 20; step++) {
@@ -799,11 +771,11 @@ function readable(color, surfaces, min) {
 }
 
 /**
- * @param {string} a  #rrggbb
- * @param {string} b  #rrggbb
- * @param {number} t  0 is `a`, 1 is `b`
+ * @param a #rrggbb
+ * @param b #rrggbb
+ * @param t 0 is `a`, 1 is `b`
  */
-function mix(a, b, t) {
+function mix(a: string, b: string, t: number) {
   let out = "#";
   for (const at of [1, 3, 5]) {
     const x = parseInt(a.slice(at, at + 2), 16);
@@ -815,17 +787,21 @@ function mix(a, b, t) {
   return out;
 }
 
-/**
- * @typedef {object} ThemeConfig
- * @property {"omarchy" | "file"} source
- * @property {string} [name]   the built-in palette (BUILTIN_THEMES); DEFAULT_THEME_NAME without
- * @property {string} [appearance]  the built-in palette's variant (APPEARANCES); "system"
- *   without one. `colors.mode` wins over it.
- * @property {string} font
- * @property {number} [fontSize]  [theme] font_size, CSS pixels (FONT_SIZE_MIN to FONT_SIZE_MAX);
- *   FONT_SIZE_DEFAULT without one
- * @property {Record<string, string>} colors   [theme.colors], validated
- */
+export type ThemeConfig = {
+  source: "omarchy" | "file";
+  /** the built-in palette (BUILTIN_THEMES); DEFAULT_THEME_NAME without */
+  name?: string;
+  /**
+   * the built-in palette's variant (APPEARANCES); "system" without one. `colors.mode` wins over
+   * it.
+   */
+  appearance?: string;
+  font: string;
+  /** [theme] font_size, CSS pixels (FONT_SIZE_MIN to FONT_SIZE_MAX); FONT_SIZE_DEFAULT without */
+  fontSize?: number;
+  /** [theme.colors], validated */
+  colors: Record<string, string>;
+};
 
 /** `[theme] font_size` bounds and default, in CSS pixels (docs/specs/ui-font-size.md). */
 export const FONT_SIZE_MIN = 9;
@@ -838,46 +814,53 @@ export const FONT_SIZE_MESSAGE = `must be an integer between ${FONT_SIZE_MIN} an
  * --vimma-font-scale for a size: size / 13 with at most four decimals and no trailing zeros, so
  * the default is exactly "1" and every surface keeps today's computed size (ui-font-size
  * decision 3).
- * @param {number} size  an integer from FONT_SIZE_MIN to FONT_SIZE_MAX
+ * @param size an integer from FONT_SIZE_MIN to FONT_SIZE_MAX
  */
-function fontScale(size) {
+function fontScale(size: number) {
   return String(Math.round((size / FONT_SIZE_DEFAULT) * 10000) / 10000);
 }
 
-/**
- * @typedef {object} ResolvedTheme
- * @property {Tokens} tokens
- * @property {"dark" | "light"} mode
- * @property {ThemeError[]} errors
- * @property {string[]} warnings
- * @property {boolean} adaptive  the tokens are a built-in's (each has a light variant), and no
- *   `[theme.colors] mode` pins one: they change with `scheme`
- */
+export type ResolvedTheme = {
+  tokens: Tokens;
+  mode: "dark" | "light";
+  errors: ThemeError[];
+  warnings: string[];
+  /**
+   * the tokens are a built-in's (each has a light variant), and no `[theme.colors] mode` pins
+   * one: they change with `scheme`
+   */
+  adaptive: boolean;
+};
 
 /**
  * Tokens for the configured theme. Without an Omarchy theme (source "file", or none found) they
  * are the built-in palette `theme.name`, in the variant for `scheme` when it has a light one. On
  * errors the tokens are that built-in's (overlaid by [theme.colors]); a host that already shows
  * a theme keeps it, as for config.
- * @param {{ theme: ThemeConfig, omarchy?: string | null, omarchyLightMode?: boolean,
- *   scheme?: "dark" | "light" }} input
- *   omarchy: the text of the current Omarchy colors.toml, or null when there is none;
+ * @param input omarchy: the text of the current Omarchy colors.toml, or null when there is none;
  *   scheme: the colour scheme the browser prefers (prefers-color-scheme), "dark" by default
- * @returns {ResolvedTheme}
  */
-export function resolveTheme({ theme, omarchy = null, omarchyLightMode = false, scheme = "dark" }) {
-  /** @type {ThemeError[]} */
-  let errors = [];
-  /** @type {string[]} */
-  const warnings = [];
+export function resolveTheme({
+  theme,
+  omarchy = null,
+  omarchyLightMode = false,
+  scheme = "dark",
+}: {
+  theme: ThemeConfig;
+  omarchy?: string | null;
+  omarchyLightMode?: boolean;
+  scheme?: "dark" | "light";
+}): ResolvedTheme {
+  let errors: ThemeError[] = [];
+  const warnings: string[] = [];
   let name = theme.name ?? DEFAULT_THEME_NAME;
   if (!Object.hasOwn(BUILTIN_THEMES, name)) {
     errors.push({ path: "theme.name", message: `unknown theme ${describe(name)}` });
     name = DEFAULT_THEME_NAME;
   }
-  const builtin = /** @type {BuiltinTheme} */ (BUILTIN_THEMES[name]);
+  const builtin = BUILTIN_THEMES[name]!;
   let appearance = theme.appearance ?? "system";
-  if (!APPEARANCES.includes(/** @type {Appearance} */ (appearance))) {
+  if (!APPEARANCES.includes(appearance as Appearance)) {
     const message = `must be "system", "dark" or "light", got ${describe(appearance)}`;
     errors.push({ path: "theme.appearance", message });
     appearance = "system";
@@ -886,8 +869,7 @@ export function resolveTheme({ theme, omarchy = null, omarchyLightMode = false, 
   // [theme.colors] mode is an override on top of any palette: it wins over appearance.
   const pinned = modePinned || appearance !== "system";
   const variant = modePinned ? theme.colors.mode : appearance === "system" ? scheme : appearance;
-  /** @type {Palette} */
-  let base = { ...(variant === "light" ? builtin.light : builtin.dark) };
+  let base: Palette = { ...(variant === "light" ? builtin.light : builtin.dark) };
   let fromBuiltin = true;
   if (theme.source === "omarchy") {
     // No Omarchy file: the built-in palette, and nothing to report (theme-appearance A).
@@ -900,10 +882,8 @@ export function resolveTheme({ theme, omarchy = null, omarchyLightMode = false, 
       errors = [...errors, ...r.errors];
     }
   }
-  /** @type {Palette} */
-  const palette = { ...base };
-  /** @type {Record<string, string>} */
-  const overrides = {};
+  const palette: Palette = { ...base };
+  const overrides: Record<string, string> = {};
   // Validated again here: these values become CSS, and callers other than parseConfig exist.
   for (const [key, v] of Object.entries(theme.colors)) {
     const path = formatPath(["theme", "colors", key]);
@@ -934,10 +914,7 @@ export function resolveTheme({ theme, omarchy = null, omarchyLightMode = false, 
   const roles = fromBuiltin ? BUILTIN_ROLES[name] : undefined;
   const tokens = paletteToTokens(palette, theme.font, fontScale(size), roles, overrides);
   for (const [fg, bg] of CONTRAST_PAIRS) {
-    const ratio = contrastRatio(
-      /** @type {string} */ (tokens[/** @type {string} */ (fg)]),
-      /** @type {string} */ (tokens[/** @type {string} */ (bg)]),
-    );
+    const ratio = contrastRatio(tokens[fg as string]!, tokens[bg as string]!);
     if (ratio < MIN_CONTRAST) {
       const shown = Math.floor(ratio * 100) / 100;
       warnings.push(`${fg} on ${bg}: ${shown}:1 is below ${MIN_CONTRAST}:1 (WCAG AA)`);
@@ -960,11 +937,17 @@ export const CONTENT_SCHEME_TOKEN = "--vimma-content-color-scheme";
  * switches with the browser's colour scheme, live, with no script. Anything else is one block,
  * with CONTENT_SCHEME_TOKEN for web pages.
  * Warnings only the light variant has start with "light: ".
- * @param {{ theme: ThemeConfig, omarchy?: string | null, omarchyLightMode?: boolean,
- *   selector?: string }} input  as resolveTheme; selector as tokensToCss
- * @returns {{ css: string, errors: ThemeError[], warnings: string[] }}
+ * @param input as resolveTheme; selector as tokensToCss
  */
-export function themeStylesheet({ selector = ":root", ...input }) {
+export function themeStylesheet({
+  selector = ":root",
+  ...input
+}: {
+  theme: ThemeConfig;
+  omarchy?: string | null;
+  omarchyLightMode?: boolean;
+  selector?: string;
+}): { css: string; errors: ThemeError[]; warnings: string[] } {
   const dark = resolveTheme({ ...input, scheme: "dark" });
   const tokens = dark.adaptive
     ? dark.tokens
@@ -988,10 +971,8 @@ const SCALE = /^[0-9](?:\.[0-9]{1,4})?$/;
 /**
  * Only values resolveTheme can produce: #rrggbb, a color-scheme keyword, a quoted font list, a
  * font scale between FONT_SIZE_MIN / 13 and FONT_SIZE_MAX / 13 as a short decimal.
- * @param {string} name
- * @param {unknown} value
  */
-function safeToken(name, value) {
+function safeToken(name: string, value: unknown) {
   if (!/^--vimma-[a-z0-9-]+$/.test(name) || typeof value !== "string") return false;
   if (name === "--vimma-color-scheme" || name === CONTENT_SCHEME_TOKEN) {
     return value === "dark" || value === "light";
@@ -1011,10 +992,8 @@ function safeToken(name, value) {
 /**
  * The stylesheet the host injects. Throws TypeError on a value resolveTheme could not have made,
  * so a caller passing untrusted tokens cannot inject CSS.
- * @param {Tokens} tokens
- * @param {string} [selector]
  */
-export function tokensToCss(tokens, selector = ":root") {
+export function tokensToCss(tokens: Tokens, selector: string = ":root") {
   if (!/^[^{};]+$/.test(selector))
     throw new TypeError(`unsafe selector ${JSON.stringify(selector)}`);
   const body = Object.entries(tokens)

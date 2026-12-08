@@ -5,9 +5,9 @@
 import { describe, test, expect, vi } from "vitest";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 
-import type * as Defaults from "../src/config/defaults.mjs";
+import type * as Defaults from "../src/config/defaults.ts";
 
-vi.mock("../src/config/defaults.mjs", async (importOriginal) => {
+vi.mock("../src/config/defaults.ts", async (importOriginal) => {
   const real = await importOriginal<typeof Defaults>();
   const modal = real.DEFAULT_CONFIG.modal as unknown as Record<string, Record<string, string>>;
   return {

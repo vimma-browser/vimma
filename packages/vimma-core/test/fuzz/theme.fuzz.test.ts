@@ -8,8 +8,8 @@ import {
   parseOmarchyColors,
   resolveTheme,
   tokensToCss,
-} from "../../src/config/theme.mjs";
-import { parseConfig } from "../../src/config/config.mjs";
+} from "../../src/config/theme.ts";
+import { parseConfig } from "../../src/config/config.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 import { tomlDoc } from "./toml-arb.ts";
 

@@ -72,6 +72,7 @@ function checkMax(max: unknown): number {
 
 function make(splits: readonly NumberedSplit[], shown: number | null, last: number | null): Splits {
   const list = Object.freeze(splits.slice().sort((a, b) => a.number - b.number));
+  // Stryker disable next-line ConditionalExpression: no split number is null, so some() refuses it
   const has = (n: number | null) => n !== null && list.some((x) => x.number === n);
   return Object.freeze({
     splits: list,
@@ -98,6 +99,8 @@ export function splitOfTab(s: Splits, tabId: string): NumberedSplit | undefined 
 
 /** The split on screen, if any. */
 export function shownSplit(s: Splits): NumberedSplit | undefined {
+  // Stryker disable next-line ConditionalExpression: no split number is null, so find() gives
+  // undefined as well.
   return s.shown === null ? undefined : s.splits.find((x) => x.number === s.shown);
 }
 
@@ -178,6 +181,8 @@ export function selectSplitTab(
   }
   const pane = paneOfTab(owner, tabId)!;
   const focused = focusPane(owner, pane) as NumberedSplit;
+  // Stryker disable next-line ConditionalExpression: mapping an unchanged owner copies the same
+  // splits, which make() copies and sorts anyway, and the "none" return below ignores them.
   const splits = focused === owner ? s.splits : s.splits.map((x) => (x === owner ? focused : x));
   if (s.shown === owner.number) {
     if (focused === owner) return { splits: s, change: "none" };

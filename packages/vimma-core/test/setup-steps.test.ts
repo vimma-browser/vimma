@@ -33,7 +33,7 @@ import {
   textParts,
   windowSketch,
 } from "../src/system/setup-steps.ts";
-import { parseConfig, setConfigKeysText } from "../src/config/config.mjs";
+import { parseConfig, setConfigKeysText } from "../src/config/config.ts";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { getAction } from "../src/keys/actions.mjs";
 import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.mjs";
@@ -780,6 +780,15 @@ describe("colours: the effect in force (decision 12)", () => {
     const now = inForce('schema = 2\n[theme]\nappearance = "light"\n');
     expect(planAtEnter(colours, light, now, { omarchy: false })).toEqual([]);
   });
+
+  test("a choice is found at enter by its key and its value, not by its value alone", () => {
+    // A source choice whose value is an appearance's: no listed choice has that key and value.
+    const odd: SetupChoice = {
+      label: "Odd",
+      edits: [{ table: "theme", key: "source", value: "dark" }],
+    };
+    expect(planAtEnter(colours, odd, inForce("schema = 2\n"), { omarchy: false })).toBeNull();
+  });
 });
 
 describe("updates (behaviour 27)", () => {
@@ -1049,6 +1058,17 @@ describe("the window chapter (behaviours 9, 17 and 24, Page layout)", () => {
     });
     const engine = step("search_engine");
     expect(windowSketch(engine, { label: "x", edits: [] }, {})).toBeNull();
+  });
+
+  test("only a choice's [ui] keys change the drawing, not a same-named key of another table", () => {
+    const other: SetupChoice = {
+      label: "Other table",
+      edits: [{ table: "theme", key: "toolbar", value: "hidden" }],
+    };
+    expect(windowSketch(bar, other, { "ui.toolbar": "shown", "ui.tabline": "auto" })).toEqual({
+      toolbar: "shown",
+      tabline: "auto",
+    });
   });
 });
 

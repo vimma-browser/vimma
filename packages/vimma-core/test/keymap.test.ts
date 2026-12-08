@@ -2,7 +2,7 @@ import { describe, test, expect } from "vitest";
 import { compileKeymap, KeymapError } from "../src/keys/keymap.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
-import { formatPath, parsePath } from "../src/config/toml.mjs";
+import { formatPath, parsePath } from "../src/config/toml.ts";
 
 import type { Mode } from "../src/keys/modes.mjs";
 import type { TrieNode } from "../src/keys/keymap.mjs";

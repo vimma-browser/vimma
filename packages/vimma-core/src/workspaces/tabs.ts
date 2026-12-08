@@ -16,6 +16,7 @@ import type { Action } from "../keys/dispatcher.mjs";
  * @returns  the index to select, or null for nothing to do
  */
 export function tabTarget(action: Action, current: number, length: number): number | null {
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: with no tabs, current >= length holds for every current not below 0
   if (length <= 0 || current < 0 || current >= length) return null;
   /** @param n  1-based; Herdr ignores a tab number past the last tab */
   const nth = (n: number) => (n >= 1 && n <= length ? n - 1 : null);

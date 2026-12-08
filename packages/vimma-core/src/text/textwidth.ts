@@ -44,6 +44,7 @@ let segmenter: Intl.Segmenter | undefined;
  * Grapheme clusters of `text`, with their UTF-16 offsets.
  */
 export function graphemes(text: string): { segment: string; index: number }[] {
+  // Stryker disable next-line ObjectLiteral: grapheme is Intl.Segmenter's default granularity
   segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
   return Array.from(segmenter.segment(text), ({ segment, index }) => ({ segment, index }));
 }
@@ -69,6 +70,7 @@ const REGIONAL_INDICATOR = /\p{Regional_Indicator}/gu;
 export function clusterWidth(cluster: string): 0 | 1 | 2 {
   if (!cluster || ZERO_WIDTH.test(cluster)) return 0;
   if (cluster.includes("\uFE0F")) return 2; // emoji presentation selector
+  // Stryker disable next-line ArrayDeclaration: one match is still under two
   if ((cluster.match(REGIONAL_INDICATOR) ?? []).length >= 2) return 2; // a flag
   return isWide(cluster.codePointAt(0)!) ? 2 : 1;
 }

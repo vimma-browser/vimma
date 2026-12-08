@@ -13,8 +13,8 @@ import {
   readBookmarks,
   tooManyRemoved,
 } from "../src/config/bookmarks-file.mjs";
-import { parseConfig } from "../src/config/config.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 // Linear-time checks, not benches: the quadratic code they guard against took minutes or ran out
 // of memory, so a loaded machine has a wide margin.
 import { budget } from "./budget.ts";

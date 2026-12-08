@@ -8,9 +8,9 @@ import {
   resolveSearch,
   searchCompletions,
   validateSearch,
-} from "../src/config/search.mjs";
+} from "../src/config/search.ts";
 
-import type { InstalledEngine, ResolvedSearch, SearchState } from "../src/config/search.mjs";
+import type { InstalledEngine, ResolvedSearch, SearchState } from "../src/config/search.ts";
 
 const engine = (
   over: Partial<InstalledEngine> & { id: string; name: string },

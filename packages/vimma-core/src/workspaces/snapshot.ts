@@ -105,12 +105,14 @@ export function toSnapshot(s: Workspaces, { tabLabels }: { tabLabels?: TabLabels
       // A hidden view (side-panel-unsplit decision 24): the snapshot keeps activeTab on the focused
       // pane's tab, so an older Vimma restores the split shown; `alone` is the tab shown alone.
       const alone =
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: a view that is not hidden holds activeTab, and a null activeTab is in no view
         view?.hidden && w.activeTab !== null && !hasTab(view, w.activeTab) ? w.activeTab : null;
       return {
         id: w.id,
         name: w.name,
         container: w.container,
         tabs: w.tabs.slice(),
+        // Stryker disable next-line LogicalOperator: without alone, activeTab is the view's focused pane's tab
         activeTab: alone && view ? findTab(view.root, view.focus) : w.activeTab,
         panes: view && JSON.parse(JSON.stringify(view)),
         ...(alone ? { alone } : {}),
@@ -211,7 +213,7 @@ function readNode(
   if (
     !Array.isArray(ratios) ||
     ratios.length !== children.length ||
-    // Stryker disable next-line LogicalOperator: Number.isFinite refuses a non-number by itself
+    // Stryker disable next-line LogicalOperator,ConditionalExpression: Number.isFinite refuses a non-number by itself
     !ratios.every((r) => typeof r === "number" && Number.isFinite(r) && r > 0) ||
     // Stryker disable next-line EqualityOperator: a sum near 1 is off by a multiple of 2^-53, never 1e-6
     Math.abs(ratios.reduce((a, b) => a + b, 0) - 1) > 1e-6
@@ -290,6 +292,7 @@ function readSplits(raw: unknown, path: string, tabs: Set<string>): readonly Num
       // Stryker disable next-line StringLiteral: the path is only in errors the catch drops
       panes = readPanes(entry, `${path}[${i}]`, tabs);
     } catch (e) {
+      // Stryker disable next-line ConditionalExpression: readPanes reports bad input through fail() only, so this is always a SnapshotError
       if (e instanceof SnapshotError) return;
       throw e;
     }
@@ -410,6 +413,7 @@ export function readSnapshot(
   if (!ids.has(doc.active as string)) fail("active", "must name a workspace");
   checkNext(doc.next, ids, "w", "next");
   const alternate =
+    // Stryker disable next-line ConditionalExpression: ids holds strings only, so has() refuses a non-string
     typeof doc.alternate === "string" && doc.alternate !== doc.active && ids.has(doc.alternate)
       ? doc.alternate
       : undefined;

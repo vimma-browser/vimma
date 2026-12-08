@@ -8,7 +8,7 @@
  */
 import { pdfPageText } from "../page/pdf.ts";
 import { splitLabel } from "../panes/splits.ts";
-import { formatConfigError } from "../config/config.mjs";
+import { formatConfigError } from "../config/config.ts";
 import { findStatusText } from "../page/find.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
 import { clusterWidth, graphemes, textWidth } from "../text/textwidth.ts";
@@ -24,7 +24,7 @@ import { upperLast } from "../page/hints.ts";
 export { textWidth };
 
 /** @import { Mode } from "../keys/modes.mjs" */
-/** @import { ConfigError } from "../config/config.mjs" */
+/** @import { ConfigError } from "../config/config.ts" */
 /** @import { FindStatus } from "../page/find.ts" */
 
 /**
@@ -106,7 +106,7 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  *   selected tab shows it (docs/specs/pdf-mode.md decision 13)
  * @property {string | null} [popups]  the selected page has Firefox's pop-up blocked bar: the cue
  *   (popups.mjs popupCue, docs/specs/popup-blocked.md)
- * @property {import("./downloads.mjs").DownloadSegment | null} [downloads]  the window's
+ * @property {import("./downloads.ts").DownloadSegment | null} [downloads]  the window's
  *   downloads (downloads.mjs downloadSegment, docs/specs/downloads.md decision 9)
  * @property {boolean} [tabLineHasTab]  the tab line is drawn and `[statusbar] tab = false`: the
  *   line shows the tab's place and name, so the bar leaves them out (docs/specs/tab-line.md

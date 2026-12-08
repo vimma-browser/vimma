@@ -10,10 +10,10 @@
  * Every operation returns a new object; a no-op returns its input.
  */
 
-import { CONTAINER_COLORS, CONTAINER_ICONS, MAX_WORKSPACE_NAME } from "../config/config.mjs";
+import { CONTAINER_COLORS, CONTAINER_ICONS, MAX_WORKSPACE_NAME } from "../config/config.ts";
 import { isWorkspaceId } from "./workspaces.ts";
 
-import type { Workspace } from "../config/config.mjs";
+import type { Workspace } from "../config/config.ts";
 
 export const DEFINITIONS_SCHEMA_VERSION = 1;
 /** Decision 5: without `[workspaces]`, the one workspace a profile starts with. */
@@ -224,9 +224,11 @@ const isAgent = (w: WorkspaceDefinition, agent: string | null | undefined) =>
   !!agent && w.name === agent;
 
 // In reconcileDefinitions, the only caller, a definition at the same index with the same name
-// is the same workspace, so its container and bookmarks folder match too: those checks guard a
-// future caller, and no input reconcile accepts tells them apart.
+// is the same workspace, so its id, container and bookmarks folder match too, and one with
+// another name has another id: those checks guard a future caller, and no input reconcile
+// accepts tells them apart.
 const sameDef = (a: WorkspaceDefinition, b: WorkspaceDefinition) =>
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: see above
   a.id === b.id &&
   // Stryker disable next-line ConditionalExpression: see above
   a.name === b.name &&
@@ -297,7 +299,12 @@ export function reconcileDefinitions(
         ...AGENT_LOOKS,
         source: "runtime",
       });
-    } else if (at !== workspaces.length - 1) {
+    } else if (
+      // Stryker disable ConditionalExpression,ArithmeticOperator: moving the last workspace to the end changes nothing
+      at !==
+      workspaces.length - 1
+    ) {
+      // Stryker restore ConditionalExpression,ArithmeticOperator
       workspaces.push(...workspaces.splice(at, 1));
     }
   }

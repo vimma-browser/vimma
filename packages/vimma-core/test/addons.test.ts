@@ -6,28 +6,28 @@ import {
   bestAddon,
   isListedAddon,
   removeAddonQuestion,
-} from "../src/ui/addons.mjs";
+} from "../src/ui/addons.ts";
 import {
   commandItems,
   commandRecords,
   noCommandsText,
   commandRowText,
   shortcutTakenBy,
-} from "../src/ui/addon-commands.mjs";
+} from "../src/ui/addon-commands.ts";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import {
   ADDON_COMMAND_MAX,
   UNSUPPORTED_COMMANDS,
   addonTargetText,
   parseAddonTarget,
-} from "../src/ui/addon-run.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
+} from "../src/ui/addon-run.ts";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
 import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
-import type { AddonRecord } from "../src/ui/addons.mjs";
-import type { CommandRecord } from "../src/ui/addon-commands.mjs";
+import type { AddonRecord } from "../src/ui/addons.ts";
+import type { CommandRecord } from "../src/ui/addon-commands.ts";
 
 /** `value`, failing the test where it is missing. */
 const defined = <T>(value: T | undefined): T => {
