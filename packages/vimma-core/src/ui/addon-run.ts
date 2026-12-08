@@ -75,6 +75,14 @@ export const withoutControls = (text: string) => text.replace(UNSAFE_SHOWN, "");
 /** A name, label, id or command as a notice shows it: without controls, at most 64 columns. */
 export const shown = (text: string) => truncate(withoutControls(text), SHOWN_MAX, "end");
 
+/**
+ * An add-on's name as a picker row shows it: without controls, and by its id when the name shows
+ * as nothing, as planAddonRun and noCommandsText name it in a notice. Not cut to a width: the
+ * picker lays out its own rows.
+ */
+export const addonLabel = (name: string, id: string) =>
+  withoutControls(name) || withoutControls(id) || "Unnamed add-on";
+
 const unsupportedText = (command: string): string =>
   `${shown(command)}: page actions and sidebars are not run from Vimma`;
 

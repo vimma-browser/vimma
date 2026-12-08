@@ -92,6 +92,38 @@ describe("row text", () => {
   });
 });
 
+describe("a name that shows as nothing", () => {
+  test("the row reads the add-on's id, and is sorted, matched and asked about by it", () => {
+    const items = addonItems([
+      rec({ id: "zz@x", name: "Zebra" }),
+      rec({ id: "mid@x", name: "\u202e" }),
+      rec({ id: "aa@x", name: "Ant" }),
+      rec({ id: "\u0007", name: "" }),
+    ]);
+    expect(items.map((i) => i.display)).toEqual(["Ant", "mid@x", "Unnamed add-on", "Zebra"]);
+    expect(filterItems(items, "mid").map((m) => m.item.display)).toEqual(["mid@x"]);
+    expect(bestAddon(items, "mid@x")?.addonId).toBe("mid@x");
+    expect(removeAddonQuestion(defined(items[1]))).toBe('remove "mid@x" 1.0? (y/N)');
+  });
+
+  test("a row carries no control or bidi character of the add-on's name", () => {
+    const [item] = addonItems([rec({ name: "Bit\u202ewarden\u0007" })]);
+    expect(item?.display).toBe("Bitwarden");
+  });
+
+  test("the command picker names the add-on of a command by its id too", () => {
+    const row = { addonId: "mid@x", name: "run", description: "Run", shortcut: "" };
+    const items = commandItems(
+      [
+        { ...row, addon: "\u202e\u0000" },
+        { ...row, addonId: "\u2066", addon: "" },
+      ],
+      { taken: () => null },
+    );
+    expect(items.map((i) => i.addon)).toEqual(["mid@x", "Unnamed add-on"]);
+  });
+});
+
 describe("matching", () => {
   const items = addonItems(records);
 
