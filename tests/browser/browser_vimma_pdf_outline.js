@@ -658,9 +658,13 @@ add_task(async function a_hostile_outline_gets_only_primitives_through() {
   await withPdf(async (browser) => {
     await recordingOutline(async (seen) => {
       // A thenable that is not a promise is never called back.
-      await SpecialPowers.spawn(browser, [], () => {
+      await SpecialPowers.spawn(browser, [], async () => {
         /** @type {PdfJsWindow} */
         const w = content.wrappedJSObject;
+        // Tab's read waits for pdf.js's pages first (up to OUTLINE_PAGES_MS): one still pending
+        // here would read getOutline after the round trip below, from the list put in its place,
+        // and a second Tab would send that outline again. Every page in, the read is Tab's own.
+        await /** @type {PdfJsViewer} */ (w.PDFViewerApplication.pdfViewer).pagesPromise;
         const doc = /** @type {PdfJsDocument} */ (w.PDFViewerApplication.pdfDocument);
         // Not a promise, which is the point: the cast says only that pdf.js is handed it.
         const thenable = { then: (/** @type {(outline: object[]) => void} */ r) => r([]) };
