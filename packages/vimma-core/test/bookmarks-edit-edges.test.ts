@@ -15,8 +15,8 @@ import {
   serialQueue,
   tableKey,
   writableUrl,
-} from "../src/config/bookmarks-edit.mjs";
-import { MAX_BOOKMARK_DEPTH, MAX_BOOKMARK_TITLE } from "../src/config/bookmarks-file.mjs";
+} from "../src/config/bookmarks-edit.ts";
+import { MAX_BOOKMARK_DEPTH, MAX_BOOKMARK_TITLE } from "../src/config/bookmarks-file.ts";
 
 type Ops = Parameters<typeof editBookmarkLines>[1];
 type Change = Parameters<typeof editBookmarks>[2];

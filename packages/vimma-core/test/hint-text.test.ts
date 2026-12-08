@@ -15,10 +15,10 @@ import {
   refilterHints,
   startHints,
   visibleHints,
-} from "../src/page/hints.mjs";
+} from "../src/page/hints.ts";
 import { parseKey } from "../src/keys/keys.mjs";
 
-import type { HintAction, HintState } from "../src/page/hints.mjs";
+import type { HintAction, HintState } from "../src/page/hints.ts";
 
 type T = { rect: { x: number; y: number; width: number; height: number }; text?: string };
 

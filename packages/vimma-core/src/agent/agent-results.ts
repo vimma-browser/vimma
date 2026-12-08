@@ -10,7 +10,7 @@
 // built-in agent runs. agent-results.test.ts fails when a sentence here is not in src/mcp/.
 
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.ts";
-import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.mjs";
+import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.ts";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
 import { saveResultLine } from "./agent-save.mjs";
 import { recordStartText, recordStopResultText } from "../api/record-ask.mjs";

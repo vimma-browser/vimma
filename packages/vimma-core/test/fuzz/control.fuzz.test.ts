@@ -15,8 +15,8 @@ import {
   UPDATE_OUTCOMES,
   UPDATE_STAGES,
   validateMessage,
-} from "../../src/control/control.mjs";
-import type { ValidateOptions } from "../../src/control/control.mjs";
+} from "../../src/control/control.ts";
+import type { ValidateOptions } from "../../src/control/control.ts";
 import { parseKey } from "../../src/keys/keys.mjs";
 import { MODES } from "../../src/keys/modes.mjs";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";

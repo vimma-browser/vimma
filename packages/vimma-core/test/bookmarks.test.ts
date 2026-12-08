@@ -25,13 +25,13 @@ import {
   renderStart,
   resolveFolders,
   setBookmarksQuery,
-} from "../src/ui/bookmarks.mjs";
+} from "../src/ui/bookmarks.ts";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
 import { parseCommandLine } from "../src/keys/cmdline.mjs";
 
-import type { BookmarksState, Folder, PlacesItem } from "../src/ui/bookmarks.mjs";
+import type { BookmarksState, Folder, PlacesItem } from "../src/ui/bookmarks.ts";
 import type { Mode } from "../src/keys/modes.mjs";
 
 const bm = (guid: string, title: string, uri: string): PlacesItem => ({
@@ -901,5 +901,13 @@ describe("renderStart at its edges", () => {
   test("a window that starts at the last full window stays; one past it is pulled back", () => {
     expect(renderStart(2000, 1920, 1900)).toBe(1900);
     expect(renderStart(2000, 1990, 1950)).toBe(1900);
+  });
+});
+
+describe("the filter with no terms (mutation slice of #1693)", () => {
+  test("filterBookmarks with no terms lists every bookmark in tree order", () => {
+    const all = ["gh", "mdn", "jira", "lua", "js"];
+    expect(filterBookmarks(root, "").map((r) => r.guid)).toEqual(all);
+    expect(filterBookmarks(root, " \t ").map((r) => r.guid)).toEqual(all);
   });
 });

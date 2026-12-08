@@ -1,12 +1,12 @@
 import { describe, test, expect } from "vitest";
-import { parsePopupId, popupCue, popupItems } from "../src/ui/popups.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
+import { parsePopupId, popupCue, popupItems } from "../src/ui/popups.ts";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
 import { parseCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
 
-import type { BlockedPopups } from "../src/ui/popups.mjs";
+import type { BlockedPopups } from "../src/ui/popups.ts";
 
 const blocked = (over: Partial<BlockedPopups> = {}): BlockedPopups => ({
   site: "example.com",

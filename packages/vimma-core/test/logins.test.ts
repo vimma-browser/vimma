@@ -14,7 +14,7 @@ import {
   parseLoginFieldReply,
   parseLoginListReply,
   resolveLoginManager,
-} from "../src/page/logins.mjs";
+} from "../src/page/logins.ts";
 
 // docs/specs/keyboard-logins.md: behaviours 2, 3, 6, 7 and 18; decisions 2, 7, 15, 20 and 24.
 

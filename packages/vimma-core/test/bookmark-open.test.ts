@@ -6,19 +6,19 @@ import {
   BOOKMARK_OPEN_QUOTE_MAX,
   bookmarkOpenItems,
   bookmarkOpenTarget,
-} from "../src/ui/bookmark-open.mjs";
-import { PLACES_ROOTS, bookmarkletDecision, fromPlaces } from "../src/ui/bookmarks.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
+} from "../src/ui/bookmark-open.ts";
+import { PLACES_ROOTS, bookmarkletDecision, fromPlaces } from "../src/ui/bookmarks.ts";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
 import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
 import { ACTIONS } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.ts";
 
-import type { PlacesItem } from "../src/ui/bookmarks.mjs";
-import type { BookmarkItem } from "../src/ui/bookmark-open.mjs";
+import type { PlacesItem } from "../src/ui/bookmarks.ts";
+import type { BookmarkItem } from "../src/ui/bookmark-open.ts";
 
 const BM = 1;
 const FOLDER = 2;

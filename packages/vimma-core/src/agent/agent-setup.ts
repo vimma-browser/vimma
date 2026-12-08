@@ -13,7 +13,7 @@
 import { CLIS } from "./agent-cli.mjs";
 import { MAX_PRICE, checkEndpoint, isLocalEndpoint } from "./agent-providers.ts";
 import type { Fetch } from "./agent-providers.ts";
-import type { AgentProviderConfig } from "../config/config.mjs";
+import type { AgentProviderConfig } from "../config/config.ts";
 
 export type LocalServer = { server: string; endpoint: string; models: string[] };
 /**

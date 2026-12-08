@@ -3,7 +3,7 @@
 // validation, the built-in agent's tool and its result line, the checkpoint question with `y` and
 // `n` only, the notices, `:mcp request`'s view of the text, and `[mcp] save_max_chars`.
 import { describe, expect, test } from "vitest";
-import { AGENT_COMMANDS, parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import { AGENT_COMMANDS, parseAgentRequest, validateMessage } from "../src/control/control.ts";
 import { AGENT_TOOLS, ALWAYS_ASK, builtinLabel, parseMcpCommand } from "../src/agent/agent.ts";
 import {
   agentAlertText,
@@ -19,7 +19,7 @@ import {
 } from "../src/agent/agent-prompt.ts";
 import { TOOL_COMMANDS, toolCommand, toolResult } from "../src/agent/agent-results.ts";
 import { AGENT_TOOL_LIST, SAVE_TOOL_DEF, agentTools } from "../src/agent/agent-tools.ts";
-import { parseConfig, reloadConfig } from "../src/config/config.mjs";
+import { parseConfig, reloadConfig } from "../src/config/config.ts";
 import { prepareSave, saveWhat } from "../src/agent/agent-save.mjs";
 
 const req = (args: unknown) => ({ type: "request", id: 1, command: "agent-save", args });

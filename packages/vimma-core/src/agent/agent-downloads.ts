@@ -487,7 +487,7 @@ export function clamDefinitionsDate(text: string): number | null {
   const month = MONTHS.indexOf(String(m[1]));
   const [day = 0, h = 0, min = 0, sec = 0, year = 0] = m.slice(2).map(Number);
   if (month < 0 || min > 59 || sec > 60) return null;
-  // Stryker disable next-line ConditionalExpression: defence in depth, also enforced by the getDate() check below: a day or hour out of range rolls the date over to another day
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: defence in depth, also enforced by the getDate() check below: a day or hour out of range rolls the date over to another day
   if (day < 1 || day > 31 || h > 23) return null;
   const date = new Date(year, month, day, h, min, sec);
   return date.getDate() === day ? date.getTime() : null;

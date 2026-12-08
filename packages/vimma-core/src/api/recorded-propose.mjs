@@ -15,7 +15,7 @@
  * list and asks the gate, ConfigHost writes.
  */
 import { hasInvisible } from "../agent/agent-act.ts";
-import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.mjs";
+import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.ts";
 import {
   ACCOUNT_RAW,
   ACCOUNT_WORDS,
@@ -24,8 +24,8 @@ import {
   searchSegment,
   wordsOf,
 } from "./api-words.mjs";
-import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
-import { tomlLiteral } from "../config/toml.mjs";
+import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.ts";
+import { tomlLiteral } from "../config/toml.ts";
 import {
   MAX_ONLY_IDS,
   MAX_PROPOSED_IDS,

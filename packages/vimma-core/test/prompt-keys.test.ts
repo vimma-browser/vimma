@@ -175,6 +175,16 @@ describe("doorhangerHint", () => {
     );
   });
 
+  test("Esc alone needs both a notice Esc closes and a main button with a label", () => {
+    // Unreached alone keeps y: Esc closing the notice is never assumed.
+    expect(doorhangerHint({ main: "OK", secondary: "", unreached: true })).toBe(
+      "y ok · Tab buttons",
+    );
+    expect(
+      doorhangerHint({ main: "  ", secondary: "Block", escCloses: true, unreached: true }),
+    ).toBe("n block · Tab buttons");
+  });
+
   test("with focus in a field outside the prompt, it says to leave the field first", () => {
     expect(doorhangerHint({ main: "Save", secondary: "Not now", inField: true })).toBe(
       "Esc, then y save · n not now",

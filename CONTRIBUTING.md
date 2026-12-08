@@ -276,8 +276,10 @@ boundaries. [docs/README.md](docs/README.md) says which document covers what. Th
 
 ## TypeScript in tools/
 
-Code Firefox loads (`src/`) and `packages/vimma-core/src` are JavaScript with JSDoc types
-([ADR-004](docs/adr/004-javascript-jsdoc.md)). The Node-side tools under `tools/` move to TypeScript
+Code Firefox loads (`src/`) is JavaScript with JSDoc types
+([ADR-004](docs/adr/004-javascript-jsdoc.md)); `packages/vimma-core/src` is moving to TypeScript
+erased by sync-core ([ADR-027](docs/adr/027-core-typescript-erased.md), "TypeScript in
+vimma-core" below). The Node-side tools under `tools/` move to TypeScript
 that Node runs as it is ([ADR-025](docs/adr/025-typescript-for-tools.md)), one area (a folder of
 `tools/`) per pull request, and so do vimma-core's tests (`packages/vimma-core/test/`, #1114), one
 group of test files per pull request; new core tests are written as `.ts`. `npm run typecheck`,
@@ -360,6 +362,88 @@ its tests are `.ts`.
    Vitest strips types its own way: the text has no type syntax, and no function reads the
    module's scope.
 
+### TypeScript in vimma-core
+
+vimma-core's modules move from `.mjs` with JSDoc to `.ts`, one folder per pull request (#1246,
+[ADR-027](docs/adr/027-core-typescript-erased.md)). Firefox still loads JavaScript: `npm run
+sync-core` replaces each `.ts` module's types with spaces and writes `core/<name>.mjs`, so a stack
+trace's line and column point at the same place in the `.ts` file. It fails when the erased text
+differs from the source by anything but blanks, or when the stripper (amaro) meets syntax it
+cannot erase. The code under `src/browser/base/content/vimma/` stays JavaScript with JSDoc
+(ADR-027, decision 11).
+
+Writing a core module in TypeScript:
+
+- A new module is `.ts`. `tools/test/mjs-ratchet.test.ts` allows a core `.mjs` only while it is
+  on `tools/test/mjs-allowlist.txt`, which only shrinks.
+- Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
+  no `<T>x` cast (amaro rejects it). `packages/vimma-core/tsconfig.json` sets
+  `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first. sync-core also refuses
+  two layouts in which amaro moves text instead of blanking it: a return type on its own line
+  before `=>`, and a type alias after a line without a semicolon.
+- A relative import names the real file, `./x.ts` or `../keys/x.ts`, because Node runs core
+  unbuilt from the tools that import it; sync-core rewrites it to the flat `./x.mjs`. A `.mjs`
+  module not yet converted imports a `.ts` one by its real name too, in code and in JSDoc
+  (`@import { T } from "./x.ts"`). A type-only import is `import type`.
+- A class field is declared with `declare` (`declare keys: string[];`): a plain `keys: string[];`
+  survives erasure as a property definition and changes the program.
+- No default export: the `core/<name>.d.mts` that sync-core writes for the browser code's type
+  check re-exports with `export *`, which does not carry one, and sync-core refuses it.
+- Use `as` only around a bare identifier (`node as Split`), a plain property read of one
+  (`doc.schema as number`, with no computed key and no call) or a literal index read of one
+  (`m[1] as string`, `found[0] as Pane`), which hold no mutant and which readers of `unknown`
+  data need. Stryker 10.1.1 treats an `as` expression as a type node and skips everything inside
+  it, so `expr as T` and `"x" as const` around anything larger silently drop every mutant in
+  `expr`, and the same-program check cannot see the loss. Write `x!` to drop `undefined`, a type
+  argument on a helper (`nodeAt<Split>(tree, id)`) to narrow, `satisfies` to check a value's
+  shape, a type predicate (`(n): n is Split`) to narrow through a test, and a return type
+  annotation instead of `as const`. For a frozen literal, a type argument
+  (`Object.freeze<{ kind: "x" }>({ kind: "x" })`) keeps the string's mutants, where
+  `"x" as const` would hide them.
+- A `// Stryker disable next-line` comment covers one line only. When it sits above an exported
+  function whose signature the added types make longer than the line limit, name the parameter
+  or return type above the function (`type Opts = …`), so the signature fits on one line and a
+  default value that the disable covers stays on its first line. Do not use `// prettier-ignore`
+  there: prettier 3.10.2 prints a `;` after an ignored `export function` in a `.ts` file, an
+  empty statement that changes the program, so the same-program check fails.
+  `// prettier-ignore` suits only a statement that is not exported, with a comment that says why.
+
+Converting a folder follows steps 1 to 7 of "TypeScript in tools/" above, with `Part of #1246`,
+and with these differences:
+
+- Convert a folder only while no open pull request and no mutation round touches it (ADR-027,
+  decision 9), and keep at most two conversion pull requests open at once.
+- Step 5 writes casts as the rule above says, not as `x as T`.
+- After the rename, and after every `git merge origin/main`, `node tools/core-ts.ts fix-imports`
+  rewrites the imports in `packages/` and `tools/` that still name a converted module by its old
+  extension.
+- Step 7's proof is `node tools/core-ts.ts same-program origin/main`: each converted module,
+  with its types erased, must parse to the same program as the `.mjs` of its name at the base
+  (positions, comments and the `.mjs` or `.ts` suffix of import specifiers aside); a module
+  already `.ts` at the base is held to that `.ts`, its types erased too. Each
+  `// Stryker disable` comment must sit before the same statement. A field without `declare`, a
+  type import that became a run-time import, or an edited condition fails it.
+- Then run Stryker on the converted files and on the same files at the base, and compare them
+  per file: no mutant lost and no mutant's status changed, counted per mutator and status
+  ([mutation runbook](docs/runbook/ci-mutation-testing.md#mutation-testing-mutationyml)). Extra
+  killed mutants are expected: a JSDoc cast's parentheses (`/** @type {T} */ (x)`) kept Stryker
+  from making some statement-removal mutants, which the `.ts` file gets.
+- To run the area's mochitests and e2e scenarios, use the Node version in `.nvmrc` (`nvm use`):
+  `npm run lane:setup` and `npm run import` refuse a Node outside `package.json`'s `engines`,
+  Node 26 included, whose `fs.rmdir` rejects an option surfer's branding patch passes
+  (`tools/import/check-node.ts`). Rebuild the lane after the rename with
+  `node tools/artifact-build/artifact-build.ts`
+  ([runbook](docs/runbook/ci-pr-mochitests.md)).
+- Before pushing, also run `npx surfer license-check`: the `core/<name>.d.mts` files that
+  sync-core writes for each `.ts` module are under `src/` and carry the MPL header it requires.
+- `tools/test/mjs-allowlist.txt` stays sorted in byte order, as `LC_ALL=C sort` sorts it; the
+  ratchet test fails on any other order.
+- The any ratchet (`tools/test/core-any-ratchet.test.ts`) counts the word `any` anywhere in a
+  type's text, including a comment inside a type literal (`// takes any key`): reword such a
+  comment rather than raise the limit.
+- A spec that names a converted `.mjs` file is not edited: `docs/specs/README.md` notes the
+  rename once for every spec.
+
 ## How Vimma is built
 
 Features start as written specs, are built test-first, reviewed, and checked by CI and by the
@@ -410,7 +494,7 @@ Vimma follows a spec-first, test-first loop:
 - **Versioned formats.** A change to the config schema, the control protocol or a state file
   raises its version and adds valid and invalid fixtures for the new version in
   `tests/contract/`; a config schema change also adds a migration step (`MIGRATIONS` in
-  `packages/vimma-core/src/config/config.mjs`), so older files keep loading.
+  `packages/vimma-core/src/config/config.ts`), so older files keep loading.
 - **Commits.** Use Conventional Commits with a body: the subject is the changelog line; the body
   explains why.
   `npx commitlint --from origin/main` checks this, and CI rejects `feat`, `fix` and `revert`

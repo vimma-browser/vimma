@@ -16,7 +16,7 @@ import {
   parseSentFields,
   statedTotal,
 } from "../src/agent/agent-checkpoint.ts";
-import { textWidth } from "../src/text/textwidth.mjs";
+import { textWidth } from "../src/text/textwidth.ts";
 import type { SentField, SentFields } from "../src/agent/agent-checkpoint.ts";
 
 describe("a payment step (C5, C6)", () => {

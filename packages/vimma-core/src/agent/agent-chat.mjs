@@ -23,7 +23,7 @@ import {
   stepText,
 } from "./agent-prompt.ts";
 import { LOCAL_SERVERS } from "./agent-setup.ts";
-import { formatConfigError } from "../config/config.mjs";
+import { formatConfigError } from "../config/config.ts";
 
 /**
  * @typedef {import("./agent-loop.ts").TaskEvent} TaskEvent
@@ -548,7 +548,7 @@ export function whereDataGoes(endpoint) {
  * none of its tables, `[agent]` included, so the setup hint would mislead. The `[agent]` error
  * when there is one, else the file's first, with the count as the status bar gives it. Null when
  * the file was applied.
- * @param {readonly import("../config/config.mjs").ConfigError[]} errors
+ * @param {readonly import("../config/config.ts").ConfigError[]} errors
  * @param {string} file
  * @returns {string | null}
  */
