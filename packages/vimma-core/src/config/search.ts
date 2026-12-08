@@ -137,8 +137,12 @@ export function validateSearch(
         // The URL parser drops line breaks and tabs, so templateHost alone would take them (#1283).
         if (CONTROL.test(v)) fail(path, TEMPLATE_CONTROL_MESSAGE);
         else if (templateHost(v) === null) fail(path, TEMPLATE_MESSAGE);
-        // Stryker disable next-line StringLiteral: the kind is read only as `=== "engine"`
-        else aliases.set(alias, { key, kind: "template" });
+        else
+          aliases.set(alias, {
+            key,
+            // Stryker disable next-line StringLiteral: the kind is read only as `=== "engine"`
+            kind: "template",
+          });
         continue;
       }
       if (!isEngineName(v)) {

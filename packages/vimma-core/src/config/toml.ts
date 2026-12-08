@@ -132,8 +132,10 @@ function redefinedHeader(
   for (const [i, l] of lines.slice(0, line - 1).entries()) {
     if (headerOf(l) === name) return { name, line: i + 1, dotted: false };
     if (/^[ \t]*\[/.test(l)) inHeader = true;
-    // Stryker disable next-line ArithmeticOperator: the hint for a dotted line names no line number
-    else if (!inHeader && dotted.test(l)) return { name, line: i + 1, dotted: true };
+    else if (!inHeader && dotted.test(l)) {
+      // Stryker disable next-line ArithmeticOperator: the hint for a dotted line names no line number
+      return { name, line: i + 1, dotted: true };
+    }
   }
   return undefined;
 }
@@ -620,8 +622,12 @@ function dottedKey(
   // A sub-table with a header of its own (`[theme.colors]`) is no line of the dotted part.
   const rows = Object.keys(sub as Record<string, unknown>)
     .map((k) => where([table, k]))
-    // Stryker disable next-line StringLiteral: see above
-    .filter((n) => n === undefined || !/^[ \t]*\[/.test(lines[n - 1] ?? ""));
+    .filter(
+      (n) =>
+        n === undefined ||
+        // Stryker disable next-line StringLiteral: see above
+        !/^[ \t]*\[/.test(lines[n - 1] ?? ""),
+    );
   // Stryker disable next-line StringLiteral: see above
   if (!rows.length || rows.some((n) => n === undefined || !dotted.test(lines[n - 1] ?? ""))) {
     return fail(at, `${table} is not a plain [${table}] table`);
