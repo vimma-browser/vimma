@@ -10,7 +10,7 @@
  * Firefox's own key set would have made (decision 6) live here once. Nothing here knows logins,
  * password managers or Firefox; the host reads the add-on and makes the call.
  */
-import { truncate } from "./statusbar.mjs";
+import { truncate } from "./statusbar.ts";
 
 /**
  * What the layer runs: one of the add-on's commands, or (`command: null`) its toolbar button,

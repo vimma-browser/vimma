@@ -8,7 +8,7 @@
  * (PlacesUtils.promiseBookmarksTree). The host renders it (ui/bookmarks-panel.mjs).
  */
 import { scoreField } from "./picker.ts";
-import { panelMove } from "./sidepanel.mjs";
+import { panelMove } from "./sidepanel.ts";
 
 /** Places' root folder guids (toolkit/components/places/Bookmarks.sys.mjs). */
 export const PLACES_ROOTS = Object.freeze({

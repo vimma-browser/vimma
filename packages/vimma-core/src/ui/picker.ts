@@ -20,7 +20,7 @@ import type { Workspaces } from "../workspaces/workspaces.ts";
 import type { AddonItem } from "./addons.ts";
 import type { CommandItem } from "./addon-commands.ts";
 import type { PermissionItem, PermissionOp } from "./sitepermissions.ts";
-import type { PopupItem } from "./popups.mjs";
+import type { PopupItem } from "./popups.ts";
 import type { DownloadItem } from "./downloads.ts";
 import type { SplitItem } from "../panes/splits.ts";
 import type { BookmarkItem } from "./bookmark-open.ts";
