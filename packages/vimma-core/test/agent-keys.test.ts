@@ -24,7 +24,7 @@ import {
 import { FILL_INVISIBLE } from "../src/agent/agent-act.mjs";
 import { budget } from "./budget.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
 
 const ids = (keys: string) => {
   const r = parseAgentKeys(keys);

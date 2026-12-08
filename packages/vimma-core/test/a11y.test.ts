@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { mergeWithDefaults } from "../src/config/config.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+import { MODES } from "../src/keys/modes.ts";
 import {
   WORKSPACE_COLOR_TOKENS,
   statusAnnouncement,
@@ -24,7 +24,7 @@ import {
 // the focus colour (focus rings, the focused pane's outline) on every surface it touches.
 
 import type { Announced } from "../src/ui/statusbar.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 
 const fixture = (name: string) =>
   readFileSync(new URL(`../../../tests/contract/theme/${name}`, import.meta.url), "utf8");

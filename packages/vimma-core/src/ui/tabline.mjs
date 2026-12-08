@@ -11,8 +11,8 @@ import { textWidth } from "../text/textwidth.mjs";
 import { truncate } from "./statusbar.mjs";
 import { temporaryMarker } from "../workspaces/tempcontainers.mjs";
 
-/** @import { Chord } from "../keys/keys.mjs" */
-/** @import { Mode } from "../keys/modes.mjs" */
+/** @import { Chord } from "../keys/keys.ts" */
+/** @import { Mode } from "../keys/modes.ts" */
 
 /** @import { TabLineSetting } from "../config/defaults.mjs" */
 

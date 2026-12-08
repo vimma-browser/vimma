@@ -1,7 +1,7 @@
 // docs/specs/search-engines.md: `[search]` in config.toml, its reconcile plan, `:open @` completion.
 import { describe, test, expect } from "vitest";
 import { parseConfig } from "../src/config/config.mjs";
-import { completeCommandLine } from "../src/keys/cmdline.mjs";
+import { completeCommandLine } from "../src/keys/cmdline.ts";
 import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
 import {
   appliedAliases,

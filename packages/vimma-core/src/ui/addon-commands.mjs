@@ -18,8 +18,8 @@ import {
   shown,
   withoutControls,
 } from "./addon-run.mjs";
-import { formatKey } from "../keys/keys.mjs";
-import { xulKeyChord } from "../keys/firefox-keys.mjs";
+import { formatKey } from "../keys/keys.ts";
+import { xulKeyChord } from "../keys/firefox-keys.ts";
 
 /** @import { AddonRecord } from "./addons.mjs" */
 
@@ -206,7 +206,7 @@ function shortcutChord(shortcut, { mac = false } = {}) {
  * still runs it. Firefox's keysets of add-ons are never turned off by `[firefox] disable`, so
  * these are all the chords Vimma takes from an add-on.
  * @param {string} shortcut  as the add-on declares it ("Ctrl+Shift+Y")
- * @param {{ prefix: import("../keys/keys.mjs").Chord, leader: import("../keys/keys.mjs").Chord,
+ * @param {{ prefix: import("../keys/keys.ts").Chord, leader: import("../keys/keys.ts").Chord,
  *   keysOutsidePrefix: () => Map<string, string> }} keymap
  * @param {{ mac?: boolean }} [options]
  * @returns {string | null}

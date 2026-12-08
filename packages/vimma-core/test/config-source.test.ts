@@ -3,9 +3,9 @@ import { describe, test, expect } from "vitest";
 import { parseConfig, resolveSourcePath } from "../src/config/config.mjs";
 import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
 import { bindingTable } from "../src/ui/help.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+import { MODES } from "../src/keys/modes.ts";
 
-import type { Keymap } from "../src/keys/keymap.mjs";
+import type { Keymap } from "../src/keys/keymap.ts";
 
 const env = {
   home: "/home/u",

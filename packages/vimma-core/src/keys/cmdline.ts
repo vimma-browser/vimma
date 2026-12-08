@@ -6,12 +6,12 @@
  * The `:` command line: parsing, completion and history. See docs/specs/m1-core-logic.md
  * § Command line.
  */
-import { ACTIONS, closest, resolveActionName } from "./actions.mjs";
+import { ACTIONS, closest, resolveActionName } from "./actions.ts";
 import { scoreField } from "../ui/picker.mjs";
 import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.mjs";
 
-/** @import { Action } from "./dispatcher.mjs" */
+/** @import { Action } from "./dispatcher.ts" */
 
 /**
  * @typedef {object} CommandDef
@@ -588,7 +588,7 @@ const CANDIDATES = [
     (name) => ({
       value: name,
       kind: /** @type {const} */ ("action"),
-      description: /** @type {import("./actions.mjs").ActionDef} */ (
+      description: /** @type {import("./actions.ts").ActionDef} */ (
         ACTIONS.find((a) => a.name === name)
       ).description,
     }),

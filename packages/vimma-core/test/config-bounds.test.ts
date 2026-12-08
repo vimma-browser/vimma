@@ -9,7 +9,7 @@ import {
   rawUpdatesCheck,
   reloadConfig,
 } from "../src/config/config.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

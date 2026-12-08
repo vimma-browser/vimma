@@ -16,16 +16,16 @@ import {
   insertEditChords,
   nativeFieldKeys,
   DESCRIPTOR_MAX_CLASSES,
-} from "../src/keys/editable.mjs";
-import { resolveEscape } from "../src/keys/escape.mjs";
+} from "../src/keys/editable.ts";
+import { resolveEscape } from "../src/keys/escape.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 import type {
   EditableDescriptor,
   InsertSiteMode,
   InsertSiteRule,
   InsertTrigger,
-} from "../src/keys/editable.mjs";
+} from "../src/keys/editable.ts";
 
 const input = (type: string | undefined, extra = {}) => ({ tagName: "INPUT", type, ...extra });
 const div = (extra = {}) => ({ tagName: "DIV", ...extra });

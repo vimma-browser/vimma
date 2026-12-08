@@ -7,7 +7,7 @@
  * the tabs the user can select: today Firefox's visible tabs, from M3 the workspace's.
  */
 
-/** @import { Action } from "../keys/dispatcher.mjs" */
+/** @import { Action } from "../keys/dispatcher.ts" */
 
 /**
  * @param {Action} action  tab.next, tab.previous or tab.goto

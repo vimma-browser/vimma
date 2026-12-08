@@ -5,9 +5,9 @@ import {
   parseConfig,
   reloadConfig,
 } from "../src/config/config.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
 import { formatDefaultsToml } from "../src/config/defaults.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+import { MODES } from "../src/keys/modes.ts";
 
 import type { ConfigError } from "../src/config/config.mjs";
 

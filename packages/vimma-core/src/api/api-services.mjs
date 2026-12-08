@@ -12,7 +12,7 @@
  * is read back only when its key is the one asked for and its index has the shape the converter
  * makes, so a stale or damaged file is downloaded again rather than trusted.
  */
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import {
   FIXED_QUERY,
   INDEX_VERSION,

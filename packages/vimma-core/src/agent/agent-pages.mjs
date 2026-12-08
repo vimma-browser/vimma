@@ -8,7 +8,7 @@
 
 import { stepKeys } from "../system/setup-steps.mjs";
 
-/** @typedef {import("../keys/keymap.mjs").Keymap} Keymap */
+/** @typedef {import("../keys/keymap.ts").Keymap} Keymap */
 
 /**
  * At most one notice per tab in this interval. A page can script such clicks while it holds the

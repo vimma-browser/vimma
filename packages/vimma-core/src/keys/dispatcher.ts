@@ -6,14 +6,14 @@
  * The dispatcher: one keydown in, one answer out. Stateful only in its pending buffer.
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract.
  */
-import { formatKey } from "./keys.mjs";
-import { COUNT_MODES, isContext, isMode } from "./modes.mjs";
+import { formatKey } from "./keys.ts";
+import { COUNT_MODES, isContext, isMode } from "./modes.ts";
 
-/** @import { Chord } from "./keys.mjs" */
-/** @import { Context, Mode } from "./modes.mjs" */
-/** @import { Keymap } from "./keymap.mjs" */
-/** @import { TrieNode } from "./keymap.mjs" */
-/** @import { ActionDef } from "./actions.mjs" */
+/** @import { Chord } from "./keys.ts" */
+/** @import { Context, Mode } from "./modes.ts" */
+/** @import { Keymap } from "./keymap.ts" */
+/** @import { TrieNode } from "./keymap.ts" */
+/** @import { ActionDef } from "./actions.ts" */
 
 /**
  * `line`: the command line a `:` binding runs (docs/specs/firefox-keys.md decision 5). `addon`: the

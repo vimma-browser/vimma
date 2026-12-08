@@ -9,7 +9,7 @@
  * `app` above the first of them that matches compete by the nearest program named. Pure: the
  * host passes URLs as strings and the program names as parseAppList returns them.
  */
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import { tomlTypeName } from "./toml.mjs";
 
 /**

@@ -6,12 +6,12 @@
  * The binding table behind `prefix+?`, `:map` and docs/bindings.md. Rendered from the same
  * compiled keymap the dispatcher uses, so help cannot drift from behaviour.
  */
-import { ACTIONS, isRunnable } from "../keys/actions.mjs";
-import { displayKey } from "../keys/keys.mjs";
-import { MODES, isMode } from "../keys/modes.mjs";
-import { ADDONS_GROUP } from "../keys/keymap.mjs";
+import { ACTIONS, isRunnable } from "../keys/actions.ts";
+import { displayKey } from "../keys/keys.ts";
+import { MODES, isMode } from "../keys/modes.ts";
+import { ADDONS_GROUP } from "../keys/keymap.ts";
 
-/** @import { Keymap } from "../keys/keymap.mjs" */
+/** @import { Keymap } from "../keys/keymap.ts" */
 /**
  * @typedef {object} BindingRow
  * @property {string} id

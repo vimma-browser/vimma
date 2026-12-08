@@ -1,13 +1,13 @@
 import { describe, test, expect } from "vitest";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { COUNT_MODES, MODES } from "../src/keys/modes.mjs";
-import { resolveEscape } from "../src/keys/escape.mjs";
-import { getAction } from "../src/keys/actions.mjs";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { COUNT_MODES, MODES } from "../src/keys/modes.ts";
+import { resolveEscape } from "../src/keys/escape.ts";
+import { getAction } from "../src/keys/actions.ts";
 import { BADGES } from "../src/config/theme.mjs";
 
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 
 /** Feed space-separated chords; return all results. */
 function feed(d: ReturnType<typeof createDispatcher>, mode: Mode, keys: string) {

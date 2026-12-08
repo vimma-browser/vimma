@@ -11,13 +11,13 @@ import {
   rowNumber,
   rowSplitName,
 } from "../src/ui/sidepanel.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
 
 import type { PanelState, PanelTabInfo } from "../src/ui/sidepanel.mjs";
 import type { Workspaces } from "../src/workspaces/workspaces.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 
 const model: Workspaces = {
   active: "w2",

@@ -14,7 +14,7 @@
  * that press the next reply on the key, with its own mode and result.
  */
 
-/** @import { Mode } from "./modes.mjs" */
+/** @import { Mode } from "./modes.ts" */
 
 /**
  * @template R

@@ -23,7 +23,7 @@ import { upperLast } from "../page/hints.mjs";
 
 export { textWidth };
 
-/** @import { Mode } from "../keys/modes.mjs" */
+/** @import { Mode } from "../keys/modes.ts" */
 /** @import { ConfigError } from "../config/config.mjs" */
 /** @import { FindStatus } from "../page/find.mjs" */
 

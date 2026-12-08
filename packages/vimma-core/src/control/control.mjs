@@ -22,8 +22,8 @@ import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.mjs";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
-import { parseKey } from "../keys/keys.mjs";
-import { MODES } from "../keys/modes.mjs";
+import { parseKey } from "../keys/keys.ts";
+import { MODES } from "../keys/modes.ts";
 import { STEPS } from "../system/setup-steps.mjs";
 
 /** Protocol 1: what a hello without a role speaks (the `full` role). */

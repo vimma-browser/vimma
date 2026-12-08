@@ -11,8 +11,8 @@ import {
 } from "../src/ui/notice.mjs";
 import { parseConfig } from "../src/config/config.mjs";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
-import { parseCommandLine } from "../src/keys/cmdline.mjs";
+import { ACTIONS } from "../src/keys/actions.ts";
+import { parseCommandLine } from "../src/keys/cmdline.ts";
 
 const text = (n: number) => "x".repeat(n);
 

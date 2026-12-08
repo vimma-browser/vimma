@@ -10,16 +10,16 @@
  * link list `f` returns: its labels and its lines.
  */
 
-import { ACTIONS } from "../keys/actions.mjs";
+import { ACTIONS } from "../keys/actions.ts";
 import { DEFAULT_CONFIG } from "../config/defaults.mjs";
-import { createDispatcher } from "../keys/dispatcher.mjs";
+import { createDispatcher } from "../keys/dispatcher.ts";
 import { DEFAULT_HINT_CHARS, hintLabels, orderTargets } from "../page/hints.mjs";
-import { compileKeymap } from "../keys/keymap.mjs";
-import { formatKey, parseBinding, parseKey } from "../keys/keys.mjs";
+import { compileKeymap } from "../keys/keymap.ts";
+import { formatKey, parseBinding, parseKey } from "../keys/keys.ts";
 import { readerOriginalUrl } from "../page/pageurl.mjs";
 
-/** @import { Chord, BindingElement } from "../keys/keys.mjs" */
-/** @import { Action } from "../keys/dispatcher.mjs" */
+/** @import { Chord, BindingElement } from "../keys/keys.ts" */
+/** @import { Action } from "../keys/dispatcher.ts" */
 
 /** The actions `vimma_keys` may run (D9), by id. */
 export const AGENT_KEY_ACTIONS = Object.freeze(
@@ -96,7 +96,7 @@ const LABEL_CHARS = new Set(DEFAULT_HINT_CHARS);
 /**
  * Vimma's defaults alone (D10): a user's `[keys]` or `[modal.normal]` could bind `j` to
  * `tab.close`, and the tool must mean the same in every install. Built once.
- * @type {import("../keys/keymap.mjs").Keymap | null}
+ * @type {import("../keys/keymap.ts").Keymap | null}
  */
 let keymap = null;
 

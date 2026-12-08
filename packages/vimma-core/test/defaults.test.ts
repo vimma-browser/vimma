@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
 import { LOAD_RATE, OPEN_RATE } from "../src/agent/agent.mjs";
 import { bindingsJson } from "../src/ui/help.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import type { Mode } from "../src/keys/modes.ts";
 
 test("defaults.toml matches the snapshot", () => {
   expect(formatDefaultsToml()).toMatchSnapshot();

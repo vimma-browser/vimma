@@ -312,9 +312,9 @@ export function isEditable(d, { site = "auto", trigger = "focusin" } = {}) {
  * The mode after a focus change, for the host's focus tracking. Only a `focusin` of an editable
  * element enters insert (or the explicit `i` action, which the host handles); a `recheck` can
  * only leave it. Modes other than normal and insert are left alone.
- * @param {{ mode: import("./modes.mjs").Mode, trigger: InsertTrigger,
+ * @param {{ mode: import("./modes.ts").Mode, trigger: InsertTrigger,
  *   descriptor: EditableDescriptor, site?: InsertSiteMode }} change
- * @returns {import("./modes.mjs").Mode}
+ * @returns {import("./modes.ts").Mode}
  */
 export function insertModeAfterFocus({ mode, trigger, descriptor, site = "auto" }) {
   if (mode !== "normal" && mode !== "insert") return mode;

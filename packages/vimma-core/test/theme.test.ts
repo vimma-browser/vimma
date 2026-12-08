@@ -20,7 +20,7 @@ import {
   tokensToCss,
 } from "../src/config/theme.mjs";
 import { mergeWithDefaults } from "../src/config/config.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+import { MODES } from "../src/keys/modes.ts";
 import { budget } from "./budget.ts";
 
 const fixture = (name: string) =>

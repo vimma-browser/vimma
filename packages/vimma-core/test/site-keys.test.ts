@@ -5,9 +5,9 @@ import { parseConfig } from "../src/config/config.mjs";
 import { formatConfigTemplate } from "../src/config/defaults.mjs";
 import { parseToml } from "../src/config/toml.mjs";
 import { editSiteUnbindText } from "../src/config/site-edit.mjs";
-import { compileKeymap, withSiteUnbinds } from "../src/keys/keymap.mjs";
-import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.mjs";
-import { formatKey, parseKey } from "../src/keys/keys.mjs";
+import { compileKeymap, withSiteUnbinds } from "../src/keys/keymap.ts";
+import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
+import { formatKey, parseKey } from "../src/keys/keys.ts";
 import { AGENT_KEY_ACTIONS, parseAgentKeys, refusalReason } from "../src/agent/agent-keys.mjs";
 import {
   bindMessage,
@@ -17,9 +17,9 @@ import {
   siteOfUrl,
   siteTableFor,
   unbindMessage,
-} from "../src/keys/site-keys.mjs";
+} from "../src/keys/site-keys.ts";
 
-import type { TrieNode } from "../src/keys/keymap.mjs";
+import type { TrieNode } from "../src/keys/keymap.ts";
 
 // A config.toml whose first line is a comment, so errors are on the lines they always were.
 const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";

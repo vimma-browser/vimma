@@ -6,17 +6,17 @@
  * Compile defaults + user config into per-mode tries for the dispatcher.
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract, § Config input.
  */
-import { removedAction, resolveActionName, suggestAction } from "./actions.mjs";
-import { parseCommandLine } from "./cmdline.mjs";
+import { removedAction, resolveActionName, suggestAction } from "./actions.ts";
+import { parseCommandLine } from "./cmdline.ts";
 import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.mjs";
 import {
   INSERT_EDIT_DOES,
   insertEditChords,
   insertEditCommand,
   matchSiteRule,
-} from "./editable.mjs";
-import { SUGGESTION_ACTIONS } from "./suggestions.mjs";
-import { firefoxShortcuts } from "./firefox-keys.mjs";
+} from "./editable.ts";
+import { SUGGESTION_ACTIONS } from "./suggestions.ts";
+import { firefoxShortcuts } from "./firefox-keys.ts";
 import {
   KeyNotationError,
   displayBinding,
@@ -24,17 +24,17 @@ import {
   formatKey,
   parseBinding,
   parseKey,
-} from "./keys.mjs";
-import { MODES, isKeymapTable } from "./modes.mjs";
+} from "./keys.ts";
+import { MODES, isKeymapTable } from "./modes.ts";
 import { formatPath } from "../config/toml.mjs";
 import { addonTargetText, parseAddonTarget } from "../ui/addon-run.mjs";
 
-/** @import { Chord } from "./keys.mjs" */
-/** @import { BindingElement } from "./keys.mjs" */
-/** @import { ActionDef } from "./actions.mjs" */
-/** @import { Mode } from "./modes.mjs" */
+/** @import { Chord } from "./keys.ts" */
+/** @import { BindingElement } from "./keys.ts" */
+/** @import { ActionDef } from "./actions.ts" */
+/** @import { Mode } from "./modes.ts" */
 /** @import { UserConfig } from "../config/defaults.mjs" */
-/** @import { Context } from "./modes.mjs" */
+/** @import { Context } from "./modes.ts" */
 /** @import { AddonTarget } from "../ui/addon-run.mjs" */
 
 /** The overlay group of the `[addons.keys]` bindings, the actions' own Add-ons group. */

@@ -6,9 +6,9 @@
  * What Esc does, as a pure function of the mode and what is pending.
  * See docs/specs/m1-core-logic.md § Esc.
  */
-import { isMode } from "./modes.mjs";
+import { isMode } from "./modes.ts";
 
-/** @import { Mode } from "./modes.mjs" */
+/** @import { Mode } from "./modes.ts" */
 
 /**
  * @typedef {{ kind: "pass" }

@@ -42,7 +42,7 @@ export const TABLINE_WIDTH = Object.freeze({ min: 4, max: 60, default: 14 });
  * @property {ThemeInput} [theme]
  * @property {{ max?: number, max_splits?: number, layout?: "dwindle" | "manual",
  *   main_size?: number, new_tab?: "alone" | "pane" }} [panes]
- * @property {Record<string, { insert?: import("../keys/editable.mjs").InsertSiteMode,
+ * @property {Record<string, { insert?: import("../keys/editable.ts").InsertSiteMode,
  *   unbind?: string[], sleep?: boolean }>} [sites]  per-site insert mode, keys the page keeps
  *   (docs/specs/site-unbind.md) and whether its tabs may sleep (docs/specs/tab-sleep.md)
  * @property {{ sleep_after?: number, sleep_on_low_memory?: boolean,

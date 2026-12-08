@@ -16,7 +16,7 @@ import {
 } from "../src/ui/statusbar.mjs";
 import { THEME_TOKENS } from "../src/config/theme.mjs";
 import { hintKey, hintStatus, startHints } from "../src/page/hints.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+import { parseKey } from "../src/keys/keys.ts";
 
 import type {
   Announced,

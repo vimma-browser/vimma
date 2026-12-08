@@ -9,11 +9,11 @@ import {
 } from "../src/ui/bookmark-open.mjs";
 import { PLACES_ROOTS, bookmarkletDecision, fromPlaces } from "../src/ui/bookmarks.mjs";
 import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
-import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
+import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
 import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.mjs";
 

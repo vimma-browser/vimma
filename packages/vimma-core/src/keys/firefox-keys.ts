@@ -10,10 +10,10 @@
  * planFirefoxKeys returns. macOS has its own inventory, FIREFOX_SHORTCUTS_MACOS
  * (docs/specs/macos-build.md decisions 22 and 29).
  */
-import { formatKey, makeChordText, parseKey } from "./keys.mjs";
-import { MODES } from "./modes.mjs";
+import { formatKey, makeChordText, parseKey } from "./keys.ts";
+import { MODES } from "./modes.ts";
 
-/** @import { Chord } from "./keys.mjs" */
+/** @import { Chord } from "./keys.ts" */
 
 /**
  * The default `[firefox] disable`: the chords Vimma's keymap or Vim's text-field keys use. On
@@ -1080,7 +1080,7 @@ export function pageFirst(
 /**
  * The chords Vimma binds, as the first key of a binding in any mode: Firefox's keys on them are
  * off (docs/specs/firefox-keys.md decision 2, "bound means off").
- * @param {{ sequences: (mode: import("./modes.mjs").Mode, context?: import("./modes.mjs").Context) =>
+ * @param {{ sequences: (mode: import("./modes.ts").Mode, context?: import("./modes.ts").Context) =>
  *   { seq: string }[] }} keymap
  * @returns {Set<string>}
  */
@@ -1185,7 +1185,7 @@ export function isShortcutChord(c) {
  * The canonical text of a chord as written in `[firefox]` (`control+W` → `ctrl+shift+w`).
  * @param {string} text
  * @returns {string}
- * @throws {import("./keys.mjs").KeyNotationError}
+ * @throws {import("./keys.ts").KeyNotationError}
  */
 export function canonicalChord(text) {
   return formatKey(parseKey(text));

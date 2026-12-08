@@ -10,9 +10,9 @@
  * the same.
  */
 
-import { matchSiteRule } from "./editable.mjs";
+import { matchSiteRule } from "./editable.ts";
 
-/** @import { Keymap } from "./keymap.mjs" */
+/** @import { Keymap } from "./keymap.ts" */
 
 /** Between keys in every message: one key at a time, never run together (decision 3). */
 export const KEY_SEPARATOR = " · ";

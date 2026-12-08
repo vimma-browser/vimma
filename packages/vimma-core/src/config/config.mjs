@@ -7,7 +7,7 @@
  * See docs/specs/m5-core-config-and-theme.md (v1) and docs/specs/m3-m4-core-prep.md (v2).
  * Core does no I/O: the host passes file contents.
  */
-import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
+import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.ts";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
@@ -17,12 +17,12 @@ import {
   WORKSPACE_DEFAULTS,
   formatConfigTemplate,
 } from "./defaults.mjs";
-import { INSERT_SITE_MODES } from "../keys/editable.mjs";
+import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.mjs";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.mjs";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.mjs";
-import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
-import { MODES, isKeymapTable } from "../keys/modes.mjs";
+import { KeymapError, compileKeymap } from "../keys/keymap.ts";
+import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
@@ -48,8 +48,8 @@ import {
   tomlLiteral,
   tomlTypeName,
 } from "./toml.mjs";
-import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
-import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
+import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.ts";
+import { KeyNotationError, formatKey, parseKey } from "../keys/keys.ts";
 import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
 import {
   BOOKMARKS_SETTING_NAMES,
@@ -77,12 +77,12 @@ import { hasUnsafeTargetChar } from "../ui/addon-run.mjs";
 import { API_RATE } from "../agent/agent.mjs";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
-/** @import { Keymap } from "../keys/keymap.mjs" */
+/** @import { Keymap } from "../keys/keymap.ts" */
 /** @import { CloseLast } from "../workspaces/closelast.mjs" */
 /** @import { UserConfig } from "./defaults.mjs" */
 /** @import { Path } from "./toml.mjs" */
 /** @import { ThemeConfig } from "./theme.mjs" */
-/** @import { InsertSiteMode, InsertSiteRule } from "../keys/editable.mjs" */
+/** @import { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts" */
 /** @import { Route } from "./routes.mjs" */
 /**
  * A `[sites."<host>"]` table: its insert mode, and whether its tabs may sleep

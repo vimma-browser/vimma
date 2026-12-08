@@ -10,11 +10,11 @@
  * The page sends the host a step id and a choice index only, never a key or a value (decision 7).
  */
 
-import { COMMANDS } from "../keys/cmdline.mjs";
-import { getAction } from "../keys/actions.mjs";
-import { displayBinding, formatKey, parseBinding, parseKey } from "../keys/keys.mjs";
-import { firefoxShortcuts } from "../keys/firefox-keys.mjs";
-import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.mjs";
+import { COMMANDS } from "../keys/cmdline.ts";
+import { getAction } from "../keys/actions.ts";
+import { displayBinding, formatKey, parseBinding, parseKey } from "../keys/keys.ts";
+import { firefoxShortcuts } from "../keys/firefox-keys.ts";
+import { INSERT_EDIT_DOES, insertEditChords, nativeFieldKeys } from "../keys/editable.ts";
 import { tomlLiteral } from "../config/toml.mjs";
 import { DEFAULT_THEME_NAME } from "../config/theme.mjs";
 import { mcpAdoptedWarning, mcpState } from "../agent/agent.mjs";
@@ -22,7 +22,7 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { defaultKeys } from "../config/defaults.mjs";
 import { parseConfig } from "../config/config.mjs";
 
-/** @import { Keymap } from "../keys/keymap.mjs" */
+/** @import { Keymap } from "../keys/keymap.ts" */
 /** @import { ResolvedConfig } from "../config/config.mjs" */
 /** @import { TomlEdit } from "../config/toml.mjs" */
 
@@ -810,7 +810,7 @@ const NEVER_PREFIX = new Set(["esc", "enter", "tab"]);
  */
 export function prefixRefusal(chord, rules) {
   if (chord === rules.inForce) return null;
-  /** @type {import("../keys/keys.mjs").Chord} */
+  /** @type {import("../keys/keys.ts").Chord} */
   let c;
   try {
     c = parseKey(chord);
