@@ -2,11 +2,12 @@
 
 Status: draft · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
 `tools/package/nixpkgs.json` (new; open question 3), `tools/package/package.ts`,
-`tools/package/test/`, `.github/workflows/release.yml`, `.github/workflows/pkgbuild.yml`,
-`.github/workflows/nix.yml` (new), `packages/vimma-core/src/updates/updates.mjs`,
-`src/browser/base/content/vimma/about/about.mjs`, the `vimma-browser/nix` repository (new; its
-name is open question 1); `docs/guide.md`, `docs/limits.md`, `docs/runbook/`, `docs/security/`,
-`README.md`, `ARCHITECTURE.md` · Upstream patches: none · ADR: none
+`tools/package/test/`, `.github/workflows/` (`nix.yml` new, `release.yml`, `pkgbuild.yml`, and the
+tag-ref guard of open question 3), `tools/test/workflow-tag-refs.test.ts` (new; open question 3),
+`packages/vimma-core/src/updates/updates.mjs`, `src/browser/base/content/vimma/about/about.mjs`, the
+`vimma-browser/nix` repository (new; its name is open question 1); `docs/guide.md`,
+`docs/limits.md`, `docs/runbook/`, `docs/security/`, `README.md`, `ARCHITECTURE.md` · Upstream
+patches: none · ADR: none
 
 Issue: [#2160](https://github.com/vimma-browser/vimma/issues/2160)
 
@@ -341,7 +342,11 @@ session bus:
   `mutation.yml` (58), `pkgbuild.yml` (143) and `sites.yml` (51), in runs on `main` and on pull
   requests, which also restore `main`'s caches; `claude.yml` turns that cache off (lines 122-123)
   because its job runs in `main`'s cache scope (docs/security/14-build-and-release-supply-chain.md,
-  B23).
+  B23). The CodeQL action that `codeql.yml`'s `analyze` job runs, `github/codeql-action/init` at
+  915412ff (v4.39.5), keeps caches of its own: it saves the extractor's TRAP caches only on the
+  default branch (`uploadTrapCaches` in `src/trap-caching.ts`), and a pull request's run restores
+  `main`'s TRAP caches when overlay analysis is off, and `main`'s overlay-base database when it is
+  on (`src/overlay/caching.ts`).
 - Every run on a release's tag shares that tag's cache scope. A published release runs the release
   event's jobs of `aur.yml`, `flatpak.yml`, `homebrew.yml`, `site-dispatch.yml` and
   `update-publish.yml` on its tag, and their re-runs run there too: `aur.yml`'s `aur` job, which
@@ -352,10 +357,22 @@ session bus:
   caches nothing by itself while `package.json` names npm in neither `packageManager` nor
   `devEngines.packageManager` (`tools/test/runner-node.test.ts`); and `sigstore/cosign-installer` at
   881c63bd, which `aur` and that job run, is a composite action of shell steps, none of which
-  touches the cache. Any workflow with a `workflow_dispatch` trigger can also be started on a tag,
-  and no guard keeps the jobs that restore `cache: npm` off a tag's ref: a dispatch on a tag of
-  `ci.yml`, `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` or `sites.yml`, or of a workflow
-  that calls `e2e.yml`, restores it in the tag's scope.
+  touches the cache.
+- Any workflow with a `workflow_dispatch` trigger can also be started on a tag. A dispatch on a tag
+  can start jobs in 15 workflows, none of them on the release path: `ci.yml`, `codeql.yml`,
+  `e2e.yml`, `fuzz.yml`, `macos.yml`, `mutation.yml`, `patch-audit.yml`, `pkgbuild.yml`,
+  `release-please.yml`, `semgrep.yml`, `sites.yml`, `spec-status.yml`, `update-rehearsal.yml`,
+  `upstream-beta.yml` and `upstream.yml`, whose jobs have either no condition on the ref or one that
+  a tag passes; every other job that `workflow_dispatch` can start requires `main`'s ref. On a tag's
+  ref, the jobs of `ci.yml`, `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` and `sites.yml`
+  that restore `cache: npm` restore it in the tag's scope, and so do `upstream.yml` and
+  `upstream-beta.yml` through `e2e.yml`, which they call. `codeql.yml`'s `analyze` restores a TRAP
+  cache there: on a ref that is neither the default branch nor a pull request, the CodeQL action at
+  915412ff turns overlay analysis off (`checkOverlayEnablement` in `src/config-utils.ts`), so TRAP
+  caching is on by default on GitHub's runners (`isTrapCachingEnabled`, in the same file), and it
+  restores, for `javascript-typescript`, whose extractor declares a TRAP cache
+  (`javascript/resources/codeql-extractor.yml` at `codeql-cli/v2.27.6`, the CLI the action bundles),
+  any cache whose key has the TRAP cache's prefix (`downloadTrapCaches`).
 
 ## Design
 
@@ -610,7 +627,9 @@ session bus:
      `replace_published`. A release without it was built before the gate opened, and the next
      release brings the package. With (f), `start` takes from `check` only its result and that
      SHA-256, which it passes to `main`'s copy as an input once it has checked its form, and its tag
-     comes from the release event or the dispatch's `tag` input, never from `check`.
+     comes from the release event or the dispatch's `tag` input, never from `check`. When the
+     release lists `vimma.nix` but `check` gave no SHA-256, `start` fails rather than start a push
+     without one.
    - **The push job** runs only by `workflow_dispatch` from `main`, in a `nix` environment whose
      only deployment policy is the branch `main` and which holds a write deploy key of the Nix
      repository alone. It has no GitHub token, runs no repository code and no Nix, and restores no
@@ -630,6 +649,12 @@ session bus:
      release event's run, so its condition takes in the tag's ref beside the release event and
      `main`, the two that `homebrew.yml`'s takes; and the issue's re-run line is
      `gh workflow run nix.yml --ref vX.Y.Z -f tag=vX.Y.Z`, so that the retry runs the check.
+   - **Values in the hand-off:** in every job of `nix.yml`, `check`, `start` and the push job among
+     them, the tag, `check`'s SHA-256 under (f), and every other event value reach the shell only
+     through `env`, never written into a `run:` script, and each one's form is checked before any
+     other use, as `key-guard.yml` (B1), `flatpak.yml` (B12) and `site-dispatch.yml` (B15) pass
+     theirs, because a value written into a script becomes part of the script before the shell reads
+     it.
    - **The gate:** every Nix release step, `vimma.nix` in `release.yml` included, stays off
      until the repository variable `NIX_RELEASE_ENABLED` is `true`, as `MACOS_RELEASE_ENABLED`
      gates the macOS jobs and Homebrew, so that `main` stays releasable while the pieces land.
@@ -704,32 +729,37 @@ session bus:
   event's runs of `aur.yml`, whose `aur` job holds `AUR_SSH_KEY` in the `aur` environment,
   `flatpak.yml`, `homebrew.yml`, `site-dispatch.yml` and `update-publish.yml`, their re-runs, and
   any dispatch started on the tag. None of the release event's jobs restores an Actions cache today,
-  and (f) relies on this; a dispatch on the tag of the six workflows that restore `cache: npm` would
-  restore it there, so sub-PR 3 makes it a tested rule that no job a release event or a dispatch on
-  a tag can run restores an Actions cache (Research). `start` starts the push job, which holds the
-  deploy key, only once `check` has passed, and the push takes from `check` only the SHA-256 of the
-  `vimma.nix` it checked, which the file it pushes must match, and runs no Nix. In `release.yml`, as
-  in options (a), (c), (d) with `--privileged`, and (e), Nix would run on `main`'s ref, in the cache
-  scope that `cache: npm` restores in six workflows (Research), which no check of what a job
-  downloads closes; and with (e), every job that can run after the Nix job would have to check each
-  artifact it downloads against a job output, because any job of a release run can replace an
-  artifact (`release.yml`, at `macos-build`'s `manifest_sha256` output). The pull-request check runs
-  on pull requests only, so that it too stays out of `main`'s cache scope. The nixpkgs these checks
-  build against is pinned by revision and hash in this repository.
+  and (f) relies on this. A dispatch on the tag, though, can start jobs outside the release path in
+  15 workflows, and some restore a cache there: `cache: npm` in six of them and CodeQL's TRAP cache
+  in `codeql.yml` (Research). So sub-PR 3 keeps every job outside the release path off a tag's ref,
+  and holds the release path's jobs to actions that touch no cache, a tested rule in
+  docs/security/14 (open question 3, (f)). `start` starts the push job, which holds the deploy key,
+  only once `check` has passed, and the push takes from `check` only the SHA-256 of the `vimma.nix`
+  it checked, which the file it pushes must match, and runs no Nix. In `release.yml`, as in options
+  (a), (c), (d) with `--privileged`, and (e), Nix would run on `main`'s ref, in the cache scope
+  whose entries `cache: npm` restores in six workflows and the CodeQL action in `codeql.yml`'s
+  pull-request runs (Research), which no check of what a job downloads closes; and with (e), every
+  job that can run after the Nix job would have to check each artifact it downloads against a job
+  output, because any job of a release run can replace an artifact (`release.yml`, at
+  `macos-build`'s `manifest_sha256` output). The pull-request check runs on pull requests only, so
+  that it too stays out of `main`'s cache scope. The nixpkgs these checks build against is pinned by
+  revision and hash in this repository.
 - **No new run-time surface.** Vimma gains one install type, which selects fixed text; nothing in
   Vimma reads the Nix store or runs Nix.
 - **`docs/security/` changes, each with test links:** sub-PR 1 adds a `nix` entry to UP6 in
   docs/security/16-update-check.md (fixed text, no download, typed by the marker only). Sub-PR 2
   adds to docs/security/14-build-and-release-supply-chain.md `nix.ts`'s validation and escape, in B9
   beside the `PKGBUILD`'s, because `vimma.nix` is a release asset that the `package` job writes, as
-  it writes the `PKGBUILD` (the cask's validation is in B11, with the tap's checks). Sub-PR 3 adds a
-  section beside B11 for `nix.yml`, the `check` job of open question 3's recommendation included
-  (and, with option (a) of open question 2, the lock refresh's key), names `nix.yml` in the page's
-  title, adds the hosts `check` reaches to the page's "Reach" line, and states the rule that no job
-  a release event or a dispatch on a tag can run restores an Actions cache, with its test link. Each
-  of the three is security-sensitive and gets a review by a fresh session before it merges. With
-  option (e) of open question 3 instead, the package's check before `sign` joins B9 and the "Reach"
-  line changes in sub-PR 2, and a sub-PR before it adds the artifact checks to B10 and B14.
+  it writes the `PKGBUILD` (the cask's validation is in B11, with the tap's checks). Sub-PR 3, with
+  open question 3's recommendation, adds a rule of its own: only the release path's jobs run on a
+  release tag's ref, and only with actions that touch no cache, with the test links of
+  `tools/test/workflow-tag-refs.test.ts`. Sub-PR 4 adds a section beside B11 for `nix.yml`, the
+  `check` job of open question 3's recommendation included (and, with option (a) of open question 2,
+  the lock refresh's key), names `nix.yml` in the page's title, and adds the hosts `check` reaches
+  to the page's "Reach" line. Each of the four is security-sensitive and gets a review by a fresh
+  session before it merges. With option (e) of open question 3 instead, the package's check before
+  `sign` joins B9 and the "Reach" line changes in sub-PR 2, a sub-PR before it adds the artifact
+  checks to B10 and B14, and sub-PR 3 is dropped, since no job then runs Nix on a tag's ref.
 
 ## Tests
 
@@ -825,6 +855,10 @@ The same file's `nix.yml` block, beside the `homebrew.yml` one and named as its 
 - `takes the key from the nix environment`
 - `checks SHA256SUMS's signature against the documented identity when signing is on`
 - `checks the tag's form before anything is fetched`
+- `passes the tag, the check's SHA-256 and every event value to run: through env only`, the SHA-256
+  with option (f) of open question 3, as `tools/ci/test/key-guard.test.mjs`,
+  `tools/package/test/flatpak.test.ts` and `tools/test/site-dispatch-workflow.test.ts` test it for
+  their workflows (docs/security/14, B1, B12 and B15)
 - `the key reaches only the push step`
 - `pushes package.nix over SSH with github.com's pinned host key, never with --force`
 - the push step: `commits the package as vimma X.Y.Z`,
@@ -847,6 +881,7 @@ With option (f) of open question 3, also:
 - `the runs on the tag's ref have a concurrency group apart from the push's`
 - `the check job gives the SHA-256 of the vimma.nix it checked as an output`
 - `start passes the check's SHA-256 of vimma.nix to main's copy once its form is checked`
+- `start fails when the release lists vimma.nix but the check gave no SHA-256`
 - `start takes its tag from the release event or the tag input, never from the check job`
 - `the push checks the form of the check's SHA-256, when given, before anything is fetched`
 - `the push takes a vimma.nix whose SHA-256 is the one the check gave`
@@ -862,13 +897,17 @@ With option (f) of open question 3, also:
 `fails when the release API answers %i` and `fails when %s`. It also joins the list of
 `finds the release-metadata checks` in `tools/test/github-api-auth-workflow.test.ts`.
 
-With option (f) of open question 3, also, in `tools/test/runner-node.test.ts` beside
-`a setup-node before a guard or a token-holding tool never caches by itself`:
+With option (f) of open question 3, also, in `tools/test/workflow-tag-refs.test.ts` (new, sub-PR 3),
+over every job of every workflow, a called workflow's jobs included, with job conditions read by
+`tools/test/workflow-if.ts`, so that a new workflow that can run on a tag, or a new action that can
+use the cache, fails them:
 
-- `no job that a release event or a dispatch on a tag can run restores an Actions cache`: on a tag's
-  ref, a called workflow's jobs included, none uses `actions/cache` or `setup-node`'s `cache:`, and
-  each `setup-node` sets `package-manager-cache: false`, so that what `nix.yml`'s check could write
-  to the tag's scope reaches no job
+- `a job that a release event or a dispatch on a tag can start is on the release path`: the jobs a
+  published release runs on its tag, and `nix.yml`'s on the tag's ref once sub-PR 4 adds them; every
+  other job's condition keeps it off a tag's ref
+- `a release-path job uses only actions that touch no cache, with their cache inputs off`:
+  `actions/checkout`, `sigstore/cosign-installer`, and `actions/setup-node` with
+  `package-manager-cache: false` and no `cache:`
 
 **Mochitest, `tests/browser/browser_vimma_update_check.js`:** with the install type set to `nix`,
 `:update` shows the Nix steps and about:vimma names the type.
@@ -971,21 +1010,20 @@ decision 8).
   `#vimma`, in a change to that repository.
 - `CHANGELOG.md`, written from the commits: "about:vimma and :update show the steps for a nix
   install" with sub-PR 1, and "install and update vimma with nix from vimma-browser/nix" with
-  sub-PR 3. Sub-PR 1's line can reach a release before any Nix package exists; it is still a
-  `feat` line, because it says what that release's Vimma does with a Nix install, which holds
-  from then on, and the first Nix package installs a Vimma that has it, since
-  `NIX_RELEASE_ENABLED` is set only after sub-PRs 1 to 3 have landed (Delivery). Sub-PR 2 is
-  `build(release)` and sub-PR 4 `docs`, types the changelog hides
-  (`release-please-config.json`): sub-PR 2 adds a release asset that stays off until
-  `NIX_RELEASE_ENABLED` is set, which no user sees, and sub-PR 4's pages document what sub-PR
-  3's line announces.
+  sub-PR 4. Sub-PR 1's line can reach a release before any Nix package exists; it is still a `feat`
+  line, because it says what that release's Vimma does with a Nix install, which holds from then on,
+  and the first Nix package installs a Vimma that has it, since `NIX_RELEASE_ENABLED` is set only
+  after sub-PRs 1 to 4 have landed (Delivery). Sub-PR 2 is `build(release)`, sub-PR 3 `ci` and
+  sub-PR 5 `docs`, types the changelog hides (`release-please-config.json`): sub-PR 2 adds a release
+  asset that stays off until `NIX_RELEASE_ENABLED` is set, which no user sees, sub-PR 3 changes only
+  which refs workflow jobs run on, and sub-PR 5's pages document what sub-PR 4's line announces.
 
 ## Delivery
 
 Each sub-PR is mergeable on its own, tested, and leaves every other package unchanged. No
 `vimma.feature.*` pref is needed, because the install type changes nothing until a package writes
 its marker, and `NIX_RELEASE_ENABLED` gates every Nix release step (decision 9). Building starts
-once the spec is accepted. Sub-PRs 1 to 3 touch areas `docs/security/` covers, so each is
+once the spec is accepted. Sub-PRs 1 to 4 touch areas `docs/security/` covers, so each is
 security-sensitive and gets a review by a fresh session before it merges.
 
 1. **`feat(updates): about:vimma and :update show the steps for a nix install`.** Decision 7:
@@ -998,28 +1036,32 @@ security-sensitive and gets a review by a fresh session before it merges.
    and escape in B9 of docs/security/14-build-and-release-supply-chain.md. The pull-request check
    runs Nix's installer and fetches the package's closure on GitHub's runners, so their time there
    is measured before `NIX_RELEASE_ENABLED` is set.
-3. **`feat(release): install and update vimma with nix from vimma-browser/nix`.** `nix.yml`, with
+3. **`ci: keep jobs outside the release path off release tags`.** With open question 3's
+   recommendation, (f): the ref guard on every job outside the release path that a dispatch on a tag
+   can start, in the 15 workflows that Research lists; `package-manager-cache: false` on
+   `flatpak.yml`'s `setup-node`; `tools/test/workflow-tag-refs.test.ts`; and the rule in
+   docs/security/14. It lands before `nix.yml` and on its own, because it changes 16 workflows that
+   sub-PR 4 does not touch, and a review can judge it apart from the Nix job.
+4. **`feat(release): install and update vimma with nix from vimma-browser/nix`.** `nix.yml`, with
    the `check` job of open question 3's recommendation, `start`, the push job and `failure`, and
-   their tests; the rule that no job a release event or a dispatch on a tag can run restores an
-   Actions cache, with its test and the workflow changes it needs ((f), "Where it runs"); the
-   section beside B11 in docs/security/14, `nix.yml` in its title and the hosts `check` reaches in
-   its "Reach" line; and the runbook pages.
-4. **`docs: install vimma on nixos`.** The guide (the NixOS section, the default-browser row and the
-   "Updates" row), README, limits and vimma.dev pages above; it may join sub-PR 3.
+   their tests; its jobs on the tag's ref in sub-PR 3's list of release-path jobs; the section
+   beside B11 in docs/security/14, `nix.yml` in its title and the hosts `check` reaches in its
+   "Reach" line; and the runbook pages.
+5. **`docs: install vimma on nixos`.** The guide (the NixOS section, the default-browser row and the
+   "Updates" row), README, limits and vimma.dev pages above; it may join sub-PR 4.
 
 A pull request here cannot change another repository, so the Nix repository's own files
 (`flake.nix`, `default.nix`, the README, the check workflow and, with option (a) of open question 2,
 the lock-refresh workflow) land in a first pull request in that repository, reviewed by a fresh
 session before it merges, as the tap keeps its own `check.yml`. The order is: the maintainer creates
-the Nix repository and its settings; that first pull request lands; then, once sub-PRs 1 to 3 have
+the Nix repository and its settings; that first pull request lands; then, once sub-PRs 1 to 4 have
 merged, `NIX_RELEASE_ENABLED` is set, so that the first package installs a Vimma that knows the
-`nix` install type and the next release's push finds a repository ready for it.
-
-Only the maintainer can do the one-time setup, as for the tap: create the Nix repository, set its
-ruleset and Actions settings, create the `nix` environment with `main` as its only deployment
-policy, make the deploy key and store it there (with option (a) of open question 2, also the lock
-refresh's deploy key, in an environment of the Nix repository limited to `main`), and set
-`NIX_RELEASE_ENABLED` last. The runbook gives the commands.
+`nix` install type and the next release's push finds a repository ready for it. Only the maintainer
+can do the one-time setup, as for the tap: create the Nix repository, set its ruleset and Actions
+settings, create the `nix` environment with `main` as its only deployment policy, make the deploy
+key and store it there (with option (a) of open question 2, also the lock refresh's deploy key, in
+an environment of the Nix repository limited to `main`), and set `NIX_RELEASE_ENABLED` last. The
+runbook gives the commands.
 
 ## Open questions
 
@@ -1065,7 +1107,7 @@ refresh's deploy key, in an environment of the Nix repository limited to `main`)
    requests that touch `tools/package/`, as `pkgbuild.yml` does for the `PKGBUILD`, and no variable
    gates it (decision 9). Unlike `pkgbuild.yml`, which also runs on a push to `main` and by
    `workflow_dispatch`, that check runs on `pull_request` only, because a run on `main`'s ref would
-   run Nix in the cache scope that six workflows restore (Research). No change reaches `main`
+   run Nix in the cache scope that seven workflows restore (Research). No change reaches `main`
    without a pull request (decision 2), and what two merges combine, which no pull request's check
    saw because the ruleset does not require up-to-date branches (`pkgbuild.yml`'s `covered` job), is
    covered by each option's check of the real tarball's package at release time. The options differ
@@ -1143,8 +1185,8 @@ refresh's deploy key, in an environment of the Nix repository limited to `main`)
        triggers whose runs "can create or overwrite caches in the default branch's scope" (GitHub's
        documentation, "Cache access for low-trust workflow triggers"; Research), so the Nix job can
        write cache entries there, which `cache: npm` restores in `ci.yml`, `e2e.yml`, `fuzz.yml`,
-       `mutation.yml`, `pkgbuild.yml` and `sites.yml` (Research); the artifact checks do not close
-       this.
+       `mutation.yml`, `pkgbuild.yml` and `sites.yml`, and the CodeQL action in `codeql.yml`'s
+       pull-request runs (Research); the artifact checks do not close this.
    - (f) A `check` job in `nix.yml`, run after the release is published and before the push: it
      builds the published release's `vimma.nix` against the pinned nixpkgs, with Nix from its
      official installer pinned by SHA-256, and runs the smoke test on the release tarball, both
@@ -1161,13 +1203,18 @@ refresh's deploy key, in an environment of the Nix repository limited to `main`)
        shares that scope: the release event's runs of `aur.yml`, whose `aur` job holds
        `AUR_SSH_KEY`, `flatpak.yml`, `homebrew.yml`, `site-dispatch.yml` and `update-publish.yml`,
        their re-runs, and any workflow dispatched on the tag (Research). None of the release event's
-       jobs restores an Actions cache today, and (f) relies on that; but a dispatch on the tag of
-       `ci.yml`, `e2e.yml`, `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` or `sites.yml` restores
-       `cache: npm` there. So sub-PR 3 makes it a rule, tested, that no job a release event or a
-       dispatch on a tag can run restores an Actions cache: those six workflows keep `cache: npm`
-       off a tag's ref, and every `setup-node` in a job that can run there sets
-       `package-manager-cache: false`, so that a `packageManager` field added to `package.json`
-       later turns on no cache. No job of `nix.yml` restores a cache.
+       jobs restores an Actions cache today, and (f) relies on that; but a dispatch on the tag can
+       start jobs outside the release path in 15 workflows, and those of `ci.yml`, `e2e.yml`,
+       `fuzz.yml`, `mutation.yml`, `pkgbuild.yml` and `sites.yml` restore `cache: npm` there, and
+       `codeql.yml`'s `analyze` CodeQL's TRAP cache (Research). So sub-PR 3 keeps every job outside
+       the release path off a tag's ref, behind a ref guard, because only the release path has a
+       reason to run on a release tag, whose commit was already tested on `main`, and because a
+       guard does not depend on knowing how each action uses the cache. The release path's jobs that
+       can run on a tag use only actions on an allowlist of actions that touch no cache:
+       `actions/checkout`, `sigstore/cosign-installer`, and `actions/setup-node` with
+       `package-manager-cache: false` and no `cache:`. A test holds both, so that a new workflow
+       that can run on a tag, or a new action that can use the cache, fails it. No job of `nix.yml`
+       restores a cache.
      - **How the push waits for it.** The push runs from `main`'s copy of `nix.yml`, in a run that
        `start` dispatches (decision 9), so it cannot `needs:` a job of the release's run; `start`
        `needs: check` instead, and starts the push only once the check has passed, passing on the
@@ -1209,8 +1256,9 @@ refresh's deploy key, in an environment of the Nix repository limited to `main`)
 
    **Recommendation: (f), because** it keeps a package that the real tarball breaks from Nix users,
    as (e) does, while Nix runs in no job of `release.yml`, in no run on `main`'s ref, whose cache
-   other workflows restore, and in no job that holds a key, and a failed check or an outage of Nix's
-   hosts holds back only the Nix update.
+   other workflows restore, and in no job that holds a key, but only on a release's tag, whose cache
+   scope sub-PR 3 keeps from every job that could restore it; and a failed check or an outage of
+   Nix's hosts holds back only the Nix update.
 
 4. **What `:update` shows for a Nix install.** Every route runs the same store path, so Vimma
    cannot tell a `nix profile` install from a NixOS or Home Manager configuration. (a) A text
