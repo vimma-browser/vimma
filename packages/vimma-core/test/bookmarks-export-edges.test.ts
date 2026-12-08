@@ -9,7 +9,7 @@ import {
   MAX_BOOKMARK_TITLE,
   parseBookmarksFile,
 } from "../src/config/bookmarks-file.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 
 type Node = { guid?: string; typeCode?: number; title?: string; uri?: string; children?: Node[] };
 

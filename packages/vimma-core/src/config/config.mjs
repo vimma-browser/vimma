@@ -8,7 +8,7 @@
  * Core does no I/O: the host passes file contents.
  */
 import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
-import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.mjs";
+import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.mjs";
 import {
   DEFAULT_CONFIG,
@@ -50,7 +50,7 @@ import {
 } from "./toml.mjs";
 import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
 import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
-import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.mjs";
+import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.ts";
 import {
   BOOKMARKS_SETTING_NAMES,
   WRITE_BACK_SETTINGS,
@@ -89,7 +89,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
  * (docs/specs/tab-sleep.md, decision 12).
  * @typedef {InsertSiteRule & { sleep: boolean }} SiteRule
  */
-/** @import { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.mjs" */
+/** @import { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts" */
 /** @import { WriteBack } from "./bookmarks-file.mjs" */
 /** @import { PanelNumbers } from "../ui/sidepanel.mjs" */
 /** @import { ResolvedSearch } from "./search.mjs" */
@@ -203,7 +203,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
 
 /** @typedef {"swap" | "window"} PrivatePlacement */
 /** @typedef {"shown" | "hidden"} ToolbarSetting */
-/** @typedef {import("../ui/bookmarks-toolbar.mjs").BookmarksToolbarSetting} BookmarksToolbarSetting */
+/** @typedef {import("../ui/bookmarks-toolbar.ts").BookmarksToolbarSetting} BookmarksToolbarSetting */
 /** @import { TabLineSetting } from "./defaults.mjs" */
 
 /**

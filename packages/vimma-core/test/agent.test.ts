@@ -11,7 +11,7 @@ import {
   mcpState,
 } from "../src/agent/agent.ts";
 import { logMatches, logPlace } from "../src/agent/agent-prompt.mjs";
-import { workspaceItems } from "../src/ui/picker.mjs";
+import { workspaceItems } from "../src/ui/picker.ts";
 import { parseCommandLine as parseCommand } from "../src/keys/cmdline.mjs";
 import { ACTIONS, getAction } from "../src/keys/actions.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";

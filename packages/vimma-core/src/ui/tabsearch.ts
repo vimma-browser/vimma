@@ -11,7 +11,7 @@ import { AGENT_GLYPH } from "../agent/agent.ts";
 import { markerWords, sectionOf } from "./picker.mjs";
 import { displayLabel } from "../workspaces/tablabels.ts";
 
-/** @import { PickerItem } from "./picker.mjs" */
+import type { PickerItem } from "./picker.ts";
 
 export { sectionOf };
 
@@ -22,35 +22,33 @@ export const CLOSED_WINDOW_CAP = 5;
 /** Rows rendered at once; the rest are a "… N more" row (decision 10). */
 export const ROW_CAP = 200;
 
-/**
- * A recently closed tab, as the host reads it from SessionStore.
- * @typedef {object} ClosedTab
- * @property {number} closedId
- * @property {string} title
- * @property {string} url        the current entry of its saved history
- * @property {number} closedAt
- * @property {boolean} private   closed in a private window
- * @property {string} workspaceName  the workspace that owns its container, or ""
- * @property {boolean} [agent]   that workspace is the agent workspace
- */
-/**
- * A recently closed window.
- * @typedef {{ closedId: number, title: string, tabCount: number, closedAt: number }} ClosedWindow
- */
-/**
- * @typedef {object} TabSearchInput
- * @property {boolean} private  the window searching is (part of) the private workspace
- * @property {{ private: boolean, items: PickerItem[] }[]} windows  this window first, then the
- *   others, most recent first
- * @property {ClosedTab[]} closedTabs
- * @property {ClosedWindow[]} closedWindows  never a private one (Firefox keeps none)
- */
+/** A recently closed tab, as the host reads it from SessionStore. */
+export type ClosedTab = {
+  closedId: number;
+  title: string;
+  /** the current entry of its saved history */
+  url: string;
+  closedAt: number;
+  /** closed in a private window */
+  private: boolean;
+  /** the workspace that owns its container, or "" */
+  workspaceName: string;
+  /** that workspace is the agent workspace */
+  agent?: boolean;
+};
+/** A recently closed window. */
+export type ClosedWindow = { closedId: number; title: string; tabCount: number; closedAt: number };
+export type TabSearchInput = {
+  /** the window searching is (part of) the private workspace */
+  private: boolean;
+  /** this window first, then the others, most recent first */
+  windows: { private: boolean; items: PickerItem[] }[];
+  closedTabs: ClosedTab[];
+  /** never a private one (Firefox keeps none) */
+  closedWindows: ClosedWindow[];
+};
 
-/**
- * @param {ClosedTab} c
- * @returns {PickerItem}
- */
-export function closedTabItem(c) {
+export function closedTabItem(c: ClosedTab): PickerItem {
   const markers = markerWords({ agent: c.agent, closed: true });
   return Object.freeze({
     tabId: `closed:${c.closedId}`,
@@ -64,16 +62,12 @@ export function closedTabItem(c) {
     display: displayLabel({ label: null, title: c.title, url: c.url }),
     active: false,
     markers,
-    closed: /** @type {const} */ (true),
-    ...(c.agent ? { agent: /** @type {const} */ (true) } : {}),
+    closed: true,
+    ...(c.agent ? { agent: true } : {}),
   });
 }
 
-/**
- * @param {ClosedWindow} c
- * @returns {PickerItem}
- */
-export function closedWindowItem(c) {
+export function closedWindowItem(c: ClosedWindow): PickerItem {
   return Object.freeze({
     tabId: `closedwin:${c.closedId}`,
     workspaceId: "",
@@ -86,8 +80,8 @@ export function closedWindowItem(c) {
     display: c.title || "Closed window",
     active: false,
     markers: "closed window",
-    closed: /** @type {const} */ (true),
-    closedWindow: /** @type {const} */ (true),
+    closed: true,
+    closedWindow: true,
     tabCount: c.tabCount,
   });
 }
@@ -96,10 +90,11 @@ export function closedWindowItem(c) {
  * Sorts recently closed tabs or windows newest first. SessionStore stamps `closedAt` in whole
  * milliseconds and keeps entries closed in the same one oldest first, so ties go by `closedId`,
  * which it hands out in closing order.
- * @param {{ closedAt: number, closedId: number }} a
- * @param {{ closedAt: number, closedId: number }} b
  */
-export function newestClosedFirst(a, b) {
+export function newestClosedFirst(
+  a: { closedAt: number; closedId: number },
+  b: { closedAt: number; closedId: number },
+) {
   return b.closedAt - a.closedAt || b.closedId - a.closedId;
 }
 
@@ -107,10 +102,8 @@ export function newestClosedFirst(a, b) {
  * Everything tab search lists, in order (decision 3): this window's tabs, the other windows',
  * then "Recently closed": closed tabs newest first, then closed windows. A normal window never
  * lists a private tab, open or closed, and a private window lists private ones only (decision 5).
- * @param {TabSearchInput} input
- * @returns {PickerItem[]}
  */
-export function tabSearchItems(input) {
+export function tabSearchItems(input: TabSearchInput): PickerItem[] {
   const same = input.windows.filter((w) => w.private === input.private);
   const open = same.flatMap((w, i) =>
     i === 0 ? w.items : w.items.map((item) => Object.freeze({ ...item, window: i + 1 })),
@@ -131,10 +124,9 @@ export function tabSearchItems(input) {
 
 /**
  * A section's heading row: `work · 12`, `personal · 40 · w2`, `Recently closed · 9`.
- * @param {PickerItem} item  the section's first item
- * @param {number} count
+ * @param item the section's first item
  */
-export function sectionHeading(item, count) {
+export function sectionHeading(item: PickerItem, count: number) {
   if (item.closed) return `Recently closed · ${count}`;
   const name = item.agent ? `${AGENT_GLYPH} ${item.workspaceName}` : item.workspaceName;
   const window = item.window ? ` · w${item.window}` : "";
@@ -144,9 +136,8 @@ export function sectionHeading(item, count) {
 /**
  * An option's accessible name (decision 11): the tab, its workspace, its window or "recently
  * closed", and its markers as words. A listbox cannot hold headings, so the section is here.
- * @param {PickerItem} item
  */
-export function accessibleName(item) {
+export function accessibleName(item: PickerItem) {
   if (item.closedWindow) {
     const n = item.tabCount ?? 0;
     return `${item.display}, closed window, ${n} ${n === 1 ? "tab" : "tabs"}`;
@@ -164,11 +155,8 @@ export function accessibleName(item) {
   return parts.join(", ");
 }
 
-/**
- * What the live region says after the query changes (decision 11).
- * @param {number} n
- */
-export function countText(n) {
+/** What the live region says after the query changes (decision 11). */
+export function countText(n: number) {
   if (!n) return "no tabs match";
   return `${n} ${n === 1 ? "tab" : "tabs"}`;
 }
@@ -176,12 +164,12 @@ export function countText(n) {
 /**
  * The rows rendered: at most `cap`, a window that keeps the selection inside it, so `j`/`k` and
  * `Tab` reach every row while hundreds of tabs render as 200 (decision 10).
- * @param {number} total
- * @param {number} selected
- * @param {number} [cap]
- * @returns {{ start: number, end: number }}
  */
-export function rowRange(total, selected, cap = ROW_CAP) {
+export function rowRange(
+  total: number,
+  selected: number,
+  cap = ROW_CAP,
+): { start: number; end: number } {
   if (total <= cap) return { start: 0, end: total };
   const start = Math.max(0, Math.min(selected - Math.floor(cap / 2), total - cap));
   return { start, end: start + cap };

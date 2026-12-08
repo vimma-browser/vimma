@@ -18,7 +18,7 @@ import {
   MAX_BOOKMARK_LINES,
 } from "../src/config/bookmarks-file.mjs";
 import { parseConfig } from "../src/config/config.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import { budget } from "./budget.ts";
 
 type FileItem =

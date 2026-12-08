@@ -7,7 +7,7 @@
  * § Command line.
  */
 import { ACTIONS, closest, resolveActionName } from "./actions.mjs";
-import { scoreField } from "../ui/picker.mjs";
+import { scoreField } from "../ui/picker.ts";
 import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
 
@@ -302,7 +302,7 @@ const BOOKMARKS_TOOLBAR_WORDS = Object.freeze(
  * Firefox's own toggle without a word.
  * @param {string | undefined} text
  * @returns {{ kind: "toggle" }
- *   | { kind: "set", setting: import("../ui/bookmarks-toolbar.mjs").BookmarksToolbarSetting }
+ *   | { kind: "set", setting: import("../ui/bookmarks-toolbar.ts").BookmarksToolbarSetting }
  *   | { kind: "refuse", text: string }}
  */
 export function parseBookmarksToolbarCommand(text) {
