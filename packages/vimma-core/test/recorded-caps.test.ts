@@ -4,7 +4,7 @@
 // kept); a call over a cap is busy until the time it frees; 0 writes a day refuses every write.
 import { describe, expect, test } from "vitest";
 import { DAY_MS, RecordedCounts, ageWarning } from "../src/api/recorded-caps.mjs";
-import { clockTime } from "../src/api/api-rate.mjs";
+import { clockTime } from "../src/api/api-rate.ts";
 
 const HOUR = 3_600_000;
 /** 2026-12-03 12:00 UTC: a day far from 1970, so that `now - DAY_MS` is never negative. */

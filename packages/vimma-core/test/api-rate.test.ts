@@ -11,7 +11,7 @@ import {
   batchWaitOf,
   pauseNotice,
   pausedText,
-} from "../src/api/api-rate.mjs";
+} from "../src/api/api-rate.ts";
 import { API_RATE } from "../src/agent/agent.ts";
 
 const GH = { name: "github", origin: "https://api.github.com" };

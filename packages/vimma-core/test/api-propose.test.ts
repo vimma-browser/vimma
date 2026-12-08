@@ -24,8 +24,8 @@ import {
 } from "../src/api/api-propose.ts";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.ts";
-import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
+import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
 
 const PET = {
   name: "petstore",

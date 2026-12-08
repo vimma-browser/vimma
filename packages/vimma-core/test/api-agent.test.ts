@@ -32,8 +32,8 @@ import {
 } from "../src/api/api-agent.ts";
 import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
 import { recordLine } from "../src/agent/agent-store.ts";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
 import { readFileSync } from "node:fs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";

@@ -25,9 +25,9 @@ import {
   writeShape,
 } from "../src/api/api-allowance.ts";
 import { callWhat } from "../src/api/api-agent.ts";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import type { ApiIndex } from "../src/api/openapi-index.mjs";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import type { ApiIndex } from "../src/api/openapi-index.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";

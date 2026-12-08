@@ -27,7 +27,7 @@ import {
   valueFits,
   writeFields,
 } from "../src/api/api-agent.ts";
-import { buildIndex } from "../src/api/openapi-index.mjs";
+import { buildIndex } from "../src/api/openapi-index.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
 
 const wrapped = (s: string) => `${UNTRUSTED_OPEN}\n${s}\n${UNTRUSTED_CLOSE}`;

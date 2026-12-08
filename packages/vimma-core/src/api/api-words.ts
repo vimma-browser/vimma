@@ -79,9 +79,8 @@ const ENDINGS = Object.freeze([
 /**
  * The words of an operation's id, path or summary: split at every character that is not a
  * letter and at every change of case (`addLabels`, `HTTPRequest`), folded to lower case.
- * @param {string} s
  */
-export function wordsOf(s) {
+export function wordsOf(s: string) {
   return s
     .normalize("NFKC")
     .replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, " ")
@@ -93,9 +92,8 @@ export function wordsOf(s) {
 /**
  * Whether `word` is `stem` with one of the endings: a final `e` may go before it (`removal`,
  * `merging`), and a final consonant may double (`cancelled`, `transferred`).
- * @param {string} word @param {string} stem
  */
-function hasStem(word, stem) {
+function hasStem(word: string, stem: string) {
   const roots = new Set([stem]);
   if (stem.endsWith("e")) roots.add(stem.slice(0, -1));
   const last = stem.at(-1) ?? "";
@@ -108,17 +106,12 @@ function hasStem(word, stem) {
 
 /**
  * Whether the words hold `phrase` (one or more words), its last word with an ending.
- * @param {readonly string[]} words @param {string} phrase
  */
-export function holds(words, phrase) {
+export function holds(words: readonly string[], phrase: string) {
   const parts = wordsOf(phrase);
   const last = parts.length - 1;
   for (let i = 0; i + last < words.length; i++) {
-    if (
-      parts.every((p, k) =>
-        k === last ? hasStem(/** @type {string} */ (words[i + k]), p) : words[i + k] === p,
-      )
-    ) {
+    if (parts.every((p, k) => (k === last ? hasStem(words[i + k]!, p) : words[i + k] === p))) {
       return true;
     }
   }
@@ -143,9 +136,9 @@ const SEARCH_WORDS = Object.freeze([
 /**
  * Whether a path's last literal segment names a search (behaviour 68), as recorded-propose.mjs
  * isPostSearch reads it.
- * @param {string} literal  the last literal segment
+ * @param literal  the last literal segment
  */
-export function searchSegment(literal) {
+export function searchSegment(literal: string) {
   const words = wordsOf(literal);
   return SEARCH_WORDS.some((word) => words.includes(word));
 }
@@ -237,9 +230,8 @@ const SEARCH_QUALIFIERS = Object.freeze([
  * A name's parts as the short names are matched: split at every character that is neither a
  * letter nor a digit and at every change of case, folded to lower case, digits kept, so that
  * `filter[q]` holds `q` and `k8s` and `s3Bucket` hold no short name.
- * @param {string} name
  */
-function searchParts(name) {
+function searchParts(name: string) {
   return name
     .replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, " ")
     .split(/[^A-Za-z0-9]+/)
@@ -253,9 +245,8 @@ function searchParts(name) {
  * three times is never a value the site sends every time, and a call never sends one the agent
  * left out. A query parameter, a top-level body field or a GraphQL variable alike, and a bracketed
  * part too (`filter[q]`); not a name whose last word names a setting of the search.
- * @param {string} name
  */
-export function searchName(name) {
+export function searchName(name: string) {
   const words = wordsOf(name);
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
   const last = words.at(-1) ?? "";
