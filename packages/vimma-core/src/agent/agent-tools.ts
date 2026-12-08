@@ -3,15 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The built-in agent's tools (docs/specs/builtin-agent.md B2, B6, B7): the MCP agent tools,
-// unchanged, from the generated agent-tools-data.mjs, and `vimma_save`, which only Vimma's own
+// unchanged, from the generated agent-tools-data.ts, and `vimma_save`, which only Vimma's own
 // agent has (docs/specs/agent-export.md decision 13): a model behind a provider's API has no disk,
 // where an MCP client's program writes files with its own tools.
 
-import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.mjs";
+import { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST } from "./agent-tools-data.ts";
+import type { ToolDef as AgentToolDef } from "./agent-providers.ts";
 
 export { AGENT_INSTRUCTIONS, AGENT_TOOL_LIST };
-
-/** @typedef {import("./agent-providers.mjs").ToolDef} AgentToolDef */
 
 /** The tools that reach a service's API (docs/specs/agent-apis.md decision 11). */
 const API_TOOLS = Object.freeze(["vimma_api_find", "vimma_api_call", "vimma_api_propose"]);
@@ -61,11 +60,18 @@ export const SAVE_TOOL_DEF = Object.freeze({
  * built-in agent reads the configuration, where `vimma-ctl mcp` cannot.
  * `vimma_api_record` is offered only with `record`, while a start could pass
  * (docs/specs/recorded-apis.md behaviour 54, decision 35).
- * @param {{ vision: boolean, apis?: boolean, record?: boolean }} opts  apis: the caller decided
- *   they are offered; record: a recording may be asked for (both default false)
- * @returns {AgentToolDef[]}
+ * `apis`: the caller decided they are offered; `record`: a recording may be asked for (both
+ * default false).
  */
-export function agentTools({ vision, apis = false, record = false }) {
+export function agentTools({
+  vision,
+  apis = false,
+  record = false,
+}: {
+  vision: boolean;
+  apis?: boolean;
+  record?: boolean;
+}): AgentToolDef[] {
   return [
     ...AGENT_TOOL_LIST.filter(
       (t) =>

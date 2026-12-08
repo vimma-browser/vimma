@@ -8,8 +8,8 @@
 // address, because it shows outside Vimma (a lock screen, a shared screen).
 
 import { builtinLabel } from "./agent.ts";
-import { askedText, checkpointAction } from "./agent-prompt.mjs";
-import type { What } from "./agent-prompt.mjs";
+import { askedText, checkpointAction } from "./agent-prompt.ts";
+import type { What } from "./agent-prompt.ts";
 
 export type ChatNotices = { notice: string; alert: string };
 /** What builtinLabel reads. */

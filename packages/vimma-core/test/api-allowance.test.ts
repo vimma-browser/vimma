@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { AgentQueue, mcpActivity } from "../src/agent/agent.ts";
 import type { Admission } from "../src/agent/agent.ts";
-import { Transcript } from "../src/agent/agent-chat.mjs";
-import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.mjs";
-import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
+import { Transcript } from "../src/agent/agent-chat.ts";
+import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.ts";
+import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.ts";
 import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,
@@ -2010,5 +2010,26 @@ describe("a covered write's notice names its fields", () => {
         more: 0,
       }),
     ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
+  });
+
+  test("a write that is not an object names nothing; a field without a name and value is left out", () => {
+    const bare = "shop POST https://shop.example/api/basket/items (allowed, 1 of 50)";
+    expect(allowanceNotice(request, 1, 50, null)).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, "product 3")).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, { fields: "product 3", more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    const fields = [
+      null,
+      "product 3",
+      { name: "a" },
+      { value: "b" },
+      { name: 1, value: "c" },
+      Object.assign(function named() {}, { value: "d" }),
+      { name: "quantity", value: "1" },
+    ];
+    expect(allowanceNotice(request, 1, 50, { fields, more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items quantity 1 (allowed, 1 of 50)",
+    );
   });
 });

@@ -18,12 +18,12 @@ import {
   isAgentLabel,
 } from "../agent/agent-act.ts";
 import { isCtlVersion } from "./ctl-version.ts";
-import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
+import { saveAsProblem, saveNameProblem } from "../agent/agent-save.ts";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.ts";
 import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded-description.mjs";
-import { parseKey } from "../keys/keys.mjs";
-import { MODES } from "../keys/modes.mjs";
+import { parseKey } from "../keys/keys.ts";
+import { MODES } from "../keys/modes.ts";
 import { STEPS } from "../system/setup-steps.ts";
 
 /** Protocol 1: what a hello without a role speaks (the `full` role). */

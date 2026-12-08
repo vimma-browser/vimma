@@ -587,3 +587,21 @@ describe("block edges", () => {
     expect(blockObject(descs, 0, true, () => true)).toBe(2);
   });
 });
+
+describe("a descriptor without a parent link (#1693)", () => {
+  test("is inside no block: k from it goes to the block just before", () => {
+    const p = { tag: "p", display: "block", onScreen: true, ...T };
+    const descs = [
+      { ...p, parent: -1 },
+      { ...p, parent: -1 },
+      { ...p, parent: undefined as unknown as number },
+    ];
+    expect(adjacentBlock(descs, 2, -1)).toBe(1);
+  });
+
+  test("an index that is no descriptor has no block inside it", () => {
+    const descs = tree(["div", ["p", T]]).descs;
+    expect(childBlock(descs, -2)).toBe(-1);
+    expect(childBlock(descs, 0.5)).toBe(-1);
+  });
+});

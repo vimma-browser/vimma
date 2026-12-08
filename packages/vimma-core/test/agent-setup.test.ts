@@ -20,7 +20,7 @@ import {
   providerKey,
   sameProvider,
   unavailableText,
-} from "../src/agent/agent-setup.mjs";
+} from "../src/agent/agent-setup.ts";
 import { budget } from "./budget.ts";
 
 /**

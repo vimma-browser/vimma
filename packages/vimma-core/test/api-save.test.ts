@@ -16,9 +16,9 @@ import {
   noGrant,
   questionLine,
   requestView,
-} from "../src/agent/agent-prompt.mjs";
-import { toolCommand, toolResult } from "../src/agent/agent-results.mjs";
-import { saveAsProblem, saveWhat } from "../src/agent/agent-save.mjs";
+} from "../src/agent/agent-prompt.ts";
+import { toolCommand, toolResult } from "../src/agent/agent-results.ts";
+import { saveAsProblem, saveWhat } from "../src/agent/agent-save.ts";
 import { budget } from "./budget.ts";
 
 const URL_ = "https://petstore.example/api/pets?status=available";

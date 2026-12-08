@@ -132,6 +132,7 @@ export function planAddonRun(
   addon: AddonRunState | null,
   {
     privateWindow,
+    // Stryker disable next-line StringLiteral: only "popup" is compared with
     missing = "refuse",
     label,
   }: { privateWindow: boolean; missing?: "refuse" | "popup"; label?: string },

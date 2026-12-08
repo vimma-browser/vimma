@@ -30,7 +30,7 @@ import {
   siteAddedNotice,
   stepText,
   triesEnded,
-} from "../src/agent/agent-prompt.mjs";
+} from "../src/agent/agent-prompt.ts";
 
 type Part = { text: string; strong?: boolean; warn?: boolean; isolate?: string };
 const text = (line: { parts: Part[] }) => line.parts.map((p) => p.text).join("");

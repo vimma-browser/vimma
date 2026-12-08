@@ -4,9 +4,9 @@
 
 // How a task of the agent chat goes on after it ends (docs/specs/agent-chat-v2.md Behaviours
 // 12-14, V6, V7): the hint under the end line, whether a `continue` renews the budget, and the
-// task text `r` puts back in the input. Kept apart from agent-chat.mjs, which draws the lines.
+// task text `r` puts back in the input. Kept apart from agent-chat.ts, which draws the lines.
 
-import type { StoredEntry } from "./agent-store.mjs";
+import type { StoredEntry } from "./agent-store.ts";
 
 /**
  * `exceeded`: the limit a budget's end met; `status`: the provider's HTTP status when it refused
@@ -30,7 +30,7 @@ export const RECALL_HINT = "r brings the task back to the input";
  * none, and an error Vimma has no next step for gets none rather than a guess.
  */
 export function endHint(result: Ended): string | null {
-  // A budget's end without its limit is drawn as a failure (agent-chat.mjs), with no hint.
+  // A budget's end without its limit is drawn as a failure (agent-chat.ts), with no hint.
   if (result.outcome === "budget") return result.exceeded ? CONTINUE_HINT : null;
   if (result.outcome === "stopped") return RECALL_HINT;
   if (result.outcome !== "error") return null;
@@ -61,6 +61,7 @@ export function lastTaskText(stored: readonly StoredEntry[]): string | null {
   while (stored[end - 1]?.kind === "record") end--;
   if (stored[end - 1]?.kind === "summary") end--;
   let start = end;
+  // Stryker disable next-line OptionalChaining: start > 0 keeps start - 1 inside the array
   while (start > 0 && stored[start - 1]?.kind !== "summary") start--;
   return stored.slice(start, end).find((e) => e.kind === "user")?.text ?? null;
 }

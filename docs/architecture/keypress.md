@@ -44,7 +44,7 @@ sequenceDiagram
 over the built-in one (`compileKeymap({})`) while `config.toml` has not been read yet;
 `VimmaHost.configure` replaces every window's when `ConfigHost` applies the file
 ([Config and theme](config-and-theme.md)). `compileKeymap` in
-`packages/vimma-core/src/keys/keymap.mjs` builds the keymap in this order:
+`packages/vimma-core/src/keys/keymap.ts` builds the keymap in this order:
 
 - `[keys]`: one entry per action, a list of key sequences that replaces the default list. A
   sequence that starts with the prefix (`ctrl+b` by default), or with a chord that holds ctrl,
@@ -62,7 +62,7 @@ over the built-in one (`compileKeymap({})`) while `config.toml` has not been rea
 
 It then builds one trie of chords per mode and one for the `pdf` context, and throws a
 `KeymapError` with the config path for a sequence bound twice in one mode. The modes are listed in
-`modes.mjs`; the prefix is not one of them, since the dispatcher tracks a pending prefix itself.
+`modes.ts`; the prefix is not one of them, since the dispatcher tracks a pending prefix itself.
 Tests: [keymap.test.ts](../../packages/vimma-core/test/keymap.test.ts) and
 [keymap-contexts.test.ts](../../packages/vimma-core/test/keymap-contexts.test.ts).
 
@@ -79,7 +79,7 @@ order, and returns when one does:
 2. The agent question (`AgentUi.onKey`), the security update question (`UpdateUi.onKey`), an open
    permission prompt (`state.promptKeys`), and the built-in agent's window while no sequence is
    pending (`state.agentChat.onKey`).
-3. `chordFromEvent` (`packages/vimma-core/src/keys/keys.mjs`) turns the event into a chord, or null
+3. `chordFromEvent` (`packages/vimma-core/src/keys/keys.ts`) turns the event into a chord, or null
    for a bare modifier. Shift is folded into printable characters other than letters (`?`, not
    `shift+/`), and a character typed with AltGr or Option is that character without alt.
    `formatKey` gives the canonical text the tries are keyed by.
@@ -104,7 +104,7 @@ Tests: `records_ctrl_b_in_about_preferences`, `records_ctrl_b_in_url_bar` and
 `_dispatch` clears any pending timer, asks `PdfOps.context` for the keymap context of the
 selected tab (`pdf` in Firefox's PDF viewer, `page` elsewhere), and calls
 `state.dispatcher.dispatch(mode, chord, context)` (`createDispatcher` in
-`packages/vimma-core/src/keys/dispatcher.mjs`). The dispatcher holds only a pending buffer: the trie
+`packages/vimma-core/src/keys/dispatcher.ts`). The dispatcher holds only a pending buffer: the trie
 node reached so far, the labels for the status bar, a count, and an action waiting for its
 character (`f` then `x`). A change of mode or context drops the buffer, so a sequence started
 under one set of bindings never finishes under another. For each key it answers one of four
@@ -115,7 +115,7 @@ results:
   does not follow `g`), the shorter binding comes back with `replay: true`, and the host runs it
   and dispatches the same key again.
 - **`pending`**: a node with children, an action that waits for its character (`f`), or a digit
-  in a mode that takes counts (`COUNT_MODES` in `modes.mjs`: normal, visual, element, resize and
+  in a mode that takes counts (`COUNT_MODES` in `modes.ts`: normal, visual, element, resize and
   panel). A `0` starts no count, and a digit bound at the root is that binding.
 - **`cancel`**: Esc during a sequence, or a key that leads nowhere after a prefix or a count.
 - **`pass`**: nothing is pending and the key is not in the trie.
@@ -155,14 +155,14 @@ Tests: `g_as_the_first_key_of_gg_is_consumed` and `j_and_k_scroll_and_the_page_s
 
 Some chords Firefox lets a page override, and Vimma does the same
 ([firefox-keys](../specs/firefox-keys.md), decision 6): `pageFirst` in
-`packages/vimma-core/src/keys/firefox-keys.mjs` says which, by Firefox's inventory, the mode, full
+`packages/vimma-core/src/keys/firefox-keys.ts` says which, by Firefox's inventory, the mode, full
 screen and the fullscreen Keyboard Lock. `_pageFirst` makes the key Vimma's first after all when
 the site's "Override keyboard shortcuts" permission is Block, or when `[firefox] enable` keeps
 the chord for Firefox.
 `_pageFirstAction` adds the suggestion keys (`ctrl+n`, `ctrl+p`) while a page has focus.
 
 For such a chord `_dispatch` stores the result in `state.pageFirst` (a `PageFirstQueue` of core
-`page-first.mjs`) and lets the keydown go on. The keypress listener in the system group's capture
+`page-first.ts`) and lets the keydown go on. The keypress listener in the system group's capture
 phase (`_onKeyPress`) stops the event when it goes to a remote page and asks for the page's reply
 (`requestReplyFromRemoteContent`). When the reply comes back, `_pageTookKey` checks whether the page
 called `preventDefault` (in insert mode a native handler in the content process counts too); if
@@ -227,7 +227,7 @@ by which known editors are told apart) and send `Vimma:Focus` with that descript
 that leaves nothing focused sends a `recheck`, which can only leave insert. In the parent,
 `VimmaParent.receiveMessage` drops the report unless it comes from the frame that has focus
 (`Services.focus.focusedContentBrowsingContext`, except for parent-process pages such as Settings),
-and drops a descriptor that `parseDescriptor` (`packages/vimma-core/src/keys/editable.mjs`) does not
+and drops a descriptor that `parseDescriptor` (`packages/vimma-core/src/keys/editable.ts`) does not
 accept. `VimmaHost.onFocusReport` then applies the rules: `insertModeAfterFocus` and `isEditable`
 with the site's `[sites] insert` rule decide the tab's mode, after `i` or `gi` a page moving focus
 does not end insert, and after Esc a page's own script focusing a field does not start it. The next
@@ -245,7 +245,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
 - **The `:` command line.** `:` is `command.open`, whose runner opens `ui/cmdline.mjs`; while it
   is open `_mode` says `command` and its input takes the typed keys. Enter calls
   `CommandLine.submit`, which parses the line with core `parseCommandLine`
-  (`packages/vimma-core/src/keys/cmdline.mjs`) into an action and its text, shows a parse error in
+  (`packages/vimma-core/src/keys/cmdline.ts`) into an action and its text, shows a parse error in
   the line, or closes the line and calls `VimmaHost._runCommand`. That refuses an action core
   still lists as pending and calls the same `_run`. A `:` binding in the keymap takes the same
   path through `cmdline.run`. Tests:
@@ -258,7 +258,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
   `test_send_keys_reach_the_page` in
   [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js).
 - **Agents.** An agent's `vimma_keys` takes a different path: `ctl/agent-commands.mjs` calls core
-  `parseAgentKeys` (`agent-keys.mjs`), which parses the keys with a dispatcher of its own over the
+  `parseAgentKeys` (`agent-keys.ts`), which parses the keys with a dispatcher of its own over the
   default keymap, never the user's, and keeps only whitelisted actions; `ctl/AgentDrive.sys.mjs`
   then runs each step on the agent tab through `VimmaActors`, `AgentActors` and the tab's own
   `<browser>` (history steps go through its session history, `gu` and `gU` load a URL), not

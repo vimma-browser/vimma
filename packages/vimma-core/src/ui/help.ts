@@ -6,12 +6,12 @@
  * The binding table behind `prefix+?`, `:map` and docs/bindings.md. Rendered from the same
  * compiled keymap the dispatcher uses, so help cannot drift from behaviour.
  */
-import { ACTIONS, isRunnable } from "../keys/actions.mjs";
-import { displayKey } from "../keys/keys.mjs";
-import { MODES, isMode } from "../keys/modes.mjs";
-import { ADDONS_GROUP } from "../keys/keymap.mjs";
+import { ACTIONS, isRunnable } from "../keys/actions.ts";
+import { displayKey } from "../keys/keys.ts";
+import { MODES, isMode } from "../keys/modes.ts";
+import { ADDONS_GROUP } from "../keys/keymap.ts";
 
-import type { Keymap } from "../keys/keymap.mjs";
+import type { Keymap } from "../keys/keymap.ts";
 export type BindingRow = {
   id: string;
   name: string;
@@ -69,6 +69,7 @@ export function bindingTable(
     runnable: isRunnable("addons.run", runnable),
   }));
   let end = actions.length;
+  // Stryker disable next-line OptionalChaining: end > 0 keeps the index within the list
   while (end > 0 && actions[end - 1]?.group !== ADDONS_GROUP) end--;
   actions.splice(end, 0, ...addons);
   return [...actions, ...commands, ...on];

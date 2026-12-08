@@ -6,23 +6,6 @@
 # that is not listed, and on a listed file that is gone. The hooks of tools/claude-plugin, the
 # base-branch guards (tools/ci/docs-only.mjs, tools/ci/key-guard.mjs and its test) and the vendored
 # TOML parser (packages/vimma-core/src/vendor/) stay .mjs and are not listed.
-packages/vimma-core/src/agent/agent-chat-intro.mjs
-packages/vimma-core/src/agent/agent-chat-links.mjs
-packages/vimma-core/src/agent/agent-chat-nav.mjs
-packages/vimma-core/src/agent/agent-chat-tabs.mjs
-packages/vimma-core/src/agent/agent-chat.mjs
-packages/vimma-core/src/agent/agent-cli.mjs
-packages/vimma-core/src/agent/agent-export.mjs
-packages/vimma-core/src/agent/agent-loop.mjs
-packages/vimma-core/src/agent/agent-markdown.mjs
-packages/vimma-core/src/agent/agent-prompt.mjs
-packages/vimma-core/src/agent/agent-providers.mjs
-packages/vimma-core/src/agent/agent-results.mjs
-packages/vimma-core/src/agent/agent-save.mjs
-packages/vimma-core/src/agent/agent-setup.mjs
-packages/vimma-core/src/agent/agent-store.mjs
-packages/vimma-core/src/agent/agent-tools-data.mjs
-packages/vimma-core/src/agent/agent-tools.mjs
 packages/vimma-core/src/api/record-ask.mjs
 packages/vimma-core/src/api/recorded-caps.mjs
 packages/vimma-core/src/api/recorded-constants.mjs
@@ -38,19 +21,6 @@ packages/vimma-core/src/api/recorded-shape.mjs
 packages/vimma-core/src/api/recorded-uncovered.mjs
 packages/vimma-core/src/api/recorded-waiting.mjs
 packages/vimma-core/src/index.mjs
-packages/vimma-core/src/keys/actions.mjs
-packages/vimma-core/src/keys/cmdline.mjs
-packages/vimma-core/src/keys/dispatcher.mjs
-packages/vimma-core/src/keys/editable.mjs
-packages/vimma-core/src/keys/escape.mjs
-packages/vimma-core/src/keys/firefox-keys.mjs
-packages/vimma-core/src/keys/keymap.mjs
-packages/vimma-core/src/keys/keys.mjs
-packages/vimma-core/src/keys/modes.mjs
-packages/vimma-core/src/keys/page-first.mjs
-packages/vimma-core/src/keys/prompt-keys.mjs
-packages/vimma-core/src/keys/site-keys.mjs
-packages/vimma-core/src/keys/suggestions.mjs
 packages/vimma-core/src/updates/appimage-update.mjs
 packages/vimma-core/src/updates/restart.mjs
 packages/vimma-core/src/updates/update-keys.mjs

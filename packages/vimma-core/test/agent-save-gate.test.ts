@@ -16,11 +16,11 @@ import {
   questionLine,
   requestView,
   stepText,
-} from "../src/agent/agent-prompt.mjs";
-import { TOOL_COMMANDS, toolCommand, toolResult } from "../src/agent/agent-results.mjs";
-import { AGENT_TOOL_LIST, SAVE_TOOL_DEF, agentTools } from "../src/agent/agent-tools.mjs";
+} from "../src/agent/agent-prompt.ts";
+import { TOOL_COMMANDS, toolCommand, toolResult } from "../src/agent/agent-results.ts";
+import { AGENT_TOOL_LIST, SAVE_TOOL_DEF, agentTools } from "../src/agent/agent-tools.ts";
 import { parseConfig, reloadConfig } from "../src/config/config.ts";
-import { prepareSave, saveWhat } from "../src/agent/agent-save.mjs";
+import { prepareSave, saveWhat } from "../src/agent/agent-save.ts";
 
 const req = (args: unknown) => ({ type: "request", id: 1, command: "agent-save", args });
 const errorsOf = (args: unknown) => validateMessage(req(args), { kind: "request" }).errors;

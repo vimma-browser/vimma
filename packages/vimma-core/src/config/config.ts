@@ -7,7 +7,7 @@
  * See docs/specs/m5-core-config-and-theme.md (v1) and docs/specs/m3-m4-core-prep.md (v2).
  * Core does no I/O: the host passes file contents.
  */
-import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.mjs";
+import { closest, removedAction, resolveActionName, suggestAction } from "../keys/actions.ts";
 import { BOOKMARKS_TOOLBAR_SETTINGS } from "../ui/bookmarks-toolbar.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import {
@@ -17,12 +17,12 @@ import {
   WORKSPACE_DEFAULTS,
   formatConfigTemplate,
 } from "./defaults.ts";
-import { INSERT_SITE_MODES } from "../keys/editable.mjs";
+import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
-import { KeymapError, compileKeymap } from "../keys/keymap.mjs";
-import { MODES, isKeymapTable } from "../keys/modes.mjs";
+import { KeymapError, compileKeymap } from "../keys/keymap.ts";
+import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
 import { MAIN_SIZE_DEFAULT } from "../panes/layouts.ts";
@@ -48,8 +48,8 @@ import {
   tomlLiteral,
   tomlTypeName,
 } from "./toml.ts";
-import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.mjs";
-import { KeyNotationError, formatKey, parseKey } from "../keys/keys.mjs";
+import { canonicalChord, isShortcutChord } from "../keys/firefox-keys.ts";
+import { KeyNotationError, formatKey, parseKey } from "../keys/keys.ts";
 import { BOOKMARKLETS_SETTINGS, BOOKMARKS_ROOTS } from "../ui/bookmarks.ts";
 import {
   BOOKMARKS_SETTING_NAMES,
@@ -64,25 +64,25 @@ import {
   resolveDownloadDir,
 } from "../agent/agent-downloads.ts";
 import { SEARCH_KEYS, resolveSearch, validateSearch } from "./search.ts";
-import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.mjs";
+import { MAX_PRICE, checkEndpoint } from "../agent/agent-providers.ts";
 import {
   CLI_IDS,
   DEFAULT_MAX_MINUTES,
   MAX_MINUTES,
   MAX_MODEL,
   modelProblem,
-} from "../agent/agent-cli.mjs";
+} from "../agent/agent-cli.ts";
 import { hasControl } from "../text/strings.ts";
 import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.ts";
-import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
 
-import type { Keymap } from "../keys/keymap.mjs";
+import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
 import type { TabLineSetting, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ThemeConfig } from "./theme.ts";
-import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.mjs";
+import type { InsertSiteMode, InsertSiteRule } from "../keys/editable.ts";
 import type { Route } from "./routes.ts";
 import type { BookmarkletsSetting, BookmarksRoot } from "../ui/bookmarks.ts";
 import type { WriteBack } from "./bookmarks-file.ts";
@@ -617,7 +617,7 @@ function isHintCharset(chars: unknown): boolean {
   try {
     hintLabels(0, chars as string);
     return true;
-  } catch {
+  } /* Stryker disable next-line BlockStatement: the one caller reads undefined as false */ catch {
     return false;
   }
 }
@@ -726,6 +726,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
       const path = ["keys", name];
       if ((TOP_KEYS.includes(name) && isTable(v)) || strayCheck({ [name]: v })) {
         // A misplaced table's line (#1270) or an update opt-out: unknownKey's errors.
+        // Stryker disable next-line ArrayDeclaration: no near miss is wanted, and no key is near "Stryker was here"
         unknownKey(path, name, []);
         continue;
       }
@@ -1937,6 +1938,7 @@ export function setConfigKeysText(
 
 /** @param raw  parsed TOML @returns everything but `[agent]`, comparable */
 const withoutAgent = (raw: Record<string, unknown>): string =>
+  // Stryker disable next-line ObjectLiteral: a guard: the block goes after the file's last line, under its own header
   JSON.stringify({ ...raw, agent: undefined });
 
 /**

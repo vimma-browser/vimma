@@ -14,11 +14,11 @@ import {
   RATE_LIMIT_WAITS,
   retryAfterSeconds,
   startTask,
-} from "../src/agent/agent-loop.mjs";
-import { toolResult } from "../src/agent/agent-results.mjs";
+} from "../src/agent/agent-loop.ts";
+import { toolResult } from "../src/agent/agent-results.ts";
 import { untrustedHeader } from "../src/agent/agent.ts";
 import { AGENT_DEFAULTS } from "../src/config/config.ts";
-import type { ChatMessage, Provider, ToolDef } from "../src/agent/agent-providers.mjs";
+import type { ChatMessage, Provider, ToolDef } from "../src/agent/agent-providers.ts";
 
 const provider = { kind: "openai", endpoint: "http://127.0.0.1:11434/v1", model: "m" };
 const TOOLS: ToolDef[] = [

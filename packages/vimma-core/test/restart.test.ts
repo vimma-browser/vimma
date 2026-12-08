@@ -13,9 +13,9 @@ import {
   restartKeepsTabs,
   restartPlan,
 } from "../src/updates/restart.mjs";
-import { parseCommandLine } from "../src/keys/cmdline.mjs";
-import { getAction } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { parseCommandLine } from "../src/keys/cmdline.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 
 const APPIMAGE = "/home/u/Applications/vimma-0.1.0-x86_64.AppImage";
 

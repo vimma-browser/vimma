@@ -124,6 +124,7 @@ function redefinedHeader(
   const lines = text.split("\n");
   const headerOf = (l: string) =>
     /^[ \t]*\[[ \t]*([A-Za-z0-9_.-]+)[ \t]*\][ \t]*(?:#.*)?\r?$/.exec(l)?.[1];
+  // Stryker disable next-line StringLiteral: the line the parser stopped at is one of the file's, so the fallback is never read
   const name = headerOf(lines[line - 1] ?? "");
   if (!name) return undefined;
   const dotted = new RegExp(`^[ \\t]*${name.replaceAll(".", "\\.")}[ \\t]*\\.`);
@@ -131,7 +132,10 @@ function redefinedHeader(
   for (const [i, l] of lines.slice(0, line - 1).entries()) {
     if (headerOf(l) === name) return { name, line: i + 1, dotted: false };
     if (/^[ \t]*\[/.test(l)) inHeader = true;
-    else if (!inHeader && dotted.test(l)) return { name, line: i + 1, dotted: true };
+    else if (!inHeader && dotted.test(l)) {
+      // Stryker disable next-line ArithmeticOperator: the hint for a dotted line names no line number
+      return { name, line: i + 1, dotted: true };
+    }
   }
   return undefined;
 }
@@ -150,6 +154,7 @@ function redefinedKey(
   if (!message.startsWith("trying to redefine")) return undefined;
   const keyOf = (l: string) => /^[ \t]*([A-Za-z0-9_.-]+)[ \t]*=/.exec(l)?.[1];
   const lines = text.split("\n");
+  // Stryker disable next-line StringLiteral: the line the parser stopped at is one of the file's, so the fallback is never read
   const name = keyOf(lines[line - 1] ?? "");
   if (!name) return undefined;
   for (let n = line - 2; n >= 0; n--) {
@@ -556,6 +561,7 @@ function subTableHeader(line: string, table: string) {
   if (s[0] !== "[") return false;
   const array = s.startsWith("[[");
   const close = s.indexOf(array ? "]]" : "]");
+  // Stryker disable next-line BooleanLiteral: never reached, a header line of a file that parsed closes its brackets
   if (close < 0) return false;
   const path = parsePath(s.slice(array ? 2 : 1, close)).map((seg) =>
     typeof seg === "string" ? trimBlank(seg) : seg,
@@ -587,6 +593,7 @@ function dottedKey(
   });
   const at = where([table]) ?? 1;
   // A quoted `["table"]` header, which headerName does not take: not edited.
+  // Stryker disable next-line StringLiteral: locateKeys gives lines of the file, so the fallback is never read
   if (!plain || /^[ \t]*\[/.test(lines[at - 1] ?? "")) {
     return fail(at, `${table} is not a plain [${table}] table`);
   }
@@ -602,6 +609,7 @@ function dottedKey(
   // where() answers a missing key with its table's line: the key's own line only when it is set.
   const own = key in (sub as Record<string, unknown>) ? where([table, key]) : undefined;
   if (own !== undefined) {
+    // Stryker disable next-line StringLiteral: see above
     const line = lines[own - 1] ?? "";
     const m = keyRe.exec(line);
     if (!m) return fail(own, `${table}.${key} is not a plain key = value line`);
@@ -614,7 +622,13 @@ function dottedKey(
   // A sub-table with a header of its own (`[theme.colors]`) is no line of the dotted part.
   const rows = Object.keys(sub as Record<string, unknown>)
     .map((k) => where([table, k]))
-    .filter((n) => n === undefined || !/^[ \t]*\[/.test(lines[n - 1] ?? ""));
+    .filter(
+      (n) =>
+        n === undefined ||
+        // Stryker disable next-line StringLiteral: see above
+        !/^[ \t]*\[/.test(lines[n - 1] ?? ""),
+    );
+  // Stryker disable next-line StringLiteral: see above
   if (!rows.length || rows.some((n) => n === undefined || !dotted.test(lines[n - 1] ?? ""))) {
     return fail(at, `${table} is not a plain [${table}] table`);
   }

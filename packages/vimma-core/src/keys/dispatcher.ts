@@ -6,67 +6,63 @@
  * The dispatcher: one keydown in, one answer out. Stateful only in its pending buffer.
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract.
  */
-import { formatKey } from "./keys.mjs";
-import { COUNT_MODES, isContext, isMode } from "./modes.mjs";
+import { formatKey } from "./keys.ts";
+import { COUNT_MODES, isContext, isMode } from "./modes.ts";
 
-/** @import { Chord } from "./keys.mjs" */
-/** @import { Context, Mode } from "./modes.mjs" */
-/** @import { Keymap } from "./keymap.mjs" */
-/** @import { TrieNode } from "./keymap.mjs" */
-/** @import { ActionDef } from "./actions.mjs" */
+import type { Chord } from "./keys.ts";
+import type { Context, Mode } from "./modes.ts";
+import type { Keymap } from "./keymap.ts";
+import type { TrieNode } from "./keymap.ts";
+import type { ActionDef } from "./actions.ts";
 
 /**
  * `line`: the command line a `:` binding runs (docs/specs/firefox-keys.md decision 5). `addon`: the
  * add-on and command an `[addons.keys]` binding runs (docs/specs/keyboard-logins.md behaviour 12).
- * @typedef {{ id: string, count?: number, arg?: number, char?: string, line?: string,
- *   addon?: { id: string, command: string | null } }} Action
  */
-/**
- * @typedef {{ kind: "action", action: Action, replay?: true }
- *   | { kind: "pending" }
- *   | { kind: "cancel" }
- *   | { kind: "pass" }} DispatchResult
- */
+export interface Action {
+  id: string;
+  count?: number;
+  arg?: number;
+  char?: string;
+  line?: string;
+  addon?: { id: string; command: string | null };
+}
+export type DispatchResult =
+  | { kind: "action"; action: Action; replay?: true }
+  | { kind: "pending" }
+  | { kind: "cancel" }
+  | { kind: "pass" };
 
-const PENDING = Object.freeze({ kind: /** @type {const} */ ("pending") });
-const CANCEL = Object.freeze({ kind: /** @type {const} */ ("cancel") });
-const PASS = Object.freeze({ kind: /** @type {const} */ ("pass") });
+const PENDING = Object.freeze<{ kind: "pending" }>({ kind: "pending" });
+const CANCEL = Object.freeze<{ kind: "cancel" }>({ kind: "cancel" });
+const PASS = Object.freeze<{ kind: "pass" }>({ kind: "pass" });
 
-/** @param {Chord} c */
-const isBareDigit = (c) => /^[0-9]$/.test(c.key) && !c.ctrl && !c.alt && !c.meta;
+const isBareDigit = (c: Chord) => /^[0-9]$/.test(c.key) && !c.ctrl && !c.alt && !c.meta;
 
 /**
  * The character a chord types, for an action that takes one (`f x`), or null for a named key
  * or a chord with ctrl, alt or meta.
- * @param {Chord} c
- * @returns {string | null}
  */
-function typedChar(c) {
+function typedChar(c: Chord): string | null {
   if (c.ctrl || c.alt || c.meta) return null;
   if (c.key === "space") return " ";
   if ([...c.key].length !== 1) return null;
   return c.shift ? c.key.toUpperCase() : c.key;
 }
 
-/**
- * @param {Keymap} keymap
- */
-export function createDispatcher(keymap) {
-  /** @type {Mode | null} */
-  let mode = null;
-  /** @type {Context} */
-  let context = "page";
-  /** @type {string | null} the `[sites]` table whose unbinds apply (keymap `site`) */
-  let site = null;
-  /** @type {TrieNode | null} the trie of `mode` in `context`, null until the first key */
-  let root = null;
-  /** @type {TrieNode | null} */
-  let node = null; // non-null while a sequence is pending
-  /** @type {string[]} */
-  let labels = [];
+export function createDispatcher(keymap: Keymap) {
+  let mode: Mode | null = null;
+  // Stryker disable next-line StringLiteral: root starts null, so the first key sets context before any read
+  let context: Context = "page";
+  /** the `[sites]` table whose unbinds apply (keymap `site`) */
+  let site: string | null = null;
+  /** the trie of `mode` in `context`, null until the first key */
+  let root: TrieNode | null = null;
+  let node: TrieNode | null = null; // non-null while a sequence is pending
+  let labels: string[] = [];
   let count = "";
-  /** @type {ActionDef | null} an action waiting for its character (`f`, then `x`) */
-  let wantsChar = null;
+  /** an action waiting for its character (`f`, then `x`) */
+  let wantsChar: ActionDef | null = null;
 
   function reset() {
     node = null;
@@ -75,14 +71,8 @@ export function createDispatcher(keymap) {
     wantsChar = null;
   }
 
-  /**
-   * @param {ActionDef} def
-   * @param {string} [char]
-   * @returns {{ kind: "action", action: Action }}
-   */
-  function emit(def, char) {
-    /** @type {Action} */
-    const action = { id: def.id };
+  function emit(def: ActionDef, char?: string): { kind: "action"; action: Action } {
+    const action: Action = { id: def.id };
     if (def.arg !== undefined) action.arg = def.arg;
     if (def.line !== undefined) action.line = def.line;
     if (def.addon !== undefined) action.addon = def.addon;
@@ -93,13 +83,15 @@ export function createDispatcher(keymap) {
   }
 
   /**
-   * @param {Mode} m
-   * @param {Chord} chord
-   * @param {Context} [c]  the document's keymap context (docs/adr/024-keymap-contexts.md)
-   * @param {string | null} [s]  the page's site, `keymap.site(host)` (docs/specs/site-unbind.md)
-   * @returns {DispatchResult}
+   * @param c  the document's keymap context (docs/adr/024-keymap-contexts.md)
+   * @param s  the page's site, `keymap.site(host)` (docs/specs/site-unbind.md)
    */
-  function dispatch(m, chord, c = "page", s = null) {
+  function dispatch(
+    m: Mode,
+    chord: Chord,
+    c: Context = "page",
+    s: string | null = null,
+  ): DispatchResult {
     // Checked and looked up only when the mode, context or site changes: `mode` and `context` only ever
     // hold checked values, and this runs on every key, which the bench gates (docs/runbook/).
     if (root === null || m !== mode || c !== context || s !== site) {
@@ -165,7 +157,7 @@ export function createDispatcher(keymap) {
       return PENDING;
     }
     // A leaf always carries an action: compileKeymap only creates nodes along bound sequences.
-    const def = /** @type {ActionDef} */ (next.action);
+    const def = next.action!;
     if (def.takesChar) {
       node = null;
       labels.push(next.label);
@@ -177,9 +169,8 @@ export function createDispatcher(keymap) {
 
   /**
    * Resolve a pending sequence after timeout_ms.
-   * @returns {DispatchResult | null}
    */
-  function flush() {
+  function flush(): DispatchResult | null {
     if (node === null && count === "" && wantsChar === null) return null;
     if (node?.action && !node.action.takesChar) return emit(node.action);
     reset();

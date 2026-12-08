@@ -7,9 +7,9 @@ import {
   displayBinding,
   chordFromEvent,
   KeyNotationError,
-} from "../src/keys/keys.mjs";
+} from "../src/keys/keys.ts";
 
-import type { Chord } from "../src/keys/keys.mjs";
+import type { Chord } from "../src/keys/keys.ts";
 
 /** The chord a keydown makes, failing the test where it makes none. */
 const made = (chord: Chord | null): Chord => {

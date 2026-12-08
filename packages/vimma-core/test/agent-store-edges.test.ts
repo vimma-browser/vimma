@@ -12,8 +12,8 @@ import {
   recordEntries,
   recordLine,
   stoppedAtCheckpoint,
-} from "../src/agent/agent-store.mjs";
-import type { StoredEntry } from "../src/agent/agent-store.mjs";
+} from "../src/agent/agent-store.ts";
+import type { StoredEntry } from "../src/agent/agent-store.ts";
 
 test("two summaries in a row are two notes; a record line joins the one before it", () => {
   const entries: StoredEntry[] = [

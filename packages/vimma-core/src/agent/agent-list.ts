@@ -6,8 +6,8 @@
 // each conversation, by title, provider and model. A running conversation's row shows how far
 // its task is in place of its last use, which is now (agent-chat-v2 Behaviour 34).
 
-import { lastUseText } from "./agent-store.mjs";
-import type { BudgetStatus } from "./agent-chat.mjs";
+import { lastUseText } from "./agent-store.ts";
+import type { BudgetStatus } from "./agent-chat.ts";
 
 /** A conversation's row. `waiting`: a question of its connection waits in the gate. */
 export function listRow(

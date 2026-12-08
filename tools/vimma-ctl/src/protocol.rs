@@ -19,7 +19,7 @@ pub const PROTOCOL: u64 = 2;
 pub const MAX_LINE: usize = 1024 * 1024;
 /// Largest request id (2^53 - 1, exact in a JSON number).
 pub const MAX_ID: u64 = (1 << 53) - 1;
-/// vimma-core's `MODES` (packages/vimma-core/src/keys/modes.mjs; a test keeps them in step).
+/// vimma-core's `MODES` (packages/vimma-core/src/keys/modes.ts; a test keeps them in step).
 pub const MODES: [&str; 10] = [
     "normal", "insert", "visual", "command", "hint", "element", "help", "panel", "resize", "index",
 ];
@@ -982,7 +982,10 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            quoted_after(&src("keys/modes"), "MODES = Object.freeze(["),
+            quoted_after(
+                &src("keys/modes"),
+                "MODES: readonly Mode[] = Object.freeze(["
+            ),
             MODES
         );
         assert_eq!(

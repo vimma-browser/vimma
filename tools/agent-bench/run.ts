@@ -8,17 +8,17 @@
 
 import { parseArgs as parseNodeArgs } from "node:util";
 import { Budget } from "../../packages/vimma-core/src/agent/agent-budget.ts";
-import { startTask } from "../../packages/vimma-core/src/agent/agent-loop.mjs";
+import { startTask } from "../../packages/vimma-core/src/agent/agent-loop.ts";
 import { taskText } from "./lists.ts";
 import { isUserDenial, scoreRun } from "./score.ts";
 import { timedFetch } from "./breakdown.ts";
 import type { Limits } from "../../packages/vimma-core/src/agent/agent-budget.ts";
-import type { RunTool } from "../../packages/vimma-core/src/agent/agent-loop.mjs";
+import type { RunTool } from "../../packages/vimma-core/src/agent/agent-loop.ts";
 import type {
   Fetch,
   Provider,
   ToolDef,
-} from "../../packages/vimma-core/src/agent/agent-providers.mjs";
+} from "../../packages/vimma-core/src/agent/agent-providers.ts";
 import type { Turn } from "./breakdown.ts";
 import type { RunScore, ShopRecord, ShoppingList, TaskRecord } from "./score.ts";
 

@@ -16,7 +16,7 @@ import {
   startHints,
   visibleHints,
 } from "../src/page/hints.ts";
-import { parseKey } from "../src/keys/keys.mjs";
+import { parseKey } from "../src/keys/keys.ts";
 
 import type { HintAction, HintState } from "../src/page/hints.ts";
 
@@ -472,5 +472,66 @@ describe("hint text filter: properties", () => {
         },
       ),
     );
+  });
+});
+
+// Sessions built by hand, as no startHints call makes them: a text session without its filter or
+// its list, and labels a digit can begin without completing. Each pins a fallback that only such
+// a state reaches (#1693).
+describe("hint text filter: hand-built sessions", () => {
+  const bare = (labels: string[], extra: Partial<HintState<T>> = {}): HintState<T> => ({
+    action: "hint.follow",
+    chars: HINT_FILTER_DIGITS,
+    typed: "",
+    hints: column(labels.map(() => undefined)).map((target, i) => ({ label: labels[i]!, target })),
+    text: true,
+    ...extra,
+  });
+  const chord = (key: string) => ({ key, ctrl: false, alt: false, shift: false, meta: false });
+
+  test("the status of a session without a filter or a list reads an empty filter and none", () => {
+    expect(hintStatus(bare([]))).toEqual({
+      action: "hint.follow",
+      label: null,
+      text: true,
+      filter: "",
+      shown: 0,
+      all: 0,
+    });
+  });
+
+  test("backspace with no filter and no digits is ignored", () => {
+    const s = bare(["1", "2"]);
+    expect(hintKey(s, parseKey("backspace"))).toEqual({ state: s, result: { kind: "ignored" } });
+  });
+
+  test("a filter key over no list leaves no target", () => {
+    const s = bare(["1", "2"], { filter: "a" });
+    expect(hintKey(s, parseKey("b"))).toEqual({ state: s, result: { kind: "ignored" } });
+  });
+
+  test("refiltering a session without a filter keeps every target, whatever its text", () => {
+    const next = refilterHints(bare([]), column(["Stryker was here!", "Other"]));
+    expect(next.filter).toBe("");
+    expect(shownTexts(next)).toEqual(["Stryker was here!", "Other"]);
+  });
+
+  test("a digit selects only when it completes a label", () => {
+    expect(hintKey(bare(["12", "13"]), parseKey("1")).result).toEqual({
+      kind: "narrow",
+      visible: 2,
+    });
+    const one = hintKey(bare(["12"]), parseKey("1"));
+    expect(one.result).toEqual({ kind: "narrow", visible: 1 });
+    expect(hintKey(one.state, parseKey("2")).result).toMatchObject({
+      kind: "select",
+      label: "12",
+    });
+  });
+
+  test("a key of several characters is no digit, even when it starts with the digits of a label", () => {
+    const s = text(Array.from({ length: 20 }, (_, i) => `t${i}`));
+    expect(labels(s)).toContain("90");
+    expect(hintKey(s, chord("90"))).toEqual({ state: s, result: { kind: "ignored" } });
   });
 });

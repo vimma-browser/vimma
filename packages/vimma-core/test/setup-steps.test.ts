@@ -34,9 +34,9 @@ import {
   windowSketch,
 } from "../src/system/setup-steps.ts";
 import { parseConfig, setConfigKeysText } from "../src/config/config.ts";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { getAction } from "../src/keys/actions.mjs";
-import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.ts";
 
 import type { SetupChoice, SetupStep } from "../src/system/setup-steps.ts";
 

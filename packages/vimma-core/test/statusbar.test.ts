@@ -16,7 +16,7 @@ import {
 } from "../src/ui/statusbar.ts";
 import { THEME_TOKENS } from "../src/config/theme.ts";
 import { hintKey, hintStatus, startHints } from "../src/page/hints.ts";
-import { parseKey } from "../src/keys/keys.mjs";
+import { parseKey } from "../src/keys/keys.ts";
 
 import type {
   Announced,
@@ -1050,6 +1050,7 @@ describe("the mark of a running recording (docs/specs/recorded-apis.md behaviour
       label: "recording shop, 9 operations seen",
       side: "right",
       keep: true,
+      cut: "end",
     });
     expect(mark({ name: "shop", count: 1 })?.label).toBe("recording shop, 1 operation seen");
     expect(mark({ name: "shop", count: 0 })).toMatchObject({
@@ -1857,5 +1858,82 @@ describe("fitStatus: the mode, the cues, the recording mark and the kept URL sha
   test("a mark that fits exactly at its floor stays, and the URL keeps one column", () => {
     const segs = [mode("NORMAL"), mark("● rec a-very-long-name"), url("about:preferences", null)];
     expect(at(segs, 10)).toEqual(["N", "● rec…", "a"]);
+  });
+
+  test("column by column with a cue, a title and a middle-cut segment", () => {
+    const segs = [
+      seg({ id: "mode", text: "NORMAL", priority: 0, min: 1, cut: "middle" }),
+      error("none"),
+      mark("● rec shop 12 seen"),
+      {
+        ...url("https://a.b.example.com/path/to", { host: "a.b.example.com", base: "example.com" }),
+        min: 13,
+      },
+      seg({ id: "title", text: "Some page title", priority: 5, min: 3 }),
+      seg({ id: "pos", text: "2/5", priority: 7, min: 3, cut: "middle" }),
+    ];
+    const widths = [1, 2, 3, 5, 8, 9, 10, 14, 15, 16, 21, 22, 23, 31, 35, 36, 40, 42, 46, 54, 63];
+    expect(widths.map((w) => at(segs, w).join("|"))).toEqual([
+      "N",
+      "N…",
+      "N|…",
+      "N|…e…",
+      "N|● rec…",
+      "N…|● rec…",
+      "N|● rec s…",
+      "N|config error",
+      "N…|config error",
+      "N|config error|…",
+      "N|config error|● rec…",
+      "N…|config error|● rec…",
+      "N|config error|● rec…|…",
+      "N|config error|● rec…|…example…",
+      "N|config error|● rec…|…example.com…",
+      "N…|config error|● rec…|…example.com…",
+      "NORMAL|config error|● rec…|…example.com…",
+      "NORMAL|config error|● rec s…|…example.com…",
+      "NORMAL|config error|● rec shop…|…example.com…",
+      "NORMAL|config error|● rec shop 12 seen|…b.example.com…",
+      "NORMAL|config error|● rec shop 12 seen|https://a.b.example.com…",
+    ]);
+  });
+
+  test("a segment at the kept segments' bound does not make them yield", () => {
+    const segs = [mode("NORMAL"), seg({ id: "x", text: "abcdef", priority: 2.5, min: 1 })];
+    segs.push(url("www.a.example/path", a("www.a.example")));
+    // At 2.4 the URL would take its room first: ["N", "abcdef", "…a.example…"].
+    expect(at(segs, 20)).toEqual(["NORMAL", "a", "…a.example…"]);
+  });
+});
+
+describe("truncateUrl: the host's brackets and its registrable domain", () => {
+  const ex = { host: "example.com", base: "example.com" };
+
+  test("brackets around the host are taken with it only in pairs", () => {
+    expect(truncateUrl("https://example.com/xyz", 13, ex)).toBe("…example.com…");
+    expect(truncateUrl("https://example.com]/abc", 14, ex)).toBe("…example.com…");
+    expect(truncateUrl("https://[example.com/abc", 14, ex)).toBe("…example.com…");
+  });
+
+  test("a host that is its registrable domain is shown after an ellipsis when cut", () => {
+    expect(truncateUrl("example.com/abcdef", 5, ex)).toBe("…exa…");
+  });
+
+  test("the scroll area's word is shown whole or not at all", () => {
+    const segs = statusSegments({ mode: "normal", scrollArea: true });
+    expect(segs.find((s) => s.id === "scroll-area")).toMatchObject({
+      text: "scroll area",
+      priority: 8.5,
+      min: 11,
+      cut: "end",
+    });
+  });
+
+  test("the allowance's label drops only a leading triangle", () => {
+    const seg = statusSegments({
+      mode: "normal",
+      agent: { waiting: 0, minutes: 9, ran: false, allowance: "github ▲ 7 more" },
+    }).find((s) => s.id === "agent");
+    expect(seg?.label).toBe("agent writes allowed: github ▲ 7 more");
   });
 });

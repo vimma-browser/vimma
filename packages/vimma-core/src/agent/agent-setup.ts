@@ -10,23 +10,24 @@
 // set, the way Ollama's documentation says to: a new name that shares the original's weights.
 // The caller passes `fetch`, as for the providers.
 
-import { CLIS } from "./agent-cli.mjs";
-import { MAX_PRICE, checkEndpoint, isLocalEndpoint } from "./agent-providers.mjs";
+import { CLIS } from "./agent-cli.ts";
+import { MAX_PRICE, checkEndpoint, isLocalEndpoint } from "./agent-providers.ts";
+import type { Fetch } from "./agent-providers.ts";
+import type { AgentProviderConfig } from "../config/config.ts";
 
-/** @typedef {import("./agent-providers.mjs").Fetch} Fetch */
-/** @typedef {{ server: string, endpoint: string, models: string[] }} LocalServer */
+export type LocalServer = { server: string; endpoint: string; models: string[] };
 /**
  * An entry of a list in a local server's JSON answer, read only through `?.`: any JSON value,
  * whose fields are unchecked.
- * @typedef {{ readonly [field: string]: unknown } | null | undefined} JsonEntry
  */
+type JsonEntry = { readonly [field: string]: unknown } | null | undefined;
 /**
- * @typedef {(ms: number) => AbortSignal} Timeout  a signal that aborts after `ms`; the browser's
- *   parent process passes its own, since its module global has no AbortSignal.timeout
+ * A signal that aborts after `ms`; the browser's parent process passes its own, since its module
+ * global has no AbortSignal.timeout.
  */
+export type Timeout = (ms: number) => AbortSignal;
 
-/** @type {Timeout} */
-const defaultTimeout = (ms) => AbortSignal.timeout(ms);
+const defaultTimeout: Timeout = (ms) => AbortSignal.timeout(ms);
 
 /** The servers setup asks, on 127.0.0.1 only (Behaviour 2). */
 const OLLAMA_PORT = 11434;
@@ -42,8 +43,7 @@ export const OLLAMA_DEFAULT_CONTEXT = 4096;
 export const MIN_CONTEXT = 32768;
 const MAX_MODEL = 200;
 
-/** @param {string} url @param {AbortSignal} signal @param {Fetch} fetch @param {unknown} [body] */
-async function request(fetch, url, signal, body) {
+async function request(fetch: Fetch, url: string, signal: AbortSignal, body?: unknown) {
   const res = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: body ? { "content-type": "application/json" } : {},
@@ -56,34 +56,35 @@ async function request(fetch, url, signal, body) {
   return JSON.parse(await res.text());
 }
 
-/** A model name worth listing: plain text a picker can show. @param {unknown} id */
-const isModelName = (id) =>
+/** A model name worth listing: plain text a picker can show. */
+const isModelName = (id: unknown) =>
   typeof id === "string" &&
   id.length > 0 &&
   id.length <= MAX_MODEL &&
-  ![...id].some((c) => /** @type {number} */ (c.codePointAt(0)) < 0x20 || c === "\x7f");
+  ![...id].some((c) => c.codePointAt(0)! < 0x20 || c === "\x7f");
 
 /**
  * The local servers that answer `GET /v1/models` within the timeout, with their models.
- * @param {Fetch} fetch
- * @param {{ servers?: readonly { server: string, port: number }[],
- *   extra?: readonly { server: string, endpoint: string }[], timeoutMs?: number,
- *   timeout?: Timeout }} [opts]  `servers`: in place of LOCAL_SERVERS (a test's own server);
- *   `extra`: the configured providers' local endpoints, so that a server on another port
- *   (vLLM's 8000) lists its models too; one off this machine is never asked
- * @returns {Promise<LocalServer[]>}
+ * `servers`: in place of LOCAL_SERVERS (a test's own server); `extra`: the configured providers'
+ * local endpoints, so that a server on another port (vLLM's 8000) lists its models too; one off
+ * this machine is never asked.
  */
 export async function probeLocal(
-  fetch,
+  fetch: Fetch,
   {
     servers = LOCAL_SERVERS,
     extra = [],
     timeoutMs = PROBE_TIMEOUT_MS,
     timeout = defaultTimeout,
+  }: {
+    servers?: readonly { server: string; port: number }[];
+    extra?: readonly { server: string; endpoint: string }[];
+    timeoutMs?: number;
+    timeout?: Timeout;
   } = {},
-) {
-  /** @type {Map<string, string>} endpoint → server, the usual ports' names first */
-  const asked = new Map();
+): Promise<LocalServer[]> {
+  /** Endpoint → server, the usual ports' names first. */
+  const asked = new Map<string, string>();
   for (const { server, port } of servers) asked.set(`http://127.0.0.1:${port}/v1`, server);
   for (const { server, endpoint } of extra) {
     const base = endpoint.replace(/\/+$/, "");
@@ -94,7 +95,7 @@ export async function probeLocal(
       try {
         const json = await request(fetch, `${endpoint}/models`, timeout(timeoutMs));
         const models = Array.isArray(json?.data)
-          ? json.data.map((/** @type {JsonEntry} */ m) => m?.id).filter(isModelName)
+          ? json.data.map((m: JsonEntry) => m?.id).filter(isModelName)
           : [];
         return [{ server, endpoint, models }];
       } catch {
@@ -107,38 +108,34 @@ export async function probeLocal(
 
 /**
  * The picker's lines, the first model first: it is preselected (B12).
- * @param {LocalServer[]} found
  */
-export function modelChoices(found) {
+export function modelChoices(found: LocalServer[]) {
   return found.flatMap(({ server, endpoint, models }) =>
     models.map((model) => ({ label: `${server} · ${model}`, server, endpoint, model })),
   );
 }
 
 /**
- * @typedef {"available" | "gone" | "down" | "unknown"} ModelState  whether a local server still
- *   has a model: it lists it, it lists others, nothing answers on its port, or it could not say
- *   (no model list, no answer in time, a provider off this machine that is never asked)
- * @typedef {import("../config/config.ts").AgentProviderConfig} AgentProviderConfig
+ * Whether a local server still has a model: it lists it, it lists others, nothing answers on its
+ * port, or it could not say (no model list, no answer in time, a provider off this machine that
+ * is never asked).
  */
+export type ModelState = "available" | "gone" | "down" | "unknown";
 
 /** The same kind, endpoint and model: one model, whatever its provider is named. */
-export const providerKey = (
-  /** @type {Pick<AgentProviderConfig, "kind" | "endpoint" | "model" | "cli">} */ p,
-) =>
+export const providerKey = (p: Pick<AgentProviderConfig, "kind" | "endpoint" | "model" | "cli">) =>
   `${p.kind}\n${p.endpoint.replace(/\/+$/, "")}\n${p.model}${p.kind === "cli" ? `\n${p.cli}` : ""}`;
 
 /**
  * A local server's model as providerKey writes an OpenAI-compatible provider of it.
- * @param {{ endpoint: string, model: string }} local
  */
-const localKey = (local) => providerKey({ kind: "openai", ...local });
+const localKey = (local: { endpoint: string; model: string }) =>
+  providerKey({ kind: "openai", ...local });
 
 /**
  * Whether two providers are the same model at the same endpoint under the same name.
- * @param {AgentProviderConfig} a @param {AgentProviderConfig} b
  */
-export const sameProvider = (a, b) =>
+export const sameProvider = (a: AgentProviderConfig, b: AgentProviderConfig) =>
   a.endpoint === b.endpoint && a.model === b.model && a.name === b.name;
 
 /**
@@ -146,15 +143,15 @@ export const sameProvider = (a, b) =>
  * the provider's own endpoint, only on this machine and only for an OpenAI-compatible server.
  * Only "nothing answers" and "lists others" count against it, so a server without the route
  * or one busy loading a model is never refused a task it could run.
- * @param {Fetch} fetch @param {AgentProviderConfig} provider
- * @param {{ timeoutMs?: number, timeout?: Timeout }} [opts]
- * @returns {Promise<ModelState>}
  */
 export async function localModelState(
-  fetch,
-  provider,
-  { timeoutMs = PROBE_TIMEOUT_MS, timeout = defaultTimeout } = {},
-) {
+  fetch: Fetch,
+  provider: AgentProviderConfig,
+  {
+    timeoutMs = PROBE_TIMEOUT_MS,
+    timeout = defaultTimeout,
+  }: { timeoutMs?: number; timeout?: Timeout } = {},
+): Promise<ModelState> {
   if (provider.kind !== "openai" || checkEndpoint(provider.endpoint, { localOnly: true })) {
     return "unknown";
   }
@@ -169,9 +166,7 @@ export async function localModelState(
       signal: timeout(timeoutMs),
     });
   } catch (e) {
-    return /** @type {{ name?: unknown } | null | undefined} */ (e)?.name === "AbortError"
-      ? "unknown"
-      : "down";
+    return (e as { name?: unknown } | null | undefined)?.name === "AbortError" ? "unknown" : "down";
   }
   if (!res.ok) return "unknown";
   try {
@@ -181,9 +176,7 @@ export async function localModelState(
     const data = JSON.parse(await res.text())?.data;
     // Stryker disable next-line ConditionalExpression: the `false` case, as above
     if (!Array.isArray(data)) return "unknown";
-    return data.some((/** @type {JsonEntry} */ m) => m?.id === provider.model)
-      ? "available"
-      : "gone";
+    return data.some((m: JsonEntry) => m?.id === provider.model) ? "available" : "gone";
   } catch {
     return "unknown";
   }
@@ -191,9 +184,8 @@ export async function localModelState(
 
 /**
  * What the window says of a model whose server does not list it, or null when it may be used.
- * @param {AgentProviderConfig} provider @param {ModelState | null} state
  */
-export function unavailableText(provider, state) {
+export function unavailableText(provider: AgentProviderConfig, state: ModelState | null) {
   if (provider.kind === "cli") {
     // Its program's path pref is unset, or the file is gone or fails C4's checks.
     return state === "gone"
@@ -208,56 +200,65 @@ export function unavailableText(provider, state) {
 }
 
 /**
- * @typedef {{ provider?: AgentProviderConfig,
- *   local?: { server: string, endpoint: string, model: string },
- *   state: ModelState | null, current: boolean, cliModel?: true, otherModel?: true }} PickerEntry
- *   `state` null: not known yet, or never asked (a hosted provider); `cliModel`: another model
- *   of a configured agent CLI, from its list (builtin-agent-cli Behaviour 17); `otherModel`: the
- *   row that asks for a model of that CLI by name
+ * `state` null: not known yet, or never asked (a hosted provider); `cliModel`: another model
+ * of a configured agent CLI, from its list (builtin-agent-cli Behaviour 17); `otherModel`: the
+ * row that asks for a model of that CLI by name.
  */
+export type PickerEntry = {
+  provider?: AgentProviderConfig;
+  local?: { server: string; endpoint: string; model: string };
+  state: ModelState | null;
+  current: boolean;
+  cliModel?: true;
+  otherModel?: true;
+};
 
 /**
  * The model picker's entries (Behaviour 7): the conversation's own model first when nothing
  * else lists it (so a model that is gone is seen as gone), then the configured providers, then
  * each configured agent CLI's other models and a row to name one (builtin-agent-cli
  * Behaviour 7), under its first provider's name, then the models the local servers list that no
- * provider names.
- * @param {{ providers: AgentProviderConfig[], found: LocalServer[] | null,
- *   states: Map<string, ModelState> | null, current: AgentProviderConfig | null,
- *   clis?: Readonly<Record<string, { models: readonly string[] }>> }} o
- *   `found`: the probe's servers, null until it answers; `states`: by providerKey; `clis`:
- *   the supported CLIs' entries, CLIS unless a test names its own
- * @returns {PickerEntry[]}
+ * provider names. `found`: the probe's servers, null until it answers; `states`: by providerKey;
+ * `clis`: the supported CLIs' entries, CLIS unless a test names its own.
  */
-export function pickerEntries({ providers, found, states, current, clis = CLIS }) {
+export function pickerEntries({
+  providers,
+  found,
+  states,
+  current,
+  clis = CLIS,
+}: {
+  providers: AgentProviderConfig[];
+  found: LocalServer[] | null;
+  states: Map<string, ModelState> | null;
+  current: AgentProviderConfig | null;
+  clis?: Readonly<Record<string, { models: readonly string[] }>>;
+}): PickerEntry[] {
   const currentKey = current ? providerKey(current) : null;
   const known = new Set(providers.map(providerKey));
-  /** @type {PickerEntry[]} */
-  const locals = (found ?? []).flatMap(({ server, endpoint, models }) =>
+  const locals: PickerEntry[] = (found ?? []).flatMap(({ server, endpoint, models }) =>
     models
       .map((model) => ({ server, endpoint, model }))
       .filter((l) => !known.has(localKey(l)))
-      .map((local) => ({
+      .map((local): PickerEntry => ({
         local,
-        state: /** @type {ModelState} */ ("available"),
+        state: "available",
         current: localKey(local) === currentKey,
       })),
   );
-  /** @type {PickerEntry[]} */
-  const configured = providers.map((p) => ({
+  const configured: PickerEntry[] = providers.map((p) => ({
     provider: p,
     state: states?.get(providerKey(p)) ?? null,
     current: providerKey(p) === currentKey,
   }));
-  /** @type {Map<string, AgentProviderConfig>} each CLI's first provider */
-  const bases = new Map();
+  /** Each CLI's first provider. */
+  const bases = new Map<string, AgentProviderConfig>();
   for (const p of providers) {
     if (p.kind === "cli" && p.cli && Object.hasOwn(clis, p.cli) && !bases.has(p.cli)) {
       bases.set(p.cli, p);
     }
   }
-  /** @type {PickerEntry[]} */
-  const cliModels = [...bases].flatMap(([cli, base]) => {
+  const cliModels: PickerEntry[] = [...bases].flatMap(([cli, base]): PickerEntry[] => {
     const state = states?.get(providerKey(base)) ?? null;
     const named = new Set(
       providers.filter((p) => p.kind === "cli" && p.cli === cli).map((p) => p.model),
@@ -265,21 +266,20 @@ export function pickerEntries({ providers, found, states, current, clis = CLIS }
     return [
       ...(clis[cli]?.models ?? [])
         .filter((model) => !named.has(model))
-        .map((model) => {
+        .map((model): PickerEntry => {
           const provider = { ...base, model };
           return {
             provider,
             state,
             current: providerKey(provider) === currentKey,
-            cliModel: /** @type {const} */ (true),
+            cliModel: true,
           };
         }),
-      { provider: base, state, current: false, otherModel: /** @type {const} */ (true) },
+      { provider: base, state, current: false, otherModel: true },
     ];
   });
   const listed = [...configured, ...cliModels, ...locals].some((e) => e.current);
-  /** @type {PickerEntry[]} */
-  const own =
+  const own: PickerEntry[] =
     current && !listed
       ? [{ provider: current, state: states?.get(providerKey(current)) ?? null, current: true }]
       : [];
@@ -287,19 +287,22 @@ export function pickerEntries({ providers, found, states, current, clis = CLIS }
 }
 
 /** `qwen2.5:7b` with 32768 → `qwen2.5:7b-ctx32768` (the bench's names too). */
-export function ctxModelName(/** @type {string} */ model, /** @type {number} */ numCtx) {
+export function ctxModelName(model: string, numCtx: number) {
   return `${model.includes(":") ? model : `${model}:latest`}-ctx${numCtx}`;
 }
 
-/** @param {string} endpoint an OpenAI-compatible base such as http://127.0.0.1:11434/v1 */
-const ollamaRoot = (endpoint) => endpoint.replace(/\/v1\/?$/, "");
+/** `endpoint`: an OpenAI-compatible base such as http://127.0.0.1:11434/v1. */
+const ollamaRoot = (endpoint: string) => endpoint.replace(/\/v1\/?$/, "");
 
 /**
  * The context length an Ollama model runs with: its `num_ctx`, or Ollama's default.
- * @param {Fetch} fetch @param {string} endpoint @param {string} model
- * @param {{ timeout?: Timeout }} [opts]
  */
-export async function ollamaContext(fetch, endpoint, model, { timeout = defaultTimeout } = {}) {
+export async function ollamaContext(
+  fetch: Fetch,
+  endpoint: string,
+  model: string,
+  { timeout = defaultTimeout }: { timeout?: Timeout } = {},
+) {
   const signal = timeout(10 * PROBE_TIMEOUT_MS);
   const show = await request(fetch, `${ollamaRoot(endpoint)}/api/show`, signal, { model });
   // A missing `parameters` reads as "undefined", which sets no num_ctx.
@@ -311,11 +314,13 @@ export async function ollamaContext(fetch, endpoint, model, { timeout = defaultT
  * The model to use for a local server's `model`: an Ollama model with less than MIN_CONTEXT
  * gets its copy with `num_ctx` set. Another server's context is set where it starts (LM
  * Studio's load settings, llama.cpp's `-c`), which Vimma cannot change: `context` is null.
- * @param {Fetch} fetch @param {string} endpoint @param {string} model
- * @param {{ timeout?: Timeout }} [opts]
- * @returns {Promise<{ model: string, context: number | null, made: boolean }>}
  */
-export async function prepareLocalModel(fetch, endpoint, model, { timeout = defaultTimeout } = {}) {
+export async function prepareLocalModel(
+  fetch: Fetch,
+  endpoint: string,
+  model: string,
+  { timeout = defaultTimeout }: { timeout?: Timeout } = {},
+): Promise<{ model: string; context: number | null; made: boolean }> {
   const refused = checkEndpoint(endpoint, { localOnly: true });
   if (refused) throw new Error(refused);
   if (new URL(endpoint).port !== String(OLLAMA_PORT)) {
@@ -339,21 +344,23 @@ export async function prepareLocalModel(fetch, endpoint, model, { timeout = defa
 export const LOAD_TIMEOUT_MS = 120_000;
 
 /**
- * @typedef {{ gpu: number, context: number | null }} Placement  `gpu`: the share of the loaded
- *   model in GPU memory, 0 to 1 (`ollama ps`'s PROCESSOR column); `context`: the context length
- *   it was loaded with
+ * `gpu`: the share of the loaded model in GPU memory, 0 to 1 (`ollama ps`'s PROCESSOR column);
+ * `context`: the context length it was loaded with.
  */
+export type Placement = { gpu: number; context: number | null };
 
 /**
  * Where a local Ollama model runs (docs/specs/agent-speed.md Behaviour 7, S8): Ollama tells
  * only for a loaded model, so this loads it the way Ollama's API documents (a generate request
  * with no prompt, which sends no text to the model) and reads `/api/ps`. Null when the server is
  * not Ollama on this machine or cannot tell; other servers decide their GPU use where they start.
- * @param {Fetch} fetch @param {string} endpoint @param {string} model
- * @param {{ timeout?: Timeout }} [opts]
- * @returns {Promise<Placement | null>}
  */
-export async function ollamaPlacement(fetch, endpoint, model, { timeout = defaultTimeout } = {}) {
+export async function ollamaPlacement(
+  fetch: Fetch,
+  endpoint: string,
+  model: string,
+  { timeout = defaultTimeout }: { timeout?: Timeout } = {},
+): Promise<Placement | null> {
   if (checkEndpoint(endpoint, { localOnly: true })) return null;
   if (new URL(endpoint).port !== String(OLLAMA_PORT)) return null;
   const root = ollamaRoot(endpoint);
@@ -363,13 +370,12 @@ export async function ollamaPlacement(fetch, endpoint, model, { timeout = defaul
       stream: false,
     });
     const ps = await request(fetch, `${root}/api/ps`, timeout(10 * PROBE_TIMEOUT_MS));
-    /** @type {readonly unknown[]} */
-    const names = model.includes(":") ? [model] : [model, `${model}:latest`];
+    const names: readonly unknown[] = model.includes(":") ? [model] : [model, `${model}:latest`];
     // Without `?.`, null's models throws into the catch; a list other than `[]` here holds no
     // entry with the model's name. Both give null.
     // Stryker disable next-line OptionalChaining,ArrayDeclaration: see above
     const loaded = (Array.isArray(ps?.models) ? ps.models : []).find(
-      (/** @type {JsonEntry} */ m) => names.includes(m?.name) || names.includes(m?.model),
+      (m: JsonEntry) => names.includes(m?.name) || names.includes(m?.model),
     );
     // Stryker disable next-line OptionalChaining: no model's size throws into the catch: null too
     const size = Number(loaded?.size);
@@ -387,9 +393,8 @@ export async function ollamaPlacement(fetch, endpoint, model, { timeout = defaul
 
 /**
  * The line setup shows for a placement, worded as `ollama ps` splits it.
- * @param {string} model @param {Placement} placement
  */
-export function placementText(model, { gpu, context }) {
+export function placementText(model: string, { gpu, context }: Placement) {
   const onGpu = Math.round(gpu * 100);
   const ctx = context ? `, with ${context.toLocaleString("en-US")} tokens of context` : "";
   if (onGpu >= 100) return `${model} runs on the GPU${ctx}`;
@@ -408,10 +413,10 @@ const PRICE = /^(?:\d+\.?\d*|\.\d+)$/;
  * V17): the input and output prices per million tokens, by spaces or one comma (`3 15`,
  * `3, 15`), or an empty answer, which skips them. Anything else is refused with what is wanted,
  * so the question is asked again.
- * @param {string} text
- * @returns {{ prices: { priceIn: number, priceOut: number } | null } | { error: string }}
  */
-export function parsePrices(text) {
+export function parsePrices(
+  text: string,
+): { prices: { priceIn: number; priceOut: number } | null } | { error: string } {
   const trimmed = text.trim();
   if (!trimmed) return { prices: null };
   const [a = "", b = "", ...rest] = trimmed.split(/\s*,\s*|\s+/);
@@ -433,10 +438,10 @@ export function parsePrices(text) {
  * Behaviour 27, V17): `max_cost` needs both prices, so without them a paid model runs with no
  * limit in money, and the note makes that visible. Null on this machine, for an agent CLI
  * (which reports its own estimate), with prices, or with no provider.
- * @param {{ kind: string, endpoint: string, priceIn?: number, priceOut?: number } | null} provider
- * @returns {string | null}
  */
-export function noPricesNote(provider) {
+export function noPricesNote(
+  provider: { kind: string; endpoint: string; priceIn?: number; priceOut?: number } | null,
+): string | null {
   if (!provider || provider.kind === "cli" || isLocalEndpoint(provider.endpoint)) return null;
   if (typeof provider.priceIn === "number" && typeof provider.priceOut === "number") return null;
   return "no prices: max_cost off";

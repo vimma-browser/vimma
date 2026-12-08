@@ -14,9 +14,9 @@ import {
   parseSettingsCommand,
   cmdlineArrow,
   noTabText,
-} from "../src/keys/cmdline.mjs";
-import { ACTIONS, getAction } from "../src/keys/actions.mjs";
-import type { History } from "../src/keys/cmdline.mjs";
+} from "../src/keys/cmdline.ts";
+import { ACTIONS, getAction } from "../src/keys/actions.ts";
+import type { History } from "../src/keys/cmdline.ts";
 
 /** The error a command line gives; throws when it gives none. */
 const errorOf = (text: string, options?: Parameters<typeof parseCommandLine>[1]) => {

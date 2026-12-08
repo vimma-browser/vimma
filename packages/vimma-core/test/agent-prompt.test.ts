@@ -41,10 +41,10 @@ import {
   staleWhy,
   shownNotice,
   stepText,
-} from "../src/agent/agent-prompt.mjs";
+} from "../src/agent/agent-prompt.ts";
 import { textWidth } from "../src/text/textwidth.ts";
 import type { LogEntry } from "../src/agent/agent.ts";
-import type { SentWhat } from "../src/agent/agent-prompt.mjs";
+import type { SentWhat } from "../src/agent/agent-prompt.ts";
 
 const MIN = 60_000;
 const label = { client: "example-agent", via: "example" };

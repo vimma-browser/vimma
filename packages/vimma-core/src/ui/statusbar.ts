@@ -23,7 +23,7 @@ import { upperLast } from "../page/hints.ts";
 
 export { textWidth };
 
-import type { Mode } from "../keys/modes.mjs";
+import type { Mode } from "../keys/modes.ts";
 import type { ConfigError } from "../config/config.ts";
 import type { FindStatus } from "../page/find.ts";
 import type { HintAction } from "../page/hints.ts";
@@ -335,7 +335,9 @@ export function truncate(text: string, width: number, how: "end" | "middle") {
   const budget = width - 1;
   if (how === "end") return take(parts, budget).out.join("") + ELLIPSIS;
   const head = take(parts, Math.ceil(budget / 2));
-  const tail = take(parts.slice().reverse(), budget - head.used);
+  // Stryker disable next-line MethodExpression: reversing `parts` itself would do too, it is not read again
+  const backwards = parts.slice();
+  const tail = take(backwards.reverse(), budget - head.used);
   return head.out.join("") + ELLIPSIS + tail.out.reverse().join("");
 }
 
@@ -380,7 +382,9 @@ export function truncateUrl(
   if (room >= 2) return head + truncate(rest, room, "end");
   if (room === 1) return head + ELLIPSIS;
   const tail = rest ? ELLIPSIS : "";
+  // Stryker disable next-line StringLiteral: hostTails yields at least once, so this is always replaced
   let last = "";
+  // Stryker disable next-line StringLiteral: pre is never that text, and an unshown first candidate is all cutBefore changes
   for (const candidate of hostTails(host, origin.base, pre !== "")) {
     if (textWidth(candidate + tail) <= width) return candidate + tail;
     last = candidate;
@@ -403,6 +407,7 @@ function* hostTails(host: string, base: string, cutBefore: boolean) {
   const labels = host.split(".");
   const keep = base.split(".").length;
   for (let k = 0; k <= labels.length - keep; k++) {
+    // Stryker disable next-line StringLiteral: a first candidate without a cut before it is never shown; see urlMinWidth
     const lead = k > 0 || cutBefore ? ELLIPSIS : "";
     yield lead + labels.slice(k).join(".");
   }
@@ -414,6 +419,7 @@ function urlMinWidth(text: string, origin: UrlOrigin) {
   if (!at) return Math.min(12, textWidth(text));
   const host = text.slice(at.start, at.end);
   const rest = text.slice(at.end) ? 1 : 0;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: only the last candidate is read, and its lead is the ellipsis whatever cutBefore is
   const tails = [...hostTails(host, origin.base, at.start > 0)];
   return Math.min(textWidth(text), textWidth(tails.at(-1)!) + rest);
 }
@@ -474,6 +480,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     find = null,
     agent = null,
     toolbarHidden = false,
+    // Stryker disable next-line StringLiteral: only "insecure" is ever compared with
     security = "neutral",
     privateWindow = false,
     sharing = [],
@@ -868,6 +875,7 @@ export function statusSegments(input: StatusInput): Segment[] {
     right.push(
       seg({
         id: "url",
+        // Stryker disable next-line ObjectLiteral: the branch above takes the hidden toolbar, so keepHttp is false here, its default
         text: displayUrl(tab.url, { keepHttp: toolbarHidden }),
         fg: "--vimma-fg-dim",
         side: "right",
@@ -1000,6 +1008,7 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
       const text = truncateUrl(s.text, w - excess, s.origin);
       out[i] = text === null ? null : { ...s, text };
     } else if (s.cut !== "none" && w - Math.min(s.min, w) >= excess) {
+      // Stryker disable next-line StringLiteral: a URL segment never gets here, its own branch above takes the same room test
       out[i] = { ...s, text: truncate(s.text, w - excess, s.cut === "url" ? "end" : s.cut) };
     } else {
       out[i] = null;
@@ -1007,7 +1016,9 @@ export function fitStatus(segments: readonly Segment[], width: number): Segment[
   }
   // A kept segment takes back what the others freed (with its separator, if it had to go), the
   // most important first (`kept` is in giving-way order), then the mode its full word.
-  for (const i of kept.slice().reverse()) {
+  // Stryker disable next-line MethodExpression: reversing `kept` itself would do too, it is not read again
+  const giveBack = kept.slice();
+  for (const i of giveBack.reverse()) {
     const s = segments[i]!;
     const now = out[i] ? textWidth(out[i]!.text) : -1;
     const room = now + width - statusWidth(current());

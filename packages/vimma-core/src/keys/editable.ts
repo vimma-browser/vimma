@@ -7,29 +7,49 @@
  * actor. See docs/specs/m1-core-logic.md § Insert detection for the rules and their sources.
  */
 
-/**
- * @typedef {object} EditableDescriptor
- * @property {string} tagName              any case (XHTML is lowercase)
- * @property {string} [type]               `<input type>`, any case; missing or "" = "text"
- * @property {boolean} [readOnly]          the IDL property (input, textarea)
- * @property {boolean} [disabled]          `element.matches(":disabled")`
- * @property {boolean} [isContentEditable] the computed IDL property (inherits)
- * @property {string} [contentEditable]    the attribute, used only when isContentEditable is absent
- * @property {string | null} [role]        the role attribute (its first token is used)
- * @property {boolean} [ariaReadOnly]      aria-readonly="true" on the element
- * @property {boolean} [ariaDisabled]      aria-disabled="true" on the element or an ancestor
- *                                         (blocks ARIA-role widgets only, not native editables)
- * @property {boolean} [designMode]        `ownerDocument.designMode === "on"`
- * @property {readonly string[]} [classes] the element's own class tokens
- */
-/** @typedef {{ editable: boolean, reason: string }} EditableResult */
-/** @typedef {"auto" | "never" | "always"} InsertSiteMode */
-/** @typedef {{ match: string, insert: InsertSiteMode }} InsertSiteRule */
+import type { Mode } from "./modes.ts";
+
+export interface EditableDescriptor {
+  /** upper or lower case (XHTML is lowercase) */
+  tagName: string;
+  /** `<input type>`, in upper or lower case; missing or "" = "text" */
+  type?: string;
+  /** the IDL property (input, textarea) */
+  readOnly?: boolean;
+  /** `element.matches(":disabled")` */
+  disabled?: boolean;
+  /** the computed IDL property (inherits) */
+  isContentEditable?: boolean;
+  /** the attribute, used only when isContentEditable is absent */
+  contentEditable?: string;
+  /** the role attribute (its first token is used) */
+  role?: string | null;
+  /** aria-readonly="true" on the element */
+  ariaReadOnly?: boolean;
+  /**
+   * aria-disabled="true" on the element or an ancestor (blocks ARIA-role widgets only, not native
+   * editables)
+   */
+  ariaDisabled?: boolean;
+  /** `ownerDocument.designMode === "on"` */
+  designMode?: boolean;
+  /** the element's own class tokens */
+  classes?: readonly string[];
+}
+export interface EditableResult {
+  editable: boolean;
+  reason: string;
+}
+export type InsertSiteMode = "auto" | "never" | "always";
+export interface InsertSiteRule {
+  match: string;
+  insert: InsertSiteMode;
+}
 /**
  * `focusin`: an element received focus. `recheck`: anything else (focusout, a blur, a page
  * change), which may leave insert mode but never enters it.
- * @typedef {"focusin" | "recheck"} InsertTrigger
  */
+export type InsertTrigger = "focusin" | "recheck";
 
 /** `<input>` types that take no typed characters. Every other type, known or not, is text. */
 export const TEXT_INPUT_EXCLUDED_TYPES = Object.freeze([
@@ -70,8 +90,9 @@ export const KNOWN_EDITORS = Object.freeze(
     { name: "quill", classes: ["ql-editor"] },
   ].map((e) => Object.freeze({ name: e.name, classes: Object.freeze(e.classes) })),
 );
-/** @type {Map<string, string>} */
-const EDITOR_BY_CLASS = new Map(KNOWN_EDITORS.flatMap((e) => e.classes.map((c) => [c, e.name])));
+const EDITOR_BY_CLASS: Map<string, string> = new Map(
+  KNOWN_EDITORS.flatMap((e) => e.classes.map((c) => [c, e.name])),
+);
 
 /** Native controls: an editor focus class on one of these (a search-panel button) means nothing. */
 const NATIVE_CONTROLS = new Set([
@@ -87,11 +108,13 @@ const NATIVE_CONTROLS = new Set([
   "textarea",
 ]);
 
-/** @type {readonly InsertTrigger[]} */
-export const INSERT_TRIGGERS = Object.freeze(["focusin", "recheck"]);
+export const INSERT_TRIGGERS: readonly InsertTrigger[] = Object.freeze(["focusin", "recheck"]);
 
-/** @type {readonly InsertSiteMode[]} */
-export const INSERT_SITE_MODES = Object.freeze(["auto", "never", "always"]);
+export const INSERT_SITE_MODES: readonly InsertSiteMode[] = Object.freeze([
+  "auto",
+  "never",
+  "always",
+]);
 
 const EDITABLE_CE = new Set(["true", "", "plaintext-only"]);
 
@@ -105,9 +128,8 @@ export const INSERT_ENTER = "vimma_enter";
 /**
  * Vim's insert-mode keys in text fields (docs/specs/key-handling-batch.md § 2): chord → the
  * editor's own command, so the edit is one undo step, or INSERT_ENTER.
- * @type {Readonly<Record<string, string>>}
  */
-const INSERT_EDIT_KEYS = Object.freeze({
+const INSERT_EDIT_KEYS: Readonly<Record<string, string>> = Object.freeze({
   "ctrl+w": "cmd_deleteWordBackward",
   "ctrl+u": "cmd_deleteToBeginningOfLine",
   "ctrl+h": "cmd_deleteCharBackward",
@@ -118,9 +140,8 @@ const INSERT_EDIT_KEYS = Object.freeze({
 /**
  * What each text-field key does in a field, by editor command, for the reason a prefix on one is
  * refused (the config's and the setup's prefix step: docs/specs/setup-v2.md decision 21).
- * @type {Readonly<Record<string, string>>}
  */
-export const INSERT_EDIT_DOES = Object.freeze({
+export const INSERT_EDIT_DOES: Readonly<Record<string, string>> = Object.freeze({
   cmd_deleteWordBackward: "deletes a word",
   cmd_deleteToBeginningOfLine: "deletes to the start of the line",
   cmd_deleteCharBackward: "deletes a character",
@@ -138,11 +159,12 @@ export const INSERT_EDIT_COMMANDS = Object.freeze(
 /**
  * The editor command a chord runs in a text field, or null. On macOS Cocoa's own key bindings
  * already make ctrl+h a backspace, so Vimma adds none there.
- * @param {string} chord  canonical (formatKey)
- * @param {{ mac?: boolean }} [options]
- * @returns {string | null}
+ * @param chord  canonical (formatKey)
  */
-export function insertEditCommand(chord, { mac = false } = {}) {
+export function insertEditCommand(
+  chord: string,
+  { mac = false }: { mac?: boolean } = {},
+): string | null {
   if (mac && chord === "ctrl+h") return null;
   return INSERT_EDIT_KEYS[chord] ?? null;
 }
@@ -151,10 +173,11 @@ export function insertEditCommand(chord, { mac = false } = {}) {
  * Every chord of Vim's text-field keys on this platform, with what it runs (insertEditCommand),
  * for the prefix, which cannot be one of them (config: key-handling-batch.md; setup: setup-v2.md
  * decision 21).
- * @param {{ mac?: boolean }} [options]
- * @returns {[chord: string, command: string][]}
  */
-export function insertEditChords({ mac = false } = {}) {
+export function insertEditChords({ mac = false }: { mac?: boolean } = {}): [
+  chord: string,
+  command: string,
+][] {
   return Object.keys(INSERT_EDIT_KEYS).flatMap((chord) => {
     const command = insertEditCommand(chord, { mac });
     return command ? [[chord, command]] : [];
@@ -166,10 +189,8 @@ export function insertEditChords({ mac = false } = {}) {
  * when one is the prefix (setup-v2.md decision 21, #1410). Linux: GTK's word keys and Firefox's
  * ctrl+insert (dom/events/ShortcutKeyDefinitions.cpp); macOS: Cocoa's Emacs keys
  * (StandardKeyBinding.dict).
- * @param {{ mac?: boolean }} [options]
- * @returns {Record<string, string>}
  */
-export function nativeFieldKeys({ mac = false } = {}) {
+export function nativeFieldKeys({ mac = false }: { mac?: boolean } = {}): Record<string, string> {
   if (!mac) {
     return {
       "ctrl+backspace": "deletes a word",
@@ -191,22 +212,23 @@ export function nativeFieldKeys({ mac = false } = {}) {
   };
 }
 
-/**
- * @param {boolean} editable
- * @param {string} reason
- * @returns {EditableResult}
- */
-const result = (editable, reason) => Object.freeze({ editable, reason });
+const result = (editable: boolean, reason: string): EditableResult =>
+  Object.freeze({ editable, reason });
 
 /** Longest string field `parseDescriptor` accepts (tag names, types, roles, classes). */
 export const DESCRIPTOR_MAX_STRING = 256;
 /** Most class tokens `parseDescriptor` accepts. */
 export const DESCRIPTOR_MAX_CLASSES = 64;
 
-/** @param {unknown} v */
-const isShortString = (v) => typeof v === "string" && v.length <= DESCRIPTOR_MAX_STRING;
-/** @type {readonly ["readOnly", "disabled", "isContentEditable", "ariaReadOnly", "ariaDisabled", "designMode"]} */
-const BOOLEAN_FIELDS = Object.freeze([
+const isShortString = (v: unknown) => typeof v === "string" && v.length <= DESCRIPTOR_MAX_STRING;
+const BOOLEAN_FIELDS: readonly [
+  "readOnly",
+  "disabled",
+  "isContentEditable",
+  "ariaReadOnly",
+  "ariaDisabled",
+  "designMode",
+] = Object.freeze([
   "readOnly",
   "disabled",
   "isContentEditable",
@@ -219,28 +241,25 @@ const BOOLEAN_FIELDS = Object.freeze([
  * A descriptor received from a content process, which may be compromised: a fresh copy with
  * only the known fields, each of its exact type and within the length caps, or null if any
  * field is wrong. Never throws.
- * @param {unknown} value
- * @returns {EditableDescriptor | null}
  */
-export function parseDescriptor(value) {
+export function parseDescriptor(value: unknown): EditableDescriptor | null {
   try {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-    const v = /** @type {Record<string, unknown>} */ (value);
+    const v = value as Record<string, unknown>;
     const { tagName, type, contentEditable, role, classes } = v;
     if (!isShortString(tagName) || tagName === "") return null;
-    /** @type {EditableDescriptor} */
-    const d = { tagName: /** @type {string} */ (tagName) };
+    const d: EditableDescriptor = { tagName: tagName as string };
     if (type !== undefined) {
       if (!isShortString(type)) return null;
-      d.type = /** @type {string} */ (type);
+      d.type = type as string;
     }
     if (contentEditable !== undefined) {
       if (!isShortString(contentEditable)) return null;
-      d.contentEditable = /** @type {string} */ (contentEditable);
+      d.contentEditable = contentEditable as string;
     }
     if (role !== undefined) {
       if (role !== null && !isShortString(role)) return null;
-      d.role = /** @type {string | null} */ (role);
+      d.role = role as string | null;
     }
     for (const key of BOOLEAN_FIELDS) {
       const b = v[key];
@@ -252,7 +271,7 @@ export function parseDescriptor(value) {
       if (!Array.isArray(classes) || classes.length > DESCRIPTOR_MAX_CLASSES) return null;
       const copy = [...classes];
       if (!copy.every(isShortString)) return null;
-      d.classes = /** @type {string[]} */ (copy);
+      d.classes = copy as string[];
     }
     return d;
   } catch {
@@ -262,12 +281,13 @@ export function parseDescriptor(value) {
 
 /**
  * Whether keys typed into the described element belong to the page (insert mode).
- * @param {EditableDescriptor} d
- * @param {{ site?: InsertSiteMode, trigger?: InsertTrigger }} [options] `site`: the matched
- *   `[sites."<host>"]` table's `insert`; `trigger`: what made the host ask
- * @returns {EditableResult}
+ * @param options `site`: the matched `[sites."<host>"]` table's `insert`; `trigger`: what made
+ *   the host ask
  */
-export function isEditable(d, { site = "auto", trigger = "focusin" } = {}) {
+export function isEditable(
+  d: EditableDescriptor,
+  { site = "auto", trigger = "focusin" }: { site?: InsertSiteMode; trigger?: InsertTrigger } = {},
+): EditableResult {
   if (!INSERT_SITE_MODES.includes(site)) throw new TypeError(`unknown insert site mode "${site}"`);
   if (!INSERT_TRIGGERS.includes(trigger))
     throw new TypeError(`unknown insert trigger "${trigger}"`);
@@ -298,7 +318,9 @@ export function isEditable(d, { site = "auto", trigger = "focusin" } = {}) {
   const editor =
     NATIVE_CONTROLS.has(tag) || d.contentEditable?.toLowerCase() === "false"
       ? undefined
-      : (d.classes ?? []).map((c) => EDITOR_BY_CLASS.get(c)).find(Boolean);
+      : // Stryker disable next-line ArrayDeclaration: no editor class is named by the placeholder, so an empty list and a one-word list find no editor alike
+        (d.classes ?? []).map((c) => EDITOR_BY_CLASS.get(c)).find(Boolean);
+  // Stryker disable next-line OptionalChaining,StringLiteral: split always returns at least one string, and no role named by the placeholder is in ROLES
   const role = (d.role ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   if (editor || ROLES.has(role)) {
     if (d.ariaDisabled) return result(false, "aria-disabled");
@@ -312,27 +334,32 @@ export function isEditable(d, { site = "auto", trigger = "focusin" } = {}) {
  * The mode after a focus change, for the host's focus tracking. Only a `focusin` of an editable
  * element enters insert (or the explicit `i` action, which the host handles); a `recheck` can
  * only leave it. Modes other than normal and insert are left alone.
- * @param {{ mode: import("./modes.mjs").Mode, trigger: InsertTrigger,
- *   descriptor: EditableDescriptor, site?: InsertSiteMode }} change
- * @returns {import("./modes.mjs").Mode}
  */
-export function insertModeAfterFocus({ mode, trigger, descriptor, site = "auto" }) {
+export function insertModeAfterFocus({
+  mode,
+  trigger,
+  descriptor,
+  site = "auto",
+}: {
+  mode: Mode;
+  trigger: InsertTrigger;
+  descriptor: EditableDescriptor;
+  site?: InsertSiteMode;
+}): Mode {
   if (mode !== "normal" && mode !== "insert") return mode;
   const { editable } = isEditable(descriptor, { site, trigger });
   if (mode === "insert") return editable ? "insert" : "normal";
   return editable && trigger === "focusin" ? "insert" : "normal";
 }
 
-/** @param {string} host */
-const normaliseHost = (host) =>
+const normaliseHost = (host: string) =>
   host
     .toLowerCase()
     .replace(/\.$/, "")
     .replace(/^\[(.*)\]$/, "$1");
 
 /** IPv4 and IPv6 literals (and anything with a colon, such as a stray port) match exactly. */
-/** @param {string} host */
-const isLiteral = (host) => host.includes(":") || /^\d+(\.\d+){3}$/.test(host);
+const isLiteral = (host: string) => host.includes(":") || /^\d+(\.\d+){3}$/.test(host);
 
 /**
  * The `[sites."<host>"]` rule for a hostname (`URL.hostname`: no port; IPv6 in brackets).
@@ -340,16 +367,14 @@ const isLiteral = (host) => host.includes(":") || /^\d+(\.\d+){3}$/.test(host);
  * `www.example.com`, not `badexample.com`); IP literals match only exactly. The longest match
  * wins, the earlier rule on a tie. Case and a trailing dot are ignored. A host with a port
  * (`example.com:8080`) is not a hostname and matches only a rule written exactly so.
- * @template {{ match: string }} R
- * @param {string} host
- * @param {readonly R[]} rules
- * @returns {R | undefined}
  */
-export function matchSiteRule(host, rules) {
+export function matchSiteRule<R extends { match: string }>(
+  host: string,
+  rules: readonly R[],
+): R | undefined {
   const h = normaliseHost(host);
   const literal = isLiteral(h);
-  /** @type {R | undefined} */
-  let best;
+  let best: R | undefined;
   let bestLength = -1;
   for (const rule of rules) {
     const m = normaliseHost(rule.match);

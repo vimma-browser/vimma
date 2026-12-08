@@ -7,7 +7,7 @@ import {
   noGrant,
   promptKey,
   questionLine,
-} from "../src/agent/agent-prompt.mjs";
+} from "../src/agent/agent-prompt.ts";
 import { isConsequential, mayAllowHere } from "../src/agent/agent-checkpoint.ts";
 import type { SentFields } from "../src/agent/agent-checkpoint.ts";
 

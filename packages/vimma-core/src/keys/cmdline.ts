@@ -6,60 +6,82 @@
  * The `:` command line: parsing, completion and history. See docs/specs/m1-core-logic.md
  * § Command line.
  */
-import { ACTIONS, closest, resolveActionName } from "./actions.mjs";
+import { ACTIONS, closest, resolveActionName } from "./actions.ts";
 import { scoreField } from "../ui/picker.ts";
 import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
 
-/** @import { Action } from "./dispatcher.mjs" */
+import type { Action } from "./dispatcher.ts";
+import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
-/**
- * @typedef {object} CommandDef
- * @property {string} name
- * @property {readonly string[]} aliases
- * @property {"none" | "optional" | "required"} argument
- * @property {string} action       the action id, run without text (or with it, absent textAction)
- * @property {string} [textAction] the action id when text is given, if it differs
- * @property {string} [text]       fixed text the action always runs with (`:about`)
- * @property {boolean} [exact]     its name and aliases run only typed in full, never abbreviated
- * @property {string} description
- */
-/** @typedef {{ code: string, message: string, suggestions: readonly string[] }} CommandError */
-/**
- * @typedef {{ kind: "run", command: string, action: Action, text?: string }
- *   | { kind: "empty" }
- *   | { kind: "error", error: CommandError }} CommandResult
- */
+export interface CommandDef {
+  name: string;
+  aliases: readonly string[];
+  argument: "none" | "optional" | "required";
+  /** the action id, run without text (or with it, absent textAction) */
+  action: string;
+  /** the action id when text is given, if it differs */
+  textAction?: string;
+  /** fixed text the action always runs with (`:about`) */
+  text?: string;
+  /** its name and aliases run only typed in full, never abbreviated */
+  exact?: boolean;
+  description: string;
+}
+export interface CommandError {
+  code: string;
+  message: string;
+  suggestions: readonly string[];
+}
+export type CommandResult =
+  | { kind: "run"; command: string; action: Action; text?: string }
+  | { kind: "empty" }
+  | { kind: "error"; error: CommandError };
 /**
  * `value` replaces the whole line; `label`, if any, is what the list shows (an argument's text
  * without its command).
- * @typedef {{ value: string, kind: "command" | "action" | "argument", description: string,
- *   label?: string }} Candidate
  */
-/** @typedef {{ name: string, description: string }} AliasCompletion */
+export interface Candidate {
+  value: string;
+  kind: "command" | "action" | "argument";
+  description: string;
+  label?: string;
+}
+export interface AliasCompletion {
+  name: string;
+  description: string;
+}
 /**
  * What arguments complete to: names by `ARGUMENT_KINDS` key, and `search`, the `@aliases`
  * `:open` completes, as AliasCompletion.
- * @typedef {Readonly<Record<string, readonly string[] | readonly AliasCompletion[]>>}
- *   CompletionArgs
  */
-/**
- * @typedef {object} History
- * @property {readonly string[]} entries oldest first
- * @property {number} limit
- * @property {number | null} index      the recalled entry, null when not browsing
- * @property {string} draft             the line as typed before the first Up
- */
+export type CompletionArgs = Readonly<
+  Record<string, readonly string[] | readonly AliasCompletion[]>
+>;
+export interface History {
+  /** oldest first */
+  entries: readonly string[];
+  limit: number;
+  /** the recalled entry, null when not browsing */
+  index: number | null;
+  /** the line as typed before the first Up */
+  draft: string;
+}
 
-/**
- * @param {string} name
- * @param {CommandDef["argument"]} argument
- * @param {string} action
- * @param {string} description
- * @param {{ aliases?: string[], textAction?: string, text?: string, exact?: boolean }} [extra]
- * @returns {CommandDef}
- */
-const cmd = (name, argument, action, description, { aliases = [], textAction, text, exact } = {}) =>
+interface CommandExtra {
+  aliases?: string[];
+  textAction?: string;
+  text?: string;
+  exact?: boolean;
+}
+
+const cmd = (
+  name: string,
+  argument: CommandDef["argument"],
+  action: string,
+  description: string,
+  { aliases = [], textAction, text, exact }: CommandExtra = {},
+): CommandDef =>
   Object.freeze({
     name,
     aliases: Object.freeze(aliases),
@@ -75,8 +97,7 @@ const cmd = (name, argument, action, description, { aliases = [], textAction, te
  * The Vim-style commands (docs/guide.md, "The command line"; spec m1-cmdline). Any action name is
  * a command too.
  */
-/** @type {readonly CommandDef[]} */
-export const COMMANDS = Object.freeze([
+export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("open", "required", "page.open", "Open a URL in this tab"),
   cmd("tabnew", "optional", "tab.new", "New tab, optionally opening a URL"),
   cmd("tabrename", "optional", "tab.rename", "Rename tab (without a name: prompt)"),
@@ -251,17 +272,17 @@ export const COMMANDS = Object.freeze([
  * Action ids the commands use that actions.mjs does not define yet. The host spec adds them
  * (with `npm run gen-docs`) and empties this list.
  */
-export const PENDING_ACTIONS = Object.freeze(/** @type {string[]} */ ([]));
+export const PENDING_ACTIONS = Object.freeze<string[]>([]);
 
 /** `:toolbar`'s words, in completion order. */
-const TOOLBAR_WORDS = Object.freeze(/** @type {const} */ (["show", "hide"]));
+const TOOLBAR_WORDS = Object.freeze<["show", "hide"]>(["show", "hide"]);
 
 /**
  * `:toolbar [show|hide]` (docs/specs/toolbar-toggle.md decision 2): toggle without a word.
- * @param {string | undefined} text
- * @returns {{ kind: "toggle" | "show" | "hide" } | { kind: "refuse", text: string }}
  */
-export function parseToolbarCommand(text) {
+export function parseToolbarCommand(
+  text: string | undefined,
+): { kind: "toggle" | "show" | "hide" } | { kind: "refuse"; text: string } {
   const word = (text ?? "").trim().toLowerCase();
   if (!word) return { kind: "toggle" };
   if (word === "show" || word === "hide") return { kind: word };
@@ -274,17 +295,22 @@ export function parseToolbarCommand(text) {
  * `:settings`' panes, in completion order: the ones a keyboard user goes to most (the start
  * page, search engines, privacy, sync). Each is about:preferences' own `#pane` name.
  */
-const SETTINGS_PANES = Object.freeze(/** @type {const} */ (["home", "search", "privacy", "sync"]));
+const SETTINGS_PANES = Object.freeze<["home", "search", "privacy", "sync"]>([
+  "home",
+  "search",
+  "privacy",
+  "sync",
+]);
 
 /**
  * `:settings [pane]`: about:preferences, or the pane's `#pane` URL.
- * @param {string | undefined} text
- * @returns {{ kind: "open", url: string } | { kind: "refuse", text: string }}
  */
-export function parseSettingsCommand(text) {
+export function parseSettingsCommand(
+  text: string | undefined,
+): { kind: "open"; url: string } | { kind: "refuse"; text: string } {
   const word = (text ?? "").trim().toLowerCase();
   if (!word) return { kind: "open", url: "about:preferences" };
-  if (/** @type {readonly string[]} */ (SETTINGS_PANES).includes(word)) {
+  if ((SETTINGS_PANES as readonly string[]).includes(word)) {
     return { kind: "open", url: `about:preferences#${word}` };
   }
   const near = closest(word, [...SETTINGS_PANES]);
@@ -292,26 +318,35 @@ export function parseSettingsCommand(text) {
   return { kind: "refuse", text: near ? `${refusal}: did you mean "${near}"?` : refusal };
 }
 
+interface BookmarksToolbarWords {
+  show: "shown";
+  hide: "hidden";
+  newtab: "newtab";
+}
+
 /** `:bookmarkstoolbar`'s words, in completion order, and the `[ui]` word each sets. */
-const BOOKMARKS_TOOLBAR_WORDS = Object.freeze(
-  /** @type {const} */ ({ show: "shown", hide: "hidden", newtab: "newtab" }),
-);
+const BOOKMARKS_TOOLBAR_WORDS = Object.freeze<BookmarksToolbarWords>({
+  show: "shown",
+  hide: "hidden",
+  newtab: "newtab",
+});
 
 /**
  * `:bookmarkstoolbar [show|hide|newtab]` (docs/specs/bookmarks-toolbar-hidden.md decision 5):
  * Firefox's own toggle without a word.
- * @param {string | undefined} text
- * @returns {{ kind: "toggle" }
- *   | { kind: "set", setting: import("../ui/bookmarks-toolbar.ts").BookmarksToolbarSetting }
- *   | { kind: "refuse", text: string }}
  */
-export function parseBookmarksToolbarCommand(text) {
+export function parseBookmarksToolbarCommand(
+  text: string | undefined,
+):
+  | { kind: "toggle" }
+  | { kind: "set"; setting: BookmarksToolbarSetting }
+  | { kind: "refuse"; text: string } {
   const word = (text ?? "").trim().toLowerCase();
   if (!word) return { kind: "toggle" };
   if (Object.hasOwn(BOOKMARKS_TOOLBAR_WORDS, word)) {
     return {
       kind: "set",
-      setting: BOOKMARKS_TOOLBAR_WORDS[/** @type {keyof typeof BOOKMARKS_TOOLBAR_WORDS} */ (word)],
+      setting: BOOKMARKS_TOOLBAR_WORDS[word as keyof typeof BOOKMARKS_TOOLBAR_WORDS],
     };
   }
   const near = closest(word, Object.keys(BOOKMARKS_TOOLBAR_WORDS));
@@ -326,10 +361,9 @@ const TAB_REFUSAL = ":tab takes a tab number (1, 2, …) or $";
  * `:tab [N|$]`: tab N of the workspace as `{N}gt` runs it, the last tab as `select_last_tab`,
  * the next tab without a number. The typed text goes along, so the host can say when there is
  * no tab N (`noTabText`), which `{N}gt` leaves unsaid as Vim does.
- * @param {string} text  the argument, trimmed
- * @returns {CommandResult}
+ * @param text  the argument, trimmed
  */
-function tabCommand(text) {
+function tabCommand(text: string): CommandResult {
   if (!text) return runResult("tab", { id: "tab.next" });
   if (text === "$") return runResult("tab", { id: "tab.goto_last" }, text);
   // Six digits at most, as `:{n}`: a longer number is no tab count anyone has.
@@ -345,10 +379,9 @@ const SLEEP_REFUSAL = ":sleep takes all or a tab number (1, 2, …)";
  * `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-11): the workspace's tabs, every
  * workspace's with `all`, or tab N as `{N}gt` numbers it, which goes along as typed for the
  * host's "no tab N".
- * @param {string} text  the argument, trimmed
- * @returns {CommandResult}
+ * @param text  the argument, trimmed
  */
-function sleepCommand(text) {
+function sleepCommand(text: string): CommandResult {
   if (!text) return runResult("sleep", { id: "tab.sleep" });
   if (text.toLowerCase() === "all") return runResult("sleep", { id: "tab.sleep" }, "all");
   if (/^[1-9]\d{0,5}$/.test(text))
@@ -358,13 +391,13 @@ function sleepCommand(text) {
 
 /**
  * What `:tab N` says when the workspace has fewer than N tabs.
- * @param {string} typed  N as typed
- * @param {number} length  the workspace's tabs
+ * @param typed  N as typed
+ * @param length  the workspace's tabs
  */
-export const noTabText = (typed, length) => `no tab ${typed} (this workspace has ${length})`;
+export const noTabText = (typed: string, length: number) =>
+  `no tab ${typed} (this workspace has ${length})`;
 
-/** @type {Map<string, CommandDef>} */
-const byWord = new Map();
+const byWord = new Map<string, CommandDef>();
 for (const c of COMMANDS) for (const w of [c.name, ...c.aliases]) byWord.set(w, c);
 
 /** Config names of actions, once each (aliases are left out of completion). */
@@ -373,10 +406,8 @@ const ACTION_NAMES = [...new Set(ACTIONS.map((a) => a.name))];
 /**
  * The action ids a word runs as a command (and its text action), or as an action's name. A word
  * can be both: `:downloads` is the downloads picker's command and the Library action's name.
- * @param {string} word @param {"command" | "action"} kind
- * @returns {string[]}
  */
-function wordIds(word, kind) {
+function wordIds(word: string, kind: "command" | "action"): string[] {
   if (kind === "action") {
     // Stryker disable next-line OptionalChaining: every ACTION_NAMES entry resolves
     const id = ACTION_NAMES.includes(word) ? resolveActionName(word)?.id : undefined;
@@ -386,8 +417,7 @@ function wordIds(word, kind) {
   return c ? idsOf(c) : [];
 }
 
-/** @param {CommandDef} c */
-function idsOf(c) {
+function idsOf(c: CommandDef) {
   return c.textAction ? [c.action, c.textAction] : [c.action];
 }
 
@@ -395,14 +425,15 @@ function idsOf(c) {
  * Whether `word`, as a command or as an action's name (`kind`), runs one of the `hidden`
  * action ids: an unfinished feature's, while its pref is off (CONTRIBUTING.md, "Unfinished
  * features": no command of it shows). Without a kind, whether every meaning of it is hidden.
- * @param {string} word @param {readonly string[]} hidden
- * @param {"command" | "action"} [kind]
- * @returns {boolean}
  */
-const isHidden = (word, hidden, kind) => {
+const isHidden = (
+  word: string,
+  hidden: readonly string[],
+  kind?: "command" | "action",
+): boolean => {
   if (!hidden.length) return false;
   if (!kind) {
-    const kinds = /** @type {const} */ (["command", "action"]).filter(
+    const kinds = (["command", "action"] satisfies ("command" | "action")[]).filter(
       (k) => wordIds(word, k).length > 0,
     );
     return kinds.length > 0 && kinds.every((k) => isHidden(word, hidden, k));
@@ -413,9 +444,8 @@ const isHidden = (word, hidden, kind) => {
 /**
  * A free-text argument: the rest of the line, trimmed, unquoted only when one pair of quotes
  * wraps all of it (`"my  tab"`), so apostrophes inside text (`Juuso's tab`) stay as typed.
- * @param {string} raw
  */
-function unwrap(raw) {
+function unwrap(raw: string) {
   const q = raw[0];
   if (raw.length >= 2 && (q === '"' || q === "'") && raw.endsWith(q)) {
     const inner = raw.slice(1, -1);
@@ -424,25 +454,13 @@ function unwrap(raw) {
   return raw;
 }
 
-/**
- * @param {string} code
- * @param {string} message
- * @param {string[]} [suggestions]
- * @returns {CommandResult}
- */
-const fail = (code, message, suggestions = []) =>
+const fail = (code: string, message: string, suggestions: string[] = []): CommandResult =>
   Object.freeze({
     kind: "error",
     error: Object.freeze({ code, message, suggestions: Object.freeze(suggestions) }),
   });
 
-/**
- * @param {string} command
- * @param {Action} action
- * @param {string} [text]
- * @returns {CommandResult}
- */
-const runResult = (command, action, text) =>
+const runResult = (command: string, action: Action, text?: string): CommandResult =>
   Object.freeze({
     kind: "run",
     command,
@@ -463,9 +481,8 @@ const MAX_SUGGEST = 2 * Math.max(...ALL_WORDS.map((w) => w.length));
 
 /**
  * Commands whose name or alias starts with `word`, once each.
- * @param {string} word
  */
-const commandsWithPrefix = (word, hidden = /** @type {readonly string[]} */ ([])) => [
+const commandsWithPrefix = (word: string, hidden: readonly string[] = []) => [
   ...new Set(
     [...byWord]
       .filter(
@@ -476,18 +493,23 @@ const commandsWithPrefix = (word, hidden = /** @type {readonly string[]} */ ([])
 ];
 
 /**
+/**
+ * parseCommandLine's options: `hidden`, action ids whose commands and names do not exist now (an
+ * unfinished feature's, while its pref is off).
+ */
+interface ParseOptions {
+  hidden?: readonly string[];
+}
+
+/**
  * Parse one command line (with or without leading colons, which Vim also accepts).
- * @param {string} line
- * @param {{ hidden?: readonly string[] }} [options]  action ids whose commands and names do
- *   not exist now (an unfinished feature's, while its pref is off)
- * @returns {CommandResult}
  */
 // Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
-export function parseCommandLine(line, { hidden = [] } = {}) {
+export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {}): CommandResult {
   const m = /^[\s:]*([^\s:]\S*)([\s\S]*)$/.exec(line);
   if (!m) return Object.freeze({ kind: "empty" });
-  const word = /** @type {string} */ (m[1]).toLowerCase();
-  const raw = /** @type {string} */ (m[2]).trim();
+  const word = m[1]!.toLowerCase();
+  const raw = m[2]!.trim();
   const text = unwrap(raw);
 
   // `:12` goes to page 12 of the PDF (docs/specs/pdf-mode.md Behaviour 2), as Vim's `:12` goes
@@ -502,8 +524,7 @@ export function parseCommandLine(line, { hidden = [] } = {}) {
     const def = found && !hidden.includes(found.id) ? found : undefined;
     if (def) {
       if (raw) return unexpected(word);
-      /** @type {Action} */
-      const action = { id: def.id };
+      const action: Action = { id: def.id };
       if (def.arg !== undefined) action.arg = def.arg;
       return runResult(word, action);
     }
@@ -547,20 +568,13 @@ export function parseCommandLine(line, { hidden = [] } = {}) {
   return runResult(command.name, { id }, command.text ?? text);
 }
 
-/**
- * @param {string} name
- * @param {string} [hint]
- */
-const unexpected = (name, hint = "") =>
+const unexpected = (name: string, hint = "") =>
   fail("unexpected-argument", `:${name} takes no argument${hint}`);
 
 /**
  * Subsequence match: the span of `text` the letters of `word` cover, or -1.
- * @param {string} word
- * @param {string} text
- * @returns {{ span: number, start: number } | null}
  */
-function fuzzy(word, text) {
+function fuzzy(word: string, text: string): { span: number; start: number } | null {
   let start = -1;
   let i = 0;
   for (const ch of word) {
@@ -572,25 +586,22 @@ function fuzzy(word, text) {
   return { span: i - start, start };
 }
 
-/** @type {Candidate[]} */
-const CANDIDATES = [
-  ...COMMANDS.flatMap((c) => [
-    { value: c.name, kind: /** @type {const} */ ("command"), description: c.description },
-    ...c.aliases.map((a) => ({
+const CANDIDATES: Candidate[] = [
+  ...COMMANDS.flatMap<Candidate>((c) => [
+    { value: c.name, kind: "command", description: c.description },
+    ...c.aliases.map<Candidate>((a) => ({
       value: a,
-      kind: /** @type {const} */ ("command"),
+      kind: "command",
       description: `${c.description} (short for :${c.name})`,
     })),
   ]),
   // An action whose name is a command running that same action would only repeat its row (#1414).
   // Stryker disable next-line OptionalChaining: every ACTION_NAMES entry resolves
   ...ACTION_NAMES.filter((name) => byWord.get(name)?.action !== resolveActionName(name)?.id).map(
-    (name) => ({
+    (name): Candidate => ({
       value: name,
-      kind: /** @type {const} */ ("action"),
-      description: /** @type {import("./actions.mjs").ActionDef} */ (
-        ACTIONS.find((a) => a.name === name)
-      ).description,
+      kind: "action",
+      description: ACTIONS.find((a) => a.name === name)!.description,
     }),
   ),
 ].map((c) => Object.freeze(c));
@@ -598,9 +609,8 @@ const CANDIDATES = [
 /**
  * What each `:api` subcommand does, by its first word, for the line under its candidate: a list
  * that said only "API command" left `record` and `export` among a dozen words to guess.
- * @type {Readonly<Record<string, string>>}
  */
-const API_SUBCOMMANDS = Object.freeze({
+const API_SUBCOMMANDS: Readonly<Record<string, string>> = Object.freeze({
   list: "list the services",
   add: "add a service from its OpenAPI address",
   refresh: "download a service's description again",
@@ -620,29 +630,29 @@ const API_SUBCOMMANDS = Object.freeze({
 /**
  * The description of an `:api` candidate (`record stop`, `refresh` alone and `--forget` do
  * something else than their first word's).
- * @param {string} words  the candidate after `api `
- * @returns {string}
+ * @param words  the candidate after `api `
  */
-function describeApi(words) {
+function describeApi(words: string): string {
   const w = words.trim();
   if (w === "record stop") return "end the recording";
   if (w === "refresh") return "download every description again";
   if (/^token \S+ --forget$/.test(w)) return "remove a service's token";
   const verb = w.split(" ")[0] ?? "";
   // The fallback covers a word added to the host's list before it gets a description here.
-  return Object.hasOwn(API_SUBCOMMANDS, verb)
-    ? /** @type {string} */ (API_SUBCOMMANDS[verb])
-    : "API command";
+  return Object.hasOwn(API_SUBCOMMANDS, verb) ? API_SUBCOMMANDS[verb]! : "API command";
 }
 
 /**
  * Commands that complete their argument: the list of names the host passes (its key in
  * `args`), or a fixed list core knows (`fixed`), and what a candidate says it is (`kind`, or
  * `describe` of the candidate when it differs from one to the next).
- * @type {Readonly<Record<string, { names: string, kind: string, fixed?: readonly string[],
- *   describe?: (name: string) => string }>>}
  */
-const ARGUMENT_KINDS = Object.freeze({
+const ARGUMENT_KINDS: Readonly<
+  Record<
+    string,
+    { names: string; kind: string; fixed?: readonly string[]; describe?: (name: string) => string }
+  >
+> = Object.freeze({
   addon: { names: "addon", kind: "add-on" },
   firefox: { names: "firefox", kind: "Firefox command" },
   // docs/specs/search-engines.md, decision 11: `@alias`, while it is the only word.
@@ -677,14 +687,18 @@ const ARGUMENT_KINDS = Object.freeze({
 /**
  * Candidates for a command's argument (`:addon bit` → `addon Bitwarden`): `names` matched
  * fuzzily (the pickers' scoring), best first; a blank argument lists them all in order.
- * @param {string} command  the command word as typed (`ws`, `workspace`)
- * @param {string} kind     what a candidate is, for its description
- * @param {string} text  the argument typed so far
- * @param {readonly string[]} names
- * @param {(name: string) => string} [describe]  a candidate's own description, in place of `kind`
- * @returns {Candidate[]}
+ * @param command  the command word as typed (`ws`, `workspace`)
+ * @param kind     what a candidate is, for its description
+ * @param text  the argument typed so far
+ * @param describe  a candidate's own description, in place of `kind`
  */
-function argumentCandidates(command, kind, text, names, describe) {
+function argumentCandidates(
+  command: string,
+  kind: string,
+  text: string,
+  names: readonly string[],
+  describe?: (name: string) => string,
+): Candidate[] {
   const t = text.trim();
   const ranked = t
     ? names
@@ -697,9 +711,9 @@ function argumentCandidates(command, kind, text, names, describe) {
         .map((r) => r.name)
     : [...names];
   return ranked.map((name) =>
-    Object.freeze({
+    Object.freeze<Candidate>({
       value: `${command} ${name}`,
-      kind: /** @type {const} */ ("argument"),
+      kind: "argument",
       description: describe ? describe(name) : kind,
       label: name,
     }),
@@ -709,12 +723,9 @@ function argumentCandidates(command, kind, text, names, describe) {
 /**
  * `:tab ` lists the workspace's tabs by number, each with its title (`args.tab`, in tab order):
  * digits keep the numbers they begin, other text the titles it matches fuzzily, best first.
- * @param {string} command  as typed (`tab`, `tabnext`)
- * @param {string} text
- * @param {readonly string[]} titles
- * @returns {Candidate[]}
+ * @param command  as typed (`tab`, `tabnext`)
  */
-function tabCandidates(command, text, titles) {
+function tabCandidates(command: string, text: string, titles: readonly string[]): Candidate[] {
   const t = text.trim();
   const numbered = titles.map((title, i) => ({ n: String(i + 1), title }));
   const shown = /^\d+$/.test(t)
@@ -729,9 +740,9 @@ function tabCandidates(command, text, titles) {
           .map((x) => x.r)
       : numbered;
   return shown.map(({ n, title }) =>
-    Object.freeze({
+    Object.freeze<Candidate>({
       value: `${command} ${n}`,
-      kind: /** @type {const} */ ("argument"),
+      kind: "argument",
       description: title,
       label: n,
     }),
@@ -741,20 +752,21 @@ function tabCandidates(command, text, titles) {
 /**
  * `:open @g` → `open @gh ` (search-engines decision 11): the aliases starting with the one word
  * typed, each with its engine, the words to follow after the space.
- * @param {string} command
- * @param {string} text
- * @param {readonly AliasCompletion[]} aliases  from searchCompletions
- * @returns {Candidate[]}
+ * @param aliases  from searchCompletions
  */
-function aliasCandidates(command, text, aliases) {
+function aliasCandidates(
+  command: string,
+  text: string,
+  aliases: readonly AliasCompletion[],
+): Candidate[] {
   if (!/^@\S*$/.test(text)) return [];
   const typed = text.toLowerCase();
   return aliases
     .filter((a) => a.name.startsWith(typed))
     .map((a) =>
-      Object.freeze({
+      Object.freeze<Candidate>({
         value: `${command} ${a.name} `,
-        kind: /** @type {const} */ ("argument"),
+        kind: "argument",
         description: a.description,
         label: a.name,
       }),
@@ -762,16 +774,23 @@ function aliasCandidates(command, text, aliases) {
 }
 
 /**
+ * completeCommandLine's options. The name is short so that the function's signature, with its
+ * `hidden` default, stays on the one line the Stryker comment above it covers.
+ */
+interface CL {
+  limit?: number;
+  args?: CompletionArgs;
+  hidden?: readonly string[];
+}
+
+/**
  * Completion candidates for the command word, or for the argument of a command that completes
  * one, from the names the host passes in `args` (`{ addon: [...], workspace: [...] }`, and
  * `search`: the `@aliases` with their engines).
- * @param {string} line
- * @param {{ limit?: number, args?: CompletionArgs, hidden?: readonly string[] }} [options]
- *   `hidden`: action ids whose commands are left out (parseCommandLine)
- * @returns {{ word: string, candidates: Candidate[] }}
+ * @param options  `hidden`: action ids whose commands are left out (parseCommandLine)
  */
 // Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
-export function completeCommandLine(line, { limit = 20, args = {}, hidden = [] } = {}) {
+export function completeCommandLine(line: string, { limit = 20, args = {}, hidden = [] }: CL = {}) {
   const rest = line.replace(/^[\s:]*/, "");
   const m = /^(\S*)(\s?)/.exec(rest);
   // Stryker disable next-line OptionalChaining,StringLiteral: the pattern matches every string, so `m[1]` is a string
@@ -780,20 +799,21 @@ export function completeCommandLine(line, { limit = 20, args = {}, hidden = [] }
   if (m?.[2]) {
     const entry = byWord.get(word);
     // A hidden command (an unfinished feature's) completes no argument, as it does not run.
+    // Stryker disable next-line StringLiteral: no command word is also an action name, so with no kind isHidden reads the same command meaning
     const command = entry && !isHidden(word, hidden, "command") ? entry.name : undefined;
     if (command === "tab") {
-      const text = rest.slice(/** @type {string} */ (m[1]).length + 1);
-      const titles = /** @type {readonly string[]} */ (args.tab ?? []);
+      const text = rest.slice(m[1]!.length + 1);
+      const titles = (args.tab as readonly string[] | undefined) ?? [];
       return { word, candidates: tabCandidates(word, text, titles).slice(0, limit) };
     }
     // Stryker disable next-line LogicalOperator: no command name is an Object.prototype key: spec is undefined, as null
     const spec = command && Object.hasOwn(ARGUMENT_KINDS, command) ? ARGUMENT_KINDS[command] : null;
     const names =
       spec && Object.hasOwn(args, spec.names)
-        ? /** @type {readonly string[]} */ (args[spec.names])
+        ? (args[spec.names] as readonly string[])
         : (spec?.fixed ?? undefined);
     if (!spec || !names) return { word, candidates: [] };
-    const text = rest.slice(/** @type {string} */ (m[1]).length + 1);
+    const text = rest.slice(m[1]!.length + 1);
     if (spec.names === "search") {
       return {
         word,
@@ -801,7 +821,7 @@ export function completeCommandLine(line, { limit = 20, args = {}, hidden = [] }
           word,
           text,
           // Stryker disable next-line ArrayDeclaration: only reached when args.search is set (it is `names`)
-          /** @type {readonly AliasCompletion[]} */ (args.search ?? []),
+          (args.search as readonly AliasCompletion[] | undefined) ?? [],
         ).slice(0, limit),
       };
     }
@@ -810,12 +830,9 @@ export function completeCommandLine(line, { limit = 20, args = {}, hidden = [] }
       candidates: argumentCandidates(word, spec.kind, text, names, spec.describe).slice(0, limit),
     };
   }
-  /** @type {Candidate[]} */
-  const exact = [];
-  /** @type {Candidate[]} */
-  const prefix = [];
-  /** @type {Array<{ c: Candidate, span: number, start: number }>} */
-  const loose = [];
+  const exact: Candidate[] = [];
+  const prefix: Candidate[] = [];
+  const loose: Array<{ c: Candidate; span: number; start: number }> = [];
   CANDIDATES.forEach((c) => {
     if (isHidden(c.value, hidden, c.kind === "action" ? "action" : "command")) return;
     if (c.value === word) exact.push(c);
@@ -830,11 +847,7 @@ export function completeCommandLine(line, { limit = 20, args = {}, hidden = [] }
   return { word, candidates: [...exact, ...prefix, ...loose.map((l) => l.c)].slice(0, limit) };
 }
 
-/**
- * @param {{ limit?: number }} [options]
- * @returns {History}
- */
-export function createHistory({ limit = 100 } = {}) {
+export function createHistory({ limit = 100 }: { limit?: number } = {}): History {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new RangeError(`history limit must be a positive integer, got ${limit}`);
   }
@@ -844,11 +857,8 @@ export function createHistory({ limit = 100 } = {}) {
 /**
  * Store an executed line: trimmed, once (the newest copy), at most `limit` lines; never an
  * `:api token` line.
- * @param {History} h
- * @param {string} line
- * @returns {History}
  */
-export function pushHistory(h, line) {
+export function pushHistory(h: History, line: string): History {
   const l = line.trim();
   // No `:api token` line is kept (docs/specs/agent-apis.md behaviour 5): a token pasted there,
   // after the name or in its place, would come back with Up, and one shaped like a name cannot
@@ -858,6 +868,7 @@ export function pushHistory(h, line) {
   if (
     parsed.kind === "run" &&
     parsed.command === "api" &&
+    // Stryker disable next-line StringLiteral: with no text, the placeholder does not start with the word token, as "" does not
     /^token(?:\s|$)/i.test((parsed.text ?? "").trim())
   ) {
     return Object.freeze({ ...h, index: null, draft: "" });
@@ -868,15 +879,12 @@ export function pushHistory(h, line) {
 
 /**
  * Up: the next older entry starting with the draft (the line as it was before the first Up).
- * @param {History} h
- * @param {string} current
- * @returns {{ history: History, text: string }}
  */
-export function historyPrevious(h, current) {
+export function historyPrevious(h: History, current: string): { history: History; text: string } {
   const draft = h.index === null ? current : h.draft;
   const from = h.index === null ? h.entries.length - 1 : h.index - 1;
   for (let i = from; i >= 0; i--) {
-    const e = /** @type {string} */ (h.entries[i]);
+    const e = h.entries[i]!;
     if (e.startsWith(draft)) return { history: Object.freeze({ ...h, index: i, draft }), text: e };
   }
   return { history: h, text: current };
@@ -884,14 +892,11 @@ export function historyPrevious(h, current) {
 
 /**
  * Down: the next newer matching entry, or past the newest the draft.
- * @param {History} h
- * @param {string} current
- * @returns {{ history: History, text: string }}
  */
-export function historyNext(h, current) {
+export function historyNext(h: History, current: string): { history: History; text: string } {
   if (h.index === null) return { history: h, text: current };
   for (let i = h.index + 1; i < h.entries.length; i++) {
-    const e = /** @type {string} */ (h.entries[i]);
+    const e = h.entries[i]!;
     if (e.startsWith(h.draft)) return { history: Object.freeze({ ...h, index: i }), text: e };
   }
   return { history: resetHistoryCursor(h), text: h.draft };
@@ -899,20 +904,21 @@ export function historyNext(h, current) {
 
 /**
  * After Enter or Esc: stop browsing.
- * @param {History} h
- * @returns {History}
  */
-export function resetHistoryCursor(h) {
+export function resetHistoryCursor(h: History): History {
   return Object.freeze({ ...h, index: null, draft: "" });
 }
 
-/**
- * @typedef {object} ArrowState
- * @property {string} line              the input's text
- * @property {number} shown             candidates the list holds (the cycle's while one runs)
- * @property {number | null} selected   the selected row while Up / Down or Tab cycle, else null
- * @property {boolean} browsing         an Up has recalled a history line, with no edit since
- */
+export interface ArrowState {
+  /** the input's text */
+  line: string;
+  /** candidates the list holds (the cycle's while one runs) */
+  shown: number;
+  /** the selected row while Up / Down or Tab cycle, else null */
+  selected: number | null;
+  /** an Up has recalled a history line, with no edit since */
+  browsing: boolean;
+}
 
 /**
  * Up / Down on the command line (docs/specs/cmdline-arrow-completion.md, #1222): whether the
@@ -920,11 +926,12 @@ export function resetHistoryCursor(h) {
  * row, as Tab; in the list Down moves on (wrapping, as Tab) and Up back, and Up on the first row
  * leaves the list for the typed text. Otherwise history: an empty line, a line with no matches,
  * Up before the list is entered (Vim's prefix search), and Down while a recalled line is shown.
- * @param {ArrowState} state
- * @param {1 | -1} direction  Down 1, Up -1
- * @returns {{ kind: "history" } | { kind: "select", index: number } | { kind: "leave" }}
+ * @param direction  Down 1, Up -1
  */
-export function cmdlineArrow({ line, shown, selected, browsing }, direction) {
+export function cmdlineArrow(
+  { line, shown, selected, browsing }: ArrowState,
+  direction: 1 | -1,
+): { kind: "history" } | { kind: "select"; index: number } | { kind: "leave" } {
   if (selected !== null && shown > 0) {
     if (direction > 0) return { kind: "select", index: (selected + 1) % shown };
     return selected === 0 ? { kind: "leave" } : { kind: "select", index: selected - 1 };

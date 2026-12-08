@@ -14,21 +14,25 @@
  * that press the next reply on the key, with its own mode and result.
  */
 
-/** @import { Mode } from "./modes.mjs" */
+import type { Mode } from "./modes.ts";
 
-/**
- * @template R
- * @typedef {{ key: string, result: R, mode: Mode, pressed: boolean,
- *   awaiting: boolean, stamp: number | null }} PageFirstEntry
- */
+export interface PageFirstEntry<R> {
+  key: string;
+  result: R;
+  mode: Mode;
+  pressed: boolean;
+  awaiting: boolean;
+  stamp: number | null;
+}
 
 /** The most page-first keys kept waiting (a page that never replies cannot grow the queue). */
 export const PAGE_FIRST_MAX = 16;
 
-/** @template R */
-export class PageFirstQueue {
+export class PageFirstQueue<R> {
+  /** oldest first: keys typed fast each wait for their own reply */
+  declare entries: PageFirstEntry<R>[];
+
   constructor() {
-    /** @type {PageFirstEntry<R>[]} oldest first: keys typed fast each wait for their own reply */
     this.entries = [];
   }
 
@@ -46,11 +50,10 @@ export class PageFirstQueue {
 
   /**
    * A page-first binding's keydown went to the page.
-   * @param {string} key  canonical chord
-   * @param {R} result
-   * @param {Mode} mode  the mode the key was dispatched in
+   * @param key  canonical chord
+   * @param mode  the mode the key was dispatched in
    */
-  defer(key, result, mode) {
+  defer(key: string, result: R, mode: Mode) {
     this.entries.push({ key, result, mode, pressed: false, awaiting: false, stamp: null });
     if (this.entries.length > PAGE_FIRST_MAX) this.entries.shift();
   }
@@ -60,11 +63,10 @@ export class PageFirstQueue {
    * for its reply. A keypress dispatched again at the browser (the page's process cannot take
    * input yet, EventStateManager::PostHandleKeyboardEvent) is sent no further: its press then
    * settles in this process, as `settle`.
-   * @param {string} key
-   * @param {number} stamp  the keypress's timeStamp
-   * @param {boolean} remote  the keypress targets a remote browser
+   * @param stamp  the keypress's timeStamp
+   * @param remote  the keypress targets a remote browser
    */
-  press(key, stamp, remote) {
+  press(key: string, stamp: number, remote: boolean) {
     const pending = this.entries.find((p) => !p.pressed && p.key === key);
     if (!pending) {
       const sent = this.sent(key, stamp);
@@ -79,11 +81,9 @@ export class PageFirstQueue {
 
   /**
    * The press whose keypress goes to a remote page and waits for that page's reply, or null.
-   * @param {string} key
-   * @param {number} stamp  the keypress's timeStamp
-   * @returns {PageFirstEntry<R> | null}
+   * @param stamp  the keypress's timeStamp
    */
-  sent(key, stamp) {
+  sent(key: string, stamp: number): PageFirstEntry<R> | null {
     return this.entries.find((p) => p.awaiting && p.key === key && p.stamp === stamp) ?? null;
   }
 
@@ -91,11 +91,9 @@ export class PageFirstQueue {
    * A remote page's reply: the press it answers, or null. A keypress Firefox's own shortcut
    * listener held back (GlobalKeyListener::HandleEventOnCaptureInSystemEventGroup) never came
    * to `press`; its reply settles the oldest unpressed binding on the key.
-   * @param {string} key
-   * @param {number} stamp  the reply's timeStamp, the keypress's
-   * @returns {PageFirstEntry<R> | null}
+   * @param stamp  the reply's timeStamp, the keypress's
    */
-  reply(key, stamp) {
+  reply(key: string, stamp: number): PageFirstEntry<R> | null {
     let at = this.entries.findIndex((p) => p.awaiting && p.key === key && p.stamp === stamp);
     if (at === -1) at = this.entries.findIndex((p) => !p.pressed && p.key === key);
     if (at === -1) return null;
@@ -105,10 +103,8 @@ export class PageFirstQueue {
   /**
    * The keypress after a parent-process page or a chrome field had it: the press `press` just
    * marked as staying in this process, or null.
-   * @param {string} key
-   * @returns {PageFirstEntry<R> | null}
    */
-  settle(key) {
+  settle(key: string): PageFirstEntry<R> | null {
     const at = this.entries.findIndex((p) => p.pressed && !p.awaiting && p.key === key);
     if (at === -1) return null;
     return this.entries.splice(at, 1)[0] ?? null;

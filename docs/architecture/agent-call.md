@@ -137,7 +137,7 @@ priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent
   fails when there is no agent workspace (containers off); `findAgentTab` answers
   `invalid-args` for any tab outside it, in the same words whether the tab is in another
   workspace, another window or another conversation's, so nothing leaks (M2).
-- The click rate is taken first (`actCalls`, a `CallRate` of core `agent.mjs`), before anything
+- The click rate is taken first (`actCalls`, a `CallRate` of core `agent.ts`), before anything
   else is learnt, so a refused call cannot loop; a used-up rate is `denied` with `busy` and a
   retry time (M32).
 - `inUse` refuses a tab the user is working in (`in-use`). `AgentDrive.element` resolves the label
@@ -149,7 +149,7 @@ priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent
   own (`opens`, an `OpenRate`), which a click never takes (vimma-mcp decision 46).
 - `AgentAct.payment` and `AgentAct.sent` read whether the click may pay and what a submission
   would send. Core's `isConsequential`, `mayAllowHere` and `allowanceKey`
-  (`packages/vimma-core/src/agent/agent-checkpoint.mjs`) decide whether a grant covers the form, and
+  (`packages/vimma-core/src/agent/agent-checkpoint.ts`) decide whether a grant covers the form, and
   whether `a` may allow that button on that site.
 
 Every refusal outside the gate is written to `:mcp log` through `AgentGate.note` (M23).
@@ -159,7 +159,7 @@ Every refusal outside the gate is written to `:mcp log` through `AgentGate.note`
 `ask` in `agent-commands.mjs` calls `AgentGate.request` with the tool name, a plain-data
 description of what the call touches, and `always` set for a submission or a payment. The gate
 (`host/AgentGate.sys.mjs`) puts the rules in core's `AgentQueue`
-(`packages/vimma-core/src/agent/agent.mjs`) and adds the clock:
+(`packages/vimma-core/src/agent/agent.ts`) and adds the clock:
 
 - `queue.ask` answers `run` when the connection's grant covers the call: it runs at once, with a
   notice and a log row. A harmless form is covered (`covered`); one that sends text, personal
@@ -210,7 +210,7 @@ gets no user activation (M26). Tests:
 A read takes a different last step: `COMMANDS["agent-read"]` loads a lazy tab, reads the text
 through Firefox's own `PageExtractor` actor and the selection through `VimmaActors.selection`,
 checks `stillAsAsked` again after everything is collected, and wraps page text in the
-untrusted-content delimiters (`wrapUntrusted` in core `agent.mjs`, M7, M8).
+untrusted-content delimiters (`wrapUntrusted` in core `agent.ts`, M7, M8).
 
 ## 7. The way back
 
@@ -263,7 +263,7 @@ comes back in through steps 1 to 3 with a one-time ticket instead of the token:
    discovery file for it.
 2. The ticket and port reach the CLI's `vimma-ctl mcp` only in the environment of the MCP
    configuration Vimma writes (`VIMMA_AGENT_TICKET`, `VIMMA_AGENT_PORT`, in core
-   `agent-cli.mjs`), never on a command line. `Env::from_process` and `AgentTicket::discovery` in
+   `agent-cli.ts`), never on a command line. `Env::from_process` and `AgentTicket::discovery` in
    `discovery.rs` read them; the discovery file is then never read.
 3. The hello names the ticket only by its id, HMAC-SHA256 of the ticket over `vimma-ticket` NUL;
    the server proves it knows the ticket before the client sends it.

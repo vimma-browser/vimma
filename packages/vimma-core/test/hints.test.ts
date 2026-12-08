@@ -24,8 +24,8 @@ import {
   HINT_AGENT_FRAMES_MS,
   HINT_SIZE_WAIT_MS,
 } from "../src/page/hints.ts";
-import { ACTIONS } from "../src/keys/actions.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+import { ACTIONS } from "../src/keys/actions.ts";
+import { parseKey } from "../src/keys/keys.ts";
 
 import type { HintState, ReplyTarget } from "../src/page/hints.ts";
 

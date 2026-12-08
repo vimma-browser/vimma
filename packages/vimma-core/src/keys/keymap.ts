@@ -6,17 +6,17 @@
  * Compile defaults + user config into per-mode tries for the dispatcher.
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract, § Config input.
  */
-import { removedAction, resolveActionName, suggestAction } from "./actions.mjs";
-import { parseCommandLine } from "./cmdline.mjs";
+import { removedAction, resolveActionName, suggestAction } from "./actions.ts";
+import { parseCommandLine } from "./cmdline.ts";
 import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.ts";
 import {
   INSERT_EDIT_DOES,
   insertEditChords,
   insertEditCommand,
   matchSiteRule,
-} from "./editable.mjs";
-import { SUGGESTION_ACTIONS } from "./suggestions.mjs";
-import { firefoxShortcuts } from "./firefox-keys.mjs";
+} from "./editable.ts";
+import { SUGGESTION_ACTIONS } from "./suggestions.ts";
+import { firefoxShortcuts } from "./firefox-keys.ts";
 import {
   KeyNotationError,
   displayBinding,
@@ -24,18 +24,18 @@ import {
   formatKey,
   parseBinding,
   parseKey,
-} from "./keys.mjs";
-import { MODES, isKeymapTable } from "./modes.mjs";
+} from "./keys.ts";
+import { MODES, isKeymapTable } from "./modes.ts";
 import { formatPath } from "../config/toml.ts";
 import { addonTargetText, parseAddonTarget } from "../ui/addon-run.ts";
 
-/** @import { Chord } from "./keys.mjs" */
-/** @import { BindingElement } from "./keys.mjs" */
-/** @import { ActionDef } from "./actions.mjs" */
-/** @import { Mode } from "./modes.mjs" */
-/** @import { UserConfig } from "../config/defaults.ts" */
-/** @import { Context } from "./modes.mjs" */
-/** @import { AddonTarget } from "../ui/addon-run.ts" */
+import type { Chord } from "./keys.ts";
+import type { BindingElement } from "./keys.ts";
+import type { ActionDef } from "./actions.ts";
+import type { Mode } from "./modes.ts";
+import type { UserConfig } from "../config/defaults.ts";
+import type { Context } from "./modes.ts";
+import type { AddonTarget } from "../ui/addon-run.ts";
 
 /** The overlay group of the `[addons.keys]` bindings, the actions' own Add-ons group. */
 export const ADDONS_GROUP = "Add-ons";
@@ -43,64 +43,75 @@ export const ADDONS_GROUP = "Add-ons";
 /**
  * A trie the keymap builds: one per mode, and `pdf` for normal mode in the pdf context
  * (docs/adr/024-keymap-contexts.md).
- * @typedef {Mode | "pdf"} KeymapTarget
  */
+export type KeymapTarget = Mode | "pdf";
 
-/** @type {readonly KeymapTarget[]} */
-const TARGETS = Object.freeze([...MODES, "pdf"]);
+const TARGETS: readonly KeymapTarget[] = Object.freeze([...MODES, "pdf"]);
 
 /**
  * The modes whose keys type into a text field: a page's field or the address bar, the `:` line,
  * the help overlay's filter. Vim's text-field keys there are the field's before a default
  * [keys] binding (docs/specs/key-handling-batch.md § 2).
- * @type {readonly KeymapTarget[]}
  */
-const TEXT_FIELD_MODES = Object.freeze(["insert", "command", "help"]);
+const TEXT_FIELD_MODES: readonly KeymapTarget[] = Object.freeze(["insert", "command", "help"]);
 
-/**
- * @typedef {object} TrieNode
- * @property {Map<string, TrieNode>} children   keyed by formatKey(chord)
- * @property {ActionDef} [action]
- * @property {string} label                     display text for pending() ("prefix", "g", ...)
- */
+export interface TrieNode {
+  /** keyed by formatKey(chord) */
+  children: Map<string, TrieNode>;
+  action?: ActionDef;
+  /** display text for pending() ("prefix", "g", ...) */
+  label: string;
+}
 
-/**
- * @typedef {object} Entry
- * @property {string} text        as written in config
- * @property {ActionDef} action
- * @property {string} seq         canonical concrete sequence, e.g. "ctrl+b c"
- * @property {Chord[]} chords
- * @property {string[]} labels
- * @property {"keys" | "modal"} layer
- * @property {Set<KeymapTarget>} modes  the modes it is bound in, and `pdf` for normal mode's pdf context
- * @property {boolean} user       written in the user's config, not a default
- * @property {string} [path]      [keys] only: where it is written, e.g. keys.new_tab[1]
- * @property {Set<KeymapTarget>} [shadowed]  [keys] only: the modes where a modal binding on the
- *   same sequence hides it; it is that binding's fallback there (keymap `fallback`)
- */
+export interface Entry {
+  /** as written in config */
+  text: string;
+  action: ActionDef;
+  /** canonical concrete sequence, e.g. "ctrl+b c" */
+  seq: string;
+  chords: Chord[];
+  labels: string[];
+  layer: "keys" | "modal";
+  /** the modes it is bound in, and `pdf` for normal mode's pdf context */
+  modes: Set<KeymapTarget>;
+  /** written in the user's config, not a default */
+  user: boolean;
+  /** [keys] only: where it is written, e.g. keys.new_tab[1] */
+  path?: string;
+  /**
+   * [keys] only: the modes where a modal binding on the same sequence hides it; it is that
+   * binding's fallback there (keymap `fallback`)
+   */
+  shadowed?: Set<KeymapTarget>;
+}
+
+/** An `[addons.keys]` target with the keys bound to it (keymap `addonKeys`). */
+export interface AddonKey {
+  name: string;
+  target: AddonTarget;
+  description: string;
+  bindings: string[];
+}
 
 export class KeymapError extends Error {
+  /** The message without path and suggestion, for callers that format those themselves. */
+  declare detail: string;
+  declare path: string;
+  declare suggestion: string | undefined;
+
   /**
-   * @param {string} message
-   * @param {string} path         config path, e.g. keys.new_tab[1]
-   * @param {string} [suggestion]
+   * @param path         config path, e.g. keys.new_tab[1]
    */
-  constructor(message, path, suggestion) {
+  constructor(message: string, path: string, suggestion?: string) {
     super(`${path}: ${message}${suggestion ? ` (did you mean "${suggestion}"?)` : ""}`);
     this.name = "KeymapError";
-    /** The message without path and suggestion, for callers that format those themselves. */
     this.detail = message;
     this.path = path;
     this.suggestion = suggestion;
   }
 }
 
-/**
- * @param {string} text
- * @param {string} path
- * @returns {ActionDef}
- */
-function resolveOrThrow(text, path) {
+function resolveOrThrow(text: string, path: string): ActionDef {
   const a = resolveActionName(text);
   if (a) return a;
   const why = removedAction(text);
@@ -111,12 +122,9 @@ function resolveOrThrow(text, path) {
 /**
  * The binding a `:` value stands for (docs/specs/firefox-keys.md decision 5): it runs the rest
  * as a command line. One definition per line, so the same line bound in two modes is one row.
- * @param {string} text   as written, `:firefox Tools:Downloads`
- * @param {string} path
- * @param {Map<string, ActionDef>} cache
- * @returns {ActionDef}
+ * @param text   as written, `:firefox Tools:Downloads`
  */
-function commandOrThrow(text, path, cache) {
+function commandOrThrow(text: string, path: string, cache: Map<string, ActionDef>): ActionDef {
   const line = text.replace(/^[\s:]+/, "").trim();
   const parsed = parseCommandLine(line);
   if (parsed.kind === "empty") throw new KeymapError("expected a command after :", path);
@@ -135,23 +143,14 @@ function commandOrThrow(text, path, cache) {
 /**
  * A prefix or leader written as a sequence (`ctrl+b ctrl+b`), which parseKey would read as one
  * chord with an odd modifier (#1273). A lone space is the space key.
- * @param {unknown} text
- * @param {string} path
- * @param {string} message
  */
-function oneChord(text, path, message) {
+function oneChord(text: unknown, path: string, message: string) {
   if (typeof text === "string" && /\s/.test(text.trim())) {
     throw new KeymapError(`${message}, got ${JSON.stringify(text)}`, path);
   }
 }
 
-/**
- * @template T
- * @param {() => T} fn
- * @param {string} path
- * @returns {T}
- */
-function notation(fn, path) {
+function notation<T>(fn: () => T, path: string): T {
   try {
     return fn();
   } catch (e) {
@@ -161,33 +160,22 @@ function notation(fn, path) {
   }
 }
 
-/**
- * @param {unknown} v
- * @param {string} path
- * @returns {string[]}
- */
-function asList(v, path) {
+function asList(v: unknown, path: string): string[] {
   if (typeof v === "string") return [v];
   if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v;
   throw new KeymapError("expected a key string or a list of key strings", path);
 }
 
-/**
- * @param {Mode} mode
- * @param {Context} context
- * @returns {KeymapTarget}
- */
-const target = (mode, context) => (mode === "normal" && context === "pdf" ? "pdf" : mode);
+const target = (mode: Mode, context: Context): KeymapTarget =>
+  mode === "normal" && context === "pdf" ? "pdf" : mode;
 
 /**
  * The modes a `[keys]` binding reaches, by its first key. A chord with ctrl, alt or meta, or a
  * function key (firefox-keys decision 7), works in every mode, as Firefox's own keys do. A leader
  * binding works in the side panel too: `<leader>n` closes what it opened (m3-workspaces 6); the
  * panel takes plain keys itself, so a leader there types nothing.
- * @param {BindingElement | undefined} first
- * @returns {KeymapTarget[]}
  */
-function keysModes(first) {
+function keysModes(first: BindingElement | undefined): KeymapTarget[] {
   const global =
     !!first &&
     ("special" in first
@@ -200,27 +188,24 @@ function keysModes(first) {
 
 /**
  * `a`, `a and b`, `a, b and c`.
- * @param {string[]} items
  */
-function listText(items) {
+function listText(items: string[]) {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
 /**
  * A trie over `entries`, which hold one binding per sequence.
- * @param {readonly Entry[]} entries
- * @returns {TrieNode}
  */
-function buildTrie(entries) {
-  /** @type {TrieNode} */
-  const root = { children: new Map(), label: "" };
+function buildTrie(entries: readonly Entry[]): TrieNode {
+  // Stryker disable next-line StringLiteral: only child nodes' labels are shown (dispatcher), never the root's
+  const root: TrieNode = { children: new Map(), label: "" };
   for (const e of entries) {
     let node = root;
     e.chords.forEach((c, i) => {
       const k = formatKey(c);
       let next = node.children.get(k);
       if (!next) {
-        next = { children: new Map(), label: /** @type {string} */ (e.labels[i]) };
+        next = { children: new Map(), label: e.labels[i]! };
         node.children.set(k, next);
       }
       node = next;
@@ -247,15 +232,15 @@ const KEPT_KEYS = Object.freeze({
  * prefix, alone or first (`esc`, `prefix`, with the reason in `message`), and more than one key
  * (`sequence`, with each key in `keys`), because Vimma consumes a sequence's first key and the
  * page would never see the second (site-unbind decision 1).
- * @param {string} text
- * @param {{ prefix: Chord, leader: Chord }} keys
- * @returns {{ ok: true, key: string }
- *   | { ok: false, why: "notation" | "esc" | "prefix", message: string }
- *   | { ok: false, why: "sequence", keys: string[] }}
  */
-export function readSiteKey(text, { prefix, leader }) {
-  /** @type {BindingElement[]} */
-  let els;
+export function readSiteKey(
+  text: string,
+  { prefix, leader }: { prefix: Chord; leader: Chord },
+):
+  | { ok: true; key: string }
+  | { ok: false; why: "notation" | "esc" | "prefix"; message: string }
+  | { ok: false; why: "sequence"; keys: string[] } {
+  let els: BindingElement[];
   try {
     els = parseBinding(text);
   } catch (e) {
@@ -266,7 +251,7 @@ export function readSiteKey(text, { prefix, leader }) {
   const keys = els.map((e) =>
     formatKey("special" in e ? (e.special === "prefix" ? prefix : leader) : e),
   );
-  const first = /** @type {string} */ (keys[0]);
+  const first = keys[0]!;
   if (first === "esc") return { ok: false, why: "esc", message: KEPT_KEYS.esc };
   if (first === formatKey(prefix)) return { ok: false, why: "prefix", message: KEPT_KEYS.prefix };
   if (keys.length !== 1) return { ok: false, why: "sequence", keys };
@@ -274,21 +259,18 @@ export function readSiteKey(text, { prefix, leader }) {
 }
 
 /**
- * @param {UserConfig} [user]
- * @param {{ mac?: boolean }} [options]  macOS's default keys (defaults.mjs MAC_KEYS) and inventory
+ * @param options  macOS's default keys (defaults.mjs MAC_KEYS) and inventory
  */
-export function compileKeymap(user = {}, { mac = false } = {}) {
+export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: boolean } = {}) {
   const defKeys = defaultKeys({ mac });
-  const defModal = /** @type {Record<string, unknown>} */ (DEFAULT_CONFIG.modal);
+  const defModal = DEFAULT_CONFIG.modal as Record<string, unknown>;
   const userKeys = user.keys ?? {};
-  const userModal = /** @type {Record<string, unknown>} */ (user.modal ?? {});
+  const userModal: Record<string, unknown> = user.modal ?? {};
   const userKeyNames = new Set(Object.keys(userKeys));
-  /** @type {Map<string, ActionDef>} */
-  const commandDefs = new Map();
-  /** @type {Set<string>} */
-  const overridden = new Set();
+  const commandDefs = new Map<string, ActionDef>();
+  const overridden = new Set<string>();
 
-  const prefixText = /** @type {string} */ (userKeys.prefix ?? defKeys.prefix);
+  const prefixText = (userKeys.prefix as string) ?? (defKeys.prefix as string);
   oneChord(prefixText, "keys.prefix", 'the prefix is one chord, such as "ctrl+b"');
   const prefix = notation(() => parseKey(prefixText), "keys.prefix");
   // Stryker disable next-line LogicalOperator: the default is true, so for an unset, true or false user value && gives the same on or off as ??
@@ -305,7 +287,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
       "keys.prefix",
     );
   }
-  const leaderText = /** @type {string} */ (userModal.leader ?? defModal.leader);
+  const leaderText = (userModal.leader as string) ?? (defModal.leader as string);
   oneChord(leaderText, "modal.leader", 'the leader is one key, such as "space"');
   const leader = notation(() => parseKey(leaderText), "modal.leader");
   const timeoutMs = userModal.timeout_ms ?? defModal.timeout_ms;
@@ -313,11 +295,9 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     throw new KeymapError("must be a non-negative number of milliseconds", "modal.timeout_ms");
   }
 
-  /**
-   * @param {BindingElement[]} els
-   * @returns {{ chords: Chord[], labels: string[], seq: string }}
-   */
-  const concretise = (els) => {
+  const concretise = (
+    els: BindingElement[],
+  ): { chords: Chord[]; labels: string[]; seq: string } => {
     const chords = els.map((e) =>
       "special" in e ? (e.special === "prefix" ? prefix : leader) : e,
     );
@@ -325,12 +305,10 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     return { chords, labels, seq: chords.map(formatKey).join(" ") };
   };
 
-  /** @type {Entry[]} */
-  const entries = [];
+  const entries: Entry[] = [];
 
   // [keys] layer: user lists replace default lists per action (Herdr semantics).
-  /** @type {Record<string, string | string[]>} */
-  const keyTable = { ...defKeys };
+  const keyTable: Record<string, string | string[]> = { ...defKeys };
   for (const [name, value] of Object.entries(userKeys)) {
     if (name === "prefix") continue;
     const path = formatPath(["keys", name]);
@@ -342,7 +320,9 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   }
   for (const [name, value] of Object.entries(keyTable)) {
     if (name === "prefix") continue;
+    // Stryker disable next-line ArrayDeclaration,StringLiteral: the path only names an error, and the loop above already resolved every user name; defaults always resolve
     const action = resolveOrThrow(name, formatPath(["keys", name]));
+    // Stryker disable next-line ArrayDeclaration,StringLiteral: the path only names an error, and the loop above already checked every user value; defaults are lists of strings
     asList(value, formatPath(["keys", name])).forEach((text, i) => {
       const path = formatPath(Array.isArray(value) ? ["keys", name, i] : ["keys", name]);
       const els = notation(() => parseBinding(text), path);
@@ -376,13 +356,12 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     }
   }
   for (const mode of TARGETS) {
-    /** @type {Map<string, Entry>} */
-    const bySeq = new Map();
-    const tables = [
-      [/** @type {Record<string, unknown>} */ (defModal[mode] ?? {}), false],
-      [/** @type {Record<string, unknown>} */ (userModal[mode] ?? {}), true],
+    const bySeq = new Map<string, Entry>();
+    const tables: [Record<string, unknown>, boolean][] = [
+      [(defModal[mode] as Record<string, unknown> | undefined) ?? {}, false],
+      [(userModal[mode] as Record<string, unknown> | undefined) ?? {}, true],
     ];
-    for (const [table, isUser] of /** @type {[Record<string, unknown>, boolean][]} */ (tables)) {
+    for (const [table, isUser] of tables) {
       for (const [text, value] of Object.entries(table)) {
         const path = `modal.${mode}.${JSON.stringify(text)}`;
         if (typeof value !== "string") throw new KeymapError("expected an action name", path);
@@ -445,8 +424,8 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   // is the field's there, as in Vim. A binding the user added stays and wins, as for ctrl+w; one
   // that repeats the default (a config.toml copied from defaults.toml) is still the default.
   if (insertEditing !== false) {
-    /** @type {Set<string>} action name and sequence of each default [keys] binding */
-    const defaults = new Set();
+    /** action name and sequence of each default [keys] binding */
+    const defaults = new Set<string>();
     for (const [name, value] of Object.entries(defKeys)) {
       // Stryker disable next-line StringLiteral: no action is named prefix, so reading its chord as a binding adds an entry no binding matches
       if (name === "prefix") continue;
@@ -482,8 +461,8 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     });
   }
 
-  /** @type {Set<string>} the chords [firefox] enable gives back to Firefox */
-  const givenBack = new Set();
+  /** the chords [firefox] enable gives back to Firefox */
+  const givenBack = new Set<string>();
   // [firefox] enable gives a chord back to Firefox (docs/specs/firefox-keys.md decision 9): the
   // default bindings on it go, in every mode. A modal default goes only when it is that Firefox
   // key's own action (normal-mode esc is stop_loading); the side panel's esc stays the panel's.
@@ -498,7 +477,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
         .map((r) => r.action),
     );
     for (const e of entries) {
-      if (e.modes.size === 0 || formatKey(/** @type {Chord} */ (e.chords[0])) !== chord) continue;
+      if (e.modes.size === 0 || formatKey(e.chords[0]!) !== chord) continue;
       if (e.user) {
         const table = e.layer === "keys" ? "keys" : `modal.${[...e.modes][0]}`;
         throw new KeymapError(
@@ -511,7 +490,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
       if (
         e.layer === "keys" ||
         firefoxActions.has(e.action.name) ||
-        /** @type {ReadonlySet<unknown>} */ (SUGGESTION_ACTIONS).has(e.action.id)
+        (SUGGESTION_ACTIONS as ReadonlySet<unknown>).has(e.action.id)
       ) {
         e.modes.clear();
         e.shadowed?.clear();
@@ -522,8 +501,8 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   // A [keys] binding the user wrote wins over a default [keys] binding of the same sequence, in
   // the modes both are bound in, with a warning (#1633): a newer Vimma's new default key must not
   // refuse a config.toml that already uses that key. The default action keeps its other keys.
-  /** @type {[Entry, Entry][]} each user binding and the default it took a key from */
-  const taken = [];
+  /** each user binding and the default it took a key from */
+  const taken: [Entry, Entry][] = [];
   for (const u of entries) {
     if (u.layer !== "keys" || !u.user) continue;
     for (const d of entries) {
@@ -545,10 +524,9 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   // same key does. It is read after every other table, so that a key another binding has, in any
   // of those modes, is refused at the entry and names that binding: only that binding is dropped,
   // and the other bindings, its own included, stand.
-  /** @type {Map<string, ActionDef & { addon: AddonTarget }>} by name, in config order */
-  const addonDefs = new Map();
-  /** @type {{ path: string, message: string }[]} */
-  const addonRefused = [];
+  /** by name, in config order */
+  const addonDefs = new Map<string, ActionDef & { addon: AddonTarget }>();
+  const addonRefused: { path: string; message: string }[] = [];
   for (const [key, value] of Object.entries(user.addons?.keys ?? {})) {
     const at = formatPath(["addons", "keys", key]);
     const read = parseAddonTarget(key);
@@ -591,7 +569,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
         addonRefused.push({ path, message });
         return;
       }
-      if (givenBack.has(formatKey(/** @type {Chord} */ (chords[0])))) {
+      if (givenBack.has(formatKey(chords[0]!))) {
         const message = `${JSON.stringify(binding)} is given back to Firefox in [firefox] enable`;
         addonRefused.push({ path, message });
         return;
@@ -602,8 +580,10 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
         seq,
         chords,
         labels,
+        // Stryker disable next-line StringLiteral: the later readers of layer test for "modal" (listBindings) or with shadowed (fallback), which an add-on entry never is or has
         layer: "keys",
         modes: new Set(modes),
+        // Stryker disable next-line BooleanLiteral: add-on entries are added after every check that reads user
         user: true,
         path,
       });
@@ -611,13 +591,10 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   }
 
   // Build one trie per mode and one for the pdf context; detect conflicts within each.
-  /** @type {Record<string, TrieNode>} */
-  const tries = {};
-  /** @type {Record<string, Entry[]>} */
-  const perMode = {};
+  const tries: Record<string, TrieNode> = {};
+  const perMode: Record<string, Entry[]> = {};
   for (const mode of TARGETS) {
-    /** @type {Map<string, Entry>} */
-    const seen = new Map();
+    const seen = new Map<string, Entry>();
     for (const e of entries) {
       if (!e.modes.has(mode)) continue;
       const prev = seen.get(e.seq);
@@ -633,16 +610,14 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
       if (!prev) seen.set(e.seq, e);
     }
     perMode[mode] = [...seen.values()];
-    tries[mode] = buildTrie(/** @type {Entry[]} */ (perMode[mode]));
+    tries[mode] = buildTrie(perMode[mode]!);
   }
 
   // [sites."<host>"] unbind (docs/specs/site-unbind.md): each table's first keys, which the
   // page gets in normal and insert mode instead of every binding they start.
-  /** @type {Map<string, { match: string, keys: Set<string> }>} */
-  const siteRules = new Map();
+  const siteRules = new Map<string, { match: string; keys: Set<string> }>();
   for (const [match, table] of Object.entries(user.sites ?? {})) {
-    /** @type {Set<string>} */
-    const keys = new Set();
+    const keys = new Set<string>();
     const at = ["sites", match, "unbind"];
     const list = table?.unbind ?? [];
     if (!Array.isArray(list)) throw new KeymapError("expected a list of keys", formatPath(at));
@@ -653,7 +628,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
       if (read.ok) keys.add(read.key);
       else if (read.why === "notation") throw new KeymapError(read.message, path);
       else if (read.why === "sequence") {
-        const first = /** @type {string} */ (read.keys[0]);
+        const first = read.keys[0]!;
         throw new KeymapError(
           `must be one key: on a site, "${first}" gives the page ${first} and every sequence it starts`,
           path,
@@ -665,20 +640,14 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   }
   const rules = [...siteRules.values()];
   const anyUnbound = rules.some((r) => r.keys.size > 0);
-  /** @type {Map<string, TrieNode>} built on first use (decision 6), keyed by mode and host */
-  const siteTries = new Map();
+  /** built on first use (decision 6), keyed by mode and host */
+  const siteTries = new Map<string, TrieNode>();
 
-  /**
-   * @param {string} name
-   * @param {(text: string) => string} show
-   * @returns {string[]}
-   */
-  const listBindings = (name, show) => {
-    /** @type {string[]} */
-    const out = [];
+  const listBindings = (name: string, show: (text: string) => string): string[] => {
+    const out: string[] = [];
     for (const e of entries) {
       if (e.action.name !== name || e.modes.size === 0) continue;
-      const mode = /** @type {KeymapTarget} */ ([...e.modes][0]);
+      const mode = [...e.modes][0]!;
       const keys = show(e.text);
       const text = e.layer === "modal" && mode !== "normal" ? `${keys} [${mode}]` : keys;
       if (!out.includes(text)) out.push(text);
@@ -692,7 +661,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     overridden.add(name);
     const kept = listBindings(name, (text) => text);
     return {
-      path: /** @type {string} */ (u.path),
+      path: u.path!,
       message: kept.length
         ? `"${u.text}" takes ${name}'s default key; ${name} keeps ${listText(kept)}`
         : `"${u.text}" takes ${name}'s default key, so ${name} has no key:` +
@@ -713,13 +682,9 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     /**
      * The trie a key is looked up in: the mode's, or the pdf context's in normal mode; on a site
      * that `site()` named, without the keys it unbinds (docs/specs/site-unbind.md).
-     * @param {Mode} mode
-     * @param {Context} [context]
-     * @param {string | null} [site]
-     * @returns {TrieNode}
      */
-    trie: (mode, context = "page", site = null) => {
-      const base = /** @type {TrieNode} */ (tries[target(mode, context)]);
+    trie: (mode: Mode, context: Context = "page", site: string | null = null): TrieNode => {
+      const base = tries[target(mode, context)]!;
       // Decision 2: only where keys go to the page; Vimma's modes and the PDF viewer keep theirs.
       if (site === null || context !== "page" || (mode !== "normal" && mode !== "insert")) {
         return base;
@@ -729,9 +694,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
       const key = `${mode} ${site}`;
       let trie = siteTries.get(key);
       if (!trie) {
-        const kept = /** @type {Entry[]} */ (perMode[mode]).filter(
-          (e) => !rule.keys.has(formatKey(/** @type {Chord} */ (e.chords[0]))),
-        );
+        const kept = perMode[mode]!.filter((e) => !rule.keys.has(formatKey(e.chords[0]!)));
         trie = buildTrie(kept);
         siteTries.set(key, trie);
       }
@@ -745,17 +708,14 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     /**
      * Whether `site` (from `site()`) gives the page `key` (canonical chord, `ctrl+w`), so that
      * Vimma neither runs a binding on it nor edits a field with it (decision 9).
-     * @param {string | null} site
-     * @param {string} key
      */
-    unbinds: (site, key) => site !== null && !!siteRules.get(site)?.keys.has(key),
+    unbinds: (site: string | null, key: string) =>
+      site !== null && !!siteRules.get(site)?.keys.has(key),
     /**
      * The `[sites."<host>"]` table, as written, whose `unbind` applies on `host` (a page's
      * `URL.hostname`), or null: none matches, or the most specific match unbinds nothing.
-     * @param {string} host
-     * @returns {string | null}
      */
-    site: (host) => {
+    site: (host: string): string | null => {
       // Stryker disable next-line LogicalOperator: a shortcut only; with no keys unbound, or no host (matchSiteRule skips an empty table name), no rule with keys matches
       if (!anyUnbound || !host) return null;
       const rule = matchSiteRule(host, rules);
@@ -764,44 +724,34 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     /**
      * One `:siteunbind` argument read as config.toml reads an `unbind` entry, with this keymap's
      * prefix and leader (readSiteKey).
-     * @param {string} text
      */
-    siteKey: (text) => readSiteKey(text, { prefix, leader }),
+    siteKey: (text: string) => readSiteKey(text, { prefix, leader }),
     /** Every `[sites."<host>"]` table, as written, in file order. */
     siteTables: () => [...siteRules.keys()],
     /**
      * The keys `table` (as written) gives the page, canonical, in the order listed.
-     * @param {string} table
-     * @returns {string[]}
      */
-    siteKeys: (table) => [...(siteRules.get(table)?.keys ?? [])],
+    siteKeys: (table: string): string[] => [...(siteRules.get(table)?.keys ?? [])],
     /** What it was compiled from, for withSiteUnbinds. */
     source: Object.freeze({ user, mac }),
-    /**
-     * @param {Mode} mode
-     * @param {Context} [context]
-     */
     // Stryker disable next-line StringLiteral: only "pdf" picks another trie (target), so any other default reads the page's
-    sequences: (mode, context = "page") =>
-      /** @type {Entry[]} */ (perMode[target(mode, context)]).map((e) => ({
+    sequences: (mode: Mode, context: Context = "page") =>
+      perMode[target(mode, context)]!.map((e) => ({
         seq: e.seq,
         name: e.action.name,
       })),
     /**
      * Binding texts as written in config. Modal bindings outside normal mode carry their mode.
-     * @param {string} name
      */
-    bindingsFor: (name) => listBindings(name, (text) => text),
+    bindingsFor: (name: string) => listBindings(name, (text) => text),
     /**
      * The first key of every binding not written with `prefix`, in any mode, with the action
      * it runs (the first found): a chord the prefix cannot also be, since the prefix would take
      * it from that action (docs/specs/setup-v2.md decision 21). Bindings written with `prefix`
      * move with it, and an unbound one is no longer the action's.
-     * @returns {Map<string, string>}
      */
-    keysOutsidePrefix: () => {
-      /** @type {Map<string, string>} */
-      const out = new Map();
+    keysOutsidePrefix: (): Map<string, string> => {
+      const out = new Map<string, string>();
       for (const e of entries) {
         const first = e.chords[0];
         if (!first || e.modes.size === 0 || e.labels[0] === "prefix") continue;
@@ -814,9 +764,9 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
      * The keys a user presses for each binding, for help and listings: `prefix+b` shows as
      * `ctrl+b b` with this keymap's prefix and leader (displayBinding). Modal bindings outside
      * normal mode carry their mode: `esc [panel]`.
-     * @param {string} name
      */
-    keysFor: (name) => listBindings(name, (text) => displayBinding(text, { prefix, leader })),
+    keysFor: (name: string) =>
+      listBindings(name, (text) => displayBinding(text, { prefix, leader })),
     /**
      * What prefix and leader stand for, e.g. `prefix = ctrl+b · leader = space`. The leader is
      * named only when a live binding uses it: none of the defaults do.
@@ -825,23 +775,19 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
       entries.some((e) => e.modes.size > 0 && e.labels.includes("leader"))
         ? `prefix = ${displayKey(prefix)} · leader = ${displayKey(leader)}`
         : `prefix = ${displayKey(prefix)}`,
-    /** @param {string} name */
-    isOverridden: (name) => overridden.has(name),
+    isOverridden: (name: string) => overridden.has(name),
     /**
      * The [keys] binding a modal binding on `seq` hides in `mode`, or null: what a suggestion key
      * runs outside a list (docs/specs/page-suggestions.md decision 6).
-     * @param {Mode} mode
-     * @param {string} seq  canonical sequence, `ctrl+p`
-     * @returns {ActionDef | null}
+     * @param seq  canonical sequence, `ctrl+p`
      */
-    fallback: (mode, seq) =>
+    fallback: (mode: Mode, seq: string): ActionDef | null =>
       entries.find((e) => e.layer === "keys" && e.seq === seq && e.shadowed?.has(mode))?.action ??
       null,
     /**
      * The `:` bindings, one per command line, in config order: the overlay's Commands group.
-     * @returns {{ line: string, bindings: string[], name: string }[]}
      */
-    commands: () =>
+    commands: (): { line: string; bindings: string[]; name: string }[] =>
       [...commandDefs.values()]
         .map((d) => ({
           line: d.description,
@@ -852,9 +798,8 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
     /**
      * The `[addons.keys]` entries that bind a key, one per target, in config order: the
      * overlay's rows in the Add-ons group (docs/specs/keyboard-logins.md behaviour 12).
-     * @returns {{ name: string, target: AddonTarget, description: string, bindings: string[] }[]}
      */
-    addonKeys: () =>
+    addonKeys: (): AddonKey[] =>
       [...addonDefs.values()]
         .map((d) => ({
           name: d.name,
@@ -866,7 +811,7 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
   };
 }
 
-/** @typedef {ReturnType<typeof compileKeymap>} Keymap */
+export type Keymap = ReturnType<typeof compileKeymap>;
 
 /**
  * `keymap` with more keys given to the page per table (`:siteunbind` until restart,
@@ -874,17 +819,18 @@ export function compileKeymap(user = {}, { mac = false } = {}) {
  * or make a table of their own, so that they follow the file's rules exactly. A key that
  * config.toml has since made the prefix (or that this keymap refuses for another reason) is
  * left out, so a reload of config.toml never fails on a key given earlier.
- * @param {Keymap} keymap  config.toml's
- * @param {ReadonlyMap<string, readonly string[]>} extra  canonical keys by table
- * @returns {Keymap}
+ * @param keymap  config.toml's
+ * @param extra  canonical keys by table
  */
-export function withSiteUnbinds(keymap, extra) {
+export function withSiteUnbinds(
+  keymap: Keymap,
+  extra: ReadonlyMap<string, readonly string[]>,
+): Keymap {
   if (extra.size === 0) return keymap;
   const { user, mac } = keymap.source;
   // Without a prototype, a table named after a page's host such as `__proto__` is an own key
   // like any other: on a plain object, assigning it would set the copy's prototype instead.
-  /** @type {NonNullable<UserConfig["sites"]>} */
-  const sites = Object.assign(Object.create(null), user.sites);
+  const sites: NonNullable<UserConfig["sites"]> = Object.assign(Object.create(null), user.sites);
   for (const [table, all] of extra) {
     const keys = all.filter((k) => keymap.siteKey(k).ok);
     if (keys.length === 0) continue;

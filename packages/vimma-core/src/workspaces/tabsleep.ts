@@ -6,7 +6,7 @@
 // per tab and calls Firefox's discard; the rules live here, so that the check and `:sleep`
 // agree on what is safe.
 
-import { matchSiteRule } from "../keys/editable.mjs";
+import { matchSiteRule } from "../keys/editable.ts";
 
 /** How often the host checks (decision 2): a tab sleeps up to this long after its limit. */
 export const SLEEP_CHECK_MS = 5 * 60_000;

@@ -12,20 +12,28 @@
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedHeader } from "./agent.ts";
 import { MAX_RETRY_AFTER, RECORD_STOPS } from "../control/control.ts";
 import { LOAD_ERRORS, NOT_LOADED, errorPageText } from "./load-errors.ts";
-import { saveResultLine } from "./agent-save.mjs";
+import { saveResultLine } from "./agent-save.ts";
 import { recordStartText, recordStopResultText } from "../api/record-ask.mjs";
+import type { ToolContent } from "./agent-providers.ts";
 
+export type { ToolContent };
+export type CallToolResult = { content: ToolContent[]; isError?: boolean };
 /**
- * @typedef {import("./agent-providers.mjs").ToolContent} ToolContent
- * @typedef {{ content: ToolContent[], isError?: boolean }} CallToolResult
- * @typedef {Readonly<Record<string, unknown>>} AgentResult
- *   An agent command's result as Vimma sent it: every value is checked where it is read, and a
- *   result of another shape is refused as a broken control protocol (mcp/render.rs does the
- *   same).
- * @typedef {{ kind: "denied", reason: string, waitedS?: number, message?: string,
- *   retryAfterMs?: number, noRetry?: boolean }
- *   | { kind: "refused", code: string, message: string }} Failure
+ * An agent command's result as Vimma sent it: every value is checked where it is read, and a
+ * result of another shape is refused as a broken control protocol (mcp/render.rs does the
+ * same).
  */
+export type AgentResult = Readonly<Record<string, unknown>>;
+export type Failure =
+  | {
+      kind: "denied";
+      reason: string;
+      waitedS?: number;
+      message?: string;
+      retryAfterMs?: number;
+      noRetry?: boolean;
+    }
+  | { kind: "refused"; code: string; message: string };
 
 /** Each agent tool's command (mcp/command.rs, `ToolCall::command`). */
 export const TOOL_COMMANDS = Object.freeze({
@@ -56,14 +64,15 @@ const FLAGS = new Set(["elements", "labels", "full", "release", "read"]);
 /**
  * The agent command for a tool call, or null for a tool that is not an agent tool. The
  * arguments keep their names; the command's validator checks them as it checks a socket's.
- * @param {string} name @param {Record<string, unknown>} args
- * @returns {{ command: string, args: Record<string, unknown> } | null}
  */
-export function toolCommand(name, args) {
+export function toolCommand(
+  name: string,
+  args: Record<string, unknown>,
+): { command: string; args: Record<string, unknown> } | null {
   // Own keys only: a model's "toString" is no tool, and its "__proto__" argument stays a key
   // (fromEntries defines it) for the command's validator to refuse.
   const command = Object.hasOwn(TOOL_COMMANDS, name)
-    ? /** @type {Record<string, string>} */ (TOOL_COMMANDS)[name]
+    ? (TOOL_COMMANDS as Record<string, string>)[name]
     : undefined;
   if (!command) return null;
   const out = Object.fromEntries(
@@ -91,43 +100,40 @@ const LIST_STEPS = new Set(["agent-open", "agent-activate", "agent-fill", "agent
 /** The arguments of a read that ask for something other than the overview. */
 const READ_WHOLE_OR_PART = ["section", "find", "offset", "format"];
 
-/** @param {string} text @returns {ToolContent} */
-const item = (text) => ({ type: "text", text });
+const item = (text: string): ToolContent => ({ type: "text", text });
 
-/** @param {string} message @returns {CallToolResult} */
-const toolError = (message) => ({ content: [item(message)], isError: true });
+const toolError = (message: string): CallToolResult => ({
+  content: [item(message)],
+  isError: true,
+});
 
 class Broken extends Error {}
 
 /**
  * A part of a result that may be anything: reading a key of a value that is not an object gives
  * undefined (or a string's own property, which no check below takes), never a throw.
- * @typedef {AgentResult | null | undefined} Part
  */
+export type Part = AgentResult | null | undefined;
+/** A step's read, whose part is read through `?.` as a part of anything is. */
+type ReadReply = (AgentResult & { readonly part?: Part }) | null | undefined;
 
-/** @param {unknown} v @param {string} key @returns {string} */
-function field(v, key) {
-  const value = /** @type {Part} */ (v)?.[key];
+function field(v: unknown, key: string): string {
+  const value = (v as Part)?.[key];
   if (typeof value !== "string") throw new Broken(`Vimma's result has no string ${key}`);
   return value;
 }
 
-/** @param {unknown} v @param {string} key @returns {boolean} */
-function flag(v, key) {
-  const value = /** @type {Part} */ (v)?.[key];
+function flag(v: unknown, key: string): boolean {
+  const value = (v as Part)?.[key];
   if (typeof value !== "boolean") throw new Broken(`Vimma's result has no boolean ${key}`);
   return value;
 }
 
-/**
- * A find's passage: a section number (or null) and an offset, nothing else.
- * @param {unknown} p
- */
-function passageOk(p) {
+/** A find's passage: a section number (or null) and an offset, nothing else. */
+function passageOk(p: unknown) {
   if (typeof p !== "object" || p === null || Array.isArray(p)) return false;
-  const { section, offset } = /** @type {Record<string, unknown>} */ (p);
-  const count = (/** @type {unknown} */ v) =>
-    Number.isSafeInteger(v) && /** @type {number} */ (v) >= 0;
+  const { section, offset } = p as Record<string, unknown>;
+  const count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
   return (
     Object.keys(p).length === 2 &&
     Object.hasOwn(p, "section") &&
@@ -137,38 +143,37 @@ function passageOk(p) {
 }
 
 /** The fields of each kind of read part (control.mjs, `READ_PARTS`; mcp/render.rs). */
-const PART_FIELDS = /** @type {Record<string, string[]>} */ ({
+const PART_FIELDS: Record<string, string[]> = {
   overview: ["kind", "sections", "length", "cut"],
   section: ["kind", "n", "offset", "length", "next", "cut"],
   find: ["kind", "passages", "more"],
   range: ["kind", "from", "to", "total", "next"],
-});
+};
 
 /**
  * What a part of a read holds and how to read on (lean-page-reading Design 1 to 6), in
  * vimma-ctl's words (mcp/render.rs, `part_text`): Vimma's own line after the closing delimiter,
  * built from `part`'s numbers and flags alone, so that nothing of the page's stands outside the
  * delimiters (security.md M7).
- * @param {unknown} raw
  */
-function partText(raw) {
-  const part = /** @type {Part} */ (raw);
+function partText(raw: unknown) {
+  const part = raw as Part;
   const kind = part?.kind;
   if (typeof kind !== "string") throw new Broken("Vimma's read part has no kind");
   const fields = (Object.hasOwn(PART_FIELDS, kind) && PART_FIELDS[kind]) || [];
   // The field's name is the reply's, so it is left out of a message the model reads.
-  if (Object.keys(/** @type {object} */ (part)).some((k) => !fields.includes(k))) {
+  if (Object.keys(part as object).some((k) => !fields.includes(k))) {
     throw new Broken("Vimma's read part has a field it does not know");
   }
-  const count = (/** @type {string} */ key) => {
+  const count = (key: string) => {
     const v = part?.[key];
-    if (!Number.isSafeInteger(v) || /** @type {number} */ (v) < 0) {
+    if (!Number.isSafeInteger(v) || (v as number) < 0) {
       throw new Broken(`Vimma's read part has no count ${key}`);
     }
-    return /** @type {number} */ (v);
+    return v as number;
   };
-  const next = (/** @type {string} */ key) => (part?.[key] === null ? null : count(key));
-  const partFlag = (/** @type {string} */ key) => {
+  const next = (key: string) => (part?.[key] === null ? null : count(key));
+  const partFlag = (key: string) => {
     const v = part?.[key];
     if (typeof v !== "boolean") throw new Broken(`Vimma's read part has no boolean ${key}`);
     return v;
@@ -235,31 +240,28 @@ function partText(raw) {
 }
 
 /** One string inside the untrusted-content delimiters, each exactly once (security.md M7). */
-function wrappedText(/** @type {unknown} */ v) {
+function wrappedText(v: unknown) {
   if (typeof v !== "string") return null;
   const open = `${UNTRUSTED_OPEN}\n`;
   const close = `\n${UNTRUSTED_CLOSE}`;
-  const once = (/** @type {string} */ s) => v.split(s).length === 2;
+  const once = (s: string) => v.split(s).length === 2;
   return v.startsWith(open) && v.endsWith(close) && once(UNTRUSTED_OPEN) && once(UNTRUSTED_CLOSE)
     ? v
     : null;
 }
 
-/** @param {unknown} list @param {unknown} dropped */
-function wrappedList(list, dropped) {
+function wrappedList(list: unknown, dropped: unknown) {
   const wrapped = wrappedText(list);
-  return wrapped !== null && Number.isInteger(dropped) && /** @type {number} */ (dropped) >= 0
-    ? { wrapped, dropped: /** @type {number} */ (dropped) }
+  return wrapped !== null && Number.isInteger(dropped) && (dropped as number) >= 0
+    ? { wrapped, dropped: dropped as number }
     : null;
 }
 
 /**
  * An element list as items (agent-speed S3, S4): the intro, the list as Vimma wrapped it, and
  * the labels it left out as in the conversation's last list of the site, which are Vimma's words.
- * @param {string} tab @param {boolean} filtered @param {AgentResult} result
- * @returns {ToolContent[]}
  */
-function listItems(tab, filtered, result) {
+function listItems(tab: string, filtered: boolean, result: AgentResult): ToolContent[] {
   const list = wrappedList(result.elements, result.dropped);
   if (!list) {
     throw new Broken("Vimma's element list is not inside the untrusted-content delimiters");
@@ -290,29 +292,29 @@ function listItems(tab, filtered, result) {
 }
 
 /** A JSON string, as mcp/render.rs prints a title or a query: quoted, its quotes escaped. */
-const quoted = (/** @type {string} */ s) => JSON.stringify(s);
+const quoted = (s: string) => JSON.stringify(s);
 
 /**
  * The model's view of a command's result (mcp/render.rs, `success`); a result Vimma should never send
  * becomes the protocol failure mcp/render.rs reports.
- * @param {string} name  the tool @param {Record<string, unknown>} args  as the model sent them
- * @param {unknown} result  the agent command's
- * @returns {CallToolResult}
+ * @param name  the tool @param args  as the model sent them
+ * @param result  the agent command's
  */
-export function toolResult(name, args, result) {
+export function toolResult(
+  name: string,
+  args: Record<string, unknown>,
+  result: unknown,
+): CallToolResult {
   try {
     // Each tool's result is checked as an object (a field or a flag of it read through `?.`)
     // before anything else of it is read, so one that is not refuses as Broken.
     if (name === "vimma_api_call") {
       return Array.isArray(args.calls)
-        ? apiBatchResult(/** @type {AgentResult} */ (result))
-        : apiCallResult(/** @type {AgentResult} */ (result));
+        ? apiBatchResult(result as AgentResult)
+        : apiCallResult(result as AgentResult);
     }
-    const content = withApiHint(
-      /** @type {AgentResult} */ (result),
-      success(name, args, /** @type {AgentResult} */ (result)),
-    );
-    const failed = loadFailed(args, /** @type {AgentResult} */ (result));
+    const content = withApiHint(result as AgentResult, success(name, args, result as AgentResult));
+    const failed = loadFailed(args, result as AgentResult);
     return failed ? { content: [item(failed), ...content], isError: true } : { content };
   } catch (e) {
     if (!(e instanceof Broken)) throw e;
@@ -323,17 +325,14 @@ export function toolResult(name, args, result) {
 /** vimma-core's `API_SERVICE` (control.mjs), for a name Vimma puts in a result. */
 const SERVICE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
-/** @param {unknown} v @returns {v is string} */
-const isServiceName = (v) => typeof v === "string" && SERVICE_NAME.test(v);
+const isServiceName = (v: unknown): v is string => typeof v === "string" && SERVICE_NAME.test(v);
 
 /**
  * docs/specs/agent-apis.md behaviour 21, decision 23 (mcp/render.rs, `with_api_hint`): a page
  * tool's result on a site that a service's `sites` names says so under its header, one line a
  * service; Vimma names each service once per connection.
- * @param {AgentResult} result @param {ToolContent[]} content
- * @returns {ToolContent[]}
  */
-function withApiHint(result, content) {
+function withApiHint(result: AgentResult, content: ToolContent[]): ToolContent[] {
   const api = result?.api;
   if (api === undefined) return content;
   if (!Array.isArray(api)) throw new Broken("Vimma's result has an api hint that is not a list");
@@ -345,17 +344,19 @@ function withApiHint(result, content) {
     .join("");
   const at = content.findIndex((c) => c.type === "text");
   if (at === -1) return content;
-  const first = /** @type {{ type: "text", text: string }} */ (content[at]);
-  return content.map((c, i) => (i === at ? item(first.text + lines) : c));
+  const first = content[at]!;
+  return content.map((c, i) =>
+    i === at ? item((first as { type: "text"; text: string }).text + lines) : c,
+  );
 }
 
-/** A non-negative integer of Vimma's result. @param {unknown} v @param {string} key */
-function count(v, key) {
-  const value = /** @type {Part} */ (v)?.[key];
-  if (!Number.isInteger(value) || /** @type {number} */ (value) < 0) {
+/** A non-negative integer of Vimma's result. */
+function count(v: unknown, key: string) {
+  const value = (v as Part)?.[key];
+  if (!Number.isInteger(value) || (value as number) < 0) {
     throw new Broken(`Vimma's result has no count ${key}`);
   }
-  return /** @type {number} */ (value);
+  return value as number;
 }
 
 /**
@@ -363,10 +364,11 @@ function count(v, key) {
  * recorded-apis behaviours 18 and 19): the name tried, kept or widened, and its operations,
  * nothing of the recording's. A try reads only, and so do the operations a widening adds until
  * the user keeps them.
- * @param {AgentResult} result @param {"tried" | "widened" | "added"} key
- * @returns {ToolContent[]}
  */
-function recordedProposeItems(result, key) {
+function recordedProposeItems(
+  result: AgentResult,
+  key: "tried" | "widened" | "added",
+): ToolContent[] {
   const name = field(result, key);
   if (!isServiceName(name)) {
     throw new Broken("Vimma's result names a service that is not a service name");
@@ -406,10 +408,10 @@ function recordedProposeItems(result, key) {
  * recorded-apis behaviour 44), or "" when the result does not say: `calls use … sign-in on
  * <where>`, and for a conversation that uses the agent workspace's, that its own pages do not
  * have it, so that the agent does not send the user to a signed-out page.
- * @param {unknown} o  a row or a proposal's result @param {string} where  the site, as said
+ * @param o  a row or a proposal's result @param where  the site, as said
  */
-function signInWords(o, where) {
-  const signIn = /** @type {Part} */ (o)?.sign_in;
+function signInWords(o: unknown, where: string) {
+  const signIn = (o as Part)?.sign_in;
   if (signIn === undefined) return "";
   if (signIn === "conversation") return `calls use this conversation's sign-in on ${where}`;
   if (signIn === "workspace") return `calls use the agent workspace's sign-in on ${where}`;
@@ -426,10 +428,8 @@ function signInWords(o, where) {
  * `vimma_api_find`'s result (mcp/render.rs, `api_find_items`; agent-apis behaviours 9 and 10,
  * decision 14): the services in the service files' own words, never a token; or a service's operation
  * lines, or one operation's signature, as Vimma wrapped them.
- * @param {Record<string, unknown>} args @param {AgentResult} result
- * @returns {ToolContent[]}
  */
-function apiFindItems(args, result) {
+function apiFindItems(args: Record<string, unknown>, result: AgentResult): ToolContent[] {
   const kinds = ["services", "operations", "signature"].filter((k) => result?.[k] !== undefined);
   if (kinds.length !== 1) {
     throw new Broken("Vimma's result has services, operations or a signature, one of them");
@@ -474,11 +474,11 @@ function apiFindItems(args, result) {
               : `needs a token: the user runs :api token ${name} in Vimma`
             : null;
       if (auth === null) throw new Broken("Vimma's result has an unknown auth");
-      const ops = /** @type {Part} */ (s)?.operations;
+      const ops = (s as Part)?.operations;
       const operations =
         ops === null
           ? "operations not yet indexed"
-          : Number.isInteger(ops) && /** @type {number} */ (ops) >= 0
+          : Number.isInteger(ops) && (ops as number) >= 0
             ? `${ops} operation${ops === 1 ? "" : "s"}`
             : null;
       if (operations === null) throw new Broken("Vimma's result has a bad operation count");
@@ -486,16 +486,16 @@ function apiFindItems(args, result) {
         ? "; proposed by an agent and not yet confirmed by the user, so its first call asks the user"
         : "";
       // agent-apis behaviour 55: a tried service says so; the key is there only for one.
-      const triedMark = /** @type {Part} */ (s)?.tried;
+      const triedMark = (s as Part)?.tried;
       if (triedMark !== undefined && triedMark !== true) {
         throw new Broken("Vimma's result has a bad tried marker");
       }
       const tried = triedMark ? "; tried, not kept: it reads only until the user keeps it" : "";
       // agent-apis behaviour 54: the key is there only when operations were left out.
-      const leftOutCount = /** @type {Part} */ (s)?.left_out;
+      const leftOutCount = (s as Part)?.left_out;
       if (
         leftOutCount !== undefined &&
-        !(Number.isInteger(leftOutCount) && /** @type {number} */ (leftOutCount) > 0)
+        !(Number.isInteger(leftOutCount) && (leftOutCount as number) > 0)
       ) {
         throw new Broken("Vimma's result has a bad count of operations left out");
       }
@@ -565,11 +565,9 @@ const NOT_APPROVED =
  * recorded-apis behaviours 15 and 29), or null for a published service. `recorded` is there only
  * as true; with it, `approved` only as false and `stale` as a positive count; a recorded row has
  * no token. `sign_in` says whose sign-in this caller's calls use (behaviour 44).
- * @param {unknown} s
- * @returns {string | null}
  */
-function recordedMarks(s) {
-  const row = /** @type {Part} */ (s);
+function recordedMarks(s: unknown): string | null {
+  const row = s as Part;
   const { recorded, approved, stale } = row ?? {};
   if (recorded !== undefined && recorded !== true) {
     throw new Broken("Vimma's result has a bad recorded marker");
@@ -586,7 +584,7 @@ function recordedMarks(s) {
   if (approved !== undefined && approved !== false) {
     throw new Broken("Vimma's result has a bad approved marker");
   }
-  if (stale !== undefined && !(Number.isInteger(stale) && /** @type {number} */ (stale) > 0)) {
+  if (stale !== undefined && !(Number.isInteger(stale) && (stale as number) > 0)) {
     throw new Broken("Vimma's result has a bad count of stale operations");
   }
   const notApproved = approved === false ? `; ${NOT_APPROVED.replace(/^N/, "n")}` : "";
@@ -605,10 +603,8 @@ function recordedMarks(s) {
  * `vimma_api_call`'s result (mcp/render.rs, `api_call_result`; agent-apis behaviours 12 and 14):
  * Vimma's header line, the reply and its next page as Vimma wrapped them; a status that is not a
  * success is a tool error that says what to do next, with the reply.
- * @param {AgentResult} result
- * @returns {CallToolResult}
  */
-function apiCallResult(result) {
+function apiCallResult(result: AgentResult): CallToolResult {
   let header = field(result, "header");
   if (result?.saved !== undefined) {
     // docs/specs/agent-export.md behaviour 17: the header and Vimma's line, never the reply.
@@ -635,8 +631,7 @@ function apiCallResult(result) {
   if (problem !== undefined && typeof problem !== "string") {
     throw new Broken("Vimma's result has a bad problem");
   }
-  /** @type {ToolContent[]} */
-  const content = [];
+  const content: ToolContent[] = [];
   if (problem !== undefined) content.push(item(`The call did not succeed: ${problem}.`));
   content.push(item(header), item(body));
   if (result.next !== undefined) {
@@ -656,10 +651,8 @@ function apiCallResult(result) {
  * A batch's result (mcp/render.rs, `api_batch_result`; agent-apis behaviour 38): Vimma's summary,
  * then each item's header line and its reply as Vimma wrapped it; a batch that stopped before its
  * end is a tool error.
- * @param {AgentResult} result
- * @returns {CallToolResult}
  */
-function apiBatchResult(result) {
+function apiBatchResult(result: AgentResult): CallToolResult {
   const summary = field(result, "summary");
   const complete = result.complete;
   if (typeof complete !== "boolean") {
@@ -669,12 +662,11 @@ function apiBatchResult(result) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 20) {
     throw new Broken("Vimma's batch result has a bad number of items");
   }
-  /** @type {ToolContent[]} */
-  const content = [item(`The batch: ${summary}.`)];
+  const content: ToolContent[] = [item(`The batch: ${summary}.`)];
   for (const it of items) {
     content.push(item(field(it, "header")));
-    if (/** @type {Part} */ (it)?.body !== undefined) {
-      const body = wrappedText(/** @type {AgentResult} */ (it).body);
+    if ((it as Part)?.body !== undefined) {
+      const body = wrappedText((it as AgentResult).body);
       if (body === null) {
         throw new Broken("Vimma's reply is not inside the untrusted-content delimiters");
       }
@@ -684,8 +676,7 @@ function apiBatchResult(result) {
   return complete ? { content } : { content, isError: true };
 }
 
-/** @param {string} name @param {Record<string, unknown>} args @param {AgentResult} result */
-function success(name, args, result) {
+function success(name: string, args: Record<string, unknown>, result: AgentResult) {
   const tab = String(args.tab ?? "");
   const elements = args.elements === true;
   // lean-page-reading Design 13: only the steps that change a page take it.
@@ -794,7 +785,7 @@ function success(name, args, result) {
         throw new Broken("Vimma's result has a bad recording state");
       }
       const reason = result?.reason;
-      if (reason !== undefined && !RECORD_STOPS.includes(/** @type {string} */ (reason))) {
+      if (reason !== undefined && !RECORD_STOPS.includes(reason as string)) {
         throw new Broken("Vimma's result has a bad reason");
       }
       // Checked in either state, as the control protocol checks it.
@@ -802,7 +793,7 @@ function success(name, args, result) {
       const r = {
         recording: name,
         site: field(result, "site"),
-        state: /** @type {"recording" | "stopped"} */ (state),
+        state: state as "recording" | "stopped",
       };
       if (r.state === "recording") {
         return [
@@ -901,7 +892,7 @@ function success(name, args, result) {
     case "vimma_save": {
       // agent-export behaviour 11: one line, with the name Vimma used, nothing of the text.
       const rows = result?.rows;
-      const count = (/** @type {unknown} */ v) => Number.isInteger(v) && Number(v) >= 0;
+      const count = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
       if (!(rows === null || count(rows)) || !count(result?.lines) || !count(result?.bytes)) {
         throw new Broken("Vimma's result has no counts of the file");
       }
@@ -909,7 +900,7 @@ function success(name, args, result) {
         item(
           saveResultLine({
             name: field(result, "saved"),
-            rows: /** @type {number | null} */ (rows),
+            rows: rows as number | null,
             lines: Number(result.lines),
             bytes: Number(result.bytes),
             dir: field(result, "dir"),
@@ -923,7 +914,7 @@ function success(name, args, result) {
 }
 
 /** Why a `vimma_keys` call stopped before its last step (mcp-drive D13, D15). */
-function stopText(/** @type {string} */ stopped) {
+function stopText(stopped: string) {
   switch (stopped) {
     case "changed":
       return (
@@ -944,13 +935,12 @@ function stopText(/** @type {string} */ stopped) {
   }
 }
 
-/** @param {string} tab @param {AgentResult} result */
-function keysText(tab, result) {
+function keysText(tab: string, result: AgentResult) {
   const url = field(result, "url");
   const title = field(result, "title");
   const loading = flag(result, "loading");
   if (!Array.isArray(result.steps)) throw new Broken("Vimma's result has no steps list");
-  const y = /** @type {Part} */ (result.scroll)?.y;
+  const y = (result.scroll as Part)?.y;
   if (typeof y !== "number" || !(y >= 0 && y <= 1)) {
     throw new Broken("Vimma's result has no scroll position");
   }
@@ -1000,9 +990,8 @@ function keysText(tab, result) {
  * What an element list is (agent-speed S3): how to read it is in vimma_elements' description,
  * sent once; each result still says that its text is the page's. A filtered list that gave no
  * element (`none`) says that nothing on screen matched instead (issue #1328).
- * @param {string} tab @param {number} dropped @param {boolean} filtered @param {boolean} none
  */
-function elementsIntro(tab, dropped, filtered, none) {
+function elementsIntro(tab: string, dropped: number, filtered: boolean, none: boolean) {
   const again =
     "scroll with vimma_keys, or list again with other words or without a query and kinds.";
   // Elements past the 200 are left out before the filter, so with any left out, a match may be
@@ -1040,10 +1029,8 @@ const LOAD_FAILED_REFUSAL = `Vimma could not do it: ${NOT_LOADED}`;
  * null for a page that loaded: the step ran, but its page is Firefox's error page, so the same
  * step meets it again. A model that read only that its elements were not listed opened the same
  * address in tab after tab (issue #643).
- * @param {Record<string, unknown>} args @param {AgentResult} result
- * @returns {string | null}
  */
-function loadFailed(args, result) {
+function loadFailed(args: Record<string, unknown>, result: AgentResult): string | null {
   // A step's list or its read (lean-page-reading Design 13) that met the error page says so.
   if (result.unlisted !== "error" && result.unread !== "error") {
     if (result.loadError !== undefined) {
@@ -1076,10 +1063,13 @@ const UNLISTED = Object.freeze({
 
 /**
  * A step's element list as items, or why there is none (mcp/render.rs, `step_list`).
- * @param {string} tab @param {boolean} asked @param {boolean} filtered @param {AgentResult} result
- * @returns {{ list: ToolContent[], unlisted: string | null }}
  */
-function stepList(tab, asked, filtered, result) {
+function stepList(
+  tab: string,
+  asked: boolean,
+  filtered: boolean,
+  result: AgentResult,
+): { list: ToolContent[]; unlisted: string | null } {
   const hasList = result.elements !== undefined || result.dropped !== undefined;
   const unlisted = result.unlisted;
   if (!hasList && result.repeated !== undefined) {
@@ -1098,7 +1088,7 @@ function stepList(tab, asked, filtered, result) {
     // Said first, by loadFailed, as the result's error.
     if (unlisted === "error") return { list: [], unlisted: null };
     const why = Object.hasOwn(UNLISTED, unlisted)
-      ? /** @type {Record<string, string>} */ (UNLISTED)[unlisted]
+      ? (UNLISTED as Record<string, string>)[unlisted]
       : null;
     if (!why) throw new Broken("Vimma's result has an unknown reason for no element list");
     return { list: [], unlisted: why };
@@ -1110,10 +1100,14 @@ function stepList(tab, asked, filtered, result) {
 /**
  * `vimma_open`'s result (mcp/render.rs, `open_items`): the tab; with `elements`, the page it
  * loaded and its list or why there is none; with `read`, then its overview or why there is none.
- * @param {string} url @param {string} tab @param {StepAsked} asked @param {boolean} filtered
- * @param {AgentResult} result
  */
-function openItems(url, tab, { elements, read }, filtered, result) {
+function openItems(
+  url: string,
+  tab: string,
+  { elements, read }: StepAsked,
+  filtered: boolean,
+  result: AgentResult,
+) {
   const opened = `Opened ${url} in tab ${tab} of Vimma's agent workspace, in the background.`;
   const { reading, unread } = stepRead(read, result);
   if (!elements) {
@@ -1143,8 +1137,8 @@ const STEP_READS = new Set(["vimma_open", "vimma_activate", "vimma_fill"]);
 /**
  * What a step was asked to return besides its own result: its element list (issue #584) and
  * its page's overview (lean-page-reading Design 13).
- * @typedef {{ elements: boolean, read: boolean }} StepAsked
  */
+export type StepAsked = { elements: boolean; read: boolean };
 
 const UNREAD = Object.freeze({
   loading:
@@ -1161,10 +1155,8 @@ const UNREAD = Object.freeze({
 /**
  * A read's result as items (mcp/render.rs, `read_items`): the page's URL and title under the
  * untrusted header, its text as Vimma wrapped it, its selection, and what a part holds.
- * @param {AgentResult} result
- * @returns {ToolContent[]}
  */
-function readItems(result) {
+function readItems(result: AgentResult): ToolContent[] {
   let header = untrustedHeader(field(result, "url"), field(result, "title"));
   const body = field(result, "text");
   if (flag(result, "truncated")) header += " The text was cut to fit the size limit.";
@@ -1185,10 +1177,11 @@ function readItems(result) {
  * A step's read (mcp/render.rs, `step_read`; security.md M7): when `asked`, the overview of the
  * page the step left the tab on as items, or why there is none in fixed words; when not asked,
  * none may come. Only an overview, its text and selection inside the delimiters.
- * @param {boolean} asked @param {AgentResult} result
- * @returns {{ reading: ToolContent[], unread: string | null }}
  */
-function stepRead(asked, result) {
+function stepRead(
+  asked: boolean,
+  result: AgentResult,
+): { reading: ToolContent[]; unread: string | null } {
   const { read, unread } = result;
   if (!asked) {
     if (read !== undefined || unread !== undefined) {
@@ -1197,24 +1190,26 @@ function stepRead(asked, result) {
     return { reading: [], unread: null };
   }
   if (read !== undefined && unread === undefined) {
-    const r = /** @type {Part} */ (read);
+    const r = read as ReadReply;
     if (wrappedText(r?.text) === null) {
       throw new Broken("Vimma's read is not inside the untrusted-content delimiters");
     }
     if (r?.selection != null && wrappedText(r.selection) === null) {
       throw new Broken("Vimma's read selection is not inside the untrusted-content delimiters");
     }
-    if (/** @type {Part} */ (r?.part)?.kind !== "overview") {
+    // The parentheses keep the optional chains as they were before the types moved into syntax.
+    // prettier-ignore
+    if ((r?.part)?.kind !== "overview") {
       throw new Broken("Vimma's result has a read that is not an overview");
     }
-    return { reading: readItems(/** @type {AgentResult} */ (r)), unread: null };
+    return { reading: readItems(r as AgentResult), unread: null };
   }
   if (read === undefined && unread !== undefined) {
     // Said first, by loadFailed, as the result's error.
     if (unread === "error") return { reading: [], unread: null };
     const why =
       typeof unread === "string" && Object.hasOwn(UNREAD, unread)
-        ? /** @type {Record<string, string>} */ (UNREAD)[unread]
+        ? (UNREAD as Record<string, string>)[unread]
         : null;
     if (!why) throw new Broken("Vimma's result has an unknown reason for no read");
     return { reading: [], unread: why };
@@ -1223,12 +1218,11 @@ function stepRead(asked, result) {
   throw new Broken("Vimma's result has both a read and a reason for none");
 }
 
-/** @param {string} tab @param {AgentResult} result */
-function consoleText(tab, result) {
+function consoleText(tab: string, result: AgentResult) {
   const url = field(result, "url");
   const title = field(result, "title");
   const time = result.time;
-  if (!Number.isInteger(time) || /** @type {number} */ (time) < 0)
+  if (!Number.isInteger(time) || (time as number) < 0)
     throw new Broken("Vimma's result has no time");
   const errors = wrappedList(result.errors, result.dropped);
   if (!errors) throw new Broken("Vimma's errors are not inside the untrusted-content delimiters");
@@ -1253,8 +1247,7 @@ function consoleText(tab, result) {
 /** vimma-core's AGENT_SCREENSHOT bounds, as mcp/render.rs checks them (mcp-forms F18, F19). */
 const SCREENSHOT = Object.freeze({ width: 1280, height: 16384, base64: 700 * 1024 });
 
-/** @param {string} tab @param {boolean} asked @param {AgentResult} result @returns {ToolContent[]} */
-function screenshotItems(tab, asked, result) {
+function screenshotItems(tab: string, asked: boolean, result: AgentResult): ToolContent[] {
   const url = field(result, "url");
   const title = field(result, "title");
   const mime = field(result, "mimeType");
@@ -1267,17 +1260,17 @@ function screenshotItems(tab, asked, result) {
   if (data.length > SCREENSHOT.base64 || !base64) {
     throw new Broken("Vimma's screenshot is not base64 within its size limit");
   }
-  const px = (/** @type {string} */ key, /** @type {number} */ max) => {
+  const px = (key: string, max: number) => {
     const n = result[key];
-    if (!Number.isInteger(n) || /** @type {number} */ (n) < 1 || /** @type {number} */ (n) > max) {
+    if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > max) {
       throw new Broken(`Vimma's result has no ${key} from 1 to ${max}`);
     }
-    return /** @type {number} */ (n);
+    return n as number;
   };
   const width = px("width", SCREENSHOT.width);
   const height = px("height", SCREENSHOT.height);
   const count = result.labels;
-  if (count !== undefined && !(Number.isInteger(count) && /** @type {number} */ (count) >= 0)) {
+  if (count !== undefined && !(Number.isInteger(count) && (count as number) >= 0)) {
     throw new Broken("Vimma's result has a malformed labels count");
   }
   if (result.stale !== undefined && result.stale !== true) {
@@ -1309,21 +1302,18 @@ function screenshotItems(tab, asked, result) {
 
 const LABEL = /^[asdfghjkl]{1,3}$/;
 
-/**
- * @param {string} tab @param {number} asked @param {StepAsked} steps @param {boolean} filtered
- * @param {AgentResult} result
- */
-function fillText(tab, asked, steps, filtered, result) {
+function fillText(
+  tab: string,
+  asked: number,
+  steps: StepAsked,
+  filtered: boolean,
+  result: AgentResult,
+) {
   const filled = result?.filled;
-  if (
-    !Number.isInteger(filled) ||
-    /** @type {number} */ (filled) < 0 ||
-    /** @type {number} */ (filled) > asked
-  ) {
+  if (!Number.isInteger(filled) || (filled as number) < 0 || (filled as number) > asked) {
     throw new Broken("Vimma's result has no count of filled fields");
   }
-  /** @type {string[]} */
-  let reset = [];
+  let reset: string[] = [];
   if (result.reset !== undefined) {
     if (!Array.isArray(result.reset)) throw new Broken("Vimma's result has a bad reset list");
     for (const l of result.reset) {
@@ -1336,7 +1326,7 @@ function fillText(tab, asked, steps, filtered, result) {
   const lines = [
     `Filled ${filled} of ${asked} fields in tab ${tab} of Vimma's agent workspace, in the background.`,
   ];
-  if (/** @type {number} */ (filled) < asked)
+  if ((filled as number) < asked)
     lines.push(`The fields after the first ${filled} were not filled.`);
   if (reset.length) {
     lines.push(
@@ -1350,11 +1340,14 @@ function fillText(tab, asked, steps, filtered, result) {
 /**
  * `vimma_hover`'s result (mcp/render.rs, `hover_text`; docs/specs/hover.md decision 9): a
  * release says whether there was a hover to end; a hover, that it holds, then the page after it.
- * @param {string} tab @param {string} label @param {boolean} elements @param {boolean} filtered
- * @param {AgentResult} result
- * @returns {ToolContent[]}
  */
-function hoverText(tab, label, elements, filtered, result) {
+function hoverText(
+  tab: string,
+  label: string,
+  elements: boolean,
+  filtered: boolean,
+  result: AgentResult,
+): ToolContent[] {
   if (result?.released !== undefined) {
     const header = untrustedHeader(field(result, "url"), field(result, "title"));
     return [
@@ -1392,20 +1385,18 @@ const CHANGES = Object.freeze({
 /**
  * What a step that loaded no page changed in place (#510); a hover's words say what it may have
  * revealed rather than what a click did (docs/specs/hover.md decision 9).
- * @param {unknown} changed @param {boolean} listed @param {boolean} [hover]
  */
 // Stryker disable next-line BooleanLiteral: afterStep, the only caller, always passes `hover`
-function inPlace(changed, listed, hover = false) {
+function inPlace(changed: unknown, listed: boolean, hover = false) {
   if (changed === undefined) return "No new page loaded.";
   if (!Array.isArray(changed)) throw new Broken("Vimma's result has a bad list of changes");
-  /** @type {string[]} */
-  const said = [];
+  const said: string[] = [];
   for (const word of changed) {
     const what =
       hover && word === "element"
         ? "the hovered element changed"
         : typeof word === "string" && Object.hasOwn(CHANGES, word)
-          ? /** @type {Record<string, string>} */ (CHANGES)[word]
+          ? (CHANGES as Record<string, string>)[word]
           : null;
     if (!what) throw new Broken("Vimma's result has an unknown change");
     if (said.includes(what)) throw new Broken("Vimma's result names a change twice");
@@ -1436,12 +1427,16 @@ const HOST = /^[A-Za-z0-9.\-[\]:]{1,253}$/;
 /**
  * The page after a click or a fill (mcp/render.rs, `after_step`), then the list and the
  * overview asked for (issue #584; lean-page-reading Design 13).
- * @param {string} tab @param {StepAsked} asked @param {boolean} filtered
- * @param {AgentResult} result
- * @param {string[]} lines @param {boolean} [hover]  a hover's words for what changed in place
- * @returns {ToolContent[]}
+ * @param hover  a hover's words for what changed in place
  */
-function afterStep(tab, { elements, read }, filtered, result, lines, hover = false) {
+function afterStep(
+  tab: string,
+  { elements, read }: StepAsked,
+  filtered: boolean,
+  result: AgentResult,
+  lines: string[],
+  hover = false,
+): ToolContent[] {
   const url = field(result, "url");
   const title = field(result, "title");
   const loading = flag(result, "loading");
@@ -1475,15 +1470,14 @@ function afterStep(tab, { elements, read }, filtered, result, lines, hover = fal
       throw new Broken("Vimma's result has an unknown stopped reason");
     lines.push("The user started using this tab in Vimma; Vimma stopped waiting for the page.");
   }
-  /** @type {string | null} */
-  let dialog = null;
+  let dialog: string | null = null;
   if (result.dialog !== undefined) {
-    const kind = /** @type {Part} */ (result.dialog)?.type;
-    if (!["alert", "confirm", "prompt"].includes(/** @type {string} */ (kind))) {
+    const kind = (result.dialog as Part)?.type;
+    if (!["alert", "confirm", "prompt"].includes(kind as string)) {
       throw new Broken("Vimma's result has an unknown dialog type");
     }
     // A dialog with one of those types is an object.
-    dialog = wrappedText(/** @type {AgentResult} */ (result.dialog).text);
+    dialog = wrappedText((result.dialog as AgentResult).text);
     if (dialog === null) {
       throw new Broken("Vimma's dialog text is not inside the untrusted-content delimiters");
     }
@@ -1512,18 +1506,16 @@ export const USER_DENIED = "The user denied this request in Vimma.";
  * `message` ending with one full stop, as vimma-ctl's render.rs `sentence`: Vimma's messages are
  * phrases without one, but some (a description that does not convert, a reply of another type)
  * are already sentences.
- * @param {string} message
  */
-const sentence = (message) => (message.endsWith(".") ? message : `${message}.`);
+const sentence = (message: string) => (message.endsWith(".") ? message : `${message}.`);
 
 /**
  * Whether a result is a refusal that the same call will meet again: its arguments refused, the
  * user's no, or a page that did not load (Firefox's error page, issue #643). A page still
  * loading, a rate or a busy queue clear by themselves, so a model that waits and asks again is
  * not repeating itself (docs/specs/builtin-agent.md B10).
- * @param {{ isError?: boolean, content: ToolContent[] }} result
  */
-export function isFinalRefusal(result) {
+export function isFinalRefusal(result: { isError?: boolean; content: ToolContent[] }) {
   if (!result.isError) return false;
   const first = result.content[0];
   if (first?.type !== "text") return false;
@@ -1538,10 +1530,9 @@ export function isFinalRefusal(result) {
 
 /**
  * The text a refusal becomes, for the model and the user reading along (mcp/render.rs, `failure_text`).
- * @param {Failure} failure @param {string} [tool]  the tool refused
- * @returns {CallToolResult}
+ * @param tool  the tool refused
  */
-export function failureResult(failure, tool) {
+export function failureResult(failure: Failure, tool?: string): CallToolResult {
   return toolError(failureText(failure, tool));
 }
 
@@ -1549,10 +1540,8 @@ export function failureResult(failure, tool) {
  * How long the built-in agent waits before running a call again that a used-up rate refused
  * (agent-speed S7), or null for any other refusal. The model has no way to wait, and one told
  * to wait ends its turn, which ends the task; the rate still bounds the calls, only paced.
- * @param {Failure} failure
- * @returns {number | null}
  */
-export function rateWaitMs(failure) {
+export function rateWaitMs(failure: Failure): number | null {
   if (failure.kind !== "denied" || failure.reason !== "busy") return null;
   // The API loop breaker's refusal is for the model to read (agent-apis decision 41): waited out
   // and run again, the same request would go out once its pause ended.
@@ -1563,11 +1552,10 @@ export function rateWaitMs(failure) {
 }
 
 /**
- * @param {Failure} failure
- * @param {string} [tool]  the tool refused: a call denied as `changed` was stopped by apis/
+ * @param tool  the tool refused: a call denied as `changed` was stopped by apis/
  *   or its token, not a tab (mcp/render.rs, `API_CHANGED`; agent-apis behaviour 18)
  */
-export function failureText(failure, tool) {
+export function failureText(failure: Failure, tool?: string) {
   if (failure.kind === "denied" && failure.reason === "changed" && tool === "vimma_api_call") {
     return (
       "The service's file or its token changed after the user was asked, so " +

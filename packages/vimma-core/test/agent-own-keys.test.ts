@@ -3,11 +3,11 @@
 // inherited property of the table (docs/security/12-agents-mcp.md: values from an agent are data).
 import { describe, expect, test } from "vitest";
 import { fillRefusal, parseFillTarget } from "../src/agent/agent-act.ts";
-import { chatKey } from "../src/agent/agent-chat.mjs";
-import { CLIS, ownToolText } from "../src/agent/agent-cli.mjs";
-import { checkToolCall } from "../src/agent/agent-loop.mjs";
-import { agentAlertText } from "../src/agent/agent-prompt.mjs";
-import { toolCommand } from "../src/agent/agent-results.mjs";
+import { chatKey } from "../src/agent/agent-chat.ts";
+import { CLIS, ownToolText } from "../src/agent/agent-cli.ts";
+import { checkToolCall } from "../src/agent/agent-loop.ts";
+import { agentAlertText } from "../src/agent/agent-prompt.ts";
+import { toolCommand } from "../src/agent/agent-results.ts";
 
 const INHERITED = ["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf"];
 

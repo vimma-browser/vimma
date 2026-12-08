@@ -8,7 +8,7 @@
  * reconcile the host runs against the profile's engines; `searchCompletions` feeds `:open @`.
  * Core imports nothing from Firefox: the host passes the engines in.
  */
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import { tomlTypeName } from "./toml.ts";
 
 import type { Path } from "./toml.ts";
@@ -137,7 +137,12 @@ export function validateSearch(
         // The URL parser drops line breaks and tabs, so templateHost alone would take them (#1283).
         if (CONTROL.test(v)) fail(path, TEMPLATE_CONTROL_MESSAGE);
         else if (templateHost(v) === null) fail(path, TEMPLATE_MESSAGE);
-        else aliases.set(alias, { key, kind: "template" });
+        else
+          aliases.set(alias, {
+            key,
+            // Stryker disable next-line StringLiteral: the kind is read only as `=== "engine"`
+            kind: "template",
+          });
         continue;
       }
       if (!isEngineName(v)) {
@@ -219,10 +224,14 @@ export function planSearch(
   const problems: SearchProblem[] = [];
   const byId = new Map(engines.map((e) => [e.id, e]));
   const visible = engines.filter((e) => !e.hidden);
+  // Stryker disable next-line ArrayDeclaration: an entry with no alias, id or kind matches nothing below
   const created = previous?.created ?? [];
+  // Stryker disable next-line ArrayDeclaration: see above
   const aliased = previous?.aliased ?? [];
   const managedIds = new Set(created.map((c) => c.id));
+  // Stryker disable next-line ArrayDeclaration: see above
   const aliases = next?.aliases ?? [];
+  // Stryker disable next-line MethodExpression: its one reader also asks templateIds, which holds template aliases only
   const wantedTemplates = new Set(aliases.filter((a) => a.kind === "template").map((a) => a.alias));
 
   const state: SearchState = { created: [], aliased: [], default: null };

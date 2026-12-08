@@ -10,10 +10,11 @@
  * planFirefoxKeys returns. macOS has its own inventory, FIREFOX_SHORTCUTS_MACOS
  * (docs/specs/macos-build.md decisions 22 and 29).
  */
-import { formatKey, makeChordText, parseKey } from "./keys.mjs";
-import { MODES } from "./modes.mjs";
+import { formatKey, makeChordText, parseKey } from "./keys.ts";
+import { MODES } from "./modes.ts";
 
-/** @import { Chord } from "./keys.mjs" */
+import type { Chord } from "./keys.ts";
+import type { Context, Mode } from "./modes.ts";
 
 /**
  * The default `[firefox] disable`: the chords Vimma's keymap or Vim's text-field keys use. On
@@ -32,49 +33,73 @@ export const OVERLAP_CHORDS = Object.freeze([
   "ctrl+y",
 ]);
 
-/**
- * One Firefox shortcut and its fate (docs/specs/firefox-keys.md § The inventory).
- * @typedef {object} FirefoxShortcut
- * @property {string} chord     canonical, as Vimma writes it (`ctrl+}`, `ctrl+plus`)
- * @property {"main" | "devtools" | "chrome" | "menubar" | "page" | "field" | "platform"} source
- *   `main` / `devtools`: a `<key>` of #mainKeyset / #devtoolsKeyset (or a conditional keyset);
- *   `chrome`: Firefox's keydown handlers (Tabbrowser, tabbox, ctrlTab); `menubar`: the menu
- *   bar; `page`: the page process (quick find); `field`: an address bar, find bar or text
- *   field's own key; `platform`: focus navigation and accessibility keys
- * @property {string} id        Firefox's `<key>` id, or the handler (empty: an unnamed key)
- * @property {string} command   the `<command>` it runs, or empty
- * @property {string} does      what Firefox does with it
- * @property {"a" | "b" | "c" | "d"} fate  a: an existing Vimma action; b: a new named action;
- *   c: unbound and off; d: not a window shortcut, stays as it is
- * @property {string} [action]  the Vimma action bound to the chord by default (a, b)
- * @property {"all" | "normal"} [modes]  where that binding works
- * @property {"P" | "V"} [first]  a and b: who has the key first, the page (P) or Vimma (V)
- * @property {"pdf"} [context]  the action is bound in this keymap context only (ADR-024); Firefox's
- *   key is off in every tab all the same
- * @property {boolean} [conditional]  only in some builds or settings
- * @property {boolean} [unbound]  the action has no default key on this chord (another row's
- *   action owns it, or the action moved to another key)
- * @property {"fullscreen"} [when]  only then (Firefox's reserved F11 that leaves full screen)
- */
+/** One Firefox shortcut and its fate (docs/specs/firefox-keys.md § The inventory). */
+export interface FirefoxShortcut {
+  /** canonical, as Vimma writes it (`ctrl+}`, `ctrl+plus`) */
+  chord: string;
+  /**
+   * `main` / `devtools`: a `<key>` of #mainKeyset / #devtoolsKeyset (or a conditional keyset);
+   * `chrome`: Firefox's keydown handlers (Tabbrowser, tabbox, ctrlTab); `menubar`: the menu
+   * bar; `page`: the page process (quick find); `field`: an address bar, find bar or text
+   * field's own key; `platform`: focus navigation and accessibility keys
+   */
+  source: "main" | "devtools" | "chrome" | "menubar" | "page" | "field" | "platform";
+  /** Firefox's `<key>` id, or the handler (empty: an unnamed key) */
+  id: string;
+  /** the `<command>` it runs, or empty */
+  command: string;
+  /** what Firefox does with it */
+  does: string;
+  /**
+   * a: an existing Vimma action; b: a new named action; c: unbound and off; d: not a window
+   * shortcut, stays as it is
+   */
+  fate: "a" | "b" | "c" | "d";
+  /** the Vimma action bound to the chord by default (a, b) */
+  action?: string;
+  /** where that binding works */
+  modes?: "all" | "normal";
+  /** a and b: who has the key first, the page (P) or Vimma (V) */
+  first?: "P" | "V";
+  /**
+   * the action is bound in this keymap context only (ADR-024); Firefox's key is off in every tab
+   * all the same
+   */
+  context?: "pdf";
+  /** only in some builds or settings */
+  conditional?: boolean;
+  /**
+   * the action has no default key on this chord (another row's action owns it, or the action
+   * moved to another key)
+   */
+  unbound?: boolean;
+  /** only then (Firefox's reserved F11 that leaves full screen) */
+  when?: "fullscreen";
+}
+
+/** A row of the inventory as written: rowsOf adds the source and leaves out empty fields. */
+type Row = [
+  chord: string,
+  id: string,
+  command: string,
+  does: string,
+  fate: FirefoxShortcut["fate"],
+  action?: string | null,
+  modes?: FirefoxShortcut["modes"] | null,
+  first?: FirefoxShortcut["first"] | null,
+  extra?: Partial<FirefoxShortcut>,
+];
 
 /** A row whose action is bound in the PDF viewer only (docs/specs/pdf-mode.md). */
-const PDF = /** @type {const} */ ({ context: "pdf" });
+const PDF: { context: "pdf" } = { context: "pdf" };
 
-/**
- * @param {FirefoxShortcut["source"]} source
- * @param {Array<[chord: string, id: string, command: string, does: string, fate: string,
- *   action?: string | null, modes?: string | null, first?: string | null,
- *   extra?: Partial<FirefoxShortcut>]>} rows
- * @returns {FirefoxShortcut[]}
- */
-function rowsOf(source, rows) {
+function rowsOf(source: FirefoxShortcut["source"], rows: Row[]): FirefoxShortcut[] {
   return rows.map(([chord, id, command, does, fate, action, modes, first, extra]) => {
-    /** @type {Record<string, unknown>} */
-    const row = { chord, source, id, command, does, fate };
+    const row: FirefoxShortcut = { chord, source, id, command, does, fate };
     if (action) row.action = action;
     if (modes) row.modes = modes;
     if (first) row.first = first;
-    return /** @type {FirefoxShortcut} */ (Object.freeze({ ...row, ...extra }));
+    return Object.freeze({ ...row, ...extra });
   });
 }
 
@@ -82,9 +107,8 @@ function rowsOf(source, rows) {
  * Every key that does something in a Linux browser window (Firefox 157, en-US), with its fate:
  * the single source for the default bindings' check, who goes first (pageFirst) and
  * bindings.md's "Firefox's shortcuts". docs/specs/firefox-keys.md § The inventory.
- * @type {readonly FirefoxShortcut[]}
  */
-export const FIREFOX_SHORTCUTS = Object.freeze([
+export const FIREFOX_SHORTCUTS: readonly FirefoxShortcut[] = Object.freeze([
   ...rowsOf("main", [
     // page-suggestions decisions 7 and 8: new_window is prefix+shift+c; ctrl+n is the insert-mode
     // suggestion key, so Firefox's key stays off, and a user who binds new_window here again
@@ -495,19 +519,16 @@ export const FIREFOX_SHORTCUTS = Object.freeze([
       "all",
       "P",
     ],
-    .../** @type {const} */ ([1, 2, 3, 4, 5, 6, 7, 8]).map(
-      (n) =>
-        /** @type {[string, string, string, string, string, string, string, string]} */ ([
-          `alt+${n}`,
-          `key_selectTab${n}`,
-          "",
-          `tab ${n}`,
-          "a",
-          `select_tab_${n}`,
-          "all",
-          "P",
-        ]),
-    ),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((n): Row => [
+      `alt+${n}`,
+      `key_selectTab${n}`,
+      "",
+      `tab ${n}`,
+      "a",
+      `select_tab_${n}`,
+      "all",
+      "P",
+    ]),
     ["alt+9", "key_selectLastTab", "", "last tab", "b", "select_last_tab", "all", "P"],
     // Conditional keys: only in some builds or settings.
     [
@@ -711,14 +732,7 @@ export const FIREFOX_SHORTCUTS = Object.freeze([
     // ShortcutUtils.getSystemActionForEvent rejects only shift on F7, so ctrl, alt and meta
     // toggle caret browsing too; Vimma binds F7 alone.
     ...["ctrl", "alt", "ctrl+alt", "meta", "ctrl+meta", "alt+meta", "ctrl+alt+meta"].map(
-      (m) =>
-        /** @type {[string, string, string, string, string]} */ ([
-          `${m}+f7`,
-          "Tabbrowser",
-          "",
-          "caret browsing (asks first)",
-          "c",
-        ]),
+      (m): Row => [`${m}+f7`, "Tabbrowser", "", "caret browsing (asks first)", "c"],
     ),
   ]),
   ...rowsOf(
@@ -769,19 +783,15 @@ export const FIREFOX_SHORTCUTS = Object.freeze([
  * with `chord` and what else differs), or null when the key does not exist on macOS. A Linux
  * row without an entry is the same on macOS. Rows are named by their `<key>` id; an unnamed key
  * and a handler's row by its Linux chord.
- * @typedef {string | null | (Partial<FirefoxShortcut> & { chord: string })} MacChange
  */
+type MacChange = string | null | (Partial<FirefoxShortcut> & { chord: string });
 
 /**
  * A macOS row Vimma's macOS defaults bind (defaults.mjs MAC_KEYS, docs/specs/macos-build.md
  * decision 29): every mode, and the page first, as on Linux, since none of these keys is
  * `reserved`.
- * @param {string} chord
- * @param {string} action
- * @param {"a" | "b"} fate
- * @returns {MacChange}
  */
-const macBound = (chord, action, fate = "a") => ({
+const macBound = (chord: string, action: string, fate: "a" | "b" = "a"): MacChange => ({
   chord,
   fate,
   action,
@@ -797,9 +807,8 @@ const macBound = (chord, action, fate = "a") => ({
  * menu key on macOS), modules/libpref/init/StaticPrefList.yaml `ui.key.menuAccessKey` (0 on
  * macOS: no menu access keys), UrlbarChildController.mjs:779 (cmd+enter completes .com) and
  * widget/cocoa/NativeKeyBindings.mm:586-591 (alt+left moves by word).
- * @type {Record<string, MacChange>}
  */
-const MAC_CHANGES = {
+const MAC_CHANGES: Record<string, MacChange> = {
   key_newNavigator: "meta+n",
   key_newNavigatorTab: "meta+t",
   focusURLBar: macBound("meta+l", "focus_urlbar"),
@@ -906,9 +915,8 @@ const MAC_CHANGES = {
 
 /**
  * The rows only macOS has, by source (the files of MAC_CHANGES).
- * @type {Partial<Record<FirefoxShortcut["source"], FirefoxShortcut[]>>}
  */
-const MAC_ONLY = {
+const MAC_ONLY: Partial<Record<FirefoxShortcut["source"], FirefoxShortcut[]>> = {
   main: rowsOf("main", [
     [
       "shift+meta+f",
@@ -978,24 +986,21 @@ const MAC_ONLY = {
 /**
  * A Linux row as macOS has it. A key that moves to a chord Vimma does not bind is unbound and
  * off there (fate c), since Vimma's keymap is otherwise the same on both; a fate d key stays d.
- * @param {FirefoxShortcut} row
- * @returns {FirefoxShortcut | null}
  */
-function macRow(row) {
+function macRow(row: FirefoxShortcut): FirefoxShortcut | null {
   const name = (row.source === "main" || row.source === "devtools") && row.id ? row.id : row.chord;
   const change = MAC_CHANGES[name];
   if (change === undefined) return row;
   if (change === null) return null;
   // A moved key loses the Linux row's binding: the keymap binds the Linux chord, not this one.
-  /** @type {Partial<FirefoxShortcut>} */
-  const rest = { ...row };
-  for (const k of /** @type {const} */ (["action", "modes", "first", "unbound"])) delete rest[k];
-  /** @type {Partial<FirefoxShortcut>} */
-  const mac =
+  const rest: FirefoxShortcut = { ...row };
+  for (const k of ["action", "modes", "first", "unbound"] satisfies (keyof FirefoxShortcut)[])
+    delete rest[k];
+  const mac: FirefoxShortcut =
     typeof change === "object"
       ? { ...rest, fate: "c", ...change }
       : { ...rest, chord: change, fate: row.fate === "d" ? "d" : "c" };
-  return /** @type {FirefoxShortcut} */ (Object.freeze(mac));
+  return Object.freeze(mac);
 }
 
 /**
@@ -1004,14 +1009,11 @@ function macRow(row) {
  * same order. The host reads it on macOS for what "all" turns off and which out-of-keyset
  * handlers it stops, and pageFirst for the macOS chords Vimma binds there (MAC_KEYS);
  * bindings.md's table stays on FIREFOX_SHORTCUTS.
- * @type {readonly FirefoxShortcut[]}
  */
-export const FIREFOX_SHORTCUTS_MACOS = Object.freeze(
+export const FIREFOX_SHORTCUTS_MACOS: readonly FirefoxShortcut[] = Object.freeze(
   (() => {
-    /** @type {FirefoxShortcut[]} */
-    const rows = [];
-    /** @type {FirefoxShortcut["source"] | null} */
-    let source = null;
+    const rows: FirefoxShortcut[] = [];
+    let source: FirefoxShortcut["source"] | null = null;
     const done = new Set();
     const flush = () => {
       if (source && !done.has(source)) rows.push(...(MAC_ONLY[source] ?? []));
@@ -1032,10 +1034,10 @@ export const FIREFOX_SHORTCUTS_MACOS = Object.freeze(
 
 /**
  * The inventory of the platform Vimma runs on.
- * @param {{ mac?: boolean }} [options]
- * @returns {readonly FirefoxShortcut[]}
  */
-export function firefoxShortcuts({ mac = false } = {}) {
+export function firefoxShortcuts({
+  mac = false,
+}: { mac?: boolean } = {}): readonly FirefoxShortcut[] {
   return mac ? FIREFOX_SHORTCUTS_MACOS : FIREFOX_SHORTCUTS;
 }
 
@@ -1054,16 +1056,21 @@ const PAGE_FIRST_MAC = Object.freeze([
  * own keys (V), and any chord outside the inventory, are Vimma's first. As in Firefox, the
  * fullscreen Keyboard Lock gives the page every key of the inventory but the one that leaves
  * full screen.
- * @param {string} chord  canonical
+ * @param chord  canonical
  * A row Vimma binds in normal mode only counts there: Esc stops a load after the page in normal
  * mode, but leaves insert mode at once.
- * @param {{ fullScreen?: boolean, keyboardLock?: boolean, mode?: string, mac?: boolean }} [state]
+ * @param state
  *   the window is in full screen (F11 is reserved then); a page holds the fullscreen Keyboard
  *   Lock; the mode the key is dispatched in (normal by default); Vimma runs on macOS
  */
 export function pageFirst(
-  chord,
-  { fullScreen = false, keyboardLock = false, mode = "normal", mac = false } = {},
+  chord: string,
+  {
+    fullScreen = false,
+    keyboardLock = false,
+    mode = "normal",
+    mac = false,
+  }: { fullScreen?: boolean; keyboardLock?: boolean; mode?: string; mac?: boolean } = {},
 ) {
   const rows = (mac ? PAGE_FIRST_MAC : FIREFOX_SHORTCUTS).filter(
     (r) =>
@@ -1073,6 +1080,7 @@ export function pageFirst(
       (r.modes !== "normal" || mode === "normal"),
   );
   if (rows.length === 0) return false;
+  // Stryker disable next-line MethodExpression: every row on a chord that toggles full screen (f11) does, so some and every agree
   if (keyboardLock) return !rows.some((r) => r.action === "toggle_fullscreen");
   return rows.every((r) => r.first === "P");
 }
@@ -1080,27 +1088,22 @@ export function pageFirst(
 /**
  * The chords Vimma binds, as the first key of a binding in any mode: Firefox's keys on them are
  * off (docs/specs/firefox-keys.md decision 2, "bound means off").
- * @param {{ sequences: (mode: import("./modes.mjs").Mode, context?: import("./modes.mjs").Context) =>
- *   { seq: string }[] }} keymap
- * @returns {Set<string>}
  */
-export function boundChords(keymap) {
-  /** @type {Set<string>} */
-  const out = new Set();
+export function boundChords(keymap: {
+  sequences: (mode: Mode, context?: Context) => { seq: string }[];
+}): Set<string> {
+  const out = new Set<string>();
   for (const mode of MODES) {
-    for (const { seq } of keymap.sequences(mode))
-      out.add(/** @type {string} */ (seq.split(" ")[0]));
+    for (const { seq } of keymap.sequences(mode)) out.add(seq.split(" ")[0]!);
   }
   // A chord bound only in the PDF viewer is Vimma's there; Firefox's key stays off everywhere,
   // since which keys are off cannot follow the selected tab.
-  for (const { seq } of keymap.sequences("normal", "pdf"))
-    out.add(/** @type {string} */ (seq.split(" ")[0]));
+  for (const { seq } of keymap.sequences("normal", "pdf")) out.add(seq.split(" ")[0]!);
   return out;
 }
 
 /** XUL `keycode` names (nsIDOMKeyEvent DOM_VK_*) → our named keys. */
-/** @type {Record<string, string>} */
-const KEYCODES = {
+const KEYCODES: Record<string, string> = {
   VK_ESCAPE: "esc",
   VK_RETURN: "enter",
   VK_TAB: "tab",
@@ -1121,22 +1124,22 @@ const KEYCODES = {
 
 /**
  * A US keyboard's shifted digits and symbols, as Firefox's en-US keys assume.
- * @type {Record<string, string>}
  */
-const US_SHIFTED = Object.fromEntries(
+const US_SHIFTED: Record<string, string> = Object.fromEntries(
   [..."1234567890-=[]\\;',./`"].map((k, i) => [k, [...'!@#$%^&*()_+{}|:"<>?~'][i] ?? k]),
 );
 
 /**
  * The chord a `<key>` element answers to, from its own attributes, or null when it has none
  * yet (Fluent fills `key` in after load) or none we can name.
- * @param {{ key?: string | null, keycode?: string | null, modifiers?: string | null }} el
- * @param {{ mac?: boolean }} [options]  `accel` is cmd (meta) on macOS, else ctrl
- * @returns {string | null}
+ * @param options  `accel` is cmd (meta) on macOS, else ctrl
  */
-export function xulKeyChord(el, { mac = false } = {}) {
-  /** @type {Partial<Record<"ctrl" | "alt" | "shift" | "meta", boolean>>} */
-  const mods = {};
+export function xulKeyChord(
+  el: { key?: string | null; keycode?: string | null; modifiers?: string | null },
+  { mac = false }: { mac?: boolean } = {},
+): string | null {
+  const mods: Partial<Record<"ctrl" | "alt" | "shift" | "meta", boolean>> = {};
+  // Stryker disable next-line MethodExpression,StringLiteral: an empty or unknown modifier word matches no branch, so it changes no flag
   for (const m of (el.modifiers ?? "").split(/[\s,]+/).filter(Boolean)) {
     if (m === "accel") mods[mac ? "meta" : "ctrl"] = true;
     else if (m === "control") mods.ctrl = true;
@@ -1144,7 +1147,7 @@ export function xulKeyChord(el, { mac = false } = {}) {
     else if (m === "shift") mods.shift = true;
     else if (m === "meta" || m === "os") mods.meta = true;
   }
-  let key = null;
+  let key: string | null | undefined = null;
   if (el.key && [...el.key].length === 1) key = el.key.toLowerCase();
   // GlobalKeyListener matches a shifted key by the character the keyboard types (a US layout
   // gives `}` for shift+`]`), and Vimma's notation folds shift into that character.
@@ -1159,42 +1162,38 @@ export function xulKeyChord(el, { mac = false } = {}) {
 /**
  * Per platform: the chords "all" turns off although they have no ctrl, alt or meta (`f5`, `esc`,
  * `shift+esc`), and the chords that stay Firefox's or the field's (fate d), whatever "all" says.
- * @param {readonly FirefoxShortcut[]} rows
  */
-const fates = (rows) => ({
+const fates = (rows: readonly FirefoxShortcut[]) => ({
   inventoryOff: new Set(rows.filter((r) => r.fate !== "d").map((r) => r.chord)),
   fateD: new Set(rows.filter((r) => r.fate === "d").map((r) => r.chord)),
 });
 const FATES = { linux: fates(FIREFOX_SHORTCUTS), mac: fates(FIREFOX_SHORTCUTS_MACOS) };
 
-/** @param {string} chord canonical */
-const isModified = (chord) => {
-  const c = /** @type {Chord} */ (parseKey(chord));
+/** @param chord canonical */
+const isModified = (chord: string) => {
+  const c: Chord = parseKey(chord);
   return c.ctrl || c.alt || c.meta;
 };
 
 /**
  * Whether a chord can name a Firefox shortcut: it has ctrl, alt or meta, or is a function key.
- * @param {Chord} c
  */
-export function isShortcutChord(c) {
+export function isShortcutChord(c: Chord) {
   return c.ctrl || c.alt || c.meta || /^f\d+$/.test(c.key);
 }
 
 /**
  * The canonical text of a chord as written in `[firefox]` (`control+W` → `ctrl+shift+w`).
- * @param {string} text
- * @returns {string}
- * @throws {import("./keys.mjs").KeyNotationError}
+ * @throws {KeyNotationError}
  */
-export function canonicalChord(text) {
+export function canonicalChord(text: string): string {
   return formatKey(parseKey(text));
 }
 
-/**
- * @template {{ chord: string | null, internal?: boolean }} K
- * @typedef {{ off: K[], unmatched: string[] }} FirefoxKeyPlan
- */
+export interface FirefoxKeyPlan<K extends { chord: string | null; internal?: boolean }> {
+  off: K[];
+  unmatched: string[];
+}
 
 /**
  * Which keys to turn off. `disable = "all"`: every inventory key but fate d, plain and function
@@ -1205,13 +1204,14 @@ export function canonicalChord(text) {
  * `bound`: the chords Vimma binds (boundChords), off whatever `disable` says unless `enable`
  * lists them (docs/specs/firefox-keys.md decision 2). `mac`: the fates are macOS's inventory's
  * (FIREFOX_SHORTCUTS_MACOS), so "all" keeps cmd+q there.
- * @template {{ chord: string | null, internal?: boolean }} K
- * @param {readonly K[]} keys  in document order
- * @param {{ disable: "all" | readonly string[], enable: readonly string[] }} setting  canonical
- * @param {{ bound?: ReadonlySet<string>, mac?: boolean }} [options]
- * @returns {FirefoxKeyPlan<K>}
+ * @param keys  in document order
+ * @param setting  canonical
  */
-export function planFirefoxKeys(keys, setting, { bound = new Set(), mac = false } = {}) {
+export function planFirefoxKeys<K extends { chord: string | null; internal?: boolean }>(
+  keys: readonly K[],
+  setting: { disable: "all" | readonly string[]; enable: readonly string[] },
+  { bound = new Set(), mac = false }: { bound?: ReadonlySet<string>; mac?: boolean } = {},
+): FirefoxKeyPlan<K> {
   const { inventoryOff, fateD } = mac ? FATES.mac : FATES.linux;
   const enable = new Set(setting.enable);
   const all = setting.disable === "all";
@@ -1223,13 +1223,8 @@ export function planFirefoxKeys(keys, setting, { bound = new Set(), mac = false 
     return !fateD.has(k.chord) && (isModified(k.chord) || inventoryOff.has(k.chord));
   });
   const matched = new Set(
-    off
-      .filter(
-        (k) =>
-          !bound.has(/** @type {string} */ (k.chord)) ||
-          listed.has(/** @type {string} */ (k.chord)),
-      )
-      .map((k) => k.chord),
+    // Stryker disable next-line MethodExpression,BooleanLiteral: matched is only read for listed chords, and every listed chord in off passes the filter
+    off.filter((k) => !bound.has(k.chord!) || listed.has(k.chord!)).map((k) => k.chord),
   );
   const unmatched = [...listed].filter((c) => !matched.has(c) && !enable.has(c));
   return { off, unmatched };
@@ -1241,14 +1236,14 @@ export function planFirefoxKeys(keys, setting, { bound = new Set(), mac = false 
  * item that names a key that is off loses its `key`, remembered in `stripped`, and gets it back
  * when the key is on again. A `key` present wins over the remembered one: Firefox set it since.
  * Returns only the items to write, each with the `key` and `stripped` it should have.
- * @template {{ key: string | null, stripped: string | null }} M
- * @param {readonly M[]} items  menu items with a `key` or a remembered one
- * @param {ReadonlySet<string>} off  the ids of the `<key>` elements that are off
- * @returns {{ item: M, key: string | null, stripped: string | null }[]}
+ * @param items  menu items with a `key` or a remembered one
+ * @param off  the ids of the `<key>` elements that are off
  */
-export function planMenuKeys(items, off) {
-  /** @type {{ item: M, key: string | null, stripped: string | null }[]} */
-  const writes = [];
+export function planMenuKeys<M extends { key: string | null; stripped: string | null }>(
+  items: readonly M[],
+  off: ReadonlySet<string>,
+): { item: M; key: string | null; stripped: string | null }[] {
+  const writes: { item: M; key: string | null; stripped: string | null }[] = [];
   for (const item of items) {
     const id = item.key || item.stripped;
     if (!id) continue;

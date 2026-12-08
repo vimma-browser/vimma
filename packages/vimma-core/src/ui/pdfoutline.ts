@@ -154,6 +154,7 @@ export type OutlineState = {
 export function openOutline(outline: PdfOutline, page: number): OutlineState {
   const { entries } = outline;
   const parents: number[] = [];
+  // Stryker disable next-line ArrayDeclaration: the first entry is at level 1 (parsePdfOutline), which empties the stack
   const stack: number[] = [];
   const hasChildren = entries.map(() => false);
   entries.forEach((e, i) => {
@@ -191,6 +192,7 @@ export function selectOutlinePage(s: OutlineState, page: number): OutlineState {
   if (selected === s.selected) return s;
   const expanded = [...s.expanded];
   for (
+    // Stryker disable next-line UnaryOperator: only an empty outline selects -1, and it never changes the selection
     let p = selected >= 0 ? s.parents[selected] : -1;
     p !== undefined && p >= 0;
     p = s.parents[p]
@@ -203,6 +205,7 @@ export function selectOutlinePage(s: OutlineState, page: number): OutlineState {
 /** The entries shown in the tree: those whose ancestors are all expanded. */
 function visible(s: OutlineState): number[] {
   const out: number[] = [];
+  // Stryker disable next-line ArrowFunction,BooleanLiteral: an entry's parent comes before it, so each is set before it is read
   const shown = s.outline.entries.map(() => false);
   s.outline.entries.forEach((_e, i) => {
     const p = s.parents[i]!;
@@ -249,6 +252,7 @@ export function outlineRows(s: OutlineState): OutlineRow[] {
       depth: e.level - 1,
       parent: !!s.hasChildren[index],
       open: !!s.expanded[index],
+      // Stryker disable next-line BooleanLiteral: both callers pass `selected`
       selected: false,
       page: e.page,
       kind: e.kind,
@@ -301,6 +305,7 @@ export function setOutlineQuery(s: OutlineState, query: string): OutlineState {
   const terms = query.trim().split(/\s+/).filter(Boolean);
   const matches: OutlineMatch[] = [];
   s.outline.entries.forEach((e, index) => {
+    // Stryker disable next-line BlockStatement: with no terms, matchTitle gives the same score 0 and no ranges
     if (!terms.length) {
       matches.push({ index, score: 0, ranges: [] });
       return;
@@ -396,6 +401,7 @@ export function outlineKey(
     case "index.first":
       return to(0);
     case "index.last":
+      // Stryker disable next-line ArithmeticOperator: to() keeps the row within the list
       return to(rows.length - 1);
     case "index.half_down":
       return to(at + half);

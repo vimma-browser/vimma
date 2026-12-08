@@ -13,10 +13,12 @@
 
 /* global focusContent -- from head.js */
 /* global tidyTask -- from head_vimma_control.js */
+/* global installTools -- from head_vimma_agent_cli.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global AppConstants, FileUtils -- the browser window's */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_agent_cli.js", this);
 
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
@@ -171,30 +173,6 @@ async function startInterpreter(bin, dir) {
     environmentAppend: true,
   });
   await proc.wait();
-}
-
-/**
- * The programs the fake runs by name (python3 for its own `#!/usr/bin/env python3`, and sleep),
- * each a script in a folder of its own that runs the system's copy. A PATH of the fake's folder
- * and this one holds no agent CLI the machine has installed, where `/usr/bin` may hold claude or
- * codex. @param {string} dir  the fake's folder
- */
-async function installTools(dir) {
-  const tools = PathUtils.join(dir, "tools");
-  await IOUtils.makeDirectory(tools, { permissions: 0o700 });
-  for (const name of ["python3", "sleep"]) {
-    let system = null;
-    for (const d of ["/usr/bin", "/bin"]) {
-      if (!system && (await IOUtils.exists(PathUtils.join(d, name)))) {
-        system = PathUtils.join(d, name);
-      }
-    }
-    if (!system) throw new Error(`no ${name} in /usr/bin or /bin`);
-    const script = PathUtils.join(tools, name);
-    await IOUtils.writeUTF8(script, `#!/bin/sh\nexec '${system}' "$@"\n`);
-    await IOUtils.setPermissions(script, 0o700);
-  }
-  return tools;
 }
 
 /**

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   agentTools,
   AGENT_INSTRUCTIONS,
-} from "../../../packages/vimma-core/src/agent/agent-tools.mjs";
+} from "../../../packages/vimma-core/src/agent/agent-tools.ts";
 import {
   answerer,
   grantSession,
@@ -16,7 +16,7 @@ import { OPEN_RATE } from "../../../packages/vimma-core/src/agent/agent.ts";
 import { RATE_PACE_MS, SCRIPTED_PROVIDER, scriptedFetch, shopper } from "../scripted.ts";
 import { loadLists } from "../lists.ts";
 import { loadCatalog, startShop } from "../shop.ts";
-import type { RunTool } from "../../../packages/vimma-core/src/agent/agent-loop.mjs";
+import type { RunTool } from "../../../packages/vimma-core/src/agent/agent-loop.ts";
 
 /**
  * The fake Vimma's one rate, for opens and the loads a click may make: a config with

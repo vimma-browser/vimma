@@ -24,7 +24,7 @@ Reading the issue and the report:
 Locally: `npm run mutation` (the first full run takes many hours; later runs reuse
 `reports/mutation/stryker-incremental.json` and re-test only changed files, `npx stryker run --force`
 to redo everything);
-`npx stryker run --mutate packages/vimma-core/src/page/pageurl.mjs` for one file (148 mutants,
+`npx stryker run --mutate packages/vimma-core/src/page/pageurl.ts` for one file (148 mutants,
 under a minute).
 
 How it runs, and why: `@stryker-mutator/vitest-runner` runs the core's tests

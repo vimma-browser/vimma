@@ -12,7 +12,7 @@ import {
   doorhangerKey,
   popupBarHint,
   popupBarKey,
-} from "../src/keys/prompt-keys.mjs";
+} from "../src/keys/prompt-keys.ts";
 
 /** An open, armed prompt, focus in the page (normal mode), no key sequence under way. */
 const base = { open: true, armed: true, inField: false, inPrompt: false, pending: false };

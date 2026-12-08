@@ -287,6 +287,7 @@ function readTable(
       }
       url = u.url;
     }
+    // Stryker disable next-line StringLiteral: the kinds' keys stay apart
     const pathKey = keyOf(isFolder ? "f" : "b", segments);
     const first = seen.get(pathKey);
     if (first !== undefined) {
@@ -561,6 +562,7 @@ const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKM
 /** A Places URL as an href, as the file's lines are kept. */
 function normUrl(u: string | undefined) {
   try {
+    // Stryker disable next-line StringLiteral: any non-URL throws, as ""
     return new URL(u ?? "").href;
   } catch {
     return u ?? "";
@@ -639,19 +641,24 @@ function folderResolver(
   const roots = new Set([...Object.values(PLACES_ROOTS), "root________", "tags________"]);
   const isFolderGuid = (g: string | null | undefined) =>
     !!g && !roots.has(g) && all.get(g)?.node.typeCode === TYPE_FOLDER;
+  // Stryker disable next-line OptionalChaining: callers pass indexed guids
   const atTop = (g: string) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
   const toolbar: PlacesNode = all.get(PLACES_ROOTS.toolbar)?.node ?? { guid: PLACES_ROOTS.toolbar };
+  // Stryker disable next-line ArrayDeclaration: the filter drops a non-node
   const topFolders = (toolbar.children ?? []).filter((c) => c.typeCode === TYPE_FOLDER);
   const baseTables = new Map((base?.tables ?? []).map((t) => [t.name, t]));
   // The base's folders at the toolbar's top, and whether a base folder is inside one of them
   // (a workspace folder dragged into another's in the Library).
   const baseAtTop = new Set(
+    // Stryker disable next-line ArrayDeclaration: isFolderGuid refuses undefined
     (base?.tables ?? []).map((t) => t.folder).filter((g) => isFolderGuid(g) && atTop(g)),
   );
   const insideBaseFolder = (g: string) => {
+    // Stryker disable next-line OptionalChaining: unused() found the guid
     let p = all.get(g)?.parent ?? null;
     for (let depth = 0; p && depth < 64; depth++) {
       if (baseAtTop.has(p)) return true;
+      // Stryker disable next-line OptionalChaining: an indexed parent is indexed
       p = all.get(p)?.parent ?? null;
     }
     return false;
@@ -702,6 +709,7 @@ export function resolveTableFolders({
 
 /** Every node under `root`, the root included, without recursion. */
 function subtree(root: PlacesNode): PlacesNode[] {
+  // Stryker disable next-line ArrayDeclaration: callers skip an untyped item
   const out: PlacesNode[] = [];
   const stack = [root];
   while (stack.length) {
@@ -775,6 +783,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   const baseTables = new Map<string, BaseTable>((base?.tables ?? []).map((t) => [t.name, t]));
   const isFolderGuid = (g: string | null | undefined) =>
     !!g && !roots.has(g) && all.get(g)?.node.typeCode === TYPE_FOLDER;
+  // Stryker disable next-line OptionalChaining: callers pass indexed guids
   const atTop = (g: string) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
 
   const folderInserts: MirrorOp[] = [];
@@ -809,6 +818,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   for (const table of tables) {
     const known = baseTables.get(table.name) ?? null;
     if (hold.has(table.name) && known) {
+      // Stryker disable next-line OptionalChaining: isFolderGuid found the guid
       const node = isFolderGuid(known.folder) ? all.get(known.folder)?.node : undefined;
       const mine = !!node && !usedFolders.has(known.folder);
       if (mine) usedFolders.add(known.folder);
@@ -816,6 +826,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
       continue;
     }
     let folderGuid = folderOf(table.name);
+    // Stryker disable next-line OptionalChaining: folderOf gives indexed guids
     const node = folderGuid ? (all.get(folderGuid)?.node ?? null) : null;
     if (!folderGuid || !node) {
       folderGuid = makeGuid();
@@ -838,6 +849,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         touched.add(table.name);
       }
     }
+    // Stryker disable next-line CallExpression: folderOf added it; a new guid is in no tree
     usedFolders.add(folderGuid);
     links.push({ name: table.name, folder: folderGuid });
     resolved.push({ table, known, folder: folderGuid, node });
@@ -873,19 +885,23 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   /** @param top  stop below this folder */
   const keepItem = (g: string, top?: string | undefined) => {
     kept.add(g);
+    // Stryker disable next-line OptionalChaining: kept guids are indexed
     for (let p = all.get(g)?.parent; p && p !== top && !usedFolders.has(p);) {
       shield.add(p);
+      // Stryker disable next-line OptionalChaining: an indexed parent is indexed
       p = all.get(p)?.parent ?? null;
     }
   };
   const protect = (root: PlacesNode) => {
     if (allowScripts) return;
     for (const n of subtree(root)) {
+      // Stryker disable next-line StringLiteral: no non-URL is a bookmarklet
       if (n.typeCode !== TYPE_BOOKMARK || !n.guid || !isBookmarklet(n.uri ?? "")) continue;
       keepItem(n.guid, root.guid);
     }
   };
   for (const r of resolved) if (r.node) protect(r.node);
+  // Stryker disable next-line ArrayDeclaration: it is in no table's folder
   for (const g of input.keep ?? []) {
     if (mirroredIn.has(g) && !usedFolders.has(g)) keepItem(g);
   }
@@ -935,6 +951,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         const [f, at] = walk.pop()!;
         // Deeper than any line can be: nothing there can match.
         if (at.length >= MAX_BOOKMARK_DEPTH) continue;
+        // Stryker disable next-line ArrayDeclaration: named() skips an untyped child
         for (const { node, name, kind } of named(f.children ?? [])) {
           const p = [...at, name];
           placesByPath.set(keyOf(kind, p), node);
@@ -945,6 +962,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     }
 
     const entries: BaseEntry[] = [];
+    // Stryker disable next-line OptionalChaining: free() found the guid
     const node = (g: string | undefined) => (g ? all.get(g)?.node : undefined);
 
     // The file's tree, depth first; it is at most MAX_BOOKMARK_DEPTH deep.
@@ -958,6 +976,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           continue;
         }
         const wanted = item.kind === "folder" ? TYPE_FOLDER : TYPE_BOOKMARK;
+        // Stryker disable next-line OptionalChaining: free() found the guid
         const fits = (g: string | undefined) => free(g) && node(g)?.typeCode === wanted;
         let guid: string | undefined;
         const byPath = baseByPath.get(key);
@@ -985,6 +1004,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           const change: { title?: string; url?: string; parentGuid?: string } = {};
           if (normTitle(n.title) !== item.title) change.title = item.title;
           if (item.kind === "bookmark" && normUrl(n.uri) !== item.url) change.url = item.url;
+          // Stryker disable next-line OptionalChaining: fits() found the guid
           if (all.get(guid)?.parent !== parentGuid) change.parentGuid = parentGuid;
           if (Object.keys(change).length) {
             updates.push({ op: "update", guid, ...change });
@@ -1047,6 +1067,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   ) => {
     let known = 0;
     let other = 0;
+    // Stryker disable next-line ArrayDeclaration: adoptLines skips a guid-less top
     const tops: PlacesNode[] = [];
     // Reversed onto the stack, so that removals keep Places' order.
     const stack = [...(root.children ?? [])].reverse();
@@ -1088,6 +1109,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
         const from = names.at(-1) === title ? {} : { from: title };
         items.push({ names, url: normUrl(n.uri), ...from });
       } else if (n.typeCode === TYPE_FOLDER) {
+        // Stryker disable next-line ArrayDeclaration: the filter drops it
         const kids = (n.children ?? []).filter((k) => kindOf(k));
         if (!kids.length) items.push({ names, url: null });
         stack.push(...[...kids].reverse());
@@ -1098,10 +1120,12 @@ export function planMirror(input: MirrorInput): MirrorPlan {
 
   for (const { table, known, node: folderNode } of resolved) {
     if (!folderNode) continue;
+    // Stryker disable next-line ArrayDeclaration: only guids are counted
     const baseGuids = new Set((known?.entries ?? []).map((e) => e.guid));
     const before = removes.length;
     const r = sweep(folderNode, (g) => mirroredIn.get(g) === table.name, baseGuids);
     if (removes.length > before) touched.add(table.name);
+    // Stryker disable next-line ArrayDeclaration: it is no bookmark entry
     const had = (known?.entries ?? []).filter((e) => e.kind === "bookmark").length;
     if (known) {
       if (r.known) removed.push({ table: table.name, count: r.known, cause: "file" });
@@ -1120,10 +1144,12 @@ export function planMirror(input: MirrorInput): MirrorPlan {
 
   // Tables gone from the file: the bookmarks the base knew in their folder go; the folder stays
   // as the workspace's, and a folder another table now holds is left to it.
+  // Stryker disable next-line ArrayDeclaration: it names no table or folder
   for (const known of base?.tables ?? []) {
     if (tables.some((t) => t.name === known.name) || hold.has(known.name)) continue;
     if (usedFolders.has(known.folder) || !isFolderGuid(known.folder)) continue;
     if (!atTop(known.folder)) continue; // a base folder elsewhere is not trusted (above)
+    // Stryker disable next-line OptionalChaining: isFolderGuid found the guid
     const folderNode = all.get(known.folder)?.node!;
     const baseGuids = new Set(known.entries.map((e) => e.guid));
     protect(folderNode);

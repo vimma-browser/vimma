@@ -1,11 +1,11 @@
 import { describe, test, expect } from "vitest";
-import { compileKeymap, KeymapError } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+import { compileKeymap, KeymapError } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
 import { formatPath, parsePath } from "../src/config/toml.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
-import type { TrieNode } from "../src/keys/keymap.mjs";
+import type { Mode } from "../src/keys/modes.ts";
+import type { TrieNode } from "../src/keys/keymap.ts";
 
 describe("compileKeymap", () => {
   test("compiles defaults without errors", () => {

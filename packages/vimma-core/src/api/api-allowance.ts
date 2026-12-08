@@ -148,11 +148,13 @@ export function readsAsLasting(
     const words = wordsOf(text);
     return [...LASTING_WORDS, ...PAY_PHRASES].some((phrase) => holds(words, phrase));
   };
+  // Stryker disable next-line StringLiteral: any text without a word of the list reads as "" does
   if ([op.id, op.path, op.summary].some((text) => lasting(text ?? ""))) return true;
   const rec = op.recorded;
   if (!rec) return false;
   // recorded-apis behaviour 37: a recorded operation has no summary, but a GraphQL name, and a
   // segment recorded as a parameter may hold the action, so its value is read too.
+  // Stryker disable next-line StringLiteral: any text without a word of the lists reads as "" does
   const names = [op.id, op.path, rec.graphql?.name ?? ""];
   if (request) {
     const parts = recordedParts(op, request);
@@ -885,6 +887,7 @@ export function allowanceOffer(
   // stand in for the other's.
   if (recorded !== !!op.recorded) return null;
   // Without the operation as recorded there is nothing to bind the allowance to (decision 23).
+  // Stryker disable next-line OptionalChaining: `recorded` here means op.recorded is set (above)
   if (recorded && (!isContainer(container) || typeof op.recorded?.shape !== "string")) return null;
   if (request.method === "DELETE" || readsAsLasting(op, request)) return null;
   // recorded-apis decision 48: a list body is never covered, whatever writeShape reads of it.

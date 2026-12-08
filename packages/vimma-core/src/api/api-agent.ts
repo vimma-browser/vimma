@@ -857,7 +857,8 @@ export function graphqlVariables(request: Readonly<ApiRequest>): Record<string, 
   try {
     text =
       request.body !== null
-        ? JSON.parse(request.body)?.variables
+        ? // Stryker disable next-line OptionalChaining: for JSON null, the catch also gives {}
+          JSON.parse(request.body)?.variables
         : new URL(request.url).searchParams.get("variables");
     const v = typeof text === "string" ? JSON.parse(text) : text;
     return v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -1179,6 +1180,7 @@ export function callResult(
           "shown: use the service's pages if the status does not say what was wrong",
       }
     : leftOut(replyText, omit, token);
+  // Stryker disable next-line StringLiteral: RETRY_AFTER matches neither "" nor the mutant's text
   const retryAfter = RETRY_AFTER.test(net.retryAfter ?? "") ? net.retryAfter : undefined;
   const problem = problemOf(net.status, retryAfter ?? "", request.service, !!token);
   if (!("text" in trimmed)) {
@@ -1228,6 +1230,7 @@ export function callResult(
     throw new ApiAgentError(e.message);
   }
   // The derived values too: a next page's address may carry one as well.
+  // Stryker disable next-line StringLiteral: a text that is no Link header gives no next page
   const next = nextOf(scrubToken(net.link ?? "", secrets));
   return {
     ...shaped,
@@ -1357,6 +1360,7 @@ export function writeRecord(
     // recorded-apis behaviours 61 and 63: a model reads the record later, so it holds no value
     // Vimma filled in or fetched.
     url: addressForAgent(request),
+    // Stryker disable next-line OptionalChaining: `sent` is true only when outcome is set
     status: sent ? (outcome?.status ?? null) : null,
     sent,
   };

@@ -133,6 +133,7 @@ function folderOf(
   extra: { title?: string; root?: Folder["root"] } = {},
   before: Node[] = [],
 ): Folder {
+  // Stryker disable next-line ArrayDeclaration: convert reads anything but a bookmark or a folder as null
   const children = (item.children ?? []).map(convert).filter((n) => n !== null);
   return Object.freeze({
     guid: String(item.guid),
@@ -158,7 +159,9 @@ export const BOOKMARKS_ROOTS = Object.freeze<BookmarksRoot[]>(["workspace", "too
  * the Menu, with the toolbar, Other Bookmarks and (when not empty) mobile roots as its first
  * folders.
  */
+// Stryker disable next-line StringLiteral: any root but "toolbar" and "workspace" reads as "all"
 export function fromPlaces(places: PlacesItem, root: BookmarksRoot = "all"): Folder {
+  // Stryker disable next-line ArrayDeclaration: a child without a root's guid is never found
   const kids = places.children ?? [];
   const find = (guid: string) => kids.find((k) => k.guid === guid);
   if (root === "toolbar" || root === "workspace") {
@@ -253,6 +256,7 @@ export const pendingWorkspaceId = (guid: string) => guid.slice(PENDING.length);
  */
 export function workspaceTree(toolbar: Folder, ws: BookmarksWorkspace): Folder {
   const guid = workspaceFolderGuid(toolbar, ws);
+  // Stryker disable next-line OptionalChaining: workspaceFolderGuid gives only a folder of the toolbar
   const found = guid ? index(toolbar).get<Folder>(guid)?.node : null;
   return Object.freeze({
     guid: guid ?? `${PENDING}${ws.id}`,
@@ -272,6 +276,7 @@ export function splitWorkspacePath(text: string): { workspace: string | null; re
 /** splitWorkspacePath, and whether the name's `/` was typed. */
 function splitAt(text: string) {
   const t = text.trimStart();
+  // Stryker disable next-line BooleanLiteral: slash is read only after a workspace's name
   if (t.startsWith("\\@")) return { workspace: null, rest: t.slice(1), slash: false };
   if (!t.startsWith("@")) return { workspace: null, rest: text, slash: false };
   let name = "";
@@ -373,6 +378,7 @@ export function completeFolder(tree: Folder, base: string, text: string): string
   const { folders } = parseBookmarkPath(head);
   const { guid, missing } = resolveFolders(tree, base, folders);
   if (missing.length) return [];
+  // Stryker disable next-line OptionalChaining: resolveFolders gives only a folder of the tree
   const folder = index(tree).get<Folder>(guid)?.node!;
   return folder.children
     .filter((c) => c.kind === "folder" && c.title.toLowerCase().startsWith(partial))
@@ -436,6 +442,7 @@ export function bookmarkletDecision({
   setting,
   by,
   where,
+  // Stryker disable next-line StringLiteral: only "command" is compared with
   from = "panel",
 }: {
   url: string;
@@ -543,6 +550,7 @@ function rowsFor(tree: Folder, expanded: readonly string[], query: string) {
 export function openBookmarks(
   tree: Folder,
   {
+    // Stryker disable next-line ArrayDeclaration: a guid not in the tree is dropped below
     expanded = [],
     selectedGuid = null,
     query = "",
@@ -603,6 +611,7 @@ function openEffect(
   bookmarklets: BookmarkletsSetting,
 ): BookmarksEffect {
   if (row.kind === "folder") return { type: "refuse", text: `${row.title} is a folder` };
+  // Stryker disable next-line StringLiteral: only "agent" is compared with
   const d = bookmarkletDecision({ url: row.url, setting: bookmarklets, by: "user", where });
   if (d.kind === "refuse") return { type: "refuse", text: d.text };
   if (d.kind === "run") return { type: "run", guid: row.guid, url: row.url };
@@ -622,6 +631,7 @@ function countItems(node: Node): number {
 export function bookmarksKey(
   state: BookmarksState,
   action: { id: string; arg?: number; count?: number; page?: number },
+  // Stryker disable next-line StringLiteral: an unknown level counts as "none" (bookmarkletDecision)
   { bookmarklets = "none" }: { bookmarklets?: BookmarkletsSetting } = {},
 ): { state: BookmarksState; effect: BookmarksEffect | null } {
   const none = { state, effect: null };
@@ -713,6 +723,7 @@ export function bookmarksKey(
       return say({
         type: "rename",
         guid: row.guid,
+        // Stryker disable next-line OptionalChaining,StringLiteral: every row is a node of the tree, with a title
         title: index(state.tree).get(row.guid)?.node.title ?? "",
       });
     case "bookmarks.move":
@@ -721,6 +732,7 @@ export function bookmarksKey(
       return say({ type: "move", guid: row.guid, from: row.parent });
     case "bookmarks.delete": {
       if (row.root) return say(refuseRoot(row));
+      // Stryker disable next-line OptionalChaining: every row is a node of the tree
       const node = index(state.tree).get(row.guid)?.node!;
       return say({
         type: "delete",
