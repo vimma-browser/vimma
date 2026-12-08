@@ -13,7 +13,7 @@
  * quoted value may hold text that reads as another link.
  */
 
-import type { ApiRequest } from "./api-request.mjs";
+import type { ApiRequest } from "./api-request.ts";
 
 /** The most pages one call saves, the first included (behaviour 21). */
 export const MAX_PAGES = 20;
@@ -50,6 +50,7 @@ function linksOf(header: string): { links: Link[]; cut: boolean } {
 }
 
 function linksIn(s: string): { links: Link[]; cut: boolean } {
+  // Stryker disable next-line ArrayDeclaration: find skips a string, whose anchor is a method
   const links: Link[] = [];
   const done = (cut = true) => ({ links, cut });
   let i = 0;
@@ -101,6 +102,7 @@ function linksIn(s: string): { links: Link[]; cut: boolean } {
       }
       if (key === "anchor") link.anchor = true;
     }
+    // Stryker disable next-line CallExpression: the loop's own space() skipped these already
     space();
     if (i < s.length && s[i] !== ",") {
       links.push(link);

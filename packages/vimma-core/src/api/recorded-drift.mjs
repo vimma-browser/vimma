@@ -12,8 +12,8 @@
  * recorded name: untrusted, escaped in a question (the spec's Security section).
  */
 
-import { MAX_REPLY_BYTES, readsAsJson } from "./api-reply.mjs";
-import { retryAfterMs } from "./api-rate.mjs";
+import { MAX_REPLY_BYTES, readsAsJson } from "./api-reply.ts";
+import { retryAfterMs } from "./api-rate.ts";
 
 /** @typedef {"status" | "not-json" | "field" | "persisted-query" | "graphql-document"} DriftSignal */
 

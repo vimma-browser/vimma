@@ -22,7 +22,7 @@ import {
   MAX_VARIABLES,
   MAX_VARIABLE_VALUES,
   SCHEME_NAME,
-} from "./openapi-index.mjs";
+} from "./openapi-index.ts";
 import {
   APIS_DIR,
   MAX_PURPOSE_CHARS,
@@ -31,14 +31,16 @@ import {
   isServiceName,
   serviceValueProblem,
 } from "../config/apis-file.ts";
-import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
+import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.ts";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 import { exportOpenApi, exportText } from "./recorded-export.mjs";
 import { WAIT_DAYS } from "./recorded-waiting.mjs";
 
-/** @import { ApiIndex } from "./openapi-index.mjs" */
-/** @import { NotCovered } from "./recorded-uncovered.mjs" */
-/** @import { ApiService } from "../config/apis-file.ts" */
+import type { ApiIndex } from "./openapi-index.ts";
+import type { NotCovered } from "./recorded-uncovered.mjs";
+import type { ApiService } from "../config/apis-file.ts";
+import type { LeftOut, LeftOutReason } from "./recorded-export.mjs";
+import type { RecordedDescription } from "./recorded-description.mjs";
 
 /** Bumped when the cache file's own shape changes; part of the key. */
 export const CACHE_FORMAT = 1;
@@ -59,12 +61,39 @@ const USAGE =
 /** The longest token the masked field takes. */
 export const MAX_TOKEN_CHARS = 4096;
 
+/** A parsed `:api` command (parseApiCommand). */
+export type ApiCommand =
+  | { kind: "list" }
+  | { kind: "refresh"; name: string | null }
+  | { kind: "log"; name: string }
+  | { kind: "token"; name: string; extra?: true }
+  | { kind: "forget"; name: string }
+  | { kind: "remove"; name: string }
+  | { kind: "restore"; name: string }
+  | { kind: "keep"; name: string }
+  | { kind: "drop"; name: string }
+  | { kind: "add"; spec: string | null; name: string | null; base: string | null }
+  | { kind: "rename"; name: string; to: string }
+  | { kind: "confirm"; name: string }
+  | { kind: "set"; name: string; key: "write"; value: boolean }
+  | { kind: "set"; name: string; key: "write_allowance"; value: boolean }
+  | { kind: "set"; name: string; key: "shared_sign_in"; value: boolean }
+  | { kind: "set"; name: string; key: "enabled"; value: boolean }
+  | { kind: "set"; name: string; key: "purpose"; value: string }
+  | { kind: "set"; name: string; key: "base"; value: string }
+  | { kind: "set"; name: string; key: "sites"; value: string[] }
+  | { kind: "set"; name: string; key: "max_chars"; value: number }
+  | { kind: "only"; name: string; add: boolean; entry: string }
+  | { kind: "record"; name: string | null }
+  | { kind: "record-stop" }
+  | { kind: "export"; name: string }
+  | { kind: "refuse"; text: string };
+
 /**
  * `:api [refresh <name> | token <name> [--forget]]` (behaviours 5 and 26). The token itself is
  * never a word of the command: it goes in the masked field `token` opens. Words after the name
  * (a token typed there) are dropped, never repeated, and marked `extra`, so that the field still
  * opens and says they were not used: a refusal alone left the user with no token stored.
- * @param {string | undefined} text
  * `list`, `remove <name>` and `restore <name>` are decisions 59 and 60; `add <address> [<name>]`,
  * `keep <name>` and `drop <name>` behaviours 32 to 34, the address checked by the host as a
  * proposal's `spec` is. `rename <name> <new name>` is behaviour 75. `add [<name>]` without an
@@ -77,28 +106,8 @@ export const MAX_TOKEN_CHARS = 4096;
  * rows of `:mcp log` for that service. `record <name>` and `record stop` start and stop a
  * recording of a site's own requests (recorded-apis behaviours 1 and 4). `export <name>` writes a
  * recorded service as an OpenAPI document (recorded-api-export behaviour 1).
- * @returns {{ kind: "list" } | { kind: "refresh", name: string | null }
- *   | { kind: "log", name: string }
- *   | { kind: "token", name: string, extra?: true } | { kind: "forget", name: string }
- *   | { kind: "remove", name: string } | { kind: "restore", name: string }
- *   | { kind: "keep", name: string } | { kind: "drop", name: string }
- *   | { kind: "add", spec: string | null, name: string | null, base: string | null }
- *   | { kind: "rename", name: string, to: string }
- *   | { kind: "confirm", name: string }
- *   | { kind: "set", name: string, key: "write", value: boolean }
- *   | { kind: "set", name: string, key: "write_allowance", value: boolean }
- *   | { kind: "set", name: string, key: "shared_sign_in", value: boolean }
- *   | { kind: "set", name: string, key: "enabled", value: boolean }
- *   | { kind: "set", name: string, key: "purpose", value: string }
- *   | { kind: "set", name: string, key: "base", value: string }
- *   | { kind: "set", name: string, key: "sites", value: string[] }
- *   | { kind: "set", name: string, key: "max_chars", value: number }
- *   | { kind: "only", name: string, add: boolean, entry: string }
- *   | { kind: "record", name: string | null } | { kind: "record-stop" }
- *   | { kind: "export", name: string }
- *   | { kind: "refuse", text: string }}
  */
-export function parseApiCommand(text) {
+export function parseApiCommand(text: string | undefined): ApiCommand {
   const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return { kind: "list" };
   const [verb = "", name, ...rest] = words;
@@ -111,10 +120,10 @@ export function parseApiCommand(text) {
     if (name === undefined) return { kind: "add", spec: null, name: null, base: null };
     // Behaviour 54: a base after the name, or in its place, since a name holds no `:` or `/`;
     // the host holds it to behaviour 4. The tab's address (behaviour 77) takes one after a name.
-    const address = (/** @type {string} */ w) => /^https?:\/\//i.test(w);
+    const address = (w: string) => /^https?:\/\//i.test(w);
     if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name, base: null };
     if (NAME.test(name) && rest.length === 1 && address(rest[0] ?? "")) {
-      return { kind: "add", spec: null, name, base: /** @type {string} */ (rest[0]) };
+      return { kind: "add", spec: null, name, base: rest[0]! };
     }
     const [second, third, ...extra] = rest;
     const named = second !== undefined && NAME.test(second) ? second : null;
@@ -215,19 +224,17 @@ export function parseApiCommand(text) {
  * `:api set <name> …` (behaviours 44, 57 and 58). `purpose` and `only` take the rest of the line
  * as typed, inner spaces kept, since a purpose is a sentence and a tag may have spaces. A word
  * that is no form is not repeated: a token pasted there by mistake would show again.
- * @param {string} text  the whole argument of `:api`
- * @param {string | undefined} name  @param {string[]} rest  the words after the name
- * @returns {ReturnType<typeof parseApiCommand>}
+ * @param text  the whole argument of `:api`
+ * @param rest  the words after the name
  */
-function parseSet(text, name, rest) {
+function parseSet(text: string, name: string | undefined, rest: string[]): ApiCommand {
   if (name === undefined || !NAME.test(name) || !rest.length) {
     return {
       kind: "refuse",
       text: ":api set takes a service name and what to set (on, off, write on|off, purpose, …)",
     };
   }
-  /** @param {string} why */
-  const no = (why) => ({ kind: /** @type {const} */ ("refuse"), text: `:api set ${name} ${why}` });
+  const no = (why: string): ApiCommand => ({ kind: "refuse", text: `:api set ${name} ${why}` });
   const [key = "", value, ...more] = rest;
   // The rest of the line after `<key>`, as typed.
   const tail = () =>
@@ -261,7 +268,7 @@ function parseSet(text, name, rest) {
   if (key === "purpose") {
     // Quotes around the whole text are the habit of a shell, not part of the purpose.
     const quoted = /^"([^"]*)"$/.exec(tail());
-    const purpose = quoted ? /** @type {string} */ (quoted[1]) : tail();
+    const purpose = quoted ? quoted[1]! : tail();
     if (serviceValueProblem("purpose", purpose)) {
       return no(
         `purpose takes 1 to ${MAX_PURPOSE_CHARS} printable characters on one line: what the ` +
@@ -287,7 +294,7 @@ function parseSet(text, name, rest) {
   if (key === "only") {
     const m = /^([+-])\s*(\S.*)$/s.exec(tail());
     if (!m) return no("only takes +<entry> or -<entry>");
-    const entry = /** @type {string} */ (m[2]).trim();
+    const entry = m[2]!.trim();
     const problem = serviceValueProblem("only", [entry]);
     if (problem) return no(`only: ${problem}`);
     return { kind: "only", name, add: m[1] === "+", entry };
@@ -313,6 +320,12 @@ function parseSet(text, name, rest) {
 const JSON_TYPE = /^application\/(?:[^;\s]+\+)?json$/;
 const NO_TAB_JSON = ":api add needs an address: this tab shows no JSON description";
 
+type AddTab = {
+  contentType: string | null | undefined;
+  address: string | null | undefined;
+  agent?: boolean;
+};
+
 /**
  * `:api add` without an address (behaviour 77): the selected tab's address when the tab shows a
  * JSON document, by the content type its document was loaded with, never by the address's
@@ -322,12 +335,14 @@ const NO_TAB_JSON = ":api add needs an address: this tab shows no JSON descripti
  * chooses is a proposal, which keeps its `proposed` marker; `:api add`'s keep writes none. The
  * address is then held to `spec`'s rules by the host, as a typed one is, and the host downloads
  * the description itself: what the tab shows is never read.
- * @param {{ contentType: string | null | undefined, address: string | null | undefined,
- *   agent?: boolean }} tab  the document's content type and the tab's address, as the browser
- *   holds them; `agent` when the tab is in the agent workspace's container or a conversation's
- * @returns {{ spec: string } | { refuse: string }}
+ * @param tab  the document's content type and the tab's address, as the browser holds them;
+ *   `agent` when the tab is in the agent workspace's container or a conversation's
  */
-export function tabAddSpec({ contentType, address, agent = false }) {
+export function tabAddSpec({
+  contentType,
+  address,
+  agent = false,
+}: AddTab): { spec: string } | { refuse: string } {
   const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
   if (!JSON_TYPE.test(type) || !address) return { refuse: NO_TAB_JSON };
   if (agent) {
@@ -347,10 +362,8 @@ export function tabAddSpec({ contentType, address, agent = false }) {
  * paste brings around it, at most MAX_TOKEN_CHARS. ASCII because a token goes in a header, which
  * carries bytes, and because the reply scrub (api-reply.mjs) then covers every spelling a reply
  * can echo. A refusal never repeats what was typed.
- * @param {string} text
- * @returns {{ token: string } | { error: string }}
  */
-export function checkToken(text) {
+export function checkToken(text: string): { token: string } | { error: string } {
   const token = text.trim();
   if (!token) return { error: "no token was entered" };
   if (token.length > MAX_TOKEN_CHARS) {
@@ -373,10 +386,8 @@ export const MIN_BASIC_SECRET_CHARS = 8;
  * MIN_BASIC_SECRET_CHARS long, because each place a reply echoes it reads `[token]`, and a short
  * one would mark common words and tell an agent where it stood. A refusal never repeats what was
  * typed.
- * @param {string} text
- * @returns {{ token: string } | { error: string }}
  */
-export function checkBasic(text) {
+export function checkBasic(text: string): { token: string } | { error: string } {
   const checked = checkToken(text);
   const how = "type the user name and the password as user name:password";
   if ("error" in checked) {
@@ -401,16 +412,15 @@ export function checkBasic(text) {
  * the password, or the user name when the password is empty, since the name is then the key.
  * Each is matched in its own case (api-reply.mjs, Secret). The user name beside a password is no
  * secret: replies name the user who signed in, and scrubbing it would hide that.
- * @param {string} pair  as checkBasic took it
- * @returns {{ text: string, cased: true }[]}
+ * @param pair  as checkBasic took it
  */
-export function basicSecrets(pair) {
+export function basicSecrets(pair: string): { text: string; cased: true }[] {
   const colon = pair.indexOf(":");
   const password = pair.slice(colon + 1);
   // checkBasic took printable ASCII only, which btoa encodes as is.
   const encoded = btoa(pair);
   return [pair, encoded, encoded.replace(/=+$/, ""), password || pair.slice(0, colon)].map(
-    (text) => ({ text, cased: /** @type {const} */ (true) }),
+    (text) => ({ text, cased: true }),
   );
 }
 
@@ -419,17 +429,16 @@ export function basicSecrets(pair) {
  */
 export const EXPIRY_SOON_DAYS = 7;
 
-/** @typedef {"none" | "soon" | "today" | "expired"} ExpiryStage */
+export type ExpiryStage = "none" | "soon" | "today" | "expired";
 /** The stages in the order they come; each is said once (laterStage). */
-const STAGES = /** @type {const} */ (["none", "soon", "today", "expired"]);
+const STAGES: readonly ExpiryStage[] = ["none", "soon", "today", "expired"];
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /**
  * The days from the epoch of a `YYYY-MM-DD` that is a calendar date, or null. Counted in UTC so
  * that a change of daylight saving time never makes a day 23 or 25 hours long.
- * @param {string} day
  */
-function dayNumber(day) {
+function dayNumber(day: string) {
   const m = ISO_DAY.exec(day);
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -444,9 +453,8 @@ function dayNumber(day) {
 
 /**
  * The day before `day` (`YYYY-MM-DD`), or `day` itself when it is not a calendar date.
- * @param {string} day
  */
-export function dayBefore(day) {
+export function dayBefore(day: string) {
   const n = dayNumber(day);
   return n === null ? day : new Date((n - 1) * 86400000).toISOString().slice(0, 10);
 }
@@ -454,10 +462,9 @@ export function dayBefore(day) {
 /**
  * The local calendar's date of `date` as `YYYY-MM-DD`: the day a user means by a date, in the
  * time zone Vimma runs in (behaviour 76).
- * @param {Date} date
  */
-export function localDay(date) {
-  const pad = (/** @type {number} */ n) => String(n).padStart(2, "0");
+export function localDay(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
@@ -465,10 +472,12 @@ export function localDay(date) {
  * The expiry date typed on the token field's second line (behaviour 76): an ISO calendar date
  * from `today` on, because it reads the same in every locale; an empty line is no date. A
  * refusal names the form, or today, so the user can retype it without the token.
- * @param {string} text  @param {string} today  as localDay gives it
- * @returns {{ expires: string | null } | { error: string }}
+ * @param today  as localDay gives it
  */
-export function checkExpiry(text, today) {
+export function checkExpiry(
+  text: string,
+  today: string,
+): { expires: string | null } | { error: string } {
   const day = text.trim();
   if (!day) return { expires: null };
   const n = dayNumber(day);
@@ -486,10 +495,8 @@ export function checkExpiry(text, today) {
 /**
  * Where `expires` stands on `today`: `none` more than EXPIRY_SOON_DAYS before, `soon` from then,
  * `today` on the day, `expired` after; `days` is the whole days left (negative after).
- * @param {string} expires  @param {string} today
- * @returns {{ stage: ExpiryStage, days: number }}
  */
-export function expiryStage(expires, today) {
+export function expiryStage(expires: string, today: string): { stage: ExpiryStage; days: number } {
   const a = dayNumber(expires);
   const b = dayNumber(today);
   if (a === null || b === null) return { stage: "none", days: 0 };
@@ -502,20 +509,17 @@ export function expiryStage(expires, today) {
 /**
  * Whether `stage` comes after the one last said (null: none said), so that each is said once and
  * never an earlier one again.
- * @param {ExpiryStage} stage  @param {ExpiryStage | null} said
  */
-export function laterStage(stage, said) {
+export function laterStage(stage: ExpiryStage, said: ExpiryStage | null) {
   return STAGES.indexOf(stage) > STAGES.indexOf(said ?? "none");
 }
 
-/** @param {number} n */
-const inDays = (n) => `in ${n} day${n === 1 ? "" : "s"}`;
+const inDays = (n: number) => `in ${n} day${n === 1 ? "" : "s"}`;
 
 /**
  * The notice of a stage (behaviour 76), naming the command that enters a new token.
- * @param {string} name  @param {string} expires  @param {string} today
  */
-export function expiryNotice(name, expires, today) {
+export function expiryNotice(name: string, expires: string, today: string) {
   const { stage, days } = expiryStage(expires, today);
   const when =
     stage === "expired"
@@ -531,16 +535,15 @@ export function expiryNotice(name, expires, today) {
 /**
  * The notice when a reply with status 401 refuses a service's token (behaviour 63): the service's
  * name and the command that enters a new token, never the token or an address.
- * @param {string} name
  */
-export const tokenRefusedNotice = (name) => `${name}: token refused (401), run :api token ${name}`;
+export const tokenRefusedNotice = (name: string) =>
+  `${name}: token refused (401), run :api token ${name}`;
 
 /**
  * What the store's notice adds for a date (behaviour 76): the date, with the days when they are
  * EXPIRY_SOON_DAYS or fewer, so that this stage needs no notice of its own.
- * @param {string | null} expires  @param {string} today
  */
-export function expiryStored(expires, today) {
+export function expiryStored(expires: string | null, today: string) {
   if (!expires) return "";
   const { stage, days } = expiryStage(expires, today);
   if (stage === "today") return "; it expires today";
@@ -551,9 +554,8 @@ export function expiryStored(expires, today) {
 /**
  * The row's words for a token's state (behaviour 76): the date while it is far, the days from
  * EXPIRY_SOON_DAYS before, and after it the command that enters a new one.
- * @param {string} name  @param {string | null} expires  @param {string} today
  */
-export function tokenSetText(name, expires, today) {
+export function tokenSetText(name: string, expires: string | null, today: string) {
   if (!expires) return "token set";
   const { stage, days } = expiryStage(expires, today);
   if (stage === "expired") return `token expired ${expires} (:api token ${name})`;
@@ -562,28 +564,26 @@ export function tokenSetText(name, expires, today) {
   return `token set, expires ${expires}`;
 }
 
-/**
- * @typedef {{ kind: "url", url: string } | { kind: "file", path: string }} SpecLocation
- */
+export type SpecLocation = { kind: "url"; url: string } | { kind: "file"; path: string };
 
 /**
  * Where a service's description is read from: its https address, or its file, absolute, from
  * the home folder for `~/`, else from the folder apis/ (behaviour 28). An address on a local
  * host is refused as `base` is (decision 4): the download is a request from chrome, which
  * Firefox's local network check does not stop.
- * @param {Pick<ApiService, "spec" | "specIsUrl">} service
- * @param {{ folder: string, home: string }} where  the folder apis/ and the home folder
- * @returns {SpecLocation | { kind: "error", message: string }}
+ * @param where  the folder apis/ and the home folder
  */
-export function specLocation(service, { folder, home }) {
+export function specLocation(
+  service: Pick<ApiService, "spec" | "specIsUrl">,
+  { folder, home }: { folder: string; home: string },
+): SpecLocation | { kind: "error"; message: string } {
   const { spec } = service;
   if (!service.specIsUrl) {
     if (spec.startsWith("/")) return { kind: "file", path: spec };
     if (spec.startsWith("~/")) return { kind: "file", path: `${home}/${spec.slice(2)}` };
     return { kind: "file", path: `${folder.replace(/\/$/, "")}/${spec}` };
   }
-  /** @type {URL} */
-  let url;
+  let url: URL;
   try {
     url = new URL(spec);
   } catch {
@@ -605,23 +605,23 @@ export function specLocation(service, { folder, home }) {
 /**
  * The text whose hash names a cached index: the cache's format, the converter's version and
  * the description's address or path.
- * @param {SpecLocation} location
  */
-export function cacheKeySource(location) {
+export function cacheKeySource(location: SpecLocation) {
   const where = location.kind === "url" ? location.url : location.path;
   return `${CACHE_FORMAT}.${INDEX_VERSION} ${location.kind} ${where}`;
 }
 
-/**
- * @typedef {object} CacheEntry
- * @property {string} key           cacheKeySource's text
- * @property {string | null} etag   the description's ETag, or a file's stat, for revalidation
- * @property {number} checked       when the description was last fetched or revalidated (ms)
- * @property {ApiIndex} index
- */
+export type CacheEntry = {
+  /** cacheKeySource's text */
+  key: string;
+  /** the description's ETag, or a file's stat, for revalidation */
+  etag: string | null;
+  /** when the description was last fetched or revalidated (ms) */
+  checked: number;
+  index: ApiIndex;
+};
 
-/** @param {CacheEntry} entry */
-export function cacheEntryText(entry) {
+export function cacheEntryText(entry: CacheEntry) {
   return JSON.stringify({
     key: entry.key,
     etag: entry.etag,
@@ -630,16 +630,14 @@ export function cacheEntryText(entry) {
   });
 }
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-/** @param {unknown} v */
-const isStringArray = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const isStringArray = (v: unknown) => Array.isArray(v) && v.every((s) => typeof s === "string");
 
 /**
  * Whether `op` has the fields every later use reads, with their types.
- * @param {unknown} op
  */
-function isOperation(op) {
+function isOperation(op: unknown) {
   return (
     isObj(op) &&
     typeof op.id === "string" &&
@@ -676,20 +674,18 @@ function isOperation(op) {
 
 /**
  * Whether `fields` and `more` are the converter's list of fields and its count of the rest.
- * @param {unknown} fields @param {unknown} more
  */
-const isFields = (fields, more) =>
+const isFields = (fields: unknown, more: unknown) =>
   Array.isArray(fields) &&
   fields.every((f) => isObj(f) && typeof f.name === "string" && typeof f.required === "boolean") &&
   Number.isSafeInteger(more) &&
-  /** @type {number} */ (more) >= 0;
+  (more as number) >= 0;
 
 /**
  * Whether `body` has the shape the converter gives an operation's body, which a find's line and
  * a call read (openapi-index.mjs, Body).
- * @param {unknown} body
  */
-function isBody(body) {
+function isBody(body: unknown) {
   return (
     isObj(body) &&
     (body.media === "json" || body.media === "form" || body.media === "other") &&
@@ -707,24 +703,23 @@ function isBody(body) {
             isFields(v.fields, v.moreFields),
         ) &&
         Number.isSafeInteger(body.moreVariants) &&
-        /** @type {number} */ (body.moreVariants) >= 0))
+        (body.moreVariants as number) >= 0))
   );
 }
 
 const SCHEME_KINDS = new Set(["bearer", "header", "query", "basic", "oauth", "other"]);
-/** Whether `s` has the shape the converter gives a scheme (openapi-index.mjs, Scheme). @param {unknown} s */
-const isScheme = (s) =>
+/** Whether `s` has the shape the converter gives a scheme (openapi-index.mjs, Scheme). */
+const isScheme = (s: unknown) =>
   isObj(s) &&
-  SCHEME_KINDS.has(/** @type {string} */ (s.kind)) &&
+  SCHEME_KINDS.has(s.kind as string) &&
   typeof s.name === "string" &&
   (s.name === "" || SCHEME_NAME.test(s.name));
 
 /**
  * Whether `t` has the shape the converter gives a server template (openapi-index.mjs,
  * ServerTemplate): an address, and for each variable a list of strings or null.
- * @param {unknown} t
  */
-const isTemplate = (t) =>
+const isTemplate = (t: unknown) =>
   isObj(t) &&
   typeof t.url === "string" &&
   t.url.length <= MAX_SERVER &&
@@ -737,13 +732,10 @@ const isTemplate = (t) =>
 /**
  * A cache file's entry, or null when it is for another key, another converter version, or not
  * what cacheEntryText writes.
- * @param {string} text @param {string} key
- * @returns {CacheEntry | null}
  */
-export function readCacheEntry(text, key) {
+export function readCacheEntry(text: string, key: string): CacheEntry | null {
   if (typeof text !== "string" || text.length > MAX_INDEX_CHARS + 64 * 1024) return null;
-  /** @type {unknown} */
-  let raw;
+  let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
@@ -773,27 +765,28 @@ export function readCacheEntry(text, key) {
   }
   return {
     key,
-    etag: /** @type {string | null} */ (raw.etag),
+    etag: raw.etag as string | null,
     checked: raw.checked,
-    index: /** @type {ApiIndex} */ (/** @type {unknown} */ (index)),
+    index: index as unknown as ApiIndex,
   };
 }
 
 /**
  * Whether a cached index is due to be checked again: a day after it was, or when the clock is
  * now before that time.
- * @param {number} checked @param {number} now
  */
-export function isStale(checked, now) {
+export function isStale(checked: number, now: number) {
   return now < checked || now - checked >= REVALIDATE_MS;
 }
 
+type OperationCounts = { kept: number; total: number; truncated: boolean; outside?: number };
+
 /**
  * A service's operation count as `:api` shows it.
- * @param {{ kept: number, total: number, truncated: boolean, outside?: number }} counts  `kept`:
- *   after `only`; `outside`: left out for their servers (behaviour 54), not in `total`
+ * @param counts  `kept`: after `only`; `outside`: left out for their servers (behaviour 54), not
+ *   in `total`
  */
-export function operationsText({ kept, total, truncated, outside = 0 }) {
+export function operationsText({ kept, total, truncated, outside = 0 }: OperationCounts) {
   const words = `${kept} operation${kept === 1 ? "" : "s"}`;
   const counted =
     kept !== total
@@ -807,17 +800,19 @@ export function operationsText({ kept, total, truncated, outside = 0 }) {
 /**
  * The operations left out for their servers (behaviour 54), as `:api` and `:api add`'s question
  * say them.
- * @param {number} n
  */
-export const outsideText = (n) => `${n} left out: on another server than base`;
+export const outsideText = (n: number) => `${n} left out: on another server than base`;
 
 /**
  * The operations a refresh added and those it no longer found, by id (behaviour 65), each list in
  * the order of the index it comes from.
- * @param {readonly { id: string }[]} before  the operations in force before the refresh
- * @param {readonly { id: string }[]} after  those in force after it
+ * @param before  the operations in force before the refresh
+ * @param after  those in force after it
  */
-export function operationChanges(before, after) {
+export function operationChanges(
+  before: readonly { id: string }[],
+  after: readonly { id: string }[],
+) {
   const had = new Set(before.map((o) => o.id));
   const has = new Set(after.map((o) => o.id));
   return {
@@ -826,8 +821,12 @@ export function operationChanges(before, after) {
   };
 }
 
-/** @param {number} n */
-const sinceApproved = (n) => `${n} new operation${n === 1 ? "" : "s"} since you approved`;
+const sinceApproved = (n: number) => `${n} new operation${n === 1 ? "" : "s"} since you approved`;
+
+type RefreshFound =
+  | { kind: "changes"; added: number; gone: number; unseen?: number }
+  | { kind: "first"; operations: string; unseen?: number }
+  | { kind: "failed"; reason: string };
 
 /**
  * The notice a refreshed service ends in (behaviour 65, decision 56): `unchanged`, what is new
@@ -835,12 +834,8 @@ const sinceApproved = (n) => `${n} new operation${n === 1 ? "" : "s"} since you 
  * reason, which keeps the last good index in force. `unseen`: the operations under `only` not
  * seen since they were approved, when this refresh added one (behaviour 56), said in the same
  * notice so that the refresh's own is not replaced by a second.
- * @param {string} name
- * @param {{ kind: "changes", added: number, gone: number, unseen?: number }
- *   | { kind: "first", operations: string, unseen?: number }
- *   | { kind: "failed", reason: string }} found
  */
-export function refreshNotice(name, found) {
+export function refreshNotice(name: string, found: RefreshFound) {
   if (found.kind === "failed") return `${name}: description unreachable (${found.reason})`;
   const unseen = found.unseen ? `; ${sinceApproved(found.unseen)}` : "";
   if (found.kind === "first") return `${name}: ${found.operations}${unseen}`;
@@ -856,8 +851,8 @@ export function refreshNotice(name, found) {
  * `scope` names the `spec` and `only` they were approved under, `seen` the ids in force then,
  * `known` those in force at the last index, which tells an index that brings an operation from
  * one that only shows the same ones again. Kept in the profile, never in the service's file.
- * @typedef {{ scope: string, seen: string[], known: string[] }} OperationsSeen
  */
+export type OperationsSeen = { scope: string; seen: string[]; known: string[] };
 
 /**
  * A service's record checked against the operations an index puts in force (behaviour 56): with
@@ -866,13 +861,14 @@ export function refreshNotice(name, found) {
  * and gone since they were approved, by id in the order of their index, and `announce`, the count
  * of those added, when this index brought one the last index lacked and the user has not seen,
  * so that each addition is said once and an unchanged index every day says nothing (decision 56).
- * @param {OperationsSeen | null} record
- * @param {string} scope
- * @param {readonly string[]} ids  the operations in force, after `only`
- * @returns {{ record: OperationsSeen, changed: boolean, added: string[], gone: string[],
- *   announce: number }}  `changed`: the record is to be written again
+ * `changed` in the result: the record is to be written again.
+ * @param ids  the operations in force, after `only`
  */
-export function operationsSeen(record, scope, ids) {
+export function operationsSeen(
+  record: OperationsSeen | null,
+  scope: string,
+  ids: readonly string[],
+): { record: OperationsSeen; changed: boolean; added: string[]; gone: string[]; announce: number } {
   if (!record || record.scope !== scope) {
     return {
       record: { scope, seen: [...ids], known: [...ids] },
@@ -897,16 +893,18 @@ export function operationsSeen(record, scope, ids) {
   };
 }
 
+/** The profile's file as JSON.parse may give it: every value is checked before it is used. */
+type SeenFile = {
+  services?: Record<string, { scope?: unknown; seen?: unknown; known?: unknown } | null>;
+};
+
 /**
  * The records of the operations seen as the profile's file holds them, by service name; anything
  * that is not one reads as no record, which the next index writes again.
- * @param {string} text
- * @returns {Map<string, OperationsSeen>}
  */
-export function readOperationsSeen(text) {
-  /** @type {Map<string, OperationsSeen>} */
-  const all = new Map();
-  let data;
+export function readOperationsSeen(text: string): Map<string, OperationsSeen> {
+  const all: Map<string, OperationsSeen> = new Map();
+  let data: SeenFile | null;
   try {
     data = JSON.parse(text);
   } catch {
@@ -914,8 +912,8 @@ export function readOperationsSeen(text) {
   }
   const services = data?.services;
   if (!services || typeof services !== "object" || Array.isArray(services)) return all;
-  /** @param {unknown} list @returns {list is string[]} */
-  const ids = (list) => Array.isArray(list) && list.every((id) => typeof id === "string");
+  const ids = (list: unknown): list is string[] =>
+    Array.isArray(list) && list.every((id) => typeof id === "string");
   for (const [name, r] of Object.entries(services)) {
     if (!isServiceName(name) || typeof r?.scope !== "string") continue;
     if (!ids(r.seen) || !ids(r.known)) continue;
@@ -926,9 +924,8 @@ export function readOperationsSeen(text) {
 
 /**
  * The profile's file of the operations seen, by service name in order.
- * @param {ReadonlyMap<string, OperationsSeen>} all
  */
-export function operationsSeenText(all) {
+export function operationsSeenText(all: ReadonlyMap<string, OperationsSeen>) {
   const names = [...all.keys()].sort();
   return JSON.stringify({ services: Object.fromEntries(names.map((n) => [n, all.get(n)])) });
 }
@@ -936,9 +933,10 @@ export function operationsSeenText(all) {
 /**
  * The notice of operations added under `only` since they were approved (behaviour 56), when a
  * refresh the user did not ask for, the daily revalidation of decision 9, brings one.
- * @param {string} name @param {number} count  every operation not seen, not only the newest
+ * @param count  every operation not seen, not only the newest
  */
-export const newOperationsNotice = (name, count) => `${name}: ${sinceApproved(count)}`;
+export const newOperationsNotice = (name: string, count: number) =>
+  `${name}: ${sinceApproved(count)}`;
 
 /**
  * The risk a recording carries and what it keeps (recorded-apis behaviours 2 and 62, decisions
@@ -955,11 +953,11 @@ export const RECORD_SENTENCES =
  * The notice before a recording starts (recorded-apis behaviours 2 and 62, decision 73),
  * answered with `y` or `n`; it says when the site is kept already under another name, since a
  * second service of one site is rarely what the user meant.
- * @param {string} site  the registrable domain of the current tab
- * @param {string} name  a service name (NAME)
- * @param {string | null} [keptAs]  the kept recorded service of `site` under another name
+ * @param site  the registrable domain of the current tab
+ * @param name  a service name (NAME)
+ * @param keptAs  the kept recorded service of `site` under another name
  */
-export function recordQuestion(site, name, keptAs = null) {
+export function recordQuestion(site: string, name: string, keptAs: string | null = null) {
   const kept = keptAs
     ? ` ${site} is already kept as ${keptAs} (:api record ${keptAs} records it again).`
     : "";
@@ -969,18 +967,17 @@ export function recordQuestion(site, name, keptAs = null) {
 /**
  * The notice once the user's `y` started a recording (recorded-apis decision 73): what to do on
  * the site, and to reload first, since the requests a page made before the start are not seen.
- * @param {string} name @param {string} site
  */
-export const recordStartNotice = (name, site) =>
+export const recordStartNotice = (name: string, site: string) =>
   `recording ${name} on ${site}: reload the page, then do what agents will do there ` +
   "(search, open a product, add one to the basket) · :api record stop when done";
 
 /**
  * The name `:api record` takes when given none (recorded-apis decision 73): the registrable
  * domain's first label, `k-ruoka` for `k-ruoka.fi`, held to a service name (NAME).
- * @param {string} site  a registrable domain, in ASCII
+ * @param site  a registrable domain, in ASCII
  */
-export function recordName(site) {
+export function recordName(site: string) {
   const label = (site.toLowerCase().split(".")[0] ?? "").replace(/[^a-z0-9-]/g, "");
   const name = (/^[a-z]/.test(label) ? label : `site-${label}`).slice(0, 32).replace(/-+$/, "");
   // `stop` is the command's own word (parseApiCommand), checked after the cut that can make it.
@@ -990,17 +987,16 @@ export function recordName(site) {
 /**
  * The user's notice once an agent's start was answered `y` and the recording runs
  * (recorded-apis behaviour 48): which agent asked, and the command that ends it.
- * @param {string} name @param {string} site @param {string} who  the agent's name, as cleaned
+ * @param who  the agent's name, as cleaned
  */
-export const recordStartedNotice = (name, site, who) =>
+export const recordStartedNotice = (name: string, site: string, who: string) =>
   `recording ${name} on ${site} for ${who}: :api record stop ends it`;
 
 /**
  * Why a recording stopped, in words (recorded-apis behaviour 4), for every reason but the
  * command, which the user gave and needs no reason.
- * @type {Record<string, (caps: { minutes: number, requests: number }) => string>}
  */
-const STOP_REASONS = {
+const STOP_REASONS: Record<string, (caps: { minutes: number; requests: number }) => string> = {
   "tab-closed": () => "the tab it started on closed",
   "workspace-closed": () => "the agent workspace was closed",
   quit: () => "Vimma quit",
@@ -1014,15 +1010,24 @@ const STOP_REASONS = {
   "agent-gone": () => "its agent disconnected",
 };
 
+type RecordStop = {
+  name: string;
+  reason: string;
+  operations: number;
+  excluded: number;
+  telemetry?: number;
+  notCovered?: NotCovered | null;
+  minutes: number;
+  requests: number;
+};
+
 /**
  * What a recording's stop says (recorded-apis behaviours 4, 8, 14 and 69): its reason unless the
  * user stopped it, the operations seen, the requests left out as ordering or paying, by number
  * only, what the recording did not cover, and, with operations seen, that they are not kept yet
  * and how to keep them; without any, that there is nothing to keep (decision 72).
- * @param {{ name: string, reason: string, operations: number, excluded: number,
- *   telemetry?: number, notCovered?: NotCovered | null, minutes: number, requests: number }} stop
- *   `minutes` and `requests`: the caps it ran with; `telemetry`: the writes left out as
- *   telemetry (behaviour 66); `notCovered`: what the recording did not cover (behaviour 69)
+ * @param stop  `minutes` and `requests`: the caps it ran with; `telemetry`: the writes left out
+ *   as telemetry (behaviour 66); `notCovered`: what the recording did not cover (behaviour 69)
  */
 export function recordStopText({
   name,
@@ -1033,7 +1038,7 @@ export function recordStopText({
   notCovered = null,
   minutes,
   requests,
-}) {
+}: RecordStop) {
   const why = STOP_REASONS[reason];
   const head = `recording ${name} stopped${why ? `, ${why({ minutes, requests })}` : ""}`;
   const parts = [
@@ -1067,9 +1072,8 @@ export function recordStopText({
 
 /**
  * Behaviour 14's reasons as the export's notice and refusal say them.
- * @type {Record<import("./recorded-export.mjs").LeftOutReason, string>}
  */
-const LEFT_OUT_WORDS = {
+const LEFT_OUT_WORDS: Record<LeftOutReason, string> = {
   graphql: "GraphQL",
   method: "a method OpenAPI does not have",
   "same path on another host": "same path on another host",
@@ -1079,16 +1083,12 @@ const LEFT_OUT_WORDS = {
 /**
  * The operations left out, counted by reason in behaviour 14's order: `(GraphQL)` for one
  * reason, `(2 GraphQL, 1 same path)` for several.
- * @param {import("./recorded-export.mjs").LeftOut[]} leftOut
  */
-function leftOutText(leftOut) {
-  /** @type {Map<string, number>} */
-  const counts = new Map();
+function leftOutText(leftOut: LeftOut[]) {
+  const counts: Map<string, number> = new Map();
   for (const { reason } of leftOut) counts.set(reason, (counts.get(reason) ?? 0) + 1);
-  const order = /** @type {import("./recorded-export.mjs").LeftOutReason[]} */ (
-    Object.keys(LEFT_OUT_WORDS)
-  ).filter((r) => counts.has(r));
-  if (order.length === 1) return `(${LEFT_OUT_WORDS[/** @type {typeof order[0]} */ (order[0])]})`;
+  const order = Object.keys(LEFT_OUT_WORDS).filter((r): r is LeftOutReason => counts.has(r));
+  if (order.length === 1) return `(${LEFT_OUT_WORDS[order[0]!]})`;
   return `(${order.map((r) => `${counts.get(r)} ${LEFT_OUT_WORDS[r]}`).join(", ")})`;
 }
 
@@ -1096,12 +1096,12 @@ function leftOutText(leftOut) {
  * What `:api export <name>` writes of `description` (recorded-api-export behaviours 2 and 3):
  * the file's name, its text and what was left out, or the refusal when no operation can be
  * exported. The name is a service's (`NAME`), so it is a file name as it stands.
- * @param {string} name
- * @param {import("./recorded-description.mjs").RecordedDescription} description
- * @returns {{ fileName: string, text: string, operations: number,
- *   leftOut: import("./recorded-export.mjs").LeftOut[] } | { refused: string }}
  */
-export function exportPlan(name, description) {
+export function exportPlan(
+  name: string,
+  description: RecordedDescription,
+):
+  { fileName: string; text: string; operations: number; leftOut: LeftOut[] } | { refused: string } {
   const { document, leftOut } = exportOpenApi(description);
   const total = description.operations.length;
   const operations = total - leftOut.length;
@@ -1118,12 +1118,15 @@ export function exportPlan(name, description) {
 /**
  * The notice of a written export (behaviour 4): the count, the file and its folder, and what
  * was left out by reason.
- * @param {string} name
- * @param {{ operations: number, leftOut: import("./recorded-export.mjs").LeftOut[] }} plan
- * @param {string} file  the name written, ` (1)` and so on included
- * @param {string} dir  the folder as the user reads it, `~` for the home folder
+ * @param file  the name written, ` (1)` and so on included
+ * @param dir  the folder as the user reads it, `~` for the home folder
  */
-export function exportedNotice(name, plan, file, dir) {
+export function exportedNotice(
+  name: string,
+  plan: { operations: number; leftOut: LeftOut[] },
+  file: string,
+  dir: string,
+) {
   const n = plan.operations;
   const head = `exported ${name}: ${n} operation${n === 1 ? "" : "s"} to "${file}" in ${dir}`;
   return plan.leftOut.length

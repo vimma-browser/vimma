@@ -22,14 +22,14 @@
  * on disk, so it keeps `INDEX_VERSION`.
  */
 
-import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.mjs";
-import { FORM_TYPE, PLAIN_JSON } from "./api-request.mjs";
+import { INDEX_VERSION, SCHEMA_LEVELS, SIGNATURE_CHARS } from "./openapi-index.ts";
+import { FORM_TYPE, PLAIN_JSON } from "./api-request.ts";
 import { callShape } from "./recorded-diff.mjs";
 import { hashByGet } from "./recorded-description.mjs";
-import { searchName } from "./api-words.mjs";
+import { searchName } from "./api-words.ts";
 import { derivedParamText } from "./recorded-derive.mjs";
 
-/** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.mjs" */
+/** @import { ApiIndex, Body, Operation, Param } from "./openapi-index.ts" */
 /** @import { DerivedParam, DerivedValue } from "./recorded-description.mjs" */
 /** @import { FieldShape, GraphqlShape } from "./recorded-description.mjs" */
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */

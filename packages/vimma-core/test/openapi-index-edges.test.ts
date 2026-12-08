@@ -16,7 +16,7 @@ import {
   operationSignature,
   outsideWithin,
   selectOperations,
-} from "../src/api/openapi-index.mjs";
+} from "../src/api/openapi-index.ts";
 
 type Index = ReturnType<typeof buildIndex>;
 type Operation = Index["operations"][number];

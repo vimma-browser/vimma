@@ -14,10 +14,10 @@
  * nothing the URL parser would rewrite. A file that says what the parser reads is a file in which
  * a look-alike or a disguised address shows as what it is. Pure: the host reads the file.
  */
-import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MIN_MAX_CHARS } from "../api/api-reply.mjs";
-import { pathTemplate } from "../api/openapi-index.mjs";
+import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MIN_MAX_CHARS } from "../api/api-reply.ts";
+import { pathTemplate } from "../api/openapi-index.ts";
 import { utf8Over } from "./bookmarks-file.ts";
-import { DEFAULT_NAME, METHOD_OVERRIDE } from "../api/api-words.mjs";
+import { DEFAULT_NAME, METHOD_OVERRIDE } from "../api/api-words.ts";
 import {
   formatPath,
   locateKeys,

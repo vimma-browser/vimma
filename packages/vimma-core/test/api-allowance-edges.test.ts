@@ -12,9 +12,9 @@ import {
   fitsAllowance,
   writeShape,
 } from "../src/api/api-allowance.ts";
-import type { ApiRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import type { ApiIndex } from "../src/api/openapi-index.mjs";
+import type { ApiRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import type { ApiIndex } from "../src/api/openapi-index.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
@@ -148,6 +148,49 @@ describe("a published service", () => {
     expect(fitsAllowance(o, later)).toBe(true);
     // An allowance whose arguments were lost does not cover the write with its own.
     expect(fitsAllowance({ ...o, args: [] }, later)).toBe(false);
+    // Nor one whose body keys are no list, whose fixed argument has another name, or whose
+    // field path is no text.
+    expect(fitsAllowance({ ...o, body: { 0: "labels", length: 1 } as never }, later)).toBe(false);
+    const renamed = o.args.map((a, i) => (i === 0 ? { ...a, name: "x" } : a));
+    expect(fitsAllowance({ ...o, args: renamed }, later)).toBe(false);
+    const listed = [...o.kinds, { path: ["[0]"], kind: "object" }] as never;
+    expect(fitsAllowance({ ...o, kinds: listed }, later)).toBe(false);
+  });
+
+  test("a body's type is read without its parameters: JSON, or a type with a +json suffix", () => {
+    const typed = (contentType: string) => ({ ...json({ labels: ["a"] }), contentType });
+    expect(offerOf(typed("application/json ; charset=utf-8"))).not.toBeNull();
+    expect(offerOf(typed("application/vnd.api+json"))).not.toBeNull();
+    expect(offerOf(typed("text/x-application/json"))).toBeNull();
+    expect(offerOf(typed("application/jsonx"))).toBeNull();
+  });
+
+  test("a body with more values than are read is never matched; the body itself is no kind", () => {
+    expect(writeShape(opOf("issues/add-labels"), json(fields(2000)), gh).matched).toBe(false);
+    expect(offerOf(json({ a: "x" }))?.kinds).toEqual([
+      { path: '["a"]', kind: "free", nulls: false },
+    ]);
+  });
+
+  test("a form's names are read as a server reads them; a form covers only a form", () => {
+    const form = (body: string) => ({
+      ...write(LABELS, body),
+      contentType: "application/x-www-form-urlencoded",
+    });
+    // Digits are an index only as a whole bracket; a top-level name of digits is a field.
+    expect(offerOf(form("00[a]=x&a[x00]=1&b[00x]=2"))).not.toBeNull();
+    expect(offerOf(form("5=x"))).not.toBeNull();
+    // `items[]` adds an element, whose kind is kept.
+    expect(offerOf(form("items[]=a"))).not.toBeNull();
+    expect(fits(form("items[]=a"), form("items[]=b&items[]=c"))).toBe(true);
+    expect(fits(form("items[]=a"), form("items[]=true"))).toBe(false);
+    // A name sent twice at one index is a list there, not the next element.
+    expect(fits(form("items[0]=a&items[0]=b"), form("items[0]=a&items[1]=b"))).toBe(false);
+    // A list's name sent again without brackets: PHP keeps the last value alone.
+    expect(fits(form("a[]=x&a[]=y"), form("a[]=x&a=y"))).toBe(false);
+    // A JSON body's allowance never covers a form with the same names, nor the other way.
+    expect(fits(json({ a: "x" }), form("a=y"))).toBe(false);
+    expect(fits(form("a=x"), json({ a: "y" }))).toBe(false);
   });
 });
 
@@ -414,6 +457,18 @@ describe("a recorded service", () => {
     expect(covers(held, later)).toBe(true);
     expect(covers(null, later)).toBe(false);
     expect(covers(held, later, 2)).toBe(false);
+    expect(
+      covers(
+        Object.assign(function held() {}, held),
+        later,
+      ),
+    ).toBe(false);
+    // A free name where the operation has no argument frees none.
+    const shape = writeShape(entry(ANY.id), later, SHOP);
+    expect(fitsAllowance({ ...held, free: "p1" }, shape, CONTAINER)).toBe(true);
+    // A body of more values than are read is never matched.
+    const ids = Array.from({ length: 2001 }, (_, i) => i);
+    expect(writeShape(entry(ANY.id), any({ a: { ids } }), SHOP).matched).toBe(false);
     type Kind = Record<string, unknown>;
     const path = (...names: string[]) => JSON.stringify(["a", ...names]);
     /** The held allowance with the kind at `at` changed by `change`. */

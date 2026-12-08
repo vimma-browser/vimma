@@ -25,9 +25,9 @@ import {
   writeShape,
 } from "../src/api/api-allowance.ts";
 import { callWhat } from "../src/api/api-agent.ts";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import type { ApiIndex } from "../src/api/openapi-index.mjs";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import type { ApiIndex } from "../src/api/openapi-index.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
@@ -2010,5 +2010,26 @@ describe("a covered write's notice names its fields", () => {
         more: 0,
       }),
     ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
+  });
+
+  test("a write that is not an object names nothing; a field without a name and value is left out", () => {
+    const bare = "shop POST https://shop.example/api/basket/items (allowed, 1 of 50)";
+    expect(allowanceNotice(request, 1, 50, null)).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, "product 3")).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, { fields: "product 3", more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    const fields = [
+      null,
+      "product 3",
+      { name: "a" },
+      { value: "b" },
+      { name: 1, value: "c" },
+      Object.assign(function named() {}, { value: "d" }),
+      { name: "quantity", value: "1" },
+    ];
+    expect(allowanceNotice(request, 1, 50, { fields, more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items quantity 1 (allowed, 1 of 50)",
+    );
   });
 });

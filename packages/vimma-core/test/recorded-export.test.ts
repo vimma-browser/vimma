@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { buildIndex } from "../src/api/openapi-index.mjs";
+import { buildIndex } from "../src/api/openapi-index.ts";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import {
   INFO_DESCRIPTION,

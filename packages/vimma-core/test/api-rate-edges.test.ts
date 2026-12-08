@@ -4,7 +4,7 @@
 // ends, and what taking back a call or forgetting a connection leaves. api-rate.test.ts holds the
 // behaviours themselves.
 import { describe, expect, test } from "vitest";
-import { ApiRates, backOffOf, batchWaitOf } from "../src/api/api-rate.mjs";
+import { ApiRates, backOffOf, batchWaitOf } from "../src/api/api-rate.ts";
 
 const GH = { name: "github", origin: "https://api.github.com" };
 const PET = { name: "petstore", origin: "https://petstore.example" };
