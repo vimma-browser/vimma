@@ -12,6 +12,7 @@
 import { isListedAddon } from "./addons.ts";
 import {
   BUTTON_COMMANDS,
+  addonLabel,
   addonTargetText,
   parseAddonTarget,
   planAddonRun,
@@ -134,13 +135,13 @@ const BUTTON_LABEL = "Activate toolbar button";
  * The picker's rows: sorted by add-on name (case-insensitive, as the add-on picker), then id, and
  * within an add-on in its own order of commands (the sort is stable). The add-on's name, a
  * description and a shortcut are the add-on's own text, so a row carries them without controls
- * (withoutControls); a command's name has none (commandRecords).
+ * (withoutControls, addonLabel); a command's name has none (commandRecords).
  */
 export function commandItems(
   records: readonly CommandRecord[],
   { taken }: { taken: (shortcut: string) => string | null },
 ): CommandItem[] {
-  const key = (r: CommandRecord) => r.addon.toLocaleLowerCase();
+  const key = (r: CommandRecord) => addonLabel(r.addon, r.addonId).toLocaleLowerCase();
   return [...records]
     .sort(
       (a, b) =>
@@ -157,7 +158,7 @@ export function commandItems(
         display:
           withoutControls(r.description) ||
           (BUTTON_COMMANDS.includes(r.name) ? BUTTON_LABEL : r.name),
-        addon: withoutControls(r.addon),
+        addon: addonLabel(r.addon, r.addonId),
         shortcut,
         takenBy: shortcut ? taken(shortcut) : null,
         active: false,

@@ -7,6 +7,7 @@
  * which add-ons are listed, a row's text, the best name match and the remove question with its
  * stale-answer check. The host reads AddonManager into AddonRecords; nothing here knows Firefox.
  */
+import { addonLabel } from "./addon-run.ts";
 import { filterItems } from "./picker.ts";
 
 /** What the host reads from one AddonManager add-on. */
@@ -29,7 +30,7 @@ export type AddonRecord = {
 export type AddonItem = {
   kind: "addon";
   addonId: string;
-  /** the name */
+  /** the name as shown (addonLabel): its id when the name shows as nothing */
   display: string;
   version: string;
   enabled: boolean;
@@ -44,9 +45,9 @@ export function isListedAddon(a: AddonRecord) {
   return a.type === "extension" && !a.isSystem && !a.isBuiltin && !a.hidden;
 }
 
-/** The picker's rows: the listed add-ons, by name (case-insensitive), then id. */
+/** The picker's rows: the listed add-ons, by name as shown (case-insensitive), then id. */
 export function addonItems(records: readonly AddonRecord[]): AddonItem[] {
-  const key = (a: AddonRecord) => a.name.toLocaleLowerCase();
+  const key = (a: AddonRecord) => addonLabel(a.name, a.id).toLocaleLowerCase();
   return records
     .filter(isListedAddon)
     .sort((a, b) => key(a).localeCompare(key(b)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -54,7 +55,7 @@ export function addonItems(records: readonly AddonRecord[]): AddonItem[] {
       Object.freeze({
         kind: "addon",
         addonId: a.id,
-        display: a.name,
+        display: addonLabel(a.name, a.id),
         version: a.version,
         enabled: a.enabled,
         privateAllowed: a.privateAllowed,
