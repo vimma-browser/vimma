@@ -9,7 +9,7 @@
 
 import { trimTrailing } from "../text/strings.ts";
 
-import type { DispatchResult } from "../keys/dispatcher.mjs";
+import type { DispatchResult } from "../keys/dispatcher.ts";
 
 /** Any `scheme://…` up to whitespace: web pages, file:///, extensions. */
 const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/\S*?(?=[\s,;)\]]|[.,;:!?]?(?:\s|$))/gi;

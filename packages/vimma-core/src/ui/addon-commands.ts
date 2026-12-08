@@ -18,11 +18,11 @@ import {
   shown,
   withoutControls,
 } from "./addon-run.ts";
-import { formatKey } from "../keys/keys.mjs";
-import { xulKeyChord } from "../keys/firefox-keys.mjs";
+import { formatKey } from "../keys/keys.ts";
+import { xulKeyChord } from "../keys/firefox-keys.ts";
 
 import type { AddonRecord } from "./addons.ts";
-import type { Chord } from "../keys/keys.mjs";
+import type { Chord } from "../keys/keys.ts";
 
 /**
  * One command as the host reads it from the add-on (ExtensionShortcuts.allCommands): the
@@ -111,7 +111,9 @@ export function noCommandsText({
   running: boolean;
 }): string {
   if (!enabled) {
+    // Stryker disable next-line ArrayDeclaration,BooleanLiteral: a disabled add-on is refused before its permission or commands are read
     const state = { name, enabled, privateAllowed: true, commands: [] };
+    // Stryker disable next-line BooleanLiteral: a disabled add-on is refused before the window is read
     const off = planAddonRun({ id: name, command: null }, state, { privateWindow: false });
     if ("refuse" in off) return off.refuse;
   }
@@ -188,6 +190,7 @@ const SHORTCUT_MODIFIERS: Readonly<Record<string, string>> = Object.freeze({
  * ExtensionShortcuts.buildKeyFromShortcut does and reads them as Firefox's own keys are read
  * (xulKeyChord), so a shifted digit is its symbol, as in Vimma's notation.
  */
+// Stryker disable next-line BooleanLiteral: the one caller always passes mac
 function shortcutChord(shortcut: string, { mac = false }: { mac?: boolean } = {}): string | null {
   const parts = shortcut.split("+").map((p) => p.trim());
   const key = parts.pop()!;

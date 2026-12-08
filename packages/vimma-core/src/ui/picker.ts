@@ -275,6 +275,7 @@ function isWordStart(clusters: string[], i: number) {
 
 /** Index of `q` as a contiguous run in `t` at or after `from`, or -1. */
 function indexOfRun(t: string[], q: string[], from = 0) {
+  // Stryker disable next-line ArithmeticOperator: past the end t[i + k] is undefined, so no run is found there
   outer: for (let i = from; i + q.length <= t.length; i++) {
     for (let k = 0; k < q.length; k++) if (t[i + k] !== q[k]) continue outer;
     return i;
@@ -303,6 +304,7 @@ function subsequence(t: string[], q: string[]): number[] | null {
 /** @param positions unit indices, ascending */
 function toRanges(positions: number[], u: Units): Range[] {
   const out: Range[] = [];
+  // Stryker disable next-line UnaryOperator: the first position starts a range whatever prev is, as no range is open
   let prev = -2;
   for (const p of positions) {
     const last = out[out.length - 1];
@@ -515,6 +517,7 @@ export function sectionOf(item: AnyItem) {
   if ("kind" in item && item.kind === "download") return item.section;
   // `:api`'s tokens without a service, after the services (agent-apis behaviour 64).
   if ("kind" in item && item.kind === "api") return item.section ?? "";
+  // Stryker disable next-line LogicalOperator: `closed` is only ever true when present
   if ("closed" in item && item.closed) return "closed";
   const window = "window" in item ? (item.window ?? 1) : 1;
   return "workspaceId" in item ? `${window}/${item.workspaceId}` : "";
@@ -579,8 +582,10 @@ export function pickerItems(
  */
 export function workspaceItems(
   state: Workspaces,
+  // Stryker disable next-line ArrowFunction: filter reads undefined as false too
   isForeign: (tabId: string) => boolean = () => false,
   agentId: string | null = null,
+  // Stryker disable next-line ArrowFunction: filter reads undefined as false too
   isTemporary: (tabId: string) => boolean = () => false,
 ): WorkspaceItem[] {
   return state.workspaces.map((w, wi) =>

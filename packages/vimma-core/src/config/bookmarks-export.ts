@@ -55,6 +55,7 @@ export const EXPORT_HEADER = [
 export type LeftOut = { outside: number; data: number; unholdable: number; deep: number };
 
 /** A title as the mirror compares it (D5): trimmed, cut to Places' limit. */
+// Stryker disable next-line StringLiteral: an untitled item's reserved name is never written
 const normTitle = (t: string | undefined) => (t ?? "").trim().slice(0, MAX_BOOKMARK_TITLE);
 
 /** A `data:` URL, by its parsed scheme as the file's check reads it. */
@@ -84,6 +85,7 @@ function foldersOf(tree: PlacesNode) {
   const stack = [tree];
   while (stack.length) {
     const x = stack.pop()!;
+    // Stryker disable next-line LogicalOperator: only resolved folder guids are looked up
     if (x.guid && x.typeCode === TYPE_FOLDER) map.set(x.guid, x);
     for (const c of x.children ?? []) stack.push(c);
   }
@@ -143,6 +145,7 @@ export function exportBookmarks({
     const node = folder ? folders.get(folder) : undefined;
     if (!folder || !node || names.has(name)) continue;
     const t = { name, folder };
+    // Stryker disable next-line CallExpression: resolveTableFolders' map holds each name once
     names.add(name);
     used.add(folder);
     const top: FileItem[] = [];
@@ -174,13 +177,16 @@ export function exportBookmarks({
       const unique = (name: string) => w.unique(name, kind);
       if (w.path.length + 1 > MAX_BOOKMARK_DEPTH) {
         leftOut.deep += countBookmarks(c);
+        // Stryker disable next-line CallExpression: its siblings are too deep as well
         unique(normTitle(c.title));
         continue;
       }
       let url: string | null = null;
       if (kind === "bookmark") {
+        // Stryker disable next-line StringLiteral: lineUrl refuses any non-URL, as ""
         const u = lineUrl(c.uri ?? "");
         if ("error" in u) {
+          // Stryker disable next-line StringLiteral: no non-URL is data:, as ""
           if (isData(c.uri ?? "")) leftOut.data++;
           else leftOut.unholdable++;
           // The mirror names it as Places holds it, so a written item of its name comes after.
@@ -197,16 +203,19 @@ export function exportBookmarks({
           error: `more than ${MAX_BOOKMARK_LINES} bookmarks and folders: ${BOOKMARKS_FILE} cannot hold them; nothing written`,
         };
       }
+      // Stryker disable next-line UpdateOperator: wrote is read only as zero or not
       w.wrote++;
       const path = [...w.path, name];
       if (url !== null) {
         lines.push(`${bookmarkKey(path, false)} = ${tomlLiteral(url)}`);
+        // Stryker disable next-line StringLiteral: sameItems reads only folder or not
         w.into.push({ kind: "bookmark", title: name, url, line: 0 });
         count++;
       } else {
         const children: FileItem[] = [];
         w.into.push({ kind: "folder", title: name, line: 0, children });
         walk.push({
+          // Stryker disable next-line ArrayDeclaration: an untyped child is skipped
           kids: c.children ?? [],
           i: 0,
           path,
@@ -240,7 +249,9 @@ export function exportBookmarks({
   }
   // The file must read back as exactly what was meant (D10's check, for a whole file).
   const back = parseBookmarksFile(text);
+  // Stryker disable next-line LogicalOperator,BlockStatement: the text always reads back
   if (back.errors.length || !sameItems(back.tables, expected)) {
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral,StringLiteral: unreachable (above)
     return { ok: false, error: `${BOOKMARKS_FILE} export did not read back; nothing written` };
   }
   return { ok: true, text, bookmarks: total, tables: written, leftOut, renames };
@@ -251,8 +262,11 @@ function sameItems(
   a: readonly { name: string; children: readonly FileItem[] }[],
   b: readonly { name: string; children: readonly FileItem[] }[],
 ) {
+  // Stryker disable next-line ArrowFunction: only a failed read-back differs
   const shape = (items: readonly FileItem[]): unknown[] =>
+    // Stryker disable next-line ArrowFunction: only a failed read-back differs
     items.map((i) =>
+      // Stryker disable next-line ArrayDeclaration,StringLiteral: only a failed read-back differs
       i.kind === "folder" ? ["f", i.title, shape(i.children)] : ["b", i.title, i.url],
     );
   return (

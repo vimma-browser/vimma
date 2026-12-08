@@ -12,9 +12,9 @@ import {
 } from "../src/agent/agent.ts";
 import { logMatches, logPlace } from "../src/agent/agent-prompt.ts";
 import { workspaceItems } from "../src/ui/picker.ts";
-import { parseCommandLine as parseCommand } from "../src/keys/cmdline.mjs";
-import { ACTIONS, getAction } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { parseCommandLine as parseCommand } from "../src/keys/cmdline.ts";
+import { ACTIONS, getAction } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 
 describe(":mcp words", () => {
   test("nothing is the status; on, off and forget in any case; anything else is refused", () => {

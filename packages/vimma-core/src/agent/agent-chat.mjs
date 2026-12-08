@@ -10,7 +10,7 @@
 // returns and page text never reaches it except as the gate's notice words name a tab or a
 // button. Every value is plain text; the browser's ui/agent-chat.mjs sets it as text.
 
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import { AGENT_GLYPH } from "./agent.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import { endHint } from "./agent-end.ts";

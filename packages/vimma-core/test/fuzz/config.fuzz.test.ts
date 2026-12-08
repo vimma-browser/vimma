@@ -13,7 +13,7 @@ import {
 import type { ParseResult, ResolvedConfig } from "../../src/config/config.ts";
 import { formatPath, parsePath, parseToml } from "../../src/config/toml.ts";
 import { PALETTE_KEYS } from "../../src/config/theme.ts";
-import { INSERT_SITE_MODES } from "../../src/keys/editable.mjs";
+import { INSERT_SITE_MODES } from "../../src/keys/editable.ts";
 import { PANES_MAX_LIMIT } from "../../src/panes/panes.ts";
 import { resolveDownloadDir } from "../../src/agent/agent-downloads.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";

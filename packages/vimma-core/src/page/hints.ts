@@ -7,7 +7,7 @@
  * See docs/specs/m1-core-logic.md § Hints.
  */
 
-import type { Chord } from "../keys/keys.mjs";
+import type { Chord } from "../keys/keys.ts";
 import type { BlockKind } from "./blocks.ts";
 import type { LinkUrlsReply } from "./link-urls.ts";
 import type { AgentElementInfo, AgentForm } from "../agent/agent-element.ts";
@@ -232,6 +232,7 @@ export function startHints<T extends Target & { text?: string }>(
   {
     action,
     chars = DEFAULT_HINT_CHARS,
+    // Stryker disable next-line StringLiteral: only a filter of "text" is read
     filter = "label",
   }: { action: string; chars?: string; filter?: "label" | "text" },
 ): HintState<T> {
@@ -429,6 +430,7 @@ function textKey<T extends Target>(
     const next = Object.freeze({ ...state, typed: state.typed + chord.key });
     const visible = visibleHints(next);
     if (visible.length === 0) return { state, result: IGNORED };
+    // Stryker disable next-line OptionalChaining: read only when one hint is visible
     if (visible.length === 1 && visible[0]?.label === next.typed) {
       return { state: next, result: selectHint(next, visible[0]!, false) };
     }
@@ -610,7 +612,14 @@ const isIndex = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 const isCoord = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < MAX_COORD;
 
 function parseRect(value: unknown): Rect | null {
-  if (typeof value !== "object" || value === null) return null;
+  if (
+    typeof value !== "object" ||
+    // Stryker disable next-line ConditionalExpression: destructuring null throws, and every caller
+    // catches that into null
+    value === null
+  ) {
+    return null;
+  }
   const { x, y, width, height } = value as Record<string, unknown>;
   if (!isCoord(x) || !isCoord(y) || !isCoord(width) || !isCoord(height)) return null;
   const r: Rect = { x, y, width, height };
@@ -675,7 +684,15 @@ export function parseHintReply(
   } = {},
 ): HintReply | null {
   try {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    if (
+      typeof value !== "object" ||
+      // Stryker disable next-line ConditionalExpression: destructuring null throws, and the catch
+      // returns null
+      value === null ||
+      Array.isArray(value)
+    ) {
+      return null;
+    }
     const { targets, frames, ms } = value as Record<string, unknown>;
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return null;
     const forms = elements ? parseAgentForms((value as Record<string, unknown>).forms) : null;
@@ -685,7 +702,14 @@ export function parseHintReply(
     const outTargets: ReplyTarget[] = [];
     const ids = new Set();
     for (const t of [...targets]) {
-      if (typeof t !== "object" || t === null) return null;
+      if (
+        typeof t !== "object" ||
+        // Stryker disable next-line ConditionalExpression: destructuring null throws, and the catch
+        // returns null
+        t === null
+      ) {
+        return null;
+      }
       const { id, rect, kind, href, text, blockKind, box, agent, hoverKind } = t as Record<
         string,
         unknown
@@ -693,7 +717,14 @@ export function parseHintReply(
       if (!isIndex(id) || ids.has(id)) return null;
       ids.add(id);
       const r = parseRect(rect);
-      if (!r || typeof kind !== "string" || !TARGET_KINDS.has(kind)) return null;
+      if (
+        !r ||
+        // Stryker disable next-line ConditionalExpression: TARGET_KINDS holds only strings
+        typeof kind !== "string" ||
+        !TARGET_KINDS.has(kind)
+      ) {
+        return null;
+      }
       if ((kind === "block") !== blocks) return null;
       if ((kind === "hover") !== hover) return null;
       if (texts && kind !== "link") return null;
@@ -753,7 +784,14 @@ export function parseHintReply(
     // One entry per frame: a repeated id would have the parent collect one frame many times.
     const frameIds = new Set();
     for (const f of [...frames]) {
-      if (typeof f !== "object" || f === null) return null;
+      if (
+        typeof f !== "object" ||
+        // Stryker disable next-line ConditionalExpression: destructuring null throws, and the catch
+        // returns null
+        f === null
+      ) {
+        return null;
+      }
       const { id, rect } = f as Record<string, unknown>;
       const r = parseRect(rect);
       if (!isIndex(id) || !r || frameIds.has(id)) return null;
@@ -796,7 +834,15 @@ export type BlockReply =
  */
 export function parseBlockReply(value: unknown, op: string): BlockReply | null {
   try {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    if (
+      typeof value !== "object" ||
+      // Stryker disable next-line ConditionalExpression: null fails every op's check below, or
+      // throws on a field read into the catch
+      value === null ||
+      Array.isArray(value)
+    ) {
+      return null;
+    }
     const v = value as Record<string, unknown>;
     if (BLOCK_MOVES.has(op)) {
       const { kind, length, box } = v;

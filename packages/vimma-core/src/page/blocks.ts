@@ -184,7 +184,12 @@ export function pickBlocks(
   /** A valid parent link: earlier in the list, so no descriptor list can make a loop. */
   const parentOf = (i: number) => {
     const p = descs[i]!.parent;
-    return Number.isInteger(p) && p >= 0 && p < i ? p : -1;
+    return Number.isInteger(p) &&
+      // Stryker disable next-line ConditionalExpression: every caller reads a negative link as none
+      p >= 0 &&
+      p < i
+      ? p
+      : -1;
   };
   for (let i = 0; i < n; i++) {
     const d = descs[i]!;
@@ -297,7 +302,14 @@ export function blockAround(descs: readonly BlockDescriptor[], index: number): n
   const path: number[] = [];
   // A bound on the steps, and parents earlier in the list: a list from a content process could
   // link in a circle.
-  for (let i = index; i >= 0 && descs[i] && path.length < descs.length;) {
+  for (
+    let i = index;
+    i >= 0 &&
+    descs[i] &&
+    // Stryker disable next-line ConditionalExpression: each step goes to an earlier index, so the
+    // walk ends within descs.length steps without the bound
+    path.length < descs.length;
+  ) {
     path.unshift(i);
     const p = descs[i]!.parent;
     // Stryker disable next-line EqualityOperator: a descriptor its own parent repeats in the path,

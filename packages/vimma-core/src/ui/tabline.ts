@@ -11,8 +11,8 @@ import { textWidth } from "../text/textwidth.ts";
 import { truncate } from "./statusbar.ts";
 import { temporaryMarker } from "../workspaces/tempcontainers.ts";
 
-import type { Chord } from "../keys/keys.mjs";
-import type { Mode } from "../keys/modes.mjs";
+import type { Chord } from "../keys/keys.ts";
+import type { Mode } from "../keys/modes.ts";
 
 import type { TabLineSetting } from "../config/defaults.ts";
 
@@ -238,6 +238,7 @@ export function fitTabLine(
         ...labelled(e),
       }),
     );
+  // Stryker disable next-line ArithmeticOperator: slice stops at the list's end
   if (total(nameWidth) <= width) return { items: make(0, n - 1, nameWidth), before: 0, after: 0 };
 
   let w = nameWidth;
@@ -254,6 +255,7 @@ export function fitTabLine(
         if (total(mid) <= width) lo = mid;
         else hi = mid - 1;
       }
+      // Stryker disable next-line ArithmeticOperator: slice stops at the list's end
       return { items: make(0, n - 1, lo), before: 0, after: 0 };
     }
     w = 0;
@@ -294,6 +296,7 @@ export function fitTabLine(
       before: current,
       after: n - 1 - current,
     };
+    // Stryker disable next-line OptionalChaining: the current entry is always in the list
     const room = width - (lineWidth(fit) - (only?.name ? columns(only.name) : 0));
     const name = only && room >= 1 ? cut(entriesName(list, current), room) : "";
     return { ...fit, items: [Object.freeze({ ...only!, name })] };
@@ -396,5 +399,6 @@ export function tabCountRefusal(n: number, count: number): string | null {
  * label that ignores the case typed, upper case, so the two kinds of label read alike.
  */
 export function tabLabelCase(): "lower" | "upper" {
+  // Stryker disable next-line StringLiteral: every action but hint.follow_new_tab draws upper case
   return hintLabelCase("hint.follow");
 }

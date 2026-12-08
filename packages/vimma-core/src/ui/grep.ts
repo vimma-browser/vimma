@@ -115,6 +115,7 @@ function literals(source: string) {
         if (n === "c") any = true;
         i += m[0].length;
       } else if ("dDwWsSbB".includes(n)) i += 2;
+      // Stryker disable next-line ConditionalExpression,StringLiteral: lit() reads these as literals that are not upper case too; any other escape here is a syntax character, or invalid under the u flag and matched literally
       else if ("nrtfv0".includes(n)) {
         any = true;
         i += 2;
@@ -812,6 +813,7 @@ export function grepScopeText(
   }
   const rest = windows.slice(SCOPE_WINDOWS);
   if (rest.length) {
+    // Stryker disable next-line OptionalChaining: every window listed is a key of byWindow
     const n = rest.reduce((sum, w) => sum + (byWindow.get(w)?.length ?? 0), 0);
     lines.push(`… ${plural(rest.length, "more window")} · ${plural(n, "tab")}`);
   }
@@ -835,6 +837,7 @@ export function holdReplies<T extends { rank: number; reply: GrepReply }>(
   entries: readonly T[],
   caps: { rows: number } = GREP_CAPS,
 ): T[] {
+  // Stryker disable next-line ArrowFunction: under the cap the loop below keeps every match too
   const total = entries.reduce((n, e) => n + e.reply.matches.length, 0);
   if (total <= caps.rows) return [...entries];
   const order = entries

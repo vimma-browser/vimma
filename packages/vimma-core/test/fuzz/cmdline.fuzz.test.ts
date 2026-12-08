@@ -10,8 +10,8 @@ import {
   historyPrevious,
   parseCommandLine,
   pushHistory,
-} from "../../src/keys/cmdline.mjs";
-import { ACTIONS } from "../../src/keys/actions.mjs";
+} from "../../src/keys/cmdline.ts";
+import { ACTIONS } from "../../src/keys/actions.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 
 const IDS = new Set([
