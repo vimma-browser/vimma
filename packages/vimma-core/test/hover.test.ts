@@ -159,6 +159,10 @@ describe("parseHoverReply: the child's answer to a hover", () => {
     expect(parseHoverReply({ hovered: false })).toEqual({ hovered: false, text: "" });
   });
 
+  test("refuses a String object as the text: structured clone carries one, and it is no string", () => {
+    expect(parseHoverReply({ hovered: true, text: new String("Settings") })).toBeNull();
+  });
+
   test("hoverStatusText drops control and format characters", () => {
     expect(hoverStatusText("a‮b\u0000c​d")).toBe("abcd");
   });

@@ -294,6 +294,15 @@ describe("parseLoginFieldReply", () => {
     expect(parseLoginFieldReply(new Map([["kind", "username"]]))).toBeNull();
   });
 
+  test("null for a function, even one with no prototype and exactly the two keys", () => {
+    const fn = Object.assign(() => {}, { kind: "username", focused: true });
+    Reflect.deleteProperty(fn, "length");
+    Reflect.deleteProperty(fn, "name");
+    Object.setPrototypeOf(fn, null);
+    expect(Reflect.ownKeys(fn)).toEqual(["kind", "focused"]);
+    expect(parseLoginFieldReply(fn)).toBeNull();
+  });
+
   test("keeps a plain reply from another global, or with no prototype", () => {
     // A JSWindowActor reply is made in the actor's global, which need not be the caller's.
     expect(parseLoginFieldReply(runInNewContext("({ kind: 'username', focused: true })"))).toEqual({

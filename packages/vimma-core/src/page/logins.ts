@@ -157,6 +157,8 @@ export function resolveLoginManager(
  */
 function ownValue(obj: object, key: string): unknown {
   const desc = Object.getOwnPropertyDescriptor(obj, key);
+  // Stryker disable next-line LogicalOperator: the caller lists own keys first, and a missing
+  // descriptor throws into the caller's catch
   return desc && "value" in desc ? desc.value : undefined;
 }
 
