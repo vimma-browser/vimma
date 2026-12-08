@@ -11,13 +11,13 @@
 
 ADR-004 chose JavaScript with JSDoc types so that the code Firefox loads needs no compile step
 inside the Firefox tree. ADR-025 moved `tools/` and vimma-core's tests to TypeScript, and ADR-027
-moved `packages/vimma-core/src`, whose types `npm run sync-core` erases on the way to the
-browser. ADR-027 left the browser-side code out (decision 11): Firefox loads those files as they
+decided the same for `packages/vimma-core/src`, whose types `npm run sync-core` erases on the way
+to the browser; that conversion is under way (#1246). ADR-027 left the browser-side code out (decision 11): Firefox loads those files as they
 are, through Surfer's symlinks from `src/` into `engine/`, and that record counted a generated
 tree between the two as the build step ADR-004 rejected.
 
-That leaves the browser-side code as the last body of product code whose types live in comments,
-and it is the larger half. Counted at `d7d19fa9`, `src/browser/base/content/vimma/` (`<vimma>`
+Once core has converted, the browser-side code is the last body of product code whose types live
+in comments, and it is the larger half. Counted at `d7d19fa9`, `src/browser/base/content/vimma/` (`<vimma>`
 below) holds 154 `.mjs` modules outside `core/`, 42 of them `.sys.mjs`, and 89,218 lines in
 fifteen folders. Counted by line with simple patterns, they carry about 9,000 JSDoc type tags,
 about 1,100 casts of the form `/** @type {T} */ (x)`, 262 `@import` tags and 201 `import("…").T`
@@ -40,14 +40,17 @@ section:
   source, and the two are independent paths. One line already packages a generated file under a
   URL path that differs from its source (`about/patches.json`).
 - In a local or artifact object directory an installed chrome file is a link to `engine/`, which
-  links to `src/`. An edit to a module is therefore in place at the next launch with no build. A
+  links to `src/`. An edit to a module is therefore in place at the next launch with no build (how
+  Firefox's startup cache treats an edited module, and the packager of a release build, were not
+  traced). A
   new or moved file, or a changed `jar.mn` line, needs `npm run import` and
   `npx surfer build --ui`.
 - A content process in a local build may read those links only because the launch commands allow
   it to read `<repo>/src/`. A generated file outside `src/` would not be readable there.
 - Every browser module is loaded by its `chrome://` URL, never by a file path: imports,
   `ChromeUtils.importESModule`, the JSWindowActor registrations, two workers, three pages' module
-  scripts, one category entry and six upstream patches. The mochitests name these URLs in about
+  scripts, one category entry and the upstream patches (five import a module; a sixth loads
+  `vimma.js`). The mochitests name these URLs in about
   1,300 places.
 - tsc resolves an import of `./x.mjs` to `x.mts` beside the importer: from a `.mts` module, from
   a checked `.mjs` module, from a JSDoc `import("./x.mjs").T`, and from the
@@ -55,7 +58,8 @@ section:
 - amaro in strip-only mode erases a `.mts` module to text of the same length, as it does for
   core.
 - No Node code imports a browser module; the tools that read them, read them as text.
-- `node tools/sync-core.ts` erases and writes core's 146 modules in about 0.1 s.
+- `node tools/sync-core.ts` reads and writes core's 146 modules, erasing the converted ones, in
+  about 0.1 s.
 - Stryker mutates vimma-core only. The browser-side code has no mutation testing, because its
   tests are mochitests and e2e scenarios that take minutes per run.
 - In the 14 days before `d7d19fa9`, 215 of about 480 commits touched the browser-side code, and
@@ -90,8 +94,8 @@ decision 11.
    `(host/tab-ops.mjs)` to `(erased/host/tab-ops.mjs)`, and its destination stays
    `content/browser/vimma/host/tab-ops.mjs`, so the module keeps its URL and no import, actor
    registration, worker URL, page script, category entry or mochitest changes. The packaging rule
-   of `npm run layering` ("a module's URL must be its source path",
-   `docs/security/12-agents-mcp.md`) is narrowed to match: a module's source is its URL path, or
+   of `npm run layering` (`tools/layering/packaging.ts`: "a module's URL must be its source
+   path"; `docs/security/12-agents-mcp.md`, "Packaging and file types") is narrowed to match: a module's source is its URL path, or
    exactly `erased/<URL path>` where a tracked `<path>.mts` exists and no `.mjs` twin does. The
    rule exists so that a URL cannot serve an unexpected file, and that still holds. The lines
    stay explicit, one per module, because `jar.mn` is the reviewed list of what ships and
@@ -141,8 +145,9 @@ decision 11.
     eslint (through amaro, with `erased/` ignored as `core/` is), the source scans under
     `tools/security/` and `tools/test/`, the layering check with its list of file types, the
     diagrams, arch-lint, the comment wording check and `gen-vimma-modules`. An eslint block that
-    names one module is changed to match both suffixes in the same step, and the configuration of
-    Semgrep and CodeQL is checked and fixed then. Reason: a scan that silently stops seeing a
+    names one module is changed to match both suffixes in the same step. Whether Semgrep and
+    CodeQL read `.mts` files was not checked; that step checks it and fixes their configuration
+    (`.semgrepignore` gains `erased/`). Reason: a scan that silently stops seeing a
     converted file is a security check switched off by a rename.
 12. **A ratchet from the pilot on.** A test fails on a `.mjs` module under `<vimma>` that is not
     on the allowlist of modules still to convert, and on a listed one that is gone, so a new
@@ -158,7 +163,7 @@ decision 11.
 14. **Feature work has the right of way.** In 14 days 215 commits touched this code (Context), so
     a conversion is planned around features. One browser-side conversion pull request is open at
     a time, because slices of `host/` share importers. A slice converts only files that no open
-    pull request touches, holds at most about 4,000 lines and is opened and merged within a day,
+    pull request touches (it shrinks or waits when one appears), holds at most about 4,000 lines and is opened and merged within a day,
     so that a conflicting branch meets it once. `services/ApiHost.sys.mjs`,
     `ctl/agent-commands.mjs` and `host/VimmaHost.sys.mjs` each convert alone, right after a
     release is tagged, because the first two are the most edited files and the third is the
@@ -177,7 +182,8 @@ decision 11.
     approval, as ADR-027 decision 10 requires for core's. Each slice of `ctl/`, `actors/`,
     `services/`, the agent gate and `updates/` gets a security review by a fresh session, and
     `updates/` also an update rehearsal, because a mistake there reaches the agent boundary or
-    the update chain. Every other slice gets a fresh reviewer who re-runs the same-program check
+    the update chain. That review confirms that no added type is `any` and that no `as` stands
+    where the JavaScript validated a value at run time. Every other slice gets a fresh reviewer who re-runs the same-program check
     and reads the diff of types. Every pull request but the erase step's merges once it is green
     and its review has passed, the security-sensitive slices included, because the same-program
     check shows that a slice changes no behaviour and the security review reads the types.
@@ -202,9 +208,10 @@ decision 11.
   comparison of two strings that runs wherever the erased files are made. A faulty or compromised
   stripper can remove text but never add any, and a removal that changes behaviour has to pass
   the parser, the mochitests and the e2e scenarios, which load the erased files.
-- **The same route has been walked three times.** `tools/`, core's tests and core moved by rename
-  plus types-to-syntax, one area per pull request. The browser code follows the same steps with
-  core's erase function and core's same-program check.
+- **The same route has been walked twice, and core is on it now.** `tools/` and core's tests
+  moved by rename plus types-to-syntax, one area per pull request, and core's pilot has merged
+  the same way. The browser code follows the same steps with core's erase function and core's
+  same-program check.
 
 ## Alternatives rejected
 
@@ -246,9 +253,9 @@ decision 11.
   that adds a module. The step's stale-build message says so.
 - The Browser Toolbox is expected to show a converted module with blanks where the types were,
   under the URL it has today, as it shows core. The pilot confirms it.
-- The conversion is about 35 pull requests: the erase step, the tools, the pilot (six modules,
+- The conversion is about 35 pull requests: this record, the erase step, the tools, the pilot (six modules,
   about 900 lines), the contributor documentation, and one slice per pull request after that, in
-  the order of the spec's Delivery section.
+  the order of the spec's Delivery section, and a last one that removes the allowlist.
 - `docs/security/12-agents-mcp.md` states the narrowed packaging rule, and
   `docs/security/14-build-and-release-supply-chain.md` gains an item for the browser-side erase
   step beside the one for core's, in the pull request that adds the step. amaro is already on

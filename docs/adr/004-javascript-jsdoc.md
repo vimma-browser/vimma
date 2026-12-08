@@ -1,7 +1,7 @@
 # ADR-004: Language: JavaScript ES modules with JSDoc types
 
 - Status: Accepted; amended by [ADR-025](025-typescript-for-tools.md) (Node-side tooling under
-  `tools/` is TypeScript that Node runs unbuilt) and by [ADR-027](027-core-typescript-erased.md)
+  `tools/` is TypeScript that Node runs unbuilt), by [ADR-027](027-core-typescript-erased.md)
   (`packages/vimma-core` is TypeScript, whose types `npm run sync-core` erases) and by
   [ADR-028](028-browser-typescript-erased.md) (the modules under
   `src/browser/base/content/vimma/` are TypeScript, whose types `npm run sync-browser` erases)
