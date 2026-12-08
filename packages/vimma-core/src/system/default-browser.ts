@@ -208,6 +208,8 @@ export function isDefaultThroughRouter({
       return false;
     }
     const id = routedBrowser(lists, `x-scheme-handler/${scheme}`, (entry) => !!programOf(entry));
+    // Stryker disable next-line ConditionalExpression: programOf(null) is "", never the absolute
+    // appPath checked above
     return id !== null && programOf(id) === appPath;
   });
 }
