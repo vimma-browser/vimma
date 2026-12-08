@@ -10,8 +10,8 @@
 // through `vimma-ctl mcp`, bound by a one-time ticket to the conversation's gate connection
 // (C1, C3), so the steps it takes in the browser come from the gate, not from this stream.
 
-import { hasControl } from "../text/strings.mjs";
-import { tomlLiteral } from "../config/toml.mjs";
+import { hasControl } from "../text/strings.ts";
+import { tomlLiteral } from "../config/toml.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import type { Exceeded } from "./agent-budget.ts";
 import type { CallToolResult } from "./agent-results.ts";

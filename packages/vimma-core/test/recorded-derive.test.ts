@@ -393,6 +393,7 @@ describe("DerivedTracker stays bounded whatever a page sends", () => {
       params: 0,
       candidates: 0,
       values: 0,
+      stored: 0,
     });
   });
 });

@@ -10,7 +10,7 @@ import {
   parsePdfOutline,
   selectOutlinePage,
   setOutlineQuery,
-} from "../src/ui/pdfoutline.mjs";
+} from "../src/ui/pdfoutline.ts";
 
 // docs/specs/pdf-mode.md decision 10, docs/security/20-pdf-viewer.md section 20 (V8).
 
@@ -219,6 +219,8 @@ describe("selectOutlinePage", () => {
     ]);
     expect(selectOutlinePage(at5, 5)).toBe(at5);
     expect(selectedTitle(selectOutlinePage(at5, 6))).toBe("Chapter 2");
+    // Only the entries on the path are opened; the walk stops at the top.
+    expect(at5.expanded).toEqual([false, true, false, false, true, false, false, false]);
   });
 
   test("a filtered outline stays as typed", () => {
@@ -513,5 +515,21 @@ describe("the filter in detail", () => {
   test("an unknown key does nothing outside the filter", () => {
     const s = openOutline(outline(), 1);
     expect(outlineKey(s, { id: "index.nothing" })).toEqual({ state: s, effect: null });
+  });
+});
+
+describe("parsePdfOutline takes records only (mutation slice of #1693)", () => {
+  // A function carries properties as a record does, but no structured clone from the content
+  // process holds one: the message and each entry must be plain objects.
+  test("a function with an outline's fields is no outline", () => {
+    const fn = Object.assign(() => {}, { entries: [], truncated: false });
+    expect(parsePdfOutline({ entries: [], truncated: false }, 6)).not.toBeNull();
+    expect(parsePdfOutline(fn, 6)).toBeNull();
+  });
+
+  test("an entry that is a function with an entry's fields drops the outline", () => {
+    const entry = Object.assign(() => {}, e("a", 1, 1));
+    expect(parsePdfOutline({ entries: [e("a", 1, 1)], truncated: false }, 6)).not.toBeNull();
+    expect(parsePdfOutline({ entries: [entry], truncated: false }, 6)).toBeNull();
   });
 });

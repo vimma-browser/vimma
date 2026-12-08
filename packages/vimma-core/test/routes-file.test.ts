@@ -2,8 +2,8 @@
 // validated as config.toml's `[[routes]]` are, preferred over config.toml's rules when it exists,
 // appended to by `:route add`, and filled by moving config.toml's rules on the first one.
 import { describe, expect, test } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { resolveRoutes } from "../src/config/routes.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { resolveRoutes } from "../src/config/routes.ts";
 import {
   MAX_ROUTES_FILE_BYTES,
   ROUTES_FILE,
@@ -13,7 +13,7 @@ import {
   parseRoutesCache,
   parseRoutesFile,
   routesInForce,
-} from "../src/config/routes-file.mjs";
+} from "../src/config/routes-file.ts";
 
 const rule = { domain: "example.org", workspace: "work" };
 const block = '[[routes]]\ndomain = "example.org"\nworkspace = "work"\n';

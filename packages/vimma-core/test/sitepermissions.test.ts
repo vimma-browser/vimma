@@ -1,16 +1,16 @@
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import {
   PERMISSION_STATE,
   permissionItems,
   permissionPlan,
   permissionTitle,
-} from "../src/ui/sitepermissions.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
-import { parseCommandLine } from "../src/keys/cmdline.mjs";
-import { getAction } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+} from "../src/ui/sitepermissions.ts";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
+import { parseCommandLine } from "../src/keys/cmdline.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
-import type { PermissionRecord } from "../src/ui/sitepermissions.mjs";
+import type { PermissionRecord } from "../src/ui/sitepermissions.ts";
 
 const { UNKNOWN, ALLOW, BLOCK, PROMPT } = PERMISSION_STATE;
 
@@ -204,6 +204,36 @@ describe("row order and the empty state list", () => {
       const items = permissionItems(ids.map((id) => rec({ id, label: "Same" })));
       expect(items.map((i) => i.permissionId)).toEqual([...ids].sort());
     }
+  });
+
+  test("the order holds whichever row the sort passes first, and a full tie compares equal", () => {
+    // V8 passes the later element first, so Node's sort alone cannot tell a comparison that is
+    // only right one way round; Firefox runs this under SpiderMonkey's sort. Each pair is
+    // compared both ways, and a row with itself (as two records that tie on label and id).
+    const sorted = [
+      rec({ id: "a", label: "Same" }),
+      rec({ id: "b", label: "Same" }),
+      rec({ id: "c", label: "Same" }),
+      rec({ id: "a", label: "Use the camera" }),
+    ];
+    const sort = vi.spyOn(Array.prototype, "sort");
+    let compare: ((a: PermissionRecord, b: PermissionRecord) => number) | undefined;
+    try {
+      permissionItems(sorted);
+      compare = sort.mock.calls[0]?.[0] as typeof compare;
+    } finally {
+      sort.mockRestore();
+    }
+    if (!compare) throw new Error("permissionItems did not sort");
+    const cmp = compare;
+    sorted.forEach((a, i) =>
+      sorted.forEach((b, j) => {
+        expect(Math.sign(cmp(a, b)), `${a.label}/${a.id} vs ${b.label}/${b.id}`).toBe(
+          Math.sign(i - j),
+        );
+      }),
+    );
+    expect(cmp(sorted[0]!, { ...sorted[0]! })).toBe(0);
   });
 
   test("next on a permission Firefox offers no states for is refused", () => {

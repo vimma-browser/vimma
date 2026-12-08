@@ -18,9 +18,9 @@ import {
   resolveTheme,
   themeStylesheet,
   tokensToCss,
-} from "../src/config/theme.mjs";
-import { mergeWithDefaults } from "../src/config/config.mjs";
-import { MODES } from "../src/keys/modes.mjs";
+} from "../src/config/theme.ts";
+import { mergeWithDefaults } from "../src/config/config.ts";
+import { MODES } from "../src/keys/modes.ts";
 import { budget } from "./budget.ts";
 
 const fixture = (name: string) =>

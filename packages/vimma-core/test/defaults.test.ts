@@ -1,12 +1,12 @@
 import { test, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import { LOAD_RATE, OPEN_RATE } from "../src/agent/agent.ts";
-import { bindingsJson } from "../src/ui/help.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import { bindingsJson } from "../src/ui/help.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import type { Mode } from "../src/keys/modes.ts";
 
 test("defaults.toml matches the snapshot", () => {
   expect(formatDefaultsToml()).toMatchSnapshot();

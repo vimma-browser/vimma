@@ -16,7 +16,7 @@ import {
   pdfZoomPercent,
   pdfZoomStep,
   stripInvisible,
-} from "../src/page/pdf.mjs";
+} from "../src/page/pdf.ts";
 
 // docs/specs/pdf-mode.md, docs/security/ section 18 (V6).
 // `doc` counts the documents pdf.js has opened in this viewer (V11).
@@ -343,5 +343,22 @@ describe("pdf edges", () => {
 
   test("a mark name is a string", () => {
     expect(isPdfMarkChar(5 as any)).toBe(false);
+  });
+});
+
+// A function carries properties as an object does, but no structured-cloned message is one: the
+// parsers take records only (#1693).
+describe("pdf parsers refuse a function that carries the fields", () => {
+  const fn = (fields: object) => Object.assign(() => {}, fields);
+  const at = { page: 3, left: 12.5, top: 700, scale: 1.25 };
+
+  test("as the state, or as its find record", () => {
+    expect(parsePdfState(fn(good))).toBeNull();
+    expect(parsePdfState({ ...good, find: fn(good.find) })).toBeNull();
+  });
+
+  test("as an operation, or as a position", () => {
+    expect(parsePdfOp(fn({ op: "next", n: 3 }))).toBeNull();
+    expect(parsePdfPosition(fn(at))).toBeNull();
   });
 });

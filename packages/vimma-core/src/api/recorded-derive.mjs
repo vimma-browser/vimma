@@ -22,7 +22,7 @@
  *
  * Pure: RecordingShapes (recorded-shape.mjs) feeds it each observed request.
  */
-import { tokenHeaderProblem } from "../config/apis-file.mjs";
+import { tokenHeaderProblem } from "../config/apis-file.ts";
 import { MAX_STORAGE_KEYS_READ, STORAGE_KEY } from "./recorded-description.mjs";
 
 /** @import { DerivedParam, DerivedValue, StorageSource } from "./recorded-description.mjs" */
@@ -65,6 +65,15 @@ const MAX_HEADERS = 64;
  * (recorded-shape.mjs's MAX_NAMES each) and its path segments (MAX_SEGMENTS).
  */
 const MAX_PARAMS = 160;
+/** One parameter's values that matched a page's storage, held to the stop (behaviour 71). */
+const MAX_STORED = 8;
+/** Such values across the recording. */
+const MAX_STORED_TOTAL = 4096;
+/**
+ * The longest such value held: RecordingShapes counts only values of at most 32 characters as
+ * sent first, and refuses a longer one that matched a source at once.
+ */
+const MAX_STORED_CHARS = 32;
 /**
  * The requests a parameter must have matched its source in (behaviour 63): a parameter is often
  * an ordinary id, which equals a field of an earlier reply by the path the user took.
@@ -277,6 +286,14 @@ export class DerivedTracker {
   #params = new Map();
   /** A reply's string value to the sources that held it, latest last. @type {Map<string, string[]>} */
   #index = new Map();
+  /**
+   * Operation key, then parameter part, then the values it sent that matched the page's storage
+   * (behaviour 71): storageValues() names those of a parameter described as derived from page
+   * storage, which test 2 refuses to keep. Bounded per parameter, so that a value many
+   * operations send is held whatever their number. @type {Map<string, Map<string, Set<string>>>}
+   */
+  #stored = new Map();
+  #storedCount = 0;
 
   /**
    * @param {{ cookieName: (name: string) => boolean }} options  whether a cookie's name may be
@@ -302,12 +319,16 @@ export class DerivedTracker {
    * @param {string} [request.pageHost]  the host of the top-level page that sent it
    * @param {readonly [string, string, string][]} [request.storage]  that page's storage values as
    *   storageStrings gives them, read as the request went (behaviour 71)
-   * @returns {string[]}  the header and parameter values that matched a source, which may be
-   *   described as derived (recorded-constants.mjs's test 2 refuses to keep them)
+   * @returns {{ matched: string[], unheld: string[] }}  `matched`: the header and parameter
+   *   values that matched a source, which may be described as derived (recorded-constants.mjs's
+   *   test 2 refuses to keep them); `unheld`: parameter values that matched the page's storage
+   *   past the bound of what storageValues() can name, which test 2 refuses as they are
    */
   request({ op, read, headers, cookie, reply, params = [], pageHost = "", storage = [] }) {
     /** @type {string[]} */
     const matched = [];
+    /** @type {string[]} */
+    const unheld = [];
     const cookies = cookiesOf(cookie);
     /** @type {Map<string, Evidence>} */
     const forOp = this.#evidence.get(op) ?? new Map();
@@ -347,7 +368,8 @@ export class DerivedTracker {
     for (const [place, name, value] of params) {
       const key = `${place}${SEP}${name}`;
       const found = this.#match(value, cookies);
-      for (const source of stored.get(value) ?? []) {
+      const inStorage = stored.get(value) ?? [];
+      for (const source of inStorage) {
         if (found.size < MAX_SOURCES) found.add(source);
       }
       if (found.size > 0) matched.push(value);
@@ -356,9 +378,13 @@ export class DerivedTracker {
       else if (forParams.size < MAX_PARAMS) {
         forParams.set(key, { name, candidates: found, count: 1 });
       }
+      // A parameter past MAX_PARAMS is never derived, so its values need not be held.
+      if (inStorage.length > 0 && forParams.has(key) && !this.#holdStored(op, key, value)) {
+        unheld.push(value);
+      }
     }
     if (forParams.size > 0) this.#params.set(op, forParams);
-    if (!read) return matched;
+    if (!read) return { matched, unheld };
     for (const [field, value] of stringsOf(reply)) {
       const source = `${op}${SEP}${field}`;
       const list = (this.#index.get(value) ?? []).filter((s) => s !== source);
@@ -370,7 +396,27 @@ export class DerivedTracker {
         this.#index.delete(/** @type {string} */ (this.#index.keys().next().value));
       }
     }
-    return matched;
+    return { matched, unheld };
+  }
+
+  /**
+   * Remembers that parameter part `part` of operation key `op` sent `value`, which matched the
+   * page's storage; false for a value longer than MAX_STORED_CHARS, past MAX_STORED values of
+   * that parameter (more than one kept value or one derived source would give), or past
+   * MAX_STORED_TOTAL in all, so that a page's flood cannot grow the parent's memory.
+   * @param {string} op @param {string} part @param {string} value
+   */
+  #holdStored(op, part, value) {
+    if (value.length > MAX_STORED_CHARS) return false;
+    const forOp = this.#stored.get(op) ?? new Map();
+    const values = forOp.get(part) ?? new Set();
+    if (values.has(value)) return true;
+    if (values.size >= MAX_STORED || this.#storedCount >= MAX_STORED_TOTAL) return false;
+    this.#storedCount++;
+    values.add(value);
+    forOp.set(part, values);
+    this.#stored.set(op, forOp);
+    return true;
   }
 
   /**
@@ -440,6 +486,25 @@ export class DerivedTracker {
   }
 
   /**
+   * The values that a parameter described as derived from page storage carried (behaviour 71):
+   * a call reads them from the page's storage, so they are never also kept as values (test 2).
+   * A value that matched the page's storage for a parameter not described so is not named.
+   * @param {readonly RecordedOperation[]} operations  the description's, without `derived`
+   * @param {ReadonlyMap<string, string>} idOf  operation key at observe time to final id
+   * @returns {string[]}
+   */
+  storageValues(operations, idOf) {
+    const { fromStorage } = this.#sourcesOf(operations, idOf);
+    /** @type {string[]} */
+    const values = [];
+    for (const [op, parts] of this.#stored) {
+      const derived = fromStorage.get(idOf.get(op) ?? "");
+      for (const [part, sent] of parts) if (derived?.has(part)) values.push(...sent);
+    }
+    return values;
+  }
+
+  /**
    * Each operation's derived parameters (behaviour 63), names only: a query parameter, a path
    * parameter or a top-level field of a JSON or form body that at least MIN_PARAM_REQUESTS
    * requests carried, each matching the same source, by the rules of a header's. A source read
@@ -476,6 +541,8 @@ export class DerivedTracker {
     }
     /** @type {Map<string, DerivedParam[]>} */
     const firstParams = new Map();
+    /** By operation id, the parameter parts derived from page storage. @type {Map<string, Set<string>>} */
+    const fromStorage = new Map();
     for (const [id, parts] of this.#merge(this.#params, idOf, byId)) {
       const target = /** @type {RecordedOperation} */ (byId.get(id));
       /** @type {DerivedParam[]} */
@@ -487,6 +554,9 @@ export class DerivedTracker {
         if (name === null) continue;
         const choice = this.#choose(id, candidates, byId, true);
         if (choice) list.push({ in: place, name, from: choice });
+        if (choice && "storage" in choice) {
+          fromStorage.set(id, (fromStorage.get(id) ?? new Set()).add(part));
+        }
       }
       if (list.length > 0) firstParams.set(id, list);
     }
@@ -511,7 +581,7 @@ export class DerivedTracker {
       kept.sort((a, b) => PLACES.indexOf(a.in) - PLACES.indexOf(b.in) || byCode(a.name, b.name));
       if (kept.length > 0) params.set(id, kept);
     }
-    return { headers, params };
+    return { headers, params, fromStorage };
   }
 
   /**
@@ -554,8 +624,8 @@ export class DerivedTracker {
   }
 
   /**
-   * What the tracker holds: operation keys, header entries, parameter entries, candidates and
-   * indexed values.
+   * What the tracker holds: operation keys, header entries, parameter entries, candidates,
+   * indexed values and parameter values that matched a page's storage.
    */
   get size() {
     let headers = 0;
@@ -569,12 +639,17 @@ export class DerivedTracker {
       params += forOp.size;
       for (const e of forOp.values()) candidates += e.candidates.size;
     }
+    let stored = 0;
+    for (const forOp of this.#stored.values()) {
+      for (const values of forOp.values()) stored += values.size;
+    }
     return {
       operations: new Set([...this.#evidence.keys(), ...this.#params.keys()]).size,
       headers,
       params,
       candidates,
       values: this.#index.size,
+      stored,
     };
   }
 
@@ -583,6 +658,8 @@ export class DerivedTracker {
     this.#evidence.clear();
     this.#params.clear();
     this.#index.clear();
+    this.#stored.clear();
+    this.#storedCount = 0;
   }
 }
 

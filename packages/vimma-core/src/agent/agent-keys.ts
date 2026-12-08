@@ -10,17 +10,17 @@
  * link list `f` returns: its labels and its lines.
  */
 
-import { ACTIONS } from "../keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../config/defaults.mjs";
-import { createDispatcher } from "../keys/dispatcher.mjs";
-import { DEFAULT_HINT_CHARS, hintLabels, orderTargets } from "../page/hints.mjs";
-import { compileKeymap } from "../keys/keymap.mjs";
-import { formatKey, parseBinding, parseKey } from "../keys/keys.mjs";
-import { readerOriginalUrl } from "../page/pageurl.mjs";
+import { ACTIONS } from "../keys/actions.ts";
+import { DEFAULT_CONFIG } from "../config/defaults.ts";
+import { createDispatcher } from "../keys/dispatcher.ts";
+import { DEFAULT_HINT_CHARS, hintLabels, orderTargets } from "../page/hints.ts";
+import { compileKeymap } from "../keys/keymap.ts";
+import { formatKey, parseBinding, parseKey } from "../keys/keys.ts";
+import { readerOriginalUrl } from "../page/pageurl.ts";
 
-import type { Chord, BindingElement } from "../keys/keys.mjs";
-import type { Action } from "../keys/dispatcher.mjs";
-import type { Keymap } from "../keys/keymap.mjs";
+import type { Chord, BindingElement } from "../keys/keys.ts";
+import type { Action } from "../keys/dispatcher.ts";
+import type { Keymap } from "../keys/keymap.ts";
 
 /** The actions `vimma_keys` may run (D9), by id. */
 export const AGENT_KEY_ACTIONS = Object.freeze(

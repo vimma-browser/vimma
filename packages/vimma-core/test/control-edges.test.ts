@@ -8,8 +8,8 @@ import {
   parseAgentRequest,
   tokensEqual,
   validateMessage,
-} from "../src/control/control.mjs";
-import type { ValidateOptions } from "../src/control/control.mjs";
+} from "../src/control/control.ts";
+import type { ValidateOptions } from "../src/control/control.ts";
 import { AGENT_FILL, AGENT_SCREENSHOT } from "../src/agent/agent-act.ts";
 import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 
@@ -860,6 +860,16 @@ describe("agent-read's part: each refusal named (lean-page-reading Design 1 to 6
     expect(check({ kind: "find", passages: [{ section: "1", offset: 0 }], more: false })).toEqual([
       "result.part.passages[0] must be a section (or null) and an offset",
     ]);
+  });
+
+  // The empty list a part other than a find adds to its fields must stay empty: any name it
+  // held, Stryker's placeholder for a mutated list among them, would pass as a part's field.
+  test("a part other than a find takes no field beyond its own, whatever its name", () => {
+    for (const name of ["passages", "text", "Stryker was here"]) {
+      expect(check({ kind: "overview", sections: 1, length: 9, cut: true, [name]: 1 })).toEqual([
+        `unknown field "result.part.${name}"`,
+      ]);
+    }
   });
 
   test("a step's read names its own part", () => {

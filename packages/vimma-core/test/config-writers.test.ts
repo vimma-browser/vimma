@@ -8,11 +8,11 @@ import {
   appendRouteText,
   parseConfig,
   setConfigKeysText,
-} from "../src/config/config.mjs";
-import { formatConfigTemplate } from "../src/config/defaults.mjs";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
-import { appendRouteFileText } from "../src/config/routes-file.mjs";
-import { parseToml, setTomlKeys as setTomlKeysText } from "../src/config/toml.mjs";
+} from "../src/config/config.ts";
+import { formatConfigTemplate } from "../src/config/defaults.ts";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
+import { appendRouteFileText } from "../src/config/routes-file.ts";
+import { parseToml, setTomlKeys as setTomlKeysText } from "../src/config/toml.ts";
 
 const step = (value: number) => [{ table: "scroll", key: "step", value }];
 

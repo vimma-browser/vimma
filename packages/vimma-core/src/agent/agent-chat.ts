@@ -10,7 +10,7 @@
 // returns and page text never reaches it except as the gate's notice words name a tab or a
 // button. Every value is plain text; the browser's ui/agent-chat.mjs sets it as text.
 
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import { AGENT_GLYPH } from "./agent.ts";
 import { budgetLimitText } from "./agent-budget.ts";
 import { endHint } from "./agent-end.ts";
@@ -23,11 +23,11 @@ import {
   stepText,
 } from "./agent-prompt.ts";
 import { LOCAL_SERVERS } from "./agent-setup.ts";
-import { formatConfigError } from "../config/config.mjs";
+import { formatConfigError } from "../config/config.ts";
 import type { TaskEvent } from "./agent-loop.ts";
 import type { Exceeded } from "./agent-budget.ts";
 import type { ToolCall } from "./agent-providers.ts";
-import type { ConfigError } from "../config/config.mjs";
+import type { ConfigError } from "../config/config.ts";
 
 /**
  * `outcome`: a step's or a checkpoint's, as it changes; `warn`: an end the user should read;

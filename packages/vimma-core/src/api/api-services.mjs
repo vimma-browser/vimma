@@ -12,7 +12,7 @@
  * is read back only when its key is the one asked for and its index has the shape the converter
  * makes, so a stale or damaged file is downloaded again rather than trusted.
  */
-import { closest } from "../keys/actions.mjs";
+import { closest } from "../keys/actions.ts";
 import {
   FIXED_QUERY,
   INDEX_VERSION,
@@ -30,7 +30,7 @@ import {
   isLocalHost,
   isServiceName,
   serviceValueProblem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "./api-reply.mjs";
 import { notCoveredText } from "./recorded-uncovered.mjs";
 import { exportOpenApi, exportText } from "./recorded-export.mjs";
@@ -38,7 +38,7 @@ import { WAIT_DAYS } from "./recorded-waiting.mjs";
 
 /** @import { ApiIndex } from "./openapi-index.mjs" */
 /** @import { NotCovered } from "./recorded-uncovered.mjs" */
-/** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { ApiService } from "../config/apis-file.ts" */
 
 /** Bumped when the cache file's own shape changes; part of the key. */
 export const CACHE_FORMAT = 1;

@@ -23,16 +23,16 @@ import {
   fitsAllowance,
   readsAsLasting,
   writeShape,
-} from "../src/api/api-allowance.mjs";
-import { callWhat } from "../src/api/api-agent.mjs";
+} from "../src/api/api-allowance.ts";
+import { callWhat } from "../src/api/api-agent.ts";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import type { ApiIndex } from "../src/api/openapi-index.mjs";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+import { parseServiceFile } from "../src/config/apis-file.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
 
 const pathParams = (...names: string[]) =>
   names.map((name) => ({ name, in: "path", required: true, schema: { type: "string" } }));

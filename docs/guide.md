@@ -814,8 +814,8 @@ about:vimma) opens the setup again, at any time.
 ### The start page
 
 New windows and new tabs open Vimma's start page: the logo, and under it the keys to start
-from (`ctrl+b ?` keys, `:` commands, `f` hints, `ctrl+b shift+b` [bookmarks](#bookmarks)) and,
-unless the colours are your Omarchy
+from (`ctrl+b ?` keys, `:` commands, `f` hints, `ctrl+b shift+b` [bookmarks](#bookmarks), as
+your `config.toml` binds them, with your prefix) and, unless the colours are your Omarchy
 theme's, `:theme light/dark` to [switch the colours](#colours-and-themes). The address bar is empty and focused, so you can type an
 address straight away, or a command: there, a line that starts with `:` (`:source`, `:q`) runs
 as a [command](#the-command-line) when you press `Enter`, and is never sent to the search engine

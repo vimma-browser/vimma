@@ -9,7 +9,7 @@
  * untrusted-content delimiters of page text ("Marking content untrusted").
  */
 
-import { nfkc } from "../text/strings.mjs";
+import { nfkc } from "../text/strings.ts";
 import { CLI_IDS } from "./agent-cli.ts";
 import { isSiteKey } from "./task-sites.ts";
 
@@ -40,7 +40,12 @@ export type McpCommand =
  * behaviour 7, or a write through an API, docs/specs/agent-apis.md Delivery 8).
  */
 export function parseMcpCommand(text: string | undefined): McpCommand {
-  const [first = "", ...rest] = (text ?? "").trim().split(/\s+/);
+  const [
+    // Stryker disable next-line StringLiteral: split() always returns a first element, so the
+    // default is never used
+    first = "",
+    ...rest
+  ] = (text ?? "").trim().split(/\s+/);
   const word = first.toLowerCase();
   if (!word) return { kind: "status" };
   // docs/specs/agent-apis.md behaviour 62: the rest of the line is the filter, as typed.
@@ -605,7 +610,13 @@ export const isBuiltinConn = (conn: ConnId) =>
  * @param provider  the conversation's provider
  */
 export const builtinLabel = (title: string, provider?: { kind?: string; cli?: string }) => {
-  const cli = provider?.kind === "cli" ? (provider.cli ?? "") : "";
+  const cli =
+    provider?.kind === "cli"
+      ? // Stryker disable next-line StringLiteral: any other stand-in is not in CLI_IDS either,
+        // so the label is built-in all the same
+        (provider.cli ?? "")
+      : // Stryker disable next-line StringLiteral: as above
+        "";
   return `${CLI_IDS.includes(cli) ? cli : "built-in"} · ${title}`;
 };
 
@@ -781,10 +792,14 @@ function countSends(
   const left = c.sends?.get(key);
   if (left === undefined) return;
   if (left > n) {
+    // Stryker disable next-line OptionalChaining: a count was read from c.sends just above
     c.sends?.set(key, left - n);
     return;
   }
+  // Stryker disable next-line OptionalChaining: a count was read from c.sends just above
   c.sends?.delete(key);
+  // Stryker disable next-line OptionalChaining: a key gets a count only after it is added to
+  // c.allowed (answer's `here`), so a key with a count always has the set
   c.allowed?.delete(key);
 }
 
@@ -1012,6 +1027,8 @@ export class AgentQueue {
           used: 0,
           of: allowanceCount(answer.data),
           data: answer.data,
+          // Stryker disable next-line UpdateOperator: counting down from 1 gives distinct numbers
+          // too, and a gen is only ever compared for equality
           gen: this.writeGen++,
         });
       }
@@ -1162,8 +1179,13 @@ export class AgentQueue {
     let n = 0;
     for (const c of this.conns.values()) {
       let had = false;
-      for (const key of [...(c.allowed ?? [])]) {
+      for (const key of [
+        // Stryker disable next-line ArrayDeclaration: no key in place of a missing set starts
+        // with "api:", so none would be removed
+        ...(c.allowed ?? []),
+      ]) {
         if (key === `api:${name}` || key.startsWith(`api:${name}:`)) {
+          // Stryker disable next-line OptionalChaining: the key was just read from c.allowed
           c.allowed?.delete(key);
           had = true;
         }
@@ -1247,8 +1269,13 @@ export class AgentQueue {
     let n = 0;
     for (const c of this.conns.values()) {
       let had = false;
-      for (const key of [...(c.writes?.keys() ?? [])]) {
+      for (const key of [
+        // Stryker disable next-line ArrayDeclaration: no key in place of a missing map starts
+        // with "api:", so none would be removed
+        ...(c.writes?.keys() ?? []),
+      ]) {
         if (key.startsWith(`api:${name}:`)) {
+          // Stryker disable next-line OptionalChaining: the key was just read from c.writes
           c.writes?.delete(key);
           had = true;
         }
@@ -1266,6 +1293,8 @@ export class AgentQueue {
     const out: { conn: ConnId; key: string; left: number; data: unknown }[] = [];
     for (const [conn, c] of this.conns) {
       if (!(c.grant > now) || c.mutedUntil > now) continue;
+      // Stryker disable next-line ArrayDeclaration: in place of a missing map, a string's
+      // characters have no `used` or `of`, so none is listed
       for (const [key, a] of c.writes ?? []) {
         if (a.used < a.of) {
           out.push({ conn, key, left: a.of - a.used, data: a.data });

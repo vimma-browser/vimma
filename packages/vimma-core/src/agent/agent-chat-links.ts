@@ -9,7 +9,7 @@
 // full, only as an http or https address, and only as a tab of the conversation in the agent
 // workspace, never in the user's own.
 
-import { hintLabels } from "../page/hints.mjs";
+import { hintLabels } from "../page/hints.ts";
 import { inlineText, parseMarkdown } from "./agent-markdown.ts";
 import type { Entry } from "./agent-chat.ts";
 import type { Block, Inline } from "./agent-markdown.ts";

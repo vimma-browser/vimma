@@ -14,9 +14,9 @@ import {
   parseSettingsCommand,
   cmdlineArrow,
   noTabText,
-} from "../src/keys/cmdline.mjs";
-import { ACTIONS, getAction } from "../src/keys/actions.mjs";
-import type { History } from "../src/keys/cmdline.mjs";
+} from "../src/keys/cmdline.ts";
+import { ACTIONS, getAction } from "../src/keys/actions.ts";
+import type { History } from "../src/keys/cmdline.ts";
 
 /** The error a command line gives; throws when it gives none. */
 const errorOf = (text: string, options?: Parameters<typeof parseCommandLine>[1]) => {
@@ -1215,6 +1215,22 @@ describe(":api completion", () => {
       "record ": "record the current site's own requests",
       "record stop": "end the recording",
       "export shop": "save a recorded service as an OpenAPI file",
+    });
+  });
+
+  test("only the whole of token <name> --forget removes a token; an unknown word is a command", () => {
+    const words = ["token github --forget now", "retoken github --forget", "record stop ", "later"];
+    const said = Object.fromEntries(
+      completeCommandLine("api ", { args: { api: words } }).candidates.map((c) => [
+        c.label,
+        c.description,
+      ]),
+    );
+    expect(said).toEqual({
+      "token github --forget now": "enter a service's token",
+      "retoken github --forget": "API command",
+      "record stop ": "end the recording",
+      later: "API command",
     });
   });
 });

@@ -9,7 +9,7 @@
 // the tabs no conversation owns. Kept in memory: after a restart no tab is owned, and a tab that
 // carries its conversation's id in the session is offered back (agent-chat-v2 Behaviour 20).
 
-import type { Identity } from "../workspaces/workspacedefs.mjs";
+import type { Identity } from "../workspaces/workspacedefs.ts";
 
 export type TabId = string | number;
 /** A conversation's gate connection (`builtin:<n>`). */
@@ -118,6 +118,8 @@ export function conversationContainerName(uid: string): string {
  * container.
  */
 export function conversationOfContainer(name: string | null | undefined): string | null {
+  // Stryker disable next-line StringLiteral: no other string stands in for a missing name, as
+  // "null" and "undefined" do not match the pattern either
   return CONTAINER_NAME.exec(String(name ?? ""))?.[1] ?? null;
 }
 

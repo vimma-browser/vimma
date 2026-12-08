@@ -11,7 +11,7 @@
  */
 
 import { FILL_INVISIBLE } from "./agent-act.ts";
-import { truncate } from "../ui/statusbar.mjs";
+import { truncate } from "../ui/statusbar.ts";
 
 /**
  * Words on a button that may pay (C6), in English, Finnish, Swedish, German, French and Spanish,

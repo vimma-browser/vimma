@@ -76,6 +76,22 @@ describe("the queue's task sites: allows (T3, T4)", () => {
     expect(q.allows(1, key, 1000 + 11 * 60_000)).toBe(false);
   });
 
+  test("a grant holds no site until one is added, and none past its last millisecond", () => {
+    const q = new AgentQueue();
+    q.connect(1);
+    const key = siteKey("shop.example");
+    const asked = q.ask(1, "vimma_tabs", 1000);
+    if (asked.kind !== "wait") throw new Error("asks");
+    q.answer(asked.id, { kind: "grant", minutes: 10 }, 1000);
+    expect(q.allows(1, key, 1000)).toBe(false);
+    const site = q.ask(1, "vimma_open", 2000, { always: true, covered: key });
+    if (site.kind !== "wait") throw new Error("the site asks under the grant");
+    q.answer(site.id, { kind: "here", key }, 2000);
+    const end = 1000 + 10 * 60_000;
+    expect(q.allows(1, key, end - 1)).toBe(true);
+    expect(q.allows(1, key, end)).toBe(false);
+  });
+
   test("a site question under a grant: y (here) adds the site and lets its waiting calls run", () => {
     const q = new AgentQueue();
     q.connect(1);

@@ -15,11 +15,11 @@ import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.ts";
 import { pageText } from "./agent-checkpoint.ts";
 import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.ts";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.ts";
-import { displayUrl, truncate } from "../ui/statusbar.mjs";
-import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.mjs";
+import { displayUrl, truncate } from "../ui/statusbar.ts";
+import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
 import { RECORD_SENTENCES } from "../api/api-services.mjs";
-import { quoteLikes } from "../text/strings.mjs";
-import { textWidth } from "../text/textwidth.mjs";
+import { quoteLikes } from "../text/strings.ts";
+import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
 import type { LogEntry } from "./agent.ts";
 

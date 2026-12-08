@@ -7,9 +7,9 @@ import {
   displayBinding,
   chordFromEvent,
   KeyNotationError,
-} from "../src/keys/keys.mjs";
+} from "../src/keys/keys.ts";
 
-import type { Chord } from "../src/keys/keys.mjs";
+import type { Chord } from "../src/keys/keys.ts";
 
 /** The chord a keydown makes, failing the test where it makes none. */
 const made = (chord: Chord | null): Chord => {
@@ -457,5 +457,28 @@ describe("chordFromEvent: space is never a composed character", () => {
       getModifierState: () => false,
     };
     expect(formatKey(made(chordFromEvent(e)))).toBe("ctrl+alt+space");
+  });
+});
+
+describe("chordFromEvent: only KeyA to KeyZ are letter keys", () => {
+  // A digit typed with AltGr on a letter key is composed. A code that only contains a letter
+  // key's name is unknown, and on an unknown code a digit is the key's own, so alt stays.
+  const altGr = (code: string) => ({
+    key: "5",
+    code,
+    ctrlKey: false,
+    altKey: true,
+    shiftKey: false,
+    metaKey: false,
+    getModifierState: (m: string) => m === "AltGraph",
+  });
+
+  test("a digit on KeyQ is a composed character", () => {
+    expect(formatKey(made(chordFromEvent(altGr("KeyQ"))))).toBe("5");
+  });
+
+  test("a code with more before or after the letter key's name is unknown", () => {
+    expect(formatKey(made(chordFromEvent(altGr("IntlKeyQ"))))).toBe("alt+5");
+    expect(formatKey(made(chordFromEvent(altGr("KeyQQ"))))).toBe("alt+5");
   });
 });

@@ -41,7 +41,7 @@ import {
   parseAgentElement,
 } from "../src/agent/agent-act.ts";
 import { AGENT_LINKS, agentUrl as keysAgentUrl } from "../src/agent/agent-keys.ts";
-import { parseHintReply } from "../src/page/hints.mjs";
+import { parseHintReply } from "../src/page/hints.ts";
 import { budget } from "./budget.ts";
 import type { AgentElementTarget } from "../src/agent/agent-act.ts";
 import type { AgentElementInfo } from "../src/agent/agent-element.ts";
@@ -1129,6 +1129,9 @@ describe("console reads (F22-F24)", () => {
     }
     // A blob's own origin decides: an opaque-origin page's blob is still the page's.
     expect(isExtensionScript("blob:null/1b2c")).toBe(false);
+    // Only a scheme at the start counts, and only a blob: at the start makes a blob.
+    expect(isExtensionScript("moz-extension://x/blob:y")).toBe(true);
+    expect(isExtensionScript("sandbox eval code line 1 > https://example.com/")).toBe(true);
     expect(isExtensionScript(undefined)).toBe(false);
     expect(isExtensionScript({ toString: () => "moz-extension://x/" })).toBe(false);
   });
@@ -1144,6 +1147,8 @@ describe("console reads (F22-F24)", () => {
     // window only its own errors' values (ScriptSettings.cpp ReportException, Promise.cpp).
     expect(isExtensionError({ ...page, file: "", hasException: false })).toBe(true);
     expect(isExtensionError({ ...page, file: "", hasException: true })).toBe(false);
+    // A page script's error without a value is still the page's: only one naming no file is not.
+    expect(isExtensionError({ ...page, hasException: false })).toBe(false);
     // Firefox's own report about the page (CSP, CORS) names no file and has no value either.
     expect(isExtensionError({ file: "", category: "CSP", hasException: false })).toBe(false);
     expect(isExtensionError({ file: "", category: "CORS", hasException: false })).toBe(false);
@@ -1234,6 +1239,19 @@ describe("console reads (F22-F24)", () => {
       expect(JSON.stringify(log.entries)).toBe(
         '[{"method":"GET","url":"/b","status":404,"error":"NS_ERROR_X","type":"fetch","time":1}]',
       );
+    });
+
+    test("a field neither stop has stays out of the entry", () => {
+      const log = newRequestLog();
+      logFailedRequest(log, at("/c"), 5);
+      logFailedRequest(log, at("/c", { time: 2 }), 5);
+      const noStatus = { method: "GET", url: "/d", error: "NS_ERROR_X", type: "fetch", time: 3 };
+      logFailedRequest(log, noStatus, 6);
+      logFailedRequest(log, { ...noStatus, time: 4 }, 6);
+      expect(log.entries.map((e) => Object.keys(e))).toEqual([
+        ["method", "url", "status", "type", "time"],
+        ["method", "url", "error", "type", "time"],
+      ]);
     });
 
     test("a request the page makes again is another entry", () => {

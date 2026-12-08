@@ -16,16 +16,16 @@ import {
   insertEditChords,
   nativeFieldKeys,
   DESCRIPTOR_MAX_CLASSES,
-} from "../src/keys/editable.mjs";
-import { resolveEscape } from "../src/keys/escape.mjs";
+} from "../src/keys/editable.ts";
+import { resolveEscape } from "../src/keys/escape.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 import type {
   EditableDescriptor,
   InsertSiteMode,
   InsertSiteRule,
   InsertTrigger,
-} from "../src/keys/editable.mjs";
+} from "../src/keys/editable.ts";
 
 const input = (type: string | undefined, extra = {}) => ({ tagName: "INPUT", type, ...extra });
 const div = (extra = {}) => ({ tagName: "DIV", ...extra });
@@ -374,6 +374,13 @@ describe("matchSiteRule", () => {
   test("a rule with a trailing dot or uppercase still matches", () => {
     const r: InsertSiteRule = { match: "Example.COM.", insert: "never" };
     expect(matchSiteRule("www.example.com", [r])).toBe(r);
+  });
+
+  test("case is folded to lower case, so ß and ss stay different hosts", () => {
+    // Upper case would fold both to SS.
+    const r: InsertSiteRule = { match: "straße.de", insert: "never" };
+    expect(matchSiteRule("strasse.de", [r])).toBeUndefined();
+    expect(matchSiteRule("STRAßE.de", [r])).toBe(r);
   });
 });
 

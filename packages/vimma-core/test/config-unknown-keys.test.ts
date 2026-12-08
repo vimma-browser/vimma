@@ -9,10 +9,10 @@ import {
   parseConfig,
   rawUpdatesCheck,
   setConfigKeysText,
-} from "../src/config/config.mjs";
-import { editSiteUnbindText } from "../src/config/site-edit.mjs";
-import { withSiteUnbinds } from "../src/keys/keymap.mjs";
-import { resolveActionName } from "../src/keys/actions.mjs";
+} from "../src/config/config.ts";
+import { editSiteUnbindText } from "../src/config/site-edit.ts";
+import { withSiteUnbinds } from "../src/keys/keymap.ts";
+import { resolveActionName } from "../src/keys/actions.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 

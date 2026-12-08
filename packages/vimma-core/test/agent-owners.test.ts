@@ -158,6 +158,36 @@ describe("a container for each conversation", () => {
     );
   });
 
+  test("a viewer with no real container sees no tab, even one whose container matches", () => {
+    // Container 0 is Firefox's default (no container), and below it is no container at all: an
+    // MCP connection before the agent workspace has one must not see the default's tabs.
+    expect(agentTabVisible({ container: 0, owner: null }, { conn: null, container: 0 })).toBe(
+      false,
+    );
+    expect(agentTabVisible({ container: -1, owner: null }, { conn: null, container: -1 })).toBe(
+      false,
+    );
+    const noContainer = { container: null as unknown as number, owner: null };
+    expect(agentTabVisible(noContainer, { conn: null, container: null })).toBe(false);
+  });
+
+  test("a container name that is not a stored id is refused with its reason", () => {
+    expect(() => conversationContainerName("x")).toThrow(
+      "a conversation's container is named by its stored id",
+    );
+  });
+
+  test("the default container is never deleted, whatever its name", () => {
+    const identities = [{ userContextId: 0, name: `vimma agent ${OTHER}` }];
+    expect(
+      planConversationCleanup(identities as never, {
+        stored: [],
+        workspaceContainers: [],
+        keep: [],
+      }),
+    ).toEqual([]);
+  });
+
   test("a container whose conversation is no longer stored is deleted at startup", () => {
     const identities = [
       { userContextId: 5, name: "agent", color: "purple", icon: "fingerprint" },

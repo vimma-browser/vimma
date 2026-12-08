@@ -6,19 +6,19 @@ import {
   BOOKMARK_OPEN_QUOTE_MAX,
   bookmarkOpenItems,
   bookmarkOpenTarget,
-} from "../src/ui/bookmark-open.mjs";
-import { PLACES_ROOTS, bookmarkletDecision, fromPlaces } from "../src/ui/bookmarks.mjs";
-import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.mjs";
-import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+} from "../src/ui/bookmark-open.ts";
+import { PLACES_ROOTS, bookmarkletDecision, fromPlaces } from "../src/ui/bookmarks.ts";
+import { filterItems, itemId, openPicker, pickerKey } from "../src/ui/picker.ts";
+import { parseCommandLine, completeCommandLine } from "../src/keys/cmdline.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.ts";
 
-import type { PlacesItem } from "../src/ui/bookmarks.mjs";
-import type { BookmarkItem } from "../src/ui/bookmark-open.mjs";
+import type { PlacesItem } from "../src/ui/bookmarks.ts";
+import type { BookmarkItem } from "../src/ui/bookmark-open.ts";
 
 const BM = 1;
 const FOLDER = 2;
@@ -134,6 +134,11 @@ describe("bookmarkOpenItems: what a row says after its folders", () => {
     expect(one(`${at}q`, "").display).toBe(`${at}\u2026`);
   });
 
+  test("a URL with no scheme at its start says nothing after its folders", () => {
+    // Not even a scheme further in: `url:` here is a word, not where the address starts.
+    expect(one("not a url: x")).toMatchObject({ host: "", detail: "menu" });
+  });
+
   test("a tree rooted at the toolbar puts no folder under menu", () => {
     const rows = bookmarkOpenItems(fromPlaces(places, "toolbar"));
     expect(rows.map((i) => [i.bookmarkId, i.path])).toEqual([
@@ -241,6 +246,37 @@ describe("bookmarkOpenTarget: what the typed title does", () => {
   test("the typed text is only compared with titles: a URL or script typed matches nothing", () => {
     expect(bookmarkOpenTarget(items(), "javascript:alert(1)").kind).toBe("refuse");
     expect(bookmarkOpenTarget(items(), "https://evil.example/").kind).toBe("refuse");
+  });
+});
+
+describe("bookmarkOpenTarget: titles compared in lower case", () => {
+  const titled = (...titles: string[]) =>
+    bookmarkOpenItems(
+      fromPlaces(
+        folder("r", "", [
+          folder(
+            PLACES_ROOTS.menu,
+            "menu",
+            titles.map((t, i) => bm(`b${i}`, t, `https://b${i}.example/`)),
+          ),
+        ]),
+      ),
+    );
+
+  test("ß is not SS: a title with ß is not an exact match for ss", () => {
+    // Upper-cased both would read STRASSE; lower-cased they differ, so nothing opens at once.
+    expect(bookmarkOpenTarget(titled("Straße"), "strasse").kind).not.toBe("open");
+    expect(bookmarkOpenTarget(titled("Straße"), "STRASSE").kind).not.toBe("open");
+    expect(bookmarkOpenTarget(titled("Straße"), "straße")).toEqual({ kind: "open", id: "b0" });
+  });
+
+  test("two exact titles go to the picker even when its own match misses them", () => {
+    // Lower-cased as a whole, ΟΔΟΣ ends in a final sigma (οδος); the picker lower-cases one
+    // character at a time (σ), so its match finds neither row. Two titles still mean the user
+    // chooses, rather than a refusal that says none matches.
+    const two = titled("ΟΔΟΣ", "ΟΔΟΣ");
+    expect(filterItems(two, "οδος")).toEqual([]);
+    expect(bookmarkOpenTarget(two, "οδος")).toEqual({ kind: "pick", query: "οδος" });
   });
 });
 

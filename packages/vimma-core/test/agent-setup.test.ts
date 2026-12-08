@@ -492,7 +492,7 @@ describe("sameProvider", () => {
       kind: "anthropic",
       endpoint: "https://api.anthropic.com",
       model: "claude-sonnet-4-5",
-    } as import("../src/config/config.mjs").AgentProviderConfig;
+    } as import("../src/config/config.ts").AgentProviderConfig;
     expect(sameProvider(p, { ...p })).toBe(true);
     expect(sameProvider(p, { ...p, name: "work" })).toBe(false);
     expect(sameProvider(p, { ...p, endpoint: "https://api.anthropic.com/" })).toBe(false);

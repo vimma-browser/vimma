@@ -12,7 +12,7 @@ import {
   doorhangerKey,
   popupBarHint,
   popupBarKey,
-} from "../src/keys/prompt-keys.mjs";
+} from "../src/keys/prompt-keys.ts";
 
 /** An open, armed prompt, focus in the page (normal mode), no key sequence under way. */
 const base = { open: true, armed: true, inField: false, inPrompt: false, pending: false };
@@ -173,6 +173,16 @@ describe("doorhangerHint", () => {
     expect(doorhangerHint({ main: "OK", secondary: "", escCloses: true, unreached: false })).toBe(
       "y ok · Tab buttons",
     );
+  });
+
+  test("Esc alone needs both a notice Esc closes and a main button with a label", () => {
+    // Unreached alone keeps y: Esc closing the notice is never assumed.
+    expect(doorhangerHint({ main: "OK", secondary: "", unreached: true })).toBe(
+      "y ok · Tab buttons",
+    );
+    expect(
+      doorhangerHint({ main: "  ", secondary: "Block", escCloses: true, unreached: true }),
+    ).toBe("n block · Tab buttons");
   });
 
   test("with focus in a field outside the prompt, it says to leave the field first", () => {

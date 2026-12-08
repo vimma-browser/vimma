@@ -198,6 +198,8 @@ export function pageOutline(input: readonly OutlineInput[]): {
     "level" in e &&
     Number.isInteger(e.level) &&
     e.level >= 1 &&
+    // Stryker disable next-line ConditionalExpression: a level past 4 is past `deepest` too, and
+    // the sections count only levels 1 to 3, so it is left out either way
     e.level <= 4 &&
     typeof e.text === "string" &&
     flat(e.text) !== "";
@@ -254,6 +256,8 @@ function sectionSpans(
 ): { offset: number; length: number }[] {
   // Each line read once, as the heading it would be; the headings then only look up the lines
   // of their words, so the work grows with the text, not with the text times the headings.
+  // Stryker disable next-line ArrayDeclaration: an extra first offset moves every line's index,
+  // its entries in linesOf and `next` by one alike, so each heading still finds its own offset
   const offsets: number[] = [];
   const linesOf = new Map<string, number[]>();
   const wanted = headings.map(headingKey);
@@ -390,7 +394,12 @@ export function pageOverview({
     const kept = fields.slice(0, room);
     left += fields.length - kept.length;
     room -= kept.length;
-    const m = typeof method === "string" ? method.toLowerCase() : "";
+    const m =
+      typeof method === "string"
+        ? method.toLowerCase()
+        : // Stryker disable next-line StringLiteral: no stand-in is get, post or dialog either, so
+          // the method is null all the same
+          "";
     shownForms.push({
       method: ["get", "post", "dialog"].includes(m) ? m : null,
       host: actionHost(action),
@@ -401,6 +410,8 @@ export function pageOverview({
     });
   }
   return {
+    // Stryker disable next-line OptionalChaining: sectionSpans gives a span for every numbered
+    // heading, so spans[e.n - 1] is always there
     outline: entries.map((e) => ("n" in e ? { ...e, length: spans[e.n - 1]?.length ?? 0 } : e)),
     outline_more: more,
     forms: shownForms,
