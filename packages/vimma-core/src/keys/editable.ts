@@ -318,7 +318,9 @@ export function isEditable(
   const editor =
     NATIVE_CONTROLS.has(tag) || d.contentEditable?.toLowerCase() === "false"
       ? undefined
-      : (d.classes ?? []).map((c) => EDITOR_BY_CLASS.get(c)).find(Boolean);
+      : // Stryker disable next-line ArrayDeclaration: no editor class is named by the placeholder, so an empty list and a one-word list find no editor alike
+        (d.classes ?? []).map((c) => EDITOR_BY_CLASS.get(c)).find(Boolean);
+  // Stryker disable next-line OptionalChaining,StringLiteral: split always returns at least one string, and no role named by the placeholder is in ROLES
   const role = (d.role ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   if (editor || ROLES.has(role)) {
     if (d.ariaDisabled) return result(false, "aria-disabled");

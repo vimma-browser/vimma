@@ -52,6 +52,7 @@ function typedChar(c: Chord): string | null {
 
 export function createDispatcher(keymap: Keymap) {
   let mode: Mode | null = null;
+  // Stryker disable next-line StringLiteral: root starts null, so the first key sets context before any read
   let context: Context = "page";
   /** the `[sites]` table whose unbinds apply (keymap `site`) */
   let site: string | null = null;

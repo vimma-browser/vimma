@@ -197,6 +197,7 @@ function listText(items: string[]) {
  * A trie over `entries`, which hold one binding per sequence.
  */
 function buildTrie(entries: readonly Entry[]): TrieNode {
+  // Stryker disable next-line StringLiteral: only child nodes' labels are shown (dispatcher), never the root's
   const root: TrieNode = { children: new Map(), label: "" };
   for (const e of entries) {
     let node = root;
@@ -319,7 +320,9 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
   }
   for (const [name, value] of Object.entries(keyTable)) {
     if (name === "prefix") continue;
+    // Stryker disable next-line ArrayDeclaration,StringLiteral: the path only names an error, and the loop above already resolved every user name; defaults always resolve
     const action = resolveOrThrow(name, formatPath(["keys", name]));
+    // Stryker disable next-line ArrayDeclaration,StringLiteral: the path only names an error, and the loop above already checked every user value; defaults are lists of strings
     asList(value, formatPath(["keys", name])).forEach((text, i) => {
       const path = formatPath(Array.isArray(value) ? ["keys", name, i] : ["keys", name]);
       const els = notation(() => parseBinding(text), path);
@@ -577,8 +580,10 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
         seq,
         chords,
         labels,
+        // Stryker disable next-line StringLiteral: the later readers of layer test for "modal" (listBindings) or with shadowed (fallback), which an add-on entry never is or has
         layer: "keys",
         modes: new Set(modes),
+        // Stryker disable next-line BooleanLiteral: add-on entries are added after every check that reads user
         user: true,
         path,
       });

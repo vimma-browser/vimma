@@ -1080,6 +1080,7 @@ export function pageFirst(
       (r.modes !== "normal" || mode === "normal"),
   );
   if (rows.length === 0) return false;
+  // Stryker disable next-line MethodExpression: every row on a chord that toggles full screen (f11) does, so some and every agree
   if (keyboardLock) return !rows.some((r) => r.action === "toggle_fullscreen");
   return rows.every((r) => r.first === "P");
 }
@@ -1138,6 +1139,7 @@ export function xulKeyChord(
   { mac = false }: { mac?: boolean } = {},
 ): string | null {
   const mods: Partial<Record<"ctrl" | "alt" | "shift" | "meta", boolean>> = {};
+  // Stryker disable next-line MethodExpression,StringLiteral: an empty or unknown modifier word matches no branch, so it changes no flag
   for (const m of (el.modifiers ?? "").split(/[\s,]+/).filter(Boolean)) {
     if (m === "accel") mods[mac ? "meta" : "ctrl"] = true;
     else if (m === "control") mods.ctrl = true;
@@ -1221,6 +1223,7 @@ export function planFirefoxKeys<K extends { chord: string | null; internal?: boo
     return !fateD.has(k.chord) && (isModified(k.chord) || inventoryOff.has(k.chord));
   });
   const matched = new Set(
+    // Stryker disable next-line MethodExpression,BooleanLiteral: matched is only read for listed chords, and every listed chord in off passes the filter
     off.filter((k) => !bound.has(k.chord!) || listed.has(k.chord!)).map((k) => k.chord),
   );
   const unmatched = [...listed].filter((c) => !matched.has(c) && !enable.has(c));
