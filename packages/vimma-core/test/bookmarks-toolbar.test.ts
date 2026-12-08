@@ -34,6 +34,10 @@ describe("notices (Behaviour 6)", () => {
     expect(bookmarksToolbarNotice("newtab", null)).toBe("bookmarks toolbar shown on new tabs");
   });
 
+  test("a state it does not know reads as always", () => {
+    expect(bookmarksToolbarNotice("sometimes", null)).toBe("bookmarks toolbar shown");
+  });
+
   test("while config.toml sets the key, the change lasts until restart, and the notice says so", () => {
     expect(bookmarksToolbarNotice("never", "shown")).toBe(
       'bookmarks toolbar hidden (config.toml sets "shown"; until restart)',

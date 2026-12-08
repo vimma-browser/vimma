@@ -151,6 +151,7 @@ const isBlocked = (state: number) =>
   state === S.DIRTY ||
   state === S.BLOCKED_CONTENT_ANALYSIS ||
   state === S.BLOCKED_PARENTAL ||
+  // Stryker disable next-line ConditionalExpression: downloadState never gives BLOCKED_POLICY
   state === S.BLOCKED_POLICY;
 
 const percent = (r: DownloadRecord) =>
@@ -270,6 +271,7 @@ export function nameFromUrl(url: string) {
         return last;
       }
     }
+    // Stryker disable next-line StringLiteral: an http, https or ftp URL always has a host
     return u.hostname || "download";
   } catch {
     return "download";
@@ -395,6 +397,7 @@ export function downloadChanged(
   asked: DownloadRecord,
   now: DownloadRecord | null,
   op: DownloadOp,
+  // Stryker disable next-line ObjectLiteral: a missing allowOverride reads as false too
   ctx: { allowOverride: boolean } = { allowOverride: false },
 ) {
   if (!now || now.id !== asked.id) return true;
@@ -481,6 +484,7 @@ function blockedNotice(r: DownloadRecord, ctx: { allowOverride: boolean }) {
   )
     .filter(([op]) => refusal(r, op, ctx) === null)
     .map(([, words]) => words);
+  // Stryker disable next-line OptionalChaining: downloadState calls a download blocked only from its error
   return ["blocked: " + (r.error?.reason || "blocked by Firefox"), ...keys].join(" · ");
 }
 

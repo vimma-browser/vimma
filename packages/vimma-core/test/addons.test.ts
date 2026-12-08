@@ -568,4 +568,16 @@ describe("the command picker's rows (keyboard-logins behaviour 11)", () => {
       addonItems([rec({ id: "bw@x", name: "Bitwarden" })]).map((i) => i.display),
     );
   });
+
+  test("names that differ only in case sort by id", () => {
+    const items = commandItems(
+      [cmd({ addonId: "b@x", addon: "foo" }), cmd({ addonId: "a@x", addon: "Foo" })],
+      none,
+    );
+    expect(items.map((i) => i.addonId)).toEqual(["a@x", "b@x"]);
+  });
+
+  test("spaces around a shortcut's parts are read as Firefox reads them", () => {
+    expect(shortcutTakenBy(" Ctrl + Shift + Y ", compileKeymap())).toBe("downloads");
+  });
 });

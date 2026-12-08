@@ -69,6 +69,7 @@ export function bindingTable(
     runnable: isRunnable("addons.run", runnable),
   }));
   let end = actions.length;
+  // Stryker disable next-line OptionalChaining: end > 0 keeps the index within the list
   while (end > 0 && actions[end - 1]?.group !== ADDONS_GROUP) end--;
   actions.splice(end, 0, ...addons);
   return [...actions, ...commands, ...on];
