@@ -17,7 +17,7 @@ import {
   hasInvisible,
   isAgentLabel,
 } from "../agent/agent-act.ts";
-import { isCtlVersion } from "./ctl-version.mjs";
+import { isCtlVersion } from "./ctl-version.ts";
 import { saveAsProblem, saveNameProblem } from "../agent/agent-save.mjs";
 import { LOAD_ERRORS } from "../agent/load-errors.ts";
 import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";

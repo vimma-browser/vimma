@@ -9,7 +9,7 @@
 // the tabs no conversation owns. Kept in memory: after a restart no tab is owned, and a tab that
 // carries its conversation's id in the session is offered back (agent-chat-v2 Behaviour 20).
 
-import type { Identity } from "../workspaces/workspacedefs.mjs";
+import type { Identity } from "../workspaces/workspacedefs.ts";
 
 export type TabId = string | number;
 /** A conversation's gate connection (`builtin:<n>`). */

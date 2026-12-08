@@ -6,7 +6,7 @@
 // #1591): ctrl or cmd, shift, the middle button and alt-save open nothing there, which would
 // otherwise look like a dead click. Pure: AgentPages shows it.
 
-import { stepKeys } from "../system/setup-steps.mjs";
+import { stepKeys } from "../system/setup-steps.ts";
 import type { Keymap } from "../keys/keymap.mjs";
 
 /**

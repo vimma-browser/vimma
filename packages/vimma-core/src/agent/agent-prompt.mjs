@@ -18,8 +18,8 @@ import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.mjs";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.mjs";
 import { RECORD_SENTENCES } from "../api/api-services.mjs";
-import { quoteLikes } from "../text/strings.mjs";
-import { textWidth } from "../text/textwidth.mjs";
+import { quoteLikes } from "../text/strings.ts";
+import { textWidth } from "../text/textwidth.ts";
 import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
 
 /** No key for this long before the question may open by itself (decision 14). */

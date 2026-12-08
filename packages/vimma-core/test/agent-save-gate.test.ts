@@ -3,7 +3,7 @@
 // validation, the built-in agent's tool and its result line, the checkpoint question with `y` and
 // `n` only, the notices, `:mcp request`'s view of the text, and `[mcp] save_max_chars`.
 import { describe, expect, test } from "vitest";
-import { AGENT_COMMANDS, parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import { AGENT_COMMANDS, parseAgentRequest, validateMessage } from "../src/control/control.ts";
 import { AGENT_TOOLS, ALWAYS_ASK, builtinLabel, parseMcpCommand } from "../src/agent/agent.ts";
 import {
   agentAlertText,

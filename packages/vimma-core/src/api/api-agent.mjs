@@ -14,7 +14,7 @@
  * delimiters (M7); what stays outside them is Vimma's own words, the service files' values and numbers.
  */
 import { wrapUntrusted } from "../agent/agent.ts";
-import { nfkc } from "../text/strings.mjs";
+import { nfkc } from "../text/strings.ts";
 import {
   ApiReplyError,
   MAX_REPLY_BYTES,
