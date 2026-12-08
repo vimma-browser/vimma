@@ -23,6 +23,7 @@ import { describe, expect, it } from "vitest";
 import {
   builtChromeDir,
   removeDanglingLinks,
+  sourceOf,
   staleBuildErrors,
   syncBrowser,
 } from "../sync-browser.ts";
@@ -311,5 +312,26 @@ describe("the commands that start a build", () => {
       expect(call, tool).toBeGreaterThan(0);
       expect(call, tool).toBeLessThan(text.indexOf(launch));
     }
+  });
+});
+
+// docs/specs/browser-typescript.md, decision 10: a test that reads a module of vimma/ by path
+// finds it once it is written as .mts.
+describe("sourceOf", () => {
+  it("names a module's .mts source where it has one, and its .mjs otherwise", () => {
+    const root = tempDir("vimma-source-of-");
+    const vimma = join(root, "src/browser/base/content/vimma");
+    mkdirSync(join(vimma, "start"), { recursive: true });
+    writeFileSync(join(vimma, "start/start.mts"), "export const a: number = 1;\n");
+    writeFileSync(join(vimma, "start/b.mjs"), "export const b = 1;\n");
+    expect(sourceOf(root, "src/browser/base/content/vimma/start/start.mjs")).toBe(
+      "src/browser/base/content/vimma/start/start.mts",
+    );
+    expect(sourceOf(root, "src/browser/base/content/vimma/start/b.mjs")).toBe(
+      "src/browser/base/content/vimma/start/b.mjs",
+    );
+    expect(sourceOf(root, "src/browser/base/content/vimma/start/c.mjs")).toBe(
+      "src/browser/base/content/vimma/start/c.mjs",
+    );
   });
 });

@@ -19,11 +19,16 @@ const TEST_FIREFOX = new URL("../../types/mochitest/firefox-test-modules.d.ts", 
  * ChromeUtils.importESModule, each a literal string; `only` keeps the URLs that match it, and
  * `files` the files it reads.
  */
-function importedUrls(dir: string, only = /^/, files = /\.(m?js|ts)$/): string[] {
+function importedUrls(dir: string, only = /^/, files = /\.(m?js|m?ts)$/): string[] {
   const urls = new Set<string>();
   const base = resolve(ROOT, dir);
   const all = readdirSync(base, { recursive: true, encoding: "utf8" });
-  const read = (f: string) => files.test(f) && !f.endsWith(".d.ts") && !f.includes("node_modules");
+  // erased/ holds sync-browser's copies of the .mts modules, read at their source.
+  const read = (f: string) =>
+    files.test(f) &&
+    !/\.d\.m?ts$/.test(f) &&
+    !f.includes("node_modules") &&
+    !/(?:^|\/)erased\//.test(f);
   for (const file of all.filter(read)) {
     const text = readFileSync(join(base, file), "utf8");
     for (const m of text.matchAll(/importESModule\(\s*["']([^"']+)["']/g)) {
@@ -77,6 +82,37 @@ describe("types/vimma-modules.d.ts (#959, #938)", () => {
     writeFileSync(join(src, "b.ts"), 'ChromeUtils.importESModule("resource://b.sys.mjs");\n');
     writeFileSync(join(src, "c.d.ts"), 'ChromeUtils.importESModule("resource://c.sys.mjs");\n');
     expect(importedUrls(src)).toEqual(["resource://a.sys.mjs", "resource://b.sys.mjs"]);
+  });
+
+  // docs/specs/browser-typescript.md, Behaviour 6 and decision 4: a module written as .mts is
+  // packaged from its erased copy under the URL it always had, and typed as its .mts source.
+  it("maps a line with an erased source to the same URL and the .mts file", () => {
+    const jar = [
+      "browser.jar:",
+      "        content/browser/vimma/start/start.mjs             (erased/start/start.mjs)",
+      "        content/browser/vimma/start/StartPage.sys.mjs     (erased/start/StartPage.sys.mjs)",
+      "        content/browser/vimma/host/tab-ops.mjs            (host/tab-ops.mjs)",
+    ].join("\n");
+    expect([...jarModules(jar, "src/v")]).toEqual([
+      ["start/start.mjs", "src/v/start/start.mts"],
+      ["start/StartPage.sys.mjs", "src/v/start/StartPage.sys.mts"],
+      ["host/tab-ops.mjs", "src/v/host/tab-ops.mjs"],
+    ]);
+  });
+
+  it("reads the module URLs a browser .mts module imports, not its erased copy's", () => {
+    const src = tempDir("vimma-modules-mts-");
+    mkdirSync(join(src, "erased/start"), { recursive: true });
+    mkdirSync(join(src, "start"));
+    writeFileSync(
+      join(src, "start/a.mts"),
+      'ChromeUtils.importESModule("resource://a.sys.mjs");\n',
+    );
+    writeFileSync(
+      join(src, "erased/start/a.mjs"),
+      'ChromeUtils.importESModule("resource://old.sys.mjs");\n',
+    );
+    expect(importedUrls(src)).toEqual(["resource://a.sys.mjs"]);
   });
 
   it("maps every Vimma module a test imports, so none is left `any`", async () => {

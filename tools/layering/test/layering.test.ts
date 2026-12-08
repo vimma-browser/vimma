@@ -1504,6 +1504,97 @@ describe("treeErrors: what npm run layering runs", () => {
   });
 });
 
+/** A git repository with these files under vimma/, all tracked; returns its root. */
+function vimmaTree(files: Record<string, string>): string {
+  const root = tempDir("vimma-layering-");
+  const vimma = "src/browser/base/content/vimma";
+  for (const [f, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, vimma, f)), { recursive: true });
+    writeFileSync(join(root, vimma, f), text);
+  }
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["add", "."], { cwd: root });
+  return root;
+}
+
+// docs/specs/browser-typescript.md, decision 10: the check reads a module written as .mts, by the
+// URL it is served at (`<path>.mjs`, decision 2), before any module converts.
+describe("treeErrors: a browser module written in TypeScript", () => {
+  const page = [
+    "<!doctype html>",
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'" />`,
+    `<script type="module" src="${V}start/start.mjs"></script>`,
+    "",
+  ].join("\n");
+  const jar = (...lines: string[]) =>
+    ["browser.jar:", ...lines.map((l) => `        ${l}`)].join("\n");
+
+  test("a .mts module and a page that names it by its .mjs URL pass", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/start.html": page,
+      "start/start.mts": [
+        `import { b } from ${q("./b.mjs")};`,
+        "type T = { n: number };",
+        "export const s: T = { n: b };",
+        "",
+      ].join("\n"),
+      "start/b.mjs": "export const b = 1;\n",
+      "jar.mn": jar(
+        "content/browser/vimma/start/start.html (start/start.html)",
+        "content/browser/vimma/start/start.mjs (erased/start/start.mjs)",
+        "content/browser/vimma/start/b.mjs (start/b.mjs)",
+      ),
+    });
+    // The fixture has none of the restricted modules the real tree has: only their importers'
+    // stale lines are left.
+    const errors = treeErrors(root).errors.filter((e) => !e.startsWith("stale importer: "));
+    expect(errors).toEqual([]);
+    expect(treeErrors(root).edges).toContainEqual({
+      from: "start/start.mjs",
+      to: "start/b.mjs",
+      kind: "eager",
+      line: 1,
+    });
+  });
+
+  test("a .mts module is held to the gate's list under its URL", () => {
+    const root = vimmaTree({
+      "host/README.md": "",
+      "host/AgentGate.sys.mts": "export const AgentGate: object = {};\n",
+      "host/VimmaParent.sys.mts": `import { AgentGate } from ${q("./AgentGate.sys.mjs")};\nexport const p: object = AgentGate;\n`,
+      "jar.mn": jar(
+        "content/browser/vimma/host/AgentGate.sys.mjs (erased/host/AgentGate.sys.mjs)",
+        "content/browser/vimma/host/VimmaParent.sys.mjs (erased/host/VimmaParent.sys.mjs)",
+      ),
+    });
+    expect(treeErrors(root).errors).toContain(
+      "host/VimmaParent.sys.mjs:1: imports host/AgentGate.sys.mjs, which only the modules RESTRICTED lists in tools/layering/layers.ts may import: a new caller of the agent gate needs a security review (docs/security/12-agents-mcp.md section 12), then a line there",
+    );
+  });
+
+  test("a module with both a .mjs and a .mts source fails", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/b.mjs": "export const b = 1;\n",
+      "start/b.mts": "export const b: number = 1;\n",
+      "jar.mn": jar("content/browser/vimma/start/b.mjs (start/b.mjs)"),
+    });
+    expect(treeErrors(root).errors).toContain(
+      "vimma/start/b.mts: start/b.mjs has two sources, b.mjs and b.mts; remove one",
+    );
+  });
+
+  test("syntax that cannot be erased fails the check at its line", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/b.mts": "export const b = 1;\nexport enum E {\n  A,\n}\n",
+      "jar.mn": jar("content/browser/vimma/start/b.mjs (erased/start/b.mjs)"),
+    });
+    expect(treeErrors(root).errors.join("\n")).toMatch(/^layering: start\/b\.mts:2:8: .*enum/m);
+  });
+});
+
 /** Every error the check gives one module, against the real list and the gate's real getters. */
 function allErrors(source: string, file: string): string[] {
   const gate = "host/AgentGate.sys.mjs";
@@ -1760,7 +1851,9 @@ describe("generatedFolderErrors: git tracks nothing at vimma/core or vimma/erase
 
 describe("fileTypeErrors: every file under vimma/ is of a type the check reads or packages", () => {
   test("a page type it does not read fails", () => {
-    expect(fileTypeErrors(["about/a.xhtml", "host/b.mjs", "start/c.png", "ui/d.svg"])).toEqual([
+    expect(
+      fileTypeErrors(["about/a.xhtml", "host/b.mjs", "host/e.mts", "start/c.png", "ui/d.svg"]),
+    ).toEqual([
       `vimma/about/a.xhtml: a file type the check does not read; ${WIDEN}`,
       `vimma/ui/d.svg: a file type the check does not read; ${WIDEN}`,
     ]);

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { tempDir } from "./temp-dir.ts";
 import { TEXT_TOKENS } from "../../packages/vimma-core/src/config/theme.mjs";
 
 // Spec docs/specs/m7-a11y.md: Vimma's chrome CSS draws text only in tokens whose contrast
@@ -11,6 +14,10 @@ const uiDir = new URL("../../src/browser/base/content/vimma/", import.meta.url);
 const sheets = readdirSync(cssDir)
   .filter((f) => f.endsWith(".css"))
   .map((f) => ({ name: f, text: readFileSync(new URL(f, cssDir), "utf8") }));
+
+/** The modules of one folder, by file name: .mjs, or .mts (docs/specs/browser-typescript.md). */
+const modulesIn = (dir: URL) =>
+  readdirSync(dir).filter((x) => /\.m[jt]s$/.test(x) && !x.endsWith(".d.mts"));
 
 /** Text tokens picked for contrast against their own background (hint labels, mode badges, a
  * destructive button). */
@@ -79,9 +86,16 @@ describe("chrome CSS", () => {
   it("scrolls the UI's lists without smooth scrolling", () => {
     for (const sub of ["ui", "about", "start"]) {
       const dir = new URL(`${sub}/`, uiDir);
-      for (const f of readdirSync(dir).filter((x) => x.endsWith(".mjs"))) {
+      for (const f of modulesIn(dir)) {
         expect(readFileSync(new URL(f, dir), "utf8"), f).not.toMatch(/behavior:\s*["']smooth/);
       }
     }
+  });
+
+  // docs/specs/browser-typescript.md: a module written as .mts is read as its source.
+  it("reads a folder's .mjs and .mts modules, not a .d.mts", () => {
+    const dir = tempDir("vimma-chrome-css-");
+    for (const f of ["a.mjs", "b.mts", "c.d.mts", "d.html"]) writeFileSync(join(dir, f), "");
+    expect(modulesIn(pathToFileURL(`${dir}/`)).sort()).toEqual(["a.mjs", "b.mts"]);
   });
 });

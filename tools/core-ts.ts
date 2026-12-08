@@ -3,14 +3,16 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Tools for converting vimma-core's modules to TypeScript (#1246,
-// docs/adr/027-core-typescript-erased.md, decision 8). A conversion renames `x.mjs` to `x.ts` and
-// moves its types from JSDoc into syntax, and must change nothing in the program Firefox loads:
+// docs/adr/027-core-typescript-erased.md, decision 8), and the browser modules
+// (docs/adr/028-browser-typescript-erased.md, decision 9). A conversion renames `x.mjs` to `x.ts`
+// (core) or `x.mts` (a browser module under src/browser/base/content/vimma/) and moves its types
+// from JSDoc into syntax, and must change nothing in the program Firefox loads:
 //
-//   node tools/core-ts.ts same-program <base>   each core .ts module against the .mjs of its name
-//                                               at <base>, or the .ts when it had converted
-//                                               already: the same program once its types are
-//                                               erased, and each Stryker comment before the same
-//                                               statement
+//   node tools/core-ts.ts same-program <base>   each core .ts module and each browser .mts module
+//                                               against the .mjs of its name at <base>, or the
+//                                               TypeScript source when it had converted already:
+//                                               the same program once its types are erased, and
+//                                               each Stryker comment before the same statement
 //   node tools/core-ts.ts fix-imports           rewrite the relative imports that name a core
 //                                               module by its old extension, after a rename or a
 //                                               merge, in packages/ and tools/
@@ -22,9 +24,11 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as espree from "espree";
+import { isBrowserSource } from "./sync-browser.ts";
 import { isCoreModule, stripTypes } from "./sync-core.ts";
 
 const SRC = "packages/vimma-core/src";
+const VIMMA = "src/browser/base/content/vimma";
 
 interface AstNode {
   type: string;
@@ -184,7 +188,7 @@ export function programDifferences(
   before: string,
   after: string,
   file: string,
-  was: ".mjs" | ".ts" = ".mjs",
+  was: ".mjs" | ".ts" | ".mts" = ".mjs",
 ): string[] {
   let erased: string;
   try {
@@ -236,20 +240,26 @@ function filesUnder(root: string, dir: string, keep: (name: string) => boolean):
 }
 
 /**
- * Runs programDifferences on each TypeScript module of the package in the working tree at `root`,
- * against the .mjs module of the same path at the commit `base`, or, for a module that was
- * TypeScript already there, against that .ts with its types erased: a later conversion branch
- * must not change those modules' programs either.
+ * Runs programDifferences on each TypeScript module of the package, and each browser module
+ * written as .mts (outside core/ and erased/, which sync-core and sync-browser write), in the
+ * working tree at `root`, against the .mjs module of the same path at the commit `base`, or, for
+ * a module that was TypeScript already there, against that source with its types erased: a later
+ * conversion branch must not change those modules' programs either.
  * @returns  how many modules were compared, and the problems
  */
 export function sameProgramAt(root: string, base: string): { files: number; problems: string[] } {
-  const modules = filesUnder(root, SRC, (n) => isCoreModule(n) && n.endsWith(".ts")).filter(
-    (p) => !p.startsWith(`${SRC}/vendor/`),
-  );
+  const modules = [
+    ...filesUnder(root, SRC, (n) => isCoreModule(n) && n.endsWith(".ts")).filter(
+      (p) => !p.startsWith(`${SRC}/vendor/`),
+    ),
+    ...filesUnder(root, VIMMA, (n) => n.endsWith(".mts")).filter((p) =>
+      isBrowserSource(p.slice(VIMMA.length + 1)),
+    ),
+  ];
   const problems: string[] = [];
   let files = 0;
   for (const file of modules) {
-    const was = file.replace(/\.ts$/, ".mjs");
+    const was = file.replace(/\.m?ts$/, ".mjs");
     const show = (path: string): string | null => {
       try {
         return execFileSync("git", ["show", `${base}:${path}`], {
@@ -282,7 +292,9 @@ export function sameProgramAt(root: string, base: string): { files: number; prob
       problems.push(`${file} at ${base}: ${(e as Error).message}`);
       continue;
     }
-    problems.push(...programDifferences(erased, after, file, ".ts"));
+    problems.push(
+      ...programDifferences(erased, after, file, file.endsWith(".mts") ? ".mts" : ".ts"),
+    );
   }
   return { files, problems };
 }

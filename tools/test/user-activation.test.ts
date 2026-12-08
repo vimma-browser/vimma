@@ -10,10 +10,12 @@
 // the host, whose hint keys are typed in chrome. browser_vimma_security_invariants.js checks the
 // same chain inside those files.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { modulePath } from "../sync-browser.ts";
+import { tempDir } from "./temp-dir.ts";
 
 const VIMMA = fileURLToPath(new URL("../../src/browser/base/content/vimma/", import.meta.url));
 
@@ -21,12 +23,18 @@ const VIMMA = fileURLToPath(new URL("../../src/browser/base/content/vimma/", imp
 const strip = (text: string) =>
   text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
 
-/** Each source file under `dir` with its code, comments stripped; `core/` is vimma-core's copy. */
+/**
+ * Each source file under `dir` with its code, comments stripped, by the path it is served at: a
+ * module written as `<path>.mts` as `<path>.mjs` (docs/specs/browser-typescript.md). `core/` is
+ * vimma-core's copy and `erased/` sync-browser's copy of the .mts modules.
+ */
 function sources(dir: string): Map<string, string> {
   const out = new Map<string, string>();
   const all = readdirSync(dir, { recursive: true, encoding: "utf8" });
-  for (const file of all.filter((f) => /\.(m?js|html|xhtml)$/.test(f) && !f.startsWith("core/"))) {
-    out.set(file, strip(readFileSync(join(dir, file), "utf8")));
+  const read = (f: string) =>
+    /\.(m?js|mts|html|xhtml)$/.test(f) && !f.endsWith(".d.mts") && !/^(core|erased)\//.test(f);
+  for (const file of all.filter(read)) {
+    out.set(modulePath(file), strip(readFileSync(join(dir, file), "utf8")));
   }
   return out;
 }
@@ -80,6 +88,19 @@ describe("user activation comes only from the user's hint (M26, #1303)", () => {
 
   it("only the host calls activateHint and _hintKey", () => {
     expect(rules.callers(tree)).toEqual(["host/VimmaHost.sys.mjs"]);
+  });
+
+  // docs/specs/browser-typescript.md: a module written as .mts is read under the URL it is served
+  // at, and sync-browser's erased copy of it is not read a second time.
+  it("reads a .mts module under its .mjs name, and not its erased copy", () => {
+    const dir = tempDir("vimma-user-activation-");
+    mkdirSync(join(dir, "actors"));
+    mkdirSync(join(dir, "erased/actors"), { recursive: true });
+    const code =
+      "export function press(w: Window): void {\n  w.windowUtils.setHandlingUserInput(true);\n}\n";
+    writeFileSync(join(dir, "actors/user-gesture.mts"), code);
+    writeFileSync(join(dir, "erased/actors/user-gesture.mjs"), code);
+    expect(rules.activation(sources(dir))).toEqual(["actors/user-gesture.mjs"]);
   });
 
   it("each rule names a file that breaks it", () => {

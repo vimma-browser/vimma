@@ -13,3 +13,6 @@ tools/vimma-ctl/target/
 vendor/
 # The generated copy of packages/vimma-core (npm run sync-core); scanned at its source.
 src/browser/base/content/vimma/core/
+# The browser modules written as .mts with their types erased (npm run sync-browser); scanned at
+# their .mts source.
+src/browser/base/content/vimma/erased/

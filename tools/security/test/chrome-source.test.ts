@@ -6,16 +6,23 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import { isBrowserSource, sourceOf } from "../../sync-browser.ts";
 import { isCoreModule } from "../../sync-core.ts";
 import { tempDir } from "../../test/temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+/**
+ * A browser module's file by the path it is served at: its `.mts` source once it is TypeScript
+ * (docs/specs/browser-typescript.md), so the rules below follow a module through its conversion.
+ */
+const src = (path: string) => sourceOf(ROOT, path);
 /** The agent CLI runner, C2's third exception. */
-const CLI = "src/browser/base/content/vimma/agent/AgentCli.sys.mjs";
+const CLI = src("src/browser/base/content/vimma/agent/AgentCli.sys.mjs");
 
 /**
  * Our chrome sources; core/ is a copy of packages/vimma-core/src (npm run sync-core), read at
- * its source, TypeScript modules included (#1246).
+ * its source, TypeScript modules included (#1246), and erased/ sync-browser's copy of the browser
+ * modules written as .mts, read at their source too (docs/specs/browser-typescript.md).
  */
 function sources(root = ROOT) {
   const chrome = join(root, "src/browser/base/content/vimma");
@@ -24,8 +31,13 @@ function sources(root = ROOT) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) {
-        if (relative(chrome, p) !== "core") walk(p);
-      } else if (/\.html$/.test(e.name) || isCoreModule(e.name) || e.name.endsWith(".js")) {
+        if (!["core", "erased"].includes(relative(chrome, p))) walk(p);
+      } else if (
+        /\.html$/.test(e.name) ||
+        isCoreModule(e.name) ||
+        isBrowserSource(e.name) ||
+        e.name.endsWith(".js")
+      ) {
         out.push({ path: relative(root, p), text: readFileSync(p, "utf8") });
       }
     }
@@ -47,8 +59,8 @@ function hits(re: RegExp) {
 describe("chrome code", () => {
   test("sanity: the scan sees our sources", () => {
     const paths = sources().map((s) => s.path);
-    expect(paths).toContain("src/browser/base/content/vimma/ui/picker.mjs");
-    expect(paths).toContain("src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs");
+    expect(paths).toContain(src("src/browser/base/content/vimma/ui/picker.mjs"));
+    expect(paths).toContain(src("src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs"));
   });
 
   // #1246: a core module converted to TypeScript is still read, as its source with the types.
@@ -76,6 +88,31 @@ describe("chrome code", () => {
     ]);
   });
 
+  // docs/specs/browser-typescript.md, decision 10: a browser module written as .mts is read as
+  // its source, with the types; sync-browser's erased copy of it is not read a second time.
+  test("sanity: the scan reads a browser module's .mts source, not its erased copy", () => {
+    const root = tempDir("vimma-chrome-source-mts-");
+    const files = [
+      "src/browser/base/content/vimma/start/a.mts",
+      "src/browser/base/content/vimma/start/b.mjs",
+      "src/browser/base/content/vimma/erased/start/a.mjs",
+      "src/browser/base/content/vimma/start/c.d.mts",
+    ];
+    for (const f of files) {
+      mkdirSync(join(root, dirname(f)), { recursive: true });
+      writeFileSync(join(root, f), "export const x = 1;\n");
+    }
+    mkdirSync(join(root, "packages/vimma-core/src"), { recursive: true });
+    expect(
+      sources(root)
+        .map((s) => s.path)
+        .sort(),
+    ).toEqual([
+      "src/browser/base/content/vimma/start/a.mts",
+      "src/browser/base/content/vimma/start/b.mjs",
+    ]);
+  });
+
   test("never parses strings as HTML: page titles, add-on and bookmark names stay text", () => {
     expect(
       hits(
@@ -93,8 +130,8 @@ describe("chrome code", () => {
   // One file, one call, fixed program lists, arguments only from the three fixed builders with
   // the path after `--`, no shell, no PATH search, and no other way to reach Subprocess.
   test("never starts a process, but ClamAV, an AppImage's restart and an agent CLI", () => {
-    const CLAM = "src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs";
-    const RESTART = "src/browser/base/content/vimma/host/restart.mjs";
+    const CLAM = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mjs");
     const all = hits(/Subprocess|nsIProcess|@mozilla\.org\/process\/|\.launch\(\)|\.reveal\(\)/);
     expect(
       all.filter(
@@ -105,7 +142,7 @@ describe("chrome code", () => {
     // endProcess signals a process its caller started, through the process's worker, and asks
     // that worker for nothing but a kill.
     const end = readFileSync(
-      join(ROOT, "src/browser/base/content/vimma/services/end-process.mjs"),
+      join(ROOT, src("src/browser/base/content/vimma/services/end-process.mjs")),
       "utf8",
     );
     expect(end.match(/\bworker\s*\.\s*\w+\s*\(\s*[^,)]*/g)).toEqual(['worker.call("kill"']);
@@ -260,7 +297,7 @@ describe("chrome code", () => {
   // `$APPIMAGE`. One call site, the program and arguments only from relaunchCommand, the pid and
   // the path as positional arguments that the script never reads as shell text.
   test("restarts an AppImage through one fixed script, with its path never shell text", () => {
-    const RESTART = "src/browser/base/content/vimma/host/restart.mjs";
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mjs");
     const text = readFileSync(join(ROOT, RESTART), "utf8");
     expect(text).not.toMatch(/Subprocess|\.launch\(\)|\.reveal\(\)|\brun(Async)?\(|\brunwAsync\(/);
     expect(text.match(/@mozilla\.org\/process\/util;1/g)).toHaveLength(1);
@@ -302,7 +339,7 @@ describe("chrome code", () => {
   // (security.md C2): nothing else may load a library or declare a function. lstat's symbol is named in one table, by architecture, and
   // libSystem by its absolute path, since dyld searches the working directory for a bare name.
   test("never calls native code, but statx, lstat or readlink for a file's owner, mode or link", () => {
-    const CLAM = "src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs";
+    const CLAM = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
     const all = hits(/ctypes/);
     expect(all.filter((h) => !h.startsWith(`${CLAM}:`))).toEqual([]);
     const text = readFileSync(join(ROOT, CLAM), "utf8");
@@ -328,9 +365,9 @@ describe("chrome code", () => {
   // (AgentDownloads' launchDownload) are always on the way; no control, MCP or agent code can
   // reach those ops (D6).
   test("opens and reveals downloads only through Firefox's Download, from download-ops", () => {
-    const OPS = "src/browser/base/content/vimma/host/download-ops.mjs";
-    const AGENT = "src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs";
-    const TOOLBAR = "src/browser/base/content/vimma/ui/toolbar.mjs";
+    const OPS = src("src/browser/base/content/vimma/host/download-ops.mjs");
+    const AGENT = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
+    const TOOLBAR = src("src/browser/base/content/vimma/ui/toolbar.mjs");
     const all = hits(
       /\.launch\(|\.reveal\(|launchFile\(|gExternalProtocolService|openDownload\(|showDownloadedFile\(|showDirectory\(|launchDownload\(|loadFileIn\(|launchWithFile\(|showContainingDirectory\(/,
     );
@@ -359,8 +396,8 @@ describe("chrome code", () => {
   // security.md M65: the setup's agents step is the one caller that may end `:mcp off`'s hold
   // besides `:mcp on`'s own yes; McpHost is imported by ctl/ and agent/ code too.
   test("ends :mcp off's hold from a consent only in the setup host", () => {
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
-    const MCP = "src/browser/base/content/vimma/host/mcp-ops.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
+    const MCP = src("src/browser/base/content/vimma/host/mcp-ops.mjs");
     const all = hits(/\b(consentFromSetup|consentRefusal|consentTicket)\b/);
     expect(all.filter((h) => !h.startsWith(`${SETUP}:`) && !h.startsWith(`${MCP}:`))).toEqual([]);
     const setup = readFileSync(join(ROOT, SETUP), "utf8");
@@ -380,7 +417,7 @@ describe("chrome code", () => {
   });
 
   test("installs an add-on only from the setup page", () => {
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const all = hits(
       /getInstallForURL|getInstallForFile|installAddonFromWebpage|installAddonFromAOM|installTemporaryAddon|installBuiltinAddon|\.install\(\)/,
     );
@@ -396,11 +433,11 @@ describe("chrome code", () => {
   // command runs through one function, runAddonTarget, which makes the checks first; nothing else
   // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
   test("runs an extension's button or command only through runAddonTarget, from host/", () => {
-    const OPS = "src/browser/base/content/vimma/host/addon-ops.mjs";
-    const KEYS = "src/browser/base/content/vimma/host/firefox-keys.mjs";
+    const OPS = src("src/browser/base/content/vimma/host/addon-ops.mjs");
+    const KEYS = src("src/browser/base/content/vimma/host/firefox-keys.mjs");
     const at = (h: string) => h.replace(/:\d+:/, ":");
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
-    const ACTORS = "src/browser/base/content/vimma/actors/VimmaActors.sys.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
+    const ACTORS = src("src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
     // The names, not only their calls: an alias, a destructuring or a .call would hold them too.
     // Every other way to an extension's commands (its shortcuts object, the "command" event it
     // emits) goes through the Extension object, so any reach of `extension` is listed; and the
@@ -469,7 +506,7 @@ describe("chrome code", () => {
   // security.md P11: Firefox's primary password dialog, and the system login asked before it,
   // are opened only by the setup host.
   test("opens the primary password dialog only from the setup host", () => {
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const all = hits(/changemp\.xhtml|ensureLoggedIn\(/);
     expect(all.filter((h) => !h.startsWith(`${SETUP}:`))).toEqual([]);
     expect(all.some((h) => h.includes("ensureLoggedIn("))).toBe(true);
@@ -479,21 +516,21 @@ describe("chrome code", () => {
   // tokens, under their own origins); the login key counts a site's logins and never reads one.
   test("reads saved logins only for its own keys, never a site's", () => {
     const OWN = [
-      "src/browser/base/content/vimma/agent/AgentKeys.sys.mjs",
-      "src/browser/base/content/vimma/services/ApiKeys.sys.mjs",
+      src("src/browser/base/content/vimma/agent/AgentKeys.sys.mjs"),
+      src("src/browser/base/content/vimma/services/ApiKeys.sys.mjs"),
     ];
     const code = hits(/searchLoginsAsync|getAllLogins|\.fillForm\(|decryptString/).filter(
       (h) => !/^[^:]+:\d+: (\*|\/\/)/.test(h),
     );
     expect(code.filter((h) => !OWN.some((own) => h.startsWith(`${own}:`)))).toEqual([]);
-    expect(hits(/countLoginsAsync/).some((h) => h.includes("host/login-ops.mjs"))).toBe(true);
+    expect(hits(/countLoginsAsync/).some((h) => /host\/login-ops\.m[jt]s:/.test(h))).toBe(true);
   });
 
   // security.md O11 and P9: Make default and the import wizard are asked for only by the setup
   // host, through Firefox's own shell service and dialog, and only the setup page and the
   // window script that registers it import the host.
   test("asks for Make default and the import wizard only from the setup host", () => {
-    const SETUP = "src/browser/base/content/vimma/setup/SetupHost.sys.mjs";
+    const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const all = hits(/\.setDefaultBrowser\(|migration-dialog-window|showMigrationWizard\(/);
     expect(all.filter((h) => !h.startsWith(`${SETUP}:`))).toEqual([]);
     expect(all.map((h) => h.slice(h.indexOf(": ") + 2))).toEqual([
@@ -509,7 +546,7 @@ describe("chrome code", () => {
     );
     expect(importers.map((s) => s.path).sort()).toEqual([
       // The setup page's own script (about:vimma-setup).
-      "src/browser/base/content/vimma/setup/flow.mjs",
+      src("src/browser/base/content/vimma/setup/flow.mjs"),
       "src/browser/base/content/vimma/vimma.js",
     ]);
   });
@@ -517,7 +554,7 @@ describe("chrome code", () => {
   // security.md SP4, SP5: a site permission changes only through Firefox's SitePermissions, from
   // the picker's ops, and no control, MCP or agent code can reach those ops.
   test("changes a site permission only from the site permissions picker", () => {
-    const OPS = "src/browser/base/content/vimma/host/permission-ops.mjs";
+    const OPS = src("src/browser/base/content/vimma/host/permission-ops.mjs");
     // Every Services.perms writer, including the ...ForBrowser, ...Since and ...ByType forms.
     const writes = hits(
       /setForPrincipal|removeFromPrincipal\w*\(|addFromPrincipal\w*\(|addDefaultFromPrincipal\w*\(|perms\.(add|remove|set)\w*\(|removePermission\(|removeAll(Since|ExceptTypes)\w*\(|removeBy\w*\(|SitePermissions\.(setDefault|remove|clear)\w*/,
@@ -525,8 +562,8 @@ describe("chrome code", () => {
     // The exceptions: agent tabs get browser-scoped WebRTC denies (security.md M10), and the
     // agent APIs' own request principal session-only denies of the local network permissions
     // (docs/specs/agent-apis.md decision 4), never an allow, each through this one call.
-    const AGENT_PAGES = "src/browser/base/content/vimma/ctl/AgentPages.sys.mjs";
-    const API_NET = "src/browser/base/content/vimma/services/api-net.mjs";
+    const AGENT_PAGES = src("src/browser/base/content/vimma/ctl/AgentPages.sys.mjs");
+    const API_NET = src("src/browser/base/content/vimma/services/api-net.mjs");
     expect(
       writes.filter((h) => !h.startsWith(`${OPS}:`)).map((h) => h.replace(/:\d+:/, ":")),
     ).toEqual([
@@ -559,7 +596,7 @@ describe("chrome code", () => {
     // The pop-up blocked bar and `:popups` (docs/specs/popup-blocked.md) change the same pop-up
     // permission through the picker's own writer, so a block from either is the same block.
     const popupOps = readFileSync(
-      join(ROOT, "src/browser/base/content/vimma/host/popup-ops.mjs"),
+      join(ROOT, src("src/browser/base/content/vimma/host/popup-ops.mjs")),
       "utf8",
     );
     expect(popupOps).toMatch(

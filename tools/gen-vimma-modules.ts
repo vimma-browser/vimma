@@ -30,7 +30,9 @@ const PREFIX = "chrome://browser/content/vimma/";
 /**
  * The ES modules a jar.mn ships under content/browser/vimma/: URL path -> source path relative to
  * the repository. A source in parentheses is relative to the jar.mn's folder, or to src/ when it
- * starts with `/`. The core/ line (a folder, not a file) is left to coreModules.
+ * starts with `/`. A source under erased/ is sync-browser's copy of a module written in TypeScript
+ * (docs/specs/browser-typescript.md, decision 4): the map names its `.mts` source, which has the
+ * types. The core/ line (a folder, not a file) is left to coreModules.
  */
 export function jarModules(jar: string, dir: string = CHROME): Map<string, string> {
   const modules = new Map<string, string>();
@@ -39,7 +41,9 @@ export function jarModules(jar: string, dir: string = CHROME): Map<string, strin
     if (!m) continue;
     const [, url = "", source = ""] = m;
     if (!url.endsWith(".mjs")) continue;
-    modules.set(url, source.startsWith("/") ? `src${source}` : posix.join(dir, source));
+    const erased = /^erased\/(.+)\.mjs$/.exec(source)?.[1];
+    if (erased !== undefined) modules.set(url, posix.join(dir, `${erased}.mts`));
+    else modules.set(url, source.startsWith("/") ? `src${source}` : posix.join(dir, source));
   }
   return modules;
 }

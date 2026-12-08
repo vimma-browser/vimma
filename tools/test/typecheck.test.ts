@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { tempDir } from "./temp-dir.ts";
 
 // `npm run typecheck` (ci.yml's "Typecheck" step) checks five programs under the same strict
 // options: the browser code without Node's types (issue #945), tools/ with them, tests included
@@ -152,6 +156,63 @@ describe("npm run typecheck", () => {
       skipLibCheck: false,
     });
   });
+
+  // docs/specs/browser-typescript.md, Behaviour 7 and decision 8: a browser module written as
+  // .mts is checked, with tools/'s rules for what can be erased, and a .mjs module and a URL
+  // import are checked against its types; sync-browser's erased copies are never read. Run with
+  // the root tsconfig.json itself over a small tree.
+  it("checks a browser .mts module and its importers, and never reads erased/", () => {
+    const root = tempDir("vimma-typecheck-");
+    const V = "src/browser/base/content/vimma/";
+    const files: Record<string, string> = {
+      [`${V}start/gate.mts`]:
+        "export function grant(n: number): string {\n  return String(n);\n}\n",
+      [`${V}start/user.mjs`]: `import { grant } from "./gate.mjs";\nexport const a = grant("x");\n`,
+      [`${V}start/url.mjs`]: [
+        "const { grant } = ChromeUtils.importESModule(",
+        `  "chrome://browser/content/vimma/start/gate.mjs",`,
+        ");",
+        `export const b = grant("x");`,
+        "",
+      ].join("\n"),
+      // Syntax sync-browser cannot erase, and a type imported as a value, which it would keep.
+      [`${V}start/enum.mts`]: "export enum E {\n  A,\n}\n",
+      [`${V}start/types.mts`]: "export type T = number;\n",
+      [`${V}start/verbatim.mts`]: `import { T } from "./types.mjs";\nexport const t: T = 1;\n`,
+      // An erased copy that would fail the check if it were read (an implicit any).
+      [`${V}erased/start/gate.mjs`]: "export function grant(n) {\n  return n;\n}\n",
+      "types/modules.d.ts": [
+        "interface VimmaModules {",
+        `  "chrome://browser/content/vimma/start/gate.mjs": typeof import("../${V}start/gate.mts");`,
+        "}",
+        "declare const ChromeUtils: {",
+        "  importESModule<U extends keyof VimmaModules>(url: U): VimmaModules[U];",
+        "};",
+        "",
+      ].join("\n"),
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    copyFileSync(new URL("../../tsconfig.json", import.meta.url), join(root, "tsconfig.json"));
+    const tsc = fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", import.meta.url));
+    const run = spawnSync(process.execPath, [tsc, "-p", "tsconfig.json", "--pretty", "false"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    const errors = `${run.stdout}${run.stderr}`
+      .split("\n")
+      .map((line) => /^(\S+)\((\d+),\d+\): error (TS\d+)/.exec(line))
+      .flatMap((m) => (m ? [`${m[1]}:${m[2]} ${m[3]}`] : []))
+      .sort();
+    expect(errors).toEqual([
+      `${V}start/enum.mts:1 TS1294`,
+      `${V}start/url.mjs:4 TS2345`,
+      `${V}start/user.mjs:2 TS2345`,
+      `${V}start/verbatim.mts:1 TS1484`,
+    ]);
+  }, 60_000);
 
   it("pins @types/node to the Node major in .nvmrc", () => {
     const major = readFileSync(new URL("../../.nvmrc", import.meta.url), "utf8").split(".")[0];

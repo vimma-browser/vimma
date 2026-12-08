@@ -126,6 +126,8 @@ describe("inScope", () => {
 describe("commentStyle", () => {
   test.each([
     ["src/browser/base/content/vimma/host/VimmaHost.sys.mjs", "slash"],
+    // a browser module written in TypeScript (docs/specs/browser-typescript.md)
+    ["src/browser/base/content/vimma/start/StartPage.sys.mts", "slash"],
     ["tools/arch-lint/arch-lint.ts", "slash"],
     ["packages/vimma-core/src/panes/panes.ts", "slash"],
     ["tools/vimma-ctl/src/client.rs", "slash"],

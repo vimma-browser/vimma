@@ -186,12 +186,13 @@ export function danglingEdges(
 }
 
 /**
- * The file types under vimma/: those the check reads (modules, scripts, pages) and those that
+ * The file types under vimma/: those the check reads (modules, a module written in TypeScript
+ * with its types erased, scripts, pages) and those that
  * cannot carry code it would miss (docs, the build files it reads itself, images, the theme
  * hook's shell script, which no module can import as one: NOT_MODULE). A new type needs a
  * reader first, so that no page or script hides in a format the check skips.
  */
-const FILE_TYPES = new Set(["mjs", "js", "html", "md", "mn", "build", "png", "sh"]);
+const FILE_TYPES = new Set(["mjs", "mts", "js", "html", "md", "mn", "build", "png", "sh"]);
 
 /**
  * Files under vimma/ of a type the check does not know (FILE_TYPES).
