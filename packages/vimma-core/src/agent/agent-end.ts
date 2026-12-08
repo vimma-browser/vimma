@@ -4,7 +4,7 @@
 
 // How a task of the agent chat goes on after it ends (docs/specs/agent-chat-v2.md Behaviours
 // 12-14, V6, V7): the hint under the end line, whether a `continue` renews the budget, and the
-// task text `r` puts back in the input. Kept apart from agent-chat.mjs, which draws the lines.
+// task text `r` puts back in the input. Kept apart from agent-chat.ts, which draws the lines.
 
 import type { StoredEntry } from "./agent-store.ts";
 
@@ -30,7 +30,7 @@ export const RECALL_HINT = "r brings the task back to the input";
  * none, and an error Vimma has no next step for gets none rather than a guess.
  */
 export function endHint(result: Ended): string | null {
-  // A budget's end without its limit is drawn as a failure (agent-chat.mjs), with no hint.
+  // A budget's end without its limit is drawn as a failure (agent-chat.ts), with no hint.
   if (result.outcome === "budget") return result.exceeded ? CONTINUE_HINT : null;
   if (result.outcome === "stopped") return RECALL_HINT;
   if (result.outcome !== "error") return null;

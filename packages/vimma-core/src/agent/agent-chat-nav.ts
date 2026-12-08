@@ -5,7 +5,7 @@
 // Moving around the chat window's transcript and taking text out of it, pure
 // (docs/specs/agent-chat-v2.md Behaviours 30-32, V18): find (`/`, `n`, `N`), the input's
 // history (`ctrl+p`, `ctrl+n`) and the final reply of a task (`Y`). The window's keys are in
-// agent-chat.mjs's chatKey; ui/agent-chat-nav.mjs runs these against the open conversation.
+// agent-chat.ts's chatKey; ui/agent-chat-nav.mjs runs these against the open conversation.
 
 import { entryView } from "./agent-chat.ts";
 import { inlineText, parseMarkdown } from "./agent-markdown.ts";
@@ -19,7 +19,7 @@ import type { Block } from "./agent-markdown.ts";
 export type HistoryState = { at: number; draft: string };
 
 /**
- * The marks Transcript.user adds to a message (agent-chat.mjs). A message the user sent is
+ * The marks Transcript.user adds to a message (agent-chat.ts). A message the user sent is
  * recalled as they wrote it, so the mark goes; one written with a mark's words at its end loses
  * them, which only shortens what is recalled.
  */

@@ -54,7 +54,7 @@ export type Sleep = (ms: number, signal: AbortSignal) => Promise<void>;
 /**
  * `after`: for a stopped task, the step that ran last (`stopped after "clicked …"`);
  * `status`: the provider's HTTP status when it refused the request; `waited`: a rate limit or
- * network error that outlasted its waits; `by`, `login`: an agent CLI's, agent-cli.mjs's
+ * network error that outlasted its waits; `by`, `login`: an agent CLI's, agent-cli.ts's
  * CliStop and cliLoginHint.
  */
 export type TaskResult = {
@@ -241,7 +241,7 @@ export function checkToolCall(call: ToolCall, tools: ToolDef[]): string | null {
   if (call.error) return call.error;
   const tool = tools.find((t) => t.name === call.name);
   if (!tool) return `there is no tool named ${JSON.stringify(call.name)}`;
-  // A call without an error has an object as its arguments (agent-providers.mjs, toolCall).
+  // A call without an error has an object as its arguments (agent-providers.ts, toolCall).
   const args = call.args!;
   const schema = tool.inputSchema;
   const props = schema.properties ?? {};

@@ -44,7 +44,7 @@ export type Provider = {
   maxOutput?: number;
 };
 /**
- * A tool's JSON Schema, as tools/list gives it (agent-tools-data.mjs); a list as `type` allows
+ * A tool's JSON Schema, as tools/list gives it (agent-tools-data.ts); a list as `type` allows
  * any of its types.
  */
 export type InputSchema = {
@@ -291,7 +291,7 @@ function openaiMessage(m: ChatMessage): Record<string, unknown>[] {
 const estimate = (chars: number) => Math.ceil(chars / 4);
 
 /**
- * A reply's token count: a finite number of at least 0, as agent-cli.mjs reads one, else null. A
+ * A reply's token count: a finite number of at least 0, as agent-cli.ts reads one, else null. A
  * string would make the budget's sums text, and a negative count, Infinity (`1e400` in JSON) or
  * NaN would keep them from ever reaching a limit (security.md M41).
  */

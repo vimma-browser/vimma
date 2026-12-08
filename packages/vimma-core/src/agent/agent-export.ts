@@ -4,7 +4,7 @@
 
 // The user's export of a conversation or a reply, pure (docs/specs/agent-export.md, behaviours
 // 1 to 5): the stored entries grouped into tasks, the Markdown a file holds, its name, and which
-// task a transcript entry belongs to. It reads what the store holds (agent-store.mjs), so an
+// task a transcript entry belongs to. It reads what the store holds (agent-store.ts), so an
 // export after a restart equals one before it, and step lines, which are not stored, are left
 // out (decision 4). The browser's agent/AgentExport.sys.mjs writes the file.
 
@@ -34,7 +34,7 @@ const NAME_BYTES = 200;
 const MAX_TRIES = 10_000;
 
 /**
- * Vimma's task summary (agent-store.mjs taskSummary) as the transcript of a reopened
+ * Vimma's task summary (agent-store.ts taskSummary) as the transcript of a reopened
  * conversation shows it: a notice that ends a task, as an `end` line ends a live one.
  */
 const SUMMARY =

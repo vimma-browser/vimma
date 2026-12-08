@@ -57,7 +57,7 @@ export type ConvGateEvent = {
 };
 /**
  * `cost`: what an agent CLI reported as its own estimate of the task's cost; `by: "you"`: an
- * agent CLI's run the user stopped; the rest, agent-end.mjs's.
+ * agent CLI's run the user stopped; the rest, agent-end.ts's.
  */
 export type TaskEnd = {
   outcome: string;
@@ -70,7 +70,7 @@ export type TaskEnd = {
   waited?: boolean;
   login?: string;
 };
-/** `cli` and after: an agent CLI's task (agent-budget.mjs). */
+/** `cli` and after: an agent CLI's task (agent-budget.ts). */
 export type BudgetStatus = {
   steps: number;
   maxSteps: number;
@@ -207,7 +207,7 @@ export class Transcript {
   /**
    * A step an agent CLI took with a tool of its own, as its stream reported it
    * (docs/specs/builtin-agent-cli.md Behaviour 9): Vimma shows it and neither approves nor
-   * refuses it. `text`: agent-cli.mjs's ownToolText; `detail`: ownToolDetail's, shown with Enter.
+   * refuses it. `text`: agent-cli.ts's ownToolText; `detail`: ownToolDetail's, shown with Enter.
    */
   ownTool(id: string, text: string, detail = "") {
     this.push({
@@ -218,7 +218,7 @@ export class Transcript {
     });
   }
 
-  /** The CLI's own settings refused that step; `allow`: agent-cli.mjs's claudeAllowText (#1728). */
+  /** The CLI's own settings refused that step; `allow`: agent-cli.ts's claudeAllowText (#1728). */
   ownToolRefused(id: string, allow: string | null = null) {
     const entry = [...this.entries].reverse().find((e) => e.kind === "own" && e.id === id);
     if (!entry) return;

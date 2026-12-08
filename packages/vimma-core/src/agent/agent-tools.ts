@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The built-in agent's tools (docs/specs/builtin-agent.md B2, B6, B7): the MCP agent tools,
-// unchanged, from the generated agent-tools-data.mjs, and `vimma_save`, which only Vimma's own
+// unchanged, from the generated agent-tools-data.ts, and `vimma_save`, which only Vimma's own
 // agent has (docs/specs/agent-export.md decision 13): a model behind a provider's API has no disk,
 // where an MCP client's program writes files with its own tools.
 
