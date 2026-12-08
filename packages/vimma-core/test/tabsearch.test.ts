@@ -15,7 +15,7 @@ import {
 } from "../src/ui/tabsearch.mjs";
 
 import type { PickerItem } from "../src/ui/picker.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
 
 /**
  * A workspaces model from what the pickers read of each workspace: its id, name, tabs and active

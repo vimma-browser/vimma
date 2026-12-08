@@ -9,14 +9,14 @@
  */
 import { graphemes } from "../text/textwidth.mjs";
 
-/** @typedef {Readonly<Record<string, string>>} TabLabels */
+export type TabLabels = Readonly<Record<string, string>>;
 
 export const MAX_TAB_LABEL = 100;
 
 /** The snapshot field that carries the labels. */
 export const TAB_LABELS_FIELD = "tabLabels";
 
-/** @typedef {{ path: string, message: string }} TabLabelWarning */
+export type TabLabelWarning = { path: string; message: string };
 
 const EMOJI_START = /^\p{Extended_Pictographic}/u;
 
@@ -25,10 +25,8 @@ const EMOJI_START = /^\p{Extended_Pictographic}/u;
  * width spaces, BOM, tags) are removed, except inside an emoji sequence (ZWJ, tag flags), so a
  * label cannot be invisible or reorder its neighbours. Control characters and whitespace runs
  * become one space; trimmed; at most MAX_TAB_LABEL grapheme clusters.
- * @param {string} text
- * @returns {string}
  */
-export function normalizeTabLabel(text) {
+export function normalizeTabLabel(text: string): string {
   const visible = graphemes(String(text))
     .map(({ segment }) => (EMOJI_START.test(segment) ? segment : segment.replace(/\p{Cf}/gu, "")))
     .join("");
@@ -37,54 +35,33 @@ export function normalizeTabLabel(text) {
   return cut ? flat.slice(0, cut.index).trimEnd() : flat;
 }
 
-/**
- * @param {Record<string, string>} labels
- * @returns {TabLabels}
- */
-function freeze(labels) {
+function freeze(labels: Record<string, string>): TabLabels {
   return Object.freeze(labels);
 }
 
 /**
  * Sets a tab's label; a label that normalises to "" clears it.
- * @param {TabLabels} labels
- * @param {string} tabId
- * @param {string} text
- * @returns {TabLabels}
  */
-export function setTabLabel(labels, tabId, text) {
+export function setTabLabel(labels: TabLabels, tabId: string, text: string): TabLabels {
   const label = normalizeTabLabel(text);
   if (!label) return clearTabLabel(labels, tabId);
   if (labels[tabId] === label) return labels;
   return freeze({ ...labels, [tabId]: label });
 }
 
-/**
- * @param {TabLabels} labels
- * @param {string} tabId
- * @returns {TabLabels}
- */
-export function clearTabLabel(labels, tabId) {
+export function clearTabLabel(labels: TabLabels, tabId: string): TabLabels {
   if (!Object.hasOwn(labels, tabId)) return labels;
   return freeze(Object.fromEntries(Object.entries(labels).filter(([id]) => id !== tabId)));
 }
 
-/**
- * @param {TabLabels} labels
- * @param {string} tabId
- * @returns {string | undefined}
- */
-export function tabLabel(labels, tabId) {
+export function tabLabel(labels: TabLabels, tabId: string): string | undefined {
   return Object.hasOwn(labels, tabId) ? labels[tabId] : undefined;
 }
 
 /**
  * Drops labels of tabs that no longer exist.
- * @param {TabLabels} labels
- * @param {Iterable<string>} liveTabIds
- * @returns {TabLabels}
  */
-export function pruneTabLabels(labels, liveTabIds) {
+export function pruneTabLabels(labels: TabLabels, liveTabIds: Iterable<string>): TabLabels {
   const live = new Set(liveTabIds);
   const kept = Object.entries(labels).filter(([id]) => live.has(id));
   return kept.length === Object.keys(labels).length ? labels : freeze(Object.fromEntries(kept));
@@ -92,10 +69,16 @@ export function pruneTabLabels(labels, liveTabIds) {
 
 /**
  * What the status bar, picker and side panel show: rename > non-blank title > URL > "New Tab".
- * @param {{ label?: string | null, title?: string | null, url?: string | null }} tab
- * @returns {string}
  */
-export function displayLabel({ label, title, url }) {
+export function displayLabel({
+  label,
+  title,
+  url,
+}: {
+  label?: string | null;
+  title?: string | null;
+  url?: string | null;
+}): string {
   if (label) return label;
   if (title && title.trim()) return title;
   if (url) return url;
@@ -105,33 +88,30 @@ export function displayLabel({ label, title, url }) {
 /**
  * Plain JSON for the snapshot's `tabLabels` field, keys sorted; undefined when there are none,
  * so a snapshot without renames is unchanged.
- * @param {TabLabels} labels
- * @returns {Record<string, string> | undefined}
  */
-export function writeTabLabels(labels) {
+export function writeTabLabels(labels: TabLabels): Record<string, string> | undefined {
   const keys = Object.keys(labels).sort();
   if (!keys.length) return undefined;
-  return Object.fromEntries(keys.map((k) => [k, /** @type {string} */ (labels[k])]));
+  return Object.fromEntries(keys.map((k) => [k, labels[k]!]));
 }
 
 /**
  * Reads the snapshot's `tabLabels` field (undefined = no renames) leniently, so a bad label never
  * fails a session restore: entries for unknown tabs or with non-string or empty values are dropped,
  * labels that are not normalised are normalised, and each such fix is reported as a warning.
- * @param {unknown} raw
- * @param {ReadonlySet<string>} tabIds every tab in the snapshot
- * @returns {{ labels: TabLabels, warnings: TabLabelWarning[] }}
+ * @param tabIds every tab in the snapshot
  */
-export function readTabLabels(raw, tabIds) {
-  /** @type {TabLabelWarning[]} */
-  const warnings = [];
+export function readTabLabels(
+  raw: unknown,
+  tabIds: ReadonlySet<string>,
+): { labels: TabLabels; warnings: TabLabelWarning[] } {
+  const warnings: TabLabelWarning[] = [];
   if (raw === undefined) return { labels: freeze({}), warnings };
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     warnings.push({ path: TAB_LABELS_FIELD, message: "not an object of tab id → label; ignored" });
     return { labels: freeze({}), warnings };
   }
-  /** @type {[string, string][]} */
-  const kept = [];
+  const kept: [string, string][] = [];
   for (const [id, value] of Object.entries(raw)) {
     const path = `${TAB_LABELS_FIELD}[${JSON.stringify(id)}]`;
     if (!tabIds.has(id)) {
