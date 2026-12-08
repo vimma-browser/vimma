@@ -17,7 +17,7 @@
  */
 
 import { wrapUntrusted } from "../agent/agent.ts";
-import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.mjs";
+import { MAX_DEPTH, SaveError, prepareSave, saveAsProblem } from "../agent/agent-save.ts";
 import { nfkc } from "../text/strings.ts";
 import { MAX_PAGES_BYTES } from "./api-pages.ts";
 
@@ -717,7 +717,7 @@ function countValues(value) {
  * @param {readonly SavedPage[]} pages  at least one
  * @param {{ method: string, url: string, status: number, token?: Secrets, name: unknown }} call
  *   the first request's method and address, its reply's status, the token, the `save_as` name
- * @returns {{ header: string, file: import("../agent/agent-save.mjs").PreparedSave,
+ * @returns {{ header: string, file: import("../agent/agent-save.ts").PreparedSave,
  *   columns: string[] | null }}  `columns`: a `.csv` file's columns, when `fields` did not name
  *   them; a `.json` file lists none, since an object's keys may be its data
  * @throws {ApiReplyError}
@@ -767,7 +767,7 @@ export function joinSave(pages, { method, url, status, token, name }) {
       ),
     ];
   }
-  /** @type {import("../agent/agent-save.mjs").PreparedSave} */
+  /** @type {import("../agent/agent-save.ts").PreparedSave} */
   let prepared;
   try {
     prepared = prepareSave(file, content, {

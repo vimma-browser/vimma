@@ -3,7 +3,7 @@
 // conversation, host or address.
 import { describe, expect, test } from "vitest";
 import { chatAskNotices, chatEndNotices } from "../src/agent/agent-notices.ts";
-import { prepareSave, saveWhat } from "../src/agent/agent-save.mjs";
+import { prepareSave, saveWhat } from "../src/agent/agent-save.ts";
 
 const pay = {
   tool: "vimma_activate",

@@ -52,9 +52,9 @@ import {
   userLine,
   versionText,
   VERSION_MS,
-} from "../src/agent/agent-cli.mjs";
+} from "../src/agent/agent-cli.ts";
 import { toolResult } from "../src/agent/agent-results.ts";
-import { STORE_VERSION, modelMessages, readRecord } from "../src/agent/agent-store.mjs";
+import { STORE_VERSION, modelMessages, readRecord } from "../src/agent/agent-store.ts";
 import { AGENT_TOOL_LIST } from "../src/agent/agent-tools-data.ts";
 import { parseToml } from "../src/config/toml.ts";
 

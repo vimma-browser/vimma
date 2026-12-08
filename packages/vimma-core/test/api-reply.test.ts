@@ -22,7 +22,7 @@ import {
   shapeSave,
   shownKeys,
 } from "../src/api/api-reply.mjs";
-import { MAX_DEPTH } from "../src/agent/agent-save.mjs";
+import { MAX_DEPTH } from "../src/agent/agent-save.ts";
 import { budget } from "./budget.ts";
 
 const URL_ = "https://api.github.com/repos/o/r/issues?state=open";

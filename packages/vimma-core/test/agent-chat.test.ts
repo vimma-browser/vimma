@@ -20,8 +20,8 @@ import {
   providerWhere,
   sendNotice,
   whereDataGoes,
-} from "../src/agent/agent-chat.mjs";
-import { stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
+} from "../src/agent/agent-chat.ts";
+import { stoppedAtCheckpoint } from "../src/agent/agent-store.ts";
 import { reloadConfig } from "../src/config/config.ts";
 
 const call = (name: string, args = {}, id = "c1") => ({ id, name, args });

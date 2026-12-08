@@ -31,7 +31,7 @@ import {
   writeRecord,
 } from "../src/api/api-agent.ts";
 import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
-import { recordLine } from "../src/agent/agent-store.mjs";
+import { recordLine } from "../src/agent/agent-store.ts";
 import { buildRequest } from "../src/api/api-request.mjs";
 import { buildIndex } from "../src/api/openapi-index.mjs";
 import { parseServiceFile } from "../src/config/apis-file.ts";

@@ -11,8 +11,8 @@ import {
   parseMarkdown,
   type Block,
   type Inline,
-} from "../src/agent/agent-markdown.mjs";
-import { chatText } from "../src/agent/agent-chat.mjs";
+} from "../src/agent/agent-markdown.ts";
+import { chatText } from "../src/agent/agent-chat.ts";
 import { INSTRUMENTED, LINEAR_GROWTH, allocated, budget, flat, growth } from "./budget.ts";
 
 const text = (t: string): Inline => ({ type: "text", text: t });

@@ -71,11 +71,11 @@ import {
   MAX_MINUTES,
   MAX_MODEL,
   modelProblem,
-} from "../agent/agent-cli.mjs";
+} from "../agent/agent-cli.ts";
 import { hasControl } from "../text/strings.ts";
 import { hasUnsafeTargetChar } from "../ui/addon-run.ts";
 import { API_RATE } from "../agent/agent.ts";
-import { SAVE_MAX_CHARS } from "../agent/agent-save.mjs";
+import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";

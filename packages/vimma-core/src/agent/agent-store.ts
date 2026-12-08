@@ -11,20 +11,32 @@
 // quote it in a reply. The browser's AgentStore.sys.mjs encrypts each record with OSKeyStore
 // before it is written.
 
-/**
- * @typedef {{ kind: "user" | "agent" | "summary" | "record", text: string }} StoredEntry
- *   `record`: one of Vimma's lines about what a task did that cannot be undone (recordLine)
- * @typedef {{ name: string, kind: "openai" | "anthropic" | "cli", endpoint: string,
- *   model: string, vision: boolean, priceIn?: number, priceOut?: number, cli?: string }}
- *   StoredProvider
- * @typedef {{ v: number, id: string, title: string, created: number, used: number,
- *   provider: StoredProvider, entries: StoredEntry[] }} StoredRecord
- * @typedef {import("./agent-providers.ts").ChatMessage} ChatMessage
- */
-
-import { CLI_IDS } from "./agent-cli.mjs";
+import { CLI_IDS } from "./agent-cli.ts";
 import { DOWNLOAD_TOOL } from "./agent-downloads.ts";
-import { SAVE_EXTENSIONS, SAVE_TOOL } from "./agent-save.mjs";
+import { SAVE_EXTENSIONS, SAVE_TOOL } from "./agent-save.ts";
+import type { ChatMessage } from "./agent-providers.ts";
+
+/** `record`: one of Vimma's lines about what a task did that cannot be undone (recordLine). */
+export type StoredEntry = { kind: "user" | "agent" | "summary" | "record"; text: string };
+export type StoredProvider = {
+  name: string;
+  kind: "openai" | "anthropic" | "cli";
+  endpoint: string;
+  model: string;
+  vision: boolean;
+  priceIn?: number;
+  priceOut?: number;
+  cli?: string;
+};
+export type StoredRecord = {
+  v: number;
+  id: string;
+  title: string;
+  created: number;
+  used: number;
+  provider: StoredProvider;
+  entries: StoredEntry[];
+};
 
 /**
  * The record's format; a file of another version is not read. The `record` entry kind
@@ -47,27 +59,25 @@ const DAY_MS = 86_400_000;
  */
 export const MAX_RECORD_BYTES = 400_000;
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-/** Only a number is finite. @param {unknown} v @returns {v is number} */
-const isTime = (v) => Number.isFinite(v) && /** @type {number} */ (v) >= 0;
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+/** Only a number is finite. */
+const isTime = (v: unknown): v is number => Number.isFinite(v) && (v as number) >= 0;
 const isPrice = isTime;
 
 /**
  * The provider as stored: its name, kind, endpoint, model, vision and prices, and nothing else,
  * so no field a caller added (a key above all) is ever written. Null when it is not one.
- * @param {unknown} p
- * @returns {StoredProvider | null}
  */
-function storedProvider(p) {
+function storedProvider(p: unknown): StoredProvider | null {
   if (!isObject(p)) return null;
   if (p.kind === "cli") {
     // An agent CLI (docs/specs/builtin-agent-cli.md C4): which one and its model, never a path,
     // an argument or an environment.
     if (typeof p.name !== "string" || !p.name || typeof p.model !== "string") return null;
     // A CLI that is not a string is in no list of strings.
-    if (!(/** @type {readonly unknown[]} */ (CLI_IDS).includes(p.cli))) return null;
-    const cli = /** @type {string} */ (p.cli);
+    if (!(CLI_IDS as readonly unknown[]).includes(p.cli)) return null;
+    const cli = p.cli as string;
     return { name: p.name, kind: "cli", cli, endpoint: "", model: p.model, vision: false };
   }
   if (p.kind !== "openai" && p.kind !== "anthropic") return null;
@@ -81,8 +91,7 @@ function storedProvider(p) {
   } catch {
     return null;
   }
-  /** @type {StoredProvider} */
-  const out = {
+  const out: StoredProvider = {
     name: p.name,
     kind: p.kind,
     endpoint: p.endpoint,
@@ -96,10 +105,19 @@ function storedProvider(p) {
   return out;
 }
 
-/** @param {unknown} e @returns {e is StoredEntry} */
 // A kind that is not a string is in no set of strings.
-const isEntry = (e) =>
-  isObject(e) && ENTRY_KINDS.has(/** @type {string} */ (e.kind)) && typeof e.text === "string";
+const isEntry = (e: unknown): e is StoredEntry =>
+  isObject(e) && ENTRY_KINDS.has(e.kind as string) && typeof e.text === "string";
+
+type ConversationToStore = {
+  uid: string;
+  title: string;
+  created: number;
+  used: number;
+  provider: unknown;
+  stored: unknown[];
+  record?: string[];
+};
 
 /**
  * What is written of a conversation: its id, title, times, provider, and its stored entries
@@ -107,12 +125,9 @@ const isEntry = (e) =>
  * payment answered before a crash is on disk (agent-chat-v2 V13). Everything else it holds in
  * memory (the model's messages with their tool results, the transcript's step lines, its gate
  * state) is left out by construction. A conversation longer than MAX_RECORD_BYTES keeps its
- * newest entries.
- * @param {{ uid: string, title: string, created: number, used: number, provider: unknown,
- *   stored: unknown[], record?: string[] }} c  `record`: the running task's lines
- * @returns {StoredRecord}
+ * newest entries. `record`: the running task's lines.
  */
-export function storedRecord(c) {
+export function storedRecord(c: ConversationToStore): StoredRecord {
   const provider = storedProvider(c.provider);
   if (!provider) throw new Error("the conversation's provider cannot be stored");
   const record = {
@@ -126,7 +141,7 @@ export function storedRecord(c) {
       .filter(isEntry)
       .map((e) => ({ kind: e.kind, text: e.text })),
   };
-  const size = (/** @type {unknown} */ v) => new TextEncoder().encode(JSON.stringify(v)).length;
+  const size = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
   let over = size(record) - MAX_RECORD_BYTES;
   while (over > 0 && record.entries.length > 1) {
     over -= size(record.entries.shift()) + 1;
@@ -146,10 +161,8 @@ export function storedRecord(c) {
 /**
  * A record read back from its file, checked: null for another version or any field out of
  * shape. Fields it does not know are dropped.
- * @param {unknown} v
- * @returns {StoredRecord | null}
  */
-export function readRecord(v) {
+export function readRecord(v: unknown): StoredRecord | null {
   if (!isObject(v) || v.v !== STORE_VERSION) return null;
   if (typeof v.id !== "string" || !UUID.test(v.id)) return null;
   if (typeof v.title !== "string" || !isTime(v.created) || !isTime(v.used)) return null;
@@ -162,7 +175,7 @@ export function readRecord(v) {
     created: v.created,
     used: v.used,
     provider,
-    entries: v.entries.map((/** @type {StoredEntry} */ e) => ({ kind: e.kind, text: e.text })),
+    entries: v.entries.map((e: StoredEntry) => ({ kind: e.kind, text: e.text })),
   };
 }
 
@@ -178,14 +191,11 @@ const REPLY_NOTE =
  * read, and as the model's own message a sentence a page planted in it would carry into every
  * later task (agent-chat-v2 V33). A task's record lines go in its summary's note, one a line
  * (agent-chat-v2 V14), so that a model knows what was paid or sent before it does it again.
- * @param {StoredEntry[]} entries
- * @returns {ChatMessage[]}
  */
-export function modelMessages(entries) {
-  /** @type {ChatMessage[]} */
-  const out = [];
+export function modelMessages(entries: StoredEntry[]): ChatMessage[] {
+  const out: ChatMessage[] = [];
   /** The lines of the last note, while the record lines that follow it join it. */
-  let note = null;
+  let note: { lines: string[]; message: { role: "user"; text: string } } | null = null;
   for (const e of entries) {
     if (e.kind === "agent") {
       out.push({ role: "user", text: `${REPLY_NOTE} ${e.text}` });
@@ -199,7 +209,7 @@ export function modelMessages(entries) {
     } else {
       // A summary, or a record line whose summary was cut with the oldest entries: the lines
       // after it join its note, so they never read as several tasks.
-      const message = { role: /** @type {const} */ ("user"), text: "" };
+      const message: { role: "user"; text: string } = { role: "user", text: "" };
       note = { lines: [e.text], message };
       message.text = `(Vimma: an earlier task: ${e.text})`;
       out.push(message);
@@ -212,10 +222,10 @@ export function modelMessages(entries) {
  * A reopened conversation's transcript: its messages and replies, and each task's summary as
  * one of Vimma's lines in place of the steps, which are not kept, with its record lines under
  * it (agent-chat-v2 Behaviour 22).
- * @param {StoredEntry[]} entries
- * @returns {{ kind: "user" | "agent" | "notice", text: string }[]}
  */
-export function restoredEntries(entries) {
+export function restoredEntries(
+  entries: StoredEntry[],
+): { kind: "user" | "agent" | "notice"; text: string }[] {
   return entries.map((e) => ({
     kind: e.kind === "user" || e.kind === "agent" ? e.kind : "notice",
     text: e.text,
@@ -225,17 +235,11 @@ export function restoredEntries(entries) {
 /** Record lines a task keeps (agent-chat-v2 Behaviour 23); a last line counts the rest. */
 export const RECORD_LINES = 50;
 
-/**
- * A task's record lines as stored: the first RECORD_LINES, then `and N more`.
- * @param {readonly string[]} lines
- * @returns {StoredEntry[]}
- */
-export function recordEntries(lines) {
-  const kept = lines.slice(0, RECORD_LINES).map((text) => ({ kind: "record", text }));
+/** A task's record lines as stored: the first RECORD_LINES, then `and N more`. */
+export function recordEntries(lines: readonly string[]): StoredEntry[] {
+  const kept = lines.slice(0, RECORD_LINES).map((text): StoredEntry => ({ kind: "record", text }));
   const more = lines.length - RECORD_LINES;
-  return /** @type {StoredEntry[]} */ (
-    more > 0 ? [...kept, { kind: "record", text: `and ${more} more` }] : kept
-  );
+  return more > 0 ? [...kept, { kind: "record", text: `and ${more} more` }] : kept;
 }
 
 /** The cap's last line. */
@@ -248,14 +252,16 @@ const COVERED_PATH = 80;
  * The writes of one standing allowance in a task's record (agent-chat-v2 V32): `at`, the line's
  * index in the record, and `line`, its text when last written, so that a record changed since
  * is never overwritten.
- * @typedef {{ at: number, line: string, target: string, statuses: (number | null)[] }}
- *   CoveredTally
  */
+export type CoveredTally = {
+  at: number;
+  line: string;
+  target: string;
+  statuses: (number | null)[];
+};
 
-/** @param {CoveredTally} t */
-function coveredText(t) {
-  /** @type {Map<string, number>} */
-  const counts = new Map();
+function coveredText(t: CoveredTally) {
+  const counts = new Map<string, number>();
   for (const s of t.statuses) {
     const k = s === null ? "no reply" : `→ ${s}`;
     counts.set(k, (counts.get(k) ?? 0) + 1);
@@ -277,21 +283,23 @@ function coveredText(t) {
  * the task's, by allowance key. The line names the method, the host and the operation's path as
  * Vimma shows it, never a body, a query or a value. A write whose status is outside 0 to 999 is
  * counted as no reply, and one whose host Vimma does not show is said to go to such a host.
- * @param {string[]} record  changed in place
- * @param {Map<string, CoveredTally>} tallies  changed in place
- * @param {string} key  the allowance's
- * @param {{ method: string, url: string, path: string, status: number | null }} write
+ * `record` and `tallies` are changed in place; `key` is the allowance's.
  */
-export function addCoveredWrite(record, tallies, key, write) {
+export function addCoveredWrite(
+  record: string[],
+  tallies: Map<string, CoveredTally>,
+  key: string,
+  write: { method: string; url: string; path: string; status: number | null },
+) {
   const status =
     Number.isInteger(write.status) &&
-    /** @type {number} */ (write.status) >= 0 &&
-    /** @type {number} */ (write.status) <= 999
+    (write.status as number) >= 0 &&
+    (write.status as number) <= 999
       ? write.status
       : null;
   let t = tallies.get(key);
   if (!t || record[t.at] !== t.line) {
-    let origin;
+    let origin: string;
     try {
       origin = new URL(write.url).origin;
     } catch {
@@ -335,10 +343,11 @@ export function addCoveredWrite(record, tallies, key, write) {
  * while it ran and answered after its end leaves one (a download's, which keeps waiting): after
  * that task's summary and record lines, before a later task's message, within RECORD_LINES.
  * `entries` as they are when no task has ended.
- * @param {readonly StoredEntry[]} entries @param {string} line
- * @returns {readonly StoredEntry[]}
  */
-export function addRecordLine(entries, line) {
+export function addRecordLine(
+  entries: readonly StoredEntry[],
+  line: string,
+): readonly StoredEntry[] {
   // The lib target has no findLastIndex.
   const summary = entries.map((e) => e.kind).lastIndexOf("summary");
   if (summary < 0) return entries;
@@ -370,25 +379,23 @@ const METHOD = /^[A-Za-z]{1,16}$/;
 
 /**
  * `value` when it is a host the URL parser could have written, else null, so that no text a
- * page put where a host belongs reaches the record. @param {unknown} value
+ * page put where a host belongs reaches the record.
  */
-function hostOf(value) {
+function hostOf(value: unknown) {
   if (typeof value !== "string" || !HOST.test(value)) return null;
   return value.replace(/:\d+$/, "").length <= MAX_HOST ? value : null;
 }
 
-/** ` on host`, or nothing without one. @param {unknown} host */
-const on = (host) => (hostOf(host) ? ` on ${host}` : "");
+/** ` on host`, or nothing without one. */
+const on = (host: unknown) => (hostOf(host) ? ` on ${host}` : "");
 
 /**
  * An API write's method, host and path: no query or fragment, which carry search words and
  * sometimes tokens (agent-chat-v2 V13), no user or password, a long path cut.
- * @param {unknown} method @param {unknown} url
- * @returns {string | null}
  */
-function apiTarget(method, url) {
+function apiTarget(method: unknown, url: unknown): string | null {
   if (typeof method !== "string" || !METHOD.test(method) || typeof url !== "string") return null;
-  let parsed;
+  let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
@@ -417,13 +424,14 @@ function apiTarget(method, url) {
 }
 
 /**
- * @typedef {{ kind: "answered", tool: string, what?: Record<string, unknown>, answer: string }
- *   | { kind: "asked" | "ran" | "timeout", tool: string, what?: Record<string, unknown> }
- *   | { kind: "api-write", method: string, url: string, status: number | null }} RecordEvent
- *   `answered` and the others: the gate's events about a conversation's connection, its `answer`
- *   the gate's (`once`, `grant`, `here` allow; anything else denies); `api-write`: a write an
- *   agent API call sent (agent-apis behaviour 17), its `status` null when no reply came
+ * `answered` and the others: the gate's events about a conversation's connection, its `answer`
+ * the gate's (`once`, `grant`, `here` allow; anything else denies); `api-write`: a write an agent
+ * API call sent (agent-apis behaviour 17), its `status` null when no reply came.
  */
+export type RecordEvent =
+  | { kind: "answered"; tool: string; what?: Record<string, unknown>; answer: string }
+  | { kind: "asked" | "ran" | "timeout"; tool: string; what?: Record<string, unknown> }
+  | { kind: "api-write"; method: string; url: string; status: number | null };
 
 /**
  * A task's record line (agent-chat-v2 Behaviour 21, V13), or null for an event that makes none.
@@ -433,10 +441,8 @@ function apiTarget(method, url) {
  * A checkpoint (paying, sending a form, a save, a proposal for apis/, an API write answered
  * no) and a download the user answered make one; an API write the user allowed makes its line
  * when its reply comes, with the status.
- * @param {RecordEvent} e
- * @returns {string | null}
  */
-export function recordLine(e) {
+export function recordLine(e: RecordEvent): string | null {
   if (e.kind === "api-write") {
     const target = apiTarget(e.method, e.url);
     if (!target) return null;
@@ -483,15 +489,14 @@ export function recordLine(e) {
     return w.unscanned ? `keep an unscanned download${from}: ${yes}` : `download${from}: ${yes}`;
   }
   if (w.pay) {
-    const pay = typeof w.pay === "object" ? /** @type {Record<string, unknown>} */ (w.pay) : {};
+    const pay = typeof w.pay === "object" ? (w.pay as Record<string, unknown>) : {};
     // A hosted payment frame of another site: the shop the user is on, after who takes the
     // money, as the question names them.
     const top = hostOf(pay.site) && hostOf(pay.top) ? ` (in ${pay.top})` : "";
     return `pay${on(pay.site)}${top}: ${yes}`;
   }
   if (w.submit) {
-    const submit =
-      typeof w.submit === "object" ? /** @type {Record<string, unknown>} */ (w.submit) : {};
+    const submit = typeof w.submit === "object" ? (w.submit as Record<string, unknown>) : {};
     return `send a form${on(submit.host)}: ${yes}`;
   }
   return null;
@@ -506,10 +511,8 @@ export const CUT_OFF = "task cut off when Vimma quit";
  * crash or a kill, where no code runs at the end, is covered too. Record lines the task wrote
  * before it was cut off stay after the summary, as a finished task's do (Behaviour 22). Any
  * other record is returned as it is.
- * @param {StoredEntry[]} entries
- * @returns {StoredEntry[]}
  */
-export function cutOff(entries) {
+export function cutOff(entries: StoredEntry[]): StoredEntry[] {
   let end = entries.length;
   while (entries[end - 1]?.kind === "record") end--;
   return entries[end - 1]?.kind === "user"
@@ -517,8 +520,7 @@ export function cutOff(entries) {
     : entries;
 }
 
-/** @param {number} n */
-function tokens(n) {
+function tokens(n: number) {
   if (n < 1000) return String(n);
   // Round first, then pick the unit, so 999_500 reads as 1M rather than 1000k (#1190).
   const thousands = Math.round(n / 1000);
@@ -528,21 +530,27 @@ function tokens(n) {
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
 }
 
-/** @type {Readonly<Record<string, string>>} */
-const OUTCOMES = Object.freeze({
+const OUTCOMES: Readonly<Record<string, string>> = Object.freeze({
   done: "done",
   stopped: "stopped",
   budget: "stopped at its budget",
   error: "failed",
 });
 
+type TaskTotals = {
+  outcome: string;
+  checkpoint: boolean;
+  steps: number;
+  tokens: number;
+  estimated?: boolean;
+  hosts: string[];
+};
+
 /**
  * A task's summary, written by Vimma rather than the model (B15): its outcome, its step and
  * token counts and the hosts it loaded, so it carries no page text and costs no request.
- * @param {{ outcome: string, checkpoint: boolean, steps: number, tokens: number,
- *   estimated?: boolean, hosts: string[] }} t
  */
-export function taskSummary(t) {
+export function taskSummary(t: TaskTotals) {
   const outcome = t.checkpoint ? "stopped at a checkpoint" : (OUTCOMES[t.outcome] ?? "failed");
   const steps = `${t.steps} step${t.steps === 1 ? "" : "s"}`;
   const count = `${t.estimated ? "~" : ""}${tokens(t.tokens)} tokens`;
@@ -557,12 +565,9 @@ export function taskSummary(t) {
 /**
  * The hosts of `urls` a task loaded, once each, in order: http and https only, as the URL
  * parser writes them (punycode, no path or query, which may carry what a page put there).
- * @param {unknown[]} urls
- * @returns {string[]}
  */
-export function hostsOf(urls) {
-  /** @type {Set<string>} */
-  const hosts = new Set();
+export function hostsOf(urls: unknown[]): string[] {
+  const hosts = new Set<string>();
   for (const u of urls) {
     if (typeof u !== "string") continue;
     try {
@@ -577,10 +582,10 @@ export function hostsOf(urls) {
 
 /**
  * Whether a task's last step was a checkpoint the user did not say yes to, from its
- * transcript entries: the summary says `stopped at a checkpoint`, whatever the model did after.
- * @param {{ kind: string, outcome?: string }[]} entries  the task's
+ * transcript entries (the task's): the summary says `stopped at a checkpoint`, whatever the model
+ * did after.
  */
-export function stoppedAtCheckpoint(entries) {
+export function stoppedAtCheckpoint(entries: { kind: string; outcome?: string }[]) {
   const last = [...entries].reverse().find((e) => e.kind === "step" || e.kind === "checkpoint");
   // `→ you allowed this and 10 more of …`: `m` on an API write, a yes (agent-apis behaviour 42).
   return (
@@ -591,18 +596,15 @@ export function stoppedAtCheckpoint(entries) {
 }
 
 /**
- * Whether `keep_days` deletes a conversation last used at `used` (Behaviour 20).
- * @param {number} used @param {number} now @param {number | null} keepDays  null: kept
+ * Whether `keep_days` deletes a conversation last used at `used` (Behaviour 20); `keepDays`
+ * null: kept.
  */
-export function expired(used, now, keepDays) {
+export function expired(used: number, now: number, keepDays: number | null) {
   return keepDays !== null && now - used > keepDays * DAY_MS;
 }
 
-/**
- * The conversation list's last use (Behaviour 19).
- * @param {number} used @param {number} now
- */
-export function lastUseText(used, now) {
+/** The conversation list's last use (Behaviour 19). */
+export function lastUseText(used: number, now: number) {
   const s = Math.max(0, Math.floor((now - used) / 1000));
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
