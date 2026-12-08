@@ -44,7 +44,7 @@ import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import { parseCommandLine } from "../src/keys/cmdline.mjs";
 import { getAction } from "../src/keys/actions.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+import { statusSegments } from "../src/ui/statusbar.ts";
 import { THEME_TOKENS } from "../src/config/theme.ts";
 import { budget } from "./budget.ts";
 

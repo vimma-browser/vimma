@@ -10,30 +10,44 @@ import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces
 import { displayLabel } from "../workspaces/tablabels.ts";
 import { splitLabel } from "../panes/splits.ts";
 
-/** @import { Workspaces } from "../workspaces/workspaces.ts" */
+import type { Workspaces } from "../workspaces/workspaces.ts";
 
 /**
  * What the host knows of a tab; undefined for one it no longer has.
  * `temporary`: its temporary container's number in the window
- * (docs/specs/temporary-containers.md decision 16), absent or null for any other tab.
- * @typedef {{ title?: string, url?: string, label?: string | null, foreign?: boolean,
- *   playing?: boolean, pinned?: boolean, asleep?: boolean,
- *   temporary?: number | null }} PanelTabInfo
+ * (docs/specs/temporary-containers.md decision 16), absent or null for every other tab.
  */
+export type PanelTabInfo = {
+  title?: string;
+  url?: string;
+  label?: string | null;
+  foreign?: boolean;
+  playing?: boolean;
+  pinned?: boolean;
+  asleep?: boolean;
+  temporary?: number | null;
+};
 /**
  * `split`: the number of the split showing the tab, null in none (docs/specs/multiple-splits.md
  * decision 10). `asleep`: the tab has no loaded page (docs/specs/tab-sleep.md, behaviour 14).
  * `temporary`: its temporary container's number, `tmp1` (temporary-containers decision 16); only
  * on a temporary tab's row.
- * @typedef {{ readonly tabId: string, readonly number: number, readonly display: string,
- *   readonly host: string, readonly active: boolean, readonly foreign: boolean,
- *   readonly playing: boolean, readonly pinned: boolean, readonly asleep: boolean,
- *   readonly split: number | null, readonly temporary?: number }} PanelRow
  */
-/**
- * One split of the workspace as the panel shows it: its number and its tabs.
- * @typedef {{ readonly number: number, readonly tabs: readonly string[] }} PanelSplit
- */
+export type PanelRow = {
+  readonly tabId: string;
+  readonly number: number;
+  readonly display: string;
+  readonly host: string;
+  readonly active: boolean;
+  readonly foreign: boolean;
+  readonly playing: boolean;
+  readonly pinned: boolean;
+  readonly asleep: boolean;
+  readonly split: number | null;
+  readonly temporary?: number;
+};
+/** One split of the workspace as the panel shows it: its number and its tabs. */
+export type PanelSplit = { readonly number: number; readonly tabs: readonly string[] };
 /**
  * `previous` / `next`: the workspaces ctrl+b ( / ctrl+b ) go to, null with one workspace.
  * `marked`: the marked rows' tabs, in row order; `anchor`: the tab an open `V` range started on,
@@ -44,15 +58,27 @@ import { splitLabel } from "../panes/splits.ts";
  * neighbours are the host's (the first and last normal workspaces), not the model's.
  * `splits` / `shownSplit`: every split of the workspace and the shown one's number, null on a
  * lone tab; [] while the host keeps one split (docs/specs/multiple-splits.md behaviour 6).
- * @typedef {{ readonly workspace: { id: string, name: string, index: number, color?: string,
- *     private?: boolean },
- *   readonly previous: string | null, readonly next: string | null,
- *   readonly rows: readonly PanelRow[], readonly selected: number,
- *   readonly marked: readonly string[], readonly anchor: string | null,
- *   readonly panes: readonly string[], readonly paneFocus: string | null,
- *   readonly hidden: boolean, readonly splits: readonly PanelSplit[],
- *   readonly shownSplit: number | null }} PanelState
  */
+export type PanelState = {
+  readonly workspace: {
+    id: string;
+    name: string;
+    index: number;
+    color?: string;
+    private?: boolean;
+  };
+  readonly previous: string | null;
+  readonly next: string | null;
+  readonly rows: readonly PanelRow[];
+  readonly selected: number;
+  readonly marked: readonly string[];
+  readonly anchor: string | null;
+  readonly panes: readonly string[];
+  readonly paneFocus: string | null;
+  readonly hidden: boolean;
+  readonly splits: readonly PanelSplit[];
+  readonly shownSplit: number | null;
+};
 /**
  * `closeTab`: close that tab and keep the panel open (`x`, docs/specs/key-handling-batch.md).
  * `together`: show `ids` (row order) as the workspace's panes, focus on `focus`
@@ -64,12 +90,16 @@ import { splitLabel } from "../panes/splits.ts";
  * Behaviour 12); the panel stays open.
  * `together` with `alone`: make `ids` the view, then show the `alone` tab by itself with the view
  * kept hidden (side-panel-unsplit decision 25).
- * @typedef {{ type: "select", id: string } | { type: "close" }
- *   | { type: "refuse", text: string } | { type: "closeTab", id: string }
- *   | { type: "together", ids: string[], focus: string, alone?: string }
- *   | { type: "alone", id: string } | { type: "move", id: string }
- *   | { type: "sleep", tabs: { id: string, number: number }[] }} PanelEffect
  */
+export type PanelEffect =
+  | { type: "select"; id: string }
+  | { type: "close" }
+  | { type: "refuse"; text: string }
+  | { type: "closeTab"; id: string }
+  | { type: "together"; ids: string[]; focus: string; alone?: string }
+  | { type: "alone"; id: string }
+  | { type: "move"; id: string }
+  | { type: "sleep"; tabs: { id: string; number: number }[] };
 
 /**
  * `color`: the workspace's colour name. `private` and `neighbours` (`[previous, next]`): the
@@ -80,11 +110,28 @@ import { splitLabel } from "../panes/splits.ts";
  * decision 9), so the header never names one as a neighbour.
  * `splits` / `shownSplit`: the workspace's splits when the host keeps several
  * (docs/specs/multiple-splits.md); `panes` is then the shown split's, none on a lone tab.
- * @typedef {{ color?: string, private?: boolean,
- *   neighbours?: readonly [string | null, string | null], skip?: ReadonlySet<string>,
- *   panes?: readonly string[], paneFocus?: string | null, paneHidden?: boolean,
- *   splits?: readonly PanelSplit[], shownSplit?: number | null }} PanelOptions
  */
+export type PanelOptions = {
+  color?: string;
+  private?: boolean;
+  neighbours?: readonly [string | null, string | null];
+  skip?: ReadonlySet<string>;
+  panes?: readonly string[];
+  paneFocus?: string | null;
+  paneHidden?: boolean;
+  splits?: readonly PanelSplit[];
+  shownSplit?: number | null;
+};
+/** What a panel key leaves: the panel, and what the host does (null: nothing). */
+type PanelStep = { state: PanelState; effect: PanelEffect | null };
+/** One panel action; `shown` is panel.close_active_tab's tab, null when no row lists it. */
+type PanelAction = {
+  id: string;
+  arg?: number;
+  count?: number;
+  page?: number;
+  shown?: string | null;
+};
 
 /** What `x` says on a pinned tab. */
 export const PINNED_TEXT = "pinned tab: unpin it to close it";
@@ -95,9 +142,8 @@ export const PINNED_MARK_TEXT = "pinned tab: unpin it to show it in a split";
 
 /**
  * The host of a URL, or the URL itself when it has none (about:, data:).
- * @param {string} url
  */
-function hostOf(url) {
+function hostOf(url: string) {
   try {
     return new URL(url).host || url;
   } catch {
@@ -108,14 +154,10 @@ function hostOf(url) {
 /**
  * The panel for the model's active workspace: its tabs in the model's order (the host passes
  * them in window order), the highlight on `selectedId` when listed, else on the active tab.
- * @param {Workspaces} model
- * @param {(tabId: string) => PanelTabInfo | undefined} info
- * @param {PanelOptions & { selectedId?: string | null }} [options]
- * @returns {PanelState}
  */
 export function openPanel(
-  model,
-  info,
+  model: Workspaces,
+  info: (tabId: string) => PanelTabInfo | undefined,
   {
     color,
     selectedId = null,
@@ -126,18 +168,17 @@ export function openPanel(
     shownSplit = null,
     skip,
     ...where
-  } = {},
-) {
+  }: PanelOptions & { selectedId?: string | null } = {},
+): PanelState {
   const w = activeWorkspace(model);
   const at = model.workspaces.indexOf(w);
   // The ctrl+b ( / ctrl+b ) targets, as the cycle finds them: none when it stays put.
-  const neighbour = (/** @type {number} */ step) => {
+  const neighbour = (step: number) => {
     if (where.neighbours) return where.neighbours[step < 0 ? 0 : 1];
     const to = (step < 0 ? previousWorkspace : nextWorkspace)(model, skip);
     return to.active === model.active ? null : activeWorkspace(to).name;
   };
-  /** @type {Map<string, number>} */
-  const splitOf = new Map();
+  const splitOf = new Map<string, number>();
   for (const x of splits) for (const t of x.tabs) splitOf.set(t, x.number);
   const rows = w.tabs.map((tabId, i) => {
     const t = info(tabId) ?? {};
@@ -155,7 +196,7 @@ export function openPanel(
       ...(t.temporary ? { temporary: t.temporary } : {}),
     });
   });
-  const find = (/** @type {string | null} */ id) => rows.findIndex((r) => r.tabId === id);
+  const find = (id: string | null) => rows.findIndex((r) => r.tabId === id);
   const selected = find(selectedId) >= 0 ? find(selectedId) : Math.max(0, find(w.activeTab));
   const wanted = new Set(panes);
   const split = Object.freeze(rows.filter((r) => wanted.has(r.tabId)).map((r) => r.tabId));
@@ -186,9 +227,8 @@ export function openPanel(
 /**
  * The end of a row's accessible name that says its split (docs/specs/multiple-splits.md decision
  * 10), so a screen reader hears what the stripe's colour shows; "" for a tab in no split.
- * @param {PanelRow} row
  */
-export function rowSplitName(row) {
+export function rowSplitName(row: PanelRow) {
   return row.split === null ? "" : `, split ${row.split}`;
 }
 
@@ -197,13 +237,13 @@ export function rowSplitName(row) {
  * on its tab while that is listed in the same workspace, and so do the marks and an open range
  * (in the new row order); another workspace starts without them. Marks still equal to the split
  * follow the split as it is now; changed ones are kept (side-panel-unsplit decision 6).
- * @param {PanelState} state
- * @param {Workspaces} model
- * @param {(tabId: string) => PanelTabInfo | undefined} info
- * @param {PanelOptions} [options]
- * @returns {PanelState}
  */
-export function refreshPanel(state, model, info, options = {}) {
+export function refreshPanel(
+  state: PanelState,
+  model: Workspaces,
+  info: (tabId: string) => PanelTabInfo | undefined,
+  options: PanelOptions = {},
+): PanelState {
   const same = activeWorkspace(model).id === state.workspace.id;
   const selectedId = same ? (state.rows[state.selected]?.tabId ?? null) : null;
   const next = openPanel(model, info, { ...options, selectedId });
@@ -236,20 +276,16 @@ export function refreshPanel(state, model, info, options = {}) {
 
 /**
  * The listed tabs of `ids`, in row order.
- * @param {PanelState} state
- * @param {ReadonlySet<string>} ids
- * @returns {readonly string[]}
  */
-function inRowOrder(state, ids) {
+function inRowOrder(state: PanelState, ids: ReadonlySet<string>): readonly string[] {
   return Object.freeze(state.rows.filter((r) => ids.has(r.tabId)).map((r) => r.tabId));
 }
 
 /**
  * Whether the marks differ from the split's panes (side-panel-unsplit); with no split, whether
  * anything is marked.
- * @param {PanelState} state
  */
-export function changed(state) {
+export function changed(state: PanelState) {
   if (state.marked.length !== state.panes.length) return true;
   const panes = new Set(state.panes);
   return state.marked.some((id) => !panes.has(id));
@@ -258,10 +294,8 @@ export function changed(state) {
 /**
  * Row `i`'s gutter: `●` marked, `○` a pane that leaves the split on `Enter`, `│` in an open
  * range, else blank (side-panel-unsplit decision 16).
- * @param {PanelState} state
- * @param {number} i
  */
-export function gutterOf(state, i) {
+export function gutterOf(state: PanelState, i: number) {
   const id = state.rows[i]?.tabId;
   if (id === undefined) return "";
   if (state.marked.includes(id)) return "●";
@@ -271,10 +305,8 @@ export function gutterOf(state, i) {
 
 /**
  * Whether row `i` is inside the open `V` range (anchor to highlight, either way).
- * @param {PanelState} state
- * @param {number} i
  */
-export function inRange(state, i) {
+export function inRange(state: PanelState, i: number) {
   if (state.anchor === null) return false;
   const a = state.rows.findIndex((r) => r.tabId === state.anchor);
   if (a < 0) return false;
@@ -283,10 +315,8 @@ export function inRange(state, i) {
 
 /**
  * The marked rows, in row order.
- * @param {PanelState} state
- * @returns {PanelRow[]}
  */
-export function markedRows(state) {
+export function markedRows(state: PanelState): PanelRow[] {
   const marked = new Set(state.marked);
   return state.rows.filter((r) => marked.has(r.tabId));
 }
@@ -298,9 +328,8 @@ export function markedRows(state) {
  * (docs/specs/multiple-splits.md behaviour 6) the shown one goes by its label and the count
  * follows ("S2: 3 panes · 3 splits"); on a lone tab "3 splits (none shown)", or with one split
  * "split: 3 panes (hidden)" as before.
- * @param {PanelState} state
  */
-export function markSummary(state) {
+export function markSummary(state: PanelState) {
   const range = state.rows.filter((_, i) => inRange(state, i)).length;
   const n = state.panes.length;
   const m = state.marked.length;
@@ -309,11 +338,10 @@ export function markSummary(state) {
   const split = changed(state)
     ? `${name} ${n} → ${m}${m < 2 ? " (unsplit)" : ""}`
     : `${name} ${n} panes${state.hidden ? " (hidden)" : ""}`;
-  /** @type {string[]} */
-  let count = [];
+  let count: string[] = [];
   if (k > 1) count = [n ? `${k} splits` : `${k} splits (none shown)`];
   else if (k === 1 && !n) {
-    count = [`split: ${/** @type {PanelSplit} */ (state.splits[0]).tabs.length} panes (hidden)`];
+    count = [`split: ${state.splits[0]!.tabs.length} panes (hidden)`];
   }
   const parts = [
     ...(range ? [`range: ${range}`] : []),
@@ -325,10 +353,8 @@ export function markSummary(state) {
 
 /**
  * Ends an open range, marking its rows (pinned ones skipped) on top of the marks.
- * @param {PanelState} state
- * @returns {PanelState}
  */
-function markRange(state) {
+function markRange(state: PanelState): PanelState {
   const ids = new Set(state.marked);
   state.rows.forEach((r, i) => {
     if (inRange(state, i) && !r.pinned) ids.add(r.tabId);
@@ -344,10 +370,8 @@ function markRange(state) {
  * highlighted row's pane has focus when it is marked; a pane just unmarked under the highlight
  * shows alone over the view, now hidden ("space on C, Enter on C"); any other row leaves the view
  * shown, focus on the kept focused pane, else the first marked (decision 17).
- * @param {PanelState} state
- * @returns {{ state: PanelState, effect: PanelEffect | null }}
  */
-function openMarked(state) {
+function openMarked(state: PanelState): PanelStep {
   const ids = [...state.marked];
   const here = state.rows[state.selected]?.tabId;
   const removed = !!here && state.panes.includes(here) && !ids.includes(here);
@@ -355,12 +379,10 @@ function openMarked(state) {
     const id = removed || !ids.length ? here : ids[0];
     return { state, effect: id ? { type: "alone", id } : null };
   }
-  if (ids.length === 1)
-    return { state, effect: { type: "select", id: /** @type {string} */ (ids[0]) } };
+  if (ids.length === 1) return { state, effect: { type: "select", id: ids[0]! } };
   const kept = state.paneFocus && ids.includes(state.paneFocus) ? state.paneFocus : null;
-  const focus = here && ids.includes(here) ? here : (kept ?? /** @type {string} */ (ids[0]));
-  /** @type {PanelEffect} */
-  const effect = { type: "together", ids, focus };
+  const focus = here && ids.includes(here) ? here : (kept ?? ids[0]!);
+  const effect: PanelEffect = { type: "together", ids, focus };
   return { state, effect: removed && here ? { ...effect, alone: here } : effect };
 }
 
@@ -368,20 +390,15 @@ function openMarked(state) {
  * `[panel] numbers` (docs/specs/side-panel-counts.md decision 6): the tab's number, the
  * distance from the highlight (Vim's `relativenumber`), or both (`number` and
  * `relativenumber`: the highlighted row shows its own number).
- * @typedef {"absolute" | "relative" | "hybrid"} PanelNumbers
  */
+export type PanelNumbers = "absolute" | "relative" | "hybrid";
 /** `[panel] numbers` values. */
-export const PANEL_NUMBERS = Object.freeze(
-  /** @type {PanelNumbers[]} */ (["absolute", "relative", "hybrid"]),
-);
+export const PANEL_NUMBERS = Object.freeze<PanelNumbers[]>(["absolute", "relative", "hybrid"]);
 
 /**
  * The number row `i` shows with the highlight on row `selected`.
- * @param {PanelNumbers} numbers
- * @param {number} i
- * @param {number} selected
  */
-export function rowNumber(numbers, i, selected) {
+export function rowNumber(numbers: PanelNumbers, i: number, selected: number) {
   if (numbers === "absolute" || (numbers === "hybrid" && i === selected)) return i + 1;
   return Math.abs(i - selected);
 }
@@ -392,15 +409,15 @@ export function rowNumber(numbers, i, selected) {
  * `page` is how many rows the panel shows, for ctrl+d / ctrl+u; a count there is the rows to
  * move, as Vim's count sets the `scroll` option. `nthLast`: `{N}G` goes to row N (the tabs
  * panel); the bookmarks panel has no stable numbers, so its `G` ignores a count.
- * @param {{ id: string, count?: number, page?: number }} action
- * @param {number} selected
- * @param {number} length
- * @param {{ nthLast?: boolean }} [options]
- * @returns {number | null}
  */
-export function panelMove(action, selected, length, { nthLast = true } = {}) {
+export function panelMove(
+  action: { id: string; count?: number; page?: number },
+  selected: number,
+  length: number,
+  { nthLast = true }: { nthLast?: boolean } = {},
+): number | null {
   const last = Math.max(0, length - 1);
-  const clamp = (/** @type {number} */ i) => Math.max(0, Math.min(last, i));
+  const clamp = (i: number) => Math.max(0, Math.min(last, i));
   const half = action.count ?? Math.max(1, Math.floor((action.page ?? 2) / 2));
   switch (action.id) {
     case "panel.down":
@@ -424,22 +441,17 @@ export function panelMove(action, selected, length, { nthLast = true } = {}) {
  * One panel action (defaults.mjs `[modal.panel]`). A count moves (`4j`, `12G`) or picks the row
  * for Enter (`4 Enter`); the other keys act on the highlighted row once whatever the count, so
  * `3x` cannot close three tabs by accident (docs/specs/side-panel-counts.md decision 4).
- * @param {PanelState} state
- * @param {{ id: string, arg?: number, count?: number, page?: number, shown?: string | null }} action
- *   `shown`: panel.close_active_tab's tab, the one the window shows; null when no row lists it
- * @returns {{ state: PanelState, effect: PanelEffect | null }}
+ * `shown` is panel.close_active_tab's tab, the one the window shows.
  */
-export function panelKey(state, action) {
+export function panelKey(state: PanelState, action: PanelAction): PanelStep {
   const last = state.rows.length - 1;
-  /** @param {number} selected */
-  const move = (selected) =>
+  const move = (selected: number) =>
     Object.freeze({ state: Object.freeze({ ...state, selected }), effect: null });
   const to = panelMove(action, state.selected, state.rows.length);
   if (to !== null) return move(to);
-  /** @param {PanelRow | undefined} row */
-  const select = (row) => ({
+  const select = (row: PanelRow | undefined): PanelStep => ({
     state,
-    effect: row ? /** @type {PanelEffect} */ ({ type: "select", id: row.tabId }) : null,
+    effect: row ? { type: "select", id: row.tabId } : null,
   });
   switch (action.id) {
     case "panel.open": {

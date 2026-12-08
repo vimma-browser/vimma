@@ -85,13 +85,6 @@ packages/vimma-core/src/keys/page-first.mjs
 packages/vimma-core/src/keys/prompt-keys.mjs
 packages/vimma-core/src/keys/site-keys.mjs
 packages/vimma-core/src/keys/suggestions.mjs
-packages/vimma-core/src/ui/help.mjs
-packages/vimma-core/src/ui/notice.mjs
-packages/vimma-core/src/ui/popups.mjs
-packages/vimma-core/src/ui/report.mjs
-packages/vimma-core/src/ui/sidepanel.mjs
-packages/vimma-core/src/ui/statusbar.mjs
-packages/vimma-core/src/ui/tabline.mjs
 packages/vimma-core/src/updates/appimage-update.mjs
 packages/vimma-core/src/updates/restart.mjs
 packages/vimma-core/src/updates/update-keys.mjs
