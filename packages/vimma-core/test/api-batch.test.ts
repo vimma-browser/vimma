@@ -31,7 +31,7 @@ import { parseServiceFile } from "../src/config/apis-file.mjs";
 import { readDescription } from "../src/api/recorded-description.mjs";
 import { recordedIndex } from "../src/api/recorded-index.mjs";
 import { readFileSync } from "node:fs";
-import { parseAgentRequest, validateMessage } from "../src/control/control.mjs";
+import { parseAgentRequest, validateMessage } from "../src/control/control.ts";
 
 const DESCRIPTION = {
   openapi: "3.0.3",

@@ -79,8 +79,6 @@ packages/vimma-core/src/config/search.mjs
 packages/vimma-core/src/config/site-edit.mjs
 packages/vimma-core/src/config/theme.mjs
 packages/vimma-core/src/config/toml.mjs
-packages/vimma-core/src/control/control.mjs
-packages/vimma-core/src/control/ctl-version.mjs
 packages/vimma-core/src/index.mjs
 packages/vimma-core/src/keys/actions.mjs
 packages/vimma-core/src/keys/cmdline.mjs
