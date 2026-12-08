@@ -35,7 +35,7 @@ import { notCoveredText } from "./recorded-uncovered.mjs";
 
 /** @import { ApiRequest } from "./api-request.mjs" */
 /** @import { ApiIndex } from "./openapi-index.mjs" */
-/** @import { ApiService } from "../config/apis-file.mjs" */
+/** @import { ApiService } from "../config/apis-file.ts" */
 /** @import { NotCovered } from "./recorded-uncovered.mjs" */
 
 /** How a write whose reply did not come is reported (decision 44). */

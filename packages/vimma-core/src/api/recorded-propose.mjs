@@ -24,7 +24,7 @@ import {
   searchSegment,
   wordsOf,
 } from "./api-words.mjs";
-import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.mjs";
+import { MAX_PURPOSE_CHARS, isPurpose } from "../config/apis-file.ts";
 import { tomlLiteral } from "../config/toml.ts";
 import {
   MAX_ONLY_IDS,

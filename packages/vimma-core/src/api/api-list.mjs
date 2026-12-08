@@ -17,7 +17,7 @@ import {
   serviceFileName,
   serviceFiles,
   serviceStem,
-} from "../config/apis-file.mjs";
+} from "../config/apis-file.ts";
 import { expiryStage, localDay, outsideText, tokenSetText } from "./api-services.mjs";
 import { clockTime, pausedText } from "./api-rate.mjs";
 import { staleText } from "./recorded-drift.mjs";
@@ -753,7 +753,7 @@ export function baseQuestion(b) {
  * @property {string} [by]  a try's: `agent <name>` or `you (:api add)`, from Vimma's own record
  * @property {string | undefined} base
  * @property {string | undefined} spec
- * @property {import("../config/apis-file.mjs").ApiAuth | undefined} auth
+ * @property {import("../config/apis-file.ts").ApiAuth | undefined} auth
  * @property {string | null | undefined} tokenHeader  null: `Authorization: Bearer`
  * @property {string | null | undefined} [tokenQuery]  the query parameter the token goes in
  *   (behaviour 53); left out is none, and `undefined` given is a value that was not read

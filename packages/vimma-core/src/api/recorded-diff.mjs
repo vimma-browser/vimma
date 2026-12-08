@@ -21,7 +21,7 @@
 
 import { escaped } from "./api-agent.mjs";
 import { truncate } from "../ui/statusbar.ts";
-import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.mjs";
+import { MAX_DEFAULTS, MAX_HEADERS, keptLineRefused } from "../config/apis-file.ts";
 import { MAX_RECORDED_OPERATIONS, needsCookie } from "./recorded-description.mjs";
 
 /** @import { RecordedDescription, RecordedOperation } from "./recorded-description.mjs" */
