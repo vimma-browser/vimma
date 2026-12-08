@@ -31,107 +31,124 @@ import {
 } from "./bookmarks-file.ts";
 import { parseToml, locateKeys, sameTomlValue, tomlLiteral, valueEnd } from "./toml.ts";
 
-/**
- * @import { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.ts"
- * @import { BookmarkletsSetting } from "../ui/bookmarks.mjs"
- */
+import type { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.ts";
+import type { BookmarkletsSetting } from "../ui/bookmarks.mjs";
 
 /**
  * One line of a table, as the file holds it: `line` its first line, `end` its last (a value in
  * a multi-line string spans several), the path's names, whether it is an empty folder's line.
- * @typedef {{ line: number, end: number, names: string[], folder: boolean, value: string }}
- *   ScanLine
- * @typedef {{ name: string, header: number, lines: ScanLine[] }} ScanTable
  */
+export type ScanLine = {
+  line: number;
+  end: number;
+  names: string[];
+  folder: boolean;
+  value: string;
+};
+export type ScanTable = { name: string; header: number; lines: ScanLine[] };
 
 /**
  * A line the writer adds or a key it sets: the path's names, and whether it is a folder's line;
  * `keep`, the line (of the text as given) whose trailing comment it carries, for a moved line;
  * `id`, a name later operations give as `after` to place lines after this one.
- * @typedef {{ names: string[], folder: boolean, value: string, keep?: number, id?: string }}
- *   NewLine
  */
+export type NewLine = {
+  names: string[];
+  folder: boolean;
+  value: string;
+  keep?: number;
+  id?: string;
+};
 
 /**
  * The line writer's operations (D10). `line` is a line number of the text as given; `after` is
  * one too, or the `id` of a line added earlier, or 0 for the table's start (before its first
  * line); without it, lines go after the table's last line.
- * @typedef {{ op: "add", table: string, after?: number | string, lines: NewLine[] }
- *   | { op: "remove", line: number }
- *   | { op: "replace", line: number, names?: string[], folder?: boolean, value?: string,
- *     keep?: number, bare?: boolean }
- *   | { op: "move", line: number, table: string, after?: number | string }
- *   | { op: "addTable", name: string }
- *   | { op: "renameTable", from: string, to: string }
- *   | { op: "removeTable", name: string }} LineOp
  */
+export type LineOp =
+  | { op: "add"; table: string; after?: number | string; lines: NewLine[] }
+  | { op: "remove"; line: number }
+  | {
+      op: "replace";
+      line: number;
+      names?: string[];
+      folder?: boolean;
+      value?: string;
+      keep?: number;
+      bare?: boolean;
+    }
+  | { op: "move"; line: number; table: string; after?: number | string }
+  | { op: "addTable"; name: string }
+  | { op: "renameTable"; from: string; to: string }
+  | { op: "removeTable"; name: string };
 
-/**
- * A Places item to write into the file (a bookmark, or a folder with its children).
- * @typedef {{ guid?: string, title: string, url?: string, children?: TreeNode[] }} TreeNode
- */
+/** A Places item to write into the file (a bookmark, or a folder with its children). */
+export type TreeNode = { guid?: string; title: string; url?: string; children?: TreeNode[] };
 
-/**
- * What Vimma's keys ask of the file, by table and path.
- * @typedef {{ op: "add", table: string, folders: string[], title: string | null,
- *     url: string | null }
- *   | { op: "move", table: string, kind: "bookmark" | "folder", path: string[], toTable: string,
- *     toFolders: string[], toTitle: string }
- *   | { op: "remove", table: string, kind: "bookmark" | "folder", path: string[] }
- *   | { op: "renameTable", from: string, to: string }
- *   | { op: "mergeTable", from: string, to: string }
- *   | { op: "removeTable", name: string }
- *   | { op: "addTree", table: string, folders: string[], node: TreeNode }
- *   | { op: "addTrees", table: string, folders: string[], nodes: TreeNode[] }
- *   | { op: "append", table: string,
- *     items: { names: string[], url: string | null, from?: string }[] }}
- *   BookmarkChange
- */
+/** What Vimma's keys ask of the file, by table and path. */
+export type BookmarkChange =
+  | { op: "add"; table: string; folders: string[]; title: string | null; url: string | null }
+  | {
+      op: "move";
+      table: string;
+      kind: "bookmark" | "folder";
+      path: string[];
+      toTable: string;
+      toFolders: string[];
+      toTitle: string;
+    }
+  | { op: "remove"; table: string; kind: "bookmark" | "folder"; path: string[] }
+  | { op: "renameTable"; from: string; to: string }
+  | { op: "mergeTable"; from: string; to: string }
+  | { op: "removeTable"; name: string }
+  | { op: "addTree"; table: string; folders: string[]; node: TreeNode }
+  | { op: "addTrees"; table: string; folders: string[]; nodes: TreeNode[] }
+  | {
+      op: "append";
+      table: string;
+      items: { names: string[]; url: string | null; from?: string }[];
+    };
 
-/**
- * A move of an item (and, for a folder, everything in it) to a new path, maybe in another table.
- * @typedef {{ table: string, kind: "bookmark" | "folder", from: string[], toTable: string,
- *   to: string[] }} PathMove
- */
+/** A move of an item (and, for a folder, everything in it) to a new path, maybe in another table. */
+export type PathMove = {
+  table: string;
+  kind: "bookmark" | "folder";
+  from: string[];
+  toTable: string;
+  to: string[];
+};
 
 const BARE = /^[A-Za-z0-9_-]+$/;
 
-/** @param {string} error @returns {{ ok: false, error: string }} */
-const fail = (error) => ({ ok: false, error });
+const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
-/** @param {readonly string[]} a @param {readonly string[]} b */
-const samePath = (a, b) => a.length === b.length && a.every((s, i) => s === b[i]);
+const samePath = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((s, i) => s === b[i]);
 
-/** @param {readonly string[]} names @param {readonly string[]} prefix */
-const startsWith = (names, prefix) =>
+const startsWith = (names: readonly string[], prefix: readonly string[]) =>
   names.length >= prefix.length && prefix.every((s, i) => s === names[i]);
 
 /** A path as an error shows it. */
-const shown = (/** @type {readonly string[]} */ names) => JSON.stringify(names.join("/"));
+const shown = (names: readonly string[]) => JSON.stringify(names.join("/"));
 
 /**
  * A path as a TOML key (D3): always a quoted basic string, `/` in a name as `\/` and `\` as
  * `\\` (quick add's escapes), a folder's with a trailing `/`; then TOML's own escapes, DEL
  * included.
- * @param {readonly string[]} names
- * @param {boolean} folder
  */
-export function bookmarkKey(names, folder) {
+export function bookmarkKey(names: readonly string[], folder: boolean) {
   const text = names.map((n) => n.replace(/[\\/]/g, (c) => `\\${c}`)).join("/");
   return tomlLiteral(folder ? `${text}/` : text);
 }
 
 /** A table's name as its header writes it: bare when it can be, else quoted. */
-export const tableKey = (/** @type {string} */ name) =>
-  BARE.test(name) ? name : tomlLiteral(name);
+export const tableKey = (name: string) => (BARE.test(name) ? name : tomlLiteral(name));
 
 /**
  * Where a key that starts at `row[i]` ends, or -1: a basic or literal string, or a bare key.
  * A dotted key is not one: its table is not a header of its own.
- * @param {string} row
- * @param {number} i
  */
-function keyEnd(row, i) {
+function keyEnd(row: string, i: number) {
   let k = i;
   if (row[k] === '"') {
     for (k++; k < row.length; k++) {
@@ -145,7 +162,7 @@ function keyEnd(row, i) {
     if (k < 0) return -1;
     k++;
   } else {
-    while (k < row.length && /[A-Za-z0-9_-]/.test(/** @type {string} */ (row[k]))) k++;
+    while (k < row.length && /[A-Za-z0-9_-]/.test(row[k]!)) k++;
     if (k === i) return -1;
   }
   let j = k;
@@ -154,7 +171,7 @@ function keyEnd(row, i) {
 }
 
 /** Where the value of the `key = value` line `row` starts, or -1. */
-function valueStart(/** @type {string} */ row) {
+function valueStart(row: string) {
   const ks = row.length - row.trimStart().length;
   const ke = keyEnd(row, ks);
   if (ke < 0) return -1;
@@ -165,16 +182,11 @@ function valueStart(/** @type {string} */ row) {
   return j;
 }
 
-/**
- * The names of a `[a.b."c"]` header line and where it ends, or null.
- * @param {string} row
- * @returns {{ names: string[], start: number, end: number } | null}
- */
-function readHeader(row) {
+/** The names of a `[a.b."c"]` header line and where it ends, or null. */
+function readHeader(row: string): { names: string[]; start: number; end: number } | null {
   const start = row.length - row.trimStart().length;
   if (row[start] !== "[" || row[start + 1] === "[") return null;
-  /** @type {string[]} */
-  const names = [];
+  const names: string[] = [];
   let k = start + 1;
   for (;;) {
     while (row[k] === " " || row[k] === "\t") k++;
@@ -182,14 +194,13 @@ function readHeader(row) {
       let j = k + 1;
       for (; j < row.length && row[j] !== '"'; j++) if (row[j] === "\\") j++;
       if (j >= row.length) return null;
-      /** @type {unknown} */
-      let name;
+      let name: unknown;
       try {
         name = JSON.parse(row.slice(k, j + 1));
       } catch {
         return null; // TOML escapes JSON lacks (\e, \U): not a header this writer rewrites
       }
-      names.push(/** @type {string} */ (name));
+      names.push(name as string);
       k = j + 1;
     } else if (row[k] === "'") {
       const j = row.indexOf("'", k + 1);
@@ -198,7 +209,7 @@ function readHeader(row) {
       k = j + 1;
     } else {
       const j = k;
-      while (k < row.length && /[A-Za-z0-9_-]/.test(/** @type {string} */ (row[k]))) k++;
+      while (k < row.length && /[A-Za-z0-9_-]/.test(row[k]!)) k++;
       if (k === j) return null;
       names.push(row.slice(j, k));
     }
@@ -213,16 +224,15 @@ function readHeader(row) {
  * The bookmarks tables of `text` (bookmarks.toml, or config.toml's inline tables) line by line,
  * or why the line writer cannot edit them: the text does not parse, a table is not a header
  * line of its own, or a line is not a plain `"path" = "url"` line.
- * @param {string} text
- * @returns {{ tables: ScanTable[], value: Record<string, unknown> } | { error: string }}
  */
-export function scanBookmarkLines(text) {
+export function scanBookmarkLines(
+  text: string,
+): { tables: ScanTable[]; value: Record<string, unknown> } | { error: string } {
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok) return { error: `line ${parsed.error.line}: ${parsed.error.message}` };
   const rows = text.split("\n");
   const lineOf = locateKeys(text);
-  /** @type {ScanTable[]} */
-  const tables = [];
+  const tables: ScanTable[] = [];
   const section = parsed.value.bookmarks;
   if (isTable(section)) {
     for (const [name, raw] of Object.entries(section)) {
@@ -234,8 +244,7 @@ export function scanBookmarkLines(text) {
           error: `line ${header}: [bookmarks.${name.slice(0, 80)}] is not a table header of its own; write-back edits only those`,
         };
       }
-      /** @type {ScanLine[]} */
-      const lines = [];
+      const lines: ScanLine[] = [];
       for (const [key, value] of Object.entries(raw)) {
         const at = lineOf(["bookmarks", name, key]) ?? 0;
         const row = rows[at - 1] ?? "";
@@ -253,7 +262,7 @@ export function scanBookmarkLines(text) {
           end,
           names: path.leaf === null ? path.names : [...path.names, path.leaf],
           folder: path.leaf === null,
-          value: /** @type {string} */ (value),
+          value: value as string,
         });
       }
       lines.sort((a, b) => a.line - b.line);
@@ -268,7 +277,7 @@ export function scanBookmarkLines(text) {
  * A parsed document without its bookmarks tables: what an edit must leave alone. A `bookmarks`
  * table left empty counts as none, since removing the last table leaves no `bookmarks` key.
  */
-function rest(/** @type {Record<string, unknown>} */ value) {
+function rest(value: Record<string, unknown>) {
   const out = { ...value };
   if (isTable(out.bookmarks)) {
     const settings = Object.entries(out.bookmarks).filter(([, v]) => !isTable(v));
@@ -285,11 +294,11 @@ function rest(/** @type {Record<string, unknown>} */ value) {
  * where they are, a removed table's too. The result is read again and must hold exactly the
  * tables and lines the operations meant, in order, and every other key unchanged; else nothing
  * is edited.
- * @param {string} text
- * @param {readonly LineOp[]} ops
- * @returns {{ ok: true, text: string } | { ok: false, error: string }}
  */
-export function editBookmarkLines(text, ops) {
+export function editBookmarkLines(
+  text: string,
+  ops: readonly LineOp[],
+): { ok: true; text: string } | { ok: false; error: string } {
   const before = scanBookmarkLines(text);
   if ("error" in before) return fail(before.error);
   const cr = text.includes("\r\n") ? "\r" : "";
@@ -300,21 +309,25 @@ export function editBookmarkLines(text, ops) {
    * in constant time (a merge may move thousands of lines in one edit): a header, an entry (all
    * the rows of one line's value) or any other row. `ref` names an entry: its line number, or a
    * new one's own id.
-   * @typedef {{ text: string, kind: "header" | "entry" | "other", table?: string,
-   *   ref?: number | string, prev: Rec | null, next: Rec | null, gone?: boolean }} Rec
    */
-  /** @type {Map<number, string>} */
-  const headers = new Map(before.tables.map((t) => [t.header, t.name]));
-  /** @type {Map<number, { table: string, end: number }>} */
-  const entries = new Map();
+  type Rec = {
+    text: string;
+    kind: "header" | "entry" | "other";
+    table?: string;
+    ref?: number | string;
+    prev: Rec | null;
+    next: Rec | null;
+    gone?: boolean;
+  };
+  const headers = new Map<number, string>(before.tables.map((t) => [t.header, t.name]));
+  const entries = new Map<number, { table: string; end: number }>();
   for (const t of before.tables) {
     for (const l of t.lines) entries.set(l.line, { table: t.name, end: l.end });
   }
-  /** The list's start, never written. @type {Rec} */
-  const head = { text: "", kind: "other", prev: null, next: null };
+  /** The list's start, never written. */
+  const head: Rec = { text: "", kind: "other", prev: null, next: null };
   let tail = head;
-  /** @param {Rec} anchor @param {Rec} rec */
-  const insertAfter = (anchor, rec) => {
+  const insertAfter = (anchor: Rec, rec: Rec) => {
     rec.prev = anchor;
     rec.next = anchor.next;
     if (anchor.next) anchor.next.prev = rec;
@@ -322,20 +335,19 @@ export function editBookmarkLines(text, ops) {
     if (tail === anchor) tail = rec;
     rec.gone = false;
   };
-  /** @param {Rec} rec */
-  const unlink = (rec) => {
+  const unlink = (rec: Rec) => {
     if (rec.prev) rec.prev.next = rec.next;
     if (rec.next) rec.next.prev = rec.prev;
-    if (tail === rec) tail = /** @type {Rec} */ (rec.prev);
+    if (tail === rec) tail = rec.prev!;
     rec.prev = rec.next = null;
     rec.gone = true;
   };
-  /** @type {Map<number | string, Rec>} each entry by its ref */
-  const recOf = new Map();
-  /** @type {Map<number | string, NewLine>} each entry's line as the edit means it */
-  const lineOf = new Map();
-  /** @type {Map<string, Rec>} each table's header */
-  const headerOf = new Map();
+  /** each entry by its ref */
+  const recOf = new Map<number | string, Rec>();
+  /** each entry's line as the edit means it */
+  const lineOf = new Map<number | string, NewLine>();
+  /** each table's header */
+  const headerOf = new Map<string, Rec>();
   for (const t of before.tables) {
     for (const l of t.lines) {
       lineOf.set(l.line, { names: l.names, folder: l.folder, value: l.value });
@@ -344,11 +356,10 @@ export function editBookmarkLines(text, ops) {
   for (let n = 1; n <= rows.length;) {
     const h = headers.get(n);
     const e = entries.get(n);
-    /** @type {Rec} */
-    let rec;
+    let rec: Rec;
     if (h !== undefined) {
       rec = {
-        text: /** @type {string} */ (rows[n - 1]),
+        text: rows[n - 1]!,
         kind: "header",
         table: h,
         prev: null,
@@ -368,7 +379,7 @@ export function editBookmarkLines(text, ops) {
       recOf.set(n, rec);
       n = e.end + 1;
     } else {
-      rec = { text: /** @type {string} */ (rows[n - 1]), kind: "other", prev: null, next: null };
+      rec = { text: rows[n - 1]!, kind: "other", prev: null, next: null };
       n++;
     }
     insertAfter(tail, rec);
@@ -379,16 +390,12 @@ export function editBookmarkLines(text, ops) {
    * The record after which lines go in `table`: after line `after`; at 0, before the table's
    * first line (and the comment lines right above it, which belong to it); else after the table's
    * last line (or its header).
-   * @param {string} table
-   * @param {number | string | undefined} after
-   * @returns {Rec | null}
    */
-  const insertAt = (table, after) => {
+  const insertAt = (table: string, after: number | string | undefined): Rec | null => {
     const h = headerOf.get(table);
     if (!h) return null;
     if (after === 0) {
-      /** @type {Rec | null} */
-      let first = null;
+      let first: Rec | null = null;
       for (let x = h.next; x && x.kind !== "header"; x = x.next) {
         if (x.kind === "entry" && x.table === table) {
           first = x;
@@ -396,8 +403,8 @@ export function editBookmarkLines(text, ops) {
         }
       }
       if (!first) return h;
-      let a = /** @type {Rec} */ (first.prev);
-      while (a !== h && a.text.trim() !== "") a = /** @type {Rec} */ (a.prev);
+      let a = first.prev!;
+      while (a !== h && a.text.trim() !== "") a = a.prev!;
       return a;
     }
     if (after !== undefined) {
@@ -411,13 +418,13 @@ export function editBookmarkLines(text, ops) {
     return r;
   };
   /** The trailing text (spaces and a comment) after line `n`'s one-line value, without its CR. */
-  const tailOf = (/** @type {number} */ n) => {
+  const tailOf = (n: number) => {
     const row = rows[n - 1] ?? "";
     const vs = valueStart(row);
     const stop = vs < 0 ? -1 : valueEnd(row, vs);
     return stop < 0 ? "" : row.slice(stop).replace(/\r$/, "");
   };
-  const lineText = (/** @type {NewLine} */ l) =>
+  const lineText = (l: NewLine) =>
     `${bookmarkKey(l.names, l.folder)} = ${tomlLiteral(l.value)}${l.keep ? tailOf(l.keep) : ""}${cr}`;
   // Without a line break at its end, the file's last row gets one when a line goes after it.
   const lastRow = text.endsWith("\n") ? null : tail;
@@ -428,8 +435,7 @@ export function editBookmarkLines(text, ops) {
       if (!at) return fail(`no place for the new lines in [bookmarks.${op.table}]`);
       for (const l of op.lines) {
         const ref = l.id ?? `new${++made}`;
-        /** @type {Rec} */
-        const rec = {
+        const rec: Rec = {
           text: lineText(l),
           kind: "entry",
           table: op.table,
@@ -457,7 +463,7 @@ export function editBookmarkLines(text, ops) {
       const line = lineOf.get(op.line);
       if (!rec || rec.gone || !line) return fail(`line ${op.line} is not a bookmark's line`);
       const [first, ...more] = rec.text.split("\n");
-      let row = /** @type {string} */ (first);
+      let row = first!;
       if (op.value !== undefined) {
         const vs = valueStart(row);
         const stop = vs < 0 ? -1 : valueEnd(row, vs);
@@ -485,15 +491,13 @@ export function editBookmarkLines(text, ops) {
       if (headerOf.has(op.name)) return fail(`[bookmarks.${op.name}] is there already`);
       // Before the empty string after the file's last line break, so the file still ends in one.
       const endsEmpty = tail !== head && tail.kind === "other" && tail.text === "";
-      let at = endsEmpty ? /** @type {Rec} */ (tail.prev) : tail;
+      let at = endsEmpty ? tail.prev! : tail;
       if (at !== head && at.text.trim() !== "") {
-        /** @type {Rec} */
-        const blank = { text: cr, kind: "other", prev: null, next: null };
+        const blank: Rec = { text: cr, kind: "other", prev: null, next: null };
         insertAfter(at, blank);
         at = blank;
       }
-      /** @type {Rec} */
-      const header = {
+      const header: Rec = {
         text: `[bookmarks.${tableKey(op.name)}]${cr}`,
         kind: "header",
         table: op.name,
@@ -507,7 +511,7 @@ export function editBookmarkLines(text, ops) {
       const rec = headerOf.get(op.from);
       if (!rec) return fail(`no [bookmarks.${op.from}]`);
       if (headerOf.has(op.to)) return fail(`[bookmarks.${op.to}] is there already`);
-      const h = /** @type {NonNullable<ReturnType<typeof readHeader>>} */ (readHeader(rec.text));
+      const h = readHeader(rec.text)!;
       rec.text = `${rec.text.slice(0, h.start)}[bookmarks.${tableKey(op.to)}]${rec.text.slice(h.end)}`;
       for (let x = head.next; x; x = x.next) if (x.table === op.from) x.table = op.to;
       headerOf.delete(op.from);
@@ -530,20 +534,17 @@ export function editBookmarkLines(text, ops) {
     if (cr && !lastRow.gone && !lastRow.text.endsWith(cr)) lastRow.text += cr;
     tail.text = tail.text.replace(/\r$/, "");
   }
-  /** @type {string[]} */
-  const texts = [];
+  const texts: string[] = [];
   /** The expected model, from the records: each table's lines in order. */
-  /** @type {Map<string, [string[], boolean, string][]>} */
-  const model = new Map();
+  const model = new Map<string, [string[], boolean, string][]>();
   for (let x = head.next; x; x = x.next) {
     texts.push(x.text);
-    if (x.kind === "header")
-      model.set(/** @type {string} */ (x.table), model.get(/** @type {string} */ (x.table)) ?? []);
+    if (x.kind === "header") model.set(x.table!, model.get(x.table!) ?? []);
     else if (x.kind === "entry") {
-      const l = /** @type {NewLine} */ (lineOf.get(/** @type {number | string} */ (x.ref)));
-      const list = model.get(/** @type {string} */ (x.table)) ?? [];
+      const l = lineOf.get(x.ref!)!;
+      const list = model.get(x.table!) ?? [];
       list.push([l.names, l.folder, l.value]);
-      model.set(/** @type {string} */ (x.table), list);
+      model.set(x.table!, list);
     }
   }
   const out = texts.join("\n");
@@ -564,12 +565,11 @@ export function editBookmarkLines(text, ops) {
  * A name as the file may hold it (Behaviour 4, 15): control characters become spaces,
  * bidirectional and invisible ones go, spaces at either end are trimmed, and it is cut to
  * Places' 4,096 characters without splitting a character.
- * @param {string} name
  */
-export function cleanName(name) {
+export function cleanName(name: string) {
   let out = "";
   for (const ch of name) {
-    const c = /** @type {number} */ (ch.codePointAt(0));
+    const c = ch.codePointAt(0)!;
     if (c < 0x20 || c === 0x7f) out += " ";
     // A lone surrogate (a DOM title may hold one) cannot be written as UTF-8 or a TOML escape.
     else if (c >= 0xd800 && c <= 0xdfff) out += "\ufffd";
@@ -587,11 +587,11 @@ export function cleanName(name) {
 /**
  * A URL as a line holds it, or why it cannot be written: the file's own rules (Behaviour 4: no
  * `data:`, only the schemes it allows) and bookmarklets only while they are allowed (D13).
- * @param {string} url
- * @param {BookmarkletsSetting} bookmarklets
- * @returns {{ url: string } | { error: string }}
  */
-export function writableUrl(url, bookmarklets) {
+export function writableUrl(
+  url: string,
+  bookmarklets: BookmarkletsSetting,
+): { url: string } | { error: string } {
   const u = lineUrl(url);
   if ("error" in u) return { error: `${BOOKMARKS_FILE} cannot hold it: ${u.error}` };
   if (isBookmarklet(u.url) && bookmarklets !== "user" && bookmarklets !== "agent") {
@@ -602,27 +602,17 @@ export function writableUrl(url, bookmarklets) {
   return u;
 }
 
-/**
- * The lines of a table at or below folder `path` (its own empty-folder line included).
- * @param {ScanTable} t
- * @param {readonly string[]} path
- */
-const inside = (t, path) =>
+/** The lines of a table at or below folder `path` (its own empty-folder line included). */
+const inside = (t: ScanTable, path: readonly string[]) =>
   t.lines.filter((l) => startsWith(l.names, path) && (l.names.length > path.length || l.folder));
 
 /** The kind of a line's name at depth `d`: a folder when a deeper name follows, or it is one. */
-const kindAt = (/** @type {ScanLine} */ l, /** @type {number} */ d) =>
+const kindAt = (l: ScanLine, d: number) =>
   l.names.length > d + 1 || l.folder ? "folder" : "bookmark";
 
-/**
- * The names folder `path` holds, as `kind\0name`, leaving out the lines in `skip`.
- * @param {ScanTable} t
- * @param {readonly string[]} path
- * @param {ReadonlySet<number>} [skip]
- */
-function childNames(t, path, skip = new Set()) {
-  /** @type {Set<string>} */
-  const names = new Set();
+/** The names folder `path` holds, as `kind\0name`, leaving out the lines in `skip`. */
+function childNames(t: ScanTable, path: readonly string[], skip: ReadonlySet<number> = new Set()) {
+  const names = new Set<string>();
   for (const l of t.lines) {
     if (skip.has(l.line) || l.names.length <= path.length || !startsWith(l.names, path)) continue;
     names.add(`${kindAt(l, path.length)}\0${l.names[path.length]}`);
@@ -633,11 +623,9 @@ function childNames(t, path, skip = new Set()) {
 /**
  * `name`, or `name (2)`, `(3)`, … when folder already holds that name (Behaviour 15; open
  * question 1, answer a): a TOML table cannot hold one key twice.
- * @param {string} name
- * @param {"bookmark" | "folder"} kind
- * @param {Set<string>} taken  updated with the name returned
+ * @param taken  updated with the name returned
  */
-function unique(name, kind, taken) {
+function unique(name: string, kind: "bookmark" | "folder", taken: Set<string>) {
   let out = name;
   for (let n = 2; taken.has(`${kind}\0${out}`); n++) out = `${name} (${n})`;
   taken.add(`${kind}\0${out}`);
@@ -649,22 +637,21 @@ function unique(name, kind, taken) {
  * the empty-folder line of that folder or one above it (D4's empty folders are written only
  * while empty), else after the folder's last line, else (a new folder) at the table's end.
  * Lines in `skip` (being moved away) are no anchor.
- * @param {ScanTable} t
- * @param {readonly string[]} folders
- * @param {NewLine[]} lines
- * @param {ReadonlySet<number>} skip
- * @returns {LineOp[]}
  */
-function place(t, folders, lines, skip) {
+function place(
+  t: ScanTable,
+  folders: readonly string[],
+  lines: NewLine[],
+  skip: ReadonlySet<number>,
+): LineOp[] {
   if (!lines.length) return [];
   const empties = t.lines
     .filter((l) => l.folder && !skip.has(l.line) && startsWith(folders, l.names))
     .sort((a, b) => b.names.length - a.names.length);
   if (empties.length) {
-    const [deepest, ...others] = /** @type {[ScanLine, ...ScanLine[]]} */ (empties);
-    const [first, ...more] = /** @type {[NewLine, ...NewLine[]]} */ (lines);
-    /** @type {LineOp[]} */
-    const ops = [{ op: "replace", line: deepest.line, ...first }];
+    const [deepest, ...others] = empties as [ScanLine, ...ScanLine[]];
+    const [first, ...more] = lines as [NewLine, ...NewLine[]];
+    const ops: LineOp[] = [{ op: "replace", line: deepest.line, ...first }];
     if (more.length) ops.push({ op: "add", table: t.name, after: deepest.line, lines: more });
     for (const l of others) ops.push({ op: "remove", line: l.line });
     return ops;
@@ -677,11 +664,8 @@ function place(t, folders, lines, skip) {
 /**
  * The lines of an item being moved or removed: a bookmark's own line, or every line at or below
  * a folder.
- * @param {ScanTable} t
- * @param {"bookmark" | "folder"} kind
- * @param {readonly string[]} path
  */
-const sourceLines = (t, kind, path) =>
+const sourceLines = (t: ScanTable, kind: "bookmark" | "folder", path: readonly string[]) =>
   kind === "bookmark"
     ? t.lines.filter((l) => !l.folder && samePath(l.names, path))
     : inside(t, path);
@@ -689,17 +673,12 @@ const sourceLines = (t, kind, path) =>
 /**
  * Takes `lines` out of table `t`; when that leaves their folder (not the table itself) with
  * nothing, the first becomes that folder's empty line, so the folder stays as it does in Places.
- * @param {ScanTable} t
- * @param {ScanLine[]} lines
- * @param {readonly string[]} parent
- * @returns {LineOp[]}
  */
-function takeOut(t, lines, parent) {
+function takeOut(t: ScanTable, lines: ScanLine[], parent: readonly string[]): LineOp[] {
   const skip = new Set(lines.map((l) => l.line));
   const emptied = parent.length > 0 && !inside(t, parent).some((l) => !skip.has(l.line));
-  const [first, ...others] = /** @type {[ScanLine, ...ScanLine[]]} */ (lines);
-  /** @type {LineOp[]} */
-  const ops = emptied
+  const [first, ...others] = lines as [ScanLine, ...ScanLine[]];
+  const ops: LineOp[] = emptied
     ? [
         // The folder's line, without the moved line's comment.
         {
@@ -719,20 +698,17 @@ function takeOut(t, lines, parent) {
 /**
  * The lines of a Places subtree written as folder `top` (its children's names made unique per
  * folder, as `named` does in the plan), with the base entries of every item that has a guid.
- * @param {TreeNode} node
- * @param {string[]} top
- * @param {BookmarkletsSetting} bookmarklets
- * @returns {{ lines: NewLine[], entries: BaseEntry[] } | { error: string }}
  */
-function treeLines(node, top, bookmarklets) {
-  /** @type {NewLine[]} */
-  const lines = [];
-  /** @type {BaseEntry[]} */
-  const entries = [];
-  /** @type {[TreeNode, string[]][]} */
-  const stack = [[node, top]];
+function treeLines(
+  node: TreeNode,
+  top: string[],
+  bookmarklets: BookmarkletsSetting,
+): { lines: NewLine[]; entries: BaseEntry[] } | { error: string } {
+  const lines: NewLine[] = [];
+  const entries: BaseEntry[] = [];
+  const stack: [TreeNode, string[]][] = [[node, top]];
   while (stack.length) {
-    const [n, path] = /** @type {[TreeNode, string[]]} */ (stack.pop());
+    const [n, path] = stack.pop()!;
     if (path.length > MAX_BOOKMARK_DEPTH)
       return { error: `deeper than ${MAX_BOOKMARK_DEPTH} folders` };
     if (n.url !== undefined) {
@@ -745,10 +721,8 @@ function treeLines(node, top, bookmarklets) {
     if (n.guid) entries.push({ path, kind: "folder", guid: n.guid });
     const kids = n.children ?? [];
     if (!kids.length) lines.push({ names: path, folder: true, value: "" });
-    /** @type {Set<string>} */
-    const taken = new Set();
-    /** @type {[TreeNode, string[]][]} */
-    const next = [];
+    const taken = new Set<string>();
+    const next: [TreeNode, string[]][] = [];
     for (const c of kids) {
       const kind = c.url !== undefined ? "bookmark" : "folder";
       const title = cleanName(c.title) || (c.url !== undefined ? cleanName(c.url) : "");
@@ -761,6 +735,19 @@ function treeLines(node, top, bookmarklets) {
   return { lines, entries };
 }
 
+/** An edit `editBookmarks` made, or found nothing to make. */
+export type BookmarksEdit = {
+  ok: true;
+  text: string;
+  path: string[];
+  moves: PathMove[];
+  entries: BaseEntry[];
+  removed: number;
+  written: number;
+  unchanged: boolean;
+  renamed?: { from: string; to: string };
+};
+
 /**
  * The edit of the bookmarks file (`text`, bookmarks.toml or config.toml) that one of Vimma's
  * bookmark changes makes (Behaviour 10, 15; D10). Names are cleaned and made unique in their
@@ -771,34 +758,25 @@ function treeLines(node, top, bookmarklets) {
  * `entries`: the base entries of a subtree written from Places; `removed`: bookmarks removed;
  * `written`: lines an `append` wrote (it skips what the file cannot hold); `unchanged`: there was
  * nothing to write.
- * @param {string} text
- * @param {BookmarksSource} source
- * @param {BookmarkChange} change
- * @param {{ bookmarklets: BookmarkletsSetting }} options
- * @returns {{ ok: true, text: string, path: string[], moves: PathMove[], entries: BaseEntry[],
- *   removed: number, written: number, unchanged: boolean,
- *   renamed?: { from: string, to: string } } | { ok: false, error: string }}
  */
-export function editBookmarks(text, source, change, { bookmarklets }) {
+export function editBookmarks(
+  text: string,
+  source: BookmarksSource,
+  change: BookmarkChange,
+  { bookmarklets }: { bookmarklets: BookmarkletsSetting },
+): BookmarksEdit | { ok: false; error: string } {
   const s = scanBookmarkLines(text);
   if ("error" in s) return fail(`${source}: ${s.error}`);
-  const table = (/** @type {string} */ name) => s.tables.find((t) => t.name === name);
-  const missing = (/** @type {string} */ name) =>
-    fail(`${source} has no [bookmarks.${name.slice(0, 80)}]`);
-  /** @type {LineOp[]} */
-  let ops = [];
-  /** @type {string[]} */
-  let path = [];
-  /** @type {PathMove[]} */
-  const moves = [];
-  /** @type {BaseEntry[]} */
-  let entries = [];
+  const table = (name: string) => s.tables.find((t) => t.name === name);
+  const missing = (name: string) => fail(`${source} has no [bookmarks.${name.slice(0, 80)}]`);
+  let ops: LineOp[] = [];
+  let path: string[] = [];
+  const moves: PathMove[] = [];
+  let entries: BaseEntry[] = [];
   let removed = 0;
   let written = 0;
-  /** @type {{ from: string, to: string } | undefined} */
-  let renamed;
-  /** @param {readonly string[]} names */
-  const cleanAll = (names) => {
+  let renamed: { from: string; to: string } | undefined;
+  const cleanAll = (names: readonly string[]) => {
     const out = names.map(cleanName);
     return out.some((n) => !n) ? null : out;
   };
@@ -840,7 +818,7 @@ export function editBookmarks(text, source, change, { bookmarklets }) {
       if (change.kind === "folder" && from === to && startsWith(folders, change.path)) {
         return fail("move: not into itself");
       }
-      const first = /** @type {ScanLine} */ (src[0]);
+      const first = src[0]!;
       const title =
         cleanName(change.toTitle) || (change.kind === "bookmark" ? cleanName(first.value) : "");
       if (!title) return fail("rename: empty name");
@@ -852,8 +830,7 @@ export function editBookmarks(text, source, change, { bookmarklets }) {
         return { ok: true, text, path, moves, entries, removed, written, unchanged: true };
       }
       const depth = change.path.length;
-      /** @type {(l: ScanLine) => NewLine} */
-      const moved = (l) => ({
+      const moved = (l: ScanLine): NewLine => ({
         names: [...path, ...l.names.slice(depth)],
         folder: l.folder,
         value: l.value,
@@ -899,21 +876,20 @@ export function editBookmarks(text, source, change, { bookmarklets }) {
       if (!from) return missing(change.from);
       if (!to) return missing(change.to);
       const taken = childNames(to, []);
-      /** @type {Map<string, string>} each top-level item of `from` → its name in `to` */
-      const names = new Map();
-      /** @type {NewLine[]} */
-      const lines = [];
+      /** each top-level item of `from` → its name in `to` */
+      const names = new Map<string, string>();
+      const lines: NewLine[] = [];
       for (const l of from.lines) {
         const kind = kindAt(l, 0);
         const key = `${kind}\0${l.names[0]}`;
         let name = names.get(key);
         if (name === undefined) {
-          name = unique(/** @type {string} */ (l.names[0]), kind, taken);
+          name = unique(l.names[0]!, kind, taken);
           names.set(key, name);
           moves.push({
             table: change.from,
             kind,
-            from: [/** @type {string} */ (l.names[0])],
+            from: [l.names[0]!],
             toTable: change.to,
             to: [name],
           });
@@ -940,8 +916,7 @@ export function editBookmarks(text, source, change, { bookmarklets }) {
       if (!folders) return fail("move: empty folder name");
       const nodes = change.op === "addTree" ? [change.node] : change.nodes;
       const taken = childNames(t, folders);
-      /** @type {NewLine[]} */
-      const lines = [];
+      const lines: NewLine[] = [];
       for (const node of nodes) {
         const kind = node.url !== undefined ? "bookmark" : "folder";
         const title = cleanName(node.title) || (node.url !== undefined ? cleanName(node.url) : "");
@@ -960,19 +935,15 @@ export function editBookmarks(text, source, change, { bookmarklets }) {
     case "append": {
       const t = table(change.table);
       if (!t) return missing(change.table);
-      /** @type {Set<string>} */
-      const have = new Set(t.lines.map((l) => `${l.folder}\0${l.names.join("\0")}`));
-      /** @type {NewLine[]} */
-      const lines = [];
-      /** @type {Set<number>} */
-      const gone = new Set();
+      const have = new Set<string>(t.lines.map((l) => `${l.folder}\0${l.names.join("\0")}`));
+      const lines: NewLine[] = [];
+      const gone = new Set<number>();
       for (const item of change.items) {
         const names = item.names;
         // Only names the file holds as they are: else the plan could not match them again.
         if (!names.length || names.length > MAX_BOOKMARK_DEPTH) continue;
         if (names.some((n) => cleanName(n) !== n || !n)) continue;
-        /** @type {string} */
-        let value = "";
+        let value: string = "";
         if (item.url !== null) {
           const u = writableUrl(item.url, bookmarklets);
           if ("error" in u) continue;
@@ -992,7 +963,7 @@ export function editBookmarks(text, source, change, { bookmarklets }) {
       if (!lines.length)
         return { ok: true, text, path, moves, entries, removed, written, unchanged: true };
       ops = [
-        ...[...gone].map((line) => /** @type {LineOp} */ ({ op: "remove", line })),
+        ...[...gone].map((line): LineOp => ({ op: "remove", line })),
         { op: "add", table: change.table, lines },
       ];
       break;
@@ -1023,12 +994,14 @@ export function editBookmarks(text, source, change, { bookmarklets }) {
 /**
  * Where `guid` is in the base: a table's folder (`kind: "table"`), or an item by its table and
  * path; null when the base does not know it.
- * @param {{ tables: Base["tables"] } | null} base
- * @param {string} guid
- * @returns {{ table: string, kind: "table", path: string[] }
- *   | { table: string, kind: "bookmark" | "folder", path: string[] } | null}
  */
-export function locateInBase(base, guid) {
+export function locateInBase(
+  base: { tables: Base["tables"] } | null,
+  guid: string,
+):
+  | { table: string; kind: "table"; path: string[] }
+  | { table: string; kind: "bookmark" | "folder"; path: string[] }
+  | null {
   for (const t of base?.tables ?? []) {
     if (t.folder === guid) return { table: t.name, kind: "table", path: [] };
     const e = t.entries.find((x) => x.guid === guid);
@@ -1040,31 +1013,30 @@ export function locateInBase(base, guid) {
 /**
  * Whether base entry `e` is the item at `path` (a bookmark's own entry), or at or below folder
  * `path`.
- * @param {BaseEntry} e
- * @param {"bookmark" | "folder"} kind
- * @param {readonly string[]} path
  */
-const covers = (e, kind, path) =>
+const covers = (e: BaseEntry, kind: "bookmark" | "folder", path: readonly string[]) =>
   kind === "bookmark"
     ? e.kind === "bookmark" && samePath(e.path, path)
     : startsWith(e.path, path) && (e.path.length > path.length || e.kind === "folder");
+
+/** An edit of the base, as `baseAfterEdit` takes it. */
+export type BaseEdit = {
+  renameTable?: { from: string; to: string };
+  moves?: readonly PathMove[];
+  drop?: readonly { table: string; kind: "bookmark" | "folder"; path: string[] }[];
+  add?: readonly { table: string; entries: readonly BaseEntry[] }[];
+  removeTable?: string;
+};
 
 /**
  * The base after one of Vimma's edits (D4), so that the run that follows finds each moved item
  * by its guid at its new path, even where a URL alone would not tell two bookmarks apart: a
  * table renamed, items moved (into another table too), dropped (moved out of the file), added
  * (moved in from Places, with their guids), a table removed.
- * @template {{ tables: Base["tables"] }} B
- * @param {B} base
- * @param {{ renameTable?: { from: string, to: string }, moves?: readonly PathMove[],
- *   drop?: readonly { table: string, kind: "bookmark" | "folder", path: string[] }[],
- *   add?: readonly { table: string, entries: readonly BaseEntry[] }[],
- *   removeTable?: string }} edit
- * @returns {B}
  */
-export function baseAfterEdit(base, edit) {
+export function baseAfterEdit<B extends { tables: Base["tables"] }>(base: B, edit: BaseEdit): B {
   const next = structuredClone(base);
-  const table = (/** @type {string} */ name) => next.tables.find((t) => t.name === name);
+  const table = (name: string) => next.tables.find((t) => t.name === name);
   if (edit.renameTable) {
     const t = table(edit.renameTable.from);
     if (t) t.name = edit.renameTable.to;
@@ -1086,7 +1058,7 @@ export function baseAfterEdit(base, edit) {
   }
   for (const a of edit.add ?? []) {
     const t = table(a.table);
-    if (t) t.entries.push(...structuredClone(/** @type {BaseEntry[]} */ (a.entries)));
+    if (t) t.entries.push(...structuredClone(a.entries as BaseEntry[]));
   }
   if (edit.removeTable !== undefined) {
     next.tables = next.tables.filter((t) => t.name !== edit.removeTable);
@@ -1109,16 +1081,15 @@ export const PUT_BACK_WINDOW_MS = 10 * 60 * 1000;
  * An item counts once per `round` (default 0): a title and a URL put back by one apply are one
  * put-back, but the closing compare's apply puts back a change that landed after the first
  * apply, so it is another round (#1595).
- * @param {Map<string, number[]>} history  each item's put-back times, kept by the caller
- * @param {readonly { table: string, id: string, round?: number }[]} items
- * @param {number} now
- * @returns {string[]}
+ * @param history  each item's put-back times, kept by the caller
  */
-export function notePutBacks(history, items, now) {
-  /** @type {Set<string>} */
-  const tripped = new Set();
-  /** @type {Set<string>} */
-  const seen = new Set();
+export function notePutBacks(
+  history: Map<string, number[]>,
+  items: readonly { table: string; id: string; round?: number }[],
+  now: number,
+): string[] {
+  const tripped = new Set<string>();
+  const seen = new Set<string>();
   for (const { table, id, round = 0 } of items) {
     const key = `${table}\0${id}`;
     if (seen.has(`${round}\0${key}`)) continue;
@@ -1141,15 +1112,9 @@ export function notePutBacks(history, items, now) {
  * an edit's re-read is queued after the edit's task, not awaited inside it.
  */
 export function serialQueue() {
-  /** @type {Promise<unknown>} */
-  let tail = Promise.resolve();
+  let tail: Promise<unknown> = Promise.resolve();
   return {
-    /**
-     * @template T
-     * @param {() => Promise<T> | T} task
-     * @returns {Promise<T>}
-     */
-    run(task) {
+    run<T>(task: () => Promise<T> | T): Promise<T> {
       const run = tail.then(() => task());
       tail = run.then(
         () => {},
@@ -1159,8 +1124,7 @@ export function serialQueue() {
     },
     /** Settles once every task queued so far, and every task they queued, has ended. */
     async idle() {
-      /** @type {Promise<unknown>} */
-      let seen;
+      let seen: Promise<unknown>;
       do {
         seen = tail;
         await seen;
