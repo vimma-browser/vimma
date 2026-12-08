@@ -263,7 +263,7 @@ comes back in through steps 1 to 3 with a one-time ticket instead of the token:
    discovery file for it.
 2. The ticket and port reach the CLI's `vimma-ctl mcp` only in the environment of the MCP
    configuration Vimma writes (`VIMMA_AGENT_TICKET`, `VIMMA_AGENT_PORT`, in core
-   `agent-cli.mjs`), never on a command line. `Env::from_process` and `AgentTicket::discovery` in
+   `agent-cli.ts`), never on a command line. `Env::from_process` and `AgentTicket::discovery` in
    `discovery.rs` read them; the discovery file is then never read.
 3. The hello names the ticket only by its id, HMAC-SHA256 of the ticket over `vimma-ticket` NUL;
    the server proves it knows the ticket before the client sends it.
