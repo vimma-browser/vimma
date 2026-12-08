@@ -36,7 +36,7 @@ import {
   judgeManifest,
   parseManifest,
   verifyManifest,
-} from "../../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../../packages/vimma-core/src/updates/updates.ts";
 import { addSignaturePlaceholder, readMar, verifyMar } from "../../update/mar.ts";
 import { testKey } from "../../test/test-keys.ts";
 

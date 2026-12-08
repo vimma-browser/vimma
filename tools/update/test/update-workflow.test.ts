@@ -17,7 +17,7 @@ import {
   base64Encode,
   spkiKeyId,
   verifyManifest,
-} from "../../../packages/vimma-core/src/updates/updates.mjs";
+} from "../../../packages/vimma-core/src/updates/updates.ts";
 import { buildManifest, buildNightlyManifest, serialAt } from "../manifest.ts";
 import { addSignaturePlaceholder, insertSignature, readMar, verifyMar } from "../mar.ts";
 

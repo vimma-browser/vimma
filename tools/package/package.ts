@@ -36,7 +36,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { REPO } from "../repo.ts";
-import { PKGBUILD_INSTALL_COMMAND } from "../../packages/vimma-core/src/updates/updates.mjs";
+import { PKGBUILD_INSTALL_COMMAND } from "../../packages/vimma-core/src/updates/updates.ts";
 import { addCtlComponent } from "./sbom.ts";
 
 /** SemVer with an optional pre-release, as version-files.mjs accepts (plan §7). */

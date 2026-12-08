@@ -7,9 +7,8 @@
 // security update, and the restart question once one is installed (m6a-updater Behaviour 6). Pure rules; the host (updates/VimmaUpdates.sys.mjs, host/update-ui.mjs)
 // brings the clock, the prefs and the windows.
 
-import { FLATPAK_UPDATE_COMMAND } from "./updates.mjs";
-
-/** @import { InstallType, Offer } from "./updates.mjs" */
+import { FLATPAK_UPDATE_COMMAND } from "./updates.ts";
+import type { InstallType, Offer } from "./updates.ts";
 
 /** A failed attempt (host unreachable) is tried again after this, not at every start. */
 export const CHECK_RETRY_MS = 600_000;
@@ -30,11 +29,24 @@ export const RESTART_REASK_MS = 24 * 3_600_000;
  * was unreachable is tried again, but not sooner than CHECK_RETRY_MS after it, so restarting
  * Vimma in a loop sends no burst of requests. A last check in the future (the clock was set
  * back) makes one due, so a wrong clock never stops checks.
- * @param {{ enabled: boolean, installType: InstallType, okAt: number | null,
- *   triedAt: number | null, now: number, intervalSeconds: number }} input
+ * @param input
  *   `okAt`: the last check that got a verified answer; `triedAt`: the last attempt of any kind
  */
-export function checkDue({ enabled, installType, okAt, triedAt, now, intervalSeconds }) {
+export function checkDue({
+  enabled,
+  installType,
+  okAt,
+  triedAt,
+  now,
+  intervalSeconds,
+}: {
+  enabled: boolean;
+  installType: InstallType;
+  okAt: number | null;
+  triedAt: number | null;
+  now: number;
+  intervalSeconds: number;
+}): boolean {
   if (!enabled || installType === "source") return false;
   if (triedAt !== null && triedAt <= now && now - triedAt < CHECK_RETRY_MS) return false;
   if (okAt === null || okAt > now) return true;
@@ -45,20 +57,25 @@ export function checkDue({ enabled, installType, okAt, triedAt, now, intervalSec
  * How far an AppImage got with replacing its own file (spec m6a-updater, decision 19): `none`
  * when it does not (another install type, or the replacement failed), `pending` while it
  * downloads, `staged` once the new file is in place.
- * @typedef {"none" | "pending" | "staged"} Stage
  */
+export type Stage = "none" | "pending" | "staged";
+
+type Announce = {
+  enabled: boolean;
+  installType: InstallType;
+  offer: Offer | null;
+  announced: string;
+  stage?: Stage;
+};
 
 /**
  * The one-time message for an offer whose version was not announced before, or null. It
  * names `:update`, or for a Flatpak the command itself. An
  * AppImage that is replacing its file waits until it is done, then says to restart.
- * @param {{ enabled: boolean, installType: InstallType, offer: Offer | null,
- *   announced: string, stage?: Stage }} input  `announced`: the last version announced (pref),
- *   "" for none
- * @returns {string | null}
+ * @param input  `announced`: the last version announced (pref), "" for none
  */
 // Stryker disable next-line StringLiteral: stage is only compared with "pending" and "staged" here
-export function announcement({ enabled, installType, offer, announced, stage = "none" }) {
+export function announcement({ enabled, installType, offer, announced, stage = "none" }: Announce) {
   if (!enabled || installType === "source" || !offer) return null;
   if (offer.displayVersion === announced || stage === "pending") return null;
   const what = offer.urgent ? "fixes security issues" : "is available";
@@ -77,11 +94,24 @@ export function announcement({ enabled, installType, offer, announced, stage = "
  * Whether to ask the security question now: an urgent offer, a version not asked about in
  * this session, checks on, not a source build, and a normal window. An AppImage that replaces
  * its own file has no command to show.
- * @param {{ enabled: boolean, installType: InstallType, offer: Offer | null,
- *   asked: readonly string[], privateWindow: boolean, stage?: Stage }} input
+ * @param input
  *   `asked`: the versions asked about in this session
  */
-export function shouldAsk({ enabled, installType, offer, asked, privateWindow, stage = "none" }) {
+export function shouldAsk({
+  enabled,
+  installType,
+  offer,
+  asked,
+  privateWindow,
+  stage = "none",
+}: {
+  enabled: boolean;
+  installType: InstallType;
+  offer: Offer | null;
+  asked: readonly string[];
+  privateWindow: boolean;
+  stage?: Stage;
+}): boolean {
   if (!enabled || installType === "source" || privateWindow || stage !== "none") return false;
   return !!offer?.urgent && !asked.includes(offer.displayVersion);
 }
@@ -91,8 +121,7 @@ export function shouldAsk({ enabled, installType, offer, asked, privateWindow, s
  * in place (`staged`), checks on, not a source build, a normal window, and the version not
  * answered in this session, or answered at least RESTART_REASK_MS ago. An answer time in the
  * future (the clock was set back) asks again, so a wrong clock never silences it.
- * @param {{ enabled: boolean, installType: InstallType, offer: Offer | null, stage: Stage,
- *   dismissed: Readonly<Record<string, number>>, now: number, privateWindow: boolean }} input
+ * @param input
  *   `dismissed`: when each version's question was answered in this session
  */
 export function shouldAskRestart({
@@ -103,7 +132,15 @@ export function shouldAskRestart({
   dismissed,
   now,
   privateWindow,
-}) {
+}: {
+  enabled: boolean;
+  installType: InstallType;
+  offer: Offer | null;
+  stage: Stage;
+  dismissed: Readonly<Record<string, number>>;
+  now: number;
+  privateWindow: boolean;
+}): boolean {
   if (!enabled || installType === "source" || privateWindow || stage !== "staged") return false;
   if (!offer?.urgent) return false;
   const at = dismissed[offer.displayVersion];
@@ -115,9 +152,11 @@ export function shouldAskRestart({
  * The restart question. A restart closes the private workspace's tabs, which session restore
  * does not bring back, so it says so when there are any; when session restore brings no tab back
  * (core/restart.mjs restartKeepsTabs), it says that instead.
- * @param {Offer} offer @param {{ privateTabs: boolean, tabsKept: boolean }} loses
  */
-export function restartQuestion(offer, { privateTabs, tabsKept }) {
+export function restartQuestion(
+  offer: Offer,
+  { privateTabs, tabsKept }: { privateTabs: boolean; tabsKept: boolean },
+): string {
   const what = !tabsKept
     ? "Tabs will not come back."
     : privateTabs
@@ -126,17 +165,14 @@ export function restartQuestion(offer, { privateTabs, tabsKept }) {
   return `Security update ${offer.displayVersion} is ready. Restart now? ${what} (y/N)`;
 }
 
-/** @param {Offer} offer */
-export function securityQuestion(offer) {
+export function securityQuestion(offer: Offer): string {
   return `Vimma ${offer.displayVersion} fixes security issues. Show the update command? (y/N)`;
 }
 
 /**
  * A key as the question reads it (key notation, keys.mjs): `y` shows the steps; any other key
  * says no, as every `y/N` in Vimma.
- * @param {string} key
- * @returns {"yes" | "no"}
  */
-export function questionAnswer(key) {
+export function questionAnswer(key: string): "yes" | "no" {
   return key === "y" || key === "Y" || key === "shift+y" ? "yes" : "no";
 }

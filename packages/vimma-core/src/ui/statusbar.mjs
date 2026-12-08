@@ -136,7 +136,7 @@ function paneText({ index, count, hidden, split, splits = 1 }) {
  * characters, and `seq`, which changes on every focus and move, so that each is spoken.
  * @typedef {{ kind: string, length: number, seq: number }} ElementStatus
  */
-/** @import { UpdateNotice } from "../updates/updates.mjs" */
+/** @import { UpdateNotice } from "../updates/updates.ts" */
 
 /** @typedef {"secure" | "insecure" | "neutral"} SecurityLevel */
 

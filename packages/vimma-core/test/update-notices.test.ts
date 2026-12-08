@@ -13,8 +13,8 @@ import {
   securityQuestion,
   shouldAsk,
   shouldAskRestart,
-} from "../src/updates/update-notices.mjs";
-import type { Offer } from "../src/updates/updates.mjs";
+} from "../src/updates/update-notices.ts";
+import type { Offer } from "../src/updates/updates.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 9, 17, 12);

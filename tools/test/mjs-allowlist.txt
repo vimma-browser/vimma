@@ -130,11 +130,6 @@ packages/vimma-core/src/ui/sitepermissions.mjs
 packages/vimma-core/src/ui/statusbar.mjs
 packages/vimma-core/src/ui/tabline.mjs
 packages/vimma-core/src/ui/tabsearch.mjs
-packages/vimma-core/src/updates/appimage-update.mjs
-packages/vimma-core/src/updates/restart.mjs
-packages/vimma-core/src/updates/update-keys.mjs
-packages/vimma-core/src/updates/update-notices.mjs
-packages/vimma-core/src/updates/updates.mjs
 packages/vimma-core/src/workspaces/closelast.mjs
 packages/vimma-core/src/workspaces/hyprswap.mjs
 packages/vimma-core/src/workspaces/nativeswap.mjs

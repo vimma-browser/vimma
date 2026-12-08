@@ -47,7 +47,7 @@ export * from "./workspaces/tempcontainers.mjs";
 export * from "./keys/prompt-keys.mjs";
 export * from "./system/default-browser.mjs";
 export * from "./workspaces/hyprswap.mjs";
-export * from "./updates/updates.mjs";
+export * from "./updates/updates.ts";
 export * from "./control/ctl-version.mjs";
 export * from "./ui/grep.mjs";
 export * from "./page/pdf.mjs";

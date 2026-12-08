@@ -1,5 +1,5 @@
 // docs/specs/m6a-updater.md "Delivery" (sub-PR 2) and decision 39: the manifest check's pinned
-// keys (packages/vimma-core/src/updates/update-keys.mjs) are generated from the certificates
+// keys (packages/vimma-core/src/updates/update-keys.ts) are generated from the certificates
 // Firefox's updater embeds (configs/updater/*.der), so the two verifiers trust
 // the same keys from one source. The certificates are made in the test over test-keys.ts's keys.
 import { describe, expect, it } from "vitest";
@@ -15,7 +15,7 @@ import {
   readCertificates,
   renderUpdateKeys,
 } from "../gen-update-keys.ts";
-import { spkiKeyId } from "../../../packages/vimma-core/src/updates/updates.mjs";
+import { spkiKeyId } from "../../../packages/vimma-core/src/updates/updates.ts";
 
 const SCRIPT = new URL("../gen-update-keys.ts", import.meta.url).pathname;
 const ROOT = new URL("../../../", import.meta.url).pathname;
@@ -51,7 +51,7 @@ function certificate(dir: string, file: string, cn: string) {
 /** Imports a generated module from a file and returns its UPDATE_KEYS. */
 async function load(text: string) {
   const dir = tempDir("vimma-update-keys-mod-");
-  const file = join(dir, "update-keys.mjs");
+  const file = join(dir, "update-keys.ts");
   writeFileSync(file, text);
   return (await import(file)).UPDATE_KEYS;
 }
@@ -133,7 +133,7 @@ describe("gen-update-keys: update-keys.mjs from the updater's certificates", () 
     const dir = tempDir("vimma-update-keys-");
     const primary = certificate(dir, "primary.der", "Vimma update signing primary");
     writeFileSync(join(dir, "secondary.der"), primary);
-    const out = join(dir, "update-keys.mjs");
+    const out = join(dir, "update-keys.ts");
     const run = (args: string[]) =>
       execFileSync(process.execPath, [SCRIPT, "--certs", dir, "--out", out, ...args], {
         encoding: "utf8",
