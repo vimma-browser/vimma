@@ -13,6 +13,7 @@ import {
   closePane,
   createPanes,
   focusPane,
+  isHidden,
   leaves,
   paneOfTab,
   setPaneTab,
@@ -192,14 +193,19 @@ function checkNewTab(s: Workspaces, tabId: string, except?: string) {
 
 /**
  * Makes `tabId` (already in `w.tabs`) the active tab: focus its pane, or show it in the focused one.
+ * A hidden view is left as it is for a tab outside it: that tab shows alone over the view
+ * (docs/specs/side-panel-unsplit.md decisions 21 and 24).
  */
 function showTab(w: WorkspaceState, tabId: string): WorkspaceState {
+  // The active tab is the focused pane's, or the one shown alone over a hidden view (the
+  // snapshot reader and withPanes keep it so): nothing to change.
+  if (w.activeTab === tabId) return w;
   const panes = w.panes!;
   const shownIn = paneOfTab(panes, tabId);
-  const next = shownIn ? focusPane(panes, shownIn) : setPaneTab(panes, panes.focus, tabId);
-  return next === panes && w.activeTab === tabId
-    ? w
-    : updateWs(w, { panes: next, activeTab: tabId });
+  let next = panes;
+  if (shownIn) next = focusPane(panes, shownIn);
+  else if (!isHidden(panes)) next = setPaneTab(panes, panes.focus, tabId);
+  return updateWs(w, { panes: next, activeTab: tabId });
 }
 
 /**
