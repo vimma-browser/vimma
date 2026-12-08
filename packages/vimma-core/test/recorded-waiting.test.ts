@@ -12,8 +12,8 @@ import {
   readWaiting,
   waitingText,
 } from "../src/api/recorded-waiting.mjs";
-import { readDescription } from "../src/api/recorded-description.mjs";
-import type { RecordedDescription } from "../src/api/recorded-description.mjs";
+import { readDescription } from "../src/api/recorded-description.ts";
+import type { RecordedDescription } from "../src/api/recorded-description.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 6, 12);

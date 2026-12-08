@@ -21,7 +21,7 @@ import {
   valueFits,
 } from "./api-agent.ts";
 import { ApiRequestError, buildRequest } from "./api-request.ts";
-import { buildRecordedRequest } from "./recorded-request.mjs";
+import { buildRecordedRequest } from "./recorded-request.ts";
 
 import type { ApiRequest } from "./api-request.ts";
 import type { ApiIndex } from "./openapi-index.ts";

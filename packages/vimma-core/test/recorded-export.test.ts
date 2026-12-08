@@ -8,7 +8,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { buildIndex } from "../src/api/openapi-index.ts";
-import { readDescription } from "../src/api/recorded-description.mjs";
+import { readDescription } from "../src/api/recorded-description.ts";
 import {
   INFO_DESCRIPTION,
   LEFT_OUT_REASONS,

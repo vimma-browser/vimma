@@ -11,9 +11,9 @@ import {
   mergeShapes,
   operationId,
   shapeOf,
-} from "../src/api/recorded-shape.mjs";
-import type { Observation } from "../src/api/recorded-shape.mjs";
-import type { FieldShape, RecordedOperation } from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-shape.ts";
+import type { Observation } from "../src/api/recorded-shape.ts";
+import type { FieldShape, RecordedOperation } from "../src/api/recorded-description.ts";
 
 const SITE = "shop.example";
 const DAY = "2026-12-03";

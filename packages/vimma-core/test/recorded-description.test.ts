@@ -18,7 +18,7 @@ import {
   isOwnHost,
   readDescription,
   siteProblem,
-} from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-description.ts";
 
 const FIXTURE = readFileSync(
   new URL("./fixtures/recorded/shop.recorded.json", import.meta.url),

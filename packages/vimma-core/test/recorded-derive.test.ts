@@ -3,8 +3,8 @@
 // earlier reply of a read, is described by its source; its value is never kept (behaviour 10).
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.mjs";
-import type { Observation } from "../src/api/recorded-shape.mjs";
+import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.ts";
+import type { Observation } from "../src/api/recorded-shape.ts";
 import {
   DerivedTracker,
   MAX_DERIVED_CHARS,
@@ -17,14 +17,14 @@ import {
   derivedText,
   sentCookies,
   type JarCookie,
-} from "../src/api/recorded-derive.mjs";
+} from "../src/api/recorded-derive.ts";
 import {
   descriptionText,
   readDescription,
   type DerivedParam,
   type DerivedValue,
   type RecordedOperation,
-} from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-description.ts";
 
 const SITE = "shop.example";
 const DAY = "2026-12-03";

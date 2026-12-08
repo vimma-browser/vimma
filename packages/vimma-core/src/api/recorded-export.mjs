@@ -14,9 +14,9 @@
 
 import { BARE_MEDIA_TYPE } from "./recorded-constants.mjs";
 
-/** @typedef {import("./recorded-description.mjs").RecordedDescription} RecordedDescription */
-/** @typedef {import("./recorded-description.mjs").RecordedOperation} RecordedOperation */
-/** @typedef {import("./recorded-description.mjs").FieldShape} FieldShape */
+/** @typedef {import("./recorded-description.ts").RecordedDescription} RecordedDescription */
+/** @typedef {import("./recorded-description.ts").RecordedOperation} RecordedOperation */
+/** @typedef {import("./recorded-description.ts").FieldShape} FieldShape */
 /** @typedef {"graphql" | "method" | "same path on another host" | "same path"} LeftOutReason */
 /** @typedef {{ id: string, reason: LeftOutReason }} LeftOut */
 
@@ -169,7 +169,7 @@ const STRING = () => ordered([["type", "string"]]);
 /**
  * A header parameter, required with its source for a derived value (behaviour 11).
  * @param {string} name
- * @param {import("./recorded-description.mjs").DerivedValue | undefined} derived
+ * @param {import("./recorded-description.ts").DerivedValue | undefined} derived
  */
 function headerParameter(name, derived) {
   if (!derived) {

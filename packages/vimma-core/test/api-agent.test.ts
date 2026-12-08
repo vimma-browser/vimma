@@ -30,15 +30,15 @@ import {
   writeFields,
   writeRecord,
 } from "../src/api/api-agent.ts";
-import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
+import { derivedSourceFields } from "../src/api/recorded-derive.ts";
 import { recordLine } from "../src/agent/agent-store.ts";
 import { buildRequest } from "../src/api/api-request.ts";
 import { buildIndex } from "../src/api/openapi-index.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
 import { readFileSync } from "node:fs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
 import { validateMessage } from "../src/control/control.ts";
 
 const DESCRIPTION = {
