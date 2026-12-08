@@ -42,11 +42,11 @@ const { CONFIG_READ_TOPIC } = ChromeUtils.importESModule(
 const { stepKeys } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/setup-steps.mjs",
 );
-const drawKeys = () => {
+const drawKeys = (): void => {
   const keymap = VimmaHost.baseKeymap();
   for (const part of document.querySelectorAll(".hint [data-action]")) {
-    const key = stepKeys(keymap, /** @type {HTMLElement} */ (part).dataset.action ?? "")[0];
-    /** @type {HTMLElement} */ (part).hidden = !key;
+    const key = stepKeys(keymap, (part as HTMLElement).dataset.action ?? "")[0];
+    (part as HTMLElement).hidden = !key;
     const kbd = part.querySelector("kbd");
     if (key && kbd) kbd.textContent = key;
   }
@@ -59,8 +59,7 @@ window.addEventListener("unload", () => Services.obs.removeObserver(drawKeys, CO
 // own (surfer.json displayVersion -> MOZ_APP_VERSION_DISPLAY, what `vimma --version` prints)
 // and the Firefox it is built on (appinfo.version, spec m0-app-version).
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
-/** @param {string} id @param {string} text */
-const fill = (id, text) => {
+const fill = (id: string, text: string): void => {
   const el = document.getElementById(id);
   if (el) el.textContent = text;
 };

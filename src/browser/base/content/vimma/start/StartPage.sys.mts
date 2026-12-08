@@ -10,7 +10,7 @@
 // process, and the URL bar stays empty because it is BROWSER_NEW_TAB_URL (isInitialPage,
 // isBlankPageURL).
 
-const lazy = /** @type {Lazy<"AboutNewTab">} */ ({});
+const lazy = {} as Lazy<"AboutNewTab">;
 ChromeUtils.defineESModuleGetters(lazy, {
   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
 });
@@ -50,40 +50,36 @@ let firefoxServed = false;
 // channels are dropped, so a page that has reached its process holds nothing. Firefox's wrapper
 // for the loads it holds until its newtab add-on starts (AboutNewTabRedirector's suspended
 // channels, SuspendableChannelWrapper::IsPending) counts as loading until then, opened or not.
-/** @type {Set<nsIChannel>} */
-const inFlight = new Set();
+const inFlight = new Set<nsIChannel>();
 
 /** Whether a Firefox channel handed out is still loading; drops the ones that finished. */
-function firefoxLoading() {
+function firefoxLoading(): boolean {
   for (const channel of inFlight) if (!channel.isPending()) inFlight.delete(channel);
   return inFlight.size > 0;
 }
 
 // The childIDs of the privilegedabout processes seen starting (ipc:content-created, sent once a
 // process is alive, with its remote type already set) and not yet ended.
-const aboutIDs = new Set();
+const aboutIDs = new Set<number>();
 
 /**
  * Whether a privilegedabout content process other than `except` is alive.
- * @param {number} except  the childID of a process that is ending
+ * @param except  the childID of a process that is ending
  */
-const privilegedAboutRuns = (except) =>
+const privilegedAboutRuns = (except: number): boolean =>
   ChromeUtils.getAllDOMProcesses().some(
     (p) => p.remoteType === "privilegedabout" && p.childID !== except,
   );
 
-/** @param {nsIDOMProcessParent} process */
-function noteProcess(process) {
+function noteProcess(process: nsIDOMProcessParent): void {
   if (process?.remoteType === "privilegedabout") aboutIDs.add(process.childID);
 }
 
 /**
  * ipc:content-shutdown: only the end of a privilegedabout process may clear firefoxServed.
- * @param {unknown} _subject
- * @param {string} _topic
- * @param {string | null} id  the childID of the process that ended
+ * @param id  the childID of the process that ended
  */
-function processEnded(_subject, _topic, id) {
+function processEnded(_subject: unknown, _topic: string, id: string | null): void {
   const childID = Number(id);
   // Evaluated first, whatever the rest says, so finished channels never outlive a process's end.
   const loading = firefoxLoading();
@@ -98,7 +94,10 @@ function processEnded(_subject, _topic, id) {
 }
 
 /** Whether a load of a Firefox start page opens Vimma's instead. */
-const redirecting = () => Services.prefs.getBoolPref(NEWTAB_PREF, true) && !firefoxServed;
+const redirecting = (): boolean => Services.prefs.getBoolPref(NEWTAB_PREF, true) && !firefoxServed;
+
+/** The contract ID of an about: page's module. */
+type AboutContract = `@mozilla.org/network/protocol/about;1?what=${string}`;
 
 /**
  * Stands in for Firefox's about: module of `page` in this (the parent) process, so the load is
@@ -107,21 +106,19 @@ const redirecting = () => Services.prefs.getBoolPref(NEWTAB_PREF, true) && !fire
  * The parent creates every top-level document channel and picks an about: load's process from
  * this module's flags (ProcessIsolation.cpp, IsolationBehaviorForURI); content processes keep
  * Firefox's module.
- * @param {string} page
  */
-function standIn(page) {
-  /** @type {`@mozilla.org/network/protocol/about;1?what=${string}`} */
-  const contract = `@mozilla.org/network/protocol/about;1?what=${page}`;
+function standIn(page: string): void {
+  const contract: AboutContract = `@mozilla.org/network/protocol/about;1?what=${page}`;
   const firefoxClass = Cc[contract];
   if (!firefoxClass) throw new Error(`no about:${page} module to stand in for`);
   // about:home's and about:newtab's module is JS (AboutNewTabRedirector.sys.mjs), with a
   // wrappedJSObject; about:welcome's is C++ (AboutRedirector.cpp), without one.
-  /** @type {nsIAboutModule & { readonly wrappedJSObject?: unknown }} */
-  const firefox = firefoxClass.getService(Ci.nsIAboutModule);
+  const firefox: nsIAboutModule & { readonly wrappedJSObject?: unknown } = firefoxClass.getService(
+    Ci.nsIAboutModule,
+  );
   const startURI = () => Services.io.newURI(START_PAGE_URL);
   const module = {
-    /** @param {nsIURI} uri */
-    getURIFlags(uri) {
+    getURIFlags(uri: nsIURI) {
       // Without Firefox's URI_SAFE_FOR_UNTRUSTED_CONTENT and child-process flags the load stays
       // in the parent, where the system-principal start page belongs; without MAKE_LINKABLE the
       // web still cannot link to it. The flags are read again when the process is picked, so a
@@ -136,10 +133,8 @@ function standIn(page) {
      * bar treats it as the new tab. A history load overrides that URI (start.mjs replaces the
      * page then). The final URI is checked against the load's triggering principal, so only the
      * user, Vimma and Firefox's own system-principal code reach the page this way.
-     * @param {nsIURI} uri
-     * @param {nsILoadInfo} loadInfo
      */
-    newChannel(uri, loadInfo) {
+    newChannel(uri: nsIURI, loadInfo: nsILoadInfo) {
       if (!redirecting()) {
         firefoxServed = true;
         firefoxLoading(); // drops finished channels, so the set holds only loads in flight
@@ -151,8 +146,7 @@ function standIn(page) {
       loadInfo.resultPrincipalURI = start;
       return Services.io.newChannelFromURIWithLoadInfo(start, loadInfo);
     },
-    /** @param {nsIURI} uri */
-    getChromeURI(uri) {
+    getChromeURI(uri: nsIURI) {
       return redirecting() ? startURI() : firefox.getChromeURI(uri);
     },
     // Firefox's newtab code reaches its own module through this contract and wrappedJSObject
@@ -165,14 +159,13 @@ function standIn(page) {
   Components.manager
     .QueryInterface(Ci.nsIComponentRegistrar)
     .registerFactory(Services.uuid.generateUUID(), `Vimma about:${page}`, contract, {
-      /** @param {nsIJSIID<unknown>} iid @returns {unknown} */
-      createInstance: (iid) => module.QueryInterface(iid),
+      createInstance: (iid: nsIJSIID<unknown>): unknown => module.QueryInterface(iid),
       QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
     });
 }
 
 /** Sets or resets the new-tab URL from the pref; never replaces an extension's own page. */
-function apply() {
+function apply(): void {
   const newTab = lazy.AboutNewTab;
   const ours = newTab.newTabURL === START_PAGE_URL;
   if (Services.prefs.getBoolPref(NEWTAB_PREF, true)) {
@@ -186,9 +179,9 @@ function apply() {
 export const StartPage = {
   /**
    * Once per window (vimma.js); the new-tab URL once per app.
-   * @param {BrowserWindow & { gInitialPages?: string[] }} win  a browser window
+   * @param win  a browser window
    */
-  init(win) {
+  init(win: BrowserWindow & { gInitialPages?: string[] }) {
     // The home page alone is not the new-tab URL when vimma.startpage.newtab is off: its URL
     // bar should still be empty.
     if (Array.isArray(win.gInitialPages) && !win.gInitialPages.includes(START_PAGE_URL)) {
@@ -204,7 +197,7 @@ export const StartPage = {
     for (const process of ChromeUtils.getAllDOMProcesses()) noteProcess(process);
     Services.obs.addObserver((subject) => {
       // The subject is the content process (ContentParent::Init).
-      noteProcess(/** @type {nsISupports} */ (subject).QueryInterface(Ci.nsIDOMProcessParent));
+      noteProcess((subject as nsISupports).QueryInterface(Ci.nsIDOMProcessParent));
     }, "ipc:content-created");
     Services.obs.addObserver(processEnded, "ipc:content-shutdown");
   },

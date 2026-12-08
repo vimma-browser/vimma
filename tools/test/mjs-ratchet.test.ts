@@ -17,8 +17,16 @@ import { describe, expect, it } from "vitest";
 // modules too (#1246): sync-core erases a .ts module's types on the way to Firefox, so a new core
 // module is .ts and the listed ones move folder by folder. The vendored TOML parser stays .mjs,
 // because it is third-party text kept unchanged (ADR-027, decision 1).
+//
+// ADR-028: the browser modules under src/browser/base/content/vimma/ move to .mts the same way
+// (#2174). browser-mjs-allowlist.txt lists the .mjs modules still waiting there, apart from core's
+// list so that the two waves never edit one file: a new browser .mjs module fails, and so does a
+// listed one that is gone. core/ and erased/ are copies that sync-core and sync-browser write.
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const LIST = new URL("mjs-allowlist.txt", import.meta.url);
+const BROWSER_LIST = new URL("browser-mjs-allowlist.txt", import.meta.url);
+/** The browser modules' folder. */
+const VIMMA = "src/browser/base/content/vimma/";
 /** vimma-core's tests: Vitest alone loads them. */
 const CORE_TESTS = "packages/vimma-core/test/";
 /** vimma-core's modules, which sync-core erases for Firefox (ADR-027); vendor/ is outside. */
@@ -80,6 +88,57 @@ function ratchetErrors(tracked: string[], listed: string[]): string[] {
       .map((p) => `${p} is listed but not tracked: take it off tools/test/mjs-allowlist.txt`),
   ];
 }
+
+/** Whether a tracked path is a browser module the rule covers: .mjs outside core/ and erased/. */
+function browserModule(p: string): boolean {
+  if (!p.startsWith(VIMMA) || !p.endsWith(".mjs")) return false;
+  const rest = p.slice(VIMMA.length);
+  return !rest.startsWith("core/") && !rest.startsWith("erased/");
+}
+
+/** What breaks the browser ratchet: a .mjs module off the list, a listed module gone. */
+function browserRatchetErrors(tracked: string[], listed: string[]): string[] {
+  const mjs = tracked.filter(browserModule);
+  return [
+    ...mjs.filter((p) => !listed.includes(p)).map((p) => `${p} is new: write it as .mts (ADR-028)`),
+    ...listed
+      .filter((p) => !mjs.includes(p))
+      .map(
+        (p) => `${p} is listed but not tracked: take it off tools/test/browser-mjs-allowlist.txt`,
+      ),
+  ];
+}
+
+describe("the browser .mjs modules left (ADR-028, #2174)", () => {
+  it("a browser .mjs module is on the allowlist or fails", () => {
+    const V = VIMMA;
+    const tracked = [
+      `${V}host/old.mjs`,
+      `${V}host/new.mjs`,
+      `${V}start/start.mts`,
+      `${V}vimma.js`,
+      `${V}core/keys.mjs`,
+      `${V}erased/start/start.mjs`,
+      "src/browser/branding/vimma/pref/x.mjs",
+    ];
+    expect(browserRatchetErrors(tracked, [`${V}host/old.mjs`, `${V}start/start.mjs`])).toEqual([
+      `${V}host/new.mjs is new: write it as .mts (ADR-028)`,
+      `${V}start/start.mjs is listed but not tracked: take it off tools/test/browser-mjs-allowlist.txt`,
+    ]);
+  });
+
+  it("lists exactly the browser .mjs modules git tracks, sorted", () => {
+    const tracked = execFileSync("git", ["ls-files", "-z", "--", VIMMA], {
+      cwd: ROOT,
+      encoding: "utf8",
+    })
+      .split("\0")
+      .filter(Boolean);
+    const listed = readAllowlist(readFileSync(BROWSER_LIST, "utf8"));
+    expect(browserRatchetErrors(tracked, listed)).toEqual([]);
+    expect(listed).toEqual([...listed].sort());
+  });
+});
 
 describe("the .mjs files left under tools/ and in vimma-core (ADR-025, ADR-027, #946, #1114, #1246)", () => {
   it("fails on a new .mjs file and on a listed file that is gone", () => {
