@@ -12,7 +12,7 @@
 import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { compileKeymap } from "../src/keys/keymap.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
-import { focus } from "../src/panes/panes.mjs";
+import { focus } from "../src/panes/panes.ts";
 import {
   activeWorkspace,
   createWorkspaces,

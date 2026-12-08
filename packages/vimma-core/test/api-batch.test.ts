@@ -985,6 +985,16 @@ describe("the edges of a batch's summary", () => {
     });
   });
 
+  test("a summary exactly twice the longest request's line is used, a longer one is not", () => {
+    // Four requests of one body field, each value `L` letters: the summary
+    // `4× POST https://shop.example/items/o  a "…", "…", "…", "…"` is 54 + 4L characters, the
+    // longest line `POST https://shop.example/items/o  a "…"` 39 + L, so 12 letters make the
+    // summary exactly twice it, and 13 two characters past it.
+    const of = (n: number) => sum(["a", "b", "c", "d"].map((c) => item({}, { a: c.repeat(n) })));
+    expect(of(12)).toMatchObject({ count: 4, fields: [{ name: "a" }] });
+    expect(of(13)).toBeNull();
+  });
+
   test("a batch of equal requests without a body says so", () => {
     const remove = { operation: "issues/remove-all-labels", args: label(31).args };
     const calls = [remove, remove];
@@ -1117,6 +1127,35 @@ describe("the edges of the idempotency keys", () => {
     const [a, b, c] = ["a", "b", "c"].map(settle);
     expect(k.key(1, big("a"))).not.toBe(a);
     expect([k.key(1, big("b")), k.key(1, big("c"))]).toEqual([b, c]);
+  });
+
+  test("held requests of exactly 2 MiB stay, and one character more lets the oldest go", () => {
+    const k = keys();
+    // The characters a held request is kept by: its service, method and address, content type
+    // and body.
+    const chars = (r: ReturnType<typeof refund>) =>
+      `${r.service}\n${r.method} ${r.url}\n${r.contentType ?? ""}\n${r.body ?? ""}`.length;
+    const settle = (r: ReturnType<typeof refund>) => {
+      const key = k.key(1, r) as string;
+      k.settle(1, r, key, { unknown: true });
+      return key;
+    };
+    // A body holds at most 1 MiB, so three requests make the 2 MiB.
+    const first = refund("a".repeat(900 * 1024));
+    const second = refund("b".repeat(900 * 1024));
+    const third = refund(
+      "c".repeat(2 * 1024 * 1024 - chars(first) - chars(second) - chars(refund(""))),
+    );
+    expect(chars(first) + chars(second) + chars(third)).toBe(2 * 1024 * 1024);
+    const held = [first, second, third].map(settle);
+    expect([first, second, third].map((r) => k.key(1, r))).toEqual(held);
+    const fourth = settle(refund("d"));
+    expect(k.key(1, first)).not.toBe(held[0]);
+    expect([second, third, refund("d")].map((r) => k.key(1, r))).toEqual([
+      held[1],
+      held[2],
+      fourth,
+    ]);
   });
 });
 

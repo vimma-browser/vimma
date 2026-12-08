@@ -820,3 +820,344 @@ describe("a wait for a used-up rate", () => {
     ).toBeNull();
   });
 });
+
+// Each check of an API, recording, save or read result in its own words (mcp/render.rs): the
+// message names what was wrong, so that a broken Vimma is found by what it sent.
+describe("each check of a result names what was wrong", () => {
+  const row = { name: "x", host: "h", auth: "none", token: false, operations: 1, proposed: false };
+  const find = (result: unknown, args: Record<string, unknown> = {}) =>
+    toolResult("vimma_api_find", args, result);
+  const services = (s: object) => find({ services: [{ ...row, ...s }] });
+
+  test("vimma_api_find's list", () => {
+    expect(find(null)).toEqual(
+      broke("Vimma's result has services, operations or a signature, one of them"),
+    );
+    expect(find({})).toEqual(
+      broke("Vimma's result has services, operations or a signature, one of them"),
+    );
+    expect(find({ services: [], operations: list })).toEqual(
+      broke("Vimma's result has services, operations or a signature, one of them"),
+    );
+    expect(find({ services: {} })).toEqual(broke("Vimma's result has no services list"));
+    expect(find({ services: [], proposals: true })).toEqual(
+      broke("Vimma's result has proposals other than false"),
+    );
+    expect(services({ name: "Bad!" })).toEqual(
+      broke("Vimma's result lists a service that is not a service name"),
+    );
+    expect(services({ auth: "oauth", token: true })).toEqual(
+      broke("Vimma's result has an unknown auth"),
+    );
+    for (const operations of [-1, 1.5, "3", undefined]) {
+      expect(services({ operations }), String(operations)).toEqual(
+        broke("Vimma's result has a bad operation count"),
+      );
+    }
+    expect(services({ tried: "yes" })).toEqual(broke("Vimma's result has a bad tried marker"));
+    expect(services({ left_out: 0 })).toEqual(
+      broke("Vimma's result has a bad count of operations left out"),
+    );
+    expect(texts(find({ services: [row, { ...row, name: "y", operations: 0 }] }))).toEqual([
+      "The APIs set up in Vimma; find a service's operations with vimma_api_find, the service " +
+        "and a few words:\n- x: h, no token, 1 operation\n- y: h, no token, 0 operations",
+    ]);
+  });
+
+  test("vimma_api_find's recorded rows", () => {
+    const recorded = { ...row, recorded: true };
+    expect(services({ recorded: false })).toEqual(
+      broke("Vimma's result has a bad recorded marker"),
+    );
+    expect(services({ approved: false })).toEqual(
+      broke("Vimma's result marks a published service as recorded"),
+    );
+    expect(services({ ...recorded, token: true })).toEqual(
+      broke("Vimma's result gives a recorded service a token"),
+    );
+    expect(services({ ...recorded, approved: true })).toEqual(
+      broke("Vimma's result has a bad approved marker"),
+    );
+    expect(services({ ...recorded, stale: 0 })).toEqual(
+      broke("Vimma's result has a bad count of stale operations"),
+    );
+    expect(services({ ...recorded, sign_in: "own" })).toEqual(
+      broke("Vimma's result has a bad sign_in"),
+    );
+    expect(texts(services({ ...recorded, stale: 2 }))[0]?.split("\n")[1]).toBe(
+      "- x: h, 1 operation; recorded from the site's own requests; 2 operations are stale: " +
+        "they no longer match the site, so use the site's pages for those",
+    );
+  });
+
+  test("vimma_api_find's operations and signature", () => {
+    expect(
+      find({ service: "x", approved: true, operations: list, count: 1 }, { query: "q" }),
+    ).toEqual(broke("Vimma's result has a bad approved marker"));
+    expect(find({ service: "x", signature: "s" }, { operation: "o" })).toEqual(
+      broke("Vimma's signature is not inside the untrusted-content delimiters"),
+    );
+    expect(find({ service: "x", operations: "o", count: 1 }, { query: "q" })).toEqual(
+      broke("Vimma's operation lines are not inside the untrusted-content delimiters"),
+    );
+    expect(find({ service: "x", operations: list, count: -1 }, { query: "q" })).toEqual(
+      broke("Vimma's result has no count count"),
+    );
+    expect(texts(find({ service: "x", operations: list, count: 2 }, { query: "q" }))[0]).toMatch(
+      /^2 operations of x, best first\./,
+    );
+  });
+
+  test("vimma_api_call's reply", () => {
+    const call = (result: object) =>
+      toolResult("vimma_api_call", { service: "x", operation: "o" }, { header: "h", ...result });
+    const ok = { body: list, status: 200 };
+    for (const saved of [5, "a\nb", "a b"]) {
+      expect(call({ saved }), String(saved)).toEqual(
+        broke("Vimma's saved reply has more than one line"),
+      );
+    }
+    expect(call({ saved: "s", body: list })).toEqual(
+      broke("Vimma's saved reply has more than one line"),
+    );
+    expect(texts(call({ saved: "saved to a.json" }))).toEqual(["h", "saved to a.json"]);
+    expect(call({ body: "b", status: 200 })).toEqual(
+      broke("Vimma's reply is not inside the untrusted-content delimiters"),
+    );
+    for (const status of [99, 600, 200.5, "200", undefined]) {
+      expect(call({ ...ok, status }), String(status)).toEqual(
+        broke("Vimma's result has no HTTP status"),
+      );
+    }
+    for (const status of [100, 599]) {
+      expect(call({ ...ok, status }).isError, String(status)).toBeUndefined();
+    }
+    expect(call({ ...ok, retryAfter: 30 })).toEqual(broke("Vimma's result has a bad retryAfter"));
+    expect(call({ ...ok, problem: 5 })).toEqual(broke("Vimma's result has a bad problem"));
+    expect(call({ ...ok, next: "n" })).toEqual(
+      broke("Vimma's next page is not inside the untrusted-content delimiters"),
+    );
+  });
+
+  test("vimma_api_call's batch", () => {
+    const calls = [{ operation: "o" }];
+    const batch = (result: object) =>
+      toolResult(
+        "vimma_api_call",
+        { service: "x", calls },
+        { summary: "s", complete: true, ...result },
+      );
+    const items = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ header: `${i + 1}. sent` }));
+    expect(batch({ complete: "yes", items: items(1) })).toEqual(
+      broke("Vimma's batch result does not say whether it is complete"),
+    );
+    for (const n of [0, 21]) {
+      expect(batch({ items: items(n) }), String(n)).toEqual(
+        broke("Vimma's batch result has a bad number of items"),
+      );
+    }
+    for (const n of [1, 20]) expect(batch({ items: items(n) }).isError, String(n)).toBeUndefined();
+    expect(batch({ items: [{ header: "1. sent", body: "b" }] })).toEqual(
+      broke("Vimma's reply is not inside the untrusted-content delimiters"),
+    );
+  });
+
+  test("vimma_api_propose's result", () => {
+    const propose = (result: unknown) => toolResult("vimma_api_propose", { name: "x" }, result);
+    expect(propose(null)).toEqual(broke("Vimma's result has no string added"));
+    expect(propose({ added: "x", operations: 1, base: "b" })).toEqual(
+      broke("Vimma's result has more than the name added"),
+    );
+    expect(propose({ added: "x", operations: 1, recorded: "yes" })).toEqual(
+      broke("Vimma's result has a bad recorded marker"),
+    );
+    expect(propose({ added: "x", operations: 1, sign_in: "workspace" })).toEqual(
+      broke("Vimma's result gives a published service a sign-in"),
+    );
+    expect(propose({ widened: "Bad!", operations: 1 })).toEqual(
+      broke("Vimma's result widens a name that is not a service name"),
+    );
+    expect(propose({ tried: "Bad!", operations: 1 })).toEqual(
+      broke("Vimma's result tries a name that is not a service name"),
+    );
+    expect(propose({ added: "Bad!", operations: 1 })).toEqual(
+      broke("Vimma's result adds a name that is not a service name"),
+    );
+    expect(propose({ tried: "Bad!", operations: 1, recorded: true })).toEqual(
+      broke("Vimma's result names a service that is not a service name"),
+    );
+    expect(propose({ tried: "x", operations: 1, recorded: true, sign_in: "own" })).toEqual(
+      broke("Vimma's result has a bad sign_in"),
+    );
+    expect(texts(propose({ widened: "x", operations: 1 }))[0]).toContain("with 1 operation, in");
+    expect(texts(propose({ tried: "x", operations: 1 }))[0]).toContain("with 1 operation, in");
+    expect(texts(propose({ added: "x", operations: 1 }))[0]).toContain("with 1 operation. It");
+  });
+
+  test("vimma_api_record's result", () => {
+    const stop = {
+      recording: "shop",
+      site: "shop.example",
+      state: "stopped",
+      operations: 1,
+      excluded: 0,
+    };
+    const record = (result: unknown) => toolResult("vimma_api_record", { action: "stop" }, result);
+    const said =
+      "recording shop stopped: 1 operation seen. vimma_api_find with service shop lists them; " +
+      "propose the ones the task needs with vimma_api_propose.";
+    expect(record(null)).toEqual(broke("Vimma's result has no string recording"));
+    expect(record({ ...stop, body: "x" })).toEqual(
+      broke("Vimma's result has more than a recording's name and counts"),
+    );
+    expect(record({ ...stop, not_covered: "x" })).toEqual(
+      broke("Vimma's line of what the recording did not cover is malformed"),
+    );
+    expect(record({ ...stop, recording: "Bad!" })).toEqual(
+      broke("Vimma's result records a name that is not a service name"),
+    );
+    expect(record({ ...stop, state: "paused" })).toEqual(
+      broke("Vimma's result has a bad recording state"),
+    );
+    expect(record({ ...stop, reason: "x" })).toEqual(broke("Vimma's result has a bad reason"));
+    expect(texts(record({ ...stop, reason: "time" }))).toEqual([
+      `${said} It had stopped already: it reached its time cap.`,
+    ]);
+    expect(texts(record({ ...stop, replace_asked: true }))).toEqual([
+      `${said} The user is asked whether it replaces the kept description.`,
+    ]);
+    expect(texts(record({ ...stop, replace_asked: false }))).toEqual([said]);
+  });
+
+  test("vimma_save's result", () => {
+    const save = (result: unknown) => toolResult("vimma_save", { name: "a" }, result);
+    const ok = { saved: "a.csv", rows: 1, lines: 2, bytes: 3, dir: "~/Downloads" };
+    expect(save(null)).toEqual(broke("Vimma's result has no counts of the file"));
+    for (const bad of [
+      { rows: -1 },
+      { rows: 1.5 },
+      { rows: undefined },
+      { lines: -1 },
+      { lines: undefined },
+      { bytes: -1 },
+      { bytes: undefined },
+    ]) {
+      expect(save({ ...ok, ...bad }), JSON.stringify(bad)).toEqual(
+        broke("Vimma's result has no counts of the file"),
+      );
+    }
+    for (const good of [{ rows: null }, { rows: 0, lines: 0, bytes: 0 }]) {
+      expect(save({ ...ok, ...good }).isError, JSON.stringify(good)).toBeUndefined();
+    }
+  });
+
+  test("a read's part", () => {
+    const read = (part: unknown) =>
+      toolResult(
+        "vimma_read_page",
+        { tab: "7" },
+        {
+          ...page,
+          text: wrapUntrusted("x"),
+          truncated: false,
+          background: false,
+          selection: null,
+          part,
+        },
+      );
+    expect(read(null)).toEqual(broke("Vimma's read part has no kind"));
+    expect(read({ kind: 5 })).toEqual(broke("Vimma's read part has no kind"));
+    expect(read({ kind: "overview", sections: -1, length: 1, cut: false })).toEqual(
+      broke("Vimma's read part has no count sections"),
+    );
+    expect(read({ kind: "overview", sections: 1, length: 1, cut: "no" })).toEqual(
+      broke("Vimma's read part has no boolean cut"),
+    );
+    expect(read({ kind: "find", passages: [null], more: false })).toEqual(
+      broke("Vimma's read part has no passages"),
+    );
+    const ten = Array(10).fill({ section: 1, offset: 5 });
+    expect(texts(read({ kind: "find", passages: ten, more: false }))[2]).toMatch(/^10 passages/);
+  });
+
+  test("a step's read", () => {
+    const overview = {
+      ...page,
+      text: wrapUntrusted("x"),
+      truncated: false,
+      selection: null,
+      background: false,
+      part: { kind: "overview", sections: 1, length: 1, cut: false },
+    };
+    const open = (result: object) =>
+      toolResult("vimma_open", { url: "https://a.example/", read: true }, { tab: "9", ...result });
+    expect(open({ read: null })).toEqual(
+      broke("Vimma's read is not inside the untrusted-content delimiters"),
+    );
+    expect(open({ read: { ...overview, selection: "s" } })).toEqual(
+      broke("Vimma's read selection is not inside the untrusted-content delimiters"),
+    );
+    expect(
+      open({ read: { ...overview, part: { kind: "find", passages: [], more: false } } }),
+    ).toEqual(broke("Vimma's result has a read that is not an overview"));
+    expect(open({})).toEqual(broke("Vimma's result has no read"));
+    expect(open({ read: overview, unread: "loading" })).toEqual(
+      broke("Vimma's result has both a read and a reason for none"),
+    );
+    expect(open({ unread: ["loading"] })).toEqual(
+      broke("Vimma's result has an unknown reason for no read"),
+    );
+    // A load error is said once, by the result's error, and the open after it: no read.
+    const failed = open({ unread: "error", loadError: "dnsNotFound" });
+    expect(failed.isError).toBe(true);
+    expect(texts(failed).slice(1)).toEqual([
+      "Opened https://a.example/ in tab 9 of Vimma's agent workspace, in the background.",
+    ]);
+  });
+
+  test("an API hint is added to the first text only", () => {
+    const r = toolResult(
+      "vimma_read_page",
+      { tab: "7" },
+      {
+        ...page,
+        text: wrapUntrusted("x"),
+        truncated: false,
+        background: false,
+        selection: null,
+        api: ["shop"],
+      },
+    );
+    expect(texts(r)).toEqual([
+      `${HEADER}\nAn API is set up for this site: "shop" (vimma_api_find)`,
+      wrapUntrusted("x"),
+    ]);
+    const bad = (api: unknown) =>
+      toolResult(
+        "vimma_read_page",
+        { tab: "7" },
+        {
+          ...page,
+          text: wrapUntrusted("x"),
+          truncated: false,
+          background: false,
+          selection: null,
+          api,
+        },
+      );
+    expect(bad("shop")).toEqual(broke("Vimma's result has an api hint that is not a list"));
+    expect(bad([["shop"]])).toEqual(
+      broke("Vimma's result names a service that is not a service name"),
+    );
+    expect(bad(["shop", "Bad!"])).toEqual(
+      broke("Vimma's result names a service that is not a service name"),
+    );
+  });
+
+  test("only a call denied as changed reads as its file or token changed", () => {
+    expect(failureText({ kind: "denied", reason: "user" }, "vimma_api_call")).toBe(
+      "The user denied this request in Vimma.",
+    );
+  });
+});

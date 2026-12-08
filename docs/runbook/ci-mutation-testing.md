@@ -62,6 +62,37 @@ cannot see new tests, so the first Sunday of the month (or
 `gh workflow run mutation.yml -f full=true`) re-tests everything. The jobs running Stryker have no
 write token; the separate report job alone has `issues: write`.
 
+TypeScript modules: Stryker mutates a core `.ts` module as it does a `.mjs` one, and honours
+`// Stryker disable` comments in it (`tools/mutation/shard.ts` lists both). One gap: Stryker 10.1.1
+treats an `as` expression (`expr as T`, `"x" as const`) as a type node and skips its whole
+subtree, so it makes no mutant of anything inside `expr`, and the module's score looks no worse.
+Core's `.ts` modules therefore use `as` only around a bare identifier or a plain property read
+of one (`doc.schema as number`), and write `x!`, a type argument on a helper or a return type
+annotation instead (`CONTRIBUTING.md`, "TypeScript in
+vimma-core"). When a folder converts from `.mjs` to `.ts`, run
+`npx stryker run --force --mutate 'packages/vimma-core/src/<folder>/*.ts'` on the branch and the
+same command with `*.mjs` on the base commit, and compare the two
+`reports/mutation/mutation.json`: no mutant lost, and no mutant's status or mutator changed, in
+each file. A lost mutant means a cast hid code from Stryker. Extra killed mutants are expected:
+the parentheses of a JSDoc cast (`/** @type {T} */ (x)`) kept Stryker from making some
+statement-removal mutants. For a fair comparison:
+
+- Pass `--force`. The configuration turns incremental mode on, which reuses the results of an
+  earlier run on the same lines instead of testing the mutants again.
+- `--mutate` splits its value on commas, so a brace glob (`{a,b}.ts`) becomes two broken
+  patterns. Name several files as an explicit comma-separated list.
+- Compare the number of mutants per mutator and status in each file, not each mutant's
+  replacement text: the replacement of a mutant that spans a typed expression differs between
+  the `.ts` and the `.mjs` file while the mutant is the same.
+- Count Timeout and RuntimeError as one status: a mutant on a hot path ends in either one
+  depending on the machine's load.
+- A fast-check property test draws a new random seed on each run, so a mutant it kills only on
+  some inputs can change status between two runs. Re-run the file on both sides before taking a
+  changed status as a lost one.
+
+After the conversion merges, the weekly issue's line references for those files are out of date
+until the next run, which re-tests the renamed files in full.
+
 Stryker runs the tests in a copy of the repository without `stryker.config.mjs`'s
 `ignorePatterns` (the engine, `src/`, mochitests, git-ignored output). A core test that reads or
 imports a file there passes `npm test` and fails Stryker's dry run, so the run is red and tests no

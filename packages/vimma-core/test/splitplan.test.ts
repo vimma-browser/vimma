@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
-import { planSplit, PlanError } from "../src/panes/splitplan.mjs";
+import { planSplit, PlanError } from "../src/panes/splitplan.ts";
 import {
   closePane,
   createPanes,
@@ -10,10 +10,10 @@ import {
   split,
   swap,
   toggleZoom,
-} from "../src/panes/panes.mjs";
+} from "../src/panes/panes.ts";
 
-import type { Panes } from "../src/panes/panes.mjs";
-import type { SplitGroupState, SplitPlan } from "../src/panes/splitplan.mjs";
+import type { Panes } from "../src/panes/panes.ts";
+import type { SplitGroupState, SplitPlan } from "../src/panes/splitplan.ts";
 
 const group = (s: Partial<SplitGroupState> = {}): SplitGroupState => ({
   members: [],
