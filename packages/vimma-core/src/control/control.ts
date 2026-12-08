@@ -1136,8 +1136,16 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     const { service, operation, args: params, body, calls, fields, max_chars, save_as } = args;
     // Stryker disable next-line ConditionalExpression: checkRequest refused the service
     if (!isApiService(service)) return null;
-    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: checkRequest refused save_as with calls or a bad name
-    if ("save_as" in args && ("calls" in args || saveAsProblem(save_as) !== null)) return null;
+    // One operand per line, so each disable hides only that operand's equivalent mutants.
+    if (
+      // Stryker disable next-line ConditionalExpression,StringLiteral: checkRequest refused save_as with calls or a bad name
+      "save_as" in args &&
+      // Stryker disable next-line LogicalOperator,StringLiteral: checkRequest refused save_as with calls
+      ("calls" in args ||
+        // Stryker disable next-line ConditionalExpression: checkRequest refused a bad name with the same saveAsProblem
+        saveAsProblem(save_as) !== null)
+    )
+      return null;
     const shape = {
       ...(isApiFields(fields) ? { fields: [...fields] } : {}),
       ...(typeof max_chars === "number" ? { max_chars } : {}),
@@ -1269,8 +1277,12 @@ export function parseAgentRequest(command: string, given: unknown): AgentRequest
     for (const f of fields) {
       if (!isObject(f) || typeof f.label !== "string") return null;
       const { value } = f;
-      // Stryker disable next-line ConditionalExpression: isFillValue refused a value that is no string or boolean
-      if (typeof value !== "string" && typeof value !== "boolean") return null;
+      if (
+        // Stryker disable next-line ConditionalExpression: isFillValue refused a value that is no string or boolean
+        typeof value !== "string" &&
+        typeof value !== "boolean"
+      )
+        return null;
       copied.push({ label: f.label, value });
     }
     if (submit !== undefined && submit !== true && typeof submit !== "string") return null;
@@ -1610,8 +1622,12 @@ function checkActivateResult(result: Obj, errors: string[], extra: string[] = []
     errors.push("result.blocked must be a host");
   }
   if ("stopped" in result && !(ACTIVATE_STOPS as readonly unknown[]).includes(result.stopped)) {
-    // Stryker disable next-line StringLiteral: ACTIVATE_STOPS holds one word, so the separator is never written
-    errors.push(`result.stopped must be ${ACTIVATE_STOPS.join(" or ")}`);
+    errors.push(
+      `result.stopped must be ${ACTIVATE_STOPS.join(
+        // Stryker disable next-line StringLiteral: ACTIVATE_STOPS holds one word, so the separator is never written
+        " or ",
+      )}`,
+    );
   }
   if (
     "changed" in result &&
