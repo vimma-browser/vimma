@@ -10,7 +10,7 @@
 // and of the tool's result. The browser's part (the folder, the question, the write, the M13
 // checks) is in ctl/agent-commands.mjs and ctl/AgentDownloads.sys.mjs.
 
-import { formatBytes } from "./agent-downloads.mjs";
+import { formatBytes } from "./agent-downloads.ts";
 
 /** The tool, as the gate, the question and `:mcp log` name it. */
 export const SAVE_TOOL = "vimma_save";

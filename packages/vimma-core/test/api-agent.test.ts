@@ -2,7 +2,7 @@
 // and 14): what the question and the log show, the services list, the find results, and the
 // result or the error of a call, by what the network answered.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 import { questionLine } from "../src/agent/agent-prompt.mjs";
 import {
   ApiAgentError,

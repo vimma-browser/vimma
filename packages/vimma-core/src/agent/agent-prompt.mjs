@@ -11,16 +11,16 @@
  * host/agent-ui.mjs runs it; every value here is plain text, set as text there (security.md C1).
  */
 
-import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.mjs";
-import { pageText } from "./agent-checkpoint.mjs";
-import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.mjs";
+import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.ts";
+import { pageText } from "./agent-checkpoint.ts";
+import { DOWNLOAD_TOOL, formatBytes } from "./agent-downloads.ts";
 import { SAVE_TOOL, saveMeasure } from "./agent-save.mjs";
 import { displayUrl, truncate } from "../ui/statusbar.ts";
 import { escaped, fetchedFromText, tokenFromText } from "../api/api-agent.ts";
 import { RECORD_SENTENCES } from "../api/api-services.ts";
 import { quoteLikes } from "../text/strings.ts";
 import { textWidth } from "../text/textwidth.ts";
-import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.mjs";
+import { NEW_SITE, NEW_SITE_HINT, secretWords } from "./task-sites.ts";
 
 /** No key for this long before the question may open by itself (decision 14). */
 export const QUIET_MS = 1500;
@@ -2424,7 +2424,7 @@ const isolate = (/** @type {string} */ t) => (t ? `\u2068${t}\u2069` : "");
 /**
  * One row of `:mcp log` (mcp-drive D14) in its three cells: the time; the client, the tool, the
  * tab's title and the keys or URL; and what came of it. Plain text.
- * @param {import("./agent.mjs").LogEntry} e
+ * @param {import("./agent.ts").LogEntry} e
  * @returns {{ time: string, text: string, outcome: string }}
  */
 export function logCells(e) {
@@ -2470,7 +2470,7 @@ export function logCells(e) {
  * Whether row `e` is listed under `filter`: with `text`, when its service, its agent as the log
  * names it or its host contains the text, without regard to case; with `service`, when it is a
  * row of that service, by its whole name, so that `git` does not list `github`'s rows.
- * @param {import("./agent.mjs").LogEntry} e @param {LogFilter} filter
+ * @param {import("./agent.ts").LogEntry} e @param {LogFilter} filter
  */
 export function logMatches(e, filter) {
   if ("service" in filter) return e.service === filter.service;
@@ -2507,7 +2507,7 @@ export function logPlace(w) {
 
 /**
  * One row of `:mcp log` as one line: `17:05:09 claude-code vimma_keys "Pricing" 3j · allowed`.
- * @param {import("./agent.mjs").LogEntry} e
+ * @param {import("./agent.ts").LogEntry} e
  */
 export function logRow(e) {
   const { time, text, outcome } = logCells(e);

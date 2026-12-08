@@ -2,9 +2,9 @@
 // agent wrote itself asks under a grant when it goes to another site, and the words the show
 // and pay questions add (security.md M95, M96).
 import { describe, test, expect } from "vitest";
-import { AgentQueue } from "../src/agent/agent.mjs";
+import { AgentQueue } from "../src/agent/agent.ts";
 import { noGrant, promptKey, questionLine, siteAddedNotice } from "../src/agent/agent-prompt.mjs";
-import { NEW_SITE, hostsInText, secretWords, siteKey } from "../src/agent/task-sites.mjs";
+import { NEW_SITE, hostsInText, secretWords, siteKey } from "../src/agent/task-sites.ts";
 
 const label = { client: "claude-code" };
 type Line = { parts: { text: string; strong?: boolean; warn?: boolean }[] };

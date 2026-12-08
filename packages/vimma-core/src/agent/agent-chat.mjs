@@ -11,9 +11,9 @@
 // button. Every value is plain text; the browser's ui/agent-chat.mjs sets it as text.
 
 import { closest } from "../keys/actions.mjs";
-import { AGENT_GLYPH } from "./agent.mjs";
-import { budgetLimitText } from "./agent-budget.mjs";
-import { endHint } from "./agent-end.mjs";
+import { AGENT_GLYPH } from "./agent.ts";
+import { budgetLimitText } from "./agent-budget.ts";
+import { endHint } from "./agent-end.ts";
 import { CLIS, cliNotice, cliWhere, ownToolsText } from "./agent-cli.mjs";
 import {
   checkpointText,
@@ -27,7 +27,7 @@ import { formatConfigError } from "../config/config.ts";
 
 /**
  * @typedef {import("./agent-loop.mjs").TaskEvent} TaskEvent
- * @typedef {import("./agent-budget.mjs").Exceeded} Exceeded
+ * @typedef {import("./agent-budget.ts").Exceeded} Exceeded
  * @typedef {import("./agent-providers.mjs").ToolCall} ToolCall
  * @typedef {{ kind: "user" | "agent" | "step" | "checkpoint" | "notice" | "end" | "own"
  *   | "hint", text: string, outcome?: string, warn?: boolean, id?: string, detail?: string }} Entry

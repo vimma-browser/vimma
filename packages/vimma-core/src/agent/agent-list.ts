@@ -7,16 +7,20 @@
 // its task is in place of its last use, which is now (agent-chat-v2 Behaviour 34).
 
 import { lastUseText } from "./agent-store.mjs";
+import type { BudgetStatus } from "./agent-chat.mjs";
 
-/**
- * A conversation's row. `waiting`: a question of its connection waits in the gate.
- * @param {{ title: string, provider: { name: string, model: string, cli?: string },
- *   running: boolean, waiting: boolean,
- *   budget?: import("./agent-chat.mjs").BudgetStatus | null, used: number }} c
- * @param {number} now
- * @returns {{ label: string, detail: string }}
- */
-export function listRow(c, now) {
+/** A conversation's row. `waiting`: a question of its connection waits in the gate. */
+export function listRow(
+  c: {
+    title: string;
+    provider: { name: string; model: string; cli?: string };
+    running: boolean;
+    waiting: boolean;
+    budget?: BudgetStatus | null;
+    used: number;
+  },
+  now: number,
+): { label: string; detail: string } {
   const head = [c.provider.name, c.provider.model || c.provider.cli];
   const b = c.budget ?? null;
   // An agent CLI's cost is the one it reported; a model's, the one Vimma counts from the

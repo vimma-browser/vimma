@@ -48,7 +48,7 @@ import {
   selectOperations,
 } from "./openapi-index.ts";
 import { TOKEN_MARK } from "./api-reply.ts";
-import { wrapUntrusted } from "../agent/agent.mjs";
+import { wrapUntrusted } from "../agent/agent.ts";
 
 import type { ApiIndex, Operation } from "./openapi-index.ts";
 import type { ApiService } from "../config/apis-file.ts";

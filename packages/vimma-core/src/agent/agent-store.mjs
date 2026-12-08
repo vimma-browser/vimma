@@ -23,7 +23,7 @@
  */
 
 import { CLI_IDS } from "./agent-cli.mjs";
-import { DOWNLOAD_TOOL } from "./agent-downloads.mjs";
+import { DOWNLOAD_TOOL } from "./agent-downloads.ts";
 import { SAVE_EXTENSIONS, SAVE_TOOL } from "./agent-save.mjs";
 
 /**

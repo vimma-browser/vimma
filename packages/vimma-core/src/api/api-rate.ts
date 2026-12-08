@@ -9,7 +9,7 @@
  * instance, since a service's counts and pause hold across connections.
  */
 
-import type { ConnId } from "../agent/agent.mjs";
+import type { ConnId } from "../agent/agent.ts";
 
 /**
  * What a call is, for its rate (behaviour 47): a find, a read of a service the user looked at or

@@ -3,7 +3,7 @@
 // connection, a no that holds for the site), the start's question in the words of
 // `:api record`'s notice with who asks in front, `y` and `n` only, and the words of its stop.
 import { describe, expect, test } from "vitest";
-import { wrapUntrusted } from "../src/agent/agent.mjs";
+import { wrapUntrusted } from "../src/agent/agent.ts";
 import {
   RECORD_RATE,
   RECORD_STARTS,
@@ -31,7 +31,7 @@ import {
   requestView,
   stepText,
 } from "../src/agent/agent-prompt.mjs";
-import { AGENT_TOOLS, ALWAYS_ASK } from "../src/agent/agent.mjs";
+import { AGENT_TOOLS, ALWAYS_ASK } from "../src/agent/agent.ts";
 
 const text = (line: { parts: { text: string }[] }) => line.parts.map((p) => p.text).join("");
 

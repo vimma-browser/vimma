@@ -3,7 +3,7 @@
 // asked, its count towards the write rate, its question and `:mcp request`'s text, each item's
 // log row, and the result that says what became of each item, within max_chars.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN, wrapUntrusted } from "../src/agent/agent.ts";
 import {
   checkpointNotice,
   checkpointText,

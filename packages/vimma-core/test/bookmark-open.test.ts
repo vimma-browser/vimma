@@ -15,7 +15,7 @@ import { createDispatcher } from "../src/keys/dispatcher.mjs";
 import { parseKey } from "../src/keys/keys.mjs";
 import { ACTIONS } from "../src/keys/actions.mjs";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
-import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.mjs";
+import { AGENT_KEY_ACTIONS, parseAgentKeys } from "../src/agent/agent-keys.ts";
 
 import type { PlacesItem } from "../src/ui/bookmarks.ts";
 import type { BookmarkItem } from "../src/ui/bookmark-open.ts";
