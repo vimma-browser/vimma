@@ -22,43 +22,54 @@ import { DEFAULT_HINT_CHARS } from "../page/hints.mjs";
 import { defaultKeys } from "../config/defaults.mjs";
 import { parseConfig } from "../config/config.mjs";
 
-/** @import { Keymap } from "../keys/keymap.mjs" */
-/** @import { ResolvedConfig } from "../config/config.mjs" */
-/** @import { TomlEdit } from "../config/toml.mjs" */
+import type { Keymap } from "../keys/keymap.mjs";
+import type { ResolvedConfig } from "../config/config.mjs";
+import type { TomlEdit } from "../config/toml.mjs";
+import type { Chord } from "../keys/keys.mjs";
 
-/**
- * @typedef {object} SetupChoice
- * @property {string} label
- * @property {readonly TomlEdit[]} edits  what it writes; [] for Keep
- * @property {true} [keep]  Keep: the value in force, which is none of the step's choices
- * @property {true} [run]  an action step's choice that runs the step's action
- * @property {ActionResult} [result]  an action step's choice that runs nothing: what it means
- * @property {true} [record]  the prefix step's own key (decision 21): `enter` waits for a key
- *   combination when its edits are empty, else (a prefix of the user's own in force) writes
- *   nothing as the value in force does
- */
+export type SetupChoice = {
+  label: string;
+  /** what it writes; [] for Keep */
+  edits: readonly TomlEdit[];
+  /** Keep: the value in force, which is none of the step's choices */
+  keep?: true;
+  /** an action step's choice that runs the step's action */
+  run?: true;
+  /** an action step's choice that runs nothing: what it means */
+  result?: ActionResult;
+  /**
+   * the prefix step's own key (decision 21): `enter` waits for a key combination when its edits
+   * are empty, else (a prefix of the user's own in force) writes nothing as the value in force
+   * does
+   */
+  record?: true;
+};
 
-/**
- * @typedef {object} SetupStep
- * @property {string} id
- * @property {string} title
- * @property {"setting" | "action"} kind
- * @property {string} question
- * @property {string} text  may hold `<kbd>` page keys and `{keys:<action>}` placeholders
- * @property {readonly string[]} actions  the actions `text` may name
- * @property {readonly SetupChoice[]} choices  fixed choices; [] for an action step, and for the
- *   search engine, whose choices are the installed engines (stepChoices)
- * @property {{ table: string, key: string }} [setting]  the one key a choice of it sets, which
- *   Keep is judged by
- */
+export type SetupStep = {
+  id: string;
+  title: string;
+  kind: "setting" | "action";
+  question: string;
+  /** may hold `<kbd>` page keys and `{keys:<action>}` placeholders */
+  text: string;
+  /** the actions `text` may name */
+  actions: readonly string[];
+  /**
+   * fixed choices; [] for an action step, and for the search engine, whose choices are the
+   * installed engines (stepChoices)
+   */
+  choices: readonly SetupChoice[];
+  /** the one key a choice of it sets, which Keep is judged by */
+  setting?: { table: string; key: string };
+};
 
-/**
- * @typedef {object} SetupChapter
- * @property {string} id
- * @property {number} digit  the key that starts the setup at it (behaviour 3)
- * @property {string} name
- * @property {readonly SetupStep[]} steps
- */
+export type SetupChapter = {
+  id: string;
+  /** the key that starts the setup at it (behaviour 3) */
+  digit: number;
+  name: string;
+  steps: readonly SetupStep[];
+};
 
 /** The page's own keys (behaviour 17): the only keys step text may write by hand. */
 export const PAGE_KEYS = Object.freeze([
@@ -74,14 +85,12 @@ export const PAGE_KEYS = Object.freeze([
   ..."123456789",
 ]);
 
-/**
- * A setting step whose choices each set `table.key`.
- * @param {Omit<SetupStep, "kind" | "choices" | "setting">} step
- * @param {{ table: string, key: string }} setting
- * @param {[label: string, value: string | boolean][]} choices
- * @returns {SetupStep}
- */
-function setting(step, { table, key }, choices) {
+/** A setting step whose choices each set `table.key`. */
+function setting(
+  step: Omit<SetupStep, "kind" | "choices" | "setting">,
+  { table, key }: { table: string; key: string },
+  choices: [label: string, value: string | boolean][],
+): SetupStep {
   return {
     ...step,
     kind: "setting",
@@ -90,11 +99,11 @@ function setting(step, { table, key }, choices) {
   };
 }
 
-/**
- * @param {Omit<SetupStep, "kind" | "choices">} step
- * @returns {SetupStep}
- */
-const action = (step) => ({ ...step, kind: "action", choices: [] });
+const action = (step: Omit<SetupStep, "kind" | "choices">): SetupStep => ({
+  ...step,
+  kind: "action",
+  choices: [],
+});
 
 /**
  * The hint letters step's layouts (decision 10), each with its home row and its letter keys by
@@ -115,8 +124,7 @@ const ROW_CODES = [
   [...[..."ZXCVBNM"].map((c) => `Key${c}`), "Comma", "Period", "Slash"],
 ];
 
-/** @type {[id: string, name: string, steps: SetupStep[]][]} */
-const TABLE = [
+const TABLE: [id: string, name: string, steps: SetupStep[]][] = [
   [
     "essentials",
     "Essentials",
@@ -341,15 +349,9 @@ const TABLE = [
   ],
 ];
 
-/**
- * @template T
- * @param {T} o
- * @returns {Readonly<T>}
- */
-const freeze = (o) => Object.freeze(o);
+const freeze = <T>(o: T): Readonly<T> => Object.freeze(o);
 
-/** @type {readonly SetupChapter[]} */
-export const CHAPTERS = freeze(
+export const CHAPTERS: readonly SetupChapter[] = freeze(
   TABLE.map(([id, name, steps], i) =>
     freeze({
       id,
@@ -368,15 +370,18 @@ export const CHAPTERS = freeze(
   ),
 );
 
-/** Every step, in order. @type {readonly SetupStep[]} */
-export const STEPS = freeze(CHAPTERS.flatMap((c) => c.steps));
+/** Every step, in order. */
+export const STEPS: readonly SetupStep[] = freeze(CHAPTERS.flatMap((c) => c.steps));
 
 /**
  * The hint letters step's layouts, in the order of its choices: each one's name, its home-row
  * letters and, by `code`, the letter each key types.
- * @type {readonly { name: string, chars: string, letters: Readonly<Record<string, string>> }[]}
  */
-export const HINT_LAYOUTS = freeze(
+export const HINT_LAYOUTS: readonly {
+  name: string;
+  chars: string;
+  letters: Readonly<Record<string, string>>;
+}[] = freeze(
   HINT_LAYOUT_ROWS.map(({ name, chars, rows }) =>
     freeze({
       name,
@@ -395,8 +400,8 @@ export const HINT_LAYOUTS = freeze(
 /**
  * A key pressed on the page, as its keydown saw it. The page keeps these in memory only and
  * never sends or writes them (decision 10, Security and privacy).
- * @typedef {{ code: string, key: string }} PressedKey
  */
+export type PressedKey = { code: string; key: string };
 
 /** The most keys the page keeps for the guess: the latest few are enough. */
 export const PRESSED_MAX = 32;
@@ -404,11 +409,16 @@ export const PRESSED_MAX = 32;
 /**
  * `pressed` with `key` added when it is a letter typed without ctrl, alt or meta, the oldest
  * dropped past PRESSED_MAX, so that the page never holds more than the guess needs.
- * @param {readonly PressedKey[]} pressed @param {PressedKey} key
- * @param {{ ctrl?: boolean, alt?: boolean, meta?: boolean }} [mods]
- * @returns {PressedKey[]}
  */
-export function rememberKey(pressed, key, { ctrl = false, alt = false, meta = false } = {}) {
+export function rememberKey(
+  pressed: readonly PressedKey[],
+  key: PressedKey,
+  {
+    ctrl = false,
+    alt = false,
+    meta = false,
+  }: { ctrl?: boolean; alt?: boolean; meta?: boolean } = {},
+): PressedKey[] {
   if (ctrl || alt || meta || !/^[a-z]$/i.test(key.key)) return [...pressed];
   return [...pressed, { code: key.code, key: key.key }].slice(-PRESSED_MAX);
 }
@@ -417,10 +427,9 @@ export function rememberKey(pressed, key, { ctrl = false, alt = false, meta = fa
  * The layout the user types on, from the keys already pressed on the page (decision 10): the
  * first of HINT_LAYOUTS that puts every letter pressed on the physical key it came from. Null
  * without a letter pressed, or when no layout fits (AZERTY's `a` on `KeyQ`).
- * @param {readonly PressedKey[]} pressed
- * @returns {string | null}  the layout's home-row letters
+ * @returns the layout's home-row letters
  */
-export function guessLayout(pressed) {
+export function guessLayout(pressed: readonly PressedKey[]): string | null {
   const letters = pressed
     .map((p) => ({ code: p.code, key: p.key.toLowerCase() }))
     .filter((p) => /^[a-z]$/.test(p.key));
@@ -434,12 +443,14 @@ export function guessLayout(pressed) {
  * force is the built-in QWERTY default, which a user on another layout has most likely never
  * chosen; else the value in force (behaviour 9), so that a layout chosen before, or a custom
  * value under Keep, stays selected. With no guess, the value in force: QWERTY by default.
- * @param {readonly (string | null)[]} layouts  each choice's letters, null for Keep
- * @param {number} selected  the row of the value in force
- * @param {readonly PressedKey[]} pressed
- * @returns {number}
+ * @param layouts  each choice's letters, null for Keep
+ * @param selected  the row of the value in force
  */
-export function hintRow(layouts, selected, pressed) {
+export function hintRow(
+  layouts: readonly (string | null)[],
+  selected: number,
+  pressed: readonly PressedKey[],
+): number {
   if (layouts[selected] !== DEFAULT_HINT_CHARS) return selected;
   const guess = guessLayout(pressed);
   // Stryker disable next-line ConditionalExpression: Keep (null) is in the list only when it is
@@ -450,13 +461,11 @@ export function hintRow(layouts, selected, pressed) {
   return row >= 0 ? row : selected;
 }
 
-/** @param {string} key  as keysFor shows it @returns {boolean} whether it works from a page */
-const fromPage = (key) => !key.includes(" [");
+/** @param key  as keysFor shows it @returns whether it works from a page */
+const fromPage = (key: string): boolean => !key.includes(" [");
 
-/**
- * @param {string} key  as keysFor shows it (`I`, `ctrl+b u`, `gF`) @returns {string} as a sequence
- */
-const sequenceOf = (key) => {
+/** @param key  as keysFor shows it (`I`, `ctrl+b u`, `gF`) @returns as a sequence */
+const sequenceOf = (key: string): string => {
   // parseBinding, not one parseKey per word: keysFor keeps a run of plain characters together
   // (`gF` is `g shift+f`). Shown keys carry no prefix or leader element: displayBinding spells
   // them out.
@@ -474,10 +483,8 @@ const sequenceOf = (key) => {
  * bindings of another mode (`I [visual]`), and without a `[keys]` binding that normal mode binds
  * to another action or unbinds (`[modal.normal] "<C-l>"`), because on a page that key no longer
  * runs it.
- * @param {Keymap} keymap @param {string} action
- * @returns {string[]}
  */
-export function stepKeys(keymap, action) {
+export function stepKeys(keymap: Keymap, action: string): string[] {
   const normal = new Set(
     keymap
       .sequences("normal")
@@ -487,15 +494,15 @@ export function stepKeys(keymap, action) {
   return keymap.keysFor(action).filter((key) => fromPage(key) && normal.has(sequenceOf(key)));
 }
 
-/** @param {string} action @returns {string} the `:` command that runs it */
-function commandOf(action) {
+/** @returns the `:` command that runs it */
+function commandOf(action: string): string {
   const id = getAction(action)?.id;
   const cmd = COMMANDS.find((c) => c.action === id && c.argument !== "required");
   return `:${cmd ? cmd.name : action}`;
 }
 
-/** @param {string[]} keys @returns {string} `<kbd>a</kbd>, <kbd>b</kbd> or <kbd>c</kbd>` */
-function kbdList(keys) {
+/** @returns `<kbd>a</kbd>, <kbd>b</kbd> or <kbd>c</kbd>` */
+function kbdList(keys: string[]): string {
   const k = keys.map((key) => `<kbd>${key}</kbd>`);
   return k.length < 2 ? k.join("") : `${k.slice(0, -1).join(", ")} or ${k.at(-1)}`;
 }
@@ -504,11 +511,9 @@ function kbdList(keys) {
  * `step.text` with each `{keys:<action>}` replaced by its keys in force, or by its `:` command
  * when it has none (decision 8). A placeholder the step does not declare is left as it is, so
  * that the step table's test finds it.
- * @param {SetupStep} step @param {Keymap} keymap
- * @returns {string}
  */
-export function fillStepText(step, keymap) {
-  return step.text.replace(/\{keys:([a-z_]+)\}/g, (all, /** @type {string} */ action) => {
+export function fillStepText(step: SetupStep, keymap: Keymap): string {
+  return step.text.replace(/\{keys:([a-z_]+)\}/g, (all, action: string) => {
     if (!step.actions.includes(action)) return all;
     const keys = stepKeys(keymap, action);
     return keys.length ? kbdList(keys) : `<code>${commandOf(action)}</code>`;
@@ -519,11 +524,14 @@ export function fillStepText(step, keymap) {
  * For each of the prefix step's choices, the keys of the action the step names first
  * (`show_keybinds`), drawn with that choice as the prefix (decision 8): the keymap only knows
  * the prefix in force. Keep, which writes nothing, is drawn with the prefix in force.
- * @param {SetupStep} step @param {Keymap} keymap
- * @param {readonly SetupChoice[]} [choices]  the step's list as drawn (stepChoices), with Keep
- * @returns {string[][]}  per choice, the keys of the step's first action
+ * @param choices  the step's list as drawn (stepChoices), with Keep
+ * @returns per choice, the keys of the step's first action
  */
-export function prefixHints(step, keymap, choices = step.choices) {
+export function prefixHints(
+  step: SetupStep,
+  keymap: Keymap,
+  choices: readonly SetupChoice[] = step.choices,
+): string[][] {
   // Stryker disable next-line StringLiteral: the prefix step names show_keybinds, so the fallback
   // never runs
   const name = step.actions[0] ?? "";
@@ -542,7 +550,7 @@ export function prefixHints(step, keymap, choices = step.choices) {
 
 /** The `[ui]` keys a drawing of the window shows, with their built-in defaults. */
 /** The config in force with no file at all: every key its built-in default. */
-const DEFAULTS = /** @type {ResolvedConfig} */ (parseConfig("").config);
+const DEFAULTS: ResolvedConfig = parseConfig("").config!;
 const WINDOW_DEFAULTS = Object.freeze({
   toolbar: DEFAULTS.ui.toolbar,
   tabline: DEFAULTS.ui.tabline,
@@ -551,24 +559,26 @@ const WINDOW_DEFAULTS = Object.freeze({
 /** The steps that draw the window with each choice (Page layout): chapter 3's. */
 const WINDOW_STEPS = new Set(CHAPTERS.find((c) => c.id === "window")?.steps.map((s) => s.id));
 
-/**
- * What a step's drawing of the window shows for one choice.
- * @typedef {object} WindowSketch
- * @property {string} toolbar  "shown" or "hidden"
- * @property {string} tabline  "off", "always" or "auto"
- */
+/** What a step's drawing of the window shows for one choice. */
+export type WindowSketch = {
+  /** "shown" or "hidden" */
+  toolbar: string;
+  /** "off", "always" or "auto" */
+  tabline: string;
+};
 
 /**
  * The window a choice of a window step leaves (Page layout): the choice's own `[ui]` key over
  * the values in force, so that each drawing shows the rest of the window as it is now. Keep
  * draws the window in force; a step outside the window chapter draws none.
- * @param {SetupStep} step @param {SetupChoice} choice @param {InForce} inForce
- * @returns {WindowSketch | null}
  */
-export function windowSketch(step, choice, inForce) {
+export function windowSketch(
+  step: SetupStep,
+  choice: SetupChoice,
+  inForce: InForce,
+): WindowSketch | null {
   if (!WINDOW_STEPS.has(step.id)) return null;
-  /** @param {keyof typeof WINDOW_DEFAULTS} key */
-  const of = (key) => {
+  const of = (key: keyof typeof WINDOW_DEFAULTS) => {
     const own = choice.edits.find((e) => e.table === "ui" && e.key === key);
     return String(own?.value ?? inForce[`ui.${key}`] ?? WINDOW_DEFAULTS[key]);
   };
@@ -578,38 +588,39 @@ export function windowSketch(step, choice, inForce) {
 /**
  * The values in force, by `table.key` (the file's, else the built-in default), as the host
  * resolves them.
- * @typedef {Record<string, unknown>} InForce
  */
+export type InForce = Record<string, unknown>;
 
-/** @param {TomlEdit} e */
-const pathOf = (e) => `${e.table}.${e.key}`;
+const pathOf = (e: TomlEdit) => `${e.table}.${e.key}`;
 
 /**
  * What the host knows besides the file: Firefox's default engine (in force without
  * `[search] default`), the appearance `:theme` remembered (without `[theme] appearance`).
- * @typedef {object} SetupRuntime
- * @property {string | null} [engine]
- * @property {string} [appearance]
- * @property {readonly string[]} [engines]  the installed engines: a `[search] default` written
- *   in another case is in force as the engine of that name, as the config's lookup finds it
- * @property {{ pref: boolean, off: boolean }} [mcp]  `:mcp on|off`'s pref, and whether `:mcp off`
- *   holds agents off for the session (decision 16)
  */
+export type SetupRuntime = {
+  engine?: string | null;
+  appearance?: string;
+  /**
+   * the installed engines: a `[search] default` written in another case is in force as the
+   * engine of that name, as the config's lookup finds it
+   */
+  engines?: readonly string[];
+  /** `:mcp on|off`'s pref, and whether `:mcp off` holds agents off for the session (decision 16) */
+  mcp?: { pref: boolean; off: boolean };
+};
 
 /**
  * The values in force of the steps' keys, by `table.key`, from a resolved config (the file at
  * `enter`, decision 4), its built-in defaults, and `runtime` for what the file leaves to
  * Firefox or a command (behaviour 9). A later step adds its key here. With no config in force
  * (a broken file and no good one before it), the built-in defaults are.
- * @param {ResolvedConfig | null} resolved @param {SetupRuntime} [runtime]
- * @returns {InForce}
  */
 export function inForceOf(
-  resolved,
+  resolved: ResolvedConfig | null,
   // Stryker disable next-line ArrayDeclaration: the list is only searched for the file's engine,
   // and no engine is named the mutant's text
-  { engine = null, appearance, engines = [], mcp = { pref: false, off: false } } = {},
-) {
+  { engine = null, appearance, engines = [], mcp = { pref: false, off: false } }: SetupRuntime = {},
+): InForce {
   const config = resolved ?? DEFAULTS;
   const named = config.search?.default?.kind === "engine" ? config.search.default.name : null;
   const fileEngine =
@@ -646,10 +657,8 @@ export function inForceOf(
  * The prefix in force as one chord in Vimma's notation, so that `ctrl+A` in the file is the
  * `ctrl+a` choice and enter on it writes nothing (behaviour 8); a prefix the notation cannot
  * read stays as written, for Keep.
- * @param {ResolvedConfig} config
- * @returns {string}
  */
-function prefixOf(config) {
+function prefixOf(config: ResolvedConfig): string {
   const text = config.keys.prefix;
   if (typeof text !== "string") return String(defaultKeys().prefix);
   try {
@@ -665,15 +674,17 @@ function prefixOf(config) {
  * an Omarchy theme is found; with it shown, a built-in choice also writes `source = "file"`.
  * `vimma` is the only built-in palette, so a choice writes `name = "vimma"` only when another
  * name is in force.
- * @param {SetupStep} step @param {InForce} inForce @param {boolean} omarchy  a theme is found
- * @returns {{ choices: SetupChoice[], selected: number }}
+ * @param omarchy  a theme is found
  */
-function colourChoices(step, inForce, omarchy) {
+function colourChoices(
+  step: SetupStep,
+  inForce: InForce,
+  omarchy: boolean,
+): { choices: SetupChoice[]; selected: number } {
   const shown = omarchy && inForce["theme.source"] === "omarchy";
   const name = String(inForce["theme.name"] ?? DEFAULT_THEME_NAME);
   const otherName = name !== DEFAULT_THEME_NAME;
-  /** @type {SetupChoice[]} */
-  const choices = [];
+  const choices: SetupChoice[] = [];
   let selected = -1;
   for (const c of step.choices) {
     const own = c.edits[0];
@@ -685,8 +696,7 @@ function colourChoices(step, inForce, omarchy) {
       choices.push(c);
       continue;
     }
-    /** @type {TomlEdit[]} */
-    const edits = [];
+    const edits: TomlEdit[] = [];
     if (shown) edits.push({ table: "theme", key: "source", value: "file" });
     if (otherName) edits.push({ table: "theme", key: "name", value: DEFAULT_THEME_NAME });
     edits.push(own);
@@ -707,18 +717,18 @@ function colourChoices(step, inForce, omarchy) {
  * The prefix step's two rows (decision 21): the built-in `ctrl+b`, and a key the user presses.
  * A prefix of the user's own in force is that second row, selected, and planned as Keep: `enter`
  * on it writes nothing, even when another program changed the file meanwhile (behaviour 14).
- * @param {SetupStep} step @param {InForce} inForce
- * @returns {{ choices: SetupChoice[], selected: number }}
  */
-function prefixChoices(step, inForce) {
+function prefixChoices(
+  step: SetupStep,
+  inForce: InForce,
+): { choices: SetupChoice[]; selected: number } {
   // Stryker disable next-line StringLiteral: inForceOf always sets keys.prefix
   const now = String(inForce["keys.prefix"] ?? "");
   // Stryker disable next-line MethodExpression: the prefix step's fixed choices are never Keep
   const builtIn = step.choices.filter((c) => !c.keep);
   // Stryker disable next-line OptionalChaining: each fixed choice has its edit
   const at = builtIn.findIndex((c) => c.edits[0]?.value === now);
-  /** @type {SetupChoice} */
-  const own =
+  const own: SetupChoice =
     at >= 0
       ? { label: "Choose your own", edits: [], record: true }
       : { label: `Your own: ${now}`, edits: [], keep: true, record: true };
@@ -729,32 +739,53 @@ function prefixChoices(step, inForce) {
  * What the page needs to judge a key pressed on the prefix step without sending it anywhere
  * (decision 21), as plain data: the keymap's own rules, read by the host from the keymap in
  * force, and by the host again from config.toml at `enter`.
- * @typedef {object} PrefixRules
- * @property {string} inForce  the prefix in force, canonical
- * @property {string} leader  `[modal] leader`, canonical
- * @property {string[]} lists  the bindings of `show_keybinds` that work from a page, as written
- *   (`prefix+?`), to draw the key that lists every key under a pressed prefix
- * @property {Record<string, string>} taken  the first key of each binding not written with
- *   `prefix`, with its action (Keymap.keysOutsidePrefix)
- * @property {string[]} firefox  the chords `[firefox] enable` gives back to Firefox
- * @property {Record<string, string>} fields  Vim's text-field keys while `[modal]
- *   insert_editing` is on, with what each does there: the prefix would not work in a field
- * @property {Record<string, string>} kept  the keys of Firefox's main keyset that it and the
- *   system keep (the inventory's fate d: copy, paste, cut, undo, redo, and macOS's quit, hide,
- *   minimize and settings), with what each does, except select all
- * @property {Record<string, string>} shared  what Firefox does with a key of fate d the prefix may
- *   take from it (select all, a menu, an address bar key)
- * @property {Record<string, string>} native  what the system's own text-field keys do in a field
- *   (nativeFieldKeys), which the prefix may take, with a note
- * @property {boolean} mac  macOS, where Option composes a character with alt held
  */
+export type PrefixRules = {
+  /** the prefix in force, canonical */
+  inForce: string;
+  /** `[modal] leader`, canonical */
+  leader: string;
+  /**
+   * the bindings of `show_keybinds` that work from a page, as written (`prefix+?`), to draw the
+   * key that lists every key under a pressed prefix
+   */
+  lists: string[];
+  /**
+   * the first key of each binding not written with `prefix`, with its action
+   * (Keymap.keysOutsidePrefix)
+   */
+  taken: Record<string, string>;
+  /** the chords `[firefox] enable` gives back to Firefox */
+  firefox: string[];
+  /**
+   * Vim's text-field keys while `[modal] insert_editing` is on, with what each does there: the
+   * prefix would not work in a field
+   */
+  fields: Record<string, string>;
+  /**
+   * the keys of Firefox's main keyset that it and the system keep (the inventory's fate d: copy,
+   * paste, cut, undo, redo, and macOS's quit, hide, minimize and settings), with what each does,
+   * except select all
+   */
+  kept: Record<string, string>;
+  /**
+   * what Firefox does with a key of fate d the prefix may take from it (select all, a menu, an
+   * address bar key)
+   */
+  shared: Record<string, string>;
+  /**
+   * what the system's own text-field keys do in a field (nativeFieldKeys), which the prefix may
+   * take, with a note
+   */
+  native: Record<string, string>;
+  /** macOS, where Option composes a character with alt held */
+  mac: boolean;
+};
 
-/** @param {Keymap} keymap @returns {PrefixRules} */
-export function prefixRules(keymap) {
+export function prefixRules(keymap: Keymap): PrefixRules {
   const { user, mac } = keymap.source;
-  /** @type {string[]} */
-  const firefox = [];
-  const enable = /** @type {unknown} */ (user.firefox?.enable);
+  const firefox: string[] = [];
+  const enable: unknown = user.firefox?.enable;
   // Stryker disable next-line ArrayDeclaration: the mutant's text is no key, which the catch below
   // drops
   const enabled = typeof enable === "string" ? [enable] : Array.isArray(enable) ? enable : [];
@@ -765,19 +796,16 @@ export function prefixRules(keymap) {
       // compileKeymap refused it already; a keymap in force has none.
     }
   }
-  /** @type {Record<string, string>} */
-  const kept = {};
-  /** @type {Record<string, string>} */
-  const shared = {};
+  const kept: Record<string, string> = {};
+  const shared: Record<string, string> = {};
   for (const r of firefoxShortcuts({ mac })) {
     if (r.fate !== "d" || r.chord in kept || r.chord in shared) continue;
     // Select all stays takeable: ctrl+a is tmux's prefix, which the step offered before.
     if (r.source === "main" && r.does !== "select all") kept[r.chord] = r.does;
     else shared[r.chord] = r.does;
   }
-  /** @type {Record<string, string>} */
-  const fields = {};
-  if (/** @type {Record<string, unknown>} */ (user.modal ?? {}).insert_editing !== false) {
+  const fields: Record<string, string> = {};
+  if ((user.modal ?? ({} as Record<string, unknown>)).insert_editing !== false) {
     for (const [chord, command] of insertEditChords({ mac })) {
       // Stryker disable next-line StringLiteral: INSERT_EDIT_DOES describes every command
       // insertEditChords gives
@@ -804,14 +832,11 @@ const NEVER_PREFIX = new Set(["esc", "enter", "tab"]);
 /**
  * Why `chord` cannot be the prefix, or null when it can (decision 21). The prefix in force is
  * never refused: pressed again, it writes nothing.
- * @param {string} chord  canonical (formatKey)
- * @param {PrefixRules} rules
- * @returns {string | null}
+ * @param chord  canonical (formatKey)
  */
-export function prefixRefusal(chord, rules) {
+export function prefixRefusal(chord: string, rules: PrefixRules): string | null {
   if (chord === rules.inForce) return null;
-  /** @type {import("../keys/keys.mjs").Chord} */
-  let c;
+  let c: Chord;
   try {
     c = parseKey(chord);
   } catch {
@@ -847,10 +872,9 @@ export function prefixRefusal(chord, rules) {
 /**
  * What Firefox no longer does once `chord` is the prefix, for a key it keeps for fields and
  * menus (`ctrl+a`, select all), or null.
- * @param {string} chord  canonical @param {PrefixRules} rules
- * @returns {string | null}
+ * @param chord  canonical
  */
-export function prefixNote(chord, rules) {
+export function prefixNote(chord: string, rules: PrefixRules): string | null {
   if (chord === rules.inForce) return null;
   const does = rules.shared[chord];
   if (does) return `${chord} is also Firefox's ${does}; as the prefix, it no longer does that.`;
@@ -862,10 +886,9 @@ export function prefixNote(chord, rules) {
 
 /**
  * The keys that would list every key with `chord` as the prefix (behaviour 25).
- * @param {string} chord  canonical @param {PrefixRules} rules
- * @returns {string[]}
+ * @param chord  canonical
  */
-export function prefixListKeys(chord, rules) {
+export function prefixListKeys(chord: string, rules: PrefixRules): string[] {
   const prefix = parseKey(chord);
   const leader = parseKey(rules.leader);
   return rules.lists.map((text) => displayBinding(text, { prefix, leader }));
@@ -875,12 +898,14 @@ export function prefixListKeys(chord, rules) {
  * Why a key pressed on the page is not the chord its keys name, or null: Option on macOS (AltGr
  * elsewhere) composes a character, so option+w reaches Vimma as `∑`, never as `alt+w`
  * (chordFromEvent), and a prefix recorded as either would mislead (decision 21).
- * @param {{ key: string, code?: string, altKey: boolean }} e  the keydown
- * @param {string} chord  what chordFromEvent made of it, canonical
- * @param {{ mac?: boolean }} [options]
- * @returns {string | null}
+ * @param e  the keydown
+ * @param chord  what chordFromEvent made of it, canonical
  */
-export function composedRefusal(e, chord, { mac = false } = {}) {
+export function composedRefusal(
+  e: { key: string; code?: string; altKey: boolean },
+  chord: string,
+  { mac = false }: { mac?: boolean } = {},
+): string | null {
   // Stryker disable next-line Regex,OptionalChaining,StringLiteral: no KeyboardEvent code but KeyA
   // to KeyZ starts or ends with Key and a capital, a match always has its group, and the mutant's
   // text matches no more than "" does
@@ -895,10 +920,8 @@ export function composedRefusal(e, chord, { mac = false } = {}) {
 /**
  * A chord the page proposes, read as one chord in Vimma's notation and written back in its
  * canonical form, or null: the host writes nothing else (decision 21, Security and privacy).
- * @param {unknown} text
- * @returns {string | null}
  */
-export function readPrefix(text) {
+export function readPrefix(text: unknown): string | null {
   // Stryker disable next-line ConditionalExpression,LogicalOperator: parseKey throws on a value
   // that is no string and on "", so the catch below returns null for those too
   if (typeof text !== "string" || !text || /\s/.test(text)) return null;
@@ -912,10 +935,9 @@ export function readPrefix(text) {
 /**
  * What `enter` on a key pressed on the prefix step writes: `[keys] prefix`, or nothing for the
  * prefix in force (behaviour 8).
- * @param {string} chord  canonical @param {InForce} inForce
- * @returns {TomlEdit[]}
+ * @param chord  canonical
  */
-export function planPrefix(chord, inForce) {
+export function planPrefix(chord: string, inForce: InForce): TomlEdit[] {
   return chord === inForce["keys.prefix"] ? [] : [{ table: "keys", key: "prefix", value: chord }];
 }
 
@@ -924,15 +946,15 @@ export function planPrefix(chord, inForce) {
  * none of them, **Keep** comes first, with that value, and is selected. The search engine's
  * choices are `engines`, the installed engines the host lists; the colours step's follow the
  * effect in force, with Omarchy only where `omarchy` says a theme is found.
- * @param {SetupStep} step @param {InForce} inForce
- * @param {{ engines?: readonly string[], omarchy?: boolean }} [options]
- * @returns {{ choices: SetupChoice[], selected: number }}
  */
-export function stepChoices(step, inForce, { engines = [], omarchy = false } = {}) {
+export function stepChoices(
+  step: SetupStep,
+  inForce: InForce,
+  { engines = [], omarchy = false }: { engines?: readonly string[]; omarchy?: boolean } = {},
+): { choices: SetupChoice[]; selected: number } {
   if (step.id === "colours") return colourChoices(step, inForce, omarchy);
   if (step.id === "prefix_key") return prefixChoices(step, inForce);
-  /** @type {SetupChoice[]} */
-  const choices =
+  const choices: SetupChoice[] =
     step.id === "search_engine"
       ? engines.map((name) => ({
           label: name,
@@ -954,10 +976,8 @@ export function stepChoices(step, inForce, { engines = [], omarchy = false } = {
 /**
  * What `enter` on `choice` writes: its edits whose value is not the one in force (behaviour 8,
  * decision 4). Skip (`null`) and Keep write nothing.
- * @param {SetupChoice | null} choice @param {InForce} inForce
- * @returns {TomlEdit[]}
  */
-export function planChoice(choice, inForce) {
+export function planChoice(choice: SetupChoice | null, inForce: InForce): TomlEdit[] {
   if (!choice) return [];
   return choice.edits.filter((e) => !Object.is(inForce[pathOf(e)], e.value));
 }
@@ -965,10 +985,8 @@ export function planChoice(choice, inForce) {
 /**
  * The lines a step shows before `enter` (behaviour 12): `[ui] toolbar = "hidden"`, or
  * "Writes nothing".
- * @param {readonly TomlEdit[]} edits
- * @returns {string[]}
  */
-export function editLines(edits) {
+export function editLines(edits: readonly TomlEdit[]): string[] {
   if (!edits.length) return ["Writes nothing"];
   return edits.map((e) => `[${e.table}] ${e.key} = ${tomlLiteral(e.value)}`);
 }
@@ -977,12 +995,15 @@ export function editLines(edits) {
  * What `enter` on `choice` writes, judged against the values in force at `enter` (decision 4),
  * which may differ from those the step opened on. The colours step plans its choice again for
  * the effect then, from the choice's own key (its last edit).
- * @param {SetupStep} step @param {SetupChoice} choice @param {InForce} inForce
- * @param {{ omarchy?: boolean }} [options]
- * @returns {TomlEdit[] | null}  null when the choice is no longer offered (Omarchy went away):
- *   nothing is written, and it is not "already so"
+ * @returns null when the choice is no longer offered (Omarchy went away): nothing is written,
+ *   and it is not "already so"
  */
-export function planAtEnter(step, choice, inForce, { omarchy = false } = {}) {
+export function planAtEnter(
+  step: SetupStep,
+  choice: SetupChoice,
+  inForce: InForce,
+  { omarchy = false }: { omarchy?: boolean } = {},
+): TomlEdit[] | null {
   if (choice.keep) return [];
   if (step.id === "agents" && agentsTurnOn(step, choice, inForce)) {
     // Held off by `:mcp off` with the file already on: the consent alone turns agents on.
@@ -1004,10 +1025,8 @@ export function planAtEnter(step, choice, inForce, { omarchy = false } = {}) {
  * Whether `enter` on `choice` turns agents on (behaviour 28): the agents step's "on" while they
  * are off. That `enter` is the user's consent, as a yes to `:mcp on` is, so the host checks what
  * that yes checks and ends `:mcp off`'s hold as it does (docs/security/12-agents-mcp.md M65).
- * @param {SetupStep} step @param {SetupChoice} choice @param {InForce} inForce
- * @returns {boolean}
  */
-export function agentsTurnOn(step, choice, inForce) {
+export function agentsTurnOn(step: SetupStep, choice: SetupChoice, inForce: InForce): boolean {
   // Stryker disable next-line ConditionalExpression,LogicalOperator: only the agents step has a
   // choice that sets [mcp] enabled = true, and Keep writes nothing
   if (step.id !== "agents" || choice.keep) return false;
@@ -1022,12 +1041,17 @@ export function agentsTurnOn(step, choice, inForce) {
  * `:mcp off`'s hold, as `:mcp on` does; that the file turns agents on again at the next start
  * while the hold keeps them off; what `:mcp on`'s question says of a workspace of yours; or that
  * there is no agent workspace to turn on. Null for every other step and choice.
- * @param {SetupStep} step @param {SetupChoice} choice @param {InForce} inForce
- * @param {{ adopted?: { name: string, tabs: number } | null, missing?: boolean }} [agent]
- *   the agent workspace when it is one Vimma did not make, or `missing` without one
- * @returns {string | null}
+ * @param agent  the agent workspace when it is one Vimma did not make, or `missing` without one
  */
-export function choiceNote(step, choice, inForce, { adopted = null, missing = false } = {}) {
+export function choiceNote(
+  step: SetupStep,
+  choice: SetupChoice,
+  inForce: InForce,
+  {
+    adopted = null,
+    missing = false,
+  }: { adopted?: { name: string; tabs: number } | null; missing?: boolean } = {},
+): string | null {
   // Stryker disable next-line ConditionalExpression,LogicalOperator: another step's choices and
   // Keep turn nothing on and set no enabled key, so the checks below give null too
   if (step.id !== "agents" || choice.keep) return null;
@@ -1055,11 +1079,14 @@ export function choiceNote(step, choice, inForce, { adopted = null, missing = fa
  * The lines a choice shows before `enter` (behaviour 12): what `planAtEnter` would write, and
  * "Writes nothing" for the agents step's "on" without an agent workspace, which the host
  * refuses as `:mcp on` refuses it (decision 20).
- * @param {SetupStep} step @param {SetupChoice} choice @param {InForce} inForce
- * @param {{ omarchy?: boolean, missing?: boolean }} [options]  `missing`: no agent workspace
- * @returns {string[]}
+ * @param options  `missing`: no agent workspace
  */
-export function choiceLines(step, choice, inForce, { omarchy = false, missing = false } = {}) {
+export function choiceLines(
+  step: SetupStep,
+  choice: SetupChoice,
+  inForce: InForce,
+  { omarchy = false, missing = false }: { omarchy?: boolean; missing?: boolean } = {},
+): string[] {
   if (missing && agentsTurnOn(step, choice, inForce)) return editLines([]);
   return editLines(planAtEnter(step, choice, inForce, { omarchy }) ?? []);
 }
@@ -1067,17 +1094,19 @@ export function choiceLines(step, choice, inForce, { omarchy = false, missing = 
 /**
  * What an action step of Moving in did (decision 17): SetupHost.setDefaultBrowser's answer,
  * openImportWizard's, or what a choice that runs nothing means.
- * @typedef {"default" | "asked" | "unavailable" | "failed" | "closed" | "not-now" | "already"
- *   | "left"} ActionResult
  */
+export type ActionResult =
+  "default" | "asked" | "unavailable" | "failed" | "closed" | "not-now" | "already" | "left";
 
-/**
- * @typedef {object} MovingInState  what the host found before drawing a Moving in step
- * @property {boolean} [isDefault]
- * @property {boolean} [canSet]
- * @property {"flatpak" | "policy" | "locked" | null} [why]  why Make Default cannot be asked
- * @property {boolean} [canImport]  the profileImport policy allows the wizard
- */
+/** What the host found before drawing a Moving in step. */
+export type MovingInState = {
+  isDefault?: boolean;
+  canSet?: boolean;
+  /** why Make Default cannot be asked */
+  why?: "flatpak" | "policy" | "locked" | null;
+  /** the profileImport policy allows the wizard */
+  canImport?: boolean;
+};
 
 /** Why the default browser step cannot ask the system, by SetupHost's reason. */
 const NO_DEFAULT = {
@@ -1091,13 +1120,13 @@ const NO_DEFAULT = {
 /**
  * The choices of a Moving in step (behaviours 22 and 23) for what the system allows now: they
  * save no key, so each has no edits. A step that cannot act offers only to move on and says why.
- * @param {string} id  "default_browser" or "bring_your_data"
- * @param {MovingInState} state
- * @returns {{ choices: SetupChoice[], selected: number, status: string }}
+ * @param id  "default_browser" or "bring_your_data"
  */
-export function actionChoices(id, state) {
-  /** @param {string} label @param {ActionResult} result @returns {SetupChoice} */
-  const pass = (label, result) => ({ label, edits: [], result });
+export function actionChoices(
+  id: string,
+  state: MovingInState,
+): { choices: SetupChoice[]; selected: number; status: string } {
+  const pass = (label: string, result: ActionResult): SetupChoice => ({ label, edits: [], result });
   if (id === "default_browser") {
     if (state.isDefault) {
       return {
@@ -1146,14 +1175,13 @@ export function actionChoices(id, state) {
  * What the page does with a Moving in result: move on or keep the step open, what the footer
  * says, and what "Saved this run" lists, so that an action that acted is never reported as
  * "nothing written" (behaviour 11).
- * @param {string} id @param {ActionResult} result
- * @returns {{ advance: boolean, saved: string[], said: string }}
  */
-export function actionOutcome(id, result) {
-  /** @param {string} said @param {string[]} [saved] */
-  const on = (said, saved = []) => ({ advance: true, saved, said });
-  /** @param {string} said */
-  const stay = (said) => ({ advance: false, saved: [], said });
+export function actionOutcome(
+  id: string,
+  result: ActionResult,
+): { advance: boolean; saved: string[]; said: string } {
+  const on = (said: string, saved: string[] = []) => ({ advance: true, saved, said });
+  const stay = (said: string) => ({ advance: false, saved: [], said });
   switch (result) {
     case "not-now":
       return on("not now");
@@ -1186,17 +1214,15 @@ export function actionOutcome(id, result) {
 /**
  * Step text as parts the page builds nodes from, never as HTML: `<kbd>` and `<code>` become
  * their own parts and everything else stays text, so a key the user bound (`<`) is never markup.
- * @param {string} text  a step's text, filled (fillStepText)
- * @returns {{ tag: "kbd" | "code" | null, text: string }[]}
+ * @param text  a step's text, filled (fillStepText)
  */
-export function textParts(text) {
-  /** @type {{ tag: "kbd" | "code" | null, text: string }[]} */
-  const out = [];
+export function textParts(text: string): { tag: "kbd" | "code" | null; text: string }[] {
+  const out: { tag: "kbd" | "code" | null; text: string }[] = [];
   let at = 0;
   for (const m of text.matchAll(/<(kbd|code)>(.*?)<\/\1>/g)) {
     if (m.index > at) out.push({ tag: null, text: text.slice(at, m.index) });
     // Stryker disable next-line StringLiteral: the group (.*?) always takes part in a match
-    out.push({ tag: /** @type {"kbd" | "code"} */ (m[1]), text: m[2] ?? "" });
+    out.push({ tag: m[1] as "kbd" | "code", text: m[2] ?? "" });
     at = m.index + m[0].length;
   }
   if (at < text.length) out.push({ tag: null, text: text.slice(at) });
