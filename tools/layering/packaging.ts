@@ -20,12 +20,22 @@ const STARTUP_ENTRIES = new Set([
   "% category browser-before-ui-startup chrome://browser/content/vimma/services/AppLauncher.sys.mjs AppLauncher.beforeUIStartup",
 ]);
 
+const OWN_PATH =
+  "a module's URL must be its source path, or erased/ and that path where git tracks its .mts source and no .mjs beside it";
+
 /**
  * Where jar.mn packages a module somewhere other than its source path. The check reads a
- * module's folder from its chrome:// URL, which is right only while the two agree.
+ * module's folder from its chrome:// URL, which is right only while the two agree. One exception
+ * (docs/specs/browser-typescript.md, decision 4): a module written in TypeScript, `<path>.mts`,
+ * is packaged from its erased copy, `erased/<path>.mjs` (tools/sync-browser.ts), under the URL
+ * `<path>.mjs` it would have as JavaScript, and only while git tracks the .mts source and no
+ * `<path>.mjs` beside it, so a URL still serves its own reviewed file, with spaces over the types.
+ * erased/ is never packaged any other way, and a .mts file never as it is.
  * @param jar  jar.mn's text
+ * @param files  every file git tracks under vimma/, relative to it; without it no line may name
+ *   erased/
  */
-export function jarErrors(jar: string): string[] {
+export function jarErrors(jar: string, files: ReadonlySet<string> = new Set()): string[] {
   const errors: string[] = [];
   /** A file that runs code: a module, a script or a page. */
   const runs = (path: string) => /\.(m?js|x?html?)$/i.test(path);
@@ -84,6 +94,35 @@ export function jarErrors(jar: string): string[] {
     }
     const inside = target.startsWith("content/browser/vimma/");
     const url = inside ? target.slice("content/browser/vimma/".length) : "";
+    if (from.includes("*")) {
+      // The one pattern: vimma-core's copy, every file of it a .mjs (sync-core). Any other could
+      // reach erased/, a .mts source or the whole source tree in one line.
+      if (target !== "content/browser/vimma/core" || from !== "core/**/*.mjs")
+        errors.push(
+          `jar.mn:${n}: the one pattern jar.mn may have is content/browser/vimma/core (core/**/*.mjs); ${WIDEN}`,
+        );
+      return;
+    }
+    if (/\.mts$/i.test(target) || /\.mts$/i.test(from)) {
+      errors.push(
+        `jar.mn:${n}: a .mts source is never packaged; jar.mn names its erased copy, erased/<path>.mjs; ${WIDEN}`,
+      );
+      return;
+    }
+    const segment = (p: string) => p.split("/").some((s) => /^erased$/i.test(s));
+    const erasedFrom = segment(from);
+    if (erasedFrom || segment(url)) {
+      // The one form allowed: content/browser/vimma/<path>.mjs (erased/<path>.mjs).
+      if (!erasedFrom || !inside || !/\.mjs$/.test(url) || segment(url) || from.startsWith("/"))
+        errors.push(
+          `jar.mn:${n}: erased/ is packaged only as a module's erased copy, under the module's own URL; ${WIDEN}`,
+        );
+      else if (from !== `erased/${url}` || !files.has(`${url.slice(0, -4)}.mts`) || files.has(url))
+        errors.push(
+          `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; ${OWN_PATH}`,
+        );
+      return;
+    }
     const moved = from.includes("*")
       ? !inside || !from.startsWith(`${url}/`)
       : inside && /\.m?js$/.test(url) && from !== url;
@@ -94,7 +133,7 @@ export function jarErrors(jar: string): string[] {
       (!inside || from !== url);
     if (moved && inside)
       errors.push(
-        `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; a module's URL must be its source path`,
+        `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; ${OWN_PATH}`,
       );
     else if (moved || misplaced)
       errors.push(
@@ -170,6 +209,21 @@ export function fileTypeErrors(files: string[]): string[] {
   return files
     .filter((f) => !known(f))
     .map((f) => `vimma/${f}: a file type the check does not read; ${WIDEN}`);
+}
+
+/**
+ * Tracked paths at vimma/core or vimma/erased: sync-core and sync-browser own those paths and
+ * rewrite them, so a tracked file there would be overwritten, and a tracked link there could
+ * point their writes elsewhere.
+ * @param files  every file git tracks under vimma/, relative to it
+ */
+export function generatedFolderErrors(files: string[]): string[] {
+  return files
+    .filter((f) => /^(core|erased)(\/|$)/.test(f))
+    .map(
+      (f) =>
+        `vimma/${f}: git tracks a path in a folder that npm run sync-core or sync-browser writes; remove it from git`,
+    );
 }
 
 /** A plain string in vimma/moz.build: no quote, bracket, `#`, `;` or backslash inside. */

@@ -44,6 +44,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { refreshAppIni } from "./artifact-build/artifact-build.ts";
+import { syncSources } from "./sync-browser.ts";
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 export const READ_PATH_PREF = "security.sandbox.content.read_path_whitelist";
@@ -433,6 +434,13 @@ async function main(): Promise<number> {
   }
   const engine = join(REPO, "engine");
   const build = selectBuild({ engine });
+  // An edit to a browser module or to vimma-core reaches the build only through these copies.
+  try {
+    syncSources(REPO, build.binary);
+  } catch (e) {
+    process.stderr.write(`start: ${(e as Error).message}\n`);
+    return 1;
+  }
   // A bare `./mach build` regenerates application.ini, not the copy XUL_APP_FILE names.
   if (build.kind === "artifact") refreshAppIni(engine);
 

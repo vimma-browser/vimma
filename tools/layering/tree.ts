@@ -16,6 +16,7 @@ import { ADR, type Edge, type Scan, VIMMA } from "./model.ts";
 import {
   danglingEdges,
   fileTypeErrors,
+  generatedFolderErrors,
   jarErrors,
   jarModules,
   mozBuildErrors,
@@ -104,9 +105,10 @@ export function treeErrors(root: string): { edges: Edge[]; errors: string[] } {
   const errors = [
     ...problems,
     ...fileTypeErrors(vimmaFiles),
+    ...generatedFolderErrors(vimmaFiles),
     ...(existsSync(mozBuild) ? mozBuildErrors(readText(mozBuild, "vimma/moz.build")) : []),
     ...core.flatMap((f) => coreErrors(readText(join(root, f), f), f)),
-    ...jarErrors(jar),
+    ...jarErrors(jar, new Set(vimmaFiles)),
     ...danglingEdges(edges, new Set(trackedFiles(root)), jarModules(jar)),
     ...exceptionErrors(EXCEPTIONS),
     ...layerErrors(edges, LAYERS, EXCEPTIONS),

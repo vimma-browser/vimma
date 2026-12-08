@@ -19,6 +19,7 @@ import {
   coreErrors,
   encodingErrors,
   fileTypeErrors,
+  generatedFolderErrors,
   missingReadmes,
   mozBuildErrors,
   patchErrors,
@@ -371,8 +372,108 @@ describe("jarErrors", () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "jar.mn:6: content/browser/vimma/ui/moved.mjs is packaged from host/moved.mjs; a module's URL must be its source path",
+      "jar.mn:6: content/browser/vimma/ui/moved.mjs is packaged from host/moved.mjs; a module's URL must be its source path, or erased/ and that path where git tracks its .mts source and no .mjs beside it",
     ]);
+  });
+});
+
+describe("jarErrors: a module is packaged from its own path or from erased/ with a .mts source and no .mjs twin", () => {
+  const MOVED = (n: number, url: string, from: string) =>
+    `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; a module's URL must be its source path, or erased/ and that path where git tracks its .mts source and no .mjs beside it`;
+  const ERASED = (n: number) =>
+    `jar.mn:${n}: erased/ is packaged only as a module's erased copy, under the module's own URL; ${WIDEN}`;
+  const SOURCE = (n: number) =>
+    `jar.mn:${n}: a .mts source is never packaged; jar.mn names its erased copy, erased/<path>.mjs; ${WIDEN}`;
+  const files = new Set([
+    "host/tab-ops.mts",
+    "host/Gate.sys.mts",
+    "host/twin.mts",
+    "host/twin.mjs",
+    "ui/plain.mjs",
+  ]);
+  const jar = (...lines: string[]) => ["browser.jar:", ...lines].join("\n");
+
+  test("a converted module is packaged from erased/ under the URL it had", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/host/tab-ops.mjs      (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/Gate.sys.mjs     (erased/host/Gate.sys.mjs)",
+          "        content/browser/vimma/ui/plain.mjs          (ui/plain.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([]);
+  });
+
+  test("erased/ without its .mts source, with a .mjs twin, or under another URL fails", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/ui/plain.mjs          (erased/ui/plain.mjs)",
+          "        content/browser/vimma/host/twin.mjs         (erased/host/twin.mjs)",
+          "        content/browser/vimma/ui/tab-ops.mjs        (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/missing.mjs      (erased/host/missing.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([
+      MOVED(2, "ui/plain.mjs", "erased/ui/plain.mjs"),
+      MOVED(3, "host/twin.mjs", "erased/host/twin.mjs"),
+      MOVED(4, "ui/tab-ops.mjs", "erased/host/tab-ops.mjs"),
+      MOVED(5, "host/missing.mjs", "erased/host/missing.mjs"),
+    ]);
+  });
+
+  test("without the tracked files, no line may name erased/", () => {
+    expect(
+      jarErrors(jar("        content/browser/vimma/host/tab-ops.mjs (erased/host/tab-ops.mjs)")),
+    ).toEqual([MOVED(2, "host/tab-ops.mjs", "erased/host/tab-ops.mjs")]);
+  });
+
+  test("a pattern packages only core/**/*.mjs, so no wildcard reaches erased/, a .mts file or the tree", () => {
+    const PATTERN = (n: number) =>
+      `jar.mn:${n}: the one pattern jar.mn may have is content/browser/vimma/core (core/**/*.mjs); ${WIDEN}`;
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/ (/browser/base/content/vimma/erased/**)",
+          "        content/browser/vimma/ (/**)",
+          "        content/browser/vimma/ui (ui/**)",
+          "        content/browser/vimma/core (core/**)",
+          "        content/browser/vimma/core (/browser/base/content/vimma/core/**/*.mjs)",
+          "        content/browser/vimma/core (core/**/*.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([PATTERN(2), PATTERN(3), PATTERN(4), PATTERN(5), PATTERN(6)]);
+  });
+
+  test("erased/ as a later segment of an absolute source fails too", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/host/tab-ops.mjs (/browser/base/content/vimma/erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/tab-ops.png (/browser/base/content/vimma/erased/host/tab-ops.png)",
+        ),
+        files,
+      ),
+    ).toEqual([ERASED(2), ERASED(3)]);
+  });
+
+  test("erased/ is never a URL, a pattern or the source of a page or another file", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/erased/host/tab-ops.mjs (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/erased/x.mjs          (erased/x.mjs)",
+          "        content/browser/vimma/host/tab-ops.html     (erased/host/tab-ops.html)",
+          "        content/browser/vimma/host/tab-ops.mts      (host/tab-ops.mts)",
+          "        content/browser/vimma/host/tab-ops.mjs      (erased/host/tab-ops.mts)",
+        ),
+        files,
+      ),
+    ).toEqual([ERASED(2), ERASED(3), ERASED(4), SOURCE(5), SOURCE(6)]);
   });
 });
 
@@ -1634,6 +1735,26 @@ describe("patchErrors: escapes and markup that hide the gate's file name", () =>
     `+  <script src="${V}host/AgentGate&period;sys.mjs"/>`,
   ])("%s", (line) => {
     expect(patchErrors([{ file: "src/x.patch", text: line }], RESTRICTED)).toContain(names);
+  });
+});
+
+describe("generatedFolderErrors: git tracks nothing at vimma/core or vimma/erased", () => {
+  test("a tracked file or link there fails, since sync-core and sync-browser own those paths", () => {
+    expect(
+      generatedFolderErrors([
+        "core",
+        "erased",
+        "erased/host/a.mjs",
+        "core/x.mjs",
+        "host/core.mjs",
+        "ui/erased/b.mjs",
+      ]),
+    ).toEqual(
+      ["core", "erased", "erased/host/a.mjs", "core/x.mjs"].map(
+        (f) =>
+          `vimma/${f}: git tracks a path in a folder that npm run sync-core or sync-browser writes; remove it from git`,
+      ),
+    );
   });
 });
 

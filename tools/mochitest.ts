@@ -12,6 +12,8 @@ import { machPythonOrExit } from "./mach-python.ts";
 import { runWithBus, startTestBus } from "./mochitest-bus.ts";
 import type { RunBus } from "./mochitest-bus.ts";
 import { applyShard } from "./mochitest-shards.ts";
+import { selectBuild } from "./start.ts";
+import { syncSources } from "./sync-browser.ts";
 
 const ENGINE_TESTS = "browser/base/zen-components/";
 
@@ -118,6 +120,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   const { args, env } = mochitestCommand(argv, engine, expectKey);
+  // The build mach runs: obj-artifact with --artifact, else the full build, found as start.ts
+  // finds it on every platform; its chrome files are checked against jar.mn.
+  let binary: string | undefined = env.MOZCONFIG
+    ? `${engine}obj-artifact/dist/bin/vimma`
+    : undefined;
+  try {
+    const build = selectBuild({ engine });
+    if (!env.MOZCONFIG && build.kind === "full") binary = build.binary;
+  } catch {
+    // No build at all: mach reports that itself.
+  }
+  try {
+    syncSources(fileURLToPath(new URL("../", import.meta.url)), binary);
+  } catch (e) {
+    console.error(`npm run mochitest: ${(e as Error).message}`);
+    process.exit(1);
+  }
   // A bare `./mach build` since the artifact build regenerates application.ini, not our copy.
   if (env.MOZCONFIG) refreshAppIni(engine);
   const python = machPythonOrExit(engine, "npm run mochitest");

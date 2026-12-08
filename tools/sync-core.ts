@@ -16,7 +16,17 @@
 // `../core/x.mjs` imports, checks against the source's types (a .d.mts wins over the .mjs beside
 // it). jar.mn packs core/**/*.mjs: the .d.mts never ships.
 import { transformSync } from "amaro";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -112,10 +122,17 @@ const LONE_SURROGATE = /\p{Cs}/u;
  * and the tests that run the erased copy, as ADR-027 decision 4 says. amaro
  * itself moves text in two layouts, refused here too: a return type on its own line before `=>`
  * (it moves the `)`) and a type alias after a line without a semicolon (it adds one).
- * @param file  the module's path relative to packages/vimma-core/src, for messages
+ * @param file  the module's path, for messages: relative to packages/vimma-core/src, or to vimma/
+ *   for a browser module (tools/sync-browser.ts)
  * @param strip  the stripper; tests pass a faulty one
+ * @param tool  the step named in messages
  */
-export function stripTypes(text: string, file: string, strip: Stripper = amaroStrip): string {
+export function stripTypes(
+  text: string,
+  file: string,
+  strip: Stripper = amaroStrip,
+  tool = "sync-core",
+): string {
   let out: string;
   try {
     out = strip(text);
@@ -126,7 +143,7 @@ export function stripTypes(text: string, file: string, strip: Stripper = amaroSt
       typeof at.startLine === "number" && typeof at.startColumn === "number"
         ? `${file}:${at.startLine}:${at.startColumn + 1}`
         : file;
-    throw new Error(`sync-core: ${where}: ${String(at.message ?? e)}`, { cause: e });
+    throw new Error(`${tool}: ${where}: ${String(at.message ?? e)}`, { cause: e });
   }
   const bad = firstUnblanked(text, out);
   if (bad >= 0) {
@@ -134,7 +151,7 @@ export function stripTypes(text: string, file: string, strip: Stripper = amaroSt
     const line = before.split("\n").length;
     const column = bad - before.lastIndexOf("\n");
     throw new Error(
-      `sync-core: ${file}:${line}:${column}: the erased text is not only blanks over the ` +
+      `${tool}: ${file}:${line}:${column}: the erased text is not only blanks over the ` +
         "source (a character was added, changed or moved), so it is not what was reviewed. " +
         "Keep a return type on the line of its `)` and end the line before a type alias with `;`",
     );
@@ -344,6 +361,75 @@ function shims(from: string, to: string): Map<string, string> {
 }
 
 /**
+ * Makes the folder `to` hold exactly `files` (path relative to `to` -> text): writes a file only
+ * when its text changed, through a temporary file renamed over it, and removes every other file,
+ * every link, each folder left empty, and `to` itself when `files` is empty. A build running from
+ * the folder (in a local objdir each chrome file is a link into it) then never reads a missing or
+ * half-written module, and an unchanged module keeps its file. A link is never followed, `to`
+ * included: it is removed and a folder made in its place.
+ * @returns  the files written, relative to `to`
+ */
+export function writeTree(to: string, files: Map<string, string>): string[] {
+  // A link (or a file) where a folder goes is removed itself, never followed: `to` is a
+  // git-ignored path, and a link committed there could otherwise point the prune below at any
+  // folder on the machine.
+  const ownFolder = (dir: string) => {
+    const kind = lstatOrNull(dir);
+    if (kind && !kind.isDirectory()) rmSync(dir);
+    if (!kind || !kind.isDirectory()) mkdirSync(dir);
+  };
+  /** Removes what `files` does not name under `dir`; true when `dir` is then empty. */
+  const prune = (dir: string): boolean => {
+    let empty = true;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      const rel = relative(to, path).split(sep).join("/");
+      // A Dirent of a link is never a directory, so the walk does not follow one.
+      if (entry.isDirectory()) {
+        if (prune(path)) rmdirSync(path);
+        else empty = false;
+      } else if (files.has(rel) && entry.isFile()) empty = false;
+      else rmSync(path);
+    }
+    return empty;
+  };
+  const top = lstatOrNull(to);
+  if (top && !top.isDirectory()) rmSync(to);
+  else if (top && prune(to) && files.size === 0) rmdirSync(to);
+  const written: string[] = [];
+  for (const [path, text] of files) {
+    const dest = join(to, path);
+    if (lstatOrNull(dest)?.isFile() && readFileSync(dest, "utf8") === text) continue;
+    let dir = to;
+    for (const segment of [
+      "",
+      ...posix
+        .dirname(path)
+        .split("/")
+        .filter((s) => s !== "."),
+    ]) {
+      dir = join(dir, segment);
+      ownFolder(dir);
+    }
+    const temp = join(dirname(dest), `.${posix.basename(path)}.${process.pid}.tmp`);
+    writeFileSync(temp, text, { flag: "wx" });
+    renameSync(temp, dest);
+    written.push(path);
+  }
+  return written;
+}
+
+/** The lstat of `path`, or null when nothing is there. */
+function lstatOrNull(path: string) {
+  try {
+    return lstatSync(path);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  }
+}
+
+/**
  * Replaces `to` with the flat copy of the package at `from`.
  * @param from  packages/vimma-core/src
  * @param to  the chrome tree's core/
@@ -352,24 +438,32 @@ function shims(from: string, to: string): Map<string, string> {
  */
 export function syncCore(from: string, to: string, strip: Stripper = amaroStrip): string[] {
   const core = new Map([...flatCore(from, strip), ...shims(from, to)]);
-  rmSync(to, { recursive: true, force: true });
-  for (const [dest, text] of core) {
-    mkdirSync(dirname(join(to, dest)), { recursive: true });
-    writeFileSync(join(to, dest), text);
-  }
+  mkdirSync(dirname(to), { recursive: true });
+  writeTree(to, core);
   return [...core.keys()];
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL("../", import.meta.url));
+/**
+ * `npm run sync-core` in the checkout at `root`: the copy, then the links `surfer import` made
+ * for renamed or removed modules dropped.
+ * @returns  the number of entries in core/
+ */
+export function syncCoreTree(root: string): number {
   const to = join(root, "src/browser/base/content/vimma/core");
   syncCore(join(root, "packages/vimma-core/src"), to);
-  // `surfer import` symlinks each file here; drop links left behind by renamed or removed modules.
   const linked = join(root, "engine/browser/base/content/vimma/core");
   if (existsSync(linked)) {
     for (const f of readdirSync(linked)) {
       if (!existsSync(join(to, f))) rmSync(join(linked, f), { recursive: true });
     }
   }
-  console.log(`sync-core: ${readdirSync(to).length} entries -> ${to}/`);
+  return readdirSync(to).length;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const entries = syncCoreTree(root);
+  console.log(
+    `sync-core: ${entries} entries -> ${join(root, "src/browser/base/content/vimma/core")}/`,
+  );
 }
