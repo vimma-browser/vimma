@@ -9,7 +9,8 @@ becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-brow
 `docs/security/14-build-and-release-supply-chain.md` · Upstream patches: none · ADR: amends
 [ADR-004](../adr/004-javascript-jsdoc.md) and decision 11 of
 [ADR-027](../adr/027-core-typescript-erased.md); the first pull request of Delivery records the
-accepted design as a new ADR
+accepted design as a new ADR (Since changed: recorded as
+[ADR-028](../adr/028-browser-typescript-erased.md).)
 
 Issue: [#2174](https://github.com/vimma-browser/vimma/issues/2174)
 
