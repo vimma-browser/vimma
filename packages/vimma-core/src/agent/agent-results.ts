@@ -160,20 +160,24 @@ function partText(raw: unknown) {
   const part = raw as Part;
   const kind = part?.kind;
   if (typeof kind !== "string") throw new Broken("Vimma's read part has no kind");
+  // Stryker disable next-line ArrayDeclaration: a part of an unknown kind is refused below either way: `kind` is in neither list
   const fields = (Object.hasOwn(PART_FIELDS, kind) && PART_FIELDS[kind]) || [];
   // The field's name is the reply's, so it is left out of a message the model reads.
   if (Object.keys(part as object).some((k) => !fields.includes(k))) {
     throw new Broken("Vimma's read part has a field it does not know");
   }
   const count = (key: string) => {
+    // Stryker disable next-line OptionalChaining: part is an object here: its kind was read as a string
     const v = part?.[key];
     if (!Number.isSafeInteger(v) || (v as number) < 0) {
       throw new Broken(`Vimma's read part has no count ${key}`);
     }
     return v as number;
   };
+  // Stryker disable next-line OptionalChaining: part is an object here: its kind was read as a string
   const next = (key: string) => (part?.[key] === null ? null : count(key));
   const partFlag = (key: string) => {
+    // Stryker disable next-line OptionalChaining: part is an object here: its kind was read as a string
     const v = part?.[key];
     if (typeof v !== "boolean") throw new Broken(`Vimma's read part has no boolean ${key}`);
     return v;
@@ -204,6 +208,7 @@ function partText(raw: unknown) {
       return `Section ${n} is characters ${offset} to ${end} of the page's text.${cut}${then}`;
     }
     case "find": {
+      // Stryker disable next-line OptionalChaining: part is an object here: its kind was read as a string
       const passages = part?.passages;
       // Only their number is written, but each is checked as the protocol's validator does
       // (control.mjs, checkReadPart), so that the part is refused whole or not at all.
@@ -234,7 +239,9 @@ function partText(raw: unknown) {
         after === null ? "the text ends here." : `the next range starts at offset ${after}.`;
       return `These are characters ${from} to ${to} of the page's text, ${total} in all; ${then}`;
     }
+    // Stryker disable next-line ConditionalExpression: unreachable: a kind outside PART_FIELDS was refused by the field check
     default:
+      // Stryker disable next-line StringLiteral,CallExpression: unreachable: a kind outside PART_FIELDS was refused by the field check
       throw new Broken("Vimma's read part is of no kind it knows");
   }
 }
@@ -411,6 +418,7 @@ function recordedProposeItems(
  * @param o  a row or a proposal's result @param where  the site, as said
  */
 function signInWords(o: unknown, where: string) {
+  // Stryker disable next-line OptionalChaining: both callers read a string field of o first
   const signIn = (o as Part)?.sign_in;
   if (signIn === undefined) return "";
   if (signIn === "conversation") return `calls use this conversation's sign-in on ${where}`;
@@ -474,6 +482,7 @@ function apiFindItems(args: Record<string, unknown>, result: AgentResult): ToolC
               : `needs a token: the user runs :api token ${name} in Vimma`
             : null;
       if (auth === null) throw new Broken("Vimma's result has an unknown auth");
+      // Stryker disable next-line OptionalChaining: s is an object here: field(s, "name") read it above
       const ops = (s as Part)?.operations;
       const operations =
         ops === null
@@ -486,12 +495,14 @@ function apiFindItems(args: Record<string, unknown>, result: AgentResult): ToolC
         ? "; proposed by an agent and not yet confirmed by the user, so its first call asks the user"
         : "";
       // agent-apis behaviour 55: a tried service says so; the key is there only for one.
+      // Stryker disable next-line OptionalChaining: s is an object here: field(s, "name") read it above
       const triedMark = (s as Part)?.tried;
       if (triedMark !== undefined && triedMark !== true) {
         throw new Broken("Vimma's result has a bad tried marker");
       }
       const tried = triedMark ? "; tried, not kept: it reads only until the user keeps it" : "";
       // agent-apis behaviour 54: the key is there only when operations were left out.
+      // Stryker disable next-line OptionalChaining: s is an object here: field(s, "name") read it above
       const leftOutCount = (s as Part)?.left_out;
       if (
         leftOutCount !== undefined &&
@@ -573,11 +584,13 @@ function recordedMarks(s: unknown): string | null {
     throw new Broken("Vimma's result has a bad recorded marker");
   }
   if (recorded !== true) {
+    // Stryker disable next-line OptionalChaining: the only caller reads field(s, "name") first, so row is an object
     if (approved !== undefined || stale !== undefined || row?.sign_in !== undefined) {
       throw new Broken("Vimma's result marks a published service as recorded");
     }
     return null;
   }
+  // Stryker disable next-line OptionalChaining: the only caller reads field(s, "name") first, so row is an object
   if (row?.auth !== "none" || row?.token !== false) {
     throw new Broken("Vimma's result gives a recorded service a token");
   }
@@ -587,6 +600,7 @@ function recordedMarks(s: unknown): string | null {
   if (stale !== undefined && !(Number.isInteger(stale) && (stale as number) > 0)) {
     throw new Broken("Vimma's result has a bad count of stale operations");
   }
+  // Stryker disable next-line Regex: NOT_APPROVED starts with its only N
   const notApproved = approved === false ? `; ${NOT_APPROVED.replace(/^N/, "n")}` : "";
   const staleText =
     stale === undefined
@@ -606,6 +620,7 @@ function recordedMarks(s: unknown): string | null {
  */
 function apiCallResult(result: AgentResult): CallToolResult {
   let header = field(result, "header");
+  // Stryker disable next-line OptionalChaining: result is an object here: field(result, "header") read it above
   if (result?.saved !== undefined) {
     // docs/specs/agent-export.md behaviour 17: the header and Vimma's line, never the reply.
     const saved = result.saved;
@@ -665,6 +680,7 @@ function apiBatchResult(result: AgentResult): CallToolResult {
   const content: ToolContent[] = [item(`The batch: ${summary}.`)];
   for (const it of items) {
     content.push(item(field(it, "header")));
+    // Stryker disable next-line OptionalChaining: it is an object here: field(it, "header") read it above
     if ((it as Part)?.body !== undefined) {
       const body = wrappedText((it as AgentResult).body);
       if (body === null) {
@@ -780,15 +796,18 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       const name = field(result, "recording");
       if (!isServiceName(name))
         throw new Broken("Vimma's result records a name that is not a service name");
+      // Stryker disable next-line OptionalChaining: result is an object here: field(result, "recording") read it above
       const state = result?.state;
       if (state !== "recording" && state !== "stopped") {
         throw new Broken("Vimma's result has a bad recording state");
       }
+      // Stryker disable next-line OptionalChaining: result is an object here: field(result, "recording") read it above
       const reason = result?.reason;
       if (reason !== undefined && !RECORD_STOPS.includes(reason as string)) {
         throw new Broken("Vimma's result has a bad reason");
       }
       // Checked in either state, as the control protocol checks it.
+      // Stryker disable next-line OptionalChaining: result is an object here: field(result, "recording") read it above
       if (result?.telemetry !== undefined) count(result, "telemetry");
       const r = {
         recording: name,
@@ -812,8 +831,10 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
             ...r,
             operations: count(result, "operations"),
             excluded: count(result, "excluded"),
+            // Stryker disable next-line OptionalChaining: result is an object here: field(result, "recording") read it above
             ...(result?.telemetry !== undefined ? { telemetry: count(result, "telemetry") } : {}),
             ...(typeof reason === "string" ? { reason } : {}),
+            // Stryker disable next-line OptionalChaining: result is an object here: field(result, "recording") read it above
             ...(result?.replace_asked === true ? { replace_asked: true } : {}),
             ...(typeof notCovered === "string" ? { not_covered: notCovered } : {}),
           }),
@@ -893,6 +914,7 @@ function success(name: string, args: Record<string, unknown>, result: AgentResul
       // agent-export behaviour 11: one line, with the name Vimma used, nothing of the text.
       const rows = result?.rows;
       const count = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
+      // Stryker disable next-line OptionalChaining: a result that is not an object fails the rows check before these are read
       if (!(rows === null || count(rows)) || !count(result?.lines) || !count(result?.bytes)) {
         throw new Broken("Vimma's result has no counts of the file");
       }
@@ -1194,6 +1216,7 @@ function stepRead(
     if (wrappedText(r?.text) === null) {
       throw new Broken("Vimma's read is not inside the untrusted-content delimiters");
     }
+    // Stryker disable next-line OptionalChaining: r is an object here: a null read fails the text check above
     if (r?.selection != null && wrappedText(r.selection) === null) {
       throw new Broken("Vimma's read selection is not inside the untrusted-content delimiters");
     }

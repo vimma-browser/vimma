@@ -43,6 +43,7 @@ function blockLinks(blocks: Block[], out: string[]) {
       case "table":
         for (const row of [b.head, ...b.rows]) for (const cell of row) inlineLinks(cell, out);
         break;
+      // Stryker disable next-line ConditionalExpression: the last clause: an empty default also ends the switch
       default:
         break;
     }

@@ -332,6 +332,7 @@ function checkValue(
 }
 
 /** `limit`: what sets the cap, as the refusal names it. */
+// Stryker disable next-line StringLiteral: every caller passes atLeast
 const tooLong = (chars: number, maxChars: number, atLeast = "", limit = SAVE_LIMIT) =>
   `the file would hold ${atLeast}${grouped(chars)} characters, more than ${limit} ` +
   `(${grouped(maxChars)})`;

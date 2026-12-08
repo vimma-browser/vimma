@@ -450,6 +450,7 @@ function shownId(id: unknown): { text: string; cut: boolean } {
   const s = String(id ?? "");
   const whole = PLAIN_ID.test(s) ? s : escaped(s);
   // Ids are a method and a path, so they differ at the end as often as at the start.
+  // Stryker disable next-line StringLiteral: truncate cuts in the middle for any mode but end
   const text = truncate(whole, ID_COLUMNS, "middle");
   return { text, cut: text !== whole };
 }
@@ -462,6 +463,7 @@ function shownId(id: unknown): { text: string; cut: boolean } {
 function shownPath(path: unknown) {
   const s = String(path ?? "");
   const whole = /^[\w./:{}-]+$/.test(s) ? s : escaped(s);
+  // Stryker disable next-line StringLiteral: truncate cuts in the middle for any mode but end
   const text = truncate(whole, ID_COLUMNS, "middle");
   return { text, cut: text !== whole, whole };
 }
@@ -484,6 +486,7 @@ function mediaOf(
   asked: ReadonlySet<string> | null = null,
 ): ["Accept" | "Content-Type", string, string[]][] {
   const groups = new Map<string, ["Accept" | "Content-Type", string, string[]]>();
+  // Stryker disable next-line ArrayDeclaration: a string entry is not an array, and is skipped
   for (const entry of Array.isArray(v) ? v : []) {
     if (!Array.isArray(entry) || typeof entry[0] !== "string" || typeof entry[1] !== "string")
       continue;
@@ -506,6 +509,7 @@ const SHOWN_VALUES = 6;
  * [name, value] pairs of strings; a pair of another shape is dropped.
  */
 const valuesOf = (v: unknown): [string, string][] =>
+  // Stryker disable next-line ArrayDeclaration: a string entry is not an array, and is dropped
   (Array.isArray(v) ? v : []).filter(
     (p) => Array.isArray(p) && typeof p[0] === "string" && typeof p[1] === "string",
   );
@@ -568,6 +572,7 @@ export const offersReads = (q: Pick<Asked, "tool" | "what">) =>
  */
 export const offersKeep = (q: Pick<Asked, "tool" | "what">) =>
   isProposal(q) &&
+  // Stryker disable next-line OptionalChaining: isProposal read q.what.proposal, so q.what is an object
   (q.what?.widen !== true || (q.what?.recorded === true && q.what?.keeps === true));
 
 /**
@@ -597,6 +602,7 @@ const PURPOSE_COLUMNS = 60;
  */
 function routesOf(w: What): Map<string, [string, string, string]> {
   const routes = new Map<string, [string, string, string]>();
+  // Stryker disable next-line ArrayDeclaration: a string entry is not an array, and is skipped
   for (const r of Array.isArray(w.routes) ? w.routes : []) {
     if (Array.isArray(r) && r.length === 4 && r.every((part) => typeof part === "string")) {
       const [id, method, where, name] = r as string[];
@@ -1378,6 +1384,7 @@ export function moreNotice(q: Pick<Asked, "what">): string {
   const signIn = session ? `, with ${whoseSignIn(w)} sign-in on ${session},` : "";
   return (
     `allowed ${clean(w.service)} ${clean(w.method)} ${clean(w.url)}` +
+    // Stryker disable next-line Regex: moreHint's text holds ` · m this and` at its start or not at all
     `${moreHint(w).replace(/^ · m this and/, " and")}${signIn} without asking, until the ` +
     "grant ends (ctrl+b shift+a ends it)"
   );
@@ -1413,8 +1420,11 @@ export function moreAnswerText(q: Pick<Asked, "what">): string {
 export const offersMore = (q: Pick<Asked, "tool" | "what">) =>
   q.tool === API_CALL &&
   !!q.what?.write &&
+  // Stryker disable next-line OptionalChaining: q.what.write was read above, so q.what is an object
   !Array.isArray(q.what?.batch) &&
+  // Stryker disable next-line OptionalChaining: q.what.write was read above, so q.what is an object
   !!q.what?.more &&
+  // Stryker disable next-line ConditionalExpression: a truthy `more` that is not an object has no string key
   typeof q.what.more === "object" &&
   typeof (q.what.more as Record<string, unknown>).key === "string";
 
@@ -2361,6 +2371,7 @@ export function askedText(q: Pick<Asked, "tool" | "what">): string {
   if (isRecordAsk(q)) return "asks to record a site's API";
   if (q.tool === API_CALL && q.what?.write) return "asks to send a request to a service's API";
   if (isProposal(q)) {
+    // Stryker disable next-line OptionalChaining: isProposal read q.what.proposal, so q.what is an object
     return q.what?.widen === true
       ? "asks to try more of a service's API"
       : "asks to try or keep a service's API";
@@ -2383,6 +2394,7 @@ export function askedText(q: Pick<Asked, "tool" | "what">): string {
 export function agentAlertText(q: Asked): string {
   const who = askerParts(q, true)
     .map((p) => p.text)
+    // Stryker disable next-line StringLiteral: askerParts gives a slot one part
     .join("");
   return `${who} ${askedText(q)}`;
 }

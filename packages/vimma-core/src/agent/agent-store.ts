@@ -329,7 +329,9 @@ export function addCoveredWrite(
     }
     // A host Vimma does not show (apiTarget's `POST to a host not shown`) names no path either.
     const target = host.endsWith("/") ? `${host.slice(0, -1)}${shown}` : host;
+    // Stryker disable next-line StringLiteral: the line is written below, before anything reads it
     t = { at: record.length, line: "", target, statuses: [] };
+    // Stryker disable next-line StringLiteral,CallExpression: record[t.at] is written below, at the record's end either way
     record.push("");
     tallies.set(key, t);
   }
@@ -354,6 +356,7 @@ export function addRecordLine(
   let end = summary + 1;
   while (entries[end]?.kind === "record") end++;
   const lines = entries.slice(summary + 1, end).map((e) => e.text);
+  // Stryker disable next-line StringLiteral: a record longer than RECORD_LINES has a last line
   const more = lines.length > RECORD_LINES ? MORE.exec(lines.at(-1) ?? "") : null;
   // A full record counts one more; the count is never spelled out as lines, however large.
   const record = more
