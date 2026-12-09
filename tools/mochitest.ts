@@ -5,13 +5,15 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { artifactAppIni, refreshAppIni } from "./artifact-build/artifact-build.ts";
 import { machPythonOrExit } from "./mach-python.ts";
 import { runWithBus, startTestBus } from "./mochitest-bus.ts";
 import type { RunBus } from "./mochitest-bus.ts";
 import { applyShard } from "./mochitest-shards.ts";
+import { selectBuild } from "./start.ts";
+import { syncSources } from "./sync-browser.ts";
 
 const ENGINE_TESTS = "browser/base/zen-components/";
 
@@ -118,6 +120,25 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   const { args, env } = mochitestCommand(argv, engine, expectKey);
+  // The build mach runs: obj-artifact with --artifact, else the full build, found as start.ts
+  // finds it on every platform; its chrome files are checked against jar.mn. builtChromeDir reads
+  // only the binary's folder, so the artifact build's is the one beside application.ini's
+  // browser/ (dist/bin, or Vimma.app/Contents/Resources on macOS).
+  let binary: string | undefined = env.MOZCONFIG
+    ? join(dirname(dirname(artifactAppIni(engine))), "vimma")
+    : undefined;
+  try {
+    const build = selectBuild({ engine });
+    if (!env.MOZCONFIG && build.kind === "full") binary = build.binary;
+  } catch {
+    // No build at all: mach reports that itself.
+  }
+  try {
+    syncSources(fileURLToPath(new URL("../", import.meta.url)), binary);
+  } catch (e) {
+    console.error(`npm run mochitest: ${(e as Error).message}`);
+    process.exit(1);
+  }
   // A bare `./mach build` since the artifact build regenerates application.ini, not our copy.
   if (env.MOZCONFIG) refreshAppIni(engine);
   const python = machPythonOrExit(engine, "npm run mochitest");

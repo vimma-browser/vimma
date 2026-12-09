@@ -1,6 +1,6 @@
 # Spec: browser-typescript
 
-Status: accepted · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
+Status: accepted (Delivery step 2 built: `tools/sync-browser.ts`, the `erased/` folder, the packaging rule and the stale-build message) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
 becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-browser.ts`,
 `tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check),
 `package.json` scripts, `tsconfig.json`, `eslint.config.mjs`, `tools/gen-vimma-modules.ts`,

@@ -110,9 +110,20 @@ and file types in `packaging.ts`, Firefox patches in `patches.ts` and vimma-core
   entries that package a script, a page or any file of `vimma/` under its own path (no `.` or
   `..` segment), and `.svg` overrides; `vimma/moz.build` has only its two manifest lists of plain
   strings; every file under `vimma/` is of a known lower-case type, with `jar.mn` and
-  `moz.build` only at its top.
+  `moz.build` only at its top. One exception to "its own path", for a module written in
+  TypeScript (`docs/specs/browser-typescript.md`, decision 4): `content/browser/vimma/<path>.mjs`
+  may be packaged from `erased/<path>.mjs`, the copy `npm run sync-browser` writes with the types
+  replaced by spaces, only while git tracks `<path>.mts` and no `<path>.mjs`. A URL then still
+  serves its own reviewed file and no other; `erased/` is packaged in no other form (not as a URL,
+  a later path segment, a page or another file type), a `.mts` file is never packaged as it is,
+  and the one pattern allowed is `content/browser/vimma/core (core/**/*.mjs)`. The exception
+  applies only once the layering scan reads `.mts` files: until then a tracked `.mts` file fails
+  the file-type check, and `.mts` joins that check's types only with a scan that reads it. The
+  erase step itself is item B25 of `14-build-and-release-supply-chain.md`.
   [`jarErrors: only the line forms jar.mn has today`](../../tools/layering/test/layering.test.ts),
   [`jarErrors: scripts and pages are packaged only under their own path`](../../tools/layering/test/layering.test.ts),
+  [`jarErrors: a module is packaged from its own path or from erased/ with a .mts source and no .mjs twin`](../../tools/layering/test/layering.test.ts),
+  [`a pattern packages only core/**/*.mjs, so no wildcard reaches erased/, a .mts file or the tree`](../../tools/layering/test/layering.test.ts),
   [`jarErrors: manifest lines`](../../tools/layering/test/layering.test.ts),
   [`mozBuildErrors: vimma/moz.build has exactly today's shape`](../../tools/layering/test/layering.test.ts),
   [`fileTypeErrors: types are lower case, and build files only at the top`](../../tools/layering/test/layering.test.ts),

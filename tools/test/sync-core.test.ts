@@ -6,7 +6,16 @@
 // chrome tree as one flat folder, so the browser's `../core/<name>.mjs` imports and the
 // mochitests' chrome:// URLs do not depend on where a module sits inside the package.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as espree from "espree";
@@ -283,6 +292,24 @@ const MPL_HEADER =
   "/* This Source Code Form is subject to the terms of the Mozilla Public\n" +
   " * License, v. 2.0. If a copy of the MPL was not distributed with this\n" +
   " * file, You can obtain one at http://mozilla.org/MPL/2.0/. */\n";
+
+describe("syncCore and a link at core/", () => {
+  it("replaces the link with a folder and leaves what it pointed at alone", () => {
+    const base = tempDir("vimma-sync-core-canary-");
+    const canary = join(base, "canary");
+    mkdirSync(canary);
+    writeFileSync(join(canary, "keep.txt"), "keep");
+    const src = join(base, "src");
+    mkdirSync(join(src, "keys"), { recursive: true });
+    writeFileSync(join(src, "keys/k.mjs"), "export const k = 1;\n");
+    const to = join(base, "core");
+    symlinkSync(canary, to);
+    syncCore(src, to);
+    expect(readdirSync(canary)).toEqual(["keep.txt"]);
+    expect(lstatSync(to).isDirectory()).toBe(true);
+    expect(readdirSync(to)).toEqual(["k.mjs"]);
+  });
+});
 
 describe("syncCore on the real package", () => {
   const sync = () => {

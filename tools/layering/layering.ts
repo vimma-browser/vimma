@@ -73,6 +73,7 @@ export {
 export {
   danglingEdges,
   fileTypeErrors,
+  generatedFolderErrors,
   jarErrors,
   jarModules,
   mozBuildErrors,

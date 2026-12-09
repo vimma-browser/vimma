@@ -101,6 +101,7 @@ import {
   updateEnv,
   updatePrefs,
 } from "./update-host.ts";
+import { syncSources } from "../sync-browser.ts";
 import type { Build } from "./launcher.ts";
 import type { UpdateRun } from "./update-host.ts";
 import type { Scenario, UpdateServe } from "./scenario.ts";
@@ -211,6 +212,9 @@ async function main() {
         build = findBuild({ build: values.build, artifact: values.artifact, env: process.env });
       }
     }
+    // The scenarios run the checkout's browser modules and vimma-core through these copies; a
+    // tarball's own are inside its omni.ja, so only the copies are made for it.
+    if (runnable.length) syncSources(REPO, values.tarball ? undefined : build?.binary);
     if (runnable.length) {
       ctlBin = findVimmaCtl({ flag: values["vimma-ctl"], env: process.env });
       // In-process: it dies with the CLI, so a signal needs no cleanup for it.
