@@ -35,6 +35,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { machPythonOrExit } from "../mach-python.ts";
 
 /** Next to, never instead of, the full build's obj-x86_64-pc-linux-gnu. */
 export const ARTIFACT_OBJDIR = "obj-artifact";
@@ -305,6 +306,16 @@ export function refreshAppIni(engine: string, unregister = lsUnregister): string
 }
 
 /**
+ * `mach build` under `python` (machPythonOrExit's pick), or `./mach` itself when engine/mach
+ * declares no range. `./mach` runs under the first python3 on PATH and re-runs itself only when
+ * that one is too old: a newer one (3.15) fails while it makes mach's virtualenv.
+ */
+export function machBuildCommand(python: string | null): [string, string[]] {
+  const args = ["--no-interactive", "build"];
+  return python ? [python, ["./mach", ...args]] : ["./mach", args];
+}
+
+/**
  * @param root repository root
  */
 async function main(root: string) {
@@ -346,7 +357,8 @@ async function main(root: string) {
   }
   const env: NodeJS.ProcessEnv = { ...process.env, MOZCONFIG: mozconfig, ...artifactEnv };
   if (!("MOZ_ARTIFACT_REVISION" in artifactEnv)) delete env.MOZ_ARTIFACT_REVISION;
-  const res = spawnSync("./mach", ["--no-interactive", "build"], {
+  const [command, args] = machBuildCommand(machPythonOrExit(engine, "artifact-build"));
+  const res = spawnSync(command, args, {
     cwd: engine,
     stdio: "inherit",
     env,
