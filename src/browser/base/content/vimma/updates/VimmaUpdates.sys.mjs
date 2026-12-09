@@ -38,6 +38,7 @@ import {
   staleDays,
   updateNotice,
   updateSteps,
+  updaterBlock,
   updateVersionLine,
   updatesEnabled,
   verifyManifest,
@@ -1180,6 +1181,19 @@ export const VimmaUpdates = {
     const result = text.length > MAX_RESPONSE_BYTES ? refuse(TOO_LARGE) : await judge(text);
     if (result.outcome === "refused") throw new Error(/** @type {string} */ (result.reason));
     return result.outcome === "offer";
+  },
+
+  /**
+   * AppUpdater-sys-mjs.patch, where Firefox's About dialog and Settings ask whether another
+   * instance is updating: a lock that fails because the install folder is not writable is told
+   * apart from one another instance holds (core updaterBlock, #2232). Write access is tested
+   * only once the lock has failed, as Firefox's own check tests it only later.
+   * @param {nsIApplicationUpdateService} aus
+   * @returns {"unwritable" | "other-instance" | null}
+   */
+  updaterBlock(aus) {
+    const otherInstance = aus.isOtherInstanceHandlingUpdates;
+    return updaterBlock({ otherInstance, writable: !otherInstance || aus.canUsuallyApplyUpdates });
   },
 
   /** The status bar's update segment (core updateNotice), or null. @returns {UpdateNotice | null} */

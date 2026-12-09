@@ -2658,6 +2658,7 @@ interface XPCOMInterfaces {
   // (engine/toolkit/moz.build); VimmaUpdates reads their members only once it has the classes.
   nsIApplicationUpdateService: nsIJSIID<nsIApplicationUpdateService> & {
     readonly STATE_DOWNLOADING: number;
+    readonly STATE_IDLE: number;
     readonly STATE_PENDING: number;
     readonly STATE_STAGING: number;
     readonly STATE_SWAP: number;
@@ -3165,6 +3166,8 @@ interface nsIUpdateChecker extends nsISupports {
 interface nsIApplicationUpdateService extends nsISupports {
   readonly disabled: boolean;
   readonly canUsuallyApplyUpdates: boolean;
+  /** The update lock is taken by another instance, or cannot be taken (#2232). */
+  readonly isOtherInstanceHandlingUpdates: boolean;
   /** One of the STATE_ constants. */
   readonly currentState: number;
   onCheckComplete(result: nsIUpdateCheckResult): Promise<void>;
