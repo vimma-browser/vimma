@@ -708,6 +708,23 @@ describe("hostile descriptions", () => {
     expect(index.operations[0]?.id).toBe("get-p0");
   });
 
+  test("a Swagger 2.0 description cut while lifting says so, though an operation was dropped", () => {
+    // The dropped operation counts towards the lift's bound, so the last path is never lifted.
+    const paths: Record<string, unknown> = { "/bad//x": { get: {} } };
+    for (let i = 0; i <= MAX_OPERATIONS; i++) paths[`/p${i}`] = { get: {} };
+    const swagger = { swagger: "2.0", host: "api.example.com", schemes: ["https"], paths };
+    const index = buildIndex(swagger);
+    expect(index.dropped).toBe(1);
+    expect(index.operations).toHaveLength(MAX_OPERATIONS);
+    expect(index.truncated).toBe(true);
+    // One fewer: every operation is lifted, and the limit keeps every one that is not dropped.
+    delete paths[`/p${MAX_OPERATIONS}`];
+    const whole = buildIndex(swagger);
+    expect(whole.dropped).toBe(1);
+    expect(whole.operations).toHaveLength(MAX_OPERATIONS);
+    expect(whole.truncated).toBe(false);
+  });
+
   // agent-apis behaviour 33: `:api add` takes a relative server's path on the description's
   // origin, so a path that starts with one `/` is kept too.
   test("servers keeps absolute http and https addresses and paths", () => {
