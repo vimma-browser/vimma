@@ -108,6 +108,7 @@ export const MAX_RETRY_AFTER = 120;
  * or null when it says neither. A date in the past is 0.
  */
 export function retryAfterSeconds(header: string | null | undefined, now: number): number | null {
+  // Stryker disable next-line StringLiteral: a missing header as other text with letters is no date (NaN): null either way
   const value = (header ?? "").trim();
   if (!value) return null;
   if (/^\d+$/.test(value)) return Number(value);

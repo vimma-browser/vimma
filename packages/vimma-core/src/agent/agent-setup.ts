@@ -419,6 +419,7 @@ export function parsePrices(
 ): { prices: { priceIn: number; priceOut: number } | null } | { error: string } {
   const trimmed = text.trim();
   if (!trimmed) return { prices: null };
+  // Stryker disable next-line StringLiteral: split always gives a first part; a missing second fails PRICE either way
   const [a = "", b = "", ...rest] = trimmed.split(/\s*,\s*|\s+/);
   if (rest.length || !PRICE.test(a) || !PRICE.test(b)) {
     return {
