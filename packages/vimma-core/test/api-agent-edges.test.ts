@@ -404,9 +404,12 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
   describe("a site's message is checked whole before it is cut", () => {
     /** 190 characters of words, so that a value placed after them runs past the 200th. */
     const lead = "x ".repeat(95);
+    /** A sent value that does not read as a token, so that only the scrub can find it. */
+    const plain = "abc1.def2.ghi3.jkl4";
 
     test("a site's message with a sent value across its cut is withheld", () => {
-      const value = "abc123def4ghi567jkl8";
+      const value = plain;
+      expect(said({ message: `${lead}${value}` })).not.toBeNull();
       expect(said({ message: `${lead}${value}` }, { secrets: [value] })).toBeNull();
       expect(said({ message: `${lead}${value}` }, { secrets: value })).toBeNull();
     });
@@ -421,13 +424,25 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
       const encoded = encodeURIComponent(value);
       expect(encoded).not.toBe(value);
       expect(said({ message: `${lead}${encoded}` }, { secrets: [value] })).toBeNull();
+      // Encoded twice, as a next page that carries the request's address holds it.
+      const twice = encodeURIComponent(encoded);
+      expect(said({ message: `${lead}${twice}` }, { secrets: [value] })).toBeNull();
     });
 
     test("a site's message with a sent value folded across its cut is withheld", () => {
-      const value = "abc123def4ghi567jkl8";
+      const value = plain;
       // Full-width: each character folds (NFKC) to the value's own.
       const wide = [...value].map((c) => String.fromCodePoint(c.codePointAt(0)! + 0xfee0)).join("");
       expect(said({ message: `${lead}${wide}` }, { secrets: [value] })).toBeNull();
+    });
+
+    // The wrapper turns a lone surrogate into U+FFFD (wrapUntrusted): the checks see the text
+    // as it is told.
+    test("a site's message is checked as the wrapper tells it, lone surrogates replaced", () => {
+      const value = "abc1.def2\ufffdghi3.jkl4";
+      const sent = value.replace("\ufffd", "\ud800");
+      expect(said({ message: `bad ${sent}` }, { secrets: [value] })).toBeNull();
+      expect(said({ message: "a\udc00b" })).toBe("a\ufffdb");
     });
 
     test("a site's message with a token-like run across its cut is withheld", () => {
