@@ -1214,4 +1214,27 @@ describe("the lift at its edges", () => {
     );
     expect(Object.keys(lifted.paths as object)).toEqual(["/a"]);
   });
+
+  test("onCut is called once when an operation is left out, and never at exactly the bound", () => {
+    let cuts = 0;
+    const onCut = () => cuts++;
+    const four = { "/a": { get: {}, put: {} }, "/b": { get: {} }, "/c": { get: {} } };
+    liftSwagger({ swagger: "2.0", paths: four }, { maxOperations: 1, onCut });
+    expect(cuts).toBe(1);
+    liftSwagger({ swagger: "2.0", paths: four }, { maxOperations: 4, onCut });
+    liftSwagger({ swagger: "2.0", paths: { ...four, "/d": {} } }, { maxOperations: 4, onCut });
+    expect(cuts).toBe(1);
+    liftSwagger(
+      { swagger: "2.0", paths: { ...four, "/d": { get: {} } } },
+      { maxOperations: 4, onCut },
+    );
+    expect(cuts).toBe(2);
+    // A path item read from another past the bound is the converter's to count.
+    const alias = { ...four, "/alias": { $ref: "#/paths/~1b" } };
+    const lifted = liftSwagger({ swagger: "2.0", paths: alias }, { maxOperations: 4, onCut });
+    expect(cuts).toBe(2);
+    expect((lifted.paths as Record<string, unknown>)["/alias"]).toStrictEqual({
+      $ref: "#/paths/~1b",
+    });
+  });
 });
