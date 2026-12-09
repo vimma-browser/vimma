@@ -1305,7 +1305,11 @@ value is kept.
       a string of an earlier reply of a read, at any depth, is refused as a derived value is
       (behaviour 63), whether or not it is described as derived. (Since changed: not when a
       request of the recording carried that value before any reply of a read held it;
-      decision 61.) A request on one of the
+      decision 61. Since changed again: the strings of a reply are read to 16 levels,
+      20,000 values and 256 KiB of a reply that is not JSON, and within the recorder's body
+      limit; a reply too large or deep to read in full marks every later value of 8
+      characters or more as one a reply held, as the bound of 16,384 strings does, because
+      its unread part may hold the value.) A request on one of the
       site's own hosts that left no shape (its reply was not JSON, or its operation was
       past the cap) adds nothing to test 1's count, and its value of a name that differs
       refuses that name.

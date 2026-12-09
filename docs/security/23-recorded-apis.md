@@ -826,13 +826,17 @@ to RA8 and RA12 hold as they are written.
   the browser sets and of script-set headers whose names test 3 refuses, every script-set
   header's value that matched a cookie or an earlier reply, and every parameter's value that
   equalled a string of an earlier reply of a read, at any depth (past 16,384 such strings, every
-  value of 8 characters or more), which is more than the values described as derived, unless a
+  value of 8 characters or more; and after a reply too large or deep to read in full, past 16
+  levels, 20,000 values or the recorder's body limit, every later value of 8 characters or
+  more, since its unread part may hold the value), which is more than the values described as derived, unless a
   request of the recording carried that value before any reply of a read held it, and before any
   other reply of the site's own hosts held it (a write's, one past the cap, or one that is not
   JSON, read as its runs between quotes, spaces and markup): the page had the value first and the
   reply names it back (a store's id that each reply's store carries), so the site's reply did not
   hand it out (decision 61). Past 16,384 values sent first, or 16,384 strings of other replies, no
-  further value is counted as sent first. The values of a parameter that the description says
+  further value is counted as sent first, nor after a reply of the site's own hosts too large or
+  deep to read in full (past 16 levels, 20,000 values, 256 KiB of text that is not JSON, or the
+  recorder's body limit). The values of a parameter that the description says
   come from page storage (RA23) are test 2's also when they were sent first, since a call reads
   them from the page storage and they are not also kept as fixed values; the recorder holds up
   to 8 such values of each parameter, of at most 32 characters, and 4,096 in all, and a further
@@ -848,7 +852,13 @@ to RA8 and RA12 hold as they are written.
   [`a value the page sent before any reply held it is kept, though later replies name it`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a value a reply held before the page first sent it is still refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a value a write's reply, or a reply that is not JSON, handed out first is still refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
-  [`a_store_id_the_replies_name_back_is_kept_and_sent`](../../tests/browser/browser_vimma_api_record_send.js).
+  [`a_store_id_the_replies_name_back_is_kept_and_sent`](../../tests/browser/browser_vimma_api_record_send.js),
+  [`a value past the depth of the walk is refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value past the count of values the walk reads is refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a read's reply cut at the recorder's body limit counts as one past the bounds`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value a write's reply handed out past the bounds of the walk is not sent first`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value past the text a reply that is not JSON is read for is not sent first`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`after_a_reply_too_long_to_read_the_store_id_is_not_kept`](../../tests/browser/browser_vimma_api_record_send.js).
   An edition's value from one request, and the values kept per operation, are built:
   [`a name of the site's edition needs one request; a filter, a page or a store three`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a name two operations send with two values is kept with each operation`](../../packages/vimma-core/test/recorded-constants.test.ts),

@@ -587,6 +587,8 @@ function decide(r, channel) {
 class PendingRequest {
   /** @type {string | null} */ requestBody = null;
   /** @type {string | null} */ replyBody = null;
+  /** The reply was longer than MAX_BODY_CHARS: what it handed out was not read. */
+  replyCut = false;
 
   /**
    * @param {Recording} r @param {nsIHttpChannel} channel @param {string} pageHost
@@ -627,6 +629,7 @@ class PendingRequest {
   /** @param {{ truncated?: boolean, blockedReason?: unknown }} details */
   addResponseContentComplete(details) {
     if (!this.live) return;
+    this.replyCut = !!details?.truncated;
     // blockedReason is 0 for a request nothing blocked (NetworkUtils.getBlockedReason).
     finish(this, !!details?.truncated || !!details?.blockedReason).catch((e) =>
       // The error's name only: a message could quote what the page sent.
@@ -755,6 +758,7 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut, storage) {
     replyContentType,
     // A redirect hands the reply of its target, maybe on another host, to the first request.
     replyBody: cut || redirect || pageData ? null : replyBody,
+    replyCut: p.replyCut && !redirect && !pageData,
     paymentSignal,
     replyCookies,
     // Decision 57: a fetch a service worker answered shows no Cookie header (the internal
