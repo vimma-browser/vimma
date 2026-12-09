@@ -131,7 +131,12 @@ export function jarErrors(jar: string, files: ReadonlySet<string> = new Set()): 
     }
     const moved = from.includes("*")
       ? !inside || !from.startsWith(`${url}/`)
-      : inside && /\.m?js$/.test(url) && from !== url;
+      : inside &&
+        /\.m?js$/.test(url) &&
+        // A converted module's own path is no tracked file: an untracked x.mjs left beside the
+        // x.mts would be packaged unreviewed. Its URL is served from erased/ only.
+        (from !== url ||
+          (/\.mjs$/.test(url) && files.has(`${url.slice(0, -4)}.mts`) && !files.has(url)));
     // A file of vimma/ (a relative source) or anything that runs is packaged only as itself.
     const misplaced =
       !from.includes("*") &&
@@ -211,6 +216,8 @@ export function fileTypeErrors(files: string[]): string[] {
     if (ext === undefined || !FILE_TYPES.has(ext)) return false;
     if (ext === "mn") return f === "jar.mn";
     if (ext === "build") return f === "moz.build";
+    // A declaration file is types only: the scan cannot parse it and sync-browser never erases it.
+    if (f.endsWith(".d.mts")) return false;
     return true;
   };
   return files

@@ -406,6 +406,17 @@ describe("jarErrors: a module is packaged from its own path or from erased/ with
     ).toEqual([]);
   });
 
+  // A converted module's URL names its own path, which git no longer tracks: a stray untracked
+  // <path>.mjs there would be packaged and served in place of the reviewed source.
+  test("a converted module packaged from its old .mjs path fails", () => {
+    expect(
+      jarErrors(
+        jar("        content/browser/vimma/host/tab-ops.mjs      (host/tab-ops.mjs)"),
+        files,
+      ),
+    ).toEqual([MOVED(2, "host/tab-ops.mjs", "host/tab-ops.mjs")]);
+  });
+
   // sync-browser erases no declaration file, so erased/<path>.d.mjs is never its output.
   test("a declaration file's name is not a module's erased copy", () => {
     expect(
@@ -1568,6 +1579,17 @@ describe("treeErrors: a browser module written in TypeScript", () => {
     });
   });
 
+  test("a declaration file fails the check with a line, not a parse crash", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/types.d.mts": "export type T = { n: number };\n",
+      "jar.mn": jar(),
+    });
+    expect(treeErrors(root).errors).toContain(
+      `vimma/start/types.d.mts: a file type the check does not read; ${WIDEN}`,
+    );
+  });
+
   test("a .mts module is held to the gate's list under its URL", () => {
     const root = vimmaTree({
       "host/README.md": "",
@@ -1869,6 +1891,14 @@ describe("fileTypeErrors: every file under vimma/ is of a type the check reads o
     ).toEqual([
       `vimma/about/a.xhtml: a file type the check does not read; ${WIDEN}`,
       `vimma/ui/d.svg: a file type the check does not read; ${WIDEN}`,
+    ]);
+  });
+
+  // A declaration file holds only types, which the scan cannot parse and sync-browser never
+  // erases: under vimma/ it would be neither checked nor packaged.
+  test("a TypeScript declaration file fails", () => {
+    expect(fileTypeErrors(["host/e.mts", "host/types.d.mts"])).toEqual([
+      `vimma/host/types.d.mts: a file type the check does not read; ${WIDEN}`,
     ]);
   });
 });

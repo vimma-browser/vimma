@@ -124,6 +124,14 @@ jobs:
           for f in "$out"/semgrep{,-mts}.{sarif,json}; do
             [ -f "$f" ] && [ ! -L "$f" ] && [ -s "$f" ] || { echo "::error::no report $f"; exit 1; }
           done
+          # Whether Semgrep reads a named file of unknown extension is its own choice, which a new
+          # image could change: every file listed must be in the report's paths.scanned.
+          jq -e --rawfile want "$out/mts.list" \
+            '(.paths.scanned | sort) == ($want | split("\u0000") | map(select(. != "")) | sort)' \
+            "$out/semgrep-mts.json" > /dev/null || {
+            echo "::error::Semgrep did not scan every .mts file it was given"
+            exit 1
+          }
           two='if length != 2 then error("a Semgrep report is missing") else . end'
           jq -s "$two"' | .[0] + {runs: (map(.runs) | add)}' \
             "$out/semgrep.sarif" "$out/semgrep-mts.sarif" > "$out/merged.sarif"

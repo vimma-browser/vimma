@@ -60,10 +60,17 @@ for a in "$@"; do
     --scan-unknown-extensions) pass=mts ;;
   esac
 done
+# Semgrep's paths.scanned: the files named after --, less the one FAKE_UNSCANNED names.
+scanned=""
+named=""
+for a in "$@"; do
+  if [ -n "$named" ] && [ "$a" != "$FAKE_UNSCANNED" ]; then scanned="$scanned\${scanned:+,}\\"$a\\""; fi
+  [ "$a" = "--" ] && named=1
+done
 for a in "$@"; do
   case "$a" in
     --sarif-output=/out/*) printf '{"version":"2.1.0","runs":[{"results":[{"ruleId":"%s.rule"}]}]}' "$pass" > "$out/\${a#--sarif-output=/out/}" ;;
-    --json-output=/out/*) printf '{"results":[{"path":"%s","extra":{"severity":"ERROR"}}],"errors":[]}' "$pass" > "$out/\${a#--json-output=/out/}" ;;
+    --json-output=/out/*) printf '{"results":[{"path":"%s","extra":{"severity":"ERROR"}}],"errors":[],"paths":{"scanned":[%s]}}' "$pass" "$scanned" > "$out/\${a#--json-output=/out/}" ;;
   esac
 done
 `;
@@ -175,6 +182,21 @@ describe("semgrep.yml scans the .mts files too", () => {
     expect(runStep(root, "Semgrep scan of .mts files", { FAKE_SILENT: "1" }).status).not.toBe(0);
     const silent = checkout(["tools/a.ts"]);
     expect(runStep(silent, "Semgrep scan", { FAKE_SILENT: "1" }).status).not.toBe(0);
+  });
+
+  // The second pass exists because of how Semgrep picks its targets; a later image that skips a
+  // named .mts file (a new rule for unknown extensions, a size limit) must fail, not pass empty.
+  it("fails when Semgrep did not scan every .mts file it was given", () => {
+    const files = [
+      "src/browser/base/content/vimma/start/start.mts",
+      "src/browser/base/content/vimma/start/StartPage.sys.mts",
+    ];
+    const root = checkout(files);
+    expect(runStep(root, "Semgrep scan").status).toBe(0);
+    const skipped = runStep(root, "Semgrep scan of .mts files", { FAKE_UNSCANNED: files[1] ?? "" });
+    expect(skipped.status).not.toBe(0);
+    expect(skipped.stdout).toContain("did not scan every .mts file");
+    expect(runStep(root, "Semgrep scan of .mts files").status).toBe(0);
   });
 
   it("fails the job on an ERROR finding of either pass, and on a report it cannot read", () => {

@@ -90,17 +90,20 @@ function readText(path: string, label: string): string {
 
 /** Every edge of the tree, and every specifier in it that cannot be read. */
 export function treeScan(root: string): Scan {
-  const scans = trackedFiles(root).map((f) => {
-    const text = readText(join(root, VIMMA, f), `vimma/${f}`);
-    if (f.endsWith(".html")) return htmlImports(text, f);
-    let program: string;
-    try {
-      program = programText(text, f);
-    } catch (e) {
-      return { edges: [], problems: [(e as Error).message] };
-    }
-    return scanModule(program, modulePath(f));
-  });
+  // A declaration file holds no module code; fileTypeErrors reports it instead of a parse crash.
+  const scans = trackedFiles(root)
+    .filter((f) => !f.endsWith(".d.mts"))
+    .map((f) => {
+      const text = readText(join(root, VIMMA, f), `vimma/${f}`);
+      if (f.endsWith(".html")) return htmlImports(text, f);
+      let program: string;
+      try {
+        program = programText(text, f);
+      } catch (e) {
+        return { edges: [], problems: [(e as Error).message] };
+      }
+      return scanModule(program, modulePath(f));
+    });
   return {
     edges: scans.flatMap((s) => s.edges),
     problems: scans.flatMap((s) => s.problems),
