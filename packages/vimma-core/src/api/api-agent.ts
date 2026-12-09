@@ -31,12 +31,12 @@ import { formatBytes } from "../agent/agent-downloads.ts";
 import { findOperations, operationSignature, selectOperations } from "./openapi-index.ts";
 import { truncate } from "../ui/statusbar.ts";
 import { derivedReads, derivedText, withoutDerivedFields } from "./recorded-derive.ts";
-import { notCoveredText } from "./recorded-uncovered.mjs";
+import { notCoveredText } from "./recorded-uncovered.ts";
 
 import type { ApiRequest } from "./api-request.ts";
 import type { ApiIndex } from "./openapi-index.ts";
 import type { ApiService } from "../config/apis-file.ts";
-import type { NotCovered } from "./recorded-uncovered.mjs";
+import type { NotCovered } from "./recorded-uncovered.ts";
 import type { SavedPage, Secrets } from "./api-reply.ts";
 import type { FetchedPage } from "./api-pages.ts";
 

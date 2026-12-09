@@ -181,6 +181,7 @@ function isoTime(value: string) {
       value.trim(),
     );
   if (!m) return null;
+  // Stryker disable next-line StringLiteral: fraction counts for 1-9 only; oh, om: Number("") is 0
   const [, y, mo, d, h, mi, s, fraction = "", , sign, oh = "0", om = "0"] = m;
   const parts = [y, mo, d, h, mi, s].map(Number);
   const utc = Date.UTC(parts[0] ?? NaN, (parts[1] ?? NaN) - 1, ...parts.slice(2));
@@ -216,6 +217,7 @@ function resetMs(value: string | undefined, now: number) {
  * `2m59.56s`), rounded up to the second, or null.
  */
 function durationMs(value: string | undefined) {
+  // Stryker disable next-line StringLiteral: no pattern matches the mutant's text: null, as for ""
   const v = value?.trim() ?? "";
   const ms = /^(\d{1,9}(?:\.\d{1,9})?)ms$/.exec(v);
   if (ms) return Math.ceil(Number(ms[1]) / 1000) * 1000;
@@ -243,6 +245,7 @@ function rateHeaders(
   headers: Record<string, string>,
   now: number,
 ): { remaining: number | null; resetMs: number | null }[] {
+  // Stryker disable next-line StringLiteral: the mutant's text names no count and no reset
   const field = headers.ratelimit ?? "";
   const part = (re: RegExp) => re.exec(field)?.[1];
   const structuredReset = count(part(/(?:^|[\s,;])(?:reset|t)=(\d+)(?=$|[\s,;])/));
@@ -340,6 +343,7 @@ export function backOffOf(
 ): { ms: number; cause: string } | null {
   const retry = retryAfterMs(headers["retry-after"], now);
   const rate = resets(headers, now);
+  // Stryker disable next-line StringLiteral: a cause is read only with the ms set beside it
   let pause: { ms: number | null; cause: string } = { ms: null, cause: "" };
   if (status === 429 || status === 529) {
     pause = { ms: retry ?? refusedWait(headers, now) ?? PAUSE_DEFAULT_MS, cause: String(status) };
@@ -579,6 +583,7 @@ export class ApiRates {
     const read = digest(text);
     const recent = this.reads.get(key) ?? [];
     if (recent.filter((r) => r.read === read).length >= SAME_READS) {
+      // Stryker disable next-line CallExpression: the sweep above already set it to this list
       this.reads.set(key, recent);
       this.loops.set(key, { until: now + LOOP_PAUSE_MS, rule: "the same read four times" });
       return {
@@ -595,6 +600,7 @@ export class ApiRates {
     return {
       release: () => {
         const list = this.reads.get(key);
+        // Stryker disable next-line UnaryOperator: the fallback is used only with no list
         const i = list?.indexOf(entry) ?? -1;
         if (list && i >= 0) list.splice(i, 1);
       },

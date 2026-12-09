@@ -13,7 +13,7 @@ import {
   recordedWriteOnNotice,
 } from "../src/api/recorded-propose.ts";
 import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.ts";
-import { keptFor } from "../src/api/recorded-constants.mjs";
+import { keptFor } from "../src/api/recorded-constants.ts";
 import { parseServiceFile } from "../src/config/apis-file.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
 

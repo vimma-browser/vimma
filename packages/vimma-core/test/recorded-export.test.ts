@@ -16,7 +16,7 @@ import {
   OPENAPI_VERSION,
   exportOpenApi,
   exportText,
-} from "../src/api/recorded-export.mjs";
+} from "../src/api/recorded-export.ts";
 import { recordedDescription } from "./recorded-arb.ts";
 import { FUZZ_TIMEOUT, fuzz, throwsOnly } from "./fuzz/harness.ts";
 

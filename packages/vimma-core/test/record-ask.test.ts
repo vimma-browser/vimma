@@ -11,7 +11,7 @@ import {
   recordEndWords,
   recordStartText,
   recordStopResultText,
-} from "../src/api/record-ask.mjs";
+} from "../src/api/record-ask.ts";
 import {
   RECORD_SENTENCES,
   recordQuestion,

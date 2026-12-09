@@ -117,8 +117,10 @@ function cells(line: string) {
 function fenceOf(line: string): { indent: string; mark: string; lang: string } | null {
   const m = FENCE.exec(line);
   if (!m) return null;
+  // Stryker disable next-line StringLiteral: FENCE's three groups always take part in a match
   const [, indent = "", mark = "", info = ""] = m;
   if (mark[0] === "`" && info.includes("`")) return null;
+  // Stryker disable next-line StringLiteral: split() always gives a first part
   return { indent, mark, lang: info.trim().split(/\s/)[0] ?? "" };
 }
 
@@ -130,6 +132,7 @@ function headingOf(line: string) {
   let j = title.length;
   while (j > 0 && title[j - 1] === "#") j--;
   if (j === 0 || title[j - 1] === " " || title[j - 1] === "\t") title = title.slice(0, j).trimEnd();
+  // Stryker disable next-line StringLiteral: HEADING's first group always takes part in a match
   return { level: (m[1] ?? "#").length, title };
 }
 
@@ -194,6 +197,7 @@ function blocks(lines: string[], depth: number, budget: { cells: number }): Bloc
     if (depth < MAX_DEPTH && QUOTE.test(line)) {
       const inner: string[] = [];
       for (let m; i < lines.length && (m = QUOTE.exec(lines[i]!)); i++) {
+        // Stryker disable next-line StringLiteral: QUOTE's group always takes part in a match
         inner.push(m[1] ?? "");
       }
       out.push({ type: "quote", children: blocks(inner, depth + 1, budget) });
@@ -332,6 +336,7 @@ function list(lines: string[], start: number, out: Block[], depth: number) {
  * A mark kind's key: its character's code and its length, at most MAX_TICKS (a longer run would
  * share another mark's key, so the caller checks the length first).
  */
+// Stryker disable next-line ArithmeticOperator: with these marks (` [ * _ ~) and lengths, no two kinds share a key under these operators either
 const kind = (ch: string, n: number) => ch.charCodeAt(0) * (MAX_TICKS + 1) + n;
 const LINK_KIND = kind("[", 1);
 const space = (ch: string | undefined) => ch === undefined || SPACE.test(ch);
@@ -360,6 +365,7 @@ function inlines(s: string, depth: number): Inline[] {
    */
   const none = new Set<number>();
   /** Where the last search found a `](`; -2 before any search. */
+  // Stryker disable next-line UnaryOperator: closeAt only saves searches: LINK.exec reads every link, and none is set only when no `](` is left
   let closeAt = -2;
   /** Ends the text at `to` and adds `part` after it. */
   const add = (to: number, part: Inline) => {
@@ -404,6 +410,7 @@ function inlines(s: string, depth: number): Inline[] {
         j += m;
       }
       if (j === -1) {
+        // Stryker disable next-line CallExpression: none only saves searches that would find no closer
         if (n <= MAX_TICKS) none.add(key);
         i += n;
         continue;
@@ -421,6 +428,7 @@ function inlines(s: string, depth: number): Inline[] {
       LINK.lastIndex = at;
       const m = LINK.exec(s);
       if (m) {
+        // Stryker disable next-line StringLiteral: LINK's two groups always take part in a match
         const [whole, label = "", url = ""] = m;
         add(
           i,
@@ -433,6 +441,7 @@ function inlines(s: string, depth: number): Inline[] {
       }
       // The next `](` is searched for again only once the scan has passed it, so a single one
       // at the reply's end does not make every `[` before it search to the end.
+      // Stryker disable next-line EqualityOperator,StringLiteral: closeAt only saves searches: LINK.exec reads every link, and none is set only when no `](` is left
       if (closeAt < i) closeAt = s.indexOf("](", i);
       if (closeAt === -1) none.add(LINK_KIND);
     }
@@ -440,6 +449,7 @@ function inlines(s: string, depth: number): Inline[] {
       AUTOLINK.lastIndex = i;
       const m = AUTOLINK.exec(s);
       if (m) {
+        // Stryker disable next-line StringLiteral: AUTOLINK's group always takes part in a match
         const url = m[1] ?? "";
         add(i, { type: "link", children: [{ type: "text", text: url }], url });
         from = i += m[0].length;

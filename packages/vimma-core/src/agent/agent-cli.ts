@@ -607,6 +607,7 @@ export function taskPrompt(
   text: string,
   note = "",
   reads: KeptRead[] = [],
+  // Stryker disable next-line StringLiteral: a nonce is read only with reads, and keptReadsText refuses either default
   nonce = "",
 ) {
   const earlier = messages
@@ -618,6 +619,7 @@ export function taskPrompt(
     // the user's new message, as a kept read does (M74), and its lines after the first are
     // indented, so that none of them starts a turn of its own (M76).
     .map((m) => {
+      // Stryker disable next-line OptionalChaining: the filter above keeps only messages with a text
       const who = m.role !== "user" ? "You" : m.text?.startsWith("(Vimma: ") ? "Vimma" : "User";
       const said = String(m.text)
         .replaceAll(NEW_MESSAGE, "The user's new message (in an earlier message's text):")
@@ -721,6 +723,7 @@ export class KeptReads {
         over -= r.text.length;
       } else {
         const keepTo = cutAt(r.text, r.text.length - over);
+        // Stryker disable next-line ArithmeticOperator: a cut leaves over at 0 or -1, which ends the loop; adding keepTo only makes it smaller
         over -= r.text.length - keepTo;
         this.#reads.set(id, { text: r.text.slice(0, keepTo), cut: true });
       }
@@ -989,6 +992,7 @@ export function claudeAllowRule(name: unknown, input: unknown): string | null {
     if (
       command &&
       !SHELL_SPECIAL.test(command) &&
+      // Stryker disable next-line StringLiteral: the words put in a URL's place hold no `/`, `~` or `..`, and a URL runs to white space or the end
       !OUTSIDE_PATH.test(command.replace(URL_WORD, "")) &&
       // `https://../x` is a relative path to a command that does not read URLs.
       !command.includes("..")

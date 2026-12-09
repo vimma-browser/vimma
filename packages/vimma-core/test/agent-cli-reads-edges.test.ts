@@ -180,3 +180,16 @@ test("an exit with code 0 is not one by a signal", () => {
 test("a CLI without a known login says nothing about logging in", () => {
   expect(cliLoginHint({ ...CLAUDE, id: "other" }, "not logged in")).toBeNull();
 });
+
+describe("kept reads past the limit", () => {
+  test("a newer read cut before a pair leaves the older one its last character", () => {
+    const reads = new KeptReads();
+    reads.keep("1", "xxxxx");
+    const head = "a".repeat(KEPT_READS_CHARS - 1);
+    reads.keep("2", `${head}\u{1F600}b`);
+    expect(reads.newest()).toEqual([
+      { tab: "2", text: head, cut: true },
+      { tab: "1", text: "x", cut: true },
+    ]);
+  });
+});

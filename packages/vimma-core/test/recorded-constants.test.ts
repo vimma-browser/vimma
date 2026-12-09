@@ -9,7 +9,7 @@ import {
   nameRefused,
   formRefused,
   keptFor,
-} from "../src/api/recorded-constants.mjs";
+} from "../src/api/recorded-constants.ts";
 import { searchName } from "../src/api/api-words.ts";
 
 describe("test 3: a credential or a person by name", () => {

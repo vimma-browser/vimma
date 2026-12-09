@@ -824,6 +824,15 @@ describe("the cached index", () => {
     ).toBe(null);
   });
 
+  test("an entry whose time of checking is not a finite number is not used", () => {
+    const key = cacheKeySource(url);
+    const text = cacheEntryText({ key, etag: null, checked: 1, index });
+    expect(readCacheEntry(text, key)).not.toBe(null);
+    for (const checked of ['"1"', "1e999"]) {
+      expect(readCacheEntry(text.replace('"checked":1', `"checked":${checked}`), key)).toBe(null);
+    }
+  });
+
   test("an entry of another converter version, or not an index, is not used", () => {
     const key = cacheKeySource(url);
     const old = JSON.parse(cacheEntryText({ key, etag: null, checked: 1, index }));

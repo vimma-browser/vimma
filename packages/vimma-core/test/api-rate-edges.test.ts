@@ -38,6 +38,11 @@ describe("the waits a reply names (behaviour 48, decision 40)", () => {
     }
   });
 
+  test("the RateLimit field's count of requests left is read with all its digits", () => {
+    expect(pauseOf(200, { ratelimit: "r=00, t=30" })).toBe(30_000);
+    expect(pauseOf(200, { ratelimit: "r=10, t=30" })).toBeNull();
+  });
+
   test("a reset in seconds is read with spaces around it, and 10^9 seconds is a time", () => {
     expect(spentReset(" 25 ")).toBe(25_000);
     const now = 1e12 - 30_000;
@@ -188,6 +193,22 @@ describe("pauses, the loop breaker and the last call (behaviours 48, 49 and 60)"
     expect(r.pause(GH, { ms: 30_000, cause: "429" }, 0)).toBe(true);
     expect(r.pause(GH, { ms: 30_000, cause: "503" }, 0)).toBe(false);
     expect(r.servicePause(GH, 1)).toEqual({ until: 30_000, cause: "429" });
+  });
+
+  test("a pause that has ended is dropped, the service's and a connection's", () => {
+    const r = new ApiRates();
+    r.pause(GH, { ms: 30_000, cause: "429" }, 0);
+    for (let i = 0; i < 5; i++) r.replied(1, GH, 500);
+    expect(r.paused(1, GH, 30_000)).toMatchObject({ loop: true });
+    expect([r.pauses.size, r.loops.size]).toEqual([0, 1]);
+    expect(r.connectionPause(1, GH, 90_000)).toBeNull();
+    expect(r.loops.size).toBe(0);
+  });
+
+  test("a connection's first read on a service is its only record there", () => {
+    const r = new ApiRates();
+    r.sameRead(1, GH, "GET /a", 0);
+    expect([...r.reads.values()]).toEqual([[{ read: expect.any(String), at: 0 }]]);
   });
 
   test("a connection's loop pause is listed until the moment it ends", () => {

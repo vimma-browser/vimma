@@ -1122,3 +1122,8 @@ describe("a recorded proposal's ids and paths (security M90, recorded-apis behav
     );
   });
 });
+
+test("an MCP client's name is whole, even with the separator a conversation's name has", () => {
+  const save = { tool: "vimma_save", label: { client: "Foo · Bar" } };
+  expect(agentAlertText({ ...save, conn: "c1" } as never)).toBe("Foo · Bar asks to save a file");
+});

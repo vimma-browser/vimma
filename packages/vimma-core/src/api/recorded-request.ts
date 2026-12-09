@@ -45,7 +45,7 @@ import {
 } from "../config/apis-file.ts";
 import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.ts";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.ts";
-import { keptBodyType, keptMediaType } from "./recorded-constants.mjs";
+import { keptBodyType, keptMediaType } from "./recorded-constants.ts";
 import { STORAGE_KEY, hashByGet, isOwnHost, siteProblem } from "./recorded-description.ts";
 import { readPathRefusal, readsAsPaying } from "./recorded-shape.ts";
 import { changeText } from "./api-allowance.ts";

@@ -11,7 +11,7 @@ import {
   forgetRecordingQuestion,
   readWaiting,
   waitingText,
-} from "../src/api/recorded-waiting.mjs";
+} from "../src/api/recorded-waiting.ts";
 import { readDescription } from "../src/api/recorded-description.ts";
 import type { RecordedDescription } from "../src/api/recorded-description.ts";
 

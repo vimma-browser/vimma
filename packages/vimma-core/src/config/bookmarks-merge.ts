@@ -93,12 +93,14 @@ const samePath = (a: readonly string[], b: readonly string[]) =>
 /** Whether a line's value is `url` as the file reads it, so the line is not rewritten (D5). */
 function sameUrl(value: string, url: string | null) {
   const u = lineUrl(value);
+  // Stryker disable next-line LogicalOperator: a kept value's URL is lineUrl's
   return "url" in u && u.url === url;
 }
 
 /** A Places URL as an href, as the file's lines are kept. */
 function normUrl(u: string | undefined) {
   try {
+    // Stryker disable next-line StringLiteral: any non-URL throws, as ""
     return new URL(u ?? "").href;
   } catch {
     return u ?? "";
@@ -158,12 +160,14 @@ function placesNamed(
         : node.typeCode === TYPE_FOLDER
           ? "folder"
           : null;
+    // Stryker disable next-line LogicalOperator: the caller passes typed children with guids
     if (!kind || !node.guid) continue;
     const title = placesTitle(node);
     const b = inBase.get(deduped.get(node.guid) ?? node.guid);
     const tier = b?.name !== title ? 2 : b.parent === here ? 0 : 1;
     items.push({ node, kind, title, tier });
   }
+  // Stryker disable next-line ArrayDeclaration: names are set by index
   const names: string[] = new Array(items.length);
   for (let tier = 0; tier <= 2; tier++) {
     items.forEach((i, k) => {
@@ -186,12 +190,14 @@ function mk(kind: "bookmark" | "folder", name: string, url: string | null): MNod
     id: null,
     parent: null,
     children: [],
+    // Stryker disable next-line ArrayDeclaration: only fileTree's nodes are read
     fileKids: [],
     line: null,
     raw: null,
     hadLines: false,
     fromPlaces: false,
     dropped: false,
+    // Stryker disable next-line BooleanLiteral: fileOf sets `same` where it is read
     same: false,
   };
 }
@@ -209,7 +215,9 @@ function detach(node: MNode) {
 
 /** A table's lines as a tree, in file order: each folder at its first line (D3). */
 function fileTree(t: ScanTable) {
+  // Stryker disable next-line StringLiteral: the root's kind and name are not read
   const root = mk("folder", "", null);
+  // Stryker disable next-line ArrayDeclaration,StringLiteral: no folder key is ""
   const folders = new Map<string, MNode>([["", root]]);
   for (const l of t.lines) {
     const names = l.folder ? l.names : l.names.slice(0, -1);
@@ -292,7 +300,9 @@ function parsedShape(items: readonly FileItem[]) {
  */
 function inOrder(refs: readonly number[]): Set<number> {
   /** tails[k]: index in refs of the smallest tail of a run of length k + 1 */
+  // Stryker disable next-line ArrayDeclaration: a stand-in tail is overwritten
   const tails: number[] = [];
+  // Stryker disable next-line ArrayDeclaration: undefined ends the chain as -1
   const prev: number[] = new Array(refs.length).fill(-1);
   for (let i = 0; i < refs.length; i++) {
     const v = refs[i]!;
@@ -316,6 +326,7 @@ function inOrder(refs: readonly number[]): Set<number> {
 /** The order of each folder that `seq` makes (each folder at its first line), by path key. */
 function orderOfLines(seq: readonly Leaf[]) {
   /** folder path → its children as `kind\0name`, in order */
+  // Stryker disable next-line StringLiteral: `if (!list)` makes the list
   const order = new Map<string, string[]>([["", []]]);
   const seen = new Set<string>();
   for (const l of seq) {
@@ -332,7 +343,12 @@ function orderOfLines(seq: readonly Leaf[]) {
       let list = order.get(parent);
       if (!list) order.set(parent, (list = []));
       list.push(`${kind}\0${name}`);
+      // Stryker disable next-line LogicalOperator,EqualityOperator: `if (!list)` makes the list
+      // Stryker disable next-line StringLiteral,BooleanLiteral: `if (!list)` makes the list
+      // Stryker disable next-line MethodExpression,ArithmeticOperator: `if (!list)` makes the list
+      // Stryker disable next-line BlockStatement: `if (!list)` makes the list
       if (kind === "folder" && !order.has(folders.slice(0, i + 1).join("\0"))) {
+        // Stryker disable next-line MethodExpression,StringLiteral: `if (!list)` makes the list
         order.set(folders.slice(0, i + 1).join("\0"), []);
       }
     }
@@ -442,9 +458,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   for (const t of base.tables) {
     if (hold.has(t.name)) {
       resolved.push({ t, folder: t.folder, status: "held" });
+      // Stryker disable next-line CallExpression: baseFolders rules it out
       taken.add(t.folder);
     } else if (!fileTables.has(t.name)) {
       resolved.push({ t, folder: t.folder, status: "fileGone" });
+      // Stryker disable next-line CallExpression: baseFolders rules it out
       taken.add(t.folder);
     }
   }
@@ -453,10 +471,12 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const at = all.get(t.folder);
     if (at && at.node.typeCode === TYPE_FOLDER && at.parent === PLACES_ROOTS.toolbar) {
       resolved.push({ t, folder: t.folder, status: "ok" });
+      // Stryker disable next-line CallExpression: baseFolders rules it out
       taken.add(t.folder);
     } else if (!at) {
       // Only when exactly one such folder is there: a second folder of the name may be the
       // user's own, and reading against it would count every bookmark as removed.
+      // Stryker disable next-line ArrayDeclaration: a stand-in has no typeCode
       const candidates = (toolbar?.children ?? []).filter(
         (c) =>
           c.typeCode === TYPE_FOLDER &&
@@ -469,6 +489,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const alias = candidates.length === 1 ? candidates[0] : undefined;
       if (alias?.guid) {
         resolved.push({ t, folder: alias.guid, status: "ok" });
+        // Stryker disable next-line CallExpression: names are unique
         taken.add(alias.guid);
       } else resolved.push({ t, folder: null, status: "gone" });
     } else resolved.push({ t, folder: null, status: "gone" });
@@ -513,6 +534,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const had = r.t.entries.filter((e) => e.kind === "bookmark").length;
     removing.push({ table: r.t.name, count: had, had });
     tail.push({ op: "removeTable", name: r.t.name });
+    // Stryker disable next-line CallExpression: otherBase refuses its name
     names.delete(r.t.name);
   }
 
@@ -524,6 +546,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     if (r.status !== "ok") continue;
     const t = r.t;
     const ft = fileTables.get(t.name)!;
+    // Stryker disable next-line OptionalChaining: the folder is indexed
     const folderNode = all.get(r.folder!)?.node!;
     const table = mergeTable(t, ft, r.folder!, folderNode);
     if ("error" in table) return { ok: false, error: table.error };
@@ -535,6 +558,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const otherBase = base.tables.some((b) => b !== t && b.name === title);
       if (!tableNameProblem(title) && !names.has(title) && !otherBase && !noWrite.has(t.folder)) {
         tail.push({ op: "renameTable", from: t.name, to: title });
+        // Stryker disable next-line CallExpression: otherBase refuses its name
         names.delete(t.name);
         names.add(title);
         name = title;
@@ -561,6 +585,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const byUrl = new Map<string, BaseEntry[]>();
     for (const e of t.entries) {
       byPath.set(keyOf(e.kind, e.path), e);
+      // Stryker disable next-line LogicalOperator: read with a bookmark's URL only
       if (e.kind === "bookmark" && e.url) {
         const list = byUrl.get(e.url) ?? [];
         list.push(e);
@@ -574,6 +599,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     for (const e of t.entries) {
       const p = baseParent(e);
       if (p === null) continue;
+      // Stryker disable next-line ArrayDeclaration: a stand-in is no node's id
       const list = baseKids.get(p) ?? [];
       list.push(e.guid);
       baseKids.set(p, list);
@@ -582,6 +608,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // The file's lines matched to the base as the plan matches them (D4): by path, else a
     // bookmark by the one base entry of its URL whose path the file no longer has.
     const nodes = walk(root);
+    // Stryker disable next-line ArrowFunction: fileOf holds each path match
     const filePaths = new Set(nodes.map(({ node, path }) => keyOf(node.kind, path)));
     /** base guid → the file's node */
     const fileOf = new Map<string, MNode>();
@@ -596,6 +623,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       if (node.id || node.kind !== "bookmark") continue;
       const list = byUrl.get(node.url as string) ?? [];
       const only = list.length === 1 ? list[0] : undefined;
+      // Stryker disable next-line StringLiteral: fileOf holds each path match
       if (only && !filePaths.has(keyOf("bookmark", only.path)) && !fileOf.has(only.guid)) {
         node.id = only.guid;
         node.same = false;
@@ -612,6 +640,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     /** Places parent ("" the table's folder) → children */
     const realKids = new Map<string, string[]>();
     /** Places folders holding an item that stays: never removed with it */
+    // Stryker disable next-line ArrayDeclaration: ensureFolder skips a non-item
     const stayIn: string[] = [];
     // A base item whose guid Sync's dedupe changed, found before Places' items are named so that it
     // keeps its name as any unchanged item does (#1925): an item no base knows, of the kind, name
@@ -621,6 +650,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const gone = new Map<string, BaseEntry>();
     for (const e of t.entries) {
       const b = inBase.get(e.guid);
+      // Stryker disable next-line OptionalChaining: inBase holds every entry
       if (all.has(e.guid) || !b?.parent) continue;
       gone.set(`${b.parent}\0${keyOf(e.kind, [b.name])}\0${e.url ?? ""}`, e);
     }
@@ -631,6 +661,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const [n, id, depth] = stack.pop()!;
       const here = id ? (deduped.get(id) ?? id) : t.folder;
       const kids: PlacesNode[] = [];
+      // Stryker disable next-line ArrayDeclaration: a stand-in has no guid
       for (const c of n.children ?? []) {
         if (!c.guid || tableFolders.has(c.guid)) continue;
         if (c.typeCode !== TYPE_BOOKMARK && c.typeCode !== TYPE_FOLDER) continue;
@@ -735,21 +766,25 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
           const k = `${c.kind}\0${c.name}\0${c.url ?? ""}`;
           if (c.id === null && !index.has(k)) index.set(k, c);
         }
+        // Stryker disable next-line CallExpression: a taken node has an id
         fileOnly.set(folder, index);
       }
       const n = index.get(key);
+      // Stryker disable next-line ConditionalExpression,CallExpression: no key is taken twice
       if (n) index.delete(key);
       return n;
     };
     const ensureFolder = (id: string): MNode => {
       const chain: string[] = [];
       let at = id;
+      // Stryker disable next-line StringLiteral: P has no item ""
       while (at !== "" && !nodeOf.has(at) && chain.length <= MAX_BOOKMARK_DEPTH + 1) {
         const p = P.get(at);
         if (!p) break;
         chain.push(at);
         at = p.parent;
       }
+      // Stryker disable next-line StringLiteral: nodeOf has no ""
       let parent = at === "" ? root : (nodeOf.get(at) ?? root);
       for (const c of chain.reverse()) {
         const p = P.get(c)!;
@@ -765,6 +800,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         nodeOf.set(c, n);
         parent = n;
       }
+      // Stryker disable next-line StringLiteral: nodeOf has no ""
       return id === "" ? root : (nodeOf.get(id) ?? root);
     };
     const pathOf = (n: MNode) => {
@@ -791,13 +827,15 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
             p.name !== e.path.at(-1) ||
             (e.kind === "bookmark" && p.url !== e.url)
           ? "changed"
-          : "same";
+          : // Stryker disable next-line StringLiteral: only changed and removed are read
+            "same";
       const fState = !f ? "removed" : f.same ? "same" : "changed";
       // A removal the user declined: the file's line stays and Places gets it back.
       if (pState === "removed" && keepRemovals) pState = "same";
       // Made in a private window, or a change the file cannot hold: put back (Behaviour 12, 4).
       if (pState === "changed" && p && (noWrite.has(p.real) || !writable(p))) {
         putBack.push({ table: t.name, id: `guid\0${e.guid}` });
+        // Stryker disable next-line StringLiteral: only changed and removed are read
         pState = "same";
       }
       // Both sides made the same change (Sync and git carrying one edit): nothing to do.
@@ -814,6 +852,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
           const n = f!;
           if (n.kind === "bookmark") {
             detach(n);
+            // Stryker disable next-line CallExpression: its id is not read again
             nodeOf.delete(e.guid);
             dropped++;
           } else n.dropped = true;
@@ -825,6 +864,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const order: string[] = [""];
     for (let i = 0; i < order.length; i++) {
       for (const id of porder.get(order[i]!) ?? []) {
+        // Stryker disable next-line OptionalChaining: porder's ids are in P
         if (P.get(id)?.kind === "folder") order.push(id);
         if (!baseGuids.has(id)) added.push(id);
       }
@@ -866,6 +906,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       attach(to, n);
     }
     // The folders above an item that stays in Places stay, so the run never removes it with them.
+    // Stryker disable next-line StringLiteral: ensureFolder skips a non-item
     for (const id of stayIn) ensureFolder(id ? canon(id) : "");
     // Folders Places removed go once nothing the file keeps is left in them.
     for (let again = true; again;) {
@@ -879,6 +920,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     }
     for (const n of nodeOf.values()) {
       if (n.kind === "folder" && n.dropped && n.parent) {
+        // Stryker disable next-line BooleanLiteral: dropped is not read again
         n.dropped = false;
         conflict(n, "removal");
       }
@@ -896,6 +938,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // with the file's own new lines after the line they followed.
     const folders: MNode[] = [
       root,
+      // Stryker disable next-line MethodExpression: a bookmark has nothing to lay out
       ...walk(root)
         .map((x) => x.node)
         .filter((n) => n.kind === "folder"),
@@ -918,6 +961,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const inPlaces = new Set(
         (porder.get(pid) ?? []).map((id) => nodeOf.get(id)).filter((n) => n && n.parent === d),
       );
+      // Stryker disable next-line ArrayDeclaration: a stand-in is no node's id
       const was = baseKids.get(pid) ?? [];
       const wasSet = new Set(was);
       const fileRel = d.fileKids.map((n) => n.id).filter((id) => id !== null && wasSet.has(id));
@@ -954,6 +998,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const placed = new Set<string>();
     for (const { node, path } of walk(root)) {
       if (node.id === null) continue;
+      // Stryker disable next-line EqualityOperator,StringLiteral: every id is a base or Places guid
       if (node.kind === "bookmark" && !P.has(node.id) && !baseGuids.has(node.id)) continue;
       const e: BaseEntry =
         node.kind === "bookmark"
@@ -994,6 +1039,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     for (const l of leaves) {
       if (l.ref !== null) anchor = l;
       else {
+        // Stryker disable next-line UpdateOperator: the ids need only be unique
         l.id = `m${++made}`;
         const list = runs.get(anchor) ?? [];
         list.push(l);
@@ -1091,6 +1137,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
           i++;
         }
         ops.push({ op: "add", table: t.name, after: prev, lines });
+        // Stryker disable next-line OptionalChaining: lines is never empty here
         prev = lines.at(-1)?.id!;
         continue;
       }

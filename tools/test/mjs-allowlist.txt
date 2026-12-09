@@ -6,11 +6,6 @@
 # that is not listed, and on a listed file that is gone. The hooks of tools/claude-plugin, the
 # base-branch guards (tools/ci/docs-only.mjs, tools/ci/key-guard.mjs and its test) and the vendored
 # TOML parser (packages/vimma-core/src/vendor/) stay .mjs and are not listed.
-packages/vimma-core/src/api/record-ask.mjs
-packages/vimma-core/src/api/recorded-constants.mjs
-packages/vimma-core/src/api/recorded-export.mjs
-packages/vimma-core/src/api/recorded-uncovered.mjs
-packages/vimma-core/src/api/recorded-waiting.mjs
 packages/vimma-core/src/index.mjs
 packages/vimma-core/src/updates/appimage-update.mjs
 packages/vimma-core/src/updates/restart.mjs
