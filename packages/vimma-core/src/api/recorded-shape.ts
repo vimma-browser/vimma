@@ -30,7 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";
 import { changeText, holds, wordsOf } from "./api-allowance.ts";
-import { searchName, searchSegment } from "./api-words.ts";
+import { searchName, searchSegment, wordsApart } from "./api-words.ts";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
@@ -996,7 +996,7 @@ function isTelemetry(r: NonNullable<ReturnType<typeof readObservation>>) {
   const literal = segments.filter(isLiteral).length;
   if (segments.length - literal > literal) return true;
   if (isBeacon(r)) return true;
-  const segmentWords = segments.map((seg) => wordsOf(decodeSegment(decodeSegment(seg))));
+  const segmentWords = segments.map((seg) => wordsApart(decodeSegment(decodeSegment(seg))));
   const isWord = (w: string, list: readonly string[]) => list.some((t) => w === t || w === `${t}s`);
   // A basket's or a list's write is the shop's, whatever its product is called.
   if (segmentWords.flat().some((w) => isWord(w, SHOP_LIST_WORDS))) return false;
@@ -1006,7 +1006,7 @@ function isTelemetry(r: NonNullable<ReturnType<typeof readObservation>>) {
     ...r
       .sub(r.url.hostname)
       .split(".")
-      .map((label) => wordsOf(label)[0]),
+      .map((label) => wordsApart(label)[0]),
     ...segmentWords.map((words) => words[0]),
   ];
   if (!leading.some((w) => w !== undefined && isWord(w, TELEMETRY_WORDS))) return false;

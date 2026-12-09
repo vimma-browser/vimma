@@ -2,7 +2,14 @@
 // 57 and decision 51): how a name splits into words, how a phrase's last word takes an ending,
 // and which parameter names read as a search's words.
 import { expect, test } from "vitest";
-import { holds, searchName, wordsOf } from "../src/api/api-words.ts";
+import {
+  accountRaw,
+  holds,
+  searchName,
+  searchSegment,
+  wordsApart,
+  wordsOf,
+} from "../src/api/api-words.ts";
 
 test("a name splits at each change of case, folded and in lower case", () => {
   expect(wordsOf("HTTPRequest")).toEqual(["http", "request"]);
@@ -15,6 +22,36 @@ test("a word is read in both case folds", () => {
   expect(wordsOf("myB\u0131ll\u0131ng")).toEqual(["my", "billing"]);
   expect(wordsOf("PUBL\u0130SH")).toEqual(["publish"]);
   expect(wordsOf("subm\u0131t")).toEqual(["submit"]);
+});
+
+test("a word is read through invisible characters", () => {
+  // Format characters (zero-width space and joiners, soft hyphen, word joiner, BOM, bidi
+  // controls, tags) and controls other than white space draw nothing: a word is read without
+  // them, then with them as a break, an empty word between the two readings.
+  for (const c of ["\u200B", "\u200C", "\u200D", "\u00AD", "\u2060", "\uFEFF", "\u202E"]) {
+    expect(wordsOf(`myOr${c}ders`), c).toEqual(["my", "orders", "", "my", "or", "ders"]);
+    expect(wordsOf(`sub${c}mit`), c).toEqual(["submit", "", "sub", "mit"]);
+  }
+  expect(wordsOf("bill\u0000ing")).toEqual(["billing", "", "bill", "ing"]);
+  expect(wordsOf("\u{E0062}pay\u{E007F}")).toEqual(["pay", "", "pay"]);
+  expect(holds(wordsOf("cancelOr\u200Bder"), "order")).toBe(true);
+  expect(holds(wordsOf("pay\u200Border"), "pay")).toBe(true);
+  // No phrase forms across the two readings.
+  expect(holds(wordsOf("x\u200Bplace"), "place x")).toBe(false);
+  // White space parts words, and text without an invisible character is read once.
+  expect(wordsOf("pay\torder\nnow\u0085x")).toEqual(["pay", "order", "now", "x"]);
+});
+
+test("2fa is read through invisible characters, and next to one", () => {
+  expect(accountRaw("enable2\u200BfaForUser")).toBe(true);
+  expect(accountRaw("code2fa\u200Bx")).toBe(true);
+  expect(accountRaw("8c2fa1d0")).toBe(false);
+});
+
+test("a word that makes a check less strict is read with invisible characters as breaks", () => {
+  expect(wordsApart("myOr\u200Bders")).toEqual(["my", "or", "ders"]);
+  expect(searchSegment("sea\u200Brch")).toBe(false);
+  expect(searchSegment("product\u200Bsearch")).toBe(true);
 });
 
 test("only the phrase's last word takes an ending, doubled only after a consonant", () => {

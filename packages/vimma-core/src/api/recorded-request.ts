@@ -43,7 +43,7 @@ import {
   MAX_DEFAULTS,
   MAX_HEADERS,
 } from "../config/apis-file.ts";
-import { DEFAULT_NAME, METHOD_OVERRIDE, searchName } from "./api-words.ts";
+import { DEFAULT_NAME, METHOD_OVERRIDE, searchName, withoutInvisible } from "./api-words.ts";
 import { graphqlSendable, isCheckoutBasket } from "./recorded-index.ts";
 import { keptBodyType, keptMediaType } from "./recorded-constants.ts";
 import { STORAGE_KEY, hashByGet, isOwnHost, siteProblem } from "./recorded-description.ts";
@@ -398,9 +398,9 @@ function valueForms(text: string): string[] {
  * case again (wordsOf), as their lists are, so a letter that only upper case makes ASCII is read.
  */
 function caseFolds(text: string): [string, string] {
-  const plain = text
-    .normalize("NFKC")
-    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+  // Every control character goes, white space too: a path segment holds none.
+  const plain = withoutInvisible(text.normalize("NFKC"))
+    .replace(/\p{Cc}/gu, "")
     .replace(/\u0130/g, "I");
   // Equivalent once the simple mapping is taken: every letter whose lower case is one a word
   // list holds upper-cases to a letter that lower-cases back to it, so the upper-case fold alone

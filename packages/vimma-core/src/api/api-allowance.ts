@@ -23,7 +23,14 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { FORM_TYPE, encodeLiteral } from "./api-request.ts";
 import { shownPath } from "./openapi-index.ts";
-import { ACCOUNT_RAW, ACCOUNT_WORDS, METHOD_OVERRIDE, holds, wordsOf } from "./api-words.ts";
+import {
+  ACCOUNT_WORDS,
+  METHOD_OVERRIDE,
+  accountRaw,
+  holds,
+  withoutInvisible,
+  wordsOf,
+} from "./api-words.ts";
 
 export { holds, wordsOf };
 
@@ -142,7 +149,7 @@ export function readsAsLasting(
   const lasting = lastingText;
   const account = (text: string) => {
     const words = wordsOf(text);
-    return ACCOUNT_RAW.test(text) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
+    return accountRaw(text) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
   };
   const valuePhrase = (text: string) => {
     const words = wordsOf(text);
@@ -645,7 +652,11 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
   // More query values than are read: nothing is covered, as with a body over the cap.
   if (all.length > FIELD_NAMES) overflow = true;
   const walk = (value: unknown, path: (string | number)[]) => {
-    if (typeof value === "string" && ACTION_VALUE.test(value.trim())) {
+    // Also without invisible characters, some of which (a byte order mark) count as a space.
+    if (
+      typeof value === "string" &&
+      (ACTION_VALUE.test(value.trim()) || ACTION_VALUE.test(withoutInvisible(value).trim()))
+    ) {
       // Counted with the names: a list of 100,000 ids offers no `m` rather than stall.
       if (values.length >= FIELD_NAMES) overflow = true;
       else values.push(value.trim());

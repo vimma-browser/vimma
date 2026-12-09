@@ -617,7 +617,10 @@ https://api.github.com/repos/o/r/issues/32/labels labels ["triage"] (allowed, 3 
     conditions of behaviour 40, the operation's id, path and summary hold none of these words:
     delete, remove, destroy, cancel, revoke, transfer, archive, merge, publish, invite, send.
     They are matched as whole words, with their endings, after an id or a path is split at
-    every character that is not a letter and at every change of case. A later write is covered
+    every character that is not a letter and at every change of case. (Since changed: text with
+    an invisible character, a format character or a control character other than white space,
+    is read both without it and with it as a break, so that such a character inside a word
+    hides no word of the list.) A later write is covered
     only when all of these hold as well as behaviour 41's (decision 42): its body has the same
     top-level keys as the body that was asked, and its query the same parameter names; every
     path argument but the last one in the path has the value it had; and its body is no longer

@@ -67,6 +67,16 @@ describe("a payment step (C5, C6)", () => {
     expect(hasPayPhrase("Ostoskori: vahvista tilaus →")).toBe(true);
   });
 
+  test("a phrase is read through invisible characters", () => {
+    expect(hasPayPhrase("Pl\u200Bace or\u00ADder")).toBe(true);
+    expect(hasPayPhrase("Pa\u2060y\uFEFF now")).toBe(true);
+    expect(hasPayPhrase("\u202EComplete check\u200Dout")).toBe(true);
+    // An invisible character between two words parts them too.
+    expect(hasPayPhrase("Pay\u200Bnow")).toBe(true);
+    expect(hasPayPhrase("Confirm\u2060order")).toBe(true);
+    expect(hasPayPhrase("Paynow")).toBe(false);
+  });
+
   test("a phrase is matched in both case folds", () => {
     for (const text of ["submıt order", "SUBMİT ORDER", "confırm purchase"]) {
       expect(hasPayPhrase(text), text).toBe(true);
