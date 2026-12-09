@@ -3103,6 +3103,15 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
     ]);
   });
 
+  test("a reply at the bounds is read in full; one past them refuses later values", () => {
+    const later = (first: Observation) =>
+      record(first, ...thrice(q("ref=zzkwqmxnbvpl"))).constants().defaults;
+    expect(later(read(deep(0, 16)))).toEqual([["ref", "zzkwqmxnbvpl"]]);
+    expect(later(read(deep(0, 17)))).toEqual([]);
+    expect(later(read({ list: numbers(19_998) }))).toEqual([["ref", "zzkwqmxnbvpl"]]);
+    expect(later(read({ list: numbers(19_999) }))).toEqual([]);
+  });
+
   test("a value the page sent before such a reply is still kept", () => {
     const first = q(`ref=${VALUE}`);
     expect(
@@ -3115,6 +3124,31 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
     expect(record(cut, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([]);
     const whole = obs({ url: "https://shop.example/api/lists", replyBody: null });
     expect(record(whole, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([
+      ["ref", VALUE],
+    ]);
+    // A write's reply cut short is no read's: test 2 does not refuse for it (decision 61 does).
+    const posted = obs({
+      method: "POST",
+      url: "https://shop.example/api/lists",
+      replyBody: null,
+      replyCut: true,
+    });
+    expect(record(posted, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([
+      ["ref", VALUE],
+    ]);
+  });
+
+  test("a read past the cap on operations still has its reply read, a write's is not", () => {
+    const past = (o: Observation) => {
+      const shapes = new RecordingShapes({ site: SITE, maxOperations: 1 });
+      for (const x of [q("lang=fi"), o, ...thrice(q(`ref=${VALUE}&lang=fi`))]) shapes.observe(x);
+      return shapes.constants().defaults;
+    };
+    expect(past(read({ id: VALUE }))).toEqual([["lang", "fi"]]);
+    expect(past({ ...read({ id: VALUE }), status: 404 })).toEqual([["lang", "fi"]]);
+    expect(past({ ...read(deep(0, 17)) })).toEqual([["lang", "fi"]]);
+    expect(past({ ...read({ id: VALUE }), method: "POST" })).toEqual([
+      ["lang", "fi"],
       ["ref", VALUE],
     ]);
   });
@@ -3145,6 +3179,23 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
     expect(echoed(written({ replyBody: null, replyCut: true }))).toEqual([]);
   });
 
+  test("a write's reply at the bounds is read in full; after one past them, none is sent first", () => {
+    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 16)) }))).toEqual([
+      ["storeId", STORE],
+    ]);
+    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 17)) }))).toEqual([]);
+    const lists = (levels: number) => {
+      let v: unknown = 0;
+      for (let i = 0; i < levels; i++) v = [v];
+      return written({ replyBody: JSON.stringify(v) });
+    };
+    expect(echoed(lists(16))).toEqual([["storeId", STORE]]);
+    expect(echoed(lists(17))).toEqual([]);
+    const list = (n: number) => written({ replyBody: JSON.stringify({ list: numbers(n) }) });
+    expect(echoed(list(19_998))).toEqual([["storeId", STORE]]);
+    expect(echoed(list(19_999))).toEqual([]);
+  });
+
   test("a value past the text a reply that is not JSON is read for is not sent first", () => {
     const text = (body: string) =>
       obs({
@@ -3154,5 +3205,7 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
       });
     expect(echoed(text(`${"x ".repeat(1000)}${STORE}`))).toEqual([]);
     expect(echoed(text(`${"x ".repeat(140_000)}${STORE}`))).toEqual([]);
+    expect(echoed(text("x".repeat(262_144)))).toEqual([["storeId", STORE]]);
+    expect(echoed(text("x".repeat(262_145)))).toEqual([]);
   });
 });

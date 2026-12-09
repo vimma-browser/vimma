@@ -1987,7 +1987,15 @@ export class RecordingShapes {
       // A dropped operation can never be named, so its values are never compared or kept; they
       // still refuse a name another request carried with another value.
       if (this.#held.has(key)) this.#compare(r, h, key);
-      else this.#constantsOf(r, h, false);
+      else {
+        this.#constantsOf(r, h, false);
+        // A read past the cap still handed its reply's values to the page.
+        if (heldRead(h, this.#notByGet))
+          this.#readReply(
+            r,
+            typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined,
+          );
+      }
       this.#merged = null;
       return "seen";
     } catch {
@@ -2119,8 +2127,7 @@ export class RecordingShapes {
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
     // This request's own values are judged against earlier replies only.
     this.#constantsOf(r, h, true, key);
-    if (read && r.o.replyCut === true) this.#replyFull = true;
-    else if (read) this.#rememberReply(reply);
+    if (read) this.#readReply(r, reply);
     const { matched, unheld } = this.#derive.request({
       op: key,
       read,
@@ -2177,6 +2184,12 @@ export class RecordingShapes {
       counts,
       ...(counts && op !== undefined ? { op } : {}),
     });
+  }
+
+  /** A read's reply for #rememberReply, or one cut at the body limit, which is not read. */
+  #readReply(r: NonNullable<ReturnType<typeof readObservation>>, reply: unknown) {
+    if (r.o.replyCut === true) this.#replyFull = true;
+    else this.#rememberReply(reply);
   }
 
   /** Remembers a read's reply's strings for #constantsOf. */
