@@ -370,7 +370,14 @@ function localIpv6(g: number[]) {
   const v4 = (hi: number, lo: number) => localIpv4(hi * 65536 + lo);
   if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0) {
     if (f === 0xffff) return v4(h, i);
-    if (f === 0 && e === 0 && d === 0) return true;
+    if (
+      f === 0 &&
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: e and d are 0 in this block
+      e === 0 &&
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: e and d are 0 in this block
+      d === 0
+    )
+      return true;
     // ::/96 holds the unspecified and loopback addresses and the old IPv4-compatible form.
     // Stryker disable next-line ConditionalExpression,EqualityOperator,BooleanLiteral: unreachable, the line above returns for f === 0 (d and e are 0 in this block)
     if (f === 0) return true;
@@ -425,6 +432,7 @@ export function siteProblem(site: unknown) {
   if (labels.length < 2 || !labels.every((l) => LABEL.test(l))) return message;
   // The URL parser reads a host whose last label is a number (decimal, octal or hex) as an IPv4
   // address (WHATWG URL, "ends in a number"), or refuses it: 0x7f.0.0.1 is 127.0.0.1.
+  // Stryker disable next-line StringLiteral: split() never gives an empty array, so at(-1) is a string
   if (/^(?:\d+|0x[0-9a-f]*)$/.test(labels.at(-1) ?? "")) return message;
   if (isLocalHost(site)) return message;
   return null;
@@ -708,12 +716,14 @@ function readService(raw: Record<string, unknown>, name: string): ServiceRead {
   const rawAllowance = own(raw, "write_allowance");
   const rawProposed = own(raw, "proposed");
   const partial: ServicePartial = {
+    // Stryker disable next-line StringLiteral: a refusal is a string, whose .spec is undefined as well
     spec: spec && typeof spec !== "string" ? spec.spec : undefined,
     base: base?.ok ? base.base : undefined,
     origin: base?.ok ? base.origin : undefined,
     auth: fine("auth") ? (auth as ApiAuth) : undefined,
     tokenHeader: fine("token_header") ? ((tokenHeader as string | undefined) ?? null) : undefined,
     tokenQuery: fine("token_query") ? ((tokenQuery as string | undefined) ?? null) : undefined,
+    // Stryker disable next-line ArrayDeclaration: readCommon sets lists.only whenever only has no problem
     only: fine("only") ? (lists.only ?? []) : undefined,
     write: typeof rawWrite === "boolean" ? rawWrite : rawWrite === undefined ? true : undefined,
     writeAllowance:
@@ -725,6 +735,7 @@ function readService(raw: Record<string, unknown>, name: string): ServiceRead {
     proposed: rawProposed === true,
     purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
   };
+  // Stryker disable next-line StringLiteral,OptionalChaining: with no problem, spec and base are read and fine
   if (problems.length || !spec || typeof spec === "string" || !base?.ok) {
     return { problems, service: null, partial };
   }
@@ -741,10 +752,13 @@ function readService(raw: Record<string, unknown>, name: string): ServiceRead {
       auth: auth as ApiAuth,
       tokenHeader: (tokenHeader as string | undefined) ?? null,
       tokenQuery: (tokenQuery as string | undefined) ?? null,
+      // Stryker disable next-line ArrayDeclaration: readCommon sets each list of a service with no problem
       only: lists.only ?? [],
+      // Stryker disable next-line ArrayDeclaration: readCommon sets each list of a service with no problem
       readOps: lists.read_ops ?? [],
       write: own(raw, "write") !== false,
       maxChars: rawMax === undefined ? DEFAULT_MAX_CHARS : Number(rawMax),
+      // Stryker disable next-line ArrayDeclaration: readCommon sets each list of a service with no problem
       sites: lists.sites ?? [],
       proposed: own(raw, "proposed") === true,
       purpose: typeof rawPurpose === "string" ? rawPurpose : null,
@@ -788,6 +802,7 @@ function readCommon(raw: Record<string, unknown>, problems: Problem[], recorded:
     if (list) lists[key] = list;
     else bad(key, `${message} (at most ${MAX_LIST})`);
   }
+  // Stryker disable next-line ArrayDeclaration: onlyPathProblem passes an entry that does not start with /
   for (const entry of recorded ? [] : (lists.only ?? [])) {
     const message = onlyPathProblem(entry);
     if (message) bad("only", message);
@@ -916,6 +931,7 @@ function readRecorded(
     proposed: own(raw, "proposed") === true,
     purpose: fine("purpose") ? (typeof rawPurpose === "string" ? rawPurpose : null) : undefined,
   };
+  // Stryker disable next-line BlockStatement: parseServiceFile also refuses a read with problems
   if (problems.length || site === null || origin === undefined || !only) {
     return { problems, service: null, partial };
   }
@@ -933,9 +949,11 @@ function readRecorded(
       tokenHeader: null,
       tokenQuery: null,
       only,
+      // Stryker disable next-line ArrayDeclaration: readCommon sets each list of a service with no problem
       readOps: lists.read_ops ?? [],
       write: rawWrite === true,
       maxChars: rawMax === undefined ? DEFAULT_MAX_CHARS : Number(rawMax),
+      // Stryker disable next-line ArrayDeclaration: readCommon sets each list of a service with no problem
       sites: lists.sites ?? [],
       proposed: own(raw, "proposed") === true,
       purpose: typeof rawPurpose === "string" ? rawPurpose : null,
@@ -962,6 +980,7 @@ export function keptLineRefused(
 ) {
   const problems: Problem[] = [];
   // A computed key is an own property, `__proto__` included, as the TOML parser makes it.
+  // Stryker disable next-line StringLiteral: a number stays a safe integer either way; diffValues passes no other
   const raw = { [name]: typeof value === "number" ? BigInt(value) : value };
   if (table === "headers") readHeaders(raw, tokenHeader, problems);
   else readDefaults(raw, problems);
@@ -986,11 +1005,13 @@ function readDefaults(raw: unknown, problems: Problem[]): [string, string | numb
       path: ["defaults"],
       message: "defaults is a table of names and their values, written [defaults]",
     });
+    // Stryker disable next-line ArrayDeclaration: a file with a problem has no service, so its defaults are never read
     return [];
   }
   const names = Object.keys(raw);
   if (names.length > MAX_DEFAULTS) {
     problems.push({ path: ["defaults"], message: `defaults holds at most ${MAX_DEFAULTS} names` });
+    // Stryker disable next-line ArrayDeclaration: a file with a problem has no service, so its defaults are never read
     return [];
   }
   const out: [string, string | number | boolean][] = [];
@@ -1000,7 +1021,9 @@ function readDefaults(raw: unknown, problems: Problem[]): [string, string | numb
     const read = raw[name];
     const value =
       typeof read === "bigint" &&
+      // Stryker disable next-line ConditionalExpression: an unsafe bigint read as a Number is no safe integer either
       read >= BigInt(Number.MIN_SAFE_INTEGER) &&
+      // Stryker disable next-line ConditionalExpression: an unsafe bigint read as a Number is no safe integer either
       read <= BigInt(Number.MAX_SAFE_INTEGER)
         ? Number(read)
         : read;
@@ -1044,6 +1067,7 @@ function readHeaders(
       path: ["headers"],
       message: "headers is a table of header names and their values, written [headers]",
     });
+    // Stryker disable next-line ArrayDeclaration: a file with a problem has no service, so its headers are never read
     return [];
   }
   const names = Object.keys(raw);
@@ -1052,6 +1076,7 @@ function readHeaders(
       path: ["headers"],
       message: `headers holds at most ${MAX_HEADERS} header names`,
     });
+    // Stryker disable next-line ArrayDeclaration: a file with a problem has no service, so its headers are never read
     return [];
   }
   const out: [string, string][] = [];
@@ -1096,6 +1121,7 @@ export const serviceFileName = (name: string) => `${name}${SERVICE_SUFFIX}`;
 export function serviceStem(fileName: string) {
   if (!fileName.endsWith(SERVICE_SUFFIX) || fileName.startsWith(".")) return null;
   const stem = fileName.slice(0, -SERVICE_SUFFIX.length);
+  // Stryker disable next-line StringLiteral: the one file name with an empty stem, .toml, starts with a dot
   return stem === "" ? null : stem;
 }
 
@@ -1128,6 +1154,7 @@ export function parseServiceFile(fileName: string, text: string): ServiceFile {
     errors,
     partial,
   });
+  // Stryker disable next-line StringLiteral: NAME refuses the mutant's text as it refuses ""
   const name = serviceStem(fileName) ?? "";
   if (!NAME.test(name)) {
     return failed([
@@ -1213,6 +1240,7 @@ export function removedStems(present: readonly string[]) {
   const stems = new Set<string>();
   for (const name of present) {
     const m = /^(.+)\.toml\.removed(?:\.\d+)?$/.exec(name);
+    // Stryker disable next-line OptionalChaining: (.+) always captures
     if (m && !m[1]?.startsWith(".")) stems.add(m[1] as string);
   }
   return [...stems].sort();
@@ -1261,6 +1289,7 @@ export type ServiceLineEdit = {
 
 /** A one-line value as TOML writes it. */
 const literal = (value: Exclude<ServiceLineEdit["value"], null>) =>
+  // Stryker disable next-line StringLiteral: tomlLiteral writes a bigint as String() does
   typeof value === "bigint"
     ? String(value)
     : typeof value === "object"
@@ -1347,22 +1376,27 @@ function arrayEndAcross(text: string, i: number) {
   for (let k = i + 1; k < text.length; k++) {
     const c = text[k];
     if (c === "]") return k + 1;
+    // Stryker disable next-line StringLiteral,LogicalOperator,UnaryOperator: a list the reader took holds strings alone
     if (c === "[" || c === "{") return -1;
     if (c === "#") {
       const eol = text.indexOf("\n", k);
+      // Stryker disable next-line UnaryOperator: a comment inside a list the reader took ends with a line break
       if (eol < 0) return -1;
       k = eol;
     } else if (c === '"' || c === "'") {
       if (text.startsWith(c.repeat(3), k)) return -1;
       // A string ends on its own line; a basic string's backslash escapes the next character.
       let e = k + 1;
+      // Stryker disable next-line StringLiteral: a string of a list the reader took ends on its own line
       while (e < text.length && text[e] !== c && text[e] !== "\n") {
         e += c === '"' && text[e] === "\\" ? 2 : 1;
       }
+      // Stryker disable next-line UnaryOperator: a string of a list the reader took ends on its own line
       if (text[e] !== c) return -1;
       k = e;
     }
   }
+  // Stryker disable next-line UnaryOperator: a list the reader took ends with ]
   return -1;
 }
 
@@ -1376,15 +1410,19 @@ function headersStart(text: string) {
   // The first table of the file: a recorded service's may be [defaults] (recorded-apis
   // behaviour 59), alone or before [headers].
   const locate = locateKeys(text);
+  // Stryker disable next-line MethodExpression: an absent table's NaN line matches no header below either
   const tables = ["headers", "defaults"]
     .map((key) => locate([key]))
     .filter((line) => line !== undefined)
     .map((line) => (line as number) - 1);
   const lines = text.split("\n");
+  // Stryker disable next-line StringLiteral: locateKeys gives lines of the text
   const starts = tables.filter((at) => /^[ \t]*\[/.test(lines[at] ?? ""));
   if (!starts.length) return null;
   let at = Math.min(...starts);
+  // Stryker disable next-line StringLiteral: at > 0 keeps at - 1 inside the lines
   while (at > 0 && /^[ \t]*#/.test(lines[at - 1] ?? "")) at--;
+  // Stryker disable next-line StringLiteral: at > 0 keeps at - 1 inside the lines
   while (at > 0 && /^[ \t]*\r?$/.test(lines[at - 1] ?? "")) at--;
   return at;
 }
@@ -1434,6 +1472,7 @@ export function editServiceFile(
     return { error: `${file} has an error (:api lists it); nothing was written` };
   }
   const onlyEdit = edits.find((e) => e.key === "only");
+  // Stryker disable next-line ArrayDeclaration: no operation id is named "Stryker was here"
   const onlyAfter = onlyEdit ? ((onlyEdit.value as readonly string[] | null) ?? []) : service.only;
   for (const { key, value } of edits) {
     if (key !== "read_ops") continue;
@@ -1469,6 +1508,7 @@ export function editServiceFile(
         joinLists &&
         m &&
         current[at0] === "[" &&
+        // Stryker disable next-line ConditionalExpression: arrayEndAcross ends a one-line list where arrayEnd does
         arrayEnd(current, at0) < 0 &&
         Array.isArray(value)
       ) {
@@ -1481,11 +1521,13 @@ export function editServiceFile(
         want[key] = [...value];
         continue;
       }
+      // Stryker disable next-line UnaryOperator: without m the next line refuses whatever stop is
       const stop = !m ? -1 : current[at0] === "[" ? arrayEnd(current, at0) : valueEnd(current, at0);
       if (!m || stop < 0) return plain;
       if (value === null) {
         lines.splice(at, 1);
         // The last line had no line end: the one before it now ends the file, without its own.
+        // Stryker disable next-line Regex: the reader refuses a carriage return anywhere but at a line's end
         if (at === lines.length && at > 0) lines[at - 1] = (lines[at - 1] ?? "").replace(/\r$/, "");
       } else lines[at] = `${m[0]}${literal(value)}${current.slice(stop)}`;
       out = lines.join("\n");
@@ -1500,6 +1542,7 @@ export function editServiceFile(
       }
     }
     if (value === null) delete want[key];
+    // Stryker disable next-line StringLiteral: sameTomlValue compares the list itself as it compares a copy
     else want[key] = typeof value === "object" ? [...value] : value;
   }
   if (values) {
