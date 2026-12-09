@@ -427,7 +427,8 @@ command for your install ([Updates](#updates)); Vimma 0.1.1 never does, so updat
 An AppImage from a release that includes the self-update replaces its own file when a newer
 release is out; the next start runs it. A tarball from a release built with Firefox's updater
 (its release lists `vimma-X.Y.Z-linux-x86_64.complete.mar`) updates itself the same way, through
-Firefox's updater ([Updates](#updates)).
+Firefox's updater ([Updates](#updates)), when your user can write its install folder; unpacked as
+root under `/opt`, update it as root or reinstall it in a folder you own.
 
 **Building from source.** Follow [CONTRIBUTING.md](../CONTRIBUTING.md#build-and-run): `npm ci`,
 `npx surfer download`, `npx surfer bootstrap`, `npm run import`, `npx surfer build`. The first

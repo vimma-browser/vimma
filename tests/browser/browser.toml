@@ -863,6 +863,8 @@ support-files = [
   "file_vimma_update.mar",
 ]
 
+["browser_vimma_update_unwritable.js"]
+
 ["browser_vimma_update_appimage.js"]
 support-files = ["file_vimma_update_manifest.sjs", "file_vimma_update_appimage.sjs"]
 
