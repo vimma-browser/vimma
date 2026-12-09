@@ -198,8 +198,9 @@ describe("servedModule", () => {
   });
   it("serves hints.mjs and every module it reaches, each import naming a served .js", () => {
     // record.ts (serveCore) serves vimma-core's hints.mjs to probe.js with what it imports.
-    // vimma-core stays .mjs (ADR-025) while tools/ moves to .ts, so the rewrite reads `./x.mjs`;
-    // the modules come from sync-core's flat copy, where each imports the others that way.
+    // vimma-core is TypeScript (ADR-027), but the modules come from sync-core's flat copy, which
+    // erases the types and serves each as core/<name>.mjs importing the others as `./x.mjs`, so
+    // the rewrite reads `./x.mjs`.
     const core = flatCore(
       fileURLToPath(new URL("../../../packages/vimma-core/src", import.meta.url)),
     );
