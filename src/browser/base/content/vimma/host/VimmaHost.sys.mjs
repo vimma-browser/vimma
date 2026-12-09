@@ -1459,9 +1459,11 @@ export const VimmaHost = {
       browser?.currentURI?.spec === "about:vimma-setup"
         ? browser.contentDocument?.documentElement?.dataset
         : undefined;
-    // A step is named once its view has loaded and its choices are drawn; `loading` before.
+    // A step is named once its view has loaded and its choices are drawn, and every screen once
+    // its last draw has been painted (flow.mjs, markPainted); `loading` before.
     const word = page?.step;
-    const ready = word === "welcome" || word === "stop" || page?.viewReady === "true";
+    const shown = word === "welcome" || word === "stop" || page?.viewReady === "true";
+    const ready = shown && page?.painted === "true";
     const screen = word && !ready ? "loading" : word;
     // Checked here too: the server sends only a word from the closed list (security.md S9).
     const setup = screen && SETUP_SCREENS.includes(screen) ? { screen } : null;

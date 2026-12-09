@@ -656,6 +656,51 @@ function draw() {
   if (state.screen === "step") drawStep();
   if (state.screen === "stop") drawStop();
   drawFooter();
+  markPainted();
+}
+
+/** The draw whose paint markPainted waits for; an earlier draw's wait ends without a mark. */
+let paintSerial = 0;
+
+/**
+ * Sets `data-painted` once what draw() just set has reached the screen. The state names a
+ * screen only then (VimmaHost), since an e2e scenario photographs the framebuffer as soon as
+ * the state names it: under load the refresh that paints a new screen came after that, and the
+ * photograph showed the screen before it (#2246). After a layout flush, any transaction after
+ * the last one sent carries this draw, and is on screen when its MozAfterPaint fires
+ * (nsPresContext::NotifyDidPaintForSubtree, on the compositor's DidComposite; as in VimmaChild's
+ * #painted). This page's docshell is a content one, so the event goes to its chrome event
+ * handler only (nsPresContext::FireDOMPaintEvent). A refresh that runs this frame callback and
+ * then sends no transaction had nothing to paint: the screen already shows the page.
+ */
+function markPainted() {
+  const serial = ++paintSerial;
+  delete root.dataset.painted;
+  const utils = window.windowUtils;
+  const handler = window.docShell?.chromeEventHandler;
+  root.getBoundingClientRect();
+  const before = utils.lastTransactionId;
+  const done = () => {
+    handler?.removeEventListener("MozAfterPaint", onPaint);
+    if (serial === paintSerial) root.dataset.painted = "true";
+  };
+  /** @param {Event} e */
+  const onPaint = (e) => {
+    const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
+    if (serial !== paintSerial) handler?.removeEventListener("MozAfterPaint", onPaint);
+    else if (e.isTrusted && id > before) done();
+  };
+  if (!handler) {
+    done();
+    return;
+  }
+  handler.addEventListener("MozAfterPaint", onPaint);
+  window.requestAnimationFrame(() =>
+    Services.tm.dispatchToMainThread(() => {
+      if (serial !== paintSerial) handler.removeEventListener("MozAfterPaint", onPaint);
+      else if (utils.lastTransactionId === before) done();
+    }),
+  );
 }
 
 /**
