@@ -272,7 +272,6 @@ function keptOf(headers: unknown, defaults: unknown, unusable: () => never): Kep
   const h = pairs(headers).map(([name, value]): [string, string] => {
     if (!isHeaderName(name) || browserSetsHeader(name) || isCredentialHeader(name)) unusable();
     if (/^(?:authorization|cookie2?|host|origin|referer)$/i.test(name)) unusable();
-    // Stryker disable next-line StringLiteral: isHeaderValue refuses ""
     if (!isHeaderValue(value) || value === "") unusable();
     return [name, value];
   });
@@ -282,7 +281,6 @@ function keptOf(headers: unknown, defaults: unknown, unusable: () => never): Kep
     const plain =
       typeof value === "boolean" ||
       Number.isSafeInteger(value) ||
-      // Stryker disable next-line StringLiteral: isHeaderValue refuses ""
       (isHeaderValue(value) && value !== "");
     if (!plain) unusable();
     return [name, value];
@@ -409,7 +407,7 @@ function routedAs(segment: string) {
       .replace(/[\p{Cc}\p{Cf}]/gu, "")
       .split(";")[0] ?? ""
   ).trim();
-  // Stryker disable next-line StringLiteral: any start other than the segment runs the loop
+  // Stryker disable next-line StringLiteral: a segment equal to it ends in "!", no trim
   for (let last = ""; last !== s;) {
     last = s;
     s = s.replace(/[.\s/\\]+$/, "").replace(/\.[A-Za-z0-9]{1,8}$/, "");
@@ -498,7 +496,6 @@ function checkPathArgs(
   // twice more reads it.
   // Each depth a server may decode to (the once-decoded form is what a recording reads), each
   // also as a server that folds case and drops invisible characters routes it (`OrDers`).
-  // Stryker disable next-line MethodExpression: wordsOf splits a text of one case the same way
   const fold = (f: string) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
   const whys = [0, 1, 2].flatMap((depth) =>
     [false, true].map((folded) =>
@@ -655,7 +652,6 @@ export function buildRecordedRequest(
   const shaped =
     (args === undefined || args === null || isObj(args)) &&
     (body === undefined || body === null || isObj(body));
-  // Stryker disable next-line ArrayDeclaration: arguments or a body that are no object are refused
   const missing = shaped ? leftOut(derivedParams, args, body) : [];
   const filledIn: FetchedParam[] = [];
   const pending: DerivedParam[] = [];

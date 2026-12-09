@@ -276,7 +276,7 @@ const accountName = (name: string) => {
  * elements.
  */
 function fieldNames(shape: FieldShape | Record<string, FieldShape>): string[] {
-  // Stryker disable next-line ArrayDeclaration: a leaf adds no name
+  // Stryker disable next-line ArrayDeclaration: the stand-in is no action, account or override word
   if (typeof shape === "string") return [];
   if (Array.isArray(shape)) return shape.flatMap((element) => fieldNames(element));
   return Object.entries(shape).flatMap(([name, inner]) => [name, ...fieldNames(inner)]);
@@ -301,9 +301,9 @@ export function isPostSearch(op: RecordedOperation) {
   if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
   // A page that sent a method-override header was not making a POST.
   if (op.headers.some((name) => METHOD_OVERRIDE.test(name))) return false;
-  // Stryker disable next-line ArrayDeclaration: a body with no fields names none
+  // Stryker disable next-line ArrayDeclaration: the stand-in is no action, account or override word
   const fields = op.body && op.body.type !== "other" ? fieldNames(op.body.fields) : [];
-  // Stryker disable next-line ArrayDeclaration: a body with no fields names none
+  // Stryker disable next-line ArrayDeclaration: the stand-in is neither `variables` nor `query`
   const top = op.body && op.body.type !== "other" ? Object.keys(op.body.fields) : [];
   // Behaviour 70: a persisted GraphQL operation sent by a bare id names no query to read.
   for (const names of [top, op.query]) {
@@ -623,7 +623,7 @@ type FileProposal = Pick<RecordedProposal, "site" | "purpose" | "only" | "writes
  */
 export function recordedFileText(
   proposal: FileProposal,
-  // Stryker disable next-line ArrayDeclaration: only ids of `only` are read
+  // Stryker disable next-line ArrayDeclaration: no operation id holds a space (RECORDED_ID)
   { readOps = [] }: { readOps?: readonly string[] } = {},
 ) {
   const relabelled = readOps.filter((id) => proposal.only.includes(id));

@@ -349,8 +349,9 @@ describe("buildRecordedRequest: body shapes as recorded", () => {
     expect(build("op", { body: many.slice(1) }, {}, index).body).toBe(
       JSON.stringify(many.slice(1)),
     );
-    // A list's elements are the agent's values (decision 58).
+    // A list's elements are the agent's values (decision 58), and it leaves nothing pending.
     expect(req.recorded?.agentArgs).toBe(true);
+    expect(req.recorded).not.toHaveProperty("pending");
   });
 
   test("an unknown field names the first 20 recorded ones and counts the rest", () => {
