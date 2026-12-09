@@ -702,16 +702,16 @@ export function siteMessage(
   )?.[1];
   if (found === undefined) return null;
   // Folded before the checks and the cut, as the wrapper folds it: a full-width token is one.
-  let said = nfkc(found as string)
+  const whole = nfkc(found as string)
     .replace(/\s+/g, " ")
     .trim();
-  if (said.length > SAID_CHARS) {
-    const last = said.charCodeAt(SAID_CHARS - 1);
-    said = said.slice(0, last >= 0xd800 && last <= 0xdbff ? SAID_CHARS - 1 : SAID_CHARS);
-  }
-  if (TOKEN_LIKE.test(said)) return null;
-  if (secrets !== undefined && scrubToken(said, secrets) !== said) return null;
-  return said;
+  // Checked whole, then cut, as shapeReply does a reply: a value that runs past the cut would
+  // otherwise be judged by its first part alone, which neither check finds.
+  if (TOKEN_LIKE.test(whole)) return null;
+  if (scrubToken(whole, secrets) !== whole) return null;
+  // A shorter message has no unit there (NaN), so it is kept whole.
+  const last = whole.charCodeAt(SAID_CHARS - 1);
+  return whole.slice(0, last >= 0xd800 && last <= 0xdbff ? SAID_CHARS - 1 : SAID_CHARS);
 }
 
 /** A run of 16 or more letters, digits, `_` and `-` with a digit in it: a token, not a word. */

@@ -480,8 +480,13 @@ to RA8 and RA12 hold as they are written.
   the call's container; when its JSON reply holds a message, that message alone, folded and cut
   to one line of at most 200 characters, is told inside the untrusted-content delimiters, with
   sign-in left as the advice for when it asks for it; a message that spells a derived value the
-  call sent, comes from a derived value's source field or reads as a token is not told (RA12)
-  ([`a 401 or 403 with a message says what the site said, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts));
+  call sent, comes from a derived value's source field or reads as a token is not told (RA12);
+  the message is checked whole before it is cut, as a reply is scrubbed whole before its cut,
+  so that a value running past the 200th character is found
+  ([`a 401 or 403 with a message says what the site said, inside the delimiters`](../../packages/vimma-core/test/api-agent.test.ts),
+  [`a site's message with a sent value across its cut is withheld`](../../packages/vimma-core/test/api-agent-edges.test.ts),
+  [`a site's message with a sent value percent-encoded across its cut is withheld`](../../packages/vimma-core/test/api-agent-edges.test.ts),
+  [`a site's message with a token-like run across its cut is withheld`](../../packages/vimma-core/test/api-agent-edges.test.ts));
   a back-off marks nothing. The marks are kept in
   `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were
   made under, so that they hold across restarts and a new recording clears them. The mark is
@@ -1050,6 +1055,7 @@ to RA8 and RA12 hold as they are written.
   [`left out and not fetched, the request is pending: never one to send`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`fetched, each value goes to its place, and the request says which it filled`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`the address an agent is told names each fetched parameter without its value`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`no result's header names a fetched or kept value, in any spelling`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an argument the agent passes is sent as it is, and nothing is fetched for it`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a fetched path value is checked as an agent's path argument is`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a derived parameter takes no kept default: the fetched value is sent`](../../packages/vimma-core/test/recorded-request.test.ts),
