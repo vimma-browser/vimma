@@ -12,6 +12,7 @@ import {
   buildIndex,
   findOperations,
   indexDescription,
+  isRead,
   operationLine,
   operationSignature,
   outsideWithin,
@@ -1479,4 +1480,79 @@ test("operations found alike are listed in the description's order", () => {
   );
   const rows = [0, 1, 2].map((order) => ({ matched: 1, score: 4, depth: 2, order }));
   expectOrderSigns(cmp, rows, rows[1]!);
+});
+
+describe("edges of the second pass", () => {
+  test("an OpenAPI version given as a list is refused", () => {
+    const message = refusal(() =>
+      buildIndex({ ...doc({ "/a": { get: {} } }), openapi: ["3.0.3"] }),
+    );
+    expect(message).toBe(
+      "The description is not OpenAPI 3. " +
+        "Vimma reads Swagger 2.0 and OpenAPI 3.0 and 3.1 descriptions only.",
+    );
+  });
+
+  test("a discriminator without a mapping labels each alternative by its own value", () => {
+    const o = only(
+      {
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                oneOf: [{ $ref: "#/components/schemas/A" }, { $ref: "#/components/schemas/B" }],
+                discriminator: { propertyName: "kind" },
+              },
+            },
+          },
+        },
+      },
+      {
+        components: {
+          schemas: {
+            A: { properties: { kind: { enum: ["a"] }, x: {} } },
+            B: { properties: { kind: { enum: ["b"] }, y: {} } },
+          },
+        },
+      },
+    );
+    expect(o.body?.variants?.map((v) => v.label)).toEqual(["kind: a", "kind: b"]);
+  });
+
+  /** atBase's count of the operation at POST /a with this one server left out. */
+  const outsideWith = (url: string, base: string) =>
+    atBase(buildIndex(doc({ "/a": { post: { operationId: "a", servers: [{ url }] } } })), base, "")
+      .outside;
+
+  test("a port is read only at the end of a template's authority", () => {
+    // `:1` inside a label is no port: the template has two labels, the base one.
+    expect(outsideWith("https://{v}:1.x", "https://foo:1/")).toBe(1);
+    expect(outsideWith("https://{v}.x:1", "https://foo.x:1/")).toBe(0);
+  });
+
+  test("a label's variable stands for at least one character, and never beside a brace", () => {
+    expect(outsideWith("https://api{v}.example.com", "https://api.example.com/")).toBe(1);
+    expect(outsideWith("https://api{v}.example.com", "https://apix.example.com/")).toBe(0);
+    // WHATWG URL lets a host hold a brace; a template's stray brace is never one it fits.
+    expect(outsideWith("https://{v}}.example.com", "https://foo}.example.com/")).toBe(1);
+  });
+
+  test("without read_ops, only a GET or HEAD is a read, whatever an id says", () => {
+    const fake: Operation = {
+      id: "Stryker was here",
+      declared: true,
+      method: "POST",
+      path: "/s",
+      summary: "",
+      tags: [],
+      params: [],
+      body: null,
+      signature: "",
+    };
+    const index = { ...buildIndex(doc({ "/a": { get: {} } })), operations: [fake] };
+    expect(isRead(fake)).toBe(false);
+    expect(operationLine(fake)).toBe("Stryker was here  POST /s  write");
+    expect(findOperations(index, "stryker")).toEqual(["Stryker was here  POST /s  write"]);
+    expect(operationSignature(index, "Stryker was here")).toBe("Stryker was here  POST /s  write");
+  });
 });
