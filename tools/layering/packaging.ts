@@ -117,7 +117,13 @@ export function jarErrors(jar: string, files: ReadonlySet<string> = new Set()): 
         errors.push(
           `jar.mn:${n}: erased/ is packaged only as a module's erased copy, under the module's own URL; ${WIDEN}`,
         );
-      else if (from !== `erased/${url}` || !files.has(`${url.slice(0, -4)}.mts`) || files.has(url))
+      else if (
+        from !== `erased/${url}` ||
+        // sync-browser erases no declaration file (isBrowserSource), so x.d.mjs is no erased copy.
+        url.endsWith(".d.mjs") ||
+        !files.has(`${url.slice(0, -4)}.mts`) ||
+        files.has(url)
+      )
         errors.push(
           `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; ${OWN_PATH}`,
         );
@@ -125,7 +131,12 @@ export function jarErrors(jar: string, files: ReadonlySet<string> = new Set()): 
     }
     const moved = from.includes("*")
       ? !inside || !from.startsWith(`${url}/`)
-      : inside && /\.m?js$/.test(url) && from !== url;
+      : inside &&
+        /\.m?js$/.test(url) &&
+        // A converted module's own path is no tracked file: an untracked x.mjs left beside the
+        // x.mts would be packaged unreviewed. Its URL is served from erased/ only.
+        (from !== url ||
+          (/\.mjs$/.test(url) && files.has(`${url.slice(0, -4)}.mts`) && !files.has(url)));
     // A file of vimma/ (a relative source) or anything that runs is packaged only as itself.
     const misplaced =
       !from.includes("*") &&
@@ -186,12 +197,13 @@ export function danglingEdges(
 }
 
 /**
- * The file types under vimma/: those the check reads (modules, scripts, pages) and those that
+ * The file types under vimma/: those the check reads (modules, a module written in TypeScript
+ * with its types erased, scripts, pages) and those that
  * cannot carry code it would miss (docs, the build files it reads itself, images, the theme
  * hook's shell script, which no module can import as one: NOT_MODULE). A new type needs a
  * reader first, so that no page or script hides in a format the check skips.
  */
-const FILE_TYPES = new Set(["mjs", "js", "html", "md", "mn", "build", "png", "sh"]);
+const FILE_TYPES = new Set(["mjs", "mts", "js", "html", "md", "mn", "build", "png", "sh"]);
 
 /**
  * Files under vimma/ of a type the check does not know (FILE_TYPES).
@@ -204,6 +216,8 @@ export function fileTypeErrors(files: string[]): string[] {
     if (ext === undefined || !FILE_TYPES.has(ext)) return false;
     if (ext === "mn") return f === "jar.mn";
     if (ext === "build") return f === "moz.build";
+    // A declaration file is types only: the scan cannot parse it and sync-browser never erases it.
+    if (f.endsWith(".d.mts")) return false;
     return true;
   };
   return files

@@ -116,9 +116,10 @@ and file types in `packaging.ts`, Firefox patches in `patches.ts` and vimma-core
   replaced by spaces, only while git tracks `<path>.mts` and no `<path>.mjs`. A URL then still
   serves its own reviewed file and no other; `erased/` is packaged in no other form (not as a URL,
   a later path segment, a page or another file type), a `.mts` file is never packaged as it is,
-  and the one pattern allowed is `content/browser/vimma/core (core/**/*.mjs)`. The exception
-  applies only once the layering scan reads `.mts` files: until then a tracked `.mts` file fails
-  the file-type check, and `.mts` joins that check's types only with a scan that reads it. The
+  and the one pattern allowed is `content/browser/vimma/core (core/**/*.mjs)`. The check reads
+  each `.mts` module as `npm run sync-browser` erases it, under its URL path `<path>.mjs`, so the
+  load, layer and gate rules hold for it as for a `.mjs` module; syntax that cannot be erased, and
+  a module with both a `<path>.mjs` and a `<path>.mts` source, fail. The
   erase step itself is item B25 of `14-build-and-release-supply-chain.md`.
   [`jarErrors: only the line forms jar.mn has today`](../../tools/layering/test/layering.test.ts),
   [`jarErrors: scripts and pages are packaged only under their own path`](../../tools/layering/test/layering.test.ts),
@@ -127,7 +128,9 @@ and file types in `packaging.ts`, Firefox patches in `patches.ts` and vimma-core
   [`jarErrors: manifest lines`](../../tools/layering/test/layering.test.ts),
   [`mozBuildErrors: vimma/moz.build has exactly today's shape`](../../tools/layering/test/layering.test.ts),
   [`fileTypeErrors: types are lower case, and build files only at the top`](../../tools/layering/test/layering.test.ts),
-  [`treeErrors: file types, vimma/moz.build and vimma-core are read too`](../../tools/layering/test/layering.test.ts)
+  [`treeErrors: file types, vimma/moz.build and vimma-core are read too`](../../tools/layering/test/layering.test.ts),
+  [`a .mts module is held to the gate's list under its URL`](../../tools/layering/test/layering.test.ts),
+  [`a module with both a .mjs and a .mts source fails`](../../tools/layering/test/layering.test.ts)
 - **Firefox patches:** an added line fails when it names the gate's file (escapes and markup
   decoded), holds `content/browser/vimma` or a Vimma URL that names no file, passes an options
   argument next to a Vimma URL, or, in a build file (`moz.build`, `jar.mn`, a manifest), names

@@ -82,7 +82,14 @@ export { htmlImports } from "./pages.ts";
 export { patchErrors } from "./patches.ts";
 export { restrictedErrors } from "./restricted.ts";
 export { importsOf, scanModule } from "./scan.ts";
-export { missingReadmes, trackedFiles, treeErrors, treeScan } from "./tree.ts";
+export {
+  missingReadmes,
+  trackedFiles,
+  trackedModules,
+  treeErrors,
+  treeScan,
+  twinErrors,
+} from "./tree.ts";
 export { coreErrors } from "./vimma-core.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");

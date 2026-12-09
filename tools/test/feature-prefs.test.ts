@@ -68,13 +68,14 @@ describe("vimma.feature.* prefs on main", () => {
   it("reads .js, .mjs and .ts sources, not declaration files", () => {
     const dir = tempDir("vimma-feature-prefs-");
     mkdirSync(join(dir, "panes"));
-    for (const f of ["a.js", "b.mjs", "panes/c.ts", "panes/d.d.ts", "e.md"]) {
+    for (const f of ["a.js", "b.mjs", "panes/c.ts", "panes/d.d.ts", "e.md", "f.mts", "g.d.mts"]) {
       writeFileSync(join(dir, f), "");
     }
     const found = listSourceFiles(pathToFileURL(`${dir}/`)).map((u) =>
       relative(dir, fileURLToPath(u)),
     );
-    expect(found.sort()).toEqual(["a.js", "b.mjs", "panes/c.ts"]);
+    // A browser module may be .mts (docs/specs/browser-typescript.md); a .d.mts declares only.
+    expect(found.sort()).toEqual(["a.js", "b.mjs", "f.mts", "panes/c.ts"]);
   });
 
   it("no vimma.feature.* read falls back to true when the pref is missing", () => {

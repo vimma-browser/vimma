@@ -4,8 +4,13 @@
 registry rulesets `p/javascript`, `p/typescript`, `p/rust`, `p/secrets` and `p/github-actions`,
 from the `semgrep/semgrep` image pinned by digest (bump the digest and the version comment
 together). It does not log in to semgrep.dev and uploads nothing: `--metrics=off`, no token.
-Skipped paths are in `.semgrepignore`: the engine checkout, build output, vendored code and the
-generated copy of vimma-core. The job fails only on ERROR findings; WARNING and INFO findings are
+Skipped paths are in `.semgrepignore`: the engine checkout, build output, vendored code, the
+generated copy of vimma-core and the erased copies of the browser modules written as `.mts`. A
+walk of the tree skips `.mts` files, so a second step names every tracked `.mts` file outside
+`vendor/` on the command line with `--scan-unknown-extensions` and the JavaScript and TypeScript
+rulesets, fails unless the report lists every one of them as scanned (a later image may treat
+named files differently), and merges its results into the same SARIF and JSON; the secrets rules already read
+every file in the first pass (`tools/test/semgrep-workflow.test.ts`). The job fails only on ERROR findings; WARNING and INFO findings are
 listed in the step summary. Fix a finding, or suppress it on its line with
 `// nosemgrep: <rule-id> -- <reason>`. A suppression without a reason is not allowed.
 

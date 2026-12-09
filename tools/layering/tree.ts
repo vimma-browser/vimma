@@ -26,18 +26,53 @@ import { patchErrors } from "./patches.ts";
 import { restrictedErrors } from "./restricted.ts";
 import { scanModule } from "./scan.ts";
 import { coreErrors } from "./vimma-core.ts";
-import { isCoreModule } from "../sync-core.ts";
+import { isCoreModule, stripTypes } from "../sync-core.ts";
+import { isBrowserSource, modulePath } from "../sync-browser.ts";
 
-/** Every module and page of vimma/ that git tracks, relative to vimma/. */
+/**
+ * Every module and page of vimma/ that git tracks, relative to vimma/, a module written in
+ * TypeScript (`<path>.mts`) included as the file it is (docs/specs/browser-typescript.md).
+ */
 export function trackedFiles(root: string): string[] {
   return execFileSync(
     "git",
-    ["ls-files", "-z", "--", `${VIMMA}*.mjs`, `${VIMMA}*.js`, `${VIMMA}*.html`],
+    ["ls-files", "-z", "--", ...["mjs", "mts", "js", "html"].map((ext) => `${VIMMA}*.${ext}`)],
     { cwd: root, encoding: "utf8" },
   )
     .split("\0")
     .filter(Boolean)
     .map((f) => f.slice(VIMMA.length));
+}
+
+/**
+ * Every module and page of vimma/ that git tracks, by the path it is named and served by: a
+ * TypeScript source `<path>.mts` as `<path>.mjs` (modulePath).
+ */
+export const trackedModules = (root: string): string[] => trackedFiles(root).map(modulePath);
+
+/**
+ * The text the check parses: a TypeScript module's with its types erased as sync-browser erases
+ * them, which keeps every line and column, so a problem's line is the .mts file's. It throws on
+ * syntax that cannot be erased, naming the file, line and column.
+ */
+function programText(text: string, file: string): string {
+  return isBrowserSource(file) ? stripTypes(text, file, undefined, "layering") : text;
+}
+
+/**
+ * A module with two sources, `<path>.mjs` and `<path>.mts`: two files for one URL, of which the
+ * check and jar.mn would each pick one.
+ * @param files  every file git tracks under vimma/, relative to it
+ */
+export function twinErrors(files: string[]): string[] {
+  const all = new Set(files);
+  return files
+    .filter((f) => isBrowserSource(f) && all.has(modulePath(f)))
+    .map((f) => {
+      const name = modulePath(f);
+      const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+      return `vimma/${f}: ${name} has two sources, ${base(name)} and ${base(f)}; remove one`;
+    });
 }
 
 /** Encoding problems of the files the tree check has read (readText). */
@@ -55,10 +90,20 @@ function readText(path: string, label: string): string {
 
 /** Every edge of the tree, and every specifier in it that cannot be read. */
 export function treeScan(root: string): Scan {
-  const scans = trackedFiles(root).map((f) => {
-    const text = readText(join(root, VIMMA, f), `vimma/${f}`);
-    return f.endsWith(".html") ? htmlImports(text, f) : scanModule(text, f);
-  });
+  // A declaration file holds no module code; fileTypeErrors reports it instead of a parse crash.
+  const scans = trackedFiles(root)
+    .filter((f) => !f.endsWith(".d.mts"))
+    .map((f) => {
+      const text = readText(join(root, VIMMA, f), `vimma/${f}`);
+      if (f.endsWith(".html")) return htmlImports(text, f);
+      let program: string;
+      try {
+        program = programText(text, f);
+      } catch (e) {
+        return { edges: [], problems: [(e as Error).message] };
+      }
+      return scanModule(program, modulePath(f));
+    });
   return {
     edges: scans.flatMap((s) => s.edges),
     problems: scans.flatMap((s) => s.problems),
@@ -91,11 +136,18 @@ export function treeErrors(root: string): { edges: Edge[]; errors: string[] } {
   const { edges, problems, handOns = [], names = [] } = treeScan(root);
   const data = Object.fromEntries(
     Object.keys(RESTRICTED).map((m) => {
-      const path = join(root, VIMMA, m);
-      return [
-        m,
-        existsSync(path) ? getterNames(readText(path, `vimma/${m}`), m) : new Set<string>(),
-      ];
+      // The restricted module's own file: `<path>.mjs`, or its TypeScript source `<path>.mts`.
+      const ts = `${m.replace(/\.mjs$/, "")}.mts`;
+      const file = existsSync(join(root, VIMMA, ts)) ? ts : m;
+      const path = join(root, VIMMA, file);
+      let names = new Set<string>();
+      try {
+        if (existsSync(path))
+          names = getterNames(programText(readText(path, `vimma/${file}`), file), m);
+      } catch {
+        // treeScan reports the module's erasure.
+      }
+      return [m, names];
     }),
   );
   const jar = readText(join(root, VIMMA, "jar.mn"), "vimma/jar.mn");
@@ -105,11 +157,12 @@ export function treeErrors(root: string): { edges: Edge[]; errors: string[] } {
   const errors = [
     ...problems,
     ...fileTypeErrors(vimmaFiles),
+    ...twinErrors(vimmaFiles),
     ...generatedFolderErrors(vimmaFiles),
     ...(existsSync(mozBuild) ? mozBuildErrors(readText(mozBuild, "vimma/moz.build")) : []),
     ...core.flatMap((f) => coreErrors(readText(join(root, f), f), f)),
     ...jarErrors(jar, new Set(vimmaFiles)),
-    ...danglingEdges(edges, new Set(trackedFiles(root)), jarModules(jar)),
+    ...danglingEdges(edges, new Set(trackedModules(root)), jarModules(jar)),
     ...exceptionErrors(EXCEPTIONS),
     ...layerErrors(edges, LAYERS, EXCEPTIONS),
     ...restrictedErrors(edges, RESTRICTED, handOns, data, names),

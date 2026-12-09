@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sourceOf } from "../sync-browser.ts";
 import {
   MAC_READ_PATH_PREF,
   READ_PATH_PREF,
@@ -212,7 +213,7 @@ describe("startPrefs", () => {
     expect(new Map(startPrefs(root, "linux", "/p/dev", null)).has(VIMMA_CTL_PREF)).toBe(false);
     // the pref findVimmaCtl reads after the folder beside the binary
     const product = readFileSync(
-      join(REPO, "src/browser/base/content/vimma/agent/AgentCli.sys.mjs"),
+      join(REPO, sourceOf(REPO, "src/browser/base/content/vimma/agent/AgentCli.sys.mjs")),
       "utf8",
     );
     expect(product).toContain(`export const VIMMA_CTL_PREF = ${JSON.stringify(VIMMA_CTL_PREF)};`);

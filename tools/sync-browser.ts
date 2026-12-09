@@ -46,6 +46,24 @@ export const isBrowserSource = (path: string): boolean =>
   !path.startsWith("core/") &&
   !path.startsWith(`${ERASED}/`);
 
+/**
+ * The path a module of vimma/ is named and served by: its own for JavaScript, `<path>.mjs` for a
+ * TypeScript source `<path>.mts` (decision 2), so the tools that check modules by name read a
+ * converted one under the name its importers, pages and jar.mn line use.
+ */
+export const modulePath = (source: string): string =>
+  isBrowserSource(source) ? `${source.slice(0, -4)}.mjs` : source;
+
+/**
+ * The file a module of vimma/ is written in, from the path it is served at: `<path>.mts` once it
+ * is TypeScript, else the path itself; both relative to the repository at `root`. For the tests
+ * that read a module's text by its path.
+ */
+export function sourceOf(root: string, path: string): string {
+  const ts = path.replace(/\.mjs$/, ".mts");
+  return ts !== path && existsSync(join(root, ts)) ? ts : path;
+}
+
 /** Where a source's erased copy goes, under vimma/: `host/x.mts` -> `erased/host/x.mjs`. */
 export const erasedPath = (source: string): string => `${ERASED}/${source.slice(0, -4)}.mjs`;
 
