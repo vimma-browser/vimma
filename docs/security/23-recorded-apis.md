@@ -151,7 +151,9 @@ to RA8 and RA12 hold as they are written.
   the profile, a file, the browser console, `:mcp log`, a tool result or a model. After the stop
   the seen list, shapes and RA15's kept values, stays in memory until Vimma quits, `:api remove
 <name>` or a new recording of that name (behaviours 13 and 14, decision 5). A request's bodies
-  are held only from its start to the end of its reply: a request whose upload is over 512 KiB
+  are held only from its start to the end of its reply, except the text of a reply that is not
+  JSON, which the shapes keep until the stop to search it for values (test 2 of RA15, at most
+  4 MiB): a request whose upload is over 512 KiB
   is not observed, so the parent never reads it, a reply over 512 KiB is shaped without its
   body, and at most 64 requests are observed at once. A reply still coming in at the stop is
   read to its end by Firefox's observer, which cannot let go of it earlier, but is never kept;
@@ -826,13 +828,33 @@ to RA8 and RA12 hold as they are written.
   the browser sets and of script-set headers whose names test 3 refuses, every script-set
   header's value that matched a cookie or an earlier reply, and every parameter's value that
   equalled a string of an earlier reply of a read, at any depth (past 16,384 such strings, every
-  value of 8 characters or more), which is more than the values described as derived, unless a
+  value of 8 characters or more; and after a read's reply too large or deep to read in full,
+  past 64 levels, 300,000 values or the recorder's body limit of 512 KiB, every later value of 8
+  characters or more, since its unread part may hold the value; a read past the cap on operations
+  included), which is more than the values described as derived, unless a
   request of the recording carried that value before any reply of a read held it, and before any
   other reply of the site's own hosts held it (a write's, one past the cap, or one that is not
   JSON, read as its runs between quotes, spaces and markup): the page had the value first and the
   reply names it back (a store's id that each reply's store carries), so the site's reply did not
   hand it out (decision 61). Past 16,384 values sent first, or 16,384 strings of other replies, no
-  further value is counted as sent first. The values of a parameter that the description says
+  further value is counted as sent first, nor after a reply of the site's own hosts too large or
+  deep to read in full (past 64 levels, 300,000 values, or the recorder's body limit). A reply is
+  read as JSON also behind a prefix that keeps a script tag from running it (`)]}'`, `while(1);`,
+  `for(;;);`, `{}&&`) and as one JSON text per line (NDJSON, JSON Lines). Any other reply text is
+  kept whole in memory for the recording's length and searched for each value, and its JSON
+  strings with an escape in them are read as JSON reads them, in one pass; past 4 MiB of such
+  text in all, every later value counts as one a reply held, as past the other bounds. A request
+  has its first 32 distinct values searched for in the kept text, each once, so that no request
+  costs more; while any text is kept, a further value counts as one a reply held. The reply of any read of the
+  site's own hosts (GET or HEAD, or a GraphQL query sent by POST), also one that left no shape,
+  and of any request left out
+  of the recording (behaviour 8's words, behaviour 66's telemetry, whatever its method), is read
+  as a read's is: the request is left out, but its reply still handed its values to the page. A
+  style sheet, image (other than SVG), font, audio or video reply cut at the body limit is not
+  taken as past the bounds, since it hands no value to a page's script. A reply that is a page (behaviour 69, RA20)
+  or that the observer hands over as binary is not read. The walks keep their own stack, so no
+  depth of nesting can overflow it, and the body limit caps their work. The values of a parameter
+  that the description says
   come from page storage (RA23) are test 2's also when they were sent first, since a call reads
   them from the page storage and they are not also kept as fixed values; the recorder holds up
   to 8 such values of each parameter, of at most 32 characters, and 4,096 in all, and a further
@@ -848,7 +870,29 @@ to RA8 and RA12 hold as they are written.
   [`a value the page sent before any reply held it is kept, though later replies name it`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a value a reply held before the page first sent it is still refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
   [`a value a write's reply, or a reply that is not JSON, handed out first is still refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
-  [`a_store_id_the_replies_name_back_is_kept_and_sent`](../../tests/browser/browser_vimma_api_record_send.js).
+  [`a_store_id_the_replies_name_back_is_kept_and_sent`](../../tests/browser/browser_vimma_api_record_send.js),
+  [`a value past the depth of the walk is refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value past the count of values the walk reads is refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a read past the cap on operations still has its reply read, a write's is not`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a reply at the bounds is read in full; one past them refuses later values`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a read's reply cut at the recorder's body limit counts as one past the bounds`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value a write's reply handed out past the bounds of the walk is not sent first`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a write's reply at the bounds is read in full; after one past them, none is sent first`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value past the text a reply that is not JSON is read for is not sent first`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a reply nested far past the depth of the walk is taken whole and refuses later values`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value of a reply that does not parse at all is refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value inside any text of a reply that is not JSON is refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a text of many words, or a style sheet cut short, still keeps later values`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`past the text kept of replies that are not JSON, later values are refused`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a read of the site's own host that left no shape has its reply read`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a GraphQL query sent by POST whose reply is not JSON has its reply read`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a text of quotes and escapes is read in linear time`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`past the searches of one request in the kept texts, a value counts as held`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value a request repeats is searched for once`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a value a write's such reply handed out is not sent first`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a read left out for its words has its reply read`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`a write left out for its words or as telemetry has its reply read`](../../packages/vimma-core/test/recorded-shape.test.ts),
+  [`after_a_reply_too_long_to_read_the_store_id_is_not_kept`](../../tests/browser/browser_vimma_api_record_send.js).
   An edition's value from one request, and the values kept per operation, are built:
   [`a name of the site's edition needs one request; a filter, a page or a store three`](../../packages/vimma-core/test/recorded-constants.test.ts),
   [`a name two operations send with two values is kept with each operation`](../../packages/vimma-core/test/recorded-constants.test.ts),

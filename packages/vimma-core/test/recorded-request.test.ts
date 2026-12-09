@@ -845,6 +845,9 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
       "b%C4%B1ll%C4%B1ng",
       "myOrders",
       "myB\u0131ll\u0131ng",
+      // A path segment holds no white space, so a server may route `bill\ting` as `billing`.
+      "bill\ting",
+      "myOr\u200Bders",
     ]) {
       expect(
         refusal(() => build(any.id, { args: { p1 } }, {}, indexOf(any))),

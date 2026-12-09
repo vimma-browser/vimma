@@ -77,16 +77,25 @@ const ENDINGS = Object.freeze([
 ]);
 
 /**
- * The words of an operation's id, path or summary: split at every character that is not a
- * letter and at every change of case (`addLabels`, `HTTPRequest`), each in both case folds as
- * one: upper case then lower case, `ß` as `ss`, a letter whose full lower case is not its simple
- * one taken in its simple mapping first, so that a word reads as its lower-case and its
- * upper-case forms both do.
+ * Format characters (zero-width space and joiners, soft hyphen, word joiner, byte order mark,
+ * bidirectional controls, tags), the other characters Unicode marks as ignorable (variation
+ * selectors, the combining grapheme joiner, Hangul fillers) and the control characters that are
+ * not white space: they draw nothing, and a server may drop them, or read them as a break
+ * between words.
  */
-export function wordsOf(s: string) {
+const INVISIBLE = /(?!\p{White_Space})[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** `s` without INVISIBLE's characters; white space stays, as it parts words. */
+export const withoutInvisible = (s: string) => s.replace(INVISIBLE, "");
+
+/** Whether `s` holds ACCOUNT_RAW's name, read both ways, as wordsOf reads invisible characters. */
+export const accountRaw = (s: string) =>
+  ACCOUNT_RAW.test(s) || ACCOUNT_RAW.test(withoutInvisible(s));
+
+/** The words of `s`, already NFKC, as wordsOf splits and folds them. */
+function split(s: string) {
   return (
     s
-      .normalize("NFKC")
       .replace(/\u0130/g, "I")
       .replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, " ")
       .split(/[^\p{L}\p{M}]+/u)
@@ -95,6 +104,31 @@ export function wordsOf(s: string) {
       .map((w) => w.toUpperCase().toLowerCase().replace(/ß/g, "ss"))
   );
 }
+
+/**
+ * The words of an operation's id, path or summary: split at every character that is not a
+ * letter and at every change of case (`addLabels`, `HTTPRequest`), each in both case folds as
+ * one: upper case then lower case, `ß` as `ss`, a letter whose full lower case is not its simple
+ * one taken in its simple mapping first, so that a word reads as its lower-case and its
+ * upper-case forms both do. A word is split at each capital letter, so words are matched as
+ * whole camelCase parts: a capital inside a word (`myOrdErs`) parts it.
+ * Text with an invisible character (INVISIBLE) is read both ways, as a list check that withholds
+ * on a word must: without it (`myOr\u200Bders` holds `orders`), then, after an empty word that
+ * keeps a phrase from forming across the two, with it as a break (`pay\u200Border` holds `pay`).
+ * A check that a word makes less strict reads wordsApart instead.
+ */
+export function wordsOf(s: string) {
+  const text = s.normalize("NFKC");
+  const plain = withoutInvisible(text);
+  return plain === text ? split(text) : [...split(plain), "", ...split(text)];
+}
+
+/**
+ * The words of `s` with each invisible character a break between words, one reading only: for
+ * a check that a word found makes less strict (a search, a value kept), which reading both ways
+ * would loosen.
+ */
+export const wordsApart = (s: string) => split(s.normalize("NFKC"));
 
 /**
  * Whether `word` is `stem` with one of the endings: a final `e` may go before it (`removal`,
@@ -147,7 +181,7 @@ const SEARCH_WORDS = Object.freeze([
  * @param literal  the last literal segment
  */
 export function searchSegment(literal: string) {
-  const words = wordsOf(literal);
+  const words = wordsApart(literal);
   return SEARCH_WORDS.some((word) => words.includes(word));
 }
 
@@ -255,7 +289,17 @@ function searchParts(name: string) {
  * part too (`filter[q]`); not a name whose last word names a setting of the search.
  */
 export function searchName(name: string) {
-  const words = wordsOf(name);
+  return searchNameOf(name, wordsOf(name));
+}
+
+/**
+ * searchName with each invisible character a break (wordsApart), for a check that a search's
+ * name makes less strict.
+ */
+export const searchNameApart = (name: string) => searchNameOf(name, wordsApart(name));
+
+/** searchName of a name whose words are read already. */
+function searchNameOf(name: string, words: readonly string[]) {
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
   // Stryker disable next-line StringLiteral: "" and the mutant's text: no qualifier, no "able" end
   const last = words.at(-1) ?? "";

@@ -373,13 +373,13 @@ function eachOf(
  * `securityDefinitions` to `components.securitySchemes`, with each local reference to a 2.0
  * place pointed at 3.0's. Only `info.title` of `info` is kept, and responses are left out: the
  * converter reads nothing else of them. Operations past `maxOperations` are not lifted, so a
- * description of many operations costs no more than the converter reads of it. Whether it is a
- * description at all is the converter's to decide.
+ * description of many operations costs no more than the converter reads of it, and `onCut` is
+ * called when one was left out. Whether it is a description at all is the converter's to decide.
  * @param doc  a description whose `swagger` is "2.0"
  */
 export function liftSwagger(
   doc: Record<string, unknown>,
-  { maxOperations = Infinity }: { maxOperations?: number } = {},
+  { maxOperations = Infinity, onCut }: { maxOperations?: number; onCut?: () => void } = {},
 ): Record<string, unknown> {
   const c = new Copier();
   const rawTop = own(doc, "parameters");
@@ -391,15 +391,23 @@ export function liftSwagger(
   if (isObj(rawPaths)) {
     paths = {};
     for (const path of Object.keys(rawPaths)) {
-      if (count >= maxOperations) break;
       if (isExtension(path)) continue;
       const item = rawPaths[path];
       if (!isObj(item)) continue;
       const ref = own(item, "$ref");
       if (ref !== undefined) {
         // 2.0 means a path item in another file here; one into this file's paths is read as the
-        // lifted item, and one anywhere else would read a schema as operations.
+        // lifted item, and one anywhere else would read a schema as operations. The converter
+        // counts the operations it reaches this way against its own limit.
         if (typeof ref === "string" && ref.startsWith("#/paths/")) put(paths, path, { $ref: ref });
+        continue;
+      }
+      if (count >= maxOperations) {
+        // A path without an operation of its own leaves nothing out.
+        if (METHODS.some((m) => isObj(own(item, m)))) {
+          onCut?.();
+          break;
+        }
         continue;
       }
       const shared = splitParameters(c, top, own(item, "parameters"));
@@ -408,7 +416,10 @@ export function liftSwagger(
       for (const method of METHODS) {
         const op = own(item, method);
         if (!isObj(op)) continue;
-        if (count++ >= maxOperations) break;
+        if (count++ >= maxOperations) {
+          onCut?.();
+          break;
+        }
         const mine = splitParameters(c, top, own(op, "parameters"));
         const out: Record<string, unknown> = {};
         for (const key of ["operationId", "summary", "description", "tags"]) {
@@ -425,6 +436,8 @@ export function liftSwagger(
         lifted[method] = out;
       }
       put(paths, path, lifted);
+      // Past the bound only when this path's methods were cut, which onCut has said.
+      if (count > maxOperations) break;
     }
   }
   const title = own(own(doc, "info"), "title");

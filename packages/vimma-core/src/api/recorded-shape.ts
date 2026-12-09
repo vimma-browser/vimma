@@ -30,7 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";
 import { changeText, holds, wordsOf } from "./api-allowance.ts";
-import { searchName, searchSegment } from "./api-words.ts";
+import { searchNameApart, searchSegment, wordsApart } from "./api-words.ts";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
@@ -42,7 +42,7 @@ import {
   nameRefused,
   pagingName,
 } from "./recorded-constants.ts";
-import { readsAsJson } from "./api-reply.ts";
+import { MAX_SNIFF_CHARS, readsAsJson } from "./api-reply.ts";
 import { DerivedTracker } from "./recorded-derive.ts";
 import {
   DESCRIPTION_FORMAT,
@@ -90,6 +90,11 @@ export type Observation = {
   replyContentType: string;
   /** decoded text; null when over the limit */
   replyBody: string | null;
+  /**
+   * the reply was longer than the recorder's body limit, so replyBody is null: its strings were
+   * not read, and it counts as a reply past the bounds of the walks (behaviour 57, decision 61)
+   */
+  replyCut?: boolean;
   /** the tab's page showed a payment signal of M33 at the time */
   paymentSignal: boolean;
   /**
@@ -269,12 +274,40 @@ const MAX_ADDRESS_CHARS = 8192;
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
-/** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
+/**
+ * The bounds of RecordingShapes' memory of replies' strings, for test 2 and decision 61. A reply
+ * past one of them may hold a string that was not read, so it fails safe as the count's bound
+ * does: every later value is taken as one a reply held. The recorder's body limit (512 KiB) caps
+ * a reply's work anyway: its JSON holds at most about 262,000 values, so the bound of values is
+ * only a guard, and the walk keeps its own stack, so no depth of nesting can overflow the call
+ * stack.
+ */
 const MAX_REPLY_STRINGS = 16_384;
-/** The characters of a reply that is not JSON read for decision 61's handed-out values. */
-const MAX_HANDED_TEXT = 262_144;
-const MAX_REPLY_NODES = 20_000;
-const MAX_REPLY_DEPTH = 16;
+/** The characters of one reply that is not JSON kept whole: the body limit. */
+const MAX_REPLY_TEXT = MAX_SNIFF_CHARS;
+/** The characters of all replies that are not JSON kept whole, in each ReplyMemory. */
+const MAX_REPLY_TEXTS = 8 * MAX_SNIFF_CHARS;
+const MAX_REPLY_NODES = 300_000;
+const MAX_REPLY_DEPTH = 64;
+/**
+ * What a site puts before its JSON so that a script tag that loads it cannot run it: Angular's
+ * and Google's `)]}'`, `while(1);`, `for(;;);` and `{}&&`.
+ */
+const JSON_PREFIX = /^\s*(?:\)\]\}',?|while\s*\(\s*1\s*\)\s*;|for\s*\(\s*;\s*;\s*\)\s*;|\{\}\s*&&)/;
+/**
+ * The JSON-escaped length of the longest string ReplyMemory keeps (32 characters, each as a pair
+ * of `\\uXXXX` escapes at most) and its quotes: a longer literal holds no value to keep.
+ */
+const MAX_ESCAPED_CHARS = 32 * 12 + 2;
+/**
+ * The values of 8 or more characters of one observation searched for in the kept texts: past it,
+ * a value counts as one a text held, so that no request costs more than this many searches.
+ */
+const MAX_TEXT_SEARCHES = 32;
+/** The methods whose request is a read for test 2 when it left no shape. */
+const READ_METHODS = new Set(["GET", "HEAD"]);
+/** Media types whose reply cut at the body limit hands no value to a page's script. */
+const NOT_TEXT = /^(?:image\/(?!svg)|audio\/|video\/|font\/)|^text\/css$/;
 /** The query and header names one operation keeps. */
 const MAX_NAMES = 64;
 /** The GraphQL names sent in bodies that a recording remembers for behaviour 67. */
@@ -587,6 +620,164 @@ function parseJson(text: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The JSON texts of a reply, for ReplyMemory: the whole text (`whole`, when it parses), or
+ * the text behind a prefix (JSON_PREFIX), or one JSON text per line (NDJSON, JSON Lines); null
+ * for any other text.
+ */
+function jsonRoots(text: string, whole: unknown): unknown[] | null {
+  // Stryker disable next-line ConditionalExpression: a text that parsed whole parses again below; `whole` saves that parse
+  if (whole !== undefined) return [whole];
+  const bare = text.replace(JSON_PREFIX, "");
+  // Stryker disable next-line ConditionalExpression: a text with no prefix did not parse whole, nor would it again
+  const behind = bare === text ? undefined : parseJson(bare);
+  if (behind !== undefined) return [behind];
+  // Lines of JSON objects or arrays only: any other text is searched whole, without a parse a line.
+  // Stryker disable next-line Regex,ConditionalExpression: a guard for speed; lines that do not parse give null all the same
+  if (!/^\s*[[{]/.test(bare)) return null;
+  const lines = bare.split("\n").filter((line) => line.trim() !== "");
+  const values: unknown[] = [];
+  for (const line of lines) {
+    const value = parseJson(line);
+    if (value === undefined) break;
+    values.push(value);
+  }
+  return values.length === lines.length ? values : null;
+}
+
+/**
+ * The strings of `text` written as JSON strings with an escape in them (`\\u0041`, `\\/`), as JSON
+ * reads them, which a search of the text misses. A hand scan, in one pass: a string runs from a
+ * quote past escaped pairs to the next quote, and one that a line's end or the text's end cuts
+ * is skipped from where it was cut.
+ */
+function escapedStrings(text: string): string[] {
+  const out: string[] = [];
+  let at = text.indexOf('"');
+  while (at !== -1) {
+    let end = at + 1;
+    let escape = false;
+    // Stryker disable next-line EqualityOperator: text[text.length] is undefined, which ends the loop too
+    for (; end < text.length; end++) {
+      const c = text[end];
+      if (c === '"' || c === "\n") break;
+      if (c === "\\") {
+        escape = true;
+        end++;
+        // A line's end ends the string, also after a backslash: JSON's strings span no line.
+        if (text[end] === "\n") break;
+      }
+    }
+    const closed = text[end] === '"';
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: a guard for speed; an unclosed or longer literal gives no string to keep
+    const parses = closed && end - at < MAX_ESCAPED_CHARS;
+    if (escape && parses) {
+      const v = parseJson(text.slice(at, end + 1));
+      if (typeof v === "string") out.push(v);
+    }
+    // The quote that closed a string without an escape may open the next one, so that a stray
+    // quote before it (`5" then "…"`) pairs no quote wrongly; each gap is then read twice at most.
+    at = closed && !escape ? end : text.indexOf('"', end + 1);
+  }
+  return out;
+}
+
+/**
+ * What the replies of a recording handed to the page, for test 2 or decision 61: of JSON, its
+ * strings of 8 to 32 characters at any depth (only such values can be kept); of any other text,
+ * the text whole, searched for a value, and its JSON strings with an escape in them. `full`: a
+ * reply was past a bound (MAX_REPLY_STRINGS, the walk's, MAX_REPLY_TEXT or MAX_REPLY_TEXTS), so
+ * it may hold any value.
+ */
+class ReplyMemory {
+  #strings: Set<string> = new Set();
+  #texts: Set<string> = new Set();
+  #chars = 0;
+  full = false;
+
+  /**
+   * Reads one reply: its text, and its JSON texts (`roots`, from jsonRoots) or null, and the JSON
+   * strings with an escape of a text that is not JSON (`escaped`, from escapedStrings).
+   */
+  read(text: unknown, roots: unknown[] | null, escaped: () => readonly string[]) {
+    // Stryker disable next-line ConditionalExpression: once full, nothing it holds is asked; the return saves the read
+    if (this.full) return;
+    if (roots !== null) {
+      if (!walkStrings(roots, (v) => this.#add(v))) this.full = true;
+      return;
+    }
+    // A text already kept, as a page that polls gets it again, costs nothing more.
+    if (typeof text !== "string" || this.#texts.has(text)) return;
+    if (text.length > MAX_REPLY_TEXT || this.#chars + text.length > MAX_REPLY_TEXTS) {
+      this.full = true;
+      return;
+    }
+    this.#chars += text.length;
+    this.#texts.add(text);
+    for (const v of escaped()) {
+      if (!this.#add(v)) {
+        this.full = true;
+        return;
+      }
+    }
+  }
+
+  #add(v: string) {
+    if (v.length < 8 || v.length > 32 || this.#strings.has(v)) return true;
+    if (this.#strings.size >= MAX_REPLY_STRINGS) return false;
+    this.#strings.add(v);
+    return true;
+  }
+
+  /**
+   * Whether a reply read held `value`; `full` aside. `search`: false past MAX_TEXT_SEARCHES, when
+   * a value not among the strings counts as held if any text is kept.
+   */
+  holds(value: string, search: boolean) {
+    if (this.#strings.has(value)) return true;
+    if (!search) return this.#texts.size > 0;
+    for (const text of this.#texts) if (text.includes(value)) return true;
+    return false;
+  }
+
+  clear() {
+    this.#strings.clear();
+    this.#texts.clear();
+    this.#chars = 0;
+    this.full = false;
+  }
+}
+
+/**
+ * ReplyMemory's walk of parsed JSON, in the order a recursive walk takes, on a stack of its
+ * own: one list of values per level, so that it never holds more than MAX_REPLY_DEPTH of them.
+ */
+function walkStrings(roots: unknown[], visit: (s: string) => boolean): boolean {
+  const lists: unknown[][] = [roots];
+  const next: number[] = [0];
+  let nodes = 0;
+  while (lists.length > 0) {
+    const level = lists.length - 1;
+    const list = lists[level]!;
+    const i = next[level]!;
+    if (i >= list.length) {
+      lists.pop();
+      next.pop();
+      continue;
+    }
+    next[level] = i + 1;
+    if (++nodes > MAX_REPLY_NODES || level > MAX_REPLY_DEPTH) return false;
+    const v = list[i];
+    if (typeof v === "string") {
+      if (!visit(v)) return false;
+    } else if (Array.isArray(v) || isRecord(v)) {
+      lists.push(Array.isArray(v) ? v : Object.values(v as object));
+      next.push(0);
+    }
+  }
+  return true;
 }
 
 function decodeSegment(segment: string) {
@@ -906,6 +1097,8 @@ function readObservation(observation: unknown, site: string | null) {
   const sub = (host: string) =>
     site && isOwnHost(site, host) && host !== site ? host.slice(0, -(site.length + 1)) : "";
   const bareId = graphql === null && sentByBareId(url, method, [...sent, ...form]);
+  // Stryker disable next-line ConditionalExpression: JSON.parse(null) is null, which no reader tells from undefined
+  const reply = once(() => (typeof o.replyBody === "string" ? parseJson(o.replyBody) : undefined));
   return {
     o,
     url,
@@ -923,7 +1116,21 @@ function readObservation(observation: unknown, site: string | null) {
     sentGraphql,
     bareId,
     form,
+    // Parsed at the first use and kept for the observation's later reads (its shape, behaviour
+    // 66, the tracker and both reads of ReplyMemory).
+    reply,
+    replyRoots: once(() =>
+      typeof o.replyBody === "string" ? jsonRoots(o.replyBody, reply()) : null,
+    ),
+    // Called by ReplyMemory.read for a text reply only.
+    replyEscaped: once(() => escapedStrings(String(o.replyBody))),
   };
+}
+
+/** `make`'s value, made at the first call. */
+function once<T>(make: () => T): () => T {
+  let made: { value: T } | null = null;
+  return () => (made ??= { value: make() }).value;
 }
 
 /** Behaviour 66: how deep an acknowledgement is read; a deeper reply holds data. */
@@ -959,11 +1166,11 @@ function isBeacon(r: NonNullable<ReturnType<typeof readObservation>>) {
   // A search sent this way is a read the agent needs: its words in a top-level field (decision
   // 51's names), or a search's word in a literal segment of its path.
   const items = Array.isArray(body) ? body.slice(0, MAX_ARRAY_ELEMENTS) : [body];
-  if (items.some((b) => isRecord(b) && Object.keys(b as object).some(searchName))) {
+  if (items.some((b) => isRecord(b) && Object.keys(b as object).some(searchNameApart))) {
     return false;
   }
   const segments = r.url.pathname.split("/").filter((seg) => seg !== "" && isLiteral(seg));
-  if (segments.some(searchName)) return false;
+  if (segments.some(searchNameApart)) return false;
   const headers = Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : [];
   return headers.every((pair) => {
     if (!Array.isArray(pair) || typeof pair[0] !== "string") return true;
@@ -996,7 +1203,7 @@ function isTelemetry(r: NonNullable<ReturnType<typeof readObservation>>) {
   const literal = segments.filter(isLiteral).length;
   if (segments.length - literal > literal) return true;
   if (isBeacon(r)) return true;
-  const segmentWords = segments.map((seg) => wordsOf(decodeSegment(decodeSegment(seg))));
+  const segmentWords = segments.map((seg) => wordsApart(decodeSegment(decodeSegment(seg))));
   const isWord = (w: string, list: readonly string[]) => list.some((t) => w === t || w === `${t}s`);
   // A basket's or a list's write is the shop's, whatever its product is called.
   if (segmentWords.flat().some((w) => isWord(w, SHOP_LIST_WORDS))) return false;
@@ -1006,13 +1213,13 @@ function isTelemetry(r: NonNullable<ReturnType<typeof readObservation>>) {
     ...r
       .sub(r.url.hostname)
       .split(".")
-      .map((label) => wordsOf(label)[0]),
+      .map((label) => wordsApart(label)[0]),
     ...segmentWords.map((words) => words[0]),
   ];
   if (!leading.some((w) => w !== undefined && isWord(w, TELEMETRY_WORDS))) return false;
   if (typeof r.o.replyBody !== "string") return false;
   if (r.o.replyBody.trim() === "") return true;
-  const reply = parseJson(r.o.replyBody);
+  const reply = r.reply();
   // A reply that does not parse is not judged empty either: the classes stay narrow (decision 44).
   if (reply === undefined) return false;
   // A bare value, or a list whose objects hold no data, at the top.
@@ -1355,7 +1562,7 @@ function heldOf(r: NonNullable<ReturnType<typeof readObservation>>): Held {
     typeof o.status === "number" && Number.isInteger(o.status) && o.status >= 100 && o.status <= 599
       ? o.status
       : 0;
-  const reply = typeof o.replyBody === "string" ? parseJson(o.replyBody) : undefined;
+  const reply = r.reply();
   const replyFields = fieldsOf(reply);
   return {
     kind: gql ? "graphql" : "rest",
@@ -1896,12 +2103,10 @@ export class RecordingShapes {
   /** Test 2's values (behaviour 57): what a kept value may not hold. */
   #origin = new OriginValues();
   /**
-   * Strings of 8 to 32 characters of earlier replies of reads, at every depth: a parameter's
-   * value that equals one is refused (test 2, as a derived value is). Only such strings can be
-   * kept, so only they are held; past the bound every value of 8 or more is refused.
+   * What earlier replies of reads, and of requests left out, held: a parameter's value that one
+   * held is refused (test 2, as a derived value is); once full, every value of 8 or more is.
    */
-  #replyStrings: Set<string> = new Set();
-  #replyFull = false;
+  #replies = new ReplyMemory();
   /**
    * Strings of 8 to 32 characters that a request carried before any read's reply held them
    * (decision 61): a later reply that names one back echoes the page's value, so it is not
@@ -1909,11 +2114,10 @@ export class RecordingShapes {
    */
   #sentFirst: Set<string> = new Set();
   /**
-   * Strings of any own-host reply (#noteHandedOut): a value among them is never added to
-   * #sentFirst. Past the bound, no value is.
+   * What any own-host reply held (#noteHandedOut): a value it held is never added to
+   * #sentFirst; once full, no value is.
    */
-  #handedOut: Set<string> = new Set();
-  #handedFull = false;
+  #handed = new ReplyMemory();
   /** Behaviours 57 and 58: the values that may be kept beside shapes. */
   #constants = new ConstantsTracker({ origin: this.#origin });
 
@@ -1951,19 +2155,35 @@ export class RecordingShapes {
       }
       if (!this.#takes(r)) {
         // An own host's request that left no shape (a reply that is not JSON) still carried its
-        // values: one that differs refuses the name, and none adds to test 1's count.
-        if (this.#takes(r, { anyReply: true }) && !exclusion(r))
-          this.#constantsOf(r, heldOf(r), false);
+        // values: one that differs refuses the name, and none adds to test 1's count. A read's
+        // reply, or one of a request left out, still handed its values to the page.
+        const left = exclusion(r) !== null;
+        let read = left || READ_METHODS.has(r.method);
+        if (this.#takes(r, { anyReply: true }) && !left) {
+          const h = heldOf(r);
+          this.#constantsOf(r, h, false);
+          // A GraphQL query sent by POST is a read too.
+          read ||= heldRead(h, this.#notByGet);
+        }
+        // A read's reply, or one of a request left out, of one of the site's own hosts still
+        // handed its values to the page, whatever else kept it out of the shapes. A style sheet,
+        // an image or a font cut short hands none to a script.
+        if (isOwnHost(this.#site, r.url.hostname) && read) {
+          this.#readReply(r, !NOT_TEXT.test(mediaType(String(r.o.replyContentType))));
+        }
         return "ignored";
       }
+      // A request left out still handed its reply's values to the page, whatever its method.
       if (exclusion(r)) {
         this.#excluded++;
         this.#observed++;
+        this.#readReply(r);
         return "excluded";
       }
       if (isTelemetry(r)) {
         this.#telemetry++;
         this.#observed++;
+        this.#readReply(r);
         return "telemetry";
       }
       const h = heldOf(r);
@@ -1977,7 +2197,11 @@ export class RecordingShapes {
       // A dropped operation can never be named, so its values are never compared or kept; they
       // still refuse a name another request carried with another value.
       if (this.#held.has(key)) this.#compare(r, h, key);
-      else this.#constantsOf(r, h, false);
+      else {
+        this.#constantsOf(r, h, false);
+        // A read past the cap still handed its reply's values to the page.
+        if (heldRead(h, this.#notByGet)) this.#readReply(r);
+      }
       this.#merged = null;
       return "seen";
     } catch {
@@ -1991,31 +2215,13 @@ export class RecordingShapes {
   /**
    * Remembers the strings of 8 to 32 characters of any reply of one of the site's own hosts,
    * a write's, one past the cap or one that is not JSON included (decision 61), so that a value
-   * the site handed out through such a reply is never excused as one the page sent first. A
-   * reply that is not JSON gives its runs between quotes, spaces and markup.
+   * the site handed out through such a reply is never excused as one the page sent first. It is
+   * read as ReplyMemory reads it.
    */
   #noteHandedOut(r: NonNullable<ReturnType<typeof readObservation>>) {
-    if (this.#handedFull || !isOwnHost(this.#site, r.url.hostname)) return;
-    const text = typeof r.o.replyBody === "string" ? r.o.replyBody : "";
-    if (!text) return;
-    const add = (v: string) => {
-      if (v.length < 8 || v.length > 32 || this.#handedOut.has(v)) return;
-      if (this.#handedOut.size >= MAX_REPLY_STRINGS) this.#handedFull = true;
-      else this.#handedOut.add(v);
-    };
-    const parsed = parseJson(text);
-    if (parsed !== undefined) {
-      let nodes = 0;
-      const walk = (v: unknown, depth: number) => {
-        if (this.#handedFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
-        if (typeof v === "string") add(v);
-        else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
-        else if (isRecord(v)) for (const x of Object.values(v as object)) walk(x, depth + 1);
-      };
-      walk(parsed, 0);
-    } else {
-      for (const part of text.slice(0, MAX_HANDED_TEXT).split(/[\s"'<>=&,;(){}[\]`]+/)) add(part);
-    }
+    if (!isOwnHost(this.#site, r.url.hostname)) return;
+    if (r.o.replyCut === true) this.#handed.full = true;
+    else this.#handed.read(r.o.replyBody, r.replyRoots(), r.replyEscaped);
   }
 
   /**
@@ -2097,10 +2303,10 @@ export class RecordingShapes {
       }
     }
     const read = h.ok && heldRead(h, this.#notByGet);
-    const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
+    const reply = read ? r.reply() : undefined;
     // This request's own values are judged against earlier replies only.
     this.#constantsOf(r, h, true, key);
-    if (read) this.#rememberReply(reply);
+    if (read) this.#readReply(r);
     const { matched, unheld } = this.#derive.request({
       op: key,
       read,
@@ -2137,14 +2343,21 @@ export class RecordingShapes {
     op?: string,
   ) {
     const params = paramsOf(r, h);
+    // Each distinct value once: a value the request repeats would give the same answers. The
+    // first MAX_TEXT_SEARCHES of them are searched for in the kept texts.
+    const judged: Set<string> = new Set();
     for (const [, value] of params) {
       if (typeof value !== "string" || value.length < 8) continue;
-      if (this.#replyFull || this.#replyStrings.has(value)) {
+      // Stryker disable next-line ConditionalExpression: a guard for speed; a value judged again gives the same answers
+      if (judged.has(value)) continue;
+      judged.add(value);
+      const search = judged.size <= MAX_TEXT_SEARCHES;
+      if (this.#replies.full || this.#replies.holds(value, search)) {
         if (!this.#sentFirst.has(value)) this.#origin.add(value);
       } else if (
         value.length <= 32 &&
-        !this.#handedFull &&
-        !this.#handedOut.has(value) &&
+        !this.#handed.full &&
+        !this.#handed.holds(value, search) &&
         this.#sentFirst.size < MAX_REPLY_STRINGS
       ) {
         this.#sentFirst.add(value);
@@ -2159,22 +2372,13 @@ export class RecordingShapes {
     });
   }
 
-  /** Remembers a read's reply's strings for #constantsOf. */
-  #rememberReply(reply: unknown) {
-    let nodes = 0;
-    const walk = (v: unknown, depth: number) => {
-      if (this.#replyFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
-      if (typeof v === "string") {
-        if (v.length < 8 || v.length > 32 || this.#replyStrings.has(v)) return;
-        if (this.#replyStrings.size >= MAX_REPLY_STRINGS) this.#replyFull = true;
-        else this.#replyStrings.add(v);
-      } else if (Array.isArray(v)) {
-        for (const x of v) walk(x, depth + 1);
-      } else if (isRecord(v)) {
-        for (const x of Object.values(v as object)) walk(x, depth + 1);
-      }
-    };
-    walk(reply, 0);
+  /**
+   * Reads a reply for test 2 (#replies), or one cut at the body limit, which is not read, unless
+   * `cutCounts` is false for it.
+   */
+  #readReply(r: NonNullable<ReturnType<typeof readObservation>>, cutCounts = true) {
+    if (r.o.replyCut !== true) this.#replies.read(r.o.replyBody, r.replyRoots(), r.replyEscaped);
+    else if (cutCounts) this.#replies.full = true;
   }
 
   /**
@@ -2406,11 +2610,9 @@ export class RecordingShapes {
     this.#derive.clear();
     this.#origin.clear();
     this.#constants.clear();
-    this.#replyStrings.clear();
-    this.#replyFull = false;
+    this.#replies.clear();
     this.#sentFirst.clear();
-    this.#handedOut.clear();
-    this.#handedFull = false;
+    this.#handed.clear();
     this.#excluded = 0;
     this.#telemetry = 0;
     this.#observed = 0;

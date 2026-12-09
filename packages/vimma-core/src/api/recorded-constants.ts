@@ -20,12 +20,13 @@
  */
 import { browserSetsHeader, isCredentialHeader } from "../config/apis-file.ts";
 import {
-  ACCOUNT_RAW,
   ACCOUNT_WORDS,
   DEFAULT_NAME,
   METHOD_OVERRIDE,
+  accountRaw,
   holds,
   searchName,
+  wordsApart,
   wordsOf,
 } from "./api-words.ts";
 
@@ -170,7 +171,7 @@ const EDITION_WORDS = Object.freeze([
 
 /** Test 1's count for `name`: one request for an edition's name, else three. */
 const minRequests = (name: string) =>
-  EDITION_WORDS.some((w) => holds(wordsOf(name), w)) ? 1 : MIN_CONSTANT_REQUESTS;
+  EDITION_WORDS.some((w) => holds(wordsApart(name), w)) ? 1 : MIN_CONSTANT_REQUESTS;
 
 /**
  * Test 3: whether `name` (a header's, a parameter's or a field's) reads as a credential's, an
@@ -180,7 +181,7 @@ const minRequests = (name: string) =>
  */
 export function nameRefused(name: string) {
   if (typeof name !== "string" || name === "") return true;
-  if (isCredentialHeader(name) || METHOD_OVERRIDE.test(name) || ACCOUNT_RAW.test(name)) return true;
+  if (isCredentialHeader(name) || METHOD_OVERRIDE.test(name) || accountRaw(name)) return true;
   const words = wordsOf(name);
   if (NAME_WORDS.some((w) => holds(words, w))) return true;
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
@@ -210,7 +211,7 @@ export function formRefused(value: string, name: string) {
     if (/[A-Z]/.test(run) && /[a-z]/.test(run) && /[0-9]/.test(run)) return true;
   }
   const digits = (value.match(/[0-9]/g) ?? []).length;
-  const words = wordsOf(name);
+  const words = wordsApart(name);
   return digits > (SITE_WORDS.some((w) => holds(words, w)) ? 12 : 3);
 }
 
@@ -345,7 +346,7 @@ const PAGING_WORDS = Object.freeze(["offset", "page", "limit", "first", "skip"])
 
 /** Whether a parameter's name is a paging one (decision 68). */
 export function pagingName(name: string) {
-  return wordsOf(name).some((word) => PAGING_WORDS.includes(word));
+  return wordsApart(name).some((word) => PAGING_WORDS.includes(word));
 }
 
 /**
