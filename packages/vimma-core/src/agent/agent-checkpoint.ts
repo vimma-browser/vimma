@@ -179,6 +179,7 @@ export function pageText(s: unknown): string {
 
 /** Whether a control's text, accessible name or value holds a pay phrase (C6). */
 export function hasPayPhrase(text: unknown): boolean {
+  // Stryker disable next-line StringLiteral: any text without a pay phrase reads as "" does
   const raw = String(text ?? "");
   // Read both ways, as api-words.ts wordsOf reads an invisible character: dropped, as pageText
   // drops it, and as a break between words (`Pay\u200Bnow`).

@@ -74,6 +74,7 @@ describe("a payment step (C5, C6)", () => {
     // An invisible character between two words parts them too.
     expect(hasPayPhrase("Pay\u200Bnow")).toBe(true);
     expect(hasPayPhrase("Confirm\u2060order")).toBe(true);
+    expect(hasPayPhrase("Pay\u0001now")).toBe(true);
     expect(hasPayPhrase("Paynow")).toBe(false);
   });
 

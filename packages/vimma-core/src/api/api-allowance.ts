@@ -652,11 +652,9 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
   // More query values than are read: nothing is covered, as with a body over the cap.
   if (all.length > FIELD_NAMES) overflow = true;
   const walk = (value: unknown, path: (string | number)[]) => {
-    // Also without invisible characters, some of which (a byte order mark) count as a space.
-    if (
-      typeof value === "string" &&
-      (ACTION_VALUE.test(value.trim()) || ACTION_VALUE.test(withoutInvisible(value).trim()))
-    ) {
+    // Without invisible characters, some of which (a byte order mark) count as a space. A value
+    // of them alone is no longer read; it names nothing, and leavesOf counts it.
+    if (typeof value === "string" && ACTION_VALUE.test(withoutInvisible(value).trim())) {
       // Counted with the names: a list of 100,000 ids offers no `m` rather than stall.
       if (values.length >= FIELD_NAMES) overflow = true;
       else values.push(value.trim());

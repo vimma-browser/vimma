@@ -1615,6 +1615,7 @@ describe("a recorded service", () => {
     expect(offerLine({ productId: "123", substitution: "CANCEL_LINE" })).toBeNull();
     // An invisible character inside such a value neither hides it nor parts its words.
     expect(offerLine({ productId: "123", substitution: "CAN\uFEFFCEL_LINE" })).toBeNull();
+    expect(offerLine({ productId: "123", substitution: " CAN\uFEFFCEL_LINE " })).toBeNull();
     expect(offerLine({ productId: "123", source: "us\u200Ber.email" })).toBeNull();
   });
 
