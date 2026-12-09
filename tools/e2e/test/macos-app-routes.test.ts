@@ -1,8 +1,8 @@
 // The macOS app-routes smoke (docs/specs/app-routes.md, Tests, "macOS smoke"): its config routes
 // the helper app's names as the patched openURLs: passes them, and it refuses to run outside CI.
 import { describe, expect, it } from "vitest";
-import { parseConfig } from "../../../packages/vimma-core/src/config/config.mjs";
-import { matchRoute, parseAppList } from "../../../packages/vimma-core/src/config/routes.mjs";
+import { parseConfig } from "../../../packages/vimma-core/src/config/config.ts";
+import { matchRoute, parseAppList } from "../../../packages/vimma-core/src/config/routes.ts";
 import {
   BARE_EXE,
   INHERITED_FROM,

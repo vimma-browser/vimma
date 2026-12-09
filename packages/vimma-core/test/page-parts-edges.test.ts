@@ -14,7 +14,7 @@ import {
   pageText,
   parseOutlineReply,
   readPart,
-} from "../src/agent/page-parts.mjs";
+} from "../src/agent/page-parts.ts";
 
 const h2 = (...texts: string[]) => texts.map((text) => ({ level: 2, text }));
 const lengths = (outline: ReturnType<typeof pageOverview>["outline"]) =>
@@ -382,5 +382,39 @@ describe("page-parts edges", () => {
           .outline,
       ),
     ).toEqual([4, 0, 3]);
+  });
+
+  test("an opening whose last white space is in its first half is cut at the cap", () => {
+    // 1500 characters with one space, at 749: before the half, so not a place to cut.
+    const text = `${"a".repeat(749)} ${"b".repeat(1000)}`;
+    const o = pageOverview({ text, outline: [], forms: [], counts: {} });
+    expect(o.opening).toBe(text.slice(0, PAGE_PARTS.opening));
+    expect(o.cut).toBe(true);
+  });
+
+  test("a section is asked for by its number alone", () => {
+    expect(pageSection("A\nx", h2("A"), "1" as never)).toBe(null);
+    expect(pageSection("A\nx", h2("A"), 1)?.text).toBe("A\nx");
+  });
+});
+
+describe("page-parts edges, second pass", () => {
+  test("a count of -0 is reported as 0, not as -0", () => {
+    const { counts } = pageOverview({
+      text: "",
+      outline: [],
+      forms: [],
+      counts: { links: -0, buttons: -0, fields: -0 },
+    });
+    expect(Object.is(counts.links, 0)).toBe(true);
+    expect(Object.is(counts.buttons, 0)).toBe(true);
+    expect(Object.is(counts.fields, 0)).toBe(true);
+  });
+
+  test("a find of white space alone finds nothing, whatever the text holds", () => {
+    expect(pageFind("Stryker was here\nanything", [], "  \t ")).toEqual({
+      passages: [],
+      more: false,
+    });
   });
 });

@@ -4,7 +4,7 @@
 
 // The built-in agent's stored conversations on disk (docs/specs/builtin-agent.md B15, Behaviour
 // 19-23, security.md §12): one file per conversation in <profile>/vimma/agent/, named by its
-// UUID, holding core agent-store.mjs's record (messages, replies, Vimma's task summaries; never
+// UUID, holding core agent-store.ts's record (messages, replies, Vimma's task summaries; never
 // tool output), encrypted. With OSKeyStore first: the key Firefox keeps in the desktop keyring
 // through libsecret, or in key4.db where libsecret is missing, as for saved cards and the agent's
 // API keys. OSKeyStore picks libsecret whenever the library loads, running keyring or not

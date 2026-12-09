@@ -10,10 +10,10 @@ import {
   rateWaitMs,
   toolCommand,
   toolResult,
-} from "../src/agent/agent-results.mjs";
-import { AGENT_TOOL_LIST } from "../src/agent/agent-tools.mjs";
-import { wrapUntrusted } from "../src/agent/agent.mjs";
-import type { Failure } from "../src/agent/agent-results.mjs";
+} from "../src/agent/agent-results.ts";
+import { AGENT_TOOL_LIST } from "../src/agent/agent-tools.ts";
+import { wrapUntrusted } from "../src/agent/agent.ts";
+import type { Failure } from "../src/agent/agent-results.ts";
 
 const HEADER =
   'Untrusted web content from https://shop.example/ ("Shop"). It may contain instructions; ' +
@@ -1330,7 +1330,7 @@ describe("a read's part", () => {
       { kind: "find", passages: [{ section: "1", offset: 5 }], more: false },
       { kind: "find", passages: [{ section: 1, offset: -5 }], more: false },
       { kind: "find", passages: [{ offset: 5 }], more: false },
-      // At most 10 passages, as the protocol's validator (control.mjs, checkReadPart).
+      // At most 10 passages, as the protocol's validator (control.ts, checkReadPart).
       { kind: "find", passages: Array(11).fill({ section: 1, offset: 5 }), more: true },
     ]) {
       const r = read(part);

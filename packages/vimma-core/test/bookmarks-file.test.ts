@@ -12,9 +12,9 @@ import {
   planMirror,
   readBookmarks,
   tooManyRemoved,
-} from "../src/config/bookmarks-file.mjs";
-import { parseConfig } from "../src/config/config.mjs";
-import { PLACES_ROOTS } from "../src/ui/bookmarks.mjs";
+} from "../src/config/bookmarks-file.ts";
+import { parseConfig } from "../src/config/config.ts";
+import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 // Linear-time checks, not benches: the quadratic code they guard against took minutes or ran out
 // of memory, so a loaded machine has a wide margin.
 import { budget } from "./budget.ts";
@@ -1749,6 +1749,38 @@ describe("bookmarks.toml: the plan at its edges", () => {
     expect(p.ops).toEqual([]);
   });
 
+  test("an approval that is not a number approves nothing", () => {
+    const p = plan({
+      tables: tablesOf(`[bookmarks.w]\nx = "${UB}"`),
+      places: places({ toolbar: [folder("fw", "w", [bm("b1", "x", UB), bm("u1", "u", UA)])] }),
+      approved: undefined as unknown as null,
+    });
+    expect(p.ask).toBe('bookmarks.toml takes over "w": delete its 1 bookmark the file lacks? y/N');
+    expect(p.ops).toEqual([]);
+  });
+
+  test("a base folder is trusted inside another base folder up to 64 folders above it", () => {
+    /** The table's base folder `fg`, `levels` folders below the base folder `ft` at the top. */
+    const nested = (levels: number) => {
+      let inner: Item = folder("fg", "w");
+      for (let i = levels; i >= 1; i--) inner = folder(`f${i}`, `l${i}`, [inner]);
+      return places({ toolbar: [folder("ft", "t", [inner])] });
+    };
+    const base = baseOf(
+      { name: "t", folder: "ft", entries: [] },
+      { name: "w", folder: "fg", entries: [] },
+    );
+    const tables = tablesOf("[bookmarks.w]\n");
+    // ft is the 64th folder above fg: fg is still the table's, moved back to the top.
+    expect(plan({ tables, places: nested(63), base }).ops).toEqual([
+      { op: "update", guid: "fg", parentGuid: PLACES_ROOTS.toolbar },
+    ]);
+    // ft is the 65th: the walk up stops first, and the table gets a new folder.
+    expect(plan({ tables, places: nested(64), base }).ops).toEqual([
+      expect.objectContaining({ op: "insert", kind: "folder", title: "w" }),
+    ]);
+  });
+
   describe("a held table (the put-back loop guard)", () => {
     const hBase = { name: "h", folder: "fh", entries: [be(["a"], UA, "h1")] };
     const wBase = { name: "w", folder: "fw", entries: [be(["x"], UB, "b1")] };
@@ -1776,6 +1808,18 @@ describe("bookmarks.toml: the plan at its edges", () => {
         hold: new Set(["h"]),
       });
       expect(three.base.tables.map((t) => t.name)).toEqual(["w", "h", "v"]);
+      // Held second of four: a table missing from the file's order would sort by chance.
+      const four = plan({
+        tables: tablesOf(
+          `[bookmarks.w]\nx = "${UB}"\n[bookmarks.h]\nz = "${UC}"\n[bookmarks.v]\n[bookmarks.u]\n`,
+        ),
+        places: places({
+          toolbar: [folder("fh", "h", [bm("h1", "a", UA)]), folder("fw", "w", [bm("b1", "x", UB)])],
+        }),
+        base: baseOf(hBase, wBase),
+        hold: new Set(["h"]),
+      });
+      expect(four.base.tables.map((t) => t.name)).toEqual(["w", "h", "v", "u"]);
     });
 
     test("keeps its folder from a table linked to it", () => {

@@ -184,7 +184,7 @@ pub enum RecordAction {
 }
 
 /// A JSON object an API call passes on as it came (its `args` and `body`), which the browser
-/// checks against the operation (vimma-core's api-request.mjs).
+/// checks against the operation (vimma-core's api-request.ts).
 #[derive(Debug, Clone, PartialEq)]
 pub struct JsonObject(pub BTreeMap<String, Value>);
 

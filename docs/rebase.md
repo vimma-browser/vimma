@@ -57,13 +57,24 @@ upstream's classes from their modules, on 157 and 158 alike). Run the suite on t
 branch with `gh workflow run e2e.yml --ref <branch> -f firefox-version=159.0b2`, and on the
 release as PR CI does.
 
-**Preparing a patch re-export.** A patch applies to one tree, so a patch the Beta breaks cannot
-be fixed on `main` ahead of time. Prepare the re-export instead: check out the Beta's source
-(`surfer.json` set to the Beta in a scratch checkout, `python3 tools/upstream/bump-surfer-json.py
---allow-beta 159.0b2`, never committed), redo the hunk the issue shows (section 3), and keep the
-new patch on a branch. On release day the autopilot's PR fails on the same patch; apply the
-prepared change there. The autopilot's tracking issue then already has the work done, and its
-bump PR names the canary's issues for that version.
+**Fixing a patch on `main` for both versions.** When only a hunk's context drifted and the lines
+it adds and removes are still in both trees, fix it on `main`: keep the hunk's context to the
+lines both trees share, splitting the hunk where a changed line sits between them. A hunk needs at
+least one line of context after its change (`git apply` anchors a hunk without trailing context
+to the end of the file); it may start without context above it. Check the patch with
+`python3 tools/upstream/patch-check.py --engine DIR` against the release and the Beta (the
+patched files extracted from each verified tarball into a plain directory). Firefox 162 and 163
+needed this for `Tabbrowser-sys-mjs.patch`, `originControls-ftl.patch` and
+`appstrings-properties.patch` (#2171). The next `surfer export` of the file restores the full
+context, which is fine on its own tree.
+
+**Preparing a patch re-export.** Otherwise a patch applies to one tree: a patch whose file or
+own lines the Beta changed cannot be fixed on `main` ahead of time. Prepare the re-export
+instead: check out the Beta's source (`surfer.json` set to the Beta in a scratch checkout,
+`python3 tools/upstream/bump-surfer-json.py --allow-beta 159.0b2`, never committed), redo the
+hunk the issue shows (section 3), and keep the new patch on a branch. On release day the
+autopilot's PR fails on the same patch; apply the prepared change there. The autopilot's tracking
+issue then already has the work done, and its bump PR names the canary's issues for that version.
 
 ## 1. The autopilot: from release to PR
 
@@ -278,12 +289,12 @@ npm run mochitest -- tests/browser/
 
 These are the nightly's own smoke checks. Expect the same pass count as on `main` and zero
 failures. Tests marked `skip-if = ["artifact"]` (crash reporter, updater) run only here.
-Our patches change upstream behaviour (e.g. `tab-bar-visibility-js.patch`), and so do the
+Our patches change upstream behaviour (e.g. `tab-bar-visibility-mjs.patch`), and so do the
 prefs, so a green import alone is not enough: run the whole directory, not a subset.
 
 When a bump fails here, read `tests/browser/browser_vimma_firefox_coverage.js` first: it compares
 Firefox's keysets, `ShortcutUtils` and the menu bar with `FIREFOX_SHORTCUTS` in
-`packages/vimma-core/src/keys/firefox-keys.mjs`, and each failure names the row to add (with a fate)
+`packages/vimma-core/src/keys/firefox-keys.ts`, and each failure names the row to add (with a fate)
 or drop. On a Mac it compares them with `FIREFOX_SHORTCUTS_MACOS`, the same rows with macOS's
 chords (`MAC_CHANGES`) and macOS's own keys (`MAC_ONLY`): a macOS failure is fixed there. Then
 run `npm run gen-docs` so `docs/bindings.md` lists the new table.

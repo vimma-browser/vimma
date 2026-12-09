@@ -1131,7 +1131,7 @@ export const VimmaActors = {
   /**
    * One live grep message (`Vimma:Grep`, `Vimma:GrepPreview`, `Vimma:GrepJump`,
    * `Vimma:GrepEnd`) to a frame's current document. The raw reply, unchecked: the caller
-   * parses it (core grep.mjs). Null when the frame has no actor, went away, or did not answer
+   * parses it (core grep.ts). Null when the frame has no actor, went away, or did not answer
    * within `ms`.
    * @param {CanonicalBrowsingContext} bc
    * @param {string} name

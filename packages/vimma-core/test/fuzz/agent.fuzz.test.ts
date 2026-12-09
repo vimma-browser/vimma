@@ -9,8 +9,8 @@ import {
   UNTRUSTED_CLOSE,
   UNTRUSTED_OPEN,
   wrapUntrusted,
-} from "../../src/agent/agent.mjs";
-import type { Answer, ConnId } from "../../src/agent/agent.mjs";
+} from "../../src/agent/agent.ts";
+import type { Answer, ConnId } from "../../src/agent/agent.ts";
 import { FUZZ_TIMEOUT, fuzz, nastyString } from "./harness.ts";
 
 /** Occurrences of `needle` in `text`. */

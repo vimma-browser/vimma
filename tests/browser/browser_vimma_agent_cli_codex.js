@@ -13,9 +13,11 @@
 "use strict";
 
 /* global tidyTask -- from head_vimma_control.js */
+/* global installTools -- from head_vimma_agent_cli.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_agent_cli.js", this);
 
 const { AgentChat } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/agent/AgentChat.sys.mjs",
@@ -123,7 +125,7 @@ async function needCtl() {
 
 /**
  * The fake CLI that setup installs.
- * @type {{ dir: string, bin: string, report: string }}
+ * @type {{ dir: string, bin: string, path: string, report: string }}
  */
 let fake;
 /** @type {AgentConfig | null} */
@@ -172,13 +174,13 @@ const addTidyTask = (task) => add_task(tidyTask(task, tidy));
  * Starts the fake once, untimed, with the PATH its setup test gives it, so that its interpreter
  * has started before setup's `--version` gets VERSION_MS: the first python3 start of a fresh
  * macOS runner took 2 to 5 s, and the first fake the suite runs was listed with no version
- * (#917). @param {string} bin @param {string} dir  the fake's folder
+ * (#917). @param {string} bin @param {string} path  the fake's PATH
  */
-async function startInterpreter(bin, dir) {
+async function startInterpreter(bin, path) {
   const proc = await Subprocess.call({
     command: bin,
     arguments: ["--version"],
-    environment: { PATH: `${dir}:/usr/bin:/bin` },
+    environment: { PATH: path },
     environmentAppend: true,
   });
   await proc.wait();
@@ -196,8 +198,9 @@ add_setup(async () => {
   const bin = PathUtils.join(dir, "codex");
   await IOUtils.copy(repoFile("tests", "browser", "fake_vimma_agent_codex.py"), bin);
   await IOUtils.setPermissions(bin, 0o700);
-  await startInterpreter(bin, dir);
-  fake = { dir, bin, report: PathUtils.join(dir, "report.json") };
+  const path = `${dir}:${await installTools(dir)}`;
+  await startInterpreter(bin, path);
+  fake = { dir, bin, path, report: PathUtils.join(dir, "report.json") };
   Services.env.set("FAKE_CLI_REPORT", fake.report);
   Services.prefs.setStringPref(pathPref("codex"), bin);
   const ctl = await vimmaCtl();
@@ -220,8 +223,8 @@ add_setup(async () => {
 addTidyTask(async function test_setup_finds_codex_with_its_version() {
   const path = Services.env.get("PATH");
   try {
-    // The fake's own folder, and the system's for python3: no real CLI of the machine's.
-    Services.env.set("PATH", `${fake.dir}:/usr/bin:/bin`);
+    // The fake's own folder, and one that runs the system's python3: no CLI of the machine's.
+    Services.env.set("PATH", fake.path);
     const found = await AgentCli.find();
     Assert.deepEqual(
       found.map((f) => f.cli),
@@ -237,7 +240,7 @@ addTidyTask(async function test_setup_finds_codex_with_its_version() {
 addTidyTask(async function test_a_version_killed_for_time_is_said_so() {
   const path = Services.env.get("PATH");
   try {
-    Services.env.set("PATH", `${fake.dir}:/usr/bin:/bin`);
+    Services.env.set("PATH", fake.path);
     // Longer than VERSION_MS: setup waits no longer for it, and says why it lists no version.
     Services.env.set("FAKE_CODEX_VERSION_SLEEP", "8");
     const found = await AgentCli.find();

@@ -4,7 +4,7 @@
 
 // `[tabs] close_last` (docs/specs/close-last-tab.md): what a user close of a window's last tab
 // does. tab-ops.mjs asks `before` ahead of the close and runs what it returns once the tab has
-// closed; core closelast.mjs holds the rules. Only the close keys' runners pass this rule, so a
+// closed; core closelast.ts holds the rules. Only the close keys' runners pass this rule, so a
 // page's window.close(), an agent's close, the tab context menu and Firefox's own ctrl+w keep
 // Firefox's behaviour (behaviour 12, decision 12).
 

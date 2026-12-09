@@ -906,7 +906,7 @@ export function contentRunners(host, page) {
     "history.back": (b, a) => goHistory(b, -(a.count ?? 1)),
     "history.forward": (b, a) => goHistory(b, a.count ?? 1),
     "page.reload": (b) => b.reload(),
-    // Esc in insert (escape.mjs: blur); the focusout recheck that follows stays in normal.
+    // Esc in insert (escape.ts: blur); the focusout recheck that follows stays in normal.
     "mode.normal": (b) => {
       // Esc in copy mode: the frame drops its selection and caret first.
       if (page.browserMode(b) === "visual") VimmaActors.caret(b, "exit");

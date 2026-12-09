@@ -4,11 +4,11 @@
 // gate's queue, and the words its question, its log rows, its notices and the status bar use.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { AgentQueue, mcpActivity } from "../src/agent/agent.mjs";
-import type { Admission } from "../src/agent/agent.mjs";
-import { Transcript } from "../src/agent/agent-chat.mjs";
-import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.mjs";
-import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.mjs";
+import { AgentQueue, mcpActivity } from "../src/agent/agent.ts";
+import type { Admission } from "../src/agent/agent.ts";
+import { Transcript } from "../src/agent/agent-chat.ts";
+import { logCells, promptKey, questionLine } from "../src/agent/agent-prompt.ts";
+import { recordLine, stoppedAtCheckpoint } from "../src/agent/agent-store.ts";
 import {
   ALLOWANCE_WRITES,
   ALLOWANCE_MIN_BODY,
@@ -23,16 +23,16 @@ import {
   fitsAllowance,
   readsAsLasting,
   writeShape,
-} from "../src/api/api-allowance.mjs";
-import { callWhat } from "../src/api/api-agent.mjs";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import type { ApiIndex } from "../src/api/openapi-index.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
+} from "../src/api/api-allowance.ts";
+import { callWhat } from "../src/api/api-agent.ts";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import type { ApiIndex } from "../src/api/openapi-index.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
 
 const pathParams = (...names: string[]) =>
   names.map((name) => ({ name, in: "path", required: true, schema: { type: "string" } }));
@@ -190,6 +190,9 @@ describe("when m is offered (behaviours 39, 40 and 50)", () => {
       op("x", "/orders/{id}/pay"),
       op("x", "/a", "Place order"),
       op("x", "/a", "Complete purchase"),
+      op("placeOr\u200Bder"),
+      op("x", "/orders/{id}/can\u200Dcel"),
+      op("x", "/a", "Re\u00ADmoves a member"),
     ]) {
       expect(readsAsLasting(lasting), JSON.stringify(lasting)).toBe(true);
     }
@@ -1610,6 +1613,10 @@ describe("a recorded service", () => {
     const ids = Array.from({ length: 60_000 }, (_, i) => `id${i}`);
     expect(offerLine({ productId: ids })).toBeNull();
     expect(offerLine({ productId: "123", substitution: "CANCEL_LINE" })).toBeNull();
+    // An invisible character inside such a value neither hides it nor parts its words.
+    expect(offerLine({ productId: "123", substitution: "CAN\uFEFFCEL_LINE" })).toBeNull();
+    expect(offerLine({ productId: "123", substitution: " CAN\uFEFFCEL_LINE " })).toBeNull();
+    expect(offerLine({ productId: "123", source: "us\u200Ber.email" })).toBeNull();
   });
 
   test("account names in camelCase, snake_case and with digits withhold m (third review)", () => {
@@ -1623,6 +1630,23 @@ describe("a recorded service", () => {
       "userTotpSecret",
       "enable2faForUser",
       "ENABLE_2FA",
+    ]) {
+      const op = rest({
+        id: "post-api-x",
+        path: "/api/x",
+        body: { type: "json", fields: { [name]: "string" } },
+      });
+      const own = recordedIndex(describing([op]));
+      expect(offer(send(op.id, { body: { [name]: "1" } }, own), {}, SHOP, own), name).toBeNull();
+    }
+  });
+
+  test("account names are read through invisible characters", () => {
+    for (const name of [
+      "userNa\u200Bme",
+      "enable2\u200BfaForUser",
+      "two\u00ADFactor",
+      "e\u2060mail",
     ]) {
       const op = rest({
         id: "post-api-x",
@@ -2010,5 +2034,26 @@ describe("a covered write's notice names its fields", () => {
         more: 0,
       }),
     ).toBe("shop POST https://shop.example/api/basket/items AddToList id 7 (allowed, 1 of 50)");
+  });
+
+  test("a write that is not an object names nothing; a field without a name and value is left out", () => {
+    const bare = "shop POST https://shop.example/api/basket/items (allowed, 1 of 50)";
+    expect(allowanceNotice(request, 1, 50, null)).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, "product 3")).toBe(bare);
+    expect(allowanceNotice(request, 1, 50, { fields: "product 3", more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items no body (allowed, 1 of 50)",
+    );
+    const fields = [
+      null,
+      "product 3",
+      { name: "a" },
+      { value: "b" },
+      { name: 1, value: "c" },
+      Object.assign(function named() {}, { value: "d" }),
+      { name: "quantity", value: "1" },
+    ];
+    expect(allowanceNotice(request, 1, 50, { fields, more: 0 })).toBe(
+      "shop POST https://shop.example/api/basket/items quantity 1 (allowed, 1 of 50)",
+    );
   });
 });

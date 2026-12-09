@@ -9,7 +9,7 @@
 // two queries of the parent's, sends nothing unasked and listens to no event. `Collect` replies
 // with each target's rectangle and kind and an index, and nothing else: no text, link address or
 // field value ever leaves the frame, and the parent checks the reply's shape
-// (core frame-hints.mjs, parseFrameHintsReply). `Press` presses one target of the last
+// (core frame-hints.ts, parseFrameHintsReply). `Press` presses one target of the last
 // collection, as the user's own hint does in a page (VimmaChild's Vimma:ActivateHint). A box
 // found only by its listeners, half or more of it covered by the targets inside, gets no label
 // of its own (containers). A

@@ -1,7 +1,7 @@
 // docs/specs/agent-chat-v2.md Behaviour 28, V21: an empty transcript introduces the window with
 // three starter tasks, as text, and the five keys a first task needs.
 import { describe, expect, test } from "vitest";
-import { emptyTranscript } from "../src/agent/agent-chat-intro.mjs";
+import { emptyTranscript } from "../src/agent/agent-chat-intro.ts";
 
 describe("the empty transcript", () => {
   test("shows the three starter tasks as examples", () => {

@@ -225,12 +225,15 @@ export function fileTypeErrors(files: string[]): string[] {
  * @param files  every file git tracks under vimma/, relative to it
  */
 export function generatedFolderErrors(files: string[]): string[] {
-  return files
-    .filter((f) => /^(core|erased)(\/|$)/.test(f))
-    .map(
-      (f) =>
-        `vimma/${f}: git tracks a path in a folder that npm run sync-core or sync-browser writes; remove it from git`,
-    );
+  return (
+    files
+      // Case-insensitive: on macOS's file system, Erased/ is the folder sync-browser writes.
+      .filter((f) => /^(core|erased)(\/|$)/i.test(f))
+      .map(
+        (f) =>
+          `vimma/${f}: git tracks a path in a folder that npm run sync-core or sync-browser writes; remove it from git`,
+      )
+  );
 }
 
 /** A plain string in vimma/moz.build: no quote, bracket, `#`, `;` or backslash inside. */

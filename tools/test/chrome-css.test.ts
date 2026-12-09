@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tempDir } from "./temp-dir.ts";
-import { TEXT_TOKENS } from "../../packages/vimma-core/src/config/theme.mjs";
+import { TEXT_TOKENS } from "../../packages/vimma-core/src/config/theme.ts";
 
 // Spec docs/specs/m7-a11y.md: Vimma's chrome CSS draws text only in tokens whose contrast
 // packages/vimma-core/test/a11y.test.ts checks, dims nothing with opacity (which would undo

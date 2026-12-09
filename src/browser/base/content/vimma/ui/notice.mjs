@@ -12,7 +12,7 @@
 // text again while it is still shown is not announced again.
 //
 // How long it stays grows with its length, and each window keeps its last notices for
-// `:messages` (core notice.mjs; docs/specs/m2-tab-keys.md, Since changed; issue #1686).
+// `:messages` (core notice.ts; docs/specs/m2-tab-keys.md, Since changed; issue #1686).
 
 import { NOTICE_BASE_MS, noticeDuration, rememberNotice } from "../core/notice.mjs";
 

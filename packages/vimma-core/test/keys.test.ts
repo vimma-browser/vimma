@@ -7,9 +7,9 @@ import {
   displayBinding,
   chordFromEvent,
   KeyNotationError,
-} from "../src/keys/keys.mjs";
+} from "../src/keys/keys.ts";
 
-import type { Chord } from "../src/keys/keys.mjs";
+import type { Chord } from "../src/keys/keys.ts";
 
 /** The chord a keydown makes, failing the test where it makes none. */
 const made = (chord: Chord | null): Chord => {
@@ -328,7 +328,7 @@ describe("chordFromEvent: Option and AltGr characters", () => {
   });
 });
 
-// The messages are what a config error shows (keymap.mjs wraps them with the config path).
+// The messages are what a config error shows (keymap.ts wraps them with the config path).
 describe("key notation errors", () => {
   test("KeyNotationError is named as such", () => {
     expect(new KeyNotationError("x").name).toBe("KeyNotationError");

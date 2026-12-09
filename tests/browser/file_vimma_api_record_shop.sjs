@@ -58,6 +58,7 @@
 //                                    'null' is not supported" unless assortment is FI, and 400
 //                                    unless locale is fi_FI and version is 2.1.0
 //   GET    /api/disclaimer?locale=   a text the page loads with its own spelling, fi-FI
+//   GET    /api/store/catalog        a list of stores longer than the recorder reads of a reply
 //   GET    /api/store/token?storeId=  { storeToken }, the store's token for its favourites, with
 //                                    the same checks as the store's search
 //   POST   /api/store/favourites     { product }, needs `X-Shop-Build` and `X-Store-Token` equal
@@ -679,6 +680,10 @@ function api(request, state, body) {
     const names = PRODUCTS.filter((p) => p.name.toLowerCase().includes(q)).map((p) => p.name);
     return { status: 200, type: "text/plain; charset=utf-8", text: JSON.stringify(names) };
   }
+  if (path === "/api/store/catalog" && method === "GET") {
+    const stores = Array.from({ length: 40_000 }, (_, i) => ({ id: i, name: `Store ${i}` }));
+    return reply(200, { stores });
+  }
   if (path === "/api/stores" && method === "GET") {
     const stores = [{ id: 1, city: "Helsinki" }];
     return { status: 200, type: "application/javascript", text: JSON.stringify({ stores }) };
@@ -990,6 +995,7 @@ function apiPaths() {
     "/api/catalog/search",
     "/api/store/search",
     "/api/store/products",
+    "/api/store/catalog",
     "/api/edition/search",
     "/api/disclaimer",
     "/api/store/token",

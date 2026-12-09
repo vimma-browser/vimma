@@ -5,14 +5,8 @@
 // signal marks the operation stale at once is the caller's policy, not this module's.
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import {
-  driftOf,
-  driftStep,
-  replyFits,
-  staleError,
-  staleText,
-} from "../src/api/recorded-drift.mjs";
-import { readDescription } from "../src/api/recorded-description.mjs";
+import { driftOf, driftStep, replyFits, staleError, staleText } from "../src/api/recorded-drift.ts";
+import { readDescription } from "../src/api/recorded-description.ts";
 
 const read = readDescription(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),

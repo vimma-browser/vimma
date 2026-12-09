@@ -37,10 +37,10 @@ import {
   tabAddSpec,
   specLocation,
   isStale,
-} from "../src/api/api-services.mjs";
-import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.mjs";
-import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "../src/api/api-reply.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+} from "../src/api/api-services.ts";
+import { INDEX_VERSION, indexDescription } from "../src/api/openapi-index.ts";
+import { MAX_MAX_CHARS, MIN_MAX_CHARS } from "../src/api/api-reply.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 
 const PETSTORE = readFileSync(new URL("./fixtures/openapi/petstore.json", import.meta.url), "utf8");
 
@@ -822,6 +822,15 @@ describe("the cached index", () => {
     expect(
       readCacheEntry(text, cacheKeySource({ kind: "url", url: "https://example.org/x" })),
     ).toBe(null);
+  });
+
+  test("an entry whose time of checking is not a finite number is not used", () => {
+    const key = cacheKeySource(url);
+    const text = cacheEntryText({ key, etag: null, checked: 1, index });
+    expect(readCacheEntry(text, key)).not.toBe(null);
+    for (const checked of ['"1"', "1e999"]) {
+      expect(readCacheEntry(text.replace('"checked":1', `"checked":${checked}`), key)).toBe(null);
+    }
   });
 
   test("an entry of another converter version, or not an index, is not used", () => {

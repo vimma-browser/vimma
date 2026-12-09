@@ -187,7 +187,7 @@ describe("chrome code", () => {
     expect(text).not.toMatch(/lazy\s*\[|nsIProcess|\/bin\/sh|"sh"|"-c"/);
     // clamArguments: fixed, with the path last, after `--`.
     const core = readFileSync(
-      join(ROOT, "packages/vimma-core/src/agent/agent-downloads.mjs"),
+      join(ROOT, "packages/vimma-core/src/agent/agent-downloads.ts"),
       "utf8",
     );
     expect(core).toMatch(/"--alert-exceeds-max=yes",\s*"--",\s*path,\s*\]/);
@@ -271,14 +271,14 @@ describe("chrome code", () => {
     expect(text).toContain(
       "await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));",
     );
-    const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.mjs"), "utf8");
+    const core = readFileSync(join(ROOT, "packages/vimma-core/src/agent/agent-cli.ts"), "utf8");
     expect(core).toContain('versionArgs: Object.freeze(["--version"]),');
     expect(core).toContain(
       'if (!/^[0-9a-f]{16,64}$/.test(mark)) throw new Error("the mark is not hex");\n' +
         '  return ["-l", "-i", "-c", `echo ${mark}; /usr/bin/printenv PATH; echo ${mark}`];',
     );
-    expect(core).toContain("args: (/** @type {RunArgs} */ o) => claudeArguments(o),");
-    expect(core).toContain("args: (/** @type {RunArgs} */ o) => codexArguments(o),");
+    expect(core).toContain("args: (o: RunArgs) => claudeArguments(o),");
+    expect(core).toContain("args: (o: RunArgs) => codexArguments(o),");
     expect(core).toContain('args: Object.freeze(["mcp", "list", "--json"]),');
     // Codex's task is on stdin (`-`), its ticket forwarded by name to vimma-ctl and set empty
     // for its own commands (C3).
@@ -286,7 +286,7 @@ describe("chrome code", () => {
     expect(core).toContain(
       '...TICKET_VARIABLES.flatMap((name) => ["-c", `shell_environment_policy.set.${name}=""`]),',
     );
-    expect(core).toContain("input: (/** @type {string} */ text) => userLine(text),");
+    expect(core).toContain("input: (text: string) => userLine(text),");
     expect(core).toMatch(
       /"--permission-mode",\s*"dontAsk",\s*\.\.\.\(model \? \["--model", model\] : \[\]\),/,
     );

@@ -9,7 +9,7 @@
 // same code; and it needs no `:mcp on`, which opens the socket to every local process. Sending
 // a task with `Enter` grants the conversation's connection, with no question, until that task
 // ends; `ask` (`ctrl+Enter`) ends that grant so every step asks. The model loop is vimma-core's,
-// the one the bench measures. Each conversation keeps its transcript (core agent-chat.mjs), built
+// the one the bench measures. Each conversation keeps its transcript (core agent-chat.ts), built
 // from the loop's events and the gate's events for its connection, which the chat window
 // (ui/agent-chat.mjs) draws. Each conversation is also kept across restarts (B15, Behaviour
 // 19-23): its messages, the agent's replies and Vimma's own task summaries, never page text or

@@ -2,7 +2,7 @@
 // 62), read narrowly: the kept values a `y` would not write, the stale ids a `n` keeps, and a diff
 // that is not one Vimma made.
 import { describe, expect, test } from "vitest";
-import { diffText, keptAgainNotice, MAX_SHOWN_IDS } from "../src/api/recorded-diff.mjs";
+import { diffText, keptAgainNotice, MAX_SHOWN_IDS } from "../src/api/recorded-diff.ts";
 
 const none = {
   added: [],

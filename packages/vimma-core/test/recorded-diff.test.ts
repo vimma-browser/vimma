@@ -15,19 +15,21 @@ import {
   diffText,
   diffValues,
   droppedRelabels,
+  idList,
   narrowedOnly,
   keptAgainNotice,
   mergedDescription,
   narrowedReadOps,
   recordedAgain,
   replaceQuestion,
-} from "../src/api/recorded-diff.mjs";
+} from "../src/api/recorded-diff.ts";
 import {
   MAX_RECORDED_OPERATIONS,
   descriptionText,
   readDescription,
-} from "../src/api/recorded-description.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-description.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 
 const shop = (): RecordedDescription =>
   JSON.parse(
@@ -728,5 +730,140 @@ describe("a new recording of a kept service (decision 62)", () => {
       id: `get-api-x${i}`,
     }));
     expect(recordedAgain(shop(), fresh, [READ], [])).toBeNull();
+  });
+});
+
+describe("what the caller hands in, of any shape", () => {
+  const ops = (...list: unknown[]) => ({ operations: list }) as unknown as RecordedDescription;
+  const op = (id: string) => shop().operations.find((o) => o.id === id)!;
+
+  test("a description that is not one, or an operation that is not an object, holds nothing", () => {
+    expect(diffDescriptions({} as never, ops("x", 5), [])).toEqual(none);
+    expect(diffDescriptions(ops(), ops({ id: null }), [null as never])).toEqual({
+      ...none,
+      added: [""],
+      onlyGone: [""],
+    });
+    expect(diffDescriptions(ops(), ops(), null as never).onlyGone).toEqual([]);
+    expect(mergedDescription(null as never, ops())).toEqual({ operations: [] });
+  });
+
+  test("of two operations with one id, the first is the one compared", () => {
+    const other = { ...op(READ), method: "HEAD" };
+    expect(diffDescriptions(ops(op(READ)), ops(other, op(READ)), []).changed).toEqual([READ]);
+  });
+
+  test("a Content-Type a y stops sending is null, never undefined", () => {
+    const kept = changed(WRITE, (o) => (o.contentType = "application/vnd.shop+json"));
+    expect(diffDescriptions(kept, shop(), []).media).toEqual([[WRITE, null, "Content-Type"]]);
+  });
+
+  test("a default is text, a boolean or a whole number; a header only text (keptLineRefused)", () => {
+    const fresh = {
+      headers: [
+        ["X-A", 1],
+        ["X-B", "2"],
+      ],
+      defaults: ["ab", [5, "x"], ["store", 42], ["on", true], ["half", 1.5], ["big", 2 ** 53]],
+      more: 0,
+    };
+    expect(diffValues({}, fresh)).toEqual({
+      values: [
+        { table: "defaults", name: "store", was: null, value: 42 },
+        { table: "defaults", name: "on", was: null, value: true },
+        { table: "headers", name: "X-B", was: null, value: "2" },
+      ],
+    });
+  });
+
+  test("the file's token_header is refused as a kept header's name", () => {
+    const fresh = { headers: [["X-Client", "web"]], defaults: [], more: 0 };
+    expect(diffValues({ tokenHeader: "x-client" }, fresh)).toEqual({ refused: [["headers", 1]] });
+  });
+
+  test("a header's name matches the file's in ASCII case only, as HTTP's names do", () => {
+    expect(diffValues({ headers: [["X-\u00df", "a"]] }, { headers: [["X-SS", "b"]] })).toEqual({
+      values: [{ table: "headers", name: "X-SS", was: null, value: "b" }],
+    });
+  });
+
+  test("a name twice: the file's first line, and the new recording's first value, hold", () => {
+    const file = {
+      headers: [
+        ["X-A", "1"],
+        ["x-a", "2"],
+      ],
+      defaults: [],
+    };
+    expect(diffValues(file, { headers: [["X-A", "2"]] })).toEqual({
+      values: [{ table: "headers", name: "X-A", was: "1", value: "2" }],
+    });
+    expect(
+      diffValues(
+        {},
+        {
+          defaults: [
+            ["a", "1"],
+            ["a", "2"],
+          ],
+        },
+      ),
+    ).toEqual({
+      values: [
+        { table: "defaults", name: "a", was: null, value: "1" },
+        { table: "defaults", name: "a", was: "1", value: "2" },
+      ],
+    });
+  });
+
+  test("a value change of the wrong shape is skipped, and one with no old value is new", () => {
+    const values = [null, { table: "defaults", name: "a", value: 1 }];
+    expect(diffText({ ...none, values } as never)).toBe(
+      "1 value the site sent every time: a 1 (new)",
+    );
+  });
+
+  test("an id that is not text is shown as an empty one", () => {
+    expect(idList("still stale", [null as never, "get-a"])).toBe('still stale: "", get-a');
+    expect(idList("still stale", null as never)).toBe("still stale: ");
+    expect(diffText({ ...none, added: [null as never], media: [[null, null]] } as never)).toBe(
+      '1 new, not kept: "" · "" no longer sends Accept',
+    );
+    expect(diffText({ ...none, media: [[null, "text/plain", "Content-Type"]] } as never)).toBe(
+      '"" sends Content-Type text/plain',
+    );
+  });
+
+  test(`exactly ${MAX_SHOWN_IDS} media types are all named, with nothing more to count`, () => {
+    const media = Array.from({ length: MAX_SHOWN_IDS }, (_, i) => [`get-${i}`, null]);
+    expect(diffText({ ...none, media } as never)).not.toContain("more");
+  });
+
+  test("a question, a narrowing and a relabel of no diff change nothing and never throw", () => {
+    expect(replaceQuestion({ name: "shop", site: "shop.example", diff: null as never })).toBe(
+      "shop was recorded again on shop.example: no operation changed. Replace what it saw? " +
+        "Agents get no new operation.   y replace · n keep the old one",
+    );
+    const dropped = [null as never];
+    expect(replaceQuestion({ name: "s", site: "s.example", diff: none, dropped })).toContain(
+      'no longer labelled reads: ""',
+    );
+    expect(narrowedOnly([READ], null as never)).toEqual([READ]);
+    expect(narrowedOnly(null as never, none)).toEqual([]);
+    expect(droppedRelabels([READ], null as never)).toEqual([]);
+    expect(droppedRelabels(null as never, { ...none, changed: [READ] })).toEqual([]);
+    expect(narrowedReadOps(null as never, none)).toEqual([]);
+  });
+
+  test("a merge sorts its operations by code unit", () => {
+    const cmp = comparatorOf<RecordedOperation>(
+      () => mergedDescription(shop(), shop()),
+      hasKey("kind"),
+    );
+    expectOrderSigns(
+      cmp,
+      [op(GQL), op(READ), op(WRITE)].sort((a, b) => (a.id < b.id ? -1 : 1)),
+      op(READ),
+    );
   });
 });

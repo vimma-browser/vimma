@@ -1,4 +1,4 @@
-// Fuzzing workspace routing (routes.mjs): `[[routes]]` rules and the URLs they match. A rule
+// Fuzzing workspace routing (routes.ts): `[[routes]]` rules and the URLs they match. A rule
 // that matched a host outside its domain would open that site with the workspace's cookies.
 // Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
@@ -12,8 +12,8 @@ import {
   resolveRoutes,
   routeDomainFor,
   validateRoutes,
-} from "../../src/config/routes.mjs";
-import { appendRouteFileText, parseRoutesFile } from "../../src/config/routes-file.mjs";
+} from "../../src/config/routes.ts";
+import { appendRouteFileText, parseRoutesFile } from "../../src/config/routes-file.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 
 /** The one route a valid rule resolves to; throws when it resolves to none. */

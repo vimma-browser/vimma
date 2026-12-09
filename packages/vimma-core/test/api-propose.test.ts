@@ -21,11 +21,12 @@ import {
   scopeProblem,
   signInOf,
   widening,
-} from "../src/api/api-propose.mjs";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
-import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.mjs";
-import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
+} from "../src/api/api-propose.ts";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
+import { MAX_PURPOSE_CHARS, parseServiceFile } from "../src/config/apis-file.ts";
+import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { comparatorOf, expectOrderSigns } from "./comparator.ts";
 
 const PET = {
   name: "petstore",
@@ -648,6 +649,22 @@ describe("a purpose and only (behaviours 35 and 36)", () => {
     expect(refusal({ ...PET, purpose: PURPOSE, only: ["/a/../b"] })).toMatch(/can match no/);
   });
 
+  // test/comparator.ts: V8 cannot tell the tie-break's mutants apart through the order.
+  test("the tags' comparator orders by count, then by name, and gives 0 on a tie", () => {
+    const tagCount = (x: unknown) => Array.isArray(x) && typeof x[1] === "number";
+    const cmp = comparatorOf<[string, number]>(
+      () => scopeProblem(described({ a: 101 }), proposal({})),
+      tagCount,
+    );
+    const counts: [string, number][] = [
+      ["z", 5],
+      ["a", 2],
+      ["b", 2],
+      ["c", 1],
+    ];
+    expectOrderSigns(cmp, counts, ["a", 2]);
+  });
+
   test("a description of more than 100 operations without only is refused with its tags", () => {
     expect(PROPOSED_MAX_OPERATIONS).toBe(100);
     const index = described({ issues: 60, pulls: 24, repos: 70, gists: 3 });
@@ -1082,6 +1099,16 @@ describe("the edges of a proposal's values", () => {
         "Vimma already has a service named petstore, and your only adds no operation to the 5 " +
         "in force: use it (vimma_api_find)",
     });
+    // Even when its only would keep none on its own.
+    const none = widening(index, { spec: PET.spec, base: PET.base, only: [] }, proposal(["x"]));
+    expect(none).toHaveProperty("taken");
+  });
+
+  test("a proposal without its checked purpose or only is not written", () => {
+    const p = proposal();
+    const refused = { error: "the proposal is not one Vimma checked; nothing was written" };
+    expect(proposalFile(null, { ...p, purpose: undefined } as never)).toEqual(refused);
+    expect(proposalFile(null, { ...p, only: undefined } as never)).toEqual(refused);
   });
 
   test("a name is never taken from a host of api and www alone", () => {
@@ -1111,6 +1138,12 @@ describe("the edges of :api add's servers", () => {
       "no server of the description passes the rules for base (https, not a local address): " +
         "http://{region}.pets.example",
     );
+    // Nor is one whose variable has no values listed as it is.
+    const url = "http://{region}.pets.example";
+    const templates = [{ url, variables: { region: null } }];
+    expect(error(addBase({ servers: [url], templates }, SPEC))).toBe(
+      `no server of the description passes the rules for base (https, not a local address): ${url}`,
+    );
   });
 
   test("a template with a variable without values is listed as it is", () => {
@@ -1119,6 +1152,19 @@ describe("the edges of :api add's servers", () => {
     expect(error(addBase({ servers: [url], templates }, SPEC))).toBe(
       `the description names several servers: ${url}; give the one you mean after the address ` +
         "(or after the name)",
+    );
+  });
+
+  test("a template's addresses past the seven checked are counted unchecked", () => {
+    // Only the addresses listed and one more are made and checked, so that a template of many
+    // values costs nothing; the rest count as more, local ones too.
+    const url = "https://{host}/api";
+    const hosts = [..."abcdefg"].map((c) => `${c}.pets.example`);
+    const templates = [{ url, variables: { host: [...hosts, "localhost", "127.0.0.1"] } }];
+    const shown = hosts.slice(0, 6).map((h) => `https://${h}/api`);
+    expect(error(addBase({ servers: [url], templates }, SPEC))).toBe(
+      `the description names several servers: ${shown.join(", ")}, +3 more; give the one you ` +
+        "mean after the address (or after the name)",
     );
   });
 

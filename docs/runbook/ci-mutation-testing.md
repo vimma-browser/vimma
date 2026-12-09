@@ -24,7 +24,7 @@ Reading the issue and the report:
 Locally: `npm run mutation` (the first full run takes many hours; later runs reuse
 `reports/mutation/stryker-incremental.json` and re-test only changed files, `npx stryker run --force`
 to redo everything);
-`npx stryker run --mutate packages/vimma-core/src/page/pageurl.mjs` for one file (148 mutants,
+`npx stryker run --mutate packages/vimma-core/src/page/pageurl.ts` for one file (148 mutants,
 under a minute).
 
 How it runs, and why: `@stryker-mutator/vitest-runner` runs the core's tests
@@ -45,7 +45,7 @@ does not cancel the others). Each mutates one shard of the core's files, `MUTATI
 the smallest shard so far, so the same tree always gives the same split (about 132 KB of source
 and 3,800 mutants a shard). `node tools/mutation/shard.ts 10` prints the split, and
 `MUTATION_SHARD=8 MUTATION_SHARDS=10 npx stryker run` runs one shard locally. Measured locally
-on 4 runners of a 12-core machine at load 20: shard 8 of 10 (toml.mjs and 8 more files,
+on 4 runners of a 12-core machine at load 20: shard 8 of 10 (toml.ts and 8 more files,
 3,996 mutants) took 47 minutes, and keys.mjs with 4 more files (2,087 mutants) took 22. A
 shard job is estimated at 30 to 60 minutes of Stryker plus about 5 of setup, well inside the
 180-minute limit. Each job's summary has its shard's score. The report job merges the shards'

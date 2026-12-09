@@ -808,7 +808,7 @@ describe("TypeScript core modules", () => {
     cpSync(SRC, src, { recursive: true });
     writeFileSync(
       join(src, "keys/zz-typed-pilot.ts"),
-      'import { parseKey } from "./keys.mjs";\nexport const pilot = (s: string): unknown => parseKey(s);\n',
+      'import { parseKey } from "./keys.ts";\nexport const pilot = (s: string): unknown => parseKey(s);\n',
     );
     const out = tempDir("vimma-sync-core-real-out-");
     syncCore(src, out);

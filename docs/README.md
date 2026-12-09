@@ -137,7 +137,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [m0-app-version](specs/m0-app-version.md), [release-versioning](specs/release-versioning.md),
   [m6-packaging](specs/m6-packaging.md), [rpm-package](specs/rpm-package.md),
   [flatpak](specs/flatpak.md), [macos-build](specs/macos-build.md),
-  [macos-homebrew](specs/macos-homebrew.md), [m0-updater](specs/m0-updater.md),
+  [macos-homebrew](specs/macos-homebrew.md), [nix-package](specs/nix-package.md),
+  [m0-updater](specs/m0-updater.md),
   [m6a-updater](specs/m6a-updater.md), [update-notices](specs/update-notices.md),
   [site-keys-mirror](specs/site-keys-mirror.md).
 

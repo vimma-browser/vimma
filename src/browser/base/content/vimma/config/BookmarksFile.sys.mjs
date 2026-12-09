@@ -6,10 +6,10 @@
 // the mirror, Vimma's write-back, the outside write-back and `:bookmarks export`). One per app,
 // started and fed by ConfigHost: it hands over config.toml's text after each read (inline tables,
 // D2) and calls `tick` on each of its polls. The file is read beside config.toml's path (D1),
-// settled (D15), checked by core's bookmarks-file.mjs, and applied to each table's workspace
+// settled (D15), checked by core's bookmarks-file.ts, and applied to each table's workspace
 // folder in Places as one plan (D4-D6). A change made in Places to a mirrored folder (the Library,
 // Sync, an import) is written to the file a second after its burst under `write_back = "all"`,
-// the default, merged three ways with the file and the base (core's bookmarks-merge.mjs,
+// the default, merged three ways with the file and the base (core's bookmarks-merge.ts,
 // Behaviour 13), and put back from the file under "vimma" and "none" (Behaviour 14); one made from
 // a private window is never written (Behaviour 12). A file with an error, or a missing file
 // after one existed, pauses both directions (D9) until it reads again or `:bookmarks forget`

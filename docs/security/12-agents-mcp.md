@@ -1828,7 +1828,9 @@ the page's own and can carry tokens it put there; they come only from the agent'
   away or whose process ends during the check does not), or whose pressed control has a phrase
   of the fixed list (`PAY_PHRASES`, six languages, with the words of a purchase's last step and
   not those of a button that only leads to a checkout; [mcp-form-count](../specs/mcp-form-count.md)
-  FC2) as whole words in its text, accessible name, title or value; the accessible name includes
+  FC2) as whole words in its text, accessible name, title or value, compared in both case folds
+  (lower case, and upper case then lower case, after NFKC), and read both without its invisible
+  and control characters and with each as a break between words; the accessible name includes
   the text its `aria-labelledby` names, which the element list shows the model as the control's
   `caption` (issue #693), so the check reads every name the model is shown. Its question **must**
   name the button (for a key step, its keys), the host of
@@ -1865,6 +1867,8 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`test_checkpoint_notice_log_row_and_notification`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
   [`card fields alone, and a pay phrase alone, make a payment step; neither makes none`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a phrase inside another word is not one`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`a phrase is matched in both case folds`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`a phrase is read through invisible characters`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`the words of a purchase's last step are pay phrases`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a button that only leads to a checkout is not a pay phrase`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`property: a phrase of the list, with any text around it apart by a space, matches`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
@@ -2175,7 +2179,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service name of `apis/`, never the page's text, and the validator and both renderers
   refuse any other value, so a page cannot write it. A Swagger 2.0 description **must** be read
   only through its lift to 3.0 ([agent-apis](../specs/agent-apis.md) decision 45,
-  `api/swagger-lift.mjs`), in the index worker, before the converter, which then holds the
+  `api/swagger-lift.ts`), in the index worker, before the converter, which then holds the
   result to every rule of a 3.x description: the lift reads own properties only, defines each
   key it copies as an own property, copies each object once without recursion, never changes
   the description, makes nothing a 3.x description could not say, and stays smaller than the
@@ -2407,7 +2411,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   the service takes nor learn the token from a reply that echoes a value of its own. A query
   parameter the description requires under that name is not asked of the agent; a path
   parameter of that name stays required, so such an operation cannot be called. `token_query`
-  is a name of RFC 3986 unreserved characters (`apis-file.mjs`, `tokenQueryProblem`) and is an
+  is a name of RFC 3986 unreserved characters (`apis-file.ts`, `tokenQueryProblem`) and is an
   error beside `token_header`. The request carries no `Referer` (a channel of the parent's,
   following no redirect) and adds nothing to the history.
   With `auth = "basic"` the field takes a user name and a password as `user name:password` (a
@@ -3038,10 +3042,15 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   parts as the request builder encodes them, so that every path argument is read from it, and
   no segment of the path holds two arguments (`/{a}.{b}`), whose split would be a guess; the method is not
   `DELETE`; the operation's id, path and summary, split into words at every character that is
-  not a letter and at every change of case, hold none of the payment phrases of
+  not a letter and at every change of case, each word read in both case folds, and text with an
+  invisible character (a format character such as a zero-width space, another character Unicode
+  marks as ignorable such as a variation selector, or a control character other than white
+  space) read both without it and with it as a break between words, hold none of the payment phrases of
   [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 and none of the words delete, remove,
   destroy, cancel, revoke, transfer, archive, merge, publish, invite and send, each matched as a
-  whole word with its endings (`removal`, `cancelled`, `sent`, `payment`); and the question is
+  whole word with its endings (`removal`, `cancelled`, `sent`, `payment`). A word is split at
+  each capital letter, so words are matched as whole camelCase parts: a capital inside a word
+  (`myOrdErs`) parts it, and such a name is not read as holding `orders`. The question is
   not a batch's (M85, which keeps `y` and `n`). The hint names what it allows: the operation,
   the values of every path argument but the last (the agent's, cleaned to one line and cut at
   40 columns each) and the name of the last, which is free
@@ -3124,6 +3133,8 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   [`m is offered only under a grant, on a single write of a kept service`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is never offered for DELETE, a payment phrase, a batch or write_allowance false`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`m is never offered for an operation that reads as deleting, revoking or sending`](../../packages/vimma-core/test/api-allowance.test.ts),
+  [`a word is read through invisible characters`](../../packages/vimma-core/test/api-words.test.ts),
+  [`account names are read through invisible characters`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a covered write has the body keys, query names and path arguments but the last of the one asked`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`a covered write's body is at most twice the one asked, or 2,000 characters`](../../packages/vimma-core/test/api-allowance.test.ts),
   [`the hint names the fixed arguments and the free one`](../../packages/vimma-core/test/api-allowance.test.ts),

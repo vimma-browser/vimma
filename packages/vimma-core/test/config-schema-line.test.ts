@@ -1,10 +1,10 @@
 // config.toml has no schema (#1379, spec m5-config-load decision 8): every key is valid in every
 // file, and a `schema` line, whatever its value, is accepted and ignored.
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
-import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { parseConfig } from "../src/config/config.ts";
+import { formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
 
-import type { ResolvedConfig } from "../src/config/config.mjs";
+import type { ResolvedConfig } from "../src/config/config.ts";
 
 const toml = (...lines: string[]) => lines.join("\n") + "\n";
 

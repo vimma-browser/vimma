@@ -20,11 +20,11 @@ import {
   parseAgentKeys,
   refusalReason,
   shownKeys,
-} from "../src/agent/agent-keys.mjs";
-import { FILL_INVISIBLE } from "../src/agent/agent-act.mjs";
+} from "../src/agent/agent-keys.ts";
+import { FILL_INVISIBLE } from "../src/agent/agent-act.ts";
 import { budget } from "./budget.ts";
-import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 
 const ids = (keys: string) => {
   const r = parseAgentKeys(keys);
@@ -113,7 +113,7 @@ describe("the whitelist (D9)", () => {
   });
 
   // keyboard-logins decision 14: the login key's default keys are refused by name, from Vimma's
-  // own defaults, so a change of defaults.mjs or the dispatcher shows here.
+  // own defaults, so a change of defaults.ts or the dispatcher shows here.
   test("the login key's default keys gl and ctrl+b s are refused", () => {
     expect(refusal("gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);
     expect(refusal("j gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);
