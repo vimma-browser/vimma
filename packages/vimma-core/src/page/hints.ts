@@ -334,7 +334,7 @@ export function hintStatus(state: HintState):
 /**
  * Whether a select opens its new tab in the foreground: always for the switching action; for
  * `gF`, when the completing key is a letter typed upper case, Caps Lock included (a letter
- * arrives lower case with shift set, keys.mjs normaliseKey). The keys before it only narrow.
+ * arrives lower case with shift set, keys.ts normaliseKey). The keys before it only narrow.
  */
 function switches(action: HintAction, chord: Chord) {
   if (action === "hint.follow_new_tab_fg") return true;
@@ -656,7 +656,7 @@ export function hintCollectReason({
 /**
  * A `Vimma:CollectHints` reply from a content process, which may be compromised: a fresh copy
  * with only the known fields, each of its exact type and within the caps, or null if anything
- * is wrong. Never throws. The hint counterpart of `parseDescriptor` (editable.mjs). A
+ * is wrong. Never throws. The hint counterpart of `parseDescriptor` (editable.ts). A
  * collection gets only the kind of target it asked for: text blocks for element focus, never
  * a block for `f` or `gF`, so a block is never followed and a link never outlined; an agent's
  * collection (`texts`) only links, with their text; an agent's `vimma_elements` (`elements`) every

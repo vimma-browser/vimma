@@ -20,7 +20,7 @@
  * clear(). What it returns holds names only: a header's, a cookie's, an operation id and a field
  * path that the source's reply shape already names.
  *
- * Pure: RecordingShapes (recorded-shape.mjs) feeds it each observed request.
+ * Pure: RecordingShapes (recorded-shape.ts) feeds it each observed request.
  */
 import { tokenHeaderProblem } from "../config/apis-file.ts";
 import { MAX_STORAGE_KEYS_READ, STORAGE_KEY } from "./recorded-description.ts";
@@ -41,9 +41,9 @@ export const MAX_DERIVED_CHARS = 4096;
  * space, so that no line break can start another header (as apis-file's header values).
  */
 const VALUE = new RegExp(`^[\\x21-\\x7e]{${MIN_DERIVED_CHARS},${MAX_DERIVED_CHARS}}$`);
-/** A cookie's name, an RFC 6265 token (recorded-description.mjs's COOKIE_NAME). */
+/** A cookie's name, an RFC 6265 token (recorded-description.ts's COOKIE_NAME). */
 const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{1,128}$/;
-/** One name of a field path (recorded-description.mjs's PATH_PART). */
+/** One name of a field path (recorded-description.ts's PATH_PART). */
 const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /** The levels of a field path (DerivedValue). */
 const PATH_LEVELS = 3;
@@ -58,11 +58,11 @@ const MAX_INDEXED = 1024;
  * names none of them well.
  */
 const MAX_SOURCES = 8;
-/** The header names one operation's evidence keeps (recorded-shape.mjs's MAX_NAMES). */
+/** The header names one operation's evidence keeps (recorded-shape.ts's MAX_NAMES). */
 const MAX_HEADERS = 64;
 /**
  * The parameters one operation's evidence keeps: its query names and top-level body fields
- * (recorded-shape.mjs's MAX_NAMES each) and its path segments (MAX_SEGMENTS).
+ * (recorded-shape.ts's MAX_NAMES each) and its path segments (MAX_SEGMENTS).
  */
 const MAX_PARAMS = 160;
 /** One parameter's values that matched a page's storage, held to the stop (behaviour 71). */
@@ -316,7 +316,7 @@ export class DerivedTracker {
   /**
    * Takes one request of the recording, in the order observed.
    * @returns `matched`: the header and parameter values that matched a source, which may be
-   *   described as derived (recorded-constants.mjs's test 2 refuses to keep them); `unheld`:
+   *   described as derived (recorded-constants.ts's test 2 refuses to keep them); `unheld`:
    *   parameter values that matched the page's storage past the bound of what storageValues()
    *   can name, which test 2 refuses as they are
    */

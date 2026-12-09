@@ -5,7 +5,7 @@
 // The private workspace in place of the Vimma window on macOS (docs/specs/private-swap-macos.md),
 // without a window manager: the browser process owns both windows, so it hides the normal one
 // with Firefox's own window visibility call and shows the private one at its exact frame. Core
-// plans each swap (nativeswap.mjs) and keeps the pair (privatepair.mjs); this module reads and
+// plans each swap (nativeswap.ts) and keeps the pair (privatepair.ts); this module reads and
 // applies frames and watches each window's close, activation and new tabs. Nothing is written to
 // disk. private-swap.mjs selects it on macOS; everywhere else it does nothing.
 

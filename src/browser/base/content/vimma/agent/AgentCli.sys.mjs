@@ -5,7 +5,7 @@
 // An agent CLI run by the built-in agent's chat window (docs/specs/builtin-agent-cli.md C2-C10;
 // security.md C2's third exception). One task is one run: the program setup confirmed, checked
 // again before each run (C4), started with Subprocess and no shell, its arguments from
-// core agent-cli.mjs's fixed builder, the task on stdin, in a new empty 0700 folder that goes
+// core agent-cli.ts's fixed builder, the task on stdin, in a new empty 0700 folder that goes
 // when the run ends (C6). Its only MCP server is `vimma-ctl mcp`, which reaches the browser with
 // a one-time ticket bound to the conversation's gate connection (C1, C3): the ticket travels in
 // the MCP configuration's `env`, a 0600 file in that folder, never in a command line. The

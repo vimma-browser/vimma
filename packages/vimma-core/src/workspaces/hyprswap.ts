@@ -6,7 +6,7 @@
  * The private workspace swapped in place on Hyprland (docs/specs/private-swap.md, ADR-017).
  * Pure: finding the sockets, the closed command set in both of Hyprland's dispatch dialects,
  * the reply and event parsers, the plan for "show X in Y's place", and Hyprland's events for the
- * pair (privatepair.mjs). The host does the I/O (host/hypr/HyprIpc.sys.mjs,
+ * pair (privatepair.ts). The host does the I/O (host/hypr/HyprIpc.sys.mjs,
  * host/private-swap.mjs).
  *
  * With a Lua config, Hyprland runs `dispatch X` as Lua in the compositor, so a command is code.
@@ -504,7 +504,7 @@ export type Pair = import("./privatepair.ts").Pair;
 export type ShowOp = import("./privatepair.ts").ShowOp;
 
 /**
- * Hyprland's pair events: core's backend-neutral ones (privatepair.mjs), and `moved` for a
+ * Hyprland's pair events: core's backend-neutral ones (privatepair.ts), and `moved` for a
  * movewindowv2 event, which ends the pair only when the parked window left special:vimma.
  */
 export type PairEvent =
@@ -513,7 +513,7 @@ export type PairEvent =
 export { parkedWindow };
 
 /**
- * The pair's state machine (decisions 6, 7), privatepair.mjs's, for Hyprland's events.
+ * The pair's state machine (decisions 6, 7), privatepair.ts's, for Hyprland's events.
  */
 export function pairStep(pair: Pair, event: PairEvent): { state: Pair; ops: ShowOp[] } {
   if (event.type !== "moved") return neutralStep(pair, event);

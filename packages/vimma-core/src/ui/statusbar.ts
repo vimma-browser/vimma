@@ -146,7 +146,7 @@ export type StatusInput = {
   update?: UpdateNotice | null;
   /** the focused text block in ELEMENT mode */
   element?: ElementStatus | null;
-  /** the hint session (hints.mjs hintStatus) */
+  /** the hint session (hints.ts hintStatus) */
   hint?: HintStatus | null;
   /** the selected tab's hover (docs/specs/hover.md) */
   hover?: HoverStatus | null;
@@ -196,7 +196,7 @@ export type HintStatus = {
 };
 /**
  * The selected tab's hover (docs/specs/hover.md decision 8): the element's text, cleaned and cut
- * by hints.mjs hoverStatusText, whether an agent holds it, and `seq`, which changes on every
+ * by hints.ts hoverStatusText, whether an agent holds it, and `seq`, which changes on every
  * hover, so that each is spoken.
  */
 export type HoverStatus = { text: string; agent: boolean; seq?: number };

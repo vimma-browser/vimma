@@ -5,7 +5,7 @@
 // Tab search (docs/specs/tab-search.md): what the goto picker lists beyond this window's tabs,
 // and Enter on a row. Collects every browser window on the same side of the private line
 // (decision 5), most recent first, and SessionStore's recently closed tabs and windows; core
-// tabsearch.mjs orders, filters and caps them. Nothing here loads a tab or fetches anything.
+// tabsearch.ts orders, filters and caps them. Nothing here loads a tab or fetches anything.
 
 import { PRIVATE_NAME } from "../core/privatews.mjs";
 import { tabSearchItems } from "../core/tabsearch.mjs";

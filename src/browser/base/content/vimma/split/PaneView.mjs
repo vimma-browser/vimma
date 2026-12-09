@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Split panes in one window (docs/specs/m4-split-panes.md sub-spec 2, ADR-013). Holds the
-// window's pane tree (vimma-core panes.mjs) and mirrors it onto ONE Firefox split view:
+// window's pane tree (vimma-core panes.ts) and mirrors it onto ONE Firefox split view:
 // planSplit says which tabs join, leave, move, show, hide, (de)activate; layout() gives each
 // pane its rectangle. Firefox's wrapper keeps deciding which browsers are live and which tab is
 // selected; the tree decides the geometry. The tree shown is the active workspace's; a switch

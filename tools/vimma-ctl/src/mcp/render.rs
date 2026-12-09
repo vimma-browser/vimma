@@ -211,7 +211,7 @@ fn api_propose_text(result: &Value) -> Result<String, String> {
 }
 
 /// Why a recording had ended when its agent's stop came (docs/specs/recorded-apis.md behaviour
-/// 52), in vimma-core's words (api/record-ask.mjs, `recordEndWords`); None for a reason that is
+/// 52), in vimma-core's words (api/record-ask.ts, `recordEndWords`); None for a reason that is
 /// not the recorder's, which vimma-core's validator refuses too.
 fn record_end_words(reason: &str) -> Option<&'static str> {
     Some(match reason {
@@ -243,7 +243,7 @@ fn grouped(n: u64) -> String {
 }
 
 /// `vimma_api_record`'s result (docs/specs/recorded-apis.md behaviours 48 and 52), in the words
-/// of vimma-core's api/record-ask.mjs: a start says that the recording runs with its caps, a
+/// of vimma-core's api/record-ask.ts: a start says that the recording runs with its caps, a
 /// stop gives the counts (with behaviour 66's writes left out as telemetry), why it had ended
 /// already, and whether the user is asked to replace a kept description. A name, a site and
 /// counts only: no value of the traffic.
@@ -325,7 +325,7 @@ fn api_record_text(result: &Value) -> Result<Vec<Value>, String> {
     };
     let said = format!("recording {name} stopped: {seen}{left}. {next}{why}{replace}");
     // recorded-apis behaviour 69: one line as Vimma wrapped it, since it names hosts a page
-    // chose, after the words of record-ask.mjs's NOT_COVERED_INTRO.
+    // chose, after the words of record-ask.ts's NOT_COVERED_INTRO.
     match result.get("not_covered") {
         None => Ok(vec![text_item(&said)]),
         Some(v) => {
@@ -1925,12 +1925,12 @@ fn step_after(
     Ok(items)
 }
 
-/// vimma-core's `UNTRUSTED_OPEN` and `UNTRUSTED_CLOSE` (agent.mjs): a link list starts and ends
+/// vimma-core's `UNTRUSTED_OPEN` and `UNTRUSTED_CLOSE` (agent.ts): a link list starts and ends
 /// with them on lines of their own (mcp-drive D16, security.md M21).
 const UNTRUSTED_OPEN: &str = "<untrusted-web-content>\n";
 const UNTRUSTED_CLOSE: &str = "\n</untrusted-web-content>";
 
-/// vimma-core's `untrustedHeader` (agent.mjs): where the text came from, and that it is not the
+/// vimma-core's `untrustedHeader` (agent.ts): where the text came from, and that it is not the
 /// user's. The title is cut at 100 characters.
 fn untrusted_header(url: &str, title: &str) -> String {
     let cut = if title.chars().count() > 100 {
@@ -4354,7 +4354,7 @@ mod tests {
     }
 
     // docs/specs/recorded-apis.md behaviours 48 and 52, in vimma-core's words
-    // (api/record-ask.mjs): a start's caps, a stop's counts and why it had ended already.
+    // (api/record-ask.ts): a start's caps, a stop's counts and why it had ended already.
     #[test]
     fn api_record_says_that_it_runs_and_what_its_stop_saw() {
         let call = legacy_call(ToolCall::ApiRecord(RecordAction::Stop));

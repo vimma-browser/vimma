@@ -221,7 +221,7 @@ const isRemoteBrowserTarget = (target) =>
  * @property {(e: KeyboardEvent) => void} onKeyPressAfter  the same keypress after a
  *   parent-process page or a chrome field had it
  * @property {PageFirstQueue<DispatchResult>} pageFirst  bindings waiting for the page to leave
- *   their key alone (core page-first.mjs)
+ *   their key alone (core page-first.ts)
  * @property {OpenMenus} menus  the open menus, which take every key while open (#1862)
  * @property {FirefoxKeys | null} firefoxKeys  Firefox's own shortcuts off (key-handling-batch)
  * @property {() => void} onTabSelect
@@ -2491,7 +2491,7 @@ export const VimmaHost = {
 
   /**
    * Runs a page-first binding the page left alone. Esc in normal mode first takes the page's
-   * focus away (escape.mjs `blur`), so a link or button that Tab focused loses its focus ring;
+   * focus away (escape.ts `blur`), so a link or button that Tab focused loses its focus ring;
    * a page that takes Esc itself (a menu closing) keeps its focus.
    * @param {WindowState} state
    * @param {string} key

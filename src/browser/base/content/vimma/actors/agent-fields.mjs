@@ -6,7 +6,7 @@
 // security.md M31), and what a `vimma_activate` click on one would reach (F9, F10, F15). Runs in
 // the content process, in VimmaChild, in the element's own frame. Reads only: nothing here
 // focuses, clicks or changes an element. The parent checks every field again (core
-// agent-element.mjs, agent-act.mjs) and builds the list. Before an agent's screenshot, the same
+// agent-element.ts, agent-act.ts) and builds the list. Before an agent's screenshot, the same
 // rules say whether a sensitive field with a value is on screen (F21), and before a step that
 // may pay or send a form, whether the page shows a payment card field, what the pressed control
 // says, the total the page states before it and what the form sends (docs/specs/
@@ -1543,7 +1543,7 @@ export function typedEntriesOf(els, sent = new WeakMap()) {
   return { fields, hidden: 0, more };
 }
 
-/** The child's caps on an outline reply: core page-parts.mjs's OUTLINE_REPLY_CAPS. */
+/** The child's caps on an outline reply: core page-parts.ts's OUTLINE_REPLY_CAPS. */
 const OUTLINE = Object.freeze({ entries: 2000, forms: 256, fields: 2048, type: 32 });
 /** The outline's headings and landmarks (docs/specs/lean-page-reading.md Design 3). */
 const OUTLINE_SELECTOR =
@@ -1601,7 +1601,7 @@ function isOutlineField(el) {
  * method, action and fields, each field's type and caption and never its value (fields outside
  * a form come last, with no method); and the links, buttons and fields of the whole document.
  * The top document only, as Firefox's text extractor reads only it. The parent checks every
- * value again (core page-parts.mjs, parseOutlineReply).
+ * value again (core page-parts.ts, parseOutlineReply).
  * @param {Document} doc
  */
 export function pageOutlineOf(doc) {

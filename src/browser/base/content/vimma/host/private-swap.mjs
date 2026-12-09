@@ -4,7 +4,7 @@
 
 // The private workspace in place of the Vimma window on Hyprland (docs/specs/private-swap.md).
 // Going to private parks the normal window in special:vimma and puts the private window in its
-// exact slot; going back swaps again. This module does the I/O around core's hyprswap.mjs: it
+// exact slot; going back swaps again. This module does the I/O around core's hyprswap.ts: it
 // finds Hyprland, learns each Vimma window's address from a random nonce title, keeps the pair
 // in memory (nothing on disk, decision 8), and never leaves a window stranded (decision 7).
 // Elsewhere, or with `[private] placement = "window"`, it does nothing and private-ops.mjs

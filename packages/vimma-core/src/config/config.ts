@@ -293,7 +293,7 @@ export type ActiveConfig = { config: ResolvedConfig; keymap: Keymap };
  */
 export const MAX_CONFIG_FILE_BYTES = 1024 * 1024;
 
-// Firefox container colours and icons (ContextualIdentityService.sys.mjs); workspacedefs.mjs too.
+// Firefox container colours and icons (ContextualIdentityService.sys.mjs); workspacedefs.ts too.
 export const CONTAINER_COLORS = [
   "gray",
   "yellow",
@@ -489,8 +489,8 @@ const RECORDED_CAP_KEYS = Object.freeze({
 /**
  * `[agent]`'s defaults (docs/specs/builtin-agent.md B10, B17). Kept here rather than in
  * DEFAULT_CONFIG while the built-in agent is unfinished, so defaults.toml does not list it.
- * The budgets are agent-budget.mjs's DEFAULT_LIMITS. `keep_results` has no default here: unset
- * (null), it depends on the provider (agent-loop.mjs, keepResultsFor).
+ * The budgets are agent-budget.ts's DEFAULT_LIMITS. `keep_results` has no default here: unset
+ * (null), it depends on the provider (agent-loop.ts, keepResultsFor).
  */
 export const AGENT_DEFAULTS = Object.freeze({
   maxRunning: 3,
@@ -565,7 +565,7 @@ const SECRET_IN_CONFIG =
 const SECRET_LIKE = /key|token|secret|passw|auth|bearer|credential/i;
 const MAX_PROVIDER_NAME = 32;
 
-/** The private workspace's name (privatews.mjs): never the agent workspace's. */
+/** The private workspace's name (privatews.ts): never the agent workspace's. */
 const PRIVATE_WORKSPACE_NAME = "private";
 const LABEL = "[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?";
 const DOMAIN = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*\\.?$`, "i");
@@ -679,7 +679,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     if (key === SCHEMA_KEY) continue;
     if (!TOP_KEYS.includes(key)) unknownKey([key], key, TOP_KEYS);
     else if (key === "routes") {
-      // An array of tables (workspace-routing); routes.mjs checks it.
+      // An array of tables (workspace-routing); routes.ts checks it.
       for (const p of validateRoutes(v)) problems.push({ ...p, path: [key, ...p.path] });
     } else table([key], v);
   }
@@ -868,7 +868,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
     for (const [key, v] of Object.entries(raw.bookmarks)) {
       const path = ["bookmarks", key];
       // An inline `[bookmarks.<workspace>]` table (docs/specs/bookmarks-file.md D2): its lines are
-      // the mirror's to check (config/bookmarks-file.mjs), so that a bad bookmark never stops the
+      // the mirror's to check (config/bookmarks-file.ts), so that a bad bookmark never stops the
       // rest of config.toml; a table named after a setting cannot be one (Behaviour 8).
       if (isTable(v)) {
         if (BOOKMARKS_SETTING_NAMES.includes(key)) fail(path, inlineSettingNameMessage(key));

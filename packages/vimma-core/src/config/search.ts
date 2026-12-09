@@ -4,7 +4,7 @@
 
 /**
  * `[search]` in config.toml (docs/specs/search-engines.md): the default engine and `@alias`
- * keywords. Validation and resolving are called by config.mjs; `planSearch` is the pure
+ * keywords. Validation and resolving are called by config.ts; `planSearch` is the pure
  * reconcile the host runs against the profile's engines; `searchCompletions` feeds `:open @`.
  * Core imports nothing from Firefox: the host passes the engines in.
  */
@@ -96,7 +96,7 @@ const isEngineName = (name: string) =>
 /**
  * Every problem in `[search]`, with config paths.
  * @param unknownKey what to do
- *   with a key `[search]` does not have (config.mjs's: a warning, or an error for a near miss)
+ *   with a key `[search]` does not have (config.ts's: a warning, or an error for a near miss)
  */
 export function validateSearch(
   search: Record<string, unknown>,
@@ -177,7 +177,7 @@ export function validateSearch(
 }
 
 /**
- * `[search]` as config.mjs hands it on; null when the file has no `[search]`.
+ * `[search]` as config.ts hands it on; null when the file has no `[search]`.
  * @param search valid
  */
 export function resolveSearch(

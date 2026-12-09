@@ -1,4 +1,4 @@
-// Fuzzing the control protocol (control.mjs): the server's line framing and the validator every
+// Fuzzing the control protocol (control.ts): the server's line framing and the validator every
 // message passes before the server acts on it. Any local process can connect, so everything
 // before the handshake is hostile. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";

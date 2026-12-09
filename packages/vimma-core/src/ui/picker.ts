@@ -82,7 +82,7 @@ export type WorkspaceItem = {
 export type LogItem = {
   kind: "log";
   logId: string;
-  /** what was called (core agent-prompt.mjs logCells) */
+  /** what was called (core agent-prompt.ts logCells) */
   display: string;
   time: string;
   outcome: string;

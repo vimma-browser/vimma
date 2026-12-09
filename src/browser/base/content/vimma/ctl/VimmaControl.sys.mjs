@@ -655,7 +655,7 @@ class Connection {
     this.binary = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
     this.binary.setInputStream(this.input);
     this.output = transport.openOutputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncOutputStream);
-    /** Bytes in, lines out (core control.mjs; fuzzed in its tests). */
+    /** Bytes in, lines out (core control.ts; fuzzed in its tests). */
     this.framer = new LineFramer();
     this.authenticated = false;
     /** Which handshake line comes next. @type {"hello" | "auth"} */

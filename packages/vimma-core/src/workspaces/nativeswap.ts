@@ -6,7 +6,7 @@
  * The private workspace swapped in place on macOS (docs/specs/private-swap-macos.md), without a
  * window manager: the browser hides and shows its own windows. Pure: the plan for "show X in
  * Y's place" from two plain frame records (decision 13). The host reads and applies frames
- * (host/native-swap.mjs); the pair's state machine is privatepair.mjs.
+ * (host/native-swap.mjs); the pair's state machine is privatepair.ts.
  */
 
 export type Rect = { x: number; y: number; width: number; height: number };

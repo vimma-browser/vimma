@@ -7,7 +7,7 @@
  * and 50, decisions 37, 42 and 43): whether a single write's question offers `m`, the shape a
  * later write must have to be covered, and the words of its log rows, notices and status bar
  * segment. The count of each allowance and its end with the grant are the gate's queue's
- * (agent/agent.mjs AgentQueue); ctl/agent-commands.mjs puts the offer in the question and checks
+ * (agent/agent.ts AgentQueue); ctl/agent-commands.mjs puts the offer in the question and checks
  * a later write against it. Nothing here reaches the network.
  *
  * A recorded service's write (docs/specs/recorded-apis.md behaviours 36 to 40, decisions 23 and
@@ -77,7 +77,7 @@ const IRREGULAR = Object.freeze(["sent", "revocation", "revocations", "paid", "b
 
 /**
  * Whether `text` holds a word of behaviour 50's list or a payment phrase of mcp-checkpoints C6,
- * as whole words with their endings, or one of their irregular forms. recorded-propose.mjs reads
+ * as whole words with their endings, or one of their irregular forms. recorded-propose.ts reads
  * a search's id and path by it too (recorded-apis behaviour 68).
  */
 export function lastingText(text: string) {
@@ -463,7 +463,7 @@ const FORM_NAME = /^([^[\]]*)((?:\[[^[\]]*\])+)$/;
 const FORM_INDEX = /^(?:0|[1-9]\d{0,3})$/;
 
 /**
- * A form body's fields as the object buildRequest made them from (api-request.mjs formFields):
+ * A form body's fields as the object buildRequest made them from (api-request.ts formFields):
  * `items[0][price]` as `{ items: [{ price }] }` and `metadata[key]` as `{ metadata: { key } }`,
  * so that a list of lines is held to decision 49's bound of a list as a JSON body's is; a plain
  * name sent more than once is a list of its values. Objects have no prototype, so that a field
@@ -591,7 +591,7 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 /**
  * The parsed JSON object a recorded request sends as its body: the body itself, or a GraphQL
  * operation's variables, read from the body by POST and from the `variables` query parameter by
- * GET (recorded-request.mjs); null for none.
+ * GET (recorded-request.ts); null for none.
  */
 function recordedBody(
   op: Pick<Operation, "recorded">,
@@ -1052,7 +1052,7 @@ export const allowanceOutcome = (op: string, n: number, of = ALLOWANCE_WRITES) =
  * whole address and the body's fields as its question would show them, with its number, so that
  * the user sees what each write the allowance lets through sends without opening the site.
  * @param of  the allowance's count (takeWrite's `of`)
- * @param write  the call's `what.write`: `fields`, each name and value as api-agent.mjs escaped
+ * @param write  the call's `what.write`: `fields`, each name and value as api-agent.ts escaped
  *   and cut them, and `more`, how many it left out
  */
 export const allowanceNotice = (

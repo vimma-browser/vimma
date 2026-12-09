@@ -1325,7 +1325,7 @@ type PickKept = { only: readonly string[]; readOps: readonly string[] };
  * @param values  the seen list's kept values, which its keep writes (behaviour 60); none for a
  *   kept service
  * @param kept  the kept service's `only` and `read_ops`
- * @param isSearch  whether Vimma reads `op` as a search sent by `POST` (recorded-propose.mjs
+ * @param isSearch  whether Vimma reads `op` as a search sent by `POST` (recorded-propose.ts
  *   isPostSearch, passed in because that module's imports reach back to this one); by default
  *   none is, so every label takes a second `r`
  */

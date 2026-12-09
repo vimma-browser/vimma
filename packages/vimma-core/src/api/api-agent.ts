@@ -221,7 +221,7 @@ export function serviceRow(
 /**
  * The services whose `sites` hold the host of a page an agent's page tool returned, not yet
  * named on this connection (behaviour 21, decision 23): the result says once per service and
- * connection that its API is set up. The host must equal a `sites` entry (which apis-file.mjs
+ * connection that its API is set up. The host must equal a `sites` entry (which apis-file.ts
  * keeps as lower-case host names); a subdomain is another site.
  * @param url  the page's address
  * @param told  the services this connection was told of; updated
@@ -459,7 +459,7 @@ export function derivedReadWhat(request: Readonly<ApiRequest>, forId: string) {
  * age warning of a description 30 days old or more (behaviour 31).
  * @param options  token: the service's token is
  *   attached; proposed: the base of an entry marked `proposed = true`; session: the site of a
- *   recorded service, whose cookies go with the call; age: recorded-caps.mjs ageWarning's text,
+ *   recorded service, whose cookies go with the call; age: recorded-caps.ts ageWarning's text,
  *   said only with `session`; signIn: whose sign-in that is, by the call's container
  *   (signInContainer): a conversation's own, or the agent workspace's (the default)
  */
@@ -850,7 +850,7 @@ export const UNKNOWN_TYPE = "Vimma cannot tell whether it reads or writes";
 
 /**
  * The variables of a recorded GraphQL request, as sent: the body's `variables` by POST, the
- * `variables` query parameter's JSON by GET (recorded-request.mjs builds both); {} when there
+ * `variables` query parameter's JSON by GET (recorded-request.ts builds both); {} when there
  * are none or they cannot be read.
  */
 export function graphqlVariables(request: Readonly<ApiRequest>): Record<string, unknown> {
@@ -1095,7 +1095,7 @@ const mib = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MiB`;
  * @param shape  `maxChars`: the agent's `max_chars`; `serviceMax`: the service's; `cap`: the reply's cap
  *   in their place, a batch item's share of them (behaviour 38); `token`: the token the request
  *   carried, replaced by `[token]` wherever the result could echo it (behaviour 8); `omit`: the
- *   fields a recorded description's derived values come from (recorded-derive.mjs
+ *   fields a recorded description's derived values come from (recorded-derive.ts
  *   derivedSourceFields), left out before `fields` applies (recorded-apis behaviour 27);
  *   `recorded`: a recorded service's call, whose reply that is not JSON is never shown: a failed
  *   one keeps its status and problem without its body, a 2xx one is a tool error (recorded-apis
@@ -1272,7 +1272,7 @@ function leftOut(
  * A call with `save_as` (docs/specs/agent-export.md behaviours 13 to 22): a read's reply of 2xx
  * comes back as the page to save (savePage: checked, after `fields`, scrubbed of the token), its
  * size and its Link header scrubbed of the token, from which agent-commands follows the next
- * pages (api-pages.mjs) and joins them (joinSave); it has no body, `next` or wait. Any other
+ * pages (api-pages.ts) and joins them (joinSave); it has no body, `next` or wait. Any other
  * reply is callResult's, as without `save_as`, since a failed read's reply says what was wrong
  * (decision 22).
  * @param request  as sent

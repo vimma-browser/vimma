@@ -9,7 +9,7 @@
 // Either is a DevTools NetworkObserver that keeps only the script-made requests of the agent
 // containers, the agent workspace's own and each conversation's own (decision 36), whose top-level
 // page and address are on the site (behaviour 7), and hands each one, with its reply, to
-// RecordingShapes (core recorded-shape.mjs), which keeps shapes and drops the values. The raw
+// RecordingShapes (core recorded-shape.ts), which keeps shapes and drops the values. The raw
 // traffic lives in this process's memory between a request's start and its reply's end, and never
 // reaches a file, the console or a model (behaviour 13). A recording stops on the command, with
 // its tab (the user's only, behaviour 51), with the agent workspace, at quit, with MCP turned off,
@@ -21,7 +21,7 @@
 // profile's vimma/api-recordings/<name>.json, mode 0600, which the next start reads back
 // (decision 67).
 // Two kinds of script request it does not record are counted (behaviour 69, core
-// recorded-uncovered.mjs): those to the site's own hosts whose replies are pages, and those to
+// recorded-uncovered.ts): those to the site's own hosts whose replies are pages, and those to
 // another company's host with a JSON reply, by host, of which only the reply's media type is read.
 //
 // What it needs of higher folders (MCP's state, the agent workspace, the config, a page's

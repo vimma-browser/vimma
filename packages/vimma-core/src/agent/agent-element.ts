@@ -6,8 +6,8 @@
  * What a page's child says of one element for `vimma_elements` (docs/specs/mcp-forms.md F5, F6;
  * security.md M31), checked like any reply from a content process: a fresh copy with only the
  * known fields, each of its type and within its cap, or null. A password input and a sensitive
- * autocomplete name make a field sensitive whatever the child says. Imports nothing, so hints.mjs can
- * check a collection's reply with it; agent-act.mjs builds the list from what passes.
+ * autocomplete name make a field sensitive whatever the child says. Imports nothing, so hints.ts can
+ * check a collection's reply with it; agent-act.ts builds the list from what passes.
  */
 
 /**

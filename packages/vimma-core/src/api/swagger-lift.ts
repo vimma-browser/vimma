@@ -4,7 +4,7 @@
 
 /**
  * The Swagger 2.0 lift of agent APIs (docs/specs/agent-apis.md, decision 45): a 2.0 description
- * in, the OpenAPI 3.0 shape openapi-index.mjs reads out, by a fixed mapping. Netlify and Slack
+ * in, the OpenAPI 3.0 shape openapi-index.ts reads out, by a fixed mapping. Netlify and Slack
  * publish only 2.0, and the index needs nothing 2.0 cannot express.
  *
  * The description is a file from the network, so the lift adds no trust of its own: it maps
@@ -103,7 +103,7 @@ function mediaList(raw: unknown): string[] | null {
  * origin, without a host. A description that lists http and not https names its http address,
  * which the converter keeps and `base` refuses as it does a 3.x one. Null, and not an empty list,
  * for the rest, because without a server `:api add` takes the description's own origin and a
- * proposal's check passes for it (api-propose.mjs, addBase and namesBase), which is the mirror's
+ * proposal's check passes for it (api-propose.ts, addBase and namesBase), which is the mirror's
  * or the CDN's that served the file rather than the API's.
  */
 function serversOf(doc: Record<string, unknown>): { url: string }[] | null {
@@ -263,12 +263,12 @@ function topParameter(top: Record<string, unknown>, ref: string) {
   return own(top, rest.replaceAll("~1", "/").replaceAll("~0", "~"));
 }
 
-/** A JSON media type, as the converter tells one (openapi-index.mjs, bodyOf). */
+/** A JSON media type, as the converter tells one (openapi-index.ts, bodyOf). */
 const JSON_MEDIA = /^application\/(?:[\w.+-]*\+)?json$/;
 
 /**
  * The one type of `consumes` the converter would send a body in (JSON, then a form, then the
- * first, as openapi-index.mjs's bodyOf chooses), JSON when there is none: the others are never
+ * first, as openapi-index.ts's bodyOf chooses), JSON when there is none: the others are never
  * read, and a content entry for each type of each operation would make the lift many times
  * larger than the description.
  */

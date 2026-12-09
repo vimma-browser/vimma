@@ -1,5 +1,5 @@
-// Fuzzing config.toml: smol-toml's parse, Vimma's validation and the line locator (config.mjs,
-// toml.mjs). Spec: docs/specs/m7-fuzzing.md.
+// Fuzzing config.toml: smol-toml's parse, Vimma's validation and the line locator (config.ts,
+// toml.ts). Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
 import {
@@ -33,7 +33,7 @@ function expectWellFormed(r: ParseResult): void {
 const HEX6 = /^#[0-9a-f]{6}$/;
 
 /**
- * Everything an accepted config may contain, checked independently of config.mjs: what the
+ * Everything an accepted config may contain, checked independently of config.ts: what the
  * schema allows and nothing else (no function, no prototype object, no stray type).
  */
 function expectInSchema(c: ResolvedConfig): void {

@@ -7,7 +7,7 @@
 // the window (#mainKeyset, the DevTools' #devtoolsKeyset, the conditional ones) get
 // `disabled="true"`, which dom/events/GlobalKeyListener.cpp reads at key time (CanHandle →
 // KeyElementIsDisabled), so a disabled shortcut neither runs nor is reserved: the page gets the
-// chord. Core firefox-keys.mjs decides which, from the platform's inventory (macOS has its own);
+// chord. Core firefox-keys.ts decides which, from the platform's inventory (macOS has its own);
 // this reads the elements and writes the attribute. On macOS the menu items of those keys also
 // lose their `key` (docs/specs/macos-build.md decision 22): the native menu bar copies a menu
 // item's chord from the `<key>` it names without reading `disabled`

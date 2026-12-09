@@ -4,7 +4,7 @@
 
 // The always-visible status bar (spec: docs/specs/m2-statusbar-whichkey.md; the which-key strip
 // was dropped: only prefix+? lists the bindings).
-// vimma-core decides what it says (statusbar.mjs); this module gathers the inputs from the
+// vimma-core decides what it says (statusbar.ts); this module gathers the inputs from the
 // window and the host, renders at most once per frame, and never reads layout on the render
 // path: the bar's width comes from a ResizeObserver.
 

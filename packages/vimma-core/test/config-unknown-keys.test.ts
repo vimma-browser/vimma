@@ -177,7 +177,7 @@ describe("a skipped binding, further", () => {
   });
 
   test("on a default [modal] sequence leaves the default action there (F2's accepted risk)", () => {
-    // `d` is scroll.half_down in normal mode by default (defaults.mjs).
+    // `d` is scroll.half_down in normal mode by default (defaults.ts).
     const name = resolveActionName("scroll.half_down")!.name;
     const r = parseConfig(toml("[modal.normal]", '"d" = "summon_hologram"'));
     expect(r.warnings).toHaveLength(1);

@@ -21,7 +21,7 @@ import type { GraphqlShape } from "./recorded-description.ts";
 
 /**
  * What driftOf needs of a recorded operation: `Pick<RecordedCall, "status" | "replyTop" |
- * "replyAlways" | "seen" | "graphql">` of recorded-index.mjs, declared here until that module is
+ * "replyAlways" | "seen" | "graphql">` of recorded-index.ts, declared here until that module is
  * in.
  */
 export type DriftShape = {
@@ -181,7 +181,7 @@ export const STALE_RUN = 3;
  * @param drift  driftOf's of this reply
  * @param status  this reply's @param recordedStatus  the operation's
  * @param call  `agentArgs`: the request carried a path argument, a
- *   query parameter, a body field or a variable the agent chose (recorded-request.mjs)
+ *   query parameter, a body field or a variable the agent chose (recorded-request.ts)
  */
 export function driftStep(
   run: number,
