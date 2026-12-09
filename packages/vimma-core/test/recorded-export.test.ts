@@ -17,6 +17,7 @@ import {
   exportOpenApi,
   exportText,
 } from "../src/api/recorded-export.ts";
+import { comparatorOf, expectOrderSigns, hasKey } from "./comparator.ts";
 import { recordedDescription } from "./recorded-arb.ts";
 import { FUZZ_TIMEOUT, fuzz, throwsOnly } from "./fuzz/harness.ts";
 
@@ -787,4 +788,42 @@ describe("properties of every description", () => {
     },
     FUZZ_TIMEOUT,
   );
+});
+
+describe("an operation as the description hands it, unchecked", () => {
+  const one = (o: any): any =>
+    exportOpenApi({ site: "shop.example", recorded: "2026-12-03", operations: [o] } as any)
+      .document;
+  const item = (doc: any) => Object.values(doc.paths)[0] as any;
+
+  test("only a whole segment {p<digits>} is a path parameter", () => {
+    const get = item(one(rest("a", { path: "/a/{p1}x/x{p2}/{p12}" }))).get;
+    expect(get.parameters.map((p: any) => p.name)).toEqual(["p12"]);
+  });
+
+  test("an empty body has no properties; a reply's required names are sorted", () => {
+    const post = item(
+      one(
+        rest("a", { method: "POST", body: { type: "json", fields: {} }, replyAlways: ["b", "a"] }),
+      ),
+    ).post;
+    expect(post.requestBody.content["application/json"].schema).toEqual({ type: "object" });
+    expect(post.responses["200"].content["application/json"].schema.required).toEqual(["a", "b"]);
+  });
+
+  test("a media type in any case and spacing is written in lower case", () => {
+    const body = { type: "other", contentType: " Text/CSV ; charset=utf-8" };
+    expect(item(one(rest("a", { method: "POST", body }))).post.requestBody).toEqual({
+      content: { "text/csv": {} },
+    });
+  });
+
+  test("a path item holds only the methods its operations have", () => {
+    expect(Object.keys(item(one(rest("a"))))).toEqual(["get"]);
+  });
+
+  test("operations are taken in code-unit order of their ids", () => {
+    const cmp = comparatorOf<any>(() => exportOpenApi(shop()), hasKey("kind"));
+    expectOrderSigns(cmp, [rest("B"), rest("a"), rest("b")], rest("a"));
+  });
 });

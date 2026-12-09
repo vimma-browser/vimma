@@ -131,6 +131,7 @@ export function callShape(op: RecordedOperation): string {
  */
 function byId(description: RecordedDescription): Map<string, RecordedOperation> {
   const ops: Map<string, RecordedOperation> = new Map();
+  // Stryker disable next-line ArrayDeclaration: a string item is no object and is skipped
   const list = Array.isArray(description?.operations) ? description.operations : [];
   for (const op of list) {
     if (op === null || typeof op !== "object") continue;
@@ -170,10 +171,14 @@ export function diffDescriptions(
   for (const id of changed) {
     const was = before.get(id);
     const now = after.get(id);
+    // Stryker disable next-line OptionalChaining: `changed` holds only ids both descriptions hold
     if (was?.accept !== now?.accept) {
+      // Stryker disable next-line OptionalChaining: `changed` holds only ids both descriptions hold
       media.push([id, typeof now?.accept === "string" ? now.accept : null]);
     }
+    // Stryker disable next-line OptionalChaining: `changed` holds only ids both descriptions hold
     if (was?.contentType !== now?.contentType) {
+      // Stryker disable next-line OptionalChaining: `changed` holds only ids both descriptions hold
       const type = typeof now?.contentType === "string" ? now.contentType : null;
       media.push([id, type, "Content-Type"]);
     }
@@ -279,6 +284,7 @@ export function diffValues(file: DiffValuesFile, fresh: DiffValuesFresh): DiffVa
  * the middle at ID_COLUMNS, because ids are a method and a path and differ at either end.
  */
 function shownId(id: string) {
+  // Stryker disable next-line StringLiteral: truncate cuts in the middle for any mode but "end"
   return truncate(PLAIN_ID.test(id) ? id : escaped(id), ID_COLUMNS, "middle");
 }
 
@@ -312,6 +318,7 @@ function shownValue(value: KeptValue, typed: boolean) {
  * values that a full table leaves out, and those whose line the reader refuses.
  */
 function valueParts(diff: RecordedDiff): string[] {
+  // Stryker disable next-line ArrayDeclaration: a string item is no object and is skipped, as an empty list is
   const changes = (Array.isArray(diff?.values) ? diff.values : []).filter(
     (c) => c && typeof c === "object" && typeof c.name === "string",
   );
@@ -327,6 +334,7 @@ function valueParts(diff: RecordedDiff): string[] {
       ]
     : [];
   const notWritten = (list: unknown, why: (n: number) => string) => {
+    // Stryker disable next-line ArrayDeclaration: a string's characters are no [table, count] pair, and are skipped
     for (const [table, n] of Array.isArray(list) ? list : []) {
       if (!(Number.isSafeInteger(n) && n > 0) || (table !== "headers" && table !== "defaults")) {
         continue;

@@ -112,6 +112,7 @@ export function documentOperation(document: unknown): DocumentOperation | null {
   // A kept document holds no string literal (recorded-description.ts), and without strings a
   // brace or a `#` is always syntax.
   if (typeof document !== "string" || /["\\]/.test(document)) return null;
+  // Stryker disable next-line StringLiteral: a comment runs to a line break or the end, either of which already parts the words around it
   const text = document.replace(/#[^\n\r]*/g, " ");
   const heads: string[] = [];
   let head = "";
@@ -171,6 +172,7 @@ function readOf(op: RecordedOperation, readOps: readonly string[]) {
   if (op.kind === "graphql" && !graphqlSendable(op.graphql)) return false;
   // Behaviour 65: the nearest path to an order that a recording keeps is never a read.
   if (op.kind === "rest" && isCheckoutBasket(op.path)) return false;
+  // Stryker disable next-line OptionalChaining: a GraphQL operation without a shape returned above, as graphqlSendable refuses it
   const type = op.kind === "graphql" ? op.graphql?.type : undefined;
   const read =
     op.kind === "graphql"
@@ -342,6 +344,7 @@ function signatureOf(op: RecordedOperation, params: Param[], defaults: ReadonlyS
   renderFields(op.reply, 1, lines);
   let text = lines.join("\n");
   // A reply with no field shown ends at its head line.
+  // Stryker disable next-line LogicalOperator,StringLiteral,OptionalChaining: no type text the reader accepts ends with a colon, so only the Reply line, always pushed, ends the text with one
   if (text.endsWith(":") && lines.at(-1)?.startsWith("Reply")) text = text.slice(0, -1);
   return text.length <= SIGNATURE_CHARS ? text : `${text.slice(0, SIGNATURE_CHARS - 1)}…`;
 }
@@ -398,7 +401,9 @@ function bodyOf(op: RecordedOperation): { body: Body | null; bodyFields: string[
 function shapeOf(op: RecordedOperation, byId: ReadonlyMap<string, RecordedOperation>) {
   const sources: Set<string> = new Set();
   for (const d of [
+    // Stryker disable next-line ArrayDeclaration: a string item has no `from` and adds no source
     ...(Array.isArray(op.derived) ? op.derived : []),
+    // Stryker disable next-line ArrayDeclaration: a string item has no `from` and adds no source
     ...(Array.isArray(op.derivedParams) ? op.derivedParams : []),
   ]) {
     const from: Record<string, unknown> = d?.from ?? {};

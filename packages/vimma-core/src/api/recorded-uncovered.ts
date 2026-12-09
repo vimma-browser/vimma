@@ -86,6 +86,7 @@ export type NotCovered = {
  * case aside.
  */
 export function isPageData(contentType: string) {
+  // Stryker disable next-line OptionalChaining: split always gives a first item
   const type = String(contentType).split(";")[0]?.trim().toLowerCase() ?? "";
   return PAGE_DATA_TYPES.includes(type);
 }
