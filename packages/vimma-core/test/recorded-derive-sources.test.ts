@@ -820,6 +820,25 @@ describe("each rule of the tracker on its own", () => {
   });
   const fill8 = () => Array.from({ length: 8 }, (_, i) => `c${i}=${TOKEN}`).join("; ");
 
+  test("a read is passed over as its own source, not ending the search for another", () => {
+    const t = tracker();
+    read(t, "a1", { token: TOKEN });
+    read(t, "b", { token: TOKEN });
+    read(t, "a2", {}, { headers: [["X-T", TOKEN]] });
+    const operations = [
+      op("a", { headers: ["X-T"], reply: { token: "string" } }),
+      op("b", { reply: { token: "string" } }),
+    ];
+    const idOf = new Map([
+      ["a1", "a"],
+      ["a2", "a"],
+      ["b", "b"],
+    ]);
+    expect(t.sources(operations, idOf).get("a")).toEqual([
+      { header: "X-T", from: { operation: "b", field: "token" } },
+    ]);
+  });
+
   test("a value of 32 characters that matched storage is held, its one source counted once", () => {
     const t = tracker();
     const value = `v-${"a".repeat(30)}`;

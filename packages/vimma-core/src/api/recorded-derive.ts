@@ -604,7 +604,6 @@ export class DerivedTracker {
     }
     for (const c of sorted) {
       const [kind, operation, field] = c.split(SEP) as [string, string, string];
-      // Stryker disable next-line LogicalOperator: only "r" gets here; a self-source is unfetchable
       if (kind !== "r" || operation === id) continue;
       const source = byId.get(operation);
       if (!source || !source.read || !source.callable || source.replyTop !== "object") continue;

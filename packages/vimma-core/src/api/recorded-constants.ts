@@ -893,7 +893,7 @@ export function keptFor(
   // A seen list without `carried` (none kept per operation) has nothing to compare.
   const carried = new Map(values.carried ?? []);
   const agree = (name: string) =>
-    // Stryker disable next-line ArrayDeclaration,OptionalChaining: no junk id is named; valued has the name
+    // Stryker disable next-line ArrayDeclaration,OptionalChaining: no id is it; valued has all
     (carried.get(name) ?? []).every((id) => !named.has(id) || valued.get(name)?.has(id));
   const scoped = [...byName]
     .filter(([name, list]) => list.length === 1 && agree(name))
