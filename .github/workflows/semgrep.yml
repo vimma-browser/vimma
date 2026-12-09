@@ -112,7 +112,9 @@ jobs:
         run: |
           out="$RUNNER_TEMP/semgrep"
           git ls-files -z -- '*.mts' ':(exclude,glob)**/vendor/**' > "$out/mts.list"
-          mapfile -d '' -t mts < "$out/mts.list"
+          # A read loop, not mapfile: macOS's bash 3.2, which runs this step's tests, has none.
+          mts=()
+          while IFS= read -r -d '' f || [ -n "$f" ]; do mts+=("$f"); done < "$out/mts.list"
           if [ "${#mts[@]}" -eq 0 ]; then
             echo "No tracked .mts file to scan"
             exit 0

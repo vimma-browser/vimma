@@ -158,6 +158,14 @@ describe("semgrep.yml scans the .mts files too", () => {
     ]);
   });
 
+  // The list is read NUL by NUL, so a name keeps its spaces, leading and doubled, as git wrote it.
+  it("names a file whose name holds spaces as one target", () => {
+    const odd = " odd dir/a  b .mts";
+    const { run, args } = runPass([odd, "src/plain.mts"]);
+    expect(run.status, run.stderr).toBe(0);
+    expect(args?.slice(args.indexOf("--") + 1)).toEqual([odd, "src/plain.mts"]);
+  });
+
   // The checkout's paths are the pull request's: the reports are written to and read from the
   // runner's temp folder, mounted at /out, whatever the checkout holds under their names.
   it("writes every report outside the checkout, whatever the checkout holds under their names", () => {
