@@ -704,7 +704,7 @@ export function siteMessage(
   // Folded before the checks and the cut, as the wrapper folds it: a full-width token is one.
   // A lone surrogate is U+FFFD first, as wrapUntrusted makes it, so that the checks see the text
   // as the agent is told it.
-  const whole = nfkc((found as string).replace(/\p{Cs}/gu, "�"))
+  const whole = nfkc((found as string).replace(/\p{Cs}/gu, "\ufffd"))
     .replace(/\s+/g, " ")
     .trim();
   // Checked whole, then cut, as shapeReply does a reply: a value that runs past the cut would

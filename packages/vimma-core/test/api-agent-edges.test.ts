@@ -439,8 +439,9 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
     // The wrapper turns a lone surrogate into U+FFFD (wrapUntrusted): the checks see the text
     // as it is told.
     test("a site's message is checked as the wrapper tells it, lone surrogates replaced", () => {
+      // The value as sent holds U+FFFD; the site's message holds a lone surrogate in its place.
       const value = "abc1.def2\ufffdghi3.jkl4";
-      const sent = value.replace("\ufffd", "\ud800");
+      const sent = "abc1.def2\ud800ghi3.jkl4";
       expect(said({ message: `bad ${sent}` }, { secrets: [value] })).toBeNull();
       expect(said({ message: "a\udc00b" })).toBe("a\ufffdb");
     });
