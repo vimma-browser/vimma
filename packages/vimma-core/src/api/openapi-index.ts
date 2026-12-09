@@ -236,6 +236,8 @@ const short = (v: unknown, max: number, re: RegExp) =>
 
 /** `s` cut to `max` code points, ending with … when cut. */
 function cut(s: string, max: number) {
+  // Stryker disable next-line ConditionalExpression,EqualityOperator,MethodExpression: the head
+  // only bounds the work: 2 * max + 2 units hold more than max code points, so the cut is the same
   const chars = Array.from(s.length > max * 2 + 2 ? s.slice(0, max * 2 + 2) : s);
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 }
@@ -288,7 +290,10 @@ function deref(root: unknown, node: unknown) {
       // RFC 6901 reads a number as a list's element: PagerDuty's alternatives refer to another
       // schema's `oneOf/0`. A list has no other key that could resolve.
       target = Array.isArray(target)
-        ? /^(?:0|[1-9]\d{0,8})$/.test(key) && Object.hasOwn(target, key)
+        ? // Stryker disable next-line LogicalOperator: Object.hasOwn decides alone for a list
+          // JSON.parse makes: within MAX_DESCRIPTION_CHARS no list reaches a ten-digit index, and
+          // its own key `length` reads as list[NaN], undefined, as a missing element does
+          /^(?:0|[1-9]\d{0,8})$/.test(key) && Object.hasOwn(target, key)
           ? target[Number(key)]
           : undefined
         : own(target, key);
@@ -327,6 +332,8 @@ export function pathTemplate(path: string) {
     if (plain === "." || plain === "..") return null;
     const rest = segment.replace(/\{([^{}]*)\}/g, (_, name) => {
       names.push(name);
+      // Stryker disable next-line StringLiteral: only a brace left in `rest` is checked, and no
+      // stand-in has one
       return "";
     });
     if (rest.includes("{") || rest.includes("}")) return null;
@@ -444,6 +451,8 @@ const KEYS: WeakMap<object, WeakMap<object, string[]>> = new WeakMap();
  */
 function someKeys(root: unknown, obj: Record<string, unknown>, max: number) {
   const memo = isObj(root) ? KEYS.get(root) : undefined;
+  // Stryker disable next-line OptionalChaining: buildIndex registers a map for each description
+  // before it walks it, so `memo` is always there
   let keys = memo?.get(obj);
   if (!keys) {
     keys = [];
@@ -451,6 +460,7 @@ function someKeys(root: unknown, obj: Record<string, unknown>, max: number) {
       if (keys.length >= KEYS_READ) break;
       if (Object.hasOwn(obj, key)) keys.push(key);
     }
+    // Stryker disable next-line OptionalChaining: as above, `memo` is always there
     memo?.set(obj, keys);
   }
   return keys.slice(0, max);
@@ -490,10 +500,14 @@ function readProperties(root: unknown, node: unknown): Prop[] {
       for (const name of someKeys(root, props, KEYS_READ)) {
         if (out.size >= MAX_FIELDS) break;
         if (!short(name, MAX_NAME, NAME) || out.has(name)) continue;
+        // Stryker disable next-line BooleanLiteral: every property's `required` is set from the
+        // merged list below
         out.set(name, { name, schema: props[name], required: false });
       }
     }
     const all = own(schema, "allOf");
+    // Stryker disable next-line MethodExpression: the walk visits MAX_MERGED schemas at most, in
+    // the order queued, so a longer queue holds nothing more that it reads
     if (Array.isArray(all)) queue.push(...all.slice(0, MAX_MERGED));
   }
   return [...out.values()].map((p) => ({ ...p, required: required.has(p.name) }));
@@ -570,6 +584,8 @@ function paramsOf(root: unknown, itemParams: unknown, opParams: unknown, templat
         if (required) return null;
         continue;
       }
+      // Stryker disable next-line StringLiteral: paramsOf returns path and query parameters only,
+      // so a cookie one is left out either way
       if (place === "cookie") continue;
       if (place === "path" && !template.includes(name as string)) continue;
       const schema = own(p, "schema");
@@ -708,6 +724,8 @@ function alternativeList(schema: unknown) {
  * brackets and bars that set labels apart on a find's line made spaces.
  */
 const labelText = (v: unknown, max: number) =>
+  // Stryker disable next-line MethodExpression: oneLine reads the same head of the text; cutting it
+  // first only spares the replace its work
   typeof v === "string" ? oneLine(v.slice(0, max * 8 + 400).replace(/[[\]|]/g, " "), max) : "";
 
 /**
@@ -785,6 +803,8 @@ function requiredOf(root: unknown, node: unknown): Set<string> {
       for (const r of req.slice(0, MAX_FIELDS)) if (typeof r === "string") names.add(r);
     }
     const all = own(schema, "allOf");
+    // Stryker disable next-line MethodExpression: the walk visits MAX_MERGED schemas at most, in
+    // the order queued, so a longer queue holds nothing more that it reads
     if (Array.isArray(all)) queue.push(...all.slice(0, MAX_MERGED));
   }
   return names;
@@ -1071,14 +1091,22 @@ export function buildIndex(doc: unknown): ApiIndex {
   }
   const paths = own(doc, "paths");
   if (!isObj(paths)) throw new OpenApiError("The description has no paths.");
+  // Stryker disable next-line CallExpression: the caches only spare work; without one, each schema
+  // is read again (`memo?.`)
   PROPERTIES.set(doc, new WeakMap());
+  // Stryker disable next-line CallExpression: as above
   KEYS.set(doc, new WeakMap());
+  // Stryker disable next-line CallExpression: as above
   PARTS.set(doc, new WeakMap());
   try {
     return indexPaths(doc, version, paths);
   } finally {
+    // Stryker disable next-line CallExpression: the caches are WeakMaps keyed by this description,
+    // so one left behind changes no other index, and this one's reads give the same parts
     PROPERTIES.delete(doc);
+    // Stryker disable next-line CallExpression: as above
     KEYS.delete(doc);
+    // Stryker disable next-line CallExpression: as above
     PARTS.delete(doc);
   }
 }
@@ -1122,6 +1150,8 @@ function indexPaths(
       // A pair named as a parameter of the operation would be sent twice, or read as the
       // agent's argument of that name.
       const twice = params?.some((p) =>
+        // Stryker disable next-line OptionalChaining: params is set only when key's template is, so
+        // key is always there when this runs
         key?.query.some((q) => q.name.toLowerCase() === p.name.toLowerCase()),
       );
       if (!key || !template || !params || !headers || twice) {
@@ -1225,6 +1255,7 @@ function indexPaths(
  * @param declared  the server's `variables`
  */
 function variablesOf(url: string, declared: unknown): Record<string, string[] | null> | null {
+  // Stryker disable next-line StringLiteral: the pattern's one group takes part in every match
   const names = [...url.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
   if (names.length > MAX_VARIABLES) return null;
   // fromEntries defines each name as an own property, so a name such as __proto__ sets no
@@ -1395,6 +1426,7 @@ function pieceFits(
   const parts = piece.split(/\{([^{}]*)\}/);
   if (parts.length === 1) return piece === actual;
   if (parts.length !== 3) return false;
+  // Stryker disable next-line StringLiteral: a split around one variable gives exactly three parts
   const [head = "", name = "", tail = ""] = parts;
   if (/[{}]/.test(head + tail) || actual.length <= head.length + tail.length) return false;
   if (!actual.startsWith(head) || !actual.endsWith(tail)) return false;
@@ -1445,15 +1477,21 @@ function serverIsBase(server: ServerTemplate, base: URL, origin: string) {
   const labels = authority.slice(0, portMatch ? portMatch.index : undefined).split(".");
   const hostLabels = base.hostname.split(".");
   if (labels.length !== hostLabels.length) return false;
+  // Stryker disable next-line StringLiteral: labels and hostLabels have the same length here, so
+  // each index is in range
   if (!labels.every((l, i) => pieceFits(fold(l), hostLabels[i] ?? "", server.variables, LABEL))) {
     return false;
   }
+  // Stryker disable next-line OptionalChaining,StringLiteral: m matched, or authority was undefined
+  // and returned above; without a path a stand-in has no `/` and splits to no segment, as "" does
   const segments = trimmed(m?.[2] ?? "")
     .split("/")
     .slice(1);
   const baseSegments = trimmed(base.pathname).split("/").slice(1);
   return (
     segments.length === baseSegments.length &&
+    // Stryker disable next-line StringLiteral: segments and baseSegments have the same length here,
+    // so each index is in range
     segments.every((s, i) => pieceFits(s, baseSegments[i] ?? "", server.variables, SEGMENT))
   );
 }

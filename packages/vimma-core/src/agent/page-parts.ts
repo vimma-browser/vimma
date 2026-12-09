@@ -448,6 +448,8 @@ export function pageSection(
   const heading = entries.find((e) => "n" in e && e.n === n);
   return {
     n,
+    // Stryker disable next-line LogicalOperator: pageOutline gives every numbered heading an entry
+    // with its heading, so `heading` is always found and `||` picks the same one
     heading: heading && "heading" in heading ? heading.heading : "",
     offset,
     length,
@@ -539,6 +541,8 @@ export function pageFind(
         if (add(start + from, start + to)) break;
         hit = matchFrom(first, line, to);
       } else {
+        // Stryker disable next-line ArithmeticOperator: a word is a run of non-space, so no match
+        // is empty and hit.end is always past hit.at
         hit = matchFrom(first, line, hit.end > hit.at ? hit.end : hit.at + 1);
       }
     }
