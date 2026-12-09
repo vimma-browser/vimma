@@ -523,14 +523,14 @@ describe("test 2: the values a kept default may not hold", () => {
     }
   });
 
-  test("a reply's strings are read 16 levels deep", () => {
+  test("a reply's strings are read 64 levels deep", () => {
     let deep: unknown = V;
-    for (let i = 0; i < 16; i++) deep = { a: deep };
+    for (let i = 0; i < 64; i++) deep = { a: deep };
     const store = obs({ url: "https://shop.example/api/store", replyBody: JSON.stringify(deep) });
     expect(defaults(store, ...thrice(V))).toEqual([]);
     const listed = obs({
       url: "https://shop.example/api/store",
-      replyBody: JSON.stringify([[[[[[[[[[[[[[[[V]]]]]]]]]]]]]]]]),
+      replyBody: `${"[".repeat(64)}"${V}"${"]".repeat(64)}`,
     });
     expect(defaults(listed, ...thrice(V))).toEqual([]);
   });
@@ -553,9 +553,9 @@ describe("test 2: the values a kept default may not hold", () => {
     }
   });
 
-  test("a write's reply hands its strings out 16 levels deep", () => {
+  test("a write's reply hands its strings out 64 levels deep", () => {
     let deep: unknown = V;
-    for (let i = 0; i < 15; i++) deep = [deep];
+    for (let i = 0; i < 63; i++) deep = [deep];
     const made = obs({
       method: "POST",
       url: "https://shop.example/api/session",
