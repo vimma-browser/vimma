@@ -328,7 +328,7 @@ describe("chordFromEvent: Option and AltGr characters", () => {
   });
 });
 
-// The messages are what a config error shows (keymap.mjs wraps them with the config path).
+// The messages are what a config error shows (keymap.ts wraps them with the config path).
 describe("key notation errors", () => {
   test("KeyNotationError is named as such", () => {
     expect(new KeyNotationError("x").name).toBe("KeyNotationError");

@@ -190,7 +190,7 @@ const clean = (s: unknown) =>
     .trim();
 
 /**
- * A write's field name or value as api-agent.mjs escaped it: unsafe characters become spaces,
+ * A write's field name or value as api-agent.ts escaped it: unsafe characters become spaces,
  * but runs of spaces stay, so the question shows `"a  b"` as it is sent.
  */
 const exact = (s: unknown) => String(s ?? "").replace(UNSAFE, " ");
@@ -438,7 +438,7 @@ function proposalParts(w: What): Part[] {
 
 /** The columns each id of a recorded proposal takes in its question (security M90). */
 const ID_COLUMNS = 60;
-/** An id as a recording makes it (recorded-description.mjs RECORDED_ID's characters). */
+/** An id as a recording makes it (recorded-description.ts RECORDED_ID's characters). */
 const PLAIN_ID = /^[\w./:-]+$/;
 
 /**
@@ -819,7 +819,7 @@ function writeVerb(w: What): Part[] {
 /**
  * A write through a service's API as its question shows it (docs/specs/agent-apis.md behaviour
  * 17): the service, the method in bold, the whole address with its host in bold, then each
- * top-level field of the body as api-agent.mjs escaped and cut it, every one of them.
+ * top-level field of the body as api-agent.ts escaped and cut it, every one of them.
  */
 function writeParts(w: What, { long = true } = {}): Part[] {
   const write: {
@@ -1156,7 +1156,7 @@ const shownWhole = (text: string) =>
  * The waiting question's text as `:mcp request` shows it: a save's file whole
  * (docs/specs/agent-export.md behaviour 7), from the gate's frozen copy of what a yes writes,
  * or a write through an API (docs/specs/agent-apis.md behaviour 17, Delivery 8): the
- * question's words up to the address, then the whole body that api-agent.mjs's requestText
+ * question's words up to the address, then the whole body that api-agent.ts's requestText
  * made from the frozen request, every value uncut. Null for any other question, which has no
  * text to show.
  * A proposal's list of `only` is shown whole too (agent-apis behaviour 36), with its answers

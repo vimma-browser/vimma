@@ -23,7 +23,7 @@
  *   because those may hold the user's data, while the rest is the site's program text.
  *
  * Raw observations are read here and dropped at once: the instance keeps shapes and literal path
- * segments, and DerivedTracker (recorded-derive.mjs) the header, cookie and reply values it
+ * segments, and DerivedTracker (recorded-derive.ts) the header, cookie and reply values it
  * compares to find where a derived value comes from, until clear(). Pure: the recorder
  * (services/ApiRecorder.sys.mjs) does the observing.
  */
@@ -104,7 +104,7 @@ export type Observation = {
   jarCookie?: boolean;
   /**
    * the values of the page storage of the top-level page (`https://<pageHost>`) as the request
-   * went, as recorded-derive.mjs's storageStrings gives them, which only the derived parameters
+   * went, as recorded-derive.ts's storageStrings gives them, which only the derived parameters
    * of behaviour 71 read
    */
   storage?: [string, string, string][];
@@ -121,7 +121,7 @@ function storageOf(storage: unknown): [string, string, string][] {
   );
 }
 
-/** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.mjs. */
+/** Behaviour 8's words; PAY_PHRASES comes from agent-checkpoint.ts. */
 export const EXCLUDE_WORDS = Object.freeze([
   "order",
   "checkout",
@@ -246,8 +246,8 @@ const VERSION_SEGMENT = /^[vV]\d{1,3}(?:\.\d{1,3}){0,2}$/;
 /** Whether a path segment, as sent, stays literal in its operation's template. */
 const isLiteral = (s: string) => LITERAL_SEGMENT.test(s) || VERSION_SEGMENT.test(s);
 /**
- * recorded-description.mjs QUERY_NAME, which a kept query name must also pass, at 64 characters:
- * api-request.mjs PARAM_NAME's length, past which the operation could not be called.
+ * recorded-description.ts QUERY_NAME, which a kept query name must also pass, at 64 characters:
+ * api-request.ts PARAM_NAME's length, past which the operation could not be called.
  */
 const QUERY_NAME = /^[A-Za-z0-9._~[\]-]{1,64}$/;
 /** The bracketed parts a query name may have (`filter[price][gte]` has two). */
@@ -285,8 +285,8 @@ const ID_CHARS = 100;
 const ID_CUT = 91;
 
 /**
- * Whether the words of `text` hold a word of behaviour 8, matched as api-allowance.mjs matches.
- * recorded-request.mjs reads a write's path arguments with it too (behaviour 23).
+ * Whether the words of `text` hold a word of behaviour 8, matched as api-allowance.ts matches.
+ * recorded-request.ts reads a write's path arguments with it too (behaviour 23).
  */
 export function readsAsPaying(text: string) {
   return payingWords(wordsOf(text));
@@ -307,7 +307,7 @@ const isOne = (word: string, stems: readonly string[]) => stems.some((stem) => h
  * The places of behaviour 65's basket: each segment, by its words, that holds `checkout` and
  * is followed right after by one that holds a basket's word. With `literal`, only where both
  * segments stay literal in the operation's template, so that the template itself shows the
- * basket (recorded-index.mjs isCheckoutBasket reads it there): a basket whose segments would
+ * basket (recorded-index.ts isCheckoutBasket reads it there): a basket whose segments would
  * become parameters is left out, as any other `checkout` is.
  * @param segments  each segment's words
  * @param literal  for each segment, whether it stays literal
@@ -359,7 +359,7 @@ function pathWords(
  * or null: an argument that makes a basket under `checkout`, which is never a read; one that
  * turns the template's own `card` into a saved card's (`/api/{p1}/cards` with `me`); or one that
  * makes the path hold a word or phrase of behaviour 8 as a GET's path is read for it (a saved
- * card's `card` beside `saved`, `orders`, a payment phrase). recorded-request.mjs calls it for a
+ * card's `card` beside `saved`, `orders`, a payment phrase). recorded-request.ts calls it for a
  * GET or HEAD.
  * @param template  the operation's path template
  * @param segments  the path as sent, decoded, a segment for each of the template's
@@ -1054,7 +1054,7 @@ function exclusion(r: NonNullable<ReturnType<typeof readObservation>>) {
 }
 
 /**
- * Why behaviour 8 leaves a request out, or null. Matched as api-allowance.mjs wordsOf matches.
+ * Why behaviour 8 leaves a request out, or null. Matched as api-allowance.ts wordsOf matches.
  * Never throws: an observation that cannot be read is null here and ignored by observe.
  * @param site  the recording's site: with it, the host's labels left of the site, and those of
  *   the page, are read as part of the path (`checkout.shop.example`)

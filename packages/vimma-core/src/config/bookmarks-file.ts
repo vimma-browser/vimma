@@ -41,7 +41,7 @@ export const BOOKMARKS_SETTING_NAMES = Object.freeze(["root", "bookmarklets", "w
  */
 export type WriteBack = "all" | "vimma" | "none";
 export const WRITE_BACK_SETTINGS: readonly WriteBack[] = Object.freeze(["all", "vimma", "none"]);
-/** The same as config.mjs's MAX_WORKSPACE_NAME; a table is named after a workspace. */
+/** The same as config.ts's MAX_WORKSPACE_NAME; a table is named after a workspace. */
 const MAX_TABLE_NAME = 32;
 /** A large deletion asks first (D14): more than this many in one run, */
 const MAX_SILENT_REMOVALS = 20;
@@ -195,7 +195,7 @@ export function splitPath(
 }
 
 /**
- * Checks a table name, a workspace name (config.mjs, `[workspaces.<name>]`).
+ * Checks a table name, a workspace name (config.ts, `[workspaces.<name>]`).
  */
 export function tableNameProblem(name: string): string | null {
   const length = [...name].length;
@@ -443,7 +443,7 @@ export function readBookmarks({ file, config }: { file: string | null; config: s
   }
   const none = { from: null, tables: [], errors: [], warnings };
   if (config === null) return none;
-  if (utf8Over(config, MAX_BOOKMARKS_FILE_BYTES)) return none; // config.mjs's to refuse
+  if (utf8Over(config, MAX_BOOKMARKS_FILE_BYTES)) return none; // config.ts's to refuse
   const parsed = parseToml(config, { integersAsBigInt: true });
   if (!parsed.ok) {
     return {
@@ -462,7 +462,7 @@ export function readBookmarks({ file, config }: { file: string | null; config: s
   if (countLines(section) > MAX_BOOKMARK_LINES) errors.push({ line: 0, message: TOO_MANY });
   else {
     for (const [name, raw] of Object.entries(section)) {
-      if (!isTable(raw)) continue; // a setting, config.mjs's to check
+      if (!isTable(raw)) continue; // a setting, config.ts's to check
       if (BOOKMARKS_SETTING_NAMES.includes(name)) {
         errors.push({
           line: lineOf(["bookmarks", name]) ?? 0,

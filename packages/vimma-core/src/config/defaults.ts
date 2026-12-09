@@ -1405,7 +1405,7 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
 export function formatDefaultsToml(): string {
   return [
     "# vimma default configuration.",
-    "# Generated from packages/vimma-core/src/config/defaults.mjs by `npm run gen-docs`; do not edit.",
+    "# Generated from packages/vimma-core/src/config/defaults.ts by `npm run gen-docs`; do not edit.",
     "# Copy any line into ~/.config/vimma/config.toml to change it.",
     "",
     configTables()

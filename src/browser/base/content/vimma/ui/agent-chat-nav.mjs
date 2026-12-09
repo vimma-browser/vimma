@@ -4,7 +4,7 @@
 
 // The chat window's find, input history, `Y` and links (docs/specs/agent-chat-v2.md Behaviours
 // 30-33, V18-V19), run against the open conversation; the rules are core's
-// (agent-chat-nav.mjs, agent-chat-links.mjs). A reply's link is model output: `gx` shows its
+// (agent-chat-nav.ts, agent-chat-links.ts). A reply's link is model output: `gx` shows its
 // whole URL on the prompt line and opens it, after a y, only through the host's openLink, which
 // opens an http or https address as the conversation's tab in the agent workspace
 // (docs/security/12-agents-mcp-built-in-agent.md M42). The hints are labels of Vimma's, set as

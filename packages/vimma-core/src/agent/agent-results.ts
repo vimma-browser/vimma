@@ -142,7 +142,7 @@ function passageOk(p: unknown) {
   );
 }
 
-/** The fields of each kind of read part (control.mjs, `READ_PARTS`; mcp/render.rs). */
+/** The fields of each kind of read part (control.ts, `READ_PARTS`; mcp/render.rs). */
 const PART_FIELDS: Record<string, string[]> = {
   overview: ["kind", "sections", "length", "cut"],
   section: ["kind", "n", "offset", "length", "next", "cut"],
@@ -211,7 +211,7 @@ function partText(raw: unknown) {
       // Stryker disable next-line OptionalChaining: part is an object here: its kind was read as a string
       const passages = part?.passages;
       // Only their number is written, but each is checked as the protocol's validator does
-      // (control.mjs, checkReadPart), so that the part is refused whole or not at all.
+      // (control.ts, checkReadPart), so that the part is refused whole or not at all.
       if (!Array.isArray(passages) || passages.length > 10 || !passages.every(passageOk)) {
         throw new Broken("Vimma's read part has no passages");
       }
@@ -329,7 +329,7 @@ export function toolResult(
   }
 }
 
-/** vimma-core's `API_SERVICE` (control.mjs), for a name Vimma puts in a result. */
+/** vimma-core's `API_SERVICE` (control.ts), for a name Vimma puts in a result. */
 const SERVICE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 const isServiceName = (v: unknown): v is string => typeof v === "string" && SERVICE_NAME.test(v);

@@ -410,7 +410,7 @@ function checkAgentReadArgs(args: Obj, errors: string[]) {
 /** The optional parts of a read (lean-page-reading Design 9), on top of protocol 2's fields. */
 const READ_PART_ARGS = ["overview", "section", "find", "offset", "links"];
 
-/** The highest section number: the outline holds at most 50 entries (page-parts.mjs). */
+/** The highest section number: the outline holds at most 50 entries (page-parts.ts). */
 const MAX_READ_SECTION = 50;
 
 /**
@@ -548,7 +548,7 @@ function checkListFilters(args: Obj, errors: string[]) {
 const KEYS_CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/;
 
 /**
- * `agent-keys` (mcp-drive D15): which keys run is the browser's parse (core agent-keys.mjs);
+ * `agent-keys` (mcp-drive D15): which keys run is the browser's parse (core agent-keys.ts);
  * this checks only their size and characters.
  */
 function checkAgentKeysArgs(args: Obj, errors: string[]) {
@@ -648,14 +648,14 @@ function checkAgentFillArgs(args: Obj, errors: string[]) {
 
 /** A service's name in apis/ (agent-apis behaviour 2). */
 const API_SERVICE = /^[a-z][a-z0-9-]{0,31}$/;
-/** An operation id as the converter keeps one (openapi-index.mjs, ID and MAX_ID). */
+/** An operation id as the converter keeps one (openapi-index.ts, ID and MAX_ID). */
 const API_OPERATION = /^[\w./:-]{1,100}$/;
-/** The longest find query: what the search reads of one (openapi-index.mjs, MAX_QUERY). */
+/** The longest find query: what the search reads of one (openapi-index.ts, MAX_QUERY). */
 export const MAX_API_QUERY = 200;
-/** Fields one call may name, and characters in one (api-reply.mjs, MAX_FIELDS, MAX_FIELD_CHARS). */
+/** Fields one call may name, and characters in one (api-reply.ts, MAX_FIELDS, MAX_FIELD_CHARS). */
 const MAX_API_FIELDS = 50;
 const MAX_API_FIELD_CHARS = 200;
-/** The largest `max_chars` (api-reply.mjs, MAX_MAX_CHARS). */
+/** The largest `max_chars` (api-reply.ts, MAX_MAX_CHARS). */
 const MAX_API_CHARS = 500_000;
 const SERVICE_TEXT =
   "service must be a service name: 1 to 32 of a-z, 0-9 and -, starting with a letter";
@@ -706,7 +706,7 @@ function checkAgentApiFindArgs(args: Obj, errors: string[]) {
  * `agent-api-call` (agent-apis behaviour 11, decision 8): a service, an operation, its path and
  * query arguments by name, a body, the fields to keep and a cap; never a method, an address or a
  * header. What the arguments may hold is checked against the operation in the browser
- * (api-request.mjs), which alone has the service's index.
+ * (api-request.ts), which alone has the service's index.
  */
 function checkAgentApiCallArgs(args: Obj, errors: string[]) {
   noExtraFields(
@@ -766,7 +766,7 @@ const isApiCallList = (calls: unknown): calls is unknown[] =>
 /**
  * A batch's `calls` (agent-apis behaviour 38): 2 to 20 objects, each an operation with its
  * `args` and `body`, as a single call takes them; whether each is a write of the service is the
- * browser's check, against its index (api-batch.mjs).
+ * browser's check, against its index (api-batch.ts).
  */
 function checkApiCalls(calls: unknown, errors: string[]) {
   if (!isApiCallList(calls)) {
@@ -790,14 +790,14 @@ function checkApiCalls(calls: unknown, errors: string[]) {
   }
 }
 
-/** The longest `spec` or `base` a proposal takes (apis-file.mjs, MAX_ADDRESS_CHARS). */
+/** The longest `spec` or `base` a proposal takes (apis-file.ts, MAX_ADDRESS_CHARS). */
 const MAX_API_ADDRESS = 2048;
 const isApiAddress = (v: unknown): v is string =>
   typeof v === "string" && v.length <= MAX_API_ADDRESS && /^[\x21-\x7e]+$/.test(v);
 
-/** `purpose`'s longest text (apis-file.mjs, MAX_PURPOSE_CHARS). */
+/** `purpose`'s longest text (apis-file.ts, MAX_PURPOSE_CHARS). */
 const MAX_API_PURPOSE = 120;
-/** The most entries of a proposal's `only`, and the longest (api-propose.mjs, apis-file.mjs). */
+/** The most entries of a proposal's `only`, and the longest (api-propose.ts, apis-file.ts). */
 const MAX_API_ONLY = 16;
 const MAX_API_ONLY_CHARS = 200;
 /** Text with no control, format, separator or lone surrogate: one printable line. */
@@ -823,7 +823,7 @@ const isApiOnly = (v: unknown): v is string[] =>
  * A recording's `only` (docs/specs/recorded-apis.md behaviour 16): 1 to 20 seen operation ids,
  * each of the characters an id is made of (behaviour 11), so that no id holds a space and the
  * question's and the list's marks stay Vimma's. Whether each is in the seen list is the
- * browser's check (recorded-propose.mjs), which alone has the list.
+ * browser's check (recorded-propose.ts), which alone has the list.
  */
 const isRecordedOnly = (v: unknown): v is string[] =>
   Array.isArray(v) &&
@@ -841,7 +841,7 @@ const proposesRecording = (args: Obj) => !("spec" in args) && !("base" in args);
  * `agent-api-propose` (agent-apis behaviours 22 and 35, decisions 21 and 30): a name, a `spec`,
  * a `base`, a `purpose` and an optional `only`, and nothing that could set a token, `write`,
  * `read_ops` or any other key of the entry. The browser checks the two addresses against
- * behaviour 4 and `only` against decision 26 (api-propose.mjs) before it asks. A proposal of a
+ * behaviour 4 and `only` against decision 26 (api-propose.ts) before it asks. A proposal of a
  * recording (recorded-apis behaviour 16) gives neither address, and `only` is then 1 to 20 seen
  * operation ids; `spec` and `base` come together or not at all.
  */
@@ -2019,7 +2019,7 @@ export const API_HINT_COMMANDS = Object.freeze([
   "agent-screenshot",
   "agent-console",
 ]);
-/** The most services one hint names: the service files' limit (apis-file.mjs, MAX_SERVICES). */
+/** The most services one hint names: the service files' limit (apis-file.ts, MAX_SERVICES). */
 const MAX_API_HINT = 32;
 
 /**

@@ -309,7 +309,7 @@ export const CONSOLE_RATE = Object.freeze({ max: 30, ms: 60_000 });
 /**
  * `[mcp] api_per_minute`'s default and bounds' window: the reads a minute of a service the user
  * looked at or named (docs/specs/agent-apis.md behaviour 47, decision 39). The other limits of the
- * API tools, and how each is counted, are api/api-rate.mjs's.
+ * API tools, and how each is counted, are api/api-rate.ts's.
  */
 export const API_RATE = Object.freeze({ max: 120, ms: 60_000, key: "api_per_minute" });
 
@@ -748,12 +748,12 @@ function setGrant(
 
 /**
  * How many writes a standing allowance covers after the one asked when its answer names no count
- * (docs/specs/agent-apis.md decision 37); api/api-allowance.mjs's ALLOWANCE_WRITES, which imports
+ * (docs/specs/agent-apis.md decision 37); api/api-allowance.ts's ALLOWANCE_WRITES, which imports
  * this module.
  */
 const WRITE_ALLOWANCE = 10;
 /**
- * The most writes any allowance covers (recorded-apis behaviour 36); api-allowance.mjs's
+ * The most writes any allowance covers (recorded-apis behaviour 36); api-allowance.ts's
  * RECORDED_ALLOWANCE_WRITES. A count above it is cut to it, so that no `data` the host passes
  * on can make an allowance longer.
  */

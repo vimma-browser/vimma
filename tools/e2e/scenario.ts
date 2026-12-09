@@ -211,7 +211,7 @@ const PREF_NAME = /^[\w.-]+$/;
 const PROGRAM_NAME = /^(?!\.\.?$)[\w.-]+$/;
 /** A pref value naming a path in the checkout. */
 const CHECKOUT = "checkout:";
-/** control.mjs's MAX_CHORDS: the most chords one send-keys takes. */
+/** control.ts's MAX_CHORDS: the most chords one send-keys takes. */
 const MAX_CHORDS = 256;
 /** Control characters cannot be typed as one chord each. */
 const hasControlChar = (text: string) =>

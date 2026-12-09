@@ -5,7 +5,7 @@
 // The built-in agent's chat window (docs/specs/builtin-agent.md B1, B9, B16, B19, Behaviour
 // 6-7, 10-17, 27-28): a box in the side panel's slot, about 420 px wide, styled by
 // side-panel.css. Top to bottom: the header (where data goes, where the agent works), the
-// transcript (core agent-chat.mjs, from the loop's and the gate's events), the prompt slot (an
+// transcript (core agent-chat.ts, from the loop's and the gate's events), the prompt slot (an
 // AgentPrompt that only host/agent-ui.mjs fills, with a question of the gate) and the input.
 // Every value is set as text (security.md C1): no Markdown, HTML, image or link the model wrote
 // becomes anything but characters; agent-chat-view.mjs builds and draws the box from this

@@ -248,7 +248,7 @@ export type LoginListReply = {
  * `{ field, frames }`, the field a rect or null, the frames a list of at most
  * LOGIN_LIST_MAX_FRAMES `{ id, rect }` with unique index ids, every rect exactly
  * `{ x, y, width, height }`, finite and of positive size. Anything more or else makes the whole
- * reply null, as for an extension frame's hints (frame-hints.mjs), because a reply that carries
+ * reply null, as for an extension frame's hints (frame-hints.ts), because a reply that carries
  * a key more could carry a text of the page. A fresh copy of numbers; never throws.
  */
 export function parseLoginListReply(raw: unknown): LoginListReply | null {

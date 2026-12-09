@@ -61,7 +61,7 @@ const MAX_TAGS_LISTED = 40;
 /** The columns the question gives the entries of `only` (behaviour 36). */
 const ONLY_COLUMNS = 80;
 
-/** A service's name (apis-file.mjs, NAME; behaviour 2). */
+/** A service's name (apis-file.ts, NAME; behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 /** A proposal refused before anything is asked, with a message for the agent. */
@@ -434,7 +434,7 @@ type ServersOf = Pick<ApiIndex, "servers"> & Partial<Pick<ApiIndex, "templates">
  * keeps no variables of (a path, or one with too many) is listed as it is. Servers that are all
  * absolute and all fail are refused, never replaced by the description's origin, since the
  * description then says its API is elsewhere.
- * @param index  its servers as openapi-index.mjs kept them: absolute http(s) addresses, templates
+ * @param index  its servers as openapi-index.ts kept them: absolute http(s) addresses, templates
  *   among them, and paths that start with `/`
  * @param spec  the description's address, as checkProposal accepted it
  * @param given  the base the user typed

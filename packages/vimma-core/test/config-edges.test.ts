@@ -1,4 +1,4 @@
-// config.mjs at the edges its other tests leave open (#1119, mutation testing): the exact text of
+// config.ts at the edges its other tests leave open (#1119, mutation testing): the exact text of
 // each validation message, the schema-1 gate reported once, values at their limits, the keymap
 // error's action names as the user wrote them, `[updates] check` read from any file, and the
 // edits :route add and the agent setup make to config.toml, byte for byte.

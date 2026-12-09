@@ -34,7 +34,7 @@ const wrapped = (s: string) => `${UNTRUSTED_OPEN}\n${s}\n${UNTRUSTED_CLOSE}`;
 const bytes = (s: string) => new TextEncoder().encode(s);
 const FORM = "application/x-www-form-urlencoded";
 
-/** A request as api-request.mjs builds one, with only the fields these functions read. */
+/** A request as api-request.ts builds one, with only the fields these functions read. */
 const req = (over: Record<string, unknown> = {}) =>
   ({
     service: "pets",
@@ -397,6 +397,70 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
     for (const c of ["\u{10000}", "\u{10FFFF}"]) {
       expect(said({ message: `${"x ".repeat(99)}y${c}z` }), c).toBe(`${"x ".repeat(99)}y`);
     }
+  });
+
+  // Scrubbed whole before it is cut, as replies are since #2234: a value that starts before the
+  // cut and ends after it is found whole, not judged by its first part.
+  describe("a site's message is checked whole before it is cut", () => {
+    /** 190 characters of words, so that a value placed after them runs past the 200th. */
+    const lead = "x ".repeat(95);
+    /** A sent value that does not read as a token, so that only the scrub can find it. */
+    const plain = "abc1.def2.ghi3.jkl4";
+
+    test("a site's message with a sent value across its cut is withheld", () => {
+      const value = plain;
+      expect(said({ message: `${lead}${value}` })).not.toBeNull();
+      expect(said({ message: `${lead}${value}` }, { secrets: [value] })).toBeNull();
+      expect(said({ message: `${lead}${value}` }, { secrets: value })).toBeNull();
+    });
+
+    test("a site's message with a sent base64 value across its cut is withheld", () => {
+      const value = "Zm9v+YmFy/YmF6+cXV4/Y29yZ2U=";
+      expect(said({ message: `${lead}${value}` }, { secrets: [value] })).toBeNull();
+    });
+
+    test("a site's message with a sent value percent-encoded across its cut is withheld", () => {
+      const value = "Zm9v+YmFy/YmF6+cXV4/Y29yZ2U=";
+      const encoded = encodeURIComponent(value);
+      expect(encoded).not.toBe(value);
+      expect(said({ message: `${lead}${encoded}` }, { secrets: [value] })).toBeNull();
+      // Encoded twice, as a next page that carries the request's address holds it.
+      const twice = encodeURIComponent(encoded);
+      expect(said({ message: `${lead}${twice}` }, { secrets: [value] })).toBeNull();
+    });
+
+    test("a site's message with a sent value folded across its cut is withheld", () => {
+      const value = plain;
+      // Full-width: each character folds (NFKC) to the value's own.
+      const wide = [...value].map((c) => String.fromCodePoint(c.codePointAt(0)! + 0xfee0)).join("");
+      expect(said({ message: `${lead}${wide}` }, { secrets: [value] })).toBeNull();
+    });
+
+    // The wrapper turns a lone surrogate into U+FFFD (wrapUntrusted): the checks see the text
+    // as it is told.
+    test("a site's message is checked as the wrapper tells it, lone surrogates replaced", () => {
+      // The value as sent holds U+FFFD; the site's message holds a lone surrogate in its place.
+      const value = "abc1.def2\ufffdghi3.jkl4";
+      const sent = "abc1.def2\ud800ghi3.jkl4";
+      expect(said({ message: `bad ${sent}` }, { secrets: [value] })).toBeNull();
+      expect(said({ message: "a\udc00b" })).toBe("a\ufffdb");
+    });
+
+    test("a site's message with a token-like run across its cut is withheld", () => {
+      expect(said({ message: `${lead}session0123456789abcdef` })).toBeNull();
+    });
+
+    test("a site's message with a sent value wholly after its cut is withheld", () => {
+      const value = "abc123def4";
+      expect(
+        said({ message: `${lead}${"y ".repeat(20)}${value}` }, { secrets: [value] }),
+      ).toBeNull();
+    });
+
+    test("a long message without a sent value is still cut and told", () => {
+      const out = said({ message: `${lead}${"word ".repeat(20)}` }, { secrets: ["abc123def4"] });
+      expect(out).toBe(`${lead}word word `);
+    });
   });
 
   test("a message that holds none of the call's values is told", () => {

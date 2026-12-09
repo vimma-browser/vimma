@@ -29,7 +29,7 @@ import {
   wordsOf,
 } from "./api-words.ts";
 
-/** Test 3's words, matched as api-allowance.mjs matches (whole words, with their endings). */
+/** Test 3's words, matched as api-allowance.ts matches (whole words, with their endings). */
 const NAME_WORDS = Object.freeze([
   "auth",
   "authorization",
@@ -213,7 +213,7 @@ export function formRefused(value: string, name: string) {
   return digits > (SITE_WORDS.some((w) => holds(words, w)) ? 12 : 3);
 }
 
-/** Test 2 compares values of this length or more (recorded-derive.mjs's MIN_DERIVED_CHARS). */
+/** Test 2 compares values of this length or more (recorded-derive.ts's MIN_DERIVED_CHARS). */
 const MIN_ORIGIN_CHARS = 8;
 /** The values OriginValues holds; past it, it refuses every value it would compare. */
 const MAX_ORIGIN_VALUES = 4096;
@@ -260,7 +260,7 @@ export class OriginValues {
 
 /**
  * A bare media type as the recorder keeps a body's it does not send (`otherType` in
- * recorded-shape.mjs), without parameters: one is a value of one request, such as a multipart
+ * recorded-shape.ts), without parameters: one is a value of one request, such as a multipart
  * `boundary`. The OpenAPI export holds a hand-edited description to the same rule.
  */
 export const BARE_MEDIA_TYPE = /^[a-z0-9][\w.!#$&^+-]{0,63}\/[a-z0-9][\w.!#$&^+-]{0,63}$/;
@@ -680,7 +680,7 @@ export class ConstantsTracker {
    * one value, of one JSON type. A parameter's name that the service cannot keep because two
    * operations sent two values is kept with each operation whose every request sent one value,
    * as `scoped` [name, value, ids] (decision 61), held to the same tests; a keep writes such a
-   * value only when the operations it keeps agree on it (recorded-propose.mjs keptFor).
+   * value only when the operations it keeps agree on it (recorded-propose.ts keptFor).
    * A value that only writes' bodies sent is not kept (decision 68): a request of an operation of
    * `writes` counts for test 1 and still refuses another value, but at least one request that
    * carried the value must be another's, or carry it outside a JSON body or variables.

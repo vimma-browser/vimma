@@ -7,7 +7,7 @@
  * three-way merge (D4) of what Places holds now (a change made in the Library, by Sync, an import
  * or a restore) with the bookmarks file and the base, written as one edit of the file's lines
  * (D10, Behaviour 13). The host (config/BookmarksFile.sys.mjs) writes the edit, saves the base,
- * and then runs the mirror's plan (bookmarks-file.mjs), which brings Places to the merged file.
+ * and then runs the mirror's plan (bookmarks-file.ts), which brings Places to the merged file.
  *
  * Per item, by its guid in the base: a change on one side only is taken; when both sides changed
  * one bookmark, the file's change wins and Places is put back; a removal on one side and a change

@@ -202,7 +202,7 @@ group("Page", [
   // docs/specs/page-suggestions.md: ArrowDown and ArrowUp in an open suggestion list.
   ["suggestion_next", "page.suggestion_next", "Next suggestion in an open list"],
   ["suggestion_prev", "page.suggestion_prev", "Previous suggestion in an open list"],
-  // docs/specs/keyboard-logins.md behaviour 1 and decision 14: gl and prefix+s (defaults.mjs).
+  // docs/specs/keyboard-logins.md behaviour 1 and decision 14: gl and prefix+s (defaults.ts).
   ["login_fill", "login.fill", "Fill the login form from your password manager (:login)"],
 ]);
 

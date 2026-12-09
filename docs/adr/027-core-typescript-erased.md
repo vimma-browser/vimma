@@ -211,7 +211,8 @@ another is named:
   names amaro among the roots of the release path, in the pull request that adds the step.
 - What names a core file changes with that file's folder: the Rust tests of
   `tools/vimma-ctl/src/protocol.rs`, which read `control/control.mjs` and `keys/modes.mjs` as
-  text, and the generators of `agent-tools-data`, `update-keys` and `textwidth`.
+  text, and the generators of `agent-tools-data`, `update-keys` and `textwidth`. (Since changed:
+  the Rust tests read `control/control.ts` and `keys/modes.ts`.)
 - After a folder converts, the mutation report's line references for its files are stale until
   the next weekly run.
 - Contributor documentation names the `.ts` files once the pilot has merged. An implemented spec

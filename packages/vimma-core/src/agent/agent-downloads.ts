@@ -787,7 +787,7 @@ export const DOWNLOADS_TOKEN = "<downloads>";
 /**
  * `[mcp] download_dir` as a path: `~` and `<downloads>` expanded, `.` and `..` resolved, no
  * trailing slash.
- * @param raw  valid (config.mjs): `~/…`, `<downloads>/…` or absolute
+ * @param raw  valid (config.ts): `~/…`, `<downloads>/…` or absolute
  * @param downloads  the system's downloads folder, absolute
  */
 export function resolveDownloadDir(raw: string, home: string, downloads: string): string {

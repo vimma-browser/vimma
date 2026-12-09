@@ -44,7 +44,7 @@ export type RecordedCall = {
   status: number;
   replyTop: "object" | "array" | "other";
   replyAlways: string[];
-  /** how many requests the recording saw (recorded-drift.mjs FIELDS_SEEN) */
+  /** how many requests the recording saw (recorded-drift.ts FIELDS_SEEN) */
   seen: number;
   /** the top-level names a JSON body may hold (GraphQL: variables) */
   bodyFields: string[];
@@ -79,17 +79,17 @@ const NEVER_READ_GRAPHQL = ["mutation", "subscription", "unknown"];
 /**
  * A recorded template that holds a basket under `checkout` (behaviour 65): a segment holding
  * `checkout` right before one holding cart, basket, sidebar or minicart, matched inside the
- * segment. recorded-shape.mjs reads the same rule by words and records a basket only when both
+ * segment. recorded-shape.ts reads the same rule by words and records a basket only when both
  * segments stay literal and unmerged in its template, so this one finds every basket it records
- * and only ever finds more; it cannot be shared, since recorded-shape.mjs imports
- * agent-checkpoint.mjs, whose own imports reach this module.
+ * and only ever finds more; it cannot be shared, since recorded-shape.ts imports
+ * agent-checkpoint.ts, whose own imports reach this module.
  */
 const CHECKOUT_BASKET = /(?:^|\/)[^/{}]*checkout[^/{}]*\/[^/{}]*(?:cart|basket|sidebar)/i;
 
 /**
  * Whether a recorded operation's path holds a basket under `checkout`: such an operation is a
  * write whatever its method, is never labelled a read, and its path arguments are checked as a
- * write's (recorded-request.mjs).
+ * write's (recorded-request.ts).
  */
 export function isCheckoutBasket(path: string) {
   return CHECKOUT_BASKET.test(path);
@@ -109,7 +109,7 @@ type DocumentOperation = { type: "query" | "mutation" | "subscription"; name: st
  * named one is a mutation would otherwise be sent as a read. Fragments are allowed beside it.
  */
 export function documentOperation(document: unknown): DocumentOperation | null {
-  // A kept document holds no string literal (recorded-description.mjs), and without strings a
+  // A kept document holds no string literal (recorded-description.ts), and without strings a
   // brace or a `#` is always syntax.
   if (typeof document !== "string" || /["\\]/.test(document)) return null;
   const text = document.replace(/#[^\n\r]*/g, " ");
@@ -424,7 +424,7 @@ function entryOf(
 ): Operation {
   // A path parameter stays required in the entry, as buildRequest holds every path parameter:
   // a derived one left out is filled with its fetched value before the request is built
-  // (recorded-request.mjs), and its signature line says it may be left out (behaviour 63).
+  // (recorded-request.ts), and its signature line says it may be left out (behaviour 63).
   const params: Param[] = [
     ...pathNames(op.path).map<Param>((name) => ({
       name,
@@ -432,7 +432,7 @@ function entryOf(
       required: true,
       type: "string",
     })),
-    // A GraphQL operation's query, by GET, is Vimma's to build (recorded-request.mjs). A paging
+    // A GraphQL operation's query, by GET, is Vimma's to build (recorded-request.ts). A paging
     // name every request sent is required (decision 74), so that the agent's first call sends it.
     ...(op.kind === "graphql" ? [] : op.query).map<Param>((name) => ({
       name,

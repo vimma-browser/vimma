@@ -1058,6 +1058,23 @@ export function updateSteps(type, offer, where) {
 }
 
 /**
+ * Why Firefox's updater cannot start for a tarball install, as its About dialog and Settings
+ * report it (m6a-updater Behaviour 2, #2232). On Linux the update lock is a file in the install
+ * folder (nsUpdateMutex in the update root), so a folder the user cannot write fails the lock
+ * just as another instance holding it does, and Firefox reports both as another instance.
+ * `otherInstance`: nsIApplicationUpdateService.isOtherInstanceHandlingUpdates (the lock is held
+ * elsewhere or cannot be taken, or another instance of this install runs); `writable`: its
+ * canUsuallyApplyUpdates, which tests write access to the update and install folders. A free
+ * lock blocks nothing here: Firefox's own check then offers a manual update when it cannot apply.
+ * @param {{ otherInstance: boolean, writable: boolean }} updater
+ * @returns {"unwritable" | "other-instance" | null}
+ */
+export function updaterBlock({ otherInstance, writable }) {
+  if (!otherInstance) return null;
+  return writable ? "other-instance" : "unwritable";
+}
+
+/**
  * The version line (spec firefox-versions): `Vimma 0.3.1 · Firefox 158.0.1`.
  * @param {{ displayVersion: string, appVersion: string }} offer
  */

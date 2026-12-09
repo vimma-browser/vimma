@@ -18,7 +18,7 @@ export const FRAME_HINT_KINDS: readonly ["click", "input"] = Object.freeze(["cli
 /** Most targets one frame may report: far past any menu, small enough to label at once. */
 export const FRAME_HINTS_MAX_TARGETS = 500;
 
-/** Same bound as `parseHintReply`'s (hints.mjs): a coordinate past it is no place on a screen. */
+/** Same bound as `parseHintReply`'s (hints.ts): a coordinate past it is no place on a screen. */
 const MAX_COORD = 1e6;
 
 export type FrameHintRect = { x: number; y: number; width: number; height: number };

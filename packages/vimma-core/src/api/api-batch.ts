@@ -68,7 +68,7 @@ export function buildBatch(
  * checked as a single recorded call is (buildRecordedRequest, behaviour 23), with the same
  * refusals as buildBatch's.
  * @param service  `headers` and `defaults`: its kept values (recorded-apis behaviour 61)
- * @param index  the recorded description's (recorded-index.mjs)
+ * @param index  the recorded description's (recorded-index.ts)
  * @throws {ApiAgentError}
  */
 export function buildRecordedBatch(

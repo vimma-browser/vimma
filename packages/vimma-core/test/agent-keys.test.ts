@@ -113,7 +113,7 @@ describe("the whitelist (D9)", () => {
   });
 
   // keyboard-logins decision 14: the login key's default keys are refused by name, from Vimma's
-  // own defaults, so a change of defaults.mjs or the dispatcher shows here.
+  // own defaults, so a change of defaults.ts or the dispatcher shows here.
   test("the login key's default keys gl and ctrl+b s are refused", () => {
     expect(refusal("gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);
     expect(refusal("j gl")).toMatch(/^key "gl" \(login\.fill\) is refused: /);

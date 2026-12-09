@@ -33,6 +33,7 @@ import {
   updateNotice,
   updateSteps,
   updateVersionLine,
+  updaterBlock,
   updatesCheckAfterRead,
   updatesEnabled,
   verifyManifest,
@@ -1547,5 +1548,22 @@ describe(":update and check_updates", () => {
   test("check_updates exists and has no default key", () => {
     expect(getAction("check_updates")?.id).toBe("app.update_check");
     expect(compileKeymap().bindingsFor("check_updates")).toEqual([]);
+  });
+});
+
+// #2232: on Linux, Firefox's update lock is a file in the install folder, so a folder the user
+// cannot write fails the lock as another instance holding it would.
+describe("updaterBlock", () => {
+  test("a lock that fails in a folder the user cannot write is the folder, not another instance", () => {
+    expect(updaterBlock({ otherInstance: true, writable: false })).toBe("unwritable");
+  });
+
+  test("a lock held while the folder is writable is another instance updating", () => {
+    expect(updaterBlock({ otherInstance: true, writable: true })).toBe("other-instance");
+  });
+
+  test("a free lock blocks nothing, writable or not: Firefox's own check decides", () => {
+    expect(updaterBlock({ otherInstance: false, writable: true })).toBeNull();
+    expect(updaterBlock({ otherInstance: false, writable: false })).toBeNull();
   });
 });

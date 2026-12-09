@@ -795,7 +795,7 @@ function checkBody(value: unknown, where: string) {
 /**
  * Behaviour 67, as a kept description holds it: a GraphQL operation of unknown type that is
  * called by GET with its hash alone, which the recording calls a read only when every request
- * of it was so (recorded-shape.mjs), since GraphQL over HTTP runs only queries from a GET.
+ * of it was so (recorded-shape.ts), since GraphQL over HTTP runs only queries from a GET.
  */
 export function hashByGet(method: string, g: GraphqlShape) {
   return (
@@ -957,7 +957,7 @@ function checkDerivedParams(
     checkSource(entry.from, `${where} derivedParams`, site);
     return entry as { from: Record<string, unknown> };
   });
-  // A call reads at most this many entries of one page (recorded-derive.mjs MAX_STORAGE_KEYS).
+  // A call reads at most this many entries of one page (recorded-derive.ts MAX_STORAGE_KEYS).
   const keysByHost: Map<unknown, Set<unknown>> = new Map();
   for (const { from } of checked) {
     if (!Object.hasOwn(from, "storage")) continue;

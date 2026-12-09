@@ -1330,7 +1330,7 @@ describe("a read's part", () => {
       { kind: "find", passages: [{ section: "1", offset: 5 }], more: false },
       { kind: "find", passages: [{ section: 1, offset: -5 }], more: false },
       { kind: "find", passages: [{ offset: 5 }], more: false },
-      // At most 10 passages, as the protocol's validator (control.mjs, checkReadPart).
+      // At most 10 passages, as the protocol's validator (control.ts, checkReadPart).
       { kind: "find", passages: Array(11).fill({ section: 1, offset: 5 }), more: true },
     ]) {
       const r = read(part);

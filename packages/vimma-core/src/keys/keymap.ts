@@ -259,7 +259,7 @@ export function readSiteKey(
 }
 
 /**
- * @param options  macOS's default keys (defaults.mjs MAC_KEYS) and inventory
+ * @param options  macOS's default keys (defaults.ts MAC_KEYS) and inventory
  */
 export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: boolean } = {}) {
   const defKeys = defaultKeys({ mac });

@@ -1,4 +1,4 @@
-// defaults.mjs at its edges (spec m5-config-load, the config reference): the platform's default
+// defaults.ts at its edges (spec m5-config-load, the config reference): the platform's default
 // keys, the tables configTables names (the config reference and gen-docs look them up by name),
 // and the brief keymap the reference page shows.
 import { describe, expect, test } from "vitest";

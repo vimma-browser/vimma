@@ -15,7 +15,7 @@
  * recording is nobody's approval.
  *
  * Ids came from the site's traffic (a page in the agent workspace may have made the requests), so
- * diffText escapes and cuts each one as a question shows a recorded id (agent/agent-prompt.mjs,
+ * diffText escapes and cuts each one as a question shows a recorded id (agent/agent-prompt.ts,
  * docs/security/12-agents-mcp.md M90). Pure: ApiRecorder and ApiHost hold the descriptions.
  */
 
@@ -84,7 +84,7 @@ export type ValueChange = {
 export const MAX_SHOWN_IDS = 5;
 /** The columns each id takes in diffText, as in a proposal's question (security M90). */
 const ID_COLUMNS = 60;
-/** An id as a recording makes it (recorded-description.mjs RECORDED_ID's characters). */
+/** An id as a recording makes it (recorded-description.ts RECORDED_ID's characters). */
 const PLAIN_ID = /^[\w./:-]+$/;
 
 /**
@@ -104,10 +104,10 @@ function canonical(value: unknown): string {
 /**
  * What an operation is for a call: everything Vimma sends it from or checks its reply against.
  * Left out: `id` (the key), `seen` (a count), and the exact `status`, of which drift compares only
- * the class (recorded-drift.mjs), so a 200 seen as a 204 is no change. Derived values and
+ * the class (recorded-drift.ts), so a 200 seen as a 204 is no change. Derived values and
  * `replyAlways` compare as sets: their order says nothing about the call, and the seen list keeps
  * `replyAlways` in first-seen order while a kept description holds it sorted (descriptionText).
- * A standing allowance keeps it too (recorded-index.mjs RecordedCall.shape), so that "changed"
+ * A standing allowance keeps it too (recorded-index.ts RecordedCall.shape), so that "changed"
  * has one definition for the diff and for a covered write (recorded-apis decision 23).
  */
 export function callShape(op: RecordedOperation): string {

@@ -1,4 +1,4 @@
-// Fuzzing the `:` command line (cmdline.mjs): text typed or pasted by the user, and add-on
+// Fuzzing the `:` command line (cmdline.ts): text typed or pasted by the user, and add-on
 // names from extensions for completion. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";

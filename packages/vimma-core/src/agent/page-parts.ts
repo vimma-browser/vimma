@@ -662,7 +662,7 @@ export type LivePage = {
   counts: { links?: unknown; buttons?: unknown; fields?: unknown };
 };
 
-/** What a part holds, numbers and flags only (control.mjs checks it as `agent-read`'s `part`). */
+/** What a part holds, numbers and flags only (control.ts checks it as `agent-read`'s `part`). */
 export type ReadPartInfo =
   | { kind: "overview"; sections: number; length: number; cut: boolean }
   | {

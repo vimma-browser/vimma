@@ -8,7 +8,7 @@
 // from the user's key and command line, never from a page or an agent (behaviour 14).
 //
 // A password manager add-on (behaviours 2 and 4 to 8, decisions 7, 15 and 20): core's table
-// (page/logins.mjs) turns `[passwords] manager` into a target, and runAddonTarget runs it with
+// (page/logins.ts) turns `[passwords] manager` into a target, and runAddonTarget runs it with
 // the layer's checks, as every other user of the layer does; this module runs no extension
 // itself. A command the add-on does not declare opens its popup (`missing: "popup"`).
 //

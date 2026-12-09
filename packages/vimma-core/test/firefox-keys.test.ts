@@ -21,7 +21,7 @@ import { insertEditCommand } from "../src/keys/editable.ts";
 import { parseKey } from "../src/keys/keys.ts";
 import { SUGGESTION_ACTIONS } from "../src/keys/suggestions.ts";
 
-/** The modes whose keys type into a text field (keymap.mjs TEXT_FIELD_MODES). */
+/** The modes whose keys type into a text field (keymap.ts TEXT_FIELD_MODES). */
 const TEXT_FIELD = new Set(["insert", "command", "help"]);
 import { getAction } from "../src/keys/actions.ts";
 

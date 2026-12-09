@@ -187,7 +187,7 @@ function underBase(u: URL, base: string) {
  * folder after the parser's check: an encoded slash, backslash, dot or percent sign (servers
  * that decode `%2F` or decode twice), a backslash, or a dot segment cut by `;` (`..;`, which
  * Tomcat and Spring read as `..`). The request builder refuses the same in a path argument
- * (api-request.mjs), for the same reason (the review of Delivery 4).
+ * (api-request.ts), for the same reason (the review of Delivery 4).
  */
 function stepsOut(path: string) {
   if (/%(?:2f|5c|2e|25)/i.test(path) || path.includes("\\")) return true;

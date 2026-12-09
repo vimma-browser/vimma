@@ -5,7 +5,7 @@
 /**
  * The converter of agent APIs (docs/specs/agent-apis.md, decisions 10, 12, 14 and 45): a
  * service's OpenAPI 3.0 or 3.1 description, or a Swagger 2.0 one lifted to 3.0
- * (swagger-lift.mjs), in, a compact operation index out, and the search vimma_api_find runs
+ * (swagger-lift.ts), in, a compact operation index out, and the search vimma_api_find runs
  * over it.
  *
  * A description is a file from the network that anyone can publish or mirror with one line
@@ -165,7 +165,7 @@ export type QueryPair = { name: string; value: string };
  * (behaviour 54), absolute or a path on the description's origin, each with its variables (none
  * for a plain address); absent when it names none; `fixedQuery`: the `?name=value` pairs of its
  * path key, which Vimma sends first in the query (behaviour 78); `recorded`: what an operation
- * of a recorded service needs besides the index (recorded-index.mjs).
+ * of a recorded service needs besides the index (recorded-index.ts).
  */
 export type Operation = {
   id: string;
@@ -1281,7 +1281,7 @@ function servedFrom(
  * decision 47), with each variable's `enum` values that can stand in a host (HOST_VALUE), or
  * null where it has no `enum`. A proposal's `base` may fit one; what may stand for a variable
  * without values, and whether the template fixes the host's registrable domain, is
- * api-propose.mjs's to decide.
+ * api-propose.ts's to decide.
  * @param raw  the description's `servers`
  */
 function serverTemplates(raw: unknown[]): ServerTemplate[] {
@@ -1517,7 +1517,7 @@ const NEVER_READ = ["DELETE", "PUT", "PATCH"];
  * description declares, never a made one, and never a DELETE, PUT or PATCH, because the
  * description can change under the user's list: a made id moves when operations are added, and
  * an updated description could give a listed id to an operation that deletes.
- * An operation of a recorded service has its answer already, read_ops applied (recorded-index.mjs).
+ * An operation of a recorded service has its answer already, read_ops applied (recorded-index.ts).
  */
 export function isRead(
   op: Pick<Operation, "id" | "method" | "declared" | "recorded">,

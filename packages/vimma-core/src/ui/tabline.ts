@@ -359,7 +359,7 @@ const NARROW = Object.freeze<{ kind: "narrow" }>({ kind: "narrow" });
  * One key while gb's labels show: the next character of a label narrows, a whole label selects
  * its tab, Backspace takes back the last character (and cancels with none typed), and any other
  * key cancels, Esc and chords included (decision 12). A letter typed with Shift or Caps Lock is
- * that letter, as for link hints: it arrives lower case with `shift` set (keys.mjs normaliseKey).
+ * that letter, as for link hints: it arrives lower case with `shift` set (keys.ts normaliseKey).
  */
 export function tabLabelKey(
   state: TabLineLabels,
@@ -395,7 +395,7 @@ export function tabCountRefusal(n: number, count: number): string | null {
 }
 
 /**
- * The case gb's labels are drawn in: the link hints' rule (core hints.mjs hintLabelCase) for a
+ * The case gb's labels are drawn in: the link hints' rule (core hints.ts hintLabelCase) for a
  * label that ignores the case typed, upper case, so the two kinds of label read alike.
  */
 export function tabLabelCase(): "lower" | "upper" {

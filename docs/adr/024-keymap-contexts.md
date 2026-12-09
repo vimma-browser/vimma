@@ -41,8 +41,8 @@ page. Only which binding a key has changes.
 
 - Contexts are not modes: nothing in the host that tests the mode changes, and the status bar
   still says `NORMAL` in the PDF viewer.
-- A further context (another kind of document) is one name in `CONTEXTS` (`modes.mjs`), one table
-  and one trie.
+- A further context (another kind of document) is one name in `CONTEXTS` (`modes.mjs`; since
+  changed: `keys/modes.ts`, ADR-027), one table and one trie.
 - `ctrl+b ?` and the generated bindings docs can show each context's bindings under their own
   heading, since every binding records where it applies.
 

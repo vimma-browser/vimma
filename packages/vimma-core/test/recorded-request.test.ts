@@ -10,6 +10,7 @@ import { addressForAgent, ApiRequestError } from "../src/api/api-request.ts";
 import type { ApiIndex, Operation } from "../src/api/openapi-index.ts";
 import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
 import { recordedIndex } from "../src/api/recorded-index.ts";
+import { callResult } from "../src/api/api-agent.ts";
 import { buildRecordedRequest, pendingRefusal } from "../src/api/recorded-request.ts";
 import { EXCLUDE_WORDS } from "../src/api/recorded-shape.ts";
 import { PAY_PHRASES } from "../src/agent/agent-checkpoint.ts";
@@ -1149,6 +1150,54 @@ describe("a derived parameter (behaviour 63)", () => {
   test("the address an agent is told names each fetched parameter without its value", () => {
     const r = add({ body: { product: 1 }, fetched: FETCHED });
     expect(addressForAgent(r)).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
+  });
+
+  // The header of each result callResult gives names the request by addressForAgent, unscrubbed
+  // where its body is withheld: so the address itself must hold no value Vimma fetched or kept,
+  // in any spelling, whatever the value.
+  test("no result's header names a fetched or kept value, in any spelling", () => {
+    const value = fc
+      .tuple(
+        fc.stringMatching(/^[A-Za-z0-9+/=_.~-]{6,24}$/),
+        fc.constantFrom("", "%", " ", "é", "&", "?", "#"),
+      )
+      .map(([s, extra]) => `v7${s}${extra}q`)
+      // A path argument of `.` or `..` between slashes is refused before any address is made.
+      .filter((s) => !/(?:^|\/)\.{1,2}(?:\/|$)/.test(s));
+    // A kept value is printable ASCII, as the file's reader holds it.
+    const keptValue = value.filter((s) => /^[\x20-\x7e]+$/.test(s));
+    const spellings = (s: string) => [s, encodeURIComponent(s), encodeURI(s)];
+    const reply = (status: number, text: string, contentType = "application/json") => ({
+      kind: "reply",
+      status,
+      contentType,
+      bytes: new TextEncoder().encode(text),
+    });
+    fc.assert(
+      fc.property(value, value, keptValue, (path, query, kept) => {
+        const fetched = new Map([
+          ["path p1", path],
+          ["query store", query],
+          ["body form_key", "Fk7Qz2mXv9LpA1bC"],
+        ]);
+        const filled = build(CART.id, {}, { defaults: [["store", kept]] } as never, index);
+        const requests = [add({ body: { product: 1 }, fetched }), filled];
+        for (const request of requests) {
+          const headers = [
+            addressForAgent(request),
+            callResult(request, reply(401, "<p>sign in</p>", "text/html"), { recorded: true })
+              .header,
+            callResult(request, reply(403, '{"message":"no"}'), { recorded: true }).header,
+            callResult(request, { kind: "redirect", status: 302, location: "/" }, {}).header,
+          ];
+          for (const header of headers) {
+            for (const secret of [path, query, kept]) {
+              for (const spelled of spellings(secret)) expect(header).not.toContain(spelled);
+            }
+          }
+        }
+      }),
+    );
   });
 
   test("an argument the agent passes is sent as it is, and nothing is fetched for it", () => {

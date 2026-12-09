@@ -269,7 +269,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
 ]);
 
 /**
- * Action ids the commands use that actions.mjs does not define yet. The host spec adds them
+ * Action ids the commands use that actions.ts does not define yet. The host spec adds them
  * (with `npm run gen-docs`) and empties this list.
  */
 export const PENDING_ACTIONS = Object.freeze<string[]>([]);

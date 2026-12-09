@@ -375,7 +375,7 @@ describe("each mapping", () => {
       { url: "http://api.example/v1" },
     ]);
     // In the index it is kept as a 3.x http server is, so :api add refuses it with its reason
-    // rather than taking the description's own origin (api-propose.mjs, addBase).
+    // rather than taking the description's own origin (api-propose.ts, addBase).
     expect(buildIndex(swagger({ schemes: ["http"] })).servers).toEqual(["http://api.example"]);
     // Null: the description says where its API is in a form Vimma cannot use, which is refused.
     expect(lifted({ schemes: ["ws"] }).servers).toBeNull();

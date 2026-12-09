@@ -148,7 +148,7 @@ export const tableKey = (name: string) => (BARE.test(name) ? name : tomlLiteral(
  * Where a key that starts at `row[i]` ends, or -1: a basic or literal string, or a bare key.
  * A dotted key is not one: its table is not a header of its own.
  */
-function keyEnd(row: string, i: number) {
+export function keyEnd(row: string, i: number) {
   let k = i;
   if (row[k] === '"') {
     for (k++; k < row.length; k++) {
@@ -171,7 +171,7 @@ function keyEnd(row: string, i: number) {
 }
 
 /** Where the value of the `key = value` line `row` starts, or -1. */
-function valueStart(row: string) {
+export function valueStart(row: string) {
   const ks = row.length - row.trimStart().length;
   const ke = keyEnd(row, ks);
   if (ke < 0) return -1;
@@ -183,8 +183,9 @@ function valueStart(row: string) {
 }
 
 /** The names of a `[a.b."c"]` header line and where it ends, or null. */
-function readHeader(row: string): { names: string[]; start: number; end: number } | null {
+export function readHeader(row: string): { names: string[]; start: number; end: number } | null {
   const start = row.length - row.trimStart().length;
+  // Stryker disable next-line ArithmeticOperator: row[start - 1] is a space or nothing, never "["
   if (row[start] !== "[" || row[start + 1] === "[") return null;
   const names: string[] = [];
   let k = start + 1;
@@ -238,6 +239,7 @@ export function scanBookmarkLines(
     for (const [name, raw] of Object.entries(section)) {
       if (!isTable(raw)) continue; // a setting of config.toml
       const header = lineOf(["bookmarks", name]) ?? 0;
+      // Stryker disable next-line StringLiteral: a stand-in row is no header either
       const h = readHeader(rows[header - 1] ?? "");
       if (!h || !samePath(h.names, ["bookmarks", name])) {
         return {
@@ -247,6 +249,7 @@ export function scanBookmarkLines(
       const lines: ScanLine[] = [];
       for (const [key, value] of Object.entries(raw)) {
         const at = lineOf(["bookmarks", name, key]) ?? 0;
+        // Stryker disable next-line StringLiteral: a stand-in row is no key line either
         const row = rows[at - 1] ?? "";
         const vs = typeof value === "string" && at > header ? valueStart(row) : -1;
         const path = splitPath(key, MAX_BOOKMARK_DEPTH);
@@ -254,6 +257,7 @@ export function scanBookmarkLines(
         let end = at;
         const delim = row.slice(vs, vs + 3);
         if ((delim === '"""' || delim === "'''") && row.indexOf(delim, vs + 3) < 0) {
+          // Stryker disable next-line StringLiteral: the text parsed, so its closing quotes come
           while (end < rows.length && !(rows[end] ?? "").includes(delim)) end++;
           end++;
         }
@@ -396,7 +400,9 @@ export function editBookmarkLines(
     if (!h) return null;
     if (after === 0) {
       let first: Rec | null = null;
+      // Stryker disable next-line StringLiteral: a table's lines all sit before the next header
       for (let x = h.next; x && x.kind !== "header"; x = x.next) {
+        // Stryker disable next-line LogicalOperator: every entry there is this table's
         if (x.kind === "entry" && x.table === table) {
           first = x;
           break;
@@ -412,16 +418,20 @@ export function editBookmarkLines(
       return r && !r.gone && r.table === table ? r : null;
     }
     let r = h;
+    // Stryker disable next-line StringLiteral: a table's lines all sit before the next header
     for (let x = h.next; x && x.kind !== "header"; x = x.next) {
+      // Stryker disable next-line LogicalOperator: every entry there is this table's
       if (x.kind === "entry" && x.table === table) r = x;
     }
     return r;
   };
   /** The trailing text (spaces and a comment) after line `n`'s one-line value, without its CR. */
   const tailOf = (n: number) => {
+    // Stryker disable next-line StringLiteral: a stand-in row is no key line either
     const row = rows[n - 1] ?? "";
     const vs = valueStart(row);
     const stop = vs < 0 ? -1 : valueEnd(row, vs);
+    // Stryker disable next-line Regex: TOML allows no lone CR, so a CR ends its row
     return stop < 0 ? "" : row.slice(stop).replace(/\r$/, "");
   };
   const lineText = (l: NewLine) =>
@@ -434,6 +444,7 @@ export function editBookmarkLines(
       let at = insertAt(op.table, op.after);
       if (!at) return fail(`no place for the new lines in [bookmarks.${op.table}]`);
       for (const l of op.lines) {
+        // Stryker disable next-line UpdateOperator: a caller gives every new line an id, or none
         const ref = l.id ?? `new${++made}`;
         const rec: Rec = {
           text: lineText(l),
@@ -457,6 +468,7 @@ export function editBookmarkLines(
         if (!at) return fail(`no place for line ${op.line} in [bookmarks.${op.table}]`);
         insertAfter(at, rec);
         rec.table = op.table;
+        // Stryker disable next-line CallExpression: a removed line is gone, which lookups check
       } else recOf.delete(op.line);
     } else if (op.op === "replace") {
       const rec = recOf.get(op.line);
@@ -466,6 +478,7 @@ export function editBookmarkLines(
       let row = first!;
       if (op.value !== undefined) {
         const vs = valueStart(row);
+        // Stryker disable next-line UnaryOperator: an entry's first row is a key line
         const stop = vs < 0 ? -1 : valueEnd(row, vs);
         if (stop < 0) return fail(`line ${op.line}: not a one-line value`);
         row = `${row.slice(0, vs)}${tomlLiteral(op.value)}${row.slice(stop)}`;
@@ -474,6 +487,7 @@ export function editBookmarkLines(
       if (op.names !== undefined || op.folder !== undefined) {
         const ks = row.length - row.trimStart().length;
         const ke = keyEnd(row, ks);
+        // Stryker disable next-line StringLiteral: an entry's first row is a key line
         if (ke < 0) return fail(`line ${op.line}: not a "path" = "URL" line`);
         line.names = op.names ?? line.names;
         line.folder = op.folder ?? line.folder;
@@ -481,6 +495,7 @@ export function editBookmarkLines(
       }
       if (op.keep !== undefined || op.bare) {
         const vs = valueStart(row);
+        // Stryker disable next-line UnaryOperator: an entry's first row is a key line
         const stop = vs < 0 ? -1 : valueEnd(row, vs);
         if (stop < 0) return fail(`line ${op.line}: not a one-line value`);
         const end = row.endsWith("\r") ? "\r" : "";
@@ -493,6 +508,7 @@ export function editBookmarkLines(
       const endsEmpty = tail !== head && tail.kind === "other" && tail.text === "";
       let at = endsEmpty ? tail.prev! : tail;
       if (at !== head && at.text.trim() !== "") {
+        // Stryker disable next-line StringLiteral: a blank above a header is no tail
         const blank: Rec = { text: cr, kind: "other", prev: null, next: null };
         insertAfter(at, blank);
         at = blank;
@@ -520,8 +536,10 @@ export function editBookmarkLines(
       if (!headerOf.has(op.name)) return fail(`no [bookmarks.${op.name}]`);
       for (let x = head.next; x;) {
         const next = x.next;
+        // Stryker disable next-line StringLiteral: other rows carry no table
         if (x.table === op.name && x.kind !== "other") {
           unlink(x);
+          // Stryker disable next-line EqualityOperator,CallExpression: a removed record is gone
           if (x.ref !== undefined) recOf.delete(x.ref);
         }
         x = next;
@@ -531,6 +549,7 @@ export function editBookmarkLines(
   }
 
   if (lastRow && tail !== lastRow) {
+    // Stryker disable next-line LogicalOperator,MethodExpression: a gone row is not written
     if (cr && !lastRow.gone && !lastRow.text.endsWith(cr)) lastRow.text += cr;
     tail.text = tail.text.replace(/\r$/, "");
   }
@@ -542,6 +561,7 @@ export function editBookmarkLines(
     if (x.kind === "header") model.set(x.table!, model.get(x.table!) ?? []);
     else if (x.kind === "entry") {
       const l = lineOf.get(x.ref!)!;
+      // Stryker disable next-line ArrayDeclaration: the table's header made its list
       const list = model.get(x.table!) ?? [];
       list.push([l.names, l.folder, l.value]);
       model.set(x.table!, list);
@@ -644,6 +664,7 @@ function place(
   lines: NewLine[],
   skip: ReadonlySet<number>,
 ): LineOp[] {
+  // Stryker disable next-line ArrayDeclaration: the line writer skips an unknown op
   if (!lines.length) return [];
   const empties = t.lines
     .filter((l) => l.folder && !skip.has(l.line) && startsWith(folders, l.names))
@@ -656,6 +677,7 @@ function place(
     for (const l of others) ops.push({ op: "remove", line: l.line });
     return ops;
   }
+  // Stryker disable next-line ArrayDeclaration: a stand-in has no line: no anchor, as with none
   const there = folders.length ? inside(t, folders).filter((l) => !skip.has(l.line)) : [];
   const last = there.at(-1);
   return [{ op: "add", table: t.name, ...(last ? { after: last.line } : {}), lines }];
@@ -724,6 +746,7 @@ function treeLines(
     const taken = new Set<string>();
     const next: [TreeNode, string[]][] = [];
     for (const c of kids) {
+      // Stryker disable next-line EqualityOperator,StringLiteral: kind only keeps kinds apart
       const kind = c.url !== undefined ? "bookmark" : "folder";
       const title = cleanName(c.title) || (c.url !== undefined ? cleanName(c.url) : "");
       if (!title) return { error: `${shown(path)}: a folder without a name` };
@@ -769,6 +792,7 @@ export function editBookmarks(
   if ("error" in s) return fail(`${source}: ${s.error}`);
   const table = (name: string) => s.tables.find((t) => t.name === name);
   const missing = (name: string) => fail(`${source} has no [bookmarks.${name.slice(0, 80)}]`);
+  // Stryker disable next-line ArrayDeclaration: every case sets ops or returns
   let ops: LineOp[] = [];
   let path: string[] = [];
   const moves: PathMove[] = [];
@@ -1041,6 +1065,7 @@ export function baseAfterEdit<B extends { tables: Base["tables"] }>(base: B, edi
     const t = table(edit.renameTable.from);
     if (t) t.name = edit.renameTable.to;
   }
+  // Stryker disable next-line ArrayDeclaration: a stand-in string names no table
   for (const m of edit.moves ?? []) {
     const from = table(m.table);
     if (!from) continue;
@@ -1052,10 +1077,12 @@ export function baseAfterEdit<B extends { tables: Base["tables"] }>(base: B, edi
     for (const e of moving)
       to.entries.push({ ...e, path: [...m.to, ...e.path.slice(m.from.length)] });
   }
+  // Stryker disable next-line ArrayDeclaration: a stand-in string names no table
   for (const d of edit.drop ?? []) {
     const t = table(d.table);
     if (t) t.entries = t.entries.filter((e) => !covers(e, d.kind, d.path));
   }
+  // Stryker disable next-line ArrayDeclaration: a stand-in string names no table
   for (const a of edit.add ?? []) {
     const t = table(a.table);
     if (t) t.entries.push(...structuredClone(a.entries as BaseEntry[]));
@@ -1094,6 +1121,7 @@ export function notePutBacks(
     const key = `${table}\0${id}`;
     if (seen.has(`${round}\0${key}`)) continue;
     seen.add(`${round}\0${key}`);
+    // Stryker disable next-line ArrayDeclaration: now minus a string is NaN, which the window drops
     const times = (history.get(key) ?? []).filter((t) => now - t < PUT_BACK_WINDOW_MS);
     times.push(now);
     history.set(key, times);
