@@ -3166,7 +3166,7 @@ interface nsIUpdateChecker extends nsISupports {
 interface nsIApplicationUpdateService extends nsISupports {
   readonly disabled: boolean;
   readonly canUsuallyApplyUpdates: boolean;
-  /** The update lock is taken by another instance, or cannot be taken (#2232). */
+  /** The update lock is held elsewhere or cannot be taken, or another instance of this install runs (#2232). */
   readonly isOtherInstanceHandlingUpdates: boolean;
   /** One of the STATE_ constants. */
   readonly currentState: number;

@@ -1062,7 +1062,8 @@ export function updateSteps(type, offer, where) {
  * report it (m6a-updater Behaviour 2, #2232). On Linux the update lock is a file in the install
  * folder (nsUpdateMutex in the update root), so a folder the user cannot write fails the lock
  * just as another instance holding it does, and Firefox reports both as another instance.
- * `otherInstance`: nsIApplicationUpdateService.isOtherInstanceHandlingUpdates; `writable`: its
+ * `otherInstance`: nsIApplicationUpdateService.isOtherInstanceHandlingUpdates (the lock is held
+ * elsewhere or cannot be taken, or another instance of this install runs); `writable`: its
  * canUsuallyApplyUpdates, which tests write access to the update and install folders. A free
  * lock blocks nothing here: Firefox's own check then offers a manual update when it cannot apply.
  * @param {{ otherInstance: boolean, writable: boolean }} updater

@@ -1187,7 +1187,8 @@ export const VimmaUpdates = {
    * AppUpdater-sys-mjs.patch, where Firefox's About dialog and Settings ask whether another
    * instance is updating: a lock that fails because the install folder is not writable is told
    * apart from one another instance holds (core updaterBlock, #2232). Write access is tested
-   * only once the lock has failed, as Firefox's own check tests it only later.
+   * only when Firefox reports another instance (the lock failed, or another instance of this
+   * install runs): with the lock free, Firefox's own check goes on as before.
    * @param {nsIApplicationUpdateService} aus
    * @returns {"unwritable" | "other-instance" | null}
    */

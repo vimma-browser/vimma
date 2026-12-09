@@ -33,10 +33,10 @@ import {
   updateNotice,
   updateSteps,
   updateVersionLine,
+  updaterBlock,
   updatesCheckAfterRead,
   updatesEnabled,
   verifyManifest,
-  updaterBlock,
 } from "../src/updates/updates.mjs";
 import type { Offer, PinnedKey } from "../src/updates/updates.mjs";
 import { UPDATE_KEYS } from "../src/updates/update-keys.mjs";
