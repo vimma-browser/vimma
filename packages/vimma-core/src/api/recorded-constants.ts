@@ -205,6 +205,7 @@ export function formRefused(value: string, name: string) {
     return true;
   }
   if (UUID.test(value) || /[0-9a-f]{16}/i.test(value) || JWT.test(value)) return true;
+  // Stryker disable next-line ArrayDeclaration: its one run holds no digit
   for (const run of value.match(/[A-Za-z0-9+/=_-]{20,}/g) ?? []) {
     if (/[A-Z]/.test(run) && /[a-z]/.test(run) && /[0-9]/.test(run)) return true;
   }
@@ -315,6 +316,7 @@ export function keptMediaType(value: unknown, { list }: { list: boolean }): stri
           return null;
         }
         for (const word of [type!, subtype!]) {
+          // Stryker disable next-line StringLiteral: no site word in it either
           if (formRefused(word, "") || !mediaWords(word)) return null;
         }
       } else {
@@ -322,6 +324,7 @@ export function keptMediaType(value: unknown, { list }: { list: boolean }): stri
         const name = part.slice(0, at);
         const v = part.slice(at + 1);
         if (at < 0 || !TOKEN.test(name) || !TOKEN.test(v)) return null;
+        // Stryker disable next-line StringLiteral: no site word in it either
         if (nameRefused(name) || formRefused(v, "") || !mediaWords(v)) return null;
         if (v.length > MAX_MEDIA_VALUE) return null;
       }
@@ -369,6 +372,7 @@ export const OWN_BODY_TYPES: Readonly<Record<BodyFormat, string>> = Object.freez
  * which servers resolve differently.
  */
 export function keptBodyType(value: unknown, format: BodyFormat): string | null {
+  // Stryker disable next-line ObjectLiteral: `list` left out is false
   const kept = keptMediaType(value, { list: false });
   if (kept === null) return null;
   const [bare = "", ...params] = kept.split(";");
@@ -668,6 +672,7 @@ export class ConstantsTracker {
     const known = this.#judged.get(name);
     if (known !== undefined) return known;
     const refused = nameRefused(name);
+    // Stryker disable next-line all: a cache, nameRefused's answer is the same
     if (this.#judged.size < MAX_FOLLOWED * 2) this.#judged.set(name, refused);
     return refused;
   }
@@ -888,6 +893,7 @@ export function keptFor(
   // A seen list without `carried` (none kept per operation) has nothing to compare.
   const carried = new Map(values.carried ?? []);
   const agree = (name: string) =>
+    // Stryker disable next-line ArrayDeclaration,OptionalChaining: no junk id is named; valued has the name
     (carried.get(name) ?? []).every((id) => !named.has(id) || valued.get(name)?.has(id));
   const scoped = [...byName]
     .filter(([name, list]) => list.length === 1 && agree(name))
