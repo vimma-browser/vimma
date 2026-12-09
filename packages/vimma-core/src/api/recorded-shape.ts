@@ -30,7 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";
 import { changeText, holds, wordsOf } from "./api-allowance.ts";
-import { searchName, searchSegment, wordsApart } from "./api-words.ts";
+import { searchNameApart, searchSegment, wordsApart } from "./api-words.ts";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
@@ -959,11 +959,11 @@ function isBeacon(r: NonNullable<ReturnType<typeof readObservation>>) {
   // A search sent this way is a read the agent needs: its words in a top-level field (decision
   // 51's names), or a search's word in a literal segment of its path.
   const items = Array.isArray(body) ? body.slice(0, MAX_ARRAY_ELEMENTS) : [body];
-  if (items.some((b) => isRecord(b) && Object.keys(b as object).some(searchName))) {
+  if (items.some((b) => isRecord(b) && Object.keys(b as object).some(searchNameApart))) {
     return false;
   }
   const segments = r.url.pathname.split("/").filter((seg) => seg !== "" && isLiteral(seg));
-  if (segments.some(searchName)) return false;
+  if (segments.some(searchNameApart)) return false;
   const headers = Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : [];
   return headers.every((pair) => {
     if (!Array.isArray(pair) || typeof pair[0] !== "string") return true;

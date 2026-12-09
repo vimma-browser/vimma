@@ -3029,8 +3029,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   no segment of the path holds two arguments (`/{a}.{b}`), whose split would be a guess; the method is not
   `DELETE`; the operation's id, path and summary, split into words at every character that is
   not a letter and at every change of case, each word read in both case folds, and text with an
-  invisible character (a format character such as a zero-width space, or a control character
-  other than white space) read both without it and with it as a break between words, hold none of the payment phrases of
+  invisible character (a format character such as a zero-width space, another character Unicode
+  marks as ignorable such as a variation selector, or a control character other than white
+  space) read both without it and with it as a break between words, hold none of the payment phrases of
   [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 and none of the words delete, remove,
   destroy, cancel, revoke, transfer, archive, merge, publish, invite and send, each matched as a
   whole word with its endings (`removal`, `cancelled`, `sent`, `payment`). A word is split at

@@ -78,10 +78,12 @@ const ENDINGS = Object.freeze([
 
 /**
  * Format characters (zero-width space and joiners, soft hyphen, word joiner, byte order mark,
- * bidirectional controls, tags) and the control characters that are not white space: they draw
- * nothing, and a server may drop them, or read them as a break between words.
+ * bidirectional controls, tags), the other characters Unicode marks as ignorable (variation
+ * selectors, the combining grapheme joiner, Hangul fillers) and the control characters that are
+ * not white space: they draw nothing, and a server may drop them, or read them as a break
+ * between words.
  */
-const INVISIBLE = /(?!\p{White_Space})[\p{Cc}\p{Cf}]/gu;
+const INVISIBLE = /(?!\p{White_Space})[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
 /** `s` without INVISIBLE's characters; white space stays, as it parts words. */
 export const withoutInvisible = (s: string) => s.replace(INVISIBLE, "");
@@ -287,7 +289,17 @@ function searchParts(name: string) {
  * part too (`filter[q]`); not a name whose last word names a setting of the search.
  */
 export function searchName(name: string) {
-  const words = wordsOf(name);
+  return searchNameOf(name, wordsOf(name));
+}
+
+/**
+ * searchName with each invisible character a break (wordsApart), for a check that a search's
+ * name makes less strict.
+ */
+export const searchNameApart = (name: string) => searchNameOf(name, wordsApart(name));
+
+/** searchName of a name whose words are read already. */
+function searchNameOf(name: string, words: readonly string[]) {
   const letters = name.toLowerCase().replace(/[^a-z]/g, "");
   // Stryker disable next-line StringLiteral: "" and the mutant's text: no qualifier, no "able" end
   const last = words.at(-1) ?? "";

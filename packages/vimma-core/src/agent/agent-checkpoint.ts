@@ -181,9 +181,14 @@ export function pageText(s: unknown): string {
 export function hasPayPhrase(text: unknown): boolean {
   // Stryker disable next-line StringLiteral: any text without a pay phrase reads as "" does
   const raw = String(text ?? "");
-  // Read both ways, as api-words.ts wordsOf reads an invisible character: dropped, as pageText
-  // drops it, and as a break between words (`Pay\u200Bnow`).
-  const readings = [pageText(raw), pageText(raw.replace(CONTROL, " ").replace(INVISIBLE, " "))];
+  // Read as api-words.ts wordsOf reads an invisible character: dropped (before pageText makes
+  // white space one space, as a byte order mark is white space to it; pageText drops the other
+  // controls), and as a break between words (`Pay\u200Bnow`); and as pageText reads it.
+  const readings = [
+    pageText(raw),
+    pageText(raw.replace(INVISIBLE, "")),
+    pageText(raw.replace(CONTROL, " ").replace(INVISIBLE, " ")),
+  ];
   // Both case folds: lower case, and upper case then lower case, a letter whose own lower case
   // is not the one its upper case gives taken in its simple mapping first.
   return readings.some(

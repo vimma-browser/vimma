@@ -6,6 +6,7 @@ import {
   accountRaw,
   holds,
   searchName,
+  searchNameApart,
   searchSegment,
   wordsApart,
   wordsOf,
@@ -36,6 +37,15 @@ test("a word is read through invisible characters", () => {
   expect(wordsOf("\u{E0062}pay\u{E007F}")).toEqual(["pay", "", "pay"]);
   expect(holds(wordsOf("cancelOr\u200Bder"), "order")).toBe(true);
   expect(holds(wordsOf("pay\u200Border"), "pay")).toBe(true);
+  // Ignorable marks and letters (a variation selector, the combining grapheme joiner, a Hangul
+  // filler, a Mongolian variation selector) are read without them.
+  for (const c of ["\uFE0F", "\u034F", "\u3164", "\u180B"]) {
+    expect(holds(wordsOf(`myOrd${c}ers`), "order"), c).toBe(true);
+    expect(holds(wordsOf(`re${c}move`), "remove"), c).toBe(true);
+  }
+  // Text of invisible characters alone holds only the empty word, which no check matches.
+  expect(wordsOf("\u200B\u2060")).toEqual([""]);
+  expect(holds(wordsOf("\u200B"), "pay")).toBe(false);
   // No phrase forms across the two readings.
   expect(holds(wordsOf("x\u200Bplace"), "place x")).toBe(false);
   // White space parts words, and text without an invisible character is read once.
@@ -52,6 +62,9 @@ test("a word that makes a check less strict is read with invisible characters as
   expect(wordsApart("myOr\u200Bders")).toEqual(["my", "or", "ders"]);
   expect(searchSegment("sea\u200Brch")).toBe(false);
   expect(searchSegment("product\u200Bsearch")).toBe(true);
+  expect(searchName("te\u200Brm")).toBe(true);
+  expect(searchNameApart("te\u200Brm")).toBe(false);
+  expect(searchNameApart("searchTerm")).toBe(true);
 });
 
 test("only the phrase's last word takes an ending, doubled only after a consonant", () => {

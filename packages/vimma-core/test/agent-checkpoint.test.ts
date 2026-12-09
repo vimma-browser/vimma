@@ -75,6 +75,10 @@ describe("a payment step (C5, C6)", () => {
     expect(hasPayPhrase("Pay\u200Bnow")).toBe(true);
     expect(hasPayPhrase("Confirm\u2060order")).toBe(true);
     expect(hasPayPhrase("Pay\u0001now")).toBe(true);
+    // A byte order mark is white space to a regular expression, and is read without it too.
+    expect(hasPayPhrase("Place or\uFEFFder")).toBe(true);
+    expect(hasPayPhrase("Confirm pur\uFEFFchase")).toBe(true);
+    expect(hasPayPhrase("Pla\u0001ce order")).toBe(true);
     expect(hasPayPhrase("Paynow")).toBe(false);
   });
 
