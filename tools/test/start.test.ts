@@ -124,7 +124,10 @@ describe("selectBuild", () => {
       expect(selectBuild({ engine, exists: exists([macArtifact]), ...mac })).toEqual({
         kind: "artifact",
         binary: macArtifact,
-        env: { XUL_APP_FILE: "/repo/engine/obj-artifact/dist/bin/browser/application.ini" },
+        env: {
+          XUL_APP_FILE:
+            "/repo/engine/obj-artifact/dist/Vimma.app/Contents/Resources/browser/application.ini",
+        },
       });
     });
 

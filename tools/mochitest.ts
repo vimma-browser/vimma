@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { refreshAppIni } from "./artifact-build/artifact-build.ts";
+import { artifactAppIni, refreshAppIni } from "./artifact-build/artifact-build.ts";
 import { machPythonOrExit } from "./mach-python.ts";
 import { runWithBus, startTestBus } from "./mochitest-bus.ts";
 import type { RunBus } from "./mochitest-bus.ts";
@@ -85,7 +85,7 @@ export function mochitestCommand(
       "mochitest",
       ...headless,
       ...keyEnv,
-      `--setenv=XUL_APP_FILE=${engine}obj-artifact/dist/bin/browser/application.ini`,
+      `--setenv=XUL_APP_FILE=${artifactAppIni(engine, platform)}`,
       ...rest,
       ...mapped,
     ],
