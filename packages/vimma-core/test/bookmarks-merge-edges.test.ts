@@ -1119,6 +1119,34 @@ describe("bookmarks.toml merge: names Places shares with a bookmark Sync's dedup
     );
   });
 
+  test("a deduped bookmark retitled to the title it shares keeps its line; none is removed", () => {
+    // The file's "Mail (2)" is Places' second Mail. Sync's dedupe changes its guid while it is
+    // titled "Mail" again in the same batch: by title it is no gone item's, but Places names it
+    // "Mail (2)" beside the first Mail, the path and URL the base has for it.
+    const { base, tree } = agreed(FILE);
+    const added = edit(tree, (_t, find) => {
+      find("work").children?.push(bm("new0000007", "Mail", "https://new.example/"));
+    });
+    const two = settle({ text: FILE, base, places: added });
+    const changed = edit(two.places, (_t, find) => {
+      const second = find("work", "Mail (2)");
+      second.guid = "dedupe00003";
+      second.title = "Mail";
+    });
+    const { m, text, places: after } = settle({ text: two.text, base: two.base, places: changed });
+    expect(m.removing).toEqual([]);
+    expect(text).toBe(two.text);
+    expect(m.base.tables[0]?.entries.find((e) => e.path.join("/") === "Mail (2)")?.guid).toBe(
+      "dedupe00003",
+    );
+    expect(contents(topFolder(after, "work"))).toEqual([
+      { "docs/": ["Guide https://vimma.dev/docs", "Source https://searchfox.org/"] },
+      "Calendar https://calendar.example.com/",
+      "Mail https://mail.example.com/",
+      "Mail (2) https://new.example/",
+    ]);
+  });
+
   test("a new bookmark of the title but another URL is not the removed one", () => {
     // Never two different bookmarks merged: the URL differs, so the base's Mail was removed.
     const { base, tree } = agreed(FILE);
