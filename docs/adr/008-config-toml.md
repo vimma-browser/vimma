@@ -9,7 +9,7 @@ Users need to rebind both layers, define workspaces and theme.
 
 ## Decision
 
-One `~/.config/vimma/config.toml`: Herdr `[keys]` syntax for the prefix layer, per-mode tables (`[modal.normal]`, ...) for the modal layer, `[workspaces]`, `[theme]`, `[unbind]`. Schema has an integer `schema` version with migrations. A small MIT-licensed JS TOML parser is vendored. Actions are a closed set from `actions.mjs`.
+One `~/.config/vimma/config.toml`: Herdr `[keys]` syntax for the prefix layer, per-mode tables (`[modal.normal]`, ...) for the modal layer, `[workspaces]`, `[theme]`, `[unbind]`. Schema has an integer `schema` version with migrations. A small MIT-licensed JS TOML parser is vendored. Actions are a closed set from `actions.mjs` (Since changed: `keys/actions.ts`, ADR-027).
 
 ## Reasoning
 

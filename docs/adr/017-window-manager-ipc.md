@@ -25,8 +25,8 @@ Vimma may send commands to the window manager, under these rules:
   (`nsISocketTransportService.createUnixDomainTransport`).
   There is no `hyprctl` exec and no `Subprocess`. Content processes, actors and pages have no
   path to it.
-- **A fixed command set built in core** (`hyprswap.mjs`): move, focus, swap, fullscreen state,
-  float/tile, exact size and position, a no-op probe, and the `j/clients` query, in the Lua
+- **A fixed command set built in core** (`hyprswap.mjs`; since changed: `workspaces/hyprswap.ts`,
+  ADR-027): move, focus, swap, fullscreen state, float/tile, exact size and position, a no-op probe, and the `j/clients` query, in the Lua
   and legacy dialects. Arguments are validated window addresses, integer workspace ids or a
   name from a strict character set, integers and the constant `special:vimma`. The encoder
   takes no free text: no titles, URLs, config strings or user input. Anything else refuses

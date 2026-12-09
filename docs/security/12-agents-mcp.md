@@ -2161,7 +2161,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   service name of `apis/`, never the page's text, and the validator and both renderers
   refuse any other value, so a page cannot write it. A Swagger 2.0 description **must** be read
   only through its lift to 3.0 ([agent-apis](../specs/agent-apis.md) decision 45,
-  `api/swagger-lift.mjs`), in the index worker, before the converter, which then holds the
+  `api/swagger-lift.ts`), in the index worker, before the converter, which then holds the
   result to every rule of a 3.x description: the lift reads own properties only, defines each
   key it copies as an own property, copies each object once without recursion, never changes
   the description, makes nothing a 3.x description could not say, and stays smaller than the
