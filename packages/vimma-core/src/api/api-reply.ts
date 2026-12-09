@@ -344,14 +344,6 @@ function scrub(
 }
 
 /**
- * The longest secret's length, for the bound of what is folded before the scrub.
- */
-const longest = (token: Secrets | undefined) =>
-  typeof token === "string"
-    ? token.length
-    : Math.max(0, ...(token ?? []).map((t) => (typeof t === "string" ? t : t.text).length));
-
-/**
  * `text` folded, with every spelling of `token` replaced by TOKEN_MARK: for what a call's result
  * carries outside the reply's body, a redirect's target and a next page's address.
  */
@@ -489,19 +481,19 @@ export function shapeReply({
       .replaceAll("\\/", "/");
   }
   // Folded first (wrapUntrusted folds too), so full-width letters cannot spell the token past
-  // the scrub and the cut holds after the fold. Only a head of the text is folded, since one
-  // character can fold to 18: NFKC shrinks text at most threefold (a Hangul syllable from three
-  // jamo), so four times the cap and the token still covers the cap, and a token cut at that
-  // bound lies past the cap.
+  // the scrub and the cut holds after the fold. The whole text is folded and scrubbed before the
+  // cut, so that no bound has to cover the widest spelling of the longest token (six characters
+  // for each of its own as \u00XX, after a fold that shrinks text up to threefold): a spelling
+  // the cut ran through would no longer match. A reply is at most MAX_REPLY_BYTES, whose fold
+  // (up to 18 characters for one) savePage and joinSave already make for a whole reply.
   const whole = out.length;
-  const bound = 4 * (cap + longest(token)) + 16;
-  out = scrub(nfkc(whole > bound ? out.slice(0, bound) : out), token);
+  out = scrub(nfkc(out), token);
 
   const shown = shownMedia(media);
   let header = `${method} ${url} → ${status}${shown ? ` ${shown}` : ""}, ${fmt(text.length)} characters`;
   if (paths && parsed) header += `, ${fmt(whole)} after fields`;
   if (paths && !parsed) header += "; fields apply to JSON replies only";
-  if (whole > bound || out.length > cap) {
+  if (out.length > cap) {
     out = cutAt(out, cap);
     header += `, cut at ${fmt(cap)}.`;
     if (parsed) {
