@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { frameApplied, openFrame, planNativeShow } from "../src/workspaces/nativeswap.mjs";
+import { frameApplied, openFrame, planNativeShow } from "../src/workspaces/nativeswap.ts";
 
 // docs/specs/private-swap-macos.md decisions 2, 7 and 13: "show X in place of Y" on macOS,
 // planned from two plain frame records.
@@ -52,6 +52,12 @@ describe("planNativeShow: show X in Y's place (Design: the mechanism)", () => {
   test("a zoomed Y whose restored frame is unusable falls back to the zoomed frame", () => {
     const y = frame({ ...ZOOMED, sizemode: "maximized", restored: { ...RESTORED, width: 0 } });
     expect(planNativeShow(frame(), y)).toMatchObject({ kind: "swap", frame: ZOOMED, zoom: true });
+  });
+
+  test("a zoomed Y whose restored frame is no plain record falls back to the zoomed frame", () => {
+    const restored = Object.assign(() => {}, RESTORED);
+    const y = frame({ ...ZOOMED, sizemode: "maximized", restored });
+    expect(planNativeShow(frame(), y)).toMatchObject({ kind: "swap", frame: ZOOMED });
   });
 
   test("X zoomed and Y not: X is restored first", () => {

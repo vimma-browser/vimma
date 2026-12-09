@@ -1,0 +1,31 @@
+diff --git a/toolkit/mozapps/update/AppUpdater.sys.mjs b/toolkit/mozapps/update/AppUpdater.sys.mjs
+index 193ff85330d8225de478e69fcebb2949b1635571..88dace1b8b35cae60bb18f0aa0b03ca250889037 100644
+--- a/toolkit/mozapps/update/AppUpdater.sys.mjs
++++ b/toolkit/mozapps/update/AppUpdater.sys.mjs
+@@ -9,6 +9,7 @@ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   UpdateLog: "resource://gre/modules/UpdateLog.sys.mjs",
+   UpdateUtils: "resource://gre/modules/UpdateUtils.sys.mjs",
++  VimmaUpdates: "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
+ });
+ 
+ const PREF_APP_UPDATE_CANCELATIONS_OSX = "app.update.cancelations.osx";
+@@ -278,9 +279,15 @@ export class AppUpdater {
+         return;
+       }
+ 
+-      if (this.aus.isOtherInstanceHandlingUpdates) {
+-        LOG("AppUpdater:check - this.aus.isOtherInstanceHandlingUpdates");
+-        this.#setStatus(AppUpdater.STATUS.OTHER_INSTANCE_HANDLING_UPDATES);
++      // Vimma (#2232): an install folder this user cannot write fails the update lock too.
++      const blocked = lazy.VimmaUpdates.updaterBlock(this.aus);
++      if (blocked) {
++        LOG(`AppUpdater:check - blocked: ${blocked}`);
++        this.#setStatus(
++          blocked == "unwritable"
++            ? AppUpdater.STATUS.MANUAL_UPDATE
++            : AppUpdater.STATUS.OTHER_INSTANCE_HANDLING_UPDATES
++        );
+         return;
+       }
+ 

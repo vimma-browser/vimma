@@ -4,7 +4,7 @@
 
 // Child side of the Vimma actor (spec: docs/specs/m1-actor-insert-scroll.md). One per frame,
 // including out-of-process iframes: reports focus changes in its own document as an
-// EditableDescriptor (vimma-core editable.mjs) and runs blur and focus-input commands; scroll
+// EditableDescriptor (vimma-core editable.ts) and runs blur and focus-input commands; scroll
 // commands go to its PageScroll (page-scroll.mjs), live grep's to its GrepPage (grep-page.mjs),
 // an agent's clicks, fills and reads to its AgentPage (agent-page.mjs).
 
@@ -204,7 +204,7 @@ const DIALOG_ROLES = new Set(["dialog", "alertdialog"]);
 const roleOf = (el) => (el.getAttribute("role") ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 
 /**
- * A field as core suggestions.mjs reads it (docs/specs/page-suggestions.md decision 4): its
+ * A field as core suggestions.ts reads it (docs/specs/page-suggestions.md decision 4): its
  * role, aria-expanded, and the elements its aria-controls and aria-owns name, looked up in its
  * own tree (a shadow root or the document).
  * @param {Element} el

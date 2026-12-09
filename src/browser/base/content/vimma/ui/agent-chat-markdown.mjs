@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// An agent's reply in the chat window, drawn from core's Markdown tree (agent-markdown.mjs;
+// An agent's reply in the chat window, drawn from core's Markdown tree (agent-markdown.ts;
 // docs/specs/builtin-agent.md Behaviour 13, security.md M42). The reply can carry text a page
 // wrote, and the window is chrome: every element here is one of a fixed set made with
 // createElementNS, given only a class of Vimma's, and every string of the reply is set as

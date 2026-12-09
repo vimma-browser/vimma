@@ -39,12 +39,12 @@ import {
   isSensitiveAutocomplete,
   labelAgentElements,
   parseAgentElement,
-} from "../src/agent/agent-act.mjs";
-import { AGENT_LINKS, agentUrl as keysAgentUrl } from "../src/agent/agent-keys.mjs";
-import { parseHintReply } from "../src/page/hints.mjs";
+} from "../src/agent/agent-act.ts";
+import { AGENT_LINKS, agentUrl as keysAgentUrl } from "../src/agent/agent-keys.ts";
+import { parseHintReply } from "../src/page/hints.ts";
 import { budget } from "./budget.ts";
-import type { AgentElementTarget } from "../src/agent/agent-act.mjs";
-import type { AgentElementInfo } from "../src/agent/agent-element.mjs";
+import type { AgentElementTarget } from "../src/agent/agent-act.ts";
+import type { AgentElementInfo } from "../src/agent/agent-element.ts";
 
 const rect = { x: 10, y: 20, width: 30, height: 10 };
 const at = (y: number, x: number = 0) => ({ x, y, width: 10, height: 10 });

@@ -1372,7 +1372,7 @@ function serviceIndex(index, service) {
   let at = byBase.get(key);
   // recorded-apis I3: a recorded index is never run through atBase, which would drop the
   // operations of the site's other hosts (`api.<site>`); its requests are bound to the site's own
-  // hosts when they are built (recorded-request.mjs).
+  // hosts when they are built (recorded-request.ts).
   if (!at) {
     at =
       index.openapi === "recorded"
@@ -1577,7 +1577,7 @@ function triedIndex(description, service) {
 /**
  * A kept recorded service's description and index (recorded-apis behaviours 21 and 22): read
  * from `apis/<name>.recorded.json` beside its file, through the same byte cap a description
- * file has, and refused when it does not read (recorded-description.mjs readDescription) or
+ * file has, and refused when it does not read (recorded-description.ts readDescription) or
  * was recorded on another site than the file names.
  * @param {ApiService} service  one with `source = "recorded"`
  * @returns {Promise<{ description: RecordedDescription, index: ApiIndex } | { error: string }>}
@@ -1633,7 +1633,7 @@ async function keptRecorded(service) {
 
 /**
  * Whether the operation `id` of a recorded index is a write, the user's relabel applied
- * (recorded-index.mjs bakes `read_ops` into each entry).
+ * (recorded-index.ts bakes `read_ops` into each entry).
  * @param {ApiIndex} index @param {string} id
  */
 function recordedWrite(index, id) {
@@ -2039,7 +2039,7 @@ async function exclusive(name, fn, busy) {
 /** @type {Map<string, { description: string, ids: Set<string> }>} stale ids, by service */
 const staleMarks = new Map();
 /**
- * Replies of another status class in a row (recorded-drift.mjs driftStep), by service, its
+ * Replies of another status class in a row (recorded-drift.ts driftStep), by service, its
  * description and the operation's id; in memory only: a restart starts each count again.
  * @type {Map<string, number>}
  */
@@ -2185,7 +2185,7 @@ function siteJar(site, userContextId) {
 
 /**
  * The cookies the jar of the container `userContextId` sends to `url`, an address of `site`, by
- * name, that a page's script can read (recorded-derive.mjs sentCookies; RA12): what a derived
+ * name, that a page's script can read (recorded-derive.ts sentCookies; RA12): what a derived
  * value of a cookie is read from, for one request.
  * @param {string} site @param {string} url @param {number} userContextId
  */
@@ -4880,7 +4880,7 @@ export const ApiHost = {
    * page's reply, the `rel="next"` targets under the service's `base` are requested one after
    * another as the first was, with the token `call` read for it, each counted by `follow.before`
    * against the service's rates (behaviour 20) and its outcome told to `follow.after`, within
-   * MAX_PAGES, MAX_PAGES_BYTES and MAX_FOLLOW_MS (api-pages.mjs); then the pages are joined into
+   * MAX_PAGES, MAX_PAGES_BYTES and MAX_FOLLOW_MS (api-pages.ts); then the pages are joined into
    * one file (joinSave), checked against the token in each of its forms. A page that fails (not
    * a 2xx JSON reply of the save's shape, a network error, a pause the service asked for, the
    * rates, an entry or a token that changed, a connection that closed) ends the call with its

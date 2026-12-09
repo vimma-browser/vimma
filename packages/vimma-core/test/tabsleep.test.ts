@@ -6,9 +6,9 @@ import {
   planSleep,
   SLEEP_CHECK_MS,
   sleepReport,
-} from "../src/workspaces/tabsleep.mjs";
+} from "../src/workspaces/tabsleep.ts";
 
-import type { SleepTab } from "../src/workspaces/tabsleep.mjs";
+import type { SleepTab } from "../src/workspaces/tabsleep.ts";
 
 const MIN = 60_000;
 const NOW = 1_000 * MIN;

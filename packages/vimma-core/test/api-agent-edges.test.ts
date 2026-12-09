@@ -6,7 +6,7 @@
 // call or a save returns for each kind of network answer. api-agent.test.ts holds the behaviours
 // themselves.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
 import {
   ApiAgentError,
   callResult,
@@ -26,15 +26,15 @@ import {
   siteServices,
   valueFits,
   writeFields,
-} from "../src/api/api-agent.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+} from "../src/api/api-agent.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 
 const wrapped = (s: string) => `${UNTRUSTED_OPEN}\n${s}\n${UNTRUSTED_CLOSE}`;
 const bytes = (s: string) => new TextEncoder().encode(s);
 const FORM = "application/x-www-form-urlencoded";
 
-/** A request as api-request.mjs builds one, with only the fields these functions read. */
+/** A request as api-request.ts builds one, with only the fields these functions read. */
 const req = (over: Record<string, unknown> = {}) =>
   ({
     service: "pets",
@@ -374,6 +374,10 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
     expect(siteMessage("application/json", '"Forbidden"')).toBeNull();
   });
 
+  test("a reply under a JSON type that does not parse holds no message", () => {
+    expect(siteMessage("application/json", '{"message":"Forbidden"')).toBeNull();
+  });
+
   test("a blank message is passed over for the next one", () => {
     expect(said({ message: "  \t ", detail: "the real one" })).toBe("the real one");
   });
@@ -393,6 +397,70 @@ describe("a site's error message (siteMessage, recorded-apis behaviour 29)", () 
     for (const c of ["\u{10000}", "\u{10FFFF}"]) {
       expect(said({ message: `${"x ".repeat(99)}y${c}z` }), c).toBe(`${"x ".repeat(99)}y`);
     }
+  });
+
+  // Scrubbed whole before it is cut, as replies are since #2234: a value that starts before the
+  // cut and ends after it is found whole, not judged by its first part.
+  describe("a site's message is checked whole before it is cut", () => {
+    /** 190 characters of words, so that a value placed after them runs past the 200th. */
+    const lead = "x ".repeat(95);
+    /** A sent value that does not read as a token, so that only the scrub can find it. */
+    const plain = "abc1.def2.ghi3.jkl4";
+
+    test("a site's message with a sent value across its cut is withheld", () => {
+      const value = plain;
+      expect(said({ message: `${lead}${value}` })).not.toBeNull();
+      expect(said({ message: `${lead}${value}` }, { secrets: [value] })).toBeNull();
+      expect(said({ message: `${lead}${value}` }, { secrets: value })).toBeNull();
+    });
+
+    test("a site's message with a sent base64 value across its cut is withheld", () => {
+      const value = "Zm9v+YmFy/YmF6+cXV4/Y29yZ2U=";
+      expect(said({ message: `${lead}${value}` }, { secrets: [value] })).toBeNull();
+    });
+
+    test("a site's message with a sent value percent-encoded across its cut is withheld", () => {
+      const value = "Zm9v+YmFy/YmF6+cXV4/Y29yZ2U=";
+      const encoded = encodeURIComponent(value);
+      expect(encoded).not.toBe(value);
+      expect(said({ message: `${lead}${encoded}` }, { secrets: [value] })).toBeNull();
+      // Encoded twice, as a next page that carries the request's address holds it.
+      const twice = encodeURIComponent(encoded);
+      expect(said({ message: `${lead}${twice}` }, { secrets: [value] })).toBeNull();
+    });
+
+    test("a site's message with a sent value folded across its cut is withheld", () => {
+      const value = plain;
+      // Full-width: each character folds (NFKC) to the value's own.
+      const wide = [...value].map((c) => String.fromCodePoint(c.codePointAt(0)! + 0xfee0)).join("");
+      expect(said({ message: `${lead}${wide}` }, { secrets: [value] })).toBeNull();
+    });
+
+    // The wrapper turns a lone surrogate into U+FFFD (wrapUntrusted): the checks see the text
+    // as it is told.
+    test("a site's message is checked as the wrapper tells it, lone surrogates replaced", () => {
+      // The value as sent holds U+FFFD; the site's message holds a lone surrogate in its place.
+      const value = "abc1.def2\ufffdghi3.jkl4";
+      const sent = "abc1.def2\ud800ghi3.jkl4";
+      expect(said({ message: `bad ${sent}` }, { secrets: [value] })).toBeNull();
+      expect(said({ message: "a\udc00b" })).toBe("a\ufffdb");
+    });
+
+    test("a site's message with a token-like run across its cut is withheld", () => {
+      expect(said({ message: `${lead}session0123456789abcdef` })).toBeNull();
+    });
+
+    test("a site's message with a sent value wholly after its cut is withheld", () => {
+      const value = "abc123def4";
+      expect(
+        said({ message: `${lead}${"y ".repeat(20)}${value}` }, { secrets: [value] }),
+      ).toBeNull();
+    });
+
+    test("a long message without a sent value is still cut and told", () => {
+      const out = said({ message: `${lead}${"word ".repeat(20)}` }, { secrets: ["abc123def4"] });
+      expect(out).toBe(`${lead}word word `);
+    });
   });
 
   test("a message that holds none of the call's values is told", () => {
@@ -487,6 +555,14 @@ describe("a call's result by what the network answered (behaviours 12 and 14)", 
     expect(agentError(() => callResult(write, net, {}))).toMatch(
       /^outcome unknown: the reply is over 2 MiB and was not read, /,
     );
+  });
+
+  // Only a 2xx says that a write was made; a withheld reply of any other status keeps it.
+  test("a withheld reply below 200 keeps its status and says no change was made", () => {
+    const page = reply({ status: 199, contentType: "text/html", bytes: bytes("<p>Hi Ada</p>") });
+    const r = callResult(write, page, { recorded: true });
+    expect(r.status).toBe(199);
+    expect(r.header).toBe("POST https://pets.example/api/pet → 199, its body not shown");
   });
 
   test("an answer without a status or a body, or of another kind, is a network error", () => {

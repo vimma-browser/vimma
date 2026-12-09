@@ -4,7 +4,7 @@
 
 // Bookmarks over Firefox's Places (docs/specs/bookmarks.md, decision 1): reading the tree,
 // filing a page under a typed path, renaming, moving and deleting. Paths and the tree's shape
-// are core bookmarks.mjs; this only talks to PlacesUtils, and to the workspace store for the
+// are core bookmarks.ts; this only talks to PlacesUtils, and to the workspace store for the
 // link between a workspace and its folder in the Bookmarks Toolbar (decision 11).
 
 import {

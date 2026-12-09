@@ -5,9 +5,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { refreshAppIni } from "./artifact-build/artifact-build.ts";
+import { artifactAppIni, refreshAppIni } from "./artifact-build/artifact-build.ts";
 import { machPythonOrExit } from "./mach-python.ts";
 import { runWithBus, startTestBus } from "./mochitest-bus.ts";
 import type { RunBus } from "./mochitest-bus.ts";
@@ -87,7 +87,7 @@ export function mochitestCommand(
       "mochitest",
       ...headless,
       ...keyEnv,
-      `--setenv=XUL_APP_FILE=${engine}obj-artifact/dist/bin/browser/application.ini`,
+      `--setenv=XUL_APP_FILE=${artifactAppIni(engine, platform)}`,
       ...rest,
       ...mapped,
     ],
@@ -121,9 +121,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const { args, env } = mochitestCommand(argv, engine, expectKey);
   // The build mach runs: obj-artifact with --artifact, else the full build, found as start.ts
-  // finds it on every platform; its chrome files are checked against jar.mn.
+  // finds it on every platform; its chrome files are checked against jar.mn. builtChromeDir reads
+  // only the binary's folder, so the artifact build's is the one beside application.ini's
+  // browser/ (dist/bin, or Vimma.app/Contents/Resources on macOS).
   let binary: string | undefined = env.MOZCONFIG
-    ? `${engine}obj-artifact/dist/bin/vimma`
+    ? join(dirname(dirname(artifactAppIni(engine))), "vimma")
     : undefined;
   try {
     const build = selectBuild({ engine });

@@ -3,8 +3,8 @@
 // earlier reply of a read, is described by its source; its value is never kept (behaviour 10).
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.mjs";
-import type { Observation } from "../src/api/recorded-shape.mjs";
+import { RecordingShapes, looksLikeData } from "../src/api/recorded-shape.ts";
+import type { Observation } from "../src/api/recorded-shape.ts";
 import {
   DerivedTracker,
   MAX_DERIVED_CHARS,
@@ -17,14 +17,14 @@ import {
   derivedText,
   sentCookies,
   type JarCookie,
-} from "../src/api/recorded-derive.mjs";
+} from "../src/api/recorded-derive.ts";
 import {
   descriptionText,
   readDescription,
   type DerivedParam,
   type DerivedValue,
   type RecordedOperation,
-} from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-description.ts";
 
 const SITE = "shop.example";
 const DAY = "2026-12-03";
@@ -597,6 +597,15 @@ describe("RecordingShapes finds where a derived parameter comes from", () => {
     ]);
     // The headers' list is as it was: a parameter is never named there.
     expect(op(shapes, LINES).derived).toEqual([]);
+  });
+
+  test("page storage entries that are not three strings are passed over", () => {
+    // A content process sends them: none may stop the request's own derivation.
+    const storage = [[5, "", STORE], ["shop.store", 5, STORE], "abc", ["k", "", 7]];
+    const shapes = record(
+      ...three().map((o) => (o.method === "POST" ? ({ ...o, storage } as Observation) : o)),
+    );
+    expect(paramsOf(shapes).map((d) => d.name)).toEqual(["p1", "store", "form_key"]);
   });
 
   test("a form's field is derived as a JSON body's top-level field is", () => {

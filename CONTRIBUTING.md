@@ -183,7 +183,8 @@ second e2e run on the same machine finds that port taken and stops with a messag
 come from CI, never from a local run; the runbook's "Baselines" section says how to re-record one
 and what a local run still differs by ([runbook](docs/runbook/README.md)).
 
-`npm run mochitest` runs mach with the first `python3`, then `python3.N`, on `PATH` whose
+`npm run mochitest` and the artifact build (`npm run lane:setup`) run mach with the first
+`python3`, then `python3.N`, on `PATH` whose
 version is inside the range `engine/mach` declares, and says which one it chose when it skipped
 another. It stops with the interpreters it found when none fits. Set `VIMMA_MACH_PYTHON` to an
 interpreter's path to choose one yourself.
@@ -494,7 +495,7 @@ Vimma follows a spec-first, test-first loop:
 - **Versioned formats.** A change to the config schema, the control protocol or a state file
   raises its version and adds valid and invalid fixtures for the new version in
   `tests/contract/`; a config schema change also adds a migration step (`MIGRATIONS` in
-  `packages/vimma-core/src/config/config.mjs`), so older files keep loading.
+  `packages/vimma-core/src/config/config.ts`), so older files keep loading.
 - **Commits.** Use Conventional Commits with a body: the subject is the changelog line; the body
   explains why.
   `npx commitlint --from origin/main` checks this, and CI rejects `feat`, `fix` and `revert`

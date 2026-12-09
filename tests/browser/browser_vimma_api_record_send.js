@@ -445,6 +445,31 @@ addShopTask(async function a_store_id_the_replies_name_back_is_kept_and_sent() {
   });
 });
 
+// Decision 61 and behaviour 57: a reply longer than the recorder reads (its body limit) may have
+// held the store's id, so after it the id is no longer the page's own and is not kept.
+addShopTask(async function after_a_reply_too_long_to_read_the_store_id_is_not_kept() {
+  await installShop();
+  await signInShop(shopAgentContainer(), "agent");
+  await withShopRecording("", async () => {
+    const shop = await openShop();
+    await startShopRecording(shop);
+    const catalog = await shopCall(shop, "send", ["GET", "/api/store/catalog"]);
+    Assert.equal(catalog.status, 200, "the page's catalog");
+    Assert.greater(catalog.text.length, 512 * 1024, "a reply past the body limit");
+    for (const q of ["oat", "rye", "tea"]) {
+      Assert.equal((await shopCall(shop, "storeProducts", [q])).status, 200, `the page's ${q}`);
+    }
+    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    ApiRecorder.stop();
+    const seen = await untilShopStopped();
+    Assert.deepEqual(
+      seen.constants,
+      { headers: [], defaults: [], more: 0 },
+      "the store's id is not kept after a reply that was not read in full",
+    );
+  });
+});
+
 // Decision 61, as Lidl's search needs it: the page sends its search once, on a filter's click,
 // with its assortment, locale and version, and loads a text with its locale spelt otherwise.
 // The edition's values are kept from the one request, the locale with the search alone, and the

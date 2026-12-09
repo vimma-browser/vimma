@@ -9,10 +9,10 @@ import {
   nextScrollArea,
   orderScrollAreas,
   parseScrollAreasReply,
-} from "../src/page/scroll-areas.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
+} from "../src/page/scroll-areas.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
 
 const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
 const viewport = { width: 1000, height: 800 };
@@ -321,5 +321,24 @@ describe("scroll areas at their edges", () => {
   test("a current index past the last counts as none", () => {
     expect(nextScrollArea({ length: 3, current: 3, direction: 1 })).toBe(0);
     expect(nextScrollArea({ length: 3, current: 3, direction: -1 })).toBe(2);
+  });
+});
+
+// A function carries properties as an object does, but no structured-cloned reply is one (#1693).
+describe("parseScrollAreasReply refuses a function that carries the fields", () => {
+  const fn = (fields: object) => Object.assign(() => {}, fields);
+  const area = { rect: rect(0, 0, 300, 800), current: false, chosen: true };
+  const frame = { id: 12, rect: rect(300, 0, 700, 800) };
+  const reply = (areas: unknown[], frames: unknown[]) => ({
+    viewport: rect(0, 0, 1000, 800),
+    areas,
+    frames,
+  });
+
+  test("as the reply, an area or a frame", () => {
+    expect(parseScrollAreasReply(reply([area], [frame]))).not.toBeNull();
+    expect(parseScrollAreasReply(fn(reply([area], [frame])))).toBeNull();
+    expect(parseScrollAreasReply(reply([fn(area)], [frame]))).toBeNull();
+    expect(parseScrollAreasReply(reply([area], [fn(frame)]))).toBeNull();
   });
 });

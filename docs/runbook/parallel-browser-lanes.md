@@ -91,5 +91,9 @@ Limits:
 - With `--source <other worktree>`, links into both that worktree and the main checkout are
   removed and checked. All git (and import) children run without inherited `GIT_*`
   variables, and reset refuses an `engine/` that is not the top of its own git repo.
+- **Python:** the artifact build runs mach under a Python inside the range `engine/mach`
+  declares (3.10 to 3.14 for Firefox 162), as `npm run mochitest` does, so a newer default
+  `python3`, such as mise's 3.15, does not break the virtualenv mach makes; set
+  `VIMMA_MACH_PYTHON` to choose one.
 - mach keeps a small per-tree state dir in `~/.mozbuild/srcdirs/engine-<hash>` (about 2 MB
   per lane); teardown leaves it.

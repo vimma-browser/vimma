@@ -126,6 +126,18 @@ describe("mochitestCommand on macOS", () => {
     expect(artifact.args).toContain("--sandbox-read-whitelist=/Users/u/vimma/src");
   });
 
+  it("runs the artifact build's front end from inside the .app", () => {
+    // ExtensionProtocolHandler serves a built-in add-on's linked files only when the add-on
+    // lies under the GRE directory, Contents/Resources here; dist/bin/browser is outside it.
+    const { args } = mochitestCommand(["--artifact"], ENGINE, undefined, {
+      platform: "darwin",
+      src: SRC,
+    });
+    expect(args).toContain(
+      "--setenv=XUL_APP_FILE=/repo/engine/obj-artifact/dist/Vimma.app/Contents/Resources/browser/application.ini",
+    );
+  });
+
   it("adds nothing on Linux, whose runs already pass without it", () => {
     const { args } = mochitestCommand([], ENGINE, undefined, { platform: "linux", src: SRC });
     expect(args).toEqual(["mochitest", "--headless", TESTS]);

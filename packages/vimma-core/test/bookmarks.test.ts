@@ -25,14 +25,14 @@ import {
   renderStart,
   resolveFolders,
   setBookmarksQuery,
-} from "../src/ui/bookmarks.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { parseCommandLine } from "../src/keys/cmdline.mjs";
+} from "../src/ui/bookmarks.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { parseCommandLine } from "../src/keys/cmdline.ts";
 
-import type { BookmarksState, Folder, PlacesItem } from "../src/ui/bookmarks.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import type { BookmarksState, Folder, PlacesItem } from "../src/ui/bookmarks.ts";
+import type { Mode } from "../src/keys/modes.ts";
 
 const bm = (guid: string, title: string, uri: string): PlacesItem => ({
   guid,

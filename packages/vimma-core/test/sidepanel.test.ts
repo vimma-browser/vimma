@@ -10,14 +10,14 @@ import {
   refreshPanel,
   rowNumber,
   rowSplitName,
-} from "../src/ui/sidepanel.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+} from "../src/ui/sidepanel.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
 
-import type { PanelState, PanelTabInfo } from "../src/ui/sidepanel.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
-import type { Mode } from "../src/keys/modes.mjs";
+import type { PanelState, PanelTabInfo } from "../src/ui/sidepanel.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
+import type { Mode } from "../src/keys/modes.ts";
 
 const model: Workspaces = {
   active: "w2",
@@ -213,6 +213,11 @@ describe("panelKey", () => {
       type: "select",
       id: "t2",
     });
+  });
+
+  test("Enter without a range leaves the panel's state as it was", () => {
+    // The panel redraws only when panelKey hands back another state (ui/side-panel.mjs).
+    expect(press(s, [{ id: "panel.open" }]).state).toBe(s);
   });
 
   test("a digit selects that row's tab", () => {

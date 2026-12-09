@@ -5,7 +5,7 @@
 // The side panel (spec: docs/specs/m3-workspaces.md, "Side panel" and sub-spec 6): our own box,
 // the first child of #browser, not a SidebarController panel (decision 4). It lists the current
 // workspace's tabs; keys reach it only through VimmaHost (`action`) in `panel` mode. The logic
-// is core sidepanel.mjs, this only renders it.
+// is core sidepanel.ts, this only renders it.
 
 import { focusOpener } from "./toolbar.mjs";
 import { WORKSPACE_COLOR_TOKENS } from "../core/statusbar.mjs";

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The text around the caret as one string, for copy mode's Vim motions (core motions.mjs; spec:
+// The text around the caret as one string, for copy mode's Vim motions (core motions.ts; spec:
 // docs/specs/m1-copy-mode.md § Settled). Each rendered text node is copied in document order with
 // its length kept, so a string index maps back to a node and offset; a block boundary adds BLOCK
 // and a <br> "\n" between nodes. Collapsible white space (not `pre`) has its line breaks and tabs

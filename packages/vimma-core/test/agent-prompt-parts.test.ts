@@ -30,7 +30,7 @@ import {
   siteAddedNotice,
   stepText,
   triesEnded,
-} from "../src/agent/agent-prompt.mjs";
+} from "../src/agent/agent-prompt.ts";
 
 type Part = { text: string; strong?: boolean; warn?: boolean; isolate?: string };
 const text = (line: { parts: Part[] }) => line.parts.map((p) => p.text).join("");
@@ -1121,4 +1121,9 @@ describe("a recorded proposal's ids and paths (security M90, recorded-apis behav
       'the agent says: "p"\nonly:\n(read) · "a"',
     );
   });
+});
+
+test("an MCP client's name is whole, even with the separator a conversation's name has", () => {
+  const save = { tool: "vimma_save", label: { client: "Foo · Bar" } };
+  expect(agentAlertText({ ...save, conn: "c1" } as never)).toBe("Foo · Bar asks to save a file");
 });

@@ -17,15 +17,15 @@ import {
   matchWork,
   unitsBuilt,
   workspaceItems,
-} from "../src/ui/picker.mjs";
-import { downloadSections } from "../src/ui/downloads.mjs";
-import { commandItems } from "../src/ui/addon-commands.mjs";
+} from "../src/ui/picker.ts";
+import { downloadSections } from "../src/ui/downloads.ts";
+import { commandItems } from "../src/ui/addon-commands.ts";
 import { createSplits, newSplit, splitPickerItems } from "../src/panes/splits.ts";
 import { budget } from "./budget.ts";
 
-import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.mjs";
-import type { Workspaces } from "../src/workspaces/workspaces.mjs";
-import type { DownloadRecord } from "../src/ui/downloads.mjs";
+import type { AnyItem, Field, PickerState, PickerItem } from "../src/ui/picker.ts";
+import type { Workspaces } from "../src/workspaces/workspaces.ts";
+import type { DownloadRecord } from "../src/ui/downloads.ts";
 
 /**
  * A workspaces model from what the pickers read of each workspace: its id, name, tabs and active
@@ -1373,5 +1373,20 @@ describe("command rows and c in the add-on picker (keyboard-logins behaviour 11)
       expect(pickerKey(s, key).effect, key).toBeNull();
     }
     expect(pickerKey(s, "esc").effect).toEqual({ type: "close" });
+  });
+});
+
+describe("pickers: the order of equal workspaces, and an empty list", () => {
+  test("workspaces after the current one keep their order", () => {
+    const tabs = (id: string) => ({ id, name: id, tabs: [`${id}t`], activeTab: null });
+    const state = fixture({ active: "c", workspaces: ["a", "b", "c", "d", "e"].map(tabs) });
+    const items = pickerItems(state, () => undefined, {});
+    expect(items.map((i) => i.workspaceId)).toEqual(["c", "a", "b", "d", "e"]);
+  });
+
+  test("right and left with nothing listed leave the picker as it is", () => {
+    const s = openPicker([]);
+    expect(pickerKey(s, "right").state).toBe(s);
+    expect(pickerKey(s, "left").state).toBe(s);
   });
 });

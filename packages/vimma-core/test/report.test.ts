@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeOutcome, formatAge, redactReport, workspaceReport } from "../src/ui/report.mjs";
+import { describeOutcome, formatAge, redactReport, workspaceReport } from "../src/ui/report.ts";
 import { budget } from "./budget.ts";
 
 describe("redactReport", () => {

@@ -9,14 +9,17 @@ import {
   cleanName,
   editBookmarkLines,
   editBookmarks,
+  keyEnd,
   locateInBase,
   notePutBacks,
+  readHeader,
   scanBookmarkLines,
   serialQueue,
   tableKey,
+  valueStart,
   writableUrl,
-} from "../src/config/bookmarks-edit.mjs";
-import { MAX_BOOKMARK_DEPTH, MAX_BOOKMARK_TITLE } from "../src/config/bookmarks-file.mjs";
+} from "../src/config/bookmarks-edit.ts";
+import { MAX_BOOKMARK_DEPTH, MAX_BOOKMARK_TITLE } from "../src/config/bookmarks-file.ts";
 
 type Ops = Parameters<typeof editBookmarkLines>[1];
 type Change = Parameters<typeof editBookmarks>[2];
@@ -1139,5 +1142,68 @@ describe("editBookmarks and the line writer: shapes a file may have", () => {
     expect(
       editRefusal(text, { op: "add", table: "a", folders: [], title: "n", url: "https://n/" }),
     ).toMatch(/^not written: .*only \[bookmarks\.<workspace>\] tables belong here/);
+  });
+});
+
+describe("the key and header readers on rows that are not what they look for", () => {
+  test("keyEnd: where a key ends before its `=`, and -1 for an unclosed or missing key", () => {
+    expect(keyEnd('"a\\"b" = 1', 0)).toBe(6);
+    expect(keyEnd("'a' = 1", 0)).toBe(3);
+    expect(keyEnd("  a-b_1\t= 1", 2)).toBe(7);
+    expect(keyEnd('"abc', 0)).toBe(-1);
+    expect(keyEnd("'abc", 0)).toBe(-1);
+    expect(keyEnd("abc", 0)).toBe(-1);
+    expect(keyEnd("= 1", 0)).toBe(-1);
+    expect(keyEnd("ab c", 0)).toBe(-1);
+  });
+
+  test("valueStart: past the `=` and its spaces, or -1 on a row without a key", () => {
+    expect(valueStart(' a =\t"x"')).toBe(5);
+    expect(valueStart('"x" # c')).toBe(-1);
+    expect(valueStart('""x" # c')).toBe(-1);
+  });
+
+  test("readHeader: a table header's names and span, or null for any other row", () => {
+    expect(readHeader(" [ a . \"b\" . 'c' ] # x")).toEqual({
+      names: ["a", "b", "c"],
+      start: 1,
+      end: 18,
+    });
+    for (const row of ["xa]", "[[a]]", '[a."b', "[a.'b", '[a."\\e"]', "[a", "[a.]", "[a b]", ""]) {
+      expect(readHeader(row), row).toBeNull();
+    }
+  });
+
+  test("a kept line that is no key line carries no comment", () => {
+    const text = '[bookmarks.a]\n# c\n"m" = """\nab  "v" # d\n"""\n';
+    for (const keep of [2, 4]) {
+      expect(
+        lines(text, [{ op: "add", table: "a", lines: [{ ...url(["n"], "https://n/"), keep }] }]),
+      ).toBe(`${text}"n" = "https://n/"\n`);
+    }
+  });
+
+  test("a CRLF file that starts with a bare line break and has no final one", () => {
+    const text = '\n[bookmarks.a]\r\n"x" = "https://x/"';
+    expect(lines(text, [{ op: "add", table: "a", lines: [url(["n"], "https://n/")] }])).toBe(
+      '\n[bookmarks.a]\r\n"x" = "https://x/"\r\n"n" = "https://n/"',
+    );
+  });
+
+  test("a bookmark moved up out of a subfolder goes after the folder's last line left", () => {
+    const text =
+      '[bookmarks.a]\n"F/a" = "https://a/"\n"F/g/y" = "https://y/"\n"F/g/x" = "https://x/"\n"z" = "https://z/"\n';
+    const r = edit(text, {
+      op: "move",
+      table: "a",
+      kind: "bookmark",
+      path: ["F", "g", "x"],
+      toTable: "a",
+      toFolders: ["F"],
+      toTitle: "x",
+    });
+    expect(r.text).toBe(
+      '[bookmarks.a]\n"F/a" = "https://a/"\n"F/g/y" = "https://y/"\n"F/x" = "https://x/"\n"z" = "https://z/"\n',
+    );
   });
 });

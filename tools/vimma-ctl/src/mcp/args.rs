@@ -1054,7 +1054,7 @@ fn keys_control(c: char) -> bool {
 
 /// `vimma_keys`'s arguments (mcp-drive D15): the size and characters of the keys, each find
 /// query (`/` or `?` up to `<CR>`) and each run of count digits. Which keys run is the browser's
-/// parse (vimma-core's agent-keys.mjs), which checks all of this again with the whitelist and
+/// parse (vimma-core's agent-keys.ts), which checks all of this again with the whitelist and
 /// the 32 actions a call; this only fails early.
 pub(super) fn keys_args(arguments: &BTreeMap<String, Value>) -> Result<ToolCall, String> {
     only(arguments, &["tab", "keys"])?;

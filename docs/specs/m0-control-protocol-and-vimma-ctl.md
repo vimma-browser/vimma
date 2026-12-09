@@ -375,6 +375,9 @@ false` in place of `hidden`. `panes` keeps its meaning: the shown split, else th
   line a step writes or what was saved. It is `null` in a private window. Added without a
   version bump; vimma-core's validator checks the word against the list (`SETUP_SCREENS`),
   refuses any other field in `setup`, and refuses the object in a private window.
+  (Since changed: a screen is named only once the page's last draw has been painted, `loading`
+  until then, so a screenshot taken as soon as the state names a screen shows that screen,
+  #2246.)
 
 **`open`.** `url` is an absolute URL whose scheme is `http`, `https`, `file` or `about`; anything
 else (notably `javascript:` and `data:`) is `invalid-args`. At most 65536 characters. `where`

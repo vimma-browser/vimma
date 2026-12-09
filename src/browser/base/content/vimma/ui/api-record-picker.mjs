@@ -5,7 +5,7 @@
 // The picker of a seen list's operations (docs/specs/recorded-apis.md behaviour 20, decisions 8,
 // 20 and 70), drawn in `:api`'s dialog in place of the seen list's view: a row a seen operation,
 // with its mark, its method and path and whether it reads or writes, and the selected row's
-// host, path template, field names and id under it. What the keys do is core api-list.mjs
+// host, path template, field names and id under it. What the keys do is core api-list.ts
 // (pickKey); this module only draws a PickState, as text, never markup: every id, path and name
 // came from a page's requests.
 

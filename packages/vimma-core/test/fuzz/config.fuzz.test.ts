@@ -1,5 +1,5 @@
-// Fuzzing config.toml: smol-toml's parse, Vimma's validation and the line locator (config.mjs,
-// toml.mjs). Spec: docs/specs/m7-fuzzing.md.
+// Fuzzing config.toml: smol-toml's parse, Vimma's validation and the line locator (config.ts,
+// toml.ts). Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
 import {
@@ -9,13 +9,13 @@ import {
   appendRouteText,
   parseConfig,
   reloadConfig,
-} from "../../src/config/config.mjs";
-import type { ParseResult, ResolvedConfig } from "../../src/config/config.mjs";
-import { formatPath, parsePath, parseToml } from "../../src/config/toml.mjs";
-import { PALETTE_KEYS } from "../../src/config/theme.mjs";
-import { INSERT_SITE_MODES } from "../../src/keys/editable.mjs";
+} from "../../src/config/config.ts";
+import type { ParseResult, ResolvedConfig } from "../../src/config/config.ts";
+import { formatPath, parsePath, parseToml } from "../../src/config/toml.ts";
+import { PALETTE_KEYS } from "../../src/config/theme.ts";
+import { INSERT_SITE_MODES } from "../../src/keys/editable.ts";
 import { PANES_MAX_LIMIT } from "../../src/panes/panes.ts";
-import { resolveDownloadDir } from "../../src/agent/agent-downloads.mjs";
+import { resolveDownloadDir } from "../../src/agent/agent-downloads.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 import { configText } from "./toml-arb.ts";
 
@@ -33,7 +33,7 @@ function expectWellFormed(r: ParseResult): void {
 const HEX6 = /^#[0-9a-f]{6}$/;
 
 /**
- * Everything an accepted config may contain, checked independently of config.mjs: what the
+ * Everything an accepted config may contain, checked independently of config.ts: what the
  * schema allows and nothing else (no function, no prototype object, no stray type).
  */
 function expectInSchema(c: ResolvedConfig): void {

@@ -611,7 +611,7 @@ export const AgentActors = {
   /**
    * The page storage of the top-level document `wg` (docs/specs/recorded-apis.md behaviour 71;
    * security RA23), checked like any reply from a content process. Without `keys`, the values a
-   * recording compares (recorded-derive.mjs storageStrings, each held here to storageEntryOk so
+   * recording compares (recorded-derive.ts storageStrings, each held here to storageEntryOk so
    * that a page's process cannot hand in more or other entries); with `keys`, the text of each of those entries
    * or null. Null when the page did not answer within `ms`, navigated, or answered malformed.
    * @param {WindowGlobalParent} wg @param {string[] | undefined} keys @param {number} ms

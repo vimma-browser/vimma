@@ -43,7 +43,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { refreshAppIni } from "./artifact-build/artifact-build.ts";
+import { artifactAppIni, refreshAppIni } from "./artifact-build/artifact-build.ts";
 import { syncSources } from "./sync-browser.ts";
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
@@ -119,7 +119,7 @@ export function selectBuild({
     return {
       kind: "artifact",
       binary: artifact,
-      env: { XUL_APP_FILE: join(engine, ARTIFACT_OBJDIR, "dist/bin/browser/application.ini") },
+      env: { XUL_APP_FILE: artifactAppIni(engine, platform) },
     };
   }
   throw new Error(

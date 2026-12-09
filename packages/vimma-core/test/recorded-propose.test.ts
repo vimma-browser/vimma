@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
   MAX_ONLY_IDS,
+  checkPicked,
   checkRecordedProposal,
   isPostSearch,
   keptWrite,
@@ -11,11 +12,11 @@ import {
   recordedKeepNotice,
   recordedProposeWhat,
   recordedWriteOnNotice,
-} from "../src/api/recorded-propose.mjs";
-import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.mjs";
-import { keptFor } from "../src/api/recorded-constants.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-propose.ts";
+import { MAX_PROPOSED_IDS } from "../src/api/recorded-description.ts";
+import { keptFor } from "../src/api/recorded-constants.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
 
 const shop = (): RecordedDescription =>
   JSON.parse(
@@ -435,7 +436,7 @@ describe("keptWrite: what a kept widening does to write (behaviour 19, decision 
         ["X-Shop", "1"],
       ],
     });
-    expect(keeps.detail).toContain("off until :api set shop write on");
+    expect(keeps.detail).toContain("1 change, off until :api set shop write on (POST ");
     expect(keeps.detail).toContain("always sends lang fi, X-Shop 1, as the site did");
     expect(
       recordedProposeWhat(r.proposal, { adds: r.adds, signIn: "conversation" as const }),
@@ -812,6 +813,91 @@ describe("each proposed operation's route", () => {
       'shop on shop.example for "weekly groceries": 2 reads (POST api.shop.example/graphql ' +
         "SearchProducts, GET /api/products/{p1}) · 1 change, asked each time (POST " +
         "/api/basket/items) · 3 of the 3 requests recorded",
+    );
+  });
+});
+
+describe("the question's and the file's edges", () => {
+  test("counts of a thousand and more are grouped by thousands", () => {
+    const notice = (reads: number) =>
+      recordedKeepNotice({ name: "shop", reads, writes: 0, write: false, writeAllowance: true });
+    expect(notice(1234567)).toBe("kept shop: 1,234,567 reads");
+    expect(notice(1000)).toBe("kept shop: 1,000 reads");
+    expect(notice(999)).toBe("kept shop: 999 reads");
+  });
+
+  test("a keep of nothing says so", () => {
+    expect(
+      recordedKeepNotice({ name: "shop", reads: 0, writes: 0, write: true, writeAllowance: true }),
+    ).toBe("kept shop: no operation");
+  });
+
+  test("the picker's keep refuses a name a file cannot have", () => {
+    const r = checkPicked({ name: "Shop", purpose: "p", only: [READ], readOps: [] }, shop());
+    expect(r).toEqual({
+      error: "name must be 1 to 32 characters of a-z, 0-9 and -, starting with a letter",
+    });
+  });
+
+  test("six kept values are all named, and a seventh is counted", () => {
+    const defaults = Array.from({ length: 7 }, (_, i): [string, number] => [`k${i}`, i]);
+    const what = (n: number) =>
+      recordedProposeWhat(
+        accepted({}, { constants: { headers: [], defaults: defaults.slice(0, n), more: 0 } })
+          .proposal,
+        { signIn: "conversation" as const },
+      ).detail;
+    expect(what(6)).toContain("always sends k0 0, k1 1, k2 2, k3 3, k4 4, k5 5, as the site did");
+    expect(what(7)).toContain(
+      "always sends k0 0, k1 1, k2 2, k3 3, k4 4, k5 5 and 1 more, as the site did",
+    );
+  });
+
+  test("a media type sent by some of the listed operations names each of them", () => {
+    const d = shop();
+    for (const op of d.operations) if (op.id !== GQL) op.accept = "application/json";
+    const what = recordedProposeWhat(accepted({}, { description: d }).proposal, {
+      signIn: "conversation" as const,
+    });
+    expect(what.detail).toContain(
+      "· sends Accept application/json with GET /api/products/{p1}, POST /api/basket/items ·",
+    );
+  });
+
+  test("a widening lists only the writes it adds, and only a widening says writes stay off", () => {
+    const { proposal, adds } = accepted({ only: [READ] }, { inForce: [WRITE] });
+    const what = recordedProposeWhat(proposal, { adds, writesOff: true, signIn: "conversation" });
+    expect(what.detail).toBe(
+      'adds to shop on shop.example for "weekly groceries": 1 read (GET /api/products/{p1}) · ' +
+        "adds 1 of the 3 requests recorded",
+    );
+    expect(what).not.toHaveProperty("writesOff");
+    const plain = recordedProposeWhat(accepted().proposal, {
+      writesOff: true,
+      signIn: "conversation",
+    });
+    expect(plain).not.toHaveProperty("writesOff");
+  });
+
+  test("a proposal without routes or media types shows none", () => {
+    const { proposal } = accepted();
+    const bare = { ...proposal, routes: undefined, media: undefined } as never;
+    const what = recordedProposeWhat(bare, { signIn: "conversation" as const });
+    expect([what.routes, what.media]).toEqual([[], []]);
+    expect(what.detail).toContain(`(${GQL}, ${READ})`);
+  });
+
+  test("a file of a proposal without values has no table", () => {
+    const { site, purpose, only, writes } = accepted().proposal;
+    expect(recordedFileText({ site, purpose, only, writes })).toBe(
+      [
+        'source = "recorded"',
+        'site = "shop.example"',
+        'purpose = "weekly groceries"',
+        `only = ["${GQL}", "${READ}", "${WRITE}"]`,
+        "write = true",
+        "",
+      ].join("\n"),
     );
   });
 });

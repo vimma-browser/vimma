@@ -2,8 +2,8 @@
 // and 14): what the question and the log show, the services list, the find results, and the
 // result or the error of a call, by what the network answered.
 import { describe, expect, test } from "vitest";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.mjs";
-import { questionLine } from "../src/agent/agent-prompt.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../src/agent/agent.ts";
+import { questionLine } from "../src/agent/agent-prompt.ts";
 import {
   ApiAgentError,
   CALL_TIMEOUT_MS,
@@ -29,17 +29,17 @@ import {
   siteServices,
   writeFields,
   writeRecord,
-} from "../src/api/api-agent.mjs";
-import { derivedSourceFields } from "../src/api/recorded-derive.mjs";
-import { recordLine } from "../src/agent/agent-store.mjs";
-import { buildRequest } from "../src/api/api-request.mjs";
-import { buildIndex } from "../src/api/openapi-index.mjs";
-import { parseServiceFile } from "../src/config/apis-file.mjs";
+} from "../src/api/api-agent.ts";
+import { derivedSourceFields } from "../src/api/recorded-derive.ts";
+import { recordLine } from "../src/agent/agent-store.ts";
+import { buildRequest } from "../src/api/api-request.ts";
+import { buildIndex } from "../src/api/openapi-index.ts";
+import { parseServiceFile } from "../src/config/apis-file.ts";
 import { readFileSync } from "node:fs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { validateMessage } from "../src/control/control.mjs";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
+import { validateMessage } from "../src/control/control.ts";
 
 const DESCRIPTION = {
   openapi: "3.0.3",
