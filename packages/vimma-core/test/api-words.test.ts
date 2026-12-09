@@ -8,6 +8,13 @@ test("a name splits at each change of case, folded and in lower case", () => {
   expect(wordsOf("HTTPRequest")).toEqual(["http", "request"]);
   expect(wordsOf("ＡｄｄＬａｂｅｌｓ")).toEqual(["add", "labels"]);
   expect(wordsOf("Straße")).toEqual(["strasse"]);
+  expect(wordsOf("STRA\u1E9EE")).toEqual(["strasse"]);
+});
+
+test("a word is read in both case folds", () => {
+  expect(wordsOf("myB\u0131ll\u0131ng")).toEqual(["my", "billing"]);
+  expect(wordsOf("PUBL\u0130SH")).toEqual(["publish"]);
+  expect(wordsOf("subm\u0131t")).toEqual(["submit"]);
 });
 
 test("only the phrase's last word takes an ending, doubled only after a consonant", () => {

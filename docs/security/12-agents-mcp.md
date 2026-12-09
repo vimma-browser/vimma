@@ -1814,7 +1814,8 @@ the page's own and can carry tokens it put there; they come only from the agent'
   away or whose process ends during the check does not), or whose pressed control has a phrase
   of the fixed list (`PAY_PHRASES`, six languages, with the words of a purchase's last step and
   not those of a button that only leads to a checkout; [mcp-form-count](../specs/mcp-form-count.md)
-  FC2) as whole words in its text, accessible name, title or value; the accessible name includes
+  FC2) as whole words in its text, accessible name, title or value, compared in both case folds
+  (lower case, and upper case then lower case, after NFKC); the accessible name includes
   the text its `aria-labelledby` names, which the element list shows the model as the control's
   `caption` (issue #693), so the check reads every name the model is shown. Its question **must**
   name the button (for a key step, its keys), the host of
@@ -1851,6 +1852,7 @@ the page's own and can carry tokens it put there; they come only from the agent'
   [`test_checkpoint_notice_log_row_and_notification`](../../tests/browser/browser_vimma_mcp_checkpoint.js),
   [`card fields alone, and a pay phrase alone, make a payment step; neither makes none`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a phrase inside another word is not one`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
+  [`a phrase is matched in both case folds`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`the words of a purchase's last step are pay phrases`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`a button that only leads to a checkout is not a pay phrase`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
   [`property: a phrase of the list, with any text around it apart by a space, matches`](../../packages/vimma-core/test/agent-checkpoint.test.ts),
@@ -3024,7 +3026,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   parts as the request builder encodes them, so that every path argument is read from it, and
   no segment of the path holds two arguments (`/{a}.{b}`), whose split would be a guess; the method is not
   `DELETE`; the operation's id, path and summary, split into words at every character that is
-  not a letter and at every change of case, hold none of the payment phrases of
+  not a letter and at every change of case, each word read in both case folds, hold none of the payment phrases of
   [mcp-checkpoints](../specs/mcp-checkpoints.md) C6 and none of the words delete, remove,
   destroy, cancel, revoke, transfer, archive, merge, publish, invite and send, each matched as a
   whole word with its endings (`removal`, `cancelled`, `sent`, `payment`); and the question is

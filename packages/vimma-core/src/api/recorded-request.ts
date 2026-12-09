@@ -392,9 +392,27 @@ function valueForms(text: string): string[] {
 }
 
 /**
+ * Text in both case folds, as a server that folds it to either case reads it: NFKC, without
+ * control and format characters, in lower case and in upper case. A letter whose full lower case
+ * is not its simple one is taken in its simple mapping first. The word checks fold each to lower
+ * case again (wordsOf), as their lists are, so a letter that only upper case makes ASCII is read.
+ */
+function caseFolds(text: string): [string, string] {
+  const plain = text
+    .normalize("NFKC")
+    .replace(/[\p{Cc}\p{Cf}]/gu, "")
+    .replace(/\u0130/g, "I");
+  // Equivalent once the simple mapping is taken: every letter whose lower case is one a word
+  // list holds upper-cases to a letter that lower-cases back to it, so the upper-case fold alone
+  // reads the same words; the lower-case fold is the form a recording and most servers use.
+  // Stryker disable next-line MethodExpression: see above
+  return [plain.toLowerCase(), plain.toUpperCase()];
+}
+
+/**
  * A segment as a server routes it: without a `;` matrix part, without a final `.ext` (Rails and
  * Shopify route `/cart/add.js` as `/cart/add`), without spaces around it or trailing slashes or
- * dots, lower case.
+ * dots, in both case folds (caseFolds).
  */
 function routedAs(segment: string) {
   // NFKC, as a server may fold `ａｄｄ` to `add`; IIS trims trailing dots and spaces, so the
@@ -412,7 +430,7 @@ function routedAs(segment: string) {
     last = s;
     s = s.replace(/[.\s/\\]+$/, "").replace(/\.[A-Za-z0-9]{1,8}$/, "");
   }
-  return s.toLowerCase();
+  return caseFolds(s);
 }
 
 /**
@@ -454,7 +472,9 @@ function checkPathArgs(
     }
     const forms = valueForms(String(value));
     sent[place] = forms;
-    if (write && forms.some((f) => readsAsPaying(f))) {
+    // Each form as sent, so that `placeOrder` splits into its words, and in both case folds.
+    const read = forms.flatMap((f) => [f, ...caseFolds(f)]);
+    if (write && read.some((f) => readsAsPaying(f))) {
       // Behaviour 68: a write the user labelled a read is a search sent by POST, so the agent
       // is sent to the site's own search.
       const labelled = isObj(op.recorded) && op.recorded.read === true;
@@ -469,19 +489,23 @@ function checkPathArgs(
       write &&
       isObj(op.recorded) &&
       op.recorded.read === true &&
-      forms.some((f) => changeText(f))
+      read.some((f) => changeText(f))
     ) {
       fail(
         `${name} names a change, which a search kept as a read never sends in its path; ` +
           "nothing was sent. Search on the site's pages",
       );
     }
-    const routed = new Set(forms.map(routedAs));
+    const routed = new Set(forms.flatMap(routedAs));
     const named = index.operations.some((other) => {
       if (other === op || other.id === op.id || other.method !== op.method) return false;
       if (!isObj(other.recorded) || other.recorded.host !== host) return false;
       const literal = other.path.split("/")[place];
-      return literal !== undefined && !/[{}]/.test(literal) && routed.has(routedAs(literal));
+      return (
+        literal !== undefined &&
+        !/[{}]/.test(literal) &&
+        routedAs(literal).some((r) => routed.has(r))
+      );
     });
     if (named) {
       fail(
@@ -495,17 +519,17 @@ function checkPathArgs(
   // not (behaviour 65, decision 59): read as sent, and as a server that decodes it once or
   // twice more reads it.
   // Each depth a server may decode to (the once-decoded form is what a recording reads), each
-  // also as a server that folds case and drops invisible characters routes it (`OrDers`).
-  const fold = (f: string) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
+  // also as a server that folds case, to either case, and drops invisible characters routes it
+  // (`OrDers`).
   const whys = [0, 1, 2].flatMap((depth) =>
-    [false, true].map((folded) =>
+    [0, 1, 2].map((fold) =>
       readPathRefusal(
         op.path,
         segments.map((seg, i) => {
           const forms = sent[i];
           if (!forms) return seg;
           const f = forms[Math.min(depth, forms.length - 1)]!;
-          return folded ? fold(f) : f;
+          return [f, ...caseFolds(f)][fold]!;
         }),
       ),
     ),

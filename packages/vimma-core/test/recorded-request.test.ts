@@ -836,6 +836,50 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
     );
   });
 
+  // A server may fold a path argument to either case, and a letter's two folds can differ.
+  test("a path argument is checked in both case folds", () => {
+    const any = { ...PRODUCT, id: "get-api-p1", path: "/api/{p1}" };
+    for (const p1 of [
+      "bıllıng",
+      "BİLLİNG",
+      "b%C4%B1ll%C4%B1ng",
+      "myOrders",
+      "myB\u0131ll\u0131ng",
+    ]) {
+      expect(
+        refusal(() => build(any.id, { args: { p1 } }, {}, indexOf(any))),
+        p1,
+      ).toMatch(/orders or payment.*nothing was sent/);
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART))),
+        p1,
+      ).toMatch(/p1 holds an order or payment word/);
+    }
+    const search: RecordedOperation = {
+      ...CART,
+      id: "post-api-product-search-p1",
+      path: "/api/product-search/{p1}",
+    };
+    const labelled = recordedIndex({ ...SHOP, operations: [search] }, { readOps: [search.id] });
+    for (const p1 of ["submıt", "SUBMİT", "mySubm\u0131t"]) {
+      expect(
+        refusal(() => build(search.id, { args: { p1 } }, {}, labelled)),
+        p1,
+      ).toMatch(/^p1 names a change/);
+    }
+    const list: RecordedOperation = { ...CART, id: "post-cart-list", path: "/cart/list" };
+    for (const p1 of ["lıst", "LİST"]) {
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART, list))),
+        p1,
+      ).toMatch(/^p1 is a segment of another operation/);
+    }
+    // A word with such a letter that holds none of the words still reads.
+    expect(build(any.id, { args: { p1: "kız" } }, {}, indexOf(any)).url).toBe(
+      "https://shop.example/api/k%C4%B1z",
+    );
+  });
+
   test("a path argument equal to another operation's literal at that place is refused, in any case of letters", () => {
     const index = indexOf(CART, ADD, CLEAR);
     for (const p1 of ["add", "ADD", "Clear", "cLeAr"]) {
