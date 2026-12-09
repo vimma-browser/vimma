@@ -87,7 +87,8 @@ export function syncBrowser(vimma: string, strip: Stripper = amaroStrip): { writ
  * @returns  the links removed, relative to `dir`
  */
 export function removeDanglingLinks(dir: string): string[] {
-  if (!existsSync(dir)) return [];
+  // A link at the top would lead the sweep into whatever it names (src/, say): only a real folder.
+  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return [];
   const removed: string[] = [];
   /** True when `folder` is empty afterwards. */
   const walk = (folder: string): boolean => {

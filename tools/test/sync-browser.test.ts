@@ -208,6 +208,16 @@ describe("sync-browser", () => {
     expect(existsSync(join(engine, "erased"))).toBe(false);
     expect(removeDanglingLinks(join(base, "no-engine"))).toEqual([]);
   });
+
+  it("a link at engine/'s vimma folder is not swept, so nothing behind it is touched", () => {
+    const base = tempDir("vimma-sync-browser-toplink-");
+    const canary = join(base, "canary");
+    mkdirSync(join(canary, "empty"), { recursive: true });
+    symlinkSync(join(base, "nowhere"), join(canary, "dangling.mjs"));
+    symlinkSync(canary, join(base, "vimma"));
+    expect(removeDanglingLinks(join(base, "vimma"))).toEqual([]);
+    expect(readdirSync(canary).sort()).toEqual(["dangling.mjs", "empty"]);
+  });
 });
 
 describe("the stale-build message", () => {
@@ -275,6 +285,16 @@ describe("the stale-build message", () => {
     expect(builtChromeDir(join(base, "dist/bin/vimma"))).toBe(null);
     mkdirSync(chrome, { recursive: true });
     expect(builtChromeDir(join(base, "dist/bin/vimma"))).toBe(chrome);
+  });
+
+  it("builtChromeDir finds the chrome folder of a macOS build, full or artifact", () => {
+    const base = tempDir("vimma-sync-browser-mac-");
+    const resources = join(base, "dist/Vimma.app/Contents/Resources");
+    const chrome = join(resources, "browser/chrome/browser/content/browser/vimma");
+    mkdirSync(chrome, { recursive: true });
+    // A full build's binary, and the artifact build's, named beside application.ini's browser/.
+    expect(builtChromeDir(join(base, "dist/Vimma.app/Contents/MacOS/vimma"))).toBe(chrome);
+    expect(builtChromeDir(join(resources, "vimma"))).toBe(chrome);
   });
 });
 

@@ -1748,9 +1748,12 @@ describe("generatedFolderErrors: git tracks nothing at vimma/core or vimma/erase
         "core/x.mjs",
         "host/core.mjs",
         "ui/erased/b.mjs",
+        "Erased/x.mjs",
+        "CORE",
       ]),
     ).toEqual(
-      ["core", "erased", "erased/host/a.mjs", "core/x.mjs"].map(
+      // Case too: on macOS's case-insensitive file system, Erased/ is the folder sync-browser writes.
+      ["core", "erased", "erased/host/a.mjs", "core/x.mjs", "Erased/x.mjs", "CORE"].map(
         (f) =>
           `vimma/${f}: git tracks a path in a folder that npm run sync-core or sync-browser writes; remove it from git`,
       ),

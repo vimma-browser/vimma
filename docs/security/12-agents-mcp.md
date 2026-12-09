@@ -116,7 +116,9 @@ and file types in `packaging.ts`, Firefox patches in `patches.ts` and vimma-core
   replaced by spaces, only while git tracks `<path>.mts` and no `<path>.mjs`. A URL then still
   serves its own reviewed file and no other; `erased/` is packaged in no other form (not as a URL,
   a later path segment, a page or another file type), a `.mts` file is never packaged as it is,
-  and the one pattern allowed is `content/browser/vimma/core (core/**/*.mjs)`. The
+  and the one pattern allowed is `content/browser/vimma/core (core/**/*.mjs)`. The exception
+  applies only once the layering scan reads `.mts` files: until then a tracked `.mts` file fails
+  the file-type check, and `.mts` joins that check's types only with a scan that reads it. The
   erase step itself is item B25 of `14-build-and-release-supply-chain.md`.
   [`jarErrors: only the line forms jar.mn has today`](../../tools/layering/test/layering.test.ts),
   [`jarErrors: scripts and pages are packaged only under their own path`](../../tools/layering/test/layering.test.ts),
