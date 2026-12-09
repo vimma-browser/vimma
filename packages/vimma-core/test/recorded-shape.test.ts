@@ -3058,3 +3058,154 @@ describe("RecordingShapes.constants: an echoed value and values kept per operati
     });
   });
 });
+
+// Behaviour 57's test 2 and decision 61 read every string of a reply up to the bounds of the walk
+// (16 levels, 20,000 values, 256 KiB of text that is not JSON) and of the recorder's body limit.
+// A reply past one of them may hold a string that was not read, so every later value long enough
+// to be checked counts as one a reply held, as past the bound of remembered strings.
+describe("RecordingShapes.constants: a reply too large or deep to read in full", () => {
+  const VALUE = "qwkzmxnbvcpl";
+  const q = (query: string) => obs({ url: `https://shop.example/api/search?${query}` });
+  const thrice = (o: Observation) => [o, o, o];
+  const deep = (inner: unknown, levels: number) => {
+    let v = inner;
+    for (let i = 0; i < levels; i++) v = { a: v };
+    return v;
+  };
+  const read = (body: unknown) =>
+    obs({ url: "https://shop.example/api/lists", replyBody: JSON.stringify(body) });
+  const numbers = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+  test("a value past the depth of the walk is refused", () => {
+    expect(
+      record(read(deep(VALUE, 16)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
+    ).toEqual([]);
+    expect(
+      record(read(deep(VALUE, 17)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
+    ).toEqual([]);
+    expect(
+      record(read(deep(VALUE, 40)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
+    ).toEqual([]);
+  });
+
+  test("a value past the count of values the walk reads is refused", () => {
+    const long = read({ list: numbers(20_001), id: VALUE });
+    expect(record(long, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([]);
+  });
+
+  test("after such a reply, a value no reply named is refused too, a shorter one is not", () => {
+    const long = read({ list: numbers(20_001) });
+    expect(
+      record(long, ...thrice(q("ref=zzkwqmxnbvpl&lang=fi&size=48"))).constants().defaults,
+    ).toEqual([
+      ["lang", "fi"],
+      ["size", "48"],
+    ]);
+  });
+
+  test("a reply at the bounds is read in full; one past them refuses later values", () => {
+    const later = (first: Observation) =>
+      record(first, ...thrice(q("ref=zzkwqmxnbvpl"))).constants().defaults;
+    expect(later(read(deep(0, 16)))).toEqual([["ref", "zzkwqmxnbvpl"]]);
+    expect(later(read(deep(0, 17)))).toEqual([]);
+    expect(later(read({ list: numbers(19_998) }))).toEqual([["ref", "zzkwqmxnbvpl"]]);
+    expect(later(read({ list: numbers(19_999) }))).toEqual([]);
+  });
+
+  test("a value the page sent before such a reply is still kept", () => {
+    const first = q(`ref=${VALUE}`);
+    expect(
+      record(first, read({ list: numbers(20_001) }), first, first).constants().defaults,
+    ).toEqual([["ref", VALUE]]);
+  });
+
+  test("a read's reply cut at the recorder's body limit counts as one past the bounds", () => {
+    const cut = obs({ url: "https://shop.example/api/lists", replyBody: null, replyCut: true });
+    expect(record(cut, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([]);
+    const whole = obs({ url: "https://shop.example/api/lists", replyBody: null });
+    expect(record(whole, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([
+      ["ref", VALUE],
+    ]);
+    // A write's reply cut short is no read's: test 2 does not refuse for it (decision 61 does).
+    const posted = obs({
+      method: "POST",
+      url: "https://shop.example/api/lists",
+      replyBody: null,
+      replyCut: true,
+    });
+    expect(record(posted, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([
+      ["ref", VALUE],
+    ]);
+  });
+
+  test("a read past the cap on operations still has its reply read, a write's is not", () => {
+    const past = (o: Observation) => {
+      const shapes = new RecordingShapes({ site: SITE, maxOperations: 1 });
+      for (const x of [q("lang=fi"), o, ...thrice(q(`ref=${VALUE}&lang=fi`))]) shapes.observe(x);
+      return shapes.constants().defaults;
+    };
+    expect(past(read({ id: VALUE }))).toEqual([["lang", "fi"]]);
+    expect(past({ ...read({ id: VALUE }), status: 404 })).toEqual([["lang", "fi"]]);
+    expect(past({ ...read(deep(0, 17)) })).toEqual([["lang", "fi"]]);
+    expect(past({ ...read({ id: VALUE }), method: "POST" })).toEqual([
+      ["lang", "fi"],
+      ["ref", VALUE],
+    ]);
+  });
+
+  // Decision 61: a value a reply handed out is never one the page sent first.
+  const STORE = "513971200";
+  const products = (queryString: string) =>
+    obs({
+      url: `https://api.shop.example/products?storeId=${STORE}&q=${queryString}`,
+      replyBody: JSON.stringify({ store: { id: STORE }, total: 3 }),
+    });
+  const echoed = (first: Observation) =>
+    record(first, products("maito"), products("kahvi"), products("leipa")).constants().defaults;
+  const written = (over: Partial<Observation>) =>
+    obs({ method: "POST", url: "https://api.shop.example/session/store", ...over });
+
+  test("a value the page sends first is kept after a write's reply read in full", () => {
+    expect(echoed(written({ replyBody: JSON.stringify({ ok: true }) }))).toEqual([
+      ["storeId", STORE],
+    ]);
+  });
+
+  test("a value a write's reply handed out past the bounds of the walk is not sent first", () => {
+    expect(echoed(written({ replyBody: JSON.stringify(deep(STORE, 17)) }))).toEqual([]);
+    expect(
+      echoed(written({ replyBody: JSON.stringify({ list: numbers(20_001), chosen: STORE }) })),
+    ).toEqual([]);
+    expect(echoed(written({ replyBody: null, replyCut: true }))).toEqual([]);
+  });
+
+  test("a write's reply at the bounds is read in full; after one past them, none is sent first", () => {
+    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 16)) }))).toEqual([
+      ["storeId", STORE],
+    ]);
+    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 17)) }))).toEqual([]);
+    const lists = (levels: number) => {
+      let v: unknown = 0;
+      for (let i = 0; i < levels; i++) v = [v];
+      return written({ replyBody: JSON.stringify(v) });
+    };
+    expect(echoed(lists(16))).toEqual([["storeId", STORE]]);
+    expect(echoed(lists(17))).toEqual([]);
+    const list = (n: number) => written({ replyBody: JSON.stringify({ list: numbers(n) }) });
+    expect(echoed(list(19_998))).toEqual([["storeId", STORE]]);
+    expect(echoed(list(19_999))).toEqual([]);
+  });
+
+  test("a value past the text a reply that is not JSON is read for is not sent first", () => {
+    const text = (body: string) =>
+      obs({
+        url: "https://api.shop.example/store.txt",
+        replyContentType: "text/plain",
+        replyBody: body,
+      });
+    expect(echoed(text(`${"x ".repeat(1000)}${STORE}`))).toEqual([]);
+    expect(echoed(text(`${"x ".repeat(140_000)}${STORE}`))).toEqual([]);
+    expect(echoed(text("x".repeat(262_144)))).toEqual([["storeId", STORE]]);
+    expect(echoed(text("x".repeat(262_145)))).toEqual([]);
+  });
+});

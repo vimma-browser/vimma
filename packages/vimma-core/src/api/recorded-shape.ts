@@ -90,6 +90,11 @@ export type Observation = {
   replyContentType: string;
   /** decoded text; null when over the limit */
   replyBody: string | null;
+  /**
+   * the reply was longer than the recorder's body limit, so replyBody is null: its strings were
+   * not read, and it counts as a reply past the bounds of the walks (behaviour 57, decision 61)
+   */
+  replyCut?: boolean;
   /** the tab's page showed a payment signal of M33 at the time */
   paymentSignal: boolean;
   /**
@@ -269,7 +274,11 @@ const MAX_ADDRESS_CHARS = 8192;
  * each segment of each operation, so a script's absurd path could stall the parent process). */
 const MAX_PATH_CHARS = 2048;
 const MAX_SEGMENTS = 32;
-/** The bounds of RecordingShapes' memory of read replies' strings, for test 2. */
+/**
+ * The bounds of RecordingShapes' memory of replies' strings, for test 2 and decision 61. A reply
+ * past one of them may hold a string that was not read, so it fails safe as the count's bound
+ * does: every later value is taken as one a reply held.
+ */
 const MAX_REPLY_STRINGS = 16_384;
 /** The characters of a reply that is not JSON read for decision 61's handed-out values. */
 const MAX_HANDED_TEXT = 262_144;
@@ -1898,7 +1907,8 @@ export class RecordingShapes {
   /**
    * Strings of 8 to 32 characters of earlier replies of reads, at every depth: a parameter's
    * value that equals one is refused (test 2, as a derived value is). Only such strings can be
-   * kept, so only they are held; past the bound every value of 8 or more is refused.
+   * kept, so only they are held; past the bound, or after a reply past the walk's bounds, every
+   * value of 8 or more is refused.
    */
   #replyStrings: Set<string> = new Set();
   #replyFull = false;
@@ -1910,7 +1920,7 @@ export class RecordingShapes {
   #sentFirst: Set<string> = new Set();
   /**
    * Strings of any own-host reply (#noteHandedOut): a value among them is never added to
-   * #sentFirst. Past the bound, no value is.
+   * #sentFirst. Past the bound, or after a reply past the walk's bounds, no value is.
    */
   #handedOut: Set<string> = new Set();
   #handedFull = false;
@@ -1977,7 +1987,15 @@ export class RecordingShapes {
       // A dropped operation can never be named, so its values are never compared or kept; they
       // still refuse a name another request carried with another value.
       if (this.#held.has(key)) this.#compare(r, h, key);
-      else this.#constantsOf(r, h, false);
+      else {
+        this.#constantsOf(r, h, false);
+        // A read past the cap still handed its reply's values to the page.
+        if (heldRead(h, this.#notByGet))
+          this.#readReply(
+            r,
+            typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined,
+          );
+      }
       this.#merged = null;
       return "seen";
     } catch {
@@ -1996,6 +2014,10 @@ export class RecordingShapes {
    */
   #noteHandedOut(r: NonNullable<ReturnType<typeof readObservation>>) {
     if (this.#handedFull || !isOwnHost(this.#site, r.url.hostname)) return;
+    if (r.o.replyCut === true) {
+      this.#handedFull = true;
+      return;
+    }
     const text = typeof r.o.replyBody === "string" ? r.o.replyBody : "";
     if (!text) return;
     const add = (v: string) => {
@@ -2007,14 +2029,19 @@ export class RecordingShapes {
     if (parsed !== undefined) {
       let nodes = 0;
       const walk = (v: unknown, depth: number) => {
-        if (this.#handedFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
+        if (this.#handedFull) return;
+        if (++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) {
+          this.#handedFull = true;
+          return;
+        }
         if (typeof v === "string") add(v);
         else if (Array.isArray(v)) for (const x of v) walk(x, depth + 1);
         else if (isRecord(v)) for (const x of Object.values(v as object)) walk(x, depth + 1);
       };
       walk(parsed, 0);
     } else {
-      for (const part of text.slice(0, MAX_HANDED_TEXT).split(/[\s"'<>=&,;(){}[\]`]+/)) add(part);
+      if (text.length > MAX_HANDED_TEXT) this.#handedFull = true;
+      else for (const part of text.split(/[\s"'<>=&,;(){}[\]`]+/)) add(part);
     }
   }
 
@@ -2100,7 +2127,7 @@ export class RecordingShapes {
     const reply = read && typeof r.o.replyBody === "string" ? parseJson(r.o.replyBody) : undefined;
     // This request's own values are judged against earlier replies only.
     this.#constantsOf(r, h, true, key);
-    if (read) this.#rememberReply(reply);
+    if (read) this.#readReply(r, reply);
     const { matched, unheld } = this.#derive.request({
       op: key,
       read,
@@ -2159,11 +2186,21 @@ export class RecordingShapes {
     });
   }
 
+  /** A read's reply for #rememberReply, or one cut at the body limit, which is not read. */
+  #readReply(r: NonNullable<ReturnType<typeof readObservation>>, reply: unknown) {
+    if (r.o.replyCut === true) this.#replyFull = true;
+    else this.#rememberReply(reply);
+  }
+
   /** Remembers a read's reply's strings for #constantsOf. */
   #rememberReply(reply: unknown) {
     let nodes = 0;
     const walk = (v: unknown, depth: number) => {
-      if (this.#replyFull || ++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) return;
+      if (this.#replyFull) return;
+      if (++nodes > MAX_REPLY_NODES || depth > MAX_REPLY_DEPTH) {
+        this.#replyFull = true;
+        return;
+      }
       if (typeof v === "string") {
         if (v.length < 8 || v.length > 32 || this.#replyStrings.has(v)) return;
         if (this.#replyStrings.size >= MAX_REPLY_STRINGS) this.#replyFull = true;
