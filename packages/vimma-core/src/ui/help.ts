@@ -157,7 +157,7 @@ export function bindingsJson(keymap: Keymap): BindingsJson {
   return {
     version: 1,
     generated:
-      "Generated from packages/vimma-core/src/keys/actions.mjs and config/defaults.mjs by npm run gen-docs; do not edit.",
+      "Generated from packages/vimma-core/src/keys/actions.ts and config/defaults.ts by npm run gen-docs; do not edit.",
     prefix: displayKey(keymap.prefix),
     legend: keyLegend(keymap),
     // The PDF viewer's context tags its bindings as a mode does (docs/specs/pdf-mode.md).
