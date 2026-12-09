@@ -276,6 +276,7 @@ const accountName = (name: string) => {
  * elements.
  */
 function fieldNames(shape: FieldShape | Record<string, FieldShape>): string[] {
+  // Stryker disable next-line ArrayDeclaration: a leaf adds no name
   if (typeof shape === "string") return [];
   if (Array.isArray(shape)) return shape.flatMap((element) => fieldNames(element));
   return Object.entries(shape).flatMap(([name, inner]) => [name, ...fieldNames(inner)]);
@@ -300,7 +301,9 @@ export function isPostSearch(op: RecordedOperation) {
   if (isCheckoutBasket(op.path) || relabelRefusal(op) !== null) return false;
   // A page that sent a method-override header was not making a POST.
   if (op.headers.some((name) => METHOD_OVERRIDE.test(name))) return false;
+  // Stryker disable next-line ArrayDeclaration: a body with no fields names none
   const fields = op.body && op.body.type !== "other" ? fieldNames(op.body.fields) : [];
+  // Stryker disable next-line ArrayDeclaration: a body with no fields names none
   const top = op.body && op.body.type !== "other" ? Object.keys(op.body.fields) : [];
   // Behaviour 70: a persisted GraphQL operation sent by a bare id names no query to read.
   for (const names of [top, op.query]) {
@@ -309,6 +312,7 @@ export function isPostSearch(op: RecordedOperation) {
   // The search word is the last literal segment's, whole: no literal after it names what else
   // the request does (`/search/history`, `/search/addtocart`), and a plural is a collection.
   const literals = op.path.split("/").filter((seg) => seg !== "" && !/[{}]/.test(seg));
+  // Stryker disable next-line StringLiteral: no other text is a search segment either
   if (!searchSegment(literals.at(-1) ?? "")) return false;
   for (const text of [op.id, op.path]) {
     if (readsAsPaying(text) || changeText(text)) return false;
@@ -415,7 +419,9 @@ function proposalOf(
     media: [...reads, ...writes].flatMap((id) => {
       const op = chosen.find((o) => o.id === id);
       const out: MediaEntry[] = [];
+      // Stryker disable next-line OptionalChaining: every id is one of `chosen`
       if (typeof op?.accept === "string") out.push([id, op.accept]);
+      // Stryker disable next-line OptionalChaining: every id is one of `chosen`
       if (typeof op?.contentType === "string") out.push([id, op.contentType, "Content-Type"]);
       return out;
     }),
@@ -617,6 +623,7 @@ type FileProposal = Pick<RecordedProposal, "site" | "purpose" | "only" | "writes
  */
 export function recordedFileText(
   proposal: FileProposal,
+  // Stryker disable next-line ArrayDeclaration: only ids of `only` are read
   { readOps = [] }: { readOps?: readonly string[] } = {},
 ) {
   const relabelled = readOps.filter((id) => proposal.only.includes(id));

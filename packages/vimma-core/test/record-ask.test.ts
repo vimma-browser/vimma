@@ -206,6 +206,16 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
     );
   });
 
+  test("the start's request cap is grouped by thousands", () => {
+    const text = recordStartText({
+      recording: "shop",
+      site: "shop.example",
+      state: "recording",
+      requests: 1234567,
+    });
+    expect(text).toContain(" or 1,234,567 requests.");
+  });
+
   test("the stop's result gives the counts, a reason when it had ended, and the diff", () => {
     const stopped = {
       recording: "shop",

@@ -349,6 +349,27 @@ describe("buildRecordedRequest: body shapes as recorded", () => {
     expect(build("op", { body: many.slice(1) }, {}, index).body).toBe(
       JSON.stringify(many.slice(1)),
     );
+    // A list's elements are the agent's values (decision 58).
+    expect(req.recorded?.agentArgs).toBe(true);
+  });
+
+  test("an unknown field names the first 20 recorded ones and counts the rest", () => {
+    const names = (n: number) => Array.from({ length: n }, (_, i) => `f${i}`);
+    const unknown = (n: number) =>
+      refusal(() =>
+        build(
+          "op",
+          { body: { other: 1 } },
+          {},
+          withBody({
+            type: "json",
+            fields: Object.fromEntries(names(n).map((f) => [f, "string"])),
+          }),
+        ),
+      );
+    expect(unknown(22)).toContain(`${names(20).join(", ")}, +2 more`);
+    expect(unknown(20)).toContain(names(20).join(", "));
+    expect(unknown(20)).not.toContain("more");
   });
 
   test("a list body is refused where the page sent an object, and in a form", () => {
@@ -647,6 +668,27 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
         method,
       ).toMatch(/p1 holds an order or payment word/);
     }
+    // Unlabelled, it sends the agent to the site's pages, not to its search.
+    expect(refusal(() => build(CART.id, { args: { p1: "pay" } }, {}, indexOf(CART)))).toMatch(
+      /nothing was sent\. Use the site's pages$/,
+    );
+  });
+
+  test("a number or a boolean that names another operation's segment is refused", () => {
+    for (const [literal, p1] of [
+      ["123", 123],
+      ["true", true],
+    ] as const) {
+      const other: RecordedOperation = {
+        ...CART,
+        id: `post-cart-${literal}`,
+        path: `/cart/${literal}`,
+      };
+      expect(
+        refusal(() => build(CART.id, { args: { p1 } }, {}, indexOf(CART, other))),
+        literal,
+      ).toMatch(/^p1 is a segment of another operation of shop at that place/);
+    }
   });
 
   // Behaviour 68: a search sent by POST that `r` labelled a read is still checked by its method,
@@ -674,6 +716,10 @@ describe("buildRecordedRequest: path arguments (behaviour 23, RA9)", () => {
           "was sent. Search on the site's pages",
       );
     }
+    // The decoded form names a change too.
+    expect(refusal(() => build(search.id, { args: { p1: "%64elete" } }, {}, labelled))).toMatch(
+      /^p1 names a change/,
+    );
     // A POST that asks, unlabelled, may still carry such a word: its question shows it.
     expect(build(search.id, { args: { p1: "delete" } }, {}, indexOf(search)).method).toBe("POST");
   });
@@ -1221,6 +1267,11 @@ describe("pendingRefusal", () => {
         build(LINES.id, { args: { store: "own-store" }, body: { product: 1 } }, {}, index),
       ),
     ).toMatch(/needs p1, .* pass it, or use/);
+    const three = {
+      operation: "op",
+      recorded: { pending: [{ name: "a" }, { name: "b" }, { name: "c" }] },
+    };
+    expect(pendingRefusal(three as never)).toMatch(/^op needs a, b and c, which /);
   });
 });
 
@@ -1253,6 +1304,7 @@ describe("a value the agent chose (decision 58)", () => {
       build("post-api-basket-items", { body: { productId: 1, quantity: 2 } }).recorded?.agentArgs,
     ).toBe(true);
     expect(build(SEARCH.id, { body: { term: "oat" } }).recorded?.agentArgs).toBe(true);
+    expect(build(CART.id, { args: { store: ["k204"] } }, {}, index).recorded?.agentArgs).toBe(true);
   });
 
   test("a call made of the recording's own values carries none of the agent's", () => {

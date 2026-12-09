@@ -291,6 +291,14 @@ describe("the counts across restarts (behaviour 33: only times are kept)", () =>
     expect(kept).toHaveLength(5000);
     expect(kept[0]).toBe(NOON - 5000);
   });
+
+  test("read keeps the latest 5,000 times of a file that holds them out of order", () => {
+    const reads = Array.from({ length: 6000 }, (_, i) => NOON - 1 - i);
+    const c = RecordedCounts.read(JSON.stringify({ shop: { reads } }), NOON);
+    const kept = JSON.parse(c.text(NOON)).shop.reads;
+    expect(kept).toHaveLength(5000);
+    expect([kept[0], kept.at(-1)]).toEqual([NOON - 5000, NOON - 1]);
+  });
 });
 
 describe("the age warning (behaviour 31)", () => {

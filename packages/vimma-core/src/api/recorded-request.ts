@@ -272,6 +272,7 @@ function keptOf(headers: unknown, defaults: unknown, unusable: () => never): Kep
   const h = pairs(headers).map(([name, value]): [string, string] => {
     if (!isHeaderName(name) || browserSetsHeader(name) || isCredentialHeader(name)) unusable();
     if (/^(?:authorization|cookie2?|host|origin|referer)$/i.test(name)) unusable();
+    // Stryker disable next-line StringLiteral: isHeaderValue refuses ""
     if (!isHeaderValue(value) || value === "") unusable();
     return [name, value];
   });
@@ -281,11 +282,13 @@ function keptOf(headers: unknown, defaults: unknown, unusable: () => never): Kep
     const plain =
       typeof value === "boolean" ||
       Number.isSafeInteger(value) ||
+      // Stryker disable next-line StringLiteral: isHeaderValue refuses ""
       (isHeaderValue(value) && value !== "");
     if (!plain) unusable();
     return [name, value];
   });
   if (h.length > MAX_HEADERS || d.length > MAX_DEFAULTS) unusable();
+  // Stryker disable next-line MethodExpression: header names are ASCII, so either case finds a pair
   if (new Set(h.map(([name]) => name.toLowerCase())).size !== h.length) unusable();
   if (new Set(d.map(([name]) => name)).size !== d.length) unusable();
   // Decision 51: a search's words are the agent's own, so a line of them is read and never sent,
@@ -357,6 +360,7 @@ function agentAddress(
  * @param request  built with `recorded.pending`
  */
 export function pendingRefusal(request: Readonly<ApiRequest>) {
+  // Stryker disable next-line OptionalChaining,ArrayDeclaration: only for a pending request
   const names = (request.recorded?.pending ?? []).map((d) => d.name);
   const list =
     names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : `${names[0]}`;
@@ -405,6 +409,7 @@ function routedAs(segment: string) {
       .replace(/[\p{Cc}\p{Cf}]/gu, "")
       .split(";")[0] ?? ""
   ).trim();
+  // Stryker disable next-line StringLiteral: any start other than the segment runs the loop
   for (let last = ""; last !== s;) {
     last = s;
     s = s.replace(/[.\s/\\]+$/, "").replace(/\.[A-Za-z0-9]{1,8}$/, "");
@@ -493,6 +498,7 @@ function checkPathArgs(
   // twice more reads it.
   // Each depth a server may decode to (the once-decoded form is what a recording reads), each
   // also as a server that folds case and drops invisible characters routes it (`OrDers`).
+  // Stryker disable next-line MethodExpression: wordsOf splits a text of one case the same way
   const fold = (f: string) => f.replace(/[\p{Cc}\p{Cf}]/gu, "").toLowerCase();
   const whys = [0, 1, 2].flatMap((depth) =>
     [false, true].map((folded) =>
@@ -561,6 +567,7 @@ export function buildRecordedRequest(
   // A recording holds every operation seen, sign-out and deletes included, so only the ids in
   // the service file's `only` are callable: never all of them for an empty `only`, nor a path
   // prefix as selectOperations reads an entry starting with `/`.
+  // Stryker disable next-line ArrayDeclaration: an operation id is never the stand-in text
   const only = Array.isArray(service.only) ? service.only : [];
   const op = only.includes(operationId as string)
     ? index.operations.find((o) => o.id === operationId)
@@ -648,6 +655,7 @@ export function buildRecordedRequest(
   const shaped =
     (args === undefined || args === null || isObj(args)) &&
     (body === undefined || body === null || isObj(body));
+  // Stryker disable next-line ArrayDeclaration: arguments or a body that are no object are refused
   const missing = shaped ? leftOut(derivedParams, args, body) : [];
   const filledIn: FetchedParam[] = [];
   const pending: DerivedParam[] = [];
@@ -771,13 +779,17 @@ export function buildRecordedRequest(
   /** The entry as buildRequest takes it: only what a recorded entry holds. */
   const entry: Operation = {
     id: op.id,
+    // Stryker disable next-line BooleanLiteral: isRead reads `recorded` before `declared`
     declared: true,
     method: op.method,
     path: op.path,
+    // Stryker disable next-line StringLiteral: buildRequest never reads it
     summary: "",
+    // Stryker disable next-line ArrayDeclaration: buildRequest never reads it
     tags: [op.id],
     params: op.params,
     body: op.body,
+    // Stryker disable next-line StringLiteral: buildRequest never reads it
     signature: "",
     recorded: rec,
   };
@@ -813,7 +825,9 @@ export function buildRecordedRequest(
       entry.body = {
         media: "json",
         contentType: "application/json",
+        // Stryker disable next-line BooleanLiteral: the body is always sent
         required: true,
+        // Stryker disable next-line ArrayDeclaration: buildRequest never reads it
         fields: [],
         moreFields: 0,
       };
@@ -834,7 +848,9 @@ export function buildRecordedRequest(
         ...Object.keys(query).map((name): Param => ({
           name,
           in: "query",
+          // Stryker disable next-line BooleanLiteral: each of these is always sent
           required: true,
+          // Stryker disable next-line StringLiteral: buildRequest never reads it
           type: "string",
         })),
       ];
@@ -848,6 +864,7 @@ export function buildRecordedRequest(
       name: service.name,
       base: `https://${host}`,
       only: [],
+      // Stryker disable next-line ArrayDeclaration: isRead reads `recorded` before `readOps`
       readOps: [],
       write: service.write === true,
       headers: keptHeaders,
