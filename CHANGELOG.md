@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.31](https://github.com/vimma-browser/vimma/compare/v0.1.30...v0.1.31) (2026-12-09)
+## [Unreleased]
+
+## [0.1.31](https://github.com/vimma-browser/vimma/compare/v0.1.30...v0.1.31) · Firefox 162.0 (2026-12-09)
 
 
 ### Fixed
@@ -19,9 +21,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
-* firefox 162.0 (MFSA 2026-136) ([#2230](https://github.com/vimma-browser/vimma/issues/2230)) ([15de03f](https://github.com/vimma-browser/vimma/commit/15de03f1e114801c35287b838cf1be62026fedb4)), closes [#2229](https://github.com/vimma-browser/vimma/issues/2229)
-
-## [Unreleased]
+* Firefox 162.0 ([MFSA 2026-136](https://www.mozilla.org/en-US/security/advisories/mfsa2026-136/)) ([#2230](https://github.com/vimma-browser/vimma/issues/2230)) ([15de03f](https://github.com/vimma-browser/vimma/commit/15de03f1e114801c35287b838cf1be62026fedb4)), closes [#2229](https://github.com/vimma-browser/vimma/issues/2229)
 
 ## [0.1.30](https://github.com/vimma-browser/vimma/compare/v0.1.29...v0.1.30) · Firefox 161.0.1 (2026-12-07)
 
