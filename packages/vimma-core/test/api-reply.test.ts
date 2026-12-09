@@ -336,7 +336,7 @@ describe("review findings: costs and spellings", () => {
     expect(header).toContain("200,012 characters, cut at 50,000.");
   }, 120_000);
 
-  test("a reply that folds to many times its length is cut before it is folded", () => {
+  test("a reply that folds to many times its length is folded and cut within the budget", () => {
     const start = performance.now();
     const { body, header } = reply({ contentType: "text/plain", text: "\ufdfa".repeat(1_000_000) });
     expect(performance.now() - start).toBeLessThan(budget(1500));
@@ -362,6 +362,44 @@ describe("review findings: costs and spellings", () => {
     expect(
       reply({ contentType: "text/plain", text: "tok_secret_123", token: wide }).body,
     ).not.toContain("tok_secret_123");
+  });
+
+  // A long token (some JWTs run to about 2,000 characters) spelt with escapes takes up to six
+  // characters for each of its own, more than the threefold of NFKC.
+  describe("a token's escaped spelling is replaced even when the reply is cut", () => {
+    const token = `Z${"abcdefghij".repeat(200)}`;
+    const cap = MIN_MAX_CHARS;
+    const escaped = [...token].map((c) => `\\u00${c.charCodeAt(0).toString(16)}`).join("");
+    const pct = [...token].map((c) => `%25${c.charCodeAt(0).toString(16)}`).join("");
+    const lead = "x".repeat(400);
+
+    test.each([
+      ["\\u escapes, as text", "text/plain", escaped],
+      ["twice percent-encoded, as text", "text/plain", pct],
+      ["\\u escapes, in JSON that does not parse", "application/json", `{"echo":"${escaped}`],
+    ])("%s", (_, contentType, spelt) => {
+      const text = `${lead}${spelt}${"y".repeat(10)}`;
+      const { header, body } = reply({ contentType, text, maxChars: cap, token });
+      expect(inner(body)).not.toMatch(/\\u00|%25|abcdefghij/i);
+      expect(inner(body)).toContain(TOKEN_MARK);
+      expect(header).not.toContain("cut at");
+    });
+
+    test("a token that ends past the cap is replaced, and the rest of the reply is cut", () => {
+      const text = `${"x".repeat(cap - 3)}${escaped}${"y".repeat(5 * cap)}`;
+      const { header, body } = reply({ contentType: "text/plain", text, maxChars: cap, token });
+      expect(inner(body)).toBe(`${"x".repeat(cap - 3)}${TOKEN_MARK}`.slice(0, cap));
+      expect(header).toContain(`cut at ${cap.toLocaleString("en-US")}.`);
+    });
+
+    test("a reply the scrub brings within the cap is not cut", () => {
+      const text = `${lead}${escaped}`;
+      const { header, body } = reply({ contentType: "text/plain", text, maxChars: cap, token });
+      expect(inner(body)).toBe(`${lead}${TOKEN_MARK}`);
+      expect(header).toBe(
+        `GET ${URL_} → 200 text/plain, ${text.length.toLocaleString("en-US")} characters`,
+      );
+    });
   });
 
   // A \u escape of half a surrogate pair, in JSON that does not parse, is undone to a lone
