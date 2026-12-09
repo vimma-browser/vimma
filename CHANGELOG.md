@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
+## [0.1.31](https://github.com/vimma-browser/vimma/compare/v0.1.30...v0.1.31) (2026-12-09)
+
+
+### Fixed
+
+* **addons:** name a nameless add-on by its id in the command picker's notice ([#2221](https://github.com/vimma-browser/vimma/issues/2221)) ([bb68ca7](https://github.com/vimma-browser/vimma/commit/bb68ca722e7fb26f5890f05ae10e176e2f2a7455)), closes [#2219](https://github.com/vimma-browser/vimma/issues/2219)
+* **addons:** name a nameless add-on's picker row by its id ([#2224](https://github.com/vimma-browser/vimma/issues/2224)) ([6089090](https://github.com/vimma-browser/vimma/commit/6089090e32da6910c723623dbcaca93e9c08c4eb)), closes [#2223](https://github.com/vimma-browser/vimma/issues/2223)
+* **apis:** a site's error message is checked whole before it is cut ([#2241](https://github.com/vimma-browser/vimma/issues/2241)) ([9352548](https://github.com/vimma-browser/vimma/commit/93525480821c60f821b6444c9b4e8e5f36a25608))
+* **apis:** the token scrub covers every spelling it matches before the reply is cut ([#2234](https://github.com/vimma-browser/vimma/issues/2234)) ([7a99845](https://github.com/vimma-browser/vimma/commit/7a99845cc9b735eaaf3c88b5fface2f6e5c6fe41))
+* **start:** the start page's key hint shows the keys config.toml binds ([#2169](https://github.com/vimma-browser/vimma/issues/2169)) ([f448073](https://github.com/vimma-browser/vimma/commit/f44807330b62a4e555b6c8781ce92596ab998044))
+* **updates:** say the install folder is not writable, not "another instance" ([#2237](https://github.com/vimma-browser/vimma/issues/2237)) ([1370a98](https://github.com/vimma-browser/vimma/commit/1370a98a2975fc97f4c12b92513de53b463e5a31)), closes [#2232](https://github.com/vimma-browser/vimma/issues/2232)
+* **upstream:** three patches apply to firefox 161, 162 and 163 alike ([#2191](https://github.com/vimma-browser/vimma/issues/2191)) ([ec600a9](https://github.com/vimma-browser/vimma/commit/ec600a9a3d8244a712c3183643507a5b60c867e2))
+* **workspaces:** selecting the tab shown alone keeps the hidden split as it was ([#2189](https://github.com/vimma-browser/vimma/issues/2189)) ([b8250eb](https://github.com/vimma-browser/vimma/commit/b8250eb85f00b92c029a75cc4b672597058719fb)), closes [#2188](https://github.com/vimma-browser/vimma/issues/2188)
+
+
+### Changed
+
+* firefox 162.0 (MFSA 2026-136) ([#2230](https://github.com/vimma-browser/vimma/issues/2230)) ([15de03f](https://github.com/vimma-browser/vimma/commit/15de03f1e114801c35287b838cf1be62026fedb4)), closes [#2229](https://github.com/vimma-browser/vimma/issues/2229)
+
 ## [Unreleased]
 
 ## [0.1.30](https://github.com/vimma-browser/vimma/compare/v0.1.29...v0.1.30) · Firefox 161.0.1 (2026-12-07)
