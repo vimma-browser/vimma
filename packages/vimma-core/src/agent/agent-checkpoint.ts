@@ -179,10 +179,21 @@ export function pageText(s: unknown): string {
 
 /** Whether a control's text, accessible name or value holds a pay phrase (C6). */
 export function hasPayPhrase(text: unknown): boolean {
-  const t = pageText(text);
+  // Stryker disable next-line StringLiteral: any text without a pay phrase reads as "" does
+  const raw = String(text ?? "");
+  // Read as api-words.ts wordsOf reads an invisible character: dropped (before pageText makes
+  // white space one space, as a byte order mark is white space to it; pageText drops the other
+  // controls), and as a break between words (`Pay\u200Bnow`); and as pageText reads it.
+  const readings = [
+    pageText(raw),
+    pageText(raw.replace(INVISIBLE, "")),
+    pageText(raw.replace(CONTROL, " ").replace(INVISIBLE, " ")),
+  ];
   // Both case folds: lower case, and upper case then lower case, a letter whose own lower case
   // is not the one its upper case gives taken in its simple mapping first.
-  return PAY.test(fold(t)) || PAY.test(fold(t.replace(/\u0130/g, "I").toUpperCase()));
+  return readings.some(
+    (t) => PAY.test(fold(t)) || PAY.test(fold(t.replace(/\u0130/g, "I").toUpperCase())),
+  );
 }
 
 /**

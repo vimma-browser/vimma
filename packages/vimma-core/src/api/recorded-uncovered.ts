@@ -11,7 +11,7 @@
 // the stop, in `:api`'s view, at the head of an agent's find and in its stop's result, so that a
 // recording that found little says why, and the agent uses the pages for that part.
 
-import { wordsOf } from "./api-words.ts";
+import { wordsApart } from "./api-words.ts";
 
 /** The media types of page data (behaviour 69). */
 const PAGE_DATA_TYPES = Object.freeze(["text/html", "text/x-component"]);
@@ -68,7 +68,7 @@ export function isSearchAddress(url: string) {
     names.push(name);
   }
   return names.some((name) =>
-    wordsOf(name.slice(0, 256)).some((w) => SEARCH_ADDRESS_WORDS.includes(w)),
+    wordsApart(name.slice(0, 256)).some((w) => SEARCH_ADDRESS_WORDS.includes(w)),
   );
 }
 

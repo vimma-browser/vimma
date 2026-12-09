@@ -190,6 +190,9 @@ describe("when m is offered (behaviours 39, 40 and 50)", () => {
       op("x", "/orders/{id}/pay"),
       op("x", "/a", "Place order"),
       op("x", "/a", "Complete purchase"),
+      op("placeOr\u200Bder"),
+      op("x", "/orders/{id}/can\u200Dcel"),
+      op("x", "/a", "Re\u00ADmoves a member"),
     ]) {
       expect(readsAsLasting(lasting), JSON.stringify(lasting)).toBe(true);
     }
@@ -1610,6 +1613,10 @@ describe("a recorded service", () => {
     const ids = Array.from({ length: 60_000 }, (_, i) => `id${i}`);
     expect(offerLine({ productId: ids })).toBeNull();
     expect(offerLine({ productId: "123", substitution: "CANCEL_LINE" })).toBeNull();
+    // An invisible character inside such a value neither hides it nor parts its words.
+    expect(offerLine({ productId: "123", substitution: "CAN\uFEFFCEL_LINE" })).toBeNull();
+    expect(offerLine({ productId: "123", substitution: " CAN\uFEFFCEL_LINE " })).toBeNull();
+    expect(offerLine({ productId: "123", source: "us\u200Ber.email" })).toBeNull();
   });
 
   test("account names in camelCase, snake_case and with digits withhold m (third review)", () => {
@@ -1623,6 +1630,23 @@ describe("a recorded service", () => {
       "userTotpSecret",
       "enable2faForUser",
       "ENABLE_2FA",
+    ]) {
+      const op = rest({
+        id: "post-api-x",
+        path: "/api/x",
+        body: { type: "json", fields: { [name]: "string" } },
+      });
+      const own = recordedIndex(describing([op]));
+      expect(offer(send(op.id, { body: { [name]: "1" } }, own), {}, SHOP, own), name).toBeNull();
+    }
+  });
+
+  test("account names are read through invisible characters", () => {
+    for (const name of [
+      "userNa\u200Bme",
+      "enable2\u200BfaForUser",
+      "two\u00ADFactor",
+      "e\u2060mail",
     ]) {
       const op = rest({
         id: "post-api-x",

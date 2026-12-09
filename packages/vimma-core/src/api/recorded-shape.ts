@@ -30,7 +30,7 @@
 import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";
 import { changeText, holds, wordsOf } from "./api-allowance.ts";
-import { searchName, searchSegment } from "./api-words.ts";
+import { searchNameApart, searchSegment, wordsApart } from "./api-words.ts";
 import {
   BARE_MEDIA_TYPE,
   ConstantsTracker,
@@ -959,11 +959,11 @@ function isBeacon(r: NonNullable<ReturnType<typeof readObservation>>) {
   // A search sent this way is a read the agent needs: its words in a top-level field (decision
   // 51's names), or a search's word in a literal segment of its path.
   const items = Array.isArray(body) ? body.slice(0, MAX_ARRAY_ELEMENTS) : [body];
-  if (items.some((b) => isRecord(b) && Object.keys(b as object).some(searchName))) {
+  if (items.some((b) => isRecord(b) && Object.keys(b as object).some(searchNameApart))) {
     return false;
   }
   const segments = r.url.pathname.split("/").filter((seg) => seg !== "" && isLiteral(seg));
-  if (segments.some(searchName)) return false;
+  if (segments.some(searchNameApart)) return false;
   const headers = Array.isArray(r.o.requestHeaders) ? r.o.requestHeaders : [];
   return headers.every((pair) => {
     if (!Array.isArray(pair) || typeof pair[0] !== "string") return true;
@@ -996,7 +996,7 @@ function isTelemetry(r: NonNullable<ReturnType<typeof readObservation>>) {
   const literal = segments.filter(isLiteral).length;
   if (segments.length - literal > literal) return true;
   if (isBeacon(r)) return true;
-  const segmentWords = segments.map((seg) => wordsOf(decodeSegment(decodeSegment(seg))));
+  const segmentWords = segments.map((seg) => wordsApart(decodeSegment(decodeSegment(seg))));
   const isWord = (w: string, list: readonly string[]) => list.some((t) => w === t || w === `${t}s`);
   // A basket's or a list's write is the shop's, whatever its product is called.
   if (segmentWords.flat().some((w) => isWord(w, SHOP_LIST_WORDS))) return false;
@@ -1006,7 +1006,7 @@ function isTelemetry(r: NonNullable<ReturnType<typeof readObservation>>) {
     ...r
       .sub(r.url.hostname)
       .split(".")
-      .map((label) => wordsOf(label)[0]),
+      .map((label) => wordsApart(label)[0]),
     ...segmentWords.map((words) => words[0]),
   ];
   if (!leading.some((w) => w !== undefined && isWord(w, TELEMETRY_WORDS))) return false;

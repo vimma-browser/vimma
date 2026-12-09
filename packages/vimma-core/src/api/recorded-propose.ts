@@ -17,9 +17,9 @@
 import { hasInvisible } from "../agent/agent-act.ts";
 import { RECORDED_ALLOWANCE_WRITES, changeText } from "./api-allowance.ts";
 import {
-  ACCOUNT_RAW,
   ACCOUNT_WORDS,
   METHOD_OVERRIDE,
+  accountRaw,
   holds,
   searchSegment,
   wordsOf,
@@ -268,7 +268,7 @@ const ACTION_NAMES = Object.freeze(["op", "ops", "cmd"]);
 /** Whether a name holds an account word (behaviour 37). */
 const accountName = (name: string) => {
   const words = wordsOf(name);
-  return ACCOUNT_RAW.test(name) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
+  return accountRaw(name) || ACCOUNT_WORDS.some((phrase) => holds(words, phrase));
 };
 
 /**
