@@ -1196,18 +1196,58 @@ describe("a derived parameter (behaviour 63)", () => {
     expect(addressForAgent(r)).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
   });
 
+  const rawValue = fc
+    .tuple(
+      fc.stringMatching(/^[A-Za-z0-9+/=_.~-]{6,24}$/),
+      fc.constantFrom("", "%", " ", "é", "&", "?", "#"),
+    )
+    .map(([s, extra]) => `v7${s}${extra}q`);
+  // A path argument with a piece of only dots between slashes (`.`, `..`, `...`, also once
+  // decoded or NFKC-folded, cut at `;`) is refused before any address is made. The rule is
+  // api-request's `stepsOut`, which is not exported; the property below keeps this copy equal
+  // to what `buildRequest` refuses.
+  const stepsOut = (text: string) => {
+    const forms = [text];
+    try {
+      forms.push(decodeURIComponent(text));
+    } catch {
+      // Not an escape sequence, as `stepsOut` skips it.
+    }
+    for (const form of [...forms]) forms.push(form.normalize("NFKC"));
+    return forms.some((form) =>
+      form.split(/[/\\]/).some((piece) => /^\.[.\s]*$/.test(piece.split(";")[0] ?? "")),
+    );
+  };
+
+  test("the generated path values left out are exactly those a path argument refuses", () => {
+    const refused = (p1: string) => {
+      try {
+        add({ args: { p1 }, body: { product: 1 } });
+        return false;
+      } catch (e) {
+        expect((e as Error).message).toContain("cannot be . or ..");
+        return true;
+      }
+    };
+    expect(stepsOut("v7/.../.=~a0aq")).toBe(true);
+    fc.assert(
+      fc.property(
+        rawValue,
+        fc.constantFrom("", "/.", "/..", "/...", "/%2e%2e", "/. ;x"),
+        (v, dots) => {
+          const path = `${v}${dots}/q`;
+          expect(stepsOut(path)).toBe(refused(path));
+          expect(stepsOut(v)).toBe(refused(v));
+        },
+      ),
+    );
+  });
+
   // The header of each result callResult gives names the request by addressForAgent, unscrubbed
   // where its body is withheld: so the address itself must hold no value Vimma fetched or kept,
   // in any spelling, whatever the value.
   test("no result's header names a fetched or kept value, in any spelling", () => {
-    const value = fc
-      .tuple(
-        fc.stringMatching(/^[A-Za-z0-9+/=_.~-]{6,24}$/),
-        fc.constantFrom("", "%", " ", "é", "&", "?", "#"),
-      )
-      .map(([s, extra]) => `v7${s}${extra}q`)
-      // A path argument of `.` or `..` between slashes is refused before any address is made.
-      .filter((s) => !/(?:^|\/)\.{1,2}(?:\/|$)/.test(s));
+    const value = rawValue.filter((s) => !stepsOut(s));
     // A kept value is printable ASCII, as the file's reader holds it.
     const keptValue = value.filter((s) => /^[\x20-\x7e]+$/.test(s));
     const spellings = (s: string) => [s, encodeURIComponent(s), encodeURI(s)];
