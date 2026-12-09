@@ -183,7 +183,8 @@ second e2e run on the same machine finds that port taken and stops with a messag
 come from CI, never from a local run; the runbook's "Baselines" section says how to re-record one
 and what a local run still differs by ([runbook](docs/runbook/README.md)).
 
-`npm run mochitest` runs mach with the first `python3`, then `python3.N`, on `PATH` whose
+`npm run mochitest` and the artifact build (`npm run lane:setup`) run mach with the first
+`python3`, then `python3.N`, on `PATH` whose
 version is inside the range `engine/mach` declares, and says which one it chose when it skipped
 another. It stops with the interpreters it found when none fits. Set `VIMMA_MACH_PYTHON` to an
 interpreter's path to choose one yourself.

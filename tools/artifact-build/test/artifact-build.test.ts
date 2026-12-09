@@ -11,6 +11,7 @@ import {
   indexTask,
   linkLauncher,
   machArtifactEnv,
+  machBuildCommand,
   markTestBundle,
   refreshAppIni,
   TEST_BUNDLE_ID,
@@ -464,5 +465,19 @@ describe("markTestBundle", () => {
     const unregistered: string[] = [];
     expect(markTestBundle(engine, (p) => unregistered.push(p))).toBe(false);
     expect(unregistered).toEqual([]);
+  });
+});
+
+describe("machBuildCommand", () => {
+  it("runs mach under the chosen Python, not the first python3 on PATH", () => {
+    // mise's python3 3.15 fails while it makes mach's virtualenv (pyyaml pins unsatisfiable).
+    expect(machBuildCommand("/usr/bin/python3.14")).toEqual([
+      "/usr/bin/python3.14",
+      ["./mach", "--no-interactive", "build"],
+    ]);
+  });
+
+  it("runs ./mach itself when engine/mach declares no range", () => {
+    expect(machBuildCommand(null)).toEqual(["./mach", ["--no-interactive", "build"]]);
   });
 });
