@@ -179,7 +179,10 @@ export function pageText(s: unknown): string {
 
 /** Whether a control's text, accessible name or value holds a pay phrase (C6). */
 export function hasPayPhrase(text: unknown): boolean {
-  return PAY.test(fold(pageText(text)));
+  const t = pageText(text);
+  // Both case folds: lower case, and upper case then lower case, a letter whose own lower case
+  // is not the one its upper case gives taken in its simple mapping first.
+  return PAY.test(fold(t)) || PAY.test(fold(t.replace(/\u0130/g, "I").toUpperCase()));
 }
 
 /**

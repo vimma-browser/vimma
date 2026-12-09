@@ -67,6 +67,13 @@ describe("a payment step (C5, C6)", () => {
     expect(hasPayPhrase("Ostoskori: vahvista tilaus →")).toBe(true);
   });
 
+  test("a phrase is matched in both case folds", () => {
+    for (const text of ["submıt order", "SUBMİT ORDER", "confırm purchase"]) {
+      expect(hasPayPhrase(text), text).toBe(true);
+    }
+    expect(hasPayPhrase("submıt a review")).toBe(false);
+  });
+
   // mcp-form-count FC2: more of a purchase's last step's words, in the same languages; a
   // button that only leads to a checkout stays out.
   test("the words of a purchase's last step are pay phrases", () => {

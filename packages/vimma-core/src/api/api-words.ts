@@ -78,15 +78,22 @@ const ENDINGS = Object.freeze([
 
 /**
  * The words of an operation's id, path or summary: split at every character that is not a
- * letter and at every change of case (`addLabels`, `HTTPRequest`), folded to lower case.
+ * letter and at every change of case (`addLabels`, `HTTPRequest`), each in both case folds as
+ * one: upper case then lower case, `ß` as `ss`, a letter whose full lower case is not its simple
+ * one taken in its simple mapping first, so that a word reads as its lower-case and its
+ * upper-case forms both do.
  */
 export function wordsOf(s: string) {
-  return s
-    .normalize("NFKC")
-    .replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, " ")
-    .split(/[^\p{L}\p{M}]+/u)
-    .filter(Boolean)
-    .map((w) => w.toLowerCase().replace(/ß/g, "ss"));
+  return (
+    s
+      .normalize("NFKC")
+      .replace(/\u0130/g, "I")
+      .replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, " ")
+      .split(/[^\p{L}\p{M}]+/u)
+      .filter(Boolean)
+      // A capital `ẞ` upper-cases to itself and lower-cases to `ß`.
+      .map((w) => w.toUpperCase().toLowerCase().replace(/ß/g, "ss"))
+  );
 }
 
 /**

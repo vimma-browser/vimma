@@ -386,14 +386,16 @@ to RA8 and RA12 hold as they are written.
   same method and host, each before anything is asked (behaviour 23, decision 6). A `GET` or
   `HEAD` **must** be refused, before anything is asked or sent, when the path its arguments
   make holds a word or phrase of RA7 as a recording reads a `GET`'s path (RA18's narrowing of
-  `card` included), checked as sent and decoded once and twice, each also in lower case
-  without invisible characters, as some servers route a path, because a recorded read's path
-  arguments are checked for the same words as its address (decision 59). A product's name
-  that holds one of the words is then read through the site's pages.
+  `card` included), checked as sent and decoded once and twice, each also in both case folds
+  (lower case, and upper case then lower case, after NFKC) without invisible characters, as
+  some servers route a path, because a recorded read's path arguments are checked for the same
+  words as its address (decision 59). The first two checks compare each argument in both case
+  folds too. A product's name that holds one of the words is then read through the site's pages.
   [`a POST whose path argument holds an order or payment word is refused, also when labelled a read`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a GET's path argument is refused when the path it makes holds an order or payment word`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a_reads_path_argument_that_names_orders_or_payment_is_refused`](../../tests/browser/browser_vimma_api_record_call.js),
   [`a path argument equal to another operation's literal at that place is refused, in any case of letters`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a path argument is checked in both case folds`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`property: a path argument holding a word of behaviour 8 is refused, a write's and a read's`](../../packages/vimma-core/test/recorded-request.test.ts)
   The host makes the call from that request alone, and checks it once more where it is sent
   (`ApiHost.call`): a session goes **only** with a request `buildRecordedRequest` made for a
