@@ -1311,7 +1311,17 @@ value is kept.
       characters or more counts as one a reply held, as past the bound of 16,384 strings,
       because its unread part may hold the value. After any reply of the site's own hosts
       past those bounds, or past 256 KiB of text that is not JSON, no later value counts as
-      sent first.) A request on one of the
+      sent first. Since changed again: the bounds are 64 levels, 300,000 values and the
+      recorder's body limit of 512 KiB for any text, read without recursion, so that a large
+      catalogue or GraphQL reply no longer costs a recording its defaults. A reply behind a
+      prefix such as `)]}'`, or of one JSON text per line, is read as JSON, and any other
+      reply text is kept whole, up to 4 MiB in all, and searched for up to 32 values of each
+      request, so that no way of splitting it misses one. The reply of any read of the site's own hosts, also
+      one that left no shape, and of a request left out by behaviour 8 or 66 whatever its
+      method, is read as a read's is, because it handed its values to the page all the same;
+      a style sheet, image other than SVG, font or media reply cut at the body limit is not taken as past
+      the bounds, because it hands no value to a script.) A request on
+      one of the
       site's own hosts that left no shape (its reply was not JSON, or its operation was
       past the cap) adds nothing to test 1's count, and its value of a name that differs
       refuses that name.

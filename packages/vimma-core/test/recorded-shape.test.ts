@@ -12,6 +12,7 @@ import {
 } from "../src/api/recorded-shape.ts";
 import type { Observation } from "../src/api/recorded-shape.ts";
 import { descriptionText, readDescription } from "../src/api/recorded-description.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 import type { RecordedOperation } from "../src/api/recorded-description.ts";
 
 const SITE = "shop.example";
@@ -3060,7 +3061,7 @@ describe("RecordingShapes.constants: an echoed value and values kept per operati
 });
 
 // Behaviour 57's test 2 and decision 61 read every string of a reply up to the bounds of the walk
-// (16 levels, 20,000 values, 256 KiB of text that is not JSON) and of the recorder's body limit.
+// (64 levels, 300,000 values, 512 KiB of text that is not JSON) and of the recorder's body limit.
 // A reply past one of them may hold a string that was not read, so every later value long enough
 // to be checked counts as one a reply held, as past the bound of remembered strings.
 describe("RecordingShapes.constants: a reply too large or deep to read in full", () => {
@@ -3078,23 +3079,23 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
 
   test("a value past the depth of the walk is refused", () => {
     expect(
-      record(read(deep(VALUE, 16)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
+      record(read(deep(VALUE, 64)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
     ).toEqual([]);
     expect(
-      record(read(deep(VALUE, 17)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
+      record(read(deep(VALUE, 65)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
     ).toEqual([]);
     expect(
-      record(read(deep(VALUE, 40)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
+      record(read(deep(VALUE, 200)), ...thrice(q(`ref=${VALUE}`))).constants().defaults,
     ).toEqual([]);
   });
 
   test("a value past the count of values the walk reads is refused", () => {
-    const long = read({ list: numbers(20_001), id: VALUE });
+    const long = read({ list: numbers(300_001), id: VALUE });
     expect(record(long, ...thrice(q(`ref=${VALUE}`))).constants().defaults).toEqual([]);
   });
 
   test("after such a reply, a value no reply named is refused too, a shorter one is not", () => {
-    const long = read({ list: numbers(20_001) });
+    const long = read({ list: numbers(300_001) });
     expect(
       record(long, ...thrice(q("ref=zzkwqmxnbvpl&lang=fi&size=48"))).constants().defaults,
     ).toEqual([
@@ -3106,16 +3107,51 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
   test("a reply at the bounds is read in full; one past them refuses later values", () => {
     const later = (first: Observation) =>
       record(first, ...thrice(q("ref=zzkwqmxnbvpl"))).constants().defaults;
-    expect(later(read(deep(0, 16)))).toEqual([["ref", "zzkwqmxnbvpl"]]);
-    expect(later(read(deep(0, 17)))).toEqual([]);
-    expect(later(read({ list: numbers(19_998) }))).toEqual([["ref", "zzkwqmxnbvpl"]]);
-    expect(later(read({ list: numbers(19_999) }))).toEqual([]);
+    expect(later(read(deep(0, 64)))).toEqual([["ref", "zzkwqmxnbvpl"]]);
+    expect(later(read(deep(0, 65)))).toEqual([]);
+    expect(later(read({ list: numbers(299_998) }))).toEqual([["ref", "zzkwqmxnbvpl"]]);
+    expect(later(read({ list: numbers(299_999) }))).toEqual([]);
+  });
+
+  test("a reply nested far past the depth of the walk is taken whole and refuses later values", () => {
+    const levels = 200_000;
+    const nested = obs({
+      url: "https://shop.example/api/lists",
+      replyBody: `${"[".repeat(levels)}"${VALUE}"${"]".repeat(levels)}`,
+    });
+    const shapes = new RecordingShapes({ site: SITE });
+    expect(shapes.observe(nested)).toBe("seen");
+    for (const o of thrice(q("ref=zzkwqmxnbvpl&lang=fi"))) shapes.observe(o);
+    expect(shapes.constants().defaults).toEqual([["lang", "fi"]]);
+  });
+
+  test("a reply's strings are remembered to 16,384, short, long and repeated ones aside", () => {
+    const strings = (n: number) => [
+      ...Array.from({ length: n }, (_, i) => `str${String(i).padStart(5, "0")}`),
+      "str00000",
+      ...Array.from({ length: 100 }, (_, i) => `s${i}`),
+      ...Array.from({ length: 100 }, (_, i) => `${"l".repeat(30)}${String(i).padStart(3, "0")}`),
+    ];
+    // A read left out has its reply read by the walk alone (behaviour 63's index aside).
+    const left = (n: number) =>
+      obs({
+        url: "https://shop.example/api/checkout/lists",
+        replyBody: JSON.stringify(strings(n)),
+      });
+    // Searches whose replies hold no string, so that only the first reply counts.
+    const search = obs({
+      url: "https://shop.example/api/search?ref=zzkwqmxnbvpl",
+      replyBody: "{}",
+    });
+    const later = (first: Observation) => record(first, ...thrice(search)).constants().defaults;
+    expect(later(left(16_384))).toEqual([["ref", "zzkwqmxnbvpl"]]);
+    expect(later(left(16_385))).toEqual([]);
   });
 
   test("a value the page sent before such a reply is still kept", () => {
     const first = q(`ref=${VALUE}`);
     expect(
-      record(first, read({ list: numbers(20_001) }), first, first).constants().defaults,
+      record(first, read({ list: numbers(300_001) }), first, first).constants().defaults,
     ).toEqual([["ref", VALUE]]);
   });
 
@@ -3146,7 +3182,7 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
     };
     expect(past(read({ id: VALUE }))).toEqual([["lang", "fi"]]);
     expect(past({ ...read({ id: VALUE }), status: 404 })).toEqual([["lang", "fi"]]);
-    expect(past({ ...read(deep(0, 17)) })).toEqual([["lang", "fi"]]);
+    expect(past({ ...read(deep(0, 65)) })).toEqual([["lang", "fi"]]);
     expect(past({ ...read({ id: VALUE }), method: "POST" })).toEqual([
       ["lang", "fi"],
       ["ref", VALUE],
@@ -3171,29 +3207,42 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
     ]);
   });
 
+  test("a write's reply hands out 16,384 strings, short, long and repeated ones aside", () => {
+    const strings = (n: number) => [
+      ...Array.from({ length: n }, (_, i) => `str${String(i).padStart(5, "0")}`),
+      "str00000",
+      ...Array.from({ length: 100 }, (_, i) => `s${i}`),
+      ...Array.from({ length: 100 }, (_, i) => `${"l".repeat(30)}${String(i).padStart(3, "0")}`),
+    ];
+    expect(echoed(written({ replyBody: JSON.stringify(strings(16_384)) }))).toEqual([
+      ["storeId", STORE],
+    ]);
+    expect(echoed(written({ replyBody: JSON.stringify(strings(16_385)) }))).toEqual([]);
+  });
+
   test("a value a write's reply handed out past the bounds of the walk is not sent first", () => {
-    expect(echoed(written({ replyBody: JSON.stringify(deep(STORE, 17)) }))).toEqual([]);
+    expect(echoed(written({ replyBody: JSON.stringify(deep(STORE, 65)) }))).toEqual([]);
     expect(
-      echoed(written({ replyBody: JSON.stringify({ list: numbers(20_001), chosen: STORE }) })),
+      echoed(written({ replyBody: JSON.stringify({ list: numbers(300_001), chosen: STORE }) })),
     ).toEqual([]);
     expect(echoed(written({ replyBody: null, replyCut: true }))).toEqual([]);
   });
 
   test("a write's reply at the bounds is read in full; after one past them, none is sent first", () => {
-    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 16)) }))).toEqual([
+    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 64)) }))).toEqual([
       ["storeId", STORE],
     ]);
-    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 17)) }))).toEqual([]);
+    expect(echoed(written({ replyBody: JSON.stringify(deep(0, 65)) }))).toEqual([]);
     const lists = (levels: number) => {
       let v: unknown = 0;
       for (let i = 0; i < levels; i++) v = [v];
       return written({ replyBody: JSON.stringify(v) });
     };
-    expect(echoed(lists(16))).toEqual([["storeId", STORE]]);
-    expect(echoed(lists(17))).toEqual([]);
+    expect(echoed(lists(64))).toEqual([["storeId", STORE]]);
+    expect(echoed(lists(65))).toEqual([]);
     const list = (n: number) => written({ replyBody: JSON.stringify({ list: numbers(n) }) });
-    expect(echoed(list(19_998))).toEqual([["storeId", STORE]]);
-    expect(echoed(list(19_999))).toEqual([]);
+    expect(echoed(list(299_998))).toEqual([["storeId", STORE]]);
+    expect(echoed(list(299_999))).toEqual([]);
   });
 
   test("a value past the text a reply that is not JSON is read for is not sent first", () => {
@@ -3204,8 +3253,399 @@ describe("RecordingShapes.constants: a reply too large or deep to read in full",
         replyBody: body,
       });
     expect(echoed(text(`${"x ".repeat(1000)}${STORE}`))).toEqual([]);
-    expect(echoed(text(`${"x ".repeat(140_000)}${STORE}`))).toEqual([]);
-    expect(echoed(text("x".repeat(262_144)))).toEqual([["storeId", STORE]]);
-    expect(echoed(text("x".repeat(262_145)))).toEqual([]);
+    expect(echoed(text(`${"x ".repeat(262_000)}${STORE}`))).toEqual([]);
+    expect(echoed(text("x".repeat(524_288)))).toEqual([["storeId", STORE]]);
+    expect(echoed(text("x".repeat(524_289)))).toEqual([]);
+  });
+});
+
+// Behaviour 57's test 2 and decision 61 read a reply that does not parse as one JSON text too: one
+// behind a prefix that keeps a script tag from running it, JSON text sequences of one per line,
+// and, past those, its runs of text between quotes, spaces and markup.
+describe("RecordingShapes.constants: a reply that is not one JSON text", () => {
+  const VALUE = "qwkzmxnbvcpl";
+  // The same value with one letter as a JSON escape: only a parse reads it as VALUE.
+  const ESCAPED = '"\\u0071wkzmxnbvcpl"';
+  const q = (query: string) => obs({ url: `https://shop.example/api/search?${query}` });
+  const thrice = (o: Observation) => [o, o, o];
+  const read = (replyBody: string, replyContentType = "application/json") =>
+    obs({ url: "https://shop.example/api/lists", replyContentType, replyBody });
+  const later = (first: Observation, query = `ref=${VALUE}&lang=fi`) =>
+    record(first, ...thrice(q(query))).constants().defaults;
+
+  test.each([")]}'\n", ")]}',\n", "while(1);", "for (;;);", "{}&&"])(
+    "a value behind the prefix %j is refused",
+    (prefix) => {
+      expect(later(read(`${prefix}{"id":${ESCAPED}}`))).toEqual([["lang", "fi"]]);
+      // Over several lines, as a pretty-printed reply is.
+      expect(later(read(`${prefix}{\n  "id": ${ESCAPED}\n}`))).toEqual([["lang", "fi"]]);
+    },
+  );
+
+  test.each(["application/json", "application/x-ndjson", "application/jsonl", "text/plain"])(
+    "a value of a reply of one JSON text per line as %s is refused",
+    (type) => {
+      expect(later(read(`{"n":1}\n{"id":${ESCAPED}}\n`, type))).toEqual([["lang", "fi"]]);
+      expect(later(read(`)]}'\n{"n":1}\r\n{"id":${ESCAPED}}`, type))).toEqual([["lang", "fi"]]);
+    },
+  );
+
+  test("a value of a reply that does not parse at all is refused", () => {
+    expect(later(read(`{"id":"${VALUE}", "more": `))).toEqual([["lang", "fi"]]);
+    expect(later(read(`id=${VALUE}&n=1`, "text/plain"))).toEqual([["lang", "fi"]]);
+    // One line of several that does not parse: the whole text is read as text.
+    expect(later(read(`{"n":1}\n{"id":"${VALUE}", `))).toEqual([["lang", "fi"]]);
+  });
+
+  test("a line of spaces between JSON texts is no line of its own", () => {
+    expect(later(read(`{"n":1}\n   \n{"id":${ESCAPED}}`))).toEqual([["lang", "fi"]]);
+  });
+
+  test("a value inside any text of a reply that is not JSON is refused", () => {
+    const replies: [string, string][] = [
+      [`{"n":1}\n{"id":"${VALUE}"}\n{bad`, "application/x-ndjson"],
+      [`cb({"id":"${VALUE}"})`, "application/javascript"],
+      [`event: a\ndata: {"id":"${VALUE}"}\n\n`, "text/event-stream"],
+      [`\x1e{"id":"${VALUE}"}\n\x1e{"n":1}`, "application/json-seq"],
+      [`token:${VALUE}`, "text/plain"],
+      [`/s/${VALUE}/x`, "text/plain"],
+    ];
+    for (const [body, type] of replies) {
+      expect(later(read(body, type)), body).toEqual([["lang", "fi"]]);
+    }
+    // A JSON string with an escape, in a reply that does not parse, is read as JSON reads it.
+    expect(later(read(`{"t":"qwkz\\/mxnbvcpl", `), "ref=qwkz/mxnbvcpl&lang=fi")).toEqual([
+      ["lang", "fi"],
+    ]);
+    // A stray quote before it on the line, or a backslash at a line's end, pairs no quote wrongly.
+    for (const body of [
+      `say 5" then ${ESCAPED} end`,
+      `a "\\\n${ESCAPED}`,
+      `"\\\n" ${ESCAPED}`,
+      `a\\b ${ESCAPED}`,
+      `"a\\/b\n${ESCAPED}`,
+    ]) {
+      expect(later(read(body, "text/plain")), body).toEqual([["lang", "fi"]]);
+    }
+  });
+
+  test("a text of many words, or a style sheet cut short, still keeps later values", () => {
+    const other = "ref=zzkwqmxnbvpl&lang=fi";
+    const kept = [
+      ["lang", "fi"],
+      ["ref", "zzkwqmxnbvpl"],
+    ];
+    const words = Array.from({ length: 17_000 }, (_, i) => `word${String(i).padStart(6, "0")}`);
+    expect(later(read(words.join(" "), "text/plain"), other)).toEqual(kept);
+    // Quoted, without an escape: found by the search, never counted as a string.
+    expect(later(read(`x ${words.map((w) => `"${w}"`).join(" ")}`, "text/plain"), other)).toEqual(
+      kept,
+    );
+    // A string with an escape, or with one JSON does not know, is no bound's either.
+    expect(later(read(`x "\\u0041bcdefgh" "abcdefgh\\qij"`, "text/plain"), other)).toEqual(kept);
+    const cut = (type: string) =>
+      obs({
+        url: "https://shop.example/static/app",
+        replyContentType: type,
+        replyBody: null,
+        replyCut: true,
+      });
+    for (const type of ["text/css", "image/png", "font/woff2", "audio/ogg", "video/mp4"]) {
+      expect(later(cut(type), other), type).toEqual(kept);
+    }
+    expect(later(cut("text/plain"), other)).toEqual([["lang", "fi"]]);
+    expect(later(cut("application/javascript"), other)).toEqual([["lang", "fi"]]);
+    expect(later(cut("image/svg+xml"), other)).toEqual([["lang", "fi"]]);
+  });
+
+  test("past the text kept of replies that are not JSON, later values are refused", () => {
+    const other = "ref=zzkwqmxnbvpl&lang=fi";
+    const texts = (n: number) => {
+      const shapes = new RecordingShapes({ site: SITE });
+      for (let i = 0; i < n; i++) {
+        shapes.observe(read(`${i}${"x".repeat(512 * 1024 - 1)}`, "text/plain"));
+      }
+      for (const o of thrice(q(other))) shapes.observe(o);
+      return shapes.constants().defaults;
+    };
+    expect(texts(8)).toEqual([
+      ["lang", "fi"],
+      ["ref", "zzkwqmxnbvpl"],
+    ]);
+    expect(texts(9)).toEqual([["lang", "fi"]]);
+  });
+
+  test("a text kept already, or JSON behind a prefix or by lines, adds to no bound of text", () => {
+    const other = "ref=zzkwqmxnbvpl&lang=fi";
+    const kept = [
+      ["lang", "fi"],
+      ["ref", "zzkwqmxnbvpl"],
+    ];
+    const many = (body: (i: number) => string, type = "application/json") => {
+      const shapes = new RecordingShapes({ site: SITE });
+      for (let i = 0; i < 9; i++) shapes.observe(read(body(i), type));
+      for (const o of thrice(q(other))) shapes.observe(o);
+      return shapes.constants().defaults;
+    };
+    const filler = "x".repeat(500 * 1024);
+    expect(many(() => `${filler} same`, "text/plain")).toEqual(kept);
+    expect(many((i) => `)]}'\n["${filler}", ${i}]`)).toEqual(kept);
+    expect(many((i) => `)]}'\n[\n  "${filler}",\n  ${i}\n]`)).toEqual(kept);
+    expect(many((i) => `\n  [${i}]\n   \n\n["${filler}"]\n`, "application/x-ndjson")).toEqual(kept);
+  });
+
+  // Quotes and escapes that a scan from each quote would read to the line's end again and again.
+  test(
+    "a text of quotes and escapes is read in linear time",
+    () => {
+      const inputs = [
+        (size: number) => `"${'\\"'.repeat(size / 2)}`,
+        (size: number) => '"\\\n'.repeat(size / 3),
+        (size: number) => '"a"'.repeat(size / 3),
+        (size: number) => '"\\'.repeat(size / 2),
+        (size: number) => `"${"\\u0041".repeat(size / 6)}`,
+      ];
+      for (const make of inputs) {
+        const g = growth((size) => {
+          const body = flat(make(size));
+          return () => new RecordingShapes({ site: SITE }).observe(read(body, "text/plain"));
+        }, 512 * 1024);
+        expect(g.smallest, `${make(8)}: ${g.ratios}`).toBeLessThan(LINEAR_GROWTH);
+      }
+    },
+    budget(120_000),
+  );
+
+  // A value a request repeats is judged once: a text kept that is slow to search (all one letter,
+  // against a value that almost matches) costs one search, not one for each time it is sent.
+  test(
+    "a value a request repeats is searched for once",
+    () => {
+      const shapes = new RecordingShapes({ site: SITE });
+      for (let i = 0; i < 8; i++) {
+        shapes.observe(read(flat(`${i}${"a".repeat(512 * 1024 - 2)}`), "text/plain"));
+      }
+      const query = Array.from({ length: 256 }, () => "a=aaaaaaab").join("&");
+      const start = performance.now();
+      shapes.observe(q(query));
+      expect(performance.now() - start).toBeLessThan(budget(2000));
+    },
+    budget(60_000),
+  );
+
+  test("past the searches of one request in the kept texts, a value counts as held", () => {
+    const letters = (i: number) => String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26));
+    const values = Array.from({ length: 33 }, (_, i) => `kqwnxz${letters(i)}`);
+    // Short values first: they are never searched, so they count for no search.
+    const short = Array.from({ length: 20 }, (_, i) => `s${i}=x${i}`);
+    const many = obs({
+      url: `https://shop.example/api/lists?${[...short, ...values.map((v, i) => `v${i}=${v}`)].join("&")}`,
+      replyBody: "{}",
+    });
+    const kept = (first: Observation[], value: string) => {
+      const ref = obs({ url: `https://shop.example/api/search?ref=${value}`, replyBody: "{}" });
+      return record(...first, many, ref, ref, ref)
+        .constants()
+        .defaults.filter(([name]) => name === "ref");
+    };
+    const [thirtySecond, last] = [values[31] as string, values[32] as string];
+    const text = read("some text", "text/plain");
+    expect(kept([], last)).toEqual([["ref", last]]);
+    expect(kept([text], thirtySecond)).toEqual([["ref", thirtySecond]]);
+    // Searched 32 times; the 33rd value counts as one a reply held, as a text is kept.
+    expect(kept([text], last)).toEqual([]);
+  });
+
+  test("a recording cleared forgets the texts it kept", () => {
+    const shapes = new RecordingShapes({ site: SITE });
+    shapes.observe(read(`id=${VALUE}`, "text/plain"));
+    shapes.clear();
+    for (const o of thrice(q(`ref=${VALUE}&lang=fi`))) shapes.observe(o);
+    expect(shapes.constants().defaults).toEqual([
+      ["lang", "fi"],
+      ["ref", VALUE],
+    ]);
+  });
+
+  test("past the strings with an escape in a text, later values are refused", () => {
+    const other = "ref=zzkwqmxnbvpl&lang=fi";
+    const escaped = (n: number) =>
+      `x ${Array.from({ length: n }, (_, i) => `"\\u0041${String(i).padStart(7, "0")}"`).join(" ")}`;
+    expect(later(read(escaped(16_384), "text/plain"), other)).toEqual([
+      ["lang", "fi"],
+      ["ref", "zzkwqmxnbvpl"],
+    ]);
+    expect(later(read(escaped(16_385), "text/plain"), other)).toEqual([["lang", "fi"]]);
+  });
+
+  test("a value no such reply named is still kept", () => {
+    const other = `ref=zzkwqmxnbvpl&lang=fi`;
+    const kept = [
+      ["lang", "fi"],
+      ["ref", "zzkwqmxnbvpl"],
+    ];
+    expect(later(read(`)]}'\n{"id":${ESCAPED}}`), other)).toEqual(kept);
+    expect(later(read(`{"n":1}\n{"id":${ESCAPED}}`), other)).toEqual(kept);
+    expect(later(read(`{"id":"${VALUE}", `), other)).toEqual(kept);
+  });
+
+  test("a value a write's such reply handed out is not sent first", () => {
+    const STORE = "513971200";
+    const products = (word: string) =>
+      obs({
+        url: `https://api.shop.example/products?storeId=${STORE}&q=${word}`,
+        replyBody: JSON.stringify({ store: { id: STORE }, total: 3 }),
+      });
+    const echoed = (replyBody: string) =>
+      record(
+        obs({ method: "POST", url: "https://api.shop.example/session/store", replyBody }),
+        products("maito"),
+        products("kahvi"),
+        products("leipa"),
+      ).constants().defaults;
+    const escaped = '"5139\\u00371200"';
+    expect(echoed(`)]}'\n{"store":{"id":${escaped}}}`)).toEqual([]);
+    expect(echoed(`{"n":1}\n{"store":{"id":${escaped}}}`)).toEqual([]);
+    expect(echoed(`)]}'\n{"store":{"id":"other-id-1"}}`)).toEqual([["storeId", STORE]]);
+    // A reply of a host that is not the site's hands nothing out.
+    const other = obs({
+      url: "https://cdn.other.example/session/store",
+      replyBody: JSON.stringify({ store: STORE }),
+    });
+    expect(
+      record(other, products("maito"), products("kahvi"), products("leipa")).constants().defaults,
+    ).toEqual([["storeId", STORE]]);
+  });
+});
+
+// Behaviour 57's test 2: a request left out of the recording (behaviour 8's words, behaviour 66's
+// telemetry) still handed its reply's values to the page, so its reply is read as a read's is.
+describe("RecordingShapes.constants: the reply of a request left out", () => {
+  const VALUE = "qwkzmxnbvcpl";
+  const q = (query: string) => obs({ url: `https://shop.example/api/search?${query}` });
+  const thrice = (o: Observation) => [o, o, o];
+  const later = (first: Observation, query = `ref=${VALUE}&lang=fi`) => {
+    const shapes = new RecordingShapes({ site: SITE });
+    const seen = shapes.observe(first);
+    for (const o of thrice(q(query))) shapes.observe(o);
+    return { seen, defaults: shapes.constants().defaults };
+  };
+
+  test("a read left out for its words has its reply read", () => {
+    const read = obs({
+      url: "https://shop.example/api/checkout/session",
+      replyBody: JSON.stringify({ id: VALUE }),
+    });
+    expect(later(read)).toEqual({ seen: "excluded", defaults: [["lang", "fi"]] });
+    const text = { ...read, replyContentType: "text/plain", replyBody: `id=${VALUE}` };
+    expect(later(text)).toEqual({ seen: "ignored", defaults: [["lang", "fi"]] });
+  });
+
+  test("a write left out for its words or as telemetry has its reply read", () => {
+    const post = (url: string) =>
+      obs({
+        method: "POST",
+        url,
+        requestContentType: "application/json",
+        requestBody: '{"sensor_data":"x"}',
+        replyBody: JSON.stringify({ token: VALUE }),
+      });
+    expect(later(post("https://shop.example/api/checkout/session"))).toEqual({
+      seen: "excluded",
+      defaults: [["lang", "fi"]],
+    });
+    expect(later(post("https://shop.example/EGO9X1Mg0/t4k1/ZrW8nB"))).toEqual({
+      seen: "telemetry",
+      defaults: [["lang", "fi"]],
+    });
+  });
+
+  test("a value of 8 or 32 characters such a reply held is refused", () => {
+    for (const value of ["AB12CD34", "store-branch-helsinki-centre-001"]) {
+      const read = obs({
+        url: "https://shop.example/api/checkout/session",
+        replyBody: JSON.stringify({ id: value }),
+      });
+      expect(later(read, `ref=${value}&lang=fi`).defaults, value).toEqual([["lang", "fi"]]);
+    }
+  });
+
+  test("a write left out whose reply is not JSON has its reply read", () => {
+    const post = (url: string) =>
+      obs({
+        method: "POST",
+        url,
+        replyContentType: "text/plain",
+        replyBody: `token=${VALUE}`,
+      });
+    expect(later(post("https://shop.example/api/checkout/session"))).toEqual({
+      seen: "ignored",
+      defaults: [["lang", "fi"]],
+    });
+    // A write's reply is test 2's only when the write is left out (decision 61 still reads it).
+    expect(later(post("https://shop.example/api/lists"))).toEqual({
+      seen: "ignored",
+      defaults: [
+        ["lang", "fi"],
+        ["ref", VALUE],
+      ],
+    });
+  });
+
+  test("a read of the site's own host that left no shape has its reply read", () => {
+    for (const url of [
+      "https://shop.example/api//checkout/session",
+      "https://shop.example/api//lists",
+      "https://shop.example:8443/api/session",
+      `https://shop.example/${"a/".repeat(40)}lists`,
+    ]) {
+      const read = obs({ url, replyBody: JSON.stringify({ id: VALUE }) });
+      expect(later(read), url).toEqual({ seen: "ignored", defaults: [["lang", "fi"]] });
+    }
+  });
+
+  test("a request of a host that is not the site's refuses no name", () => {
+    const other = obs({ url: "https://cdn.other.example/api/lists?lang=en" });
+    expect(later(other, "lang=fi").defaults).toEqual([["lang", "fi"]]);
+  });
+
+  test("a GraphQL query sent by POST whose reply is not JSON has its reply read", () => {
+    const query = obs({
+      method: "POST",
+      url: "https://shop.example/graphql",
+      requestContentType: "application/json",
+      requestBody: JSON.stringify({ operationName: "Cart", query: "query Cart { cart { id } }" }),
+      replyContentType: "multipart/mixed; boundary=-",
+      replyBody: `---\r\nContent-Type: application/json\r\n\r\n{"data":{"cart":{"id":"${VALUE}"}}}\r\n-----`,
+    });
+    expect(later(query)).toEqual({ seen: "ignored", defaults: [["lang", "fi"]] });
+  });
+
+  test("a reply of a host that is not the site's is not read", () => {
+    const read = obs({
+      url: "https://cdn.other.example/api/lists",
+      replyBody: JSON.stringify({ id: VALUE }),
+    });
+    expect(later(read)).toEqual({
+      seen: "ignored",
+      defaults: [
+        ["lang", "fi"],
+        ["ref", VALUE],
+      ],
+    });
+  });
+
+  test("a value no such reply named is still kept", () => {
+    const read = obs({
+      url: "https://shop.example/api/checkout/session",
+      replyBody: JSON.stringify({ id: VALUE }),
+    });
+    expect(later(read, "ref=zzkwqmxnbvpl&lang=fi")).toEqual({
+      seen: "excluded",
+      defaults: [
+        ["lang", "fi"],
+        ["ref", "zzkwqmxnbvpl"],
+      ],
+    });
   });
 });
