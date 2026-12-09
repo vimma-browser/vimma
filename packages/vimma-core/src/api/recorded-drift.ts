@@ -108,6 +108,7 @@ export function driftOf(
   let value: unknown;
   try {
     if (!readsAsJson(reply.contentType, reply.text, MAX_REPLY_BYTES)) {
+      // Stryker disable next-line StringLiteral: the catch below never reads the message
       throw new TypeError("not JSON");
     }
     value = JSON.parse(reply.text);
@@ -194,6 +195,7 @@ export function driftStep(
   if (drift === null) return { stale: false, run: same ? 0 : run };
   // Of another class than the recorded one: an operation recorded with a 4xx keeps the rules of
   // its own class.
+  // Stryker disable next-line OptionalChaining: `call` is an object, its default when left out
   const refusedArgument = call?.agentArgs === true && !same && status >= 400 && status < 500;
   // A GraphQL document the server rejects is the recording's, so it counts whatever the agent
   // chose; an unknown persisted query names the recorded hash and marks at once.

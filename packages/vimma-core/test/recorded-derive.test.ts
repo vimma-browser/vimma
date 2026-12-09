@@ -599,6 +599,15 @@ describe("RecordingShapes finds where a derived parameter comes from", () => {
     expect(op(shapes, LINES).derived).toEqual([]);
   });
 
+  test("page storage entries that are not three strings are passed over", () => {
+    // A content process sends them: none may stop the request's own derivation.
+    const storage = [[5, "", STORE], ["shop.store", 5, STORE], "abc", ["k", "", 7]];
+    const shapes = record(
+      ...three().map((o) => (o.method === "POST" ? ({ ...o, storage } as Observation) : o)),
+    );
+    expect(paramsOf(shapes).map((d) => d.name)).toEqual(["p1", "store", "form_key"]);
+  });
+
   test("a form's field is derived as a JSON body's top-level field is", () => {
     const form = (id: string, product: number): Observation => ({
       ...line(id, product),

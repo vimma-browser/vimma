@@ -81,6 +81,19 @@ describe("the agent's arguments to a GraphQL call", () => {
     );
   });
 
+  test("a path parameter is the agent's; any other name is refused, listing the recorded", () => {
+    const index = recordedIndex({
+      ...SHOP,
+      operations: [{ ...SEARCH, path: "/graphql/{p1}" }],
+    });
+    expect(build(SEARCH.id, { args: { p1: "fi" } }, {}, index).url).toBe(
+      "https://api.shop.example/graphql/fi",
+    );
+    expect(refusal(() => build(SEARCH.id, { args: { other: 1 } }, {}, index))).toMatch(
+      /^"other" is not a parameter of api:query-\w+; its parameters, as recorded:\n.*p1/s,
+    );
+  });
+
   test("arguments that are not an object are refused", () => {
     expect(refusal(() => build(SEARCH.id, { args: "x" }))).toBe("args is an object of parameters");
   });
@@ -95,8 +108,14 @@ describe("the service's kept values (behaviour 61)", () => {
   const KEPT = "a kept value of shop is not usable";
 
   test("a header that is a credential's, the proxy's or no header name is refused", () => {
-    for (const name of ["X-Api-Key", "Proxy-Authorization", "Bad Name"]) {
+    for (const name of ["X-Api-Key", "Proxy-Authorization", "Bad Name", "Cookie2"]) {
       expect(refusal(read({ headers: [[name, "v"]] })), name).toContain(KEPT);
+    }
+  });
+
+  test("a header that only holds a refused name is used", () => {
+    for (const name of ["X-Origin", "Hosts", "Referer-Hint"]) {
+      expect(read({ headers: [[name, "v"]] })(), name).toHaveProperty("url");
     }
   });
 
@@ -104,7 +123,14 @@ describe("the service's kept values (behaviour 61)", () => {
     for (const headers of ["X-A: 1", [["X-A"]], [["X-A", "1", "2"]], ["X-A"]]) {
       expect(refusal(read({ headers })), JSON.stringify(headers)).toContain(KEPT);
     }
-    for (const defaults of [{ a: 1 }, [["a"]], [[5, "x"]], [["a b", "x"]], [["store", ""]]]) {
+    for (const defaults of [
+      { a: 1 },
+      [["a"]],
+      [[5, "x"]],
+      [[undefined, "x"]],
+      [["a b", "x"]],
+      [["store", ""]],
+    ]) {
       expect(refusal(read({ defaults })), JSON.stringify(defaults)).toContain(KEPT);
     }
   });
@@ -181,6 +207,13 @@ describe("an index entry's derived values (behaviour 27), as a tampered index ho
     ["a source of no read", [{ header: "X-Token", from: { operation: ADD.id, field: "a" } }]],
   ])("%s is not usable", (_, derived) => {
     expect(refusal(call(withDerived(derived)))).toContain(NOT_USABLE);
+  });
+
+  test("a header that only holds a refused name may be derived", () => {
+    for (const header of ["X-Origin", "Hosts", "Referer-Hint"]) {
+      const index = withDerived([{ header, from: { cookie: "a" } }]);
+      expect(call(index)(), header).toHaveProperty("url");
+    }
   });
 
   test("a source whose own entry holds no recording is not usable", () => {

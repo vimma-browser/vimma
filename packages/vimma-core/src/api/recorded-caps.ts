@@ -42,6 +42,7 @@ const PAGES = "use the site's pages";
  * after `now`, left by a clock set back, is stamped `now`, so that it frees within a day.
  */
 function pruned(list: unknown, now: number): number[] {
+  // Stryker disable next-line ArrayDeclaration: every caller prunes or filters the list again
   if (!Array.isArray(list)) return [];
   return list
     .filter((t) => typeof t === "number" && Number.isFinite(t) && t > now - DAY_MS)
@@ -59,9 +60,12 @@ export class RecordedCounts {
    * @param times  epoch ms, ascending
    */
   constructor(times: Record<string, { reads: number[]; writes: number[] }> = {}) {
+    // Stryker disable next-line ArrayDeclaration: each list is pruned before it is read
     for (const [name, { reads = [], writes = [] }] of Object.entries(times)) {
       this.#times.set(name, {
+        // Stryker disable next-line MethodExpression,ArithmeticOperator,ArrowFunction: pruned sorts
         reads: [...reads].sort((a, b) => a - b),
+        // Stryker disable next-line MethodExpression,ArithmeticOperator,ArrowFunction: pruned sorts
         writes: [...writes].sort((a, b) => a - b),
       });
     }
@@ -117,6 +121,7 @@ export class RecordedCounts {
    * Counts `n` calls that were sent.
    */
   add(service: string, kind: RecordedKind, now: number, n = 1) {
+    // Stryker disable next-line ArrayDeclaration: the list is pruned before it is kept
     const times = this.#times.get(service) ?? { reads: [], writes: [] };
     const list = LIST[kind];
     times[list] = pruned([...times[list], ...Array(Math.max(0, n)).fill(now)], now);
