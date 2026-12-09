@@ -8,7 +8,7 @@
 // and the window's workspace, mode, find bar and hint mode are never touched: scrolls go to the
 // top frame without smooth scrolling (a background tab's refresh driver is throttled), finds go
 // through the tab's own finder, and history moves within the tab's own session history. Core
-// (agent-keys.mjs) parsed and whitelisted the steps; agent-commands.mjs asked first.
+// (agent-keys.ts) parsed and whitelisted the steps; agent-commands.mjs asked first.
 //
 // `f` lists the tab's visible links with labels (D12, D16; security.md M21), collected under the
 // tab's own key so the user's hint mode is left alone, and kept per tab and connection, bound to

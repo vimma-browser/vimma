@@ -1,4 +1,4 @@
-// Edges of the gate's queue (agent.mjs) that the weekly mutation run (#1693) found unpinned: the
+// Edges of the gate's queue (agent.ts) that the weekly mutation run (#1693) found unpinned: the
 // status line's list of write allowances, an offer without data, the cap on questions that wait
 // without a time limit, a task's end on one conversation only, `m` and `a` at the instant a mute
 // or a grant ends, and the ends of write allowances: a removed service, an unknown connection,

@@ -1,4 +1,4 @@
-// Fuzzing key notation (keys.mjs): config.toml bindings, `send-keys` over the control socket,
+// Fuzzing key notation (keys.ts): config.toml bindings, `send-keys` over the control socket,
 // keydown events. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";

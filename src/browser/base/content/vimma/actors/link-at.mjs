@@ -5,7 +5,7 @@
 // The links `gy` copies (docs/specs/copy-link-url.md decision 2), for VimmaChild: the link
 // around a caret, the links a selection is inside or overlaps, the links of a focused block,
 // and in the PDF viewer the link annotations drawn over the selection (decision 8). The reply is
-// bounded here and checked again in the parent (core link-urls.mjs).
+// bounded here and checked again in the parent (core link-urls.ts).
 
 import { LINK_URL_MAX, LINK_URLS_MAX, isScriptUrl } from "../core/link-urls.mjs";
 import { isPdfJsPrincipal } from "./pdf-view.mjs";

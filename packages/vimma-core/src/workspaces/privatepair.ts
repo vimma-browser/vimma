@@ -6,7 +6,7 @@
  * The private workspace's pair, whichever backend swaps it in place (docs/specs/private-swap.md
  * decisions 6 and 7, docs/specs/private-swap-macos.md decision 3): the normal window private was
  * entered from and the private window shown in its place, at most one of them hidden. Window
- * identifiers are opaque strings: Hyprland addresses for hyprswap.mjs, a per-window counter for
+ * identifiers are opaque strings: Hyprland addresses for hyprswap.ts, a per-window counter for
  * the native backend. Pure; in memory only.
  */
 

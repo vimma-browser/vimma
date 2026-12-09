@@ -7,13 +7,13 @@
  * every window. Loads and saves `<profile>/vimma-workspaces.json` (JSONFile: debounced, atomic,
  * with a backup and a shutdown flush), reconciles it with `[workspaces]` and with Firefox's
  * containers, and owns the container lifecycle: create, adopt, update, and remove only through
- * an explicit, confirmed delete (decision 7). The pure part is core's workspacedefs.mjs.
+ * an explicit, confirmed delete (decision 7). The pure part is core's workspacedefs.ts.
  * It also owns the temporary containers (docs/specs/temporary-containers.md): it creates them,
  * records them in the same file, deletes each when its last tab is gone, and deletes what a
- * crash left at the next start; core's tempcontainers.mjs holds their rules.
+ * crash left at the next start; core's tempcontainers.ts holds their rules.
  * And the agent conversations' containers (docs/specs/agent-chat-v2.md Behaviours 36-41): one
  * for each conversation of the built-in agent, inside the agent workspace, found by its name,
- * which core's agent-owners.mjs makes from the conversation's stored id.
+ * which core's agent-owners.ts makes from the conversation's stored id.
  */
 
 import {

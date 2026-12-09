@@ -11,7 +11,7 @@
  * shaped from (the spec's "A page can plant only shapes"). A proposal may therefore name only ids
  * the recording holds, of operations on the site's own hosts that Vimma can send, so that what the
  * user is asked about is what Vimma recorded; the question escapes and cuts each one
- * (agent/agent-prompt.mjs, docs/security/12-agents-mcp.md M90). Pure: ApiHost reads the seen
+ * (agent/agent-prompt.ts, docs/security/12-agents-mcp.md M90). Pure: ApiHost reads the seen
  * list and asks the gate, ConfigHost writes.
  */
 import { hasInvisible } from "../agent/agent-act.ts";
@@ -44,7 +44,7 @@ import type { FieldShape, RecordedDescription, RecordedOperation } from "./recor
 
 export { MAX_ONLY_IDS };
 
-/** A service's name (apis-file.mjs, NAME; agent-apis behaviour 2). */
+/** A service's name (apis-file.ts, NAME; agent-apis behaviour 2). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 
 /** A proposal as checkRecordedProposal accepted it. */
@@ -91,7 +91,7 @@ export type RecordedProposal = {
 /**
  * The values the filter of behaviours 57 and 58 kept beside a seen list. `scoped`: the values of
  * decision 61, each [name, value, ids] with the operations whose requests sent it, written only
- * by keptFor (recorded-constants.mjs); absent from a proposal's values, which keptFor made.
+ * by keptFor (recorded-constants.ts); absent from a proposal's values, which keptFor made.
  */
 export type KeptValues = {
   headers: [string, string][];
@@ -130,7 +130,7 @@ type ProposalState = {
  *   null; `constants`: the seen list's kept values
  * @returns `adds`: the ids the proposal adds to those in force, every id without a service in force. For
  *   a widening, `proposal.only` is the widened list, the ids in force and the added ones (as
- *   api-propose.mjs's Widening holds it), at most MAX_ONLY_IDS. The host passes `inForce` only for
+ *   api-propose.ts's Widening holds it), at most MAX_ONLY_IDS. The host passes `inForce` only for
  *   a service of this name made from this description: a new recording replaces the seen list
  *   (behaviour 14), and a try of the old one is not widened by a proposal of the new one.
  */
@@ -333,7 +333,7 @@ type Picked = {
  * The checks of the picker's keep (behaviour 20, decision 20), which the user made in Vimma's
  * own picker rather than an agent in a question: 1 to MAX_ONLY_IDS ids of the seen list, each
  * of an operation on the site's own hosts that Vimma can send, labels (`readOps`) only on kept
- * ids that `read_ops` turns into reads (recorded-index.mjs relabelRefusal), and a purpose of one
+ * ids that `read_ops` turns into reads (recorded-index.ts relabelRefusal), and a purpose of one
  * printable line. Ids are never renamed: the proposal holds the description's own.
  * @param description  the seen list the picker showed
  * @param values  its kept values, which the picker listed above its purpose prompt

@@ -139,7 +139,7 @@ const REASONS: readonly (readonly [readonly string[], string])[] = [
   ],
 ];
 
-/** Groups of actions.mjs that are the browser's own, never a page's. */
+/** Groups of actions.ts that are the browser's own, never a page's. */
 const USER_GROUPS = new Set([
   "Browser",
   "Developer tools",
@@ -237,7 +237,7 @@ function within(c: string, ranges: readonly (readonly [number, number])[]): bool
 
 /** Whether `s` holds a character of CONTROL. */
 const hasControl = (s: string) => [...s].some((c) => within(c, CONTROL));
-/** The default config's prefix is one key, `ctrl+b` (defaults.mjs), never a list. */
+/** The default config's prefix is one key, `ctrl+b` (defaults.ts), never a list. */
 type DefaultPrefix = { keys?: { prefix?: string } };
 /** The default prefix (ctrl+b): it and every binding after it are the user's. */
 const PREFIX = formatKey(parseKey((DEFAULT_CONFIG as DefaultPrefix).keys?.prefix!));

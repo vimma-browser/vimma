@@ -195,7 +195,7 @@ export function validateRoutes(value: unknown): RouteProblem[] {
 
 /**
  * Every problem of a `[routing]` table, paths relative to it, as config.toml's are checked
- * (config.mjs `validate`), for routes.toml (docs/specs/routes-file.md decision 4).
+ * (config.ts `validate`), for routes.toml (docs/specs/routes-file.md decision 4).
  */
 export function validateRouting(value: unknown): RouteProblem[] {
   if (!isTable(value))

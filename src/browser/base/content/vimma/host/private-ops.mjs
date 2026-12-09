@@ -6,7 +6,7 @@
 // as one more workspace. Every guarantee is Firefox's, because it is a private window; this
 // module finds, opens, focuses and closes those windows, and switches the normal window when
 // a key leaves private. Nothing here is written to disk (decision 8a): the workspace left is
-// kept in memory only. Core privatews.mjs holds the rules.
+// kept in memory only. Core privatews.ts holds the rules.
 
 import {
   PRIVATE_NAME,

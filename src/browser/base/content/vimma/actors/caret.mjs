@@ -5,7 +5,7 @@
 // Copy mode in one frame (spec: docs/specs/m1-copy-mode.md), for VimmaChild. Firefox's caret
 // browsing (F7) without its pref: the layout motions are nsISelectionController's, the methods
 // F7's key bindings call, and the caret is enabled on this document's PresShell only. Vim's
-// text motions (e, W, f, iw…) are computed by core motions.mjs over the text around the caret
+// text motions (e, W, f, iw…) are computed by core motions.ts over the text around the caret
 // (text-model.mjs) and set through the Selection API.
 
 import { findChar, firstNonBlank, textMotion, wordObject } from "../core/motions.mjs";
@@ -34,7 +34,7 @@ const MOVES = Object.freeze({
   paragraph_forward: ["paragraphMove", true],
 });
 /**
- * Text motions (core motions.mjs): whether the target is right after a character (prefer the
+ * Text motions (core motions.ts): whether the target is right after a character (prefer the
  * end of the node before it) or right before one.
  * @type {Readonly<Record<string, boolean>>}
  */

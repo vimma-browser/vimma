@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Firefox's permission prompts (doorhangers) from the keyboard (docs/specs/toolbar-toggle.md
-// decision 11a). The agent question line is the model (agent-prompt.mjs): `y` and `n`, counted
+// decision 11a). The agent question line is the model (agent-prompt.ts): `y` and `n`, counted
 // only once the prompt is armed, and never from a field. Esc stays Firefox's: the prompt runs
 // its own Esc action (PopupNotifications, `escAction`, the secondary one unless it says
 // otherwise). The notice after an add-on install takes them too, with `p` for its checkbox

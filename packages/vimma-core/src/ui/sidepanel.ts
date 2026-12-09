@@ -440,7 +440,7 @@ export function panelMove(
 }
 
 /**
- * One panel action (defaults.mjs `[modal.panel]`). A count moves (`4j`, `12G`) or picks the row
+ * One panel action (defaults.ts `[modal.panel]`). A count moves (`4j`, `12G`) or picks the row
  * for Enter (`4 Enter`); the other keys act on the highlighted row once whatever the count, so
  * `3x` cannot close three tabs by accident (docs/specs/side-panel-counts.md decision 4).
  * `shown` is panel.close_active_tab's tab, the one the window shows.

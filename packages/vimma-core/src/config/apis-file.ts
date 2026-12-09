@@ -55,7 +55,7 @@ const MAX_LIST_ITEM = 200;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 /** Whether `name` is a service's name (behaviour 2). */
 export const isServiceName = (name: string) => NAME.test(name);
-/** Operation ids as the converter keeps them (openapi-index.mjs, `ID`). */
+/** Operation ids as the converter keeps them (openapi-index.ts, `ID`). */
 const OPERATION_ID = /^[\w./:-]{1,100}$/;
 /** A header name: an RFC 9110 token. */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$/;
@@ -501,7 +501,7 @@ export function checkBase(
   if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) {
     return no("with a port from 1 to 65535");
   }
-  // `..;` is `..` to Tomcat and Spring, as openapi-index.mjs's pathTemplate says.
+  // `..;` is `..` to Tomcat and Spring, as openapi-index.ts's pathTemplate says.
   const dots = (s: string) => /^\.\.?$/.test(s.split(";")[0] ?? "");
   if (path.split("/").some((s, i) => i > 0 && (s === "" || dots(s)))) {
     return no("whose path has no empty, . or .. segment");

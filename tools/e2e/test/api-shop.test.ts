@@ -166,7 +166,7 @@ describe("createShop", () => {
   it("spends the session's token on a favourite, and places the basket as an order", () => {
     const shop = createShop(HOST);
     const token = json(shop.handle(req("GET", "/api/session", { user: "agent" }))).csrfToken;
-    // Long enough to be a derived value (recorded-derive.mjs MIN_DERIVED_CHARS).
+    // Long enough to be a derived value (recorded-derive.ts MIN_DERIVED_CHARS).
     expect(token).toBe("tok-00000001");
     const fav = (t: string) =>
       shop.handle(

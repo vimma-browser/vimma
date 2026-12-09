@@ -12,7 +12,7 @@ import { stripInvisible } from "./pdf.ts";
 export const LINK_URLS_MAX = 100;
 /**
  * A longer URL is not copied (decisions 3 and 6): HINT_REPLY_MAX_HREF, the cap of a hint's
- * link, written out because hints.mjs imports this module.
+ * link, written out because hints.ts imports this module.
  */
 export const LINK_URL_MAX = 8192;
 

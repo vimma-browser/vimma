@@ -145,7 +145,7 @@ describe("actions", () => {
   });
 });
 
-// The "did you mean" suggestion for config keys and values (config.mjs, routes.mjs, cmdline.mjs).
+// The "did you mean" suggestion for config keys and values (config.ts, routes.ts, cmdline.ts).
 describe("closest", () => {
   /** Plain Levenshtein distance, the reference closest() must agree with. */
   function distance(a: string, b: string) {

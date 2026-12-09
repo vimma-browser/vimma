@@ -34,7 +34,7 @@ const wrapped = (s: string) => `${UNTRUSTED_OPEN}\n${s}\n${UNTRUSTED_CLOSE}`;
 const bytes = (s: string) => new TextEncoder().encode(s);
 const FORM = "application/x-www-form-urlencoded";
 
-/** A request as api-request.mjs builds one, with only the fields these functions read. */
+/** A request as api-request.ts builds one, with only the fields these functions read. */
 const req = (over: Record<string, unknown> = {}) =>
   ({
     service: "pets",

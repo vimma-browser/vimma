@@ -1,4 +1,4 @@
-// Fuzzing the linear-time string edits (strings.mjs) that replaced regular expressions CodeQL
+// Fuzzing the linear-time string edits (strings.ts) that replaced regular expressions CodeQL
 // flagged as polynomial (js/polynomial-redos): each must agree with the expression it replaced on
 // any input, and stay fast on the long runs that made the expression slow.
 import { describe, expect, test } from "vitest";

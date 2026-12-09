@@ -624,7 +624,7 @@ function countItems(node: Node): number {
 }
 
 /**
- * One panel action: `panel.*` (j, k, Enter, Esc) and `bookmarks.*` (defaults.mjs
+ * One panel action: `panel.*` (j, k, Enter, Esc) and `bookmarks.*` (defaults.ts
  * `[modal.panel]`).
  * `bookmarklets`: the level in force (bookmarklets B1), `"none"` unless given.
  */

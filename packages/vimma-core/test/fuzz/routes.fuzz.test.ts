@@ -1,4 +1,4 @@
-// Fuzzing workspace routing (routes.mjs): `[[routes]]` rules and the URLs they match. A rule
+// Fuzzing workspace routing (routes.ts): `[[routes]]` rules and the URLs they match. A rule
 // that matched a host outside its domain would open that site with the workspace's cookies.
 // Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";

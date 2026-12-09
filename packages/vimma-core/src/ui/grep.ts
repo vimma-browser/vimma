@@ -33,7 +33,7 @@ export const GREP_CAPS = Object.freeze({
 const ELLIPSIS = "…";
 /** A line with something on it; white space between blocks makes blank lines, not lines. */
 const NOT_BLANK = /\S/;
-/** Line ends: a line break, a carriage return, a block boundary (motions.mjs BLOCK). */
+/** Line ends: a line break, a carriage return, a block boundary (motions.ts BLOCK). */
 const LINE_END = /[\n\r\u2029]/g;
 
 export type GrepQuery = {

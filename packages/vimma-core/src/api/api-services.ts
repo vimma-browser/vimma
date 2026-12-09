@@ -51,7 +51,7 @@ export const IDLE_MS = 10 * 60 * 1000;
 /** The longest a description's download and conversion may take. */
 export const DOWNLOAD_TIMEOUT_MS = 60 * 1000;
 
-/** A service's name (apis-file.mjs, NAME). */
+/** A service's name (apis-file.ts, NAME). */
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const USAGE =
   ":api takes nothing or list (the list), add [<description address>] [<name>], keep <name>, " +
@@ -360,7 +360,7 @@ export function tabAddSpec({
 /**
  * A token as the masked field took it (behaviour 5): printable ASCII only, without the spaces a
  * paste brings around it, at most MAX_TOKEN_CHARS. ASCII because a token goes in a header, which
- * carries bytes, and because the reply scrub (api-reply.mjs) then covers every spelling a reply
+ * carries bytes, and because the reply scrub (api-reply.ts) then covers every spelling a reply
  * can echo. A refusal never repeats what was typed.
  */
 export function checkToken(text: string): { token: string } | { error: string } {
@@ -410,7 +410,7 @@ export function checkBasic(text: string): { token: string } | { error: string } 
  * What a reply could echo of a basic authentication's pair (behaviour 53, decision 46): the pair,
  * its encoded form as `Authorization: Basic` carries it (with and without its `=` padding), and
  * the password, or the user name when the password is empty, since the name is then the key.
- * Each is matched in its own case (api-reply.mjs, Secret). The user name beside a password is no
+ * Each is matched in its own case (api-reply.ts, Secret). The user name beside a password is no
  * secret: replies name the user who signed in, and scrubbing it would hide that.
  * @param pair  as checkBasic took it
  */
@@ -683,7 +683,7 @@ const isFields = (fields: unknown, more: unknown) =>
 
 /**
  * Whether `body` has the shape the converter gives an operation's body, which a find's line and
- * a call read (openapi-index.mjs, Body).
+ * a call read (openapi-index.ts, Body).
  */
 function isBody(body: unknown) {
   return (
@@ -708,7 +708,7 @@ function isBody(body: unknown) {
 }
 
 const SCHEME_KINDS = new Set(["bearer", "header", "query", "basic", "oauth", "other"]);
-/** Whether `s` has the shape the converter gives a scheme (openapi-index.mjs, Scheme). */
+/** Whether `s` has the shape the converter gives a scheme (openapi-index.ts, Scheme). */
 const isScheme = (s: unknown) =>
   isObj(s) &&
   SCHEME_KINDS.has(s.kind as string) &&
@@ -716,7 +716,7 @@ const isScheme = (s: unknown) =>
   (s.name === "" || SCHEME_NAME.test(s.name));
 
 /**
- * Whether `t` has the shape the converter gives a server template (openapi-index.mjs,
+ * Whether `t` has the shape the converter gives a server template (openapi-index.ts,
  * ServerTemplate): an address, and for each variable a list of strings or null.
  */
 const isTemplate = (t: unknown) =>

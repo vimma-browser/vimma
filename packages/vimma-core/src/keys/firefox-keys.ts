@@ -787,7 +787,7 @@ export const FIREFOX_SHORTCUTS: readonly FirefoxShortcut[] = Object.freeze([
 type MacChange = string | null | (Partial<FirefoxShortcut> & { chord: string });
 
 /**
- * A macOS row Vimma's macOS defaults bind (defaults.mjs MAC_KEYS, docs/specs/macos-build.md
+ * A macOS row Vimma's macOS defaults bind (defaults.ts MAC_KEYS, docs/specs/macos-build.md
  * decision 29): every mode, and the page first, as on Linux, since none of these keys is
  * `reserved`.
  */

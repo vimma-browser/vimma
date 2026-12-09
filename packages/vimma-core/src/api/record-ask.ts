@@ -56,7 +56,7 @@ export class RecordAsks {
 
 /**
  * Why a recording had ended when its agent's stop came (behaviour 52), in the agent's words.
- * Each stop reason the result may carry (control.mjs, RECORD_STOPS) has words; an unknown one
+ * Each stop reason the result may carry (control.ts, RECORD_STOPS) has words; an unknown one
  * has neutral ones.
  */
 const END_WORDS: Record<string, string> = {

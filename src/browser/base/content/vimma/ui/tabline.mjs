@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The tab line (spec: docs/specs/tab-line.md): one row of text at the top of the window listing
-// the current workspace's tabs. vimma-core decides what it says (tabline.mjs); this module draws
+// the current workspace's tabs. vimma-core decides what it says (tabline.ts); this module draws
 // it into #navigator-toolbox before #nav-bar, at most once per frame, and never reads layout on
 // the render path: the row's width and its font's column come from a ResizeObserver, as the
 // status bar's do. It has no tab stop and no key handler (decision 17), and a pointer handler only

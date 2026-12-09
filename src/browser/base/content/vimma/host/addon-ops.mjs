@@ -467,7 +467,7 @@ export async function runAddonTarget(win, target, { missing = "refuse", label, t
 
 /**
  * Ids of the enabled, listed add-ons that are running: what the login key's `"auto"` chooses
- * among (core `page/logins.mjs`, resolveLoginManager).
+ * among (core `page/logins.ts`, resolveLoginManager).
  * @returns {Promise<string[]>}
  */
 export async function enabledAddonIds() {

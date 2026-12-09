@@ -596,7 +596,7 @@ export type SavedPage = {
   paths: string[][] | null;
   /**
    * the arrays, objects and scalars `value` holds, for the cap of a service's pages
-   * (api-pages.mjs MAX_PAGES_VALUES)
+   * (api-pages.ts MAX_PAGES_VALUES)
    */
   values: number;
 };

@@ -63,11 +63,11 @@ import type { RecordedCall } from "./recorded-index.ts";
  */
 const HOST =
   /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
-/** A GraphQL operation's name and persisted-query hash, as recorded-description.mjs keeps them. */
+/** A GraphQL operation's name and persisted-query hash, as recorded-description.ts keeps them. */
 const GRAPHQL_NAME = /^[A-Za-z_]\w{0,63}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const GRAPHQL_TYPES = ["query", "mutation", "subscription", "unknown"];
-/** Methods that are never a read (openapi-index.mjs's isRead). */
+/** Methods that are never a read (openapi-index.ts's isRead). */
 const NEVER_READ = ["DELETE", "PUT", "PATCH"];
 /** One name of a derived value's field path: FIELD_NAME without its dots. */
 const FIELD_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
@@ -75,7 +75,7 @@ const FIELD_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 const SHOWN = /^[\x21-\x7e]{1,64}$/;
 /**
  * The most elements a list body sends (decision 53): its write's question shows each field of
- * every one (api-agent.mjs WRITE_FIELDS), so more could not be shown.
+ * every one (api-agent.ts WRITE_FIELDS), so more could not be shown.
  */
 export const MAX_LIST_ELEMENTS = 32;
 /** Names listed in an error before "+N more". */
@@ -584,7 +584,7 @@ export function buildRecordedRequest(
     return unusable();
   }
   // Behaviour 56: the body's kept type, held to the format the entry sends, as the description's
-  // reader holds it (recorded-description.mjs bodyFormat).
+  // reader holds it (recorded-description.ts bodyFormat).
   const format =
     rec.graphql !== undefined
       ? isObj(rec.graphql) && rec.graphql.transport === "post"

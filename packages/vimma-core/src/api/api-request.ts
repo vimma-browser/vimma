@@ -68,7 +68,7 @@ const MAX_QUERY_VALUES = 100;
 const LISTED = 20;
 
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
-/** Path and query parameter names as the converter keeps them (openapi-index.mjs). */
+/** Path and query parameter names as the converter keeps them (openapi-index.ts). */
 const PARAM_NAME = /^[\w.\-[\]$@:~]{1,64}$/;
 /** A JSON media type as the converter recognises one. */
 const JSON_TYPE = /^application\/(?:[\w.+-]*\+)?json$/;
@@ -110,7 +110,7 @@ export type ApiRequest = {
    */
   headers?: ReadonlyArray<readonly [string, string]>;
   /**
-   * a recorded service's request (recorded-request.mjs): sent on the session channel with the
+   * a recorded service's request (recorded-request.ts): sent on the session channel with the
    * agent workspace's cookies for its host, Origin and Referer made from `from`; `graphql`: the
    * name and type of a GraphQL operation, which its write's question shows (recorded-apis
    * behaviour 26); `accept`: the `Accept` sent in place of Vimma's own, and `contentType` the
@@ -251,7 +251,7 @@ const readings = (name: string) => {
 
 /**
  * Throws when an index entry is not one the converter makes: a method, a path template, path
- * parameters matching the template, parameter names and a body as openapi-index.mjs keeps them.
+ * parameters matching the template, parameter names and a body as openapi-index.ts keeps them.
  */
 function checkOperation(op: Operation, service: string) {
   const unusable = () =>
@@ -584,7 +584,7 @@ export function buildRequest(
     if (op.body.required) fail(`${op.id} needs a body`);
   } else {
     // A recorded list body (recorded-apis decision 53) is a list of objects, sent as JSON; only
-    // recorded-request.mjs makes such an entry, and it holds the elements to the recorded names.
+    // recorded-request.ts makes such an entry, and it holds the elements to the recorded names.
     const list = op.body.list === true;
     if (list ? !Array.isArray(body) || !body.every(isObj) : !isObj(body)) {
       return fail(list ? "body is a list of objects" : "body is an object");

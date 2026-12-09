@@ -112,7 +112,7 @@ describe("recordedIndex", () => {
       recorded: {
         read: false,
         bodyFields: ["productId", "quantity"],
-        // Seen twice: drift counts no field missing (recorded-drift.mjs FIELDS_SEEN).
+        // Seen twice: drift counts no field missing (recorded-drift.ts FIELDS_SEEN).
         replyAlways: ["items", "total"],
         seen: 2,
         derived: [{ header: "X-CSRF-Token", from: { cookie: "csrf" } }],

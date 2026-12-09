@@ -5,8 +5,8 @@
 /**
  * How Vimma reads the words of a name, an id or a path (agent-apis behaviour 50), the account
  * and method-override names of recorded-apis behaviour 37, and the names of a search's words
- * (recorded-apis decision 51). A leaf: api-allowance.mjs, which offers a write's standing
- * allowance, recorded-constants.mjs, the filter of the values a recording keeps, and the code that
+ * (recorded-apis decision 51). A leaf: api-allowance.ts, which offers a write's standing
+ * allowance, recorded-constants.ts, the filter of the values a recording keeps, and the code that
  * sends a recorded service's `[defaults]` all read names by them. Pure.
  */
 /**
@@ -135,7 +135,7 @@ const SEARCH_WORDS = Object.freeze([
 ]);
 
 /**
- * Whether a path's last literal segment names a search (behaviour 68), as recorded-propose.mjs
+ * Whether a path's last literal segment names a search (behaviour 68), as recorded-propose.ts
  * isPostSearch reads it.
  * @param literal  the last literal segment
  */
