@@ -586,3 +586,101 @@ describe("a recording that sent no cookie", () => {
     expect(needsCookie({ ...shop(), withoutCookie: "true" } as any)).toBe(true);
   });
 });
+
+describe("readDescription holds a derived value's source to the format", () => {
+  const STORE = { storage: "visitor", host: "www.shop.example" };
+  const COOKIE = { cookie: "c" };
+  /** The refusal of GET with `list` as its derived parameters, after `edit`. */
+  const params = (list: unknown, edit: (d: any) => void = () => {}) =>
+    refusal(edited((d) => (edit(d), (op(d, GET).derivedParams = list))));
+  const from = (src: unknown) => params([{ in: "query", name: "lang", from: src }]);
+  const where = "operation get-api-products-p1 derivedParams";
+
+  test("each part of a parameter's source", () => {
+    expect(from(STORE)).toBeNull();
+    expect(from(null)).toBe(`${where} from is not an object`);
+    expect(from({ ...STORE, storage: "a b" })).toMatch(/names no storage key/);
+    expect(from({ ...STORE, host: "-x.shop.example" })).toMatch(/is not one of shop.example's/);
+    expect(from({ ...STORE, field: 5 })).toMatch(/field is not a path/);
+    expect(from({ cookie: 5 })).toMatch(/names no cookie/);
+    expect(from({ cookie: "c", x: 1 })).toMatch(`${where} from has an unknown key`);
+    expect(from({ operation: 5, field: "a" })).toMatch(/names no operation/);
+    expect(from({ operation: "a", field: 5 })).toMatch(/field is not a path/);
+    const header = edited((d) => (op(d, POST).derived[0].from = null));
+    expect(refusal(header)).toBe("operation post-api-basket-items derived from is not an object");
+  });
+
+  test("each parameter's place and name", () => {
+    expect(params("x")).toBe(`${where} is not a list`);
+    expect(params([{ in: "header", name: "lang", from: COOKIE }])).toMatch(/in is not path/);
+    expect(params([{ in: "query", name: 5, from: COOKIE }])).toBe(
+      `${where} names no name, which is not a query parameter of it`,
+    );
+    expect(params([{ in: "query", name: "lang", from: COOKIE, x: 1 }])).toMatch(/unknown key/);
+    const paths = (path: string) => (d: any) => (op(d, GET).path = path);
+    const ten = Array.from({ length: 10 }, (_, i) => `{p${i + 1}}`).join("/");
+    expect(params([{ in: "path", name: "p10", from: COOKIE }], paths(`/a/${ten}`))).toBeNull();
+    const across = [{ in: "path", name: "p1}/{p2", from: COOKIE }];
+    expect(params(across, paths("/a/{p1}/{p2}"))).toMatch(/names "p1}\/{p2"/);
+    const queries = Array.from({ length: 16 }, (_, i) => `q${i}`);
+    const sixteen = queries.map((q) => ({ in: "query", name: q, from: { ...STORE, storage: q } }));
+    expect(params(sixteen, (d) => (op(d, GET).query = queries))).toBeNull();
+  });
+
+  test("a body parameter only of a REST operation's JSON object or form", () => {
+    const body = (id: string, b: unknown) =>
+      refusal(
+        edited((d) => {
+          op(d, id).body = b;
+          op(d, id).derivedParams = [{ in: "body", name: "x", from: COOKIE }];
+        }),
+      );
+    expect(body(POST, { type: "json", fields: { x: "string" } })).toBeNull();
+    expect(body(GQL, { type: "json", fields: { x: "string" } })).toMatch(/not a body parameter/);
+    expect(body(POST, { type: "other", contentType: "a/b" })).toMatch(/not a body parameter/);
+    const list = { type: "json", list: true, fields: { x: "string" } };
+    expect(body(POST, list)).toMatch(/not a body parameter/);
+  });
+});
+
+describe("readDescription refuses each value of the wrong kind", () => {
+  const at = (edit: (o: any, d: any) => void, id = GET) =>
+    refusal(edited((d) => edit(op(d, id), d)));
+
+  test("an operation's parts", () => {
+    expect(refusal(edited((d) => (d.operations = [null])))).toBe("operation 1 is not an object");
+    expect(at((o) => (o.id = 5))).toMatch(/^operation 2 has an id/);
+    expect(refusal(edited((d) => delete d.dropped))).toBe("the description has no dropped");
+    expect(at((o) => (o.method = ["GET"]))).toMatch(/method/);
+    expect(at((o) => (o.headers = ["X-A", "x-a"]))).toMatch(/twice/);
+    expect(at((o) => (o.reply = null))).toMatch(/reply is not a map/);
+    expect(at((o) => (o.reply = { x: null }))).toMatch(/holds a shape it cannot read/);
+    expect(at((o) => (o.reply = { a: { b: { c: { d: "string" } } } }))).toMatch(/deeper/);
+    expect(at((o) => (o.path = 5))).toMatch(/path is not/);
+    expect(at((o) => (o.path = `/${"a".repeat(2047)}`))).toBeNull();
+    expect(at((o) => (o.path = "/a{"))).toMatch(/names its parameters/);
+    expect(at((o) => (o.status = 100))).toBeNull();
+    expect(at((o) => (o.status = 599))).toBeNull();
+    expect(at((o) => (o.created = false))).toMatch(/created is not true/);
+    expect(at((o) => (o.method = "HEAD"), POST)).toMatch(/HEAD with a body/);
+  });
+
+  test("a GraphQL shape's parts", () => {
+    const g = (edit: (g: any) => void) => at((o) => edit(o.graphql), GQL);
+    expect(g((g) => (g.name = ["Search"]))).toMatch(/name is not/);
+    expect(g((g) => (g.type = "other"))).toMatch(/type is not/);
+    expect(g((g) => (g.variables = []))).toMatch(/variables is not a map/);
+    expect(g((g) => (g.variables = null))).toMatch(/variables is not a map/);
+    expect(g((g) => (g.hash = ["0".repeat(64)]))).toMatch(/hash/);
+  });
+
+  test("the description's own parts", () => {
+    expect(readDescription(5 as never)).toEqual({ error: "the description is not text" });
+    expect(refusal([])).toBe("the description is not an object");
+    expect(readDescription("{")).toEqual({ error: "the description is not JSON" });
+    expect(refusal(edited((d) => (d.telemetry = -1)))).toMatch(/telemetry/);
+    for (const day of [["2026-01-01"], "0000-01-01", "2026-02-30"]) {
+      expect(refusal(edited((d) => (d.recorded = day)))).toMatch(/recorded/);
+    }
+  });
+});

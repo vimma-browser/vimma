@@ -328,6 +328,7 @@ export class DerivedTracker {
     reply,
     params = [],
     pageHost = "",
+    // Stryker disable next-line ArrayDeclaration: its entry's value, one letter, fails VALUE
     storage = [],
   }: ObservedRequest): { matched: string[]; unheld: string[] } {
     const matched: string[] = [];
@@ -531,6 +532,7 @@ export class DerivedTracker {
         const header = target.headers.find((h) => h.toLowerCase() === lower);
         if (header === undefined || tokenHeaderProblem(header) !== null) continue;
         const choice = this.#choose(id, candidates, byId, false);
+        // Stryker disable next-line StringLiteral: #choose gives a header no storage source
         if (choice && !("storage" in choice)) list.push({ header, from: choice });
       }
       if (list.length > 0) first.set(id, list);
@@ -594,6 +596,7 @@ export class DerivedTracker {
     }
     // A page storage entry needs no call either (behaviour 71); never a header's source, since a
     // header taken from page storage is often a bearer credential.
+    // Stryker disable next-line ArrayDeclaration: its one string is not of kind "s"
     for (const c of param ? sorted : []) {
       const [kind, host, storage, field] = c.split(SEP) as [string, string, string, string];
       if (kind !== "s") continue;
@@ -759,6 +762,7 @@ function valueOf(
     if (typeof text !== "string" || text.length > MAX_STORAGE_ITEM_CHARS) return undefined;
     if (from.field === undefined) {
       // An entry that has become a JSON object is not the whole value the recording saw.
+      // Stryker disable next-line StringLiteral: an object not led by "{" has a space: VALUE fails
       if (text.startsWith("{")) {
         try {
           if (isRecord(JSON.parse(text))) return undefined;

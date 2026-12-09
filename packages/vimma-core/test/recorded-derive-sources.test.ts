@@ -15,9 +15,11 @@ import {
   withoutDerivedFields,
   type JarCookie,
 } from "../src/api/recorded-derive.ts";
+import { comparatorOf, expectOrderSigns } from "./comparator.ts";
 import type { DerivedParam, RecordedOperation } from "../src/api/recorded-description.ts";
 
 const TOKEN = "tok-3f9a1c7e5b2d4a6c";
+const OTHER = "tok-8e1d2c3b4a596877";
 const HOST = "www.shop.example";
 
 /** A recorded operation with the parts the tracker reads. */
@@ -724,5 +726,191 @@ describe("sentCookies, read narrowly (RA12)", () => {
     expect(sentCookies([cookie({ path: "/account/" })], "https://shop.example/basket")).toEqual(
       new Map(),
     );
+  });
+});
+
+describe("each rule of the tracker on its own", () => {
+  type Sent = Parameters<DerivedTracker["request"]>[0];
+  /** Sends a request of `add` with nothing set but `over`. */
+  const send = (t: DerivedTracker, over: Partial<Sent>, times = 1) => {
+    const base: Sent = { op: "add", read: false, reply: undefined, headers: [], cookie: "" };
+    for (let i = 1; i < times; i++) t.request({ ...base, ...over });
+    return t.request({ ...base, ...over });
+  };
+  const read = (t: DerivedTracker, op: string, reply: unknown, over: Partial<Sent> = {}) =>
+    send(t, { op, read: true, reply, ...over });
+  const fromCookie = (cookie: string, value = TOKEN) => {
+    const t = tracker();
+    send(t, { headers: [["X-T", value]], cookie });
+    return t.sources([op("add", { headers: ["X-T"] })], ids("add")).get("add");
+  };
+
+  test("a cookie is unquoted only between two quotes, and one without a name takes a place", () => {
+    expect(fromCookie(`x="${TOKEN}`, `"${TOKEN}`)).toHaveLength(1);
+    expect(fromCookie(`x=${TOKEN}"`, `${TOKEN}"`)).toHaveLength(1);
+    const fill = Array.from({ length: 127 }, (_, i) => `c${i}=v`).join("; ");
+    expect(fromCookie(`${fill}; =v; x=${TOKEN}`)).toBeUndefined();
+  });
+
+  test("a reply or a storage entry that is no object, or only looks like one, is no source", () => {
+    for (const reply of [undefined, null, { a: null, b: { c: null } }]) {
+      expect(() => read(tracker(), "r", reply)).not.toThrow();
+    }
+    expect(storageStrings([["s", ` {"id":"${TOKEN}"}`]])).toEqual([]);
+    const full = Object.fromEntries(Array.from({ length: 256 }, (_, i) => [`f${i}`, TOKEN]));
+    const entries: [string, string][] = [
+      ["s", JSON.stringify(full)],
+      ["t", TOKEN],
+    ];
+    expect(storageStrings(entries)).toHaveLength(256);
+  });
+
+  test("a parameter only where the operation holds it", () => {
+    const from = (
+      place: "path" | "query" | "body",
+      name: string,
+      o: Partial<RecordedOperation>,
+    ) => {
+      const t = tracker();
+      send(t, { cookie: `c=${TOKEN}`, params: [[place, name, TOKEN]] }, 3);
+      return t.params([op("add", o)], ids("add")).get("add");
+    };
+    expect(from("query", "q", { kind: "graphql", query: ["q"] })).toBeUndefined();
+    expect(from("path", "1", { path: "/a/x{p1}" })).toBeUndefined();
+    expect(from("path", "1", { path: "/a/{p1}x" })).toBeUndefined();
+    expect(from("path", "5", { path: "/a/{p1}" })).toBeUndefined();
+    const list = { type: "json", list: true, fields: { id: "string" } } as const;
+    expect(from("body", "id", { body: list })).toBeUndefined();
+  });
+
+  test("a read's field the shape does not hold, or a GraphQL read, is no parameter's source", () => {
+    const t = tracker();
+    read(t, "s", { data: { token: TOKEN } });
+    send(t, { headers: [["X-T", TOKEN]], params: [["query", "q", TOKEN]] }, 3);
+    const add = op("add", { headers: ["X-T"], query: ["q"], read: false });
+    expect(t.sources([op("s", { reply: {} }), add], ids("s", "add")).size).toBe(0);
+    const gql = {
+      kind: "graphql",
+      path: "/graphql",
+      reply: { data: { token: "string" } },
+    } as const;
+    expect(t.params([op("s", gql), add], ids("s", "add")).size).toBe(0);
+    // A key whose id the description does not hold is passed over.
+    expect(t.sources([add], new Map([["add", "gone"]])).size).toBe(0);
+  });
+
+  test("a reply's index keeps a value's last 8 sources, each once", () => {
+    const run = (sources: string[]) => {
+      const t = tracker();
+      for (const s of sources) read(t, s, { token: TOKEN });
+      send(t, { headers: [["X-T", TOKEN]] });
+      const operations = [
+        op("good", { reply: { token: "string" } }),
+        op("add", { headers: ["X-T"] }),
+      ];
+      return t.sources(operations, ids(...sources, "add")).get("add");
+    };
+    expect(run(["bad", "good", ...Array(8).fill("bad")])).toHaveLength(1);
+    expect(run(["good", ...Array.from({ length: 8 }, (_, i) => `bad${i}`)])).toBeUndefined();
+    // Cookies first: 8 of them leave no room for a read.
+    const t = tracker();
+    read(t, "s", { token: TOKEN });
+    send(t, { headers: [["X-T", TOKEN]], cookie: fill8() });
+    expect(t.size.candidates).toBe(8);
+  });
+  const fill8 = () => Array.from({ length: 8 }, (_, i) => `c${i}=${TOKEN}`).join("; ");
+
+  test("a read is passed over as its own source, not ending the search for another", () => {
+    const t = tracker();
+    read(t, "a1", { token: TOKEN });
+    read(t, "b", { token: TOKEN });
+    read(t, "a2", {}, { headers: [["X-T", TOKEN]] });
+    const operations = [
+      op("a", { headers: ["X-T"], reply: { token: "string" } }),
+      op("b", { reply: { token: "string" } }),
+    ];
+    const idOf = new Map([
+      ["a1", "a"],
+      ["a2", "a"],
+      ["b", "b"],
+    ]);
+    expect(t.sources(operations, idOf).get("a")).toEqual([
+      { header: "X-T", from: { operation: "b", field: "token" } },
+    ]);
+  });
+
+  test("a value of 32 characters that matched storage is held, its one source counted once", () => {
+    const t = tracker();
+    const value = `v-${"a".repeat(30)}`;
+    const storage: [string, string, string][] = [["k", "", value]];
+    expect(send(t, { params: [["query", "s", value]], pageHost: HOST, storage }).unheld).toEqual(
+      [],
+    );
+    expect(t.size.candidates).toBe(1);
+  });
+
+  test("storageValues names only a parameter derived from storage, and no other value", () => {
+    const t = tracker();
+    const storage: [string, string, string][] = [["k", "", TOKEN]];
+    send(t, { cookie: `c=${TOKEN}`, params: [["query", "s", TOKEN]], pageHost: HOST, storage }, 3);
+    expect(t.storageValues([op("add", { query: ["s"] })], ids("add"))).toEqual([]);
+  });
+
+  test("no list is kept for an operation whose derived values all come from a chained read", () => {
+    const t = tracker();
+    for (let i = 0; i < 3; i++) {
+      read(t, "s", { token: OTHER }, { cookie: `c=${TOKEN}`, params: [["query", "q", TOKEN]] });
+      send(t, { params: [["query", "p", OTHER]] });
+    }
+    const params = [
+      op("s", { query: ["q"], reply: { token: "string" } }),
+      op("add", { query: ["p"] }),
+    ];
+    expect(t.params(params, ids("s", "add")).has("add")).toBe(false);
+    const u = tracker();
+    read(u, "r", { a: TOKEN });
+    read(u, "s", { token: OTHER }, { headers: [["X-S", TOKEN]] });
+    send(u, { headers: [["X-T", OTHER]] });
+    const chained = [
+      op("r", { reply: { a: "string" } }),
+      op("s", { headers: ["X-S"], reply: { token: "string" } }),
+      op("add", { headers: ["X-T"] }),
+    ];
+    expect([...u.sources(chained, ids("r", "s", "add")).keys()]).toEqual(["s"]);
+  });
+
+  test("derivedStorage sorts by code units", () => {
+    const params = ["b", "a"].map((n): DerivedParam => ({
+      in: "query",
+      name: n,
+      from: { storage: n, host: n },
+    }));
+    const cmp = comparatorOf<string>(
+      () => derivedStorage(params),
+      (x) => typeof x === "string",
+    );
+    expectOrderSigns(cmp, ["B", "a", "b"], "a");
+  });
+});
+
+describe("a value fetched for a call, read narrowly", () => {
+  const fetched = (field: string | undefined, entry: string) =>
+    derivedParamValues([{ in: "query", name: "s", from: { storage: "k", host: HOST, field } }], {
+      cookies: new Map(),
+      replies: new Map(),
+      storage: new Map([[`${HOST}\u0000k`, entry]]),
+    });
+
+  test("never through a list, from an entry over 64 KiB, or a whole entry that is an object", () => {
+    expect(fetched("a.0", JSON.stringify({ a: [TOKEN] }))).toHaveProperty("missing");
+    const big = JSON.stringify({ id: TOKEN, pad: "x".repeat(65_536) });
+    expect(fetched("id", big)).toHaveProperty("missing");
+    expect(fetched(undefined, `{${TOKEN}`)).toEqual(new Map([["query s", `{${TOKEN}`]]));
+  });
+
+  test("withoutDerivedFields passes over a list on the path, and takes out no list as a value", () => {
+    const text = JSON.stringify({ a: [{ b: TOKEN }], c: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const left = JSON.stringify({ a: [{ b: TOKEN }] });
+    expect(withoutDerivedFields(text, ["a.0.b", "c"])).toEqual({ text: left, values: [] });
   });
 });
