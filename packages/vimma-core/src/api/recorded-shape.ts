@@ -409,11 +409,15 @@ export function readPathRefusal(
   if (built.basket) return "basket";
   // The mutants of `own` and of this branch are equivalent: `card` is one of EXCLUDE_WORDS, so
   // payingWords below gives "card" for every path this branch answers.
+  // A next-line comment reaches only the first line of a chain, so the rest are disabled to the
+  // restore below.
+  // Stryker disable StringLiteral,BooleanLiteral,Regex: see above
   // Stryker disable next-line MethodExpression: see above
   const own = template
     .split("/")
     .filter((seg) => !/[{}]/.test(seg))
     .flatMap((seg) => wordsOf(seg));
+  // Stryker restore StringLiteral,BooleanLiteral,Regex
   // Stryker disable next-line MethodExpression,ArrowFunction,ArrayDeclaration,BlockStatement: ditto
   if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
     return "card";
