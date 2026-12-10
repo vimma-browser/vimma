@@ -264,23 +264,25 @@ informational, and a failure there blocks a merge only in a file the pull reques
 processes and how they talk, a line for every folder, the dependencies between them and the trust
 boundaries. [docs/README.md](docs/README.md) says which document covers what. The top level:
 
-| Path                              | What                                                                                                                                                             |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/vimma-core/`            | Pure ES modules with no Firefox imports: keys, actions, keymap, dispatcher, config, theme, the browser model, the agent logic. Vitest.                           |
-| `src/browser/base/content/vimma/` | Our browser code: key host, actors, UI, workspaces, split panes, config, control socket, agents. `core/` is copied in by `sync-core`.                            |
-| `src/**/*.patch`                  | The small upstream patches, each listed in [ADR-003](docs/adr/003-own-files-minimal-patches.md).                                                                 |
-| `configs/`                        | mozconfigs, branding inputs and the updater's certificates.                                                                                                      |
-| `tests/`                          | Mochitests (`browser/`), socket-driven e2e scenarios (`e2e/`) and contract fixtures (`contract/`).                                                               |
-| `tools/`                          | vimma-ctl (Rust), the e2e harness, builds and packaging, the upstream autopilot, release and update tooling, and the lints.                                      |
-| `.github/workflows/`              | CI, nightly and scheduled checks, the upstream autopilot, release and publishing.                                                                                |
-| `docs/`                           | [User guide](docs/guide.md), [bindings](docs/bindings.md), [limits](docs/limits.md), [roadmap](docs/roadmap.md), specs, ADRs, [runbook](docs/runbook/README.md). |
+| Path                              | What                                                                                                                                                                       |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/vimma-core/`            | Pure ES modules with no Firefox imports: keys, actions, keymap, dispatcher, config, theme, the browser model, the agent logic. Vitest.                                     |
+| `src/browser/base/content/vimma/` | Our browser code: key host, actors, UI, workspaces, split panes, config, control socket, agents. `core/` is copied in by `sync-core`, `erased/` written by `sync-browser`. |
+| `src/**/*.patch`                  | The small upstream patches, each listed in [ADR-003](docs/adr/003-own-files-minimal-patches.md).                                                                           |
+| `configs/`                        | mozconfigs, branding inputs and the updater's certificates.                                                                                                                |
+| `tests/`                          | Mochitests (`browser/`), socket-driven e2e scenarios (`e2e/`) and contract fixtures (`contract/`).                                                                         |
+| `tools/`                          | vimma-ctl (Rust), the e2e harness, builds and packaging, the upstream autopilot, release and update tooling, and the lints.                                                |
+| `.github/workflows/`              | CI, nightly and scheduled checks, the upstream autopilot, release and publishing.                                                                                          |
+| `docs/`                           | [User guide](docs/guide.md), [bindings](docs/bindings.md), [limits](docs/limits.md), [roadmap](docs/roadmap.md), specs, ADRs, [runbook](docs/runbook/README.md).           |
 
 ## TypeScript in tools/
 
-Code Firefox loads (`src/`) is JavaScript with JSDoc types
-([ADR-004](docs/adr/004-javascript-jsdoc.md)); `packages/vimma-core/src` is moving to TypeScript
-erased by sync-core ([ADR-027](docs/adr/027-core-typescript-erased.md), "TypeScript in
-vimma-core" below). The Node-side tools under `tools/` move to TypeScript
+The code Firefox loads from `src/browser/base/content/vimma/` is moving from JavaScript with
+JSDoc types ([ADR-004](docs/adr/004-javascript-jsdoc.md)) to TypeScript erased by sync-browser
+([ADR-028](docs/adr/028-browser-typescript-erased.md), "TypeScript in the browser code" below);
+`packages/vimma-core/src` is TypeScript erased by sync-core
+([ADR-027](docs/adr/027-core-typescript-erased.md), "TypeScript in vimma-core" below). The
+Node-side tools under `tools/` move to TypeScript
 that Node runs as it is ([ADR-025](docs/adr/025-typescript-for-tools.md)), one area (a folder of
 `tools/`) per pull request, and so do vimma-core's tests (`packages/vimma-core/test/`, #1114), one
 group of test files per pull request; new core tests are written as `.ts`. `npm run typecheck`,
@@ -370,8 +372,8 @@ vimma-core's modules moved from `.mjs` with JSDoc to `.ts`, one folder per pull 
 sync-core` replaces each `.ts` module's types with spaces and writes `core/<name>.mjs`, so a stack
 trace's line and column point at the same place in the `.ts` file. It fails when the erased text
 differs from the source by anything but blanks, or when the stripper (amaro) meets syntax it
-cannot erase. The code under `src/browser/base/content/vimma/` stays JavaScript with JSDoc
-(ADR-027, decision 11).
+cannot erase. The code under `src/browser/base/content/vimma/` converts in the same way, to
+`.mts` ("TypeScript in the browser code" below).
 
 Writing a core module in TypeScript:
 
@@ -445,6 +447,99 @@ and with these differences, which the browser modules' conversion
   comment rather than raise the limit.
 - A spec that names a converted `.mjs` file is not edited: `docs/specs/README.md` notes the
   rename once for every spec.
+
+### TypeScript in the browser code
+
+The modules Firefox loads from `src/browser/base/content/vimma/` are moving from `.mjs` with
+JSDoc to `.mts`, one slice per pull request (#2174,
+[ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/` and live grep's
+`actors/grep-matcher.mts` and `actors/grep-worker.mts` are converted; every other module is still
+`.mjs` with JSDoc and is listed in `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
+mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay JavaScript
+(ADR-028, decision 15).
+
+Firefox still loads JavaScript. `npm run sync-browser` replaces the types of each
+`<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder
+that mirrors the others; `Foo.sys.mts` becomes `Foo.sys.mjs`. `jar.mn` packages the erased file
+under the URL the module always had, `chrome://browser/content/vimma/<path>/<name>.mjs`, so no
+import, actor registration, worker URL, page `<script>` or mochitest changes when a module
+converts, and a stack trace's line and column point at the same place in the `.mts` file. The
+step uses sync-core's stripper and check: it fails when the erased text differs from the source
+by anything but blanks, or when amaro meets syntax it cannot erase, and it removes an erased file
+whose source is gone. Never edit a file under `erased/`: the next run overwrites it.
+
+`npm run import`, `npm start`, `npm run mochitest`, `npm run e2e` and `npm run typecheck` run
+sync-core and sync-browser first, so an edit to a module that exists applies at the next launch
+through those commands, as an edit to a `.mjs` module does. A build started any other way (its
+binary run by hand) loads the files of the last sync: run `npm run sync-browser` first. The type
+check reads the `.mts` sources, never `erased/`.
+
+Writing a browser module in TypeScript:
+
+- A new module is `.mts` (`Name.sys.mts` for a system module). `tools/test/mjs-ratchet.test.ts`
+  fails on a browser `.mjs` module that is not on the allowlist, with "write it as .mts".
+- Its `jar.mn` line names the erased file as the source and keeps the `.mjs` URL:
+  `content/browser/vimma/host/tab-ops.mjs (erased/host/tab-ops.mjs)`. The layering check
+  (`npm run layering`, part of `npm run lint`) accepts a source under `erased/` only at exactly
+  the module's URL path, with a tracked `.mts` source and no `.mjs` twin
+  ([docs/security/12-agents-mcp.md](docs/security/12-agents-mcp.md), "Packaging and file types").
+- After adding, moving or removing a module, run `npm run gen-vimma-modules`, then
+  `npm run import` and `npx surfer build --ui` (in a lane,
+  `node tools/artifact-build/artifact-build.ts`): Surfer makes the links and the build records
+  each install. `npm start`, `npm run mochitest` and `npm run e2e` stop with "the build is older
+  than jar.mn" and these commands when a built link does not lead to the file `jar.mn` names.
+- An import keeps the specifier Firefox resolves at run time: `./x.mjs`, `../core/y.mjs` or a
+  `chrome://` URL, whether the module it names is `.mjs` or `.mts`. The type checker resolves
+  `./x.mjs` to `x.mts`, from a `.mts` module, from a `.mjs` module and from a JSDoc `@import` or
+  `import("./x.mjs").T`. A type-only import is `import type`.
+- Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
+  no `<T>x` cast (amaro rejects it; write `x as T`). The root `tsconfig.json` sets
+  `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first.
+  Keep a return type on the line of its `)` and end the line before a type alias with `;`: in
+  the other layouts amaro moves text instead of blanking it, and the step refuses the file.
+- A class field is declared with `declare` (`declare keys: string[];`): a plain `keys: string[];`
+  survives erasure as a property definition and changes the program.
+- The declarations of Firefox's own interfaces stay hand-written in `types/`
+  (`types/firefox.d.ts`, `types/firefox-modules.d.ts`); a module's types need no import for them.
+- eslint lints the `.mts` source and ignores `erased/`. A block of `eslint.config.mjs` that
+  allows an interface in one named module matches both suffixes (`ApiHost.sys.{mjs,mts}`); a new
+  block is written the same way, so a rename cannot drop the restriction.
+- Semgrep and CodeQL read `.mts` files ([runbook](docs/runbook/ci-security-scanning.md)).
+
+Converting a slice follows "TypeScript in tools/" above (rename alone in its own commit, then
+types to syntax and nothing else), with `Part of #2174` and these differences:
+
+- A slice follows the order and the sizes of ADR-028, decisions 13 and 14: one conversion pull
+  request is open at a time, it holds at most about 4,000 lines and only files that no open pull
+  request touches, and the security-sensitive folders come last.
+- Rename with `git mv x.mjs x.mts`. In the same pull request, change each module's `jar.mn`
+  source to `erased/<path>/<name>.mjs`, take the module off
+  `tools/test/browser-mjs-allowlist.txt`, and run `npm run gen-vimma-modules`. No importer
+  changes.
+- `/** @type {T} */ (x)` becomes `x as T`; a JSDoc `@import` becomes `import type`; a
+  `@typedef` becomes a `type` or an `interface`, exported when another module imports it. No
+  added type is `any`, and no `as` stands where the JavaScript checked a value at run time.
+- The proof is `node tools/core-ts.ts same-program origin/main`: each converted module, with its
+  types erased, must parse to the same program as the `.mjs` of its name at the base, positions
+  and comments aside. A field without `declare`, a type import that became a run-time import or
+  an edited condition fails it. The browser code has no mutation testing, so this check and the
+  mochitests carry the proof. A type error that needs a change of logic is fixed first, in its
+  own pull request against the `.mjs` file.
+- Rebuild the lane after the rename (`npm run import`, then
+  `node tools/artifact-build/artifact-build.ts`), and run the mochitests and e2e scenarios of the
+  converted modules. A slice with a module that a content process loads also runs the e2e
+  scenario `m0-content-actor`, which keeps the default content sandbox and fails on
+  `Failed to load chrome://browser/content/vimma/…`.
+- Rename the paths that `docs/security/`, `ARCHITECTURE.md`, comments and `eslint.config.mjs`
+  name, and run `npm run security-links`. A spec that names a converted `.mjs` file is not
+  edited: `docs/specs/README.md` notes the rename once for every spec.
+- Code scanning keys an alert to its file path, so an alert that was dismissed on `x.mjs` is
+  raised again on `x.mts`. List those alerts in the pull request; only the maintainer dismisses
+  an alert.
+- A slice of `ctl/`, `actors/`, `services/`, `updates/` or `host/AgentGate.sys.mjs` gets a
+  security review by a session that did not write it, and `updates/` an update rehearsal as well
+  ([runbook](docs/runbook/ci-update-keys-and-update-host.md)). Every other slice gets a reviewer
+  who runs the same-program check again and reads the diff of types (ADR-028, decision 16).
 
 ## How Vimma is built
 

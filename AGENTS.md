@@ -35,7 +35,9 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   `tools/` and vimma-core's tests are moving to TypeScript that Node runs unbuilt (ADR-025), and
   `packages/vimma-core/src` to TypeScript whose types sync-core erases on the way to the browser
   (ADR-027; `CONTRIBUTING.md`, "TypeScript in vimma-core"). The code Firefox loads from
-  `src/browser/base/content/vimma/` stays JavaScript with JSDoc.
+  `src/browser/base/content/vimma/` is moving the same way, from `.mjs` with JSDoc to `.mts`
+  whose types sync-browser erases (ADR-028; `CONTRIBUTING.md`, "TypeScript in the browser code");
+  a module not yet converted stays JavaScript with JSDoc.
 - `npm run lint`: eslint, prettier, the Markdown and comment wording checks (`tools/md-wording`),
   spec-lint, and arch-lint (`ARCHITECTURE.md` names every `vimma/` folder, `tools/` folder and
   workflow).
@@ -55,8 +57,13 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 - `npm run gen-update-keys`: regenerate the pinned update keys
   (`packages/vimma-core/src/updates/update-keys.ts`) after changing the updater's certificates
   (`configs/updater/*.der`).
-- `npm run import`: sync-core plus surfer import (symlinks `src/` and `tests/` into `engine/`);
-  rerun after editing `packages/vimma-core`.
+- `npm run import`: sync-core and sync-browser plus surfer import (symlinks `src/` and `tests/`
+  into `engine/`); rerun after adding, moving or removing a module or a `jar.mn` line, then
+  rebuild the UI.
+- `npm run sync-browser`: erase the types of the browser modules written as `.mts` into the
+  git-ignored `src/browser/base/content/vimma/erased/`, which `jar.mn` packages. It and
+  sync-core run first in `npm run import`, `npm start`, `npm run mochitest`, `npm run e2e` and
+  `npm run typecheck`, so an edit to a module that exists applies at the next launch.
 - `npx surfer build --ui`: rebuild the UI only; plain `./mach build` in `engine/` after a
   `moz.build` change. It exits 0 even when make fails: grep the log for `E`.
 - `npm start`: launch the dev build with its own profile and the prefs a dev build needs.
@@ -89,6 +96,13 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   modules still to convert. A conversion changes no logic, and
   `node tools/core-ts.ts same-program origin/main` proves it (`CONTRIBUTING.md`, "TypeScript in
   vimma-core").
+- **New browser modules are `.mts`.** Under `src/browser/base/content/vimma/` a new module is
+  TypeScript, packaged by a `jar.mn` line that names its erased copy
+  (`content/browser/vimma/<path>/<name>.mjs (erased/<path>/<name>.mjs)`), and imported as
+  `./<name>.mjs` or by its `chrome://` URL as before. `tools/test/mjs-ratchet.test.ts` allows only
+  the `.mjs` modules on `tools/test/browser-mjs-allowlist.txt`, which convert slice by slice
+  (ADR-028, #2174). `erased/` is generated: edit the `.mts` source (`CONTRIBUTING.md`,
+  "TypeScript in the browser code").
 - **Upstream files.** Vimma's code lives in `src/browser/base/content/vimma/`. Touch upstream
   files only to inject Vimma's, in the smallest hunk possible; a new `.patch` needs a line in
   ADR-003's patch register.
@@ -134,7 +148,8 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 - `packages/vimma-core`: dispatcher, key notation, `actions.ts`, keymap, config, theme, control
   protocol validator, agent gate logic, state tree (pure).
-- `src/browser/base/content/vimma/`:
+- `src/browser/base/content/vimma/` (`.mts` in the converted folders, `.mjs` with JSDoc in the
+  rest; `erased/` is sync-browser's git-ignored output):
   - `host/`: `VimmaHost.sys.mjs` (key capture, applies actions to `gBrowser`), `*-ops.mjs` and
     `AgentGate.sys.mjs` (the agent gate).
   - `actors/`: JSWindowActor parent/child (focus, scroll, hints, caret, page reads).
@@ -152,6 +167,8 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   `packages/vimma-core/test/` is under the same ratchet: its tests move to `.ts` (#1114).
   So is `packages/vimma-core/src`: its modules are `.ts` (ADR-027, #1246), but for the vendored
   TOML parser, which stays `.mjs`.
+  The browser modules have their own list, `tools/test/browser-mjs-allowlist.txt`: a new one is
+  `.mts`, and the listed `.mjs` modules convert slice by slice (ADR-028, #2174).
 - `tests/browser`: mochitests; `tests/e2e`: socket scenarios and baselines; `tests/contract`:
   protocol fixtures.
 - `docs/`: `README.md` (the index), `guide.md` (users), `security/`, `limits.md`, `runbook/`,

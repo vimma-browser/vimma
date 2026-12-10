@@ -176,7 +176,17 @@ cannot be made the default browser, and it keeps its macOS preferences apart fro
 
 It merges `security.sandbox.content.read_path_whitelist=<repo>/src/` into the profile's `user.js`.
 In a local objdir the chrome files are symlinks into `engine/`, which `surfer import` links to the
-repo's `src/`, outside the Firefox tree; the content sandbox then refuses them and the console
+repo's `src/`, outside the Firefox tree. An edit to a `.mjs` module is therefore in place for
+the next launch with no build. A module written as `.mts` is linked from its erased copy under
+`src/browser/base/content/vimma/erased/`, which `npm start`, `npm run mochitest` and `npm run e2e`
+rewrite before they launch (they run sync-core and sync-browser), so an edit to it applies at
+the next launch through those commands; before running a build's binary by hand, run
+`npm run sync-browser`. A new, moved or converted module changes `jar.mn`, and the build then
+needs `npm run import` and `npx surfer build --ui` (in a lane,
+`node tools/artifact-build/artifact-build.ts`): until then those three commands stop with
+`sync-browser: the build is older than jar.mn`
+([ADR-028](../adr/028-browser-typescript-erased.md)). Because the links lead outside the Firefox
+tree, the content sandbox refuses them without that pref, and the console
 says `Failed to load chrome://browser/content/vimma/actors/VimmaChild.sys.mjs` (no hints, no
 insert mode). Mochitests relax the sandbox, so they never see it. The e2e harness writes the same
 pref (`devPrefs` from `tools/start.ts`) and keeps the default sandbox, and its
