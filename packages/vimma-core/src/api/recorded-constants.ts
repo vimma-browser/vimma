@@ -540,7 +540,7 @@ export class ConstantsTracker {
       "h",
       counts,
       headers.map(([name, value]): Carried => {
-        // Stryker disable next-line StringLiteral,BooleanLiteral: no header's type or body is read
+        // Stryker disable next-line StringLiteral,BooleanLiteral: one type for all, never a body
         return [name.toLowerCase(), name, plainOf(value, "query"), false];
       }),
     );
