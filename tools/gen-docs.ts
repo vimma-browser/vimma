@@ -13,7 +13,7 @@ import {
   formatDefaultsToml,
   insertEditCommand,
   keyLegend,
-} from "../packages/vimma-core/src/index.mjs";
+} from "../packages/vimma-core/src/index.ts";
 
 const root = new URL("../", import.meta.url);
 writeFileSync(new URL("packages/vimma-core/defaults.toml", root), formatDefaultsToml());
