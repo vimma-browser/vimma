@@ -321,13 +321,19 @@ code (`host/` 110, `services/` 89, `ctl/` 85, `ui/` 49, `actors/` 32) and 231 to
     approves step 2 of Delivery only; agents merge every other pull request once it is green and
     its review has passed, including the security-sensitive slices, because the same-program
     check shows that a slice changes no behaviour and the security review reads the types.
-15. **The groundwork runs alongside core's conversion, the pilot after it.** Steps 1 to 3 of
-    Delivery may merge while core's conversion (#1246) is still under way, because they convert
-    no file and conflict with nothing. The pilot (step 4) and the wave wait until core's
-    conversion has closed, so that the two waves never rename files at the same time. Rejected:
-    waiting for core's conversion and a release with core fully erased before any step, because
-    the groundwork gains nothing from the wait; and converting browser modules in parallel with
-    core's wave, because two renaming waves would conflict.
+15. **The groundwork runs alongside core's conversion, and the pilot once core's remaining
+    modules lie outside the pilot's folders.** Steps 1 to 3 of Delivery may merge while core's
+    conversion (#1246) is still under way, because they convert no file and conflict with
+    nothing. The pilot (step 4) may start while core still converts `updates/` and `index.mjs`,
+    because those modules lie outside the pilot's folders (`start/`, `search/` and `actors/`), so
+    the two waves no longer rename the same files and the conflict this decision guards against
+    cannot occur. The wave (step 6) waits until core's conversion has closed, so that the two
+    waves never rename files at the same time.
+    Rejected: waiting for core's conversion and a release with core fully erased before any step,
+    because the groundwork gains nothing from the wait; holding the pilot until core's
+    conversion has closed, because the files it guarded are no longer shared; and converting
+    browser modules in parallel with the bulk of core's wave, because two renaming waves would
+    conflict.
 
 ## Security and privacy
 
@@ -416,8 +422,10 @@ Each pull request is `Part of` the issue; the last one closes it. Sizes are sour
 4. refactor: the pilot, about 900 lines in six modules: `start/` (a system module and a page's
    module), `search/` (two system modules) and `actors/grep-matcher.mjs` with
    `actors/grep-worker.mjs` (a content-process module and its worker); the ratchet with its
-   allowlist of the 148 modules left. It merges right after a release is tagged, and a nightly
-   run must be green before step 5. Go or stop is decided here (decision 1).
+   allowlist of the 148 modules left. It merges once green and reviewed, without waiting for a
+   release tag, because the mochitest and e2e suites and the nightly run gate it as they gate any
+   change, so holding it for a tag gains nothing, and several steps may ship in one release. A
+   nightly run must be green on it before step 5. Go or stop is decided here (decision 1).
 5. docs: `CONTRIBUTING.md`, the contributor instructions, `ARCHITECTURE.md`, the runbook, the note in
    `docs/specs/README.md`.
 6. The wave, one slice per pull request, in this order:
