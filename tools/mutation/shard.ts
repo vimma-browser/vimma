@@ -16,7 +16,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isCoreModule } from "../sync-core.ts";
+import { isCoreModule } from "../core-modules.ts";
 
 /**
  * What Stryker mutates: the core's sources, JavaScript and TypeScript (#1246), not their
