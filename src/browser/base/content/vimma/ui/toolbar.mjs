@@ -29,7 +29,7 @@ const F6_MS = 1000;
 const AWAIT_POPUP_MS = 5000;
 /** Where Firefox's own toolbox rules apply instead of ours (toolbar.css). */
 const FIREFOX_OWNS =
-  "[customizing], [popup-window], [taskbartab], [inFullscreen], [inDOMFullscreen]";
+  "[customizing], [popup-window], [taskbartab], [mini-window], [inFullscreen], [inDOMFullscreen]";
 const VISIBLE = { visibilityProperty: true };
 /** In the URL field itself: the minimal bar is enough for them (its input, the suggestions). */
 const IN_FIELD = ".urlbar-input-box, .urlbarView";

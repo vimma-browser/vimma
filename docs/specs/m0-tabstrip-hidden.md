@@ -114,7 +114,9 @@ tokens (M5); a settings UI for the pref.
   (`fullscreentoolbar="true"`); with `tabs-hidden` the nav bar shows the window controls in
   fullscreen, as with vertical tabs. Popups and taskbar tabs are Firefox's `isSingleTabWindow`
   (`!window.toolbar.visible`, the root's `popup-window`; `taskbartab`): the CSS and the patch
-  leave them alone, so a popup with a second tab shows its strip.
+  leave them alone, so a popup with a second tab shows its strip. (Since changed: Firefox 162
+  adds mini windows (`[mini-window]`) to `isSingleTabWindow`, and the CSS excludes them too, so a
+  mini window with a second tab shows its strip.)
 - **`ctrl+1..9` is `alt+1..9` on Linux** (`NUM_SELECT_TAB_MODIFIER` is `alt` under `XP_GNOME`
   in `browser-sets.inc.xhtml`); the test reads the modifier from `#key_selectTab2`.
 - **Verified:** red run 13 passed / 21 failed; green 31/0; full suite 151/0. Mutation: making

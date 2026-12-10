@@ -155,6 +155,8 @@ support-files = ["file_vimma_leave_page.html"]
 
 ["browser_vimma_tabstrip.js"]
 
+["browser_vimma_mini_window.js"]
+
 ["browser_vimma_toolbar.js"]
 support-files = ["file_vimma_plain.html", "file_vimma_mixed.js"]
 
