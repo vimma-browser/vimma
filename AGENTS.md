@@ -61,9 +61,10 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   into `engine/`); rerun after adding, moving or removing a module or a `jar.mn` line, then
   rebuild the UI.
 - `npm run sync-browser`: erase the types of the browser modules written as `.mts` into the
-  git-ignored `src/browser/base/content/vimma/erased/`, which `jar.mn` packages. It and
-  sync-core run first in `npm run import`, `npm start`, `npm run mochitest`, `npm run e2e` and
-  `npm run typecheck`, so an edit to a module that exists applies at the next launch.
+  git-ignored `src/browser/base/content/vimma/erased/`, which `jar.mn` packages. The import
+  script (before `surfer import`), `npm run typecheck`, `npm start`, `npm run mochitest` and
+  `npm run e2e` run it and sync-core themselves, so an edit to a module that exists applies at
+  the next launch through the last three.
 - `npx surfer build --ui`: rebuild the UI only; plain `./mach build` in `engine/` after a
   `moz.build` change. It exits 0 even when make fails: grep the log for `E`.
 - `npm start`: launch the dev build with its own profile and the prefs a dev build needs.

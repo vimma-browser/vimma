@@ -412,8 +412,8 @@ Writing a core module in TypeScript:
   `// prettier-ignore` suits only a statement that is not exported, with a comment that says why.
 
 Converting a folder followed steps 1 to 7 of "TypeScript in tools/" above, with `Part of #1246`,
-and with these differences, which the browser modules' conversion
-([ADR-028](docs/adr/028-browser-typescript-erased.md)) reuses:
+and with these differences (the browser modules' conversion has its own list, in "TypeScript in
+the browser code" below):
 
 - Convert a folder only while no open pull request and no mutation round touches it (ADR-027,
   decision 9), and keep at most two conversion pull requests open at once.
@@ -511,14 +511,17 @@ types to syntax and nothing else), with `Part of #2174` and these differences:
 
 - A slice follows the order and the sizes of ADR-028, decisions 13 and 14: one conversion pull
   request is open at a time, it holds at most about 4,000 lines and only files that no open pull
-  request touches, and the security-sensitive folders come last.
+  request touches, it is opened and merged within a day, and the security-sensitive folders come
+  last. `services/ApiHost.sys.mjs`, `ctl/agent-commands.mjs` and `host/VimmaHost.sys.mjs` each
+  convert alone, right after a release is tagged.
 - Rename with `git mv x.mjs x.mts`. In the same pull request, change each module's `jar.mn`
   source to `erased/<path>/<name>.mjs`, take the module off
   `tools/test/browser-mjs-allowlist.txt`, and run `npm run gen-vimma-modules`. No importer
   changes.
 - `/** @type {T} */ (x)` becomes `x as T`; a JSDoc `@import` becomes `import type`; a
-  `@typedef` becomes a `type` or an `interface`, exported when another module imports it. No
-  added type is `any`, and no `as` stands where the JavaScript checked a value at run time.
+  `@typedef` becomes a `type` or an `interface`, exported when another module imports it. Add
+  no `any`, and no `as` where the JavaScript checked a value at run time: the security review of
+  a sensitive slice confirms both (ADR-028, decision 16).
 - The proof is `node tools/core-ts.ts same-program origin/main`: each converted module, with its
   types erased, must parse to the same program as the `.mjs` of its name at the base, positions
   and comments aside. A field without `declare`, a type import that became a run-time import or
@@ -533,9 +536,9 @@ types to syntax and nothing else), with `Part of #2174` and these differences:
 - Rename the paths that `docs/security/`, `ARCHITECTURE.md`, comments and `eslint.config.mjs`
   name, and run `npm run security-links`. A spec that names a converted `.mjs` file is not
   edited: `docs/specs/README.md` notes the rename once for every spec.
-- Code scanning keys an alert to its file path, so an alert that was dismissed on `x.mjs` is
-  raised again on `x.mts`. List those alerts in the pull request; only the maintainer dismisses
-  an alert.
+- A rename can raise again a code-scanning alert that was dismissed on the `.mjs` file, as the
+  alert on live grep's worker was when it converted. List such alerts in the pull request; only
+  the maintainer dismisses an alert.
 - A slice of `ctl/`, `actors/`, `services/`, `updates/` or `host/AgentGate.sys.mjs` gets a
   security review by a session that did not write it, and `updates/` an update rehearsal as well
   ([runbook](docs/runbook/ci-update-keys-and-update-host.md)). Every other slice gets a reviewer
