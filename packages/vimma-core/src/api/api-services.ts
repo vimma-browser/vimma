@@ -110,6 +110,7 @@ export type ApiCommand =
 export function parseApiCommand(text: string | undefined): ApiCommand {
   const words = (text ?? "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) return { kind: "list" };
+  // Stryker disable next-line StringLiteral: words is not empty here
   const [verb = "", name, ...rest] = words;
   if (verb === "list") {
     return name === undefined
@@ -122,6 +123,7 @@ export function parseApiCommand(text: string | undefined): ApiCommand {
     // the host holds it to behaviour 4. The tab's address (behaviour 77) takes one after a name.
     const address = (w: string) => /^https?:\/\//i.test(w);
     if (NAME.test(name) && !rest.length) return { kind: "add", spec: null, name, base: null };
+    // Stryker disable next-line StringLiteral: rest has one word here
     if (NAME.test(name) && rest.length === 1 && address(rest[0] ?? "")) {
       return { kind: "add", spec: null, name, base: rest[0]! };
     }
@@ -132,6 +134,7 @@ export function parseApiCommand(text: string | undefined): ApiCommand {
     if (
       NAME.test(name) ||
       leftOver !== undefined ||
+      // Stryker disable next-line ConditionalExpression: two extra words mean third and extra[0] exist, so leftOver is set and the line is refused anyway
       extra.length > 1 ||
       (base !== null && !address(base))
     ) {
@@ -159,7 +162,13 @@ export function parseApiCommand(text: string | undefined): ApiCommand {
     if (name !== undefined && !rest.length && NAME.test(name)) return { kind: verb, name };
     return { kind: "refuse", text: `:api ${verb} takes one service name (:api lists them)` };
   }
-  if (verb === "set") return parseSet(text ?? "", name, rest);
+  if (verb === "set")
+    return parseSet(
+      // Stryker disable next-line StringLiteral: without text there are no words, returned above
+      text ?? "",
+      name,
+      rest,
+    );
   // recorded-apis behaviours 1 and 4. `stop` is the command, so no recording takes that name.
   // Without a name the host takes one from the tab's site (decision 73).
   if (verb === "record") {
@@ -235,6 +244,7 @@ function parseSet(text: string, name: string | undefined, rest: string[]): ApiCo
     };
   }
   const no = (why: string): ApiCommand => ({ kind: "refuse", text: `:api set ${name} ${why}` });
+  // Stryker disable next-line StringLiteral: rest is not empty here
   const [key = "", value, ...more] = rest;
   // The rest of the line after `<key>`, as typed.
   const tail = () =>
@@ -285,6 +295,7 @@ function parseSet(text: string, name: string | undefined, rest: string[]): ApiCo
     return { kind: "set", name, key, value: hosts };
   }
   if (key === "max_chars") {
+    // Stryker disable next-line StringLiteral: a missing value fails the digit test either way
     const n = /^\d{1,7}$/.test(value ?? "") && !more.length ? Number(value) : NaN;
     if (!(n >= MIN_MAX_CHARS && n <= MAX_MAX_CHARS)) {
       return no(`max_chars takes a whole number from ${MIN_MAX_CHARS} to ${MAX_MAX_CHARS}`);
@@ -294,6 +305,7 @@ function parseSet(text: string, name: string | undefined, rest: string[]): ApiCo
   if (key === "only") {
     const m = /^([+-])\s*(\S.*)$/s.exec(tail());
     if (!m) return no("only takes +<entry> or -<entry>");
+    // Stryker disable next-line MethodExpression: tail() is trimmed and the group starts with a non-space
     const entry = m[2]!.trim();
     const problem = serviceValueProblem("only", [entry]);
     if (problem) return no(`only: ${problem}`);
@@ -343,7 +355,11 @@ export function tabAddSpec({
   address,
   agent = false,
 }: AddTab): { spec: string } | { refuse: string } {
-  const type = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const type =
+    // Stryker disable next-line OptionalChaining: split gives at least one part
+    (contentType ?? "").split(";")[0]?.trim().toLowerCase() ??
+    // Stryker disable next-line StringLiteral: split gives at least one part, so this is never read
+    "";
   if (!JSON_TYPE.test(type) || !address) return { refuse: NO_TAB_JSON };
   if (agent) {
     return {
@@ -391,6 +407,7 @@ export function checkBasic(text: string): { token: string } | { error: string } 
   const checked = checkToken(text);
   const how = "type the user name and the password as user name:password";
   if ("error" in checked) {
+    // Stryker disable next-line Regex: of checkToken's errors only one holds `a token`, at its start
     return { error: text.trim() ? `${checked.error.replace(/^a token/, "it")}: ${how}` : how };
   }
   const colon = checked.token.indexOf(":");
@@ -738,7 +755,7 @@ export function readCacheEntry(text: string, key: string): CacheEntry | null {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: an undefined raw is no object, so the entry is null */ catch {
     return null;
   }
   if (!isObj(raw) || raw.key !== key) return null;
@@ -907,7 +924,7 @@ export function readOperationsSeen(text: string): Map<string, OperationsSeen> {
   let data: SeenFile | null;
   try {
     data = JSON.parse(text);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: undefined data has no services, so the map stays empty */ catch {
     return all;
   }
   const services = data?.services;
