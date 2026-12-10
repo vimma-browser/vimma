@@ -117,12 +117,21 @@ function readIfFile(path: string): string | null | undefined {
   }
 }
 
+/** A linked file's test names; null when it is not a regular file, undefined when missing. */
+export type NamesCache = Map<string, Set<string> | null | undefined>;
+
 /**
  * Problems with the links of `mdPath`, as "file:line: message"; and how many test links
  * were checked.
  * @param mdPath absolute
+ * @param names each linked file's test names, read once for every link to it: docs/security/
+ *   has about 3,900 test links to some 440 files, and reading and scanning a file for each link
+ *   took the check two seconds
  */
-export function checkFile(mdPath: string): { problems: string[]; tests: number } {
+export function checkFile(
+  mdPath: string,
+  names: NamesCache = new Map(),
+): { problems: string[]; tests: number } {
   const md = readFileSync(mdPath, "utf8");
   const problems = [];
   let tests = 0;
@@ -131,25 +140,31 @@ export function checkFile(mdPath: string): { problems: string[]; tests: number }
     if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#")) continue; // URL, anchor
     const file = resolve(dirname(mdPath), target.replace(/#.*$/, ""));
     const code = /^`([^`]+)`$/.exec(text);
+    if (!code) {
+      // A plain link only has to resolve.
+      if (!statSync(file, { throwIfNoEntry: false })) {
+        problems.push(`${where(line)}: ${target} does not exist`);
+      }
+      continue;
+    }
     // A test link's file is opened once and asked, through that descriptor, whether it is a
     // file: no window between the check and the read (CodeQL js/file-system-race).
-    const source = code
-      ? readIfFile(file)
-      : statSync(file, { throwIfNoEntry: false })
-        ? "" // a plain link only has to resolve
-        : undefined;
-    if (source === undefined) {
+    if (!names.has(file)) {
+      const source = readIfFile(file);
+      names.set(file, typeof source === "string" ? testNames(source, file) : source);
+    }
+    const found = names.get(file);
+    if (found === undefined) {
       problems.push(`${where(line)}: ${target} does not exist`);
       continue;
     }
-    if (!code) continue;
     tests++;
-    if (source === null) {
+    if (found === null) {
       problems.push(`${where(line)}: ${target} is not a file, so it has no test ${text}`);
       continue;
     }
     const name = code[1] as string;
-    if (!testNames(source, file).has(name)) {
+    if (!found.has(name)) {
       problems.push(`${where(line)}: ${target} has no test named "${name}"`);
     }
   }
@@ -181,12 +196,13 @@ export function checkAll(paths: string[]): {
 } {
   const lines: string[] = [];
   const errors: string[] = [];
+  const names: NamesCache = new Map();
   let all = 0;
   for (const path of paths) {
     const files = docFiles(path);
     let total = 0;
     for (const file of files) {
-      const { problems, tests } = checkFile(file);
+      const { problems, tests } = checkFile(file, names);
       errors.push(...problems);
       total += tests;
       if (tests === 0)

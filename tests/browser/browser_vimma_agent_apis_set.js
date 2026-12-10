@@ -43,6 +43,9 @@ const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
 );
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
 
 const DIR = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
@@ -150,14 +153,41 @@ async function question() {
  * @param {string} line
  */
 async function runCommand(line) {
+  await openCommandLine();
+  EventUtils.sendString(line);
+  EventUtils.synthesizeKey("KEY_Enter", {});
+}
+
+/** `:` in the selected page, in normal mode, with the notice cleared. */
+async function openCommandLine() {
   const browser = gBrowser.selectedBrowser;
   await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
   const el = document.getElementById(NOTICE_ID);
   if (el) el.textContent = "";
   EventUtils.synthesizeKey(":", { shiftKey: true });
+}
+
+/**
+ * `:line` typed while the question of the request `send` makes waits, as a user types it when
+ * the question comes: the command line opens first, and the question waits behind it. Typed
+ * after the question, the keys raced it: its line opens by itself once no key has come for
+ * QUIET_MS (1.5 s), and then takes every key, so a slow step before `:` left the command line
+ * shut and the notice unsaid.
+ * @template T
+ * @param {() => T} send @param {string} line @param {string} text
+ * @returns {Promise<{ sent: T, asked: AskedQuestion }>}
+ */
+async function saidWhileAsked(send, line, text) {
+  await openCommandLine();
+  await until(() => VimmaHost.status(window).mode === "command", "the command line is open");
+  const sent = send();
+  const asked = await question();
+  Assert.equal(promptText(), "", "the question waits behind the command line");
   EventUtils.sendString(line);
   EventUtils.synthesizeKey("KEY_Enter", {});
+  await until(() => noticeText().includes(text), `${line}: ${text}`);
+  return { sent, asked };
 }
 
 /**
@@ -424,9 +454,11 @@ add_task(async function api_set_off_hides_the_service_refuses_its_calls_and_keep
 add_task(async function a_question_that_waits_is_denied_when_its_service_is_turned_off() {
   await withApis({ "pets.toml": PETS }, async () => {
     const c = await agentClient();
-    const id = c.request("agent-api-call", { service: "pets", operation: "listPets" });
-    const asked = await question();
-    await said("api set pets off", "pets: off");
+    const { sent: id, asked } = await saidWhileAsked(
+      () => c.request("agent-api-call", { service: "pets", operation: "listPets" }),
+      "api set pets off",
+      "pets: off",
+    );
     AgentGate.answer(asked.id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.error?.reason, "changed", "denied as changed");
@@ -436,9 +468,11 @@ add_task(async function a_question_that_waits_is_denied_when_its_service_is_turn
     // operation, nor the command that turns the service on.
     await said("api set pets on", "pets: on");
     const before = await downloads();
-    const find = c.request("agent-api-find", { service: "pets", query: "pets" });
-    const findAsked = await question();
-    await said("api set pets off", "pets: off");
+    const { sent: find, asked: findAsked } = await saidWhileAsked(
+      () => c.request("agent-api-find", { service: "pets", query: "pets" }),
+      "api set pets off",
+      "pets: off",
+    );
     AgentGate.answer(findAsked.id, { kind: "once" });
     const found = await c.response(find);
     Assert.equal(
