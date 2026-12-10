@@ -723,6 +723,12 @@ describe("hostile descriptions", () => {
     expect(whole.dropped).toBe(1);
     expect(whole.operations).toHaveLength(MAX_OPERATIONS);
     expect(whole.truncated).toBe(false);
+    // Two dropped: the lift stops before the last operation, though the limit would keep it.
+    const two = { "/bad//y": { get: {} }, ...paths };
+    const cut = buildIndex({ ...swagger, paths: two });
+    expect(cut.dropped).toBe(2);
+    expect(cut.operations).toHaveLength(MAX_OPERATIONS - 1);
+    expect(cut.truncated).toBe(true);
   });
 
   // agent-apis behaviour 33: `:api add` takes a relative server's path on the description's

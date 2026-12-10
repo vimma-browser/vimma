@@ -552,6 +552,8 @@ function renderList(
       `${"  ".repeat(level + indent)}${p.name}${p.required ? "*" : ""} ${typeOf(root, p.schema)}` +
       `${enumOf(root, p.schema)}${description ? ` — ${description}` : ""}`;
     lines.push(line);
+    // Stryker disable next-line ArithmeticOperator: headings are not counted, so the text is past
+    // SIGNATURE_CHARS before the count is; a lower count only adds lines that cutUnits drops
     used.chars += line.length + 1;
     renderProperties(root, p.schema, level + 1, lines, used, indent);
   }
@@ -1016,6 +1018,8 @@ function detailOf(root: unknown, params: SchemaParam[], body: BodyParts | null) 
         `  ${p.name}${p.required ? "*" : ""} ${p.type}${enumOf(root, p.schema)}` +
         `${p.description ? ` — ${p.description}` : ""}`;
       lines.push(line);
+      // Stryker disable next-line AssignmentOperator,ArithmeticOperator: as in renderList, a
+      // lower count only adds lines that cutUnits drops
       used.chars += line.length + 1;
     }
   }
@@ -1035,6 +1039,7 @@ function detailOf(root: unknown, params: SchemaParam[], body: BodyParts | null) 
           const kind = a.props.length === 0 && a.type !== "object" ? ` ${a.type}` : "";
           const head = `  - [${a.label || i + 1}]${kind}`;
           lines.push(head);
+          // Stryker disable next-line AssignmentOperator,ArithmeticOperator: as in renderList
           used.chars += head.length + 1;
           renderList(root, a.props, 1, lines, used, 1);
         }
