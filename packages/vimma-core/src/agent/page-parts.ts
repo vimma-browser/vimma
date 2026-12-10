@@ -107,7 +107,16 @@ function headingKey(s: string): string {
     // low one, as `[...line]` pairs them.
     const low = line.charCodeAt(to - 1);
     const high = to - 2 >= from ? line.charCodeAt(to - 2) : 0;
-    const pair = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
+    const pair =
+      low >= 0xdc00 &&
+      // Stryker disable next-line ConditionalExpression: a unit past 0xdfff after a high surrogate
+      // reads as that lone surrogate, else as itself: neither is a mark (the BMP ones lie below
+      // U+2700), so the loop stops either way
+      low <= 0xdfff &&
+      high >= 0xd800 &&
+      // Stryker disable next-line ConditionalExpression: a unit past 0xdbff before a low surrogate
+      // reads as itself, else the low one reads alone: neither is a mark, so the loop stops
+      high <= 0xdbff;
     const c = line.codePointAt(pair ? to - 2 : to - 1)!;
     if (!MARK.has(c)) break;
     to -= pair ? 2 : 1;
@@ -318,7 +327,13 @@ function sectionAt(
 
 /** `i`, moved back so that a cut there does not split a surrogate pair. */
 function charBoundary(text: string, i: number): number {
-  if (i <= 0 || i >= text.length) return Math.max(0, Math.min(i, text.length));
+  if (
+    i <= 0 ||
+    // Stryker disable next-line ConditionalExpression: no caller passes more than the length, and
+    // at the length itself the unit read is NaN, no low surrogate, so `i` is kept all the same
+    i >= text.length
+  )
+    return Math.max(0, Math.min(i, text.length));
   const c = text.charCodeAt(i);
   return c >= 0xdc00 && c <= 0xdfff ? i - 1 : i;
 }
@@ -439,7 +454,15 @@ export function pageSection(
   { maxChars = Infinity, ...how }: TextOptions & { maxChars?: number } = {},
 ) {
   const { entries, texts } = pageOutline(outline);
-  if (!Number.isInteger(n) || n < 1 || n > texts.length) return null;
+  if (
+    !Number.isInteger(n) ||
+    // Stryker disable next-line ConditionalExpression: sectionSpans gives one span per text, so
+    // a number outside them finds no span and returns null below
+    n < 1 ||
+    // Stryker disable next-line ConditionalExpression: as above
+    n > texts.length
+  )
+    return null;
   const whole = pageText(text, how);
   const span = sectionSpans(whole, texts)[n - 1];
   if (!span) return null;
@@ -450,7 +473,11 @@ export function pageSection(
     n,
     // Stryker disable next-line LogicalOperator: pageOutline gives every numbered heading an entry
     // with its heading, so `heading` is always found and `||` picks the same one
-    heading: heading && "heading" in heading ? heading.heading : "",
+    heading:
+      heading && "heading" in heading
+        ? heading.heading
+        : // Stryker disable next-line StringLiteral: never reached, as `heading` is always found
+          "",
     offset,
     length,
     text: whole.slice(offset, end),
@@ -518,7 +545,12 @@ export function pageFind(
     }
     const [first, ...others] = patterns;
     if (!first) continue;
-    const next: ({ at: number; end: number } | null)[] = others.map(() => ({ at: -1, end: -1 }));
+    const next: ({ at: number; end: number } | null)[] = others.map(() => ({
+      at: -1,
+      // Stryker disable next-line UnaryOperator: `at` before every window sends each word to a
+      // search first, so this end is never read
+      end: -1,
+    }));
     let hit = matchFrom(first, line, 0);
     while (hit && !more) {
       const from = charBoundary(
@@ -566,7 +598,14 @@ export function pageRange(
   const total = whole.length;
   const from = charBoundary(whole, Math.min(offset, total));
   let to = charBoundary(whole, Math.min(from + maxChars, total));
-  if (to === from && from < total && maxChars > 0) to = Math.min(from + 2, total);
+  if (
+    to === from &&
+    // Stryker disable next-line ConditionalExpression: at the end, the range of two is cut back to
+    // the end, so `to` stays `from`
+    from < total &&
+    maxChars > 0
+  )
+    to = Math.min(from + 2, total);
   return { text: whole.slice(from, to), from, to, total, next: to < total ? to : null };
 }
 
