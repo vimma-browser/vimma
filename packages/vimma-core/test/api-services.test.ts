@@ -1458,6 +1458,10 @@ describe("the edges of a tab's description, a token and its expiry", () => {
     expect(expiryStage("2027-01-01", "someday")).toEqual({ stage: "none", days: 0 });
   });
 
+  test("a tab's address that is only a fragment keeps nothing of it", () => {
+    expect(tabAddSpec({ contentType: "application/json", address: "#top" })).toEqual({ spec: "" });
+  });
+
   test("a far expiry's notice names its date", () => {
     expect(expiryNotice("pets", "2027-06-01", "2027-01-01")).toBe(
       "pets: token expires 2027-06-01, run :api token pets",
@@ -1597,6 +1601,23 @@ describe("the edges of a cached index", () => {
     }
   });
 
+  test("a template's variables that are no object, even an empty text or 0, are refused", () => {
+    const t = (variables: unknown) => ({ url: "https://pets.example", variables });
+    expect(read((i) => (i.templates = [t({})]))).not.toBe(null);
+    for (const variables of ["", 0, false]) {
+      expect(
+        read((i) => (i.templates = [t(variables)])),
+        JSON.stringify(variables),
+      ).toBe(null);
+    }
+  });
+
+  test("a cache file that is not a text is none, even one that reads as the entry's text", () => {
+    const text = JSON.stringify(base());
+    expect(readCacheEntry(text, key)).not.toBe(null);
+    expect(readCacheEntry([text] as unknown as string, key)).toBe(null);
+  });
+
   test("the index's own fields are checked for their types", () => {
     for (const [k, v] of [
       ["openapi", 3],
@@ -1654,6 +1675,10 @@ describe("the edges of the operations seen", () => {
       }),
     );
     expect([...all.keys()]).toEqual(["ok"]);
+  });
+
+  test("a file whose services are null is none", () => {
+    expect(readOperationsSeen(JSON.stringify({ services: null })).size).toBe(0);
   });
 
   test("the file lists the services in name order", () => {
