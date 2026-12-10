@@ -10,7 +10,9 @@ engine/
 dist/
 tools/vimma-ctl/target/
 # Vendored third-party code: smol-toml, CycloneDX schema, SPDX list. Fixed upstream, not here.
-vendor/
+# Named by path, so a folder of our own called vendor/ elsewhere is still scanned.
+packages/vimma-core/src/vendor/
+tools/package/vendor/
 # The generated copy of packages/vimma-core (npm run sync-core); scanned at its source.
 src/browser/base/content/vimma/core/
 # The browser modules written as .mts with their types erased (npm run sync-browser); scanned at

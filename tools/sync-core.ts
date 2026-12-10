@@ -420,7 +420,7 @@ export function writeTree(to: string, files: Map<string, string>): string[] {
 }
 
 /** The lstat of `path`, or null when nothing is there. */
-function lstatOrNull(path: string) {
+export function lstatOrNull(path: string) {
   try {
     return lstatSync(path);
   } catch (e) {
