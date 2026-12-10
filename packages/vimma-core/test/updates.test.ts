@@ -926,6 +926,7 @@ describe("install type (§3)", () => {
     [{ packaged: true, marker: "vimma-package=appimage\n" }, "appimage"],
     [{ packaged: true, marker: "vimma-package=flatpak\n" }, "flatpak"],
     [{ packaged: true, marker: "vimma-package=pacman\n" }, "pacman"],
+    [{ packaged: true, marker: "vimma-package=nix\n" }, "nix"],
     [{ packaged: true, marker: "" }, "packaged"],
     [{ packaged: true, marker: "vimma-package=snap\n" }, "packaged"],
   ])("%j → %s", (input, type) => {
@@ -1189,6 +1190,51 @@ describe("updateSteps (:update and about:vimma)", () => {
     expect(s.commands).toEqual(["brew upgrade --cask vimma"]);
     expect(s.text).toMatch(/Homebrew/);
     expect(s.link).toBe(offer.detailsUrl);
+  });
+
+  // Spec nix-package, decision 7: the marker alone types a Nix install. Nothing else Vimma could
+  // read about the store (a GRE directory under /nix/store, NIX_* variables, which every program
+  // a Nix user starts inherits) takes part, and a near miss is a package this version does not
+  // know, whose steps are words only.
+  test("the marker vimma-package=nix gives the install type nix", () => {
+    expect(installTypeFrom({ packaged: true, marker: "vimma-package=nix\n" })).toBe("nix");
+    expect(installTypeFrom({ packaged: true, marker: "vimma-package=nix" })).toBe("nix");
+    expect(installTypeFrom({ packaged: false, marker: "vimma-package=nix\n" })).toBe("source");
+    for (const marker of [
+      "vimma-package=nixos\n",
+      "vimma-package=Nix\n",
+      "vimma-package=nix x\n",
+    ]) {
+      expect(installTypeFrom({ packaged: true, marker })).toBe("packaged");
+    }
+    // A store path and Nix's variables, as a caller that still read them would pass them.
+    const store = {
+      packaged: true,
+      marker: null,
+      installDir: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-vimma-0.3.1/lib/vimma",
+      env: { NIX_PROFILES: "/run/current-system/sw", NIX_PATH: "nixpkgs=flake:nixpkgs" },
+    };
+    expect(installTypeFrom(store)).toBe("tarball");
+    expect(installTypeFrom({ ...store, marker: "vimma-package=deb\n" })).toBe("deb");
+  });
+
+  test("nix: the steps of decision 7, with no download", () => {
+    const s = updateSteps("nix", hashed, where);
+    expect(s.commands).toEqual(["nix profile upgrade vimma"]);
+    expect(s.text).toMatch(/flake input or channel/);
+    expect(s.text).toMatch(/rebuild/);
+    expect(s.text).toMatch(/nix profile list/);
+    expect(s.note).toMatch(/quit Vimma and start it again/);
+    expect(s.note).toMatch(/:restart/);
+    expect(`${s.text} ${s.commands} ${s.note}`).not.toMatch(/curl|tar |https?:|sudo/);
+    expect(s.link).toBe(offer.detailsUrl);
+    // Fixed text: nothing from the manifest's assets or version, the install folder or $APPIMAGE.
+    const other = updateSteps(
+      "nix",
+      { ...hashed, displayVersion: "9.9.9", assets: {} },
+      { installDir: "/nix/store/x-vimma/lib/vimma", appImage: "/tmp/$(x).AppImage" },
+    );
+    expect({ ...other, link: "" }).toEqual({ ...s, link: "" });
   });
 
   // Spec package-repositories, decision 18: the package from Vimma's pacman repository upgrades

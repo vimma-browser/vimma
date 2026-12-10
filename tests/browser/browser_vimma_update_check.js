@@ -479,6 +479,23 @@ add_task(async function flatpak_gets_flatpak_update() {
   VimmaUpdates._reset();
 });
 
+// Spec nix-package, decision 7: a Nix install is named on about:vimma and gets the steps for its
+// flake, channel or profile, with the profile's one command and no download.
+add_task(async function nix_gets_its_steps() {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.update.installType", "nix"]] });
+  VimmaUpdates._reset();
+  await serve(await manifest({}));
+  const text = await updateStepsText();
+  Assert.ok(text.includes("Vimma 9.9.9 · Firefox 999.0"), "the version line");
+  Assert.ok(text.includes("Install typeNix"), "the install type");
+  Assert.ok(text.includes("flake input or channel"), "the configuration's route");
+  Assert.ok(text.includes("nix profile upgrade vimma"), "the profile's command");
+  Assert.ok(text.includes("quit Vimma and start it again"), "quit and start, not :restart");
+  Assert.ok(!text.includes("curl "), "no download command");
+  await SpecialPowers.popPrefEnv();
+  VimmaUpdates._reset();
+});
+
 /**
  * `:update` with an offer, then the Updates section's text once about:vimma has rendered.
  * @returns {Promise<string>}

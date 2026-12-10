@@ -43,6 +43,12 @@ export const RELEASES_URL = "https://github.com/vimma-browser/vimma/releases";
 export const PKGBUILD_INSTALL_COMMAND = `mkdir -p ~/.cache/vimma-build && cd ~/.cache/vimma-build && curl -fLO ${RELEASES_URL}/latest/download/PKGBUILD && makepkg -si`;
 /** What updates the Flatpak from Flathub (spec flatpak, decision 10): a fixed command. */
 export const FLATPAK_UPDATE_COMMAND = "flatpak update dev.vimma.browser";
+/**
+ * What upgrades a Nix profile that holds Vimma under the element name the published command
+ * gives it (spec nix-package, decision 7). A configuration's input name and rebuild command are
+ * the user's own, so the steps name those in words only.
+ */
+export const NIX_PROFILE_UPGRADE_COMMAND = "nix profile upgrade vimma";
 
 /**
  * The file each package manager's repository setup writes (spec package-repositories,
@@ -75,8 +81,8 @@ export const HOMEBREW_CASKROOM = "/opt/homebrew/Caskroom/vimma";
  * How Vimma was installed (spec §3): `source` is a build run from its objdir, `packaged` an
  * `is-packaged-app` marker this version does not know, `flatpak` the Flatpak (spec flatpak,
  * decision 10), `pacman` the package from Vimma's pacman repository (spec package-repositories,
- * decision 18); on macOS, `homebrew` is the cask and `dmg` any other copy of the app (spec
- * macos-homebrew, decision 19).
+ * decision 18), `nix` the Nix package (spec nix-package, decision 7); on macOS, `homebrew` is the
+ * cask and `dmg` any other copy of the app (spec macos-homebrew, decision 19).
  */
 export type InstallType =
   | "source"
@@ -88,6 +94,7 @@ export type InstallType =
   | "pkgbuild-release"
   | "pacman"
   | "flatpak"
+  | "nix"
   | "packaged"
   | "homebrew"
   | "dmg";
@@ -733,7 +740,8 @@ export function updateNotice(state: {
  * decisions 8 and 19).
  * `$APPIMAGE` never decides the type: every program an AppImage starts inherits it, so only the
  * AppDir's own `vimma-package=appimage` makes an AppImage, and no marker is a tarball (decision
- * 34, #1188).
+ * 34, #1188). Likewise only `vimma-package=nix` makes a Nix install, never a store path or a
+ * `NIX_*` variable, which every program a Nix user starts inherits (spec nix-package, decision 7).
  * @param input  `marker`: the file's text, null when there is none; `platform`:
  *   AppConstants.platform; `appPath`: the running app bundle (appBundleOf); `caskroom`:
  *   HOMEBREW_CASKROOM exists
@@ -765,7 +773,8 @@ export function installTypeFrom({
     name === "pkgbuild-release" ||
     name === "pacman" ||
     name === "appimage" ||
-    name === "flatpak"
+    name === "flatpak" ||
+    name === "nix"
   ) {
     return name;
   }
@@ -867,7 +876,9 @@ export const PACKAGE_KEY_SHA256 =
  *   `repos`: which of REPOSITORY_FILES exist; a `.deb` or `.rpm` without its repository gets
  *   the `note` that points at the guide's repository section (spec package-repositories,
  *   decision 22);
- *   `omarchy`: OMARCHY_UPDATE_FILE exists, so the pacman package's command is `omarchy update`
+ *   `omarchy`: OMARCHY_UPDATE_FILE exists, so the pacman package's command is `omarchy update`.
+ *   A Nix install's `note` says to quit and start Vimma, since `:restart` keeps the running
+ *   generation (spec nix-package, decision 7).
  */
 export function updateSteps(
   type: InstallType,
@@ -1033,6 +1044,20 @@ export function updateSteps(
           "release after it is published, so if nothing is found yet, try again later:",
         commands: [FLATPAK_UPDATE_COMMAND],
         link,
+      };
+    case "nix":
+      // Every route runs the same store path, so Vimma cannot tell a profile from a NixOS or
+      // Home Manager configuration: words for a configuration, the one command for the profile
+      // element the published command names. `:restart` restarts the binary already running,
+      // the old generation after an update (spec nix-package, decision 7).
+      return {
+        text:
+          "Update the flake input or channel that provides Vimma and rebuild your " +
+          "configuration, or upgrade its Nix profile element (vimma, or the name nix profile " +
+          "list shows):",
+        commands: [NIX_PROFILE_UPGRADE_COMMAND],
+        link,
+        note: "Then quit Vimma and start it again: :restart keeps the version already running.",
       };
     case "homebrew":
       return {

@@ -48,6 +48,14 @@ describe("restartPlan (how this install restarts)", () => {
     }
   });
 
+  // Spec nix-package, decision 7: Firefox's restart runs the binary already running, the old
+  // generation after an update; the steps say to quit and start, and nothing starts a vimma that
+  // PATH or a profile's link names.
+  test("a Nix install restarts through Firefox", () => {
+    expect(restartPlan({ installType: "nix", appImage: null })).toEqual({ kind: "firefox" });
+    expect(restartPlan({ installType: "nix", appImage: APPIMAGE })).toEqual({ kind: "firefox" });
+  });
+
   test("an AppImage without a usable $APPIMAGE falls back to Firefox's restart", () => {
     for (const appImage of [null, "", "relative/vimma.AppImage", "/tmp/a\0b"]) {
       expect(restartPlan({ installType: "appimage", appImage })).toEqual({ kind: "firefox" });

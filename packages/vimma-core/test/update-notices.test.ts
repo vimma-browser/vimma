@@ -136,6 +136,16 @@ describe("announcement (the one-time message per new version)", () => {
     );
   });
 
+  // Spec nix-package, decision 7: no one command fits every Nix install, so the message keeps
+  // pointing at :update, which shows the text and the profile's command.
+  test("a Nix install's message points to :update, for an ordinary and a security release", () => {
+    const nix = { ...base, installType: "nix" as const };
+    expect(announcement(nix)).toBe("Vimma 0.1.3 is available · :update shows the command");
+    expect(announcement({ ...nix, offer: offer({ urgent: true }) })).toBe(
+      "Vimma 0.1.3 fixes security issues · :update shows the command",
+    );
+  });
+
   test("no offer, checks off or a source build: nothing", () => {
     expect(announcement({ ...base, offer: null })).toBeNull();
     expect(announcement({ ...base, enabled: false })).toBeNull();
