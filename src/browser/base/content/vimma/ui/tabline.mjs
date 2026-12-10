@@ -60,6 +60,15 @@ const styled = new WeakSet();
 const instances = new Set();
 
 /**
+ * A mini window (Firefox 162) is a single-tab window like a popup (tab-bar-visibility.mjs): its
+ * second tab shows Firefox's strip, as a popup's does, and a popup has no line (no workspaces, so
+ * no rows). Only the line is left out: the window keeps its workspaces, which keep the tab's own
+ * when it goes back to the window it came from.
+ * @param {Window} win
+ */
+const lineless = (win) => win.document.documentElement.hasAttribute("mini-window");
+
+/**
  * `[ui] tabline_width`, `[ui] tabline_mouse` and `[statusbar] tab` from config.toml, for every
  * window; ConfigHost sets them. A change redraws every line and status bar, and turns every
  * line's pointer handler on or off.
@@ -229,6 +238,7 @@ export class TabLine {
    * @returns {string[]}
    */
   tabIds() {
+    if (lineless(this.win)) return [];
     return (this.host.rows()?.rows ?? []).map((r) => r.tabId);
   }
 
@@ -414,7 +424,9 @@ export class TabLine {
     // workspace's.
     const win = /** @type {BrowserWindow} */ (this.win);
     const idle =
-      !labels && (setting === "off" || (setting === "auto" && win.gBrowser.visibleTabs.length < 2));
+      lineless(win) ||
+      (!labels &&
+        (setting === "off" || (setting === "auto" && win.gBrowser.visibleTabs.length < 2)));
     const panel = idle ? null : this.host.rows();
     const rows = panel?.rows ?? [];
     const drawn = !idle && tabLineShown(setting, rows.length, !!labels) && rows.length > 0;

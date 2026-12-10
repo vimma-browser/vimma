@@ -13,6 +13,10 @@ const { MiniWindowManager } = ChromeUtils.importESModule(
   "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs",
 );
 
+const { VimmaHost } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+);
+
 const VISIBLE = { visibilityProperty: true };
 
 /**
@@ -78,9 +82,35 @@ add_task(async function a_mini_window_with_two_tabs_shows_its_strip() {
   // lost" (tab-bar-visibility.mjs).
   const second = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, "about:blank");
   await TestUtils.waitForCondition(() => hasSize(strip), "a two-tab mini window shows its strip");
+  // Firefox's strip lists its tabs, as in a popup, and Vimma's tab line (drawn a frame after a
+  // tab opens) stays off, as a popup's does.
+  await new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
+  Assert.ok(!hasSize(win.document.getElementById("vimma-tabline")), "no Vimma tab line");
+  Assert.ok(
+    !win.document.documentElement.hasAttribute("vimma-tabline"),
+    "nor one marked on the root",
+  );
 
   win.gBrowser.removeTab(second);
   await TestUtils.waitForCondition(() => !hasSize(strip), "one tab again: no strip (Firefox)");
+  await closeMini(win, mini);
+});
+
+add_task(async function gb_labels_nothing_in_a_mini_window() {
+  const { win, mini } = await popTab();
+  await BrowserTestUtils.openNewForegroundTab(win.gBrowser, "about:blank");
+  await SimpleTest.promiseFocus(win.gBrowser.selectedBrowser);
+  await TestUtils.waitForCondition(
+    () => VimmaHost.status(win).mode === "normal",
+    "normal mode in the mini window",
+  );
+  // gb labels the tab line's entries; with no line there is nothing to label, so it does nothing
+  // rather than wait in HINT for labels no one can see.
+  EventUtils.synthesizeKey("g", {}, win);
+  EventUtils.synthesizeKey("b", {}, win);
+  await new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
+  Assert.equal(VimmaHost.status(win).mode, "normal", "gb starts no labels");
+  Assert.ok(!hasSize(win.document.getElementById("vimma-tabline")), "nor shows the line");
   await closeMini(win, mini);
 });
 
