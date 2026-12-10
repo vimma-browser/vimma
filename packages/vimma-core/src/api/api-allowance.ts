@@ -322,6 +322,7 @@ const kindOf = (v: unknown) =>
             : null;
 
 /** A small value's number. */
+// Stryker disable next-line StringLiteral: Number(n) is n
 const smallNumber = (v: unknown) => (typeof v === "number" ? v : Number(v));
 
 /**
@@ -512,6 +513,7 @@ function formTree(body: string): Record<string, unknown> | null {
         holder[key] = had === undefined ? value : [...(Array.isArray(had) ? had : [had]), value];
         continue;
       }
+      // Stryker disable next-line StringLiteral: a part before the last has a next one
       const next = path[i + 1] ?? "";
       const list = next === "" || FORM_INDEX.test(next);
       if (had === undefined) {
@@ -520,8 +522,10 @@ function formTree(body: string): Record<string, unknown> | null {
         holder[key] = inner;
       } else if (
         typeof had !== "object" ||
+        // Stryker disable next-line ConditionalExpression: a form value is never null
         had === null ||
         !made.has(had) ||
+        // Stryker disable next-line ConditionalExpression: the next part refuses the other kind
         Array.isArray(had) !== list
       ) {
         return null;
@@ -560,6 +564,7 @@ function publishedFields(request: Readonly<ApiRequest>): {
       // Not JSON: no `m`.
     }
   }
+  // Stryker disable next-line ObjectLiteral: writeShape reads a missing ok as false
   return { ok: false, fields: null };
 }
 
@@ -606,8 +611,10 @@ function recordedBody(
   url: URL,
 ): Record<string, unknown> | null {
   try {
+    // Stryker disable next-line OptionalChaining: only a recorded op reaches here
     if (op.recorded?.graphql) {
       const sent = request.body !== null ? JSON.parse(request.body) : null;
+      // Stryker disable next-line OptionalChaining: sent is not null here
       const raw = sent !== null ? sent?.variables : url.searchParams.get("variables");
       const v = typeof raw === "string" ? JSON.parse(raw) : raw;
       return isObj(v) ? v : {};
@@ -629,6 +636,7 @@ function recordedBody(
  */
 function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readonly<ApiRequest>) {
   const url = new URL(request.url);
+  // Stryker disable next-line OptionalChaining: only a recorded op reaches here
   const host = op.recorded?.host;
   const { m, args, guessed } = pathMatch(op.path, url.pathname, "");
   const query = [...new Set([...url.searchParams.keys()])].sort();
@@ -637,13 +645,15 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
     sent === null
       ? request.body === null
         ? null
-        : (bodyKeys(request.body) ?? [])
+        : // Stryker disable next-line ArrayDeclaration: bodyKeys gives a list for a body
+          (bodyKeys(request.body) ?? [])
       : Object.keys(sent).sort();
   // Every field name at every depth, arrays' elements included, each as the JSON of its path
   // (an array element is 0 in it, a name is a string): what a covered write must hold the same of
   // beneath the top level, and where a word of the account is looked for, since a name two
   // levels down, or in a list of lines, changes as much as one at the top and is as unseen.
   const paths = new Set<string>();
+  // Stryker disable next-line ArrayDeclaration: read for account words, and the mutant's has none
   const below: string[] = [];
   let overflow = false;
   // Every query value is read: they are short, and one may name the action whatever it holds.
@@ -656,8 +666,12 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
     // of them alone is no longer read; it names nothing, and leavesOf counts it.
     if (typeof value === "string" && ACTION_VALUE.test(withoutInvisible(value).trim())) {
       // Counted with the names: a list of 100,000 ids offers no `m` rather than stall.
-      if (values.length >= FIELD_NAMES) overflow = true;
-      else values.push(value.trim());
+      if (values.length >= FIELD_NAMES) {
+        overflow = true;
+      } else {
+        // Stryker disable next-line MethodExpression: spaces change no word of a value
+        values.push(value.trim());
+      }
     }
     if (overflow || path.length >= FIELD_DEPTH) {
       if (value !== null && typeof value === "object") overflow = true;
@@ -684,12 +698,14 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
   const inner = [...paths].sort();
   // A query value without a digit may name the action (`?action=add`), as a path argument may,
   // so it is fixed; one with a digit is free. A GraphQL call's query is Vimma's own wrapping.
+  // Stryker disable next-line OptionalChaining: only a recorded op reaches here
   const queryFixed = op.recorded?.graphql
     ? []
     : [...url.searchParams.entries()]
         .filter(([, v]) => !/\d/.test(v))
         .map((pair) => JSON.stringify(pair))
         .sort();
+  // Stryker disable next-line OptionalChaining: only a recorded op reaches here
   const chars = op.recorded?.graphql
     ? JSON.stringify(sent ?? {}).length
     : (request.body ?? "").length;
@@ -705,6 +721,7 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
       !overflow &&
       // A recorded REST body compared is a JSON object; a form body is not, so each such write
       // asks (recorded-apis behaviour 23).
+      // Stryker disable next-line OptionalChaining: only a recorded op reaches here
       (!!op.recorded?.graphql || request.body === null || sent !== null),
     args,
     query,
@@ -714,6 +731,7 @@ function recordedParts(op: Pick<Operation, "path" | "recorded">, request: Readon
     chars,
     names: [...query, ...(body ?? []), ...below],
     // A GraphQL call's query is Vimma's own wrapping of the variables, read with the body.
+    // Stryker disable next-line OptionalChaining: only a recorded op reaches here
     leaves: leavesOf(sent ?? {}, op.recorded?.graphql ? undefined : url.searchParams),
     values,
     override: [...query, ...(body ?? [])].some((n) => METHOD_OVERRIDE.test(n)),
@@ -735,6 +753,7 @@ function pathMatch(template: string, pathname: string, basePath: string) {
   );
   const m = pattern.exec(pathname);
   const args = names.map((name, i) => ({ name, value: m?.[i + 1] ?? "" }));
+  // Stryker disable next-line ArrayDeclaration: a list of one is not more than one
   const guessed = template.split("/").some((segment) => (segment.match(/\{/g) ?? []).length > 1);
   return { m, args, guessed };
 }
@@ -933,7 +952,9 @@ export function allowanceOffer(
           shape: shape.shape!,
           container: container!,
           session: String(service.site ?? ""),
+          // Stryker disable next-line ArrayDeclaration: writeShape sets it for a recorded op
           inner: shape.inner ?? [],
+          // Stryker disable next-line ArrayDeclaration: writeShape sets it for a recorded op
           queryFixed: shape.queryFixed ?? [],
         }
       : {}),
@@ -1008,9 +1029,11 @@ export function fitsAllowance(allowance: HeldAllowance, shape: WriteShape, conta
     !recorded ||
     (typeof allowance.free === "string" && allowance.free === allowance.args.at(-1)?.name);
   const fixed = free ? allowance.args.slice(0, -1) : allowance.args;
+  // Stryker disable next-line OptionalChaining: shape.args is as long (checked above)
   if (!fixed.every((a, i) => shape.args[i]?.name === a.name && shape.args[i]?.value === a.value)) {
     return false;
   }
+  // Stryker disable next-line OptionalChaining,StringLiteral: shape.args is not empty
   if (recorded && free && shape.args.length && !freeValue(shape.args.at(-1)?.value ?? "")) {
     return false;
   }
