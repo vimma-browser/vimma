@@ -9,7 +9,7 @@
 // that waits for this process to exit, so the profile lock is free when the new one starts. The
 // host (host/restart.mjs) brings the process and the quit.
 
-/** @import { InstallType } from "./updates.mjs" */
+import type { InstallType } from "./updates.ts";
 
 /** How long the relaunch script waits for the old process to exit, in seconds. Firefox's own
  * shutdown watchdog ends a hung shutdown sooner (`toolkit.asyncshutdown.crash_timeout`, 60 s,
@@ -34,26 +34,30 @@ export const RELAUNCH_SCRIPT =
  * `{ kind: "appimage", path }`: quit, then start the AppImage's file again; `{ kind: "firefox" }`:
  * Firefox's own restart. An AppImage whose `$APPIMAGE` is missing or not an absolute path
  * restarts through Firefox, which still restarts, into the version already running.
- * @param {{ installType: InstallType, appImage: string | null }} input
- * @returns {{ kind: "appimage", path: string } | { kind: "firefox" }}
  */
-export function restartPlan({ installType, appImage }) {
+export function restartPlan({
+  installType,
+  appImage,
+}: {
+  installType: InstallType;
+  appImage: string | null;
+}): { kind: "appimage"; path: string } | { kind: "firefox" } {
   if (installType !== "appimage" || !usablePath(appImage)) return { kind: "firefox" };
-  return { kind: "appimage", path: /** @type {string} */ (appImage) };
+  return { kind: "appimage", path: appImage! };
 }
 
-/** @param {string | null} path */
-function usablePath(path) {
+function usablePath(path: string | null) {
   return typeof path === "string" && path.startsWith("/") && !path.includes("\0");
 }
 
 /**
  * The relaunch process: /bin/sh with RELAUNCH_SCRIPT, `$0` a name for `ps`, then the pid to wait
  * for and the AppImage to start.
- * @param {{ pid: number, appImage: string }} input
- * @returns {{ program: string, args: string[] }}
  */
-export function relaunchCommand({ pid, appImage }) {
+export function relaunchCommand({ pid, appImage }: { pid: number; appImage: string }): {
+  program: string;
+  args: string[];
+} {
   if (!Number.isInteger(pid) || pid <= 0) throw new Error(`not a process id: ${pid}`);
   if (!usablePath(appImage)) throw new Error("the AppImage path must be absolute");
   return {
@@ -67,10 +71,18 @@ export function relaunchCommand({ pid, appImage }) {
  * session even with history cleared on close (SessionStore stops listening for the purge on a
  * restart); an AppImage's restart is a quit, so the purge clears the session it would resume.
  * Permanent private browsing keeps no tab across any restart.
- * @param {{ appImage: boolean, permanentPrivate: boolean, clearsHistoryOnClose: boolean }} input
+ * @param input
  *   `appImage`: the restart starts the AppImage again (restartPlan's "appimage")
  */
-export function restartKeepsTabs({ appImage, permanentPrivate, clearsHistoryOnClose }) {
+export function restartKeepsTabs({
+  appImage,
+  permanentPrivate,
+  clearsHistoryOnClose,
+}: {
+  appImage: boolean;
+  permanentPrivate: boolean;
+  clearsHistoryOnClose: boolean;
+}): boolean {
   if (permanentPrivate) return false;
   return !(appImage && clearsHistoryOnClose);
 }
@@ -78,10 +90,15 @@ export function restartKeepsTabs({ appImage, permanentPrivate, clearsHistoryOnCl
 /**
  * The y/N `:restart` asks before tabs are lost, or null when none are: all of them when session
  * restore cannot bring them back, else the private workspace's, which it never does.
- * @param {{ privateTabs: number, tabsKept: boolean }} input  `privateTabs`: open private tabs
- * @returns {string | null}
+ * @param input  `privateTabs`: open private tabs
  */
-export function restartConfirmation({ privateTabs, tabsKept }) {
+export function restartConfirmation({
+  privateTabs,
+  tabsKept,
+}: {
+  privateTabs: number;
+  tabsKept: boolean;
+}): string | null {
   if (!tabsKept) return "Restart Vimma? Tabs will not come back. (y/N)";
   if (privateTabs <= 0) return null;
   const tabs = privateTabs === 1 ? "1 private tab" : `${privateTabs} private tabs`;

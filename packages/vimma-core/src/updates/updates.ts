@@ -55,7 +55,7 @@ export const REPOSITORY_FILES = Object.freeze({
   dnf: "/etc/yum.repos.d/vimma.repo",
   zypper: "/etc/zypp/repos.d/vimma.repo",
 });
-/** @typedef {{ apt?: boolean, dnf?: boolean, zypper?: boolean }} Repositories */
+export type Repositories = { apt?: boolean; dnf?: boolean; zypper?: boolean };
 /**
  * Omarchy's update command, which the omarchy package installs with the pacman hook that aborts
  * a direct `pacman -Syu` (#1550). Its existence, never its content, says the pacman package
@@ -77,40 +77,53 @@ export const HOMEBREW_CASKROOM = "/opt/homebrew/Caskroom/vimma";
  * decision 10), `pacman` the package from Vimma's pacman repository (spec package-repositories,
  * decision 18); on macOS, `homebrew` is the cask and `dmg` any other copy of the app (spec
  * macos-homebrew, decision 19).
- * @typedef {"source" | "tarball" | "appimage" | "deb" | "rpm" | "aur" | "pkgbuild-release"
- *   | "pacman" | "flatpak" | "packaged" | "homebrew" | "dmg"} InstallType
  */
-/** @typedef {{ id: string, slot: "primary" | "secondary", spki: string }} PinnedKey */
-/**
- * @typedef {object} Offer
- * @property {string} appVersion      Firefox's version
- * @property {string} buildId
- * @property {string} displayVersion  Vimma's version
- * @property {string} detailsUrl      the release page
- * @property {boolean} urgent         `vimmaUrgency="security"`
- * @property {string[]} advisories    MFSA IDs
- * @property {Assets} assets          each package's size and SHA-512, as the manifest signs them
- * @property {string | null} [marUrl]  the complete MAR Firefox's updater downloads (`<patch>`),
- *   whose download goes without cookies (decision 1); absent in a result saved before it existed
- */
+export type InstallType =
+  | "source"
+  | "tarball"
+  | "appimage"
+  | "deb"
+  | "rpm"
+  | "aur"
+  | "pkgbuild-release"
+  | "pacman"
+  | "flatpak"
+  | "packaged"
+  | "homebrew"
+  | "dmg";
+export type PinnedKey = { id: string; slot: "primary" | "secondary"; spki: string };
+export type Offer = {
+  /** Firefox's version */
+  appVersion: string;
+  buildId: string;
+  /** Vimma's version */
+  displayVersion: string;
+  /** the release page */
+  detailsUrl: string;
+  /** `vimmaUrgency="security"` */
+  urgent: boolean;
+  /** MFSA IDs */
+  advisories: string[];
+  /** each package's size and SHA-512, as the manifest signs them */
+  assets: Assets;
+  /**
+   * the complete MAR Firefox's updater downloads (`<patch>`), whose download goes without
+   * cookies (decision 1); absent in a result saved before it existed
+   */
+  marUrl?: string | null;
+};
 /**
  * A package's download as the signed manifest gives it; `url` is absent in a result saved by a
  * version that did not keep it.
- * @typedef {{ size: number, sha512: string, url?: string }} Asset
  */
-/**
- * @typedef {{ tarball?: Asset, appimage?: Asset, deb?: Asset, rpm?: Asset, dmg?: Asset }}
- *   Assets
- */
-/**
- * @typedef {{ channel: string, target: string, serial: string, update: Offer | null }} Manifest
- */
-/** @typedef {{ text: string, tone: "info" | "urgent" | "warn" }} UpdateNotice */
+export type Asset = { size: number; sha512: string; url?: string };
+export type Assets = { tarball?: Asset; appimage?: Asset; deb?: Asset; rpm?: Asset; dmg?: Asset };
+export type Manifest = { channel: string; target: string; serial: string; update: Offer | null };
+export type UpdateNotice = { text: string; tone: "info" | "urgent" | "warn" };
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/** @param {Uint8Array} bytes */
-export function base64Encode(bytes) {
+export function base64Encode(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {
     const [a = 0, b = 0, c = 0] = [bytes[i], bytes[i + 1], bytes[i + 2]];
@@ -122,12 +135,8 @@ export function base64Encode(bytes) {
   return out;
 }
 
-/**
- * Standard base64 with padding; throws on anything else.
- * @param {string} text
- * @returns {Uint8Array<ArrayBuffer>}
- */
-export function base64Decode(text) {
+/** Standard base64 with padding; throws on anything else. */
+export function base64Decode(text: string): Uint8Array<ArrayBuffer> {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(text)) {
     throw new Error("not base64");
   }
@@ -152,30 +161,19 @@ export function base64Decode(text) {
   return out;
 }
 
-/**
- * A key's id: the first 8 hex digits of the SHA-256 of its SPKI (spec §2).
- * @param {SubtleCrypto} subtle
- * @param {Uint8Array<ArrayBuffer>} spki
- */
-export async function spkiKeyId(subtle, spki) {
+/** A key's id: the first 8 hex digits of the SHA-256 of its SPKI (spec §2). */
+export async function spkiKeyId(subtle: SubtleCrypto, spki: Uint8Array<ArrayBuffer>) {
   const hash = new Uint8Array(await subtle.digest("SHA-256", spki));
   return [...hash.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * The bytes a signature covers: the prefix, then the body.
- * @param {string} body
- * @returns {Uint8Array<ArrayBuffer>}
- */
-export function signedBytes(body) {
+/** The bytes a signature covers: the prefix, then the body. */
+export function signedBytes(body: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(MANIFEST_PREFIX + body);
 }
 
-/**
- * The comment that ends a signed manifest.
- * @param {readonly { key: string, sig: string }[]} signatures
- */
-export function signatureComment(signatures) {
+/** The comment that ends a signed manifest. */
+export function signatureComment(signatures: readonly { key: string; sig: string }[]): string {
   const pairs = signatures.map((s) => `key=${s.key} sig=${s.sig}`).join(" ");
   return `<!-- vimma-signature v1 ${pairs} -->\n`;
 }
@@ -186,11 +184,12 @@ const COMMENT = /^<!-- vimma-signature v1((?: key=[0-9a-f]{8} sig=[A-Za-z0-9+/]+
 /**
  * Splits a manifest into its signed body and its signatures. The comment is the file's last
  * line, alone and once; the body is everything before it and ends with a newline.
- * @param {string} text
- * @returns {{ ok: true, body: string, signatures: { key: string, sig: string }[] }
- *   | { ok: false, reason: string }}
  */
-export function splitManifest(text) {
+export function splitManifest(
+  text: string,
+):
+  | { ok: true; body: string; signatures: { key: string; sig: string }[] }
+  | { ok: false; reason: string } {
   const at = text.indexOf(COMMENT_START);
   if (at < 0) return { ok: false, reason: "unsigned: no vimma-signature comment" };
   // Stryker disable next-line EqualityOperator: a second comment starts past at, never at 0.
@@ -203,9 +202,9 @@ export function splitManifest(text) {
   }
   const m = COMMENT.exec(text.slice(at));
   if (!m) return { ok: false, reason: "unsigned: the signature comment is malformed or not last" };
-  const signatures = [
-    .../** @type {string} */ (m[1]).matchAll(/key=([0-9a-f]{8}) sig=([A-Za-z0-9+/]+={0,2})/g),
-  ].map((p) => ({ key: /** @type {string} */ (p[1]), sig: /** @type {string} */ (p[2]) }));
+  const signatures = [...m[1]!.matchAll(/key=([0-9a-f]{8}) sig=([A-Za-z0-9+/]+={0,2})/g)].map(
+    (p) => ({ key: p[1]!, sig: p[2]! }),
+  );
   if (signatures.length > MAX_SIGNATURES) {
     return { ok: false, reason: `unsigned: more than ${MAX_SIGNATURES} signatures` };
   }
@@ -215,13 +214,14 @@ export function splitManifest(text) {
 /**
  * Rule 1 (spec §4): the manifest is signed by a pinned key. One valid signature under a pinned
  * key is enough; signatures by other keys are ignored.
- * @param {string} text
- * @param {readonly PinnedKey[]} keys
- * @param {SubtleCrypto} subtle
- * @returns {Promise<{ ok: true, body: string, key: { id: string, slot: string } }
- *   | { ok: false, reason: string }>}
  */
-export async function verifyManifest(text, keys, subtle) {
+export async function verifyManifest(
+  text: string,
+  keys: readonly PinnedKey[],
+  subtle: SubtleCrypto,
+): Promise<
+  { ok: true; body: string; key: { id: string; slot: string } } | { ok: false; reason: string }
+> {
   if (text.length > MAX_MANIFEST_CHARS)
     return { ok: false, reason: "manifest: larger than 64 KiB" };
   const split = splitManifest(text);
@@ -255,13 +255,13 @@ export async function verifyManifest(text, keys, subtle) {
   };
 }
 
-const ENTITIES = /** @type {Record<string, string>} */ ({
+const ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",
   gt: ">",
   quot: '"',
   apos: "'",
-});
+};
 
 const SPACE = /\s/;
 const NAME_START = /[A-Za-z]/;
@@ -270,11 +270,10 @@ const NAME_CHAR = /[A-Za-z0-9]/;
 /**
  * Attributes of one start tag, `name="value"` only, each name once. Read by one scan of the
  * text (no backtracking regular expression), like startTags and withoutComments.
- * @param {string} text  what follows the tag name
- * @returns {Map<string, string> | null}
+ * @param text  what follows the tag name
  */
-function attributes(text) {
-  const map = new Map();
+function attributes(text: string): Map<string, string> | null {
+  const map = new Map<string, string>();
   let rest = text.trimEnd();
   if (rest.endsWith("/")) rest = rest.slice(0, -1).trimEnd();
   let at = 0;
@@ -299,7 +298,7 @@ function attributes(text) {
     if (/&(?!(?:amp|lt|gt|quot|apos);)/.test(raw)) return null;
     map.set(
       name,
-      raw.replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => /** @type {string} */ (ENTITIES[e])),
+      raw.replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => ENTITIES[e]!),
     );
   }
   return map;
@@ -308,13 +307,9 @@ function attributes(text) {
 /**
  * The attribute text of each `<name …>` start tag in `text`, found by one scan (no backtracking
  * regular expression), or null when a tag is not closed before the next `<`.
- * @param {string} text
- * @param {string} name
- * @returns {string[] | null}
  */
-function startTags(text, name) {
-  /** @type {string[]} */
-  const out = [];
+function startTags(text: string, name: string): string[] | null {
+  const out: string[] = [];
   const open = `<${name}`;
   for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, at + 1)) {
     const next = text[at + open.length] ?? "";
@@ -330,9 +325,8 @@ function startTags(text, name) {
 /**
  * `text` without its XML comments, scanned once (no backtracking regular expression), or null
  * when one is not closed.
- * @param {string} text
  */
-function withoutComments(text) {
+function withoutComments(text: string) {
   let out = "";
   let at = 0;
   for (let open = text.indexOf("<!--"); open >= 0; open = text.indexOf("<!--", at)) {
@@ -367,18 +361,15 @@ export const ASSET_ELEMENTS = Object.freeze({
 /**
  * The asset elements in an `<update>`'s content: at most one of each, each with a whole-number
  * size, `hashFunction="sha512"`, a lower-case hex SHA-512 and an https URL.
- * @param {string} content
- * @returns {{ ok: true, assets: Assets } | { ok: false, why: string }}
  */
-function readAssets(content) {
-  /** @type {Assets} */
-  const assets = {};
+function readAssets(content: string): { ok: true; assets: Assets } | { ok: false; why: string } {
+  const assets: Assets = {};
   for (const [key, element] of Object.entries(ASSET_ELEMENTS)) {
     const tags = startTags(content, element);
     if (!tags) return { ok: false, why: `<${element}> is not closed` };
     if (tags.length === 0) continue;
     if (tags.length > 1) return { ok: false, why: `more than one <${element}>` };
-    const attrs = attributes(/** @type {string} */ (tags[0]));
+    const attrs = attributes(tags[0]!);
     if (!attrs) return { ok: false, why: `<${element}> has malformed attributes` };
     const size = attrs.get("size");
     const hash = attrs.get("hashValue");
@@ -392,7 +383,7 @@ function readAssets(content) {
     if (!url?.startsWith("https://")) {
       return { ok: false, why: `<${element}> URL is not https` };
     }
-    assets[/** @type {keyof Assets} */ (key)] = { size: Number(size), sha512: hash, url };
+    assets[key as keyof Assets] = { size: Number(size), sha512: hash, url };
   }
   return { ok: true, assets };
 }
@@ -402,15 +393,13 @@ function readAssets(content) {
  * null when there is none. One complete MAR at most (decision 5): Firefox would pick a partial
  * one first, and a second URL would be a download that decision 1's rule does not cover.
  * Firefox checks the MAR's size and hash itself, and its updater the MAR's signature.
- * @param {string} content
- * @returns {{ ok: true, url: string | null } | { ok: false, why: string }}
  */
-function readPatch(content) {
+function readPatch(content: string): { ok: true; url: string | null } | { ok: false; why: string } {
   const tags = startTags(content, "patch");
   if (!tags) return { ok: false, why: "<patch> is not closed" };
   if (tags.length === 0) return { ok: true, url: null };
   if (tags.length > 1) return { ok: false, why: "more than one <patch>" };
-  const attrs = attributes(/** @type {string} */ (tags[0]));
+  const attrs = attributes(tags[0]!);
   if (!attrs) return { ok: false, why: "<patch> has malformed attributes" };
   if (attrs.get("type") !== "complete") return { ok: false, why: "<patch> is not complete" };
   const url = attrs.get("URL");
@@ -421,29 +410,27 @@ function readPatch(content) {
 /**
  * The well-formed entries of a saved offer's assets (the pref `vimma.update.last`, which anyone
  * can edit): anything else is dropped, so a command never carries a hash that is not SHA-512 hex.
- * @param {unknown} value
- * @returns {Assets}
  */
-export function offerAssets(value) {
-  /** @type {Assets} */
-  const out = {};
+export function offerAssets(value: unknown): Assets {
+  // Keyed by ASSET_ELEMENTS' keys, which are the keys of Assets.
+  const out: Record<string, Asset> = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return out;
   // Any entry, unchecked: a number's or a string's fields read as undefined, which is dropped.
-  const record =
-    /** @type {Record<string, { size?: unknown, sha512?: unknown, url?: unknown } | undefined>} */ (
-      value
-    );
-  for (const key of /** @type {(keyof Assets)[]} */ (Object.keys(ASSET_ELEMENTS))) {
+  const record = value as Record<
+    string,
+    { size?: unknown; sha512?: unknown; url?: unknown } | undefined
+  >;
+  for (const key of Object.keys(ASSET_ELEMENTS)) {
     const a = record[key];
     // test() reads its argument as text: an array of the hex would pass without typeof.
     if (
       a &&
       Number.isSafeInteger(a.size) &&
-      /** @type {number} */ (a.size) >= 0 && // a safe integer, just checked
+      (a.size as number) >= 0 && // a safe integer, just checked
       typeof a.sha512 === "string" &&
       SHA512_HEX.test(a.sha512)
     ) {
-      out[key] = { size: /** @type {number} */ (a.size), sha512: a.sha512 };
+      out[key] = { size: a.size as number, sha512: a.sha512 };
       if (typeof a.url === "string" && a.url.startsWith("https://")) out[key].url = a.url;
     }
   }
@@ -453,11 +440,8 @@ export function offerAssets(value) {
 /**
  * `value` is a string of the form `re` describes: RegExp.test reads anything else as its text,
  * so an array such as `["12345678901234"]` would pass on its own (#1237).
- * @param {unknown} value
- * @param {RegExp} re
- * @returns {value is string}
  */
-function textOf(value, re) {
+function textOf(value: unknown, re: RegExp): value is string {
   return typeof value === "string" && re.test(value);
 }
 
@@ -465,12 +449,10 @@ function textOf(value, re) {
  * A saved offer read back (the pref `vimma.update.last`, which anyone can edit), held to the
  * forms parseManifest accepts: anything malformed gives null, and the fields are copied one by
  * one, so nothing else the pref holds rides along.
- * @param {unknown} value
- * @returns {Offer | null}
  */
-export function savedOffer(value) {
+export function savedOffer(value: unknown): Offer | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const o = /** @type {Record<string, unknown>} */ (value);
+  const o = value as Record<string, unknown>;
   const { appVersion, buildId, displayVersion, detailsUrl, urgent, advisories, marUrl } = o;
   if (
     !textOf(appVersion, FIREFOX_VERSION) ||
@@ -496,23 +478,15 @@ export function savedOffer(value) {
   };
 }
 
-/**
- * A saved manifest serial read back: 14 digits as a string, or null.
- * @param {unknown} value
- * @returns {string | null}
- */
-export function savedSerial(value) {
+/** A saved manifest serial read back: 14 digits as a string, or null. */
+export function savedSerial(value: unknown): string | null {
   return textOf(value, SERIAL) ? value : null;
 }
 
-/**
- * A saved signing key read back: its id and slot as strings, or null.
- * @param {unknown} value
- * @returns {{ id: string, slot: "primary" | "secondary" } | null}
- */
-export function savedKey(value) {
+/** A saved signing key read back: its id and slot as strings, or null. */
+export function savedKey(value: unknown): { id: string; slot: "primary" | "secondary" } | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { id, slot } = /** @type {Record<string, unknown>} */ (value);
+  const { id, slot } = value as Record<string, unknown>;
   if (typeof id !== "string" || (slot !== "primary" && slot !== "secondary")) return null;
   return { id, slot };
 }
@@ -521,13 +495,14 @@ export function savedKey(value) {
  * Reads the manifest's body (after rule 1, so only signed text reaches it). Accepts exactly the
  * format the release pipeline writes: an XML declaration, `<updates>` with the channel, target
  * and serial, and at most one `<update>`. Anything else is refused rather than guessed at.
- * @param {string} body
- * @returns {{ ok: true, manifest: Manifest } | { ok: false, reason: string }}
  */
-export function parseManifest(body) {
-  /** @param {string} why */
-  const bad = (why) =>
-    /** @type {{ ok: false, reason: string }} */ ({ ok: false, reason: `manifest: ${why}` });
+export function parseManifest(
+  body: string,
+): { ok: true; manifest: Manifest } | { ok: false; reason: string } {
+  const bad = (why: string): { ok: false; reason: string } => ({
+    ok: false,
+    reason: `manifest: ${why}`,
+  });
   if (/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/i.test(body)) return bad("declarations are not allowed");
   // Firefox's parser finds <update> and <patch> by local name, so a prefixed name would be an
   // element to it that this parser does not read.
@@ -543,7 +518,7 @@ export function parseManifest(body) {
   const serial = rootAttrs.get("vimmaSerial");
   if (!channel || !target) return bad("no vimmaChannel or vimmaTarget");
   if (!serial || !SERIAL.test(serial)) return bad("vimmaSerial is not a UTC time (YYYYMMDDhhmmss)");
-  const rest = /** @type {string} */ (root[3]);
+  const rest = root[3]!;
   if (root[2] === "/") {
     // The pipeline writes nothing after a self-closing root, not even a second <update> (#1185).
     if (rest.trim()) return bad("content after a self-closing <updates/>");
@@ -563,7 +538,7 @@ export function parseManifest(body) {
   if (!read.ok) return bad(read.why);
   const patch = readPatch(content);
   if (!patch.ok) return bad(patch.why);
-  const attrs = attributes(/** @type {string} */ (updates[0]));
+  const attrs = attributes(updates[0]!);
   if (!attrs) return bad("<update> has malformed attributes");
   const appVersion = attrs.get("appVersion");
   const buildId = attrs.get("buildID");
@@ -604,15 +579,23 @@ export function parseManifest(body) {
  * Rules 2 to 4 (spec §4): the right channel and target, no replay, no downgrade. The Vimma
  * version this build already is is never offered, whatever the build IDs say: a release whose
  * packaged build ID differs from its binary's must not offer itself to itself (#563).
- * @param {Manifest} manifest
- * @param {{ channel: string, target: string, appVersion: string, buildId: string,
- *   displayVersion: string, serial: string | null, now: number }} running  `displayVersion`:
- *   this build's Vimma version; `serial`: the highest this profile accepted; `now`: the clock,
- *   ms since the epoch
- * @param {(a: string, b: string) => number} compare  Firefox's version comparison
- * @returns {{ ok: true, serial: string, offer: Offer | null } | { ok: false, reason: string }}
+ * @param running  `displayVersion`: this build's Vimma version; `serial`: the highest this
+ *   profile accepted; `now`: the clock, ms since the epoch
+ * @param compare  Firefox's version comparison
  */
-export function judgeManifest(manifest, running, compare) {
+export function judgeManifest(
+  manifest: Manifest,
+  running: {
+    channel: string;
+    target: string;
+    appVersion: string;
+    buildId: string;
+    displayVersion: string;
+    serial: string | null;
+    now: number;
+  },
+  compare: (a: string, b: string) => number,
+): { ok: true; serial: string; offer: Offer | null } | { ok: false; reason: string } {
   if (manifest.channel !== running.channel) {
     return {
       ok: false,
@@ -658,25 +641,20 @@ export function judgeManifest(manifest, running, compare) {
   return { ok: true, serial: manifest.serial, offer: newer ? u : null };
 }
 
-/**
- * A serial (`YYYYMMDDhhmmss`, UTC) as ms since the epoch, or null.
- * @param {string} serial
- */
-function serialTime(serial) {
+/** A serial (`YYYYMMDDhhmmss`, UTC) as ms since the epoch, or null. */
+function serialTime(serial: string) {
   const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(serial);
   if (!m) return null;
   const [, y, mo, d, h, mi, s] = m.map(Number);
-  return Date.UTC(/** @type {number} */ (y), /** @type {number} */ (mo) - 1, d, h, mi, s);
+  return Date.UTC(y!, mo! - 1, d, h, mi, s);
 }
 
 /**
  * Rule 5 (spec §4): how many whole days old the feed is, when that is past its channel's limit;
  * else null.
- * @param {string} serial
- * @param {string} channel
- * @param {number} now  ms since the epoch
+ * @param now  ms since the epoch
  */
-export function staleDays(serial, channel, now) {
+export function staleDays(serial: string, channel: string, now: number) {
   const at = serialTime(serial);
   if (at === null) return null;
   const days = Math.floor((now - at) / 86400000);
@@ -691,11 +669,19 @@ export const OFF_NOTICE_MS = 5000;
  * The once-per-session `updates: off` notice (decision 38): its clock starts the first time
  * checks are seen off on an install that checks, and the notice shows until OFF_NOTICE_MS later.
  * Turning checks off again later in the session does not restart it.
- * @param {{ enabled: boolean, installType: InstallType | null, since: number | null,
- *   now: number }} input  `since`: when the clock started, null before
- * @returns {{ since: number | null, shown: boolean }}
+ * @param input  `since`: when the clock started, null before
  */
-export function offNotice({ enabled, installType, since, now }) {
+export function offNotice({
+  enabled,
+  installType,
+  since,
+  now,
+}: {
+  enabled: boolean;
+  installType: InstallType | null;
+  since: number | null;
+  now: number;
+}): { since: number | null; shown: boolean } {
   const checks = installType !== null && installType !== "source";
   const start = since ?? (!enabled && checks ? now : null);
   return {
@@ -709,14 +695,18 @@ export function offNotice({ enabled, installType, since, now }) {
 /**
  * What the status bar shows (spec §5: the rows a check produces, and an AppImage replaced), or
  * null.
- * @param {{ enabled: boolean, installType: InstallType,
- *   offer: { displayVersion: string, urgent: boolean } | null, refusals: number,
- *   staleDays: number | null, staged?: boolean, offShown?: boolean }} state  `staged`: the
- *   AppImage was replaced with the offer; `offShown`: the startup `updates: off` notice lasts
- *   (offNotice)
- * @returns {UpdateNotice | null}
+ * @param state  `staged`: the AppImage was replaced with the offer; `offShown`: the startup
+ *   `updates: off` notice lasts (offNotice)
  */
-export function updateNotice(state) {
+export function updateNotice(state: {
+  enabled: boolean;
+  installType: InstallType;
+  offer: { displayVersion: string; urgent: boolean } | null;
+  refusals: number;
+  staleDays: number | null;
+  staged?: boolean;
+  offShown?: boolean;
+}): UpdateNotice | null {
   if (state.installType === "source") return null;
   if (!state.enabled) return state.offShown ? { text: "updates: off", tone: "info" } : null;
   const { offer } = state;
@@ -744,13 +734,23 @@ export function updateNotice(state) {
  * `$APPIMAGE` never decides the type: every program an AppImage starts inherits it, so only the
  * AppDir's own `vimma-package=appimage` makes an AppImage, and no marker is a tarball (decision
  * 34, #1188).
- * @param {{ packaged: boolean, marker: string | null, platform?: string,
- *   appPath?: string | null, caskroom?: boolean }} input
- *   `marker`: the file's text, null when there is none; `platform`: AppConstants.platform;
- *   `appPath`: the running app bundle (appBundleOf); `caskroom`: HOMEBREW_CASKROOM exists
- * @returns {InstallType}
+ * @param input  `marker`: the file's text, null when there is none; `platform`:
+ *   AppConstants.platform; `appPath`: the running app bundle (appBundleOf); `caskroom`:
+ *   HOMEBREW_CASKROOM exists
  */
-export function installTypeFrom({ packaged, marker, platform, appPath, caskroom }) {
+export function installTypeFrom({
+  packaged,
+  marker,
+  platform,
+  appPath,
+  caskroom,
+}: {
+  packaged: boolean;
+  marker: string | null;
+  platform?: string;
+  appPath?: string | null;
+  caskroom?: boolean;
+}): InstallType {
   if (!packaged) return "source";
   if (platform === "macosx") {
     return appPath === HOMEBREW_APP && caskroom === true ? "homebrew" : "dmg";
@@ -772,31 +772,22 @@ export function installTypeFrom({ packaged, marker, platform, appPath, caskroom 
   return "packaged";
 }
 
-/**
- * The `.app` bundle whose `Contents/Resources` is `greDir` (GreD on macOS), or null.
- * @param {string} greDir
- */
-export function appBundleOf(greDir) {
+/** The `.app` bundle whose `Contents/Resources` is `greDir` (GreD on macOS), or null. */
+export function appBundleOf(greDir: string) {
   const m = /^(\/.*\.app)\/Contents\/Resources\/?$/.exec(greDir);
   return m?.[1] ?? null;
 }
 
-/**
- * A word for a POSIX shell: as it is when it has only safe characters, else single-quoted.
- * @param {string} word
- */
-export function shellQuote(word) {
+/** A word for a POSIX shell: as it is when it has only safe characters, else single-quoted. */
+export function shellQuote(word: string): string {
   if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word)) return word;
   return `'${word.replaceAll("'", "'\\''")}'`;
 }
 
 const APPIMAGE_MARKER = /^vimma-package=appimage\s*$/m;
 
-/**
- * An absolute path with no empty, `.` or `..` segment and no control character, naming a file.
- * @param {string | null} path
- */
-function plainFilePath(path) {
+/** An absolute path with no empty, `.` or `..` segment and no control character, naming a file. */
+function plainFilePath(path: string | null) {
   if (!path || !path.startsWith("/") || path.endsWith("/")) return false;
   if ([...path].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) return false;
   return path
@@ -808,9 +799,8 @@ function plainFilePath(path) {
 /**
  * `path` without its trailing slashes, in linear time: `$APPDIR` comes from the environment, and
  * a regex like `/\/+$/` backtracks quadratically on many slashes that are not at the end.
- * @param {string} path
  */
-function trimTrailingSlashes(path) {
+function trimTrailingSlashes(path: string) {
   let end = path.length;
   // charCodeAt(-1) is NaN, which ends the loop at 0.
   while (path.charCodeAt(end - 1) === 47) end--;
@@ -821,12 +811,23 @@ function trimTrailingSlashes(path) {
  * What a restart and the replacement both ask: whether this Vimma is the AppImage `$APPIMAGE`
  * names. `$APPIMAGE` is inherited by every program an AppImage starts: only the AppDir's own
  * marker and a GRE directory inside `$APPDIR` show that it is (decision 34).
- * @typedef {{ installType: InstallType, marker: string | null, appImage: string | null,
- *   appDir: string | null, greDir: string, forced: boolean }} AppImageWhere
- * @param {AppImageWhere} input
- * @returns {{ ok: true, path: string } | { ok: false, why: string }}
  */
-export function appImageOwnership({ installType, marker, appImage, appDir, greDir, forced }) {
+export type AppImageWhere = {
+  installType: InstallType;
+  marker: string | null;
+  appImage: string | null;
+  appDir: string | null;
+  greDir: string;
+  forced: boolean;
+};
+export function appImageOwnership({
+  installType,
+  marker,
+  appImage,
+  appDir,
+  greDir,
+  forced,
+}: AppImageWhere): { ok: true; path: string } | { ok: false; why: string } {
   if (installType !== "appimage") return { ok: false, why: "not an AppImage install" };
   if (!forced) {
     // Stryker disable next-line ConditionalExpression: test(null) reads "null", which fails too.
@@ -841,7 +842,7 @@ export function appImageOwnership({ installType, marker, appImage, appDir, greDi
     }
   }
   if (!plainFilePath(appImage)) return { ok: false, why: "$APPIMAGE is not an absolute file path" };
-  return { ok: true, path: /** @type {string} */ (appImage) };
+  return { ok: true, path: appImage! };
 }
 
 /** Vimma's package signing key (spec package-repositories), a fixed URL. */
@@ -858,11 +859,7 @@ export const PACKAGE_KEY_SHA256 =
  * How to update this install to `offer` (`:update`, about:vimma): a sentence, the exact
  * commands, and the release page. Versions come from a verified manifest and are SemVer
  * (parseManifest); paths are quoted.
- * @param {InstallType} type
- * @param {Offer} offer
- * @param {{ installDir: string, appImage: string | null, writable?: boolean,
- *   marker?: string | null, appDir?: string | null, forced?: boolean,
- *   repos?: Repositories, omarchy?: boolean }} where
+ * @param where
  *   `writable`: false when Vimma cannot write a tarball's directory, so Firefox's updater cannot
  *   apply there (Behaviour 2); `appImage`, `appDir`: `$APPIMAGE` and `$APPDIR`; `marker`: the
  *   `is-packaged-app` file's text; `forced`: a test set the install type. An AppImage's command
@@ -871,26 +868,34 @@ export const PACKAGE_KEY_SHA256 =
  *   the `note` that points at the guide's repository section (spec package-repositories,
  *   decision 22);
  *   `omarchy`: OMARCHY_UPDATE_FILE exists, so the pacman package's command is `omarchy update`
- * @returns {{ text: string, commands: string[], link: string, note?: string }}
  */
-export function updateSteps(type, offer, where) {
+export function updateSteps(
+  type: InstallType,
+  offer: Offer,
+  where: {
+    installDir: string;
+    appImage: string | null;
+    writable?: boolean;
+    marker?: string | null;
+    appDir?: string | null;
+    forced?: boolean;
+    repos?: Repositories;
+    omarchy?: boolean;
+  },
+): { text: string; commands: string[]; link: string; note?: string } {
   const v = offer.displayVersion;
   const dl = `${RELEASES_URL}/download/v${v}`;
   const link = offer.detailsUrl;
   /**
    * Downloads `url` to `file`, failing on an HTTP error and on anything but https (redirects
    * included), then checks the SHA-512 the signed manifest gives for it, when it gives one.
-   * @param {string} url
-   * @param {string} file
-   * @param {Asset | undefined} asset
    */
-  const fetchChecked = (url, file, asset) =>
+  const fetchChecked = (url: string, file: string, asset: Asset | undefined) =>
     `curl -fL --proto =https -o ${shellQuote(file)} ${url}` +
     (asset ? ` && echo ${shellQuote(`${asset.sha512}  ${file}`)} | sha512sum -c -` : "");
   const assets = offer.assets ?? {};
   const repos = where.repos ?? {};
-  /** @param {string} managers */
-  const repoNote = (managers) => ({
+  const repoNote = (managers: string) => ({
     note:
       `To have ${managers} upgrade Vimma with the rest of the system, set up its ` +
       "repository once: the guide's “Package repositories” shows how.",
@@ -1066,19 +1071,20 @@ export function updateSteps(type, offer, where) {
  * elsewhere or cannot be taken, or another instance of this install runs); `writable`: its
  * canUsuallyApplyUpdates, which tests write access to the update and install folders. A free
  * lock blocks nothing here: Firefox's own check then offers a manual update when it cannot apply.
- * @param {{ otherInstance: boolean, writable: boolean }} updater
- * @returns {"unwritable" | "other-instance" | null}
  */
-export function updaterBlock({ otherInstance, writable }) {
+export function updaterBlock({
+  otherInstance,
+  writable,
+}: {
+  otherInstance: boolean;
+  writable: boolean;
+}): "unwritable" | "other-instance" | null {
   if (!otherInstance) return null;
   return writable ? "other-instance" : "unwritable";
 }
 
-/**
- * The version line (spec firefox-versions): `Vimma 0.3.1 · Firefox 158.0.1`.
- * @param {{ displayVersion: string, appVersion: string }} offer
- */
-export function updateVersionLine(offer) {
+/** The version line (spec firefox-versions): `Vimma 0.3.1 · Firefox 158.0.1`. */
+export function updateVersionLine(offer: { displayVersion: string; appVersion: string }) {
   return `Vimma ${offer.displayVersion} · Firefox ${offer.appVersion}`;
 }
 
@@ -1092,16 +1098,26 @@ export function updateVersionLine(offer) {
  * otherwise it keeps the setting in effect (`previous`: held stays held), and checks stay on
  * only when both that setting and the config in force have them on, since an earlier file with
  * errors may have turned them on past the config in force, or off past it.
- * @param {{ errors: number, inForce: boolean, raw: boolean | "missing" | null,
- *   hadConfig: boolean, previous?: { check: boolean, held: boolean } | null }} read
+ * @param read
  *   `inForce`: `updates.check` of the config in force after the read; `raw`: rawUpdatesCheck;
  *   `hadConfig`: a config (not the fallback) was in force before the read; `previous`: this
  *   function's last result (or the hold for an unreadable file), the setting in effect. Every
  *   caller that keeps a config in force must pass it: left out, an unreadable `check` follows
  *   the config in force alone and can undo an opt-out stated in a file with errors (#967)
- * @returns {{ check: boolean, held: boolean }}
  */
-export function updatesCheckAfterRead({ errors, inForce, raw, hadConfig, previous = null }) {
+export function updatesCheckAfterRead({
+  errors,
+  inForce,
+  raw,
+  hadConfig,
+  previous = null,
+}: {
+  errors: number;
+  inForce: boolean;
+  raw: boolean | "missing" | null;
+  hadConfig: boolean;
+  previous?: { check: boolean; held: boolean } | null;
+}): { check: boolean; held: boolean } {
   if (!errors) return { check: inForce, held: false };
   if (raw === "missing") return { check: true, held: false };
   if (raw !== null) return { check: raw, held: false };
@@ -1113,10 +1129,19 @@ export function updatesCheckAfterRead({ errors, inForce, raw, hadConfig, previou
  * Checks run unless the pref `vimma.update.enabled` or `[updates] check` turns them off. Checks
  * held for an unreadable config.toml run only when the user asks (`:update`), because a request
  * typed in person outweighs an opt-out the file might hold; the pref still applies.
- * @param {{ pref: boolean, config: { check: boolean } | null, held?: boolean, asked?: boolean }}
- *   input  `config`: null before config.toml is read; while held it is not the user's
+ * @param input  `config`: null before config.toml is read; while held it is not the user's
  */
-export function updatesEnabled({ pref, config, held = false, asked = false }) {
+export function updatesEnabled({
+  pref,
+  config,
+  held = false,
+  asked = false,
+}: {
+  pref: boolean;
+  config: { check: boolean } | null;
+  held?: boolean;
+  asked?: boolean;
+}): boolean {
   if (held) return asked && pref;
   return pref && config?.check !== false;
 }

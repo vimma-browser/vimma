@@ -321,7 +321,7 @@ describe("chrome code", () => {
     expect(text).toMatch(
       /const \{ program, args \} = relaunchCommand\(\{\s*pid: Services\.appinfo\.processID,\s*appImage: path,\s*\}\);\s*spawn\(program, args\);/,
     );
-    const core = readFileSync(join(ROOT, "packages/vimma-core/src/updates/restart.mjs"), "utf8");
+    const core = readFileSync(join(ROOT, "packages/vimma-core/src/updates/restart.ts"), "utf8");
     expect(core).toContain('program: "/bin/sh",');
     expect(core).toContain(
       'args: ["-c", RELAUNCH_SCRIPT, "vimma-restart", String(pid), appImage],',

@@ -128,7 +128,7 @@ its owner:
   reveal problems only once the profile's engines are read, and adds them to the errors later.
 
 Then, whether or not the file applied, `use` tells the update check what `[updates] check` now
-is (`updatesCheckAfterRead` in core `updates.mjs`). A file with errors still decides it when its
+is (`updatesCheckAfterRead` in core `updates.ts`). A file with errors still decides it when its
 TOML parses: its own `check` applies, and a missing one counts as true, so a value from a newer
 build never keeps the user from the release that accepts it. Only when `check` cannot be read
 (the TOML does not parse, or the line is malformed or misplaced) does it fall back, and then

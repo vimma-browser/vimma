@@ -7,8 +7,3 @@
 # base-branch guards (tools/ci/docs-only.mjs, tools/ci/key-guard.mjs and its test) and the vendored
 # TOML parser (packages/vimma-core/src/vendor/) stay .mjs and are not listed.
 packages/vimma-core/src/index.mjs
-packages/vimma-core/src/updates/appimage-update.mjs
-packages/vimma-core/src/updates/restart.mjs
-packages/vimma-core/src/updates/update-keys.mjs
-packages/vimma-core/src/updates/update-notices.mjs
-packages/vimma-core/src/updates/updates.mjs

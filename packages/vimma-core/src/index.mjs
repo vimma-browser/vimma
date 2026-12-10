@@ -52,7 +52,7 @@ export * from "./workspaces/tempcontainers.ts";
 export * from "./keys/prompt-keys.ts";
 export * from "./system/default-browser.ts";
 export * from "./workspaces/hyprswap.ts";
-export * from "./updates/updates.mjs";
+export * from "./updates/updates.ts";
 export * from "./control/ctl-version.ts";
 export * from "./ui/grep.ts";
 export * from "./page/pdf.ts";

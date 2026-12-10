@@ -28,7 +28,7 @@ import type { ConfigError } from "../config/config.ts";
 import type { FindStatus } from "../page/find.ts";
 import type { HintAction } from "../page/hints.ts";
 import type { PdfState } from "../page/pdf.ts";
-import type { UpdateNotice } from "../updates/updates.mjs";
+import type { UpdateNotice } from "../updates/updates.ts";
 import type { DownloadSegment } from "./downloads.ts";
 
 export type Segment = {

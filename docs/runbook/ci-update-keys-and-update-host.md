@@ -2,7 +2,7 @@
 
 Vimma checks `https://updates.vimma.dev/updates/browser/<target>/<channel>/update.xml`
 (`Linux_x86_64-gcc3`, or `Darwin_aarch64-gcc3` on Apple Silicon) every 12 hours and accepts only a manifest signed by a key pinned in
-`packages/vimma-core/src/updates/update-keys.mjs` (step 5; a build with no pinned key refuses every
+`packages/vimma-core/src/updates/update-keys.ts` (step 5; a build with no pinned key refuses every
 manifest and shows nothing). These steps need the maintainer's accounts; do them once, in order.
 All steps but 4 (the offline secondary key) are done. Step 7 sets up `update-publish.yml`, which
 signs and publishes a manifest for every published release; nothing is published while the
@@ -151,7 +151,7 @@ done
 ```
 
 Add `{ id, slot: "primary" | "secondary", spki }` for each to `UPDATE_KEYS` in
-`packages/vimma-core/src/updates/update-keys.mjs`; `npm test` checks that each is an RSA-4096 key
+`packages/vimma-core/src/updates/update-keys.ts`; `npm test` checks that each is an RSA-4096 key
 whose id matches, and that the primary's SHA-256 is the one recorded here. Record each SHA-256 here
 when it is pinned.
 
@@ -187,14 +187,14 @@ cp configs/updater/primary.der configs/updater/secondary.der
 openssl x509 -inform DER -in configs/updater/primary.der -noout -subject -pubkey \
   | openssl pkey -pubin -outform DER | sha256sum   # the primary's SPKI SHA-256 in the table above
 sha256sum configs/updater/*.der
-npm run gen-update-keys   # update-keys.mjs from the certificates; it must not change the key
+npm run gen-update-keys   # update-keys.ts from the certificates; it must not change the key
 ```
 
 `assemble` refuses a signature that does not verify with the certificate's own key, and a key
-other than the primary `update-keys.mjs` pins. The secondary slot holds the primary's
+other than the primary `update-keys.ts` pins. The secondary slot holds the primary's
 certificate again until step 4's ceremony; after it, `secondary.der` is the offline key's
 certificate, made there with openssl, and `npm run gen-update-keys` pins it too. Record each
-certificate's SHA-256 here; `npm test` fails when `update-keys.mjs` and the certificates
+certificate's SHA-256 here; `npm test` fails when `update-keys.ts` and the certificates
 disagree, or when the primary certificate's hash is missing from this file.
 
 | Certificate     | Subject                                 | SHA-256 of the DER                                                 |

@@ -37,9 +37,9 @@ import {
   updatesCheckAfterRead,
   updatesEnabled,
   verifyManifest,
-} from "../src/updates/updates.mjs";
-import type { Offer, PinnedKey } from "../src/updates/updates.mjs";
-import { UPDATE_KEYS } from "../src/updates/update-keys.mjs";
+} from "../src/updates/updates.ts";
+import type { Offer, PinnedKey } from "../src/updates/updates.ts";
+import { UPDATE_KEYS } from "../src/updates/update-keys.ts";
 import { parseConfig, rawUpdatesCheck } from "../src/config/config.ts";
 import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
 import { parseCommandLine } from "../src/keys/cmdline.ts";
@@ -265,7 +265,7 @@ describe("the manifest signature (spec §2, §4 rule 1)", () => {
   });
 });
 
-describe("pinned keys (update-keys.mjs)", () => {
+describe("pinned keys (update-keys.ts)", () => {
   test("every pinned key is an RSA-4096 SPKI whose id matches, one per slot", async () => {
     const slots = UPDATE_KEYS.map((k) => k.slot);
     expect(new Set(slots).size).toBe(slots.length);

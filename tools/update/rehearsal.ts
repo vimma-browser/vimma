@@ -51,8 +51,8 @@ import {
   MAX_MANIFEST_CHARS,
   parseManifest,
   verifyManifest,
-} from "../../packages/vimma-core/src/updates/updates.mjs";
-import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.mjs";
+} from "../../packages/vimma-core/src/updates/updates.ts";
+import { UPDATE_KEYS } from "../../packages/vimma-core/src/updates/update-keys.ts";
 import { iniValue, lastBuildId } from "../e2e/update-host.ts";
 import { killTree, startSessionBus, startXvfb } from "../e2e/launcher.ts";
 import {
@@ -64,7 +64,7 @@ import {
   parseSums,
   previousRelease,
 } from "./manifest.ts";
-import type { PinnedKey } from "../../packages/vimma-core/src/updates/updates.mjs";
+import type { PinnedKey } from "../../packages/vimma-core/src/updates/updates.ts";
 import type { ChildProcess } from "node:child_process";
 
 /** Where the browser's pref `vimma.update.url` leads on the release channel's Linux build. */

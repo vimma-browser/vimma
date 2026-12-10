@@ -12,7 +12,7 @@ import {
   restartConfirmation,
   restartKeepsTabs,
   restartPlan,
-} from "../src/updates/restart.mjs";
+} from "../src/updates/restart.ts";
 import { parseCommandLine } from "../src/keys/cmdline.ts";
 import { getAction } from "../src/keys/actions.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";

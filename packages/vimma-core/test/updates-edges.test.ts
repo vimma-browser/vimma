@@ -23,8 +23,8 @@ import {
   staleDays,
   updateSteps,
   verifyManifest,
-} from "../src/updates/updates.mjs";
-import type { Manifest, Offer } from "../src/updates/updates.mjs";
+} from "../src/updates/updates.ts";
+import type { Manifest, Offer } from "../src/updates/updates.ts";
 
 const HEAD = '<?xml version="1.0"?>\n';
 const ROOT = 'vimmaChannel="vimma" vimmaTarget="Linux_x86_64-gcc3" vimmaSerial="20261028041207"';

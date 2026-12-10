@@ -53,7 +53,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   in `types/firefox-modules.d.ts` by hand, one only a browser test imports in
   `types/mochitest/firefox-test-modules.d.ts`.
 - `npm run gen-update-keys`: regenerate the pinned update keys
-  (`packages/vimma-core/src/updates/update-keys.mjs`) after changing the updater's certificates
+  (`packages/vimma-core/src/updates/update-keys.ts`) after changing the updater's certificates
   (`configs/updater/*.der`).
 - `npm run import`: sync-core plus surfer import (symlinks `src/` and `tests/` into `engine/`);
   rerun after editing `packages/vimma-core`.
