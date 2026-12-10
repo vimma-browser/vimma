@@ -117,7 +117,9 @@ function graphqlOf(rec: RecordedCall, op: Operation, unusable: () => never) {
   if (typeof name !== "string" || !GRAPHQL_NAME.test(name)) unusable();
   if (typeof type !== "string" || !GRAPHQL_TYPES.includes(type)) unusable();
   if (hash !== null && (typeof hash !== "string" || !HASH.test(hash))) unusable();
+  // Stryker disable next-line CallExpression: graphqlSendable below refuses such a document too
   if (document !== null && typeof document !== "string") unusable();
+  // Stryker disable next-line CallExpression: graphqlSendable below refuses neither, too
   if (hash === null && document === null) unusable();
   if (transport !== "post" && transport !== "get") unusable();
   if (op.method !== (transport === "post" ? "POST" : "GET")) unusable();
@@ -272,6 +274,7 @@ function keptOf(headers: unknown, defaults: unknown, unusable: () => never): Kep
   const h = pairs(headers).map(([name, value]): [string, string] => {
     if (!isHeaderName(name) || browserSetsHeader(name) || isCredentialHeader(name)) unusable();
     if (/^(?:authorization|cookie2?|host|origin|referer)$/i.test(name)) unusable();
+    // Stryker disable next-line StringLiteral: isHeaderValue refuses empty text already
     if (!isHeaderValue(value) || value === "") unusable();
     return [name, value];
   });
@@ -281,6 +284,7 @@ function keptOf(headers: unknown, defaults: unknown, unusable: () => never): Kep
     const plain =
       typeof value === "boolean" ||
       Number.isSafeInteger(value) ||
+      // Stryker disable next-line StringLiteral: isHeaderValue refuses empty text already
       (isHeaderValue(value) && value !== "");
     if (!plain) unusable();
     return [name, value];
@@ -318,6 +322,7 @@ function agentAddress(
   url: string,
   filled: readonly string[],
   variables: Record<string, unknown> | null,
+  // Stryker disable next-line ObjectLiteral,ArrayDeclaration: every caller passes `fetched`
   fetched: FetchedPlaces = { query: [], path: new Map() },
 ) {
   // Behaviour 63: a fetched path parameter is named by its `{pN}`.
@@ -623,7 +628,8 @@ export function buildRecordedRequest(
           ? "text"
           : "json"
         : op.body?.media === "form"
-          ? "form"
+          ? // Stryker disable next-line StringLiteral: keptBodyType reads "" as form too
+            "form"
           : null;
   if (
     rec.contentType !== undefined &&
@@ -699,6 +705,7 @@ export function buildRecordedRequest(
   // Decision 53: a body recorded as a JSON list is sent as one, of 1 to MAX_LIST_ELEMENTS
   // objects, each held to the recorded names as an object body is; the question shows each.
   const list = op.body?.list === true;
+  // Stryker disable next-line OptionalChaining: `list` is true only when op.body is an object
   if (list && (op.body?.media !== "json" || rec.graphql !== undefined)) unusable();
   if (body !== undefined && body !== null) {
     let elements: Record<string, unknown>[];
@@ -747,6 +754,7 @@ export function buildRecordedRequest(
 
   // Behaviour 61: a kept header goes with an operation whose shape names it, in any case, unless
   // the description derives it, whose value is fetched for the call instead (behaviour 27).
+  // Stryker disable next-line ArrayDeclaration: a stand-in text is no header name, so names none
   const named = new Set((rec.headers ?? []).map((h) => h.toLowerCase()));
   const derivedNames = new Set(derived.map((d) => d.header.toLowerCase()));
   const keptHeaders = kept.headers.filter(
