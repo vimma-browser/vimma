@@ -62,17 +62,26 @@ describe("measure", () => {
     // change in the runner's load between two blocks (another test file starting on the sibling
     // hyperthread) moved one variant against the other: unchanged code read +26.8 % on a sequence
     // and +31.2 % on the apply case against its own baseline in the coverage pool.
+    // On a virtual clock that only the runs advance: on the real one, each case's warm-up and
+    // samples took a second of busy time, which a loaded machine stretched past the test's timeout.
+    let t = 0n;
+    const clock = () => t;
     const order: string[] = [];
     const probe = (name: string) => ({
       name,
       run: () => {
+        t += 1000n;
         if (order.at(-1) !== name) order.push(name);
         return name;
       },
     });
+    const ref = () => {
+      t += 500n;
+      return 1;
+    };
     // Three cases: with two, the rotating order puts the same case at the end of one sweep and
     // the start of the next, and the probe counts that as one stretch.
-    measure([probe("a"), probe("b"), probe("c")], reference);
+    measure([probe("a"), probe("b"), probe("c")], ref, { clock });
     expect(order.length).toBeGreaterThanOrEqual(ROUNDS * SAMPLES * 2);
   });
 });
@@ -150,11 +159,18 @@ describe("extractCommit", () => {
     const head = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
     const dir = tempDir("vimma-bench-base-");
     const cases = extractCommit(head, dir);
-    const base: typeof import("../../../packages/vimma-core/bench/cases.mjs") = await import(
-      pathToFileURL(cases).href
-    );
-    expect(base.CASES.map((c) => c.name)).toEqual(CASES.map((c) => c.name));
-    for (const c of base.CASES) expect(c.run()).toEqual(c.expected);
+    // Loaded by Node, as a bench process loads it: through Vitest's module pipeline (and the
+    // coverage pool's instrumentation) the copy of the core took over a second to import, and
+    // timed the test out on a loaded machine.
+    const script = `const { CASES } = await import(${JSON.stringify(pathToFileURL(cases).href)});
+      console.log(JSON.stringify(CASES.map((c) => [c.name, c.run(), c.expected])));`;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+    });
+    expect(child.status, child.stderr).toBe(0);
+    const base: [string, unknown, unknown][] = JSON.parse(child.stdout);
+    expect(base.map(([name]) => name)).toEqual(CASES.map((c) => c.name));
+    for (const [name, got, expected] of base) expect(got, name).toEqual(expected);
   });
 
   it("refuses something that is not a commit", () => {
