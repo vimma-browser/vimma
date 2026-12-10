@@ -105,9 +105,10 @@ jobs:
       # (docs/specs/browser-typescript.md) get this second pass, with the JavaScript and TypeScript
       # rules; the secrets rules read every file, so the first pass covers .mts files for them. A
       # file named on the command line escapes .semgrepignore: the list leaves out the vendored
-      # folders as that file does. With no .mts file nothing runs, since semgrep with no file named scans the whole
-      # tree. The results join the first pass's, in the SARIF uploaded and the JSON the job fails
-      # on; a missing report fails the step instead of leaving the first pass's alone.
+      # folders as that file does. With no .mts file nothing runs, since semgrep with no file
+      # named scans the whole tree. The results join the first pass's, in the SARIF uploaded and
+      # the JSON the job fails on; a missing report fails the step instead of leaving the first
+      # pass's alone.
       - name: Semgrep scan of .mts files
         run: |
           out="$RUNNER_TEMP/semgrep"
