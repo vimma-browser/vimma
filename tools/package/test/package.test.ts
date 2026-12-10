@@ -227,6 +227,7 @@ describe("version and names", () => {
       sbom: "vimma-0.1.0.cdx.json",
       pkgbuild: "PKGBUILD",
       srcinfo: "SRCINFO",
+      nix: "vimma.nix",
       checksums: "SHA256SUMS",
     });
   });
@@ -1181,6 +1182,54 @@ describe("packageRelease on a fake ./mach package tarball", () => {
     expect(
       files.every((f) => /^(vimma|SHA256SUMS|PKGBUILD$|SRCINFO$|aur$|pacman$|notes$)/.test(f)),
     ).toBe(true);
+  });
+});
+
+// Spec nix-package, decision 3: with the commit the release was built from (release.yml passes it
+// only while NIX_RELEASE_ENABLED is `true`), the release gains vimma.nix, listed in SHA256SUMS.
+describe("packageRelease writes the Nix package when given the release commit", () => {
+  const COMMIT = "c91f413acbf2d69f6fcffbab4b327b5319dcd34d";
+  const run = (extra: { nixCommit?: string; display?: string }) => {
+    const out = tempDir("vimma-out-");
+    packageRelease({
+      tarball: fakeMachTarball(),
+      outDir: out,
+      config: surfer(extra.display ?? "0.1.0", "162.0"),
+      maintainer: MAINTAINER,
+      repo: REPO,
+      brandDir: BRAND_DIR,
+      ...fakeCtl(),
+      buildDeb: false,
+      buildRpm: false,
+      nixCommit: extra.nixCommit,
+    });
+    return out;
+  };
+
+  it("writes vimma.nix for the release tarball and lists it in SHA256SUMS", () => {
+    const out = run({ nixCommit: COMMIT });
+    const nix = readFileSync(join(out, "vimma.nix"), "utf8");
+    const sums = readFileSync(join(out, "SHA256SUMS"), "utf8");
+    expect(sums).toContain(`${sha256(nix)}  vimma.nix\n`);
+    const tarball = /^([0-9a-f]{64}) {2}vimma-0\.1\.0-linux-x86_64\.tar\.xz$/m.exec(sums)?.[1];
+    expect(nix).toContain(
+      `hash = "sha256-${Buffer.from(defined(tarball), "hex").toString("base64")}";`,
+    );
+    expect(nix).toContain(`commit = "${COMMIT}";`);
+    expect(nix).toContain('firefoxVersion = "162.0";');
+    expect(nix).toContain("Exec=/vimma-nix-out/lib/vimma/vimma-open %u");
+    expect(spawnSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: out }).status).toBe(0);
+  });
+
+  it("writes no vimma.nix without the commit", () => {
+    const out = run({});
+    expect(existsSync(join(out, "vimma.nix"))).toBe(false);
+    expect(readFileSync(join(out, "SHA256SUMS"), "utf8")).not.toContain("vimma.nix");
+  });
+
+  it("refuses a commit that is not 40 lower-case hex digits, and a pre-release", () => {
+    expect(() => run({ nixCommit: "main" })).toThrow(/commit/);
+    expect(() => run({ nixCommit: COMMIT, display: "0.1.0-rc.1" })).toThrow(/version/);
   });
 });
 

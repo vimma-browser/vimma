@@ -233,7 +233,7 @@ they test.
 | `tools/lanes/`              | Parallel browser lanes: a worktree with its own copy of `engine/`.                                          |
 | `tools/upstream/`           | The upstream autopilot and Beta canary: detecting Firefox releases, verifying source, bumping, patch audit. |
 | `tools/release/`            | Release notes, the version line, build ids, the self-releasing security bump, and the Discord announcement. |
-| `tools/package/`            | Release packages (tarball, AppImage, `.deb`, `.rpm`, PKGBUILD, Flatpak, dmg, SBOM), repositories.           |
+| `tools/package/`            | Release packages (tarball, AppImage, `.deb`, `.rpm`, PKGBUILD, Nix, Flatpak, dmg, SBOM), repositories.      |
 | `tools/update/`             | The update manifest, MAR files and signing certificates.                                                    |
 | `tools/version-files/`      | The app version files the build reads.                                                                      |
 | `tools/branding/`           | Generated brand strings and icon rendering.                                                                 |
