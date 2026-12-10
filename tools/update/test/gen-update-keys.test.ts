@@ -63,7 +63,7 @@ const spkiB64 = (cert: Uint8Array) =>
     .toString()
     .replace(/-----[A-Z ]+-----|\s/g, "");
 
-describe("gen-update-keys: update-keys.mjs from the updater's certificates", () => {
+describe("gen-update-keys: update-keys.ts from the updater's certificates", () => {
   it("pins the primary once when the secondary slot holds the primary again (decision 39)", async () => {
     const dir = tempDir("vimma-update-keys-");
     const primary = certificate(dir, "primary.der", "Vimma update signing primary");
@@ -129,7 +129,7 @@ describe("gen-update-keys: update-keys.mjs from the updater's certificates", () 
   });
 
   // Node starts three times and openssl once: on a busy machine that alone can take most of 5 s.
-  it("--check fails when update-keys.mjs differs from what the certificates give", async () => {
+  it("--check fails when update-keys.ts differs from what the certificates give", async () => {
     const dir = tempDir("vimma-update-keys-");
     const primary = certificate(dir, "primary.der", "Vimma update signing primary");
     writeFileSync(join(dir, "secondary.der"), primary);
@@ -155,7 +155,7 @@ describe("gen-update-keys: update-keys.mjs from the updater's certificates", () 
     }
   });
 
-  it("the repository: update-keys.mjs is what the committed certificates give", async () => {
+  it("the repository: update-keys.ts is what the committed certificates give", async () => {
     const certs = join(ROOT, CERT_DIR);
     // The KMS-signed certificate is committed (docs/runbook/ci-update-keys-and-update-host.md step
     // 5b): a missing one is a move that forgot this check, not a tree from before the ceremony.

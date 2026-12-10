@@ -479,7 +479,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`refuses VIMMA_UPDATES=1 when a certificate in the engine is not the committed one`](../../tools/test/mozconfig-updater.test.ts),
   [`fails when the updater lacks Vimma's certificate or carries one of Mozilla's`](../../tools/update/test/check-build.test.ts),
   [`fails without the [AppUpdate] URL or with another host`](../../tools/update/test/check-build.test.ts),
-  [`the repository: update-keys.mjs is what the committed certificates give`](../../tools/update/test/gen-update-keys.test.ts),
+  [`the repository: update-keys.ts is what the committed certificates give`](../../tools/update/test/gen-update-keys.test.ts),
   [`pins the primary once when the secondary slot holds the primary again (decision 39)`](../../tools/update/test/gen-update-keys.test.ts),
   [`are neither pinned for the manifest nor in an updater certificate`](../../tools/test/test-keys.test.ts),
   [`refuses a signature that is not the key's own over this request`](../../tools/update/test/update-cert.test.ts),
