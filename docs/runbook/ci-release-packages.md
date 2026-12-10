@@ -42,7 +42,8 @@ the AUR variant, checksums, each with `vimma-ctl` and `vimma-ctl-licenses/` next
 the release tarball repacked with them; while `NIX_RELEASE_ENABLED` is `true`, `vimma.nix`, the
 Nix package that pins the tarball by its SHA-256 and names the commit built, which no job here
 builds: `pkgbuild.yml`'s `nix` job builds a stub tarball's package on pull requests with
-`tools/package/nix-smoke.sh --stub` (spec [nix-package](../specs/nix-package.md)); adds `vimma-ctl` to the SBOM and checks it against the
+`tools/package/nix-smoke.sh --stub` (spec [nix-package](../specs/nix-package.md));
+adds `vimma-ctl` to the SBOM and checks it against the
 CycloneDX schema; installs the `.deb` and starts it headless, installs the `.rpm` with
 dnf in a Fedora container and with zypper in an openSUSE container and starts it headless there
 with `tools/package/rpm-smoke.sh`, and runs `makepkg -si` on the `PKGBUILD` in an Arch Linux

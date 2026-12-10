@@ -16,7 +16,7 @@ NIX_SHA256=b12ab64a291e41846b9da37b7f56eafa7683deaa267bafb2ed43440ab2f45f13
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 tarball="$work/nix.tar.xz"
-curl --fail --silent --show-error --location --retry 3 --output "$tarball" \
+curl --proto =https --tlsv1.2 --fail --silent --show-error --location --retry 3 --output "$tarball" \
   "https://releases.nixos.org/nix/nix-${NIX_VERSION}/nix-${NIX_VERSION}-x86_64-linux.tar.xz"
 echo "$NIX_SHA256  $tarball" | sha256sum --check --quiet
 tar -xJf "$tarball" -C "$work"

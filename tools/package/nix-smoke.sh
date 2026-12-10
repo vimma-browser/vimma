@@ -244,12 +244,16 @@ export DBUS_SESSION_BUS_ADDRESS
 DBUS_SESSION_BUS_ADDRESS=$(echo "$bus" | sed -n 1p)
 for page in one two; do printf '<title>%s</title><p>%s</p>\n' "$page" "$page" > "$work/$page.html"; done
 
-# The processes whose binary is in store path $1.
+# The processes this script started from store path $1: their binary is in it and their HOME is
+# this script's throwaway home, so a Vimma the user runs from the same store path is never one.
 running() {
+  [ -n "$1" ] || return 1
   local dir exe
   for dir in /proc/[0-9]*; do
     exe=$(readlink "$dir/exe" 2>/dev/null) || continue
-    case "$exe" in "$1"/*) echo "${dir#/proc/}" ;; esac
+    case "$exe" in "$1"/*) ;; *) continue ;; esac
+    tr '\0' '\n' < "$dir/environ" 2>/dev/null | grep -qx "HOME=$HOME" || continue
+    echo "${dir#/proc/}"
   done
 }
 stop() {

@@ -7,7 +7,8 @@ Spec: [build-supply-chain](../specs/build-supply-chain.md), [ADR-001](../adr/001
 **Reach:** Mozilla's archive and Taskcluster, the npm registry, this repository, and GitHub's
 hosted runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package
 mirrors and Flathub (`dl.flathub.org`); for the Nix package's check only (B9), Nix's release
-tarball on `releases.nixos.org`, nixpkgs' source on github.com and `cache.nixos.org`. Dependabot pull requests run and auto-merge today, whether or not a build runs.
+tarball on `releases.nixos.org`, nixpkgs' source from github.com's archive downloads
+(`codeload.github.com`) and `cache.nixos.org`. Dependabot pull requests run and auto-merge today, whether or not a build runs.
 
 The macOS build, `macos.yml` ([ADR-018](../adr/018-macos-cross-build.md)), also runs on pull
 requests that touch it. It holds no secret and only a read-only token, builds on hosted runners
@@ -295,9 +296,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   `'` before `${` or at the end escaped, so no text can close the string or start an
   interpolation, the two ways to add code to the expression; two whitespace rules keep Nix's
   indentation stripping from changing the text; and a NUL byte is refused. No job of
-  `release.yml` runs Nix. `pkgbuild.yml`'s `nix` job runs it on pull requests only, so its cache
-  entries stay out of `main`'s scope, with a read-only token, no secret, no repository variable
-  and no Actions cache: it installs Nix from its release tarball pinned by SHA-256
+  `release.yml` runs Nix. `pkgbuild.yml`'s `nix` job runs it on pull requests only, so Nix never
+  runs in `main`'s cache scope, with a read-only token, no secret, no repository variable, and
+  it restores and saves no Actions cache: it installs Nix from its release tarball pinned by SHA-256
   (`tools/package/install-nix.sh`), builds a stub tarball's package against the nixpkgs revision
   that `tools/package/nixpkgs.json` pins by hash, and checks it with `tools/package/nix-smoke.sh`.
   The release tarball's own package is built and checked once the release is published, before
