@@ -122,6 +122,7 @@ describe("a save at its edges", () => {
     ).toBe("save_as needs a JSON reply, and this one does not parse: call without save_as");
   });
 
+  // The file is built: ten million cells, under a second here, but 7 s under CI's coverage.
   test("pages of exactly the cells saved pages may hold are saved", () => {
     const cols = 1000;
     const rows = SAVE_PAGES_MAX_CELLS / cols - 1;
@@ -130,7 +131,7 @@ describe("a save at its edges", () => {
     const one = page(Array(rows / 3).fill({}), { csv: true, paths });
     const saved = joinSave([one, one, one], { ...at, name: "rows.csv" });
     expect(saved.file.rows).toBe(rows);
-  });
+  }, 120_000);
 
   test("pages over the characters saved pages may hold name that limit", () => {
     const half = "x".repeat(SAVE_PAGES_MAX_CHARS / 2 + 1);
