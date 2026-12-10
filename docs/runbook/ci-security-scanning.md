@@ -7,7 +7,7 @@ together). It does not log in to semgrep.dev and uploads nothing: `--metrics=off
 Skipped paths are in `.semgrepignore`: the engine checkout, build output, vendored code, the
 generated copy of vimma-core and the erased copies of the browser modules written as `.mts`. A
 walk of the tree skips `.mts` files, so a second step names every tracked `.mts` file outside
-`vendor/` on the command line with `--scan-unknown-extensions` and the JavaScript and TypeScript
+the vendored folders on the command line with `--scan-unknown-extensions` and the JavaScript and TypeScript
 rulesets, fails unless the report lists every one of them as scanned (a later image may treat
 named files differently), and merges its results into the same SARIF and JSON; the secrets rules already read
 every file in the first pass (`tools/test/semgrep-workflow.test.ts`). The job fails only on ERROR findings; WARNING and INFO findings are
@@ -34,4 +34,6 @@ so on a private repository (a private fork) the run shows it as skipped. This is
 reasons. Code scanning on a private repo needs a paid GitHub Code Security licence. The CodeQL
 CLI licence also allows CI analysis only of an open source codebase, and it names a private repo
 as not one. This repository is public, so the job runs; its alerts appear under Security → Code
-scanning.
+scanning. The config skips the engine and the vendored folders, these by path; the extractor reads
+`.mts` files with the TypeScript ones, so the browser modules written as `.mts` need no second
+pass as Semgrep's do (`tools/test/codeql-config.test.ts`).
