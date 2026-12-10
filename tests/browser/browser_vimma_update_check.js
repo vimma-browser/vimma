@@ -487,7 +487,7 @@ add_task(async function nix_gets_its_steps() {
   await serve(await manifest({}));
   const text = await updateStepsText();
   Assert.ok(text.includes("Vimma 9.9.9 · Firefox 999.0"), "the version line");
-  Assert.ok(text.includes("Install typeNix"), "the install type");
+  Assert.ok(/Install type\s*Nix\s*Channel/.test(text), "the install type, before the next row");
   Assert.ok(text.includes("flake input or channel"), "the configuration's route");
   Assert.ok(text.includes("nix profile upgrade vimma"), "the profile's command");
   Assert.ok(text.includes("quit Vimma and start it again"), "quit and start, not :restart");

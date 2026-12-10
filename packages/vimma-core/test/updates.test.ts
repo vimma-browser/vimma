@@ -1207,7 +1207,8 @@ describe("updateSteps (:update and about:vimma)", () => {
     ]) {
       expect(installTypeFrom({ packaged: true, marker })).toBe("packaged");
     }
-    // A store path and Nix's variables, as a caller that still read them would pass them.
+    // A store path and Nix's variables, as a caller that still read them would pass them;
+    // installTypeFrom's signature takes neither, so they must change nothing.
     const store = {
       packaged: true,
       marker: null,

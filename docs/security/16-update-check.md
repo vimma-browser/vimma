@@ -150,8 +150,9 @@ _Pages_ and _extensions_ cannot reach it.
   [`not an AppImage install: nothing to replace`](../../packages/vimma-core/test/appimage-update.test.ts),
   [`a_flatpak_is_told_to_run_flatpak_update`](../../tests/browser/browser_vimma_update_notices.js)
   The Nix package ([nix-package](../specs/nix-package.md) decision 7; marker `vimma-package=nix`)
-  gets fixed text and **only** `nix profile upgrade vimma`, with no download and no part taken
-  from the manifest, the marker or the install folder. **Only** the marker types it, never a
+  gets fixed text and **only** `nix profile upgrade vimma`, with no download and no command or
+  text taken from the manifest, the marker or the install folder (the release page's link is the
+  verified offer's, as for every install). **Only** the marker types it, never a
   GRE directory under `/nix/store` or a `NIX_*` variable, which every program a Nix user starts
   inherits: a marker that is not exactly `vimma-package=nix` is a package this version does not
   know, whose steps are words only, and a Nix install is never handed the tarball's unpack or
