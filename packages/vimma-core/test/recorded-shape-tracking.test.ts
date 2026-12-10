@@ -4,7 +4,7 @@
 // the header values a kept value may not hold, a POST search's body, the GraphQL document kept,
 // and the paths a read built from the agent's arguments may not reach.
 import { describe, expect, test } from "vitest";
-import { RecordingShapes, readPathRefusal } from "../src/api/recorded-shape.ts";
+import { RecordingShapes, readPathRefusal, readsAsPaying } from "../src/api/recorded-shape.ts";
 import type { Observation } from "../src/api/recorded-shape.ts";
 import { storageStrings } from "../src/api/recorded-derive.ts";
 
@@ -50,6 +50,25 @@ describe("readPathRefusal: a read built from the agent's arguments (decision 59)
     expect(readPathRefusal("/api/products/{p1}", ["api", "products", "gift-card"])).toBeNull();
     expect(readPathRefusal("/api/{p1}", ["api", "saved-cards"])).toBe("card");
     expect(readPathRefusal("/api/{p1}/cards", ["api", "me", "cards"])).toBe("card");
+  });
+
+  // The template's own `card` counts only once the arguments keep it: the same narrowings of
+  // behaviour 65 read the template's words and the arguments' together.
+  test("a template's own card is refused as a card only when the arguments make it a saved one", () => {
+    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "17"])).toBeNull();
+    expect(readPathRefusal("/api/gift-cards/{p1}", ["api", "gift-cards", "oat"])).toBeNull();
+    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "saved"])).toBe("card");
+    expect(readPathRefusal("/api/{p1}/cards", ["api", "account", "cards"])).toBe("card");
+    expect(readPathRefusal("/api/card/{p1}", ["api", "card", "credit"])).toBe("card");
+    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "payment"])).toBe("card");
+    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "checkout"])).toBe("paying");
+    expect(readPathRefusal("/api/{p1}/{p2}", ["api", "debit", "cards"])).toBe("card");
+  });
+
+  // A card a read's path keeps is always a word of behaviour 8, so it is refused as a card
+  // whether or not the template already held it.
+  test.each(["card", "cards", "carded", "Card", "CARDS"])("%s reads as paying", (word) => {
+    expect(readsAsPaying(word)).toBe(true);
   });
 });
 
@@ -157,6 +176,46 @@ describe("RecordingShapes: what a request's headers and the recording's other me
       });
     const shapes = record(store("milk"), store("bread"), store("eggs"), store("tea"));
     expect(JSON.stringify(shapes.constants())).not.toContain(VALUE);
+  });
+
+  test("a media type that holds a value read from the page's storage is not kept", () => {
+    // description() reads the page's storage before it judges the media types, whether or not
+    // constants() came first (behaviours 56 and 71).
+    const VALUE = "qwkzmxnbvcpl";
+    const accept = `application/x.${VALUE}+json`;
+    const store = (q: string, storage: [string, string][]) =>
+      obs({
+        url: `https://api.shop.example/api/search?q=${q}&storeId=${VALUE}`,
+        pageHost: "www.shop.example",
+        requestHeaders: [["Accept", accept]],
+        replyBody: JSON.stringify({ products: [] }),
+        storage: storageStrings(storage),
+      });
+    const kept = (storage: [string, string][]) =>
+      record(...["milk", "bread", "eggs"].map((q) => store(q, storage)))
+        .description("2026-12-09")
+        .operations.map((o) => o.accept);
+    expect(kept([])).toEqual([accept]);
+    expect(kept([["shop.store", VALUE]])).toEqual([undefined]);
+  });
+
+  test("clear() forgets the replies a later header could be derived from (behaviour 27)", () => {
+    const V = "AB12CD34EF56";
+    const session = obs({
+      url: "https://shop.example/api/session",
+      requestHeaders: [],
+      replyBody: JSON.stringify({ ref: V }),
+    });
+    const sent = (q: string) =>
+      obs({
+        url: `https://shop.example/api/search?q=${q}`,
+        requestHeaders: [["X-Shop-Ref", V]],
+        replyBody: JSON.stringify({ total: 1 }),
+      });
+    const shapes = record(session);
+    shapes.clear();
+    for (const q of ["a", "b", "c"]) shapes.observe(sent(q));
+    expect(shapes.constants().headers).toEqual([["X-Shop-Ref", V]]);
   });
 
   test("clear() forgets the GraphQL names sent by POST (behaviour 67)", () => {

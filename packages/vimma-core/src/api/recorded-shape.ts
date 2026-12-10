@@ -407,21 +407,6 @@ export function readPathRefusal(
     "GET",
   );
   if (built.basket) return "basket";
-  // The mutants of `own` and of this branch are equivalent: `card` is one of EXCLUDE_WORDS, so
-  // the fall-through below returns "card" for every path this branch answers.
-  // A next-line comment reaches only the first line of a chain, so the rest are disabled up to
-  // the restore below.
-  // Stryker disable StringLiteral,BooleanLiteral,Regex: see above
-  // Stryker disable next-line MethodExpression: see above
-  const own = template
-    .split("/")
-    .filter((seg) => !/[{}]/.test(seg))
-    .flatMap((seg) => wordsOf(seg));
-  // Stryker restore StringLiteral,BooleanLiteral,Regex
-  // Stryker disable next-line MethodExpression,ArrowFunction,ArrayDeclaration,BlockStatement: ditto
-  if (own.some((w) => isOne(w, ["card"])) && built.words.some((w) => isOne(w, ["card"]))) {
-    return "card";
-  }
   // Decision 59: the address the arguments make is read as a recording reads one, so a read
   // never reaches a path a recording would have left out (`/api/me/{p1}` with `orders`).
   if (payingWords(built.words))
@@ -820,6 +805,7 @@ function scanDocument(doc: string) {
   let parens = 0;
   let pending: { type: string; name: string | null } | null = null;
   /** The last character that was not white space, for `@name` and `$name`. */
+  // Stryker disable next-line StringLiteral: last is compared only with `@` and `$`
   let last = "";
   let i = 0;
   const n = doc.length;
@@ -840,11 +826,13 @@ function scanDocument(doc: string) {
         while (i < n && doc[i] !== '"' && doc[i] !== "\n") i += doc[i] === "\\" ? 2 : 1;
         i++;
       }
+      // Stryker disable next-line StringLiteral: last is compared only with `@` and `$`
       last = '"';
     } else if (/[0-9]/.test(c) || (c === "-" && /[0-9]/.test(doc[i + 1] ?? ""))) {
       literal = true;
       i++;
       while (i < n && /[\w.+-]/.test(doc[i]!)) i++;
+      // Stryker disable next-line StringLiteral: last is compared only with `@` and `$`
       last = "0";
     } else if (/[A-Za-z_]/.test(c)) {
       const start = i;
@@ -861,6 +849,7 @@ function scanDocument(doc: string) {
         }
         if (pending.type === "other") stray = true;
       }
+      // Stryker disable next-line StringLiteral: last is compared only with `@` and `$`
       last = "a";
     } else {
       if (c === "{") {
@@ -1780,11 +1769,13 @@ function combine(a: Held, b: Held): Held {
       body = { ...y, fields: fields ?? {} };
     } else {
       // Requests that sent another kind of body are not one shape to send again.
+      // Stryker disable next-line StringLiteral: a body of another kind is never callable (heldOf)
       if (x.type !== y.type || x.type !== "other") uncallable = true;
       body = y.type === "other" ? y : x;
     }
   }
   let graphql: Held["graphql"] = null;
+  // Stryker disable next-line LogicalOperator: one key holds GraphQL or none (keyOf), and literals merge only REST
   if (a.graphql && b.graphql) {
     const variables: Record<string, TypeText> = { ...a.graphql.variables };
     for (const [k, t] of Object.entries(b.graphql.variables)) {

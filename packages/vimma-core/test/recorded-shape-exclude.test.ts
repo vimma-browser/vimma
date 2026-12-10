@@ -130,6 +130,11 @@ describe("excludedBy", () => {
     ).toBe("operation");
   });
 
+  test("a hash sent with an empty document and no name, which says nothing of what it runs", () => {
+    const extensions = { persistedQuery: { sha256Hash: "a".repeat(64) } };
+    expect(excludedBy(gql({ query: "", extensions }))).toBe("operation");
+  });
+
   test("a word in a write's document, whatever its name", () => {
     expect(
       excludedBy(gql({ operationName: "Go", query: "mutation Go { submitOrder { id } }" })),
