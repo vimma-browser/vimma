@@ -1,6 +1,6 @@
 # Spec: nix-package
 
-Status: accepted · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
+Status: accepted (sub-PR 1 built: the `nix` install type and its update steps) · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
 `tools/package/nixpkgs.json` (new), `tools/package/package.ts`, `tools/package/test/`,
 `.github/workflows/` (`nix.yml` new, `release.yml`, `pkgbuild.yml`, and the tag-ref guard of
 decision 13), `tools/test/workflow-tag-refs.test.ts` (new),

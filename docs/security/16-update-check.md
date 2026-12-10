@@ -149,6 +149,22 @@ _Pages_ and _extensions_ cannot reach it.
   [`a Flatpak names flatpak update, for an ordinary and a security release`](../../packages/vimma-core/test/update-notices.test.ts),
   [`not an AppImage install: nothing to replace`](../../packages/vimma-core/test/appimage-update.test.ts),
   [`a_flatpak_is_told_to_run_flatpak_update`](../../tests/browser/browser_vimma_update_notices.js)
+  The Nix package ([nix-package](../specs/nix-package.md) decision 7; marker `vimma-package=nix`)
+  gets fixed text and **only** `nix profile upgrade vimma`, with no download and no command or
+  text taken from the manifest, the marker or the install folder (the release page's link is the
+  verified offer's, as for every install). **Only** the marker types it, never a
+  GRE directory under `/nix/store` or a `NIX_*` variable, which every program a Nix user starts
+  inherits: a marker that is not exactly `vimma-package=nix` is a package this version does not
+  know, whose steps are words only, and a Nix install is never handed the tarball's unpack or
+  the AppImage's replacement. `:restart` stays Firefox's own, which restarts the binary already
+  running; it **never** starts a `vimma` that `PATH` or a profile's link names, so the steps say
+  to quit Vimma and start it again.
+  [`the marker vimma-package=nix gives the install type nix`](../../packages/vimma-core/test/updates.test.ts),
+  [`nix: the steps of decision 7, with no download`](../../packages/vimma-core/test/updates.test.ts),
+  [`a nix marker with an inherited $APPIMAGE: nix, not an AppImage`](../../packages/vimma-core/test/updates-edges.test.ts),
+  [`a Nix install's message points to :update, for an ordinary and a security release`](../../packages/vimma-core/test/update-notices.test.ts),
+  [`a Nix install restarts through Firefox`](../../packages/vimma-core/test/restart.test.ts),
+  [`nix_gets_its_steps`](../../tests/browser/browser_vimma_update_check.js)
   The package from Vimma's pacman repository ([package-repositories](../specs/package-repositories.md)
   decision 18; marker `vimma-package=pacman`) gets only `sudo pacman -Syu`, or on Omarchy only
   `omarchy update`, since Omarchy's pacman hook aborts a direct `pacman -Syu`: the update check
