@@ -69,6 +69,10 @@ add_task(async function strip_is_hidden_by_default_and_nav_bar_stays() {
   Assert.ok(!stripShown(), "#TabsToolbar has no size");
   Assert.ok(!hasSize($("tabbrowser-tabs")), "#tabbrowser-tabs has no size");
   Assert.ok(window.gNavToolbox.hasAttribute("tabs-hidden"), "Firefox knows the strip is hidden");
+  // The patch counts the strip as hidden only up to the titlebar: TabsToolbar.collapsed and the
+  // File menu stay as Firefox computes them, so Firefox's model of the strip is unchanged.
+  Assert.ok(!known("TabsToolbar").hasAttribute("collapsed"), "TabsToolbar.collapsed stays false");
+  Assert.ok(!known("menu_closeWindow").hidden, "File > Close Window stays");
   Assert.ok(hasSize($("nav-bar")), "#nav-bar is visible");
   Assert.ok(hasSize($("urlbar")), "the URL bar is visible");
 

@@ -31,7 +31,10 @@ back from about:config without restarting.
   titlebar handling applies (see Settled). `TabsToolbar.collapsed` and the File menu are untouched.
   (Since changed: Firefox 162 turned `tab-bar-visibility.js` into the module
   `tab-bar-visibility.mjs` (Mozilla bug 2080285), so the patch is now
-  `tab-bar-visibility-mjs.patch`, with the same hunk.)
+  `tab-bar-visibility-mjs.patch`, with the same hunk. Firefox 163 replaced the line after the
+  titlebar condition, so the patch now has two hunks that apply to 162 and 163 alike: it adds the
+  root attribute to `hideTabsToolbar` before `tabs-hidden` and the titlebar class are set, and
+  restores Firefox's value before `TabsToolbar.collapsed`, which therefore stays untouched.)
 - **"List all tabs" is unavailable while the strip is hidden** (until M2's picker): Firefox opens
   it only when `#alltabs-button` (inside the strip) has a size, and itself hides View > List All
   Tabs and the ctrl+tab "show all" button when it cannot.
