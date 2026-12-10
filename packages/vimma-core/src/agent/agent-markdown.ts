@@ -458,8 +458,10 @@ function inlines(s: string, depth: number): Inline[] {
     }
     if ((ch === "*" || ch === "_" || ch === "~") && depth < MAX_DEPTH) {
       const n = runAt(i);
+      // Stryker disable next-line StringLiteral: a tilde run opens only at length 2, where Math.min gives 2 too
       const len = ch === "~" ? 2 : Math.min(n, 3);
       const opens =
+        // Stryker disable next-line StringLiteral: n === len below holds a tilde run to length 2 as well
         (ch !== "~" || n === 2) &&
         !space(s[i + n]) &&
         // An underscore inside a word (snake_case) is a letter, as GitHub reads it.
