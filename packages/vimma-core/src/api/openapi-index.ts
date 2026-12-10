@@ -552,8 +552,8 @@ function renderList(
       `${"  ".repeat(level + indent)}${p.name}${p.required ? "*" : ""} ${typeOf(root, p.schema)}` +
       `${enumOf(root, p.schema)}${description ? ` — ${description}` : ""}`;
     lines.push(line);
-    // Stryker disable next-line ArithmeticOperator: headings are not counted, so the text is past
-    // SIGNATURE_CHARS before the count is; a lower count only adds lines that cutUnits drops
+    // Stryker disable next-line ArithmeticOperator: every counted line follows another, so the
+    // text is never shorter than the count; a lower count only adds lines past cutUnits' cut
     used.chars += line.length + 1;
     renderProperties(root, p.schema, level + 1, lines, used, indent);
   }
@@ -1019,7 +1019,7 @@ function detailOf(root: unknown, params: SchemaParam[], body: BodyParts | null) 
         `${p.description ? ` — ${p.description}` : ""}`;
       lines.push(line);
       // Stryker disable next-line AssignmentOperator,ArithmeticOperator: as in renderList, a
-      // lower count only adds lines that cutUnits drops
+      // lower count only adds lines past cutUnits' cut
       used.chars += line.length + 1;
     }
   }
