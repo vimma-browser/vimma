@@ -396,10 +396,9 @@ session bus:
    command the project publishes names `#vimma`, which gives the element `vimma` under any
    repository name (decision 8), so only a form the project does not publish differs, and the
    shorter reference is the one users type. Rejected: `vimma-browser/vimma-nix` and
-   `vimma-browser/nix-vimma`, because
-   they are longer in every command and improve only the bare form's element name (`vimma-nix`,
-   `nix-vimma`); the second is a tool-first name like the tap's, which Homebrew requires and Nix
-   does not. Rejected: a flake in this repository, because each release would then need a pull
+   `vimma-browser/nix-vimma`, because they are longer in every command and improve only the bare
+   form's element name (`vimma-nix`, `nix-vimma`); the second is a tool-first name like the
+   tap's, which Homebrew requires and Nix does not. Rejected: a flake in this repository, because each release would then need a pull
    request here that the project's rules hold back:
    - **A commit after the release.** The tarball's hash exists only once `release.yml` has built
      the tagged commit, since merging the release pull request creates the tag and the build
@@ -706,9 +705,11 @@ session bus:
    the Nix repository's contents in place of the deploy key, because it is tied to one person's
    account, and the project keeps personal tokens out of its workflows where it can (B15),
    although such a token, without the "Workflows" permission, could not change workflow files as
-   a deploy key can; a GitHub App with write access to that repository's contents, because its
-   short-lived tokens, and a ruleset bypass that could name the app alone, come with an app to
-   create and its private key to store, a second credential model beside the tap's.
+   a deploy key can; a GitHub App with write access to that repository's contents, because, although
+   `site-dispatch.yml` already uses an app (B15), the tap's push uses a deploy key, and the Nix
+   push follows the tap so that both package pushes share one setup, one runbook and one review;
+   the app's short-lived tokens, and a ruleset bypass that could name the app alone, do not
+   outweigh a second model for the same job.
 
 10. **nixpkgs is not part of this spec.** A maintainer may submit Vimma to nixpkgs later, by
     hand, because nixpkgs requires a responsible person in the loop who reviews each
@@ -862,22 +863,27 @@ session bus:
   reaches them only when they update it; a configuration that imports `default.nix` through
   `fetchTarball` without a hash takes the newest revision at a rebuild once Nix's tarball cache
   has expired (Research), and the guide says how to pin it.
-- **Two deploy keys, each readable by one job.** Both are write deploy keys of the Nix repository
+- **Two deploy keys, each read by one job.** Both are write deploy keys of the Nix repository
   alone. A deploy key reaches that one repository's git contents, every branch, tag and workflow
   file included, and nothing else: no issues, settings or secrets, and no other repository. It
   belongs to no person's account and never expires, so it is rotated by hand, as the runbook
   describes for the tap's key. The release key is a secret of the `nix` environment of this
-  repository, whose only deployment policy is the branch `main`, so only `nix.yml`'s push job, run
-  from `main`'s copy of the workflow, can read it, and no run on a tag or on another branch can
-  (decision 9). The lock refresh's key is a secret of an environment of the Nix repository, also
-  limited to `main`, which only the refresh's push job reads; that job runs neither Nix nor the
-  smoke script, and the job that runs them holds no key (decision 12). So the release key never
-  meets Nix, and neither key is in a job that runs a nixpkgs closure.
+  repository, whose only deployment policy is the branch `main`, so only a job on `main`'s ref
+  that names the environment can read it, and `nix.yml`'s push job is the only one that does; no
+  run on a tag or on another branch can (decision 9). The lock refresh's key is a secret of an
+  environment of the Nix repository, limited to `main` in the same way, and the refresh's push
+  job is the only job there that names it; that job runs neither Nix nor the smoke script, and
+  the job that runs them holds no key (decision 12). So the release key never meets Nix, and
+  neither key is in a job that runs a nixpkgs closure. A deployment policy limits the ref, not
+  the job, so each repository's reviews keep any other job from naming these environments.
 - **The ruleset's bypass is per class, not per key.** The Nix repository's ruleset, like the
-  tap's, lets deploy keys push past its pull-request rule, and a ruleset names deploy keys as one
-  class of actor (docs/runbook/ci-release-packages.md, "Release packages", step 7), so it cannot
+  tap's, lets deploy keys push past its pull-request rule, and it names them as one class of actor,
+  as the tap's does (`actor_type: DeployKey`, with no key's ID;
+  docs/runbook/ci-release-packages.md, "Release packages", step 7), so it cannot
   hold one key to `package.nix` and the other to `flake.lock`: either key can push any file to
-  the repository, a workflow file included. What bounds each key is therefore which job can read
+  the repository, a workflow file included, and a workflow pushed to its `main` could name the
+  refresh's environment; so a holder of either key can reach what the other key reaches, and
+  the second key adds no reach the first lacks. What bounds each key is therefore which job can read
   it and what that job does. The release push commits only `package.nix`, after the checks
   below. The lock refresh pushes only a commit that changes `flake.lock` alone, with the nixpkgs
   input's owner, repository and ref unchanged and the new revision on that ref. The second key is
@@ -985,6 +991,7 @@ Written first and seen to fail, by layer.
   `nix: the steps of decision 7, with no download`
 - `update-notices.test.ts`:
   `a Nix install's message points to :update, for an ordinary and a security release`
+- `restart.test.ts`: `a Nix install restarts through Firefox` (decision 7)
 
 **Vitest, workflows.** `tools/package/test/release-workflow.test.ts`, for `release.yml` and the
 pull-request check:
@@ -1157,7 +1164,7 @@ repository or ref.
   and cannot fetch the tarball once it has left their store; and the one-time setup: the repository,
   its ruleset and Actions settings as the tap's, the `nix` environment, the deploy key,
   `NIX_RELEASE_ENABLED`, and the lock refresh's deploy key and its environment in the Nix
-  repository. `docs/runbook/ci-release-download-counts.md`: `nix.yml`'s `start` among the checks
+  repository, with how to rotate each key. `docs/runbook/ci-release-download-counts.md`: `nix.yml`'s `start` among the checks
   that read only the release's metadata, and the release files that `nix.yml`'s push job, its
   `check` job and the Nix repository's check download.
 - `ARCHITECTURE.md`: `nix.yml`, `tools/package/nix.ts`, `tools/package/nix-smoke.sh` and the
@@ -1180,12 +1187,11 @@ repository or ref.
 
 Each sub-PR is mergeable on its own, tested, and leaves every other package unchanged. No
 `vimma.feature.*` pref is needed, because the install type changes nothing until a package writes
-its marker, and `NIX_RELEASE_ENABLED` gates every Nix release step (decision 9). Building starts
-once the spec is accepted. Sub-PRs 1 to 4 touch areas `docs/security/` covers, so each is
+its marker, and `NIX_RELEASE_ENABLED` gates every Nix release step (decision 9). Sub-PRs 1 to 4 touch areas `docs/security/` covers, so each is
 security-sensitive and gets a review by a fresh session before it merges.
 
 1. **`feat(updates): about:vimma and :update show the steps for a nix install`.** Decision 7:
-   `installTypeFrom`, `updateSteps` and the `InstallType` typedef, about:vimma's label, their Vitest
+   `installTypeFrom`, `updateSteps` and the `InstallType` type, about:vimma's label, their Vitest
    and mochitest tests, and the `nix` entry in UP6 of docs/security/16-update-check.md.
 2. **`build(release): generate the nix package as the release asset vimma.nix`.**
    `tools/package/nix.ts` and its tests, `vimma.nix` in `release.yml`'s `package` job, behind
