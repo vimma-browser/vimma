@@ -12,7 +12,7 @@ import type { RecordedDescription, RecordedOperation } from "../src/api/recorded
 import { recordedIndex } from "../src/api/recorded-index.ts";
 import { callResult } from "../src/api/api-agent.ts";
 import { buildRecordedRequest, pendingRefusal } from "../src/api/recorded-request.ts";
-import { EXCLUDE_WORDS } from "../src/api/recorded-shape.ts";
+import { EXCLUDE_WORDS, readsAsPaying } from "../src/api/recorded-shape.ts";
 import { PAY_PHRASES } from "../src/agent/agent-checkpoint.ts";
 
 const SHOP: RecordedDescription = JSON.parse(
@@ -1199,12 +1199,25 @@ describe("a derived parameter (behaviour 63)", () => {
     expect(addressForAgent(r)).toBe("https://shop.example/api/carts/{p1}/lines?store=[fetched]");
   });
 
+  /** A value as checkPathArgs reads it: as given and decoded, each in both cases. */
+  const payingForms = (v: string) => {
+    const forms = [v];
+    try {
+      forms.push(decodeURIComponent(v));
+    } catch {
+      // Not an escape sequence; read as given.
+    }
+    return forms.flatMap((f) => [f, f.toLowerCase(), f.toUpperCase()]);
+  };
   const rawValue = fc
     .tuple(
       fc.stringMatching(/^[A-Za-z0-9+/=_.~-]{6,24}$/),
       fc.constantFrom("", "%", " ", "é", "&", "?", "#"),
     )
-    .map(([s, extra]) => `v7${s}${extra}q`);
+    .map(([s, extra]) => `v7${s}${extra}q`)
+    // Letters may spell an order or payment word (`buY`), which a write's path argument refuses
+    // first (behaviour 23); such a value says nothing of the dots, so it is not drawn.
+    .filter((v) => !payingForms(v).some(readsAsPaying));
   // A path argument with a piece of only dots between slashes (`.`, `..`, `...`, also once
   // decoded or NFKC-folded, cut at `;`) is refused before any address is made. The rule is
   // api-request's `stepsOut`, which is not exported; the property below keeps this copy equal
@@ -1233,6 +1246,8 @@ describe("a derived parameter (behaviour 63)", () => {
       }
     };
     expect(stepsOut("v7/.../.=~a0aq")).toBe(true);
+    // Drawn once with an order word, which is refused before the dots are read.
+    expect(payingForms("v7/.+buY&q").some(readsAsPaying)).toBe(true);
     fc.assert(
       fc.property(
         rawValue,
