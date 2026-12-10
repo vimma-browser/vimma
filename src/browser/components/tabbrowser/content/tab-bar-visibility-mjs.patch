@@ -1,0 +1,20 @@
+diff --git a/browser/components/tabbrowser/content/tab-bar-visibility.mjs b/browser/components/tabbrowser/content/tab-bar-visibility.mjs
+index 90ac20cfa23d2704a5bf3d15339d34fea6cf1c6d..be95c0a6b71560865a2c7ae3cc1cdc86e1148617 100644
+--- a/browser/components/tabbrowser/content/tab-bar-visibility.mjs
++++ b/browser/components/tabbrowser/content/tab-bar-visibility.mjs
+@@ -37,11 +37,13 @@ export const TabBarVisibility = {
+       document.getElementById("TabsToolbar")
+     );
+ 
+-    gNavToolbox.toggleAttribute("tabs-hidden", hideTabsToolbar);
++    // Vimma (vimma/ui/tabstrip.mjs): its CSS hides the strip; lay out the rest as if hidden.
++    let vimmaHidden = !isSingleTabWindow && document.documentElement.matches("[vimma-tabstrip-hidden]:not([customizing])");
++    gNavToolbox.toggleAttribute("tabs-hidden", hideTabsToolbar || vimmaHidden);
+     // Should the nav-bar and the toolbars underneath it look and function like
+     // a titlebar? When the tabs toolbar is hidden they form the top edge of the
+     // window, so they share the titlebar's background and inactive styling.
+-    let isTitlebar = CustomTitlebar.enabled && hideTabsToolbar;
++    let isTitlebar = CustomTitlebar.enabled && (hideTabsToolbar || vimmaHidden);
+     let titlebarIds = Services.prefs.getBoolPref("browser.nova.enabled")
+       ? ["nav-bar", "PersonalToolbar"]
+       : ["nav-bar"];

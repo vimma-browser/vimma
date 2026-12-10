@@ -9,8 +9,8 @@ import {
   nameRefused,
   formRefused,
   keptFor,
-} from "../src/api/recorded-constants.mjs";
-import { searchName } from "../src/api/api-words.mjs";
+} from "../src/api/recorded-constants.ts";
+import { searchName } from "../src/api/api-words.ts";
 
 describe("test 3: a credential or a person by name", () => {
   test.each([
@@ -1056,4 +1056,86 @@ describe("a write's body and paging names are never kept (behaviour 57, decision
       expect(track([r, r, r]).defaults).toEqual([[name, "FI"]]);
     },
   );
+});
+
+describe("ConstantsTracker, each rule on its own", () => {
+  type Req = Parameters<ConstantsTracker["request"]>[0];
+  /** kept() after each of `reqs` was sent `times` times, on shop.example unless it says. */
+  const track = (reqs: Partial<Req>[], times = 3, writes: string[] = []) => {
+    const t = new ConstantsTracker({ origin: new OriginValues() });
+    for (let i = 0; i < times; i++) {
+      for (const r of reqs) t.request({ host: "shop.example", headers: [], params: [], ...r });
+    }
+    return t.kept(new Map(), new Set(writes));
+  };
+  const region = (op: string, ...values: [unknown, "query" | "json"][]): Partial<Req> => ({
+    op,
+    params: values.map(([v, from]) => ["region", v, from]),
+  });
+
+  test("an operation that sent two values of a name in one request keeps none", () => {
+    const one = region("a", ["1", "query"]);
+    expect(track([region("b", ["1", "query"], ["2", "json"]), one]).scoped).toEqual([
+      ["region", "1", ["a"]],
+    ]);
+    expect(track([region("b", ["2", "query"], ["2", "json"]), one]).scoped).toEqual([
+      ["region", "2", ["b"]],
+      ["region", "1", ["a"]],
+    ]);
+    // A query's text and a body's number of one request are the number.
+    expect(
+      track([region("b", [2, "json"]), region("b", ["2", "query"], [2, "json"]), one]).scoped,
+    ).toContainEqual(["region", 2, ["b"]]);
+    expect(track([region("b", ["2", "json"]), region("b", [2, "json"]), one]).scoped).toEqual([
+      ["region", "1", ["a"]],
+    ]);
+  });
+
+  test("a value only a write sent in its body is kept with no operation; in its query it is", () => {
+    const sent = (from: "query" | "json") => [
+      region("w", ["1", from]),
+      region("r", ["2", "query"]),
+    ];
+    expect(track(sent("query"), 3, ["w"]).scoped).toContainEqual(["region", "1", ["w"]]);
+    expect(track(sent("json"), 3, ["w"]).scoped).toEqual([["region", "2", ["r"]]]);
+    // A write's header is the same on every request, so it is kept.
+    const header = { op: "w", headers: [["X-Shop", "fi"]] } as Partial<Req>;
+    expect(track([header], 3, ["w"]).headers).toEqual([["X-Shop", "fi"]]);
+  });
+
+  test("a header refused in one spelling is refused in each, and one past a host's bound in all", () => {
+    expect(
+      track([
+        {
+          headers: [
+            ["AppIp", "x1"],
+            ["Appip", "x1"],
+          ],
+        },
+      ]).headers,
+    ).toEqual([]);
+    const many = Array.from({ length: 64 }, (_, i): [string, string] => [`X-N${i}`, "v"]);
+    const late = { host: "b.shop.example", headers: [["X-Late", "v"]] } as Partial<Req>;
+    expect(track([{ headers: [...many, ["X-Late", "v"]] }, late]).headers).not.toContainEqual([
+      "X-Late",
+      "v",
+    ]);
+    expect(track([{ headers: [["1-Shop", "fi"]] }]).headers).toEqual([]);
+    // A media type of three parts is none, whatever its parts.
+    expect(keptMediaType("text/plain/x", { list: false })).toBeNull();
+  });
+
+  test("clear() forgets every name followed", () => {
+    const t = new ConstantsTracker({ origin: new OriginValues() });
+    const req = {
+      host: "shop.example",
+      op: "a",
+      headers: [["X-Shop", "fi"]],
+      params: [["region", "1", "query"]],
+    } as Req;
+    for (let i = 0; i < 3; i++) t.request(req);
+    t.clear();
+    t.request(req);
+    expect(t.kept()).toEqual({ headers: [], defaults: [], more: 0 });
+  });
 });

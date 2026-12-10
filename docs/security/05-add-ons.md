@@ -5,7 +5,7 @@ installed extension's toolbar button or one of its commands, through one functio
 of checks (`runAddonTarget` in `host/addon-ops.mjs`): `Enter` in the add-on picker, `:addon`,
 the command picker (`addons.commands`), the keys of `[addons.keys]` (`addons.run`) and the login
 key (`login.fill`) with a password manager add-on all call it. Only the table of password
-managers (core `page/logins.mjs`) and the saved-login path (`host/login-ops.mjs`) know about
+managers (core `page/logins.ts`) and the saved-login path (`host/login-ops.mjs`) know about
 logins. Specs: [addon-manager](../specs/addon-manager.md),
 [keyboard-logins](../specs/keyboard-logins.md) (decision 13). The login key is on by default,
 as `gl` in normal mode and `ctrl+b s` in every mode (decision 14); the command picker and
@@ -96,7 +96,7 @@ A full-control connection (`vimma-ctl send-keys`) types as your keyboard does (Â
   [`a_popup_vimma_opens_takes_the_keys_once_loaded`](../../tests/browser/browser_vimma_addon_popup_focus.js),
   [`focus_the_user_moved_while_the_popup_loaded_stays`](../../tests/browser/browser_vimma_addon_popup_focus.js),
   [`a_popup_closed_before_it_loaded_is_left_alone`](../../tests/browser/browser_vimma_addon_popup_focus.js).
-- A6. The table of password managers (core `page/logins.mjs`) **must** hold only, for each
+- A6. The table of password managers (core `page/logins.ts`) **must** hold only, for each
   manager, its add-on id, the name of its fill command or none, the short name `config.toml`
   uses, its display name and the add-on version it was read at: Vimma ships no code of a
   manager and **never** reads its vault or storage. An entry chooses which installed add-on the

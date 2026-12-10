@@ -3,24 +3,24 @@
 // the field of its JSON value, never by the value, and read at call time from the same site's
 // page storage in the call's container, as a cookie's value is.
 import { describe, expect, test } from "vitest";
-import { RecordingShapes } from "../src/api/recorded-shape.mjs";
-import type { Observation } from "../src/api/recorded-shape.mjs";
+import { RecordingShapes } from "../src/api/recorded-shape.ts";
+import type { Observation } from "../src/api/recorded-shape.ts";
 import {
   derivedParamText,
   derivedParamValues,
   derivedStorage,
   storageEntryOk,
   storageStrings,
-} from "../src/api/recorded-derive.mjs";
+} from "../src/api/recorded-derive.ts";
 import {
   descriptionText,
   readDescription,
   type DerivedParam,
   type RecordedOperation,
-} from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { addressForAgent, ApiRequestError } from "../src/api/api-request.mjs";
+} from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
+import { addressForAgent, ApiRequestError } from "../src/api/api-request.ts";
 
 const SITE = "shop.example";
 const DAY = "2026-12-06";

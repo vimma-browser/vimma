@@ -7,7 +7,7 @@ import {
   FRAME_HINT_KINDS,
   FRAME_HINTS_MAX_TARGETS,
   parseFrameHintsReply,
-} from "../src/page/frame-hints.mjs";
+} from "../src/page/frame-hints.ts";
 
 const rect = (x = 10, y = 20, width = 120, height = 24) => ({ x, y, width, height });
 const target = (id: number, kind = "click", r = rect()) => ({ id, rect: r, kind });

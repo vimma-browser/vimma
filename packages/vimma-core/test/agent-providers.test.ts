@@ -12,9 +12,9 @@ import {
   isLocalEndpoint,
   parseReply,
   providerErrorText,
-} from "../src/agent/agent-providers.mjs";
-import type { ChatMessage, Provider, ToolDef } from "../src/agent/agent-providers.mjs";
-import { Budget } from "../src/agent/agent-budget.mjs";
+} from "../src/agent/agent-providers.ts";
+import type { ChatMessage, Provider, ToolDef } from "../src/agent/agent-providers.ts";
+import { Budget } from "../src/agent/agent-budget.ts";
 
 const fixture = (name: string) =>
   JSON.parse(

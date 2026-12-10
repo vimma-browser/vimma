@@ -183,7 +183,8 @@ second e2e run on the same machine finds that port taken and stops with a messag
 come from CI, never from a local run; the runbook's "Baselines" section says how to re-record one
 and what a local run still differs by ([runbook](docs/runbook/README.md)).
 
-`npm run mochitest` runs mach with the first `python3`, then `python3.N`, on `PATH` whose
+`npm run mochitest` and the artifact build (`npm run lane:setup`) run mach with the first
+`python3`, then `python3.N`, on `PATH` whose
 version is inside the range `engine/mach` declares, and says which one it chose when it skipped
 another. It stops with the interpreters it found when none fits. Set `VIMMA_MACH_PYTHON` to an
 interpreter's path to choose one yourself.
@@ -419,7 +420,8 @@ and with these differences:
   extension.
 - Step 7's proof is `node tools/core-ts.ts same-program origin/main`: each converted module,
   with its types erased, must parse to the same program as the `.mjs` of its name at the base
-  (positions, comments and the `.mjs` or `.ts` suffix of import specifiers aside), and each
+  (positions, comments and the `.mjs` or `.ts` suffix of import specifiers aside); a module
+  already `.ts` at the base is held to that `.ts`, its types erased too. Each
   `// Stryker disable` comment must sit before the same statement. A field without `declare`, a
   type import that became a run-time import, or an edited condition fails it.
 - Then run Stryker on the converted files and on the same files at the base, and compare them
@@ -493,7 +495,7 @@ Vimma follows a spec-first, test-first loop:
 - **Versioned formats.** A change to the config schema, the control protocol or a state file
   raises its version and adds valid and invalid fixtures for the new version in
   `tests/contract/`; a config schema change also adds a migration step (`MIGRATIONS` in
-  `packages/vimma-core/src/config/config.mjs`), so older files keep loading.
+  `packages/vimma-core/src/config/config.ts`), so older files keep loading.
 - **Commits.** Use Conventional Commits with a body: the subject is the changelog line; the body
   explains why.
   `npx commitlint --from origin/main` checks this, and CI rejects `feat`, `fix` and `revert`

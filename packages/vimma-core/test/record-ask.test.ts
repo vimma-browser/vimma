@@ -3,7 +3,7 @@
 // connection, a no that holds for the site), the start's question in the words of
 // `:api record`'s notice with who asks in front, `y` and `n` only, and the words of its stop.
 import { describe, expect, test } from "vitest";
-import { wrapUntrusted } from "../src/agent/agent.mjs";
+import { wrapUntrusted } from "../src/agent/agent.ts";
 import {
   RECORD_RATE,
   RECORD_STARTS,
@@ -11,13 +11,13 @@ import {
   recordEndWords,
   recordStartText,
   recordStopResultText,
-} from "../src/api/record-ask.mjs";
+} from "../src/api/record-ask.ts";
 import {
   RECORD_SENTENCES,
   recordQuestion,
   recordStartedNotice,
   recordStopText,
-} from "../src/api/api-services.mjs";
+} from "../src/api/api-services.ts";
 import {
   agentAlertText,
   checkpointNotice,
@@ -30,8 +30,8 @@ import {
   questionLine,
   requestView,
   stepText,
-} from "../src/agent/agent-prompt.mjs";
-import { AGENT_TOOLS, ALWAYS_ASK } from "../src/agent/agent.mjs";
+} from "../src/agent/agent-prompt.ts";
+import { AGENT_TOOLS, ALWAYS_ASK } from "../src/agent/agent.ts";
 
 const text = (line: { parts: { text: string }[] }) => line.parts.map((p) => p.text).join("");
 
@@ -204,6 +204,16 @@ describe("what a start and a stop say (behaviours 48, 51 and 52)", () => {
         "Use the site's pages for the task, then call vimma_api_record with action stop; " +
         "vimma_api_find with service shop then lists what was seen.",
     );
+  });
+
+  test("the start's request cap is grouped by thousands", () => {
+    const text = recordStartText({
+      recording: "shop",
+      site: "shop.example",
+      state: "recording",
+      requests: 1234567,
+    });
+    expect(text).toContain(" or 1,234,567 requests.");
   });
 
   test("the stop's result gives the counts, a reason when it had ended, and the diff", () => {

@@ -107,6 +107,22 @@ interface VimmaModules {
     };
     AddonManagerPrivate: { backgroundUpdateCheck(): Promise<void> };
   };
+  // engine/toolkit/mozapps/update/AppUpdater.sys.mjs: the About dialog's and Settings' update
+  // status; the tests give an instance a stand-in update service (#2232).
+  "resource://gre/modules/AppUpdater.sys.mjs": {
+    AppUpdater: {
+      new (): {
+        aus: nsIApplicationUpdateService;
+        addListener(listener: (status: number) => void): void;
+        check(): Promise<void>;
+        stop(): void;
+      };
+      readonly STATUS: {
+        readonly MANUAL_UPDATE: number;
+        readonly OTHER_INSTANCE_HANDLING_UPDATES: number;
+      };
+    };
+  };
   // engine/toolkit/components/downloads/DownloadIntegration.sys.mjs: the spam protection is
   // made on first use.
   "resource://gre/modules/DownloadIntegration.sys.mjs": {

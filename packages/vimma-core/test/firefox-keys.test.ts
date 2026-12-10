@@ -2,7 +2,7 @@
 // #mainKeyset Vimma turns off.
 import { readFileSync } from "node:fs";
 import { describe, test, expect } from "vitest";
-import { parseConfig } from "../src/config/config.mjs";
+import { parseConfig } from "../src/config/config.ts";
 import {
   FIREFOX_SHORTCUTS,
   FIREFOX_SHORTCUTS_MACOS,
@@ -15,17 +15,17 @@ import {
   planFirefoxKeys,
   planMenuKeys,
   xulKeyChord,
-} from "../src/keys/firefox-keys.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { insertEditCommand } from "../src/keys/editable.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { SUGGESTION_ACTIONS } from "../src/keys/suggestions.mjs";
+} from "../src/keys/firefox-keys.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { insertEditCommand } from "../src/keys/editable.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { SUGGESTION_ACTIONS } from "../src/keys/suggestions.ts";
 
-/** The modes whose keys type into a text field (keymap.mjs TEXT_FIELD_MODES). */
+/** The modes whose keys type into a text field (keymap.ts TEXT_FIELD_MODES). */
 const TEXT_FIELD = new Set(["insert", "command", "help"]);
-import { getAction } from "../src/keys/actions.mjs";
+import { getAction } from "../src/keys/actions.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
+import type { Mode } from "../src/keys/modes.ts";
 
 /** SUGGESTION_ACTIONS, asked about any action id. */
 const SUGGESTION_IDS: ReadonlySet<string | undefined> = SUGGESTION_ACTIONS;

@@ -5,9 +5,9 @@
 // Places to the file a second merge changes nothing (the loop guard, D5).
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { mergeOutside } from "../../src/config/bookmarks-merge.mjs";
-import { parseBookmarksFile, planMirror } from "../../src/config/bookmarks-file.mjs";
-import { PLACES_ROOTS } from "../../src/ui/bookmarks.mjs";
+import { mergeOutside } from "../../src/config/bookmarks-merge.ts";
+import { parseBookmarksFile, planMirror } from "../../src/config/bookmarks-file.ts";
+import { PLACES_ROOTS } from "../../src/ui/bookmarks.ts";
 import { FUZZ_TIMEOUT, fuzz, within } from "./harness.ts";
 
 type Item = { guid: string; typeCode?: number; title?: string; uri?: string; children?: Item[] };

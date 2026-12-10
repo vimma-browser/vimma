@@ -29,13 +29,13 @@ import {
   showTogether,
   togetherRefusal,
 } from "../src/panes/layouts.ts";
-import { getAction } from "../src/keys/actions.mjs";
-import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.mjs";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
-import { createWorkspaces } from "../src/workspaces/workspaces.mjs";
-import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.mjs";
+import { getAction } from "../src/keys/actions.ts";
+import { completeCommandLine, parseCommandLine } from "../src/keys/cmdline.ts";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { parseKey } from "../src/keys/keys.ts";
+import { createWorkspaces } from "../src/workspaces/workspaces.ts";
+import { readSnapshot, toSnapshot } from "../src/workspaces/snapshot.ts";
 
 /** The workspace state a snapshot restores to, without its tab renames. */
 const stateOf = (input: unknown, options?: Parameters<typeof readSnapshot>[1]) =>

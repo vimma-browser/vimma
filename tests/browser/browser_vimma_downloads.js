@@ -1117,7 +1117,12 @@ add_task(async function test_a_blocked_download_unblocks_only_through_firefoxs_d
   EventUtils.synthesizeKey("!", { shiftKey: true });
   dialog = await shown;
   dialog.document.getElementById("commonDialog").getButton("accept").click();
-  await until(() => download.succeeded, "allowed, the download is done");
+  // `succeeded` is set before Firefox's downloadDone, and the notice comes after it: on macOS
+  // that writes the quarantine and origin metadata on a background thread
+  // (DownloadPlatform.cpp), which a busy machine holds past a fixed wait. whenSucceeded resolves
+  // once downloadDone has finished (DownloadCore.sys.mjs, _succeed).
+  await download.whenSucceeded();
+  Assert.ok(download.succeeded, "allowed, the download is done");
   Assert.ok(await IOUtils.exists(download.target.path), "its file is in place");
   await until(() => noticeText().includes("allowed"), "the notice says so");
   Assert.deepEqual(calls, [], "nothing was opened or reached the OS");

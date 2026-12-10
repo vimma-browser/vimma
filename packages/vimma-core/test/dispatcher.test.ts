@@ -1,13 +1,13 @@
 import { describe, test, expect } from "vitest";
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.mjs";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { chordFromEvent, formatKey, parseKey } from "../src/keys/keys.ts";
 
-import type { Mode } from "../src/keys/modes.mjs";
-import type { Chord } from "../src/keys/keys.mjs";
-import type { DispatchResult } from "../src/keys/dispatcher.mjs";
-import type { ActionDef } from "../src/keys/actions.mjs";
-import type { Keymap, TrieNode } from "../src/keys/keymap.mjs";
+import type { Mode } from "../src/keys/modes.ts";
+import type { Chord } from "../src/keys/keys.ts";
+import type { DispatchResult } from "../src/keys/dispatcher.ts";
+import type { ActionDef } from "../src/keys/actions.ts";
+import type { Keymap, TrieNode } from "../src/keys/keymap.ts";
 
 /** Feed space-separated chords; return all results. */
 function feed(d: ReturnType<typeof createDispatcher>, mode: Mode, keys: string) {

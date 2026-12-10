@@ -1,15 +1,15 @@
 import { describe, test, expect } from "vitest";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { compileKeymap } from "../src/keys/keymap.ts";
 import {
   bindingTable,
   bindingsJson,
   filterBindings,
   keyLegend,
   renderHelpText,
-} from "../src/ui/help.mjs";
-import { MODES } from "../src/keys/modes.mjs";
-import { ACTIONS } from "../src/keys/actions.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
+} from "../src/ui/help.ts";
+import { MODES } from "../src/keys/modes.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 
 const DEFAULT_KEYS = DEFAULT_CONFIG.keys;
 if (!DEFAULT_KEYS) throw new Error("the defaults have no [keys]");

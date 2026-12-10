@@ -11,9 +11,9 @@ import {
   forgetRecordingQuestion,
   readWaiting,
   waitingText,
-} from "../src/api/recorded-waiting.mjs";
-import { readDescription } from "../src/api/recorded-description.mjs";
-import type { RecordedDescription } from "../src/api/recorded-description.mjs";
+} from "../src/api/recorded-waiting.ts";
+import { readDescription } from "../src/api/recorded-description.ts";
+import type { RecordedDescription } from "../src/api/recorded-description.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 6, 12);
@@ -158,5 +158,87 @@ describe("forgetting one (behaviour 14, decision 67)", () => {
     expect(forgetRecordingQuestion("shop", 1)).toBe(
       "forget the recording shop (1 operation, not kept)? it cannot be brought back y/N",
     );
+  });
+});
+
+describe("each refusal says which rule the file broke", () => {
+  const why = (raw: unknown, now = NOW) => {
+    const read = readWaiting(raw, now);
+    return "error" in read ? read.error : "read";
+  };
+  const file = (over: Record<string, unknown>) => waitingText(waiting(over));
+  const values = (c: Record<string, unknown>) => file({ constants: { ...constants, ...c } });
+  const whole = (over: Record<string, unknown>) =>
+    JSON.stringify({ ...JSON.parse(file({})), ...over });
+
+  test("the file as a whole", () => {
+    expect(why(5)).toBe("not text within its cap");
+    expect(why(" ".repeat(MAX_WAITING_CHARS))).toBe("not JSON");
+    for (const raw of ["null", "5", "[]"]) expect(why(raw)).toBe("not an object");
+    expect(why(whole({ traffic: "x" }))).toBe("traffic is not expected");
+    const missing = JSON.parse(file({}));
+    delete missing.reason;
+    expect(why(JSON.stringify(missing))).toBe("reason is missing");
+    expect(why(whole({ format: 2 }))).toBe("format is not 1");
+    expect(why(file({ name: "Shop!" }))).toBe("not a service's name");
+    expect(why(file({ reason: "nonsense" }))).toBe("not a stop's reason");
+    expect(why(file({ site: "other.example" }))).toBe("the site is not the description's");
+    expect(why(file({ description: { ...description(), site: "localhost" } }))).toBe(
+      'site "localhost" is not a host name with a dot',
+    );
+  });
+
+  test("its stop: a whole time, not ahead of the clock's slack, at most 7 days back", () => {
+    for (const stoppedAt of ["yesterday", NOW - DAY + 0.5, -1]) {
+      expect(why(file({ stoppedAt }), 0)).toBe("stoppedAt is not a time");
+    }
+    expect(why(file({ stoppedAt: 0 }), 0)).toBe("read");
+    expect(why(file({ stoppedAt: NOW + DAY + 1 }))).toBe("stoppedAt is in the future");
+    expect(why(file({ stoppedAt: NOW + DAY }))).toBe("read");
+    expect(why(file({ stoppedAt: NOW - WAIT_MS }))).toBe("read");
+  });
+
+  test("its values: each within its cap, of its type and its length", () => {
+    const tooLong = "a list is too long or not a list";
+    expect(why(values({ headers: Array.from({ length: 8 }, (_, i) => [`X-H${i}`, "v"]) }))).toBe(
+      "read",
+    );
+    expect(why(values({ headers: [["X-Edition", "web", "x"]] }))).toBe(
+      "an entry is not of its length",
+    );
+    expect(why(values({ headers: ["ab"] }))).toBe("an entry is not of its length");
+    expect(why(values({ headers: "ab" }))).toBe(tooLong);
+    expect(why(values({ headers: [["Cookie", "a=b"]] }))).toBe("not a header a recording keeps");
+    expect(why(values({ defaults: [["sessionId", "abc"]] }))).toBe("a name the filter refuses");
+    expect(why(values({ headers: [["X-Edition", "v".repeat(256)]] }))).toBe("read");
+    expect(why(values({ headers: [["X-Edition", "v".repeat(257)]] }))).toBe(
+      "a header's value is too long",
+    );
+    for (const value of [1, ["web"], ""]) {
+      expect(why(values({ headers: [["X-Edition", value]] }))).toBe(
+        "a value is not text within its cap",
+      );
+    }
+    expect(why(values({ defaults: [["store", {}]] }))).toBe(
+      "a value is not a string, a number or a boolean",
+    );
+    expect(why(values({ defaults: [["store", true]] }))).toBe("read");
+    expect(why(values({ defaults: [["store", "v".repeat(4096)]] }))).toBe("read");
+    expect(why(values({ defaults: [["store", "v".repeat(4097)]] }))).toBe(
+      "a value is not text within its cap",
+    );
+    expect(why(values({ more: 0 }))).toBe("read");
+    expect(why(values({ more: 1.5 }))).toBe("more is not a count");
+  });
+
+  test("a control character is one below a space, DEL or a C1 control; the rest is text", () => {
+    for (const c of ["\u001f", "\u007f", "\u0080", "\u009f"]) {
+      expect(why(values({ defaults: [["store", `a${c}b`]] })), JSON.stringify(c)).toBe(
+        "a value is not text within its cap",
+      );
+    }
+    for (const c of [" ", "~", " "]) {
+      expect(why(values({ defaults: [["store", `a${c}b`]] })), JSON.stringify(c)).toBe("read");
+    }
   });
 });

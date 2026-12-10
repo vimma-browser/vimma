@@ -4,13 +4,13 @@
 // in a request built for the service's own site, and no text Vimma gives an agent holds a value.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { addressForAgent, ApiRequestError, readKey } from "../src/api/api-request.mjs";
-import type { ApiIndex, Operation } from "../src/api/openapi-index.mjs";
-import { operationSignature } from "../src/api/openapi-index.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { recordedIndex } from "../src/api/recorded-index.mjs";
-import { buildRecordedRequest } from "../src/api/recorded-request.mjs";
-import { callResult, recordedFindResult } from "../src/api/api-agent.mjs";
+import { addressForAgent, ApiRequestError, readKey } from "../src/api/api-request.ts";
+import type { ApiIndex, Operation } from "../src/api/openapi-index.ts";
+import { operationSignature } from "../src/api/openapi-index.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import { recordedIndex } from "../src/api/recorded-index.ts";
+import { buildRecordedRequest } from "../src/api/recorded-request.ts";
+import { callResult, recordedFindResult } from "../src/api/api-agent.ts";
 
 const SHOP: RecordedDescription = JSON.parse(
   readFileSync(new URL("./fixtures/recorded/shop.recorded.json", import.meta.url), "utf8"),

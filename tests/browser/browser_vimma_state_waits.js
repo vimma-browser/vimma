@@ -443,7 +443,7 @@ add_task(async function test_state_reports_the_setup_screen() {
     const browser = tab.linkedBrowser;
     const doc = /** @type {Document} */ (browser.contentDocument);
     await until(() => doc.documentElement.dataset.step === "welcome", "the welcome screen");
-    Assert.deepEqual(state().setup, { screen: "welcome" });
+    await until(() => state().setup?.screen === "welcome", "named once painted");
     await focusContent(browser);
     // The content blocker's add-on list, held until the test lets it answer.
     const realCurated = SetupHost.curated;
@@ -508,6 +508,48 @@ add_task(async function test_state_reports_the_setup_screen() {
   await BrowserTestUtils.closeWindow(priv);
   await SimpleTest.promiseFocus(window);
   await SpecialPowers.popPrefEnv();
+});
+
+// A screen is named only once its paint has reached the screen: an e2e scenario photographs the
+// framebuffer as soon as the state names it, and a screen drawn into the DOM but not yet painted
+// showed the one before it (the welcome screen under load, in place of the content blocker).
+add_task(async function test_state_names_a_setup_screen_once_painted() {
+  // Skipping the essentials marks that chapter in vimma.setup.chapters: popPrefEnv clears it.
+  await SpecialPowers.pushPrefEnv({
+    set: [["vimma.setup.amoApi", "http://127.0.0.1:1/"]],
+    clear: [["vimma.setup.chapters"]],
+  });
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma-setup");
+  /** @type {MutationObserver | undefined} */
+  let observer;
+  try {
+    const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+    const win = /** @type {Window} */ (doc.defaultView);
+    const root = doc.documentElement;
+    /** @type {string[]} */
+    const early = [];
+    const look = () => {
+      const screen = state().setup?.screen;
+      if (!screen || screen === "loading") return;
+      // A layout flush first, so that a change still to be painted is known as one.
+      root.getBoundingClientRect();
+      if (win.windowUtils.isMozAfterPaintPending) early.push(screen);
+    };
+    // Each change of the page's screen marks is looked at before the next refresh can paint it.
+    observer = new win.MutationObserver(look);
+    observer.observe(root, { attributes: true, subtree: true, childList: true });
+    await until(() => state().setup?.screen === "welcome", "the welcome screen");
+    await focusContent(tab.linkedBrowser);
+    EventUtils.synthesizeKey("KEY_Enter", {}, win);
+    await until(() => state().setup?.screen === "content_blocker", "the first step");
+    type("sssss", win);
+    await until(() => state().setup?.screen === "stop", "the essentials' stop screen");
+    Assert.deepEqual(early, [], "no screen named while its paint was still to reach the screen");
+  } finally {
+    observer?.disconnect();
+    BrowserTestUtils.removeTab(tab);
+    await SpecialPowers.popPrefEnv();
+  }
 });
 
 // The downloads picker opens only once its rows are read, and draws them as it opens: `mode:

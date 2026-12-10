@@ -19,6 +19,7 @@ import {
   coreErrors,
   encodingErrors,
   fileTypeErrors,
+  generatedFolderErrors,
   missingReadmes,
   mozBuildErrors,
   patchErrors,
@@ -371,8 +372,129 @@ describe("jarErrors", () => {
         ].join("\n"),
       ),
     ).toEqual([
-      "jar.mn:6: content/browser/vimma/ui/moved.mjs is packaged from host/moved.mjs; a module's URL must be its source path",
+      "jar.mn:6: content/browser/vimma/ui/moved.mjs is packaged from host/moved.mjs; a module's URL must be its source path, or erased/ and that path where git tracks its .mts source and no .mjs beside it",
     ]);
+  });
+});
+
+describe("jarErrors: a module is packaged from its own path or from erased/ with a .mts source and no .mjs twin", () => {
+  const MOVED = (n: number, url: string, from: string) =>
+    `jar.mn:${n}: content/browser/vimma/${url} is packaged from ${from}; a module's URL must be its source path, or erased/ and that path where git tracks its .mts source and no .mjs beside it`;
+  const ERASED = (n: number) =>
+    `jar.mn:${n}: erased/ is packaged only as a module's erased copy, under the module's own URL; ${WIDEN}`;
+  const SOURCE = (n: number) =>
+    `jar.mn:${n}: a .mts source is never packaged; jar.mn names its erased copy, erased/<path>.mjs; ${WIDEN}`;
+  const files = new Set([
+    "host/tab-ops.mts",
+    "host/Gate.sys.mts",
+    "host/twin.mts",
+    "host/twin.mjs",
+    "ui/plain.mjs",
+  ]);
+  const jar = (...lines: string[]) => ["browser.jar:", ...lines].join("\n");
+
+  test("a converted module is packaged from erased/ under the URL it had", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/host/tab-ops.mjs      (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/Gate.sys.mjs     (erased/host/Gate.sys.mjs)",
+          "        content/browser/vimma/ui/plain.mjs          (ui/plain.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([]);
+  });
+
+  // A converted module's URL names its own path, which git no longer tracks: a stray untracked
+  // <path>.mjs there would be packaged and served in place of the reviewed source.
+  test("a converted module packaged from its old .mjs path fails", () => {
+    expect(
+      jarErrors(
+        jar("        content/browser/vimma/host/tab-ops.mjs      (host/tab-ops.mjs)"),
+        files,
+      ),
+    ).toEqual([MOVED(2, "host/tab-ops.mjs", "host/tab-ops.mjs")]);
+  });
+
+  // sync-browser erases no declaration file, so erased/<path>.d.mjs is never its output.
+  test("a declaration file's name is not a module's erased copy", () => {
+    expect(
+      jarErrors(
+        jar("        content/browser/vimma/host/types.d.mjs      (erased/host/types.d.mjs)"),
+        new Set(["host/types.d.mts"]),
+      ),
+    ).toEqual([MOVED(2, "host/types.d.mjs", "erased/host/types.d.mjs")]);
+  });
+
+  test("erased/ without its .mts source, with a .mjs twin, or under another URL fails", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/ui/plain.mjs          (erased/ui/plain.mjs)",
+          "        content/browser/vimma/host/twin.mjs         (erased/host/twin.mjs)",
+          "        content/browser/vimma/ui/tab-ops.mjs        (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/missing.mjs      (erased/host/missing.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([
+      MOVED(2, "ui/plain.mjs", "erased/ui/plain.mjs"),
+      MOVED(3, "host/twin.mjs", "erased/host/twin.mjs"),
+      MOVED(4, "ui/tab-ops.mjs", "erased/host/tab-ops.mjs"),
+      MOVED(5, "host/missing.mjs", "erased/host/missing.mjs"),
+    ]);
+  });
+
+  test("without the tracked files, no line may name erased/", () => {
+    expect(
+      jarErrors(jar("        content/browser/vimma/host/tab-ops.mjs (erased/host/tab-ops.mjs)")),
+    ).toEqual([MOVED(2, "host/tab-ops.mjs", "erased/host/tab-ops.mjs")]);
+  });
+
+  test("a pattern packages only core/**/*.mjs, so no wildcard reaches erased/, a .mts file or the tree", () => {
+    const PATTERN = (n: number) =>
+      `jar.mn:${n}: the one pattern jar.mn may have is content/browser/vimma/core (core/**/*.mjs); ${WIDEN}`;
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/ (/browser/base/content/vimma/erased/**)",
+          "        content/browser/vimma/ (/**)",
+          "        content/browser/vimma/ui (ui/**)",
+          "        content/browser/vimma/core (core/**)",
+          "        content/browser/vimma/core (/browser/base/content/vimma/core/**/*.mjs)",
+          "        content/browser/vimma/core (core/**/*.mjs)",
+        ),
+        files,
+      ),
+    ).toEqual([PATTERN(2), PATTERN(3), PATTERN(4), PATTERN(5), PATTERN(6)]);
+  });
+
+  test("erased/ as a later segment of an absolute source fails too", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/host/tab-ops.mjs (/browser/base/content/vimma/erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/host/tab-ops.png (/browser/base/content/vimma/erased/host/tab-ops.png)",
+        ),
+        files,
+      ),
+    ).toEqual([ERASED(2), ERASED(3)]);
+  });
+
+  test("erased/ is never a URL, a pattern or the source of a page or another file", () => {
+    expect(
+      jarErrors(
+        jar(
+          "        content/browser/vimma/erased/host/tab-ops.mjs (erased/host/tab-ops.mjs)",
+          "        content/browser/vimma/erased/x.mjs          (erased/x.mjs)",
+          "        content/browser/vimma/host/tab-ops.html     (erased/host/tab-ops.html)",
+          "        content/browser/vimma/host/tab-ops.mts      (host/tab-ops.mts)",
+          "        content/browser/vimma/host/tab-ops.mjs      (erased/host/tab-ops.mts)",
+        ),
+        files,
+      ),
+    ).toEqual([ERASED(2), ERASED(3), ERASED(4), SOURCE(5), SOURCE(6)]);
   });
 });
 
@@ -1403,6 +1525,108 @@ describe("treeErrors: what npm run layering runs", () => {
   });
 });
 
+/** A git repository with these files under vimma/, all tracked; returns its root. */
+function vimmaTree(files: Record<string, string>): string {
+  const root = tempDir("vimma-layering-");
+  const vimma = "src/browser/base/content/vimma";
+  for (const [f, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, vimma, f)), { recursive: true });
+    writeFileSync(join(root, vimma, f), text);
+  }
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["add", "."], { cwd: root });
+  return root;
+}
+
+// docs/specs/browser-typescript.md, decision 10: the check reads a module written as .mts, by the
+// URL it is served at (`<path>.mjs`, decision 2), before any module converts.
+describe("treeErrors: a browser module written in TypeScript", () => {
+  const page = [
+    "<!doctype html>",
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'" />`,
+    `<script type="module" src="${V}start/start.mjs"></script>`,
+    "",
+  ].join("\n");
+  const jar = (...lines: string[]) =>
+    ["browser.jar:", ...lines.map((l) => `        ${l}`)].join("\n");
+
+  test("a .mts module and a page that names it by its .mjs URL pass", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/start.html": page,
+      "start/start.mts": [
+        `import { b } from ${q("./b.mjs")};`,
+        "type T = { n: number };",
+        "export const s: T = { n: b };",
+        "",
+      ].join("\n"),
+      "start/b.mjs": "export const b = 1;\n",
+      "jar.mn": jar(
+        "content/browser/vimma/start/start.html (start/start.html)",
+        "content/browser/vimma/start/start.mjs (erased/start/start.mjs)",
+        "content/browser/vimma/start/b.mjs (start/b.mjs)",
+      ),
+    });
+    // The fixture has none of the restricted modules the real tree has: only their importers'
+    // stale lines are left.
+    const errors = treeErrors(root).errors.filter((e) => !e.startsWith("stale importer: "));
+    expect(errors).toEqual([]);
+    expect(treeErrors(root).edges).toContainEqual({
+      from: "start/start.mjs",
+      to: "start/b.mjs",
+      kind: "eager",
+      line: 1,
+    });
+  });
+
+  test("a declaration file fails the check with a line, not a parse crash", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/types.d.mts": "export type T = { n: number };\n",
+      "jar.mn": jar(),
+    });
+    expect(treeErrors(root).errors).toContain(
+      `vimma/start/types.d.mts: a file type the check does not read; ${WIDEN}`,
+    );
+  });
+
+  test("a .mts module is held to the gate's list under its URL", () => {
+    const root = vimmaTree({
+      "host/README.md": "",
+      "host/AgentGate.sys.mts": "export const AgentGate: object = {};\n",
+      "host/VimmaParent.sys.mts": `import { AgentGate } from ${q("./AgentGate.sys.mjs")};\nexport const p: object = AgentGate;\n`,
+      "jar.mn": jar(
+        "content/browser/vimma/host/AgentGate.sys.mjs (erased/host/AgentGate.sys.mjs)",
+        "content/browser/vimma/host/VimmaParent.sys.mjs (erased/host/VimmaParent.sys.mjs)",
+      ),
+    });
+    expect(treeErrors(root).errors).toContain(
+      "host/VimmaParent.sys.mjs:1: imports host/AgentGate.sys.mjs, which only the modules RESTRICTED lists in tools/layering/layers.ts may import: a new caller of the agent gate needs a security review (docs/security/12-agents-mcp.md section 12), then a line there",
+    );
+  });
+
+  test("a module with both a .mjs and a .mts source fails", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/b.mjs": "export const b = 1;\n",
+      "start/b.mts": "export const b: number = 1;\n",
+      "jar.mn": jar("content/browser/vimma/start/b.mjs (start/b.mjs)"),
+    });
+    expect(treeErrors(root).errors).toContain(
+      "vimma/start/b.mts: start/b.mjs has two sources, b.mjs and b.mts; remove one",
+    );
+  });
+
+  test("syntax that cannot be erased fails the check at its line", () => {
+    const root = vimmaTree({
+      "start/README.md": "",
+      "start/b.mts": "export const b = 1;\nexport enum E {\n  A,\n}\n",
+      "jar.mn": jar("content/browser/vimma/start/b.mjs (erased/start/b.mjs)"),
+    });
+    expect(treeErrors(root).errors.join("\n")).toMatch(/^layering: start\/b\.mts:2:8: .*enum/m);
+  });
+});
+
 /** Every error the check gives one module, against the real list and the gate's real getters. */
 function allErrors(source: string, file: string): string[] {
   const gate = "host/AgentGate.sys.mjs";
@@ -1637,11 +1861,44 @@ describe("patchErrors: escapes and markup that hide the gate's file name", () =>
   });
 });
 
+describe("generatedFolderErrors: git tracks nothing at vimma/core or vimma/erased", () => {
+  test("a tracked file or link there fails, since sync-core and sync-browser own those paths", () => {
+    expect(
+      generatedFolderErrors([
+        "core",
+        "erased",
+        "erased/host/a.mjs",
+        "core/x.mjs",
+        "host/core.mjs",
+        "ui/erased/b.mjs",
+        "Erased/x.mjs",
+        "CORE",
+      ]),
+    ).toEqual(
+      // Case too: on macOS's case-insensitive file system, Erased/ is the folder sync-browser writes.
+      ["core", "erased", "erased/host/a.mjs", "core/x.mjs", "Erased/x.mjs", "CORE"].map(
+        (f) =>
+          `vimma/${f}: git tracks a path in a folder that npm run sync-core or sync-browser writes; remove it from git`,
+      ),
+    );
+  });
+});
+
 describe("fileTypeErrors: every file under vimma/ is of a type the check reads or packages", () => {
   test("a page type it does not read fails", () => {
-    expect(fileTypeErrors(["about/a.xhtml", "host/b.mjs", "start/c.png", "ui/d.svg"])).toEqual([
+    expect(
+      fileTypeErrors(["about/a.xhtml", "host/b.mjs", "host/e.mts", "start/c.png", "ui/d.svg"]),
+    ).toEqual([
       `vimma/about/a.xhtml: a file type the check does not read; ${WIDEN}`,
       `vimma/ui/d.svg: a file type the check does not read; ${WIDEN}`,
+    ]);
+  });
+
+  // A declaration file holds only types, which the scan cannot parse and sync-browser never
+  // erases: under vimma/ it would be neither checked nor packaged.
+  test("a TypeScript declaration file fails", () => {
+    expect(fileTypeErrors(["host/e.mts", "host/types.d.mts"])).toEqual([
+      `vimma/host/types.d.mts: a file type the check does not read; ${WIDEN}`,
     ]);
   });
 });

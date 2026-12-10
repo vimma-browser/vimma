@@ -85,27 +85,84 @@ jobs:
           persist-credentials: false
 
       # Paths skipped: .semgrepignore. Every finding goes into the SARIF; only ERROR fails the job.
+      # The reports go to the runner's temp folder, not into the checkout, whose paths the pull
+      # request under scan controls; each must then be a regular, non-empty file.
       - name: Semgrep scan
         run: |
-          docker run --rm -v "$PWD:/src" -w /src "$SEMGREP_IMAGE" semgrep scan \
+          out="$RUNNER_TEMP/semgrep"
+          mkdir -p "$out"
+          docker run --rm -v "$PWD:/src" -v "$out:/out" -w /src "$SEMGREP_IMAGE" semgrep scan \
             --metrics=off --disable-version-check \
             --config=p/javascript --config=p/typescript --config=p/rust \
             --config=p/secrets --config=p/github-actions \
-            --sarif-output=semgrep.sarif --json-output=semgrep.json
+            --sarif-output=/out/semgrep.sarif --json-output=/out/semgrep.json
+          for f in "$out/semgrep.sarif" "$out/semgrep.json"; do
+            [ -f "$f" ] && [ ! -L "$f" ] && [ -s "$f" ] || { echo "::error::no report $f"; exit 1; }
+          done
+
+      # A walk of the tree skips .mts files (Semgrep 1.180.0): it scans one only when the command
+      # line names it, with --scan-unknown-extensions. So the browser modules written as .mts
+      # (docs/specs/browser-typescript.md) get this second pass, with the JavaScript and TypeScript
+      # rules; the secrets rules read every file, so the first pass covers .mts files for them. A
+      # file named on the command line escapes .semgrepignore: the list leaves out vendor/ as that
+      # file does. With no .mts file nothing runs, since semgrep with no file named scans the whole
+      # tree. The results join the first pass's, in the SARIF uploaded and the JSON the job fails
+      # on; a missing report fails the step instead of leaving the first pass's alone.
+      - name: Semgrep scan of .mts files
+        run: |
+          out="$RUNNER_TEMP/semgrep"
+          git ls-files -z -- '*.mts' ':(exclude,glob)**/vendor/**' > "$out/mts.list"
+          # A read loop, not mapfile: macOS's bash 3.2, which runs this step's tests, has none.
+          mts=()
+          while IFS= read -r -d '' f || [ -n "$f" ]; do mts+=("$f"); done < "$out/mts.list"
+          if [ "${#mts[@]}" -eq 0 ]; then
+            echo "No tracked .mts file to scan"
+            exit 0
+          fi
+          docker run --rm -v "$PWD:/src" -v "$out:/out" -w /src "$SEMGREP_IMAGE" semgrep scan \
+            --metrics=off --disable-version-check \
+            --config=p/javascript --config=p/typescript --scan-unknown-extensions \
+            --sarif-output=/out/semgrep-mts.sarif --json-output=/out/semgrep-mts.json -- "${mts[@]}"
+          for f in "$out"/semgrep{,-mts}.{sarif,json}; do
+            [ -f "$f" ] && [ ! -L "$f" ] && [ -s "$f" ] || { echo "::error::no report $f"; exit 1; }
+          done
+          # Whether Semgrep reads a named file of unknown extension is its own choice, which a new
+          # image could change: every file listed must be in the report's paths.scanned.
+          jq -e --rawfile want "$out/mts.list" \
+            '(.paths.scanned | sort) == ($want | split("\u0000") | map(select(. != "")) | sort)' \
+            "$out/semgrep-mts.json" > /dev/null || {
+            echo "::error::Semgrep did not scan every .mts file it was given"
+            exit 1
+          }
+          two='if length != 2 then error("a Semgrep report is missing") else . end'
+          jq -s "$two"' | .[0] + {runs: (map(.runs) | add)}' \
+            "$out/semgrep.sarif" "$out/semgrep-mts.sarif" > "$out/merged.sarif"
+          jq -s "$two"' | .[0] + {results: (map(.results) | add), errors: (map(.errors) | add)}' \
+            "$out/semgrep.json" "$out/semgrep-mts.json" > "$out/merged.json"
+          mv "$out/merged.sarif" "$out/semgrep.sarif"
+          mv "$out/merged.json" "$out/semgrep.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: semgrep-sarif
-          path: semgrep.sarif
+          path: ${{ runner.temp }}/semgrep/semgrep.sarif
           if-no-files-found: warn
           retention-days: 30
 
       - name: Fail on ERROR findings
         run: |
+          set -o pipefail
+          report="$RUNNER_TEMP/semgrep/semgrep.json"
           jq -r '.results[] | "\(.extra.severity) \(.path):\(.start.line) \(.check_id)"' \
-            semgrep.json | sort | tee -a "$GITHUB_STEP_SUMMARY"
-          errors=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep.json)
+            "$report" | sort | tee -a "$GITHUB_STEP_SUMMARY"
+          errors=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' "$report")
+          case "$errors" in
+            '' | *[!0-9]*)
+              echo "::error::could not count the findings in $report"
+              exit 1
+              ;;
+          esac
           if [ "$errors" -gt 0 ]; then
             echo "::error::$errors Semgrep finding(s) of severity ERROR (see the semgrep-sarif artifact)"
             exit 1

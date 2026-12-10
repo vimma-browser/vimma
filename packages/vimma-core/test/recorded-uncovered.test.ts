@@ -3,7 +3,7 @@
 // Components), and those to another company's host with a JSON reply, counted for each host, of
 // which the three with the most requests are named. Counts and host names only: no address,
 // header or body of such a request is held.
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   HOST_COLUMNS,
   MAX_COUNTED_HOSTS,
@@ -12,7 +12,7 @@ import {
   isPageData,
   isSearchAddress,
   notCoveredText,
-} from "../src/api/recorded-uncovered.mjs";
+} from "../src/api/recorded-uncovered.ts";
 
 describe("page data", () => {
   test("HTML and React Server Components are page data, parameters and case aside", () => {
@@ -281,5 +281,62 @@ describe("the line", () => {
     expect(shown.startsWith("aaaa")).toBe(true);
     expect(shown.endsWith("b.example")).toBe(true);
     expect(shown).toContain("…");
+  });
+});
+
+describe("the bounds and orders of the counts", () => {
+  test("each count alone is something to say", () => {
+    const page = new Uncovered();
+    page.pageData();
+    expect(page.summary()).toEqual({ pageData: 1, hosts: {}, elsewhere: 0 });
+    const host = new Uncovered();
+    host.otherHost("a.example");
+    expect(host.summary()).toEqual({ pageData: 0, hosts: { "a.example": 1 }, elsewhere: 0 });
+    const other = new Uncovered();
+    other.otherHost("::1");
+    expect(other.summary()).toEqual({ pageData: 0, hosts: {}, elsewhere: 1 });
+  });
+
+  test("clear forgets which host a search went to", () => {
+    const u = new Uncovered();
+    u.otherHost("a.example", true);
+    u.clear();
+    expect(u.wantsSearch("a.example")).toBe(true);
+  });
+
+  test("an address is read up to its caps: 64 path segments and names, 256 characters each", () => {
+    const names = Array.from({ length: 126 }, (_, i) => `n${i}=1`).join("&");
+    expect(isSearchAddress(`https://x.example/?${names}&search=1`)).toBe(false);
+    expect(isSearchAddress(`https://x.example/?${names}&q=1`)).toBe(true);
+    expect(isSearchAddress(`https://x.example/${"a".repeat(256)}-search`)).toBe(false);
+    expect(isSearchAddress(`https://x.example/${"a".repeat(249)}-search`)).toBe(true);
+  });
+
+  test("a media type's spaces around it, a host of 253 characters, a name of 60 columns", () => {
+    expect(isPageData(" text/html ; charset=utf-8")).toBe(true);
+    expect(isHostName(`${"a.".repeat(126)}a`)).toBe(true);
+    const host = `${"a".repeat(51)}.example`;
+    expect(notCoveredText({ pageData: 0, hosts: { [host]: 1 }, elsewhere: 0 })).toContain(host);
+  });
+
+  test("hosts of as many requests go by name, in the summary and in the line", () => {
+    const sort = vi.spyOn(Array.prototype, "sort");
+    try {
+      const u = new Uncovered();
+      u.otherHost("b.example");
+      u.otherHost("a.example");
+      u.summary();
+      notCoveredText({ pageData: 0, hosts: { a: 1 }, elsewhere: 0 });
+      expect(sort).toHaveBeenCalledTimes(3);
+      // The summary's ranking, its named hosts' order, then the line's order.
+      for (const call of sort.mock.calls.slice(1, 3)) {
+        const cmp = call[0] as (a: [string, number], b: [string, number]) => number;
+        expect(cmp(["a", 2], ["b", 2])).toBeLessThan(0);
+        expect(cmp(["b", 2], ["a", 2])).toBeGreaterThan(0);
+        expect(cmp(["b", 3], ["a", 2])).toBeLessThan(0);
+      }
+    } finally {
+      sort.mockRestore();
+    }
   });
 });

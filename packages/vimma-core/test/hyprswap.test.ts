@@ -25,8 +25,8 @@ import {
   repliesOk,
   splitReplies,
   workspaceTarget,
-} from "../src/workspaces/hyprswap.mjs";
-import type { Client, Command, ShowPlan } from "../src/workspaces/hyprswap.mjs";
+} from "../src/workspaces/hyprswap.ts";
+import type { Client, Command, ShowPlan } from "../src/workspaces/hyprswap.ts";
 
 // docs/specs/private-swap.md decisions 3, 4, 5, 6, 7 and 9; ADR-017.
 
@@ -240,6 +240,11 @@ describe("the encoder (decision 4)", () => {
   ])("refuses %j", (cmd) => {
     expect(encodeCommand("lua", cmd as any)).toBeNull();
     expect(encodeCommand("legacy", cmd as any)).toBeNull();
+  });
+
+  test("a command that is no plain object is refused, whatever fields it carries", () => {
+    const fn = Object.assign(() => {}, { verb: "noop" });
+    expect(encodeCommand("lua", fn as any)).toBeNull();
   });
 
   test("an unknown dialect encodes nothing", () => {

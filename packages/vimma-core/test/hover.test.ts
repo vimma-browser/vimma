@@ -1,6 +1,6 @@
 // Hovering an element with a hint (docs/specs/hover.md): the pure half.
 import { describe, test, expect } from "vitest";
-import { resolveEscape } from "../src/keys/escape.mjs";
+import { resolveEscape } from "../src/keys/escape.ts";
 import {
   HINT_ACTIONS,
   HOVER_KINDS,
@@ -11,11 +11,11 @@ import {
   parseHintReply,
   parseHoverReply,
   startHints,
-} from "../src/page/hints.mjs";
-import { getAction, resolveActionName } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { DEFAULT_CONFIG } from "../src/config/defaults.mjs";
-import { statusAnnouncement, statusSegments, fitStatus } from "../src/ui/statusbar.mjs";
+} from "../src/page/hints.ts";
+import { getAction, resolveActionName } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
+import { statusAnnouncement, statusSegments, fitStatus } from "../src/ui/statusbar.ts";
 
 const rect = { x: 1, y: 2, width: 30, height: 10 };
 const reply = (targets: unknown[]) => ({ targets, frames: [], ms: 1 });
@@ -157,6 +157,10 @@ describe("parseHoverReply: the child's answer to a hover", () => {
       expect(parseHoverReply(v)).toBeNull();
     }
     expect(parseHoverReply({ hovered: false })).toEqual({ hovered: false, text: "" });
+  });
+
+  test("refuses a String object as the text: structured clone carries one, and it is no string", () => {
+    expect(parseHoverReply({ hovered: true, text: new String("Settings") })).toBeNull();
   });
 
   test("hoverStatusText drops control and format characters", () => {

@@ -1,14 +1,14 @@
 // Spec: docs/specs/agent-chat-v2.md, Behaviours 17-19 (V9, V10): `gt` and `:agent tab` go to
 // the conversation's tab, `:agent release` hands a tab back, and a refusal names the owner.
 import { describe, expect, test } from "vitest";
-import { chatKey, parseAgentCommand } from "../src/agent/agent-chat.mjs";
+import { chatKey, parseAgentCommand } from "../src/agent/agent-chat.ts";
 import {
   NO_TAB,
   givenReopenedNotice,
   ownerRefusal,
   releaseRefusal,
   releasedNotice,
-} from "../src/agent/agent-chat-tabs.mjs";
+} from "../src/agent/agent-chat-tabs.ts";
 
 describe("the conversation's tab (Behaviour 17)", () => {
   test("gt in the window's normal mode goes to it; gg still goes to the top", () => {

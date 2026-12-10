@@ -33,19 +33,20 @@ import {
   updateNotice,
   updateSteps,
   updateVersionLine,
+  updaterBlock,
   updatesCheckAfterRead,
   updatesEnabled,
   verifyManifest,
 } from "../src/updates/updates.ts";
 import type { Offer, PinnedKey } from "../src/updates/updates.ts";
 import { UPDATE_KEYS } from "../src/updates/update-keys.ts";
-import { parseConfig, rawUpdatesCheck } from "../src/config/config.mjs";
-import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.mjs";
-import { parseCommandLine } from "../src/keys/cmdline.mjs";
-import { getAction } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
-import { statusSegments } from "../src/ui/statusbar.mjs";
-import { THEME_TOKENS } from "../src/config/theme.mjs";
+import { parseConfig, rawUpdatesCheck } from "../src/config/config.ts";
+import { DEFAULT_CONFIG, formatDefaultsToml } from "../src/config/defaults.ts";
+import { parseCommandLine } from "../src/keys/cmdline.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { statusSegments } from "../src/ui/statusbar.ts";
+import { THEME_TOKENS } from "../src/config/theme.ts";
 import { budget } from "./budget.ts";
 
 const subtle = globalThis.crypto.subtle;
@@ -1547,5 +1548,22 @@ describe(":update and check_updates", () => {
   test("check_updates exists and has no default key", () => {
     expect(getAction("check_updates")?.id).toBe("app.update_check");
     expect(compileKeymap().bindingsFor("check_updates")).toEqual([]);
+  });
+});
+
+// #2232: on Linux, Firefox's update lock is a file in the install folder, so a folder the user
+// cannot write fails the lock as another instance holding it would.
+describe("updaterBlock", () => {
+  test("a lock that fails in a folder the user cannot write is the folder, not another instance", () => {
+    expect(updaterBlock({ otherInstance: true, writable: false })).toBe("unwritable");
+  });
+
+  test("a lock held while the folder is writable is another instance updating", () => {
+    expect(updaterBlock({ otherInstance: true, writable: true })).toBe("other-instance");
+  });
+
+  test("a free lock blocks nothing, writable or not: Firefox's own check decides", () => {
+    expect(updaterBlock({ otherInstance: false, writable: true })).toBeNull();
+    expect(updaterBlock({ otherInstance: false, writable: false })).toBeNull();
   });
 });

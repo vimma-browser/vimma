@@ -40,9 +40,9 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   spec-lint, and arch-lint (`ARCHITECTURE.md` names every `vimma/` folder, `tools/` folder and
   workflow).
 - `npm run gen-docs`: regenerate `docs/bindings.md`, `docs/bindings.json`, `docs/config.md` and
-  `defaults.toml` after changing `actions.mjs` or `defaults.mjs`.
+  `defaults.toml` after changing `actions.ts` or `defaults.ts`.
 - `npm run gen-agent-tools`: regenerate the built-in agent's tool list and system text
-  (`packages/vimma-core/src/agent/agent-tools-data.mjs`) after changing vimma-ctl's MCP tool fixture
+  (`packages/vimma-core/src/agent/agent-tools-data.ts`) after changing vimma-ctl's MCP tool fixture
   (`tools/vimma-ctl/tests/fixtures/mcp/tools-list.json`) or `INSTRUCTIONS` in
   `tools/vimma-ctl/src/mcp/instructions.rs`.
 - `npm run gen-mochitest-head`: regenerate `types/mochitest/head.d.ts`, the type check's
@@ -108,7 +108,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   commits, so do not edit it by hand. Run a squash message through `npx commitlint` before merging.
 - **User-visible change** → update `docs/guide.md` (and its "Features at a glance", or the
   README's status line, when it changes what works).
-- **Keymap changes** (`actions.mjs`, `defaults.mjs`) go one pull request at a time: each
+- **Keymap changes** (`actions.ts`, `defaults.ts`) go one pull request at a time: each
   regenerates the bindings docs and the help snapshot. Screenshot the `ctrl+b ?` overlay.
 - **Baselines and snapshots.** Never change a screenshot baseline or snapshot without saying why
   in the commit body.
@@ -132,7 +132,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 `ARCHITECTURE.md` is the full map, with a line per folder; in short:
 
-- `packages/vimma-core`: dispatcher, key notation, `actions.mjs`, keymap, config, theme, control
+- `packages/vimma-core`: dispatcher, key notation, `actions.ts`, keymap, config, theme, control
   protocol validator, agent gate logic, state tree (pure).
 - `src/browser/base/content/vimma/`:
   - `host/`: `VimmaHost.sys.mjs` (key capture, applies actions to `gBrowser`), `*-ops.mjs` and

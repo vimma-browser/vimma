@@ -18,9 +18,9 @@ import {
   removedStems,
   serviceFiles,
   serviceStem,
-} from "../src/config/apis-file.mjs";
-import { proposalFile, proposalFileText } from "../src/api/api-propose.mjs";
-import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.mjs";
+} from "../src/config/apis-file.ts";
+import { proposalFile, proposalFileText } from "../src/api/api-propose.ts";
+import { DEFAULT_MAX_CHARS } from "../src/api/api-reply.ts";
 
 const GITHUB = [
   "# ~/.config/vimma/apis/github.toml",

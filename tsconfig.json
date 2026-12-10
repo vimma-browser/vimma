@@ -10,14 +10,21 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "types": [],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
   },
   "include": [
     "packages/*/src/**/*.mjs",
     "packages/*/src/**/*.ts",
     "src/**/vimma/**/*.mjs",
+    "src/**/vimma/**/*.mts",
     "src/browser/base/content/vimma/vimma.js",
     "types/*.d.ts"
   ],
-  "exclude": ["src/browser/base/content/vimma/core/", "packages/vimma-core/src/vendor/"]
+  "exclude": [
+    "src/browser/base/content/vimma/core/",
+    "src/browser/base/content/vimma/erased/",
+    "packages/vimma-core/src/vendor/"
+  ]
 }

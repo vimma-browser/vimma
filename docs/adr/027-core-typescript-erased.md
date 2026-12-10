@@ -1,6 +1,7 @@
 # ADR-027: `vimma-core` is TypeScript, erased by sync-core
 
-- Status: Accepted
+- Status: Accepted; decision 11 amended by [ADR-028](028-browser-typescript-erased.md) (the
+  browser-side modules are TypeScript too, erased by `npm run sync-browser`)
 - Date: 2026-12-07
 - Amends: [ADR-004](004-javascript-jsdoc.md) ("JavaScript ES modules with JSDoc types") and
   [ADR-025](025-typescript-for-tools.md), decision 6, for `packages/vimma-core/src` only
@@ -151,6 +152,11 @@ another is named:
     from `src/` into `engine/`. Erasing their types would need a generated tree between `src/`
     and those symlinks, which is the build step inside the Firefox tree that ADR-004 rejected.
     ADR-004 still decides for that code, and converting it is outside this record.
+    (Since changed: the browser-side modules move to TypeScript as `.mts` files
+    ([ADR-028](028-browser-typescript-erased.md), #2174). The erased files are written by a Node
+    step that runs before `surfer import`, into a git-ignored folder under `src/` that Surfer
+    links as it links `core/`, so nothing runs inside the Firefox tree's build and the symlinks
+    stay as they are.)
 12. **This decision has a record of its own.** It amends ADR-004 and ADR-025's decision 6, and
     each carries a note that points here. One more note inside ADR-025 was rejected, because that
     record's argument is that the file that runs is the file in the repository, and this decision
@@ -187,7 +193,8 @@ another is named:
   `.mts` and no erased file in the way, and leaving the copy untyped would stop checking the
   browser code against core.
 - **A ratchet alone, converting a module when it is next touched**: decision 8 says why.
-- **Converting the browser-side code too**: decision 11 says why.
+- **Converting the browser-side code too**: decision 11 says why. (Since changed:
+  [ADR-028](028-browser-typescript-erased.md) converts it.)
 
 ## Consequences
 
@@ -204,7 +211,8 @@ another is named:
   names amaro among the roots of the release path, in the pull request that adds the step.
 - What names a core file changes with that file's folder: the Rust tests of
   `tools/vimma-ctl/src/protocol.rs`, which read `control/control.mjs` and `keys/modes.mjs` as
-  text, and the generators of `agent-tools-data`, `update-keys` and `textwidth`.
+  text, and the generators of `agent-tools-data`, `update-keys` and `textwidth`. (Since changed:
+  the Rust tests read `control/control.ts` and `keys/modes.ts`.)
 - After a folder converts, the mutation report's line references for its files are stale until
   the next weekly run.
 - Contributor documentation names the `.ts` files once the pilot has merged. An implemented spec

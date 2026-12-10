@@ -16,7 +16,8 @@ update channel"; the number is free on `main` and reserved for this spec), ADR-0
 lines), ADR-010 (the artifact-build gap, unchanged)
 
 Issues: [#217](https://github.com/vimma-browser/vimma/issues/217) (delivered parts),
-[#456](https://github.com/vimma-browser/vimma/issues/456) (Firefox's updater for tarball installs)
+[#456](https://github.com/vimma-browser/vimma/issues/456) (Firefox's updater for tarball installs),
+[#2232](https://github.com/vimma-browser/vimma/issues/2232) (an install folder the user cannot write)
 
 Prerequisites: m0-updater (whose `--disable-updater` this reverses for release and nightly
 builds), m6-packaging (the artifacts), build-supply-chain delivery 4
@@ -66,6 +67,13 @@ restarts on its own.
    intact. No request goes to Mozilla's update server.
 2. **Read-only tarball.** If the install directory is not writable, the status bar says an update
    exists and `:update` explains that the owner of the directory has to update it.
+   (Since changed: the About dialog and Settings say so too. On Linux Firefox's update lock is a
+   file in the install directory, so a directory the user cannot write failed the lock, and
+   Firefox's `AppUpdater` reported it as "being updated by another instance".
+   `AppUpdater-sys-mjs.patch` asks `VimmaUpdates.updaterBlock`, which tells the two apart, and
+   shows the manual-update message, which says the install folder is not writable by the user,
+   because a misleading reason sends the user looking for an instance that does not exist;
+   [#2232](https://github.com/vimma-browser/vimma/issues/2232).)
 3. **AppImage** (decision 19). Vimma downloads the new AppImage next to the running one,
    checks it against the signed manifest and renames it over the old file; the next start runs
    the new version under the same path.

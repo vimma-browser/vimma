@@ -275,7 +275,7 @@ function header(channel, name) {
 }
 
 /**
- * Whether the connected peer is a local address by Vimma's ranges (apis-file.mjs, isLocalHost),
+ * Whether the connected peer is a local address by Vimma's ranges (apis-file.ts, isLocalHost),
  * when the request went directly to it.
  * @param {nsIHttpChannel} channel
  */
@@ -545,7 +545,7 @@ export const ApiNet = {
   /**
    * Resolves the host of `url` as the request's connection would, in the container
    * `userContextId`, and returns `{ kind: "local" }` when any of its addresses is local by
-   * Vimma's ranges (apis-file.mjs, isLocalHost), `{ kind: "error" }` when it does not resolve,
+   * Vimma's ranges (apis-file.ts, isLocalHost), `{ kind: "error" }` when it does not resolve,
    * the `unchecked` result while Firefox's check is off, or null to go ahead. A write calls it
    * just before send (docs/specs/agent-apis.md decision 25): Firefox's check at connect time
    * counts a few ranges as public that Vimma counts as local (documentation, benchmarking,

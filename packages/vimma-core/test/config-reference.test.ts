@@ -2,14 +2,14 @@
 // appears as `key = default` (or a commented example when it has no default) with a short note,
 // so the :config template, docs/guide.md and vimma.dev read like the file itself.
 import { describe, expect, test } from "vitest";
-import { configTables, formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.mjs";
+import { configTables, formatConfigTemplate, formatDefaultsToml } from "../src/config/defaults.ts";
 import {
   AGENT_DEFAULTS,
   CONTAINER_COLORS,
   CONTAINER_ICONS,
   MCP_BOUNDS,
   parseConfig,
-} from "../src/config/config.mjs";
+} from "../src/config/config.ts";
 
 /** `table.key` for every key line, commented or not, outside the keymap's own tables. */
 function settingNames(toml: string): string[] {

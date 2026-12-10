@@ -5,7 +5,7 @@
 // delimiter reach the agent.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
-import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../../src/agent/agent.mjs";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../../src/agent/agent.ts";
 import {
   FIND_LIMIT,
   OpenApiError,
@@ -16,8 +16,8 @@ import {
   operationLine,
   operationSignature,
   selectOperations,
-} from "../../src/api/openapi-index.mjs";
-import { ApiReplyError, TOKEN_MARK, shapeReply } from "../../src/api/api-reply.mjs";
+} from "../../src/api/openapi-index.ts";
+import { ApiReplyError, TOKEN_MARK, shapeReply } from "../../src/api/api-reply.ts";
 import {
   FUZZ_TIMEOUT,
   PROTO_NAMES,

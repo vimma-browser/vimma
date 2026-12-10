@@ -14,11 +14,16 @@ import {
   operationSignature,
   selectOperations,
   type Operation,
-} from "../src/api/openapi-index.mjs";
-import { readDescription } from "../src/api/recorded-description.mjs";
-import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.mjs";
-import { documentOperation, recordedIndex, takesValue } from "../src/api/recorded-index.mjs";
-import { callShape } from "../src/api/recorded-diff.mjs";
+} from "../src/api/openapi-index.ts";
+import { readDescription } from "../src/api/recorded-description.ts";
+import type { RecordedDescription, RecordedOperation } from "../src/api/recorded-description.ts";
+import {
+  documentOperation,
+  recordedIndex,
+  relabelRefusal,
+  takesValue,
+} from "../src/api/recorded-index.ts";
+import { callShape } from "../src/api/recorded-diff.ts";
 
 // Read as the host reads a kept description.
 const read = readDescription(
@@ -112,7 +117,7 @@ describe("recordedIndex", () => {
       recorded: {
         read: false,
         bodyFields: ["productId", "quantity"],
-        // Seen twice: drift counts no field missing (recorded-drift.mjs FIELDS_SEEN).
+        // Seen twice: drift counts no field missing (recorded-drift.ts FIELDS_SEEN).
         replyAlways: ["items", "total"],
         seen: 2,
         derived: [{ header: "X-CSRF-Token", from: { cookie: "csrf" } }],
@@ -583,5 +588,61 @@ describe("a derived parameter in the index", () => {
     ).operations.find((o) => o.id === LINES.id) as Operation;
     expect(JSON.parse(e.recorded?.shape ?? "[]")).toContain(callShape(CART));
     expect(JSON.parse(without.recorded?.shape ?? "[]")).not.toContain(callShape(CART));
+  });
+});
+
+describe("each kind of operation as its entry and signature say it", () => {
+  const entry = (op: RecordedOperation) => recordedIndex(shop(op)).operations[0]!;
+  const POST: Partial<RecordedOperation> = {
+    method: "POST",
+    path: "/api/x",
+    read: false,
+    reply: {},
+    query: [],
+  };
+
+  test("a body Vimma does not send names its type as printable ASCII, and holds no field", () => {
+    const e = entry(rest({ ...POST, body: { type: "other", contentType: "a/\u00e9\n" } }));
+    expect(e.body?.contentType).toBe("a/??");
+    expect(e.recorded?.bodyFields).toEqual([]);
+    const long = { type: "other", contentType: `a/${"b".repeat(200)}` } as const;
+    expect(entry(rest({ ...POST, body: long })).body?.contentType).toHaveLength(100);
+    expect(e.signature).toBe("Body: a/??, not supported\nReply (200, object)");
+  });
+
+  test("a JSON body sent as text/plain, and a form's fields, as the signature names them", () => {
+    const body = { type: "json", fields: { a: "string" }, contentType: "text/plain" } as const;
+    expect(entry(rest({ ...POST, body })).signature).toContain("Body (JSON sent as text/plain):");
+    const form = { type: "form", fields: { a: "string" } } as const;
+    expect(entry(rest({ ...POST, body: form })).signature).toBe(
+      "Body (a form, each value a string, a number or a boolean):\n  a string\nReply (200, object)",
+    );
+  });
+
+  test("a GraphQL operation: JSON variables, no query parameter, and no empty Variables line", () => {
+    const e = entry(gql({ query: ["extensions"] }, { variables: {} }));
+    expect(e.body?.contentType).toBe("application/json");
+    expect(e.params).toEqual([]);
+    expect(e.signature).not.toContain("Variables");
+    const op = gql({});
+    expect(entry(op).recorded?.graphql?.variables).toEqual(op.graphql?.variables);
+  });
+
+  test("what an operation does not hold stays out of its call", () => {
+    const recorded = entry(rest({ reply: { tags: [] as never } })).recorded!;
+    for (const key of ["accept", "contentType", "derivedParams"])
+      expect(recorded).not.toHaveProperty(key);
+    expect(entry(rest({ reply: { tags: [] as never } })).signature).toContain("  tags array");
+  });
+
+  test("a GraphQL operation with no shape cannot be labelled, and says why", () => {
+    expect(relabelRefusal({ ...SEARCH, graphql: undefined, read: false })).toBe(
+      "Vimma cannot send it as recorded, so it stays a write",
+    );
+  });
+
+  test("an operation head is one name at most, and a fragment's ends at its type", () => {
+    expect(documentOperation("query { a }")).toEqual({ type: "query", name: null });
+    expect(documentOperation("fragment F on T x { a } query Q { a }")).toBeNull();
   });
 });

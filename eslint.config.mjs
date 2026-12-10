@@ -39,6 +39,9 @@ export default [
       ".stryker-tmp/",
       // copies of packages/vimma-core/src, linted there (npm run sync-core)
       "src/browser/base/content/vimma/core/",
+      // the browser modules written in TypeScript with their types erased, linted at their .mts
+      // source (npm run sync-browser)
+      "src/browser/base/content/vimma/erased/",
     ],
   },
   js.configs.recommended,
@@ -49,17 +52,21 @@ export default [
       "tools/**/*.ts",
       "packages/vimma-core/src/**/*.ts",
       "packages/vimma-core/test/**/*.ts",
+      "src/**/vimma/**/*.mts",
       "*.config.ts",
     ],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: globals.node },
   },
   {
     // tools/, vimma-core's modules (erased the same way by tools/sync-core.ts, #1246) and tests,
-    // and the repository-root configs written as TypeScript (vitest, commitlint)
+    // the browser modules written as .mts (erased by tools/sync-browser.ts,
+    // docs/specs/browser-typescript.md), and the repository-root configs written as TypeScript
+    // (vitest, commitlint)
     files: [
       "tools/**/*.ts",
       "packages/vimma-core/src/**/*.ts",
       "packages/vimma-core/test/**/*.ts",
+      "src/**/vimma/**/*.mts",
       "*.config.ts",
     ],
     languageOptions: { parser: erasedTypes },
@@ -140,7 +147,7 @@ export default [
   },
   {
     // The parent side of the actor pair (ADR-026: it forwards page reports to the host).
-    files: ["src/**/vimma/host/VimmaParent.sys.mjs"],
+    files: ["src/**/vimma/host/VimmaParent.sys.{mjs,mts}"],
     languageOptions: { globals: { JSWindowActorParent: "readonly" } },
   },
   {
@@ -155,95 +162,95 @@ export default [
   },
   {
     // Only vimma.js may provide the host's services: the caller's frame, Components.stack.
-    files: ["src/**/vimma/host/host-services.mjs"],
+    files: ["src/**/vimma/host/host-services.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
   },
   {
     // The first run creates config.toml, but never under a test harness: Cu.isInAutomation.
-    files: ["src/**/vimma/config/ConfigHost.sys.mjs"],
+    files: ["src/**/vimma/config/ConfigHost.sys.{mjs,mts}"],
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // Agent APIs (docs/specs/agent-apis.md decision 9): the index worker, and test limits read
     // only under a harness (Cu.isInAutomation).
-    files: ["src/**/vimma/services/ApiHost.sys.mjs"],
+    files: ["src/**/vimma/services/ApiHost.sys.{mjs,mts}"],
     languageOptions: { globals: { ChromeWorker: "readonly", Cu: "readonly" } },
   },
   {
     // Recorded site APIs (docs/specs/recorded-apis.md): a seen list seeded without a recording,
     // only under a harness (Cu.isInAutomation).
-    files: ["src/**/vimma/services/ApiRecorder.sys.mjs"],
+    files: ["src/**/vimma/services/ApiRecorder.sys.{mjs,mts}"],
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // The agent APIs' requests (docs/specs/agent-apis.md decision 5): a channel's results and the
     // exception a stream listener throws to stop a decoder.
-    files: ["src/**/vimma/services/api-net.mjs"],
+    files: ["src/**/vimma/services/api-net.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
   },
   {
     // Test keys and a test install type are honoured only under a harness: Cu.isInAutomation
     // (docs/specs/m6a-updater.md §4 rule 1).
-    files: ["src/**/vimma/updates/VimmaUpdates.sys.mjs"],
+    files: ["src/**/vimma/updates/VimmaUpdates.sys.{mjs,mts}"],
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // Element focus (docs/specs/element-focus.md): `y` serializes a block with the plain-text
     // document encoder (Cu.createDocumentEncoder), and a frame finds its subframe's element by
     // its browsing context.
-    files: ["src/**/vimma/actors/block.mjs"],
+    files: ["src/**/vimma/actors/block.{mjs,mts}"],
     languageOptions: { globals: { BrowsingContext: "readonly", Cu: "readonly" } },
   },
   {
     // An agent submission's test hook is read only under a harness: Cu.isInAutomation
     // (docs/security/12-agents-mcp.md M28).
-    files: ["src/**/vimma/actors/VimmaChild.sys.mjs"],
+    files: ["src/**/vimma/actors/VimmaChild.sys.{mjs,mts}"],
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // An agent's press dispatches its mouse events through the page's own dispatchEvent with
     // Xrays waived, so the page sees them untrusted (docs/security/12-agents-mcp.md M26; #1321).
-    files: ["src/**/vimma/actors/page-events.mjs"],
+    files: ["src/**/vimma/actors/page-events.{mjs,mts}"],
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // The PDF viewer's adapter waives Xrays on pdf.js's application object after its principal
     // check and hands it exported callbacks (docs/security/20-pdf-viewer.md section 20, V1 and V3).
-    files: ["src/**/vimma/actors/pdf-view.mjs"],
+    files: ["src/**/vimma/actors/pdf-view.{mjs,mts}"],
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
     // Agent pages launch no app: the component registrar wraps the external-protocol chooser
     // (docs/security/12-agents-mcp.md M10).
-    files: ["src/**/vimma/ctl/AgentPages.sys.mjs"],
+    files: ["src/**/vimma/ctl/AgentPages.sys.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
   },
   {
     // Agent downloads (docs/specs/vimma-mcp.md decision 31): the registrar wraps the helper-app
     // dialog, and a download's browsing context says which tab and container it came from.
-    files: ["src/**/vimma/ctl/AgentDownloads.sys.mjs"],
+    files: ["src/**/vimma/ctl/AgentDownloads.sys.{mjs,mts}"],
     languageOptions: { globals: { BrowsingContext: "readonly", Components: "readonly" } },
   },
   {
     // vimma_console (docs/specs/mcp-forms.md F22, F24): a failed request's channel status, and
     // whether a tab whose request log is kept still exists.
-    files: ["src/**/vimma/ctl/AgentConsole.sys.mjs"],
+    files: ["src/**/vimma/ctl/AgentConsole.sys.{mjs,mts}"],
     languageOptions: { globals: { BrowsingContext: "readonly", Components: "readonly" } },
   },
   {
     // about:vimma-setup registers its nsIAboutModule through the component registrar, and is
     // never offered under a test harness: Cu.isInAutomation (docs/specs/first-run-setup.md).
-    files: ["src/**/vimma/setup/SetupHost.sys.mjs"],
+    files: ["src/**/vimma/setup/SetupHost.sys.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly", Cu: "readonly" } },
   },
   {
     // The -vimma-from command-line handler: the component registrar (workspace-routing).
-    files: ["src/**/vimma/workspaces/WorkspaceRouter.sys.mjs"],
+    files: ["src/**/vimma/workspaces/WorkspaceRouter.sys.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
   },
   {
     // The about:home, about:newtab and about:welcome stand-ins: the component registrar (#863).
-    files: ["src/**/vimma/start/StartPage.sys.mjs"],
+    files: ["src/**/vimma/start/StartPage.sys.{mjs,mts}"],
     languageOptions: { globals: { Components: "readonly" } },
   },
   {

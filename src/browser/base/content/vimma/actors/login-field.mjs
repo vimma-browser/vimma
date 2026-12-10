@@ -154,7 +154,7 @@ export function openLoginList(doc, focus, frame) {
 
 /**
  * A rectangle as four own numbers: a DOMRect's sides are on its prototype, so it would reach the
- * parent with none of them (core logins.mjs, parseLoginListReply).
+ * parent with none of them (core logins.ts, parseLoginListReply).
  * @param {{ x: number, y: number, width: number, height: number }} r
  * @returns {PlainRect}
  */

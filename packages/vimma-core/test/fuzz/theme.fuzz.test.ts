@@ -1,4 +1,4 @@
-// Fuzzing the Omarchy colors.toml reader (theme.mjs). A theme is a file anyone can publish, and
+// Fuzzing the Omarchy colors.toml reader (theme.ts). A theme is a file anyone can publish, and
 // its colours become CSS in Vimma's chrome. Spec: docs/specs/m7-fuzzing.md.
 import { describe, expect, test } from "vitest";
 import fc from "fast-check";
@@ -8,8 +8,8 @@ import {
   parseOmarchyColors,
   resolveTheme,
   tokensToCss,
-} from "../../src/config/theme.mjs";
-import { parseConfig } from "../../src/config/config.mjs";
+} from "../../src/config/theme.ts";
+import { parseConfig } from "../../src/config/config.ts";
 import { FUZZ_TIMEOUT, PROTO_NAMES, fuzz, nastyString, within } from "./harness.ts";
 import { tomlDoc } from "./toml-arb.ts";
 

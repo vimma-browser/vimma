@@ -4,9 +4,9 @@
 // is held to the converter's rules: what it cannot map is left for the converter to refuse or
 // skip exactly as it does in a 3.x description.
 import { describe, expect, test } from "vitest";
-import { OpenApiError, buildIndex, indexDescription } from "../src/api/openapi-index.mjs";
-import { addBase, namesBase } from "../src/api/api-propose.mjs";
-import { liftSwagger } from "../src/api/swagger-lift.mjs";
+import { OpenApiError, buildIndex, indexDescription } from "../src/api/openapi-index.ts";
+import { addBase, namesBase } from "../src/api/api-propose.ts";
+import { liftSwagger } from "../src/api/swagger-lift.ts";
 
 type Index = ReturnType<typeof buildIndex>;
 
@@ -375,7 +375,7 @@ describe("each mapping", () => {
       { url: "http://api.example/v1" },
     ]);
     // In the index it is kept as a 3.x http server is, so :api add refuses it with its reason
-    // rather than taking the description's own origin (api-propose.mjs, addBase).
+    // rather than taking the description's own origin (api-propose.ts, addBase).
     expect(buildIndex(swagger({ schemes: ["http"] })).servers).toEqual(["http://api.example"]);
     // Null: the description says where its API is in a form Vimma cannot use, which is refused.
     expect(lifted({ schemes: ["ws"] }).servers).toBeNull();
@@ -1213,5 +1213,28 @@ describe("the lift at its edges", () => {
       { maxOperations: 1 },
     );
     expect(Object.keys(lifted.paths as object)).toEqual(["/a"]);
+  });
+
+  test("onCut is called once when an operation is left out, and never at exactly the bound", () => {
+    let cuts = 0;
+    const onCut = () => cuts++;
+    const four = { "/a": { get: {}, put: {} }, "/b": { get: {} }, "/c": { get: {} } };
+    liftSwagger({ swagger: "2.0", paths: four }, { maxOperations: 1, onCut });
+    expect(cuts).toBe(1);
+    liftSwagger({ swagger: "2.0", paths: four }, { maxOperations: 4, onCut });
+    liftSwagger({ swagger: "2.0", paths: { ...four, "/d": {} } }, { maxOperations: 4, onCut });
+    expect(cuts).toBe(1);
+    liftSwagger(
+      { swagger: "2.0", paths: { ...four, "/d": { get: {} } } },
+      { maxOperations: 4, onCut },
+    );
+    expect(cuts).toBe(2);
+    // A path item read from another past the bound is the converter's to count.
+    const alias = { ...four, "/alias": { $ref: "#/paths/~1b" } };
+    const lifted = liftSwagger({ swagger: "2.0", paths: alias }, { maxOperations: 4, onCut });
+    expect(cuts).toBe(2);
+    expect((lifted.paths as Record<string, unknown>)["/alias"]).toStrictEqual({
+      $ref: "#/paths/~1b",
+    });
   });
 });

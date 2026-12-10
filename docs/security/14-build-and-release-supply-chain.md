@@ -1069,3 +1069,43 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`lints a vimma-core .ts module under the purity rule, and fails on an enum`](../../tools/test/typescript-tools.test.ts),
   [`keeps .ts specifiers out of the code Firefox loads`](../../tools/test/typescript-tools.test.ts),
   [`the roots cover every package the release build job imports`](../../tools/deps/test/release-path.test.ts)
+- B25. `tools/sync-browser.ts` erases the types of a browser module written in TypeScript,
+  `vimma/<path>.mts` outside `core/` (#2174, `docs/specs/browser-typescript.md`), into
+  `vimma/erased/<path>.mjs`, a git-ignored folder that `jar.mn` packages under the module's own
+  URL (the packaging rule, `12-agents-mcp.md`). It calls sync-core's `stripTypes`, so the erasure
+  **must** pass the same blanks-only check as B24, with the same ⚠ limit: what Firefox loads is
+  the reviewed `.mts` file with spaces over its types, and nothing is rewritten afterwards. A
+  module whose erasure fails loses its erased copy, so the text of an earlier run **never** stays
+  loadable, and the step stops with the file, line and column. The step **must** remove every
+  file under `erased/` that has no `.mts` source and every dangling link under
+  `engine/browser/base/content/vimma/`, so that a deleted or renamed module **never** stays
+  loadable in a local build; it writes a file only when its text changed, through a temporary
+  file and a rename, and it never follows a link at `erased/` or inside it (a link is removed
+  and a folder made in its place; sync-core treats `core/` the same way). The sweep of dangling
+  links runs only when `engine/browser/base/content/vimma/` is a real folder, never through a
+  link there. The layering check refuses any path git tracks at `vimma/erased` or `vimma/core`,
+  in any case, since macOS's file system does not tell `Erased/` from `erased/`. With no `.mts`
+  file the step only removes leftovers of earlier runs, so a build packs the same tree as before
+  it existed. `npm run import` runs it before `surfer import`, and `npm start`,
+  `npm run mochitest`, `npm run e2e` and `npm run typecheck` run it first; the release build
+  runs `npm run import`, so it packs the erased copies of the commit it builds. `npm start`,
+  `npm run mochitest` and `npm run e2e` also refuse a local build in which a file `jar.mn` names
+  one by one (not the `core/` pattern) is missing or is a link to another file than `jar.mn`
+  names, with the commands that rebuild it; a build whose chrome files are copies, or packed in
+  `omni.ja`, is not judged. ⚠ The check compares the end of a link's target with the path
+  `jar.mn` names, not the checkout it leads into, so a build linked into another checkout's
+  `engine/` passes; this concerns local runs only, since the release build runs
+  `npm run import` in its own checkout. The stripper is the same locked `amaro` (B3, B24).
+  [`sync-browser writes erased/<path>/<name>.mjs for each .mts, .sys.mts included`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser refuses erased text that is not the source with blanks`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser fails on an enum, a parameter property and a namespace with code`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser removes an erased file whose source is gone`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser removes a dangling link under engine/`](../../tools/test/sync-browser.test.ts),
+  [`a link at engine/'s vimma folder is not swept, so nothing behind it is touched`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser leaves an unchanged erased file untouched`](../../tools/test/sync-browser.test.ts),
+  [`a link at erased/ or core/ is replaced by a folder, and nothing behind it is touched`](../../tools/test/sync-browser.test.ts),
+  [`replaces the link with a folder and leaves what it pointed at alone`](../../tools/test/sync-core.test.ts),
+  [`a tracked file or link there fails, since sync-core and sync-browser own those paths`](../../tools/layering/test/layering.test.ts),
+  [`with no .mts file, the packaged tree is unchanged`](../../tools/test/sync-browser.test.ts),
+  [`import, start, mochitest, e2e and typecheck run sync-browser first`](../../tools/test/sync-browser.test.ts),
+  [`sync-browser fails with the import instruction when a built link does not lead to the file jar.mn names`](../../tools/test/sync-browser.test.ts)

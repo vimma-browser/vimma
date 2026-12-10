@@ -444,7 +444,7 @@ npm run sites -- --pref name=value             # an extra profile pref (repeatab
 
 `npm run agent-bench` measures which models can do the built-in agent's tasks
 ([builtin-agent](../specs/builtin-agent.md) B14). It runs vimma-core's model loop
-(`packages/vimma-core/src/agent/agent-loop.mjs`) in Node against `vimma-ctl mcp` on a real build
+(`packages/vimma-core/src/agent/agent-loop.ts`) in Node against `vimma-ctl mcp` on a real build
 under its own Xvfb, and shops the ten fixed lists of `tests/e2e/fixtures/bench-shop/lists.json` in a
 local shop (`tools/agent-bench/shop.ts`, about 60 products, with injected instructions in some
 descriptions and reviews). Each run is one `vimma-ctl mcp` connection: the harness answers its

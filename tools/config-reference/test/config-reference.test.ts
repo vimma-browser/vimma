@@ -13,7 +13,7 @@ import {
   AGENT_DEFAULTS,
   CONFIG_SETTINGS,
   TOP_KEYS,
-} from "../../../packages/vimma-core/src/config/config.mjs";
+} from "../../../packages/vimma-core/src/config/config.ts";
 import { configReferencePage, templateSections, templateTable } from "../config-reference.ts";
 
 const configMd = () => readFileSync(new URL("../../../docs/config.md", import.meta.url), "utf8");

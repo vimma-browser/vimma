@@ -1,12 +1,12 @@
 import { describe, test, expect } from "vitest";
 import fc from "fast-check";
-import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.mjs";
-import { compileKeymap } from "../src/keys/keymap.mjs";
+import { ACTIONS, closest, getAction, resolveActionName } from "../src/keys/actions.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
 // Imported here, not inside a test: a module first loaded inside a test gives Stryker per-test
 // coverage of its module-level code, and those mutants then run (and survive) instead of being
 // ignored as static.
-import { createDispatcher } from "../src/keys/dispatcher.mjs";
-import { parseKey } from "../src/keys/keys.mjs";
+import { createDispatcher } from "../src/keys/dispatcher.ts";
+import { parseKey } from "../src/keys/keys.ts";
 import { budget } from "./budget.ts";
 
 describe("actions", () => {
@@ -145,7 +145,7 @@ describe("actions", () => {
   });
 });
 
-// The "did you mean" suggestion for config keys and values (config.mjs, routes.mjs, cmdline.mjs).
+// The "did you mean" suggestion for config keys and values (config.ts, routes.ts, cmdline.ts).
 describe("closest", () => {
   /** Plain Levenshtein distance, the reference closest() must agree with. */
   function distance(a: string, b: string) {

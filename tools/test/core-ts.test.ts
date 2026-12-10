@@ -170,6 +170,93 @@ describe("sameProgramAt", () => {
       `${SRC}/panes/x.ts:10: the program differs from the .mjs at line 10`,
     );
   });
+
+  it("compares a module already .ts at the base with that .ts, its types erased", () => {
+    const root = repo({
+      [`${SRC}/panes/x.ts`]: TS,
+      [`${SRC}/panes/b.ts`]: "export const b = (n: number): number => n;\n",
+      [`${SRC}/keys/k.mjs`]: MJS,
+    });
+    renameSync(join(root, SRC, "keys/k.mjs"), join(root, SRC, "keys/k.ts"));
+    writeFileSync(join(root, SRC, "keys/k.ts"), TS);
+    // A type that changes erases to the same program.
+    writeFileSync(join(root, SRC, "panes/b.ts"), "export const b = (n: unknown): unknown => n;\n");
+    expect(sameProgramAt(root, "HEAD")).toEqual({ files: 3, problems: [] });
+  });
+
+  it("finds a changed program in a module already .ts at the base", () => {
+    const root = repo({ [`${SRC}/panes/x.ts`]: TS });
+    writeFileSync(join(root, SRC, "panes/x.ts"), TS.replace("t.n > 0", "t.n < 0"));
+    expect(sameProgramAt(root, "HEAD").problems).toEqual([
+      `${SRC}/panes/x.ts:10: the program differs from the .ts at line 10`,
+    ]);
+  });
+});
+
+// docs/specs/browser-typescript.md, Behaviour 9: a browser module converts from `x.mjs` to
+// `x.mts`, keeping its `.mjs` specifiers, and must not change its program either.
+const VIMMA = "src/browser/base/content/vimma";
+const BROWSER_MJS = [
+  'import { b } from "./b.mjs";',
+  "/** @param {number} n */",
+  "export function f(n) {",
+  "  return n > 0 ? b(n) : 0;",
+  "}",
+  "export class C {",
+  "  constructor() {",
+  "    /** @type {number} */",
+  "    this.n = 1;",
+  "  }",
+  "}",
+  "",
+].join("\n");
+const BROWSER_MTS = [
+  'import { b } from "./b.mjs";',
+  'import type { Other } from "./other.mjs";',
+  "export function f(n: number): number {",
+  "  return n > 0 ? b(n) : 0;",
+  "}",
+  "export class C {",
+  "  declare n: number | Other;",
+  "  constructor() {",
+  "    this.n = 1;",
+  "  }",
+  "}",
+  "",
+].join("\n");
+
+describe("sameProgramAt: browser modules", () => {
+  /** A repository whose browser module start/x.mjs became the given start/x.mts. */
+  function converted(mts: string): string {
+    const root = repo({
+      [`${VIMMA}/start/x.mjs`]: BROWSER_MJS,
+      [`${VIMMA}/start/b.mjs`]: "export const b = (n) => n;\n",
+    });
+    renameSync(join(root, VIMMA, "start/x.mjs"), join(root, VIMMA, "start/x.mts"));
+    writeFileSync(join(root, VIMMA, "start/x.mts"), mts);
+    // sync-browser's copy and a declaration file are not modules to compare.
+    mkdirSync(join(root, VIMMA, "erased/start"), { recursive: true });
+    writeFileSync(join(root, VIMMA, "erased/start/x.mjs"), "export const changed = 1;\n");
+    writeFileSync(join(root, VIMMA, "start/y.d.mts"), "export {};\n");
+    return root;
+  }
+
+  it("compares a .mts module with the .mjs of its name at the base commit", () => {
+    expect(sameProgramAt(converted(BROWSER_MTS), "HEAD")).toEqual({ files: 1, problems: [] });
+  });
+
+  it("fails on a field without declare, a stray value import and an edited condition", () => {
+    const cases = [
+      BROWSER_MTS.replace("declare n", "n"),
+      BROWSER_MTS.replace("import type { Other }", "import { Other }"),
+      BROWSER_MTS.replace("n > 0", "n >= 0"),
+    ];
+    expect(cases.map((mts) => sameProgramAt(converted(mts), "HEAD").problems)).toEqual([
+      [`${VIMMA}/start/x.mts:7: the program differs from the .mjs at line 7`],
+      [`${VIMMA}/start/x.mts:2: the program differs from the .mjs at line 3`],
+      [`${VIMMA}/start/x.mts:4: the program differs from the .mjs at line 4`],
+    ]);
+  });
 });
 
 describe("fixImports", () => {

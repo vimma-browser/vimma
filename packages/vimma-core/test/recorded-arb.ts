@@ -9,7 +9,7 @@
 // leak from a name the document may hold: a page's host (`zzfrom.`), a kept `Accept`
 // (`zzaccept`), a GraphQL name (`Zzgql`) and what a recording did not cover (`zzuncovered.`).
 import fc from "fast-check";
-import { readDescription } from "../src/api/recorded-description.mjs";
+import { readDescription } from "../src/api/recorded-description.ts";
 
 const TYPES = ["string", "number", "boolean", "null", "object", "array"];
 
@@ -21,7 +21,7 @@ export const typeText = fc
   .subarray(TYPES, { minLength: 1, maxLength: 3 })
   .map((parts) => parts.join("|"));
 
-/** recorded-description.mjs FIELD_NAME, short and long, and prototype names. */
+/** recorded-description.ts FIELD_NAME, short and long, and prototype names. */
 const fieldName = fc.oneof(
   { weight: 4, arbitrary: fc.stringMatching(/^[a-z][A-Za-z0-9_]{0,8}$/) },
   { weight: 2, arbitrary: fc.stringMatching(/^[A-Za-z_$][\w$.-]{0,63}$/) },
@@ -85,13 +85,13 @@ const headerName = fc.oneof(
   },
 );
 
-/** recorded-description.mjs QUERY_NAME, and prototype names. */
+/** recorded-description.ts QUERY_NAME, and prototype names. */
 const queryName = fc.oneof(
   { weight: 4, arbitrary: fc.stringMatching(/^[A-Za-z0-9._~[\]-]{1,12}$/) },
   { weight: 1, arbitrary: fc.constantFrom(...PROTO, "__proto__") },
 );
 
-/** recorded-description.mjs CONTENT_TYPE: printable ASCII, a bare type or not. */
+/** recorded-description.ts CONTENT_TYPE: printable ASCII, a bare type or not. */
 const contentType = fc.oneof(
   {
     weight: 2,
@@ -129,7 +129,7 @@ const graphql = fc.record({
   transport: fc.constant("post"),
 });
 
-/** recorded-description.mjs COOKIE_NAME, an RFC 6265 token. */
+/** recorded-description.ts COOKIE_NAME, an RFC 6265 token. */
 const cookieName = fc.oneof(
   { weight: 3, arbitrary: fc.stringMatching(/^[A-Za-z][\w-]{0,8}$/) },
   { weight: 1, arbitrary: fc.stringMatching(/^[!#$%&'*+\-.^`|~\w]{1,12}$/) },

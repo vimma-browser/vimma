@@ -64,7 +64,7 @@ const OUT_OF_SCOPE = [/^tools\/md-wording\/test\//];
 
 /** How a file writes its comments, by extension; null for a file without comments to read. */
 export function commentStyle(path: string): "slash" | "hash" | null {
-  if (/\.(?:[cm]?js|jsx|ts|rs|css)$/.test(path)) return "slash";
+  if (/\.(?:[cm]?js|jsx|[cm]?ts|rs|css)$/.test(path)) return "slash";
   if (/\.(?:sh|bash|ya?ml|py|toml)$/.test(path)) return "hash";
   return null;
 }

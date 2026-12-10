@@ -19,7 +19,7 @@ of the file means is in [docs/guide.md, "config.toml"](../guide.md#configtoml).
 sequenceDiagram
   participant File as config.toml
   participant CH as config/ConfigHost
-  participant Core as core config.mjs
+  participant Core as core config.ts
   participant Host as host/VimmaHost
   participant TH as ui/theme-host
   participant Win as Each window
@@ -31,7 +31,7 @@ sequenceDiagram
   CH->>Host: apply: configure(keymap, ...)
   Host->>Host: a new dispatcher per window
   CH->>TH: apply: setConfig([theme])
-  TH->>TH: themeStylesheet (core theme.mjs)
+  TH->>TH: themeStylesheet (core theme.ts)
   TH->>Win: load the new token sheet, remove the old
   CH->>Host: report: configure(configErrors), for the status bar
 ```
@@ -74,11 +74,11 @@ in security.md §8.
 
 ## 2. Parsing and checking in vimma-core
 
-`reloadConfig(active, text)` in `packages/vimma-core/src/config/config.mjs` calls `parseConfig`,
+`reloadConfig(active, text)` in `packages/vimma-core/src/config/config.ts` calls `parseConfig`,
 which does no I/O. A TOML error ends it at once; validation and the keymap report their problems
 together:
 
-1. **TOML.** `parseToml` (`toml.mjs`) runs the vendored smol-toml
+1. **TOML.** `parseToml` (`toml.ts`) runs the vendored smol-toml
    (`packages/vimma-core/src/vendor/smol-toml/`, ADR-012) with integers as BigInt, so `1.0` can be
    told from `1`. A syntax error becomes one error with its line and column, and a hint when an
    earlier bracket is still open. Nesting deeper than `MAX_DEPTH` (32 at present) is refused, since
@@ -165,7 +165,7 @@ or `vimma.theme.omarchyPath` is set by hand. `check` then:
    `IOUtils.stat` follows symlinks, so a swap of the `current/theme` link to another theme
    changes it even when the two files have the same time and size.
 2. An unchanged signature stops here; otherwise the file is read.
-3. `themeStylesheet` (`packages/vimma-core/src/config/theme.mjs`) builds the sheet. `resolveTheme`
+3. `themeStylesheet` (`packages/vimma-core/src/config/theme.ts`) builds the sheet. `resolveTheme`
    reads the file with `parseOmarchyColors` (hex colours only, missing keys derived as Omarchy
    derives them), lays `[theme.colors]` over it, maps the palette to the `--vimma-*` tokens, and
    warns about text below 4.5:1 contrast. `tokensToCss` accepts only values `resolveTheme` can make

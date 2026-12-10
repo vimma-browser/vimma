@@ -3,17 +3,20 @@
 // an address under the service's base, with each path argument one encoded segment, and the agent
 // can set neither a header nor the method.
 import { describe, expect, test } from "vitest";
-import { wrapUntrusted } from "../src/agent/agent.mjs";
-import { MAX_FIXED_QUERY, buildIndex } from "../src/api/openapi-index.mjs";
+import { wrapUntrusted } from "../src/agent/agent.ts";
+import { MAX_FIXED_QUERY, buildIndex } from "../src/api/openapi-index.ts";
 import {
   ApiRequestError,
   MAX_BODY_CHARS,
   MAX_FORM_DEPTH,
   MAX_FORM_FIELDS,
   MAX_URL_CHARS,
+  PLAIN_JSON,
   buildRequest,
+  encodeLiteral,
+  readKey,
   sentUrl,
-} from "../src/api/api-request.mjs";
+} from "../src/api/api-request.ts";
 
 const p = (name: string, where: "path" | "query", extra: Record<string, unknown> = {}) => ({
   name,
@@ -1165,6 +1168,8 @@ describe("an index entry the converter would not make is refused", () => {
   const owner = { name: "owner", in: "path", required: true, type: "string" };
   const repo = { name: "repo", in: "path", required: true, type: "string" };
   const since = { name: "since", in: "query", required: true, type: "string" };
+  const FORM = "application/x-www-form-urlencoded";
+  const JSON_BODY = { media: "json", contentType: "application/json", required: false };
   const tampered = (base: typeof ref, change: Record<string, unknown>, body?: unknown) =>
     refusal(() =>
       buildRequest(
@@ -1195,6 +1200,19 @@ describe("an index entry the converter would not make is refused", () => {
     [post, { body: { media: "json", contentType: "application/json", required: "no" } }],
     [post, { body: { media: "form", contentType: "text/plain", required: false } }],
     [post, { body: { media: "xml", contentType: "application/xml", required: false } }],
+    // Only a recorded operation sends JSON as plain text, and none sends it as another type.
+    [post, { body: { media: "json", contentType: PLAIN_JSON, required: false } }],
+    [post, { recorded: {}, body: { media: "json", contentType: "text/xml", required: false } }],
+    // A list body is a recorded JSON one only.
+    [
+      post,
+      { body: { media: "json", contentType: "application/json", required: false, list: true } },
+    ],
+    [
+      post,
+      { recorded: {}, body: { media: "form", contentType: FORM, required: false, list: true } },
+    ],
+    [post, { recorded: {}, body: { ...JSON_BODY, list: "yes" } }],
   ];
   test.each(changes.map(([base, change]) => [JSON.stringify(change), base, change] as const))(
     "%s",
@@ -1204,6 +1222,16 @@ describe("an index entry the converter would not make is refused", () => {
       );
     },
   );
+
+  test("a recorded list body is a list of objects", () => {
+    const op = { ...post, recorded: {}, body: { ...JSON_BODY, list: true } };
+    const index = { ...INDEX, operations: [op] } as typeof INDEX;
+    const send = (body: unknown) => buildRequest(SERVICE, index, "search", { body });
+    expect(send([{ q: "x" }, { q: "y" }]).body).toBe('[{"q":"x"},{"q":"y"}]');
+    for (const body of [{ q: "x" }, [{ q: "x" }, 1], [1]]) {
+      expect(refusal(() => send(body))).toBe("body is a list of objects");
+    }
+  });
 
   test("as many fixed query pairs as the converter keeps are usable", () => {
     const fixedQuery = Array.from({ length: MAX_FIXED_QUERY }, (_, i) => ({
@@ -1216,4 +1244,17 @@ describe("an index entry the converter would not make is refused", () => {
         .url,
     ).toContain("?f0=1&f1=1&f2=1&f3=1&since=s");
   });
+});
+
+test("a literal character below 0x10 is encoded with two hex digits", () => {
+  expect(encodeLiteral("a\tb\u0001")).toBe("a%09b%01");
+});
+
+test("the key of a read names the values Vimma filled in, and a request without any as it is", () => {
+  const request = { method: "GET", url: "https://api.example.com/x", body: null };
+  expect(readKey(request)).toBe("GET https://api.example.com/x\n");
+  const recorded = { site: "s", from: "f", derived: [], filled: ["a", "b"] };
+  expect(readKey({ ...request, body: "{}", recorded })).toBe(
+    "GET https://api.example.com/x\n{}\nfilled a,b",
+  );
 });
