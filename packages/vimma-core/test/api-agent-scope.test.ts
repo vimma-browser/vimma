@@ -29,8 +29,8 @@ const agentError = (run: () => unknown) => {
 };
 
 /**
- * A description whose operation ids, tags and summaries hold common words, so that a find with
- * words it was never given would match them.
+ * A description whose summaries hold "was" and "here", words of Stryker's text for a string it
+ * fills, so that a find without words that searched for some default text would match them.
  */
 const DESCRIPTION = {
   openapi: "3.0.3",
@@ -171,6 +171,8 @@ describe("which errors of a reply become tool errors (behaviours 12 and 14)", ()
   });
 
   test("leaving out a derived value without a token scrubs that value alone", () => {
+    // The note is Stryker's text for a list it fills: a default secret list that held it would
+    // scrub it.
     const text = JSON.stringify({ csrf: "c5rf-0d1e2f3a4b5c", note: "Stryker was here" });
     const r = callResult(read, reply(text), { omit: ["csrf"] });
     expect(r.body).toContain('"note":"Stryker was here"');
