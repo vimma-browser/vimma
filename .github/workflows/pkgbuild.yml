@@ -9,6 +9,8 @@
 # package-repositories: the OpenPGP signer and the repository tool are tested with every verifier
 # and tool installed, and the apt, dnf, zypper and pacman repositories they build with a
 # throwaway key are installed from, upgraded and tampered with in containers (repos-smoke.sh).
+# Spec nix-package: on pull requests only, the Nix package of a stub tarball is built with Nix
+# and checked by nix-smoke.sh (the nix job).
 name: pkgbuild
 
 on:
@@ -186,3 +188,31 @@ jobs:
 
       - name: Check the cask and install a stub dmg through it
         run: tools/package/cask-check.sh --stub
+
+  # Spec nix-package, decision 13: the Nix package of a stub tarball, built with Nix from its
+  # official tarball pinned by SHA-256 against the nixpkgs pinned in tools/package/nixpkgs.json,
+  # then checked by the smoke script that nix.yml and the Nix repository run on the release
+  # tarball. On pull requests only: a run on main's ref would run Nix in the cache scope that
+  # other workflows restore. No repository variable gates it, so a change to nix.ts is tested
+  # before NIX_RELEASE_ENABLED is set, and it restores and saves no cache.
+  nix:
+    name: Nix package from a stub tarball (nix-build)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # nix.ts and version-line.ts use Node's built-in modules only: no npm install.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Nix (pinned by version and SHA-256)
+        run: tools/package/install-nix.sh
+
+      - name: Build the Nix package of a stub tarball and check it
+        run: tools/package/nix-smoke.sh --stub

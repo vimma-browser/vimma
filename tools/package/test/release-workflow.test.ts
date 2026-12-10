@@ -1398,6 +1398,81 @@ esac
   );
 });
 
+// Spec nix-package, decisions 3, 9 and 13: the package job writes the Nix package as the release
+// asset vimma.nix, only while NIX_RELEASE_ENABLED is `true`; no job of release.yml runs Nix; and
+// pkgbuild.yml builds a stub tarball's package with Nix on pull requests only.
+describe("the Nix package", () => {
+  const pkg = jobs().get("package") ?? "";
+  const packageStep = runOf(pkg, "Package");
+
+  it("package writes vimma.nix and lists it in SHA256SUMS before the sign job runs", () => {
+    // package.ts writes vimma.nix beside the tarball and lists it in SHA256SUMS (package.test.ts).
+    expect(packageStep).toMatch(/node tools\/package\/package\.ts [^]*"\$\{nix\[@\]\}"\n/);
+    expect(packageStep).toContain("(cd dist && sha256sum -c SHA256SUMS)");
+    expect(pkg).toMatch(/^ {6}BUILD_SHA: \$\{\{ needs\.build\.outputs\.sha \}\}$/m);
+    // sign gives every dist/vimma* file a cosign bundle, and publish uploads them all.
+    expect(jobs().get("sign")).toMatch(/for f in dist\/vimma\* /);
+    expect(jobs().get("publish")).toMatch(/gh release upload "\$TAG" dist\/vimma\* /);
+    expect(jobs().get("sign")).toMatch(/^ {4}needs: \[package, /m);
+  });
+
+  it("package writes vimma.nix only while NIX_RELEASE_ENABLED is true", () => {
+    expect(pkg).toMatch(/^ {6}NIX_RELEASE_ENABLED: \$\{\{ vars\.NIX_RELEASE_ENABLED \}\}$/m);
+    const lines = packageStep.split("\n").filter((l) => /^nix=|NIX_RELEASE_ENABLED/.test(l));
+    expect(lines).toHaveLength(2);
+    const args = (enabled: string) =>
+      execFileSync("bash", ["-euc", `${lines.join("\n")}\nprintf '%s\\n' "\${nix[@]}"`], {
+        encoding: "utf8",
+        env: { ...process.env, NIX_RELEASE_ENABLED: enabled, BUILD_SHA: "a".repeat(40) },
+      });
+    expect(args("true")).toBe(`--nix-commit\n${"a".repeat(40)}\n`);
+    for (const off of ["", "false", "TRUE", "1"]) expect(args(off), off).toBe("\n");
+  });
+
+  it("no job of release.yml installs or runs Nix", () => {
+    expect(text).not.toMatch(/install-nix\.sh|nix-smoke\.sh|nix-build|nix-store|nix-instantiate/);
+  });
+
+  describe("pkgbuild.yml's check of the Nix package", () => {
+    const workflow = readFileSync(
+      new URL("../../../.github/workflows/pkgbuild.yml", import.meta.url),
+      "utf8",
+    );
+    const body = workflow.slice(workflow.indexOf("\njobs:\n") + 7);
+    const parts = body.split(/^ {2}([a-z][a-z0-9-]*):\n/m).slice(1);
+    const nix = parts[parts.indexOf("nix") + 1] ?? "";
+
+    it("builds a stub tarball's package with the pinned Nix and runs the smoke test", () => {
+      expect(parts).toContain("nix");
+      expect(nix).toMatch(/^ {4}runs-on: ubuntu-24\.04$/m);
+      expect(nix).toMatch(/^ {4}timeout-minutes: \d+$/m);
+      expect(nix).toMatch(/^ {8}run: tools\/package\/install-nix\.sh$/m);
+      expect(nix).toMatch(/^ {8}run: tools\/package\/nix-smoke\.sh --stub$/m);
+      expect(nix).toContain("persist-credentials: false");
+    });
+
+    it("the pull-request check of the Nix package reads no repository variable", () => {
+      expect(workflow).not.toMatch(/\bvars\./);
+    });
+
+    it("the pull-request check of the Nix package runs on pull requests only, not on a push", () => {
+      expect(nix).toMatch(/^ {4}if: github\.event_name == 'pull_request'$/m);
+      expect(nix).not.toMatch(/^ {4}needs:/m);
+      expect(triggersOf(workflow)).toMatch(
+        /^ {2}pull_request:\n {4}paths:\n(?: {6}- .*\n)*? {6}- tools\/package\/\*\*\n/m,
+      );
+    });
+
+    it("restores and saves no Actions cache, and holds a read-only token", () => {
+      expect(nix).not.toMatch(/actions\/cache|^\s+cache:/m);
+      expect(nix).toContain("package-manager-cache: false");
+      expect(nix).not.toMatch(/^ {4}permissions:/m);
+      expect(workflow).toMatch(/^permissions:\n {2}contents: read\n/m);
+      expect(nix).not.toMatch(/secrets\.|environment:/);
+    });
+  });
+});
+
 // #855: Firefox's GNOME shell service finds its own desktop entry only when the entry's Exec
 // program is the launcher's exact path, so each install is checked for it as installed.
 it.each([

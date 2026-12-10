@@ -6,7 +6,8 @@ Spec: [build-supply-chain](../specs/build-supply-chain.md), [ADR-001](../adr/001
 
 **Reach:** Mozilla's archive and Taskcluster, the npm registry, this repository, and GitHub's
 hosted runners; for the Flatpak build only (B12), Docker Hub's Fedora image, Fedora's package
-mirrors and Flathub (`dl.flathub.org`). Dependabot pull requests run and auto-merge today, whether or not a build runs.
+mirrors and Flathub (`dl.flathub.org`); for the Nix package's check only (B9), Nix's release
+tarball on `releases.nixos.org`, nixpkgs' source on github.com and `cache.nixos.org`. Dependabot pull requests run and auto-merge today, whether or not a build runs.
 
 The macOS build, `macos.yml` ([ADR-018](../adr/018-macos-cross-build.md)), also runs on pull
 requests that touch it. It holds no secret and only a read-only token, builds on hosted runners
@@ -282,7 +283,25 @@ of the same commit read it too, so a tree without it could not be released anywa
   checked the same way as the binaries. The `PKGBUILD` pins the SHA-256 of the tarball it
   installs, and its generator accepts only `owner/name` for the repository and
   `[A-Za-z0-9._-]` for the desktop file ID, the two values it places in shell words. It is built
-  and installed with `makepkg -si` on Arch Linux before anything is signed. The `.rpm` for
+  and installed with `makepkg -si` on Arch Linux before anything is signed. While the repository
+  variable `NIX_RELEASE_ENABLED` is `true` (spec [nix-package](../specs/nix-package.md),
+  decisions 3, 5 and 9), `package` also writes the Nix package `vimma.nix`, which `SHA256SUMS`
+  lists and `sign` gives a cosign bundle, as it does every `dist/vimma*` file. It pins the tarball
+  by the SHA-256 that `SHA256SUMS` lists, and its generator, `tools/package/nix.ts`, accepts only
+  an `X.Y.Z` version, a SHA-256 of 64 lower-case hex digits, a commit of 40, a Firefox version of
+  digits and dots, `owner/name` for the repository and `[A-Za-z0-9._-]` for the desktop file ID,
+  the values it places in Nix strings. The `vimma-open` script and the desktop entry it embeds
+  are protected by the escape, not by validation: every `''` and `${` in them is quoted, and a
+  `'` before `${` or at the end escaped, so no text can close the string or start an
+  interpolation, the two ways to add code to the expression; two whitespace rules keep Nix's
+  indentation stripping from changing the text; and a NUL byte is refused. No job of
+  `release.yml` runs Nix. `pkgbuild.yml`'s `nix` job runs it on pull requests only, so its cache
+  entries stay out of `main`'s scope, with a read-only token, no secret, no repository variable
+  and no Actions cache: it installs Nix from its release tarball pinned by SHA-256
+  (`tools/package/install-nix.sh`), builds a stub tarball's package against the nixpkgs revision
+  that `tools/package/nixpkgs.json` pins by hash, and checks it with `tools/package/nix-smoke.sh`.
+  The release tarball's own package is built and checked once the release is published, before
+  it reaches the Nix repository (the spec's decision 13). The `.rpm` for
   Fedora and openSUSE built while `PACKAGE_REPOS_ENABLED` is not `true` (every release before
   0.1.24) carries no OpenPGP signature of its own: `SHA256SUMS` and its cosign bundle cover it
   as they cover the `.deb`, which is why the zypper command for such a file passes
@@ -368,6 +387,25 @@ of the same commit read it too, so a tree without it could not be released anywa
   [`needs nothing but itself: the tarball is its only source`](../../tools/package/test/package.test.ts),
   [`refuses repo %j`](../../tools/package/test/package.test.ts),
   [`refuses desktop id %j`](../../tools/package/test/package.test.ts),
+  [`package writes vimma.nix and lists it in SHA256SUMS before the sign job runs`](../../tools/package/test/release-workflow.test.ts),
+  [`package writes vimma.nix only while NIX_RELEASE_ENABLED is true`](../../tools/package/test/release-workflow.test.ts),
+  [`writes vimma.nix for the release tarball and lists it in SHA256SUMS`](../../tools/package/test/package.test.ts),
+  [`refuses a version that is not X.Y.Z, a pre-release included`](../../tools/package/test/nix.test.ts),
+  [`refuses a hash that is not 64 lower-case hex digits`](../../tools/package/test/nix.test.ts),
+  [`refuses a commit that is not 40 lower-case hex digits`](../../tools/package/test/nix.test.ts),
+  [`refuses a Firefox version that is not digits and dots`](../../tools/package/test/nix.test.ts),
+  [`refuses repo %j`](../../tools/package/test/nix.test.ts),
+  [`refuses a desktop file ID outside [A-Za-z0-9._-]`](../../tools/package/test/nix.test.ts),
+  [`applies the quoting rules in one pass, left to right`](../../tools/package/test/nix.test.ts),
+  [`round-trips every text of up to five characters over space, newline, ' and $`](../../tools/package/test/nix.test.ts),
+  [`embeds vimma-open.sh so that unescaping the Nix string gives it back byte for byte`](../../tools/package/test/nix.test.ts),
+  [`refuses text with a NUL byte`](../../tools/package/test/nix.test.ts),
+  [`no job of release.yml installs or runs Nix`](../../tools/package/test/release-workflow.test.ts),
+  [`the pull-request check of the Nix package reads no repository variable`](../../tools/package/test/release-workflow.test.ts),
+  [`the pull-request check of the Nix package runs on pull requests only, not on a push`](../../tools/package/test/release-workflow.test.ts),
+  [`restores and saves no Actions cache, and holds a read-only token`](../../tools/package/test/release-workflow.test.ts),
+  [`installs Nix from its official tarball, pinned by version and SHA-256`](../../tools/package/test/nix-smoke.test.ts),
+  [`names a revision of a NixOS stable branch by its commit and its hash`](../../tools/package/test/nix-smoke.test.ts),
   [`release.yml calls update-publish.yml's package-sign`](../../tools/package/test/release-workflow.test.ts),
   [`signs the .rpm and the pacman package before mar and sign`](../../tools/package/test/release-workflow.test.ts),
   [`the pacman package is in SHA256SUMS and gets a cosign bundle`](../../tools/package/test/release-workflow.test.ts),

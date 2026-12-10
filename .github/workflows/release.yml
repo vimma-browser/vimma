@@ -332,8 +332,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # AppImage, .deb, .rpm, PKGBUILD and SRCINFO, the AUR variant, SHA256SUMS, each with vimma-ctl;
-  # then install and start what was built.
+  # AppImage, .deb, .rpm, PKGBUILD and SRCINFO, the AUR variant, SHA256SUMS, each with vimma-ctl,
+  # and while NIX_RELEASE_ENABLED is `true` the Nix package vimma.nix, which nix.yml builds and
+  # checks once the release is published (no job here runs Nix); then install and start what was
+  # built.
   package:
     needs: [build, ctl]
     if: >-
@@ -345,6 +347,9 @@ jobs:
       contents: read
     env:
       MAINTAINER: ${{ vars.PACKAGE_MAINTAINER }}
+      # Spec nix-package, decision 9: the Nix package vimma.nix, which records the commit built.
+      NIX_RELEASE_ENABLED: ${{ vars.NIX_RELEASE_ENABLED }}
+      BUILD_SHA: ${{ needs.build.outputs.sha }}
     outputs:
       mar: ${{ steps.mar.outputs.mar }}
       pacman: ${{ steps.pacman.outputs.pkg }}
@@ -391,12 +396,15 @@ jobs:
           tarball=$(echo build/vimma-*.en-US.linux-x86_64.tar.xz)
           # download-artifact does not keep the mode
           chmod 755 ctl/vimma-ctl
+          # vimma.nix, listed in SHA256SUMS, only while the Nix release is enabled.
+          nix=()
+          if [ "$NIX_RELEASE_ENABLED" = true ]; then nix=(--nix-commit "$BUILD_SHA"); fi
           node tools/package/package.ts --tarball "$tarball" --ctl ctl/vimma-ctl \
             --ctl-licenses ctl/vimma-ctl-licenses --out dist --tag "$TAG" \
             --maintainer "$MAINTAINER" --repo "$GITHUB_REPOSITORY" --sbom "build/vimma-$v.cdx.json" \
             --ctl-component ctl/vimma-ctl.cdx.json \
             --appimagetool "$RUNNER_TEMP/appimagetool/appimagetool" \
-            --runtime "$RUNNER_TEMP/appimagetool/runtime-x86_64"
+            --runtime "$RUNNER_TEMP/appimagetool/runtime-x86_64" "${nix[@]}"
           node tools/package/validate-sbom.ts "dist/vimma-$v.cdx.json"
           (cd dist && sha256sum -c SHA256SUMS)
 
