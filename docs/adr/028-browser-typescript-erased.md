@@ -12,7 +12,7 @@
 ADR-004 chose JavaScript with JSDoc types so that the code Firefox loads needs no compile step
 inside the Firefox tree. ADR-025 moved `tools/` and vimma-core's tests to TypeScript, and ADR-027
 decided the same for `packages/vimma-core/src`, whose types `npm run sync-core` erases on the way
-to the browser; that conversion is under way (#1246). ADR-027 left the browser-side code out (decision 11): Firefox loads those files as they
+to the browser; that conversion is under way (#1246). (Since changed: it has completed.) ADR-027 left the browser-side code out (decision 11): Firefox loads those files as they
 are, through Surfer's symlinks from `src/` into `engine/`, and that record counted a generated
 tree between the two as the build step ADR-004 rejected.
 

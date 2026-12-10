@@ -1,9 +1,9 @@
 # The .mjs files that have not moved to .ts yet. Under tools/ and in packages/vimma-core/test/
 # (ADR-025, #946 and #1114) none are left, and nothing is added for them, since new Node code under
-# tools/ and new core tests are .ts. The modules of packages/vimma-core/src move folder by folder
-# (ADR-027, #1246): the list names those still waiting and only shrinks, so a new core module is
+# tools/ and new core tests are .ts. The modules of packages/vimma-core/src moved folder by folder
+# (ADR-027, #1246) and none are left there either, so the list is empty and a new core module is
 # .ts. tools/test/mjs-ratchet.test.ts reads this file and fails on any .mjs, .js or .cjs file there
 # that is not listed, and on a listed file that is gone. The hooks of tools/claude-plugin, the
 # base-branch guards (tools/ci/docs-only.mjs, tools/ci/key-guard.mjs and its test) and the vendored
-# TOML parser (packages/vimma-core/src/vendor/) stay .mjs and are not listed.
-packages/vimma-core/src/index.mjs
+# TOML parser (packages/vimma-core/src/vendor/) stay .mjs and are not listed. The file goes with
+# the browser modules' allowlist once that conversion ends (ADR-027, Consequences).

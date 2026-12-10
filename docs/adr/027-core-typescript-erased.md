@@ -219,4 +219,8 @@ another is named:
   that names a core `.mjs` file is not rewritten: `docs/specs/README.md` gets one note that covers
   them, because implemented specs are frozen.
 - The tools for the conversion (the same-program check and the import fixer) and the allowlist
-  are removed when the last module has converted.
+  are removed when the last module has converted. (Since changed: `index.ts`, the last module,
+  converted in the pull request that closed #1246. The same-program check stays, because ADR-028 decision 9 extends
+  it to the browser modules. The import fixer and the now empty `tools/test/mjs-allowlist.txt`
+  go with the browser conversion's allowlist in its last step, because the browser pilot edits
+  `tools/core-ts.ts` and the ratchet test, and removing them first would conflict with it.)
