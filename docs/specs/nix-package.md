@@ -398,8 +398,8 @@ session bus:
    shorter reference is the one users type. Rejected: `vimma-browser/vimma-nix` and
    `vimma-browser/nix-vimma`, because they are longer in every command and improve only the bare
    form's element name (`vimma-nix`, `nix-vimma`); the second is a tool-first name like the
-   tap's, which Homebrew requires and Nix does not. Rejected: a flake in this repository, because each release would then need a pull
-   request here that the project's rules hold back:
+   tap's, which Homebrew requires and Nix does not. Rejected: a flake in this repository, because
+   each release would then need a pull request here that the project's rules hold back:
    - **A commit after the release.** The tarball's hash exists only once `release.yml` has built
      the tagged commit, since merging the release pull request creates the tag and the build
      follows (docs/runbook/ci-releases.md, "Releases"). A flake at a release's tag therefore
@@ -1164,9 +1164,10 @@ repository or ref.
   and cannot fetch the tarball once it has left their store; and the one-time setup: the repository,
   its ruleset and Actions settings as the tap's, the `nix` environment, the deploy key,
   `NIX_RELEASE_ENABLED`, and the lock refresh's deploy key and its environment in the Nix
-  repository, with how to rotate each key. `docs/runbook/ci-release-download-counts.md`: `nix.yml`'s `start` among the checks
-  that read only the release's metadata, and the release files that `nix.yml`'s push job, its
-  `check` job and the Nix repository's check download.
+  repository, with how to rotate each key.
+  `docs/runbook/ci-release-download-counts.md`: `nix.yml`'s `start` among the checks that read
+  only the release's metadata, and the release files that `nix.yml`'s push job, its `check` job
+  and the Nix repository's check download.
 - `ARCHITECTURE.md`: `nix.yml`, `tools/package/nix.ts`, `tools/package/nix-smoke.sh` and the
   nixpkgs pin.
 - `docs/security/16-update-check.md` and `docs/security/14-build-and-release-supply-chain.md`:
@@ -1187,8 +1188,9 @@ repository or ref.
 
 Each sub-PR is mergeable on its own, tested, and leaves every other package unchanged. No
 `vimma.feature.*` pref is needed, because the install type changes nothing until a package writes
-its marker, and `NIX_RELEASE_ENABLED` gates every Nix release step (decision 9). Sub-PRs 1 to 4 touch areas `docs/security/` covers, so each is
-security-sensitive and gets a review by a fresh session before it merges.
+its marker, and `NIX_RELEASE_ENABLED` gates every Nix release step (decision 9). Sub-PRs
+1 to 4 touch areas `docs/security/` covers, so each is security-sensitive and gets a review by a
+fresh session before it merges.
 
 1. **`feat(updates): about:vimma and :update show the steps for a nix install`.** Decision 7:
    `installTypeFrom`, `updateSteps` and the `InstallType` type, about:vimma's label, their Vitest
