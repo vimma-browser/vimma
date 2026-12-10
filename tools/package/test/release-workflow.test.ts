@@ -1418,7 +1418,7 @@ describe("the Nix package", () => {
 
   it("package writes vimma.nix only while NIX_RELEASE_ENABLED is true", () => {
     expect(pkg).toMatch(/^ {6}NIX_RELEASE_ENABLED: \$\{\{ vars\.NIX_RELEASE_ENABLED \}\}$/m);
-    const lines = packageStep.split("\n").filter((l) => /^nix=|NIX_RELEASE_ENABLED/.test(l));
+    const lines = packageStep.split("\n").filter((l) => /^(?:nix=|.*NIX_RELEASE_ENABLED)/.test(l));
     expect(lines).toHaveLength(2);
     const args = (enabled: string) =>
       execFileSync("bash", ["-euc", `${lines.join("\n")}\nprintf '%s\\n' "\${nix[@]}"`], {
