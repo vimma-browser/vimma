@@ -33,6 +33,11 @@ private windows) without the mouse or about:addons.
    Private access is Firefox's `internal:privateBrowsingAllowed` permission
    (`ExtensionPermissions.get`, as about:addons' `isAllowedInPrivateBrowsing`); an add-on with
    `incognito: "not_allowed"` is never "private ok". Every name is set with `textContent`.
+   (Since changed: a row shows the name without control and bidi characters, or the add-on's id
+   when the name shows as nothing, or `Unnamed add-on` when the id does too (`addonLabel` in
+   `packages/vimma-core/src/ui/addon-run.ts`, #2224), because a blank or bidi-reversed name gave
+   a blank or misleading row. The rows sort and match on that text, and the remove question of
+   decision 8 names the add-on by it.)
 5. **Popups (Enter, `:addon`) go through Firefox's own keyboard path**:
    `gUnifiedExtensions.browserActionFor(policy).triggerAction(window)`, the same call an
    extension's `_execute_action` / `_execute_browser_action` shortcut makes

@@ -183,6 +183,11 @@ Every key below can be remapped in `config.toml`, as every Vimma key can.
     - The add-on's name, descriptions and shortcuts are shown without control or bidi
       characters, and a long add-on name is cut to 24 columns so that it never hides the taken
       mark.
+      (Since changed: the add-on column shows the add-on's id when the name shows as nothing,
+      and `Unnamed add-on` when the id does too (`addonLabel` in
+      `packages/vimma-core/src/ui/addon-run.ts`, #2224); the notices of `c` name such an add-on
+      by its id, else `This add-on` (#2221). A blank or bidi-reversed name gave a blank column
+      and notices without a subject.)
 12. **Keys for an add-on.** `[addons.keys]` in `config.toml` binds a Vimma key, in Vimma's key
     notation, to an add-on's popup or to one of its commands (decision 18):
 
