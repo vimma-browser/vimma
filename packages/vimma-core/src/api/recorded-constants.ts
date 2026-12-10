@@ -210,6 +210,7 @@ export function formRefused(value: string, name: string) {
   for (const run of value.match(/[A-Za-z0-9+/=_-]{20,}/g) ?? []) {
     if (/[A-Z]/.test(run) && /[a-z]/.test(run) && /[0-9]/.test(run)) return true;
   }
+  // Stryker disable next-line ArrayDeclaration: one digit more than none is under both bounds
   const digits = (value.match(/[0-9]/g) ?? []).length;
   const words = wordsApart(name);
   return digits > (SITE_WORDS.some((w) => holds(words, w)) ? 12 : 3);
@@ -313,6 +314,7 @@ export function keptMediaType(value: unknown, { list }: { list: boolean }): stri
       if (k < parts.length - 1) part = part.replace(/ +$/, "");
       if (k === 0) {
         const [type, subtype, more] = part.split("/");
+        // Stryker disable next-line StringLiteral: TOKEN refuses any text with a space, as ""
         if (more !== undefined || !TOKEN.test(type ?? "") || !TOKEN.test(subtype ?? "")) {
           return null;
         }
@@ -538,6 +540,7 @@ export class ConstantsTracker {
       "h",
       counts,
       headers.map(([name, value]): Carried => {
+        // Stryker disable next-line StringLiteral,BooleanLiteral: no header's type or body is read
         return [name.toLowerCase(), name, plainOf(value, "query"), false];
       }),
     );
@@ -851,6 +854,7 @@ export class ConstantsTracker {
     this.#unfollowed.clear();
     this.#followed = 0;
     this.#overflow = false;
+    // Stryker disable next-line CallExpression: a cache, nameRefused's answer is the same
     this.#judged.clear();
     this.#byOp.clear();
     this.#outside.clear();
