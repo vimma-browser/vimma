@@ -422,8 +422,10 @@ Each pull request is `Part of` the issue; the last one closes it. Sizes are sour
 4. refactor: the pilot, about 900 lines in six modules: `start/` (a system module and a page's
    module), `search/` (two system modules) and `actors/grep-matcher.mjs` with
    `actors/grep-worker.mjs` (a content-process module and its worker); the ratchet with its
-   allowlist of the 148 modules left. It merges right after a release is tagged, and a nightly
-   run must be green before step 5. Go or stop is decided here (decision 1).
+   allowlist of the 148 modules left. It merges once green and reviewed, without waiting for a
+   release tag, because the mochitest and e2e suites and the nightly run gate it as they gate any
+   change, so holding it for a tag gains nothing, and several steps may ship in one release. A
+   nightly run must be green on it before step 5. Go or stop is decided here (decision 1).
 5. docs: `CONTRIBUTING.md`, the contributor instructions, `ARCHITECTURE.md`, the runbook, the note in
    `docs/specs/README.md`.
 6. The wave, one slice per pull request, in this order:
