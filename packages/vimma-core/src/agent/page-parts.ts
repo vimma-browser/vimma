@@ -110,8 +110,8 @@ function headingKey(s: string): string {
     const pair =
       low >= 0xdc00 &&
       // Stryker disable next-line ConditionalExpression: a unit past 0xdfff after a high surrogate
-      // reads as that lone surrogate, else as itself: neither is a mark (the BMP ones lie below
-      // U+2700), so the loop stops either way
+      // would read as that lone high surrogate, and reads as itself here: neither is a mark (the
+      // BMP ones lie below U+2700), so the loop stops either way
       low <= 0xdfff &&
       high >= 0xd800 &&
       // Stryker disable next-line ConditionalExpression: a unit past 0xdbff before a low surrogate
@@ -600,8 +600,8 @@ export function pageRange(
   let to = charBoundary(whole, Math.min(from + maxChars, total));
   if (
     to === from &&
-    // Stryker disable next-line ConditionalExpression: at the end, the range of two is cut back to
-    // the end, so `to` stays `from`
+    // Stryker disable next-line ConditionalExpression: `from` never passes `total`, and at the end
+    // the range of two is cut back to it, so `to` stays `from`
     from < total &&
     maxChars > 0
   )
