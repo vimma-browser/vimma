@@ -97,6 +97,7 @@ export function parseFields(fields: unknown): string[][] | null {
   for (const f of fields) {
     if (
       typeof f !== "string" ||
+      // Stryker disable next-line ConditionalExpression: "" fails the pattern below, same message
       f.length === 0 ||
       f.length > MAX_FIELD_CHARS ||
       !/^[\x20-\x7e]+$/.test(f)
@@ -134,6 +135,7 @@ function pick(value: unknown, paths: string[][], nesting: number): unknown {
   }
   if (!isObj(value)) return undefined;
   const byKey = new Map<string, string[][]>();
+  // Stryker disable next-line StringLiteral: parseFields refuses an empty path
   for (const [first = "", ...rest] of paths) {
     const list = byKey.get(first) ?? [];
     list.push(rest);
@@ -255,6 +257,7 @@ export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF
   if (!/^\s*[[{]/.test(text)) return false;
   try {
     const value = JSON.parse(text);
+    // Stryker disable next-line LogicalOperator: text that opens with a bracket parses to an object
     return typeof value === "object" && value !== null;
   } catch {
     return false;
@@ -271,7 +274,9 @@ export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF
  * are not undone.
  * @param cased  letters match only in their own case
  */
+// Stryker disable next-line BooleanLiteral: secretPatterns, the only caller, always passes cased
 function spellingPattern(token: string, cased = false) {
+  // Stryker disable next-line MethodExpression: the token is not empty, nor is its NFKC fold
   const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
   /** Hex digits in either case, also when the pattern is cased. */
   const hexOf = (h: string) =>
@@ -564,6 +569,7 @@ function valueAt(row: unknown, path: readonly string[]): unknown {
   if (path.length === 0) return row;
   if (Array.isArray(row)) return row.map((v) => valueAt(v, path) ?? null);
   if (!isObj(row)) return undefined;
+  // Stryker disable next-line StringLiteral: an empty path returned above
   const [key = "", ...rest] = path;
   return Object.hasOwn(row, key) ? valueAt(row[key], rest) : undefined;
 }
