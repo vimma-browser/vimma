@@ -22,6 +22,16 @@ interface VimmaModules {
       };
     };
   };
+  // engine/browser/components/miniwindow/MiniWindowManager.sys.mjs: pops a tab into a mini
+  // window, as the tab context menu does.
+  "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs": {
+    MiniWindowManager: {
+      popTab(
+        tab: MozTabbrowserTab,
+        entryPoint: string,
+      ): Promise<{ close(method?: string): void } | null>;
+    };
+  };
   // engine/browser/components/sessionstore/SessionFile.sys.mjs: the session file's paths.
   "moz-src:///browser/components/sessionstore/SessionFile.sys.mjs": {
     SessionFile: { readonly Paths: { readonly recovery: string } };

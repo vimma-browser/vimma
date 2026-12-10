@@ -9,13 +9,15 @@
  * While a reason holds (ui/toolbar.mjs) the bar is revealed over the top of the page, which
  * keeps its size: minimal (the URL field alone), prompt (the whole address bar: the field, the
  * site's identity, the prompts' icons) or full. Customize mode, popup
- * windows (their read-only URL bar is anti-spoofing), taskbar tabs and both fullscreens are left
- * to Firefox. */
+ * windows (their read-only URL bar is anti-spoofing), taskbar tabs, mini windows (their bar
+ * slides in over the page and holds their restore and close buttons) and both fullscreens are
+ * left to Firefox. */
 
 :root[vimma-toolbar-hidden]:not(
     [customizing],
     [popup-window],
     [taskbartab],
+    [mini-window],
     [inFullscreen],
     [inDOMFullscreen]
   ) {
