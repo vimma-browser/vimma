@@ -1462,7 +1462,7 @@ export const VimmaHost = {
         ? browser.contentDocument?.documentElement?.dataset
         : undefined;
     // A step is named once its view has loaded and its choices are drawn, and every screen once
-    // its last draw has been painted (flow.mjs, markPainted); `loading` before.
+    // its last draw has been painted (flow.mts, markPainted); `loading` before.
     const word = page?.step;
     const shown = word === "welcome" || word === "stop" || page?.viewReady === "true";
     const ready = shown && page?.painted === "true";

@@ -1253,7 +1253,7 @@ declare const CHAPTERS_PREF = "vimma.setup.chapters";
  */
 declare function found<T>(value: T | null | undefined): T;
 /**
- * The setup page's document. about:vimma-setup loads in the parent process (SetupHost.sys.mjs's
+ * The setup page's document. about:vimma-setup loads in the parent process (SetupHost.sys.mts's
  * getURIFlags has no URI_MUST_LOAD_IN_CHILD), so the browser has it; contentDocument is null only
  * for a remote page, where a read through it throws.
  * @param {MozTabbrowserTab} tab
