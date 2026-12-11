@@ -3,6 +3,7 @@ import fc from "fast-check";
 import {
   createPanes,
   createRow,
+  cyclePane,
   split,
   closePane,
   focus,
@@ -205,6 +206,52 @@ describe("focus", () => {
   test("focusPane focuses a pane directly and rejects unknown ids", () => {
     expect(focusPane(threePanes(), "p1").focus).toBe("p1");
     expectPaneError(() => focusPane(threePanes(), "nope"), "unknown-pane");
+  });
+});
+
+// docs/specs/pane-order.md, behaviours 16 and 17, decision 8.
+describe("cyclePane", () => {
+  test.each([
+    ["p1", 1, "p2"],
+    ["p2", 1, "p3"],
+    ["p3", 1, "p1"], // wraps forward
+    ["p1", -1, "p3"], // wraps back
+    ["p3", -1, "p2"],
+    ["p2", -1, "p1"],
+    ["p1", 2, "p3"],
+    ["p1", 4, "p2"], // a step past the pane count wraps on
+    ["p1", -4, "p3"],
+    ["p2", -7, "p1"],
+  ] as Array<[string, number, string]>)("from %s, step %i → %s", (from, step, to) => {
+    expect(cyclePane(focusPane(threePanes(), from), step).focus).toBe(to);
+  });
+
+  test("walks leaves() in reading order, not the order the panes were made", () => {
+    // x[y[p1,p3],p2]: p3 was split down from p1 after p2 was split right of it
+    let s = split(createPanes("t1"), "p1", "vertical", "t2");
+    s = split(focusPane(s, "p1"), "p1", "horizontal", "t3");
+    expect(shape(s.root)).toBe("x[y[p1,p3],p2]");
+    s = focusPane(s, "p1");
+    const order = [s.focus];
+    for (let i = 0; i < 3; i++) order.push((s = cyclePane(s, 1)).focus);
+    expect(order).toEqual(["p1", "p3", "p2", "p1"]);
+  });
+
+  test("moves the pane to the front of the MRU order and ends a zoom", () => {
+    const z = toggleZoom(focusPane(threePanes(), "p1"));
+    const t = cyclePane(z, 1);
+    expect(t.focus).toBe("p2");
+    expect(t.mru[0]).toBe("p2");
+    expect(t.zoom).toBeNull();
+  });
+
+  test("one pane, or a step that comes back to the focused pane, returns the same tree", () => {
+    const one = createPanes("t1");
+    expect(cyclePane(one, 1)).toBe(one);
+    expect(cyclePane(one, -3)).toBe(one);
+    const s = threePanes();
+    expect(cyclePane(s, 3)).toBe(s);
+    expect(cyclePane(s, 0)).toBe(s);
   });
 });
 

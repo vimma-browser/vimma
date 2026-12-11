@@ -371,6 +371,8 @@ const MULTI_PANE = new Set([
   "pane.focus_down",
   "pane.focus_up",
   "pane.focus_right",
+  "pane.next",
+  "pane.previous",
   "pane.zoom",
   "pane.swap_left",
   "pane.swap_down",

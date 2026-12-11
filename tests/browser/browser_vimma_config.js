@@ -470,6 +470,51 @@ add_task(async function panes_max_refuses_a_third_split() {
   Assert.equal(paneView().max, 8, "the default comes back without the file");
 });
 
+// docs/specs/pane-order.md behaviour 18, decision 8: the pane cycling actions ship unbound, and
+// bind from config.toml under [keys] and [modal.normal].
+add_task(async function the_pane_cycle_actions_bind_from_config_toml_and_have_no_default_key() {
+  const { DEFAULT_CONFIG, defaultKeys } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/core/defaults.mjs",
+  );
+  const keys = defaultKeys({ mac: Services.appinfo.OS === "Darwin" });
+  for (const name of ["next_pane", "previous_pane"]) {
+    Assert.ok(!(name in keys), `${name} has no default key`);
+  }
+  const modal = JSON.stringify(DEFAULT_CONFIG.modal);
+  for (const id of ["pane.next", "pane.previous"]) {
+    Assert.ok(!modal.includes(`"${id}"`), `no default [modal] key runs ${id}`);
+  }
+
+  const tab = await openPage("cycle");
+  await writeConfig(`[keys]\nnext_pane = ["prefix+o"]\n[modal.normal]\n"<C-w>W" = "pane.previous"`);
+  await until(() => ConfigHost.config?.keys.next_pane?.[0] === "prefix+o", "the poll loads it");
+  Assert.deepEqual(ConfigHost.errors, [], "both bindings are accepted");
+  const paneView = () => found(PaneViews.get(window));
+  prefix("v");
+  await until(
+    () =>
+      gBrowser.selectedTab !== tab &&
+      gBrowser.selectedTab.linkedBrowser.currentURI.spec === START &&
+      gBrowser.selectedTab.linkedBrowser.contentDocument?.readyState === "complete",
+    "the second pane's start page has loaded",
+  );
+  const second = gBrowser.selectedTab;
+  await focusContent(second.linkedBrowser);
+  prefix("o");
+  await until(() => gBrowser.selectedTab === tab, "ctrl+b o wraps to the first pane");
+  await focusContent(tab.linkedBrowser);
+  EventUtils.synthesizeKey("w", { ctrlKey: true });
+  EventUtils.synthesizeKey("W", { shiftKey: true });
+  await until(() => gBrowser.selectedTab === second, "ctrl+w W wraps back to the second pane");
+
+  const view = paneView();
+  while (view.panes) view.close();
+  while (gBrowser.tabs.length > 1) {
+    gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+  }
+  await resetConfig();
+});
+
 // docs/specs/new-tab-in-split.md behaviour 5: [panes] new_tab applies live.
 add_task(async function panes_new_tab_reaches_the_pane_view() {
   const paneView = () => found(PaneViews.get(window));

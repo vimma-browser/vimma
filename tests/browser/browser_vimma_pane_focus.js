@@ -224,3 +224,65 @@ add_task(async function keyboard_moves_focus_the_page_not_a_url_bar_it_last_had(
   Assert.equal(VimmaHost.status(window).pane?.index, 2, "the host's status agrees");
   await reset();
 });
+
+// docs/specs/pane-order.md, behaviours 16 and 17: pane.next and pane.previous walk the panes in
+// reading order, wrapping, with a count; they have no default key (decision 8), so this binds
+// them as a config.toml would.
+add_task(async function pane_next_and_previous_cycle_in_reading_order() {
+  const { compileKeymap } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/core/keymap.mjs",
+  );
+  const mac = { mac: Services.appinfo.OS === "Darwin" };
+  VimmaHost.configure({
+    keymap: compileKeymap(
+      {
+        keys: { next_pane: ["prefix+o"], previous_pane: ["prefix+O"] },
+        modal: { normal: { "<C-w>w": "pane.next", "<C-w>W": "pane.previous" } },
+      },
+      mac,
+    ),
+  });
+  registerCleanupFunction(() => VimmaHost.configure({ keymap: compileKeymap({}, mac) }));
+
+  const [a, b, c] = await threePanes();
+  prefix("o");
+  await assertFocused(b, 2, "ctrl+b o");
+  prefix("o");
+  await assertFocused(c, 3, "ctrl+b o again");
+  prefix("o");
+  await assertFocused(a, 1, "ctrl+b o wraps to the first pane");
+  prefix("O", { shiftKey: true });
+  await assertFocused(c, 3, "ctrl+b O wraps back to the last pane");
+  prefix("O", { shiftKey: true });
+  await assertFocused(b, 2, "ctrl+b O");
+  await settle();
+  Assert.equal(document.activeElement, b.linkedBrowser, "the pane's page has focus");
+
+  EventUtils.synthesizeKey("2");
+  EventUtils.synthesizeKey("w", { ctrlKey: true });
+  EventUtils.synthesizeKey("w");
+  await assertFocused(a, 1, "2 ctrl+w w moves two panes on, round the end");
+  EventUtils.synthesizeKey("w", { ctrlKey: true });
+  EventUtils.synthesizeKey("W", { shiftKey: true });
+  await assertFocused(c, 3, "ctrl+w W");
+
+  // A zoom ends when the focus moves, as with the focus keys.
+  prefix("z");
+  await settle();
+  Assert.equal(panes().zoom, panes().focus, "sanity: Charlie's pane is zoomed");
+  prefix("o");
+  await assertFocused(a, 1, "ctrl+b o from a zoomed pane");
+  Assert.equal(panes().zoom, null, "the zoom ends");
+
+  // With one pane neither key changes anything.
+  await reset();
+  const only = gBrowser.selectedTab;
+  const selects = countSelects();
+  prefix("o");
+  prefix("O", { shiftKey: true });
+  await settle();
+  selects.stop();
+  Assert.equal(gBrowser.selectedTab, only, "one pane: the tab stays selected");
+  Assert.equal(view().panes, null, "and no split appears");
+  Assert.deepEqual(selects.seen, [], "nothing is selected");
+});

@@ -41,6 +41,7 @@ import { tabById } from "./goto.mjs";
 import { goHistory, pageRunners } from "./page-ops.mjs";
 import {
   closePane,
+  cyclePanes,
   focusPane,
   hasPanes,
   layoutRunner,
@@ -385,6 +386,8 @@ export function hostRunners(host, page) {
     "pane.focus_down": paneRunner(focusPane, emit),
     "pane.focus_up": paneRunner(focusPane, emit),
     "pane.focus_right": paneRunner(focusPane, emit),
+    "pane.next": paneRunner(cyclePanes, emit),
+    "pane.previous": paneRunner(cyclePanes, emit),
     "pane.zoom": paneRunner(zoomPane, emit),
     "pane.swap_left": paneRunner(swapPane, emit),
     "pane.swap_down": paneRunner(swapPane, emit),
