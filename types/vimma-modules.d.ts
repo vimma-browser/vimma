@@ -306,8 +306,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/toolbar.mjs": typeof import("../src/browser/base/content/vimma/ui/toolbar.mjs");
   "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs");
   "chrome://browser/content/vimma/updates/WhatsNew.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/WhatsNew.sys.mts");
-  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mjs");
-  "chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mjs");
-  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceStore.sys.mjs");
-  "chrome://browser/content/vimma/workspaces/tab-labels.mjs": typeof import("../src/browser/base/content/vimma/workspaces/tab-labels.mjs");
+  "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mts");
+  "chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts");
+  "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceStore.sys.mts");
+  "chrome://browser/content/vimma/workspaces/tab-labels.mjs": typeof import("../src/browser/base/content/vimma/workspaces/tab-labels.mts");
 }
