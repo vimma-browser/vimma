@@ -805,6 +805,7 @@ describe("the spellings of a secret, at their edges", () => {
 
   // At the cap the pattern is built, not withheld. SpiderMonkey builds it; V8 builds it on Linux
   // but not on macOS's smaller stack, where its build error is the cap letting the secret through.
+  // A build there, failed or not, takes seconds.
   test("a secret of MAX_SECRET_CHARS, as given and folded, is not withheld", () => {
     const long = [
       "a".repeat(MAX_SECRET_CHARS),
@@ -823,7 +824,7 @@ describe("the spellings of a secret, at their edges", () => {
     }
     // A basic pair at the token's limit, in base64, is within it.
     expect(btoa("u".repeat(MAX_TOKEN_CHARS)).length).toBeLessThanOrEqual(MAX_SECRET_CHARS);
-  });
+  }, 120_000);
 
   test('a JSON escape of / " and \\ spells the token, and no other backslash does', () => {
     expect(scrubbed('a\\/b a\\"b a\\\\b', ["a/b", 'a"b', "a\\b"])).toBe("[token] [token] [token]");
