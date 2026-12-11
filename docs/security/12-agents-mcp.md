@@ -2393,7 +2393,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   certified peer. The token **must never** appear in a result, a question, a notice,
   `:mcp log`, `:api`'s list or the browser console; a reply that echoes it has each spelling
   replaced by `[token]` (as sent and folded, each character as itself, percent-encoded once or
-  twice in either case or JSON-escaped, in any mix, letters in either case; not the base64 of a pair Vimma did
+  twice in either case or JSON-escaped, in any mix, a letter as itself in either case; a
+  character beyond ASCII percent-encoded once or twice as its UTF-8 bytes, up to U+00FF also as
+  its one Latin-1 byte, and JSON-escaped as its UTF-16 units; not the base64 of a pair Vimma did
   not make, as in a `user:token` pair a service builds, nor HTML entities) in its body, its
   header line, its next page's address and a redirect's target, each scrubbed whole before it
   is cut.
@@ -2475,6 +2477,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`the pair, its encoded form and the password are each a secret, in their own case`](../../packages/vimma-core/test/api-services.test.ts),
   [`a password, or a user name without one, shorter than 8 characters is refused`](../../packages/vimma-core/test/api-services.test.ts),
   [`a cased secret marks only its own case, and a twice-encoded token is scrubbed`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a character beyond ASCII matches as its UTF-8 bytes encoded once or twice`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a character up to U+00FF also matches as its one Latin-1 byte`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a character beyond ASCII matches as its JSON escape, past the BMP as a surrogate pair`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a next page's address and a redirect's target are scrubbed of every such spelling`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`every spelling of any character, in any mix, is replaced`](../../packages/vimma-core/test/fuzz/api-reply.fuzz.test.ts),
   [`the token parameter's name is refused in any case and as a body field`](../../packages/vimma-core/test/api-request.test.ts),
   [`an argument or a body field named as token_query after folding is refused`](../../packages/vimma-core/test/api-request.test.ts),
   [`a token service's first read asks under a grant, and a covers only that service`](../../packages/vimma-core/test/agent-gate.test.ts),

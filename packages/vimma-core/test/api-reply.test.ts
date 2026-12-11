@@ -17,13 +17,14 @@ import {
   parseFields,
   replyCap,
   savePage,
+  scrubToken,
   selectFields,
   shapeReply,
   shapeSave,
   shownKeys,
 } from "../src/api/api-reply.ts";
 import { MAX_DEPTH } from "../src/agent/agent-save.ts";
-import { budget } from "./budget.ts";
+import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 
 const URL_ = "https://api.github.com/repos/o/r/issues?state=open";
 const issue = (n: number) => ({
@@ -719,6 +720,68 @@ describe("the spellings of a secret, at their edges", () => {
 
   test("a control character in a token matches its two-digit escape", () => {
     expect(scrubbed("a%09b", "a\tb")).toBe("[token]");
+  });
+
+  test("a character beyond ASCII matches as its UTF-8 bytes encoded once or twice", () => {
+    const secret = [{ text: "pässwörd", cased: true as const }];
+    expect(scrubbed("p%C3%A4ssw%c3%b6rd p%25C3%25a4ssw%25C3%25B6rd", secret)).toBe(
+      "[token] [token]",
+    );
+    expect(scrubbed("P%C3%A4SSW%25c3%25b6RD", "pässwörd")).toBe("[token]");
+  });
+
+  test("U+0080, the first character past ASCII, matches as its two UTF-8 bytes", () => {
+    expect(scrubbed("a%C2%80b a%25c2%2580b", "a\u0080b")).toBe("[token] [token]");
+  });
+
+  test("a character up to U+00FF also matches as its one Latin-1 byte", () => {
+    expect(scrubbed("p%E4ssw%f6rd p%25E4ssw%25F6rd", "pässwörd")).toBe("[token] [token]");
+    expect(scrubbed("a%80b a%FFb", ["a\u0080b", "aÿb"])).toBe("[token] [token]");
+  });
+
+  test("a character past U+00FF has no one-byte form", () => {
+    expect(scrubbed("a%E2%82%ACb a%ACb a%20ACb", "a€b")).toBe("[token] a%ACb a%20ACb");
+  });
+
+  test("a character beyond ASCII matches as its JSON escape, past the BMP as a surrogate pair", () => {
+    expect(scrubbed("p\\u00E4ssw\\u00f6rd", "pässwörd")).toBe("[token]");
+    expect(scrubbed("a\\u20acb a\\U20ACb", "a€b")).toBe("[token] [token]");
+    expect(scrubbed("a\\uD83D\\ude00b a%F0%9F%98%80b", "a😀b")).toBe("[token] [token]");
+  });
+
+  test("a next page's address and a redirect's target are scrubbed of every such spelling", () => {
+    const next = "https://api.example/items?q=p%C3%A4ssw%C3%B6rd&page=2";
+    expect(scrubToken(next, "pässwörd")).toBe("https://api.example/items?q=[token]&page=2");
+    expect(scrubToken("/login?k=%25E4%25F6", "äö")).toBe("/login?k=[token]");
+  });
+
+  // A secret of MAX_TOKEN_CHARS that is all characters past ASCII, each up to four bytes
+  // encoded, builds a pattern of a few alternatives per character, found in a reply of
+  // MAX_REPLY_BYTES; a reply of near misses (the secret's first characters, encoded) is scrubbed
+  // in time linear in its length.
+  describe("a long secret past ASCII", () => {
+    const secret = "é€😀ǅ".repeat(819);
+    const encoded = encodeURIComponent(secret);
+    const nearMiss = `${encodeURIComponent(secret.slice(0, 16))} `;
+
+    test("is found at the end of a reply of the largest size", () => {
+      const filler = nearMiss.repeat(
+        Math.floor((MAX_REPLY_BYTES - encoded.length) / nearMiss.length),
+      );
+      expect(scrubToken(`${filler}${encoded}`, secret)).toBe(`${filler}${TOKEN_MARK}`);
+    }, 120_000);
+
+    test(
+      "is looked for in a reply of near misses in linear time",
+      () => {
+        const g = growth((size) => {
+          const text = flat(nearMiss.repeat(Math.ceil(size / nearMiss.length)));
+          return () => scrubToken(text, secret);
+        }, 1_600_000);
+        expect(g.smallest, g.ratios).toBeLessThan(LINEAR_GROWTH);
+      },
+      budget(120_000),
+    );
   });
 
   test('a JSON escape of / " and \\ spells the token, and no other backslash does', () => {

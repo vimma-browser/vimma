@@ -264,14 +264,21 @@ export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF
   }
 }
 
+/** UTF-8, the encoding an address's percent-escapes of a character past ASCII spell. */
+const UTF8 = new TextEncoder();
+
 /**
  * A pattern for every spelling of a token a reply may echo: each character as itself, or
  * percent-encoded once or twice (`%2F`, `%252F`, as a next page that carries the request's
  * address holds it) in either case of hex (so an encoder that leaves some characters as they
  * are, such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams),
  * or JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case
- * unless `cased`. Built for the token as given and as folded (NFKC). Base64 and HTML entities
- * are not undone.
+ * unless `cased`. A character past ASCII is percent-encoded as its UTF-8 bytes (`%C3%A9`), up to
+ * U+00FF also as its one Latin-1 byte (`%E9`), each of these once or twice, and JSON-escaped as
+ * its UTF-16 units (`\u00E9`, a surrogate pair past the BMP). Each character has at most six
+ * alternatives, none longer than a character's four bytes encoded twice, so the pattern's size
+ * is linear in the token's. Built for the token as given and as folded (NFKC). Base64 and HTML entities are not
+ * undone.
  * @param cased  letters match only in their own case
  */
 // Stryker disable next-line BooleanLiteral: secretPatterns, the only caller, always passes cased
@@ -288,6 +295,19 @@ function spellingPattern(token: string, cased = false) {
       const hex = hexOf(code.toString(16).padStart(2, "0"));
       alts.push(`%${hex}`, `%25${hex}`, `\\\\[uU]00${hex}`);
       if (c === "/" || c === '"' || c === "\\") alts.push(`\\\\\\${c}`);
+    } else {
+      // Once and twice encoded as two alternatives, not a `(?:25)?` before each byte: the
+      // optional groups made the pattern of a 4,096-character secret about ten times as slow
+      // for V8 to build.
+      const encoded = (bytes: number[]) => {
+        const hex = bytes.map((b) => hexOf(b.toString(16)));
+        return [`%${hex.join("%")}`, `%25${hex.join("%25")}`];
+      };
+      alts.push(...encoded([...UTF8.encode(c)]));
+      if (code <= 0xff) alts.push(...encoded([code]));
+      const unit = (_: unknown, i: number) =>
+        `\\\\[uU]${hexOf(c.charCodeAt(i).toString(16).padStart(4, "0"))}`;
+      alts.push(Array.from({ length: c.length }, unit).join(""));
     }
     return `(?:${alts.join("|")})`;
   };
