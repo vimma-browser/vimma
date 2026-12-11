@@ -32,6 +32,22 @@ taskset -c 0,1 npm run mochitest -- --repeat=49 tests/browser/browser_vimma_<nam
 kill $(jobs -p)
 ```
 
+Pinning and busy loops suit mochitests, whose browser and harness share the two pinned CPUs with
+the loops. They barely slow Vitest on a machine with many cores: 1.37 times slower with four
+loops, and under 1.3 times with twelve. To reproduce a Vitest timeout that shows only on a loaded
+machine, run the files under a CPU quota instead, which caps the whole command's CPU time
+whatever the core count:
+
+```sh
+systemd-run --user --scope -p CPUQuota=40% -- npx vitest run --maxWorkers=2 <files>
+```
+
+`CPUQuota=40%` gives the command 0.4 of one CPU, about a fifth of a CPU for each of the two
+workers. `systemd-run --user` needs a systemd user session, so it works on Linux only. macOS has
+no per-command CPU quota: `taskpolicy -c background <command>` runs the command at background
+quality of service, which on Apple silicon keeps it on the efficiency cores. That slows it, but by
+no fixed share, so a test that passes there may still time out under the quota.
+
 `--shard=N/M` runs shard N of M of the whole suite, as the Linux and macOS jobs do
 (`--shard=1/3`, "PR mochitests" in [ci-pr-mochitests.md](ci-pr-mochitests.md) and "macOS
 mochitests" in [ci-macos-mochitests.md](ci-macos-mochitests.md)), and takes no test paths. A file
