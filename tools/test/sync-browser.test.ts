@@ -12,6 +12,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -20,13 +21,8 @@ import {
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  builtChromeDir,
-  removeDanglingLinks,
-  sourceOf,
-  staleBuildErrors,
-  syncBrowser,
-} from "../sync-browser.ts";
+import { builtChromeDir, syncsSources } from "../built-chrome.ts";
+import { removeDanglingLinks, sourceOf, staleBuildErrors, syncBrowser } from "../sync-browser.ts";
 import { tempDir } from "./temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -337,6 +333,31 @@ describe("the stale-build message", () => {
     // A full build's binary, and the artifact build's, named beside application.ini's browser/.
     expect(builtChromeDir(join(base, "dist/Vimma.app/Contents/MacOS/vimma"))).toBe(chrome);
     expect(builtChromeDir(join(resources, "vimma"))).toBe(chrome);
+  });
+
+  it("builtChromeDir follows a link to a build's binary", () => {
+    const base = tempDir("vimma-sync-browser-link-");
+    const chrome = join(base, "dist/bin/browser/chrome/browser/content/browser/vimma");
+    mkdirSync(chrome, { recursive: true });
+    writeFileSync(join(base, "dist/bin/vimma"), "");
+    symlinkSync(join(base, "dist/bin/vimma"), join(base, "vimma"));
+    expect(builtChromeDir(join(base, "vimma"))).toBe(realpathSync(chrome));
+  });
+
+  // The macOS smoke jobs run e2e against a dmg's Vimma.app with no npm package: e2e makes the
+  // copies, which need amaro, only for a build that reads them.
+  it("e2e makes the copies for a linked build only, never for a packaged one or a tarball", () => {
+    const base = tempDir("vimma-sync-browser-syncs-");
+    mkdirSync(join(base, "obj/dist/bin/browser/chrome/browser/content/browser/vimma"), {
+      recursive: true,
+    });
+    mkdirSync(join(base, "dmg/Vimma.app/Contents/Resources/browser"), { recursive: true });
+    expect(syncsSources(join(base, "obj/dist/bin/vimma"))).toBe(true);
+    expect(syncsSources(join(base, "dmg/Vimma.app/Contents/MacOS/vimma"))).toBe(false);
+    expect(syncsSources(undefined)).toBe(false);
+    expect(readFileSync(join(ROOT, "tools/e2e/e2e.ts"), "utf8")).toMatch(
+      /if \(runnable\.length && syncsSources\(binary\)\) \{\n\s+const \{ syncSources \} = await import/,
+    );
   });
 });
 

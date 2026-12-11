@@ -101,7 +101,7 @@ import {
   updateEnv,
   updatePrefs,
 } from "./update-host.ts";
-import { builtChromeDir } from "../built-chrome.ts";
+import { syncsSources } from "../built-chrome.ts";
 import type { Build } from "./launcher.ts";
 import type { UpdateRun } from "./update-host.ts";
 import type { Scenario, UpdateServe } from "./scenario.ts";
@@ -218,7 +218,7 @@ async function main() {
     // its own from omni.ja: sync-browser.ts, which needs amaro from npm, is not loaded for it, as
     // the macOS smoke jobs run this script with no npm ci.
     const binary = values.tarball ? undefined : build?.binary;
-    if (runnable.length && binary !== undefined && builtChromeDir(binary) !== null) {
+    if (runnable.length && syncsSources(binary)) {
       const { syncSources } = await import("../sync-browser.ts");
       syncSources(REPO, binary);
     }

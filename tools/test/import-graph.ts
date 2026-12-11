@@ -4,9 +4,8 @@
 
 // The import graph of a script: the repository files it reaches through relative imports, and
 // every other module it names. Tests use it to keep a script a CI job runs without `npm ci` free
-// of npm packages (mutation.yml's report job, the macOS smoke jobs).
-//
-//   import { importGraph } from "../../test/import-graph.ts";
+// of npm packages (mutation.yml's report job, the macOS smoke jobs). It reads literal `import`
+// and `export … from` specifiers only: a `require()` or a computed `import()` goes unseen.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 

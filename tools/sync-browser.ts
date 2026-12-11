@@ -28,8 +28,6 @@ import {
   writeTree,
 } from "./sync-core.ts";
 
-export { builtChromeDir };
-
 /** The chrome tree's Vimma folder, relative to the repository and to engine/. */
 export const VIMMA = "src/browser/base/content/vimma";
 const ENGINE_VIMMA = "engine/browser/base/content/vimma";

@@ -2,8 +2,7 @@
 // scripts they name against a dmg's Vimma.app with Node alone: they run no `npm ci`, so the job
 // that checks a release installs no third-party code. An import that reaches an npm package
 // breaks them at load, as e2e.ts did when it imported sync-browser.ts, which imports amaro
-// through sync-core.ts. A packaged build runs the modules in its omni.ja, so e2e.ts loads
-// sync-browser.ts only for a build that links its chrome files to the checkout.
+// through sync-core.ts.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -35,6 +34,15 @@ describe.each([
   it("loads only Node's built-in modules, so it needs no npm ci", () => {
     const graph = importGraph(root, scripts, { dynamic: false });
     expect(graph.external.filter((e) => !e.startsWith("node:"))).toEqual([]);
+  });
+
+  // A dynamic import runs only where the code reaches it: sync-browser.ts for a linked build
+  // (sync-browser.test.ts) is the one allowed to need a package, so a new one is looked at.
+  it("reaches a package only through sync-browser.ts's dynamic import", () => {
+    const graph = importGraph(root, scripts);
+    expect(graph.external.filter((e) => !e.startsWith("node:"))).toEqual([
+      "amaro (from tools/sync-core.ts)",
+    ]);
   });
 });
 
