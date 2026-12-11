@@ -47,8 +47,8 @@ uses:
   `npm run sync-browser` into the git-ignored `erased/<path>/<name>.mjs`, which `jar.mn` packages
   under the URL the module always had, so no import changes
   ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`,
-  `about/` and live grep's matcher and worker in `actors/` are `.mts`; the other folders are still `.mjs` with JSDoc, and
-  a new module is `.mts`. The Node-side tools under `tools/` are
+  `about/` and live grep's matcher and worker in `actors/` are `.mts`; the other folders are still
+  `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools under `tools/` are
   moving to TypeScript that Node runs as it is, by erasing the types, with no build step
   ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
   Vitest loads; `tools/vimma-ctl` is Rust
