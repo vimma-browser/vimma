@@ -1,9 +1,9 @@
 # Spec: whats-new
 
-Status: draft · Area: `packages/vimma-core/src/updates/whats-new.ts` (new),
+Status: accepted · Area: `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
-`src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, `about/` or a page of its own
-(open question 1), `packages/vimma-core/src/config/`, `jar.mn`,
+`src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, the `about:vimma-whatsnew` page
+(new), `packages/vimma-core/src/config/`, `jar.mn`,
 `src/browser/branding/vimma/pref/firefox-branding.js`; `docs/guide.md`, `docs/config.md`,
 `docs/limits.md` · Upstream patches: none · ADR: none
 
@@ -51,21 +51,27 @@ Firefox version.
    shown, when `:whatsnew` opens the notes, and by behaviours 2 and 6.
 2. **A new profile sees nothing.** The first start of a new profile sets the seen version to
    the running version and shows no message, since the first-run setup is what a new profile
-   reads. (What a profile that predates the feature sees is open question 7.)
-3. **One message after an update.** When the running version is newer than the seen version,
-   the focused browser window shows one message in the notice area above the status bar, for
+   reads. A profile that predates the feature is told once (behaviour 10).
+3. **One message after an update.** When the running version is newer than the seen version
+   and the releases after the seen version, up to the running one, hold at least one
+   hand-written line (Research, "Where the notes are"), the focused browser window shows one
+   message in the notice area above the status bar, for
    example `Vimma 0.3.1 · :whatsnew shows what changed`, and after skipped versions
    `Vimma 0.3.1 · :whatsnew shows what changed in 4 releases`. It is shown once per version,
    across restarts; it never takes focus or keys; `:messages` keeps it. It waits as the update
    message does ([update-notices](update-notices.md), Behaviour 2): with no browser window
    focused, or over a page in DOM full screen. It is not shown in a private window, and it
-   waits while the agent workspace is the active workspace (open question 6).
-4. **`:whatsnew`.** The command opens the notes in a tab of the current workspace, or selects
-   that tab when it is already open. The page lists the releases newest first. With an unseen
+   waits while the agent workspace is the active workspace. An update whose releases hold no
+   hand-written line shows no message and leaves the seen version as it is, so the next
+   message counts those releases too and the page groups them with the later ones.
+4. **`:whatsnew`.** The command opens the page `about:vimma-whatsnew` in a tab of the current
+   workspace, or selects that tab when it is already open. Run in the agent workspace, it
+   opens the page in the workspace that was active before the agent workspace and switches to
+   it; the page **must not** open in the agent workspace. The page lists the releases newest first. With an unseen
    update it starts with the releases since the seen version under one heading
    (`Since 0.2.7`), and the earlier ones follow. Each release shows its version, its date, the
    Firefox version it is built on, and its changes: the hand-written lines first, then the
-   `Added`, `Changed` and `Fixed` lists (open question 4). A release that fixes security issues
+   `Added`, `Changed` and `Fixed` lists (decision 12). A release that fixes security issues
    says so on its heading.
 5. **The page is an ordinary page.** `j` / `k` and the other scroll keys move it, link hints
    follow its links, and the key that closes a tab closes it. It follows the Vimma theme. It
@@ -75,15 +81,21 @@ Firefox version.
 6. **Downgrades and equal versions.** When the running version is older than the seen version,
    the seen version becomes the running version and nothing is shown. An equal version shows
    nothing.
-7. **Turning it off.** `whats_new = false` under `[updates]` in `config.toml` (the name is open
-   question 3) stops the message. `:whatsnew` keeps working, since it only acts when asked. The
-   seen version is still recorded, so turning the message back on does not replay old releases.
+7. **Turning it off.** `whats_new = false` under `[updates]` in `config.toml` stops the
+   message; the default is `true`. `:whatsnew` keeps working, since it only acts when asked.
+   The seen version is still recorded, so turning the message back on does not replay old
+   releases.
 8. **Source builds.** A build that is not a package (install type `source`,
    `packages/vimma-core/src/updates/updates.ts`) shows no message, as it shows no update
    notice; `:whatsnew` works and also lists the lines under `[Unreleased]`.
 9. **More releases than the build carries.** The build carries the newest 20 releases. When the
    seen version is older than the oldest of them, the page says how many earlier releases are
    not shown and links to the full changelog.
+10. **A profile from before the feature.** A profile that is not new and has no seen version,
+    or one that cannot be parsed, is treated as updated from an unknown version: the message
+    is shown once, whatever lines the running release holds, without a count of releases, and
+    the page opens on the running release alone, with the earlier ones after it. The seen
+    version then becomes the running version.
 
 ## Research
 
@@ -169,7 +181,7 @@ Firefox version.
    that `main` stays releasable while the feature is built. Unlike other feature prefs, it is
    not removed by the pull request that finishes the feature, because what holds the feature
    back is the release cadence and not missing code; the pull request that turns it on removes
-   it (open question 5 is the condition).
+   it (decision 13 is the condition).
 2. **A seen version in the profile, compared with the running version.** The trigger is
    `MOZ_APP_VERSION_DISPLAY` against the pref `vimma.whatsnew.seen`, because that is the one
    signal every install type gives (Research, "How Vimma updates"). Rejected: Firefox's
@@ -203,6 +215,70 @@ Firefox version.
 8. **No message in a private window.** The message is skipped there and waits for a normal
    window, so that a private window shows nothing that depends on the profile's history, as
    the security question already does.
+9. **A message, and a page of its own.** The update is announced by one message in the notice
+   area, and `:whatsnew` opens the notes as the page `about:vimma-whatsnew` in a tab, because
+   that is the pattern the update message already uses (nothing modal, nothing that takes
+   keys), a user who does not care never has to dismiss anything, and the notes get a full
+   page. The message is easy to miss, so `:messages` and the command are the way back.
+   Rejected: a tab opened at the first start after an update, as Firefox does, because it
+   takes the focus at startup and adds a tab to the restored session; an overlay over the
+   page, because it covers what the user started Vimma to do and is a second place where keys
+   are captured; a status bar segment that stays until `:whatsnew` is run, because it nags
+   until it is answered; the notes as a section of `about:vimma`, because that is a
+   diagnostics page and would get long.
+10. **Only hand-written lines earn a message.** The message is shown only when the releases
+    since the seen version hold at least one hand-written line (the `- ` items written for
+    users under `[Unreleased]`), because those lines already are the project's way of saying
+    that users will notice a change, so no new marker is needed, and a week of fixes or a
+    Firefox bump alone does not earn a message. The notes of a silent release are still on
+    the page, and the seen version does not move past it, so that the next message and the
+    page's first heading cover it. Rejected: every release, because it is bearable only at a
+    weekly cadence; only a minor or major version change, because release-please bumps the
+    patch number only (`"versioning": "always-bump-patch"`), which would hide most new
+    features for months; a marker for notable releases, because it adds a step to every
+    release.
+11. **`[updates] whats_new`, default `true`.** The message is on by default, because it is one
+    line that takes no focus, and an opt-in would be found only by the users who read release
+    notes anyway. The key is under `[updates]` because that table already holds `check`, and
+    the key reads as a sentence there. Rejected: off by default, for the reason above;
+    `[updates] release_notes` and `[ui] whats_new`, because the first names the page rather
+    than the message it switches, and the second is apart from the other update settings.
+12. **The page shows the bundled changelog entry.** Each release shows its hand-written lines
+    first, set apart as the highlights, then release-please's `Added`, `Changed` and `Fixed`
+    lists, because that needs no new writing step, works offline in full, and the commit
+    subjects are already written as changelog lines. Rejected: only the hand-written lines
+    with a link to the full entry, because a release without such lines would show only its
+    version and the link; highlights written for this page, because they are one more text
+    to write, check and keep in step for every release. Such highlights can replace the lists
+    later without changing the trigger.
+13. **The flag is turned on after four quiet weeks.** `vimma.feature.whatsNew` is turned on
+    when, for four weeks in a row, at most one release a week was published, not counting
+    security releases (checked with `gh release list`), because the reason it is off is the
+    number of releases, so the condition measures that, and four weeks show that the cadence
+    holds and is not one quiet week. With 13 releases in the four weeks to 2026-12-09
+    (Research, "Where the notes are"), the condition is not met at release 0.1.31. Rejected:
+    a named version such as the first beta, because the cadence then is unknown; as soon as it
+    is built, because decision 10 alone does not keep several releases a week quiet when each
+    holds a hand-written line.
+14. **Never in the agent workspace.** The message waits while the agent workspace is active,
+    and `:whatsnew` run there opens the page in the workspace the user came from and switches
+    to it, because a tab in the agent workspace appears in an agent's tab list and
+    screenshots and an agent may close it, while the user who typed the command still wants
+    the page. Rejected: refusing the command there with a message, because the user would
+    have to switch workspaces and type it again; no special case, for the reason above.
+    Whether an agent can open a chrome page such as this one by address was **not checked**
+    and is tested in sub-PR 3.
+15. **An existing profile is told once; a new one is not.** A profile that is not new and has
+    no seen version, which is every profile at the moment the flag is turned on, is treated
+    as updated from an unknown version (behaviour 10), because the first message is how an
+    existing user learns that the notes are in the browser, and it names the setting. A new
+    profile is told nothing (behaviour 2). It is told apart by Firefox's first-run signal
+    (`OVERRIDE_NEW_PROFILE`, Research) or the setup's own `vimma.setup.offered` pref; which
+    of the two is reliable in a profile that skipped the setup was **not checked** and is
+    settled in sub-PR 1. Rejected: treating an existing profile as new, because its user
+    would not hear of the feature before the next release with a hand-written line; telling
+    a new profile in the first-run setup's last step, because the setup already is what a
+    new profile reads and the message comes with its first update.
 
 ## Security and privacy
 
@@ -215,7 +291,7 @@ Firefox version.
 - **One pref written.** `vimma.whatsnew.seen` holds a version string. It leaves the machine
   only as any pref does (Firefox Sync does not sync it, since it is not on the sync list).
 - **Agents.** The page is not opened in the agent workspace and the message waits while that
-  workspace is active (open question 6), so an agent's tab list and screenshots never hold a
+  workspace is active (decision 14), so an agent's tab list and screenshots never hold a
   tab the user did not put there. The notes are public text, so nothing secret is at stake.
 - Not in the scope of `docs/security/`: no control socket command, MCP tool, content actor,
   updater code path or workflow secret is added. The build step runs in the existing build
@@ -229,8 +305,10 @@ Written first and seen to fail.
   version and announces nothing; a newer running version announces once and names the count of
   releases; an equal version announces nothing; a downgrade resets the seen version and
   announces nothing; the setting off announces nothing and still records; install type
-  `source` announces nothing; an unparsable seen version is treated as open question 7
-  decides; grouping puts the releases after the seen version under one heading; a seen version
+  `source` announces nothing; releases without a hand-written line announce nothing and keep
+  the seen version; a profile that is not new and has no seen version announces once without
+  a count, and the page opens on the running release alone; an unparsable seen version is
+  treated as a missing one; the setting defaults to on; grouping puts the releases after the seen version under one heading; a seen version
   older than the oldest bundled entry yields the count of releases not shown.
 - **Vitest (`tools/whats-new/test/`):** the build step keeps hand-written items before
   release-please's, drops hidden sections, keeps 20 entries, carries the date, the Firefox
@@ -239,8 +317,9 @@ Written first and seen to fail.
   no `:whatsnew` and no pref written; with it on and an older seen version, the message shows
   once and not after a restart of the module; `:whatsnew` opens the page, selects it when
   open, and sets the seen version; the page renders a line holding `<script>` as text; no
-  message in a private window; with the agent workspace active the message waits and
-  `:whatsnew` does not open a tab there.
+  message in a private window; with the agent workspace active the message waits, and
+  `:whatsnew` opens the page in the workspace that was active before it, switches to that
+  workspace and opens no tab in the agent workspace.
 - **e2e (`tests/e2e/`):** a scenario starts with an older seen version, runs `:whatsnew` and
   takes the page's screenshot, in the built-in and the Omarchy theme.
 - **`tools/test/feature-prefs.test.ts`** already fails if the pref's default is not `false`.
@@ -255,107 +334,15 @@ Written first and seen to fail.
 
 ## Delivery
 
-Each sub-PR is behind `vimma.feature.whatsNew` and independently mergeable. None starts before
-the open questions are answered.
+Each sub-PR is behind `vimma.feature.whatsNew` and independently mergeable.
 
 1. The pure rule in vimma-core and the pref, with its Vitest tests.
 2. The build step and the bundled JSON, with its tests and the `jar.mn` line.
 3. The page and `:whatsnew`, with the mochitest and screenshots.
 4. The message, the `config.toml` key and the generated config docs.
-5. Turning it on, once the condition of open question 5 holds: the pref and its reads go, and
+5. Turning it on, once the condition of decision 13 holds: the pref and its reads go, and
    the guide, limits and changelog line land.
 
 ## Open questions
 
-1. **Which surface shows it?**
-   - A. A message in the notice area, shown once, and `:whatsnew` that opens a page of its own
-     (`about:vimma-whatsnew`) in a tab. Takes no focus and no keys, costs nothing to ignore,
-     and the notes get a full page; the message is easy to miss, and `:messages` and the
-     command are the way back.
-   - B. A tab with the page, opened at the first start after an update, as Firefox does. Hard
-     to miss; it takes the focus at startup, adds a tab to the restored session, and with
-     frequent releases becomes a tab to close.
-   - C. An overlay over the page, like the help overlay, closed with Esc. Hard to miss and
-     gone in one key; it covers what the user started Vimma to do and is a second place where
-     keys are captured.
-   - D. A status bar segment (`new: 0.3.1`) that stays until `:whatsnew` is run. Never missed;
-     the status bar gains a segment that nags until it is answered.
-   - E. As A, but the notes are a section of `about:vimma` instead of a page of their own.
-     One page fewer; `about:vimma` is a diagnostics page and gets long.
-
-   Recommendation: **A**, because it is the pattern the update message already uses (nothing
-   modal, nothing that takes keys), and a user who does not care never has to dismiss
-   anything.
-
-2. **Which releases trigger the message?**
-   - A. Every release.
-   - B. Only when the releases since the seen version hold at least one hand-written line
-     (the `- ` items written for users under `[Unreleased]`). A release of fixes or a Firefox
-     bump alone stays silent; its notes are still on the page.
-   - C. Only a minor or major version change (`0.2.x` to `0.3.0`). release-please bumps the
-     patch number only (`"versioning": "always-bump-patch"`), so a minor bump is a deliberate
-     act, and a rare one.
-   - D. Only a release marked notable by a new marker in the changelog or the release PR.
-
-   Recommendation: **B**, because the hand-written lines already are the project's way of
-   saying "users will notice this", so no new marker is needed, and a week of fixes does not
-   earn a message. A needs the weekly cadence to be bearable; C would hide most new features
-   for months; D adds a step to every release.
-
-3. **What is the setting called, and what is its default once the flag is on?**
-   - A. `[updates] whats_new = true`: on by default, `false` turns the message off.
-   - B. `[updates] whats_new = false`: off by default, opt-in.
-   - C. Another name: `[updates] release_notes`, or `[ui] whats_new`.
-
-   Recommendation: **A**, because the message is one line that takes no focus, and an opt-in
-   would be found only by the users who read release notes anyway. `[updates]` already holds
-   `check`, and the key reads as a sentence there.
-
-4. **What does the page show for a release?**
-   - A. The bundled changelog entry as it is: the hand-written lines first, then
-     release-please's `Added`, `Changed` and `Fixed` lists. Nothing extra to write per
-     release; the lists are commit subjects, some of them terse or internal.
-   - B. Only the hand-written lines, with a link to the full entry on GitHub. Reads well; a
-     release without such lines shows only its version and the link.
-   - C. Highlights written for this page, apart from the changelog. Best to read; one more
-     text to write, check and keep in step for every release.
-
-   Recommendation: **A**, with the hand-written lines set apart as the highlights, because it
-   needs no new writing step, works offline in full, and the commit subjects are already
-   written as changelog lines. C can replace it later without changing the trigger.
-
-5. **When is the flag turned on?**
-   - A. When, for four weeks in a row, at most one release a week was published, not counting
-     security releases (checked with `gh release list`).
-   - B. With a named version, such as the first beta, whatever the cadence then is.
-   - C. As soon as it is built, relying on question 2's answer B to keep it quiet.
-
-   Recommendation: **A**, because the reason it is off is the number of releases, so the
-   condition should measure that; four weeks shows the cadence holds and is not one quiet
-   week. With 13 releases in the last four weeks, it is not met today.
-
-6. **What happens in the agent workspace?**
-   - A. Never there: the message waits while the agent workspace is active, and `:whatsnew`
-     run there opens the page in the workspace the user came from and switches to it.
-   - B. As A, but `:whatsnew` there is refused with a message that names the reason.
-   - C. No special case: the page opens where the command was run.
-
-   Recommendation: **A**, because a tab in the agent workspace appears in an agent's tab list
-   and screenshots and an agent may close it, while the user who typed the command still
-   wants the page. Whether an agent can open a chrome page such as this one by address was
-   **not checked** and is tested in sub-PR 3 either way.
-
-7. **First install, and a profile from before the feature.** A new profile is told nothing
-   (behaviour 2). For an existing profile with no seen version, which is every profile at the
-   moment the flag is turned on:
-   - A. Treat it as an update from an unknown version: show the message once, and the page
-     opens on the running release alone. Everyone learns the feature exists and how to turn it
-     off.
-   - B. Treat it as a new profile: record the version, show nothing until the next update.
-   - C. Tell a new profile too, in the first-run setup's last step, that `:whatsnew` exists.
-
-   Recommendation: **A**, because the first message is how an existing user learns that the
-   notes are in the browser, and it names the setting. A new profile is told apart by Firefox's
-   first-run signal (`OVERRIDE_NEW_PROFILE`, Research) or the setup's own
-   `vimma.setup.offered` pref; which of the two is reliable in a profile that skipped the setup
-   was **not checked** and is settled in sub-PR 1.
+None. The questions this spec raised are answered in Design, decisions 9 to 15.
