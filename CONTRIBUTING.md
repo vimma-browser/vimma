@@ -452,8 +452,8 @@ the browser code" below):
 
 The modules Firefox loads from `src/browser/base/content/vimma/` are moving from `.mjs` with
 JSDoc to `.mts`, one slice per pull request (#2174,
-[ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`
-and live grep's `actors/grep-matcher.mts` and `actors/grep-worker.mts` are converted; every other
+[ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
+`split/` and live grep's `actors/grep-matcher.mts` and `actors/grep-worker.mts` are converted; every other
 module is still `.mjs` with JSDoc and is listed in `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
 mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay JavaScript
 (ADR-028, decision 15).
