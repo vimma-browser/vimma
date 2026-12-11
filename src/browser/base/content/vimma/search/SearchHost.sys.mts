@@ -21,14 +21,12 @@ import {
 } from "../core/search.mjs";
 import { formatPath } from "../core/toml.mjs";
 
-/** @import { ConfigError } from "../core/config.mjs" */
-/** @import { InstalledEngine, ResolvedSearch, SearchState, SearchStep } from "../core/search.mjs" */
-/** @import { Path } from "../core/toml.mjs" */
+import type { ConfigError } from "../core/config.mjs";
+import type { InstalledEngine, ResolvedSearch, SearchState, SearchStep } from "../core/search.mjs";
+import type { Path } from "../core/toml.mjs";
 
-/**
- * @typedef {"clearTimeout" | "SearchService" | "setTimeout" | "UrlbarSearchUtils"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName = "clearTimeout" | "SearchService" | "setTimeout" | "UrlbarSearchUtils";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   UrlbarSearchUtils: "moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs",
@@ -44,49 +42,38 @@ const DEBOUNCE_MS = 500;
 /** A search URL's type (SearchUtils.URL_TYPE.SEARCH). */
 const SEARCH_TYPE = "text/html";
 
-/** @type {ResolvedSearch | null} */
-let config = null;
+let config: ResolvedSearch | null = null;
 /** Whether ConfigHost has handed over a config yet: nothing runs before it. */
 let configured = false;
-/** @type {(path: Path) => number | undefined} the config file's line of a key */
-let lineOf = () => undefined;
-/** @type {ConfigError[]} */
-let errors = [];
-/** @type {{ alias: string, engine: string }[]} every `@alias` the URL bar knows */
-let tokenAliases = [];
-/** @type {Promise<void> | null} */
-let running = null;
+/** The config file's line of a key. */
+let lineOf: (path: Path) => number | undefined = () => undefined;
+let errors: ConfigError[] = [];
+/** Every `@alias` the URL bar knows. */
+let tokenAliases: { alias: string; engine: string }[] = [];
+let running: Promise<void> | null = null;
 let again = false;
-/** @type {number | null} */
-let timer = null;
-/** @type {((done: Promise<void>) => void)[]} settled() calls waiting for the timer */
-const timerWaiters = [];
+let timer: number | null = null;
+/** settled() calls waiting for the timer. */
+const timerWaiters: ((done: Promise<void>) => void)[] = [];
 /** An engine came or went since the timer started: reconcile, not only re-read the aliases. */
 let enginesChanged = false;
 let observing = false;
-/** @type {() => void} */
-let onErrors = () => {};
+let onErrors: () => void = () => {};
 
-/** @returns {SearchState | null} */
-function readState() {
+function readState(): SearchState | null {
   const { state, problem } = parseSearchState(Services.prefs.getStringPref(STATE_PREF, ""));
   // Discarded whole: [search] then applies as on a first run, and the next apply rewrites it.
   if (problem) console.warn(`vimma: ${problem}`);
   return state;
 }
 
-/** @param {SearchState | null} state */
-function writeState(state) {
+function writeState(state: SearchState | null): void {
   if (state) Services.prefs.setStringPref(STATE_PREF, JSON.stringify(state));
   else Services.prefs.clearUserPref(STATE_PREF);
 }
 
-/**
- * The profile's engines as core reads them.
- * @param {SearchEngine[]} engines
- * @returns {InstalledEngine[]}
- */
-function describe(engines) {
+/** The profile's engines as core reads them. */
+function describe(engines: SearchEngine[]): InstalledEngine[] {
   return engines.map((e) => {
     const url = e._urls?.find((u) => u.type === SEARCH_TYPE)?.template;
     return {
@@ -102,16 +89,14 @@ function describe(engines) {
 
 /**
  * Runs one step; a failure is logged and the rest go on.
- * @param {Exclude<SearchStep, { created: string }>} step
- * @returns {Promise<string | null>} the id a create or set-default produced
+ * @returns  the id a create or set-default produced
  */
-async function run(step) {
+async function run(step: Exclude<SearchStep, { created: string }>): Promise<string | null> {
   const s = lazy.SearchService;
-  const byId = (/** @type {string} */ id) => s.getEngineById(id);
+  const byId = (id: string) => s.getEngineById(id);
   // Core plans updates and renames only for the engines Vimma made (SearchState.created), which
   // Firefox keeps as user engines.
-  const userEngine = (/** @type {string} */ id) =>
-    /** @type {UserSearchEngine | null} */ (s.getEngineById(id));
+  const userEngine = (id: string) => s.getEngineById(id) as UserSearchEngine | null;
   switch (step.op) {
     case "create": {
       const engine = await s.addUserEngine({
@@ -151,7 +136,7 @@ async function run(step) {
 }
 
 /** Reconciles once: plan, run, record, report. */
-async function reconcile() {
+async function reconcile(): Promise<void> {
   const previous = readState();
   if (!config && !previous) {
     setErrors([]);
@@ -163,8 +148,7 @@ async function reconcile() {
     engines: describe(await s.getEngines()),
     defaultId: s.defaultEngine?.id ?? "",
   });
-  /** @type {Map<string, string>} */
-  const made = new Map();
+  const made = new Map<string, string>();
   for (const step of plan.steps) {
     try {
       if (step.op === "set-default" && "created" in step) {
@@ -204,15 +188,14 @@ async function reconcile() {
   );
 }
 
-/** @param {ConfigError[]} next */
-function setErrors(next) {
+function setErrors(next: ConfigError[]): void {
   const same = JSON.stringify(next) === JSON.stringify(errors);
   errors = next;
   if (!same) onErrors();
 }
 
 /** The `@aliases` the URL bar knows, with their engines (Firefox's and Vimma's). */
-async function refreshAliases() {
+async function refreshAliases(): Promise<void> {
   try {
     const list = await lazy.UrlbarSearchUtils.tokenAliasEngines();
     tokenAliases = list.flatMap(({ engine, tokenAliases: aliases }) =>
@@ -224,7 +207,7 @@ async function refreshAliases() {
 }
 
 /** One reconcile at a time; a change during one runs another after it. */
-function schedule() {
+function schedule(): Promise<void> {
   if (running) {
     again = true;
     return running;
@@ -242,12 +225,7 @@ function schedule() {
   return running;
 }
 
-/**
- * @param {unknown} _subject
- * @param {string} _topic
- * @param {string | null} data
- */
-function onEngine(_subject, _topic, data) {
+function onEngine(_subject: unknown, _topic: string, data: string | null): void {
   if (data !== "engine-added" && data !== "engine-removed" && data !== "engine-changed") return;
   // Only engines coming or going need a reconcile; an alias changed is ours or the user's.
   if (data !== "engine-changed") enginesChanged = true;
@@ -264,11 +242,13 @@ function onEngine(_subject, _topic, data) {
 export const SearchHost = {
   /**
    * config.toml's `[search]` (core's resolved form; null without the section), applied now.
-   * @param {ResolvedSearch | null} search
-   * @param {(path: Path) => number | undefined} [locate]  the line of a key in the file
-   * @returns {Promise<void>} settled once applied
+   * @param locate  the line of a key in the file
+   * @returns  settled once applied
    */
-  setConfig(search, locate = () => undefined) {
+  setConfig(
+    search: ResolvedSearch | null,
+    locate: (path: Path) => number | undefined = () => undefined,
+  ): Promise<void> {
     config = search;
     lineOf = locate;
     configured = true;
@@ -279,22 +259,18 @@ export const SearchHost = {
     return schedule();
   },
 
-  /**
-   * Called when the problems change (ConfigHost re-reports them).
-   * @param {() => void} fn
-   */
-  set onErrors(fn) {
+  /** Called when the problems change (ConfigHost re-reports them). */
+  set onErrors(fn: () => void) {
     onErrors = fn;
   },
 
   /**
    * Settles once no reconcile is running or waiting for engines to settle, so that a test can
    * act on the engines as Vimma left them.
-   * @returns {Promise<void>}
    */
-  async settled() {
+  async settled(): Promise<void> {
     while (timer !== null || running) {
-      if (timer !== null) await new Promise((resolve) => timerWaiters.push(resolve));
+      if (timer !== null) await new Promise<void>((resolve) => timerWaiters.push(resolve));
       else await running;
     }
   },
@@ -302,10 +278,9 @@ export const SearchHost = {
   /**
    * The engine config.toml's `[search] default` names among `names`, or null: the setup page's
    * current engine.
-   * @param {readonly string[]} names  the profile's visible engines
-   * @returns {string | null}
+   * @param names  the profile's visible engines
    */
-  configuredDefault(names) {
+  configuredDefault(names: readonly string[]): string | null {
     return configuredEngine(config?.default ?? null, names, readState());
   },
 

@@ -17,40 +17,38 @@ const WORKER_URL = "chrome://browser/content/vimma/actors/grep-worker.mjs";
 /** A query's time budget (ms); the parent waits 2,000 ms for a frame's answer. */
 export const GREP_BUDGET_MS = 1000;
 
-/**
- * @typedef {object} Job
- * @property {string} key  the frame's
- * @property {{ text: string }} model  the frame's text model
- * @property {string} query
- * @property {boolean} all  every match up to the count cap (the jump)
- * @property {boolean} firstPerLine  one match a line (recently closed titles and URLs)
- * @property {(reply: MatchReply) => void} resolve
- */
+export type Job = {
+  /** The frame's key. */
+  key: string;
+  /** The frame's text model. */
+  model: { text: string };
+  query: string;
+  /** Every match up to the count cap (the jump). */
+  all: boolean;
+  /** One match a line (recently closed titles and URLs). */
+  firstPerLine: boolean;
+  resolve: (reply: MatchReply) => void;
+};
 
-/**
- * grepText's result (from the worker), null when replaced, or "timeout".
- * @typedef {ReturnType<typeof import("../core/grep.mjs").grepText> | null | "timeout"} MatchReply
- */
+/** grepText's result (from the worker), null when replaced, or "timeout". */
+export type MatchReply = ReturnType<typeof import("../core/grep.mjs").grepText> | null | "timeout";
 
-/** @type {ChromeWorker | null} */
-let worker = null;
-/** @type {Map<string, { text: string }>} the model each frame's text in the worker came from */
-const texts = new Map();
-/** @type {Job[]} */
-let queue = [];
-/** @type {{ id: number, job: Job, timer: number } | null} */
-let running = null;
+let worker: ChromeWorker | null = null;
+/** The model each frame's text in the worker came from. */
+const texts = new Map<string, { text: string }>();
+let queue: Job[] = [];
+let running: { id: number; job: Job; timer: number } | null = null;
 let lastId = 0;
 let lastKey = 0;
 
-function kill() {
+function kill(): void {
   worker?.terminate();
   worker = null;
   texts.clear();
 }
 
 /** Stops the running query: it answers `reply`, and the next one starts. */
-function stopRunning(/** @type {"timeout" | null} */ reply) {
+function stopRunning(reply: "timeout" | null): void {
   if (!running) return;
   clearTimeout(running.timer);
   const { job } = running;
@@ -59,12 +57,12 @@ function stopRunning(/** @type {"timeout" | null} */ reply) {
   job.resolve(reply);
 }
 
-function pump() {
+function pump(): void {
   if (running || !queue.length) return;
-  const job = /** @type {Job} */ (queue.shift());
+  const job = queue.shift()!;
   if (!worker) {
     worker = new ChromeWorker(WORKER_URL, { type: "module" });
-    worker.onmessage = (/** @type {MessageEvent} */ e) => {
+    worker.onmessage = (e: MessageEvent) => {
       if (!running || e.data?.id !== running.id) return;
       clearTimeout(running.timer);
       const done = running.job;
@@ -95,7 +93,7 @@ function pump() {
 }
 
 /** Drops a frame's queued queries (they answer null) and stops its running one. */
-function cancel(/** @type {string} */ key) {
+function cancel(key: string): void {
   queue = queue.filter((job) => {
     if (job.key !== key) return true;
     job.resolve(null);
@@ -112,16 +110,16 @@ export const GrepMatcher = {
 
   /**
    * Runs a frame's query on its text model, replacing that frame's earlier one.
-   * @param {string} key
-   * @param {{ text: string }} model
-   * @param {string} query
-   * @param {boolean} all
-   * @param {boolean} [firstPerLine]
-   * @returns {Promise<MatchReply>}
    */
-  match(key, model, query, all, firstPerLine = false) {
+  match(
+    key: string,
+    model: { text: string },
+    query: string,
+    all: boolean,
+    firstPerLine = false,
+  ): Promise<MatchReply> {
     cancel(key);
-    return new Promise((resolve) => {
+    return new Promise<MatchReply>((resolve) => {
       queue.push({ key, model, query, all, firstPerLine, resolve });
       pump();
     });
@@ -130,9 +128,8 @@ export const GrepMatcher = {
   /**
    * The frame is done (the picker closed, or its document went away): its queries stop, its
    * text leaves the worker, and the worker ends when no frame holds text in it.
-   * @param {string} key
    */
-  drop(key) {
+  drop(key: string): void {
     cancel(key);
     if (texts.delete(key)) worker?.postMessage({ type: "forget", key });
     if (!texts.size && !running && !queue.length) kill();
