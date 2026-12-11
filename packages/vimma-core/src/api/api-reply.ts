@@ -328,10 +328,10 @@ export type Secrets = string | readonly Secret[];
 
 /**
  * The longest secret, as given and as folded (NFKC), in UTF-16 units, whose pattern is built:
- * above a basic pair's base64 at MAX_TOKEN_CHARS (5,464), and below the length at which V8, on a
- * shallow stack, cannot build the pattern (some 6,200 characters; SpiderMonkey builds longer
- * ones), whose error would quote it. A longer secret,
- * such as a long value a recorded call withholds, withholds every text of the call instead.
+ * above a basic pair's base64 at MAX_TOKEN_CHARS (5,464). SpiderMonkey builds patterns of 7,000
+ * characters; V8 about 6,200 on Linux and fewer on macOS. A pattern the engine cannot build fails
+ * with an error that quotes it, so a longer secret, such as a long value a recorded call
+ * withholds, withholds every text of the call instead.
  */
 export const MAX_SECRET_CHARS = 6_000;
 

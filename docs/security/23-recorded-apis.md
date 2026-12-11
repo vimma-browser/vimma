@@ -561,8 +561,8 @@ to RA8 and RA12 hold as they are written.
   token's, [12-agents-mcp.md](12-agents-mcp.md)) matches a character beyond ASCII also
   percent-encoded once or twice as its UTF-8 bytes, up to U+00FF as its one Latin-1 byte, and
   JSON-escaped as its UTF-16 units; a value over 6,000 UTF-16 units as taken or folded
-  (`MAX_SECRET_CHARS`, above every form of a token) withholds every text of the call, so that no
-  pattern is built past the engine's limits. Tests:
+  (`MAX_SECRET_CHARS`, above every form of a token) withholds every text of the call, since a
+  pattern the engine cannot build fails with an error that quotes it. Tests:
   [`a character beyond ASCII matches as its UTF-8 bytes encoded once or twice`](../../packages/vimma-core/test/api-reply.test.ts),
   [`a character up to U+00FF also matches as its one Latin-1 byte`](../../packages/vimma-core/test/api-reply.test.ts),
   [`a character beyond ASCII matches as its JSON escape, past the BMP as a surrogate pair`](../../packages/vimma-core/test/api-reply.test.ts),
