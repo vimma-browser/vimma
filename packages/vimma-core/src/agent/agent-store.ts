@@ -8,7 +8,7 @@
 // agent's replies, the summaries and each task's record lines (agent-chat-v2 Behaviours 21-23),
 // with the title, the provider and two times; never a tool result, an element list, a screenshot
 // or a transcript step line, so no page text a site wrote is kept except as the agent chose to
-// quote it in a reply. The browser's AgentStore.sys.mjs encrypts each record with OSKeyStore
+// quote it in a reply. The browser's AgentStore.sys.mts encrypts each record with OSKeyStore
 // before it is written.
 
 import { CLI_IDS } from "./agent-cli.ts";

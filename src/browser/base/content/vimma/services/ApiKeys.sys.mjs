@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The tokens of the service files' services (docs/specs/agent-apis.md behaviours 5 to 8, decision 6),
-// kept as the built-in agent's API keys are (agent/AgentKeys.sys.mjs): one login per service, of
+// kept as the built-in agent's API keys are (agent/AgentKeys.sys.mts): one login per service, of
 // the origin chrome://vimma-api, whose password is the token and the origin of the `base` it was
 // entered for, encrypted with OSKeyStore. The origin binds the token: a service whose `base`
 // later names another origin (an edited or pulled apis/) gets no token until one is entered

@@ -32,11 +32,11 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/submit-marks.mjs": typeof import("../src/browser/base/content/vimma/actors/submit-marks.mjs");
   "chrome://browser/content/vimma/actors/text-model.mjs": typeof import("../src/browser/base/content/vimma/actors/text-model.mjs");
   "chrome://browser/content/vimma/actors/user-gesture.mjs": typeof import("../src/browser/base/content/vimma/actors/user-gesture.mjs");
-  "chrome://browser/content/vimma/agent/AgentChat.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mjs");
-  "chrome://browser/content/vimma/agent/AgentCli.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mjs");
-  "chrome://browser/content/vimma/agent/AgentExport.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentExport.sys.mjs");
-  "chrome://browser/content/vimma/agent/AgentKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mjs");
-  "chrome://browser/content/vimma/agent/AgentStore.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentStore.sys.mjs");
+  "chrome://browser/content/vimma/agent/AgentChat.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts");
+  "chrome://browser/content/vimma/agent/AgentCli.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts");
+  "chrome://browser/content/vimma/agent/AgentExport.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentExport.sys.mts");
+  "chrome://browser/content/vimma/agent/AgentKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts");
+  "chrome://browser/content/vimma/agent/AgentStore.sys.mjs": typeof import("../src/browser/base/content/vimma/agent/AgentStore.sys.mts");
   "chrome://browser/content/vimma/config/BookmarksFile.sys.mjs": typeof import("../src/browser/base/content/vimma/config/BookmarksFile.sys.mjs");
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs": typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mjs");
   "chrome://browser/content/vimma/core/actions.mjs": typeof import("../src/browser/base/content/vimma/core/actions.mjs");

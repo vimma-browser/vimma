@@ -19,7 +19,7 @@ state, the agent workspace, the caps of `[mcp]`, a page's card fields and the no
 `vimma.js` hands its `init`.
 `SavedFile.sys.mjs` writes a file of the user's own to the download folder under a name not in
 use, mode 0600, and lists it as a finished download: the conversation export
-(`agent/AgentExport.sys.mjs`) and `:api export` (`host/api-ops.mjs`) call it.
+(`agent/AgentExport.sys.mts`) and `:api export` (`host/api-ops.mjs`) call it.
 `end-process.mjs` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
 

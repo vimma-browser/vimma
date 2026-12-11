@@ -13,7 +13,7 @@
 // from the loop's events and the gate's events for its connection, which the chat window
 // (ui/agent-chat.mjs) draws. Each conversation is also kept across restarts (B15, Behaviour
 // 19-23): its messages, the agent's replies and Vimma's own task summaries, never page text or
-// tool output, encrypted in its own file (AgentStore.sys.mjs). A reopened or cleared one sends the
+// tool output, encrypted in its own file (AgentStore.sys.mts). A reopened or cleared one sends the
 // model only those. Its tabs are in a container of its own inside the agent workspace, made with
 // its first tab and deleted with it (agent-chat-v2 Behaviours 36-41, WorkspaceStore). Until the feature is finished its pref keeps it off.
 
@@ -76,10 +76,17 @@ import { exportConversation } from "./AgentExport.sys.mjs";
 import { AgentKeys } from "./AgentKeys.sys.mjs";
 import { AgentStore } from "./AgentStore.sys.mjs";
 
-/**
- * @typedef {"clearTimeout" | "setInterval" | "setTimeout" | "VimmaControl"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+import type { TaskResult } from "../core/agent-loop.mjs";
+import type { ChatMessage, Provider } from "../core/agent-providers.mjs";
+import type { CoveredTally, StoredEntry } from "../core/agent-store.mjs";
+import type { CallToolResult, Failure } from "../core/agent-results.mjs";
+import type { ModelState } from "../core/agent-setup.mjs";
+import type { AgentProviderConfig } from "../core/config.mjs";
+import type { AgentConn } from "../ctl/agent-commands.mjs";
+import type { GateEvent } from "../host/AgentGate.sys.mjs";
+
+type LazyName = "clearTimeout" | "setInterval" | "setTimeout" | "VimmaControl";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   setInterval: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -89,23 +96,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 /**
- * @typedef {import("../core/config.mjs").AgentProviderConfig} AgentProviderConfig
- * @typedef {import("../core/agent-loop.mjs").TaskResult} TaskResult
- * @typedef {import("../core/agent-loop.mjs").TaskEvent} TaskEvent
- * @typedef {import("../core/agent-providers.mjs").ChatMessage} ChatMessage
- * @typedef {{ id: number, conn: string, title: string, provider: AgentProviderConfig,
- *   state: import("../ctl/agent-commands.mjs").AgentConn, messages: ChatMessage[],
- *   task: { stop(): void, steer(text: string): void } | null, starting: boolean, attempt: number,
- *   stopped: boolean,
- *   budget: Budget | null, done: Promise<TaskResult> | null,
- *   last: { outcome: string, error?: string } | null, transcript: Transcript,
- *   confirmed: string | null, granted: boolean, asking: boolean, uid: string, created: number,
- *   used: number, stored: StoredEntry[], taskStart: number, urls: unknown[], record: string[],
- *   generation: number, asked: Map<number, number>, open: Set<number>,
- *   late: Map<number, string[]>, writes: { method: string, url: string, generation: number }[],
- *   cli: { model: string, tools: string[] | null } | null, costNoted: boolean,
- *   held: { text: string, ask: boolean }[], storedWith: string | null }} Conversation
- *   `confirmed`: the endpoint (or `cli:<id>`, core noticeTarget) whose notice of what leaves the
+ * `confirmed`: the endpoint (or `cli:<id>`, core noticeTarget) whose notice of what leaves the
  *   machine the user answered y to (Behaviour 5); `cli`: what an agent CLI reported when its
  *   last run started, for the header (builtin-agent-cli C7); `costNoted`: the transcript said
  *   that max_cost does not apply to its CLI (C13); `held`: messages sent while an agent CLI
@@ -122,29 +113,60 @@ ChromeUtils.defineESModuleGetters(lazy, {
  *   task that ends after the next one began, for its summary; `writes`: API writes allowed and
  *   not yet ended, with the generation each was asked in (agent-chat-v2 Behaviour 21);
  *   `storedWith`: where its last save went, as its transcript was told (tellStored)
- * @typedef {import("../core/agent-store.mjs").StoredEntry} StoredEntry
  */
+type Conversation = {
+  id: number;
+  conn: string;
+  title: string;
+  provider: AgentProviderConfig;
+  state: AgentConn;
+  messages: ChatMessage[];
+  task: { stop(): void; steer(text: string): void } | null;
+  starting: boolean;
+  attempt: number;
+  stopped: boolean;
+  budget: Budget | null;
+  done: Promise<TaskResult> | null;
+  last: { outcome: string; error?: string } | null;
+  transcript: Transcript;
+  confirmed: string | null;
+  granted: boolean;
+  asking: boolean;
+  uid: string;
+  created: number;
+  used: number;
+  stored: StoredEntry[];
+  taskStart: number;
+  urls: unknown[];
+  record: string[];
+  generation: number;
+  asked: Map<number, number>;
+  open: Set<number>;
+  late: Map<number, string[]>;
+  writes: { method: string; url: string; generation: number }[];
+  cli: { model: string; tools: string[] | null } | null;
+  costNoted: boolean;
+  held: { text: string; ask: boolean }[];
+  storedWith: string | null;
+};
 
 /** A conversation's title: the first line of its first message, cut at 40 columns (Behaviour 19). */
 const TITLE_COLUMNS = 40;
 
-/** @type {Map<number, Conversation>} */
-const conversations = new Map();
+const conversations: Map<number, Conversation> = new Map();
 let nextId = 1;
 /** Request ids for `agent-cancel`, unique across conversations. */
 let nextRid = 1;
-/** @type {Set<() => void>} */
-const listeners = new Set();
-/** Saves under way, which `flush` waits for. @type {Set<Promise<void>>} */
-const saves = new Set();
-/** @type {Promise<void> | null} the stored conversations' first read, once started */
-let restoring = null;
+const listeners: Set<() => void> = new Set();
+/** Saves under way, which `flush` waits for. */
+const saves: Set<Promise<void>> = new Set();
+/** The stored conversations' first read, once started. */
+let restoring: Promise<void> | null = null;
 /**
  * The model picked in the window this session (Behaviour 7), which new conversations use until
  * a restart; `[agent] default` changes only when the user asks for it.
- * @type {AgentProviderConfig | null}
  */
-let chosen = null;
+let chosen: AgentProviderConfig | null = null;
 /** `[agent]`'s providers as last read, to tell a changed file from one read again. */
 let providersRead = "";
 /**
@@ -152,9 +174,8 @@ let providersRead = "";
  * (agent-chat-v2 Behaviour 20), each with the tabs its open question counted: `y` gives those
  * only, so a tab that came to qualify after the question (a restore later in the session, an
  * undone close) is not given under a yes to fewer.
- * @type {Map<number, WeakRef<MozTabbrowserTab>[]>}
  */
-const tabsToOffer = new Map();
+const tabsToOffer: Map<number, WeakRef<MozTabbrowserTab>[]> = new Map();
 /** `keep_days` runs at start and then once a day (Behaviour 20). */
 const PRUNE_EVERY_MS = 86_400_000;
 
@@ -184,9 +205,8 @@ function changed() {
  * What conversation `c`'s file holds: with the record lines of a stopped task still finishing,
  * oldest first, before the running task's, so that a line on disk stays there until its task's
  * summary takes it (M79).
- * @param {Conversation} c
  */
-function fileOf(c) {
+function fileOf(c: Conversation) {
   const late = [...c.late.keys()].sort((a, b) => a - b).flatMap((g) => c.late.get(g) ?? []);
   return storedRecord({ ...c, record: [...late, ...c.record] });
 }
@@ -194,21 +214,19 @@ function fileOf(c) {
 /**
  * The covered writes' lines of each running task's record (agent-chat-v2 V32), by its record
  * lines, which a new task replaces with an array of its own.
- * @type {WeakMap<string[], Map<string, import("../core/agent-store.mjs").CoveredTally>>}
  */
-const coveredTallies = new WeakMap();
+const coveredTallies: WeakMap<string[], Map<string, CoveredTally>> = new WeakMap();
 
-/** @param {{ tool: string, what?: Record<string, unknown> }} q */
-const isApiWrite = (q) => q.tool === "vimma_api_call" && !!q.what?.write;
+const isApiWrite = (q: { tool: string; what?: Record<string, unknown> }) =>
+  q.tool === "vimma_api_call" && !!q.what?.write;
 
 /**
  * Record line `line` of the task of `generation` (agent-chat-v2 Behaviour 21, M79): with the
  * running task's lines while that task runs, kept for its summary while a stopped task still
  * finishes after the next one began, else after the summary of the last task that ended. Saved
  * at once, so a line of a running task survives a crash.
- * @param {Conversation} c @param {number} generation @param {string} line
  */
-function addLine(c, generation, line) {
+function addLine(c: Conversation, generation: number, line: string) {
   if (!c.open.has(generation)) c.stored = [...addRecordLine(c.stored, line)];
   else if (generation === c.generation) c.record.push(line);
   else c.late.set(generation, [...(c.late.get(generation) ?? []), line]);
@@ -218,9 +236,8 @@ function addLine(c, generation, line) {
 /**
  * The gate's events about a conversation's connection go into its transcript (a step's words
  * and outcome, a checkpoint); every gate change may end or make a grant, so the window redraws.
- * @param {import("../host/AgentGate.sys.mjs").GateEvent} [event]
  */
-function onGate(event) {
+function onGate(event?: GateEvent) {
   if (event?.kind === "wrote") {
     // agent-chat-v2 Behaviour 21: Vimma's line for an API write, made when the call ended, in
     // the task that asked it: the first write of the same request its yes left waiting. A write
@@ -305,9 +322,8 @@ function onGate(event) {
 /**
  * A task's end, told outside its chat window (docs/specs/agent-chat-v2.md Behaviours 6-7) by
  * its end line; a deleted conversation's task tells nothing.
- * @param {Conversation} c
  */
-function noticeEnd(c) {
+function noticeEnd(c: Conversation) {
   if (!conversations.has(c.id)) return;
   // The end line itself, not the hint under it (Behaviour 12).
   const end = [...c.transcript.entries].reverse().find((e) => e.kind === "end")?.text ?? "";
@@ -322,36 +338,32 @@ let gateListening = false;
  * Behaviour 5, V3): its clock stands while every call it has in flight waits on one. Looked at
  * on every gate change and at the end of each of its calls; its next command or line of output
  * starts the clock again at once (startCli, AgentCli's onCommand).
- * @param {Conversation} c
  */
-function syncClock(c) {
+function syncClock(c: Conversation) {
   if (!c.task || !c.budget?.cli) return;
   const inFlight = lazy.VimmaControl.ticketInFlight(c.conn);
   c.budget.waiting(cliClockPaused(AgentGate.waiting, c.conn, inFlight), Date.now());
 }
 
 /** The parent process's fetch: requests from the system principal, with no page's cookies. */
-const parentFetch = (/** @type {string} */ url, /** @type {RequestInit} */ init) =>
-  fetch(url, init);
+const parentFetch = (url: string, init: RequestInit) => fetch(url, init);
 
 const config = () => McpHost.agentConfig;
 
 /** A signal that aborts after `ms`: this module's global has no AbortSignal.timeout. */
-function timeout(/** @type {number} */ ms) {
+function timeout(ms: number) {
   const controller = new AbortController();
   lazy.setTimeout(() => controller.abort(), ms);
   return controller.signal;
 }
 
-/** @param {number} id */
-function conversation(id) {
+function conversation(id: number) {
   const c = conversations.get(id);
   if (!c) throw new Error(`no agent conversation ${id}`);
   return c;
 }
 
-/** @param {string} text */
-function titleOf(text) {
+function titleOf(text: string) {
   const line = text.split("\n").find((l) => l.trim()) ?? "";
   return [...line.trim()].slice(0, TITLE_COLUMNS).join("") || "New conversation";
 }
@@ -360,9 +372,8 @@ function titleOf(text) {
  * Vimma's line in a conversation that is not kept with the system keyring (B15, Since changed,
  * issue #1784), with the detail Enter shows: where it went, so that a conversation is never lost
  * at quit without a word.
- * @type {Record<"passwords" | "NotEncrypted" | "unwritten", [string, string]>}
  */
-const STORED_LINES = {
+const STORED_LINES: Record<"passwords" | "NotEncrypted" | "unwritten", [string, string]> = {
   passwords: [
     "stored with the key of Firefox's saved passwords: the system keyring did not answer",
     "It is protected as saved passwords are: by the primary password when one is set, " +
@@ -382,9 +393,8 @@ const STORED_LINES = {
 /**
  * Tells conversation `c` where its last save went, or where its file was read from, when that
  * is not what it was last told: the keyring only when it was told otherwise before.
- * @param {Conversation} c @param {"keyring" | keyof typeof STORED_LINES} where
  */
-function tellStored(c, where) {
+function tellStored(c: Conversation, where: "keyring" | keyof typeof STORED_LINES) {
   const before = c.storedWith;
   if (before === where) return;
   c.storedWith = where;
@@ -399,15 +409,14 @@ function tellStored(c, where) {
  * Writes conversation `c`'s file, encrypted, once it holds a message: what it stored, never its
  * tool results (B15). A save that fails (nothing to encrypt it with, a full disk) leaves it in
  * memory only, and the conversation says so.
- * @param {Conversation} c
  */
-function persist(c) {
+function persist(c: Conversation) {
   // A deleted conversation's task may still end after its file went: nothing comes back.
   if (!c.stored.length || conversations.get(c.id) !== c) return;
   const save = AgentStore.save(fileOf(c)).then(
     (where) => tellStored(c, where),
     (e) => {
-      const name = /** @type {Thrown} */ (e)?.name;
+      const name = (e as Thrown)?.name;
       // Only the error's name: its text could carry what was being written.
       console.error("vimma agent: a conversation could not be stored", name);
       tellStored(c, name === "NotEncrypted" ? "NotEncrypted" : "unwritten");
@@ -420,16 +429,19 @@ function persist(c) {
 /**
  * A conversation's in-memory parts, on a connection of its own that starts without a grant (B5):
  * a new one, or a stored one read back.
- * @param {{ provider: AgentProviderConfig, title: string, uid?: string, created?: number,
- *   used?: number, stored?: StoredEntry[] }} o
- * @returns {Conversation}
  */
-function make(o) {
+function make(o: {
+  provider: AgentProviderConfig;
+  title: string;
+  uid?: string;
+  created?: number;
+  used?: number;
+  stored?: StoredEntry[];
+}): Conversation {
   const id = nextId++;
   const now = Date.now();
   const stored = o.stored ?? [];
-  /** @type {Conversation} */
-  const c = {
+  const c: Conversation = {
     id,
     conn: `${BUILTIN_CONN_PREFIX}${id}`,
     title: o.title,
@@ -486,9 +498,8 @@ function make(o) {
 /**
  * The conversation leaves memory with its connection, its grant and its claim on its tabs, and
  * its tabs lose their mark unless it leaves as a restart does (agent-chat-v2 V11).
- * @param {Conversation} c @param {boolean} [restart]
  */
-function drop(c, restart = false) {
+function drop(c: Conversation, restart = false) {
   AgentChat.stop(c.id);
   AgentGate.disconnect(c.conn);
   forgetAgentConnection(c.conn);
@@ -501,10 +512,9 @@ function drop(c, restart = false) {
 /**
  * The summary Vimma stores for a task that ended (B15): outcome, counts and hosts, then the
  * task's record lines (agent-chat-v2 Behaviour 22).
- * @param {Conversation} c @param {string} outcome
- * @param {number} generation  the task's: a stopped task may end after the next one began
+ * @param generation  the task's: a stopped task may end after the next one began
  */
-function summarize(c, outcome, generation) {
+function summarize(c: Conversation, outcome: string, generation: number) {
   const status = c.budget?.status();
   const text = taskSummary({
     outcome,
@@ -527,9 +537,8 @@ function summarize(c, outcome, generation) {
 /**
  * Deletes conversation `uid`'s container with its tabs and site data (agent-chat-v2 Behaviour
  * 40). A failure is logged: the next start's cleanup deletes what is left.
- * @param {string} uid
  */
-async function deleteContainer(uid) {
+async function deleteContainer(uid: string) {
   try {
     await AgentTabOwners.deleteContainer(uid);
   } catch (e) {
@@ -538,8 +547,8 @@ async function deleteContainer(uid) {
 }
 
 /** `keep_days` in force when it last ran, so a changed value runs it again. */
-let prunedWith = /** @type {number | null | undefined} */ (undefined);
-let pruneTimer = /** @type {number | null} */ (null);
+let prunedWith: number | null | undefined = undefined;
+let pruneTimer: number | null = null;
 
 /** config.toml was read: `keep_days` runs at start, when it changes, and once a day. */
 function onConfig() {
@@ -562,9 +571,8 @@ function onConfig() {
 /**
  * A stopped task no longer counts: it starts no further step, though a step already running
  * finishes (Behaviour 16).
- * @param {Conversation} c
  */
-const isRunning = (c) => (c.task !== null && !c.stopped) || c.starting;
+const isRunning = (c: Conversation) => (c.task !== null && !c.stopped) || c.starting;
 
 /**
  * Whether a task of `c` offers its model the API tools (docs/specs/agent-apis.md decision 11,
@@ -573,9 +581,8 @@ const isRunning = (c) => (c.task !== null && !c.stopped) || c.starting;
  * MCP on, proposals not off, a name nothing else holds, and the task sent with Enter, under the
  * conversation's grant. A task without the grant is offered them for no seen list, so that its
  * tool list tells it nothing of the user's recordings before a yes (RA8). Read for each request.
- * @param {Conversation} c
  */
-function offersApis(c) {
+function offersApis(c: Conversation) {
   if (ApiHost.servicesFor(c.conn).length > 0) return true;
   const mcp = McpHost.config;
   return (
@@ -589,10 +596,13 @@ function offersApis(c) {
 /**
  * One tool call of conversation `c`, as an agent command on its connection, its result as the
  * text vimma-ctl mcp gives an MCP agent. Stopping the task withdraws a question it waits on.
- * @param {Conversation} c @param {string} name @param {Record<string, unknown>} args
- * @param {{ signal: AbortSignal }} opts
  */
-async function runTool(c, name, args, { signal }) {
+async function runTool(
+  c: Conversation,
+  name: string,
+  args: Record<string, unknown>,
+  { signal }: { signal: AbortSignal },
+) {
   const mapped = toolCommand(name, args);
   if (!mapped) {
     return failureResult({ kind: "refused", code: "invalid-args", message: `no tool ${name}` });
@@ -632,14 +642,15 @@ async function runTool(c, name, args, { signal }) {
   return failureResult(failure, name);
 }
 
-/**
- * One run of a tool call: its result, or the failure that refused it.
- * @param {Conversation} c @param {string} name @param {Record<string, unknown>} args
- * @param {{ command: string, args: Record<string, unknown> }} mapped @param {number} rid @param {AbortSignal} signal
- * @returns {Promise<import("../core/agent-results.mjs").CallToolResult
- *   | import("../core/agent-results.mjs").Failure>}
- */
-async function runOnce(c, name, args, mapped, rid, signal) {
+/** One run of a tool call: its result, or the failure that refused it. */
+async function runOnce(
+  c: Conversation,
+  name: string,
+  args: Record<string, unknown>,
+  mapped: { command: string; args: Record<string, unknown> },
+  rid: number,
+  signal: AbortSignal,
+): Promise<CallToolResult | Failure> {
   const withdraw = () => c.state.cancels?.get(rid)?.();
   signal.addEventListener("abort", withdraw);
   const asked = Date.now();
@@ -667,10 +678,8 @@ async function runOnce(c, name, args, mapped, rid, signal) {
  * Why a task may not go to `provider` now, or null: an endpoint that config.toml's rules
  * refuse, or an agent CLI while that feature is off or with `local_only`, since Vimma cannot
  * see where a CLI sends what it reads (builtin-agent-cli Behaviour 6, C11).
- * @param {AgentProviderConfig} provider @param {boolean} localOnly
- * @returns {string | null}
  */
-function providerRefusal(provider, localOnly) {
+function providerRefusal(provider: AgentProviderConfig, localOnly: boolean): string | null {
   if (provider.kind !== "cli") return checkEndpoint(provider.endpoint, { localOnly });
   if (!AgentCli.enabled) return `agent CLIs are turned off (${CLI_ENABLED_PREF})`;
   if (!Object.hasOwn(CLIS, provider.cli ?? "")) return "this provider names no supported CLI";
@@ -682,9 +691,8 @@ function providerRefusal(provider, localOnly) {
  * Whether a message sent while `provider`'s task runs reaches that task: a model's loop and a
  * CLI with a live input take it at their next turn; a CLI without one (Codex) does not
  * (builtin-agent-cli Behaviour 10).
- * @param {AgentProviderConfig} provider
  */
-function takesSteering(provider) {
+function takesSteering(provider: AgentProviderConfig) {
   if (provider.kind !== "cli") return true;
   return Object.hasOwn(CLIS, provider.cli ?? "") && CLIS[provider.cli ?? ""]?.live === true;
 }
@@ -694,9 +702,8 @@ function takesSteering(provider) {
  * done starts the next run with them, in one message; any other end leaves them unsent, and
  * the transcript says so, since a task the user stopped, or that failed or met its budget,
  * should not be followed by one nobody started.
- * @param {Conversation} c @param {string} outcome
  */
-function releaseHeld(c, outcome) {
+function releaseHeld(c: Conversation, outcome: string) {
   const held = c.held.splice(0);
   if (!held.length || !conversations.has(c.id)) return;
   const what = held.length === 1 ? "the message" : `${held.length} messages`;
@@ -708,7 +715,7 @@ function releaseHeld(c, outcome) {
     return;
   }
   const text = held.map((h) => h.text).join("\n\n");
-  const ask = /** @type {{ ask: boolean }} */ (held.at(-1)).ask;
+  const ask = (held.at(-1) as { ask: boolean }).ask;
   AgentChat.send(c.id, text, { ask, held: true }).then(
     (r) => {
       if (!("refused" in r) || !conversations.has(c.id)) return;
@@ -723,9 +730,8 @@ function releaseHeld(c, outcome) {
  * An agent CLI's run of conversation `c` (builtin-agent-cli Behaviour 7-16): its stream's
  * replies and own-tool steps go into the transcript, its steps in the browser come from the
  * gate (onGate), and what it reported at its start is kept for the header.
- * @param {Conversation} c @param {string} text @param {Budget} budget
  */
-function startCli(c, text, budget) {
+function startCli(c: Conversation, text: string, budget: Budget) {
   const cli = CLIS[c.provider.cli ?? ""];
   if (cli && !c.costNoted) {
     c.costNoted = true;
@@ -770,8 +776,7 @@ function startCli(c, text, budget) {
       }
       // The CLI's context is not Vimma's: only the message and its reply join the
       // conversation a model provider would be sent after a change of provider.
-      /** @type {import("../core/agent-providers.mjs").ChatMessage[]} */
-      const messages = [...c.messages, { role: "user", text }];
+      const messages: ChatMessage[] = [...c.messages, { role: "user", text }];
       if (result.reply) messages.push({ role: "assistant", text: result.reply, toolCalls: [] });
       // Its own estimate, for the end line (Behaviour 15).
       const cost =
@@ -786,9 +791,8 @@ function startCli(c, text, budget) {
 /**
  * The key for `provider`'s requests: the one stored for its name and endpoint, or none (a
  * local server takes none).
- * @param {AgentProviderConfig} provider
  */
-async function keyFor(provider) {
+async function keyFor(provider: AgentProviderConfig) {
   if (!(await AgentKeys.has(provider.name))) return "";
   return (await AgentKeys.get(provider.name, provider.endpoint)) ?? "";
 }
@@ -798,7 +802,7 @@ async function keyFor(provider) {
  * whole (a copy): the window hands it back as the session's choice (`choose`), which new
  * conversations take, vision and prices included.
  */
-function view(/** @type {Conversation} */ c) {
+function view(c: Conversation) {
   return {
     id: c.id,
     conn: c.conn,
@@ -819,9 +823,8 @@ function view(/** @type {Conversation} */ c) {
 export const AgentChat = {
   /**
    * A new conversation, on a connection of its own that starts without a grant (B5).
-   * @param {{ provider: AgentProviderConfig, title?: string }} opts
    */
-  create({ provider, title = "" }) {
+  create({ provider, title = "" }: { provider: AgentProviderConfig; title?: string }) {
     const c = make({ provider, title });
     changed();
     return view(c);
@@ -832,14 +835,17 @@ export const AgentChat = {
    * without (Enter) the key press grants the conversation's connection. A message sent while a
    * task runs reaches the model at its next turn; with an agent CLI without a live input, it
    * is held and starts the next run when the task ends (builtin-agent-cli Behaviour 10).
-   * @param {number} id @param {string} text
-   * @param {{ ask?: boolean, held?: boolean }} [opts]  `held`: the held messages' own run, whose
-   *   transcript line was written when they were sent
-   * @returns {Promise<{ started: true } | { steered: true } | { held: true }
-   *   | { refused: string, pick?: true }>}
-   *   `pick`: the conversation's model is not there, and the window opens the picker
+   * @param opts  `held`: the held messages' own run, whose transcript line was written when they
+   *   were sent
+   * @returns  `pick`: the conversation's model is not there, and the window opens the picker
    */
-  async send(id, text, { ask = false, held = false } = {}) {
+  async send(
+    id: number,
+    text: string,
+    { ask = false, held = false }: { ask?: boolean; held?: boolean } = {},
+  ): Promise<
+    { started: true } | { steered: true } | { held: true } | { refused: string; pick?: true }
+  > {
     const c = conversation(id);
     const max = config()?.maxRunning ?? AGENT_DEFAULTS.maxRunning;
     const localOnly = config()?.localOnly ?? false;
@@ -912,10 +918,7 @@ export const AgentChat = {
       if (stale()) return { refused: "the conversation was stopped" };
       c.starting = false;
       changed();
-      console.error(
-        "vimma agent: the provider's key could not be read",
-        /** @type {Thrown} */ (e)?.name,
-      );
+      console.error("vimma agent: the provider's key could not be read", (e as Thrown)?.name);
       return { refused: `the key of ${c.provider.name} could not be read` };
     }
     if (stale()) return { refused: "the conversation was stopped" };
@@ -964,7 +967,7 @@ export const AgentChat = {
       ? startCli(c, text, budget)
       : startTask({
           // A model provider: an agent CLI's kind went to startCli.
-          provider: /** @type {import("../core/agent-providers.mjs").Provider} */ (c.provider),
+          provider: c.provider as Provider,
           fetch: parentFetch,
           key,
           system: AGENT_INSTRUCTIONS,
@@ -1018,7 +1021,7 @@ export const AgentChat = {
     // that the recording's notice with its counts is not hidden by it, in a `finally`, so that
     // nothing before it keeps the recording running, and in the same turn, so that nothing more
     // is observed in between.
-    const endRecording = (/** @type {boolean} */ mine) => {
+    const endRecording = (mine: boolean) => {
       if (mine) endRecordingOf(c.conn, "task-ended");
     };
     c.done = handle.done.then(
@@ -1062,18 +1065,15 @@ export const AgentChat = {
 
   /**
    * The text of the conversation's last task, for `r` (agent-chat-v2 Behaviour 14).
-   * @param {number} id
    */
-  lastTask(id) {
+  lastTask(id: number) {
     return lastTaskText(conversation(id).stored);
   },
 
   /**
    * The running task's result, once it ends; the last one when none runs.
-   * @param {number} id
-   * @returns {Promise<TaskResult>}
    */
-  done(id) {
+  done(id: number): Promise<TaskResult> {
     const c = conversation(id);
     if (!c.done) return Promise.reject(new Error("no task was sent"));
     return c.done;
@@ -1082,9 +1082,8 @@ export const AgentChat = {
   /**
    * `s`, `:agent stop` (Behaviour 16): the request to the model is aborted, a question waiting
    * is withdrawn, no further step starts, and the conversation's grant ends.
-   * @param {number} id
    */
-  stop(id) {
+  stop(id: number) {
     const c = conversation(id);
     c.starting = false;
     if (c.task) c.stopped = true;
@@ -1105,11 +1104,9 @@ export const AgentChat = {
   /**
    * A one-time ticket that lets an agent CLI's `vimma-ctl mcp` act as this conversation
    * (docs/specs/builtin-agent-cli.md C1, C3), until the conversation stops or is deleted.
-   * @param {number} id @param {string} label  the CLI's name, for the notice of a refused
-   *   second connection
-   * @returns {Promise<{ ticket: string, port: number }>}
+   * @param label  the CLI's name, for the notice of a refused second connection
    */
-  issueTicket(id, label) {
+  issueTicket(id: number, label: string): Promise<{ ticket: string; port: number }> {
     const c = conversation(id);
     return lazy.VimmaControl.issueTicket({ conn: c.conn, state: c.state, label });
   },
@@ -1123,10 +1120,9 @@ export const AgentChat = {
    * `d` (Behaviour 19): the conversation goes, with its file, its connection, its grant, its
    * claim on its tabs, and its container with those tabs, its cookies and its site data
    * (agent-chat-v2 Behaviour 40).
-   * @param {number} id
-   * @returns {Promise<void>} settled once its file and its container are removed
+   * @returns  settled once its file and its container are removed
    */
-  async delete(id) {
+  async delete(id: number): Promise<void> {
     const c = conversations.get(id);
     if (!c) return;
     drop(c);
@@ -1156,9 +1152,8 @@ export const AgentChat = {
    * The conversations' containers whose conversation is neither stored nor in memory are
    * deleted, with their tabs and site data (agent-chat-v2 V26): at startup, and after
    * `:agent forget all`. A file the keyring cannot read still keeps its container.
-   * @returns {Promise<void>}
    */
-  async cleanContainers() {
+  async cleanContainers(): Promise<void> {
     try {
       const stored = await AgentStore.ids();
       // Read when the plan is made, after the workspaces are: a conversation that opened its
@@ -1173,9 +1168,8 @@ export const AgentChat = {
   /**
    * The stored conversations, read once (Behaviour 19-21): each starts with a clean context and
    * no grant. Settled when read, or when the store could not be read.
-   * @returns {Promise<void>}
    */
-  restore() {
+  restore(): Promise<void> {
     restoring ??= (async () => {
       try {
         const known = new Set([...conversations.values()].map((c) => c.uid));
@@ -1183,7 +1177,7 @@ export const AgentChat = {
           if (known.has(r.id)) continue;
           const stored = cutOff(r.entries);
           const c = make({
-            provider: /** @type {AgentProviderConfig} */ (r.provider),
+            provider: r.provider as AgentProviderConfig,
             title: r.title,
             uid: r.id,
             created: r.created,
@@ -1224,9 +1218,8 @@ export const AgentChat = {
   /**
    * `keep_days` (Behaviour 20): conversations not used for that many days go, files and all.
    * A conversation's file is written whenever it is used, so its time is its last use.
-   * @returns {Promise<void>}
    */
-  async prune() {
+  async prune(): Promise<void> {
     // After a read under way, so a conversation whose file goes is not read back into memory.
     await restoring;
     const keepDays = config()?.keepDays ?? null;
@@ -1256,27 +1249,23 @@ export const AgentChat = {
     await Promise.allSettled([...saves]);
   },
 
-  /** @param {number} id */
-  get(id) {
+  get(id: number) {
     return view(conversation(id));
   },
 
   /**
    * What the window draws of a conversation: its transcript, read only.
-   * @param {number} id
-   * @returns {Readonly<Transcript>}
    */
-  transcript(id) {
+  transcript(id: number): Readonly<Transcript> {
     return conversation(id).transcript;
   },
 
   /**
    * The model picker's choice (Behaviour 7): the conversation's next task goes to `provider`.
    * Refused while a task runs, so a task never changes where its page text goes.
-   * @param {number} id @param {AgentProviderConfig} provider
-   * @returns {string | null} why not
+   * @returns  why not
    */
-  setProvider(id, provider) {
+  setProvider(id: number, provider: AgentProviderConfig): string | null {
     const c = conversation(id);
     if (isRunning(c)) return "a task is running; s stops it";
     const refused = providerRefusal(provider, config()?.localOnly ?? false);
@@ -1298,29 +1287,26 @@ export const AgentChat = {
 
   /**
    * The picker's choice for new conversations until a restart (Behaviour 7).
-   * @param {AgentProviderConfig | null} provider
    */
-  choose(provider) {
+  choose(provider: AgentProviderConfig | null) {
     chosen = provider;
   },
 
   /**
    * Whether each local provider's server still lists its model, by providerKey (Behaviour 7):
    * asked only while the picker is open, and only of the providers' own endpoints.
-   * @param {AgentProviderConfig[]} providers
-   * @returns {Promise<Map<string, import("../core/agent-setup.mjs").ModelState>>}
    */
-  async modelStates(providers) {
+  async modelStates(providers: AgentProviderConfig[]): Promise<Map<string, ModelState>> {
     const states = await Promise.all(
       providers.map(
         async (p) =>
-          /** @type {const} */ ([
+          [
             providerKey(p),
             // An agent CLI's model is its program, there or not (builtin-agent-cli C4).
             p.kind === "cli"
               ? await AgentCli.availability(p)
               : await localModelState(parentFetch, p, { timeout }),
-          ]),
+          ] as const,
       ),
     );
     return new Map(states);
@@ -1329,9 +1315,8 @@ export const AgentChat = {
   /**
    * Whether the next task must first say what leaves the machine (Behaviour 5): its provider
    * is off this machine and no y to it was given for this conversation and endpoint.
-   * @param {number} id
    */
-  needsNotice(id) {
+  needsNotice(id: number) {
     const c = conversation(id);
     // An agent CLI is never local: Vimma cannot see where it sends (builtin-agent-cli C11).
     const local = c.provider.kind !== "cli" && isLocalEndpoint(c.provider.endpoint);
@@ -1342,10 +1327,12 @@ export const AgentChat = {
    * `E`, `e`, `:agent export [reply]` (agent-export behaviours 1 to 5): the conversation as it
    * is stored, without a running task, or with `entry` (a transcript index) the final reply of
    * the task it belongs to, written to the download folder.
-   * @param {number} id @param {{ entry?: number }} [opts]
-   * @returns {Promise<{ text: string, error?: true }>} the notice
+   * @returns  the notice
    */
-  async exportFile(id, { entry } = {}) {
+  async exportFile(
+    id: number,
+    { entry }: { entry?: number } = {},
+  ): Promise<{ text: string; error?: true }> {
     const c = conversation(id);
     const source = {
       title: c.title,
@@ -1367,10 +1354,9 @@ export const AgentChat = {
    * `C`, `:agent clear` (Behaviour 22): the model is sent only the messages, replies and task
    * summaries from now on, not the pages read before, as a reopened conversation is. Refused
    * while a task runs.
-   * @param {number} id
-   * @returns {string | null} why not
+   * @returns  why not
    */
-  clear(id) {
+  clear(id: number): string | null {
     const c = conversation(id);
     if (isRunning(c)) return "a task is running; s stops it";
     c.messages = modelMessages(c.stored);
@@ -1384,9 +1370,9 @@ export const AgentChat = {
   /**
    * A y to Behaviour 5's notice: this conversation may send to the endpoint it named, or to
    * the agent CLI it named (`cli:<id>`, core noticeTarget).
-   * @param {number} id @param {string} target  as the notice named it
+   * @param target  as the notice named it
    */
-  confirm(id, target) {
+  confirm(id: number, target: string) {
     const c = conversation(id);
     // Only for what the notice named: a provider changed while it was open is not.
     if (target === noticeTarget(c.provider)) c.confirmed = target;
@@ -1395,11 +1381,11 @@ export const AgentChat = {
   /**
    * A tab moved to the agent workspace for this conversation (Behaviour 17): it is the
    * conversation's from now on, and the transcript says so.
-   * @param {number} id @param {MozTabbrowserTab} tab  the tab in the agent workspace
-   * @param {string} title  as the transcript names it
-   * @param {string} [line]  the transcript's line, for a tab the user opened (agent-chat-v2 B33)
+   * @param tab  the tab in the agent workspace
+   * @param title  as the transcript names it
+   * @param line  the transcript's line, for a tab the user opened (agent-chat-v2 B33)
    */
-  give(id, tab, title, line = `you gave tab "${title}"`) {
+  give(id: number, tab: MozTabbrowserTab, title: string, line = `you gave tab "${title}"`) {
     const c = conversation(id);
     AgentTabOwners.give(tab, c.conn);
     // docs/specs/agent-task-sites.md T2: a tab the user gives is on a site of the task.
@@ -1413,9 +1399,8 @@ export const AgentChat = {
    * time it is opened after a restart, those in the agent workspace that carry its stored id and
    * belong to no conversation; 0 otherwise. With none yet it stays offered for a later open,
    * since a session restored by hand brings its tabs after the window may have opened.
-   * @param {number} id
    */
-  tabsToOffer(id) {
+  tabsToOffer(id: number) {
     const c = conversations.get(id);
     if (!c || !tabsToOffer.has(id)) return 0;
     const tabs = AgentTabOwners.marked(c.uid);
@@ -1429,9 +1414,8 @@ export const AgentChat = {
   /**
    * The answer to that offer, which is not asked again: `y` makes the tabs that still qualify the
    * conversation's (V12), anything else leaves them owned by none and removes their mark.
-   * @param {number} id @param {boolean} yes
    */
-  takeTabs(id, yes) {
+  takeTabs(id: number, yes: boolean) {
     const c = conversations.get(id);
     const asked = tabsToOffer.get(id);
     if (!c || !asked) return;
@@ -1451,9 +1435,9 @@ export const AgentChat = {
   /**
    * `:agent release` (agent-chat-v2 Behaviour 18): conversation `id`'s tab goes to no one, and
    * the transcript says so. Returns why not, or null.
-   * @param {number} id @param {MozTabbrowserTab} tab @param {string} title  as the transcript names it
+   * @param title  as the transcript names it
    */
-  release(id, tab, title) {
+  release(id: number, tab: MozTabbrowserTab, title: string) {
     const c = conversation(id);
     const refused = AgentChat.releaseRefusal(id, tab, title);
     if (refused) return refused;
@@ -1466,9 +1450,8 @@ export const AgentChat = {
   /**
    * Why `:agent release` of `tab` would be refused for conversation `id`, or null (Behaviour
    * 18); nothing changes, so that the host can reopen the tab first (Behaviour 39).
-   * @param {number} id @param {MozTabbrowserTab} tab @param {string} title
    */
-  releaseRefusal(id, tab, title) {
+  releaseRefusal(id: number, tab: MozTabbrowserTab, title: string) {
     const c = conversation(id);
     const conn = AgentTabOwners.ownerOf(tab);
     const owner = [...conversations.values()].find((o) => o.conn === conn);
@@ -1481,23 +1464,20 @@ export const AgentChat = {
   /**
    * Conversation `id`'s own container (agent-chat-v2 V22), made now if it has none: where `P`
    * reopens a tab and `gx` opens a link (Behaviours 36, 38).
-   * @param {number} id
-   * @returns {number}
    */
-  container(id) {
+  container(id: number): number {
     return AgentTabOwners.container(conversation(id).conn);
   },
 
-  /** The tab conversation `id`'s agent used last (Behaviour 17), or null. @param {number} id */
-  lastTab(id) {
+  /** The tab conversation `id`'s agent used last (Behaviour 17), or null. */
+  lastTab(id: number) {
     return AgentTabOwners.lastTab(conversation(id).conn);
   },
 
   /**
    * The conversation that owns `tab`, or null.
-   * @param {MozTabbrowserTab} tab
    */
-  ownerOf(tab) {
+  ownerOf(tab: MozTabbrowserTab) {
     const conn = AgentTabOwners.ownerOf(tab);
     return [...conversations.values()].find((c) => c.conn === conn)?.id ?? null;
   },
@@ -1514,43 +1494,41 @@ export const AgentChat = {
   /**
    * Setup's probe of the local servers (Behaviour 2, 7): only on this machine, only while the
    * picker is open.
-   * @param {{ servers?: { server: string, port: number }[],
-   *   extra?: { server: string, endpoint: string }[] }} [opts]  `servers`: a test's own server;
-   *   `extra`: the configured providers' local endpoints
+   * @param opts  `servers`: a test's own server; `extra`: the configured providers' local
+   *   endpoints
    */
-  probe(opts) {
+  probe(opts?: {
+    servers?: { server: string; port: number }[];
+    extra?: { server: string; endpoint: string }[];
+  }) {
     return probeLocal(parentFetch, { ...opts, timeout });
   },
 
-  /** The probe's servers as the picker lists them. @param {Awaited<ReturnType<typeof probeLocal>>} found */
-  choices(found) {
+  /** The probe's servers as the picker lists them. */
+  choices(found: Awaited<ReturnType<typeof probeLocal>>) {
     return modelChoices(found);
   },
 
   /**
    * A local model setup picked, with a context the tool definitions fit in (an Ollama model
    * gets a copy with `num_ctx` set).
-   * @param {string} endpoint @param {string} model
    */
-  prepareLocal(endpoint, model) {
+  prepareLocal(endpoint: string, model: string) {
     return prepareLocalModel(parentFetch, endpoint, model, { timeout });
   },
 
   /**
    * Where a local model setup picked runs, loaded once to ask (agent-speed Behaviour 7).
-   * @param {string} endpoint @param {string} model
    */
-  placeLocal(endpoint, model) {
+  placeLocal(endpoint: string, model: string) {
     return ollamaPlacement(parentFetch, endpoint, model, { timeout });
   },
 
-  /** @param {() => void} listener */
-  addListener(listener) {
+  addListener(listener: () => void) {
     listeners.add(listener);
   },
 
-  /** @param {() => void} listener */
-  removeListener(listener) {
+  removeListener(listener: () => void) {
     listeners.delete(listener);
   },
 };

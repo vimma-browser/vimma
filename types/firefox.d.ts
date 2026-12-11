@@ -885,11 +885,11 @@ interface LazyModules {
 
   // Vimma's own modules, imported lazily to break a load cycle.
   ApiHost: typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs").ApiHost;
-  AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mjs").AgentChat;
-  AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mjs").AgentCli;
+  AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
+  AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;
   AgentDownloads: typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs").AgentDownloads;
   AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mjs").AgentGate;
-  AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mjs").AgentKeys;
+  AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts").AgentKeys;
   ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mjs").ConfigHost;
   McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs").McpHost;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
@@ -2429,7 +2429,7 @@ interface DownloadsModule {
     succeeded: true;
     totalBytes: number;
     contentType: string;
-    /** When it was saved, for the lists' times (agent/AgentExport.sys.mjs). */
+    /** When it was saved, for the lists' times (agent/AgentExport.sys.mts). */
     startTime?: Date;
   }): Promise<FirefoxDownload>;
   getPreferredDownloadsDirectory(): Promise<string>;

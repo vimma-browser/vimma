@@ -236,7 +236,9 @@ describe("chrome code", () => {
     // run's checked path, each with its CLIS entry's frozen arguments, before any ticket.
     expect(text.match(/runFixed\(/g)).toHaveLength(3);
     expect(text).toContain(
-      "async function runFixed(path, args, { workdir, keep, ms = VERSION_MS }) {",
+      "async function runFixed(\n  path: string,\n  args: readonly string[],\n" +
+        "  { workdir, keep, ms = VERSION_MS }: { workdir: string; keep: number; ms?: number },\n" +
+        "): Promise<{ stdout: string; stderr: string; exitCode: number | null; late?: true } | null> {",
     );
     expect(text).toContain(
       "const ran = await runFixed(r.path, cli.versionArgs, { workdir: await runBase(), keep: 400 });",
@@ -246,7 +248,7 @@ describe("chrome code", () => {
     // `version` runs only a path `inspect` passed, checked inside it whoever calls it, and only
     // while agent CLIs are on; the run only `checked`, inspect's result.
     expect(text).toMatch(
-      /async version\(path, id = CLI_IDS\[0\] \?\? ""\) \{\s*const cli = Object\.hasOwn\(CLIS, id\) \? CLIS\[id\] : null;\s*if \(!this\.enabled \|\| !cli\) return null;\s*const r = await inspect\(path, \{ cli \}\);\s*if \("problem" in r\) return null;/,
+      /async version\(\s*path: string,\s*id: string = CLI_IDS\[0\] \?\? "",\s*\): Promise<\{ stdout: string; late: boolean \} \| null> \{\s*const cli = Object\.hasOwn\(CLIS, id\) \? CLIS\[id\] : null;\s*if \(!this\.enabled \|\| !cli\) return null;\s*const r = await inspect\(path, \{ cli \}\);\s*if \("problem" in r\) return null;/,
     );
     expect(text).toContain("const checked = await inspect(path, { cli });");
     // inspect gives back the path it was given, link kept, once that path and its target pass.
