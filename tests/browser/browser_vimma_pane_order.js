@@ -27,6 +27,10 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 
 const PAGE = "https://example.com/";
 
+// Firefox's tab digit keys: alt+1..8 on Linux (XP_GNOME in browser-sets.inc.xhtml), cmd+1..8 on
+// macOS, where Option types a character (docs/specs/macos-build.md decision 29).
+const TAB_DIGIT = Services.appinfo.OS === "Darwin" ? { metaKey: true } : { altKey: true };
+
 /** @type {string[]} */
 const created = [];
 /** @type {Window[]} */
@@ -182,7 +186,7 @@ add_task(async function a_split_puts_the_new_tab_after_its_pane() {
   Assert.equal(await walk(["g"], ["T", { shiftKey: true }]), c, "gT goes back to c");
   Assert.equal(await walk(["VK_TAB", { ctrlKey: true }]), b, "ctrl+tab from c goes to b");
   const number = (/** @type {MozTabbrowserTab} */ t) => String(gBrowser.visibleTabs.indexOf(t) + 1);
-  Assert.equal(await walk([number(c), { altKey: true }]), c, "alt+N of the middle pane is c's");
+  Assert.equal(await walk([number(c), TAB_DIGIT]), c, "alt+N of the middle pane is c's");
   Assert.equal(Number(number(c)), Number(number(a)) + 1, "a pane's number follows the screen");
   await reset();
 });
@@ -217,7 +221,7 @@ add_task(async function alt_n_follows_the_pane_after_a_swap_and_other_tabs_keep_
   assertOrdered("after the swap");
   Assert.deepEqual(numbers(), before, "the tabs outside the split keep their numbers");
   Assert.equal(gBrowser.visibleTabs.indexOf(b), first, "b, now on the left, has the first number");
-  const tab = await walk([String(first + 1), { altKey: true }]);
+  const tab = await walk([String(first + 1), TAB_DIGIT]);
   Assert.equal(tab, b, "alt+N of the block's first place selects the left pane");
   await reset();
 });
