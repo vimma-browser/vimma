@@ -466,6 +466,9 @@ function checkPathArgs(
     op.recorded.read !== true ||
     isCheckoutBasket(op.path);
   /** Each segment's forms as sent, a literal's alone. */
+  // Stryker disable next-line ArrayDeclaration: a stand-in lands at place 0, the empty text before
+  // the path's first slash; its one letter there makes no word of behaviour 8 or 65, and no
+  // phrase starts with one
   const sent: string[][] = [];
   for (const [place, segment] of segments.entries()) {
     const m = /^\{([^{}]*)\}$/.exec(segment);
