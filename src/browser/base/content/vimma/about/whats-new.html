@@ -1,0 +1,43 @@
+<!doctype html>
+
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+
+<!-- about:vimma-whatsnew (spec: docs/specs/whats-new.md): the release notes the build carries.
+   - Read-only: whats-new.mjs fills main from WhatsNew.page() on load, each line as text. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'"
+    />
+    <title>What's new in Vimma</title>
+    <link rel="stylesheet" href="chrome://browser/skin/vimma/logo.css" />
+    <link rel="stylesheet" href="chrome://browser/skin/vimma/about.css" />
+    <script type="module" src="chrome://browser/content/vimma/about/whats-new.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="vimma-logo" role="img" aria-label="Vimma">
+        <span class="vimma-logo-mark" aria-hidden="true"></span>
+        <span class="vimma-logo-wordmark" aria-hidden="true"></span>
+      </div>
+      <h1>What's new in <span id="running">Vimma</span></h1>
+    </header>
+    <main>
+      <p class="hint">
+        j / k scroll · f follows a link · the release notes come with this build, so reading them
+        sends nothing
+      </p>
+    </main>
+    <footer>
+      <p class="hint">
+        <code>whats_new = false</code> under <code>[updates]</code> in config.toml turns off the
+        message after an update; <kbd>:whatsnew</kbd> keeps working.
+      </p>
+    </footer>
+  </body>
+</html>

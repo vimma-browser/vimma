@@ -2833,6 +2833,7 @@ interface nsIComponentRegistrar extends nsISupports {
     contractID: string | null,
     factory: nsIFactory | null,
   ): void;
+  unregisterFactory(cid: nsID, factory: nsIFactory | null): void;
   isContractIDRegistered(contractID: string): boolean;
 }
 interface nsIServiceManager extends nsISupports {

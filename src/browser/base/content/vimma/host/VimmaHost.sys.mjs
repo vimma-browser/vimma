@@ -296,7 +296,7 @@ const isRemoteBrowserTarget = (target) =>
  *   bar redraws
  * @property {Find} find  `/`, `?`, `n`, `N` over Firefox's find bar (m1-find)
  * @property {() => void} stopPdf  ends the PDF state subscription (pdf-ops.mjs)
- * @property {() => void} stopPanes  ends the pane watch that ends resize mode (PaneView.mjs)
+ * @property {() => void} stopPanes  ends the pane watch that ends resize mode (PaneView.mts)
  * @property {boolean} private  a private window: its keys are not logged (private-workspace)
  * @property {boolean} resize  in resize mode (`prefix+r`, m4-split-panes sub-spec 5, ADR-014)
  */

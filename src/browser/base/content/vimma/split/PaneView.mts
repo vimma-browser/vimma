@@ -62,48 +62,65 @@ import {
   setHidden,
 } from "./layout.mjs";
 
-/**
- * @import { Direction, PaneNode, Panes, ResizeDirection, SplitDirection, SplitRefusal }
- *   from "../core/panes.mjs"
- */
-/** @import { SplitPlan } from "../core/splitplan.mjs" */
-/** @import { LayoutName } from "../core/layouts.mjs" */
-/** @import { NumberedSplit, Splits } from "../core/splits.mjs" */
+import type {
+  Direction,
+  PaneNode,
+  Panes,
+  ResizeDirection,
+  SplitDirection,
+  SplitRefusal,
+} from "../core/panes.mjs";
+import type { SplitPlan } from "../core/splitplan.mjs";
+import type { LayoutName } from "../core/layouts.mjs";
+import type { NumberedSplit, Splits } from "../core/splits.mjs";
+import type { Rect } from "./layout.mjs";
 
 /**
- * @typedef {MozTabbrowserTab & { linkedPanel: string, splitview: Wrapper | null }} Tab  a tab
- *   the panes hold: loaded, so it has a panel (a split that is not on screen may also name a lazy
- *   tab by its uuid, see #anyTab)
- * @typedef {Element & { tabs: Tab[], addTabs: (tabs: Tab[]) => void,
- *   unsplitTabs: () => void }} Wrapper
- * @typedef {Pick<Tabbrowser, "tabpanels" | "_switcher"> & { tabs: Tab[], selectedTab: Tab,
- *   tabContainer: Element, splitViews: Wrapper[],
- *   addTabSplitView: (tabs: Tab[], options?: object) => Wrapper,
- *   addTrustedTab: (url: string, options?: object) => Tab, unpinTab: (tab: Tab) => void,
- *   moveTabAfter: (tab: Tab, target: Tab) => void, moveTabBefore: (tab: Tab, target: Tab) => void,
- *   insertBrowser: (tab: MozTabbrowserTab) => void }} TabBrowser
- * @typedef {{ ok: true } | { ok: false, reason: string }} PaneResult
- * @typedef {object} Adoption  how splits made outside Vimma map onto workspaces (WindowWorkspaces)
- * @property {(tab: Tab) => string | undefined} workspaceOf  the tab's workspace id; undefined:
- *   not known yet (a tab the workspaces have not taken in), so the split waits
- * @property {() => string} active  the shown workspace's id
- * @property {() => boolean} busy  a switch or restore is under way: adopt nothing until after it
- * @property {(text: string) => void} notify  the status-bar notice
- * @property {(tab: MozTabbrowserTab) => string} [idOf]  the tab's uuid, a split's id for a tab
- *   with no panel
- * @property {(id: string) => MozTabbrowserTab | null} [tabOf]  the tab of a uuid
+ * A tab the panes hold: loaded, so it has a panel (a split that is not on screen may also name a
+ * lazy tab by its uuid, see #anyTab).
  */
+export type Tab = MozTabbrowserTab & { linkedPanel: string; splitview: Wrapper | null };
+export type Wrapper = Element & {
+  tabs: Tab[];
+  addTabs: (tabs: Tab[]) => void;
+  unsplitTabs: () => void;
+};
+export type TabBrowser = Pick<Tabbrowser, "tabpanels" | "_switcher"> & {
+  tabs: Tab[];
+  selectedTab: Tab;
+  tabContainer: Element;
+  splitViews: Wrapper[];
+  addTabSplitView: (tabs: Tab[], options?: object) => Wrapper;
+  addTrustedTab: (url: string, options?: object) => Tab;
+  unpinTab: (tab: Tab) => void;
+  moveTabAfter: (tab: Tab, target: Tab) => void;
+  moveTabBefore: (tab: Tab, target: Tab) => void;
+  insertBrowser: (tab: MozTabbrowserTab) => void;
+};
+export type PaneResult = { ok: true } | { ok: false; reason: string };
+/** How splits made outside Vimma map onto workspaces (WindowWorkspaces). */
+export interface Adoption {
+  /**
+   * The tab's workspace id; undefined: not known yet (a tab the workspaces have not taken in),
+   * so the split waits.
+   */
+  workspaceOf: (tab: Tab) => string | undefined;
+  /** The shown workspace's id. */
+  active: () => string;
+  /** A switch or restore is under way: adopt nothing until after it. */
+  busy: () => boolean;
+  /** The status-bar notice. */
+  notify: (text: string) => void;
+  /** The tab's uuid, a split's id for a tab with no panel. */
+  idOf?: (tab: MozTabbrowserTab) => string;
+  /** The tab of a uuid. */
+  tabOf?: (id: string) => MozTabbrowserTab | null;
+}
 
-/**
- * `panes` with each leaf's tab id renamed by `fn`.
- * @param {Panes} panes
- * @param {(id: string) => string} fn
- * @returns {Panes}
- */
-function renameTabs(panes, fn) {
+/** `panes` with each leaf's tab id renamed by `fn`. */
+function renameTabs(panes: Panes, fn: (id: string) => string): Panes {
   if (leaves(panes).every((l) => fn(l.tab) === l.tab)) return panes;
-  /** @type {(n: PaneNode) => PaneNode} */
-  const walk = (n) =>
+  const walk: (n: PaneNode) => PaneNode = (n) =>
     n.type === "leaf" ? { ...n, tab: fn(n.tab) } : { ...n, children: n.children.map(walk) };
   return { ...panes, root: walk(panes.root) };
 }
@@ -111,8 +128,8 @@ function renameTabs(panes, fn) {
  * A split of the shown workspace other than the current one (docs/specs/multiple-splits.md
  * decision 16): its tree, its own Firefox wrapper, which Firefox suspends while another tab is
  * selected, and the tabs whose panels carry its geometry.
- * @typedef {{ panes: Panes, wrapper: Wrapper | null, laidOut: Set<Tab> }} Slot
  */
+export type Slot = { panes: Panes; wrapper: Wrapper | null; laidOut: Set<Tab> };
 
 /** The notices for splits made outside Vimma that Vimma undoes (m3-workspaces decision 14). */
 export const SPANS_WORKSPACES = "split undone: its tabs are in different workspaces";
@@ -141,31 +158,21 @@ export const PANE_VIEW_EVENTS = Object.freeze([
  * Whether `text` is the refusal of a new split at `[panes] max_splits` (core's
  * `splitLimitRefusal`), which the host keeps on screen until the next key
  * (docs/specs/split-from-lone-tab.md decision 4).
- * @param {string} text
  */
-export function isSplitLimitRefusal(text) {
+export function isSplitLimitRefusal(text: string) {
   return /^new split: at most \d+ splits? in a workspace$/.test(text);
 }
 
-/**
- * A split's tree without its number, as PaneView keeps trees.
- * @param {NumberedSplit} split
- * @returns {Panes}
- */
-function treeOf(split) {
-  /** @type {Record<string, unknown>} */
-  const tree = { ...split };
+/** A split's tree without its number, as PaneView keeps trees. */
+function treeOf(split: NumberedSplit): Panes {
+  const tree: Record<string, unknown> = { ...split };
   delete tree.number;
-  return /** @type {Panes} */ (Object.freeze(tree));
+  return Object.freeze(tree) as Panes;
 }
 
-/**
- * Whether two trees show different tabs.
- * @param {Panes} a
- * @param {Panes} b
- */
-function otherTabs(a, b) {
-  const tabs = (/** @type {Panes} */ p) =>
+/** Whether two trees show different tabs. */
+function otherTabs(a: Panes, b: Panes) {
+  const tabs = (p: Panes) =>
     leaves(p)
       .map((l) => l.tab)
       .sort()
@@ -179,34 +186,30 @@ const WIDE = Object.freeze({ x: 0, y: 0, width: 16, height: 9 });
 /** Tabs labelled for a11y by us (the third pane on; Firefox labels the first two). */
 const LABEL_ATTR = "vimma-pane-label";
 
-/** @param {BrowserWindow} win */
-function gBrowserOf(win) {
-  return /** @type {{ gBrowser: TabBrowser }} */ (/** @type {unknown} */ (win)).gBrowser;
+function gBrowserOf(win: BrowserWindow) {
+  return (win as unknown as { gBrowser: TabBrowser }).gBrowser;
 }
 
 export class PaneView {
-  /** @type {BrowserWindow} */
-  #win;
-  /** @type {Panes | null} null: one pane, the selected tab, no split */
-  #panes = null;
-  /** @type {number} config `[panes] max`, passed to core */
-  #max;
+  #win: BrowserWindow;
+  /** null: one pane, the selected tab, no split */
+  #panes: Panes | null = null;
+  /** config `[panes] max`, passed to core */
+  #max: number;
   /**
    * config `[panes] layout`: where `newPane` (a pane without a direction) goes
    * (docs/specs/tiling-layouts.md)
-   * @type {"dwindle" | "manual"}
    */
-  mode;
-  /** @type {number} config `[panes] main_size` as a share: the main-* presets' main pane */
-  mainSize;
-  /** @type {Wrapper | null} the split view this window's panes live in */
-  #wrapper = null;
-  /** @type {ResizeObserver | null} */
-  #resize = null;
+  mode: "dwindle" | "manual";
+  /** config `[panes] main_size` as a share: the main-* presets' main pane */
+  mainSize: number;
+  /** the split view this window's panes live in */
+  #wrapper: Wrapper | null = null;
+  #resize: ResizeObserver | null = null;
   #reconciling = false;
   #scheduled = false;
-  /** @type {Set<Tab>} tabs whose panel carries our geometry */
-  #laidOut = new Set();
+  /** tabs whose panel carries our geometry */
+  #laidOut = new Set<Tab>();
   /**
    * The current tree's split number (docs/specs/multiple-splits.md): the current tree is the
    * split shown, else the split shown last, kept as a hidden view.
@@ -215,59 +218,48 @@ export class PaneView {
   /**
    * The shown workspace's other splits by number, each hidden. Never non-empty without a
    * current tree: when that ends, one of these takes its place.
-   * @type {Map<number, Slot>}
    */
-  #others = new Map();
+  #others = new Map<number, Slot>();
   /** Splits of #others that ended on a TabClose: their wrapper and geometry go next reconcile. */
-  /** @type {Slot[]} */
-  #ended = [];
+  #ended: Slot[] = [];
   /** config `[panes] max_splits` (docs/specs/multiple-splits.md decision 7) */
   maxSplits = MAX_SPLITS_DEFAULT;
   /**
    * Config `[panes] new_tab`: a new foreground tab while the view shows goes alone beside it
    * ("alone") or into the focused pane ("pane"), docs/specs/new-tab-in-split.md.
-   * @type {"alone" | "pane"}
    */
-  newTab = mergeWithDefaults({}).panes.newTab;
-  /**
-   * @type {Map<string, Slot & { number: number, others: Map<number, Slot> }>}
-   */
-  #parked = new Map();
+  newTab: "alone" | "pane" = mergeWithDefaults({}).panes.newTab;
+  #parked = new Map<string, Slot & { number: number; others: Map<number, Slot> }>();
   /**
    * Each tab's panel as last seen, for when Firefox unloads the tab and the panel is gone
    * (#onBrowserDiscarded).
-   * @type {WeakMap<MozTabbrowserTab, string>}
    */
-  #panels = new WeakMap();
+  #panels = new WeakMap<MozTabbrowserTab, string>();
   /** Whether #panels has the panels of the tabs loaded before the view listened (#seedPanels). */
   #seeded = false;
   /**
    * The tab whose TabOpen came in this task: its TabSelect is a new foreground tab, not a pick
    * (docs/specs/side-panel-unsplit.md decision 22); cleared in a microtask.
-   * @type {Tab | null}
    */
-  #opened = null;
+  #opened: Tab | null = null;
   /** Told after every reconcile (WindowWorkspaces saves the window's snapshot, m3 sub-spec 3). */
-  /** @type {(() => void) | null} */
-  onChange = null;
+  onChange: (() => void) | null = null;
   /**
    * Whether a tab selected outside the panes may show in the focused pane; WindowWorkspaces
    * allows only the shown workspace's tabs, and none while it switches or restores. Unset: any.
-   * @type {((tab: Tab) => boolean) | null}
    */
-  accepts = null;
+  accepts: ((tab: Tab) => boolean) | null = null;
   /**
    * Set by WindowWorkspaces: workspaces for adopting splits made outside Vimma. Unset: the window
    * is one workspace, and a split is adopted when nothing else is split.
-   * @type {Adoption | null}
    */
-  adoption = null;
+  adoption: Adoption | null = null;
 
-  /**
-   * @param {BrowserWindow} win
-   * @param {{ max?: number }} [options]  `max`: config `[panes] max` (default: the config default)
-   */
-  constructor(win, { max = mergeWithDefaults({}).panes.max } = {}) {
+  /** `max`: config `[panes] max` (default: the config default). */
+  constructor(
+    win: BrowserWindow,
+    { max = mergeWithDefaults({}).panes.max }: { max?: number } = {},
+  ) {
     const defaults = mergeWithDefaults({}).panes;
     this.#win = win;
     this.#max = max;
@@ -311,19 +303,17 @@ export class PaneView {
     this.#resize = null;
   }
 
-  /** @param {Event} e */
-  handleEvent(e) {
+  handleEvent(e: Event) {
     // Before the event: a TabBrowserDiscarded that is the very first event the view sees comes
     // after Firefox removed the panel, so that one tab is missed; #use seeds earlier in practice.
     this.#seedPanels();
-    if (e.type === "TabOpen") this.#onTabOpen(/** @type {Tab} */ (e.target));
-    else if (e.type === "TabClose") this.#onTabClose(/** @type {Tab} */ (e.target));
-    else if (e.type === "TabSelect") this.#onTabSelect(/** @type {CustomEvent} */ (e));
+    if (e.type === "TabOpen") this.#onTabOpen(e.target as Tab);
+    else if (e.type === "TabClose") this.#onTabClose(e.target as Tab);
+    else if (e.type === "TabSelect") this.#onTabSelect(e as CustomEvent);
     else if (e.type === "visibilitychange") this.#keepInactive();
-    else if (e.type === "TabBrowserInserted")
-      this.#onBrowserInserted(/** @type {Tab} */ (e.target));
+    else if (e.type === "TabBrowserInserted") this.#onBrowserInserted(e.target as Tab);
     else if (e.type === "TabBrowserDiscarded")
-      this.#onBrowserDiscarded(/** @type {MozTabbrowserTab} */ (e.target));
+      this.#onBrowserDiscarded(e.target as MozTabbrowserTab);
     // TabSplitViewDeactivate is not listened to: the old wrapper's arrives late after a rebuild
     // and lists the kept members too (sub-spec 1), so it carries nothing to act on.
     else if (e.type === "TabSplitViewActivate" && !this.#reconciling) this.#schedule();
@@ -349,9 +339,8 @@ export class PaneView {
    * The tabs of the split on screen, zoomed-away panes included; none with a single pane or a
    * hidden view. Firefox gives such a tab its browser back as soon as it is discarded
    * (#onBrowserDiscarded), so tab sleep leaves them alone (docs/specs/tab-sleep.md decision 5).
-   * @returns {MozTabbrowserTab[]}
    */
-  get shownTabs() {
+  get shownTabs(): MozTabbrowserTab[] {
     const panes = this.#panes;
     if (!panes || isHiddenView(panes)) return [];
     return leaves(panes)
@@ -362,32 +351,21 @@ export class PaneView {
   /**
    * The shown workspace's splits (core's model, docs/specs/multiple-splits.md decision 1): the
    * current tree with its number, shown unless a hidden view, and every other split, hidden.
-   * @returns {Splits}
    */
-  get splits() {
+  get splits(): Splits {
     return this.#modelOf(this.#panes, this.#number, this.#others);
   }
 
-  /**
-   * The splits parked under workspace `id` by `swap`; none for a workspace without a split.
-   * @param {string} id
-   * @returns {Splits}
-   */
-  parkedSplits(id) {
+  /** The splits parked under workspace `id` by `swap`; none for a workspace without a split. */
+  parkedSplits(id: string): Splits {
     const p = this.#parked.get(id);
     return p ? this.#modelOf(p.panes, p.number, p.others) : splitsFromPanes(null);
   }
 
-  /**
-   * @param {Panes | null} panes
-   * @param {number} number
-   * @param {Map<number, Slot>} others
-   * @returns {Splits}
-   */
-  #modelOf(panes, number, others) {
+  #modelOf(panes: Panes | null, number: number, others: Map<number, Slot>): Splits {
     if (!panes) return splitsFromPanes(null);
-    const numbered = (/** @type {Panes} */ p, /** @type {number} */ n) =>
-      /** @type {NumberedSplit} */ (Object.freeze({ ...showView(p), number: n }));
+    const numbered = (p: Panes, n: number) =>
+      Object.freeze({ ...showView(p), number: n }) as NumberedSplit;
     const list = [numbered(panes, number), ...[...others].map(([n, s]) => numbered(s.panes, n))];
     list.sort((a, b) => a.number - b.number);
     return Object.freeze({
@@ -402,11 +380,9 @@ export class PaneView {
    * shown, else the one shown last. A split that ended loses its wrapper and geometry; a hidden
    * one whose tabs changed loses its wrapper, rebuilt when it shows again. Touches Firefox only
    * for those; the caller reconciles.
-   * @param {Splits} next
    */
-  #use(next) {
-    /** @type {Map<number, Slot>} */
-    const slots = new Map(this.#others);
+  #use(next: Splits) {
+    const slots: Map<number, Slot> = new Map(this.#others);
     if (this.#panes) {
       slots.set(this.#number, {
         panes: this.#panes,
@@ -420,13 +396,11 @@ export class PaneView {
       if (!kept.has(n)) this.#dissolve(slot);
     }
     this.#others = new Map();
-    /** @type {Slot | null} */
-    let current = null;
+    let current: Slot | null = null;
     for (const x of next.splits) {
       const tree = treeOf(x);
       const was = slots.get(x.number);
-      /** @type {Slot} */
-      const slot = {
+      const slot: Slot = {
         panes: tree,
         wrapper: was?.wrapper ?? null,
         laidOut: was?.laidOut ?? new Set(),
@@ -459,31 +433,23 @@ export class PaneView {
   /**
    * A split that is no longer one, or no longer the same: its Firefox wrapper is undone and its
    * panels lose Vimma's geometry. Its tabs stay open.
-   * @param {Slot} slot
    */
-  #dissolve(slot) {
+  #dissolve(slot: Slot) {
     const wrapper = this.#wrapperOf(slot);
     if (wrapper?.isConnected) wrapper.unsplitTabs();
     const live = [...slot.laidOut].filter((t) => t.isConnected && !t.closing);
     if (live.length) clearLayout(this.#win, live, { all: false });
   }
 
-  /**
-   * A slot's wrapper: the one it kept, else the one its tabs are in.
-   * @param {Slot} slot
-   * @returns {Wrapper | null}
-   */
-  #wrapperOf(slot) {
+  /** A slot's wrapper: the one it kept, else the one its tabs are in. */
+  #wrapperOf(slot: Slot): Wrapper | null {
     if (slot.wrapper?.isConnected && slot.wrapper.tabs.length) return slot.wrapper;
     const ids = leaves(slot.panes).map((l) => l.tab);
     return ids.map((id) => this.#anyTab(id)?.splitview).find(Boolean) ?? null;
   }
 
-  /**
-   * The number of the hidden split (not the current one) showing `tabId`, if any.
-   * @param {string} tabId
-   */
-  #otherOf(tabId) {
+  /** The number of the hidden split (not the current one) showing `tabId`, if any. */
+  #otherOf(tabId: string) {
     for (const [n, slot] of this.#others) if (paneOfTab(slot.panes, tabId)) return n;
     return undefined;
   }
@@ -491,12 +457,9 @@ export class PaneView {
   /**
    * Shows hidden split `number` with focus on `tabId`'s pane (behaviour 2): the current tree is
    * kept among the others, as it was. Returns the tree put away, whose pages then sleep.
-   * @param {number} number
-   * @param {string} tabId
-   * @returns {Panes | null}
    */
-  #bring(number, tabId) {
-    const slot = /** @type {Slot} */ (this.#others.get(number));
+  #bring(number: number, tabId: string): Panes | null {
+    const slot = this.#others.get(number) as Slot;
     this.#others.delete(number);
     slot.panes = this.#wake(slot.panes);
     // Named by its uuid before #wake gave it a panel.
@@ -509,7 +472,7 @@ export class PaneView {
         laidOut: this.#laidOut,
       });
     }
-    const pane = /** @type {string} */ (paneOfTab(slot.panes, tabId));
+    const pane = paneOfTab(slot.panes, tabId) as string;
     this.#panes = focusPane(slot.panes, pane);
     this.#wrapper = slot.wrapper;
     this.#laidOut = slot.laidOut;
@@ -519,8 +482,8 @@ export class PaneView {
     return away;
   }
 
-  /** @param {number} max  config `[panes] max` */
-  set max(max) {
+  /** config `[panes] max` */
+  set max(max: number) {
     this.#max = max;
   }
 
@@ -533,10 +496,8 @@ export class PaneView {
    * and brings back `to`'s (none: one pane), touching nothing in Firefox. The switch then hides
    * the parked wrapper as a whole and selects `to`'s tab; `reconcile()` after it lays out the
    * tree that came back. A parked tree whose tabs closed meanwhile shrinks on that reconcile.
-   * @param {string} from
-   * @param {string} to
    */
-  swap(from, to) {
+  swap(from: string, to: string) {
     if (from === to) return;
     if (this.#panes) {
       this.#parked.set(from, {
@@ -561,12 +522,8 @@ export class PaneView {
     this.#resize = null;
   }
 
-  /**
-   * The tree parked under workspace `id` by `swap`, or null (none, or one pane).
-   * @param {string} id
-   * @returns {Panes | null}
-   */
-  parked(id) {
+  /** The tree parked under workspace `id` by `swap`, or null (none, or one pane). */
+  parked(id: string): Panes | null {
     return this.#parked.get(id)?.panes ?? null;
   }
 
@@ -576,10 +533,8 @@ export class PaneView {
    * caller's `reconcile()` lays it out (SessionStore restored the wrappers; any that differ are
    * rebuilt). A workspace's value is its one tree, or its splits (docs/specs/multiple-splits.md
    * behaviour 10): the shown one current, else the one shown last as a hidden view.
-   * @param {Map<string, Panes | Splits>} trees
-   * @param {string} active
    */
-  restore(trees, active) {
+  restore(trees: Map<string, Panes | Splits>, active: string) {
     this.#wrapper = null;
     this.#laidOut = new Set();
     this.#parked = new Map();
@@ -596,10 +551,8 @@ export class PaneView {
    * workspace's splits, handed over when it is first shown (WindowWorkspaces keeps them in uuids
    * until then, so that their tabs stay lazy: issue #1305). Touches nothing in Firefox and leaves
    * the shown workspace's splits as they are.
-   * @param {string} id
-   * @param {Panes | Splits} value
    */
-  park(id, value) {
+  park(id: string, value: Panes | Splits) {
     const shown = {
       panes: this.#panes,
       wrapper: this.#wrapper,
@@ -640,9 +593,8 @@ export class PaneView {
    * Closes the pane showing `tab`, wherever focus is; its tab stays open (not shown). For a tab
    * leaving the workspace (WindowWorkspaces' moveTab). No pane of `tab`, as for a lazy tab (no
    * panel): nothing.
-   * @param {MozTabbrowserTab} tab
    */
-  release(tab) {
+  release(tab: MozTabbrowserTab) {
     const panel = this.#idOf(tab);
     if (!panel) return;
     const other = this.#otherOf(panel);
@@ -718,7 +670,7 @@ export class PaneView {
         .flatMap((p) => [p.panes, ...[...p.others.values()].map((s) => s.panes)])
         .flatMap((p) => (p ? leaves(p).map((l) => l.tab) : [])),
     );
-    const notify = (/** @type {string} */ text) => this.adoption?.notify(text);
+    const notify = (text: string) => this.adoption?.notify(text);
     for (const wrapper of [...(gBrowser.splitViews ?? [])]) {
       const tabs = wrapper.tabs.filter((t) => !t.closing);
       // One tab is no split: the wrapper of a split whose other pane's tab just closed, which
@@ -732,7 +684,7 @@ export class PaneView {
         notify(SPANS_WORKSPACES);
         continue;
       }
-      const ws = /** @type {string} */ (ids[0]);
+      const ws = ids[0] as string;
       const shownHere = !this.adoption || ws === this.adoption.active();
       const hasTree = shownHere ? !!this.#panes : this.#parked.has(ws);
       if (hasTree) {
@@ -753,10 +705,8 @@ export class PaneView {
   /**
    * The shares a Firefox split shows: its splitter sizes the first panel (a `width` attribute)
    * and the second takes the rest; it lays out two columns only. Unknown: undefined (equal).
-   * @param {Tab[]} tabs
-   * @returns {number[] | undefined}
    */
-  #shares(tabs) {
+  #shares(tabs: Tab[]): number[] | undefined {
     if (tabs.length !== 2) return undefined;
     const doc = this.#win.document;
     const first = Number(doc.getElementById(tabs[0]?.linkedPanel ?? "")?.getAttribute("width"));
@@ -774,20 +724,20 @@ export class PaneView {
    * (docs/specs/split-from-lone-tab.md). `open` makes the new pane's tab instead, called only
    * once the split is allowed, so that a refused split leaves nothing behind (a temporary
    * container, docs/specs/temporary-containers.md decision 9).
-   * @param {SplitDirection} direction
-   * @param {{ tab?: Tab, open?: () => Tab }} [options]
-   * @returns {PaneResult}
    */
-  split(direction, { tab, open } = {}) {
+  split(
+    direction: SplitDirection,
+    { tab, open }: { tab?: Tab; open?: () => Tab } = {},
+  ): PaneResult {
     const lone = this.hidden;
     if (lone) {
       const limit = splitLimitRefusal(this.splits, { max: this.maxSplits });
       if (limit) return { ok: false, reason: limit };
     }
     const current = this.#current();
-    const refusal = /** @type {SplitRefusal | null} */ (
-      splitRefusal(current, current.focus, direction, { max: this.#max })
-    );
+    const refusal = splitRefusal(current, current.focus, direction, {
+      max: this.#max,
+    }) as SplitRefusal | null;
     if (refusal) return { ok: false, reason: refusal.message };
     const fresh =
       tab ??
@@ -810,9 +760,8 @@ export class PaneView {
   /**
    * The tree a new pane splits: the shown one, else the selected tab as one pane (no split, or a
    * tab shown alone while the splits are hidden).
-   * @returns {Panes}
    */
-  #current() {
+  #current(): Panes {
     if (this.#panes && !this.hidden) return this.#panes;
     return createPanes(gBrowserOf(this.#win).selectedTab.linkedPanel);
   }
@@ -822,10 +771,8 @@ export class PaneView {
    * `[panes] layout = "dwindle"` it splits the focused pane along its longer side on screen
    * (side by side when at least as wide as tall), with `"manual"` to the right; then exactly as
    * `split`.
-   * @param {{ tab?: Tab }} [options]
-   * @returns {PaneResult}
    */
-  newPane(options = {}) {
+  newPane(options: { tab?: Tab } = {}): PaneResult {
     const current = this.#current();
     const direction =
       this.mode === "manual" ? "vertical" : dwindleDirection(current, this.#area() ?? WIDE);
@@ -835,10 +782,8 @@ export class PaneView {
   /**
    * Rearranges the panes into preset `name` (core's `arrange`): the same pages in a new tree,
    * moved, never reloaded; focus stays, a zoom ends. One pane, or no space: refused with why.
-   * @param {LayoutName} name
-   * @returns {PaneResult}
    */
-  arrange(name) {
+  arrange(name: LayoutName): PaneResult {
     if (!this.#panes) return { ok: false, reason: "only one pane" };
     const options = { area: this.#area(), mainSize: this.mainSize };
     const refusal = layoutRefusal(this.#panes, name, options);
@@ -858,12 +803,9 @@ export class PaneView {
    * With several splits (docs/specs/multiple-splits.md): on a lone tab the tabs make a new split
    * with the lowest free number, refused at `[panes] max_splits` (decision 5); a tab of a hidden
    * split leaves it, which ends it when one pane is left (decision 6).
-   * @param {Tab[]} tabs  two or more, each with its panel
-   * @param {Tab} focus
-   * @param {{ alone?: Tab }} [options]
-   * @returns {PaneResult}
+   * @param tabs  two or more, each with its panel
    */
-  showTabs(tabs, focus, { alone } = {}) {
+  showTabs(tabs: Tab[], focus: Tab, { alone }: { alone?: Tab } = {}): PaneResult {
     const ids = tabs.map((t) => t.linkedPanel);
     const fresh = this.hidden;
     const base = fresh ? null : this.#panes;
@@ -881,8 +823,8 @@ export class PaneView {
     if (fresh) {
       const made = newSplit(this.splits, ids, { max: this.maxSplits, focus: focus.linkedPanel });
       if (made.refusal) return { ok: false, reason: made.refusal };
-      this.#use(updateSplit(made.splits, /** @type {number} */ (made.splits.shown), next));
-      next = /** @type {Panes} */ (this.#panes);
+      this.#use(updateSplit(made.splits, made.splits.shown as number, next));
+      next = this.#panes as Panes;
     } else if (ids.some((id) => this.#otherOf(id) !== undefined)) {
       let model = this.splits;
       for (const id of ids) if (this.#otherOf(id) !== undefined) model = removeSplitTab(model, id);
@@ -907,20 +849,15 @@ export class PaneView {
   /**
    * Ends the split and shows `tab` alone, selected (docs/specs/side-panel-unsplit.md): every
    * other pane's tab stays open. Without a split it only selects `tab`.
-   * @param {Tab} tab
-   * @returns {PaneResult}
    */
-  showAlone(tab) {
+  showAlone(tab: Tab): PaneResult {
     if (this.#panes) this.#set(null);
     this.#select(tab);
     return { ok: true };
   }
 
-  /**
-   * The preset after the last one applied (tmux's next-layout); the first without one.
-   * @returns {PaneResult & { layout?: LayoutName }}
-   */
-  nextLayout() {
+  /** The preset after the last one applied (tmux's next-layout); the first without one. */
+  nextLayout(): PaneResult & { layout?: LayoutName } {
     if (!this.#panes) return { ok: false, reason: "only one pane" };
     const name = nextLayout(this.#panes.layout);
     return { ...this.arrange(name), layout: name };
@@ -932,11 +869,8 @@ export class PaneView {
     return area.width > 0 && area.height > 0 ? area : undefined;
   }
 
-  /**
-   * Closes the focused pane; its tab stays open (not shown). The last pane cannot close.
-   * @returns {PaneResult}
-   */
-  close() {
+  /** Closes the focused pane; its tab stays open (not shown). The last pane cannot close. */
+  close(): PaneResult {
     if (!this.#panes) return { ok: false, reason: "cannot close the last pane" };
     this.#set(closePane(this.#panes, this.#panes.focus));
     return { ok: true };
@@ -947,10 +881,8 @@ export class PaneView {
    * tab of the pane core's `closePane` focuses next (the absorbing sibling). Firefox picks the
    * next tab in the strip instead (`_findTabToBlurTo`), which may be a lone tab beside the split
    * and would hide it (issue #1426). Null for any other tab.
-   * @param {MozTabbrowserTab} tab
-   * @returns {Tab | null}
    */
-  successorOf(tab) {
+  successorOf(tab: MozTabbrowserTab): Tab | null {
     const panes = this.#panes;
     const id = this.#idOf(tab);
     const pane = panes && !isHiddenView(panes) && tab.selected && id && paneOfTab(panes, id);
@@ -963,10 +895,8 @@ export class PaneView {
   /**
    * Moves focus to the focused pane's geometric neighbour (core: the most recently used one when
    * several touch), which unzooms; with no neighbour nothing changes, the zoom included.
-   * @param {Direction} direction
-   * @returns {PaneResult}
    */
-  focus(direction) {
+  focus(direction: Direction): PaneResult {
     if (!this.#panes) return { ok: true };
     const next = focusToward(this.#panes, direction);
     if (next !== this.#panes) this.#set(next);
@@ -977,21 +907,16 @@ export class PaneView {
    * Moves focus `step` panes on in reading order, wrapping; negative steps go back (core
    * `cyclePane`, docs/specs/pane-order.md behaviour 16). A move unzooms; landing on the focused
    * pane changes nothing.
-   * @param {number} step
-   * @returns {PaneResult}
    */
-  cycle(step) {
+  cycle(step: number): PaneResult {
     if (!this.#panes) return { ok: true };
     const next = cyclePane(this.#panes, step);
     if (next !== this.#panes) this.#set(next);
     return { ok: true };
   }
 
-  /**
-   * Zooms the focused pane to the whole content area, or unzooms.
-   * @returns {PaneResult}
-   */
-  zoom() {
+  /** Zooms the focused pane to the whole content area, or unzooms. */
+  zoom(): PaneResult {
     if (!this.#panes) return { ok: false, reason: "only one pane" };
     this.#set(toggleZoom(this.#panes));
     return { ok: true };
@@ -1000,10 +925,8 @@ export class PaneView {
   /**
    * Swaps the focused pane with its geometric neighbour (core `swap`); focus stays with the
    * moved pane, and any zoom ends. No neighbour: nothing changes. (`swap` is the workspace park.)
-   * @param {Direction} direction
-   * @returns {PaneResult}
    */
-  swapPane(direction) {
+  swapPane(direction: Direction): PaneResult {
     if (!this.#panes) return { ok: true };
     const next = swapToward(this.#panes, direction);
     if (next !== this.#panes) this.#set(next);
@@ -1013,22 +936,16 @@ export class PaneView {
   /**
    * Grows or shrinks the focused pane by `amount` (a share of its split, e.g. 0.05), clamped at
    * MIN_RATIO by core. Nothing to resize on that axis, or at the clamp: nothing changes.
-   * @param {ResizeDirection} direction
-   * @param {number} amount
-   * @returns {PaneResult}
    */
-  resize(direction, amount) {
+  resize(direction: ResizeDirection, amount: number): PaneResult {
     if (!this.#panes) return { ok: false, reason: "only one pane" };
     const next = resize(this.#panes, direction, amount);
     if (next !== this.#panes) this.#set(next);
     return { ok: true };
   }
 
-  /**
-   * Replaces the tree and mirrors it. One leaf is no split.
-   * @param {Panes | null} panes
-   */
-  #set(panes) {
+  /** Replaces the tree and mirrors it. One leaf is no split. */
+  #set(panes: Panes | null) {
     const order = panes ? leaves(panes) : [];
     this.#panes = order.length >= 2 ? panes : null;
     this.reconcile();
@@ -1037,24 +954,22 @@ export class PaneView {
     if (last) this.#select(last);
   }
 
-  /** @param {Tab} tab */
-  #onTabOpen(tab) {
+  #onTabOpen(tab: Tab) {
     this.#opened = tab;
     this.#win.queueMicrotask(() => {
       if (this.#opened === tab) this.#opened = null;
     });
   }
 
-  /** @param {Tab} tab */
-  #onTabClose(tab) {
+  #onTabClose(tab: Tab) {
     // A tab of a hidden split (multiple-splits): its pane closes there, as `ctrl+b x` closes it,
     // and a split left with one pane ends once the tab is gone.
     const id = this.#idOf(tab);
     const other = this.#otherOf(id);
     if (other !== undefined) {
-      const slot = /** @type {Slot} */ (this.#others.get(other));
+      const slot = this.#others.get(other) as Slot;
       if (leaves(slot.panes).length > 2) {
-        const pane = /** @type {string} */ (paneOfTab(slot.panes, id));
+        const pane = paneOfTab(slot.panes, id) as string;
         slot.panes = closePane(slot.panes, pane);
       } else {
         this.#others.delete(other);
@@ -1085,7 +1000,7 @@ export class PaneView {
   #promote() {
     const [first] = [...this.#others.keys()].sort((a, b) => a - b);
     if (first === undefined) return;
-    const slot = /** @type {Slot} */ (this.#others.get(first));
+    const slot = this.#others.get(first) as Slot;
     this.#others.delete(first);
     // Hidden, so its lazy tabs stay lazy until it shows (#reconcile), as in any other split that
     // is not on screen (issue #1332).
@@ -1110,15 +1025,14 @@ export class PaneView {
    * Not from our own selection (the re-entry flag), not for a tab of another workspace or while
    * WindowWorkspaces switches (`accepts`: the switch parks the tree as it is), and not while
    * Firefox picks a successor for a closing tab: the TabClose reconcile settles it.
-   * @param {CustomEvent} e
    */
-  #onTabSelect(e) {
-    const tab = /** @type {Tab} */ (e.target);
+  #onTabSelect(e: CustomEvent) {
+    const tab = e.target as Tab;
     const opened = this.#opened === tab;
     this.#opened = null;
     const panes = this.#panes;
     if (!panes || this.#reconciling) return;
-    if (/** @type {Tab | undefined} */ (e.detail?.previousTab)?.closing) return;
+    if ((e.detail?.previousTab as Tab | undefined)?.closing) return;
     const id = this.#idOf(tab);
     if (tab.linkedPanel) this.#panels.set(tab, tab.linkedPanel);
     const inTree = !!id && paneOfTab(panes, id) !== undefined;
@@ -1151,10 +1065,8 @@ export class PaneView {
    * after earlier tabs from the same page (Tabbrowser.sys.mjs `#insertTabAtIndex`), whose order a
    * move would break. `moveTabAfter` on a split's tab moves past its wrapper, never into it
    * (`#moveTabNextTo`).
-   * @param {Tab} tab
-   * @param {Panes} panes
    */
-  #placeBeside(tab, panes) {
+  #placeBeside(tab: Tab, panes: Panes) {
     const gBrowser = gBrowserOf(this.#win);
     if (tab.openerTab || gBrowser.tabs.at(-1) !== tab) return;
     const ids = new Set(leaves(panes).map((l) => l.tab));
@@ -1166,9 +1078,8 @@ export class PaneView {
   /**
    * Whether `tab`, selected outside the panes, may replace the focused pane's tab. A pinned tab
    * cannot join a split (and is in every workspace): Firefox shows it alone, the tree waits.
-   * @param {Tab} tab
    */
-  #canShow(tab) {
+  #canShow(tab: Tab) {
     if (tab.pinned || tab.closing || !tab.linkedPanel) return false;
     return this.accepts?.(tab) ?? true;
   }
@@ -1183,45 +1094,39 @@ export class PaneView {
     }, 0);
   }
 
-  /** @param {string} id */
-  #tab(id) {
+  #tab(id: string) {
     return gBrowserOf(this.#win).tabs.find((t) => t.linkedPanel === id && !t.closing);
   }
 
   /**
    * The open tab of a tree's id (`splits`, `panes`): its panel, or for a lazy tab of a split that
    * is not the current one, its uuid.
-   * @param {string} id
    */
-  tabOf(id) {
+  tabOf(id: string) {
     return this.#anyTab(id);
   }
 
   /**
    * The tab of a tree's id: its panel, or for a lazy tab of a split that is not the current one,
    * its uuid.
-   * @param {string} id
    */
-  #anyTab(id) {
-    const tab = /** @type {Tab | null | undefined} */ (this.#tab(id) ?? this.adoption?.tabOf?.(id));
+  #anyTab(id: string) {
+    const tab = (this.#tab(id) ?? this.adoption?.tabOf?.(id)) as Tab | null | undefined;
     return tab && !tab.closing ? tab : undefined;
   }
 
   /**
    * A tab's id in the trees: its panel, else (a lazy tab) its uuid; "" when it has neither.
-   * @param {MozTabbrowserTab} tab
    */
-  #idOf(tab) {
+  #idOf(tab: MozTabbrowserTab) {
     return tab.linkedPanel || this.adoption?.idOf?.(tab) || "";
   }
 
   /**
    * `panes`, about to be the current tree, with every lazy tab given its browser (not loaded),
    * as Firefox's split view gives it on activation, so that the tree names panels only.
-   * @param {Panes} panes
-   * @returns {Panes}
    */
-  #wake(panes) {
+  #wake(panes: Panes): Panes {
     const gBrowser = gBrowserOf(this.#win);
     return renameTabs(panes, (id) => {
       if (this.#tab(id)) return id;
@@ -1236,11 +1141,9 @@ export class PaneView {
   /**
    * Renames tab id `from` to `to` in every tree: the current one, the other splits and every
    * parked workspace's.
-   * @param {string} from
-   * @param {string} to
    */
-  #renameEverywhere(from, to) {
-    const rename = (/** @type {Panes} */ p) => renameTabs(p, (id) => (id === from ? to : id));
+  #renameEverywhere(from: string, to: string) {
+    const rename = (p: Panes) => renameTabs(p, (id) => (id === from ? to : id));
     const slots = [...this.#others.values()];
     for (const parked of this.#parked.values()) {
       parked.panes = rename(parked.panes);
@@ -1255,9 +1158,8 @@ export class PaneView {
    * the current tree on screen it gets a browser back at once (not loaded), as the split shows
    * it; a hidden view keeps it unloaded until it shows (Unload Tab on a pane first selects a tab
    * outside the split, so the split is hidden by then; issue #1332).
-   * @param {MozTabbrowserTab} tab
    */
-  #onBrowserDiscarded(tab) {
+  #onBrowserDiscarded(tab: MozTabbrowserTab) {
     const uuid = this.adoption?.idOf?.(tab);
     const panel = this.#panels.get(tab);
     this.#panels.delete(tab);
@@ -1271,10 +1173,8 @@ export class PaneView {
    * them), so its lazy tabs get their browsers (#wake); a hidden view keeps them lazy, named by
    * uuid, until it shows, so SessionStore does not restore them in the background and its next
    * save keeps their scroll position and form data (issues #1318, #1332).
-   * @param {Panes} panes
-   * @returns {Panes}
    */
-  #asCurrent(panes) {
+  #asCurrent(panes: Panes): Panes {
     return isHiddenView(panes) ? panes : this.#wake(panes);
   }
 
@@ -1283,17 +1183,14 @@ export class PaneView {
    * its wrapper holds its tabs, rebuilt when they changed (a pane closed, a tab moved out). No
    * split plan: core's plan names panels, and a wrapper with no selected tab gives none of its
    * tabs a browser (tabsplitview.mjs activates only one that has the selected tab).
-   * @param {Panes} panes
    */
-  #keepLazy(panes) {
+  #keepLazy(panes: Panes) {
     // Only tabs a wrapper takes (tabsplitview.mjs addTabs stops at a pinned one): a tab it
     // refused would differ from the wrapper again on every reconcile, each rebuild scheduling the
     // next (SplitViewTabChange).
-    const tabs = /** @type {Tab[]} */ (
-      leaves(panes)
-        .map((l) => this.#anyTab(l.tab))
-        .filter((t) => t && !t.pinned)
-    );
+    const tabs = leaves(panes)
+      .map((l) => this.#anyTab(l.tab))
+      .filter((t) => t && !t.pinned) as Tab[];
     const wrapper = this.#currentWrapper();
     const now = wrapper ? wrapper.tabs.filter((t) => !t.closing) : [];
     if (now.length !== tabs.length || tabs.some((t) => !now.includes(t))) {
@@ -1314,8 +1211,7 @@ export class PaneView {
    */
   #seedPanels() {
     if (this.#seeded) return;
-    const tabs = /** @type {{ gBrowser?: TabBrowser }} */ (/** @type {unknown} */ (this.#win))
-      .gBrowser?.tabs;
+    const tabs = (this.#win as unknown as { gBrowser?: TabBrowser }).gBrowser?.tabs;
     if (!tabs) return;
     this.#seeded = true;
     for (const t of tabs) if (t.linkedPanel) this.#panels.set(t, t.linkedPanel);
@@ -1323,9 +1219,8 @@ export class PaneView {
 
   /**
    * A lazy tab got its browser: its panel replaces its uuid in the splits that named it so.
-   * @param {Tab} tab
    */
-  #onBrowserInserted(tab) {
+  #onBrowserInserted(tab: Tab) {
     const uuid = this.adoption?.idOf?.(tab);
     const panel = tab.linkedPanel;
     if (!panel) return;
@@ -1344,8 +1239,7 @@ export class PaneView {
       .sort((a, b) => (order.get(a.linkedPanel) ?? 0) - (order.get(b.linkedPanel) ?? 0));
   }
 
-  /** @returns {Wrapper | null} */
-  #currentWrapper() {
+  #currentWrapper(): Wrapper | null {
     if (this.#wrapper?.isConnected && this.#wrapper.tabs.length) return this.#wrapper;
     const ids = this.#panes ? leaves(this.#panes).map((l) => l.tab) : [];
     const found = ids.map((id) => this.#anyTab(id)?.splitview).find(Boolean) ?? null;
@@ -1362,8 +1256,7 @@ export class PaneView {
     this.#reconciling = true;
     try {
       for (const slot of this.#ended.splice(0)) this.#dissolve(slot);
-      /** @type {Panes | null} */
-      let away = null;
+      let away: Panes | null = null;
       // The selected tab is in a hidden split (picked, or Firefox's successor for a closed tab):
       // that split shows (docs/specs/multiple-splits.md behaviour 2).
       const picked = gBrowserOf(this.#win).selectedTab;
@@ -1433,7 +1326,7 @@ export class PaneView {
       // A tab loaded since it opened never sent TabBrowserInserted after we were listening.
       this.#panels.set(t, leaf.tab);
     }
-    const ids = (/** @type {Tab[]} */ tabs) => tabs.map((t) => t.linkedPanel);
+    const ids = (tabs: Tab[]) => tabs.map((t) => t.linkedPanel);
     const strip = this.#currentWrapper()?.tabs.filter((t) => !t.closing) ?? [];
     const plan = planSplit(
       { tabs: ids(gBrowser.tabs.filter((t) => !t.closing)), panes },
@@ -1455,7 +1348,7 @@ export class PaneView {
     this.#order(plan);
     this.#orderStrip(plan, panes);
     if (focusTab) this.#select(focusTab);
-    if (hidden) this.#sleep(/** @type {Panes} */ (panes));
+    if (hidden) this.#sleep(panes as Panes);
     else {
       this.#apply(plan);
       this.#geometry();
@@ -1466,14 +1359,11 @@ export class PaneView {
   /**
    * A hidden view's pages stop painting: their docshells go inactive (the one shown alone stays).
    * Firefox's split view suspends the panels; the geometry stays on them for when it comes back.
-   * @param {Panes} panes
    */
-  #sleep(panes) {
-    const tabs = /** @type {Tab[]} */ (
-      leaves(panes)
-        .map((l) => this.#tab(l.tab))
-        .filter((t) => t && !t.selected)
-    );
+  #sleep(panes: Panes) {
+    const tabs = leaves(panes)
+      .map((l) => this.#tab(l.tab))
+      .filter((t) => t && !t.selected) as Tab[];
     // Firefox suspends a split when a tab outside it is selected; a wrapper rebuilt while that tab
     // was already selected (the side panel's Enter) missed that TabSelect, so suspend it here
     // the same way (tabbox.js suspendSplitViewPanels: the panels keep their split-view class).
@@ -1489,9 +1379,8 @@ export class PaneView {
    * docshell off by hand clears no layers it never had, and clearing layers it has while it is
    * the switcher's loadingTab ends the switch before the selected tab is loaded, leaving that one
    * blank (#605).
-   * @param {Tab[]} tabs
    */
-  #deactivate(tabs) {
+  #deactivate(tabs: Tab[]) {
     for (const t of tabs) {
       if (!t.linkedBrowser || t.selected) continue;
       if (!this.#unloadLoading(t)) t.linkedBrowser.docShellIsActive = false;
@@ -1506,9 +1395,8 @@ export class PaneView {
    * switch when nothing else is pending. Not while the switcher handles an event of its own: it
    * would put the loadTimeout off to a timer after the state change, and its postActions would
    * then find its loadingTab no longer loading. Returns whether it did.
-   * @param {Tab} t
    */
-  #unloadLoading(t) {
+  #unloadLoading(t: Tab) {
     const switcher = gBrowserOf(this.#win)._switcher;
     if (!switcher || switcher._processing) return false;
     if (switcher.tabState?.get(t) !== switcher.STATE_LOADING) return false;
@@ -1532,20 +1420,14 @@ export class PaneView {
     }
   }
 
-  /** @param {Tab} tab */
-  #select(tab) {
+  #select(tab: Tab) {
     const gBrowser = gBrowserOf(this.#win);
     if (gBrowser.selectedTab !== tab) gBrowser.selectedTab = tab;
   }
 
-  /**
-   * @param {SplitPlan} plan
-   * @param {Tab[]} members
-   */
-  #membership(plan, members) {
+  #membership(plan: SplitPlan, members: Tab[]) {
     const gBrowser = gBrowserOf(this.#win);
-    const tabs = (/** @type {string[]} */ list) =>
-      /** @type {Tab[]} */ (list.map((id) => this.#tab(id)).filter(Boolean));
+    const tabs = (list: string[]) => list.map((id) => this.#tab(id)).filter(Boolean) as Tab[];
     const join = tabs(plan.join);
     for (const t of join) if (t.pinned) gBrowser.unpinTab(t);
     if (plan.leave.length) {
@@ -1569,11 +1451,8 @@ export class PaneView {
     }
   }
 
-  /**
-   * Puts the panels in reading order (Tab-key order; Firefox orders only panels 0 and 1).
-   * @param {SplitPlan} plan
-   */
-  #order(plan) {
+  /** Puts the panels in reading order (Tab-key order; Firefox orders only panels 0 and 1). */
+  #order(plan: SplitPlan) {
     const doc = this.#win.document;
     const parent = doc.getElementById("tabbrowser-tabpanels");
     if (!parent) return;
@@ -1583,9 +1462,8 @@ export class PaneView {
       if (!panel) continue;
       const ref = before
         ? doc.getElementById(before)
-        : /** @type {Element | null} */ (
-            doc.getElementById(members.at(-1)?.linkedPanel ?? "")?.nextElementSibling ?? null
-          );
+        : ((doc.getElementById(members.at(-1)?.linkedPanel ?? "")?.nextElementSibling ??
+            null) as Element | null);
       if (ref === panel || panel.nextElementSibling === ref) continue;
       parent.moveBefore(panel, ref);
     }
@@ -1598,10 +1476,8 @@ export class PaneView {
    * block keeps its place in the strip and the wrapper its id and panels (the split contract
    * test). Then each tab that left goes right after the block (decision 12), whichever side of
    * it the rebuild left it on (ADR-013).
-   * @param {SplitPlan} plan
-   * @param {Panes | null} panes
    */
-  #orderStrip(plan, panes) {
+  #orderStrip(plan: SplitPlan, panes: Panes | null) {
     const gBrowser = gBrowserOf(this.#win);
     for (const { tab, before } of plan.strip) {
       const t = this.#tab(tab);
@@ -1628,8 +1504,7 @@ export class PaneView {
     }
   }
 
-  /** @param {SplitPlan} plan */
-  #apply(plan) {
+  #apply(plan: SplitPlan) {
     const win = this.#win;
     for (const id of plan.showVisually) {
       const t = this.#tab(id);
@@ -1644,9 +1519,7 @@ export class PaneView {
       if (t?.linkedBrowser) t.linkedBrowser.docShellIsActive = true;
     }
     // Firefox leaves a tab that left a split, or a zoomed-away one, active (sub-spec 1).
-    this.#deactivate(
-      /** @type {Tab[]} */ (plan.deactivate.map((id) => this.#tab(id)).filter(Boolean)),
-    );
+    this.#deactivate(plan.deactivate.map((id) => this.#tab(id)).filter(Boolean) as Tab[]);
   }
 
   /** Writes each pane's rectangle; also the ResizeObserver's callback. */
@@ -1663,8 +1536,7 @@ export class PaneView {
       return;
     }
     const area = contentArea(win);
-    /** @type {Map<Tab, import("./layout.mjs").Rect>} */
-    const rects = new Map();
+    const rects: Map<Tab, Rect> = new Map();
     for (const r of layout(panes, area)) {
       const t = this.#tab(r.tab);
       if (t) rects.set(t, r.rect);
@@ -1676,7 +1548,7 @@ export class PaneView {
     applyLayout(win, rects, area);
     for (const t of rects.keys()) this.#laidOut.add(t);
     if (!this.#resize) {
-      const RO = /** @type {typeof ResizeObserver} */ (win.ResizeObserver);
+      const RO = win.ResizeObserver as typeof ResizeObserver;
       const observer = new RO(() => {
         if (this.#panes && !this.hidden) this.#geometry();
       });
@@ -1708,49 +1580,38 @@ export class PaneView {
   }
 }
 
-/** @type {WeakMap<BrowserWindow, PaneView>} */
-const views = new WeakMap();
+const views: WeakMap<BrowserWindow, PaneView> = new WeakMap();
 /**
  * Told after every reconcile of a window's view, as `onChange` (which WindowWorkspaces owns).
  * Kept apart from the view, so a watcher may start before PaneViews.init (vimma.js starts the
  * host first).
- * @type {WeakMap<BrowserWindow, Set<() => void>>}
  */
-const watchers = new WeakMap();
+const watchers: WeakMap<BrowserWindow, Set<() => void>> = new WeakMap();
 
 /**
  * The host API (sub-spec 3's keys call it): one PaneView per browser window.
  */
 export const PaneViews = Object.freeze({
-  /** @param {BrowserWindow} win */
-  init(win) {
+  init(win: BrowserWindow) {
     if (views.has(win)) return;
     views.set(win, new PaneView(win));
     win.addEventListener("unload", () => PaneViews.uninit(win), { once: true });
   },
 
-  /** @param {BrowserWindow} win */
-  uninit(win) {
+  uninit(win: BrowserWindow) {
     views.get(win)?.destroy();
     views.delete(win);
   },
 
-  /**
-   * @param {BrowserWindow} win
-   * @returns {PaneView | undefined}
-   */
-  get(win) {
+  get(win: BrowserWindow): PaneView | undefined {
     return views.get(win);
   },
 
   /**
    * Calls `fn` after every reconcile of `win`'s view, which follows each change of its panes
    * (a tab closed, a split hidden or shown). Returns the call that stops it.
-   * @param {BrowserWindow} win
-   * @param {() => void} fn
-   * @returns {() => void}
    */
-  watch(win, fn) {
+  watch(win: BrowserWindow, fn: () => void): () => void {
     let set = watchers.get(win);
     if (!set) watchers.set(win, (set = new Set()));
     set.add(fn);

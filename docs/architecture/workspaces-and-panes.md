@@ -82,11 +82,11 @@ Tests: [workspaces.test.ts](../../packages/vimma-core/test/workspaces.test.ts),
   others are hidden with `gBrowser.hideTab`. A new tab joins the workspace that owns its
   container; a tab in a container no workspace owns joins the active one and is marked foreign. A
   tab pinned outside Vimma is unpinned with a notice, since `hideTab` refuses pinned tabs.
-- `split/PaneView.mjs`, one per window (`PaneViews.init` in `vimma.js`), holds the shown pane tree,
+- `split/PaneView.mts`, one per window (`PaneViews.init` in `vimma.js`), holds the shown pane tree,
   keyed by each tab's `linkedPanel` (the id Firefox's split view works with; a lazy tab gets one
   when it is inserted, and panels do not survive a restart, hence the uuids below), mirrors it onto
   one of Firefox's own split views (ADR-013), and parks the trees of the workspaces not shown.
-  `split/layout.mjs` puts each panel at its rectangle with CSS.
+  `split/layout.mts` puts each panel at its rectangle with CSS.
 
 A tab opened without a container, and not pinned, takes one from `Tabbrowser-sys-mjs.patch`:
 its opener's container first, else `WorkspaceStore.defaultUserContextId`, which answers with the
@@ -137,7 +137,7 @@ every switch, ends in `PaneView.reconcile`:
    which are hidden) and returns which tabs join, leave, move, show and hide.
 3. The focused pane's tab is selected, the membership and the order are applied, and the
    geometry: core `layout` gives each pane a rectangle in the content area, and
-   `split/layout.mjs` (`applyLayout`) places the panels. A hidden split's pages are made inactive
+   `split/layout.mts` (`applyLayout`) places the panels. A hidden split's pages are made inactive
    instead, so they stop painting.
 4. `onChange` tells `WindowWorkspaces`, which schedules a save.
 

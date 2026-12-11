@@ -82,6 +82,7 @@ import {
 } from "./tab-ops.mjs";
 import { setBookmarksToolbar, setToolbar } from "./toolbar-ops.mjs";
 import { checkUpdates } from "./update-ui.mjs";
+import { openWhatsNew } from "./whats-new-ops.mjs";
 import {
   NO_WORKSPACES,
   activeWorkspaceName,
@@ -633,6 +634,12 @@ export function hostRunners(host, page) {
         console.error("vimma: :update failed", e);
         s.notice.show(`update check failed: ${e?.message ?? e}`, { error: true });
       });
+    },
+    // `:whatsnew` (docs/specs/whats-new.md behaviour 4), behind its feature pref.
+    "app.whats_new": (/** @type {WindowState} */ s) => {
+      s.notice.hide();
+      const said = openWhatsNew(s);
+      if (said) s.notice.show(said, { error: true });
     },
     // docs/specs/bookmarks.md: the bookmarks panel, in the side panel's slot and mode.
     "bookmarks.toggle": (

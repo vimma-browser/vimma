@@ -20,6 +20,7 @@ import { ConfigHost } from "../config/ConfigHost.sys.mjs";
 import { ENABLED_PREF, VimmaControl } from "../ctl/VimmaControl.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
+import { whatsNewHiddenNames } from "../host/whats-new-ops.mjs";
 import { ControlHost } from "../host/control-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
@@ -369,6 +370,7 @@ export const AboutVimma = {
     const keymap =
       ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
     const configPath = ConfigHost.path;
+    const hiddenNames = whatsNewHiddenNames();
     const theme = ThemeHost.status;
     // A normal window's page lists no private window (private-workspace decision 8b).
     const windows = (lazy.BrowserWindowTracker.orderedWindows as BrowserWindow[]).filter(
@@ -399,12 +401,15 @@ export const AboutVimma = {
         ...SearchHost.status,
         errors: SearchHost.errors.map((e) => formatConfigError(e, ConfigHost.errorsPath)),
       },
-      bindings: bindingTable(keymap).map((r) => ({
-        name: r.name,
-        group: r.group,
-        bindings: r.bindings,
-        overridden: r.overridden,
-      })),
+      bindings: bindingTable(keymap)
+        // docs/specs/whats-new.md: no whats_new row while its feature is off.
+        .filter((r) => !hiddenNames.includes(r.name))
+        .map((r) => ({
+          name: r.name,
+          group: r.group,
+          bindings: r.bindings,
+          overridden: r.overridden,
+        })),
       theme: {
         ...theme,
         name:
