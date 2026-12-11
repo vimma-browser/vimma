@@ -113,6 +113,7 @@ add_task(async function setup() {
     set: [
       [FEATURE, true],
       ["vimma.update.enabled", false],
+      ["vimma.update.installType", "tarball"],
     ],
   });
   registerCleanupFunction(async () => {
@@ -123,7 +124,6 @@ add_task(async function setup() {
     WhatsNew._newProfileForTests = null;
     WhatsNew._resetForTests();
     Services.prefs.clearUserPref(SEEN);
-    Services.prefs.clearUserPref("vimma.update.installType");
     VimmaUpdates._reset();
     await IOUtils.remove(dir, { recursive: true });
   });
@@ -141,6 +141,7 @@ add_task(async function with_the_feature_off_nothing_shows_or_is_recorded() {
 });
 
 add_task(async function after_an_update_one_message_names_the_version_and_the_count() {
+  const focused = document.activeElement;
   await startWith({ seen: "0.2.7" });
   await until(() => shown().includes(":whatsnew"), "behaviour 3: the message shows");
   Assert.equal(
@@ -149,7 +150,7 @@ add_task(async function after_an_update_one_message_names_the_version_and_the_co
     "the running version, :whatsnew and the releases since the seen one",
   );
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "the running version is seen");
-  Assert.notEqual(document.activeElement, notice(), "it takes no focus");
+  Assert.equal(document.activeElement, focused, "it takes no focus");
 
   // :whatsnew still groups the releases since the version seen before the message.
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
@@ -207,6 +208,31 @@ add_task(async function a_profile_started_only_with_an_address_counts_as_new() {
   } finally {
     handler.firstRunProfile = firstRun;
     await SpecialPowers.popPrefEnv();
+  }
+});
+
+add_task(async function an_existing_profile_with_the_first_run_signal_off_is_told() {
+  const handler = Cc["@mozilla.org/browser/clh;1"].getService(Ci.nsIBrowserHandler);
+  const firstRun = handler.firstRunProfile;
+  handler.firstRunProfile = false;
+  try {
+    await startWith({ seen: null, newProfile: null });
+    await until(() => shown().includes(":whatsnew"), "a milestone and no first run: not new");
+  } finally {
+    handler.firstRunProfile = firstRun;
+  }
+});
+
+add_task(async function turned_off_while_the_decision_is_taken_it_is_recorded_instead() {
+  await startWith({ seen: "0.2.7" });
+  // The decision is under way (it waits for the notes and the restore): config.toml now says
+  // whats_new = false.
+  WhatsNew.configure({ whatsNew: false });
+  try {
+    await noMessage("behaviour 7: the setting read last decides");
+    Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "recorded instead");
+  } finally {
+    WhatsNew.configure({ whatsNew: true });
   }
 });
 

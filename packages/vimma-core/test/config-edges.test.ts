@@ -199,11 +199,15 @@ describe("rawUpdatesCheck", () => {
   });
 
   // docs/specs/whats-new.md decision 11: `whats_new` is a key of [updates], so a file that sets
-  // only it says nothing about `check`; a near miss of either may still mean `check = false`.
+  // only it, as a boolean, says nothing about `check`; a near miss of either, or a `whats_new`
+  // that is not a boolean (it may hold a `check`), may still mean `check = false`.
   test.each([
     [cfg("[updates]", "whats_new = false"), "missing"],
     [cfg("[updates]", "whats_new = false", "check = false"), false],
-    [cfg("[updates]", "whats_new = 1"), "missing"],
+    [cfg("[updates]", "whats_new = 1"), null],
+    [cfg("[updates.whats_new]", "check = false"), null],
+    [cfg("[updates]", "whats_new = { check = false }"), null],
+    [cfg("[updates]", "whats_new = [{ check = false }]"), null],
     [cfg("[updates]", "whats_new = false", "chekc = false"), null],
     [cfg("[updates]", "whats_nwe = false"), null],
   ])("%j reads as %j", (text, expected) => {

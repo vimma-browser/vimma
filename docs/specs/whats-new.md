@@ -66,10 +66,10 @@ Firefox version.
    across restarts; it never takes focus or keys; `:messages` keeps it. It waits as the update
    message does ([update-notices](update-notices.md), Behaviour 2): with no browser window
    focused, or over a page in DOM full screen; and while the update message shows, because the
-   notice area holds one message at a time. It also waits for the startup restore of the
-   session and for the window's workspaces, because a window restored into the agent
-   workspace would otherwise show it for a moment before the restore makes that workspace the
-   one shown. It is not shown in a private window, and it
+   notice area holds one message at a time (the update message waits for it in turn). It also
+   waits for the startup restore of the session and for the window's workspaces, because a
+   window restored into the agent workspace would otherwise show it for a moment before the
+   restore makes that workspace the one shown. It is not shown in a private window, and it
    waits while the agent workspace is the active workspace. An update whose releases hold no
    hand-written line shows no message and leaves the seen version as it is, so the next
    message counts those releases too and the page groups them with the later ones.
@@ -299,8 +299,8 @@ Firefox version.
     profile is told nothing (behaviour 2). It is told apart by Firefox's first-run signal,
     `nsIBrowserHandler.firstRunProfile`, which `BrowserContentHandler` sets for the session
     when the profile had no saved milestone (`OVERRIDE_NEW_PROFILE`, Research;
-    `browser/components/BrowserContentHandler.sys.mjs`), because it is set before any window
-    opens whatever the setup does. Rejected: the setup's `vimma.setup.offered` pref, because
+    `browser/components/BrowserContentHandler.sys.mjs`), because it is set as the first window
+    opens, before any startup step of Vimma's, whatever the setup does. Rejected: the setup's `vimma.setup.offered` pref, because
     the setup never sets it when `vimma.config.path` names another config file or a test
     harness runs the browser, and sets it during the first start itself, so its value would
     depend on which startup step reads it first. Also rejected: treating an existing profile

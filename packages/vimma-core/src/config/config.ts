@@ -1869,8 +1869,8 @@ function strayCheck(value: unknown): boolean {
  * `[updates] check` as the file says it, even when the file as a whole has errors elsewhere
  * (docs/specs/m6a-updater.md decision 31): a boolean; "missing" when the TOML parses and says
  * nothing about it; null when it cannot be read (the TOML does not parse, `updates` is not a
- * table, `check` is not a boolean, `[updates]` has a key other than `whats_new` but no `check`,
- * such as a misspelt `chekc = false`, the file has a top-level key no section is named, such as
+ * table, `check` is not a boolean, `[updates]` has a key other than a boolean `whats_new` but no
+ * `check`, such as a misspelt `chekc = false`, the file has a top-level key no section is named, such as
  * `[update]`, or a boolean `check` sits in another table), since the file may then mean
  * `check = false`.
  */
@@ -1886,9 +1886,10 @@ export function rawUpdatesCheck(text: string): boolean | "missing" | null {
   if (updates === undefined) return "missing";
   if (!isTable(updates)) return null;
   if (updates.check === undefined) {
-    // `whats_new` says nothing about checks (docs/specs/whats-new.md, decision 11); any other key
-    // may be a misspelt `check`.
-    return Object.keys(updates).some((k) => k !== "whats_new") ? null : "missing";
+    // A boolean `whats_new` says nothing about checks (docs/specs/whats-new.md, decision 11); any
+    // other key may be a misspelt `check`, and any other `whats_new` may hold a `check`.
+    const harmless = ([k, v]: [string, unknown]) => k === "whats_new" && typeof v === "boolean";
+    return Object.entries(updates).every(harmless) ? "missing" : null;
   }
   return typeof updates.check === "boolean" ? updates.check : null;
 }

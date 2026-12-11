@@ -41,7 +41,8 @@ const built = new WeakSet<object>();
  */
 export function workspaceHoldsMessage(win: BrowserWindow): boolean {
   const ww = WindowWorkspaces.get(win);
-  if (!ww) return true;
+  // None: the window's workspaces failed to start (VimmaHost.init), so it has no agent workspace.
+  if (!ww) return false;
   if (!built.has(ww)) {
     ww.ready.then(() => built.add(ww));
     return true;

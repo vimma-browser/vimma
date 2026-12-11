@@ -85,7 +85,7 @@ function newProfile(): boolean {
 }
 
 /** What this session's first start does (behaviours 2, 3, 6 to 8 and 10). */
-async function decide(on: boolean): Promise<void> {
+async function decide(): Promise<void> {
   const at = generation;
   const seen = WhatsNew.seenAtStart();
   // After the startup restore, so that a window restored into the agent workspace is in it
@@ -101,7 +101,8 @@ async function decide(on: boolean): Promise<void> {
     seen,
     newProfile: newProfile(),
     installType: about.installType,
-    enabled: on,
+    // As config.toml says now: a read during the wait may have turned the message off.
+    enabled: enabled !== false,
     releases: notes?.releases ?? [],
   });
   if (start.record !== null) WhatsNew.record();
@@ -166,7 +167,7 @@ export const WhatsNew = {
     if (!this.on || enabled === null) return null;
     if (!decision) {
       const at = generation;
-      decision = decide(enabled)
+      decision = decide()
         .catch((e) => console.error("vimma: what's new", e))
         .then(() => {
           if (at === generation && due !== null) notify();

@@ -135,8 +135,10 @@ function offerState() {
 
 /** The last message shown, so the question hides that one and no other notice. */
 let lastMessage = "";
-/** When the update message was last shown: the message after an update waits until it is gone. */
+/** When the update message, and the message after an update, were last shown: each waits until
+ * the other is gone, since the notice area holds one at a time. */
 let announcedAt = 0;
+let whatsNewAt = 0;
 
 /** The message for a version not announced yet, in the focused window; true while one waits. */
 function announce() {
@@ -145,6 +147,7 @@ function announce() {
   const announced = Services.prefs.getStringPref(ANNOUNCED_PREF, "");
   const text = announcement({ enabled, installType, offer, announced, stage });
   if (!text) return false;
+  if (Date.now() - whatsNewAt < ANNOUNCE_MS) return true;
   const win = focusedWindow();
   const w = win && windows.get(win);
   if (!w || !w.notice(text)) return true;
@@ -170,6 +173,7 @@ function whatsNew() {
     return true;
   }
   if (!w.notice(text)) return true;
+  whatsNewAt = Date.now();
   WhatsNew.shown();
   return false;
 }
