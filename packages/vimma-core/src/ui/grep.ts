@@ -115,8 +115,10 @@ function literals(source: string) {
         if (n === "c") any = true;
         i += m[0].length;
       } else if ("dDwWsSbB".includes(n)) i += 2;
-      // Stryker disable next-line ConditionalExpression,StringLiteral: lit() reads these as literals that are not upper case too; any other escape here is a syntax character, or invalid under the u flag and matched literally
-      else if ("nrtfv0".includes(n)) {
+      else if (
+        // Stryker disable next-line ConditionalExpression,StringLiteral: lit() reads these as literals that are not upper case too; any other escape here is a syntax character or `-`, or invalid under the u flag and matched literally
+        "nrtfv0".includes(n)
+      ) {
         any = true;
         i += 2;
       } else {
@@ -702,6 +704,7 @@ export function closedRows(
       titleAt: title.at,
       url: url.text,
       urlAt: url.at,
+      // Stryker disable next-line StringLiteral: grepHost gives "" for any text that is not a URL
       host: grepHost(oneLine(shown?.url ?? "", GREP_CLOSED_CAPS.field)),
       workspace: tab?.workspace ?? e.workspace,
       agent: tab?.agent ?? e.agent,
@@ -1016,6 +1019,7 @@ function select(s: GrepPickerState, to: number) {
 
 /** The first row of the next (`1`) tab, or of this or the previous (`-1`) one. */
 function jumpTab(s: GrepPickerState, dir: 1 | -1) {
+  // Stryker disable next-line OptionalChaining: the loops below read only rows 0 to length - 1, and an empty list never reaches them
   const tab = (i: number) => s.rows[i]?.tabId;
   const startOf = (i: number) => {
     while (i > 0 && tab(i - 1) === tab(i)) i--;
@@ -1095,7 +1099,8 @@ export function grepPickerKey(
         return done(select(s, s.selected + 1));
       case "g":
         return s.g
-          ? done(update(select(s, s.rows.length - 1), { g: false }))
+          ? // Stryker disable next-line ArithmeticOperator: select() clamps to the last row, so one past it is the same
+            done(update(select(s, s.rows.length - 1), { g: false }))
           : done(update(s, { g: true }));
       case "shift+g":
         return done(select(s, 0));
