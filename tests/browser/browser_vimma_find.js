@@ -933,7 +933,7 @@ add_task(async function firefoxs_find_in_page_keeps_its_own_find_bar() {
 });
 
 /**
- * about:vimma loads in the parent process (AboutVimma.sys.mjs). There the browser's finder is
+ * about:vimma loads in the parent process (AboutVimma.sys.mts). There the browser's finder is
  * Firefox's in-process Finder, which searches as the find bar's input event runs, not over IPC
  * as FinderParent does (#1307).
  */
