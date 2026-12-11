@@ -557,7 +557,18 @@ to RA8 and RA12 hold as they are written.
   echoes the header, and when the agent itself calls the read the value comes from, whose reply
   then lacks that field, and holds its value nowhere else; a reply that cannot be read as a JSON
   object to take the field out is not shown (a failed one keeps its status), nor is a
-  redirect's target. Tests:
+  redirect's target. Such a value may hold any character, so the scrub that withholds it (the
+  token's, [12-agents-mcp.md](12-agents-mcp.md)) matches a character beyond ASCII also
+  percent-encoded once or twice as its UTF-8 bytes, up to U+00FF as its one Latin-1 byte, and
+  JSON-escaped as its UTF-16 units; a value over 6,000 UTF-16 units as taken or folded
+  (`MAX_SECRET_CHARS`, above every form of a token) withholds every text of the call, since a
+  pattern the engine cannot build fails with an error that quotes it. Tests:
+  [`a character beyond ASCII matches as its UTF-8 bytes encoded once or twice`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a character up to U+00FF also matches as its one Latin-1 byte`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a character beyond ASCII matches as its JSON escape, past the BMP as a surrogate pair`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a next page's address and a redirect's target are scrubbed of every such spelling`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a secret longer than MAX_SECRET_CHARS, as given or folded, withholds every text`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`every spelling of any character, in any mix, is replaced`](../../packages/vimma-core/test/fuzz/api-reply.fuzz.test.ts),
   [`the field is left out, and its value is withheld wherever else the reply holds it`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a reply that cannot be read as a JSON object is not shown`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a failed reply that cannot be read keeps its status and problem, without its body`](../../packages/vimma-core/test/api-agent.test.ts),
