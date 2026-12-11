@@ -183,7 +183,7 @@ async function recorded() {
 /** The registry's projects. */
 const registry = async () => (await IOUtils.readJSON(geminiPath("projects.json"))).projects;
 
-/** Where runs are made (AgentCli.sys.mjs, runBase). */
+/** Where runs are made (AgentCli.sys.mts, runBase). */
 function runBase() {
   const runtime = Services.env.get("XDG_RUNTIME_DIR");
   return runtime && PathUtils.isAbsolute(runtime)

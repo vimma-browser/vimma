@@ -76,7 +76,7 @@ const LIST_MOVES = new Map([
  */
 
 /**
- * What the window reads of a conversation (agent/AgentChat.sys.mjs's view of one).
+ * What the window reads of a conversation (agent/AgentChat.sys.mts's view of one).
  * @typedef {object} ChatConversation
  * @property {number} id
  * @property {string} conn  its gate connection, whose questions the slot shows
@@ -128,7 +128,7 @@ const LIST_MOVES = new Map([
  */
 
 /**
- * The agent CLIs, as far as setup and the picker offer them (agent/AgentCli.sys.mjs).
+ * The agent CLIs, as far as setup and the picker offer them (agent/AgentCli.sys.mts).
  * @typedef {object} ChatClis
  * @property {boolean} enabled  `vimma.agent.cli.enabled`
  * @property {() => Promise<{ cli: string, path: string, label: string, shim: string | null,
@@ -138,7 +138,7 @@ const LIST_MOVES = new Map([
  */
 
 /**
- * The provider API keys, as far as the window asks for and shows them (agent/AgentKeys.sys.mjs):
+ * The provider API keys, as far as the window asks for and shows them (agent/AgentKeys.sys.mts):
  * a stored key's last four characters, a typed key stored, a key deleted. Never the key itself
  * (docs/security/12-agents-mcp-built-in-agent.md M46).
  * @typedef {object} ChatKeys

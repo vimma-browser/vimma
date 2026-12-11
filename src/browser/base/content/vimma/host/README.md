@@ -40,7 +40,7 @@ folder comes through `host-services.mjs`.
 takes from a page is checked as [docs/security/](../../../../../../docs/security/README.md) sections 13
 and 20 say. `AgentGate.sys.mjs` decides what an agent may do and asks you (section 12): a change
 to it gets a separate security review, as one to `ctl/` does. Only the modules `RESTRICTED` lists
-in `tools/layering/layers.ts` may import it (three here, three in `ctl/`, `agent/AgentChat.sys.mjs`),
+in `tools/layering/layers.ts` may import it (three here, three in `ctl/`, `agent/AgentChat.sys.mts`),
 and `npm run layering` fails on any other module or page that loads it or names its file,
 `VimmaParent.sys.mjs` included, and on a module that hands it on (exports, returns, passes or
 stores it, or takes a method of it without calling it, by a member read or by destructuring at

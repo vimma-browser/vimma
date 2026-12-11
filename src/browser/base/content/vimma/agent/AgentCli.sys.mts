@@ -47,11 +47,22 @@ import { toolResult } from "../core/agent-results.mjs";
 import { AgentTabOwners } from "../ctl/agent-commands.mjs";
 import { endProcess } from "../services/end-process.mjs";
 
-/**
- * @typedef {"AgentDownloads" | "clearInterval" | "clearTimeout" | "FileUtils" | "setInterval"
- *   | "setTimeout" | "Subprocess" | "VimmaControl"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+import type { Budget, Exceeded } from "../core/agent-budget.mjs";
+import type { CliEvent, CliInfo } from "../core/agent-cli.mjs";
+import type { TaskResult } from "../core/agent-loop.mjs";
+import type { AgentProviderConfig } from "../core/config.mjs";
+import type { AgentConn } from "../ctl/agent-commands.mjs";
+
+type LazyName =
+  | "AgentDownloads"
+  | "clearInterval"
+  | "clearTimeout"
+  | "FileUtils"
+  | "setInterval"
+  | "setTimeout"
+  | "Subprocess"
+  | "VimmaControl";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AgentDownloads: "chrome://browser/content/vimma/ctl/AgentDownloads.sys.mjs",
   clearInterval: "resource://gre/modules/Timer.sys.mjs",
@@ -68,8 +79,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * be set up, listed or started, without a new release.
  */
 export const CLI_ENABLED_PREF = "vimma.agent.cli.enabled";
-/** The program setup confirmed for a CLI (C4): a pref, never config.toml. @param {string} id */
-export const pathPref = (id) => `vimma.agent.cli.${id}.path`;
+/** The program setup confirmed for a CLI (C4): a pref, never config.toml. */
+export const pathPref = (id: string) => `vimma.agent.cli.${id}.path`;
 /**
  * Where `vimma-ctl` is when it is not next to Vimma's binary (a build from source, tests); it
  * is checked as the CLI's own program is, since the CLI runs it with the ticket.
@@ -95,28 +106,25 @@ const RUN_MARK = ".vimma-run";
  * about (no /proc, macOS), this is the only rule.
  */
 const RUN_LIFE_MS = (MAX_MINUTES + 60) * 60_000;
-/** Run folders of this Vimma's that are going. @type {Set<string>} */
-const liveRuns = new Set();
+/** Run folders of this Vimma's that are going. */
+const liveRuns: Set<string> = new Set();
 
 /**
  * Each conversation's kept page reads, by its gate connection (agent-chat-v2 Behaviours 24-25,
  * V16): in memory only, so a restart drops them; `forgetReads` drops them on `C`, a change of
  * model and a deleted conversation, and a tab's close drops its read.
- * @type {Map<string, KeptReads>}
  */
-const kept = new Map();
+const kept: Map<string, KeptReads> = new Map();
 /**
  * The tabs whose close is listened for, one listener each, with the conversations that keep a
  * read of it and the id it was read under.
- * @type {WeakMap<MozTabbrowserTab, Map<string, string>>}
  */
-const readTabs = new WeakMap();
+const readTabs: WeakMap<MozTabbrowserTab, Map<string, string>> = new WeakMap();
 
 /**
  * A `vimma_read_page` result on its way to conversation `conn`'s CLI, kept for its next run.
- * @param {string} conn @param {Record<string, unknown>} args @param {unknown} result
  */
-function keepRead(conn, args, result) {
+function keepRead(conn: string, args: Record<string, unknown>, result: unknown) {
   const id = typeof args.tab === "string" ? args.tab : "";
   const text = id ? keptRead(toolResult("vimma_read_page", args, result)) : null;
   const tab = text === null ? null : AgentTabOwners.find(conn, id);
@@ -142,9 +150,8 @@ function keepRead(conn, args, result) {
 
 /**
  * The reads conversation `conn`'s next run is given, newest first: those of tabs it still owns.
- * @param {string} conn
  */
-function keptReads(conn) {
+function keptReads(conn: string) {
   const reads = kept.get(conn);
   if (!reads) return [];
   // A tab given away, released or moved since is no longer the conversation's own.
@@ -153,32 +160,24 @@ function keptReads(conn) {
   return owned;
 }
 
-/** @param {Uint8Array} bytes */
-const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** @param {number} ms */
-const delay = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
+const delay = (ms: number) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
 
-/**
- * @typedef {import("../core/agent-cli.mjs").CliEvent} CliEvent
- * @typedef {import("../core/agent-loop.mjs").TaskResult} TaskResult
- * @typedef {import("../core/agent-budget.mjs").Budget} Budget
- * @typedef {import("../core/config.mjs").AgentProviderConfig} AgentProviderConfig
- * @typedef {CliEvent | { type: "tick" }} RunEvent
- */
+type RunEvent = CliEvent | { type: "tick" };
 
 /**
  * Whether a refused file tool's rule may be named (agent-chat-v2 V30, #1728): a path rule covers
  * a folder's whole tree, so only a regular file's is, or, for a write (`create`), a file that
  * does not exist yet. A folder or anything else keeps the plain line.
- * @param {{ path: string, create: boolean }} file
  */
-async function ruleFileHolds({ path, create }) {
+async function ruleFileHolds({ path, create }: { path: string; create: boolean }) {
   try {
     return (await IOUtils.stat(path)).type === "regular";
   } catch (e) {
     // IOUtils rejects with a DOMException named NotFoundError for a missing file.
-    return create && /** @type {Thrown} */ (e)?.name === "NotFoundError";
+    return create && (e as Thrown)?.name === "NotFoundError";
   }
 }
 
@@ -187,14 +186,13 @@ const SOUND = Object.freeze({
   absolute: true,
   regular: true,
   executable: true,
-  owner: /** @type {const} */ ("user"),
+  owner: "user" as const,
   othersWrite: false,
-  dirOwner: /** @type {const} */ ("user"),
+  dirOwner: "user" as const,
   dirOthersWrite: false,
 });
 
-/** @param {number} uid @returns {"user" | "root" | "other"} */
-function whose(uid) {
+function whose(uid: number): "user" | "root" | "other" {
   const me = lazy.AgentDownloads.ownerAndMode(PathUtils.profileDir)?.uid;
   return me !== undefined && uid === me ? "user" : uid === 0 ? "root" : "other";
 }
@@ -203,10 +201,10 @@ function whose(uid) {
  * Whose a file is and who may write it, from its owner's uid and its mode (statx or lstat,
  * which keep the sticky bit IOUtils.stat drops): the user's (the profile's owner), root's or
  * another user's. Null when it cannot be read, which no check accepts.
- * @param {string} path
- * @returns {{ owner: "user" | "root" | "other", othersWrite: boolean, sticky: boolean } | null}
  */
-function ownership(path) {
+function ownership(
+  path: string,
+): { owner: "user" | "root" | "other"; othersWrite: boolean; sticky: boolean } | null {
   const me = lazy.AgentDownloads.ownerAndMode(PathUtils.profileDir)?.uid;
   const s = lazy.AgentDownloads.ownerAndMode(path);
   if (!s || me === undefined) return null;
@@ -222,12 +220,12 @@ function ownership(path) {
  * is not sticky, could have an entry swapped under it. A sticky folder (as /tmp is) lets nobody
  * but its entry's owner replace that entry, whose owner is judged on its own. With `strict` a
  * sticky folder counts too, since another user may add a file of their own to it.
- * @param {Iterable<string>} dirs @param {boolean} [strict]
- * @returns {{ dirOwner: "user" | "root" | "other", dirOthersWrite: boolean }}
  */
-function judgeDirs(dirs, strict = false) {
-  /** @type {"user" | "root" | "other"} */
-  let dirOwner = "user";
+function judgeDirs(
+  dirs: Iterable<string>,
+  strict = false,
+): { dirOwner: "user" | "root" | "other"; dirOthersWrite: boolean } {
+  let dirOwner: "user" | "root" | "other" = "user";
   let dirOthersWrite = false;
   for (const dir of dirs) {
     const o = ownership(dir);
@@ -237,11 +235,8 @@ function judgeDirs(dirs, strict = false) {
   return { dirOwner, dirOthersWrite };
 }
 
-/**
- * Every folder from `path`'s up to `/` (`judgeDirs`).
- * @param {string} path @param {boolean} [strict]
- */
-function folders(path, strict = false) {
+/** Every folder from `path`'s up to `/` (`judgeDirs`). */
+function folders(path: string, strict = false) {
   const dirs = [];
   for (let dir = PathUtils.parent(path); dir; dir = PathUtils.parent(dir)) dirs.push(dir);
   return judgeDirs(dirs, strict);
@@ -256,19 +251,20 @@ const MAX_LINKS = 40;
  * link's own mode means nothing; who may repoint it is its folder's matter and its owner's, so
  * the folders of every link, of every hop of a chain of links and of the file itself are judged
  * alike. Null when an entry is missing or cannot be read.
- * @param {string} path  absolute
- * @returns {{ real: string, dirs: Set<string>,
- *   links: { dir: string, owner: "user" | "root" | "other" }[] } | null}
+ * @param path  absolute
  */
-function resolve(path) {
+function resolve(path: string): {
+  real: string;
+  dirs: Set<string>;
+  links: { dir: string; owner: "user" | "root" | "other" }[];
+} | null {
   const todo = path.split("/").filter(Boolean);
   let cur = "/";
-  const dirs = new Set();
-  /** @type {{ dir: string, owner: "user" | "root" | "other" }[]} */
-  const links = [];
+  const dirs: Set<string> = new Set();
+  const links: { dir: string; owner: "user" | "root" | "other" }[] = [];
   let hops = 0;
   while (todo.length) {
-    const name = /** @type {string} */ (todo.shift());
+    const name = todo.shift() as string;
     if (name === ".") continue;
     if (name === "..") {
       cur = PathUtils.parent(cur) ?? "/";
@@ -301,15 +297,20 @@ function resolve(path) {
  * as the CLI is refused: started as itself, it cannot tell which tool to run. `trusted`, the
  * folders on the way to Vimma's binary, are skipped as `besideBinary` says (vimma-ctl beside
  * the binary, findVimmaCtl).
- * @param {string} path
- * @param {{ trusted?: { binDir: string, dirs: Iterable<string> } | null,
- *   cli?: import("../core/agent-cli.mjs").CliInfo | null }} [opts]
- * @returns {Promise<{ path: string, real: string, dispatcher: string | null } | { problem: string }>}
  */
-async function inspect(path, { trusted = null, cli } = {}) {
+async function inspect(
+  path: string,
+  {
+    trusted = null,
+    cli,
+  }: {
+    trusted?: { binDir: string; dirs: Iterable<string> } | null;
+    cli?: CliInfo | null;
+  } = {},
+): Promise<{ path: string; real: string; dispatcher: string | null } | { problem: string }> {
   try {
     if (!PathUtils.isAbsolute(path)) {
-      return { problem: /** @type {string} */ (pathProblem({ ...SOUND, absolute: false })) };
+      return { problem: pathProblem({ ...SOUND, absolute: false }) as string };
     }
     const walked = resolve(path);
     if (!walked) return { problem: "it does not exist" };
@@ -339,13 +340,12 @@ async function inspect(path, { trusted = null, cli } = {}) {
 }
 
 /** Test-only: null follows the platform; true or false stands in for macOS or for Linux. */
-let macOverride = /** @type {boolean | null} */ (null);
+let macOverride: boolean | null = null;
 /**
  * The login shell's PATH for this session (C4, Since changed): asked once, its answer or its
  * lack kept until Vimma restarts, so a slow shell delays one search, not every task.
- * @type {Promise<string[] | null> | null}
  */
-let loginPath = null;
+let loginPath: Promise<string[] | null> | null = null;
 
 /** What the login shell's time limit resolves to, apart from any answer. */
 const LATE = Symbol("late");
@@ -357,9 +357,8 @@ const onMac = () => macOverride ?? Services.appinfo.OS === "Darwin";
  * the CLI's program is, run with `-l -i -c` and a fixed command (`loginPathArgs`), the CLI's
  * environment, no input, in the home folder, and killed after LOGIN_PATH_MS. Its output is read
  * only until the closing mark, so a daemon a startup file leaves holding it does not hold this.
- * @returns {Promise<string[] | null>}
  */
-async function askLoginShell() {
+async function askLoginShell(): Promise<string[] | null> {
   const shell = Services.env.get("SHELL");
   if (!shell) return null;
   const checked = await inspect(shell);
@@ -368,8 +367,7 @@ async function askLoginShell() {
     .generateUUID()
     .toString()
     .replace(/[^0-9a-f]/g, "");
-  /** @type {number | undefined} */
-  let timer;
+  let timer: number | undefined;
   try {
     const proc = await lazy.Subprocess.call({
       command: checked.path,
@@ -380,7 +378,7 @@ async function askLoginShell() {
     });
     proc.stdin.close().catch(() => {});
     tail(proc.stderr).catch(() => {});
-    const out = /** @type {SubprocessInputPipe} */ (proc.stdout);
+    const out = proc.stdout as SubprocessInputPipe;
     const read = (async () => {
       let text = "";
       for (let s; (s = await out.readString());) {
@@ -398,7 +396,7 @@ async function askLoginShell() {
     // Read no more: a shell that keeps printing would block on a full pipe, and a child that
     // holds the pipe open would keep the read waiting.
     out.close().catch(() => {});
-    if (got !== LATE) return /** @type {string[] | null} */ (got);
+    if (got !== LATE) return got as string[] | null;
     endProcess(proc);
     return null;
   } catch {
@@ -411,9 +409,8 @@ async function askLoginShell() {
 /**
  * The folders setup searches, in order, which are the CLI's PATH too: Vimma's own PATH, and on
  * macOS the login shell's first and the usual install folders after (`searchFolders`).
- * @returns {Promise<string[]>}
  */
-async function searchPath() {
+async function searchPath(): Promise<string[]> {
   const env = Services.env.get("PATH");
   if (!onMac()) return env.split(":");
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
@@ -436,12 +433,9 @@ async function runEnvironment() {
 /**
  * Every `bin` on the search path, in its order, once each: setup lists one of them
  * (Behaviour 1).
- * @param {string} bin
- * @returns {Promise<string[]>}
  */
-async function onPath(bin) {
-  /** @type {string[]} */
-  const out = [];
+async function onPath(bin: string): Promise<string[]> {
+  const out: string[] = [];
   for (const dir of await searchPath()) {
     if (!PathUtils.isAbsolute(dir)) continue;
     const path = PathUtils.join(dir, bin);
@@ -462,9 +456,8 @@ async function onPath(bin) {
  * from every folder above its working folder, so a file planted in a shared /tmp would steer
  * every run. `$XDG_RUNTIME_DIR` (the user's own, 0700, under root's /run) when there is one,
  * else `~/.cache/vimma-agent-cli`, made 0700.
- * @returns {Promise<string>}
  */
-async function runBase() {
+async function runBase(): Promise<string> {
   const runtime = Services.env.get("XDG_RUNTIME_DIR");
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
   const base =
@@ -490,9 +483,8 @@ async function runBase() {
 /**
  * The folders runs are made in (`runBase`), without making one, as the paths they name and as
  * they resolve: Gemini CLI records its working directory as the kernel gives it, links resolved.
- * @returns {string[]}
  */
-function runBases() {
+function runBases(): string[] {
   const runtime = Services.env.get("XDG_RUNTIME_DIR");
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
   const bases = [PathUtils.join(home, ".cache", "vimma-agent-cli")];
@@ -514,15 +506,13 @@ function geminiDir() {
  * whatever the registry says. The registry is edited under Gemini CLI's own lock (a folder
  * beside it, proper-lockfile's), waited for and never broken; if it stays locked the entry
  * waits for the next clean-up, while the folders still go.
- * @param {(path: string) => boolean} ours
  */
-async function cleanGemini(ours) {
+async function cleanGemini(ours: (path: string) => boolean) {
   const root = geminiDir();
   if (!root || !(await IOUtils.exists(root))) return;
   for (const kind of ["tmp", "history"]) {
     const dir = PathUtils.join(root, kind);
-    /** @type {string[]} */
-    let children;
+    let children: string[];
     try {
       children = await IOUtils.getChildren(dir);
     } catch {
@@ -550,7 +540,7 @@ async function cleanGemini(ours) {
       await IOUtils.makeDirectory(lock, { ignoreExisting: false, createAncestors: false });
       locked = true;
     } catch (e) {
-      if (/** @type {Thrown} */ (e)?.name !== "NoModificationAllowedError") return;
+      if ((e as Thrown)?.name !== "NoModificationAllowedError") return;
       await delay(LOCK_WAIT_MS);
     }
   }
@@ -571,9 +561,8 @@ async function cleanGemini(ours) {
  * Whether a run folder is a leftover (C5): not a run of this Vimma's that is going, and either
  * marked by a process that is gone, or older than any run lasts. A run of another Vimma that is
  * going has a process that is not gone, and is young.
- * @param {string} dir
  */
-async function deadRun(dir) {
+async function deadRun(dir: string) {
   if (liveRuns.has(dir)) return false;
   try {
     const { lastModified } = await IOUtils.stat(dir);
@@ -587,11 +576,8 @@ async function deadRun(dir) {
   }
 }
 
-/**
- * Reads a pipe to its end, keeping its last `keep` characters.
- * @param {SubprocessInputPipe} pipe @param {number} [keep]
- */
-async function tail(pipe, keep = CLI_STREAM_LIMITS.stderr) {
+/** Reads a pipe to its end, keeping its last `keep` characters. */
+async function tail(pipe: SubprocessInputPipe, keep: number = CLI_STREAM_LIMITS.stderr) {
   let text = "";
   try {
     for (let s; (s = await pipe.readString());) text = (text + s).slice(-keep);
@@ -606,16 +592,14 @@ async function tail(pipe, keep = CLI_STREAM_LIMITS.stderr) {
  * MCP servers): no shell, no stdin, in `workdir`, the last `keep` characters of its output
  * kept, killed after `ms`: then `late`, with no output and no exit code. Null when it could not
  * start. Its callers pass only a path `inspect` passed.
- * @param {string} path @param {readonly string[]} args
- * @param {{ workdir: string, keep: number, ms?: number }} o
- * @returns {Promise<{ stdout: string, stderr: string, exitCode: number | null, late?: true }
- *   | null>}
  */
-async function runFixed(path, args, { workdir, keep, ms = VERSION_MS }) {
-  /** @type {ChildProcess} */
-  let proc;
-  /** @type {number | undefined} */
-  let timer;
+async function runFixed(
+  path: string,
+  args: readonly string[],
+  { workdir, keep, ms = VERSION_MS }: { workdir: string; keep: number; ms?: number },
+): Promise<{ stdout: string; stderr: string; exitCode: number | null; late?: true } | null> {
+  let proc: ChildProcess;
+  let timer: number | undefined;
   try {
     proc = await lazy.Subprocess.call({
       command: path,
@@ -635,9 +619,7 @@ async function runFixed(path, args, { workdir, keep, ms = VERSION_MS }) {
       endProcess(proc);
       return { stdout: "", stderr: "", exitCode: null, late: true };
     }
-    const [stdout, stderr, { exitCode }] = /** @type {[string, string, { exitCode: number }]} */ (
-      done
-    );
+    const [stdout, stderr, { exitCode }] = done as [string, string, { exitCode: number }];
     return { stdout, stderr, exitCode };
   } catch {
     return null;
@@ -661,12 +643,11 @@ function binaryDir() {
  * them can already change Vimma itself, and judging them would refuse every macOS install,
  * whose /Applications the admin group may write. Its own file is checked in full, and so is
  * every other folder and link on its path (`besideBinary`).
- * @param {string | null} [binDir]
- * @returns {Promise<{ path: string } | { problem: string }>}
  */
-async function findVimmaCtl(binDir = binaryDir()) {
-  /** @type {{ path: string, beside: boolean }[]} */
-  const candidates = [];
+async function findVimmaCtl(
+  binDir: string | null = binaryDir(),
+): Promise<{ path: string } | { problem: string }> {
+  const candidates: { path: string; beside: boolean }[] = [];
   if (binDir) candidates.push({ path: PathUtils.join(binDir, "vimma-ctl"), beside: true });
   const pref = Services.prefs.getStringPref(VIMMA_CTL_PREF, "");
   if (pref) candidates.push({ path: pref, beside: false });
@@ -683,12 +664,11 @@ async function findVimmaCtl(binDir = binaryDir()) {
 /**
  * A run that failed with `error`, and the CLI's login command when the error says it is not
  * logged in (agent-chat-v2 Behaviour 12).
- * @param {import("../core/agent-cli.mjs").CliInfo} cli @param {string} error
  */
-function failed(cli, error) {
+function failed(cli: CliInfo, error: string) {
   const login = cliLoginHint(cli, error);
   return {
-    outcome: /** @type {const} */ ("error"),
+    outcome: "error" as const,
     error,
     messages: [],
     ...(login ? { login } : {}),
@@ -699,9 +679,9 @@ export const AgentCli = {
   /**
    * `C`, a change of model and a deleted conversation drop its kept page reads (agent-chat-v2
    * Behaviour 25): text read for one model is not sent to another unasked (V16).
-   * @param {string} conn  the conversation's gate connection
+   * @param conn  the conversation's gate connection
    */
-  forgetReads(conn) {
+  forgetReads(conn: string) {
     kept.delete(conn);
   },
 
@@ -730,13 +710,11 @@ export const AgentCli = {
    */
   async sweepGemini() {
     const bases = runBases();
-    /** @type {Set<string>} */
-    const gone = new Set();
+    const gone: Set<string> = new Set();
     const root = geminiDir();
     if (!root) return;
     // Which run folders are gone, read before the synchronous predicate needs them.
-    /** @type {Set<string>} */
-    const seen = new Set();
+    const seen: Set<string> = new Set();
     for (const kind of ["tmp", "history"]) {
       const children = await IOUtils.getChildren(PathUtils.join(root, kind)).catch(() => []);
       for (const child of children) {
@@ -754,8 +732,7 @@ export const AgentCli = {
       // No registry, or one Gemini CLI would reset itself.
     }
     // Run folders a crash left (their run's clean-up never ran), with what they hold.
-    /** @type {string[]} */
-    const dead = [];
+    const dead: string[] = [];
     for (const base of bases) {
       const children = await IOUtils.getChildren(base).catch(() => []);
       for (const dir of children) {
@@ -796,19 +773,22 @@ export const AgentCli = {
    * Setup's list (Behaviour 1): each supported CLI that a search of PATH finds, with its path
    * and the version it prints, or why its file may not run; `shim`, the dispatcher's name when
    * the path is a version manager's shim. Only while setup asks.
-   * @returns {Promise<{ cli: string, path: string, label: string, shim: string | null,
-   *   problem: string | null }[]>}
    */
-  async find() {
-    /** @type {{ cli: string, path: string, label: string, shim: string | null,
-     *   problem: string | null }[]} */
-    const out = [];
+  async find(): Promise<
+    { cli: string; path: string; label: string; shim: string | null; problem: string | null }[]
+  > {
+    const out: {
+      cli: string;
+      path: string;
+      label: string;
+      shim: string | null;
+      problem: string | null;
+    }[] = [];
     if (!this.enabled) return out;
     for (const cli of Object.values(CLIS)) {
       // A copy of the CLI itself before a shim of it, PATH's order otherwise: a shim runs
       // correctly, but through one more program.
-      /** @type {{ path: string, r: Awaited<ReturnType<typeof inspect>> }[]} */
-      const seen = [];
+      const seen: { path: string; r: Awaited<ReturnType<typeof inspect>> }[] = [];
       for (const path of await onPath(cli.bin)) {
         const r = await inspect(path, { cli });
         seen.push({ path, r });
@@ -855,9 +835,9 @@ export const AgentCli = {
   /**
    * Setup's pick (Behaviour 2, C4): the path picked there, as PATH holds it with any link
    * kept, is the program a task of this CLI runs, kept in a pref and checked again at each run.
-   * @param {string} cli @param {string} path  as `find` listed it
+   * @param path  as `find` listed it
    */
-  use(cli, path) {
+  use(cli: string, path: string) {
     if (!this.enabled) throw new Error(`agent CLIs are turned off (${CLI_ENABLED_PREF})`);
     if (!Object.hasOwn(CLIS, cli)) throw new Error(`no supported CLI named ${cli}`);
     if (!PathUtils.isAbsolute(path)) throw new Error("the path is not absolute");
@@ -869,10 +849,12 @@ export const AgentCli = {
    * VERSION_MS, or null when it did not run: run with its fixed argument, no shell, in the
    * private run folder. Only a program that passes C4's checks, and only while agent CLIs are
    * on, whoever calls it.
-   * @param {string} path @param {string} [id]  its CLI, a key of CLIS: the first unless named
-   * @returns {Promise<{ stdout: string, late: boolean } | null>}
+   * @param id  its CLI, a key of CLIS: the first unless named
    */
-  async version(path, id = CLI_IDS[0] ?? "") {
+  async version(
+    path: string,
+    id: string = CLI_IDS[0] ?? "",
+  ): Promise<{ stdout: string; late: boolean } | null> {
     const cli = Object.hasOwn(CLIS, id) ? CLIS[id] : null;
     if (!this.enabled || !cli) return null;
     const r = await inspect(path, { cli });
@@ -884,10 +866,8 @@ export const AgentCli = {
   /**
    * Whether a CLI provider could run now, for the model picker: its path pref is set and the
    * file passes C4's checks. Nothing is started to find out.
-   * @param {AgentProviderConfig} provider
-   * @returns {Promise<"available" | "gone">}
    */
-  async availability(provider) {
+  async availability(provider: AgentProviderConfig): Promise<"available" | "gone"> {
     if (!this.enabled) return "gone";
     const path = Services.prefs.getStringPref(pathPref(provider.cli ?? ""), "");
     if (!path || !Object.hasOwn(CLIS, provider.cli ?? "")) return "gone";
@@ -896,9 +876,9 @@ export const AgentCli = {
 
   /**
    * Why the program at `path` may not run now, or null (C4).
-   * @param {string} path @param {string} [id]  its CLI, a key of CLIS: the first unless named
+   * @param id  its CLI, a key of CLIS: the first unless named
    */
-  async check(path, id = CLI_IDS[0] ?? "") {
+  async check(path: string, id: string = CLI_IDS[0] ?? "") {
     const cli = Object.hasOwn(CLIS, id) ? CLIS[id] : null;
     const r = await inspect(path, { cli });
     return "problem" in r ? r.problem : null;
@@ -908,29 +888,30 @@ export const AgentCli = {
    * One task of a conversation with a CLI provider (Behaviour 7-16). Resolves to the task's
    * handle, as the model loop's: `stop` (the ticket goes first, then SIGTERM, then SIGKILL
    * after 3 s), `steer` (a line on the CLI's input), and `done`.
-   * @param {{ provider: AgentProviderConfig, conn: string,
-   *   state: import("../ctl/agent-commands.mjs").AgentConn, text: string,
-   *   messages: { role: string, text?: string }[], budget: Budget,
-   *   onEvent: (e: RunEvent) => void, onCommandEnd?: () => void }} o  `onCommandEnd`: one of
-   *   the CLI's calls to the browser ended (agent-chat-v2 V3)
-   * @returns {{ stop(): void, steer(text: string): void, done: Promise<TaskResult> }}
+   * @param o  `onCommandEnd`: one of the CLI's calls to the browser ended (agent-chat-v2 V3)
    */
-  start(o) {
+  start(o: {
+    provider: AgentProviderConfig;
+    conn: string;
+    state: AgentConn;
+    text: string;
+    messages: { role: string; text?: string }[];
+    budget: Budget;
+    onEvent: (e: RunEvent) => void;
+    onCommandEnd?: () => void;
+  }): { stop(): void; steer(text: string): void; done: Promise<TaskResult> } {
     const id = o.provider.cli ?? "";
     const cli = Object.hasOwn(CLIS, id) ? CLIS[id] : null;
-    /** @type {ChildProcess | null} */
-    let proc = null;
+    let proc: ChildProcess | null = null;
     let ticket = "";
     let stopped = false;
     let inputOpen = true;
     /** The task and the lines queued before it are written: a new line may go straight in. */
     let live = false;
-    /** @type {import("../core/agent-budget.mjs").Exceeded | null} */
-    let exceeded = null;
-    /** @type {string | null} */
-    let failure = null;
-    /** Lines waiting for the process to start. @type {string[]} */
-    const pending = [];
+    let exceeded: Exceeded | null = null;
+    let failure: string | null = null;
+    /** Lines waiting for the process to start. */
+    const pending: string[] = [];
 
     const closeInput = () => {
       if (!inputOpen) return;
@@ -943,8 +924,7 @@ export const AgentCli = {
       closeInput();
       if (proc) endProcess(proc, KILL_GRACE_MS);
     };
-    /** @param {import("../core/agent-budget.mjs").Exceeded} e */
-    const overBudget = (e) => {
+    const overBudget = (e: Exceeded) => {
       exceeded ??= e;
       end();
     };
@@ -975,10 +955,8 @@ export const AgentCli = {
       if ("problem" in ctl) return { outcome: "error", error: ctl.problem, messages: [] };
       if (stopped) return { outcome: "stopped", by: "you", messages: [] };
       const dir = await IOUtils.createUniqueDirectory(await runBase(), "vimma-agent-cli", 0o700);
-      /** @type {number | null} */
-      let tick = null;
-      /** @type {number | null} */
-      let limit = null;
+      let tick: number | null = null;
+      let limit: number | null = null;
       liveRuns.add(dir);
       try {
         await IOUtils.setPermissions(dir, 0o700);
@@ -986,8 +964,7 @@ export const AgentCli = {
         await IOUtils.writeUTF8(PathUtils.join(dir, RUN_MARK), `${Services.appinfo.processID}\n`);
         // The servers of the CLI's own configuration, each then turned off by name (C7), asked
         // before any ticket exists.
-        /** @type {string[]} */
-        let others = [];
+        let others: string[] = [];
         if (cli.servers) {
           const listed = await runFixed(checked.path, cli.servers.args, {
             workdir: dir,
@@ -1019,10 +996,7 @@ export const AgentCli = {
               keepRead(o.conn, args, result);
             } catch (e) {
               // Kept or not, the result still reaches the CLI.
-              console.error(
-                "vimma agent: a page read was not kept",
-                /** @type {Thrown} */ (e)?.name,
-              );
+              console.error("vimma agent: a page read was not kept", (e as Thrown)?.name);
             }
           },
           onCommand: () => {
@@ -1046,7 +1020,7 @@ export const AgentCli = {
         });
         const file = config ? PathUtils.join(dir, ...cli.configFile.split("/")) : "";
         if (config) {
-          await IOUtils.makeDirectory(/** @type {string} */ (PathUtils.parent(file)), {
+          await IOUtils.makeDirectory(PathUtils.parent(file) as string, {
             permissions: 0o700,
             ignoreExisting: true,
           });
@@ -1088,7 +1062,7 @@ export const AgentCli = {
           await proc.stdin.write(cli.input(taskPrompt(o.messages, o.text, cli.note, reads, nonce)));
           if (cli.live) {
             // Lines added meanwhile, in order, before a later one may go straight to the input.
-            while (pending.length) await proc.stdin.write(/** @type {string} */ (pending.shift()));
+            while (pending.length) await proc.stdin.write(pending.shift() as string);
             live = true;
           } else {
             // It reads its task to the input's end; a message added meanwhile waits for a run
@@ -1098,17 +1072,14 @@ export const AgentCli = {
         }
         const stderr = tail(proc.stderr);
         const stream = cli.stream({ model: o.provider.model });
-        /** @type {Extract<CliEvent, { type: "result" }> | null} */
-        let result = null;
+        let result: Extract<CliEvent, { type: "result" }> | null = null;
         let reply = "";
         /** Whether the CLI wrote anything on its output: without, it never started as the CLI. */
         let printed = false;
-        /** @type {() => void} */
-        let markFinished = () => {};
+        let markFinished: () => void = () => {};
         /** A result left nothing queued: the CLI's work is done. */
         const finished = new Promise((resolve) => (markFinished = () => resolve(null)));
-        /** @param {CliEvent} e */
-        const handle = (e) => {
+        const handle = (e: CliEvent) => {
           if (stopped && e.type !== "result") return;
           if (e.type === "own-tool-refused" && e.file) {
             // The refusal shows at once; its rule joins it once the file is known to be one.
@@ -1179,7 +1150,7 @@ export const AgentCli = {
         proc.stderr.close().catch(() => {});
         for (const e of stream.end()) handle(e);
         const errText = await Promise.race([stderr, delay(EXIT_GRACE_MS).then(() => "")]);
-        const r = /** @type {Extract<CliEvent, { type: "result" }> | null} */ (result);
+        const r = result as Extract<CliEvent, { type: "result" }> | null;
         if (exceeded) return { outcome: "budget", exceeded, messages: [] };
         if (stopped) return { outcome: "stopped", by: "you", messages: [] };
         if (failure) return failed(cli, failure);
@@ -1213,9 +1184,9 @@ export const AgentCli = {
       if (ticket) lazy.VimmaControl.revokeTicket(ticket);
       if (proc) endProcess(proc, KILL_GRACE_MS);
       // A stop while the task was being written closes the input under the write.
-      if (stopped) return { outcome: /** @type {const} */ ("stopped"), by: "you", messages: [] };
+      if (stopped) return { outcome: "stopped" as const, by: "you", messages: [] };
       return {
-        outcome: /** @type {const} */ ("error"),
+        outcome: "error" as const,
         error: `${cli?.id ?? "the CLI"} could not run: ${e?.message ?? e}`,
         messages: [],
       };
@@ -1226,8 +1197,7 @@ export const AgentCli = {
         stopped = true;
         end();
       },
-      /** @param {string} text */
-      steer(text) {
+      steer(text: string) {
         // Written at once once the run has its input; before that, queued for it. A CLI
         // without a live input takes none: the conversation holds the message for its next run.
         if (!cli?.live) return;
@@ -1236,7 +1206,7 @@ export const AgentCli = {
         if (live) proc?.stdin.write(line).catch(() => {});
         else pending.push(line);
       },
-      done: /** @type {Promise<TaskResult>} */ (done),
+      done: done as Promise<TaskResult>,
     };
   },
 };

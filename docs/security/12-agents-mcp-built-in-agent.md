@@ -1,4 +1,4 @@
-### The built-in agent (`agent/AgentChat.sys.mjs`, `agent/AgentKeys.sys.mjs`, `agent/AgentStore.sys.mjs`)
+### The built-in agent (`agent/AgentChat.sys.mts`, `agent/AgentKeys.sys.mts`, `agent/AgentStore.sys.mts`)
 
 Vimma's own agent ([builtin-agent](../specs/builtin-agent.md),
 [ADR-023](../adr/023-in-browser-model-client.md)): a model the user picks, local or hosted, runs

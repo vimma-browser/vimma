@@ -5,7 +5,7 @@
 // An agent CLI as a provider of the chat window (docs/specs/builtin-agent-cli.md C2, C4-C8), pure:
 // the fixed command line of each supported CLI, its MCP configuration, the task it is given on
 // stdin, and its streamed JSON output mapped to the transcript's entries. The browser's
-// agent/AgentCli.sys.mjs starts the process with these and nothing else: no shell, no argument
+// agent/AgentCli.sys.mts starts the process with these and nothing else: no shell, no argument
 // from config.toml, the task never on the command line. The CLI acts on the browser only
 // through `vimma-ctl mcp`, bound by a one-time ticket to the conversation's gate connection
 // (C1, C3), so the steps it takes in the browser come from the gate, not from this stream.
@@ -431,7 +431,7 @@ export function geminiSettings({ vimmaCtl, ticket, port }: McpTicket) {
   };
 }
 
-/** A run folder's name (AgentCli.sys.mjs, IOUtils.createUniqueDirectory). */
+/** A run folder's name (AgentCli.sys.mts, IOUtils.createUniqueDirectory). */
 const RUN_FOLDER = /^vimma-agent-cli(-\d+)?$/;
 /** A Gemini CLI project folder's name, as its registry gives it: one plain folder name. */
 const GEMINI_SLUG = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,254}$/;

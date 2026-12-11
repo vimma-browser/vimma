@@ -244,7 +244,7 @@ Three other ends:
 
 The built-in agent ([builtin-agent](../specs/builtin-agent.md),
 [ADR-023](../adr/023-in-browser-model-client.md)) has no socket: it skips steps 1 to 3 and
-`agentRequest`. Each conversation in `agent/AgentChat.sys.mjs` is one gate connection,
+`agentRequest`. Each conversation in `agent/AgentChat.sys.mts` is one gate connection,
 `builtin:<n>`, opened with `builtinHello`; its model's tool calls go through `runOnce`, which calls
 `runAgentCommand` directly in the browser process. From there the path is the same code: the same
 checks, gate, log and actors. Sending a task with Enter grants that connection through
@@ -258,7 +258,7 @@ starts with `built-in`, or as an agent CLI conversation's label does (`claude-co
 An agent CLI that the built-in agent runs ([builtin-agent-cli](../specs/builtin-agent-cli.md))
 comes back in through steps 1 to 3 with a one-time ticket instead of the token:
 
-1. `agent/AgentCli.sys.mjs` asks `VimmaControl.issueTicket` for a ticket bound to the
+1. `agent/AgentCli.sys.mts` asks `VimmaControl.issueTicket` for a ticket bound to the
    conversation's connection; the server listens for it even with MCP off, and writes no
    discovery file for it.
 2. The ticket and port reach the CLI's `vimma-ctl mcp` only in the environment of the MCP

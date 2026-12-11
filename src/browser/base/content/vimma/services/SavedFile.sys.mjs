@@ -4,7 +4,7 @@
 
 // A file of the user's own written to Firefox's download folder and listed as a finished download
 // (docs/specs/agent-export.md behaviours 1 to 3, docs/specs/recorded-api-export.md behaviour 3):
-// the conversation export of `agent/AgentExport.sys.mjs` and `:api export` of
+// the conversation export of `agent/AgentExport.sys.mts` and `:api export` of
 // `host/api-ops.mjs` share it, so both reserve a new name the same way and neither ever replaces
 // a file. In services/ (layer 1, ADR-026) so that the host and the agent can both import it.
 //

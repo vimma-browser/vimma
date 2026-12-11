@@ -19,7 +19,9 @@
 
 import { readRecord } from "../core/agent-store.mjs";
 
-const lazy = /** @type {Lazy<"OSKeyStore" | "setTimeout" | "clearTimeout">} */ ({});
+import type { StoredRecord } from "../core/agent-store.mjs";
+
+const lazy = {} as Lazy<"OSKeyStore" | "setTimeout" | "clearTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -36,12 +38,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NAME =
   /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.conv(\.[0-9a-f]{8}\.tmp)?$/;
 
-/** @typedef {import("../core/agent-store.mjs").StoredRecord} StoredRecord */
-
 const dir = () => PathUtils.join(PathUtils.profileDir, "vimma", "agent");
 
-/** @param {string} id  a UUID, never a path */
-function fileOf(id) {
+/** @param id  a UUID, never a path */
+function fileOf(id: string) {
   if (!UUID.test(id)) throw new Error("not a conversation id");
   return PathUtils.join(dir(), `${id}${SUFFIX}`);
 }
@@ -58,29 +58,25 @@ const sdr = () => Cc["@mozilla.org/security/sdr;1"].getService(Ci.nsISecretDecod
 /**
  * Where a record was stored: with OSKeyStore (`keyring`, the desktop keyring when one answers),
  * or with the saved passwords' key (`passwords`).
- * @typedef {"keyring" | "passwords"} StoredWith
  */
+type StoredWith = "keyring" | "passwords";
 
 /**
  * An OSKeyStore call that has not answered in `keyringWaitMs`, such as an unlock prompt left
  * open: later saves do not wait on it again until it settles.
- * @type {Promise<string> | null}
  */
-let stalled = null;
+let stalled: Promise<string> | null = null;
 const TIMED_OUT = Symbol("timed out");
 
 /**
  * `text` encrypted with OSKeyStore, or null when it fails or does not answer in `waitMs`; its
  * late answer is dropped, so it never overwrites what the fallback wrote.
- * @param {string} text @param {number} waitMs
  */
-async function keyringEncrypt(text, waitMs) {
+async function keyringEncrypt(text: string, waitMs: number) {
   if (stalled) return null;
   const call = lazy.OSKeyStore.encrypt(text);
-  /** @type {number | undefined} */
-  let timer;
-  /** @type {Promise<typeof TIMED_OUT>} */
-  const wait = new Promise((resolve) => {
+  let timer: number | undefined;
+  const wait: Promise<typeof TIMED_OUT> = new Promise((resolve) => {
     timer = lazy.setTimeout(() => resolve(TIMED_OUT), waitMs);
   });
   try {
@@ -102,9 +98,8 @@ async function keyringEncrypt(text, waitMs) {
 /**
  * `text` encrypted with the saved passwords' key, or null. Never while a primary password is set
  * and not entered this session: a save in the background must not ask for it.
- * @param {string} text
  */
-async function passwordsEncrypt(text) {
+async function passwordsEncrypt(text: string) {
   // isLoggedIn reads false until login storage has started (LoginManager.sys.mjs).
   await Services.logins.initializationPromise;
   if (!Services.logins.isLoggedIn) return null;
@@ -119,30 +114,26 @@ async function passwordsEncrypt(text) {
 /** What the secret decoder ring writes: base64, which a damaged or foreign file may not be. */
 const BASE64 = /^[A-Za-z0-9+/]+=*$/;
 
-/**
- * The key each conversation's file was last written or read with, this session.
- * @type {Map<string, StoredWith>}
- */
-const keys = new Map();
+/** The key each conversation's file was last written or read with, this session. */
+const keys: Map<string, StoredWith> = new Map();
 
-/** OSKeyStore decrypts to bytes, one character a byte. @param {string} s */
-const fromBytes = (s) => new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
+/** OSKeyStore decrypts to bytes, one character a byte. */
+const fromBytes = (s: string) =>
+  new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
 
 /**
  * The store's files with their times: the conversations' and, as `temp`, a save's temporary
  * file that a crash left before its rename, which every removal takes too.
- * @returns {Promise<{ id: string, path: string, modified: number, temp: boolean }[]>}
  */
-async function files() {
+async function files(): Promise<{ id: string; path: string; modified: number; temp: boolean }[]> {
   let children;
   try {
     children = await IOUtils.getChildren(dir());
   } catch (e) {
-    if (/** @type {Thrown} */ (e)?.name === "NotFoundError") return [];
+    if ((e as Thrown)?.name === "NotFoundError") return [];
     throw e;
   }
-  /** @type {{ id: string, path: string, modified: number, temp: boolean }[]} */
-  const out = [];
+  const out: { id: string; path: string; modified: number; temp: boolean }[] = [];
   for (const path of children) {
     const m = NAME.exec(PathUtils.filename(path));
     if (!m) continue;
@@ -150,7 +141,7 @@ async function files() {
       const stat = await IOUtils.stat(path);
       if (stat.type !== "regular") continue;
       out.push({
-        id: /** @type {string} */ (m[1]),
+        id: m[1] as string,
         path,
         modified: stat.lastModified ?? 0,
         temp: !!m[2],
@@ -163,8 +154,7 @@ async function files() {
 }
 
 /** One write at a time per file, so a later save never lands before an earlier one. */
-/** @type {Map<string, Promise<unknown>>} */
-const writing = new Map();
+const writing: Map<string, Promise<unknown>> = new Map();
 
 export const AgentStore = {
   /** Where the files are (security.md, tests). */
@@ -182,18 +172,15 @@ export const AgentStore = {
   /**
    * Writes `record`, encrypted, and says with which key. Throws, writing nothing, when it cannot
    * be encrypted (an error named `NotEncrypted`) or written.
-   * @param {StoredRecord} record
-   * @returns {Promise<StoredWith>}
    */
-  save(record) {
+  save(record: StoredRecord): Promise<StoredWith> {
     const path = fileOf(record.id);
     const previous = writing.get(record.id) ?? Promise.resolve();
     const next = previous
       .catch(() => {})
       .then(async () => {
         const text = JSON.stringify(record);
-        /** @type {StoredWith} */
-        let storedWith = "keyring";
+        let storedWith: StoredWith = "keyring";
         let cipher = await keyringEncrypt(text, this.keyringWaitMs);
         if (cipher === null) {
           storedWith = "passwords";
@@ -233,13 +220,10 @@ export const AgentStore = {
    * Every stored conversation that decrypts and reads as a record, oldest use first, each file
    * with the store that wrote it. A file that does not (another keyring, another version, a
    * keyring away) is left where it is, for a later start or `forgetAll`.
-   * @returns {Promise<StoredRecord[]>}
    */
-  async loadAll() {
-    /** @type {StoredRecord[]} */
-    const records = [];
-    /** @param {{ id: string, path: string }} f @param {string} plain @param {StoredWith} key */
-    const add = (f, plain, key) => {
+  async loadAll(): Promise<StoredRecord[]> {
+    const records: StoredRecord[] = [];
+    const add = (f: { id: string; path: string }, plain: string, key: StoredWith) => {
       const record = readRecord(JSON.parse(plain));
       if (record && record.id === f.id) {
         records.push(record);
@@ -247,14 +231,12 @@ export const AgentStore = {
       } else console.warn(`vimma agent: ${PathUtils.filename(f.path)} is not a conversation`);
     };
     // The error's text could carry the file's contents: only its name is logged.
-    /** @param {string} path @param {unknown} e */
-    const unread = (path, e) =>
+    const unread = (path: string, e: unknown) =>
       console.warn(
         `vimma agent: ${PathUtils.filename(path)} could not be read`,
-        /** @type {Thrown} */ (e)?.name ?? /** @type {Thrown} */ (e)?.result,
+        (e as Thrown)?.name ?? (e as Thrown)?.result,
       );
-    /** @type {{ id: string, path: string, cipher: string }[]} */
-    const passwords = [];
+    const passwords: { id: string; path: string; cipher: string }[] = [];
     // OSKeyStore answers NS_ERROR_ABORT when it cannot reach the keyring at all (an unlock
     // prompt cancelled, no Secret Service): every other keyring file would fail the same way,
     // and ask again, so they wait for a later start.
@@ -283,21 +265,20 @@ export const AgentStore = {
       try {
         add(f, fromBytes(await lazy.OSKeyStore.decrypt(text, TRIGGER)), "keyring");
       } catch (e) {
-        if (/** @type {Thrown} */ (e)?.result === Cr.NS_ERROR_ABORT) keyringAway = true;
+        if ((e as Thrown)?.result === Cr.NS_ERROR_ABORT) keyringAway = true;
         unread(f.path, e);
       }
     }
     if (passwords.length) {
       // One call for them all, so a primary password not yet entered is asked for once.
-      /** @type {(string | null)[]} */
-      let plains = [];
+      let plains: (string | null)[] = [];
       try {
         plains = await sdr().asyncDecryptStrings(passwords.map((p) => p.cipher));
       } catch (e) {
         for (const p of passwords) unread(p.path, e);
       }
       plains.forEach((plain, i) => {
-        const f = /** @type {{ id: string, path: string }} */ (passwords[i]);
+        const f = passwords[i] as { id: string; path: string };
         try {
           if (!plain) throw new Error("not decrypted");
           add(f, plain, "passwords");
@@ -313,23 +294,19 @@ export const AgentStore = {
    * The ids of the stored conversations, from the files' names alone, readable or not: what
    * the startup cleanup of their containers keeps (docs/specs/agent-chat-v2.md V26). Needs no
    * keyring, so a locked one never makes a conversation's logins look orphaned.
-   * @returns {Promise<string[]>}
    */
-  async ids() {
+  async ids(): Promise<string[]> {
     return (await files()).filter((f) => !f.temp).map((f) => f.id);
   },
 
   /**
    * The key conversation `id`'s file was last written or read with this session, if any.
-   * @param {string} id
-   * @returns {StoredWith | undefined}
    */
-  storedWith(id) {
+  storedWith(id: string): StoredWith | undefined {
     return keys.get(id);
   },
 
-  /** @param {string} id */
-  async remove(id) {
+  async remove(id: string) {
     await (writing.get(id) ?? Promise.resolve()).catch(() => {});
     await IOUtils.remove(fileOf(id), { ignoreAbsent: true });
     keys.delete(id);
@@ -348,12 +325,9 @@ export const AgentStore = {
   /**
    * `keep_days` (Behaviour 20): the ids of the files not written for longer, removed. Reads only
    * the files' times: a conversation's file is written whenever it is used.
-   * @param {(modified: number) => boolean} isExpired
-   * @returns {Promise<string[]>}
    */
-  async prune(isExpired) {
-    /** @type {string[]} */
-    const removed = [];
+  async prune(isExpired: (modified: number) => boolean): Promise<string[]> {
+    const removed: string[] = [];
     for (const f of await files()) {
       // A temporary file outside a save under way was left by a crash: it goes whatever its age.
       if ((!f.temp && !isExpired(f.modified)) || writing.has(f.id)) continue;

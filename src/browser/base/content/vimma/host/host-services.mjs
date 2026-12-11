@@ -44,7 +44,7 @@
 
 /**
  * @typedef {object} Services
- * @property {AgentChatService} agentChat  agent/AgentChat.sys.mjs's `AgentChat`, served as the
+ * @property {AgentChatService} agentChat  agent/AgentChat.sys.mts's `AgentChat`, served as the
  *   members the host and the chat window use only
  * @property {(download: {
  *   source: { url?: string, userContextId?: number, browsingContextId?: number },
@@ -56,9 +56,9 @@
  *   config/ConfigHost.sys.mjs's: appends a `[[routes]]` rule to the routes file (routes.toml,
  *   else config.toml) and reads the files again; why not, or where it went
  *   (docs/specs/routes-file.md)
- * @property {ChatClis} agentCli  agent/AgentCli.sys.mjs's `AgentCli`, served as its `enabled`,
+ * @property {ChatClis} agentCli  agent/AgentCli.sys.mts's `AgentCli`, served as its `enabled`,
  *   `find`, `noneFound` and `use` only, for the chat window
- * @property {ChatKeys} agentKeys  agent/AgentKeys.sys.mjs's `AgentKeys`, served as its `hint`,
+ * @property {ChatKeys} agentKeys  agent/AgentKeys.sys.mts's `AgentKeys`, served as its `hint`,
  *   `set` and `delete` only, for the chat window (docs/security/12-agents-mcp-built-in-agent.md
  *   M40, M46)
  * @property {AgentChatServices["configRefused"]} configRefused  config/ConfigHost.sys.mjs's
