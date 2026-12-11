@@ -356,6 +356,7 @@ function secretPatterns(token: Secrets | undefined): RegExp[] {
       // fail too, with an error that quotes it: built here, so that it withholds instead.
       try {
         const pattern = spellingPattern(t.text, t.cased);
+        // Stryker disable next-line StringLiteral: any text makes the engine build the pattern
         pattern.test("");
         return pattern;
       } catch {

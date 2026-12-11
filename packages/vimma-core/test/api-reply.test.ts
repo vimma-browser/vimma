@@ -825,6 +825,7 @@ describe("the spellings of a secret, at their edges", () => {
     };
     dive();
     expect(escaped.map(String)).toEqual([]);
+    // "abc" would mean the engine built the pattern wherever the scrub's own code ran.
     expect(["(withheld: the reply contains the service's token)", "abc"]).toContain(out);
   });
 
