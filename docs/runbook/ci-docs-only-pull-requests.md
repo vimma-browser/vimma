@@ -6,9 +6,10 @@ title or body); ci.yml and e2e.yml run it as the base branch has it, so a pull
 request cannot change the classifier that judges it. It runs on the runner image's own Node, and
 only the checkout comes before it: no step runs anything in the pull request's checkout first,
 not even `actions/setup-node`, whose version checks start the package managers there, and those
-read their configuration from the checkout (docs/security/14-build-and-release-supply-chain.md, B18). That is why it stays `.mjs`
-(ADR-025, decision 7). Started through a symlinked path the classifier does nothing and exits 0,
-which runs everything; the runners' `$RUNNER_TEMP` is a real path.
+read their configuration from the checkout (docs/security/14-build-and-release-supply-chain.md,
+B18). That is why it stays `.mjs` for good (ADR-025, decision 7, #2173). Started through a
+symlinked path the classifier does nothing and exits 0, which runs everything; the runners'
+`$RUNNER_TEMP` is a real path.
 
 **Docs-only** means all of these hold:
 

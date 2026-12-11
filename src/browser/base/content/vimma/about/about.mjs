@@ -66,6 +66,7 @@ const INSTALL_TYPES = /** @type {Record<string, string>} */ ({
   "pkgbuild-release": "the release's PKGBUILD",
   pacman: "Vimma's pacman repository",
   flatpak: "Flatpak (Flathub)",
+  nix: "Nix",
   packaged: "a package this version does not know",
   homebrew: "Homebrew cask",
   dmg: ".dmg",
@@ -163,7 +164,8 @@ function renderUpdates(u) {
   const body = [dl(rows)];
   if (u.offer) {
     const steps = u.offer.steps;
-    // Only a .deb's or .rpm's steps carry a note (core updateSteps); staged steps never do.
+    // Only a .deb's, .rpm's or Nix install's steps carry a note (core updateSteps); staged steps
+    // never do.
     const note = "note" in steps ? steps.note : undefined;
     body.push(
       el("h3", {}, "How to update"),

@@ -236,7 +236,7 @@ export function siteServices(
     const u = new URL(url);
     if (u.protocol !== "https:" && u.protocol !== "http:") return [];
     host = u.hostname.toLowerCase().replace(/\.$/, "");
-  } catch {
+  } /* Stryker disable next-line BlockStatement: no service's site is undefined */ catch {
     return [];
   }
   const names = services
@@ -378,7 +378,9 @@ export function recordedFindResult(
         `${name} has no operation "${operation}": search with a query, or use the site's pages`,
       );
     }
-    const [head = "", ...rest] = signature.split("\n");
+    const parts = signature.split("\n");
+    // Stryker disable next-line StringLiteral: a split gives at least one part
+    const [head = "", ...rest] = parts;
     return {
       service: name,
       signature: wrapUntrusted([marked(head), ...rest].join("\n")),
@@ -505,7 +507,6 @@ export function callWhat(
       );
     }
     const shown = write.fields.map((f) => `${f.name} ${f.value}`);
-    if (write.more) shown.push(`+ ${write.more} more`);
     // Behaviour 56, decision 49: a long body is said on the question, which cuts its values;
     // for GraphQL, the variables as JSON, which is what the agent wrote.
     const chars = variables ? JSON.stringify(variables).length : (request.body?.length ?? 0);
@@ -679,7 +680,7 @@ export function siteMessage(
   let v: unknown;
   try {
     v = JSON.parse(text);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: an undefined v holds no message */ catch {
     return null;
   }
   const at = (x: unknown, key: string): unknown =>
@@ -817,8 +818,8 @@ export function shownValue(value: unknown) {
 
 /** Whether a body value is shown whole by shownValue, uncut. */
 export function valueFits(value: unknown) {
-  const whole =
-    typeof value === "string" ? escaped(value) : ascii(JSON.stringify(value) ?? String(value));
+  // A string's JSON is what escaped writes.
+  const whole = ascii(JSON.stringify(value) ?? String(value));
   return shownValue(value) === whole;
 }
 
@@ -932,7 +933,7 @@ function parsedBody(body: string | null) {
   if (body === null) return undefined;
   try {
     return JSON.parse(body);
-  } catch {
+  } /* Stryker disable next-line BlockStatement: the catch returns undefined too */ catch {
     return undefined;
   }
 }
@@ -1032,18 +1033,24 @@ function bodyFields(request: Readonly<ApiRequest>) {
   let names: string[] = [];
   try {
     if (request.contentType === "application/x-www-form-urlencoded") {
+      // Stryker disable next-line StringLiteral: only a request with a body comes here
+      const form = request.body ?? "";
       names = [
         ...new Set(
-          (request.body ?? "")
-            .split("&")
-            .map((p) => decodeURIComponent(p.split("=")[0] ?? "").replace(/\[.*$/, "")),
+          form.split("&").map((p) => {
+            const parts = p.split("=");
+            // Stryker disable next-line StringLiteral: a split gives at least one part
+            const name = parts[0] ?? "";
+            return decodeURIComponent(name).replace(/\[.*$/, "");
+          }),
         ),
       ];
     } else {
+      // Stryker disable next-line StringLiteral: only a request with a body comes here
       const v = JSON.parse(request.body ?? "null");
       if (v && typeof v === "object" && !Array.isArray(v)) names = Object.keys(v);
     }
-  } catch {
+  } /* Stryker disable next-line BlockStatement: names is still [] */ catch {
     names = [];
   }
   const shown = names.filter((n) => /^[\w.-]{1,24}$/.test(n)).slice(0, 5);

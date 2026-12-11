@@ -26,6 +26,9 @@ import { tempDir } from "./temp-dir.ts";
 const WORKFLOW = new URL("../../.github/workflows/semgrep.yml", import.meta.url);
 const IGNORE = new URL("../../.semgrepignore", import.meta.url);
 
+/** The vendored third-party folders, the only ones the scans skip as vendored. */
+const VENDORED = ["packages/vimma-core/src/vendor/", "tools/package/vendor/"];
+
 interface Step {
   name?: string;
   run?: string;
@@ -132,11 +135,14 @@ function runPass(files: string[], prepare: (root: string) => void = () => {}) {
 }
 
 describe("semgrep.yml scans the .mts files too", () => {
-  it("names every tracked .mts file outside vendor/, with the first pass's image and flags", () => {
+  it("names every tracked .mts file outside the vendored folders, with the first pass's flags", () => {
     const { run, args } = runPass([
       "src/browser/base/content/vimma/start/start.mts",
       "src/browser/base/content/vimma/start/StartPage.sys.mts",
       "packages/vimma-core/src/vendor/smol-toml/smol-toml.d.mts",
+      "tools/package/vendor/spdx/list.mts",
+      // A folder named vendor/ elsewhere is ours, so it is scanned.
+      "src/browser/base/content/vimma/vendor/ours.mts",
       "tools/a.ts",
     ]);
     expect(run.status, run.stderr).toBe(0);
@@ -155,6 +161,7 @@ describe("semgrep.yml scans the .mts files too", () => {
     expect(targets).toEqual([
       "src/browser/base/content/vimma/start/StartPage.sys.mts",
       "src/browser/base/content/vimma/start/start.mts",
+      "src/browser/base/content/vimma/vendor/ours.mts",
     ]);
   });
 
@@ -248,5 +255,17 @@ describe("semgrep.yml scans the .mts files too", () => {
   it("leaves sync-browser's erased copies out", () => {
     const ignored = readFileSync(IGNORE, "utf8").split("\n");
     expect(ignored).toContain("src/browser/base/content/vimma/erased/");
+  });
+
+  // Vendored code is fixed upstream, so both passes skip it, but only where it is: a pattern for
+  // vendor/ at any depth would also hide a folder of our own that happens to take the name.
+  it("skips the vendored folders by their paths, not every folder named vendor/", () => {
+    const patterns = readFileSync(IGNORE, "utf8")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#"));
+    expect(patterns.filter((p) => /(^|\/)vendor(\/|$)/.test(p))).toEqual(VENDORED);
+    for (const vendored of VENDORED)
+      expect(existsSync(new URL(`../../${vendored}`, import.meta.url))).toBe(true);
   });
 });

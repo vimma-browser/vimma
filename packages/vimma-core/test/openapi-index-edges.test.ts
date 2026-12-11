@@ -200,6 +200,9 @@ describe("references", () => {
     expect(typeOf({ $ref: "#/components/schemas/U/oneOf/01" }, schemas)).toBe(
       "(unresolved reference 01)",
     );
+    // An index of several digits is a number too.
+    const wide = { W: { oneOf: [...Array.from({ length: 11 }, () => ({})), { type: "boolean" }] } };
+    expect(typeOf({ $ref: "#/components/schemas/W/oneOf/11" }, wide)).toBe("boolean");
   });
 
   test("an unresolved reference is named by its last part when printable and short", () => {
@@ -499,6 +502,8 @@ describe("parameters", () => {
     expect(value({ default: [1] })).toBeNull();
     expect(value({ default: "line\nbreak" })).toBeNull();
     expect(value({ default: "" })).toBeNull();
+    // JSON.parse reads 1e999 as Infinity, a number no header line can carry.
+    expect(value({ default: Infinity })).toBeNull();
     expect(value({})).toBeNull();
   });
 });

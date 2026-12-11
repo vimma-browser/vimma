@@ -6,10 +6,12 @@
 // certificates Firefox's updater embeds,
 // configs/updater/*.der. Edit those, then run it again.
 
+import type { PinnedKey } from "./updates.ts";
+
 /**
  * The public update keys this build trusts for the update manifest (docs/specs/m6a-updater.md
  * §6), each as base64 DER SubjectPublicKeyInfo with its id, the first 8 hex digits of the SPKI's
- * SHA-256. Signatures are RSASSA-PKCS1-v1_5 with SHA-384. updates.test.mjs checks each entry
+ * SHA-256. Signatures are RSASSA-PKCS1-v1_5 with SHA-384. updates.test.ts checks each entry
  * (RSA-4096, the id matches, one key per slot) and the primary's SHA-256 against the one
  * recorded in docs/runbook/ci-update-keys-and-update-host.md ("Update signing keys").
  *
@@ -19,9 +21,8 @@
  * 39), and only the primary is pinned here. Pinning the secondary is an ordinary release
  * announced by a manifest the primary signs. Until then, a lost or leaked primary cannot be
  * replaced through the update check: installs keep trusting it until they are updated by hand.
- * @type {readonly import("./updates.mjs").PinnedKey[]}
  */
-export const UPDATE_KEYS = Object.freeze([
+export const UPDATE_KEYS: readonly PinnedKey[] = Object.freeze([
   Object.freeze({
     id: "fb4d33b6",
     slot: "primary",

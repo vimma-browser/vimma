@@ -31,7 +31,10 @@ back from about:config without restarting.
   titlebar handling applies (see Settled). `TabsToolbar.collapsed` and the File menu are untouched.
   (Since changed: Firefox 162 turned `tab-bar-visibility.js` into the module
   `tab-bar-visibility.mjs` (Mozilla bug 2080285), so the patch is now
-  `tab-bar-visibility-mjs.patch`, with the same hunk.)
+  `tab-bar-visibility-mjs.patch`, with the same hunk. Firefox 163 replaced the line after the
+  titlebar condition, so the patch now has two hunks that apply to 162 and 163 alike: it adds the
+  root attribute to `hideTabsToolbar` before `tabs-hidden` and the titlebar class are set, and
+  restores Firefox's value before `TabsToolbar.collapsed`, which therefore stays untouched.)
 - **"List all tabs" is unavailable while the strip is hidden** (until M2's picker): Firefox opens
   it only when `#alltabs-button` (inside the strip) has a size, and itself hides View > List All
   Tabs and the ctrl+tab "show all" button when it cannot.
@@ -111,7 +114,9 @@ tokens (M5); a settings UI for the pref.
   (`fullscreentoolbar="true"`); with `tabs-hidden` the nav bar shows the window controls in
   fullscreen, as with vertical tabs. Popups and taskbar tabs are Firefox's `isSingleTabWindow`
   (`!window.toolbar.visible`, the root's `popup-window`; `taskbartab`): the CSS and the patch
-  leave them alone, so a popup with a second tab shows its strip.
+  leave them alone, so a popup with a second tab shows its strip. (Since changed: Firefox 162
+  adds mini windows (`[mini-window]`) to `isSingleTabWindow`, and the CSS excludes them too, so a
+  mini window with a second tab shows its strip.)
 - **`ctrl+1..9` is `alt+1..9` on Linux** (`NUM_SELECT_TAB_MODIFIER` is `alt` under `XP_GNOME`
   in `browser-sets.inc.xhtml`); the test reads the modifier from `#key_selectTab2`.
 - **Verified:** red run 13 passed / 21 failed; green 31/0; full suite 151/0. Mutation: making

@@ -97,6 +97,7 @@ export function parseFields(fields: unknown): string[][] | null {
   for (const f of fields) {
     if (
       typeof f !== "string" ||
+      // Stryker disable next-line ConditionalExpression: "" fails the pattern below, same message
       f.length === 0 ||
       f.length > MAX_FIELD_CHARS ||
       !/^[\x20-\x7e]+$/.test(f)
@@ -134,6 +135,7 @@ function pick(value: unknown, paths: string[][], nesting: number): unknown {
   }
   if (!isObj(value)) return undefined;
   const byKey = new Map<string, string[][]>();
+  // Stryker disable next-line StringLiteral: parseFields refuses an empty path
   for (const [first = "", ...rest] of paths) {
     const list = byKey.get(first) ?? [];
     list.push(rest);
@@ -255,11 +257,15 @@ export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF
   if (!/^\s*[[{]/.test(text)) return false;
   try {
     const value = JSON.parse(text);
+    // Stryker disable next-line LogicalOperator: text that opens with a bracket parses to an object
     return typeof value === "object" && value !== null;
   } catch {
     return false;
   }
 }
+
+/** UTF-8, the encoding an address's percent-escapes of a character past ASCII spell. */
+const UTF8 = new TextEncoder();
 
 /**
  * A pattern for every spelling of a token a reply may echo: each character as itself, or
@@ -267,11 +273,17 @@ export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF
  * address holds it) in either case of hex (so an encoder that leaves some characters as they
  * are, such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams),
  * or JSON-escaped (`\/`, `\"`, `\\` and `\u00XX`), in any mix; letters match in either case
- * unless `cased`. Built for the token as given and as folded (NFKC). Base64 and HTML entities
- * are not undone.
+ * unless `cased`. A character past ASCII is percent-encoded as its UTF-8 bytes (`%C3%A9`), up to
+ * U+00FF also as its one Latin-1 byte (`%E9`), each of these once or twice, and JSON-escaped as
+ * its UTF-16 units (`\u00E9`, a surrogate pair past the BMP). Each character has at most six
+ * alternatives, none longer than a character's four bytes encoded twice, so the pattern's size
+ * is linear in the token's. Built for the token as given and as folded (NFKC). Base64 and HTML
+ * entities are not undone.
  * @param cased  letters match only in their own case
  */
+// Stryker disable next-line BooleanLiteral: secretPatterns, the only caller, always passes cased
 function spellingPattern(token: string, cased = false) {
+  // Stryker disable next-line MethodExpression: the token is not empty, nor is its NFKC fold
   const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
   /** Hex digits in either case, also when the pattern is cased. */
   const hexOf = (h: string) =>
@@ -283,6 +295,19 @@ function spellingPattern(token: string, cased = false) {
       const hex = hexOf(code.toString(16).padStart(2, "0"));
       alts.push(`%${hex}`, `%25${hex}`, `\\\\[uU]00${hex}`);
       if (c === "/" || c === '"' || c === "\\") alts.push(`\\\\\\${c}`);
+    } else {
+      // Once and twice encoded as two alternatives, not a `(?:25)?` before each byte: the
+      // optional groups made the pattern of a 4,096-character secret about ten times as slow
+      // for V8 to build.
+      const encoded = (bytes: number[]) => {
+        const hex = bytes.map((b) => hexOf(b.toString(16)));
+        return [`%${hex.join("%")}`, `%25${hex.join("%25")}`];
+      };
+      alts.push(...encoded([...UTF8.encode(c)]));
+      if (code <= 0xff) alts.push(...encoded([code]));
+      const unit = (_: unknown, i: number) =>
+        `\\\\[uU]${hexOf(c.charCodeAt(i).toString(16).padStart(4, "0"))}`;
+      alts.push(Array.from({ length: c.length }, unit).join(""));
     }
     return `(?:${alts.join("|")})`;
   };
@@ -302,6 +327,18 @@ export type Secret = string | { text: string; cased: true };
 export type Secrets = string | readonly Secret[];
 
 /**
+ * The longest secret, as given and as folded (NFKC), in UTF-16 units, whose pattern is built:
+ * above a basic pair's base64 at MAX_TOKEN_CHARS (5,464). SpiderMonkey builds patterns of 7,000
+ * characters; V8 about 6,200 on Linux and fewer on macOS. A pattern the engine cannot build fails
+ * with an error that quotes it, so a longer secret, such as a long value a recorded call
+ * withholds, withholds every text of the call instead.
+ */
+export const MAX_SECRET_CHARS = 6_000;
+
+/** A pattern that every non-empty text spells, in place of a pattern too long to build. */
+const EVERY_TEXT = /[^]+/g;
+
+/**
  * The patterns of every secret, the longest first, so that a password inside its pair is not
  * replaced before the pair; built once for a reply's many strings (the review of agent-export
  * Delivery 3).
@@ -311,7 +348,11 @@ function secretPatterns(token: Secrets | undefined): RegExp[] {
     .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
     .filter((t) => t.text)
     .sort((a, b) => b.text.length - a.text.length)
-    .map((t) => spellingPattern(t.text, t.cased));
+    .map((t) =>
+      Math.max(t.text.length, t.text.normalize("NFKC").length) > MAX_SECRET_CHARS
+        ? EVERY_TEXT
+        : spellingPattern(t.text, t.cased),
+    );
 }
 
 /**
@@ -564,6 +605,7 @@ function valueAt(row: unknown, path: readonly string[]): unknown {
   if (path.length === 0) return row;
   if (Array.isArray(row)) return row.map((v) => valueAt(v, path) ?? null);
   if (!isObj(row)) return undefined;
+  // Stryker disable next-line StringLiteral: an empty path returned above
   const [key = "", ...rest] = path;
   return Object.hasOwn(row, key) ? valueAt(row[key], rest) : undefined;
 }

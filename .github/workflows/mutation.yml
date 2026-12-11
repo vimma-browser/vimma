@@ -139,7 +139,8 @@ jobs:
           pattern: mutation-report-*
           path: reports/shards
 
-      # tools/mutation/merge.ts and the shard.ts it imports are in the sparse checkout above.
+      # tools/mutation/merge.ts, the shard.ts it imports and tools/core-modules.ts are in the sparse
+      # checkout above, and import only node: modules (tools/mutation/test/report-job.test.ts).
       - name: Merge the shards
         run: |
           node tools/mutation/merge.ts --out reports/mutation.json reports/shards/*/mutation.json

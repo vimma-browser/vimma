@@ -295,7 +295,7 @@ the Node running it is older than `package.json`'s `engines`: use `.nvmrc`'s.
 
 Moving an area, in a pull request that does only this (`Part of #946`, or `Part of #1114` for
 vimma-core's tests). The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs` (ADR-025 says why);
-its tests are `.ts`.
+its tests are `.ts`. The base-branch guards of `tools/ci` stay `.mjs` permanently (step 2 below).
 
 1. **Callers first.** Find every way the area is reached before renaming:
    - its paths: `git grep -nE 'tools/<area>/|\.\./<area>/|tools\\/<area>\\/'`, and each file's
@@ -322,8 +322,8 @@ its tests are `.ts`.
    - Nothing runs in a pull request's checkout before a guard from the base branch
      (`git show "$BASE:tools/…" > "$RUNNER_TEMP/…"`): no setup-node or other action but the
      checkout, no `node`, `npm`, `npx` or `yarn` step. Those guards (`tools/ci/docs-only.mjs`,
-     `tools/ci/key-guard.mjs` and its test) run on the runner's own Node and stay `.mjs` (ADR-025,
-     decision 7; docs/security/14-build-and-release-supply-chain.md, B18).
+     `tools/ci/key-guard.mjs` and its test) run on the runner's own Node and stay `.mjs` for good
+     (ADR-025, decision 7, #2173; docs/security/14-build-and-release-supply-chain.md, B18).
      `tools/test/runner-node.test.ts` checks the rule.
    - A setup-node added to a job that runs on trusted refs (a push to `main`, a schedule, a
      dispatch) has no cache and says `package-manager-cache: false` and
@@ -365,8 +365,8 @@ its tests are `.ts`.
 
 ### TypeScript in vimma-core
 
-vimma-core's modules move from `.mjs` with JSDoc to `.ts`, one folder per pull request (#1246,
-[ADR-027](docs/adr/027-core-typescript-erased.md)). Firefox still loads JavaScript: `npm run
+vimma-core's modules moved from `.mjs` with JSDoc to `.ts`, one folder per pull request (#1246,
+[ADR-027](docs/adr/027-core-typescript-erased.md)); only the vendored TOML parser stays `.mjs`. Firefox still loads JavaScript: `npm run
 sync-core` replaces each `.ts` module's types with spaces and writes `core/<name>.mjs`, so a stack
 trace's line and column point at the same place in the `.ts` file. It fails when the erased text
 differs from the source by anything but blanks, or when the stripper (amaro) meets syntax it
@@ -375,8 +375,8 @@ cannot erase. The code under `src/browser/base/content/vimma/` stays JavaScript 
 
 Writing a core module in TypeScript:
 
-- A new module is `.ts`. `tools/test/mjs-ratchet.test.ts` allows a core `.mjs` only while it is
-  on `tools/test/mjs-allowlist.txt`, which only shrinks.
+- A new module is `.ts`. `tools/test/mjs-ratchet.test.ts` fails on a core `.mjs` outside
+  `vendor/`.
 - Only syntax that can be erased: no `enum`, no namespace with code, no parameter properties, and
   no `<T>x` cast (amaro rejects it). `packages/vimma-core/tsconfig.json` sets
   `erasableSyntaxOnly` and `verbatimModuleSyntax`, so `npm run typecheck` reports them first. sync-core also refuses
@@ -409,8 +409,9 @@ Writing a core module in TypeScript:
   empty statement that changes the program, so the same-program check fails.
   `// prettier-ignore` suits only a statement that is not exported, with a comment that says why.
 
-Converting a folder follows steps 1 to 7 of "TypeScript in tools/" above, with `Part of #1246`,
-and with these differences:
+Converting a folder followed steps 1 to 7 of "TypeScript in tools/" above, with `Part of #1246`,
+and with these differences, which the browser modules' conversion
+([ADR-028](docs/adr/028-browser-typescript-erased.md)) reuses:
 
 - Convert a folder only while no open pull request and no mutation round touches it (ADR-027,
   decision 9), and keep at most two conversion pull requests open at once.

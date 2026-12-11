@@ -163,7 +163,7 @@ Two copies of the same trust anchor ship in every build, both made from
   build whose copies are missing or differ from the committed ones, since Firefox would otherwise
   fall back to Mozilla's test keys or embed other keys.
 - `npm run gen-update-keys` (`tools/update/gen-update-keys.ts`) writes their public keys into
-  `packages/vimma-core/src/updates/update-keys.mjs` (`UPDATE_KEYS`), which the manifest check uses.
+  `packages/vimma-core/src/updates/update-keys.ts` (`UPDATE_KEYS`), which the manifest check uses.
   Until the offline recovery key exists, only the primary is pinned and the secondary slot repeats
   it.
 
@@ -179,7 +179,7 @@ off, and a build run from source checks nothing.
 `%CHANNEL%` filled in and only `https`, with no cookies, no cache, no referrer, an empty
 `Accept-Language` and no redirects, and reads at most 256 KiB after decompression (`readCapped`).
 A host that does not answer is `unreachable`, logged and otherwise quiet. `judge` then applies
-core's rules (`packages/vimma-core/src/updates/updates.mjs`):
+core's rules (`packages/vimma-core/src/updates/updates.ts`):
 
 1. `verifyManifest` checks the signature line against `UPDATE_KEYS` (plus test keys only in
    automation). A missing, altered or foreign signature is `refused`.

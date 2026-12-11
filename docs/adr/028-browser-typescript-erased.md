@@ -12,7 +12,7 @@
 ADR-004 chose JavaScript with JSDoc types so that the code Firefox loads needs no compile step
 inside the Firefox tree. ADR-025 moved `tools/` and vimma-core's tests to TypeScript, and ADR-027
 decided the same for `packages/vimma-core/src`, whose types `npm run sync-core` erases on the way
-to the browser; that conversion is under way (#1246). ADR-027 left the browser-side code out (decision 11): Firefox loads those files as they
+to the browser; that conversion is under way (#1246). (Since changed: it has completed.) ADR-027 left the browser-side code out (decision 11): Firefox loads those files as they
 are, through Surfer's symlinks from `src/` into `engine/`, and that record counted a generated
 tree between the two as the build step ADR-004 rejected.
 
@@ -156,7 +156,8 @@ decision 11.
     is loaded once (a system module, a page's module, a module in a content process and a
     worker), because loading is where erasure can fail in a way no unit test sees. It merges
     right after a release is tagged, and a nightly run (a full build and package) must be green
-    on it before anything else converts. `ctl/`, `actors/`, `host/AgentGate.sys.mjs`, `services/`
+    on it before anything else converts. (Since changed: the pilot merges without waiting for a
+    release tag; spec browser-typescript, Delivery step 4.) `ctl/`, `actors/`, `host/AgentGate.sys.mjs`, `services/`
     and `updates/` convert last, so that the step has run on the rest of the tree and through
     several releases before it touches the control socket, the agent gate, the content process
     and the updater.
@@ -167,7 +168,10 @@ decision 11.
     so that a conflicting branch meets it once. `services/ApiHost.sys.mjs`,
     `ctl/agent-commands.mjs` and `host/VimmaHost.sys.mjs` each convert alone, right after a
     release is tagged, because the first two are the most edited files and the third is the
-    largest host module.
+    largest host module. (Since changed: slices may be open together in batches of two or three
+    that edit no neighbouring lines in `jar.mn`, the allowlist and `types/vimma-modules.d.ts`
+    and no shared host file, so the wave takes 18 rounds instead of 30 without a conflict; these
+    three still convert alone after a release tag; spec browser-typescript, decision 12.)
 15. **What stays JavaScript.**
     - Mochitests, their `head*.js` files and `.sjs` handlers, because the harness loads them by
       path through `browser.toml`, so erasing them would need a generated test tree and

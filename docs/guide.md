@@ -1611,8 +1611,10 @@ before any version of it applied, the toolbar is hidden.
   toolbar), they hide with it and show when `ctrl+b u` brings the toolbar back. On a tiling window
   manager such as Omarchy's, which draws no title bar, nothing changes.
 - **Left as Firefox has it:** customize mode, pop-up windows (they keep their read-only address
-  bar, so a pop-up always says where it comes from), and `F11` and video fullscreen, where
-  Firefox's own toolbar rules apply.
+  bar, so a pop-up always says where it comes from), mini windows (a tab moved into a small
+  window that stays on top, with Firefox's own bar that slides in at the top edge, and Firefox's
+  tab strip rather than the tab line once it holds a second tab), and `F11` and video fullscreen,
+  where Firefox's own toolbar rules apply.
 
 #### Answering a permission prompt
 

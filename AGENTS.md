@@ -53,7 +53,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   in `types/firefox-modules.d.ts` by hand, one only a browser test imports in
   `types/mochitest/firefox-test-modules.d.ts`.
 - `npm run gen-update-keys`: regenerate the pinned update keys
-  (`packages/vimma-core/src/updates/update-keys.mjs`) after changing the updater's certificates
+  (`packages/vimma-core/src/updates/update-keys.ts`) after changing the updater's certificates
   (`configs/updater/*.der`).
 - `npm run import`: sync-core plus surfer import (symlinks `src/` and `tests/` into `engine/`);
   rerun after editing `packages/vimma-core`.
@@ -148,10 +148,12 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 - `tools/`: e2e harness, artifact builds, upstream autopilot, packaging, lanes, bench, sites. New
   Node code under `tools/` is written as `.ts`; Rust, shell and Python stay as they are (ADR-025;
   `tools/test/mjs-ratchet.test.ts` fails on a new `.mjs`, `.js` or `.cjs` file).
-  The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs`; its tests are `.ts`.
+  The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs`; its tests are `.ts`. So do, for good,
+  the guards workflows run from the base branch on the runner's own Node (`tools/ci/docs-only.mjs`,
+  `tools/ci/key-guard.mjs` and its test; ADR-025, decision 7).
   `packages/vimma-core/test/` is under the same ratchet: its tests move to `.ts` (#1114).
-  So is `packages/vimma-core/src`: a new core module is `.ts`, and the `.mjs` modules on the
-  allowlist convert folder by folder (ADR-027, #1246).
+  So is `packages/vimma-core/src`: its modules are `.ts` (ADR-027, #1246), but for the vendored
+  TOML parser, which stays `.mjs`.
 - `tests/browser`: mochitests; `tests/e2e`: socket scenarios and baselines; `tests/contract`:
   protocol fixtures.
 - `docs/`: `README.md` (the index), `guide.md` (users), `security/`, `limits.md`, `runbook/`,
@@ -172,7 +174,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 - One item (a pull request or an issue) per session or agent, each in its own worktree. At most
   three run at once, on items that touch different files: two changes to a shared host file
-  (`VimmaHost.sys.mjs`, `index.mjs`) or to the keymap run one after the other.
+  (`VimmaHost.sys.mjs`, `index.ts`) or to the keymap run one after the other.
 - Finish before starting: clear the open pull requests (`gh pr list`) before opening new ones, and
   an agent that finishes one sub-PR does not start the next.
 - Start a fresh session after a merge, before a review, after three failed attempts at the same

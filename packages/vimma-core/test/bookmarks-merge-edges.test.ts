@@ -4,7 +4,7 @@
 // the refusals that write nothing. The everyday cases are in bookmarks-merge.test.ts.
 import { describe, expect, test } from "vitest";
 import { mergeOutside, UNTITLED_FOLDER } from "../src/config/bookmarks-merge.ts";
-import { MAX_BOOKMARK_DEPTH } from "../src/config/bookmarks-file.ts";
+import { MAX_BOOKMARK_DEPTH, readBookmarks } from "../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import {
   type Item,
@@ -1372,5 +1372,235 @@ describe("bookmarks.toml merge: what tells each side's change apart", () => {
       ok: false,
       error: 'bookmarks.toml:9: not an absolute URL: "not a url"',
     });
+  });
+});
+
+describe("bookmarks.toml merge: what each pass over Places tells apart", () => {
+  test("a deduped bookmark retitled to the title it shares keeps its line in a folder too", () => {
+    // The file's "docs/Guide (2)" is Places' second Guide; Sync's dedupe changes its guid while it
+    // is titled "Guide" again. The second pass finds it by its whole path, docs/Guide (2).
+    const { base, tree } = agreed(FILE);
+    const added = edit(tree, (_t, find) => {
+      find("work", "docs").children?.push(bm("new0000008", "Guide", "https://new.example/"));
+    });
+    const two = settle({ text: FILE, base, places: added });
+    const changed = edit(two.places, (_t, find) => {
+      const second = find("work", "docs", "Guide (2)");
+      second.guid = "dedupe00004";
+      second.title = "Guide";
+    });
+    const { m, text } = settle({ text: two.text, base: two.base, places: changed });
+    expect([m.removing, m.conflicts]).toEqual([[], []]);
+    expect(text).toBe(two.text);
+    const entry = m.base.tables[0]?.entries.find((e) => e.path.join("/") === "docs/Guide (2)");
+    expect(entry?.guid).toBe("dedupe00004");
+  });
+
+  test("a deduped folder is not mistaken for a separator before it", () => {
+    // A separator has no title, as an untitled folder; only the folder is the deduped one, so
+    // the file's own new line in it stays there without a conflict.
+    const file = [
+      "[bookmarks.work]",
+      `"${UNTITLED_FOLDER}/x" = "https://x.example/"`,
+      '"top" = "https://top.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(file);
+    const changed = edit(tree, (_t, find) => {
+      find("work", UNTITLED_FOLDER).guid = "dedupe00005";
+      find("work").children?.unshift({ guid: "separator02", typeCode: 3 });
+    });
+    const withY = file.replace('"top"', `"${UNTITLED_FOLDER}/y" = "https://y.example/"\n"top"`);
+    const r = ok(merge({ text: withY, base, places: changed }));
+    expect([r.text, r.conflicts, r.renamed]).toEqual([null, [], []]);
+    const entry = r.base.tables[0]?.entries.find((e) => e.path.join("/") === UNTITLED_FOLDER);
+    expect(entry?.guid).toBe("dedupe00005");
+  });
+
+  test("Places additions at both ends leave a folder the file splits split", () => {
+    const file = [
+      "[bookmarks.work]",
+      '"a/x" = "https://x.example/"',
+      '"top" = "https://top.example/"',
+      '"a/y" = "https://y.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(file);
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.unshift(bm("first000001", "first", "https://first.example/"));
+      find("work").children?.push(bm("last0000001", "last", "https://last.example/"));
+    });
+    const r = ok(merge({ text: file, base, places: changed }));
+    expect(r.text).toBe(
+      [
+        "[bookmarks.work]",
+        '"first" = "https://first.example/"',
+        '"a/x" = "https://x.example/"',
+        '"top" = "https://top.example/"',
+        '"last" = "https://last.example/"',
+        '"a/y" = "https://y.example/"',
+        "",
+      ].join("\n"),
+    );
+    const guids = Object.fromEntries(
+      (r.base.tables[0]?.entries ?? []).map((e) => [e.path.join("/"), e.guid]),
+    );
+    expect([guids.first, guids.last]).toEqual(["first000001", "last0000001"]);
+  });
+
+  test("a bookmark of a reordered folder's name stays out of the folder's lines", () => {
+    // Only the folder a is laid out again: the bookmark a below it, and the folder b the file
+    // splits around mid, keep their lines where they are.
+    const file = [
+      "[bookmarks.work]",
+      '"a/k1" = "https://k1.example/"',
+      '"a/k2" = "https://k2.example/"',
+      '"b/x" = "https://x.example/"',
+      '"mid" = "https://mid.example/"',
+      '"b/y" = "https://y.example/"',
+      '"a" = "https://a.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(file);
+    const changed = edit(tree, (t, find) => {
+      const a = (find("work").children ?? []).find((c) => c.typeCode === 2) as Item;
+      move(t, a.children?.[1] as Item, a, 0);
+    });
+    const r = ok(merge({ text: file, base, places: changed }));
+    expect(r.text).toBe(
+      file.replace(
+        '"a/k1" = "https://k1.example/"\n"a/k2" = "https://k2.example/"',
+        '"a/k2" = "https://k2.example/"\n"a/k1" = "https://k1.example/"',
+      ),
+    );
+  });
+
+  test("a folder's item keeps its name from one moved in, beside a bookmark of the folder's name", () => {
+    // The base's bookmark a comes after the folder a; the folder is still a/k's parent, so a/k
+    // keeps its name and the bookmark moved in above it is the one renamed.
+    const file = [
+      "[bookmarks.work]",
+      '"a/k" = "https://k.example/"',
+      '"b/k" = "https://other.example/"',
+      '"a" = "https://a.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(file);
+    const changed = edit(tree, (t, find) => {
+      const a = (find("work").children ?? []).find((c) => c.typeCode === 2) as Item;
+      move(t, find("work", "b", "k"), a, 0);
+    });
+    const r = ok(merge({ text: file, base, places: changed }));
+    expect(tables(r.text as string).work).toEqual([
+      { "a/": ["k (2) https://other.example/", "k https://k.example/"] },
+      { "b/": [] },
+      "a https://a.example/",
+    ]);
+  });
+
+  test("a bookmark the file changed and Places removed stays in the base under its guid", () => {
+    const { base, tree } = agreed(FILE);
+    const source = at(tree, "work", "docs", "Source").guid;
+    const file = FILE.replace("https://searchfox.org/", "https://searchfox.org/mozilla-central/");
+    const changed = edit(tree, (t, find) => remove(t, find("work", "docs", "Source")));
+    const r = ok(merge({ text: file, base, places: changed }));
+    expect(r.conflicts).toEqual([{ table: "work", path: ["docs", "Source"], what: "removal" }]);
+    expect(r.base.tables[0]?.entries.find((e) => e.guid === source)).toEqual({
+      path: ["docs", "Source"],
+      kind: "bookmark",
+      url: "https://searchfox.org/mozilla-central/",
+      guid: source,
+    });
+  });
+
+  test("a folder to put back that Places did not change is not put back", () => {
+    const { base, tree } = agreed(FILE);
+    const docs = at(tree, "work", "docs").guid;
+    const r = ok(merge({ text: FILE, base, places: tree, putBackGuids: new Set([docs]) }));
+    expect([r.text, r.putBack]).toEqual([null, []]);
+  });
+
+  test("a deduped bookmark in a folder renamed onto a removed folder's name is still its own", () => {
+    // A/x and B/x share a URL. Places removes B, renames A to B and Sync's dedupe changes A/x's
+    // guid: the second pass finds B/x's path and URL on A/x's new guid, which the first pass
+    // already gave to A/x, so A/x's line is the one kept.
+    const file = [
+      "[bookmarks.work]",
+      '"A/x" = "https://u.example/"  # from A',
+      '"B/x" = "https://u.example/"  # from B',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(file);
+    const changed = edit(tree, (t, find) => {
+      remove(t, find("work", "B"));
+      find("work", "A", "x").guid = "dedupe00006";
+      find("work", "A").title = "B";
+    });
+    const r = ok(merge({ text: file, base, places: changed }));
+    expect(r.text).toBe('[bookmarks.work]\n"B/x" = "https://u.example/"  # from A\n');
+    expect(r.removing).toEqual([{ table: "work", count: 1, had: 2 }]);
+  });
+
+  test("a folder moved in onto the name of one Places removed and the file added to is renamed", () => {
+    // work's F stays for the file's own new line (a conflict); home's F, moved in, is the one
+    // written as F (2), never a second F the file would read as one folder.
+    const file = [
+      "[bookmarks.work]",
+      '"F/a" = "https://a.example/"',
+      "[bookmarks.home]",
+      '"F/b" = "https://b.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(file);
+    const changed = edit(tree, (t, find) => {
+      remove(t, find("work", "F"));
+      move(t, find("home", "F"), find("work"));
+    });
+    const withNew = file.replace(
+      '"F/a" = "https://a.example/"',
+      '"F/new" = "https://new.example/"',
+    );
+    const r = ok(merge({ text: withNew, base, places: changed }));
+    expect(tables(r.text as string).work).toEqual([
+      { "F/": ["new https://new.example/"] },
+      { "F (2)/": ["b https://b.example/"] },
+    ]);
+    expect(r.renamed).toEqual([{ table: "work", from: "F", to: "F (2)" }]);
+  });
+
+  test("a file naming one path twice fails the merge, which writes nothing", () => {
+    // "a/x" and "a/ x" are two keys of one path: no layout of the lines gives the merged order.
+    // The refusal is the reader's own, at the second line, so the status bar shows one text.
+    const file = '[bookmarks.work]\n"a/x" = "https://x.example/"\n';
+    const { base, tree } = agreed(file);
+    const twice = `${file}"a/ x" = "https://y.example/"\n`;
+    const r = merge({ text: twice, base, places: tree });
+    const error = 'bookmarks.toml:3: same path as line 2: "a/x"';
+    expect(r).toEqual({ ok: false, error });
+    const [read] = readBookmarks({ file: twice, config: null }).errors;
+    expect(`${read?.file}:${read?.line}: ${read?.message}`).toBe(error);
+  });
+
+  test("a file naming one folder twice fails the merge with the folder's path", () => {
+    const file = '[bookmarks.work]\n"e/" = ""\n"x" = "https://x.example/"\n';
+    const { base, tree } = agreed(file);
+    const twice = `${file}"e /" = ""\n`;
+    const r = merge({ text: twice, base, places: tree });
+    expect(r).toEqual({ ok: false, error: 'bookmarks.toml:4: same path as line 2: "e/"' });
+  });
+
+  test("a bookmark and a folder of one name are two paths, not one named twice", () => {
+    const file = '[bookmarks.work]\n"e/" = ""\n"e" = "https://e.example/"\n';
+    const { base, tree } = agreed(file);
+    expect(merge({ text: file, base, places: tree }).ok).toBe(true);
+  });
+
+  test("a Places bookmark without a URL stays in Places", () => {
+    const { base, tree } = agreed(FILE);
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.push({ guid: "nouri000001", typeCode: 1, title: "none" });
+    });
+    const r = ok(merge({ text: FILE, base, places: changed }));
+    expect([r.text, r.keep]).toEqual([null, ["nouri000001"]]);
   });
 });

@@ -18,7 +18,14 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { amaroStrip, type Stripper, stripTypes, syncCoreTree, writeTree } from "./sync-core.ts";
+import {
+  amaroStrip,
+  lstatOrNull,
+  type Stripper,
+  stripTypes,
+  syncCoreTree,
+  writeTree,
+} from "./sync-core.ts";
 
 /** The chrome tree's Vimma folder, relative to the repository and to engine/. */
 export const VIMMA = "src/browser/base/content/vimma";
@@ -29,11 +36,23 @@ const ERASED = "erased";
 
 /** Paths relative to `dir`, with `/`, of the files under it. */
 function filesUnder(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
+  return readdirIfThere(dir, { recursive: true })
     .filter((e) => e.isFile())
     .map((e) => relative(dir, join(e.parentPath, e.name)).split(sep).join("/"))
     .sort();
+}
+
+/**
+ * The entries of `dir`, or none once it is gone. Asked of the listing itself, not of an existence
+ * check before it, so a folder removed in between reads as empty rather than throwing.
+ */
+function readdirIfThere(dir: string, options: { recursive?: boolean } = {}) {
+  try {
+    return readdirSync(dir, { ...options, withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
+  }
 }
 
 /**
@@ -106,18 +125,19 @@ export function syncBrowser(vimma: string, strip: Stripper = amaroStrip): { writ
  */
 export function removeDanglingLinks(dir: string): string[] {
   // A link at the top would lead the sweep into whatever it names (src/, say): only a real folder.
-  if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return [];
+  if (!lstatOrNull(dir)?.isDirectory()) return [];
   const removed: string[] = [];
   /** True when `folder` is empty afterwards. */
   const walk = (folder: string): boolean => {
     let empty = true;
-    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    for (const entry of readdirIfThere(folder)) {
       const path = join(folder, entry.name);
+      // existsSync follows the link: false is a link whose target is gone.
       if (entry.isSymbolicLink() && !existsSync(path)) {
-        rmSync(path);
+        rmSync(path, { force: true });
         removed.push(relative(dir, path).split(sep).join("/"));
       } else if (entry.isDirectory()) {
-        if (walk(path)) rmSync(path, { recursive: true });
+        if (walk(path)) rmSync(path, { recursive: true, force: true });
         else empty = false;
       } else empty = false;
     }

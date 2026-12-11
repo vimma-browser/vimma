@@ -27,6 +27,7 @@ same call as the manual re-run, so one path is exercised every time.
 | `vimma-X.Y.Z.cdx.json`                  | CycloneDX 1.6 SBOM (`tools/package/sbom.ts`)                                                                                    |
 | `PKGBUILD`                              | `vimma-bin` for Arch Linux; its only source is the tarball                                                                      |
 | `SRCINFO`                               | its `.SRCINFO` (GitHub renames an asset with a leading period)                                                                  |
+| `vimma.nix`                             | the Nix package of the tarball, `tools/package/nix.ts` (while `NIX_RELEASE_ENABLED` is `true`)                                  |
 | `vimma-X.Y.Z-linux-x86_64.complete.mar` | the complete MAR Firefox's updater applies to a tarball install, signed with the update key (while `UPDATES_ENABLED` is `true`) |
 | `SHA256SUMS`                            | checksums of the files above                                                                                                    |
 | `*.sigstore.json`                       | cosign keyless bundles, one per file above (when signing is on)                                                                 |
@@ -38,7 +39,11 @@ Jobs: `build` (read-only token and the Safe Browsing key; first checks that the 
 `vimma-ctl-licenses/`, the notices of musl, Rust's standard library and LLVM's libunwind, from
 that toolchain, and `vimma-ctl`'s SBOM entry) → `package` (AppImage, `.deb`, `.rpm`, `PKGBUILD`,
 the AUR variant, checksums, each with `vimma-ctl` and `vimma-ctl-licenses/` next to `vimma`, and
-the release tarball repacked with them; adds `vimma-ctl` to the SBOM and checks it against the
+the release tarball repacked with them; while `NIX_RELEASE_ENABLED` is `true`, `vimma.nix`, the
+Nix package that pins the tarball by its SHA-256 and names the commit built, which no job here
+builds: `pkgbuild.yml`'s `nix` job builds a stub tarball's package on pull requests with
+`tools/package/nix-smoke.sh --stub` (spec [nix-package](../specs/nix-package.md));
+adds `vimma-ctl` to the SBOM and checks it against the
 CycloneDX schema; installs the `.deb` and starts it headless, installs the `.rpm` with
 dnf in a Fedora container and with zypper in an openSUSE container and starts it headless there
 with `tools/package/rpm-smoke.sh`, and runs `makepkg -si` on the `PKGBUILD` in an Arch Linux

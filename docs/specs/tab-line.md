@@ -52,6 +52,11 @@ double click close it; off by default; [tab-line-mouse](tab-line-mouse.md).)
 4. It lists the current workspace's tabs, in tab order, numbered as the side panel numbers them
    (the numbers `alt+N`, `ctrl+b N` and `{N}gt` take). A private window lists its own tabs; the
    agent workspace lists its own. No other workspace's tab is ever listed.
+   (Since changed: a Firefox 162 mini window (`[mini-window]` on the root) draws no line, as a
+   popup draws none: Firefox counts it a single-tab window and shows its own strip once it holds
+   a second tab. `gb` labels nothing there. The window keeps its workspaces, because leaving
+   them out as for a popup made Firefox's session store throw when the window closed with its
+   popped tab in the background.)
 5. Each entry is the tab's number and its name: the tab's rename (`ctrl+b shift+t`) if it has one,
    else its title, else its URL, cut to `[ui] tabline_width` columns (default 14) with `…`: a
    tab with no title shows its URL as its name, as the side panel does. A tab

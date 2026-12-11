@@ -361,7 +361,10 @@ to RA8 and RA12 hold as they are written.
   recorded host and the page's host are lower-case host names (not an address) of the service's
   site, only the ids in `only` are callable (an empty `only` approves none), a kept GraphQL
   document must define exactly the one operation its shape names, of its type, and a derived
-  value names a header a page's script may set and a cookie or a read's field. A GraphQL
+  value names a header a page's script may set and a cookie or a read's field. The path
+  template must name each parameter as a whole segment, `{p1}`, `{p2}` and so on in order, as
+  the description's reader requires, so that the checks on path arguments below see every
+  parameter. A GraphQL
   operation recorded with only a persisted-query hash is sent as the type the recording read
   from its traffic, which Vimma cannot check against the server's stored query.
   [`whatever the agent passes, every request is https on an own host`](../../packages/vimma-core/test/recorded-request.test.ts),
@@ -377,6 +380,7 @@ to RA8 and RA12 hold as they are written.
   [`each_request_shape_is_recorded_and_called_as_sent`](../../tests/browser/browser_vimma_api_record_bodies.js),
   [`a body key outside the recorded fields is refused before anything is built`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an operation outside only is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a template whose parameters are not each a whole {pN} segment, in order, is not usable`](../../packages/vimma-core/test/recorded-request-checks.test.ts),
   [`the operation's servers in the index are not where the request goes`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a document whose named operation is a mutation is never sent as a query`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a derived value from a read's field is kept, with nothing else`](../../packages/vimma-core/test/recorded-request.test.ts)
@@ -557,7 +561,18 @@ to RA8 and RA12 hold as they are written.
   echoes the header, and when the agent itself calls the read the value comes from, whose reply
   then lacks that field, and holds its value nowhere else; a reply that cannot be read as a JSON
   object to take the field out is not shown (a failed one keeps its status), nor is a
-  redirect's target. Tests:
+  redirect's target. Such a value may hold any character, so the scrub that withholds it (the
+  token's, [12-agents-mcp.md](12-agents-mcp.md)) matches a character beyond ASCII also
+  percent-encoded once or twice as its UTF-8 bytes, up to U+00FF as its one Latin-1 byte, and
+  JSON-escaped as its UTF-16 units; a value over 6,000 UTF-16 units as taken or folded
+  (`MAX_SECRET_CHARS`, above every form of a token) withholds every text of the call, since a
+  pattern the engine cannot build fails with an error that quotes it. Tests:
+  [`a character beyond ASCII matches as its UTF-8 bytes encoded once or twice`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a character up to U+00FF also matches as its one Latin-1 byte`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a character beyond ASCII matches as its JSON escape, past the BMP as a surrogate pair`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a next page's address and a redirect's target are scrubbed of every such spelling`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`a secret longer than MAX_SECRET_CHARS, as given or folded, withholds every text`](../../packages/vimma-core/test/api-reply.test.ts),
+  [`every spelling of any character, in any mix, is replaced`](../../packages/vimma-core/test/fuzz/api-reply.fuzz.test.ts),
   [`the field is left out, and its value is withheld wherever else the reply holds it`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a reply that cannot be read as a JSON object is not shown`](../../packages/vimma-core/test/api-agent.test.ts),
   [`a failed reply that cannot be read keeps its status and problem, without its body`](../../packages/vimma-core/test/api-agent.test.ts),

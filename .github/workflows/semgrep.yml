@@ -104,14 +104,16 @@ jobs:
       # line names it, with --scan-unknown-extensions. So the browser modules written as .mts
       # (docs/specs/browser-typescript.md) get this second pass, with the JavaScript and TypeScript
       # rules; the secrets rules read every file, so the first pass covers .mts files for them. A
-      # file named on the command line escapes .semgrepignore: the list leaves out vendor/ as that
-      # file does. With no .mts file nothing runs, since semgrep with no file named scans the whole
-      # tree. The results join the first pass's, in the SARIF uploaded and the JSON the job fails
-      # on; a missing report fails the step instead of leaving the first pass's alone.
+      # file named on the command line escapes .semgrepignore: the list leaves out the vendored
+      # folders as that file does. With no .mts file nothing runs, since semgrep with no file
+      # named scans the whole tree. The results join the first pass's, in the SARIF uploaded and
+      # the JSON the job fails on; a missing report fails the step instead of leaving the first
+      # pass's alone.
       - name: Semgrep scan of .mts files
         run: |
           out="$RUNNER_TEMP/semgrep"
-          git ls-files -z -- '*.mts' ':(exclude,glob)**/vendor/**' > "$out/mts.list"
+          git ls-files -z -- '*.mts' ':(exclude)packages/vimma-core/src/vendor/' \
+            ':(exclude)tools/package/vendor/' > "$out/mts.list"
           # A read loop, not mapfile: macOS's bash 3.2, which runs this step's tests, has none.
           mts=()
           while IFS= read -r -d '' f || [ -n "$f" ]; do mts+=("$f"); done < "$out/mts.list"

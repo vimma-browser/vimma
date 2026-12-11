@@ -350,7 +350,9 @@ describe("RecordingShapes finds where a derived value comes from", () => {
       }),
       { numRuns: 300 },
     );
-  });
+    // 300 recordings, each described and read back: about a second on a quiet machine, which a
+    // loaded one stretched past Vitest's 5 s default.
+  }, 30_000);
 });
 
 describe("DerivedTracker stays bounded whatever a page sends", () => {

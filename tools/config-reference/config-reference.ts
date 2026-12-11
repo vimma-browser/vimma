@@ -6,7 +6,7 @@
 // lines (vimma-core's configTables), one Markdown table per TOML table, grouped by topic. The
 // guide links to it instead of carrying every setting, so it stays readable, and vimma.dev can
 // render it as a page of its own. npm run gen-docs writes it; prettier then aligns the tables.
-import { configTables } from "../../packages/vimma-core/src/index.mjs";
+import { configTables } from "../../packages/vimma-core/src/index.ts";
 
 /** A topic's heading, its tables in configTables' names, and the guide sections that say more. */
 const GROUPS: { heading: string; tables: string[]; more: [string, string][] }[] = [

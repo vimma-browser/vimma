@@ -149,6 +149,22 @@ _Pages_ and _extensions_ cannot reach it.
   [`a Flatpak names flatpak update, for an ordinary and a security release`](../../packages/vimma-core/test/update-notices.test.ts),
   [`not an AppImage install: nothing to replace`](../../packages/vimma-core/test/appimage-update.test.ts),
   [`a_flatpak_is_told_to_run_flatpak_update`](../../tests/browser/browser_vimma_update_notices.js)
+  The Nix package ([nix-package](../specs/nix-package.md) decision 7; marker `vimma-package=nix`)
+  gets fixed text and **only** `nix profile upgrade vimma`, with no download and no command or
+  text taken from the manifest, the marker or the install folder (the release page's link is the
+  verified offer's, as for every install). **Only** the marker types it, never a
+  GRE directory under `/nix/store` or a `NIX_*` variable, which every program a Nix user starts
+  inherits: a marker that is not exactly `vimma-package=nix` is a package this version does not
+  know, whose steps are words only, and a Nix install is never handed the tarball's unpack or
+  the AppImage's replacement. `:restart` stays Firefox's own, which restarts the binary already
+  running; it **never** starts a `vimma` that `PATH` or a profile's link names, so the steps say
+  to quit Vimma and start it again.
+  [`the marker vimma-package=nix gives the install type nix`](../../packages/vimma-core/test/updates.test.ts),
+  [`nix: the steps of decision 7, with no download`](../../packages/vimma-core/test/updates.test.ts),
+  [`a nix marker with an inherited $APPIMAGE: nix, not an AppImage`](../../packages/vimma-core/test/updates-edges.test.ts),
+  [`a Nix install's message points to :update, for an ordinary and a security release`](../../packages/vimma-core/test/update-notices.test.ts),
+  [`a Nix install restarts through Firefox`](../../packages/vimma-core/test/restart.test.ts),
+  [`nix_gets_its_steps`](../../tests/browser/browser_vimma_update_check.js)
   The package from Vimma's pacman repository ([package-repositories](../specs/package-repositories.md)
   decision 18; marker `vimma-package=pacman`) gets only `sudo pacman -Syu`, or on Omarchy only
   `omarchy update`, since Omarchy's pacman hook aborts a direct `pacman -Syu`: the update check
@@ -479,7 +495,7 @@ _Pages_ and _extensions_ cannot reach it.
   [`refuses VIMMA_UPDATES=1 when a certificate in the engine is not the committed one`](../../tools/test/mozconfig-updater.test.ts),
   [`fails when the updater lacks Vimma's certificate or carries one of Mozilla's`](../../tools/update/test/check-build.test.ts),
   [`fails without the [AppUpdate] URL or with another host`](../../tools/update/test/check-build.test.ts),
-  [`the repository: update-keys.mjs is what the committed certificates give`](../../tools/update/test/gen-update-keys.test.ts),
+  [`the repository: update-keys.ts is what the committed certificates give`](../../tools/update/test/gen-update-keys.test.ts),
   [`pins the primary once when the secondary slot holds the primary again (decision 39)`](../../tools/update/test/gen-update-keys.test.ts),
   [`are neither pinned for the manifest nor in an updater certificate`](../../tools/test/test-keys.test.ts),
   [`refuses a signature that is not the key's own over this request`](../../tools/update/test/update-cert.test.ts),
@@ -680,7 +696,7 @@ _Pages_ and _extensions_ cannot reach it.
 Google Cloud KMS key that only `update-publish.yml`'s signing jobs on `main`, in the `update-signing` environment, can
 ask to sign, through GitHub OIDC: `sign` and `nightly-sign` for manifests (UP7) and `mar-sign`, called by `release.yml` and `nightly.yml`, for MARs (UP14); the secondary is to be generated and kept offline by the maintainer (not made yet). Their
 setup is in [docs/runbook/ci-update-keys-and-update-host.md](../runbook/ci-update-keys-and-update-host.md#update-signing-keys-and-the-update-host-spec-m6a-updater).
-The primary's public key is pinned in `update-keys.mjs` (its SHA-256 is recorded in the runbook
+The primary's public key is pinned in `update-keys.ts` (its SHA-256 is recorded in the runbook
 and checked by
 [`the shipped primary: exactly one, RSA-4096, the recorded key, verifies RSASSA-PKCS1-v1_5 SHA-384`](../../packages/vimma-core/test/updates.test.ts));
 the secondary is pinned in a later release, an ordinary one whose manifest the primary signs.

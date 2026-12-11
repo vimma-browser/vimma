@@ -10,9 +10,8 @@
  * host does the download, the hash and the rename.
  */
 
-import { RELEASES_URL, appImageOwnership as ownership } from "./updates.mjs";
-
-/** @import { AppImageWhere, InstallType, Offer } from "./updates.mjs" */
+import { RELEASES_URL, appImageOwnership as ownership } from "./updates.ts";
+import type { AppImageWhere, InstallType, Offer } from "./updates.ts";
 
 /**
  * The only place an AppImage is downloaded from outside automation: a leaked manifest key alone
@@ -25,10 +24,9 @@ const SHA512_HEX = /^[0-9a-f]{128}$/;
 /**
  * Where the download is written before it is checked: a hidden file in the AppImage's own
  * directory, so the rename that replaces the file never crosses a file system.
- * @param {string} target  `$APPIMAGE`
- * @param {string} buildId
+ * @param target  `$APPIMAGE`
  */
-export function appImagePartPath(target, buildId) {
+export function appImagePartPath(target: string, buildId: string): string {
   const dir = target.slice(0, target.lastIndexOf("/"));
   return `${dir}/.vimma-update-${buildId}.AppImage.part`;
 }
@@ -36,10 +34,8 @@ export function appImagePartPath(target, buildId) {
 /**
  * A download URL the AppImage may come from: one of the project's release downloads (path
  * segments only, no query or fragment), or in automation any https URL (a local test host).
- * @param {string} url
- * @param {boolean} automation
  */
-function allowedUrl(url, automation) {
+function allowedUrl(url: string, automation: boolean) {
   if (automation) return url.startsWith("https://");
   if (!url.startsWith(APPIMAGE_DOWNLOAD_PREFIX)) return false;
   const rest = url.slice(APPIMAGE_DOWNLOAD_PREFIX.length);
@@ -49,22 +45,17 @@ function allowedUrl(url, automation) {
 /**
  * `$APPIMAGE` when this Vimma is the AppImage it names, else null: the file `:restart` starts
  * again (spec §5), so a replaced AppImage restarts into its new version.
- * @param {AppImageWhere} input
  */
-export function ownAppImage(input) {
+export function ownAppImage(input: AppImageWhere): string | null {
   const own = ownership(input);
   return own.ok ? own.path : null;
 }
 
 /**
  * Whether this install may replace `$APPIMAGE` with the offered build, and where.
- * @param {{ installType: InstallType, marker: string | null, appImage: string | null,
- *   appDir: string | null, greDir: string, offer: Offer | null, automation: boolean,
- *   forced: boolean }} input
+ * @param input
  *   `marker`: the `is-packaged-app` file's text in the GRE directory; `appImage`, `appDir`: the
  *   environment's `$APPIMAGE` and `$APPDIR`; `forced`: a test set the install type
- * @returns {{ ok: true, target: string, part: string, url: string, size: number,
- *   sha512: string } | { ok: false, why: string }}
  */
 export function appImagePlan({
   installType,
@@ -75,7 +66,18 @@ export function appImagePlan({
   offer,
   automation,
   forced,
-}) {
+}: {
+  installType: InstallType;
+  marker: string | null;
+  appImage: string | null;
+  appDir: string | null;
+  greDir: string;
+  offer: Offer | null;
+  automation: boolean;
+  forced: boolean;
+}):
+  | { ok: true; target: string; part: string; url: string; size: number; sha512: string }
+  | { ok: false; why: string } {
   if (installType !== "appimage") return { ok: false, why: "not an AppImage install" };
   if (!offer) return { ok: false, why: "no update is offered" };
   const own = ownership({ installType, marker, appImage, appDir, greDir, forced });
@@ -103,10 +105,13 @@ export function appImagePlan({
 
 /**
  * Why a downloaded file is not the one the signed manifest describes, or null when it is.
- * @param {{ size: number, sha512: string }} expected  from the signed manifest
- * @param {{ size: number, sha512: string }} got  the file on disk, its SHA-512 as hex
+ * @param expected  from the signed manifest
+ * @param got  the file on disk, its SHA-512 as hex
  */
-export function downloadProblem(expected, got) {
+export function downloadProblem(
+  expected: { size: number; sha512: string },
+  got: { size: number; sha512: string },
+): string | null {
   if (got.size !== expected.size) {
     return `the AppImage has ${got.size} bytes, the signed manifest says ${expected.size}`;
   }
@@ -116,15 +121,14 @@ export function downloadProblem(expected, got) {
   return null;
 }
 
+type Steps = { text: string; commands: string[]; link: string };
+
 /**
  * What `:update` and about:vimma show once the update is in place: the AppImage's replaced file,
  * or a tarball's update that Firefox's updater downloaded and staged (m6a-updater §5).
- * @param {Offer} offer
- * @param {InstallType} [installType]
- * @returns {{ text: string, commands: string[], link: string }}
  */
 // Stryker disable next-line StringLiteral: every install type other than "tarball" gets the AppImage text
-export function stagedSteps(offer, installType = "appimage") {
+export function stagedSteps(offer: Offer, installType: InstallType = "appimage"): Steps {
   const v = offer.displayVersion;
   return {
     text:

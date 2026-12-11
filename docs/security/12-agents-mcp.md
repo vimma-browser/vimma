@@ -2393,7 +2393,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   certified peer. The token **must never** appear in a result, a question, a notice,
   `:mcp log`, `:api`'s list or the browser console; a reply that echoes it has each spelling
   replaced by `[token]` (as sent and folded, each character as itself, percent-encoded once or
-  twice in either case or JSON-escaped, in any mix, letters in either case; not the base64 of a pair Vimma did
+  twice in either case or JSON-escaped, in any mix, a letter as itself in either case; for a
+  secret beyond ASCII, such as a withheld derived value, see
+  [23-recorded-apis.md](23-recorded-apis.md); not the base64 of a pair Vimma did
   not make, as in a `user:token` pair a service builds, nor HTML entities) in its body, its
   header line, its next page's address and a redirect's target, each scrubbed whole before it
   is cut.

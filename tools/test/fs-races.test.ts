@@ -20,6 +20,7 @@ import { prepareProfile } from "../start.ts";
 import { waitForDiscovery } from "../e2e/launcher.ts";
 import { relocate } from "../import/relocate-checkout.ts";
 import { checkFile } from "../security/check-doc-links.ts";
+import { removeDanglingLinks, syncBrowser } from "../sync-browser.ts";
 
 vi.mock("node:fs", async (original) =>
   (await import("./fs-race.ts")).racyFs((await original()) as any),
@@ -94,5 +95,30 @@ describe("check-then-use races", () => {
     const { problems } = checkFile(join(dir, "docs", "s.md"));
     expect(fired()).toBe(true);
     expect(problems).toEqual([expect.stringMatching(/a\.js is not a file/)]);
+  });
+
+  it("sync-browser: a vimma/ folder removed after the check is read as empty, not a crash", () => {
+    const vimma = join(tempDir(), "vimma");
+    mkdirSync(vimma);
+    beforeUse(vimma, () => rmSync(vimma, { recursive: true }));
+    expect(syncBrowser(vimma)).toEqual({ written: [] });
+    expect(fired()).toBe(true);
+  });
+
+  it("sync-browser: engine/'s vimma folder removed after the check leaves nothing to sweep", () => {
+    const engine = join(tempDir(), "vimma");
+    mkdirSync(join(engine, "host"), { recursive: true });
+    beforeUse(engine, () => rmSync(engine, { recursive: true }));
+    expect(removeDanglingLinks(engine)).toEqual([]);
+    expect(fired()).toBe(true);
+  });
+
+  it("sync-browser: a folder under engine/'s vimma removed mid-sweep is skipped, not a crash", () => {
+    const engine = join(tempDir(), "vimma");
+    mkdirSync(join(engine, "host"), { recursive: true });
+    symlinkSync(join(engine, "nowhere.mjs"), join(engine, "gone.mjs"));
+    beforeUse(join(engine, "host"), () => rmSync(join(engine, "host"), { recursive: true }));
+    expect(removeDanglingLinks(engine)).toEqual(["gone.mjs"]);
+    expect(fired()).toBe(true);
   });
 });

@@ -118,6 +118,14 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
    `tools/test/temp-dir.ts`: no workflow runs that test from the base branch, only Vitest does,
    on the Node `.nvmrc` pins, and the guard script itself imports nothing from `tools/test`. With
    that, every other `.mjs` file has moved and `tools/test/mjs-allowlist.txt` is empty, #946.)
+   (Since changed: the second exception is permanent, #2173. The two ways to give these guards a
+   Node that runs `.ts` were weighed and rejected: setting up Node before `actions/checkout`, in
+   the empty workspace, with a version written into the workflow, and reading `.nvmrc` from the
+   base branch without a checkout to set up Node outside the pull request's tree. Both add a Node
+   download to the trust path of the guard jobs that B18 keeps minimal, change four
+   security-relevant jobs on Linux and macOS, and the first adds a second Node pin to keep in step
+   with `.nvmrc`. Two short guards gain too little from TypeScript to pay for that, so they stay
+   `.mjs` and are not a conversion still to do.)
 
 ## Reasoning
 
@@ -172,7 +180,8 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
   `tools/ci/tree-covered.ts`, #946.)
 - A step that runs the base branch's copy of a tool (`git show "$BASE:tools/…"`: ci.yml and
   e2e.yml for `docs-only.mjs`, key-guard.yml for `key-guard.mjs`) runs it on the runner's own
-  Node, so those tools stay `.mjs` (decision 7, second exception). (Since changed: an earlier
-  draft of this record had such steps look for a `.ts` name first; that needed Node set up in the
-  pull request's checkout before the guard, which decision 7 now rules out.)
+  Node, so those tools stay `.mjs` for good (decision 7, second exception, #2173). (Since
+  changed: an earlier draft of this record had such steps look for a `.ts` name first; that
+  needed Node set up in the pull request's checkout before the guard, which decision 7 now rules
+  out.)
 - Contributors need Node 22.18 or later in the 22 line, or 24.3 or later; `.nvmrc` pins 22.23.3.

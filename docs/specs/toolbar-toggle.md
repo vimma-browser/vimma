@@ -386,6 +386,9 @@ Numbered decisions, each with its reason and the alternatives rejected.
      - customize mode (`[customizing]`);
      - popup windows (`[popup-window]`): their read-only URL bar is anti-spoofing and must stay;
      - taskbar tabs (`[taskbartab]`);
+     - (Since changed: Firefox 162's mini windows (`[mini-window]`), a tab popped into a small
+       always-on-top window, are excluded too, because their own bar slides in over the page and
+       holds their restore and close buttons.)
      - F11 fullscreen (`[inFullscreen]`) and DOM fullscreen (`[inDOMFullscreen]`). Firefox's own
        toolbox handling owns those, with its own reveal on hover, `F6` and URL bar focus.
 6. **Hidden means hidden, out of the flow.**

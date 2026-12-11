@@ -10,6 +10,8 @@ paths:
   - tests
 paths-ignore:
   - engine
-  - "**/vendor/**"
+  # The vendored folders by path, so a folder of our own called vendor/ elsewhere is scanned.
+  - packages/vimma-core/src/vendor
+  - tools/package/vendor
   - "**/node_modules/**"
   - tools/vimma-ctl/target

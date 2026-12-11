@@ -12,7 +12,7 @@ import {
   restartConfirmation,
   restartKeepsTabs,
   restartPlan,
-} from "../src/updates/restart.mjs";
+} from "../src/updates/restart.ts";
 import { parseCommandLine } from "../src/keys/cmdline.ts";
 import { getAction } from "../src/keys/actions.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
@@ -46,6 +46,14 @@ describe("restartPlan (how this install restarts)", () => {
     for (const installType of ["tarball", "deb", "aur", "source"] as const) {
       expect(restartPlan({ installType, appImage: APPIMAGE })).toEqual({ kind: "firefox" });
     }
+  });
+
+  // Spec nix-package, decision 7: Firefox's restart runs the binary already running, the old
+  // generation after an update; the steps say to quit and start, and nothing starts a vimma that
+  // PATH or a profile's link names.
+  test("a Nix install restarts through Firefox", () => {
+    expect(restartPlan({ installType: "nix", appImage: null })).toEqual({ kind: "firefox" });
+    expect(restartPlan({ installType: "nix", appImage: APPIMAGE })).toEqual({ kind: "firefox" });
   });
 
   test("an AppImage without a usable $APPIMAGE falls back to Firefox's restart", () => {

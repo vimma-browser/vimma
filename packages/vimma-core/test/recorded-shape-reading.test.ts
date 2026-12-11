@@ -92,6 +92,7 @@ describe("a GraphQL document's strings are skipped whole", () => {
     ['""" a \\""" { """', "a block string with an escaped quote"],
     ['"a \\" {"', "a string with an escaped quote"],
     ['"a {\n', "a string that ends at its line"],
+    ['"""a\n{"""', "a block string over two lines"],
   ])("%s (%s)", (string) => {
     const op = second(string);
     expect(op.graphql).toMatchObject({ name: "B", type: "query", document: null });
@@ -123,6 +124,7 @@ describe("a GraphQL document's definitions", () => {
       "query ($term: String) { search(term: $term) { total } }",
       "query @live { a }",
       "query @ live { a }",
+      "query $v { a }",
     ]) {
       const op = only(gql({ query, variables: { term: "oat" } }));
       expect(op.id, query).toBe("post-graphql");
@@ -134,6 +136,41 @@ describe("a GraphQL document's definitions", () => {
     const op = only(gql({ query: "extend query Q { a }" }));
     expect(op.kind).toBe("rest");
     expect(op.graphql).toBeUndefined();
+  });
+
+  test("a string or a block string left open at the end is read to the end", () => {
+    for (const query of [
+      'query Q { f(t: "abc',
+      'query Q { f(t: """abc',
+      'query Q { f(t: """a\\"""',
+    ]) {
+      const op = only(gql({ operationName: "Q", query }));
+      expect(op.graphql, query).toMatchObject({ name: "Q", type: "query", document: null });
+    }
+  });
+
+  test("a number is a literal, read whole with its letters and signs", () => {
+    // What follows a digit belongs to the number (`1e5`, `-2.5E+3`): a definition after it is
+    // read, and the letters of `1x` are part of the number, not a stray word before `query`.
+    const after = only(
+      gql({ operationName: "B", query: "mutation A { f(n: -2.5E+3, m: 1e5) } query B { x }" }),
+    );
+    expect(after.graphql).toMatchObject({ name: "B", type: "query", document: null });
+    const first = only(gql({ query: "1x query Q { a }" }));
+    expect(first.graphql).toMatchObject({ name: "Q", type: "query", document: null });
+  });
+
+  test("a letter right before a digit starts a word, not a number", () => {
+    const query = "query Q1 { a2 }";
+    expect(only(gql({ query })).graphql).toMatchObject({ name: "Q1", document: query });
+  });
+
+  test("a word after the name, or inside nested parentheses, names nothing", () => {
+    expect(only(gql({ query: "query Q R { a }" })).graphql).toMatchObject({ name: "Q" });
+    const nested = only(gql({ query: "query ((x) y) { a }" }));
+    expect(nested.id).toBe("post-graphql");
+    expect(nested.kind).toBe("rest");
+    expect(only(gql({ query: "query Q(a: (b)) { x }" })).id).toBe("query-Q");
   });
 
   test("a definition left open at the end is not vouched for", () => {

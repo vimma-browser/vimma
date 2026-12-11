@@ -131,7 +131,13 @@ export function documentOperation(document: unknown): DocumentOperation | null {
       if (--braces < 0) return null;
     } else if (braces === 0) head += c;
   }
-  if (braces !== 0 || parens !== 0 || head.trim() !== "") return null;
+  if (
+    braces !== 0 ||
+    // Stryker disable next-line ConditionalExpression: a `(` left open stays in the head, which the check below refuses
+    parens !== 0 ||
+    head.trim() !== ""
+  )
+    return null;
   const operations: DocumentOperation[] = [];
   for (const h of heads) {
     if (/^fragment\s+[A-Za-z_]\w*\s+on\s+[A-Za-z_]\w*\s*(?:@[\s\S]*)?$/.test(h)) continue;
@@ -180,7 +186,11 @@ function readOf(op: RecordedOperation, readOps: readonly string[]) {
       : op.method === "GET" || op.method === "HEAD";
   if (read) return op.read === true;
   if (!readOps.includes(op.id) || NEVER_READ.includes(op.method)) return false;
-  return op.kind !== "graphql" || (type !== undefined && !NEVER_READ_GRAPHQL.includes(type));
+  return (
+    op.kind !== "graphql" ||
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: a GraphQL operation reaches here only as a sendable mutation, subscription or operation of unknown type (readDescription accepts no other type), each in NEVER_READ_GRAPHQL
+    (type !== undefined && !NEVER_READ_GRAPHQL.includes(type))
+  );
 }
 
 /**
@@ -189,6 +199,7 @@ function readOf(op: RecordedOperation, readOps: readonly string[]) {
  * picker never offers a label the index would drop.
  */
 export function relabelRefusal(op: RecordedOperation): string | null {
+  // Stryker disable next-line ArrayDeclaration: no recorded id holds a space (RECORDED_ID), so a list of one such text names none
   if (readOf(op, [])) return "it is a read already";
   if (readOf(op, [op.id])) return null;
   if (op.kind === "rest" && isCheckoutBasket(op.path)) {
@@ -217,9 +228,11 @@ export function relabelRefusal(op: RecordedOperation): string | null {
  * Whether `op` is a read without any label (behaviour 12 as the index reads it): what the
  * picker of a seen list shows for an operation nobody labelled.
  */
+// Stryker disable next-line ArrayDeclaration: no recorded id holds a space (RECORDED_ID), so a list of one such text names none
 export const recordedRead = (op: RecordedOperation) => readOf(op, []);
 
 /** The path's template names, `{p1}` and the like, in order. */
+// Stryker disable next-line StringLiteral: the pattern's one group always takes part in a match
 const pathNames = (path: string) => [...path.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1] ?? "");
 
 /**
@@ -292,6 +305,7 @@ const derivedNote = (d: DerivedParam) =>
  * @param defaults  the names of the service's `[defaults]`
  */
 function signatureOf(op: RecordedOperation, params: Param[], defaults: ReadonlySet<string>) {
+  // Stryker disable next-line ArrayDeclaration: a string item has no `in` and matches no parameter
   const derived = op.kind === "rest" ? (op.derivedParams ?? []) : [];
   const fetched = (place: DerivedParam["in"], name: string) => {
     const d = derived.find((x) => x.in === place && x.name === name);
@@ -498,6 +512,7 @@ type RecordedIndexOptions = { readOps?: readonly string[]; defaults?: readonly s
  */
 export function recordedIndex(
   description: RecordedDescription,
+  // Stryker disable next-line ArrayDeclaration: no recorded id or name holds a space (RECORDED_ID and the description's name patterns), so a list of one such text names none
   { readOps = [], defaults = [] }: RecordedIndexOptions = {},
 ): ApiIndex {
   // Decision 51: a call never fills in a search's words, so no signature says it does.

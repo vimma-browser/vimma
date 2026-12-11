@@ -552,6 +552,7 @@ function names(
     if (typeof name !== "string" || !ok(name)) {
       refuse(`${where} holds ${quote(name)}, which is not a name it can hold`);
     }
+    // Stryker disable next-line MethodExpression: anyCase is for header names, ASCII tokens alone
     const key = anyCase ? name.toLowerCase() : name;
     if (seen.has(key)) refuse(`${where} holds ${quote(name)} twice`);
     seen.add(key);
@@ -762,6 +763,7 @@ export function bodyFormat(op: BodyFormatOp): BodyFormat | null {
 
 function checkBody(value: unknown, where: string) {
   if (value === null) return;
+  // Stryker disable next-line OptionalChaining: a parsed value is never undefined, null went above
   const type = (value as Record<string, unknown>)?.type;
   if (type === "json") {
     const body = record(value, `${where} body`, ["type", "fields"], ["contentType", "list"]);
@@ -769,6 +771,7 @@ function checkBody(value: unknown, where: string) {
       refuse(`${where} body has a list that is not true`);
     }
     const top =
+      // Stryker disable next-line ArrayDeclaration: fields() refuses a non-map whatever the names
       typeof body.fields === "object" && body.fields !== null ? Object.keys(body.fields) : [];
     // A list's elements are kept by their names alone: a batch's indexes are an object's.
     fields(body.fields, `${where} body`, 1, isBatch(top) && !body.list ? /^\d+$/ : FIELD_NAME);
@@ -855,6 +858,7 @@ function checkDerived(value: unknown, where: string): CheckedDerived[] {
     if (tokenHeaderProblem(entry.header) !== null) {
       refuse(`${where} derived header is not a header name a page may set`);
     }
+    // Stryker disable next-line MethodExpression: a header name a page may set is an ASCII token
     const key = (entry.header as string).toLowerCase();
     if (seen.has(key)) refuse(`${where} derived names ${quote(entry.header)} twice`);
     seen.add(key);
@@ -865,6 +869,7 @@ function checkDerived(value: unknown, where: string): CheckedDerived[] {
 
 /** A field path of one to three names. */
 const isFieldPath = (field: unknown) => {
+  // Stryker disable next-line ArrayDeclaration: PATH_PART refuses the mutant's name, with a space
   const parts = typeof field === "string" ? field.split(".") : [];
   return parts.length >= 1 && parts.length <= 3 && parts.every((p) => PATH_PART.test(p));
 };
@@ -945,6 +950,7 @@ function checkDerivedParams(
       refuse(`${where} derivedParams in is not path, query or body`);
     }
     const name = entry.name;
+    // Stryker disable next-line OptionalChaining: place is one of PARAM_PLACES, each in holds
     if (typeof name !== "string" || !holds[place as string]?.(name)) {
       refuse(
         `${where} derivedParams names ${typeof name === "string" ? quote(name) : "no name"}, ` +
