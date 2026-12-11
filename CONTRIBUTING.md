@@ -302,7 +302,7 @@ its tests are `.ts`. The base-branch guards of `tools/ci` stay `.mjs` permanentl
      bare name, in `package.json`, workflows, docs, other tools' imports, and tests that read a
      workflow or a tool as text (they match paths with escaped slashes);
    - the npm scripts that run it, and the scripts that run those (`npm run import` runs
-     `sync-core`, `version-files` and two `tools/import/` scripts), followed to every
+     `sync-core`, `version-files`, `whats-new` and two `tools/import/` scripts), followed to every
      `npm run <script>` in a workflow;
    - the areas that import it, which reach it in every job that reaches them;
    - a job that hands an agent the npm scripts (claude.yml `spec` lets it run `npm run lint`,

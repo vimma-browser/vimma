@@ -20,6 +20,28 @@ export const BUNDLED_RELEASES = 20;
 /** A bundled release: its version and its hand-written lines (decision 10). */
 export type Release = { readonly version: string; readonly highlights: readonly string[] };
 
+/**
+ * A release as the build bundles it (tools/whats-new): its heading's date and Firefox version
+ * (null when the heading names none), whether it fixes security issues, and release-please's
+ * lists after the hand-written lines (decision 12). Every line is plain text with Markdown
+ * links reduced to their text; the page sets it as text (decision 7).
+ */
+export type BundledRelease = Release & {
+  readonly date: string;
+  readonly firefox: string | null;
+  readonly security: boolean;
+  readonly added: readonly string[];
+  readonly changed: readonly string[];
+  readonly fixed: readonly string[];
+};
+
+/** `whats-new.json`: the newest BUNDLED_RELEASES releases, newest first, and the
+ * hand-written lines under `[Unreleased]`, which only a source build lists (behaviour 8). */
+export type BundledNotes = {
+  readonly releases: readonly BundledRelease[];
+  readonly unreleased: readonly string[];
+};
+
 export type Start = {
   /** The version to write to SEEN_PREF now, or null to leave it as it is. */
   record: string | null;
