@@ -48,11 +48,20 @@ import {
   windowSketch,
 } from "../core/setup-steps.mjs";
 
-/** @import { ActionResult, SetupChoice, SetupRuntime } from "../core/setup-steps.mjs" */
-/** @import { McpConsentTicket } from "../host/mcp-ops.mjs" */
+import type { ActionResult, SetupChoice, SetupRuntime } from "../core/setup-steps.mjs";
+import type { McpConsentTicket } from "../host/mcp-ops.mjs";
+import type { AddonEntry } from "../core/setup.mjs";
+import type { TomlEdit } from "../core/toml.mjs";
 
-const lazy =
-  /** @type {Lazy<"AddonManager" | "clearTimeout" | "LoginHelper" | "OSKeyStore" | "PrivateBrowsingUtils" | "SearchService" | "setTimeout">} */ ({});
+type LazyName =
+  | "AddonManager"
+  | "clearTimeout"
+  | "LoginHelper"
+  | "OSKeyStore"
+  | "PrivateBrowsingUtils"
+  | "SearchService"
+  | "setTimeout";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -90,8 +99,7 @@ const aboutModule = {
   getChromeURI() {
     return Services.io.newURI(PAGE_URL);
   },
-  /** @param {nsIURI} uri @param {nsILoadInfo} loadInfo */
-  newChannel(uri, loadInfo) {
+  newChannel(uri: nsIURI, loadInfo: nsILoadInfo) {
     const channel = Services.io.newChannelFromURIWithLoadInfo(
       Services.io.newURI(PAGE_URL),
       loadInfo,
@@ -99,8 +107,7 @@ const aboutModule = {
     channel.originalURI = uri;
     return channel;
   },
-  /** @param {nsIJSIID<unknown>} iid @returns {unknown} */
-  createInstance(iid) {
+  createInstance(iid: nsIJSIID<unknown>): unknown {
     return aboutModule.QueryInterface(iid);
   },
 };
@@ -108,14 +115,12 @@ const aboutModule = {
 /**
  * Every add-on the page has been shown, by GUID: an install is only ever for one of these, so a
  * page that was tampered with cannot name a file of its own (decision 4).
- * @type {Map<string, import("../core/setup.mjs").AddonEntry>}
  */
-const offered = new Map();
+const offered: Map<string, AddonEntry> = new Map();
 
-/** @param {string} url @returns {Promise<unknown[] | null>} null offline or after 10 s */
-async function amoResults(url) {
-  /** @type {number | undefined} */
-  let timer;
+/** @returns null offline or after 10 s */
+async function amoResults(url: string): Promise<unknown[] | null> {
+  let timer: number | undefined;
   const timeout = new Promise((resolve) => {
     timer = lazy.setTimeout(() => resolve(null), AMO_TIMEOUT_MS);
   });
@@ -124,7 +129,7 @@ async function amoResults(url) {
     .then((j) => (Array.isArray(j?.results) ? j.results : null))
     .catch(() => null);
   try {
-    return /** @type {unknown[] | null} */ (await Promise.race([request, timeout]));
+    return (await Promise.race([request, timeout])) as unknown[] | null;
   } finally {
     lazy.clearTimeout(timer);
   }
@@ -135,8 +140,7 @@ async function installedIds() {
   return new Set(addons.map((a) => a.id));
 }
 
-/** @param {import("../core/setup.mjs").AddonEntry[]} list */
-function remember(list) {
+function remember(list: AddonEntry[]) {
   for (const a of list) if (a.url) offered.set(a.guid, a);
   return list;
 }
@@ -156,21 +160,19 @@ const shell = () =>
 
 /**
  * The import wizard open over a setup page's browser, until it closes.
- * @type {WeakMap<MozBrowser, Promise<"closed">>}
  */
-const wizards = new WeakMap();
+const wizards: WeakMap<MozBrowser, Promise<"closed">> = new WeakMap();
 
 /**
  * The primary password dialog open over a setup page's browser, until it closes.
- * @type {WeakMap<MozBrowser, Promise<PrimaryPasswordResult>>}
  */
-const primaryDialogs = new WeakMap();
+const primaryDialogs: WeakMap<MozBrowser, Promise<PrimaryPasswordResult>> = new WeakMap();
 
 /**
  * What the saved passwords step's offer came to: a primary password is set now, the dialog
  * closed without one, or it cannot open here.
- * @typedef {"set" | "not-set" | "unavailable"} PrimaryPasswordResult
  */
+type PrimaryPasswordResult = "set" | "not-set" | "unavailable";
 
 /**
  * Whether the saved passwords step may offer a primary password: none is set and policy allows
@@ -182,8 +184,7 @@ function offersPrimaryPassword() {
   );
 }
 
-/** @param {unknown} e */
-const notFound = (e) => /** @type {Thrown} */ (e)?.name === "NotFoundError";
+const notFound = (e: unknown) => (e as Thrown)?.name === "NotFoundError";
 
 /**
  * The choices each setup page was sent, by step, with the serial of that list (decision 7):
@@ -192,29 +193,26 @@ const notFound = (e) => /** @type {Thrown} */ (e)?.name === "NotFoundError";
  * older serial is refused as stale.
  * The agents step's list also keeps what `:mcp on`'s question would have remembered when it was
  * drawn (`ticket`), which its `enter` is checked against as that question's yes is (M65).
- * @type {WeakMap<MozBrowser, Map<string, SentList>>}
  */
-const sent = new WeakMap();
-/**
- * @typedef {object} SentList
- * @property {number} serial
- * @property {SetupChoice[]} choices
- * @property {McpConsentTicket} [ticket]  the agents step's only
- */
+const sent: WeakMap<MozBrowser, Map<string, SentList>> = new WeakMap();
+interface SentList {
+  serial: number;
+  choices: SetupChoice[];
+  /** the agents step's only */
+  ticket?: McpConsentTicket;
+}
 
 /**
  * The agents step's consent ticket per page (M65): taken when the user arrives at the step,
  * kept when the step is drawn again (a config read, `:mcp on|off`), so that a redraw never
  * stands for a consent given after an `:mcp off`; dropped after each `enter` on it.
- * @type {WeakMap<MozBrowser, McpConsentTicket>}
  */
-const tickets = new WeakMap();
+const tickets: WeakMap<MozBrowser, McpConsentTicket> = new WeakMap();
 
 /** The serial of the next list sent. */
 let nextSerial = 1;
 
-/** @param {MozBrowser} browser */
-function sentTo(browser) {
+function sentTo(browser: MozBrowser) {
   let m = sent.get(browser);
   if (!m) sent.set(browser, (m = new Map()));
   return m;
@@ -223,12 +221,11 @@ function sentTo(browser) {
 /**
  * A private window's page saves nothing (behaviour 15), and neither does a page whose window
  * is not found. Through the window list, as close(): ownerGlobal reads undefined from here.
- * @param {MozBrowser | null} browser
  */
-function isPrivate(browser) {
+function isPrivate(browser: MozBrowser | null) {
   if (!browser) return true;
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    if (win.gBrowser?.browsers.includes(/** @type {MozTabBrowser} */ (browser))) {
+    if (win.gBrowser?.browsers.includes(browser as MozTabBrowser)) {
       return lazy.PrivateBrowsingUtils.isWindowPrivate(win);
     }
   }
@@ -238,9 +235,8 @@ function isPrivate(browser) {
 /**
  * Why Make Default cannot be asked here, as Settings hides its button (main.js,
  * isNotDefaultPane; DefaultBrowserHelper.canCheck), or null when it can.
- * @returns {"flatpak" | "policy" | "locked" | null}
  */
-function whyNoDefault() {
+function whyNoDefault(): "flatpak" | "policy" | "locked" | null {
   if (AppLauncher.underFlatpak()) return "flatpak";
   if (!Services.policies.isAllowed("setDefaultBrowser")) return "policy";
   if (Services.prefs.prefIsLocked(DEFAULT_BUTTON_PREF)) return "locked";
@@ -250,8 +246,8 @@ function whyNoDefault() {
 /** The window of a prompt that has no dialog box to open in (Prompter.sys.mjs, COMMON_DIALOG). */
 const PROMPT_WINDOW_URL = "chrome://global/content/commonDialog.xhtml";
 
-/** The prompt windows open now. @returns {Set<Window>} */
-const promptWindows = () =>
+/** The prompt windows open now. */
+const promptWindows = (): Set<Window> =>
   new Set(
     [...Services.wm.getEnumerator(null)].filter(
       (w) => w.document?.documentURI === PROMPT_WINDOW_URL,
@@ -266,10 +262,13 @@ const promptWindows = () =>
  * ModalPrompter's modalType falls back to MODAL_TYPE_WINDOW). A prompt that was already open
  * (another window's, an add-on's) is not waited for. Polled, since that window gives the setup
  * no event to wait on.
- * @param {BrowserWindow} win @param {MozBrowser} browser @param {Set<Window>} before
- * @param {number} [appear]
  */
-async function dialogsAnswered(win, browser, before, appear = 2000) {
+async function dialogsAnswered(
+  win: BrowserWindow,
+  browser: MozBrowser,
+  before: Set<Window>,
+  appear: number = 2000,
+) {
   const box = win.gBrowser.getTabDialogBox(browser);
   const open = () =>
     [...promptWindows()].some((w) => !before.has(w)) ||
@@ -283,9 +282,8 @@ async function dialogsAnswered(win, browser, before, appear = 2000) {
 
 /**
  * Gives the setup page the focus back when its tab is the one shown.
- * @param {MozBrowser} browser
  */
-function refocus(browser) {
+function refocus(browser: MozBrowser) {
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
     if (win.gBrowser?.selectedBrowser === browser) {
       browser.focus();
@@ -294,11 +292,12 @@ function refocus(browser) {
   }
 }
 
-/** A step of setup v2 the page draws so far (BUILT_STEPS), or undefined. @param {string} id */
-const builtStep = (id) => (BUILT_STEPS.includes(id) ? STEPS.find((s) => s.id === id) : undefined);
+/** A step of setup v2 the page draws so far (BUILT_STEPS), or undefined. */
+const builtStep = (id: string) =>
+  BUILT_STEPS.includes(id) ? STEPS.find((s) => s.id === id) : undefined;
 
-/** @returns {Promise<SetupRuntime>} what the file leaves to Firefox and `:theme` */
-async function runtime() {
+/** @returns what the file leaves to Firefox and `:theme` */
+async function runtime(): Promise<SetupRuntime> {
   const s = lazy.SearchService;
   await s.init();
   const pref = Services.prefs.prefHasUserValue(APPEARANCE_PREF)
@@ -316,9 +315,8 @@ async function runtime() {
 /**
  * The values in force for `text`, the file now (null: missing, the defaults): its own when it
  * loads, else the config in force, which the broken file did not replace, else the defaults.
- * @param {string | null} text @param {SetupRuntime} rt
  */
-function inForceFor(text, rt) {
+function inForceFor(text: string | null, rt: SetupRuntime) {
   const parsed = parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
   const config = parsed.errors.length ? ConfigHost.config : parsed.config;
   return inForceOf(config ?? null, rt);
@@ -349,9 +347,8 @@ export const SetupHost = {
   /**
    * Why startup does not offer the setup, or null when it may (decision 1): another config file
    * is in force, a test harness runs the browser, or the profile was offered it already.
-   * @returns {"path" | "automation" | "done" | null}
    */
-  get offerBlocked() {
+  get offerBlocked(): "path" | "automation" | "done" | null {
     if (Services.prefs.getStringPref(CONFIG_PATH_PREF, "")) return "path";
     if (Cu.isInAutomation) return "automation";
     if (Services.prefs.getBoolPref(OFFERED_PREF, false)) return "done";
@@ -361,10 +358,9 @@ export const SetupHost = {
   /**
    * Opens the welcome screen in front, once per profile. The pref is set before the page
    * loads, so a crash or a closed window never shows it twice.
-   * @param {BrowserWindow} win
-   * @returns {boolean} whether it opened
+   * @returns whether it opened
    */
-  offer(win) {
+  offer(win: BrowserWindow): boolean {
     if (Services.prefs.getBoolPref(OFFERED_PREF, false)) return false;
     Services.prefs.setBoolPref(OFFERED_PREF, true);
     // Firefox writes a changed pref about 500 ms later (Preferences::HandleDirty in
@@ -377,10 +373,10 @@ export const SetupHost = {
 
   /**
    * An add-on step's curated list (decision 13): AMO's current files, or the offline list.
-   * @param {string} [step]  the content blocker or the password manager (password-storage
+   * @param step  the content blocker or the password manager (password-storage
    *   decision 10)
    */
-  async curated(step = "content_blocker") {
+  async curated(step: string = "content_blocker") {
     const list = Object.hasOwn(ADDON_STEPS, step) ? (ADDON_STEPS[step] ?? CURATED) : CURATED;
     const installed = await installedIds();
     const results = await amoResults(amoCuratedUrl(amoBase(), list));
@@ -392,11 +388,7 @@ export const SetupHost = {
     };
   },
 
-  /**
-   * @param {string} terms
-   * @returns {Promise<{ addons: import("../core/setup.mjs").AddonEntry[], offline: boolean }>}
-   */
-  async search(terms) {
+  async search(terms: string): Promise<{ addons: AddonEntry[]; offline: boolean }> {
     const results = await amoResults(amoSearchUrl(terms, amoBase()));
     if (!results) return { addons: [], offline: true };
     return {
@@ -450,9 +442,9 @@ export const SetupHost = {
   /**
    * What setup v2's welcome screen needs (behaviours 2 and 13, decision 19): the chapters
    * finished before, whether this is a private window, and the parse error, if any.
-   * @param {MozBrowser | null} browser  the page's
+   * @param browser  the page's
    */
-  async flowStart(browser) {
+  async flowStart(browser: MozBrowser | null) {
     const finished = Services.prefs
       .getStringPref(CHAPTERS_PREF, "")
       .split(",")
@@ -462,9 +454,8 @@ export const SetupHost = {
 
   /**
    * Records a chapter whose stop screen was reached, outside a private window (decision 19).
-   * @param {MozBrowser | null} browser @param {string} id
    */
-  finishChapter(browser, id) {
+  finishChapter(browser: MozBrowser | null, id: string) {
     if (isPrivate(browser) || !CHAPTERS.some((c) => c.id === id)) return;
     const list = Services.prefs.getStringPref(CHAPTERS_PREF, "").split(",").filter(Boolean);
     if (list.includes(id)) return;
@@ -475,12 +466,15 @@ export const SetupHost = {
    * One step as the page draws it, with the value in force selected (behaviour 9), each
    * choice's line (behaviour 12), and why it cannot save here (behaviours 13 and 15). The
    * choices are remembered for that page's `enter` (decision 7).
-   * @param {MozBrowser | null} browser @param {string} id
-   * @param {{ fresh?: boolean }} [options]  `fresh`: the user arrives at the step (or comes
+   * @param options  `fresh`: the user arrives at the step (or comes
    *   back to it after a refusal), with the cursor on the value in force: the agents step takes
    *   a new consent ticket only then
    */
-  async stepView(browser, id, { fresh = false } = {}) {
+  async stepView(
+    browser: MozBrowser | null,
+    id: string,
+    { fresh = false }: { fresh?: boolean } = {},
+  ) {
     const step = builtStep(id);
     if (!step || !browser) return null;
     // The list this page had for the step is gone until the new one is sent.
@@ -527,8 +521,7 @@ export const SetupHost = {
     // when none is set; with one set, the step says so and offers nothing more.
     const passwords = step.id === "saved_passwords";
     const offer = passwords && offersPrimaryPassword();
-    /** @type {string | null} */
-    let blocked = null;
+    let blocked: string | null = null;
     if (step.kind === "setting") {
       const problem = await this.configProblem();
       if (isPrivate(browser)) blocked = "A private window saves nothing to config.toml.";
@@ -591,11 +584,13 @@ export const SetupHost = {
    * through openImportWizard, after which the setup page gets the focus back, since the dialog
    * leaves it nowhere on the page (#1380). Works in a private window and with a broken
    * config.toml (behaviours 13 and 15): neither writes the file.
-   * @param {MozBrowser | null} browser @param {string} id @param {number} index
-   * @param {number} [serial]
-   * @returns {Promise<{ result: ActionResult } | { error: string } | { stale: true }>}
    */
-  async runAction(browser, id, index, serial) {
+  async runAction(
+    browser: MozBrowser | null,
+    id: string,
+    index: number,
+    serial?: number,
+  ): Promise<{ result: ActionResult } | { error: string } | { stale: true }> {
     const step = builtStep(id);
     if (!step || (id !== "default_browser" && id !== "bring_your_data") || !browser) {
       return { error: "not a step that acts" };
@@ -617,16 +612,20 @@ export const SetupHost = {
    * inside the one edit queue, and written only where it changes the value in force. The search
    * engine must still be installed (behaviour 20). Stale, with nothing written, when `serial`
    * is not the list the host sent last, or the choice is no longer offered at `enter`.
-   * @param {MozBrowser | null} browser @param {string} id @param {number} index
-   * @param {number} [serial]  the serial of the list the page drew (stepView)
-   * @param {string} [chord]  the key combination pressed on the prefix step's own row
+   * @param serial  the serial of the list the page drew (stepView)
+   * @param chord  the key combination pressed on the prefix step's own row
    *   (decision 21): read as one chord, judged against the keymap of config.toml as it is at
    *   `enter`, and written only as its canonical text, or refused with nothing written
    * The agents step's "on" while agents are off is the user's consent, checked and applied as a
    * yes to `:mcp on` is (behaviour 28, docs/security/12-agents-mcp.md M65): `turnedOn` then.
-   * @returns {Promise<{ written: string[], turnedOn?: true } | { error: string } | { stale: true }>}
    */
-  async saveStep(browser, id, index, serial, chord) {
+  async saveStep(
+    browser: MozBrowser | null,
+    id: string,
+    index: number,
+    serial?: number,
+    chord?: string,
+  ): Promise<{ written: string[]; turnedOn?: true } | { error: string } | { stale: true }> {
     const step = builtStep(id);
     if (!step || step.kind !== "setting" || !browser) return { error: "not a step that saves" };
     if (isPrivate(browser)) return { error: "a private window saves nothing" };
@@ -645,8 +644,7 @@ export const SetupHost = {
     }
     const rt = await runtime();
     const omarchy = await ThemeHost.omarchyFound();
-    /** @type {import("../core/toml.mjs").TomlEdit[] | null} */
-    let written = [];
+    let written: TomlEdit[] | null = [];
     let turnsOn = false;
     const why = await ConfigHost.setConfigKeys((text) => {
       const parsed = parseConfig(text ?? "", { mac: Services.appinfo.OS === "Darwin" });
@@ -691,29 +689,29 @@ export const SetupHost = {
   /**
    * The AddonInstall for an offered entry: AMO's file, checked against AMO's hash. Separate so
    * that tests can supply a local XPI, because AddonManager's own methods are read-only.
-   * @param {import("../core/setup.mjs").AddonEntry} entry
    */
-  installFor(entry) {
+  installFor(entry: AddonEntry) {
     return lazy.AddonManager.getInstallForURL(entry.url, { hash: entry.hash, name: entry.name });
   },
 
   /**
    * One add-on through Firefox's AMO path (decision 3): signature checks, enterprise policy and
    * the standard permission prompt are Firefox's own; Vimma never answers the prompt.
-   * @param {MozBrowser | null} browser  the setup page's browser, which the prompt anchors to.
+   * @param browser  the setup page's browser, which the prompt anchors to.
    *   Without one, "failed": Firefox's permission prompt throws on a null anchor
    *   (ExtensionsUI.sys.mjs getTabBrowser), and the page would stay at "applying".
-   * @param {string} guid  one the page was shown
-   * @returns {Promise<"installed" | "declined" | "failed">}
+   * @param guid  one the page was shown
    */
-  async install(browser, guid) {
+  async install(
+    browser: MozBrowser | null,
+    guid: string,
+  ): Promise<"installed" | "declined" | "failed"> {
     const entry = offered.get(guid);
     if (!entry || !browser) return "failed";
     const AM = lazy.AddonManager;
     const install = await this.installFor(entry);
     return new Promise((resolve) => {
-      /** @param {"installed" | "declined" | "failed"} r */
-      const done = (r) => {
+      const done = (r: "installed" | "declined" | "failed") => {
         install.removeListener(listener);
         resolve(r);
       };
@@ -734,9 +732,8 @@ export const SetupHost = {
    * make it so: not where Settings hides its Make Default button (main.js, isNotDefaultPane;
    * DefaultBrowserHelper.canCheck): a policy against it, its locked pref, or Flatpak, which can
    * neither set nor detect the default.
-   * @returns {{ isDefault: boolean, canSet: boolean }}
    */
-  defaultBrowserState() {
+  defaultBrowserState(): { isDefault: boolean; canSet: boolean } {
     if (AppLauncher.underFlatpak()) return { isDefault: false, canSet: false };
     let isDefault = false;
     try {
@@ -753,10 +750,10 @@ export const SetupHost = {
    * checks the policy again, through AppLauncher's wrapper where a package installed one
    * (security O10, O11). Nothing is asked, and "already" is the answer, when Vimma already is
    * the default.
-   * @returns {Promise<"default" | "already" | "asked" | "unavailable" | "failed">} "asked" when the system
+   * @returns "asked" when the system
    *   took the request but the check still says another browser is the default
    */
-  async setDefaultBrowser() {
+  async setDefaultBrowser(): Promise<"default" | "already" | "asked" | "unavailable" | "failed"> {
     const before = this.defaultBrowserState();
     if (before.isDefault) return "already";
     if (!before.canSet) return "unavailable";
@@ -776,10 +773,9 @@ export const SetupHost = {
    * and never where the profileImport policy forbids it (security P9). A second request while
    * the wizard is open waits for the same dialog. Closing the tab closes the wizard, which
    * resolves it.
-   * @param {MozBrowser | null} browser  the setup page's browser
-   * @returns {Promise<"closed" | "unavailable">}
+   * @param browser  the setup page's browser
    */
-  openImportWizard(browser) {
+  openImportWizard(browser: MozBrowser | null): Promise<"closed" | "unavailable"> {
     const open = browser && wizards.get(browser);
     if (open) return open;
     if (!browser || browser.currentURI?.spec !== SETUP_URL) return Promise.resolve("unavailable");
@@ -787,8 +783,7 @@ export const SetupHost = {
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       const gBrowser = win.gBrowser;
       if (!gBrowser?.getTabForBrowser(browser)) continue;
-      /** @type {Promise<void>} */
-      let closedPromise;
+      let closedPromise: Promise<void>;
       try {
         const { MigrationUtils } = ChromeUtils.importESModule(
           "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
@@ -805,8 +800,7 @@ export const SetupHost = {
         console.error("vimma: setup cannot open the import wizard", e);
         return Promise.resolve("unavailable");
       }
-      /** @type {Promise<"closed">} */
-      const closed = closedPromise.then(() => {
+      const closed: Promise<"closed"> = closedPromise.then(() => {
         wizards.delete(browser);
         return "closed";
       });
@@ -824,10 +818,9 @@ export const SetupHost = {
    * LoginHelper.getOSAuthEnabled), so does this. Only over a browser showing the setup page,
    * outside a private window, with no primary password set and policy allowing one. A second
    * request while the dialog is open waits for the same dialog.
-   * @param {MozBrowser | null} browser  the setup page's browser
-   * @returns {Promise<PrimaryPasswordResult>}
+   * @param browser  the setup page's browser
    */
-  openPrimaryPassword(browser) {
+  openPrimaryPassword(browser: MozBrowser | null): Promise<PrimaryPasswordResult> {
     const open = browser && primaryDialogs.get(browser);
     if (open) return open;
     if (!browser || browser.currentURI?.spec !== SETUP_URL || isPrivate(browser)) {
@@ -869,7 +862,7 @@ export const SetupHost = {
         .then((r) => {
           primaryDialogs.delete(browser);
           refocus(browser);
-          return /** @type {PrimaryPasswordResult} */ (r);
+          return r as PrimaryPasswordResult;
         });
       primaryDialogs.set(browser, shown);
       return shown;
@@ -880,10 +873,9 @@ export const SetupHost = {
   /**
    * The <browser> showing `page`. Searched from the windows, because the page's
    * browsingContext.embedderElement is null once a process switch has replaced the context.
-   * @param {Window} page  the setup page's window
-   * @returns {MozTabBrowser | null}
+   * @param page  the setup page's window
    */
-  browserFor(page) {
+  browserFor(page: Window): MozTabBrowser | null {
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       const found = win.gBrowser?.browsers.find((b) => b.contentWindow === page);
       if (found) return found;
@@ -891,8 +883,8 @@ export const SetupHost = {
     return null;
   },
 
-  /** @param {MozBrowser | null} browser  closes the page's tab */
-  close(browser) {
+  /** @param browser  closes the page's tab */
+  close(browser: MozBrowser | null) {
     // Through the window list, as browserFor: the browser's ownerGlobal seen from here has no
     // gBrowser.
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
