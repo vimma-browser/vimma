@@ -7,12 +7,12 @@
 
 /** A window's workspace, as WindowWorkspaces models it (core/workspaces.mjs, WorkspaceState). */
 type WorkspaceState = NonNullable<
-  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mjs").WindowWorkspacesImpl["model"]
+  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mts").WindowWorkspacesImpl["model"]
 >["workspaces"][number];
 
 /** A workspace definition of the app (core/workspacedefs.mjs, WorkspaceDefinition). */
 type WorkspaceDefinition =
-  (typeof import("../../src/browser/base/content/vimma/workspaces/WorkspaceStore.sys.mjs"))["WorkspaceStore"]["definitions"]["workspaces"][number];
+  (typeof import("../../src/browser/base/content/vimma/workspaces/WorkspaceStore.sys.mts"))["WorkspaceStore"]["definitions"]["workspaces"][number];
 
 type AgentGateApi =
   (typeof import("../../src/browser/base/content/vimma/host/AgentGate.sys.mjs"))["AgentGate"];
@@ -24,7 +24,7 @@ type GateGrant = ReturnType<AgentGateApi["grants"]>[number];
 type GateQuestion = AgentGateApi["waiting"][number];
 
 type WindowWorkspacesImpl =
-  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mjs").WindowWorkspacesImpl;
+  import("../../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mts").WindowWorkspacesImpl;
 /**
  * A window's workspaces once they are built, as a test reads them: WindowWorkspaces.get(win) is
  * undefined for a window VimmaHost has not started, and `model` is null until the model is built

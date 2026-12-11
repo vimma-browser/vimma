@@ -896,7 +896,7 @@ interface LazyModules {
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
   VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mjs").VimmaHost;
   VimmaActors: typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs").VimmaActors;
-  WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mjs").WorkspaceRouter;
+  WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts").WorkspaceRouter;
 }
 
 /** A module's `lazy` object: the named exports ChromeUtils.defineESModuleGetters defines on it. */

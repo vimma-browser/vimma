@@ -1,4 +1,4 @@
-## 2. Workspace routing (`workspaces/WorkspaceRouter.sys.mjs`)
+## 2. Workspace routing (`workspaces/WorkspaceRouter.sys.mts`)
 
 Sends a URL to the workspace (container, so cookies) that a `[[routes]]` rule names, from
 routes.toml when it exists, else config.toml. Specs:
