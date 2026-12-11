@@ -327,32 +327,31 @@ export type Secret = string | { text: string; cased: true };
 export type Secrets = string | readonly Secret[];
 
 /**
- * A pattern that every non-empty text spells, in place of a secret's pattern the engine cannot
- * build, so that every text is withheld.
+ * The longest secret, as given and as folded (NFKC), in UTF-16 units, whose pattern is built:
+ * above a basic pair's base64 at MAX_TOKEN_CHARS (5,464), and below the length at which V8
+ * cannot build the pattern (some 6,200 characters), whose error would quote it. A longer secret,
+ * such as a long value a recorded call withholds, withholds every text of the call instead.
  */
+export const MAX_SECRET_CHARS = 6_000;
+
+/** A pattern that every non-empty text spells, in place of a pattern too long to build. */
 const EVERY_TEXT = /[^]+/g;
 
 /**
  * The patterns of every secret, the longest first, so that a password inside its pair is not
  * replaced before the pair; built once for a reply's many strings (the review of agent-export
- * Delivery 3). A pattern past the engine's limits (in V8, a secret of some 6,000 characters)
- * fails when first used, with an error that quotes it, so each is tried here, and EVERY_TEXT
- * takes its place.
+ * Delivery 3).
  */
 function secretPatterns(token: Secrets | undefined): RegExp[] {
   return (typeof token === "string" ? [token] : (token ?? []))
     .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
     .filter((t) => t.text)
     .sort((a, b) => b.text.length - a.text.length)
-    .map((t) => {
-      try {
-        const pattern = spellingPattern(t.text, t.cased);
-        pattern.test("");
-        return pattern;
-      } catch {
-        return EVERY_TEXT;
-      }
-    });
+    .map((t) =>
+      Math.max(t.text.length, t.text.normalize("NFKC").length) > MAX_SECRET_CHARS
+        ? EVERY_TEXT
+        : spellingPattern(t.text, t.cased),
+    );
 }
 
 /**

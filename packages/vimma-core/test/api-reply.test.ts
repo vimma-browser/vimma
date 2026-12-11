@@ -8,6 +8,7 @@ import {
   DEFAULT_MAX_CHARS,
   MAX_MAX_CHARS,
   MAX_REPLY_BYTES,
+  MAX_SECRET_CHARS,
   MIN_MAX_CHARS,
   SAVE_AS_MAX_CELLS,
   SAVE_PAGES_MAX_CELLS,
@@ -24,6 +25,7 @@ import {
   shownKeys,
 } from "../src/api/api-reply.ts";
 import { MAX_DEPTH } from "../src/agent/agent-save.ts";
+import { MAX_TOKEN_CHARS } from "../src/api/api-services.ts";
 import { LINEAR_GROWTH, budget, flat, growth } from "./budget.ts";
 
 const URL_ = "https://api.github.com/repos/o/r/issues?state=open";
@@ -784,16 +786,36 @@ describe("the spellings of a secret, at their edges", () => {
     );
   });
 
-  // A pattern past the engine's size limit fails when first used, with an error whose message
-  // quotes the pattern; every text is withheld instead.
-  test("a secret too long for the engine's patterns withholds every text, and names none", () => {
-    const secret = "漢".repeat(7_000);
+  // A secret longer than the patterns are built for withholds every text of the call, so that
+  // no pattern past the engine's limits is built, whose error would quote it.
+  test("a secret longer than MAX_SECRET_CHARS, as given or folded, withholds every text", () => {
     const withheld = "(withheld: the reply contains the service's token)";
-    expect(scrubToken("abc", secret)).toBe(withheld);
-    expect(scrubToken("", secret)).toBe("");
-    const { header, body } = reply({ contentType: "text/plain", text: "abc", token: secret });
-    expect(inner(body)).toBe(withheld);
-    expect(header).toBe(withheld);
+    for (const secret of [
+      "漢".repeat(MAX_SECRET_CHARS + 1),
+      "e\u0301".repeat(MAX_SECRET_CHARS / 2 + 1),
+      "\ufdfa".repeat(MAX_SECRET_CHARS / 18 + 1),
+    ]) {
+      expect(scrubToken("abc", secret), secret.slice(0, 2)).toBe(withheld);
+      expect(scrubToken("", secret)).toBe("");
+      const { header, body } = reply({ contentType: "text/plain", text: "abc", token: secret });
+      expect(inner(body)).toBe(withheld);
+      expect(header).toBe(withheld);
+    }
+  });
+
+  test("a secret of MAX_SECRET_CHARS, as given and folded, is matched", () => {
+    const long = [
+      "a".repeat(MAX_SECRET_CHARS),
+      "😀".repeat(MAX_SECRET_CHARS / 2),
+      "\ufdfa".repeat(MAX_SECRET_CHARS / 18),
+    ];
+    for (const secret of long) {
+      expect(scrubToken(`x ${encodeURIComponent(secret)}`, secret), secret.slice(0, 2)).toBe(
+        `x ${TOKEN_MARK}`,
+      );
+    }
+    // A basic pair at the token's limit, in base64, is within it.
+    expect(btoa("u".repeat(MAX_TOKEN_CHARS)).length).toBeLessThanOrEqual(MAX_SECRET_CHARS);
   });
 
   test('a JSON escape of / " and \\ spells the token, and no other backslash does', () => {
