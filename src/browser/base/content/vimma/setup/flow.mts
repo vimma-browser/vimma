@@ -8,8 +8,8 @@
 // the renderer named after it in RENDERERS, else as a list of choices, so that a later step is
 // a row of the step table, its id in BUILT_STEPS and, when it needs more, a renderer here.
 
-/** @import { AddonEntry, FlowContext, FlowEffect, FlowState } from "../core/setup.mjs" */
-/** @import { PrefixRules, WindowSketch } from "../core/setup-steps.mjs" */
+import type { AddonEntry, FlowContext, FlowEffect, FlowSaved, FlowState } from "../core/setup.mjs";
+import type { PrefixRules, PressedKey, WindowSketch } from "../core/setup-steps.mjs";
 
 const { ThemeHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ui/theme-host.mjs",
@@ -45,39 +45,54 @@ const { chordFromEvent, formatKey } = ChromeUtils.importESModule(
 );
 
 const root = document.documentElement;
-const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
-const search = /** @type {HTMLInputElement} */ ($("v2-search"));
+const $ = (id: string) => document.getElementById(id) as HTMLElement;
+const search = $("v2-search") as HTMLInputElement;
 /** The page's own browser: the host's key for what this page was sent, and the prompt anchor. */
 const browser = () => SetupHost.browserFor(window);
 
-/**
- * @typedef {object} StepView  what SetupHost.stepView returns
- * @property {string} id
- * @property {"setting" | "action"} kind
- * @property {string} title
- * @property {string} question
- * @property {{ tag: "kbd" | "code" | null, text: string }[]} text
- * @property {{ label: string, keep: boolean, lines: string[], note: string | null,
- *   window: WindowSketch | null, run: boolean, record: boolean, offer?: boolean }[]} choices
- *   `run`: an action step's choice that acts at `enter`; `record`: the prefix step's own key
- *   (decision 21); `offer`: saved, it offers a primary password (password-storage behaviour 5)
- * @property {number} selected
- * @property {string[][] | null} prefixKeys  the prefix step's, per choice
- * @property {PrefixRules | null} prefixRules  what a key pressed on the prefix step is judged by
- * @property {(string | null)[] | null} layouts  the hint step's letters per choice, null for Keep
- * @property {string | null} blocked
- * @property {string} status  what an action step found (Vimma is the default browser now)
- * @property {number} serial  the host's serial of this list, sent back with `enter`
- */
+/** what SetupHost.stepView returns */
+interface StepView {
+  id: string;
+  kind: "setting" | "action";
+  title: string;
+  question: string;
+  text: { tag: "kbd" | "code" | null; text: string }[];
+  /**
+   * `run`: an action step's choice that acts at `enter`; `record`: the prefix step's own key
+   * (decision 21); `offer`: saved, it offers a primary password (password-storage behaviour 5)
+   */
+  choices: {
+    label: string;
+    keep: boolean;
+    lines: string[];
+    note: string | null;
+    window: WindowSketch | null;
+    run: boolean;
+    record: boolean;
+    offer?: boolean;
+  }[];
+  selected: number;
+  /** the prefix step's, per choice */
+  prefixKeys: string[][] | null;
+  /** what a key pressed on the prefix step is judged by */
+  prefixRules: PrefixRules | null;
+  /** the hint step's letters per choice, null for Keep */
+  layouts: (string | null)[] | null;
+  blocked: string | null;
+  /** what an action step found (Vimma is the default browser now) */
+  status: string;
+  /** the host's serial of this list, sent back with `enter` */
+  serial: number;
+}
 
 /** Stop screen headings by chapter; another chapter reads "<name>: done". */
-const STOP_TITLES = /** @type {Record<string, string>} */ ({
+const STOP_TITLES = {
   essentials: "The essentials are saved",
-});
+} as Record<string, string>;
 
 let state = initialFlow({ chapters: flowChapters() });
-/** @type {StepView | null} the open step as the host last drew it */
-let view = null;
+/** the open step as the host last drew it */
+let view: StepView | null = null;
 /** Bumped by each request for a view: an older answer is dropped. */
 let viewSerial = 0;
 /**
@@ -91,40 +106,34 @@ let loading = false;
 /** "busy" while a save, an install or a search runs: keys wait. */
 let busy = false;
 /** What the last `enter` wrote, for the footer (behaviour 12): null before one. */
-/** @type {{ title: string, lines: string[], action?: boolean, on?: boolean } | null} */
-let last = null;
+let last: { title: string; lines: string[]; action?: boolean; on?: boolean } | null = null;
 /**
  * The physical key and the character of the letter keys pressed on this page, for the hint
  * step's layout guess (decision 10): kept in this page's memory only, never sent to the host,
  * written or kept after the page closes; rememberKey keeps the latest PRESSED_MAX.
- * @type {import("../core/setup-steps.mjs").PressedKey[]}
  */
-let pressed = [];
+let pressed: PressedKey[] = [];
 /**
  * The letters of the layout typed on, guessed once when the hint step opens, so that j and k
  * pressed on the step neither move the guess nor change the note under the list; null when
  * the step opened on the value in force.
- * @type {string | null}
  */
-let guessed = null;
+let guessed: string | null = null;
 /**
  * Why the key the prefix step shows is a character Option composed (composedRefusal), kept with
  * it so that a redraw for a config read keeps refusing it; null for any other key.
- * @type {string | null}
  */
-let composed = null;
-/** Each add-on step's curated list, by step id. @type {Map<string, AddonEntry[]>} */
-const curated = new Map();
-/** The open add-on step's list: its curated one, or a search's results. @type {AddonEntry[]} */
-let addons = [];
+let composed: string | null = null;
+/** Each add-on step's curated list, by step id. */
+const curated: Map<string, AddonEntry[]> = new Map();
+/** The open add-on step's list: its curated one, or a search's results. */
+let addons: AddonEntry[] = [];
 /** Each add-on step's curated list loads once, shared by every visit to the step. */
-/** @type {Map<string, Promise<void>>} */
-const curatedLoads = new Map();
-/** @type {string[]} chapters finished before (welcome ticks) */
-let finished = [];
+const curatedLoads: Map<string, Promise<void>> = new Map();
+/** chapters finished before (welcome ticks) */
+let finished: string[] = [];
 
-/** @param {string} tag @param {Record<string, string>} attrs @param {...(Node | string)} kids */
-function el(tag, attrs = {}, ...kids) {
+function el(tag: string, attrs: Record<string, string> = {}, ...kids: (Node | string)[]) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   e.append(...kids);
@@ -134,17 +143,15 @@ function el(tag, attrs = {}, ...kids) {
 /**
  * Step text as nodes, never as HTML (textParts); a line break in the text starts a new line, as
  * the agents step's two lines do (behaviour 28).
- * @param {StepView["text"]} parts
  */
-const textNodes = (parts) =>
+const textNodes = (parts: StepView["text"]) =>
   parts.flatMap((p) =>
     p.tag
       ? [el(p.tag, {}, p.text)]
       : p.text.split("\n").flatMap((line, i) => (i ? [el("br"), line] : [line])),
   );
 
-/** @type {FlowContext} */
-const ctx = {
+const ctx: FlowContext = {
   get count() {
     const step = flowStep(state);
     if (isAddonStep(step?.id)) return addons.length;
@@ -176,24 +183,21 @@ function place() {
   return `${chapter.digit}. ${chapter.name} · step ${state.step + 1} of ${chapter.steps.length}`;
 }
 
-/** @param {string} id @returns {string} */
-const titleOf = (id) =>
+const titleOf = (id: string): string =>
   state.chapters.flatMap((c) => c.steps).find((s) => s.id === id)?.title ?? id;
 
 /** An action step's saved lines are what it did, in words; a setting step's are TOML. */
-const isAction = (/** @type {string} */ id) =>
+const isAction = (id: string) =>
   state.chapters.flatMap((c) => c.steps).find((s) => s.id === id)?.kind === "action";
 
 /**
  * A setting step's TOML line as code; what an action did, and the primary password offer's
  * outcome on the saved passwords step, in words.
- * @param {string} id @param {string} line
  */
-const savedLine = (id, line) =>
+const savedLine = (id: string, line: string) =>
   isAction(id) || !line.startsWith("[") ? line : el("code", {}, line);
 
-/** @param {import("../core/setup.mjs").FlowSaved[]} list */
-function savedList(list) {
+function savedList(list: FlowSaved[]) {
   return list.flatMap((x) =>
     x.lines.map((line) =>
       el("li", {}, el("span", { class: "what" }, titleOf(x.step)), savedLine(x.step, line)),
@@ -227,10 +231,8 @@ function drawFooter() {
     ]),
   );
   const step = flowStep(state);
-  /** @type {(Node | string)[]} */
-  const keys = [];
-  /** @param {string[]} ks @param {string} what */
-  const add = (ks, what) => {
+  const keys: (Node | string)[] = [];
+  const add = (ks: string[], what: string) => {
     if (keys.length) keys.push(" · ");
     ks.forEach((k, i) => keys.push(...(i ? ["/"] : []), el("kbd", {}, k)));
     keys.push(` ${what}`);
@@ -294,9 +296,8 @@ function drawWelcome() {
  * A small drawing of the window a choice leaves (Page layout): the tab line, the toolbar with
  * its address field, the page and the status bar, each drawn only when the window has it.
  * Square, in the theme's colours; the choice's label says the same in words.
- * @param {WindowSketch} w
  */
-function windowDrawing(w) {
+function windowDrawing(w: WindowSketch) {
   return el(
     "div",
     {
@@ -337,10 +338,9 @@ function windowDrawing(w) {
   );
 }
 
-/** @param {StepView} v */
-function drawChoices(v) {
+function drawChoices(v: StepView) {
   // An action step has no value in force: its choices are what to do now.
-  const inForce = (/** @type {number} */ i) => v.kind === "setting" && i === v.selected;
+  const inForce = (i: number) => v.kind === "setting" && i === v.selected;
   $("v2-choices").replaceChildren(
     ...v.choices.map((c, i) => {
       const li = el(
@@ -412,9 +412,8 @@ function drawAddons() {
  * choices with the line it writes, and, for a step of the window chapter (the address bar, the
  * tab line), a drawing of the window with each choice, from the host's windowSketch. A later
  * step that needs more adds a renderer here.
- * @type {Record<string, (v: StepView) => void>}
  */
-const RENDERERS = {
+const RENDERERS: Record<string, (v: StepView) => void> = {
   content_blocker: drawAddonStep,
   password_manager: drawAddonStep,
   // After keep, with no primary password set: the offer to set one (password-storage
@@ -502,9 +501,8 @@ function drawAddonStep() {
 /**
  * The prefix step waiting for a key (decision 21): what was pressed, as the line it would write
  * and with the key that would list every key under it, or why it cannot be the prefix.
- * @param {StepView} v
  */
-function drawRecording(v) {
+function drawRecording(v: StepView) {
   const r = state.recording;
   if (!r) return;
   $("v2-choices").hidden = true;
@@ -534,7 +532,7 @@ function drawRecording(v) {
   $("v2-writes-row").hidden = !chord;
   $("v2-writes").replaceChildren(
     ...(lines.length && lines[0] !== "Writes nothing"
-      ? ["Writes ", el("code", {}, /** @type {string} */ (lines[0]))]
+      ? ["Writes ", el("code", {}, lines[0] as string)]
       : ["Writes nothing"]),
   );
   const note = $("v2-choice-note");
@@ -547,9 +545,8 @@ function drawRecording(v) {
  * A key pressed while the prefix step waits for one (decision 21): judged in the page by the
  * rules the host sent, and kept only in this page's memory; only the chord saved with `enter`
  * reaches the host.
- * @param {KeyboardEvent} e
  */
-function onRecordKey(e) {
+function onRecordKey(e: KeyboardEvent) {
   const chord = chordFromEvent(e);
   // A modifier alone: the combination is not complete yet.
   if (!chord) return;
@@ -570,9 +567,9 @@ function onRecordKey(e) {
 
 /**
  * The letters of the layout typed on when the hint step's guess moves its cursor off the value
- * in force (hintRow), else null. @param {StepView} v
+ * in force (hintRow), else null.
  */
-function guessFor(v) {
+function guessFor(v: StepView) {
   if (!v.layouts) return null;
   const row = hintRow(v.layouts, v.selected, pressed);
   return row === v.selected ? null : (v.layouts[row] ?? null);
@@ -684,9 +681,8 @@ function markPainted() {
     handler?.removeEventListener("MozAfterPaint", onPaint);
     if (serial === paintSerial) root.dataset.painted = "true";
   };
-  /** @param {Event} e */
-  const onPaint = (e) => {
-    const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
+  const onPaint = (e: Event) => {
+    const id = (e as Event & { transactionId: number }).transactionId;
     if (serial !== paintSerial) handler?.removeEventListener("MozAfterPaint", onPaint);
     else if (e.isTrusted && id > before) done();
   };
@@ -725,9 +721,7 @@ async function loadView(select = true) {
   }
   const addonsLoaded = isAddonStep(step.id) ? loadAddons(step.id) : null;
   const wasInForce = view?.id === step.id ? view.choices[view.selected]?.label : undefined;
-  const v = /** @type {StepView | null} */ (
-    await SetupHost.stepView(browser(), step.id, { fresh: select })
-  );
+  const v = (await SetupHost.stepView(browser(), step.id, { fresh: select })) as StepView | null;
   if (serial !== viewSerial || flowStep(state)?.id !== step.id) return;
   loading = false;
   freshPending = false;
@@ -760,10 +754,10 @@ async function loadView(select = true) {
 }
 
 /**
- * @param {string} id  the add-on step
- * @returns {Promise<void>} once its curated list (or the offline one) is drawn
+ * @param id  the add-on step
+ * @returns once its curated list (or the offline one) is drawn
  */
-function loadAddons(id) {
+function loadAddons(id: string): Promise<void> {
   let load = curatedLoads.get(id);
   if (!load) {
     load = (async () => {
@@ -803,15 +797,12 @@ async function runSearch() {
 /**
  * An add-on step's `enter` (behaviour 19): each marked add-on in turn, through Firefox's
  * permission prompt, each result shown before the next step opens.
- * @param {AddonEntry[]} list
  */
-async function install(list) {
+async function install(list: AddonEntry[]) {
   const results = $("v2-results");
   results.replaceChildren();
-  /** @type {string[]} */
-  const report = [];
-  /** @type {Set<string>} */
-  const installed = new Set();
+  const report: string[] = [];
+  const installed: Set<string> = new Set();
   for (const a of list) {
     const outcome = await SetupHost.install(browser(), a.guid);
     results.append(el("li", { class: outcome }, el("span", {}, a.name), el("span", {}, outcome)));
@@ -825,8 +816,7 @@ async function install(list) {
   };
 }
 
-/** @param {{ state: FlowState, effect: FlowEffect | null }} r */
-async function settle(r) {
+async function settle(r: { state: FlowState; effect: FlowEffect | null }) {
   const before = flowStep(state)?.id ?? state.screen;
   state = r.state;
   const effect = r.effect;
@@ -879,9 +869,8 @@ async function settle(r) {
  * `enter` on a Moving in step (behaviours 22 and 23): Make Default, or the import wizard, whose
  * dialog holds the step until it closes. A result that acted is listed as saved; one that could
  * not act keeps the step open, drawn again for what the system allows now.
- * @param {Extract<FlowEffect, { type: "action" }>} effect
  */
-async function runAction(effect) {
+async function runAction(effect: Extract<FlowEffect, { type: "action" }>) {
   const step = flowStep(state);
   if (!step) return;
   const r = await SetupHost.runAction(browser(), effect.step, effect.index, view?.serial);
@@ -930,11 +919,12 @@ async function runPrimaryPassword() {
   await settle(flowAdvance(state, ctx, r === "set" ? [...before, said] : []));
 }
 
-/**
- * @param {Extract<FlowEffect, { type: "save" } | { type: "install" } | { type: "action" }
- *   | { type: "primary-password" }>} effect
- */
-async function runEnter(effect) {
+async function runEnter(
+  effect: Extract<
+    FlowEffect,
+    { type: "save" } | { type: "install" } | { type: "action" } | { type: "primary-password" }
+  >,
+) {
   const step = flowStep(state);
   if (!step) return;
   if (effect.type === "primary-password") {
@@ -1003,8 +993,7 @@ async function runEnter(effect) {
   await settle(flowAdvance(state, ctx, r.written));
 }
 
-/** @param {KeyboardEvent} e */
-function keyName(e) {
+function keyName(e: KeyboardEvent) {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   if (/^[1-9]$/.test(e.key)) return e.key;
   return (
@@ -1024,8 +1013,7 @@ function keyName(e) {
   );
 }
 
-/** @param {string} key */
-function onKey(key) {
+function onKey(key: string) {
   if (busy) return;
   settle(flowKey(state, key, ctx));
 }
