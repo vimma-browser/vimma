@@ -499,6 +499,16 @@ describe("a path argument as a server routes it", () => {
     );
   });
 
+  test("a value is read decoded twice at most, as the recorder decodes a segment", () => {
+    // `ad%252564-x` decodes to `ad%2564-x`, then `ad%64-x`; only a third decoding makes `add-x`.
+    expect(build(PRODUCT.id, { args: { p1: "ad%252564-x" } }, {}, index).url).toBe(
+      "https://shop.example/api/products/ad%25252564-x",
+    );
+    expect(refusal(() => build(PRODUCT.id, { args: { p1: "ad%2564-x" } }, {}, index))).toContain(
+      "is a segment of another operation",
+    );
+  });
+
   test("an argument left out is missing, not the text undefined", () => {
     expect(refusal(() => build(PRODUCT.id, { args: { lang: "fi" } }, {}, index))).toContain(
       "needs parameters",
