@@ -25,8 +25,6 @@ src/browser/base/content/vimma/actors/pdf-view.mjs
 src/browser/base/content/vimma/actors/submit-marks.mjs
 src/browser/base/content/vimma/actors/text-model.mjs
 src/browser/base/content/vimma/actors/user-gesture.mjs
-src/browser/base/content/vimma/config/BookmarksFile.sys.mjs
-src/browser/base/content/vimma/config/ConfigHost.sys.mjs
 src/browser/base/content/vimma/ctl/AgentAct.sys.mjs
 src/browser/base/content/vimma/ctl/AgentConsole.sys.mjs
 src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs

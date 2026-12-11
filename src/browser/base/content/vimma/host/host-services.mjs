@@ -53,7 +53,7 @@
  *   opens, retries, unblocks and follows none
  * @property {(rule: { domain: string, workspace: string }) =>
  *   Promise<{ error: string } | { added: string }>} addRoute
- *   config/ConfigHost.sys.mjs's: appends a `[[routes]]` rule to the routes file (routes.toml,
+ *   config/ConfigHost.sys.mts's: appends a `[[routes]]` rule to the routes file (routes.toml,
  *   else config.toml) and reads the files again; why not, or where it went
  *   (docs/specs/routes-file.md)
  * @property {ChatClis} agentCli  agent/AgentCli.sys.mts's `AgentCli`, served as its `enabled`,
@@ -61,23 +61,23 @@
  * @property {ChatKeys} agentKeys  agent/AgentKeys.sys.mts's `AgentKeys`, served as its `hint`,
  *   `set` and `delete` only, for the chat window (docs/security/12-agents-mcp-built-in-agent.md
  *   M40, M46)
- * @property {AgentChatServices["configRefused"]} configRefused  config/ConfigHost.sys.mjs's
+ * @property {AgentChatServices["configRefused"]} configRefused  config/ConfigHost.sys.mts's
  *   `refused`: why config.toml did not apply, for the chat window (Behaviour 6)
  * @property {AgentChatServices["addAgentProvider"]} addAgentProvider
- *   config/ConfigHost.sys.mjs's: setup's write of a provider to config.toml, for the chat
+ *   config/ConfigHost.sys.mts's: setup's write of a provider to config.toml, for the chat
  *   window (B12)
  * @property {(table: string, change: { add?: string[], remove?: string[] }) =>
  *   Promise<{ added: string[], already: string[], removed: string[] } | { error: string }>}
- *   editSiteUnbind  config/ConfigHost.sys.mjs's: `:siteunbind --save` and `:sitebind --delete`
+ *   editSiteUnbind  config/ConfigHost.sys.mts's: `:siteunbind --save` and `:sitebind --delete`
  *   edit `[sites."<host>"] unbind` (docs/specs/site-unbind-command.md decision 10)
- * @property {() => Promise<string>} bookmarksFileForget  config/ConfigHost.sys.mjs's:
+ * @property {() => Promise<string>} bookmarksFileForget  config/ConfigHost.sys.mts's:
  *   `:bookmarks forget` drops the bookmarks.toml mirror's base (docs/specs/bookmarks-file.md
  *   Behaviour 19); what to say
  * @property {(win: BrowserWindow | null, replace: boolean) => Promise<string>}
- *   bookmarksFileExport  config/ConfigHost.sys.mjs's: `:bookmarks export` and `export!` write
+ *   bookmarksFileExport  config/ConfigHost.sys.mts's: `:bookmarks export` and `export!` write
  *   Places' workspace folders to bookmarks.toml (docs/specs/bookmarks-file.md Behaviour 17);
  *   what to say
- * @property {() => string[]} bookmarksFileWords  config/ConfigHost.sys.mjs's: the words
+ * @property {() => string[]} bookmarksFileWords  config/ConfigHost.sys.mts's: the words
  *   `:bookmarks` takes, `export`, `export!` and `forget` while the bookmarks.toml mirror runs
  */
 

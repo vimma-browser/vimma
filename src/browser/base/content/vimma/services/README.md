@@ -8,7 +8,7 @@ tab of its own (`ViewedDownloads.sys.mjs`), and tabs put to sleep after a time u
 from what `vimma.js` hands its `init`). `Passwords.sys.mjs` sets Firefox's password saving and fill
 on page load from `[passwords]`: `ConfigHost` calls it after each read of `config.toml`, and it
 sets the last values again as the first window opens. `ApiHost.sys.mjs` holds the services
-agents may call, one file each in `apis/` beside `config.toml`, which `config/ConfigHost.sys.mjs` reads and hands it, and
+agents may call, one file each in `apis/` beside `config.toml`, which `config/ConfigHost.sys.mts` reads and hands it, and
 downloads each service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts
 into an operation index it caches in the profile.
 `ApiRecorder.sys.mjs` records a site's own requests in the agent workspace as a recorded service's
@@ -25,7 +25,7 @@ ends) without leaving the worker's answer uncaught when the process has just exi
 
 **Entry points:** each module's `init()`, called once by `vimma.js`; the app launcher first,
 before anything starts Firefox's shell service. `Passwords.configure()`, called by
-`config/ConfigHost.sys.mjs`; `Passwords.init()` is one of the `init()`s `vimma.js` calls.
+`config/ConfigHost.sys.mts`; `Passwords.init()` is one of the `init()`s `vimma.js` calls.
 `ApiHost` has none: ConfigHost hands it the folder's files on each poll, and `host/api-ops.mjs` runs
 `:api`. `ApiRecorder.init()` is one of the `init()`s `vimma.js` calls.
 
