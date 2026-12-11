@@ -3,13 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The subset of GitHub Actions expressions that job `if:` conditions and `with:` values use
-// (literals, contexts, `!`, `==`, `!=`, `&&`, `||`, parentheses and the status functions), and a
+// (literals, contexts, `!`, `==`, `!=`, `&&`, `||`, parentheses, the status functions and
+// `startsWith`), and a
 // run of a workflow's job graph in which every job that starts succeeds. Tests use it to say
 // which jobs a given event and set of outputs starts, rather than matching condition strings.
 // Semantics follow GitHub's documentation: `&&` and `||` return an operand, strings compare
 // without case, and operands of different types compare as numbers.
 //
-//   import { evaluate, runJobs } from "./workflow-if.ts";
+//   import { conjuncts, evaluate, reads, runJobs } from "./workflow-if.ts";
 
 export type Value = string | number | boolean | null;
 
@@ -25,7 +26,7 @@ export interface Context {
 function tokenize(text: string) {
   const tokens: string[] = [];
   const re =
-    /\s*(?:('(?:[^']|'')*')|(==|!=|&&|\|\||[!()])|([A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(-?\d+(?:\.\d+)?))/y;
+    /\s*(?:('(?:[^']|'')*')|(==|!=|&&|\|\||[!(),])|([A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*)|(-?\d+(?:\.\d+)?))/y;
   let at = 0;
   while (at < text.length) {
     if (/^\s*$/.test(text.slice(at))) break;
@@ -36,6 +37,15 @@ function tokenize(text: string) {
     at = re.lastIndex;
   }
   return tokens;
+}
+
+const IDENTIFIER = /^[A-Za-z_]/;
+const LITERALS = new Set(["true", "false", "null"]);
+
+/** GitHub's conversion of a value to a string, for the string functions. */
+function toText(v: Value) {
+  if (v === null) return "";
+  return String(v);
 }
 
 const truthy = (v: Value) => !(v === false || v === null || v === "" || v === 0 || Number.isNaN(v));
@@ -114,10 +124,21 @@ export function evaluate(expression: string, context: Context): Value {
     if (t === "null") return null;
     if (peek() === "(") {
       take("(");
+      const args: Value[] = [];
+      while (peek() !== ")") {
+        if (args.length) take(",");
+        args.push(or());
+      }
       take(")");
-      if (t === "always") return true;
-      if (t === "success" || t === "failure" || t === "cancelled") return !!context.status?.[t];
-      throw new Error(`function ${t}() is not supported here`);
+      if (t === "startsWith" && args.length === 2) {
+        // GitHub compares without case, after converting both to strings.
+        return toText(args[0]!).toLowerCase().startsWith(toText(args[1]!).toLowerCase());
+      }
+      if (args.length === 0 && t === "always") return true;
+      if (args.length === 0 && (t === "success" || t === "failure" || t === "cancelled")) {
+        return !!context.status?.[t];
+      }
+      throw new Error(`function ${t}() with ${args.length} arguments is not supported here`);
     }
     let v: unknown = context;
     for (const key of t.split(".")) v = v == null ? null : (v as Record<string, unknown>)[key];
@@ -126,6 +147,41 @@ export function evaluate(expression: string, context: Context): Value {
   const value = or();
   if (i !== tokens.length) throw new Error(`unexpected ${tokens[i]} in: ${text}`);
   return value;
+}
+
+/**
+ * The operands of an expression's outermost `&&`: when one of them is falsy, so is the whole
+ * expression, whatever the others read. An expression whose outermost operator is not `&&` is
+ * its own one operand. Each operand is given back as text that `evaluate` reads.
+ * @param expression  with or without `${{ }}`
+ */
+export function conjuncts(expression: string): string[] {
+  const tokens = tokenize(expression.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1"));
+  const parts: string[][] = [[]];
+  let depth = 0;
+  for (const t of tokens) {
+    if (t === "(") depth += 1;
+    if (t === ")") depth -= 1;
+    if (depth === 0 && t === "||") return [tokens.join(" ")];
+    if (depth === 0 && t === "&&") parts.push([]);
+    else parts.at(-1)!.push(t);
+  }
+  return parts.map((p) => p.join(" ")).filter((p) => p !== "");
+}
+
+/**
+ * What an expression reads: each context path it names (`github.ref`), and each function it
+ * calls, as `name()`.
+ * @param expression  with or without `${{ }}`
+ */
+export function reads(expression: string): Set<string> {
+  const tokens = tokenize(expression.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, "$1"));
+  const out = new Set<string>();
+  tokens.forEach((t, i) => {
+    if (!IDENTIFIER.test(t) || LITERALS.has(t)) return;
+    out.add(tokens[i + 1] === "(" ? `${t}()` : t);
+  });
+  return out;
 }
 
 export type Result = "success" | "failure" | "cancelled" | "skipped";

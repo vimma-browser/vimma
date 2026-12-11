@@ -363,7 +363,7 @@ describe("workflow wiring", () => {
           ? " && !(github.event.pull_request.draft == true && (github.event.action == 'opened' || github.event.action == 'synchronize'))"
           : "";
       expect(jobIf(main)).toBe(
-        `\${{ !cancelled() && needs.covered.outputs.skip != 'true'${draft} }}`,
+        `\${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && needs.covered.outputs.skip != 'true'${draft} }}`,
       );
     },
   );

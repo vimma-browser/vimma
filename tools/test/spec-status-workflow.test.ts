@@ -62,7 +62,7 @@ describe("spec status workflow", () => {
 
   it("a run that could not check fails and touches no issue", () => {
     expect(job("report")).toMatch(
-      /if: \$\{\{ !cancelled\(\) && needs\.check\.result == 'success' \}\}/,
+      /if: \$\{\{ !startsWith\(github\.ref, 'refs\/tags\/'\) && !cancelled\(\) && needs\.check\.result == 'success' \}\}/,
     );
   });
 

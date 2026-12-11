@@ -59,7 +59,7 @@ describe("quarterly patch audit workflow", () => {
 
   it("a failed audit still opens the issue, then fails the run", () => {
     expect(job("report")).toMatch(
-      /if: \$\{\{ !cancelled\(\) && needs\.audit\.result == 'success' \}\}/,
+      /if: \$\{\{ !startsWith\(github\.ref, 'refs\/tags\/'\) && !cancelled\(\) && needs\.audit\.result == 'success' \}\}/,
     );
     expect(job("report")).toMatch(/exit 1/);
   });

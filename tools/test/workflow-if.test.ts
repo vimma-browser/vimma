@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate, runJobs } from "./workflow-if.ts";
+import { conjuncts, evaluate, reads, runJobs } from "./workflow-if.ts";
 
 // workflow-if.ts evaluates job conditions as GitHub documents them, so that a workflow test can
 // say which jobs an event starts.
@@ -24,6 +24,11 @@ describe("evaluate", () => {
     ["!cancelled() && success() && !failure() && always()", true],
     ["${{ needs.a.outputs.x }}", "1"],
     ["'it''s'", "it's"],
+    ["startsWith(github.ref, 'refs/heads/')", true],
+    ["startsWith(github.ref, 'REFS/HEADS/')", true],
+    ["!startsWith(github.ref, 'refs/tags/')", true],
+    ["startsWith(vars.MISSING, '')", true],
+    ["startsWith(vars.MISSING, 'x')", false],
   ])("%s is %j", (expression, value) => {
     expect(evaluate(expression, CONTEXT)).toEqual(value);
   });
@@ -32,6 +37,34 @@ describe("evaluate", () => {
     expect(() => evaluate("contains(github.ref, 'main')", CONTEXT)).toThrow();
     expect(() => evaluate("vars.ON ==", CONTEXT)).toThrow();
     expect(() => evaluate("vars.ON 'x'", CONTEXT)).toThrow();
+    expect(() => evaluate("startsWith(github.ref)", CONTEXT)).toThrow();
+    expect(() => evaluate("always('x')", CONTEXT)).toThrow();
+  });
+});
+
+describe("conjuncts", () => {
+  it.each([
+    ["a && b", ["a", "b"]],
+    ["${{ !x() && (a || b) && c == 'd && e' }}", ["! x ( )", "( a || b )", "c == 'd && e'"]],
+    ["a && b || c", ["a && b || c"]],
+    ["!(a && b)", ["! ( a && b )"]],
+    ["", []],
+  ])("%s gives %j", (expression, parts) => {
+    expect(conjuncts(expression)).toEqual(parts);
+  });
+
+  it("gives operands that evaluate reads", () => {
+    const github = { github: { ref: "refs/tags/v1" } };
+    const [guard] = conjuncts("!startsWith(github.ref, 'refs/tags/') && vars.X == 'y'");
+    expect(evaluate(guard!, github)).toBe(false);
+  });
+});
+
+describe("reads", () => {
+  it("names the context paths and the functions an expression reads, not its literals", () => {
+    expect([
+      ...reads("${{ !cancelled() && startsWith(github.ref, 'x') && vars.A != true }}"),
+    ]).toEqual(["cancelled()", "startsWith()", "github.ref", "vars.A"]);
   });
 });
 
