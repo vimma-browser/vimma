@@ -52,7 +52,7 @@ function until(cond, msg) {
 }
 
 /**
- * about:vimma's document. The page loads in the parent process (AboutVimma.sys.mjs's
+ * about:vimma's document. The page loads in the parent process (AboutVimma.sys.mts's
  * getURIFlags has no URI_MUST_LOAD_IN_CHILD), so the browser has it; contentDocument is null only
  * for a remote page, where a read through it throws.
  * @param {XULBrowserElement} browser

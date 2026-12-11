@@ -81,7 +81,7 @@ const WIZARD_URL = "chrome://browser/content/migration/migration-dialog-window.h
 /** Firefox's own primary password dialog, as Settings opens it (passwords-autofill.mjs). */
 const PRIMARY_PASSWORD_URL = "chrome://mozapps/content/preferences/changemp.xhtml";
 
-/** An nsIAboutModule that is its own nsIFactory, as about:vimma's (AboutVimma.sys.mjs). */
+/** An nsIAboutModule that is its own nsIFactory, as about:vimma's (AboutVimma.sys.mts). */
 const aboutModule = {
   QueryInterface: ChromeUtils.generateQI(["nsIAboutModule", "nsIFactory"]),
   getURIFlags() {

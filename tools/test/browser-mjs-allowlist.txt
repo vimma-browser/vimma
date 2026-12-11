@@ -3,8 +3,6 @@
 # .mts, and each conversion takes its modules off. tools/test/mjs-ratchet.test.ts reads this file
 # and fails on a tracked .mjs module there that is not listed, and on a listed one that is gone.
 # core/ and erased/ hold the copies sync-core and sync-browser write, and are not listed.
-src/browser/base/content/vimma/about/AboutVimma.sys.mjs
-src/browser/base/content/vimma/about/about.mjs
 src/browser/base/content/vimma/actors/AgentActors.sys.mjs
 src/browser/base/content/vimma/actors/VimmaActors.sys.mjs
 src/browser/base/content/vimma/actors/VimmaChild.sys.mjs
@@ -97,7 +95,6 @@ src/browser/base/content/vimma/host/urlbar-commands.mjs
 src/browser/base/content/vimma/host/urlbar-queries.mjs
 src/browser/base/content/vimma/host/window-state.mjs
 src/browser/base/content/vimma/host/workspace-ops.mjs
-src/browser/base/content/vimma/omarchy/OmarchyHook.sys.mjs
 src/browser/base/content/vimma/services/ApiHost.sys.mjs
 src/browser/base/content/vimma/services/ApiKeys.sys.mjs
 src/browser/base/content/vimma/services/ApiRecorder.sys.mjs

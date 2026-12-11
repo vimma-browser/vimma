@@ -32,11 +32,10 @@ import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { KeyLog } from "../host/key-log.mjs";
+import type { KeyEvent } from "../host/key-log.mjs";
 
-/**
- * @typedef {"AppConstants" | "BrowserWindowTracker" | "PrivateBrowsingUtils"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName = "AppConstants" | "BrowserWindowTracker" | "PrivateBrowsingUtils";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -49,76 +48,132 @@ const PAGE_URL = "chrome://browser/content/vimma/about/about.html";
 const PATCHES_URL = "chrome://browser/content/vimma/about/patches.json";
 const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma";
 
-/**
- * @typedef {object} AboutData
- * @property {{ vimma: string, firefox: string, buildId: string, channel: string }} version
- * @property {{ patches: { path: string, hunks: number }[], hunks: number } | null} patches
- * @property {{ window: number, current: boolean, mode: string }[]} modes
- * @property {import("../host/key-log.mjs").KeyEvent[]} keys
- * @property {{ path: string, file: "pending" | "missing" | "read", errors: string[],
- *   warnings: string[] }} config  `warnings`: what a loaded file left out or took from a default
- * @property {{ name: string, group: string, bindings: string[], overridden: boolean }[]} bindings
- * @property {{ default: string | null, fromConfig: boolean, template: string | null,
- *   aliases: { alias: string, engine: string, unencrypted: boolean }[], errors: string[] }} search
- *   `[search]`; `template`: the alias whose template made the default engine
- *   (docs/specs/search-engines.md, decision 14)
- * @property {{ source: string, omarchy: boolean | null, polling: boolean, builtin: string,
- *   appearance: { value: string, from: "config" | "pref" | "default" }, path: string,
- *   state: string, mtime: number | null, lastError: string | null, warnings: string[],
- *   name: string | null }} theme
- *   name: the Omarchy theme's, or the built-in palette's when that is shown
- * @property {{ count: number, window: { name: string, active: boolean, tabs: number,
- *   panes: number }[], live: number | null, pendingMs: number | null,
- *   recovered: { reason: string, afterMs: number, agoMs: number } | null,
- *   lastError: string | null }} workspaces  `live`: the window's open unpinned tabs (null
- *   without workspaces), beside the model's; the rest from WindowWorkspaces.health
- * @property {{ enabled: boolean, port: number | null, status: string }} control  `status`:
- *   full control's state with the minutes `:control on` left (docs/specs/vimma-mcp.md 29 D)
- * @property {{ enabled: boolean, from: "session" | "config" | "pref", workspace: string | null,
- *   adopted: boolean, tabs: number }} mcp  agents (docs/specs/vimma-mcp.md): the switch and the
- *   agent workspace, with its tab count; never its URLs or titles
- * @property {string} windowManager  Hyprland, or none needed on macOS, and the private placement
- * @property {{ on: { chord: string, id: string, label: string }[],
- *   off: { chord: string, id: string, command: string }[], unmatched: string[] }}
- *   firefoxKeys  Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md)
- * @property {RoutesData} routes
- * @property {ApisData} apis  how many APIs are in use (docs/specs/agent-apis.md
- *   behaviour 67)
- * @property {Awaited<ReturnType<typeof VimmaUpdates.describe>>} updates  the last update check
- *   and how to update (docs/specs/m6a-updater.md)
- */
+export interface AboutData {
+  version: { vimma: string; firefox: string; buildId: string; channel: string };
+  patches: { patches: { path: string; hunks: number }[]; hunks: number } | null;
+  modes: { window: number; current: boolean; mode: string }[];
+  keys: KeyEvent[];
+  /** `warnings`: what a loaded file left out or took from a default */
+  config: {
+    path: string;
+    file: "pending" | "missing" | "read";
+    errors: string[];
+    warnings: string[];
+  };
+  bindings: { name: string; group: string; bindings: string[]; overridden: boolean }[];
+  /**
+   * `[search]`; `template`: the alias whose template made the default engine
+   * (docs/specs/search-engines.md, decision 14)
+   */
+  search: {
+    default: string | null;
+    fromConfig: boolean;
+    template: string | null;
+    aliases: { alias: string; engine: string; unencrypted: boolean }[];
+    errors: string[];
+  };
+  /** name: the Omarchy theme's, or the built-in palette's when that is shown */
+  theme: {
+    source: string;
+    omarchy: boolean | null;
+    polling: boolean;
+    builtin: string;
+    appearance: { value: string; from: "config" | "pref" | "default" };
+    path: string;
+    state: string;
+    mtime: number | null;
+    lastError: string | null;
+    warnings: string[];
+    name: string | null;
+  };
+  /**
+   * `live`: the window's open unpinned tabs (null without workspaces), beside the model's; the
+   * rest from WindowWorkspaces.health
+   */
+  workspaces: {
+    count: number;
+    window: { name: string; active: boolean; tabs: number; panes: number }[];
+    live: number | null;
+    pendingMs: number | null;
+    recovered: { reason: string; afterMs: number; agoMs: number } | null;
+    lastError: string | null;
+  };
+  /**
+   * `status`: full control's state with the minutes `:control on` left
+   * (docs/specs/vimma-mcp.md 29 D)
+   */
+  control: { enabled: boolean; port: number | null; status: string };
+  /**
+   * agents (docs/specs/vimma-mcp.md): the switch and the agent workspace, with its tab count;
+   * never its URLs or titles
+   */
+  mcp: {
+    enabled: boolean;
+    from: "session" | "config" | "pref";
+    workspace: string | null;
+    adopted: boolean;
+    tabs: number;
+  };
+  /** Hyprland, or none needed on macOS, and the private placement */
+  windowManager: string;
+  /** Firefox's own shortcuts that are on and off (docs/specs/firefox-keys.md) */
+  firefoxKeys: {
+    on: { chord: string; id: string; label: string }[];
+    off: { chord: string; id: string; command: string }[];
+    unmatched: string[];
+  };
+  routes: RoutesData;
+  /** how many APIs are in use (docs/specs/agent-apis.md behaviour 67) */
+  apis: ApisData;
+  /** the last update check and how to update (docs/specs/m6a-updater.md) */
+  updates: Awaited<ReturnType<typeof VimmaUpdates.describe>>;
+}
 
 /**
  * The `[[routes]]` rules in force, and the one for the tab `:route` was typed in (by its uuid in
  * the page's `?tab=`): its host only, never its URL.
- * @typedef {object} RoutesData
- * @property {{ index: number, match: string, workspace: string, skipped: string | null,
- *   shadowedBy: number | null, agent: boolean, line: number }[]} rules  `line`: in `file`, 0
- *   when not known
- * @property {string} file  the routes file the rules came from (docs/specs/routes-file.md)
- * @property {{ host: string, workspace: string, rule: number | null, target: string | null }
- *   | null} tab
- * @property {{ names: readonly string[], rule: number | null, workspace: string | null,
- *   by: "rule" | "default" | "none" } | null} last  the most recent link from another program
- *   (docs/specs/app-routes.md, decision 15): its names and what it matched, never its URL
- * @property {{ name: string, state: string } | null} defaultWorkspace  `[routing]
- *   default_workspace`
  */
+interface RoutesData {
+  /** `line`: in `file`, 0 when not known */
+  rules: {
+    index: number;
+    match: string;
+    workspace: string;
+    skipped: string | null;
+    shadowedBy: number | null;
+    agent: boolean;
+    line: number;
+  }[];
+  /** the routes file the rules came from (docs/specs/routes-file.md) */
+  file: string;
+  tab: { host: string; workspace: string; rule: number | null; target: string | null } | null;
+  /**
+   * the most recent link from another program (docs/specs/app-routes.md, decision 15): its names
+   * and what it matched, never its URL
+   */
+  last: {
+    names: readonly string[];
+    rule: number | null;
+    workspace: string | null;
+    by: "rule" | "default" | "none";
+  } | null;
+  /** `[routing] default_workspace` */
+  defaultWorkspace: { name: string; state: string } | null;
+}
 
 /**
  * The "APIs" section (docs/specs/agent-apis.md behaviour 67, decision 58): counts only, because
  * the services a person set up say which services they use and the report is pasted into public
  * issues; none in a private window, which has no APIs (decision 18).
- * @typedef {object} ApisData
- * @property {boolean} private  the page is in a private window: nothing is counted
- * @property {ReturnType<typeof apiCounts> | null} counts  null in a private window
  */
+interface ApisData {
+  /** the page is in a private window: nothing is counted */
+  private: boolean;
+  /** null in a private window */
+  counts: ReturnType<typeof apiCounts> | null;
+}
 
-/**
- * @param {BrowserWindow} win
- * @returns {Promise<ApisData>}
- */
-async function apisOf(win) {
+async function apisOf(win: BrowserWindow): Promise<ApisData> {
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) return { private: true, counts: null };
   return { private: false, counts: apiCounts(await ApiHost.list()) };
 }
@@ -126,9 +181,8 @@ async function apisOf(win) {
 /**
  * The agents section (docs/specs/vimma-mcp.md, decision 27): on or off and why, and the agent
  * workspace with its tab count.
- * @returns {AboutData["mcp"]}
  */
-function mcpOf() {
+function mcpOf(): AboutData["mcp"] {
   const agent = WorkspaceStore.agent;
   const ucid = agent?.userContextId ?? null;
   let tabs = 0;
@@ -158,8 +212,7 @@ const aboutModule = {
   getChromeURI() {
     return Services.io.newURI(PAGE_URL);
   },
-  /** @param {nsIURI} uri @param {nsILoadInfo} loadInfo */
-  newChannel(uri, loadInfo) {
+  newChannel(uri: nsIURI, loadInfo: nsILoadInfo) {
     const channel = Services.io.newChannelFromURIWithLoadInfo(
       Services.io.newURI(PAGE_URL),
       loadInfo,
@@ -167,16 +220,14 @@ const aboutModule = {
     channel.originalURI = uri;
     return channel;
   },
-  /** @param {nsIJSIID<unknown>} iid @returns {unknown} */
-  createInstance(iid) {
+  createInstance(iid: nsIJSIID<unknown>): unknown {
     return aboutModule.QueryInterface(iid);
   },
 };
 
 let registered = false;
 
-/** @param {string} url */
-async function fetchJson(url) {
+async function fetchJson(url: string) {
   try {
     const response = await fetch(url);
     return await response.json();
@@ -185,11 +236,8 @@ async function fetchJson(url) {
   }
 }
 
-/**
- * The theme directory's sibling `theme.name` (omarchy-theme-set writes it), or null.
- * @param {string} dir
- */
-async function omarchyThemeName(dir) {
+/** The theme directory's sibling `theme.name` (omarchy-theme-set writes it), or null. */
+async function omarchyThemeName(dir: string) {
   try {
     return (await IOUtils.readUTF8(PathUtils.join(PathUtils.parent(dir) ?? dir, "theme.name")))
       .trim()
@@ -199,13 +247,8 @@ async function omarchyThemeName(dir) {
   }
 }
 
-/**
- * The rules, and the match for the tab with uuid `tabId` in `win` (spec workspace-routing).
- * @param {BrowserWindow} win
- * @param {string | null} tabId
- * @returns {RoutesData}
- */
-function routesOf(win, tabId) {
+/** The rules, and the match for the tab with uuid `tabId` in `win` (spec workspace-routing). */
+function routesOf(win: BrowserWindow, tabId: string | null): RoutesData {
   const names = WorkspaceStore.definitions.workspaces.map((d) => d.name);
   const marks = WorkspaceRouter.ruleMarks();
   const { file, lines } = WorkspaceRouter.routesSource;
@@ -224,8 +267,7 @@ function routesOf(win, tabId) {
   const tab = tabId && ww?.model ? ww.tabOf(tabId) : null;
   if (!tab) return { rules, file, tab: null, last, defaultWorkspace };
   const uri = tab.linkedBrowser.currentURI;
-  /** @type {string} */
-  let host;
+  let host: string;
   try {
     host = uri.host;
   } catch {
@@ -247,17 +289,14 @@ function routesOf(win, tabId) {
   };
 }
 
-/**
- * The workspaces of `win`: each one's name, tab count and pane count.
- * @param {BrowserWindow} win
- */
-function workspacesOf(win) {
+/** The workspaces of `win`: each one's name, tab count and pane count. */
+function workspacesOf(win: BrowserWindow) {
   const ww = WindowWorkspaces.get(win);
   const model = ww?.model;
   if (!model) return [];
   const view = PaneViews.get(win);
   /** A workspace not shown since a restore: its saved split, the one it will show. */
-  const unvisited = (/** @type {string} */ id) => {
+  const unvisited = (id: string) => {
     const s = ww.unvisitedSplits(id);
     const n = s && (s.shown ?? s.last);
     return s ? (s.splits.find((x) => x.number === n) ?? s.splits[0] ?? null) : null;
@@ -277,20 +316,16 @@ function workspacesOf(win) {
 /**
  * How `win`'s workspace model stands against its live tabs (WindowWorkspaces.health); no
  * counts for a window without workspaces.
- * @param {BrowserWindow} win
  */
-function healthOf(win) {
+function healthOf(win: BrowserWindow) {
   const ww = WindowWorkspaces.get(win);
   if (!ww?.model) return { live: null, pendingMs: null, recovered: null, lastError: null };
   const { live, pendingMs, recovered, lastError } = ww.health();
   return { live, pendingMs, recovered, lastError };
 }
 
-/**
- * The report's update line: on or off, the install type, the last result; no URL or path.
- * @param {AboutData["updates"]} u
- */
-function updatesLine(u) {
+/** The report's update line: on or off, the install type, the last result; no URL or path. */
+function updatesLine(u: AboutData["updates"]) {
   const when = u.checkedAt ? new Date(u.checkedAt).toISOString() : "never";
   const result = u.offer
     ? `offer ${u.offer.line}${u.offer.urgent ? " (security)" : ""}`
@@ -301,11 +336,8 @@ function updatesLine(u) {
   );
 }
 
-/**
- * The report's line of the "APIs" section: the page's own words, which name no service.
- * @param {ApisData} apis
- */
-function apisLine(apis) {
+/** The report's line of the "APIs" section: the page's own words, which name no service. */
+function apisLine(apis: ApisData) {
   return apis.counts ? apiCountsText(apis.counts) : "not used in a private window";
 }
 
@@ -325,21 +357,23 @@ export const AboutVimma = {
   },
 
   /**
-   * Everything the page shows, read now. Never the control token, page URLs or titles.
-   * @param {BrowserWindow} win  the browser window the page is in (its workspaces are listed)
-   * @param {{ tab?: string | null }} [options]  `tab`: the uuid `:route` passes (routing)
-   * @returns {Promise<AboutData>}
+   * Everything the page shows, read now. Never the control token, page URLs or titles. `win`:
+   * the browser window the page is in (its workspaces are listed); `tab`: the uuid `:route`
+   * passes (routing).
    */
-  async collect(win, { tab = null } = {}) {
+  async collect(
+    win: BrowserWindow,
+    { tab = null }: { tab?: string | null } = {},
+  ): Promise<AboutData> {
     const app = lazy.AppConstants;
     const keymap =
       ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
     const configPath = ConfigHost.path;
     const theme = ThemeHost.status;
     // A normal window's page lists no private window (private-workspace decision 8b).
-    const windows = /** @type {BrowserWindow[]} */ (
-      lazy.BrowserWindowTracker.orderedWindows
-    ).filter((w) => w === win || !lazy.PrivateBrowsingUtils.isWindowPrivate(w));
+    const windows = (lazy.BrowserWindowTracker.orderedWindows as BrowserWindow[]).filter(
+      (w) => w === win || !lazy.PrivateBrowsingUtils.isWindowPrivate(w),
+    );
     return {
       version: {
         vimma: app.MOZ_APP_VERSION_DISPLAY,
@@ -399,20 +433,16 @@ export const AboutVimma = {
   /**
    * The workspace lines of the report past its first: a restore pending or never finished, the
    * last rebuild error. The page shows them under the workspace count.
-   * @param {AboutData} data
-   * @returns {string[]}
    */
-  workspaceNotes(data) {
+  workspaceNotes(data: AboutData): string[] {
     return workspaceReport(data.workspaces).slice(1);
   },
 
   /**
    * The plain-text report `:bug` copies: everything but the binding table's defaults, with URLs
    * and paths under $HOME redacted.
-   * @param {AboutData} data
-   * @returns {string}
    */
-  report(data) {
+  report(data: AboutData): string {
     const v = data.version;
     const lines = [
       "about:vimma report",

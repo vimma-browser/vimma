@@ -4,8 +4,8 @@
 
 /** Vimma's modules by chrome:// URL, for ChromeUtils.importESModule (types/firefox.d.ts). */
 interface VimmaModules {
-  "chrome://browser/content/vimma/about/AboutVimma.sys.mjs": typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mjs");
-  "chrome://browser/content/vimma/about/about.mjs": typeof import("../src/browser/base/content/vimma/about/about.mjs");
+  "chrome://browser/content/vimma/about/AboutVimma.sys.mjs": typeof import("../src/browser/base/content/vimma/about/AboutVimma.sys.mts");
+  "chrome://browser/content/vimma/about/about.mjs": typeof import("../src/browser/base/content/vimma/about/about.mts");
   "chrome://browser/content/vimma/actors/AgentActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/AgentActors.sys.mjs");
   "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
   "chrome://browser/content/vimma/actors/VimmaChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaChild.sys.mjs");
@@ -253,7 +253,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/urlbar-queries.mjs": typeof import("../src/browser/base/content/vimma/host/urlbar-queries.mjs");
   "chrome://browser/content/vimma/host/window-state.mjs": typeof import("../src/browser/base/content/vimma/host/window-state.mjs");
   "chrome://browser/content/vimma/host/workspace-ops.mjs": typeof import("../src/browser/base/content/vimma/host/workspace-ops.mjs");
-  "chrome://browser/content/vimma/omarchy/OmarchyHook.sys.mjs": typeof import("../src/browser/base/content/vimma/omarchy/OmarchyHook.sys.mjs");
+  "chrome://browser/content/vimma/omarchy/OmarchyHook.sys.mjs": typeof import("../src/browser/base/content/vimma/omarchy/OmarchyHook.sys.mts");
   "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mts");
   "chrome://browser/content/vimma/search/UrlbarRows.sys.mjs": typeof import("../src/browser/base/content/vimma/search/UrlbarRows.sys.mts");
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs");
