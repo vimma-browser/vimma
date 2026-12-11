@@ -5,8 +5,8 @@ import { parseConfig } from "../src/config/config.ts";
 
 describe("keymap messages name the actions as written", () => {
   test("`prefix`, which names no action, rewrites nothing in a message", () => {
-    // Only an alias (prev_workspace) is put back for its canonical name; `prefix` resolves to
-    // none, so the word "undefined" in the message stays as it is.
+    // Only a name that resolves to another action's name (an alias such as prev_workspace, or a
+    // dotted id) is put back; `prefix` resolves to none, so "undefined" in the message stays.
     expect(parseConfig('[keys]\nprefix = "ctrl+a"\nnew_tab = "ctrl+undefined"\n').errors).toEqual([
       {
         line: 3,
