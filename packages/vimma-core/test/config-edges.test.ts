@@ -197,6 +197,33 @@ describe("rawUpdatesCheck", () => {
       rawUpdatesCheck(cfg("[ui]", "x = 9223372036854775807", "[updates]", "check = false")),
     ).toBe(false);
   });
+
+  // docs/specs/whats-new.md decision 11: `whats_new` is a key of [updates], so a file that sets
+  // only it says nothing about `check`; a near miss of either may still mean `check = false`.
+  test.each([
+    [cfg("[updates]", "whats_new = false"), "missing"],
+    [cfg("[updates]", "whats_new = false", "check = false"), false],
+    [cfg("[updates]", "whats_new = 1"), "missing"],
+    [cfg("[updates]", "whats_new = false", "chekc = false"), null],
+    [cfg("[updates]", "whats_nwe = false"), null],
+  ])("%j reads as %j", (text, expected) => {
+    expect(rawUpdatesCheck(text)).toBe(expected);
+  });
+});
+
+describe("[updates] whats_new", () => {
+  test("defaults to true, and false turns the message off", () => {
+    expect(mergeWithDefaults({}).updates.whatsNew).toBe(true);
+    const r = parseConfig(cfg("[updates]", "whats_new = false"));
+    expect(r.errors).toEqual([]);
+    expect(r.config?.updates).toEqual({ check: true, whatsNew: false });
+  });
+
+  test("is a boolean", () => {
+    expect(problems(cfg("[updates]", "whats_new = 1"))).toEqual([
+      [3, "updates.whats_new", "expected a boolean, got an integer"],
+    ]);
+  });
 });
 
 describe("appendRouteText", () => {

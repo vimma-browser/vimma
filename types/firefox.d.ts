@@ -733,6 +733,8 @@ interface LazyModules {
     setCustomTabValue(tab: MozTabbrowserTab, key: string, value: string): void;
     deleteCustomTabValue(tab: MozTabbrowserTab, key: string): void;
     getCustomWindowValue(win: Window, key: string): string;
+    /** Fulfilled once the startup restore is done, or found nothing to restore. */
+    readonly promiseAllWindowsRestored: Promise<void>;
     setCustomWindowValue(win: Window, key: string, value: string): void;
     getClosedTabDataForWindow(win: Window): SessionClosedTab[];
     getClosedTabData(options?: { private?: boolean }): SessionClosedTab[];
@@ -2598,6 +2600,11 @@ interface nsIJSCID {
   /** The class's one object, made on the first call. */
   getService<T>(iid: nsIJSIID<T>): T;
 }
+// engine/browser/components/nsIBrowserHandler.idl: true for the session in which a new profile
+// first started (BrowserContentHandler, OVERRIDE_NEW_PROFILE).
+interface nsIBrowserHandler {
+  firstRunProfile: boolean;
+}
 // engine/xpcom/base/nsID.h: a class or interface id (Components.ID, Services.uuid).
 interface nsID {
   toString(): string;
@@ -2614,6 +2621,7 @@ interface XPCOMClasses {
   "@mozilla.org/alert-notification;1": nsIJSCID;
   "@mozilla.org/alerts-service;1": nsIJSCID;
   "@mozilla.org/binaryinputstream;1": nsIJSCID;
+  "@mozilla.org/browser/clh;1": nsIJSCID;
   "@mozilla.org/browser/shell-service;1": nsIJSCID;
   "@mozilla.org/cookieJarSettings;1": nsIJSCID;
   "@mozilla.org/consoleAPI-storage;1": nsIJSCID;
@@ -2684,6 +2692,7 @@ interface XPCOMInterfaces {
     readonly OPEN_NEWTAB: number;
     readonly OPEN_NEWWINDOW: number;
   };
+  nsIBrowserHandler: nsIJSIID<nsIBrowserHandler>;
   nsIClipboardHelper: nsIJSIID<nsIClipboardHelper>;
   nsIStyleSheetService: nsIJSIID<nsIStyleSheetService>;
   nsICommandLine: nsIJSIID<nsICommandLine> & {

@@ -85,8 +85,9 @@ export type UserConfig = {
   scroll?: { step?: number };
   /** where the private workspace is shown (docs/specs/private-swap.md) */
   private?: { placement?: "swap" | "window" };
-  /** update checks (docs/specs/m6a-updater.md) */
-  updates?: { check?: boolean };
+  /** update checks (docs/specs/m6a-updater.md) and the message after an update
+   * (docs/specs/whats-new.md) */
+  updates?: { check?: boolean; whats_new?: boolean };
   /**
    * Firefox's toolbar at startup (docs/specs/toolbar-toggle.md), its Bookmarks Toolbar
    * (docs/specs/bookmarks-toolbar-hidden.md) and Vimma's outline beside a PDF
@@ -664,7 +665,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
   },
   statusbar: { tab: true },
   passwords: { save: true, fill_on_load: true, manager: "auto", fill_command: "" },
-  updates: { check: true },
+  updates: { check: true, whats_new: true },
   // docs/specs/vimma-mcp.md, decision 26. No `enabled`: left out, `:mcp on|off` decides.
   mcp: {
     workspace: "agent",
@@ -1196,6 +1197,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "check",
             c.updates.check,
             "false stops every update check, even when this file has a mistake",
+          ),
+          set(
+            "whats_new",
+            c.updates.whats_new,
+            "false: no message after an update; :whatsnew still shows what changed",
           ),
         ]),
       ],

@@ -1,7 +1,8 @@
 # Spec: whats-new
 
-Status: accepted (Delivery 1 to 3 built: the rule in `whats-new.ts`, the pref, the notes
-bundled by `tools/whats-new/`, and the page with `:whatsnew`) · Area:
+Status: accepted (Delivery 1 to 4 built: the rule in `whats-new.ts`, the pref, the notes
+bundled by `tools/whats-new/`, the page with `:whatsnew`, and the message with
+`[updates] whats_new`) · Area:
 `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
 `src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, the `about:vimma-whatsnew` page
@@ -44,7 +45,9 @@ noise.
 ## Behaviour
 
 Every behaviour below holds only while `vimma.feature.whatsNew` is `true`. While it is `false`,
-none of it shows: no message, no command, no page, no `config.toml` key and no pref written.
+none of it shows: no message, no command, no page and no pref written. `[updates] whats_new` is
+accepted in `config.toml` but does nothing, because `[updates]` refuses a key it does not know
+(it may be a misspelt `check`), so a file that sets it must load whether the flag is on or off.
 "Version" means Vimma's version (`AppConstants.MOZ_APP_VERSION_DISPLAY`, `0.1.31`), never the
 Firefox version.
 
@@ -62,7 +65,11 @@ Firefox version.
    `Vimma 0.3.1 · :whatsnew shows what changed in 4 releases`. It is shown once per version,
    across restarts; it never takes focus or keys; `:messages` keeps it. It waits as the update
    message does ([update-notices](update-notices.md), Behaviour 2): with no browser window
-   focused, or over a page in DOM full screen. It is not shown in a private window, and it
+   focused, or over a page in DOM full screen; and while the update message shows, because the
+   notice area holds one message at a time. It also waits for the startup restore of the
+   session and for the window's workspaces, because a window restored into the agent
+   workspace would otherwise show it for a moment before the restore makes that workspace the
+   one shown. It is not shown in a private window, and it
    waits while the agent workspace is the active workspace. An update whose releases hold no
    hand-written line shows no message and leaves the seen version as it is, so the next
    message counts those releases too and the page groups them with the later ones.
@@ -300,6 +307,11 @@ Firefox version.
     as new, because its user would not hear of the feature before the next release with a
     hand-written line; telling a new profile in the first-run setup's last step, because the
     setup already is what a new profile reads and the message comes with its first update.
+    A profile with no saved milestone counts as new too, because Firefox checks the milestone,
+    and sets the first-run signal, only when the first window opens without an address
+    (`getFirstWindowArgs`): a first start with one, such as a link opened from another
+    application, leaves the signal off and the milestone unsaved, and an existing profile that
+    was always started that way is told nothing rather than a new one being told.
 
 ## Security and privacy
 
@@ -336,8 +348,9 @@ Written first and seen to fail.
 - **Vitest (`tools/whats-new/test/`):** the build step keeps hand-written items before
   release-please's, drops hidden sections, keeps 20 entries, carries the date, the Firefox
   version and the security mark, and fails on a changelog it cannot parse.
-- **Mochitest (`tests/browser/browser_vimma_whats_new.js`):** with the pref off, no message,
-  no `:whatsnew` and no pref written; with it on and an older seen version, the message shows
+- **Mochitest (`tests/browser/browser_vimma_whats_new.js`, and
+  `browser_vimma_whats_new_message.js` for the message and `[updates] whats_new`):** with the
+  pref off, no message, no `:whatsnew` and no pref written; with it on and an older seen version, the message shows
   once and not after a restart of the module; `:whatsnew` opens the page, selects it when
   open, and sets the seen version; the page renders a line holding `<script>` as text; no
   message in a private window; with the agent workspace active the message waits, and

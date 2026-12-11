@@ -31,6 +31,24 @@ function inAgentWorkspace(win: BrowserWindow): boolean {
   return !!agent && WindowWorkspaces.get(win)?.model?.active === agent.id;
 }
 
+/** The windows whose workspaces were built, or found to have none. */
+const built = new WeakSet<object>();
+
+/**
+ * Whether the message after an update waits in `win` because of its workspaces (decision 14):
+ * it shows the agent workspace, or may yet, while its workspaces are not built or a session
+ * restore into it is under way, which can bring the agent workspace back as the one shown.
+ */
+export function workspaceHoldsMessage(win: BrowserWindow): boolean {
+  const ww = WindowWorkspaces.get(win);
+  if (!ww) return true;
+  if (!built.has(ww)) {
+    ww.ready.then(() => built.add(ww));
+    return true;
+  }
+  return ww.health().pending || inAgentWorkspace(win);
+}
+
 /**
  * Leaves the agent workspace for the one shown before it (decision 14), or the next one when it
  * was shown first. The cycle and the alternate both pass over the agent workspace.

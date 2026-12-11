@@ -178,8 +178,10 @@ add_task(async function with_the_feature_off_nothing_of_it_shows() {
 });
 
 add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
-  await featureOn();
+  // Set before the feature is on: turning it on lets the session read the seen version, as a
+  // start does, for the message after an update (Delivery 4).
   Services.prefs.setStringPref(SEEN, "0.2.7");
+  await featureOn();
   Assert.ok(await helpShowsWhatsNew(), "ctrl+b ? lists whats_new while the feature is on");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
   runCommand("whatsnew");
