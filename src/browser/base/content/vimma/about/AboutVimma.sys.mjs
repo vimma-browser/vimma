@@ -336,6 +336,7 @@ export const AboutVimma = {
     const keymap =
       ConfigHost.keymap ?? compileKeymap({}, { mac: Services.appinfo.OS === "Darwin" });
     const configPath = ConfigHost.path;
+    const hiddenNames = whatsNewHiddenNames();
     const theme = ThemeHost.status;
     // A normal window's page lists no private window (private-workspace decision 8b).
     const windows = /** @type {BrowserWindow[]} */ (
@@ -368,7 +369,7 @@ export const AboutVimma = {
       },
       bindings: bindingTable(keymap)
         // docs/specs/whats-new.md: no whats_new row while its feature is off.
-        .filter((r) => !whatsNewHiddenNames().includes(r.name))
+        .filter((r) => !hiddenNames.includes(r.name))
         .map((r) => ({
           name: r.name,
           group: r.group,

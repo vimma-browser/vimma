@@ -3,12 +3,15 @@
 Vimma's status bar, pickers, side panel and overlays run with full browser privileges and show
 text that pages, add-ons and bookmarks choose.
 
-- C1. Page titles, add-on names, bookmark titles and the downloads picker's file names, hosts,
-  verdicts and paths (D1) **must** be set as text (`textContent`), **never** parsed as HTML.
+- C1. Page titles, add-on names, bookmark titles, the downloads picker's file names, hosts,
+  verdicts and paths (D1), and the release notes on about:vimma-whatsnew, whose links the page
+  builds itself to the project on GitHub only, **must** be set as text (`textContent`),
+  **never** parsed as HTML.
   [`page_titles_with_html_stay_text`](../../tests/browser/browser_vimma_security_invariants.js),
   [`names_with_html_are_text`](../../tests/browser/browser_vimma_addons.js),
   [`test_names_with_html_stay_text`](../../tests/browser/browser_vimma_downloads.js),
   [`toggles_in_the_side_panels_slot_one_panel_at_a_time`](../../tests/browser/browser_vimma_bookmarks.js),
+  [`whatsnew_opens_the_page_since_the_seen_version`](../../tests/browser/browser_vimma_whats_new.js),
   [`never parses strings as HTML: page titles, add-on and bookmark names stay text`](../../tools/security/test/chrome-source.test.ts)
 - C2. Chrome code **never** builds code from text (`eval`, `Function`) and **never** starts a
   process, with three exceptions. First, the system's ClamAV scanners, `clamscan` (only

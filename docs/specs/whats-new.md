@@ -314,7 +314,9 @@ Firefox version.
 - **Agents.** The page is not opened in the agent workspace and the message waits while that
   workspace is active (decision 14), so an agent's tab list and screenshots never hold a
   tab the user did not put there. The notes are public text, so nothing secret is at stake.
-- Not in the scope of `docs/security/`: no control socket command, MCP tool, content actor,
+- The notes are untrusted text to the page (decision 7), recorded with the other chrome text in
+  `docs/security/06-chrome-ui-rendering.md`, C1.
+- Not otherwise in the scope of `docs/security/`: no control socket command, MCP tool, content actor,
   updater code path or workflow secret is added. The build step runs in the existing build
   and reads only the checkout.
 
