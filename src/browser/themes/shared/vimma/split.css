@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Split panes (docs/specs/m4-split-panes.md sub-spec 2, ADR-013), loaded by split/layout.mjs
+/* Split panes (docs/specs/m4-split-panes.md sub-spec 2, ADR-013), loaded by split/layout.mts
  * into every window. Places Firefox's active split-view panels at core layout() rectangles,
  * given in --vimma-pane-{x,y,w,h} by the host, overriding content-area.css's two-column rules.
  * Off under DOM fullscreen, where Firefox's own rule makes the deck-selected panel fill the

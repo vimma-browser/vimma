@@ -60,7 +60,7 @@ type FirefoxUpdater = NonNullable<Parameters<VimmaUpdatesApi["_setFirefox"]>[0]>
 /** How far Firefox got with a build (core/update-notices.mjs Stage). */
 type UpdateStage = ReturnType<FirefoxUpdater["stage"]>;
 
-/** A window's split view (split/PaneView.mjs); PaneViews.get(win) is undefined before it starts. */
+/** A window's split view (split/PaneView.mts); PaneViews.get(win) is undefined before it starts. */
 type PaneView = import("../../src/browser/base/content/vimma/split/PaneView.mjs").PaneView;
 /**
  * A tab as PaneView types it: a real tab, with its panel (`linkedPanel` set), which the tabs a test

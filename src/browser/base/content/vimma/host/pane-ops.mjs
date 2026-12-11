@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The pane keys (docs/specs/m4-split-panes.md, sub-specs 3 and 5) over the window's PaneView
-// (split/PaneView.mjs), and the tiling layouts (docs/specs/tiling-layouts.md). Each returns the
+// (split/PaneView.mts), and the tiling layouts (docs/specs/tiling-layouts.md). Each returns the
 // text to show (a refusal, or a layout's name), or null.
 
 import { closest, describeAction } from "../core/actions.mjs";
