@@ -50,6 +50,7 @@ export const MARKDOWN_TESTS = Object.freeze([
   "tools/release/test/changelog.test.ts",
   "tools/security/test/check-doc-links.test.ts",
   "tools/security/test/doc-index.test.ts",
+  "tools/whats-new/test/whats-new.test.ts",
 ]);
 
 /**

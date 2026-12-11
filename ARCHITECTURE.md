@@ -248,6 +248,7 @@ they test.
 | `tools/package/`            | Release packages (tarball, AppImage, `.deb`, `.rpm`, PKGBUILD, Nix, Flatpak, dmg, SBOM), repositories.      |
 | `tools/update/`             | The update manifest, MAR files and signing certificates.                                                    |
 | `tools/version-files/`      | The app version files the build reads.                                                                      |
+| `tools/whats-new/`          | The release notes bundled into the build for `:whatsnew`, and the changelog parser it shares with releases. |
 | `tools/branding/`           | Generated brand strings and icon rendering.                                                                 |
 | `tools/sites/`              | The site-compatibility suite, live and from recorded pages.                                                 |
 | `tools/bench/`              | The key-to-action benchmark and its regression gate.                                                        |

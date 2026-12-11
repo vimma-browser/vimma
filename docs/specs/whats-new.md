@@ -1,6 +1,7 @@
 # Spec: whats-new
 
-Status: accepted (Delivery 1 built: the rule in `whats-new.ts` and the pref) · Area:
+Status: accepted (Delivery 1 and 2 built: the rule in `whats-new.ts`, the pref, and the
+notes bundled by `tools/whats-new/`) · Area:
 `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
 `src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, the `about:vimma-whatsnew` page
@@ -198,9 +199,12 @@ Firefox version.
    binary exactly and cause no request. It reuses the parser in `tools/release/changelog.ts`
    so that the release notes and the bundled notes cannot disagree on what an entry holds, and
    it runs in `npm run import`, where `tools/version-files` already turns `surfer.json` into
-   generated files. Rejected: fetching the notes from GitHub or vimma.dev when the page opens,
-   because the request would tell a server that this address runs Vimma, which version it runs
-   and which it came from, and the page would be empty offline.
+   generated files. (Since changed: the parser moved from `tools/release/changelog.ts` to
+   `tools/whats-new/changelog-entries.ts`, which both import, because the browser jobs skip a
+   change under `tools/release/`, and a step of `npm run import` must not depend on one.)
+   Rejected: fetching the notes from GitHub or vimma.dev when the page opens, because the
+   request would tell a server that this address runs Vimma, which version it runs and which it
+   came from, and the page would be empty offline.
 4. **Twenty releases, then a link.** The build carries the newest 20 entries, because the whole
    changelog is 289 kB and grows with every release, while a user rarely skips more than a few
    releases; older ones are one link away. Rejected: the whole file, for its size; only the
