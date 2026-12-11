@@ -237,7 +237,8 @@ describe("chrome code", () => {
     expect(text.match(/runFixed\(/g)).toHaveLength(3);
     expect(text).toContain(
       "async function runFixed(\n  path: string,\n  args: readonly string[],\n" +
-        "  { workdir, keep, ms = VERSION_MS }: { workdir: string; keep: number; ms?: number },\n",
+        "  { workdir, keep, ms = VERSION_MS }: { workdir: string; keep: number; ms?: number },\n" +
+        "): Promise<{ stdout: string; stderr: string; exitCode: number | null; late?: true } | null> {",
     );
     expect(text).toContain(
       "const ran = await runFixed(r.path, cli.versionArgs, { workdir: await runBase(), keep: 400 });",
