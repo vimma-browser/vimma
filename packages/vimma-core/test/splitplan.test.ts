@@ -15,10 +15,12 @@ import {
 import type { Panes } from "../src/panes/panes.ts";
 import type { SplitGroupState, SplitPlan } from "../src/panes/splitplan.ts";
 
+/** `strip` defaults to `members`: a block whose tabs are in the panels' order. */
 const group = (s: Partial<SplitGroupState> = {}): SplitGroupState => ({
   members: [],
   active: [],
   hidden: [],
+  strip: s.members ?? [],
   ...s,
 });
 
@@ -30,6 +32,7 @@ const EMPTY = {
   deactivate: [],
   hideVisually: [],
   showVisually: [],
+  strip: [],
 };
 
 /** Splits right repeatedly: x[t0, t1, …]. */
@@ -45,31 +48,45 @@ const ws = (panes: Panes | null, extra: string[] = []) => ({
   panes,
 });
 
+/** Applies a moveBefore sequence to `list`, as the host does to the panels or the block. */
+function moveAll(list: string[], steps: readonly { tab: string; before: string | null }[]) {
+  let out = list.slice();
+  for (const { tab, before } of steps) {
+    expect(out).toContain(tab);
+    out = out.filter((t) => t !== tab);
+    const at = before === null ? out.length : out.indexOf(before);
+    expect(at).toBeGreaterThanOrEqual(0);
+    out.splice(at, 0, tab);
+  }
+  return out;
+}
+
 /**
  * What Firefox and the host end up with after the host applies `plan` in order: membership
- * (a rebuild keeps the remaining members in order and appends the joiners; fewer than two
- * members dissolve the wrapper), then the moveBefore sequence, then the flags.
+ * (a rebuild keeps the remaining members in panel order, in the panels and in the block, and
+ * appends the joiners; `addTabs` appends them to both; fewer than two members dissolve the
+ * wrapper), then the moveBefore sequences of the panels and of the block, then the flags.
  */
 function apply(cur: SplitGroupState, plan: SplitPlan): SplitGroupState {
   let members = cur.members.slice();
-  if (plan.leave.length || plan.join.length) {
+  let strip = cur.strip.slice();
+  if (plan.leave.length) {
     members = [...members.filter((t) => !plan.leave.includes(t)), ...plan.join];
-    if (members.length < 2) members = [];
+    strip = members.slice();
+  } else if (plan.join.length) {
+    members = [...members, ...plan.join];
+    strip = [...strip, ...plan.join];
   }
-  for (const { tab, before } of plan.order) {
-    expect(members).toContain(tab);
-    members = members.filter((t) => t !== tab);
-    const at = before === null ? members.length : members.indexOf(before);
-    expect(at).toBeGreaterThanOrEqual(0);
-    members.splice(at, 0, tab);
-  }
+  if (members.length < 2) members = strip = [];
+  members = moveAll(members, plan.order);
+  strip = moveAll(strip, plan.strip);
   const active = new Set(cur.active);
   for (const t of plan.activate) active.add(t);
   for (const t of plan.deactivate) active.delete(t);
   const hidden = new Set(cur.hidden);
   for (const t of plan.hideVisually) hidden.add(t);
   for (const t of plan.showVisually) hidden.delete(t);
-  return { members, active: [...active], hidden: [...hidden] };
+  return { members, active: [...active], hidden: [...hidden], strip };
 }
 
 describe("planSplit", () => {
@@ -186,6 +203,93 @@ describe("planSplit", () => {
   });
 });
 
+describe("planSplit: the block in the tab strip (pane-order)", () => {
+  test("a block already in reading order moves no tab", () => {
+    const plan = planSplit(
+      ws(across(["a", "b", "c"])),
+      group({ members: ["a", "b", "c"], active: ["a", "b", "c"] }),
+    );
+    expect(plan.strip).toEqual([]);
+  });
+
+  test("a split right of the first of two panes puts the new tab right after it", () => {
+    // a | b, split right on a: a | c | b. addTabs appends c, so the block holds a b c.
+    const left = focus(across(["a", "b"]), "left");
+    const tree = split(left, left.focus, "vertical", "c");
+    expect(leaves(tree).map((l) => l.tab)).toEqual(["a", "c", "b"]);
+    const cur = group({ members: ["a", "b"], active: ["a", "b"] });
+    const plan = planSplit(ws(tree), cur);
+    expect(plan.join).toEqual(["c"]);
+    expect(plan.strip).toHaveLength(1);
+    expect(apply(cur, plan).strip).toEqual(["a", "c", "b"]);
+  });
+
+  test("a swap exchanges the two tabs in the block with one move", () => {
+    const tree = swap(focus(across(["a", "b"]), "left"), "right"); // x[b, a]
+    const cur = group({ members: ["a", "b"], active: ["a", "b"] });
+    const plan = planSplit(ws(tree), cur);
+    expect(plan.strip).toHaveLength(1);
+    expect(apply(cur, plan).strip).toEqual(["b", "a"]);
+  });
+
+  test("the block follows the tree's order, not the panels' order", () => {
+    // The panels are in reading order already; only the block is not.
+    const plan = planSplit(
+      ws(across(["a", "b", "c"])),
+      group({ members: ["a", "b", "c"], strip: ["c", "b", "a"], active: ["a", "b", "c"] }),
+    );
+    expect(plan.order).toEqual([]);
+    expect(plan.strip).toHaveLength(2);
+  });
+
+  test("a layout change plans the fewest moves", () => {
+    // a b c d -> b c d a: one tab out of place, one move.
+    const cur = group({ members: ["a", "b", "c", "d"], active: ["a", "b", "c", "d"] });
+    const plan = planSplit(ws(across(["b", "c", "d", "a"])), cur);
+    expect(plan.strip).toEqual([{ tab: "a", before: null }]);
+    expect(apply(cur, plan).strip).toEqual(["b", "c", "d", "a"]);
+  });
+
+  test("a tab that joins in place of a leaving one takes its place in the block", () => {
+    // a | b | c with b's pane now showing d: the rebuild holds a c d, the block a d c.
+    const tree = setPaneTab(across(["a", "b", "c"]), "p2", "d");
+    expect(leaves(tree).map((l) => l.tab)).toEqual(["a", "d", "c"]);
+    const cur = group({ members: ["a", "b", "c"], active: ["a", "b", "c"] });
+    const plan = planSplit(ws(tree, ["b"]), cur);
+    expect([plan.join, plan.leave]).toEqual([["d"], ["b"]]);
+    expect(plan.strip).toHaveLength(1);
+    expect(apply(cur, plan).strip).toEqual(["a", "d", "c"]);
+  });
+
+  test("a rebuild for a leaving tab is planned from the kept members in panel order", () => {
+    // Panels a b c d, block d c b a; c leaves. The rebuild makes both a b d.
+    const tree = across(["b", "a", "d"]);
+    const cur = group({
+      members: ["a", "b", "c", "d"],
+      strip: ["d", "c", "b", "a"],
+      active: ["a", "b", "c", "d"],
+    });
+    const plan = planSplit(ws(tree, ["c"]), cur);
+    expect(plan.leave).toEqual(["c"]);
+    expect(plan.strip).toHaveLength(1);
+    expect(apply(cur, plan).strip).toEqual(["b", "a", "d"]);
+  });
+
+  test("a member the strip does not list is taken as the block's last tab", () => {
+    const cur = group({ members: ["a", "b", "c"], strip: ["b", "a"], active: ["a", "b", "c"] });
+    const plan = planSplit(ws(across(["a", "b", "c"])), cur);
+    // b a c: one move; taken as first (c b a) it would need two.
+    expect(plan.strip).toHaveLength(1);
+    expect(moveAll(["b", "a", "c"], plan.strip)).toEqual(["a", "b", "c"]);
+  });
+
+  test("a block that lists a tab twice is refused", () => {
+    expect(() =>
+      planSplit(ws(across(["a", "b"])), group({ members: ["a", "b"], strip: ["a", "a"] })),
+    ).toThrow(PlanError);
+  });
+});
+
 // ---- properties ----
 
 const TABS = ["a", "b", "c", "d", "e", "f", "g"];
@@ -234,10 +338,18 @@ const currentArb = fc
     fc.shuffledSubarray([...TABS, "x", "y"]),
     fc.subarray([...TABS, "x", "y"]),
     fc.subarray([...TABS, "x", "y"]),
+    fc.nat(),
   )
-  .map(([members, active, hidden]) =>
-    group({ members: members.length < 2 ? [] : members, active, hidden }),
-  );
+  .map(([members, active, hidden, seed]) => {
+    const kept = members.length < 2 ? [] : members;
+    // The block: the same tabs in an order of their own (a rotation and maybe a reversal).
+    const turned = [
+      ...kept.slice(seed % (kept.length || 1)),
+      ...kept.slice(0, seed % (kept.length || 1)),
+    ];
+    const strip = seed % 2 ? turned.reverse() : turned;
+    return group({ members: kept, active, hidden, strip });
+  });
 
 function target(w: { tabs: string[]; panes: Panes | null }) {
   const tabs = w.panes ? leaves(w.panes).map((l) => l.tab) : [];
@@ -257,6 +369,7 @@ describe("planSplit properties", () => {
         const t = target(w);
         const after = apply(cur, planSplit(w, cur));
         expect(after.members).toEqual(t.members);
+        expect(after.strip).toEqual(t.members);
         expect([...after.hidden].sort()).toEqual([...t.hidden].sort());
         // every tab we manage (leaves, old members, hidden panels) is active iff a visible leaf
         for (const tab of new Set([...t.tabs, ...cur.members, ...cur.hidden])) {
@@ -298,6 +411,7 @@ describe("planSplit properties", () => {
         expect(plan.hideVisually.filter((x) => plan.showVisually.includes(x))).toEqual([]);
         const t = target(w);
         expect(plan.order.length).toBeLessThan(Math.max(1, t.members.length));
+        expect(plan.strip.length).toBeLessThan(Math.max(1, t.members.length));
         expect(size(plan)).toBeLessThanOrEqual(
           3 * (t.tabs.length + cur.members.length + cur.hidden.length),
         );

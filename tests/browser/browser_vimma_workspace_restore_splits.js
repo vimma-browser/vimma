@@ -320,3 +320,77 @@ add_task(async function a_hidden_split_that_loses_a_tab_before_its_visit_keeps_t
   );
   await BrowserTestUtils.closeWindow(w2);
 });
+
+// docs/specs/pane-order.md behaviour 13: a split's tabs come back in the panes' reading order.
+// Firefox saves the order inside a split as the tabs' order in the window, so a block saved in
+// order restores in order; one saved out of order (an older version's) is put in order once.
+add_task(async function a_restored_split_is_in_reading_order() {
+  const E = workspace("rs-o");
+  const w1 = await openWindow();
+  const ww1 = live(w1);
+  ww1.switchTo({ id: E.id });
+  await until(() => ww1.model.active === E.id, "E is shown");
+  const e1 = await openIn(w1, `${PAGE}?e1`);
+  /** @type {SplitTab[]} */
+  const rest = [];
+  for (const name of ["e2", "e3"]) {
+    const t = /** @type {SplitTab} */ (BrowserTestUtils.addTab(w1.gBrowser, `${PAGE}?${name}`));
+    await BrowserTestUtils.browserLoaded(t.linkedBrowser);
+    rest.push(t);
+  }
+  const [e2, e3] = rest;
+  Assert.ok(view(w1).split("vertical", { tab: e2 }).ok, "e1 | e2");
+  view(w1).focus("left");
+  Assert.ok(view(w1).split("vertical", { tab: e3 }).ok, "e1 | e3 | e2");
+  const uuid = (/** @type {MozTabbrowserTab} */ t) => SessionStore.getCustomTabValue(t, TAB_KEY);
+  const order = [e1, e3, e2].map(uuid);
+  const { winState } = await saved(w1, `${PAGE}?e1`);
+  await BrowserTestUtils.closeWindow(w1);
+
+  const urlAt = (/** @type {number} */ i) => winState.tabs[i].entries.at(-1)?.url;
+  const at = (/** @type {string} */ name) =>
+    winState.tabs.findIndex((t) => t.entries.at(-1)?.url === `${PAGE}?${name}`);
+  Assert.ok(at("e3") < at("e2"), "the block is saved in reading order");
+  // The same session with the block in the order the tabs were made: e1 e2 e3.
+  /** @type {SessionWindow} */
+  const older = JSON.parse(JSON.stringify(winState));
+  const [i2, i3] = [at("e2"), at("e3")];
+  [older.tabs[i2], older.tabs[i3]] = [older.tabs[i3], older.tabs[i2]];
+  if (older.selected === i2 + 1) older.selected = i3 + 1;
+  else if (older.selected === i3 + 1) older.selected = i2 + 1;
+  info(`saved: ${winState.tabs.map((_, i) => urlAt(i))}`);
+
+  for (const [what, state] of /** @type {[string, SessionWindow][]} */ ([
+    ["saved in order", winState],
+    ["saved out of order", older],
+  ])) {
+    const w = await openWindow();
+    await restoreInto(w, state);
+    await until(() => live(w).model.active === E.id, `${what}: E is shown`);
+    const byUuid = (/** @type {string} */ u) =>
+      /** @type {MozTabbrowserTab} */ (
+        w.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === u)
+      );
+    const tabs = order.map(byUuid);
+    await until(() => {
+      const panes = view(w).panes;
+      return !!panes && leaves(panes).length === 3;
+    }, `${what}: E's split is back`);
+    const panes = view(w).panes;
+    Assert.deepEqual(
+      panes ? leaves(panes).map((l) => l.tab) : [],
+      tabs.map((t) => t.linkedPanel ?? ""),
+      `${what}: the panes are e1 | e3 | e2`,
+    );
+    await until(
+      () =>
+        tabs.every((t, i) => w.gBrowser.tabs.indexOf(t) === w.gBrowser.tabs.indexOf(tabs[0]) + i),
+      `${what}: the block is e1 e3 e2 in the strip`,
+    );
+    Assert.ok(
+      tabs.every((t) => t.splitview && t.splitview === tabs[0].splitview),
+      `${what}: in one wrapper`,
+    );
+    await BrowserTestUtils.closeWindow(w);
+  }
+});

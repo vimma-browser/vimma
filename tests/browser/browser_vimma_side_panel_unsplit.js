@@ -726,6 +726,10 @@ add_task(async function a_reopened_tab_keeps_its_place_during_a_split() {
     "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
   );
   const closing = tab("a");
+  // Right before b: the earlier tasks leave the tabs in an order of their own (a split's tabs
+  // follow its panes, pane-order), and an index inside the split's block would put the reopened
+  // tab after the block (Tabbrowser.sys.mjs #insertTabAtIndex), not at its own index.
+  gBrowser.moveTabBefore(closing, tab("b"));
   const index = gBrowser.tabs.indexOf(closing);
   Assert.ok(index < gBrowser.tabs.length - 1, "a is not the last tab");
   await TabStateFlusher.flush(closing.linkedBrowser);
