@@ -118,7 +118,7 @@ export const isTable = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
 /** `text` as an error repeats it: JSON-quoted, at most ECHO characters of it. */
-const echo = (text: string) =>
+export const echo = (text: string) =>
   JSON.stringify(text.length > ECHO ? `${text.slice(0, ECHO)}…` : text);
 
 /** Whether `text` is longer than `limit` bytes in UTF-8, stopping once it is. */

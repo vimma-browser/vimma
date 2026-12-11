@@ -23,13 +23,14 @@
 import {
   BOOKMARKS_FILE,
   MAX_BOOKMARK_DEPTH,
+  echo,
   lineUrl,
   readBookmarks,
   tableNameProblem,
   uniqueNamer,
 } from "./bookmarks-file.ts";
 import { cleanName, editBookmarkLines, scanBookmarkLines, writableUrl } from "./bookmarks-edit.ts";
-import { PLACES_ROOTS } from "../ui/bookmarks.ts";
+import { PLACES_ROOTS, formatBookmarkPath } from "../ui/bookmarks.ts";
 
 import type {
   BaseEntry,
@@ -412,6 +413,21 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const keepRemovals = input.keepRemovals === true;
   const s = scanBookmarkLines(text);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
+  // A path named twice ("a/x" and "a/ x") has no layout of lines that gives the merged order, so
+  // the file is refused with the reader's own error, at the same line.
+  for (const t of s.tables) {
+    const seen = new Map<string, number>();
+    for (const l of t.lines) {
+      const key = keyOf(l.folder ? "f" : "b", l.names);
+      const first = seen.get(key);
+      if (first === undefined) {
+        seen.set(key, l.line);
+        continue;
+      }
+      const shown = echo(formatBookmarkPath(l.names) + (l.folder ? "/" : ""));
+      return { ok: false, error: `${source}:${l.line}: same path as line ${first}: ${shown}` };
+    }
+  }
   const all = indexPlaces(places);
   const toolbar = all.get(PLACES_ROOTS.toolbar)?.node;
   const baseFolders = new Set(base.tables.map((t) => t.folder));
@@ -1084,7 +1100,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     for (let tries = 0; ; tries++) {
       const wrong = wrongFolders();
       if (!wrong.size) break;
-      if (tries > 2) return { error: "the merged order could not be written" };
+      if (tries > 2)
+        return { error: `${source}: the merged order could not be written; nothing written` };
       /** The topmost wrong folder a line is in (its own empty-folder line included), or null. */
       const groupOf = (l: Leaf) => {
         const depth = l.folder ? l.names.length : l.names.length - 1;

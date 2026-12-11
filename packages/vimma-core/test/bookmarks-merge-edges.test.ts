@@ -4,7 +4,7 @@
 // the refusals that write nothing. The everyday cases are in bookmarks-merge.test.ts.
 import { describe, expect, test } from "vitest";
 import { mergeOutside, UNTITLED_FOLDER } from "../src/config/bookmarks-merge.ts";
-import { MAX_BOOKMARK_DEPTH } from "../src/config/bookmarks-file.ts";
+import { MAX_BOOKMARK_DEPTH, readBookmarks } from "../src/config/bookmarks-file.ts";
 import { PLACES_ROOTS } from "../src/ui/bookmarks.ts";
 import {
   type Item,
@@ -1570,11 +1570,29 @@ describe("bookmarks.toml merge: what each pass over Places tells apart", () => {
 
   test("a file naming one path twice fails the merge, which writes nothing", () => {
     // "a/x" and "a/ x" are two keys of one path: no layout of the lines gives the merged order.
+    // The refusal is the reader's own, at the second line, so the status bar shows one text.
     const file = '[bookmarks.work]\n"a/x" = "https://x.example/"\n';
     const { base, tree } = agreed(file);
     const twice = `${file}"a/ x" = "https://y.example/"\n`;
     const r = merge({ text: twice, base, places: tree });
-    expect(r).toEqual({ ok: false, error: "the merged order could not be written" });
+    const error = 'bookmarks.toml:3: same path as line 2: "a/x"';
+    expect(r).toEqual({ ok: false, error });
+    const [read] = readBookmarks({ file: twice, config: null }).errors;
+    expect(`${read?.file}:${read?.line}: ${read?.message}`).toBe(error);
+  });
+
+  test("a file naming one folder twice fails the merge with the folder's path", () => {
+    const file = '[bookmarks.work]\n"e/" = ""\n"x" = "https://x.example/"\n';
+    const { base, tree } = agreed(file);
+    const twice = `${file}"e /" = ""\n`;
+    const r = merge({ text: twice, base, places: tree });
+    expect(r).toEqual({ ok: false, error: 'bookmarks.toml:4: same path as line 2: "e/"' });
+  });
+
+  test("a bookmark and a folder of one name are two paths, not one named twice", () => {
+    const file = '[bookmarks.work]\n"e/" = ""\n"e" = "https://e.example/"\n';
+    const { base, tree } = agreed(file);
+    expect(merge({ text: file, base, places: tree }).ok).toBe(true);
   });
 
   test("a Places bookmark without a URL stays in Places", () => {
