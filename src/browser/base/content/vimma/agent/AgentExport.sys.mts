@@ -11,16 +11,19 @@
 import { exportPlan, savedNotice } from "../core/agent-export.mjs";
 import { saveToDownloads } from "../services/SavedFile.sys.mjs";
 
-/** @import { ExportSource } from "../core/agent-export.mjs" */
+import type { ExportSource } from "../core/agent-export.mjs";
 
 /**
  * `e`, `E`, `:agent export [reply]`: writes the conversation, or task `task`'s reply, and
  * lists the file in the downloads list. Nothing is asked and nothing reaches the gate or the
  * model (behaviour 5).
- * @param {ExportSource} source @param {number | undefined} task  the task whose reply, for `e`
- * @returns {Promise<{ text: string, error?: true }>} the notice
+ * @param task  the task whose reply, for `e`
+ * @returns  the notice
  */
-export async function exportConversation(source, task) {
+export async function exportConversation(
+  source: ExportSource,
+  task: number | undefined,
+): Promise<{ text: string; error?: true }> {
   const plan = exportPlan(source, { now: Date.now(), ...(task === undefined ? {} : { task }) });
   if ("refused" in plan) return { text: plan.refused };
   try {
@@ -34,6 +37,6 @@ export async function exportConversation(source, task) {
     return { text: savedNotice(file, dir) };
   } catch (e) {
     console.error("vimma agent: the export failed", e);
-    return { text: `the export failed: ${/** @type {Thrown} */ (e)?.message ?? e}`, error: true };
+    return { text: `the export failed: ${(e as Thrown)?.message ?? e}`, error: true };
   }
 }

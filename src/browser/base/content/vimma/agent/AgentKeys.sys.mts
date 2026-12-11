@@ -11,7 +11,7 @@
 // desktop keyring (or, without one, the profile's key4.db, as for saved cards). Never a pref,
 // config.toml or a file of Vimma's. The key leaves this module only for the provider's request.
 
-const lazy = /** @type {Lazy<"OSKeyStore">} */ ({});
+const lazy = {} as Lazy<"OSKeyStore">;
 ChromeUtils.defineESModuleGetters(lazy, {
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
 });
@@ -26,23 +26,21 @@ const TRIGGER = "vimma_agent_key";
 /** Login storage (nsILoginManager), which the Services typings leave out. */
 const logins = () => Services.logins;
 
-/** @param {string} provider */
-const search = (provider) =>
+const search = (provider: string) =>
   logins()
     .searchLoginsAsync({ origin: KEY_ORIGIN, httpRealm: REALM })
-    .then((/** @type {nsILoginInfo[]} */ all) => all.filter((l) => l.username === provider));
+    .then((all: nsILoginInfo[]) => all.filter((l) => l.username === provider));
 
 /** OSKeyStore encrypts UTF-8 bytes and decrypts to them, one character a byte. */
-const fromBytes = (/** @type {string} */ s) =>
+const fromBytes = (s: string) =>
   new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
 
 export const AgentKeys = {
   /**
    * Store `key` for `provider` at `endpoint`, replacing any key it had.
-   * @param {string} provider  a name of `[[agent.providers]]`
-   * @param {string} key @param {string} endpoint
+   * @param provider  a name of `[[agent.providers]]`
    */
-  async set(provider, key, endpoint) {
+  async set(provider: string, key: string, endpoint: string) {
     if (!provider || !key) throw new Error("a provider and a key are needed");
     const origin = new URL(endpoint).origin;
     const cipher = await lazy.OSKeyStore.encrypt(JSON.stringify({ key, origin }));
@@ -50,7 +48,7 @@ export const AgentKeys = {
     login.init(KEY_ORIGIN, null, REALM, provider, cipher, "", "");
     const old = await search(provider);
     if (old.length) {
-      await logins().modifyLoginAsync(/** @type {nsILoginInfo} */ (old[0]), login);
+      await logins().modifyLoginAsync(old[0] as nsILoginInfo, login);
       for (const extra of old.slice(1)) await logins().removeLoginAsync(extra);
     } else {
       await logins().addLoginAsync(login);
@@ -60,10 +58,8 @@ export const AgentKeys = {
   /**
    * `provider`'s key for a request to `endpoint`, or null: none stored, or stored for another
    * origin. Only for the provider's request.
-   * @param {string} provider @param {string} endpoint
-   * @returns {Promise<string | null>}
    */
-  async get(provider, endpoint) {
+  async get(provider: string, endpoint: string): Promise<string | null> {
     const [login] = await search(provider);
     if (!login) return null;
     const stored = JSON.parse(fromBytes(await lazy.OSKeyStore.decrypt(login.password, TRIGGER)));
@@ -73,26 +69,21 @@ export const AgentKeys = {
 
   /**
    * What setup shows of a stored key: its last four characters (Behaviour 3).
-   * @param {string} provider @param {string} endpoint
-   * @returns {Promise<string | null>}
    */
-  async hint(provider, endpoint) {
+  async hint(provider: string, endpoint: string): Promise<string | null> {
     const key = await this.get(provider, endpoint);
     return key === null ? null : `key stored · ends …${[...key].slice(-4).join("")}`;
   },
 
-  /**
-   * @param {string} provider
-   * @returns {Promise<boolean>} whether there was a key
-   */
-  async delete(provider) {
+  /** @returns  whether there was a key */
+  async delete(provider: string): Promise<boolean> {
     const old = await search(provider);
     for (const login of old) await logins().removeLoginAsync(login);
     return old.length > 0;
   },
 
-  /** Whether `provider` has a key stored, without decrypting it. @param {string} provider */
-  async has(provider) {
+  /** Whether `provider` has a key stored, without decrypting it. */
+  async has(provider: string) {
     return (await search(provider)).length > 0;
   },
 };

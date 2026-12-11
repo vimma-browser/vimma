@@ -52,7 +52,7 @@ export const READ_PATH_PREF = "security.sandbox.content.read_path_whitelist";
 export const MAC_READ_PATH_PREF = "security.sandbox.content.mac.testing_read_path1";
 /** The config file a build reads and writes (ConfigHost.sys.mjs); unset, the installed one's. */
 export const CONFIG_PATH_PREF = "vimma.config.path";
-/** The vimma-ctl the agent CLI runs when none is beside the binary (AgentCli.sys.mjs). */
+/** The vimma-ctl the agent CLI runs when none is beside the binary (AgentCli.sys.mts). */
 export const VIMMA_CTL_PREF = "vimma.agent.cli.vimmaCtl";
 const CTL_CRATE = "tools/vimma-ctl";
 export const VIMMA_CTL_BINARY = `${CTL_CRATE}/target/release/vimma-ctl`;
