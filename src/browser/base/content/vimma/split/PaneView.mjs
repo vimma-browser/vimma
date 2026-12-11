@@ -79,7 +79,7 @@ import {
  *   tabContainer: Element, splitViews: Wrapper[],
  *   addTabSplitView: (tabs: Tab[], options?: object) => Wrapper,
  *   addTrustedTab: (url: string, options?: object) => Tab, unpinTab: (tab: Tab) => void,
- *   moveTabAfter: (tab: Tab, target: Tab) => void,
+ *   moveTabAfter: (tab: Tab, target: Tab) => void, moveTabBefore: (tab: Tab, target: Tab) => void,
  *   insertBrowser: (tab: MozTabbrowserTab) => void }} TabBrowser
  * @typedef {{ ok: true } | { ok: false, reason: string }} PaneResult
  * @typedef {object} Adoption  how splits made outside Vimma map onto workspaces (WindowWorkspaces)
@@ -1419,10 +1419,12 @@ export class PaneView {
       this.#panels.set(t, leaf.tab);
     }
     const ids = (/** @type {Tab[]} */ tabs) => tabs.map((t) => t.linkedPanel);
+    const strip = this.#currentWrapper()?.tabs.filter((t) => !t.closing) ?? [];
     const plan = planSplit(
       { tabs: ids(gBrowser.tabs.filter((t) => !t.closing)), panes },
       {
         members: ids(members),
+        strip: ids(strip),
         active: ids([...managed].filter((t) => t.linkedBrowser?.docShellIsActive)),
         hidden: ids([...managed].filter((t) => isHidden(win, t))),
       },
@@ -1436,6 +1438,7 @@ export class PaneView {
     if (focusTab && memberIds.has(focusTab.linkedPanel)) this.#select(focusTab);
     this.#membership(plan, members);
     this.#order(plan);
+    this.#orderStrip(plan, panes);
     if (focusTab) this.#select(focusTab);
     if (hidden) this.#sleep(/** @type {Panes} */ (panes));
     else {
@@ -1570,6 +1573,43 @@ export class PaneView {
           );
       if (ref === panel || panel.nextElementSibling === ref) continue;
       parent.moveBefore(panel, ref);
+    }
+  }
+
+  /**
+   * Puts the split's tabs in the tab strip in reading order (docs/specs/pane-order.md), moving
+   * each tab between tabs of its own wrapper: `moveTabBefore` and `moveTabAfter` keep a target
+   * inside the wrapper when the moved tab is in it (Tabbrowser.sys.mjs `#moveTabNextTo`), so the
+   * block keeps its place in the strip and the wrapper its id and panels (the split contract
+   * test). Then each tab that left goes right after the block (decision 12), whichever side of
+   * it the rebuild left it on (ADR-013).
+   * @param {SplitPlan} plan
+   * @param {Panes | null} panes
+   */
+  #orderStrip(plan, panes) {
+    const gBrowser = gBrowserOf(this.#win);
+    for (const { tab, before } of plan.strip) {
+      const t = this.#tab(tab);
+      const block = this.#currentWrapper()?.tabs.filter((m) => !m.closing) ?? [];
+      if (!t || !block.includes(t)) continue;
+      const ref = before ? this.#tab(before) : block.at(-1);
+      if (!ref || ref === t || !block.includes(ref)) continue;
+      if (before) gBrowser.moveTabBefore(t, ref);
+      else gBrowser.moveTabAfter(t, ref);
+    }
+    if (!plan.leave.length || !panes) return;
+    // The block's last tab. A split that ended (one pane left: no tree) places nothing.
+    const shown = new Set(leaves(panes).map((l) => l.tab));
+    let anchor = gBrowser.tabs.filter((t) => shown.has(t.linkedPanel) && !t.closing).at(-1);
+    // In strip order, so tabs that left together keep their order after the block. A hidden tab
+    // (leaving for another workspace) or a pinned one is not this strip's to move.
+    const leaving = new Set(plan.leave);
+    for (const t of gBrowser.tabs.filter((x) => leaving.has(x.linkedPanel))) {
+      if (!anchor || t.closing || t.hidden || t.pinned || t.splitview) continue;
+      if (gBrowser.tabs.indexOf(t) !== gBrowser.tabs.indexOf(anchor) + 1) {
+        gBrowser.moveTabAfter(t, anchor);
+      }
+      anchor = t;
     }
   }
 

@@ -1315,6 +1315,12 @@ interface Tabbrowser {
   readNotificationBox(browser?: MozBrowser): MozNotificationBox | null;
   moveTabForward(options?: { metricsContext?: unknown }): void;
   moveTabBackward(options?: { metricsContext?: unknown }): void;
+  /**
+   * Moves `tab` next to `target`, past `target`'s split view unless `tab` is itself in a split
+   * view, in which case it lands right next to `target` (Tabbrowser.sys.mjs `#moveTabNextTo`).
+   */
+  moveTabBefore(tab: MozTabbrowserTab, target: MozTabbrowserTab): void;
+  moveTabAfter(tab: MozTabbrowserTab, target: MozTabbrowserTab): void;
   // engine/browser/components/tabbrowser/TabMetrics.sys.mjs
   readonly TabMetrics: {
     readonly METRIC_SOURCE: { readonly KEYBOARD: string };

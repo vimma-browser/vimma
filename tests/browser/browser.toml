@@ -200,6 +200,8 @@ skip-if = ["artifact"]
 
 ["browser_vimma_pane_swap_resize.js"]
 
+["browser_vimma_pane_order.js"]
+
 ["browser_vimma_pane_focus.js"]
 
 ["browser_vimma_focus_urlbar.js"]

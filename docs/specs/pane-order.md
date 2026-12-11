@@ -1,8 +1,8 @@
 # Spec: pane-order
 
-Status: accepted · Area: core (`packages/vimma-core/src/panes/splitplan.ts`, `panes.ts`,
-`keys/actions.ts`), host (`split/PaneView.mjs`, `host/pane-ops.mjs`) · Upstream patches: none · ADR:
-none
+Status: accepted (Delivery 1 built: the tab order; Delivery 2, pane cycling, to come) · Area:
+core (`packages/vimma-core/src/panes/splitplan.ts`, `panes.ts`, `keys/actions.ts`), host
+(`split/PaneView.mjs`, `host/pane-ops.mjs`) · Upstream patches: none · ADR: none
 
 Issue: [#2184](https://github.com/vimma-browser/vimma/issues/2184)
 

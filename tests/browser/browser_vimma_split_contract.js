@@ -1026,3 +1026,54 @@ add_task(
     cleanup(tabs);
   },
 );
+
+add_task(async function moving_a_tab_before_another_of_its_three_tab_wrapper_keeps_the_wrapper() {
+  // docs/specs/pane-order.md decision 3: the host orders a split's tabs in the strip with
+  // moveTabBefore / moveTabAfter between tabs of one wrapper, which leave the wrapper's private
+  // #tabs (its panel list) in the old order. Pinned here: the wrapper, its id, its tabs and its
+  // panels all stay, and it activates again after another tab was shown.
+  await setWindowSize();
+  const tabs = await openTabs("m1", "m2", "m3");
+  const [m1, m2, m3] = tabs;
+  const wrapper = await split(tabs);
+  const id = wrapper.splitViewId;
+  const before = gBrowser.tabs.indexOf(m1);
+  const errors = collectErrors();
+
+  gBrowser.moveTabBefore(m3, m2);
+  Assert.deepEqual(names(wrapper.tabs), names([m1, m3, m2]), "m3 now sits between m1 and m2");
+  gBrowser.moveTabAfter(m1, m2);
+  Assert.deepEqual(names(wrapper.tabs), names([m3, m2, m1]), "moveTabAfter stays inside it too");
+  await TestUtils.waitForTick();
+  Assert.ok(wrapper.isConnected, "the wrapper stays");
+  Assert.equal(wrapper.splitViewId, id, "with its id");
+  Assert.ok(
+    tabs.every((t) => t.splitview === wrapper),
+    "every tab is still in the one wrapper",
+  );
+  Assert.deepEqual(
+    names(gBrowser.tabs.slice(before, before + 3)),
+    names([m3, m2, m1]),
+    "the block keeps its place in the strip",
+  );
+  Assert.equal(wrapper.panels.length, 3, "the wrapper still has three panels");
+  assertActive(tabs, "after the moves");
+
+  const other = (await openTabs("m4"))[0];
+  await BrowserTestUtils.switchTab(gBrowser, other);
+  Assert.ok(
+    tabs.every((t) => !panelOf(t).classList.contains("split-view-panel-active")),
+    "showing another tab suspends every panel",
+  );
+  await BrowserTestUtils.switchTab(gBrowser, m2);
+  await nextFrame();
+  assertActive(tabs, "back on the split");
+  Assert.deepEqual(names(gBrowser.splitViewBrowsers).sort(), names(tabs).sort(), "three browsers");
+  errors.stop();
+  Assert.deepEqual(
+    errors.errors.filter((e) => /tabsplitview|Tabbrowser|tabbox/.test(e)),
+    [],
+    "no errors",
+  );
+  cleanup([...tabs, other]);
+});
