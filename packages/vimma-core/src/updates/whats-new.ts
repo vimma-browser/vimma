@@ -1,0 +1,154 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// What's new after an update (docs/specs/whats-new.md): whether to say once that Vimma is a new
+// version, what the seen version becomes, and how `:whatsnew` groups the bundled releases. Pure
+// rules (decision 6); the host brings the prefs, the windows and the bundled notes, and does
+// nothing of this while FEATURE_PREF is off.
+
+import { compareVersions } from "../control/ctl-version.ts";
+import type { InstallType } from "./updates.ts";
+
+/** Off until releases come at most once a week (decision 13). */
+export const FEATURE_PREF = "vimma.feature.whatsNew";
+/** The newest Vimma version whose notes the profile was told about (behaviour 1). */
+export const SEEN_PREF = "vimma.whatsnew.seen";
+/** How many releases the build carries (decision 4). */
+export const BUNDLED_RELEASES = 20;
+
+/** A bundled release: its version and its hand-written lines (decision 10). */
+export type Release = { readonly version: string; readonly highlights: readonly string[] };
+
+export type Start = {
+  /** The version to write to SEEN_PREF now, or null to leave it as it is. */
+  record: string | null;
+  /** The message to show once a window may show it, then record the running version; `count`
+   * is null for a profile from before the feature (behaviour 10). */
+  announce: { count: number | null; text: string } | null;
+};
+
+/** A plain release version, as release-please writes them: no pre-release part. */
+const RELEASE = /^(\d+)\.(\d+)\.(\d+)$/;
+
+/** Whether `v` is a version that compares with others. */
+const isVersion = (v: string) => !Number.isNaN(compareVersions(v, v));
+
+/** The releases with a version that compares, newest first. */
+function sorted<R extends Release>(releases: readonly R[]): R[] {
+  return releases
+    .filter((r) => isVersion(r.version))
+    .sort((a, b) => compareVersions(b.version, a.version));
+}
+
+/**
+ * How many releases after `seen` are older than the oldest bundled release (behaviour 9): the
+ * gap in patch numbers, because release-please bumps only the patch (`always-bump-patch`); null
+ * across a minor or major version, or from a pre-release, where it is unknown.
+ */
+function notCarried(seen: string, newestFirst: readonly Release[]): number | null {
+  const oldest = newestFirst.at(-1);
+  if (!oldest || compareVersions(seen, oldest.version) >= 0) return 0;
+  const s = RELEASE.exec(seen);
+  const o = RELEASE.exec(oldest.version);
+  if (!s || !o || s[1] !== o[1] || s[2] !== o[2]) return null;
+  return Number(o[3]) - Number(s[3]) - 1;
+}
+
+/** The notice-area line (behaviour 3); the count shows from two releases on. */
+export function whatsNewMessage(running: string, count: number | null): string {
+  const releases = (count ?? 1) > 1 ? ` in ${count} releases` : "";
+  return `Vimma ${running} · :whatsnew shows what changed${releases}`;
+}
+
+/**
+ * What the first start of `running` does. A new profile records it silently (behaviour 2); one
+ * with no seen version, or one that cannot be parsed, is told once without a count
+ * (behaviour 10); an older seen version is told when the releases since it hold a hand-written
+ * line, and kept otherwise so the next message counts those releases too (decision 10); a
+ * downgrade records silently and an equal version does nothing (behaviour 6). With the setting
+ * off or in a source build, a message that was due is recorded instead of shown (behaviours 7
+ * and 8), so turning it back on does not replay old releases.
+ * @param input
+ *   `seen`: SEEN_PREF, "" when unset; `newProfile`: Firefox's first-run signal
+ *   (nsIBrowserHandler.firstRunProfile, decision 15); `enabled`: `[updates] whats_new`
+ */
+export function whatsNewStart({
+  running,
+  seen,
+  newProfile,
+  installType,
+  enabled = true,
+  releases,
+}: {
+  running: string;
+  seen: string;
+  newProfile: boolean;
+  installType: InstallType;
+  enabled?: boolean;
+  releases: readonly Release[];
+}): Start {
+  if (!isVersion(running)) return { record: null, announce: null };
+  let count: number | null = null;
+  if (isVersion(seen)) {
+    if (compareVersions(running, seen) < 0) return { record: running, announce: null };
+    // An equal version has no unseen release, so it ends below with nothing to do.
+    const page = whatsNewPage({ running, seen, releases });
+    if (!page.unseen.some((r) => r.highlights.length > 0)) return { record: null, announce: null };
+    count = page.unseen.length + (page.notShown ?? 0);
+  } else if (newProfile) {
+    return { record: running, announce: null };
+  }
+  if (!enabled || installType === "source") return { record: running, announce: null };
+  return { record: null, announce: { count, text: whatsNewMessage(running, count) } };
+}
+
+/**
+ * How `:whatsnew` lists the bundled releases, newest first (behaviours 4, 9 and 10). After an
+ * update the releases since the seen version, up to the running one, come first under one
+ * heading (`since`, decision 5); for a profile from before the feature, the running release
+ * alone; otherwise none. `notShown` counts the releases after the seen version the build does
+ * not carry (null: unknown). Releases whose version cannot be compared are left out.
+ * @param input  `seen`: SEEN_PREF as it was before the page opened, "" when unset
+ */
+export function whatsNewPage<R extends Release>({
+  running,
+  seen,
+  releases,
+}: {
+  running: string;
+  seen: string;
+  releases: readonly R[];
+}): { since: string | null; unseen: R[]; earlier: R[]; notShown: number | null } {
+  const all = sorted(releases);
+  if (!isVersion(seen)) {
+    const unseen = all.filter((r) => compareVersions(r.version, running) === 0);
+    return { since: null, unseen, earlier: all.filter((r) => !unseen.includes(r)), notShown: 0 };
+  }
+  if (compareVersions(running, seen) <= 0) {
+    return { since: null, unseen: [], earlier: all, notShown: 0 };
+  }
+  const isUnseen = (r: R) =>
+    compareVersions(r.version, seen) > 0 && compareVersions(r.version, running) <= 0;
+  return {
+    since: seen,
+    unseen: all.filter(isUnseen),
+    earlier: all.filter((r) => !isUnseen(r)),
+    notShown: notCarried(seen, all),
+  };
+}
+
+/**
+ * Whether a window may show the message now (decisions 8 and 14): never in a private window,
+ * and not while the agent workspace is active, where an agent's screenshots would hold it.
+ * The host also waits, as for the update message, for a focused window out of DOM full screen.
+ */
+export function messageMayShow({
+  privateWindow,
+  agentWorkspace,
+}: {
+  privateWindow: boolean;
+  agentWorkspace: boolean;
+}): boolean {
+  return !privateWindow && !agentWorkspace;
+}

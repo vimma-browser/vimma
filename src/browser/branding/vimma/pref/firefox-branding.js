@@ -210,6 +210,11 @@ pref("vimma.update.enabled", true);
 // prettier-ignore
 pref("vimma.update.url", "https://updates.vimma.dev/updates/browser/%BUILD_TARGET%/%CHANNEL%/update.xml");
 
+// What's new after an update (docs/specs/whats-new.md): the message, `:whatsnew` and its page stay
+// hidden, and vimma.whatsnew.seen unwritten, until the pull request that turns the feature on
+// removes this pref, once releases come at most once a week (the spec's decision 13).
+pref("vimma.feature.whatsNew", false);
+
 // Agent CLIs as the built-in agent's providers (spec builtin-agent-cli): on; false turns every
 // agent CLI off (none is set up, listed or started).
 pref("vimma.agent.cli.enabled", true);

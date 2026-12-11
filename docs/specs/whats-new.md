@@ -1,6 +1,6 @@
 # Spec: whats-new
 
-Status: accepted · Area: `packages/vimma-core/src/updates/whats-new.ts` (new),
+Status: accepted (Delivery 1 built: the rule in `whats-new.ts` and the pref) · Area: `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
 `src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, the `about:vimma-whatsnew` page
 (new), `packages/vimma-core/src/config/`, `jar.mn`,
@@ -87,10 +87,14 @@ Firefox version.
    releases.
 8. **Source builds.** A build that is not a package (install type `source`,
    `packages/vimma-core/src/updates/updates.ts`) shows no message, as it shows no update
-   notice; `:whatsnew` works and also lists the lines under `[Unreleased]`.
+   notice, and records the seen version as behaviour 7 does, because a message that was not
+   shown on purpose should not be replayed by a later packaged build of the same profile;
+   `:whatsnew` works and also lists the lines under `[Unreleased]`.
 9. **More releases than the build carries.** The build carries the newest 20 releases. When the
    seen version is older than the oldest of them, the page says how many earlier releases are
-   not shown and links to the full changelog.
+   not shown and links to the full changelog. The number is the gap in patch numbers, because
+   release-please bumps only the patch; across a minor or major version the page says only
+   that earlier releases are not shown. The message's count includes them.
 10. **A profile from before the feature.** A profile that is not new and has no seen version,
     or one that cannot be parsed, is treated as updated from an unknown version: the message
     is shown once, whatever lines the running release holds, without a count of releases, and
@@ -272,13 +276,17 @@ Firefox version.
     no seen version, which is every profile at the moment the flag is turned on, is treated
     as updated from an unknown version (behaviour 10), because the first message is how an
     existing user learns that the notes are in the browser, and it names the setting. A new
-    profile is told nothing (behaviour 2). It is told apart by Firefox's first-run signal
-    (`OVERRIDE_NEW_PROFILE`, Research) or the setup's own `vimma.setup.offered` pref; which
-    of the two is reliable in a profile that skipped the setup was **not checked** and is
-    settled in sub-PR 1. Rejected: treating an existing profile as new, because its user
-    would not hear of the feature before the next release with a hand-written line; telling
-    a new profile in the first-run setup's last step, because the setup already is what a
-    new profile reads and the message comes with its first update.
+    profile is told nothing (behaviour 2). It is told apart by Firefox's first-run signal,
+    `nsIBrowserHandler.firstRunProfile`, which `BrowserContentHandler` sets for the session
+    when the profile had no saved milestone (`OVERRIDE_NEW_PROFILE`, Research;
+    `browser/components/BrowserContentHandler.sys.mjs`), because it is set before any window
+    opens whatever the setup does. Rejected: the setup's `vimma.setup.offered` pref, because
+    the setup never sets it when `vimma.config.path` names another config file or a test
+    harness runs the browser, and sets it during the first start itself, so its value would
+    depend on which startup step reads it first. Also rejected: treating an existing profile
+    as new, because its user would not hear of the feature before the next release with a
+    hand-written line; telling a new profile in the first-run setup's last step, because the
+    setup already is what a new profile reads and the message comes with its first update.
 
 ## Security and privacy
 
