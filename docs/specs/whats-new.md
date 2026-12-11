@@ -147,8 +147,8 @@ Firefox version.
   the checkout. Each GitHub release shows the same text. vimma.dev has no page of release
   notes (its pages are the front page, install, keys, about and support).
 - **Cadence.** 13 releases were published in the four weeks from 2026-11-11 to 2026-12-09
-  (`gh release list`). The project's stated cadence is weekly, with security releases within
-  one to three days (`AGENTS.md`, "Releases").
+  (`gh release list`). The intended cadence is weekly, with security releases within one to
+  three days (the repository's instructions for contributors, "Releases").
 
 ### Surfaces Vimma already has
 
