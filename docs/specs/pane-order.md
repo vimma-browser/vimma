@@ -1,6 +1,6 @@
 # Spec: pane-order
 
-Status: draft · Area: core (`packages/vimma-core/src/panes/splitplan.ts`, `panes.ts`,
+Status: accepted · Area: core (`packages/vimma-core/src/panes/splitplan.ts`, `panes.ts`,
 `keys/actions.ts`), host (`split/PaneView.mjs`, `host/pane-ops.mjs`) · Upstream patches: none · ADR:
 none
 
@@ -65,8 +65,9 @@ children left to right or top to bottom. It is the order the status bar's `pane 
 6. **A tab that joins.** A tab shown in a pane from outside the split (the side panel's marks, a
    pick with `[panes] new_tab = "pane"`) takes the place in the block that its pane has in
    reading order. A tab that replaces a pane's tab takes that tab's place.
-7. **A tab that leaves** sits right outside the block, never inside it. Which side is open
-   question 4.
+7. **A tab that leaves** (`ctrl+b x`, or its pane's tab replaced) sits right after the block's
+   last tab, never inside the block or before it, whichever place it had in the block. `gT`
+   from it shows the split again.
 8. **Zoom and resize** move no tab: neither changes the reading order.
 9. **Tabs outside the split keep their numbers.** Reordering moves tabs only inside the block.
    The block's place in the strip and its length do not change, so no other tab's `alt+N` number
@@ -86,7 +87,7 @@ children left to right or top to bottom. It is the order the status bar's `pane 
 15. **Moving the tab** (`ctrl+shift+pageup` / `ctrl+shift+pagedown`) on a tab of a split moves
     the whole block, as today, and never changes the order inside it. The swap keys do that.
 
-### Pane cycling (open question 2)
+### Pane cycling
 
 16. `pane.next` moves focus to the next pane in reading order and `pane.previous` to the one
     before, both wrapping, with the effects of a pane focus key: the pane's page gets focus, the
@@ -187,19 +188,43 @@ Checked against Firefox 162.0 (`surfer.json`), in the engine tree.
 7. **`alt+N` follows the screen.** After a swap the tab's number inside the block changes with
    its pane, because a number that names the same position on screen is easier to predict than
    one that names the order of creation, which nothing on screen shows. Tabs outside the block
-   are not renumbered (decision 4).
+   are not renumbered (decision 4). Rejected: keeping creation order in the strip and letting
+   only pane cycling follow the screen, because `alt+N` would then never change for a tab, but
+   the tab line, the side panel and `gt` would keep jumping across the window, and every other
+   pane surface already uses reading order.
 8. **Pane cycling is two core actions with no default key.** `cyclePane(panes, step)` in
    `panes.ts` returns the tree with focus on the pane `step` places on in `leaves()`, wrapping,
    through the existing `focusPane`, so it shares the focus keys' MRU and zoom rules. The actions
    ship unbound because the tab keys already walk the panes in order once the block is ordered,
    and a default key is a keymap change that can be made later without breaking anyone's config.
-   Rejected: `ctrl+b o` and `ctrl+w w` as defaults now (open question 2).
+   The actions exist because they cost little and serve users who bring tmux or Vim habits.
+   Rejected: `ctrl+b o` (tmux) and `ctrl+w w` / `ctrl+w W` (Vim) as defaults now, although all
+   three are free, because `ctrl+b o` is the key the guide suggests for an extension command and
+   a default key is harder to take back than to add, so it can follow once the ordered tab keys
+   have been used for a while; no action at all, because `gt` and `ctrl+tab` walk the panes only
+   while focus is in the split and pass on to the tabs outside it.
 9. **Agents cannot cycle panes.** `pane.next` and `pane.previous` stay out of
    `AGENT_KEY_ACTIONS`, since an agent's keys act on its own tab and every pane action is refused
    to it for the same reason (multiple-splits).
 10. **Tab move keys keep moving the block.** `tab.move_left` and `tab.move_right` on a split's tab
     move the whole split, as Firefox does, because the swap keys already reorder panes and a
     second way to do it would let the strip and the tree disagree for a moment.
+11. **Screen order is the pane tree's reading order.** The block, the tab keys and pane cycling
+    use the order of `leaves()`, as `pane n/m` counts, so that there is one order for the status
+    bar, the `Tab` key, the accessible names, the strip and cycling; it is also tmux's pane
+    order (Research). The alternative differs only in nested splits: `A | C`, then split down on
+    `A`, gives `A` over `B` on the left and `C` on the right, which reads `A`, `B`, `C` here.
+    Rejected: geometric order by each pane's top-left corner, rows first (`A`, `C`, `B`),
+    because a resize that moves a divider past another could change the order with no pane
+    moving, and `pane n/m` would have to change with it or disagree.
+12. **A tab that leaves goes right after the block.** After the rebuild for a leaving tab,
+    reconcile moves that tab with one `gBrowser.moveTabAfter` to the place right after the
+    block's last tab, where a new tab shown alone already goes
+    ([new-tab-in-split](new-tab-in-split.md) decision 3), because one rule for "a tab beside the
+    split" is easier to predict, and `gT` from the tab shows the split again. Rejected: the
+    place Firefox leaves it in, before the block when it was the block's first tab and after it
+    otherwise (Research), because the side would then depend on the place the tab had in the
+    block, a second rule to remember.
 
 ### Interaction with new-tab-in-split
 
@@ -243,7 +268,8 @@ Written first and seen to fail.
   - `a_layout_preset_reorders_the_block` (4);
   - `closing_a_pane_keeps_the_others_in_order` (5);
   - `a_tab_that_joins_takes_its_panes_place` (6) and
-    `a_tab_that_leaves_sits_beside_the_block` (7);
+    `a_tab_that_leaves_sits_right_after_the_block`, for the block's first tab and for another
+    (7);
   - `zoom_and_resize_move_no_tab` (8);
   - `each_split_keeps_its_own_order` (10) and
     `a_parked_split_is_ordered_when_its_workspace_shows` (11);
@@ -263,7 +289,7 @@ Written first and seen to fail.
 
 - `docs/guide.md`: the pane keys table (a line saying that the tab keys and `alt+N` visit a
   split's panes in screen order), "Tab line" and "Side panel" where they describe the order of a
-  split's tabs, "Picking a tab during a split", and, with question 2, the two actions under the
+  split's tabs, "Picking a tab during a split", and the two actions under the
   pane keys with the `config.toml` lines that bind them.
 - `docs/specs/m4-split-panes.md` is frozen. Its "Tab-strip order" item gets
   `(Since changed: a split's tabs are kept in reading order in the tab strip; pane-order.)` in
@@ -278,48 +304,9 @@ Two pull requests, each complete by itself, so no `vimma.feature.*` flag is need
 
 1. Tab order: `planSplit`'s `strip`, `PaneView` applying it, the contract test, the mochitests
    for behaviours 1 to 15, the guide and the note in m4-split-panes. No keymap change.
-2. Pane cycling (if question 2 is answered yes): `cyclePane`, the two actions, their tests and
+2. Pane cycling: `cyclePane`, the two actions, their tests and
    the regenerated bindings docs. A keymap change, so it goes by itself.
 
 ## Open questions
 
-1. **Should the tab strip follow screen order?** This changes what `gt`, `ctrl+tab` and `alt+N`
-   do inside a split.
-   - (a) Yes: the block is kept in reading order (behaviours 1 to 15). `alt+N` inside a split
-     names a place on screen, so a swap changes which tab a number selects.
-   - (b) No: the strip keeps creation order, and only pane cycling (question 2) follows the
-     screen. `alt+N` never changes for a tab, but the tab line, the side panel and `gt` keep
-     jumping across the window.
-
-   Recommendation: (a). Every other pane surface already uses reading order, and nothing on
-   screen shows creation order.
-
-2. **Should there be a pane-cycle action, and with which default key?**
-   - (a) `pane.next` and `pane.previous` with no default key (behaviours 16 to 19).
-   - (b) The same, bound by default to `ctrl+b o` (tmux) and `ctrl+w w` / `ctrl+w W` (Vim); all
-     three are free today. More discoverable, but `ctrl+b o` is the key the guide suggests for an
-     extension command, and a default key is harder to take back than to add.
-   - (c) No action: with question 1 answered (a), `gt` and `ctrl+tab` already walk the panes in
-     order while focus is in the split.
-
-   Recommendation: (a). The actions cost little and serve users who bring tmux or Vim habits;
-   the default key can follow once the ordered tab keys have been used for a while.
-
-3. **Which order is "screen order"?** The two differ only in nested splits. Example: `A | C`,
-   then split down on `A`, gives `A` over `B` on the left and `C` on the right.
-   - (a) Tree reading order, as `pane n/m` counts: `A`, `B`, `C`. One order for the status bar,
-     the `Tab` key, accessible names, the strip and cycling; it is also tmux's pane order
-     (Research).
-   - (b) Geometric order, by each pane's top-left corner, rows first: `A`, `C`, `B`. Closer to
-     reading a page, but a resize that moves a divider past another can change the order with no
-     pane moving, and `pane n/m` would have to change with it or disagree.
-
-   Recommendation: (a).
-
-4. **Where does a tab go when it leaves a split?** (`ctrl+b x`, or its pane's tab replaced.)
-   - (a) Always right after the block, where a new tab shown alone goes
-     (new-tab-in-split decision 3). `gT` from it shows the split again. One `moveTabAfter` more.
-   - (b) As today: before the block when it was the block's first tab, after it otherwise
-     (Research; read from the code, not run).
-
-   Recommendation: (a), because one rule for "a tab beside the split" is easier to predict.
+None. The questions this spec raised are answered in Design, decisions 1, 7, 8, 11 and 12.
