@@ -19,6 +19,7 @@ import {
   closePane,
   createPanes,
   createRow,
+  cyclePane,
   focus as focusToward,
   focusPane,
   hideView,
@@ -968,6 +969,20 @@ export class PaneView {
   focus(direction) {
     if (!this.#panes) return { ok: true };
     const next = focusToward(this.#panes, direction);
+    if (next !== this.#panes) this.#set(next);
+    return { ok: true };
+  }
+
+  /**
+   * Moves focus `step` panes on in reading order, wrapping; negative steps go back (core
+   * `cyclePane`, docs/specs/pane-order.md behaviour 16). A move unzooms; landing on the focused
+   * pane changes nothing.
+   * @param {number} step
+   * @returns {PaneResult}
+   */
+  cycle(step) {
+    if (!this.#panes) return { ok: true };
+    const next = cyclePane(this.#panes, step);
     if (next !== this.#panes) this.#set(next);
     return { ok: true };
   }

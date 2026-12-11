@@ -25,6 +25,7 @@ import { FILL_INVISIBLE } from "../src/agent/agent-act.ts";
 import { budget } from "./budget.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
+import { ACTIONS } from "../src/keys/actions.ts";
 
 const ids = (keys: string) => {
   const r = parseAgentKeys(keys);
@@ -103,6 +104,14 @@ describe("the whitelist (D9)", () => {
       'key "]s" (pane.next_split) is refused: the tabs, workspaces, windows and layout are the user\'s',
     );
     expect(refusal("[s")).toContain("(pane.previous_split) is refused");
+  });
+
+  // docs/specs/pane-order.md behaviour 19, decision 9: as every pane action.
+  test("pane.next and pane.previous are actions, and not agent key actions", () => {
+    for (const id of ["pane.next", "pane.previous"]) {
+      expect(ACTIONS.some((a) => a.id === id)).toBe(true);
+      expect(AGENT_KEY_ACTIONS.has(id)).toBe(false);
+    }
   });
 
   // docs/specs/keyboard-logins.md behaviour 14; docs/security/12-agents-mcp.md M91.

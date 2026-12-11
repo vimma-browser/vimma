@@ -1,6 +1,6 @@
 # Spec: pane-order
 
-Status: accepted (Delivery 1 built: the tab order; Delivery 2, pane cycling, to come) · Area:
+Status: implemented · Area:
 core (`packages/vimma-core/src/panes/splitplan.ts`, `panes.ts`, `keys/actions.ts`), host
 (`split/PaneView.mjs`, `host/pane-ops.mjs`) · Upstream patches: none · ADR: none
 

@@ -238,6 +238,21 @@ export function focusPane(win, action) {
 }
 
 /**
+ * pane.next / pane.previous (docs/specs/pane-order.md behaviours 16 and 17): the next or previous
+ * pane in reading order, wrapping, `count` panes on after a count; one pane changes nothing.
+ * @param {BrowserWindow} win
+ * @param {Action} action
+ */
+export function cyclePanes(win, action) {
+  const view = shownPanes(win);
+  if (!view?.panes) return null;
+  const step = (action.id === "pane.previous" ? -1 : 1) * (action.count ?? 1);
+  const result = view.cycle(step);
+  if (result.ok) focusPage(win);
+  return refusal(action, result);
+}
+
+/**
  * pane.zoom: the focused pane fills the content area, or the layout comes back.
  * @param {BrowserWindow} win
  * @param {Action} action
