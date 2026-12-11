@@ -170,8 +170,8 @@ let active: ActiveConfig | null = null;
 /** The config in force is the defaults standing in for a file with errors, never applied. */
 let fallback = false;
 /**
- * what the last read told VimmaUpdates: the
- * setting in effect, which an unreadable `check` keeps (#967); null before the first read
+ * what the last read told VimmaUpdates: the setting in effect, which an unreadable `check` keeps
+ * (#967); null before the first read
  */
 let updates: { check: boolean; held: boolean } | null = null;
 /** the last read's errors; [] when it was applied */
