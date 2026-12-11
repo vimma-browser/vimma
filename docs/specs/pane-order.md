@@ -1,7 +1,7 @@
 # Spec: pane-order
 
 Status: draft · Area: core (`packages/vimma-core/src/panes/splitplan.ts`, `panes.ts`,
-`keys/actions.ts`), host (`split/PaneView.mjs`, `host/pane-ops`) · Upstream patches: none · ADR:
+`keys/actions.ts`), host (`split/PaneView.mjs`, `host/pane-ops.mjs`) · Upstream patches: none · ADR:
 none
 
 Issue: [#2184](https://github.com/vimma-browser/vimma/issues/2184)
