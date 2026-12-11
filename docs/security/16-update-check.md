@@ -59,15 +59,14 @@ _Pages_ and _extensions_ cannot reach it.
   A `config.toml` with errors **never** turns checks on past an opt-out it may state: a
   `check = false` still readable in it holds, and while `[updates] check` cannot be read
   (the file cannot be read or its TOML does not parse; `updates` is not a table; `check` is not
-  a boolean; `[updates]` has other keys but no `check`; the file has a top-level key Vimma does
-  not know, such as `[update]`; or a boolean `check` sits in another table) and only the
-  defaults stand in for the file, no check runs but `:update`, which the pref still stops. When
-  a config was in force before, an unreadable `check` keeps the setting in effect, never turning
-  checks on: checks held stay held, and checks stay on only when both the setting in effect and
-  the config in force have them on, so a readable `check = false` from an earlier file with
-  errors in the same session holds (#967). A
-  file that parses applies its `check` as a valid file would. Apart from
-  `:update`, an attempt that got no answer is **never** repeated within 10 minutes, so restarts
+  a boolean; `[updates]` has a key other than a boolean `whats_new` but no `check`; the file
+  has a top-level key Vimma does not know, such as `[update]`; or a boolean `check` sits in
+  another table) and only the defaults stand in for the file, no check runs but `:update`,
+  which the pref still stops. When a config was in force before, an unreadable `check` keeps
+  the setting in effect, never turning checks on: checks held stay held, and checks stay on
+  only when both the setting in effect and the config in force have them on, so a readable
+  `check = false` from an earlier file with errors in the same session holds (#967). A file
+  that parses applies its `check` as a valid file would. Apart from `:update`, an attempt that got no answer is **never** repeated within 10 minutes, so restarts
   send no burst of requests.
   [`off_by_pref_or_config_sends_nothing`](../../tests/browser/browser_vimma_update_check.js),
   [`updates_step_says_what_the_check_sends`](../../tests/browser/browser_vimma_setup_v2_privacy.js),

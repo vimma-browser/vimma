@@ -73,6 +73,7 @@ import { TabLine, TabLineConfig } from "../ui/tabline.mjs";
 import { NoticeConfig } from "../ui/notice.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
+import { WhatsNew } from "../updates/WhatsNew.sys.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import {
@@ -422,6 +423,7 @@ function use(path, text, left = []) {
     previous: updates,
   });
   VimmaUpdates.configure(updates);
+  WhatsNew.configure({ whatsNew: active.config.updates.whatsNew });
   report(path, r.errors, previous !== null, [...r.warnings, ...(r.errors.length ? [] : left)]);
   return r.errors.length === 0;
 }
@@ -623,6 +625,7 @@ function refuse(path, message) {
   // An unreadable config.toml may say `[updates] check = false`: hold checks off.
   updates = { check: false, held: true };
   VimmaUpdates.configure(updates);
+  WhatsNew.configure({ whatsNew: active.config.updates.whatsNew });
   report(path, list, previous !== null);
 }
 

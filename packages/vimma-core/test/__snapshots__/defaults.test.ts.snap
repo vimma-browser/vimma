@@ -465,7 +465,8 @@ fill_command = ""      # the add-on's command the key runs; empty: the known one
 # Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update
 # channel and the platform.
 [updates]
-check = true    # false stops every update check, even when this file has a mistake
+check = true        # false stops every update check, even when this file has a mistake
+whats_new = true    # false: no message after an update; :whatsnew still shows what changed
 
 # AI agents over MCP (Claude Code, Codex, opencode, Copilot), only in the agent workspace.
 [mcp]

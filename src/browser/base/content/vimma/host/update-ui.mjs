@@ -13,7 +13,9 @@
 // dialogs), so a key a page made the user press as it appeared never answers it. Once a security
 // update is installed (an AppImage that replaced its file), the same line asks instead
 // `Restart now? Tabs come back. (y/N)` (m6a-updater Behaviour 6): once per session, and again
-// 24 hours after an answer in a session that runs on; `y` restarts.
+// 24 hours after an answer in a session that runs on; `y` restarts. After an update, the message
+// that names `:whatsnew` (docs/specs/whats-new.md, behaviour 3) waits the same way, and also for a
+// window that is not private and does not show the agent workspace.
 
 import { mayOpenByItself } from "../core/agent-prompt.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
@@ -28,7 +30,9 @@ import {
   shouldAsk,
   shouldAskRestart,
 } from "../core/update-notices.mjs";
+import { messageMayShow } from "../core/whats-new.mjs";
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
+import { WhatsNew } from "../updates/WhatsNew.sys.mjs";
 import { openOrSay } from "./tab-ops.mjs";
 
 /** @import { WindowState } from "./VimmaHost.sys.mjs" */
@@ -65,6 +69,9 @@ const REARM_EVENTS = ["activate", "deactivate", "focus", "blur"];
  *   screen)
  * @property {(text: string) => void} hideNotice  hides the notice if it shows `text`: the
  *   question says what the message said
+ * @property {() => boolean} agentWorkspace  the window shows the agent workspace, or may yet
+ *   (its workspaces not built, a restore under way): the message after an update waits
+ *   (whats-new decision 14)
  * @property {() => void} openSteps  what `:update` opens: about:vimma's Updates section
  * @property {(confirmed: boolean) => void} restart  `y` in the restart question: restarts at
  *   once when the question said everything a restart now loses (`confirmed`), else asks first as
@@ -96,6 +103,8 @@ let pollMs = POLL_MS;
 let listening = false;
 /** @type {(() => boolean) | null} */
 let removeListener = null;
+/** @type {(() => void) | null} */
+let removeWhatsNewListener = null;
 
 const armMs = () => Services.prefs.getIntPref(ARMING_PREF, 1000);
 
@@ -126,6 +135,10 @@ function offerState() {
 
 /** The last message shown, so the question hides that one and no other notice. */
 let lastMessage = "";
+/** When the update message, and the message after an update, were last shown: each waits until
+ * the other is gone, since the notice area holds one at a time. */
+let announcedAt = 0;
+let whatsNewAt = 0;
 
 /** The message for a version not announced yet, in the focused window; true while one waits. */
 function announce() {
@@ -134,11 +147,34 @@ function announce() {
   const announced = Services.prefs.getStringPref(ANNOUNCED_PREF, "");
   const text = announcement({ enabled, installType, offer, announced, stage });
   if (!text) return false;
+  if (Date.now() - whatsNewAt < ANNOUNCE_MS) return true;
   const win = focusedWindow();
   const w = win && windows.get(win);
   if (!w || !w.notice(text)) return true;
   lastMessage = text;
+  announcedAt = Date.now();
   Services.prefs.setStringPref(ANNOUNCED_PREF, offer.displayVersion);
+  return false;
+}
+
+/**
+ * The message after an update (whats-new behaviour 3), once, in the focused window when it is
+ * not private and does not show the agent workspace (decisions 8 and 14), after the update
+ * message; true while one waits.
+ */
+function whatsNew() {
+  const text = WhatsNew.message();
+  if (!text) return false;
+  if (Date.now() - announcedAt < ANNOUNCE_MS) return true;
+  const win = focusedWindow();
+  const w = win && windows.get(win);
+  if (!w) return true;
+  if (!messageMayShow({ privateWindow: isPrivate(win), agentWorkspace: w.agentWorkspace() })) {
+    return true;
+  }
+  if (!w.notice(text)) return true;
+  whatsNewAt = Date.now();
+  WhatsNew.shown();
   return false;
 }
 
@@ -215,7 +251,7 @@ function ask() {
 function sync() {
   let waiting = false;
   try {
-    waiting = [announce(), ask()].some(Boolean);
+    waiting = [announce(), whatsNew(), ask()].some(Boolean);
   } catch (e) {
     // A pref of the wrong type (an about:config edit) must not break the window it runs in.
     console.error("vimma: update notices", e);
@@ -260,6 +296,7 @@ export const UpdateUi = {
     if (!listening) {
       listening = true;
       removeListener = VimmaUpdates.addListener(sync);
+      removeWhatsNewListener = WhatsNew.addListener(sync);
     }
     sync();
   },
@@ -278,6 +315,8 @@ export const UpdateUi = {
       listening = false;
       removeListener?.();
       removeListener = null;
+      removeWhatsNewListener?.();
+      removeWhatsNewListener = null;
       lazy.clearTimeout(poll);
       poll = null;
       lazy.clearTimeout(reask);
@@ -363,10 +402,12 @@ export const UpdateUi = {
     sync();
   },
 
-  /** Test-only: a new session, as after a restart: nothing asked, no question open. */
+  /** Test-only: a new session, as after a restart: nothing asked or shown, no question open. */
   _reset() {
     close();
     asked = [];
+    announcedAt = 0;
+    whatsNewAt = 0;
     dismissed = {};
     lazy.clearTimeout(reask);
     reask = null;
