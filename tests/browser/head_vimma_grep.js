@@ -201,7 +201,18 @@ function clearQuery() {
  * @param {BrowserWindow} [win]
  */
 async function resultsSettle(n, win = window) {
-  await until(() => rows(win).length === n && !dialog(win)?.hasAttribute("busy"), `${n} rows`);
+  try {
+    await until(() => rows(win).length === n && !dialog(win)?.hasAttribute("busy"), `${n} rows`);
+  } catch (e) {
+    // What the list showed instead: the macOS runner, where this has timed out, cannot be
+    // watched, and a frame that answered late says "timed out" in the flags.
+    const d = dialog(win);
+    const query = d?.querySelector(".vimma-grep-query")?.textContent;
+    const flags = d?.querySelector(".vimma-grep-flags")?.textContent;
+    const busy = d?.hasAttribute("busy");
+    info(`grep list: ${JSON.stringify({ query, rows: texts(win), flags, busy })}`);
+    throw e;
+  }
 }
 
 /** A second workspace, for the scopes past `workspace`; the cleanup deletes it. */
