@@ -297,7 +297,7 @@ the Node running it is older than `package.json`'s `engines`: use `.nvmrc`'s.
 
 Moving an area, in a pull request that does only this (`Part of #946`, or `Part of #1114` for
 vimma-core's tests). The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs` (ADR-025 says why);
-its tests are `.ts`.
+its tests are `.ts`. The base-branch guards of `tools/ci` stay `.mjs` permanently (step 2 below).
 
 1. **Callers first.** Find every way the area is reached before renaming:
    - its paths: `git grep -nE 'tools/<area>/|\.\./<area>/|tools\\/<area>\\/'`, and each file's
@@ -324,8 +324,8 @@ its tests are `.ts`.
    - Nothing runs in a pull request's checkout before a guard from the base branch
      (`git show "$BASE:tools/…" > "$RUNNER_TEMP/…"`): no setup-node or other action but the
      checkout, no `node`, `npm`, `npx` or `yarn` step. Those guards (`tools/ci/docs-only.mjs`,
-     `tools/ci/key-guard.mjs` and its test) run on the runner's own Node and stay `.mjs` (ADR-025,
-     decision 7; docs/security/14-build-and-release-supply-chain.md, B18).
+     `tools/ci/key-guard.mjs` and its test) run on the runner's own Node and stay `.mjs` for good
+     (ADR-025, decision 7, #2173; docs/security/14-build-and-release-supply-chain.md, B18).
      `tools/test/runner-node.test.ts` checks the rule.
    - A setup-node added to a job that runs on trusted refs (a push to `main`, a schedule, a
      dispatch) has no cache and says `package-manager-cache: false` and

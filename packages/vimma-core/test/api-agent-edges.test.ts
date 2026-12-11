@@ -240,9 +240,12 @@ describe("how a value is shown on a write's question (shownValue, valueFits)", (
     expect(valueFits(undefined)).toBe(true);
   });
 
+  // A length of four digits: a million characters took the cut over a second, and timed the test
+  // out on a loaded machine. The grouping past the first comma is the read's body's, below,
+  // which writes its length through the same function.
   test("a value's length is written with thousands separated by commas", () => {
-    const long = "x".repeat(1_234_567);
-    expect(shownValue(long)).toBe(`"${"x".repeat(39)}…" (1,234,567 characters)`);
+    const long = "x".repeat(1_234);
+    expect(shownValue(long)).toBe(`"${"x".repeat(39)}…" (1,234 characters)`);
   });
 });
 

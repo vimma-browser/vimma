@@ -200,13 +200,15 @@ describe("the file (behaviours 15 and 16)", () => {
 
   test("a file over the limit of a saved reply is refused before it is built", () => {
     expect(SAVE_AS_MAX_CHARS).toBe(4 * 5 * 1024 * 1024);
-    // Deep nesting grows the indented text with the square of the depth: under 5 MiB of reply,
-    // over 20 MiB of file.
+    // Deep nesting grows the indented text with the square of the depth: under 1 MiB of reply,
+    // over 20 MiB of file. 6,000 lists of 60 already count 22.7 million characters of indent
+    // before the file is built; 40,000 took over a second, and timed the test out on a
+    // loaded machine.
     const one = `${"[".repeat(60)}1${"]".repeat(60)}`;
-    const text = `[${Array(40_000).fill(one).join(",")}]`;
-    expect(text.length).toBeLessThan(5 * 1024 * 1024);
+    const text = `[${Array(6_000).fill(one).join(",")}]`;
+    expect(text.length).toBeLessThan(1024 * 1024);
     expect(() => save({ name: "deep.json", text })).toThrow(
-      /more than a saved reply may hold \(20,971,520\)/,
+      /would hold at least [\d,]+ characters, more than a saved reply may hold \(20,971,520\)/,
     );
   });
 });

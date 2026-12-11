@@ -233,7 +233,7 @@ text that pages, add-ons and bookmarks choose.
   prompt bar, a download the full toolbar); there is no hover reveal. See the spec's Security
   section.
 - C4. Vimma's start page stands in for Firefox's `about:home`, `about:newtab` and `about:welcome`
-  modules in the parent process (`start/StartPage.sys.mjs`): while `vimma.startpage.newtab` is
+  modules in the parent process (`start/StartPage.sys.mts`): while `vimma.startpage.newtab` is
   on, these loads are the chrome start page in the parent, and the stand-in's flags have no
   `URI_SAFE_FOR_UNTRUSTED_CONTENT`, child-process or `MAKE_LINKABLE` flag, so the web can neither
   load nor link to it. Turned off, it hands loads to Firefox's module and its flags. Once it has

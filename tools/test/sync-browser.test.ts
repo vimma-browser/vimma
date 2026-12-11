@@ -61,6 +61,14 @@ function snapshot(dir: string): Record<string, string> {
   return out;
 }
 
+/** The real vimma/ folder copied into a temporary one, without the git-ignored core/ and erased/. */
+function realCopy(prefix: string): string {
+  const vimma = join(tempDir(prefix), "vimma");
+  execFileSync("cp", ["-r", join(ROOT, "src/browser/base/content/vimma"), vimma]);
+  execFileSync("rm", ["-rf", join(vimma, "core"), join(vimma, "erased")]);
+  return vimma;
+}
+
 const TYPED = [
   'import type { Tab } from "./tab-ops.mjs";',
   'import { open } from "../core/open.mjs";',
@@ -154,14 +162,47 @@ describe("sync-browser", () => {
   });
 
   it("with no .mts file, the packaged tree is unchanged", () => {
-    // The real vimma/ folder, copied: jar.mn and every file it names, before and after the step.
-    const vimma = join(tempDir("vimma-sync-browser-real-"), "vimma");
-    execFileSync("cp", ["-r", join(ROOT, "src/browser/base/content/vimma"), vimma]);
-    execFileSync("rm", ["-rf", join(vimma, "core"), join(vimma, "erased")]);
+    // The real vimma/ folder, copied, its .mts modules taken out: jar.mn and every file it names,
+    // before and after the step.
+    const vimma = realCopy("vimma-sync-browser-real-");
+    for (const p of Object.keys(snapshot(vimma)).filter((p) => p.endsWith(".mts"))) {
+      rmSync(join(vimma, p));
+    }
     const before = snapshot(vimma);
     expect(Object.keys(before).some((p) => p.endsWith(".mts"))).toBe(false);
     syncBrowser(vimma);
     expect(snapshot(vimma)).toEqual(before);
+  });
+
+  it("with the .mts modules, the step adds their erased copies and changes nothing else", () => {
+    const vimma = realCopy("vimma-sync-browser-real-mts-");
+    const before = snapshot(vimma);
+    const sources = Object.keys(before).filter((p) => p.endsWith(".mts"));
+    expect(sources.length).toBeGreaterThan(0);
+    syncBrowser(vimma);
+    const after = snapshot(vimma);
+    const added = Object.keys(after).filter((p) => !(p in before));
+    const copies = sources.map((p) => `erased/${p.slice(0, -4)}.mjs`);
+    // Each copy and the folders that hold it, and nothing more; every file that was there before
+    // has the same bytes.
+    const folders = copies.flatMap((c) => {
+      const parts = c.split("/");
+      return parts.slice(1).map((_, n) => parts.slice(0, n + 1).join("/"));
+    });
+    expect(added.sort()).toEqual([...new Set([...copies, ...folders])].sort());
+    for (const p of Object.keys(before)) expect(after[p], p).toBe(before[p]);
+    // A copy is its source with blanks over the types, and jar.mn packages it.
+    const jar = readFileSync(join(vimma, "jar.mn"), "utf8");
+    for (const [i, source] of sources.entries()) {
+      const text = readFileSync(join(vimma, source), "utf8");
+      const copy = readFileSync(join(vimma, copies[i]!), "utf8");
+      expect(copy.length, source).toBe(text.length);
+      expect(
+        copy.split("").every((c, j) => c === text[j] || c === " "),
+        source,
+      ).toBe(true);
+      expect(jar, source).toContain(`(${copies[i]})`);
+    }
   });
 
   it("a link at erased/ or core/ is replaced by a folder, and nothing behind it is touched", () => {

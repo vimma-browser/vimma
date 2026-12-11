@@ -1,6 +1,6 @@
 # Spec: browser-typescript
 
-Status: accepted (Delivery steps 2 and 3 built: `tools/sync-browser.ts`, the `erased/` folder, the packaging rule and the stale-build message; every tool reads a browser `.mts` module, Semgrep in a second pass) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
+Status: accepted (Delivery steps 2 and 3 built: `tools/sync-browser.ts`, the `erased/` folder, the packaging rule and the stale-build message; every tool reads a browser `.mts` module, Semgrep in a second pass; step 4, the pilot: six modules converted and the ratchet with its allowlist of 148) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
 becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-browser.ts`,
 `tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check),
 `package.json` scripts, `tsconfig.json`, `eslint.config.mjs`, `tools/gen-vimma-modules.ts`,
@@ -292,15 +292,27 @@ code (`host/` 110, `services/` 89, `ctl/` 85, `ui/` 49, `actors/` 32) and 231 to
     then meet its first unknowns in the code where a fault costs most.
 12. **Feature work has the right of way.** In 14 days 215 commits touched this code (Research),
     so a conversion is planned around features, not the other way round:
-    - one browser-side conversion pull request is open at a time, because slices of `host/`
-      share importers, and changes to shared host files already run one after another;
+    - conversion pull requests are open together only as a batch of two or three slices in
+      different folders that edit no neighbouring lines in the three files every slice edits
+      (`jar.mn`, `tools/test/browser-mjs-allowlist.txt` and `types/vimma-modules.d.ts`) and no
+      shared host file. Lines are neighbours when they are next to each other in a file as it
+      will be when the batch starts, because the allowlist shrinks as slices merge and so makes
+      new neighbours. Hunks that do not touch merge in any order, so a conflict between the
+      slices of a batch cannot occur by construction, and the wave takes 18 rounds instead of 30.
+      A slice that touches `host/VimmaHost.sys.mjs` runs alone, because changes to shared host
+      files run one after another. Rejected: one conversion pull request at a time, because it
+      holds back slices that cannot conflict; and slices open together by folder alone, because
+      the shared files interleave folders (`host/` appears in nine separate runs of `jar.mn`),
+      so slices of different folders can still be neighbours there;
     - a slice converts only files that no open pull request touches, and shrinks or waits when
       one appears;
     - a slice is opened and merged within a day, and holds at most about 4,000 lines, so that
       a conflicting branch meets it once;
     - `services/ApiHost.sys.mjs` and `ctl/agent-commands.mjs`, the two most edited files (68
       and 67 commits in those 14 days), and `host/VimmaHost.sys.mjs`, the largest host module,
-      each convert alone, right after a release is tagged;
+      each convert alone, right after a release is tagged, unlike the pilot (Delivery 4) and the
+      other slices, because each is a large or central file: converted at the start of a release
+      cycle, it gets a full cycle of nightly runs alone before a release carries it;
     - from the pilot on a new module is `.mts` (Behaviour 8), so the backlog only shrinks.
 13. **What stays JavaScript.**
     - Mochitests, their `head*.js` files and `.sjs` handlers, because the harness loads them by
@@ -428,7 +440,7 @@ Each pull request is `Part of` the issue; the last one closes it. Sizes are sour
    nightly run must be green on it before step 5. Go or stop is decided here (decision 1).
 5. docs: `CONTRIBUTING.md`, the contributor instructions, `ARCHITECTURE.md`, the runbook, the note in
    `docs/specs/README.md`.
-6. The wave, one slice per pull request, in this order:
+6. The wave, one slice per pull request, in this order, in batches where decision 12 allows:
    - `omarchy/` (187), `about/` (1,064), `split/` (1,828), `setup/` (1,968);
    - `agent/` (3,305), `workspaces/` (3,646), `config/` (4,170);
    - `ui/` (11,065) in three slices;

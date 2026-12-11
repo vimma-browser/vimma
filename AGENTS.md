@@ -164,7 +164,9 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 - `tools/`: e2e harness, artifact builds, upstream autopilot, packaging, lanes, bench, sites. New
   Node code under `tools/` is written as `.ts`; Rust, shell and Python stay as they are (ADR-025;
   `tools/test/mjs-ratchet.test.ts` fails on a new `.mjs`, `.js` or `.cjs` file).
-  The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs`; its tests are `.ts`.
+  The hooks of `tools/claude-plugin` (`hooks/`) stay `.mjs`; its tests are `.ts`. So do, for good,
+  the guards workflows run from the base branch on the runner's own Node (`tools/ci/docs-only.mjs`,
+  `tools/ci/key-guard.mjs` and its test; ADR-025, decision 7).
   `packages/vimma-core/test/` is under the same ratchet: its tests move to `.ts` (#1114).
   So is `packages/vimma-core/src`: its modules are `.ts` (ADR-027, #1246), but for the vendored
   TOML parser, which stays `.mjs`.

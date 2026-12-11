@@ -10,6 +10,7 @@ import {
   allowancePath,
   coveredBy,
   fitsAllowance,
+  readsAsLasting,
   writeShape,
 } from "../src/api/api-allowance.ts";
 import type { ApiRequest } from "../src/api/api-request.ts";
@@ -191,6 +192,58 @@ describe("a published service", () => {
     // A JSON body's allowance never covers a form with the same names, nor the other way.
     expect(fits(json({ a: "x" }), form("a=y"))).toBe(false);
     expect(fits(form("a=x"), json({ a: "y" }))).toBe(false);
+  });
+  test("an allowance's path drops every slash its base ends with", () => {
+    const base = { base: "https://ghe.example/api/v3//", origin: "https://ghe.example" };
+    expect(allowancePath(base, opOf("repos/star"))).toBe("/api/v3/repos/{owner}/{repo}/stars");
+  });
+
+  test("a write without a body has no length; an address off the path has empty arguments", () => {
+    const shape = (request: ApiRequest) => writeShape(opOf(request.operation), request, gh);
+    expect(shape(write(STARS, null, "repos/star")).chars).toBe(0);
+    expect(shape(write("https://api.github.com/elsewhere", null, "repos/star"))).toMatchObject({
+      matched: false,
+      args: [
+        { name: "owner", value: "" },
+        { name: "repo", value: "" },
+      ],
+    });
+  });
+
+  test("a path's small numbers keep the types they were sent as, in a stable order", () => {
+    expect(offerOf(json({ n: ["5", 3] }))?.kinds).toContainEqual({
+      path: '["n",0]',
+      kind: "small",
+      sum: 8,
+      types: ["number", "string"],
+    });
+  });
+
+  test("a form's field paths leave out its query; an index past the cap reads as no object", () => {
+    const form = (body: string, url = LABELS) => ({
+      ...write(url, body),
+      contentType: "application/x-www-form-urlencoded",
+    });
+    expect(offerOf(form("a=x", `${LABELS}?draft=x`))?.formPaths).toEqual(['["a"]']);
+    const shape = (request: ApiRequest) => writeShape(opOf(request.operation), request, gh);
+    // An index under the cap makes a list too long to read; one at it, no object at all.
+    expect(shape(form("items[1999]=x"))).toMatchObject({ matched: false, leaves: null });
+    expect(shape(form("items[2000]=x"))).toMatchObject({ matched: false, leaves: new Map() });
+    // A name sent as values, then with indexes under it, makes no object either.
+    expect(offerOf(form("a=x&a=y"))).not.toBeNull();
+    expect(offerOf(form("a=x&a=y&a[0]=z&a[1]=w"))).toBeNull();
+  });
+
+  test("held kinds at a path the write cannot hold cover nothing", () => {
+    const asked = json({ labels: ["a"] });
+    const o = offerOf(asked);
+    if (!o) throw new Error("no offer");
+    const later = writeShape(opOf("issues/add-labels"), json({ labels: ["b"] }), gh);
+    const gone = [
+      ...o.kinds,
+      { path: "?gone", kind: "free", nulls: false },
+    ] as unknown as typeof o.kinds;
+    expect(fitsAllowance({ ...o, kinds: gone }, later)).toBe(false);
   });
 });
 
@@ -466,6 +519,11 @@ describe("a recorded service", () => {
     // A free name where the operation has no argument frees none.
     const shape = writeShape(entry(ANY.id), later, SHOP);
     expect(fitsAllowance({ ...held, free: "p1" }, shape, CONTAINER)).toBe(true);
+    // A free name that is not text frees no argument, even one of the same name.
+    const cart = heldFor(send(CART.id, { args: { p1: "abc" } }));
+    const odd = { ...cart, free: 5, args: [{ name: 5, value: "abc" }] } as never;
+    const other = writeShape(entry(CART.id), send(CART.id, { args: { p1: "x1" } }), SHOP);
+    expect(fitsAllowance(odd, other, CONTAINER)).toBe(false);
     // A body of more values than are read is never matched.
     const ids = Array.from({ length: 2001 }, (_, i) => i);
     expect(writeShape(entry(ANY.id), any({ a: { ids } }), SHOP).matched).toBe(false);
@@ -503,5 +561,85 @@ describe("a recorded service", () => {
     ] as const) {
       expect(covers(extra, later), what).toBe(true);
     }
+  });
+  test("a list of one number is a list, and an empty text a token", () => {
+    expect(offer(any({ a: { ids: [5] } }))?.kinds).toContainEqual({
+      path: '["a","ids"]',
+      kind: "list",
+      max: 1,
+    });
+    expect(offer(any({ a: { c: "" } }))?.kinds).toContainEqual({
+      path: '["a","c"]',
+      kind: "token",
+      ascii: true,
+      max: 32,
+      punct: "",
+    });
+  });
+
+  test("a recorded write's ids keep their marks, sorted, and none when they had none", () => {
+    expect(offer(any({ a: { ids: ["b-1", "a_2.x"] } }))?.kinds).toContainEqual({
+      path: '["a","ids",0]',
+      kind: "token",
+      ascii: true,
+      max: 32,
+      punct: "-._",
+    });
+    expect(offer(any({ a: { c: "abc1" } }))?.kinds).toContainEqual({
+      path: '["a","c"]',
+      kind: "token",
+      ascii: true,
+      max: 32,
+      punct: "",
+    });
+  });
+
+  test("an offer's inner paths are those beneath the top level", () => {
+    expect(offer(any({ note: "x" }))?.inner).toEqual([]);
+    expect(offer(any({ a: { b: "x" } }))?.inner).toEqual(['["a","b"]']);
+  });
+
+  test("a write without a body offers no body keys and no length", () => {
+    const req = send(CART.id, { args: { p1: "x1" } });
+    expect(offer(req)?.body).toBeNull();
+    expect(writeShape(entry(CART.id), req, SHOP).chars).toBe(0);
+  });
+
+  test("a body that is no JSON object is read for account names as a form body is", () => {
+    const base = any({ note: "x" });
+    const body = (text: string, contentType: string) =>
+      readsAsLasting(entry(ANY.id), { ...base, body: text, contentType });
+    expect(body("note=x", "application/x-www-form-urlencoded")).toBe(false);
+    expect(body("email=x", "application/x-www-form-urlencoded")).toBe(true);
+    expect(body('"note"', "application/json")).toBe(false);
+    expect(body('"email"', "application/json")).toBe(true);
+  });
+
+  test("an offer names the site whose sign-in it uses, or none", () => {
+    const req = any({ note: "x" });
+    expect(offer(req)?.session).toBe("shop.example");
+    const where = { ...WHERE, container: CONTAINER };
+    expect(allowanceOffer({ ...SHOP, site: null }, entry(ANY.id), req, where)?.session).toBe("");
+  });
+
+  test("a GraphQL write's query is no field of it, though its values are counted", () => {
+    /** The write with `variables` as its variables and `n` more query values. */
+    const gql = (variables: Record<string, unknown>, n = 0) => {
+      const req = send(GQL.id, { body: { productId: "1", quantity: 1 } });
+      const url = new URL(req.url);
+      for (let i = 0; i < n; i++) url.searchParams.append(`q${i}`, "x");
+      const sent = JSON.parse(req.body ?? "{}");
+      return { ...req, url: url.href, body: JSON.stringify({ ...sent, variables }) };
+    };
+    const o = offer(gql({ productId: "1", quantity: 1 }, 1));
+    expect(o?.queryFixed).toEqual([]);
+    expect(o?.kinds.map((k) => k.path).filter((p) => p.startsWith("?"))).toEqual([]);
+    // 2,000 query values are read; one more, and nothing is covered.
+    expect(offer(gql({ quantity: 1 }, 2000))).not.toBeNull();
+    expect(offer(gql({ quantity: 1 }, 2001))).toBeNull();
+    // The query's values and the variables' short texts count together.
+    const texts = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
+    expect(offer(gql({ productId: texts(500) }, 1500))).not.toBeNull();
+    expect(offer(gql({ productId: texts(501) }, 1500))).toBeNull();
   });
 });

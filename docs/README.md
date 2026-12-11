@@ -81,7 +81,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [m3-m4-core-prep](specs/m3-m4-core-prep.md), [m3-m4-core-models](specs/m3-m4-core-models.md),
   [m4-split-panes](specs/m4-split-panes.md), [multiple-splits](specs/multiple-splits.md),
   [split-from-lone-tab](specs/split-from-lone-tab.md),
-  [new-tab-in-split](specs/new-tab-in-split.md),
+  [new-tab-in-split](specs/new-tab-in-split.md), [pane-order](specs/pane-order.md),
   [tiling-layouts](specs/tiling-layouts.md), [pane-focus-highlight](specs/pane-focus-highlight.md),
   [m4-side-panel-multiselect](specs/m4-side-panel-multiselect.md),
   [side-panel-counts](specs/side-panel-counts.md),
@@ -139,7 +139,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [flatpak](specs/flatpak.md), [macos-build](specs/macos-build.md),
   [macos-homebrew](specs/macos-homebrew.md), [nix-package](specs/nix-package.md),
   [m0-updater](specs/m0-updater.md),
-  [m6a-updater](specs/m6a-updater.md), [update-notices](specs/update-notices.md),
+  [m6a-updater](specs/m6a-updater.md), [update-notices](specs/update-notices.md), [whats-new](specs/whats-new.md),
   [site-keys-mirror](specs/site-keys-mirror.md).
 
 ## The former plan.md

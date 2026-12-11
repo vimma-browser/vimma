@@ -413,6 +413,9 @@ describe("the install marker's one line (UP6)", () => {
     expect(inherited("")).toBe("packaged");
     expect(inherited("vimma-package=snap\n")).toBe("packaged");
   });
+  test("a nix marker with an inherited $APPIMAGE: nix, not an AppImage", () => {
+    expect(inherited("vimma-package=nix\n")).toBe("nix");
+  });
   test("the AppDir's own appimage marker is an AppImage", () => {
     expect(at("vimma-package=appimage\n")).toBe("appimage");
   });

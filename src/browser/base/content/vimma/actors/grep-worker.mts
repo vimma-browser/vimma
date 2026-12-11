@@ -9,16 +9,16 @@
 
 import { CLOSED_MATCH_CAPS, GREP_CAPS, grepText, parseQuery } from "../core/grep.mjs";
 
-/**
- * The worker's global, a DedicatedWorkerGlobalScope (which the DOM library does not declare).
- * @typedef {{ onmessage: ((event: MessageEvent) => void) | null, postMessage(message: unknown): void }} WorkerScope
- */
-const scope = /** @type {WorkerScope} */ (globalThis);
-/** @type {Map<string, string>} each frame's text, by key */
-const texts = new Map();
+/** The worker's global, a DedicatedWorkerGlobalScope (which the DOM library does not declare). */
+export type WorkerScope = {
+  onmessage: ((event: MessageEvent) => void) | null;
+  postMessage(message: unknown): void;
+};
+const scope = globalThis as WorkerScope;
+/** Each frame's text, by key. */
+const texts = new Map<string, string>();
 
-/** @param {MessageEvent} event */
-scope.onmessage = (event) => {
+scope.onmessage = (event: MessageEvent) => {
   const data = event.data;
   if (typeof data?.key !== "string") return;
   if (data.type === "text" && typeof data.text === "string") {

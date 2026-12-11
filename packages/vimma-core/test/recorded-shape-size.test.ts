@@ -85,17 +85,18 @@ function opSorts(run: () => unknown): { compare: Compare; list: RecordedOperatio
   }
 }
 
-/** The least of 0 to `most` for which `over` holds, `over` false at 0 and true at `most`. */
-function least(most: number, over: (n: number) => boolean) {
-  expect(over(0), "below the bound at 0").toBe(false);
-  expect(over(most), "past the bound at the most").toBe(true);
-  let [lo, hi] = [0, most];
-  while (hi - lo > 1) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (over(mid)) hi = mid;
-    else lo = mid;
-  }
-  return hi;
+/**
+ * The least `n` for which `over` holds, `over` false below it and true from it on, found by
+ * stepping from `guess`: two calls when the guess is right. Each call records a description of
+ * 2 MiB; a binary search over 0 to 1,700 took fifteen of them, two seconds, and timed the test
+ * out on a loaded machine.
+ */
+function least(guess: number, over: (n: number) => boolean) {
+  let n = guess;
+  while (n > 0 && over(n - 1)) n--;
+  while (!over(n)) n++;
+  expect(n, "false at 0").toBeGreaterThan(0);
+  return n;
 }
 
 describe("a description past MAX_DESCRIPTION_CHARS", () => {
@@ -117,9 +118,36 @@ describe("a description past MAX_DESCRIPTION_CHARS", () => {
     });
     return shapes.description(DAY);
   };
+  /**
+   * Where `pad` first drops an operation, as `least` needs it guessed: the description without
+   * pad grown by what `pad` adds to the padded read alone, a recording of one read, until the
+   * operations' share passes MAX_DESCRIPTION_CHARS - 198, where the first test below finds it
+   * stops, or the whole text passes the bound. `least` then checks the guess on whole
+   * recordings, and steps on from it when it is off.
+   */
+  const guess = (opts = SHOP) => {
+    const alone = (pad: number) => {
+      const shapes = new RecordingShapes({ site: opts.site });
+      shapes.observe(big(PADDED, 63, { pad, site: opts.site }));
+      return share(shapes.description(DAY));
+    };
+    const none = record(0, opts);
+    const [ops, text, base] = [share(none), descriptionText(none).length, alone(0)];
+    const over = (pad: number) => {
+      const grown = alone(pad) - base;
+      return ops + grown > MAX_DESCRIPTION_CHARS - 198 || text + grown > MAX_DESCRIPTION_CHARS;
+    };
+    let [lo, hi] = [0, 1700];
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (over(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  };
 
   test("keeps every operation while their text leaves 200 characters for the rest", () => {
-    const at = least(1700, (pad) => record(pad).dropped > 0);
+    const at = least(guess(), (pad) => record(pad).dropped > 0);
     const whole = record(at - 1);
     expect(whole.dropped).toBe(0);
     expect(whole.operations).toHaveLength(46);
@@ -149,7 +177,7 @@ describe("a description past MAX_DESCRIPTION_CHARS", () => {
   });
 
   test("text still too long after that is cut from the end, to the character", () => {
-    const at = least(1700, (pad) => record(pad, LONG).dropped > 0);
+    const at = least(guess(LONG), (pad) => record(pad, LONG).dropped > 0);
     const whole = record(at - 1, LONG);
     expect(whole.dropped).toBe(0);
     expect(descriptionText(whole).length).toBe(MAX_DESCRIPTION_CHARS);
