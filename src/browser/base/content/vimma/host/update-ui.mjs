@@ -402,10 +402,12 @@ export const UpdateUi = {
     sync();
   },
 
-  /** Test-only: a new session, as after a restart: nothing asked, no question open. */
+  /** Test-only: a new session, as after a restart: nothing asked or shown, no question open. */
   _reset() {
     close();
     asked = [];
+    announcedAt = 0;
+    whatsNewAt = 0;
     dismissed = {};
     lazy.clearTimeout(reask);
     reask = null;

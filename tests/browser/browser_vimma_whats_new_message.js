@@ -87,6 +87,8 @@ async function startWith({ running = "0.3.1", seen = null, newProfile = false, i
   else Services.prefs.setStringPref(SEEN, seen);
   Services.prefs.setStringPref("vimma.update.installType", installType ?? "tarball");
   VimmaUpdates._reset();
+  // No message of an earlier test, such as the update message, holds this one back.
+  UpdateUi._reset();
   WhatsNew._runningForTests = running;
   WhatsNew._newProfileForTests = newProfile;
   WhatsNew._resetForTests();
