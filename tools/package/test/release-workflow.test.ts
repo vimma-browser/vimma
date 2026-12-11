@@ -1407,7 +1407,9 @@ describe("the Nix package", () => {
 
   it("package writes vimma.nix and lists it in SHA256SUMS before the sign job runs", () => {
     // package.ts writes vimma.nix beside the tarball and lists it in SHA256SUMS (package.test.ts).
-    expect(packageStep).toMatch(/node tools\/package\/package\.ts [^]*"\$\{nix\[@\]\}"\n/);
+    expect(packageStep).toMatch(
+      /node tools\/package\/package\.ts [^]*\$\{nix\[@\]\+"\$\{nix\[@\]\}"\}\n/,
+    );
     expect(packageStep).toContain("(cd dist && sha256sum -c SHA256SUMS)");
     expect(pkg).toMatch(/^ {6}BUILD_SHA: \$\{\{ needs\.build\.outputs\.sha \}\}$/m);
     // sign gives every dist/vimma* file a cosign bundle, and publish uploads them all.
@@ -1420,13 +1422,17 @@ describe("the Nix package", () => {
     expect(pkg).toMatch(/^ {6}NIX_RELEASE_ENABLED: \$\{\{ vars\.NIX_RELEASE_ENABLED \}\}$/m);
     const lines = packageStep.split("\n").filter((l) => /^(?:nix=|.*NIX_RELEASE_ENABLED)/.test(l));
     expect(lines).toHaveLength(2);
+    // The step's own expansion of the array, run as the step runs it: under bash 3.2, macOS's
+    // bash, set -u counts an empty "${nix[@]}" as unbound.
+    const expansion = /--runtime \S+ (\S*nix\[@\]\S*)\n/.exec(packageStep)?.[1] ?? "";
+    expect(expansion).not.toBe("");
     const args = (enabled: string) =>
-      execFileSync("bash", ["-euc", `${lines.join("\n")}\nprintf '%s\\n' "\${nix[@]}"`], {
+      execFileSync("bash", ["-euc", `${lines.join("\n")}\nprintf '%s\\n' x ${expansion}`], {
         encoding: "utf8",
         env: { ...process.env, NIX_RELEASE_ENABLED: enabled, BUILD_SHA: "a".repeat(40) },
       });
-    expect(args("true")).toBe(`--nix-commit\n${"a".repeat(40)}\n`);
-    for (const off of ["", "false", "TRUE", "1"]) expect(args(off), off).toBe("\n");
+    expect(args("true")).toBe(`x\n--nix-commit\n${"a".repeat(40)}\n`);
+    for (const off of ["", "false", "TRUE", "1"]) expect(args(off), off).toBe("x\n");
   });
 
   it("no job of release.yml installs or runs Nix", () => {
