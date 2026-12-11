@@ -1,6 +1,7 @@
 # Spec: whats-new
 
-Status: accepted (Delivery 1 built: the rule in `whats-new.ts` and the pref) · Area: `packages/vimma-core/src/updates/whats-new.ts` (new),
+Status: accepted (Delivery 1 built: the rule in `whats-new.ts` and the pref) · Area:
+`packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
 `src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, the `about:vimma-whatsnew` page
 (new), `packages/vimma-core/src/config/`, `jar.mn`,
@@ -94,7 +95,8 @@ Firefox version.
    seen version is older than the oldest of them, the page says how many earlier releases are
    not shown and links to the full changelog. The number is the gap in patch numbers, because
    release-please bumps only the patch; across a minor or major version the page says only
-   that earlier releases are not shown. The message's count includes them.
+   that earlier releases are not shown. The message's count includes them, and when their
+   number is unknown the message names no count rather than one that is too low.
 10. **A profile from before the feature.** A profile that is not new and has no seen version,
     or one that cannot be parsed, is treated as updated from an unknown version: the message
     is shown once, whatever lines the running release holds, without a count of releases, and

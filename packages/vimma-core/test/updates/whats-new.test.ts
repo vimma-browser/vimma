@@ -285,9 +285,16 @@ describe("whatsNewPage", () => {
     const major = [rel("1.0.1"), rel("1.0.0")];
     expect(whatsNewPage({ running: "1.0.1", seen: "0.0.1", releases: major }).notShown).toBe(null);
     expect(
-      whatsNewPage({ running: "0.3.1", seen: "0.2.1-nightly.1", releases: RELEASES }).notShown,
+      whatsNewPage({ running: "0.3.1", seen: "0.1.1-nightly.1", releases: RELEASES }).notShown,
     ).toBe(null);
-    expect(start({ seen: "0.1.40" }).announce?.count).toBe(5);
+    // the message then names no count rather than one that is too low
+    expect(start({ seen: "0.1.40" }).announce).toEqual({
+      count: null,
+      text: "Vimma 0.3.1 · :whatsnew shows what changed",
+    });
+    // nor when the oldest bundled release is a pre-release
+    const pre = [rel("0.3.3", "a"), rel("0.3.2-rc.1")];
+    expect(whatsNewPage({ running: "0.3.3", seen: "0.3.0", releases: pre }).notShown).toBe(null);
   });
 
   test("a release whose version cannot be compared is not listed", () => {
@@ -296,6 +303,23 @@ describe("whatsNewPage", () => {
       whatsNewPage({ running: "0.3.1", seen: "0.2.8", releases: RELEASES }),
     );
     expect(whatsNewPage({ running: "0.3.1", seen: "0.3.1", releases }).earlier).toEqual(RELEASES);
+  });
+
+  test("from a pre-release, its own release is not shown either", () => {
+    // 0.2.5 and 0.2.6 came after 0.2.5-nightly.1 and before the oldest bundled 0.2.7
+    const page = whatsNewPage({ running: "0.3.1", seen: "0.2.5-nightly.1", releases: RELEASES });
+    expect(page.notShown).toBe(2);
+    expect(
+      whatsNewPage({ running: "0.3.1", seen: "0.2.7-nightly.1", releases: RELEASES }).notShown,
+    ).toBe(0);
+  });
+
+  test("a version bundled twice is listed and counted once", () => {
+    const releases = [...RELEASES, rel("0.3.1", "Tabs can be pinned")];
+    expect(whatsNewPage({ running: "0.3.1", seen: "0.2.8", releases })).toEqual(
+      whatsNewPage({ running: "0.3.1", seen: "0.2.8", releases: RELEASES }),
+    );
+    expect(start({ releases }).announce?.count).toBe(4);
   });
 
   test("an empty bundle has nothing to count", () => {

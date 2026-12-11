@@ -28,31 +28,35 @@ export type Start = {
   announce: { count: number | null; text: string } | null;
 };
 
-/** A plain release version, as release-please writes them: no pre-release part. */
-const RELEASE = /^(\d+)\.(\d+)\.(\d+)$/;
-
 /** Whether `v` is a version that compares with others. */
 const isVersion = (v: string) => !Number.isNaN(compareVersions(v, v));
 
-/** The releases with a version that compares, newest first. */
+/**
+ * The releases with a version that compares, newest first, each version once. The lines under
+ * `[Unreleased]` that a source build lists (behaviour 8) have no version: the page adds them
+ * above these.
+ */
 function sorted<R extends Release>(releases: readonly R[]): R[] {
+  const versions = new Set<string>();
   return releases
-    .filter((r) => isVersion(r.version))
+    .filter((r) => isVersion(r.version) && !versions.has(r.version) && !!versions.add(r.version))
     .sort((a, b) => compareVersions(b.version, a.version));
 }
 
 /**
  * How many releases after `seen` are older than the oldest bundled release (behaviour 9): the
- * gap in patch numbers, because release-please bumps only the patch (`always-bump-patch`); null
- * across a minor or major version, or from a pre-release, where it is unknown.
+ * gap in patch numbers, because release-please bumps only the patch (`always-bump-patch`), and
+ * from a pre-release its own release counts too; null across a minor or major version, or when
+ * the oldest bundled entry is a pre-release, where it is unknown.
  */
 function notCarried(seen: string, newestFirst: readonly Release[]): number | null {
   const oldest = newestFirst.at(-1);
   if (!oldest || compareVersions(seen, oldest.version) >= 0) return 0;
-  const s = RELEASE.exec(seen);
-  const o = RELEASE.exec(oldest.version);
-  if (!s || !o || s[1] !== o[1] || s[2] !== o[2]) return null;
-  return Number(o[3]) - Number(s[3]) - 1;
+  // Both are versions here (compareVersions took them), so the split always has three numbers.
+  const s = seen.split(/[.-]/);
+  const o = oldest.version.split(/[.-]/);
+  if (oldest.version.includes("-") || s[0] !== o[0] || s[1] !== o[1]) return null;
+  return Number(o[2]) - Number(s[2]) - (seen.includes("-") ? 0 : 1);
 }
 
 /** The notice-area line (behaviour 3); the count shows from two releases on. */
@@ -95,7 +99,9 @@ export function whatsNewStart({
     // An equal version has no unseen release, so it ends below with nothing to do.
     const page = whatsNewPage({ running, seen, releases });
     if (!page.unseen.some((r) => r.highlights.length > 0)) return { record: null, announce: null };
-    count = page.unseen.length + (page.notShown ?? 0);
+    // An unknown number of releases the build does not carry leaves the message without a count
+    // rather than with one that is too low.
+    count = page.notShown === null ? null : page.unseen.length + page.notShown;
   } else if (newProfile) {
     return { record: running, announce: null };
   }
