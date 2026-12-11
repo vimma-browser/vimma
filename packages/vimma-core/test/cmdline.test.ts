@@ -219,6 +219,7 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
     const r = errorOf(":w");
     expect(r.code).toBe("ambiguous-command");
     expect([...r.suggestions].sort()).toEqual([
+      "whatsnew",
       "workspace",
       "workspaces",
       "wsdelete",
@@ -228,6 +229,9 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
       "wsprev",
       "wsrename",
     ]);
+    // docs/specs/whats-new.md: while its feature is off, :whatsnew is no candidate.
+    const hidden = parseCommandLine(":w", { hidden: ["app.whats_new"] });
+    expect(hidden.kind === "error" && hidden.error.suggestions).not.toContain("whatsnew");
   });
 
   test(":tabnwe is unknown and suggests tabnew", () => {

@@ -2,7 +2,9 @@
 
 Vimma's update check and the AppImage's self-update (`VimmaUpdates.sys.mjs`): it fetches the
 signed manifest from `updates.vimma.dev`, checks it against the pinned keys in vimma-core, and
-says when a newer version is out.
+says when a newer version is out. `WhatsNew.sys.mts` keeps what the release notes after an update
+need: the feature pref, the seen version as the session found it, and the notes the build
+carries (`whats-new.json`), for `:whatsnew` and its page.
 
 **Entry points:** `VimmaUpdates`, started by `vimma.js`; the host shows its notices
 (`host/update-ui.mjs`).
@@ -14,4 +16,4 @@ says when a newer version is out.
 its contract.
 
 **Read more:** [Updates and release](../../../../../../docs/architecture/updates-and-release.md),
-[m6a-updater](../../../../../../docs/specs/m6a-updater.md).
+[m6a-updater](../../../../../../docs/specs/m6a-updater.md), [whats-new](../../../../../../docs/specs/whats-new.md).

@@ -6,12 +6,18 @@ import {
   BUNDLED_RELEASES,
   FEATURE_PREF,
   SEEN_PREF,
+  issueUrl,
+  lineParts,
   messageMayShow,
+  releaseUrl,
   whatsNewMessage,
   whatsNewPage,
   whatsNewStart,
 } from "../../src/updates/whats-new.ts";
 import type { Release } from "../../src/updates/whats-new.ts";
+import { getAction } from "../../src/keys/actions.ts";
+import { completeCommandLine, parseCommandLine } from "../../src/keys/cmdline.ts";
+import { compileKeymap } from "../../src/keys/keymap.ts";
 
 const rel = (version: string, ...highlights: string[]): Release => ({ version, highlights });
 
@@ -338,5 +344,91 @@ describe("messageMayShow", () => {
     expect(messageMayShow({ privateWindow: true, agentWorkspace: false })).toBe(false);
     expect(messageMayShow({ privateWindow: false, agentWorkspace: true })).toBe(false);
     expect(messageMayShow({ privateWindow: true, agentWorkspace: true })).toBe(false);
+  });
+});
+
+describe("the page's lines (decision 7)", () => {
+  test("plain text stays one text part, markup and all", () => {
+    expect(lineParts("<script>alert(1)</script> & <b>x</b>")).toEqual([
+      { kind: "text", text: "<script>alert(1)</script> & <b>x</b>" },
+    ]);
+  });
+
+  test("bold, backticks and issue references become their own parts", () => {
+    expect(lineParts("**tabs:** `gt` moves on, see #1234 and #56.")).toEqual([
+      { kind: "bold", text: "tabs:" },
+      { kind: "text", text: " " },
+      { kind: "code", text: "gt" },
+      { kind: "text", text: " moves on, see " },
+      { kind: "issue", text: "#1234", number: 1234 },
+      { kind: "text", text: " and " },
+      { kind: "issue", text: "#56", number: 56 },
+      { kind: "text", text: "." },
+    ]);
+  });
+
+  test("an issue reference inside bold or code stays their text", () => {
+    expect(lineParts("**fix #12:** `a#3`")).toEqual([
+      { kind: "bold", text: "fix #12:" },
+      { kind: "text", text: " " },
+      { kind: "code", text: "a#3" },
+    ]);
+  });
+
+  test("a # that is not a whole issue number is text", () => {
+    expect(lineParts("C# and a#1 and #x and #0 and (#7)")).toEqual([
+      { kind: "text", text: "C# and a#1 and #x and #0 and (" },
+      { kind: "issue", text: "#7", number: 7 },
+      { kind: "text", text: ")" },
+    ]);
+  });
+
+  test("an unclosed marker is text", () => {
+    expect(lineParts("**open and `open")).toEqual([{ kind: "text", text: "**open and `open" }]);
+    expect(lineParts("")).toEqual([]);
+  });
+});
+
+describe("the page's links (behaviour 5)", () => {
+  test("an issue and a release go to the project's pages on GitHub", () => {
+    expect(issueUrl(1234)).toBe("https://github.com/vimma-browser/vimma/issues/1234");
+    expect(releaseUrl("0.1.31")).toBe(
+      "https://github.com/vimma-browser/vimma/releases/tag/v0.1.31",
+    );
+    expect(releaseUrl("0.2.0-beta.1")).toBe(
+      "https://github.com/vimma-browser/vimma/releases/tag/v0.2.0-beta.1",
+    );
+  });
+
+  test("a version that is not one has no release link", () => {
+    expect(releaseUrl("0.1.31/../../evil")).toBeNull();
+    expect(releaseUrl("Unreleased")).toBeNull();
+    expect(releaseUrl("")).toBeNull();
+  });
+});
+
+describe(":whatsnew and whats_new (behaviour 4)", () => {
+  test(":whatsnew runs app.whats_new", () => {
+    expect(parseCommandLine(":whatsnew")).toEqual({
+      kind: "run",
+      command: "whatsnew",
+      action: { id: "app.whats_new" },
+    });
+  });
+
+  test("whats_new exists and has no default key", () => {
+    expect(getAction("whats_new")?.id).toBe("app.whats_new");
+    expect(compileKeymap().bindingsFor("whats_new")).toEqual([]);
+  });
+
+  test("while the feature is off, neither the command nor the action name exists", () => {
+    const hidden = ["app.whats_new"];
+    for (const line of ["whatsnew", "whats_new", "whatsn"]) {
+      const r = parseCommandLine(line, { hidden });
+      expect(r.kind, line).toBe("error");
+    }
+    const shown = completeCommandLine("whats", { hidden }).candidates.map((c) => c.value);
+    expect(shown).not.toContain("whatsnew");
+    expect(shown).not.toContain("whats_new");
   });
 });

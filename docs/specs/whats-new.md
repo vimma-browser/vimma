@@ -1,7 +1,7 @@
 # Spec: whats-new
 
-Status: accepted (Delivery 1 and 2 built: the rule in `whats-new.ts`, the pref, and the
-notes bundled by `tools/whats-new/`) · Area:
+Status: accepted (Delivery 1 to 3 built: the rule in `whats-new.ts`, the pref, the notes
+bundled by `tools/whats-new/`, and the page with `:whatsnew`) · Area:
 `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
 `src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, the `about:vimma-whatsnew` page
@@ -212,7 +212,10 @@ Firefox version.
 5. **Skipped versions are shown together.** The page groups every release newer than the seen
    version under one heading and the message counts them, so that a user who updates once a
    month reads one list rather than being told about the last release only. One message covers
-   them all, because the seen version jumps to the running version when it is shown.
+   them all, because the seen version jumps to the running version when it is shown. The page
+   groups by the seen version as the session first read it, not as the pref holds it now,
+   because the message writes the running version as it is shown, and the page it points to
+   would otherwise have lost its first heading.
 6. **The rule is pure.** `whats-new.ts` in vimma-core decides from the running version, the
    seen version, the install type, the setting and the bundled versions whether to announce
    and what the page groups, since version comparison and its edge cases (a downgrade, a
@@ -221,10 +224,13 @@ Firefox version.
 7. **Notes are rendered as text.** The page sets each line with `textContent` and builds its
    links itself from a version or an issue number, to `https://github.com/vimma-browser/vimma/`
    only, because a page with chrome privileges must never turn text from a file into markup.
-   Markdown in a line (backticks, bold) is shown as plain text in the first version.
+   Bold and backticks in a line are drawn as bold and code elements whose text is set the same
+   way, and `#N` as a link to issue N, because the scopes are written in bold and literal
+   asterisks on every line read as noise; a Markdown link shows as its text (Delivery 2).
 8. **No message in a private window.** The message is skipped there and waits for a normal
    window, so that a private window shows nothing that depends on the profile's history, as
-   the security question already does.
+   the security question already does. For the same reason `:whatsnew` in a private window
+   lists the releases without the group since the seen version, and records nothing.
 9. **A message, and a page of its own.** The update is announced by one message in the notice
    area, and `:whatsnew` opens the notes as the page `about:vimma-whatsnew` in a tab, because
    that is the pattern the update message already uses (nothing modal, nothing that takes
@@ -276,8 +282,9 @@ Firefox version.
     screenshots and an agent may close it, while the user who typed the command still wants
     the page. Rejected: refusing the command there with a message, because the user would
     have to switch workspaces and type it again; no special case, for the reason above.
-    Whether an agent can open a chrome page such as this one by address was **not checked**
-    and is tested in sub-PR 3.
+    An agent cannot open the page by address either: `agent-open` loads only http and https,
+    and the page's module has no `URI_SAFE_FOR_UNTRUSTED_CONTENT` or `MAKE_LINKABLE` flag, so
+    no web page can link to it (`tests/browser/browser_vimma_whats_new.js`).
 15. **An existing profile is told once; a new one is not.** A profile that is not new and has
     no seen version, which is every profile at the moment the flag is turned on, is treated
     as updated from an unknown version (behaviour 10), because the first message is how an
@@ -334,8 +341,10 @@ Written first and seen to fail.
   message in a private window; with the agent workspace active the message waits, and
   `:whatsnew` opens the page in the workspace that was active before it, switches to that
   workspace and opens no tab in the agent workspace.
-- **e2e (`tests/e2e/`):** a scenario starts with an older seen version, runs `:whatsnew` and
-  takes the page's screenshot, in the built-in and the Omarchy theme.
+- **Screenshots:** the page with an older seen version, in the built-in and the Omarchy theme,
+  taken by hand for each change to the page rather than as an e2e baseline, because the page
+  shows the notes the build carries, which change with every release, so a baseline would
+  fail at each one; the mochitest checks the page with notes of its own.
 - **`tools/test/feature-prefs.test.ts`** already fails if the pref's default is not `false`.
 
 ## Docs and changelog
@@ -343,7 +352,7 @@ Written first and seen to fail.
 - `docs/guide.md`: a part of "Updates" on the message, `:whatsnew` and the setting; the
   command in the command table; "Features at a glance" when the flag is turned on.
 - `docs/config.md` and `defaults.toml` (generated): the `[updates]` key.
-- `docs/limits.md`: Markdown in a line is shown as plain text; 20 releases.
+- `docs/limits.md`: a Markdown link in a line shows as its text; 20 releases.
 - `CHANGELOG.md`: nothing while the flag is off; one hand-written line when it is turned on.
 
 ## Delivery

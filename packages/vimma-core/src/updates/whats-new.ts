@@ -180,3 +180,48 @@ export function messageMayShow({
 }): boolean {
   return !privateWindow && !agentWorkspace;
 }
+
+/** The project on GitHub: the page's only links go there (behaviour 5, decision 7). */
+const PROJECT = "https://github.com/vimma-browser/vimma";
+
+/** A version a release tag can carry: `0.1.31`, `0.2.0-beta.1`. */
+const TAG_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
+
+/** A release's page on GitHub, or null for a string that is not a version. */
+export function releaseUrl(version: string): string | null {
+  return TAG_VERSION.test(version) ? `${PROJECT}/releases/tag/v${version}` : null;
+}
+
+/** An issue's page on GitHub (a pull request's number redirects there too). */
+export const issueUrl = (n: number): string => `${PROJECT}/issues/${n}`;
+
+/** The full changelog, for the releases the build does not carry (behaviour 9). */
+export const CHANGELOG_URL = `${PROJECT}/blob/main/CHANGELOG.md`;
+
+/** A piece of a note's line, as the page draws it, each as text (decision 7). */
+export type LinePart =
+  | { kind: "text" | "bold" | "code"; text: string }
+  | { kind: "issue"; text: string; number: number };
+
+// `**bold**`, `` `code` `` and `#123`, where `#` follows no letter, digit, `#`, `&` or `/`, so that
+// `C#`, `a#1` and a URL's fragment stay text.
+const LINE_MARKS = /\*\*([^*]+)\*\*|`([^`]+)`|(?<![\w#&/])#([1-9]\d{0,6})\b/g;
+
+/**
+ * A bundled line split into the parts the page draws: bold and backticks as their own elements,
+ * `#N` as a link to issue N, the rest as text. Markup in a line is never read as markup: every
+ * part is text the page sets with textContent (decision 7).
+ */
+export function lineParts(line: string): LinePart[] {
+  const parts: LinePart[] = [];
+  let at = 0;
+  for (const m of line.matchAll(LINE_MARKS)) {
+    if (m.index > at) parts.push({ kind: "text", text: line.slice(at, m.index) });
+    if (m[1] !== undefined) parts.push({ kind: "bold", text: m[1] });
+    else if (m[2] !== undefined) parts.push({ kind: "code", text: m[2] });
+    else parts.push({ kind: "issue", text: m[0], number: Number(m[3]) });
+    at = m.index + m[0].length;
+  }
+  if (at < line.length) parts.push({ kind: "text", text: line.slice(at) });
+  return parts;
+}

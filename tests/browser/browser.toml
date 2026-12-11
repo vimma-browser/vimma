@@ -1271,3 +1271,5 @@ support-files = [
   "file_vimma_api_record_shop.sjs",
   "head_vimma_api_record.js",
 ]
+
+["browser_vimma_whats_new.js"]
