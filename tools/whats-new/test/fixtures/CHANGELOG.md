@@ -21,6 +21,7 @@ All notable changes to this project are documented here. Changes that are not re
 
 ### Fixed
 
+* **keys:** ]s and [s step between splits ([#806](https://github.com/vimma-browser/vimma/issues/806)) ([1234567](https://github.com/vimma-browser/vimma/commit/1234567890abcdef1234567890abcdef12345678)), closes [#682](https://github.com/vimma-browser/vimma/issues/682)
 * **apis:** a fix ([#25](https://github.com/vimma-browser/vimma/issues/25)) ([9352548](https://github.com/vimma-browser/vimma/commit/93525480821c60f821b6444c9b4e8e5f36a25608))
 
 
@@ -43,6 +44,6 @@ All notable changes to this project are documented here. Changes that are not re
 
 ### Security
 
-- A hand-written security line (#19).
+- A hand-written security line about [`[keys] prefix`](docs/config.md) (#19).
 
 ## [0.5.0](https://github.com/vimma-browser/vimma/releases/tag/v0.5.0) · Firefox 161.0.1 (2026-12-01)

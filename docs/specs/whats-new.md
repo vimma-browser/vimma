@@ -201,9 +201,10 @@ Firefox version.
    it runs in `npm run import`, where `tools/version-files` already turns `surfer.json` into
    generated files. (Since changed: the parser moved from `tools/release/changelog.ts` to
    `tools/whats-new/changelog-entries.ts`, which both import, because the browser jobs skip a
-   change under `tools/release/`, and a step of `npm run import` must not depend on one.) Rejected: fetching the notes from GitHub or vimma.dev when the page opens,
-   because the request would tell a server that this address runs Vimma, which version it runs
-   and which it came from, and the page would be empty offline.
+   change under `tools/release/`, and a step of `npm run import` must not depend on one.)
+   Rejected: fetching the notes from GitHub or vimma.dev when the page opens, because the
+   request would tell a server that this address runs Vimma, which version it runs and which it
+   came from, and the page would be empty offline.
 4. **Twenty releases, then a link.** The build carries the newest 20 entries, because the whole
    changelog is 289 kB and grows with every release, while a user rarely skips more than a few
    releases; older ones are one link away. Rejected: the whole file, for its size; only the

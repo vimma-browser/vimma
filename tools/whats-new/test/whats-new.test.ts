@@ -47,7 +47,9 @@ describe("bundledNotes", () => {
       "**keys:** a hand-written line that says what users see, with `code` and a link that " +
         "continues on the next line (#21)",
     ]);
-    expect(middle?.highlights).toEqual(["A hand-written security line (#19)."]);
+    expect(middle?.highlights).toEqual([
+      "A hand-written security line about `[keys] prefix` (#19).",
+    ]);
   });
 
   it("keeps release-please's Added, Changed and Fixed lists, with link targets and commits dropped", () => {
@@ -56,7 +58,10 @@ describe("bundledNotes", () => {
       "a line without a scope <script>alert(1)</script>",
     ]);
     expect(newest?.changed).toEqual(["Firefox 162.0 (MFSA 2026-136) (#22), closes #23"]);
-    expect(newest?.fixed).toEqual(["**apis:** a fix (#25)"]);
+    expect(newest?.fixed).toEqual([
+      "**keys:** ]s and [s step between splits (#806), closes #682",
+      "**apis:** a fix (#25)",
+    ]);
   });
 
   it("drops the sections release-please hides", () => {
@@ -113,7 +118,7 @@ describe("the real CHANGELOG.md", () => {
       ...notes.releases.flatMap((r) => [r.highlights, r.added, r.changed, r.fixed]),
     ].flat();
     expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) expect(line).not.toMatch(/\]\(/);
+    for (const line of lines) expect(line).not.toMatch(/\]\(|\(\[#\d/);
   });
 });
 

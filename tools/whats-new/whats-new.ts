@@ -35,11 +35,15 @@ import {
  * version before it: `## [0.1.31](…) · Firefox 162.0 (2026-12-09)`. */
 const DATE = /\((\d{4}-\d{2}-\d{2})\)\s*$/;
 const FIREFOX = / · Firefox (\S+) \(/;
-/** A Firefox bump with security fixes names its advisory (tools/upstream/autopilot-body.ts). */
+/** A release fixes security issues when its entry has a `### Security` section or a Firefox bump
+ * names its advisory (tools/upstream/autopilot-body.ts); a Vimma fix is not marked, because
+ * release-please files it under Fixed with nothing that tells it apart. */
 const ADVISORY = /\bMFSA \d{4}-\d+/;
 /** release-please's link to a commit, ` ([bb68ca7](…/commit/bb68ca7…))`. */
 const COMMIT_LINK = / ?\(\[[0-9a-f]{7,40}\]\([^)\s]*\/commit\/[0-9a-f]+\)\)/g;
-const LINK = /\[([^\]]*)\]\([^)\s]*\)/g;
+/** A Markdown link, whose text may hold balanced brackets (`[`[keys] prefix`](…)`) but not start
+ * at a lone `[` in the line, as in release-please's "]s and [s step between splits ([#806](…))". */
+const LINK = /\[((?:[^[\]]|\[[^[\]]*\])*)\]\([^)\s]*\)/g;
 
 /** One item as plain text: no list marker, its continuation lines joined, links as text. */
 function plain(item: string): string {

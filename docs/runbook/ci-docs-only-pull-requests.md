@@ -66,9 +66,10 @@ Browser tests are skipped when the event is `pull_request` and every changed pat
 top-level file included, runs the browser jobs. So does everything they read: `src/`,
 `packages/`, `tests/`, `configs/`, `surfer.json`, `package.json` and its lockfile, `.nvmrc`,
 `.npmrc`, `vitest.config.ts`, `e2e.yml` itself, and the tools that build, launch or drive the
-browser (`tools/import`, `tools/sync-core.ts`, `tools/version-files`, `tools/whats-new`, `tools/artifact-build`,
-`tools/mochitest.ts`, `tools/e2e`, `tools/sites`, `tools/agent-bench`, `tools/branding`,
-`tools/upstream`, `tools/vimma-ctl`, `tools/lanes`, `tools/build.ts`, `tools/start.ts`, and the
+browser (`tools/import`, `tools/sync-core.ts`, `tools/version-files`, `tools/whats-new`,
+`tools/artifact-build`, `tools/mochitest.ts`, `tools/e2e`, `tools/sites`, `tools/agent-bench`,
+`tools/branding`, `tools/upstream`, `tools/vimma-ctl`, `tools/lanes`, `tools/build.ts`,
+`tools/start.ts`, and the
 modules these import, such as `tools/update`, `tools/package` and `tools/test`). A test in
 `tools/ci/test/docs-only.test.ts` walks every tracked script that is not skipped and fails when
 one imports a file that is, so a skipped folder cannot quietly become one the browser jobs load.
