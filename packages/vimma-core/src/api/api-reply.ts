@@ -268,7 +268,7 @@ export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF
 const UTF8 = new TextEncoder();
 
 /**
- * A pattern for every spelling of a token a reply may echo: each character as itself, or
+ * The source of a pattern for every spelling of a token a reply may echo: each character as itself, or
  * percent-encoded once or twice (`%2F`, `%252F`, as a next page that carries the request's
  * address holds it) in either case of hex (so an encoder that leaves some characters as they
  * are, such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams),
@@ -278,11 +278,9 @@ const UTF8 = new TextEncoder();
  * its UTF-16 units (`\u00E9`, a surrogate pair past the BMP). Each character has at most six
  * alternatives, none longer than a character's four bytes encoded twice, so the pattern's size
  * is linear in the token's. Built for the token as given and as folded (NFKC). Base64 and HTML
- * entities are not undone.
- * @param cased  letters match only in their own case
+ * entities are not undone. secretPatterns adds the flags: `g`, and `i` unless `cased`.
  */
-// Stryker disable next-line BooleanLiteral: secretPatterns, the only caller, always passes cased
-function spellingPattern(token: string, cased = false) {
+function spellingSource(token: string) {
   // Stryker disable next-line MethodExpression: the token is not empty, nor is its NFKC fold
   const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
   /** Hex digits in either case, also when the pattern is cased. */
@@ -311,8 +309,7 @@ function spellingPattern(token: string, cased = false) {
     }
     return `(?:${alts.join("|")})`;
   };
-  const source = forms.map((f) => [...f].map(one).join("")).join("|");
-  return new RegExp(source, cased ? "g" : "gi");
+  return forms.map((f) => [...f].map(one).join("")).join("|");
 }
 
 /**
@@ -353,9 +350,11 @@ function secretPatterns(token: Secrets | undefined): RegExp[] {
         return EVERY_TEXT;
       }
       // V8 builds a pattern when first used, and on a deep stack a pattern within the limit can
-      // fail too, with an error that quotes it: built here, so that it withholds instead.
+      // fail too, with an error that quotes it: built here, so that it withholds instead. The
+      // source is made outside, so that the stack its own code runs out of is the caller's error.
+      const source = spellingSource(t.text);
       try {
-        const pattern = spellingPattern(t.text, t.cased);
+        const pattern = new RegExp(source, t.cased ? "g" : "gi");
         // Stryker disable next-line StringLiteral: any text makes the engine build the pattern
         pattern.test("");
         return pattern;
