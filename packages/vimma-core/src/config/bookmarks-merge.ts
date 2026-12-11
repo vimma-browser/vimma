@@ -341,6 +341,7 @@ function orderOfLines(seq: readonly Leaf[]) {
       if (seen.has(key)) continue;
       seen.add(key);
       let list = order.get(parent);
+      // Stryker disable next-line ArrayDeclaration: a folder's list is made as it is listed
       if (!list) order.set(parent, (list = []));
       list.push(`${kind}\0${name}`);
       // Stryker disable next-line LogicalOperator,EqualityOperator: `if (!list)` makes the list
@@ -716,6 +717,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const out: string[] = [];
       for (let at = byReal.get(g); at; at = at.parent ? byReal.get(at.parent) : undefined) {
         out.unshift(at.name);
+        // Stryker disable next-line ArithmeticOperator: a new item is no deeper than the limit
         if (out.length > MAX_BOOKMARK_DEPTH + 1) break;
       }
       return out;
@@ -840,7 +842,9 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       }
       // Both sides made the same change (Sync and git carrying one edit): nothing to do.
       if (pState === "changed" && p && f && fState === "changed") {
+        // Stryker disable next-line OptionalChaining: every file node is still in the tree here
         const fParent = f.parent === root ? "" : (f.parent?.id ?? null);
+        // Stryker disable next-line StringLiteral: only changed and removed are read
         if (f.name === p.name && f.url === p.url && fParent === p.parent) pState = "same";
       }
       if (pState === "changed") {
@@ -863,6 +867,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const added: string[] = [];
     const order: string[] = [""];
     for (let i = 0; i < order.length; i++) {
+      // Stryker disable next-line ArrayDeclaration: porder holds every folder of P
       for (const id of porder.get(order[i]!) ?? []) {
         // Stryker disable next-line OptionalChaining: porder's ids are in P
         if (P.get(id)?.kind === "folder") order.push(id);
@@ -956,9 +961,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
           renamed.push({ table: t.name, from, to: name });
         }
       }
+      // Stryker disable next-line LogicalOperator: a folder not in Places has no order there
       const pid = d === root ? "" : d.id !== null && P.has(d.id) ? d.id : null;
       if (pid === null) continue;
       const inPlaces = new Set(
+        // Stryker disable next-line ArrayDeclaration: porder holds every folder of P
         (porder.get(pid) ?? []).map((id) => nodeOf.get(id)).filter((n) => n && n.parent === d),
       );
       // Stryker disable next-line ArrayDeclaration: a stand-in is no node's id
@@ -968,6 +975,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const fileSet = new Set(fileRel);
       const baseRel = was.filter((id) => fileSet.has(id));
       if (!samePath(fileRel as string[], baseRel)) continue; // the file's order wins
+      // Stryker disable next-line ArrayDeclaration: porder holds every folder of P
       const result: MNode[] = (porder.get(pid) ?? [])
         .map((id) => nodeOf.get(id)!)
         .filter((n) => inPlaces.has(n));
@@ -1068,6 +1076,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       const got = orderOfLines(seq);
       const out = new Set<string>();
       for (const [path, want] of wantOrder) {
+        // Stryker disable next-line ArrayDeclaration: every merged folder has a line
         if (!samePath(got.get(path) ?? [], want)) out.add(path);
       }
       return out;
@@ -1101,6 +1110,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
         if (g === null) next.push(l);
         else if (!laid.has(g)) {
           laid.add(g);
+          // Stryker disable next-line ArrayDeclaration: every line of a group is one of the leaves
           next.push(...(groups.get(g) ?? []));
         }
       }
