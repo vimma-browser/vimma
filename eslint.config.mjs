@@ -195,6 +195,12 @@ export default [
     languageOptions: { globals: { Cu: "readonly" } },
   },
   {
+    // The release notes and the running version a test gives are honoured only under a harness:
+    // Cu.isInAutomation (docs/specs/whats-new.md).
+    files: ["src/**/vimma/updates/WhatsNew.sys.{mjs,mts}"],
+    languageOptions: { globals: { Cu: "readonly" } },
+  },
+  {
     // Element focus (docs/specs/element-focus.md): `y` serializes a block with the plain-text
     // document encoder (Cu.createDocumentEncoder), and a frame finds its subframe's element by
     // its browsing context.

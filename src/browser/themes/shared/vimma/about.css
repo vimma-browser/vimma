@@ -2,8 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* about:vimma (vimma/about/about.html). Colours are the theme tokens, with the built-in theme's
-   values as fallbacks (core/theme.mjs), as on the start page. Nothing animates. */
+/* about:vimma (vimma/about/about.html) and about:vimma-whatsnew (whats-new.html). Colours are the
+   theme tokens, with the built-in theme's values as fallbacks (core/theme.mjs), as on the start
+   page. Nothing animates. */
 
 :root {
   background: var(--vimma-bg, #071011);
@@ -137,4 +138,29 @@ pre.command {
 
 a {
   color: var(--vimma-text-accent, #2cf5d2);
+}
+
+/* about:vimma-whatsnew (vimma/about/whats-new.html), which shares this sheet: the notes' code and
+   bold, each release's date and Firefox, and its security mark. */
+code {
+  color: var(--vimma-fg-bright, #c0caf5);
+  background: var(--vimma-bg-dark, #16161e);
+  padding: 0 0.2rem;
+}
+
+strong {
+  color: var(--vimma-fg-bright, #c0caf5);
+}
+
+.release-meta {
+  color: var(--vimma-fg-dim, #9197b2);
+  font-weight: normal;
+}
+
+.security {
+  color: var(--vimma-text-error, #f7768e);
+}
+
+footer {
+  margin-top: 2.5rem;
 }

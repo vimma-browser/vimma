@@ -220,6 +220,8 @@ group("Browser", [
   ["check_updates", "app.update_check", "Check for a newer Vimma"],
   // docs/specs/m6a-updater.md §5: no default key; :restart. Tabs come back, private ones close.
   ["restart", "app.restart", "Restart Vimma; an installed update applies"],
+  // docs/specs/whats-new.md behaviour 4: no default key; `:whatsnew`, behind its feature pref.
+  ["whats_new", "app.whats_new", "What changed in the releases since the one you last ran"],
   ["reload_hard", "page.reload_hard", "Reload, bypassing the cache"],
   ["stop_loading", "page.stop", "Stop loading the page"],
   ["firefox_command", "firefox.command", "Run a Firefox command or key by its id (:firefox)"],

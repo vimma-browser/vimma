@@ -52,6 +52,12 @@
   );
   AboutVimma.register();
 
+  // about:vimma-whatsnew, which exists while vimma.feature.whatsNew is on (docs/specs/whats-new.md).
+  const { AboutWhatsNew } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/about/AboutWhatsNew.sys.mjs",
+  );
+  AboutWhatsNew.init();
+
   // The address bar's pages get 4 of its rows and the search suggestions 5 (search-engines,
   // decision 10, since changed). Once per process, before the first query.
   const { UrlbarRows } = ChromeUtils.importESModule(
