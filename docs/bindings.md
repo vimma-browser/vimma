@@ -52,6 +52,8 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Focus pane below                                 | `focus_pane_down`        | `ctrl+b j`, `ctrl+w j`                                   |
 | Focus pane above                                 | `focus_pane_up`          | `ctrl+b k`, `ctrl+w k`                                   |
 | Focus pane to the right                          | `focus_pane_right`       | `ctrl+b l`, `ctrl+w l`                                   |
+| Focus the next pane, in reading order            | `next_pane`              | —                                                        |
+| Focus the previous pane, in reading order        | `previous_pane`          | —                                                        |
 | Swap with pane to the left                       | `swap_pane_left`         | `ctrl+b shift+h`, `ctrl+w H`                             |
 | Swap with pane below                             | `swap_pane_down`         | `ctrl+b shift+j`, `ctrl+w J`                             |
 | Swap with pane above                             | `swap_pane_up`           | `ctrl+b shift+k`, `ctrl+w K`                             |

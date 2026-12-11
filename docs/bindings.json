@@ -421,6 +421,16 @@
           ]
         },
         {
+          "name": "next_pane",
+          "description": "Focus the next pane, in reading order",
+          "keys": []
+        },
+        {
+          "name": "previous_pane",
+          "description": "Focus the previous pane, in reading order",
+          "keys": []
+        },
+        {
           "name": "swap_pane_left",
           "description": "Swap with pane to the left",
           "keys": [

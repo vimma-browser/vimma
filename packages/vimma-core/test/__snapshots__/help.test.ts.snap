@@ -37,6 +37,8 @@ Panes
   focus_pane_down           ctrl+b j, ctrl+w j                                   Focus pane below
   focus_pane_up             ctrl+b k, ctrl+w k                                   Focus pane above
   focus_pane_right          ctrl+b l, ctrl+w l                                   Focus pane to the right
+  next_pane                 (unbound)                                            Focus the next pane, in reading order
+  previous_pane             (unbound)                                            Focus the previous pane, in reading order
   swap_pane_left            ctrl+b shift+h, ctrl+w H                             Swap with pane to the left
   swap_pane_down            ctrl+b shift+j, ctrl+w J                             Swap with pane below
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above
@@ -383,6 +385,8 @@ Panes
   focus_pane_down           ctrl+b j, ctrl+w j                                   Focus pane below
   focus_pane_up             ctrl+b k, ctrl+w k                                   Focus pane above
   focus_pane_right          ctrl+b l, ctrl+w l                                   Focus pane to the right
+  next_pane                 (unbound)                                            Focus the next pane, in reading order
+  previous_pane             (unbound)                                            Focus the previous pane, in reading order
   swap_pane_left            ctrl+b shift+h, ctrl+w H                             Swap with pane to the left
   swap_pane_down            ctrl+b shift+j, ctrl+w J                             Swap with pane below
   swap_pane_up              ctrl+b shift+k, ctrl+w K                             Swap with pane above

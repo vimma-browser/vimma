@@ -91,6 +91,9 @@ group("Panes", [
   ["focus_pane_down", "pane.focus_down", "Focus pane below"],
   ["focus_pane_up", "pane.focus_up", "Focus pane above"],
   ["focus_pane_right", "pane.focus_right", "Focus pane to the right"],
+  // docs/specs/pane-order.md decision 8: no default key.
+  ["next_pane", "pane.next", "Focus the next pane, in reading order"],
+  ["previous_pane", "pane.previous", "Focus the previous pane, in reading order"],
   ["swap_pane_left", "pane.swap_left", "Swap with pane to the left"],
   ["swap_pane_down", "pane.swap_down", "Swap with pane below"],
   ["swap_pane_up", "pane.swap_up", "Swap with pane above"],
