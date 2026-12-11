@@ -115,8 +115,6 @@ src/browser/base/content/vimma/services/api-net.mjs
 src/browser/base/content/vimma/services/end-process.mjs
 src/browser/base/content/vimma/setup/SetupHost.sys.mjs
 src/browser/base/content/vimma/setup/flow.mjs
-src/browser/base/content/vimma/split/PaneView.mjs
-src/browser/base/content/vimma/split/layout.mjs
 src/browser/base/content/vimma/ui/agent-chat-key.mjs
 src/browser/base/content/vimma/ui/agent-chat-markdown.mjs
 src/browser/base/content/vimma/ui/agent-chat-models.mjs
