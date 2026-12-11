@@ -70,9 +70,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # A release runs this job on its tag, whose cache scope every run on that tag shares: it
+      # restores and saves no cache (B26 in docs/security/14).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Check the tag's form
         run: |

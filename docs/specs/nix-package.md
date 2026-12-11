@@ -1,6 +1,7 @@
 # Spec: nix-package
 
-Status: accepted (sub-PR 1 built: the `nix` install type and its update steps) · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
+Status: accepted (sub-PRs 1 to 3 built: the `nix` install type and its update steps, `vimma.nix`
+as a release asset, and the tag-ref guard) · Area: `tools/package/nix.ts` (new), `tools/package/nix-smoke.sh` (new),
 `tools/package/nixpkgs.json` (new), `tools/package/package.ts`, `tools/package/test/`,
 `.github/workflows/` (`nix.yml` new, `release.yml`, `pkgbuild.yml`, and the tag-ref guard of
 decision 13), `tools/test/workflow-tag-refs.test.ts` (new),

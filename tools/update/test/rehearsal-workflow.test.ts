@@ -17,7 +17,7 @@ describe("update rehearsal workflow", () => {
 
   it("runs only in this repository and only while UPDATES_ENABLED is true", () => {
     expect(text.match(/^ {4}if: (.+)$/gm)).toEqual([
-      "    if: github.repository == 'vimma-browser/vimma' && vars.UPDATES_ENABLED == 'true'",
+      "    if: ${{ !startsWith(github.ref, 'refs/tags/') && github.repository == 'vimma-browser/vimma' && vars.UPDATES_ENABLED == 'true' }}",
     ]);
   });
 

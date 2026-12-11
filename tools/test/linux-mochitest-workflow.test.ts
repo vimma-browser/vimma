@@ -122,9 +122,11 @@ describe("the required check, mochitest (artifact build)", () => {
     const draft =
       "!(github.event.pull_request.draft == true && " +
       "(github.event.action == 'opened' || github.event.action == 'synchronize'))";
-    expect(suites().if).toBe(`\${{ !cancelled() && ${gate} && ${draft} }}`);
+    expect(suites().if).toBe(
+      `\${{ !startsWith(github.ref, 'refs/tags/') && !cancelled() && ${gate} && ${draft} }}`,
+    );
     expect(aggregate().if).toBe(
-      `\${{ ((inputs.firefox-version == '' && always()) || !cancelled()) && ${gate} }}`,
+      `\${{ !startsWith(github.ref, 'refs/tags/') && ((inputs.firefox-version == '' && always()) || !cancelled()) && ${gate} }}`,
     );
     expect(aggregate().strategy).toBeUndefined();
   });

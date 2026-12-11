@@ -38,7 +38,7 @@ jobs:
   # Firefox source that firefox-source.sh verifies and extracts here, nothing restored from the
   # Actions cache, a fresh objdir and an empty compiler cache.
   build:
-    if: github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && (github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma') }}
     runs-on: ubuntu-24.04
     # About 1.5 times the measured job, 133 min (docs/runbook/ci-macos-build.md, "macOS build"), well under
     # GitHub's 6 hours, so a hung build fails here with its own log.
@@ -266,7 +266,7 @@ jobs:
   # is pinned because its actool writes the catalog. The generated files and their rendering are
   # uploaded, so a change to the artwork is committed from here.
   icons:
-    if: github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma'
+    if: ${{ !startsWith(github.ref, 'refs/tags/') && (github.event_name != 'schedule' || github.repository == 'vimma-browser/vimma') }}
     runs-on: macos-26
     timeout-minutes: 15
     permissions:
