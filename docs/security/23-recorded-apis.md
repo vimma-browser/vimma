@@ -361,7 +361,10 @@ to RA8 and RA12 hold as they are written.
   recorded host and the page's host are lower-case host names (not an address) of the service's
   site, only the ids in `only` are callable (an empty `only` approves none), a kept GraphQL
   document must define exactly the one operation its shape names, of its type, and a derived
-  value names a header a page's script may set and a cookie or a read's field. A GraphQL
+  value names a header a page's script may set and a cookie or a read's field. The path
+  template must name each parameter as a whole segment, `{p1}`, `{p2}` and so on in order, as
+  the description's reader requires, so that the checks on path arguments below see every
+  parameter. A GraphQL
   operation recorded with only a persisted-query hash is sent as the type the recording read
   from its traffic, which Vimma cannot check against the server's stored query.
   [`whatever the agent passes, every request is https on an own host`](../../packages/vimma-core/test/recorded-request.test.ts),
@@ -377,6 +380,7 @@ to RA8 and RA12 hold as they are written.
   [`each_request_shape_is_recorded_and_called_as_sent`](../../tests/browser/browser_vimma_api_record_bodies.js),
   [`a body key outside the recorded fields is refused before anything is built`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`an operation outside only is refused`](../../packages/vimma-core/test/recorded-request.test.ts),
+  [`a template whose parameters are not each a whole {pN} segment, in order, is not usable`](../../packages/vimma-core/test/recorded-request-checks.test.ts),
   [`the operation's servers in the index are not where the request goes`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a document whose named operation is a mutation is never sent as a query`](../../packages/vimma-core/test/recorded-request.test.ts),
   [`a derived value from a read's field is kept, with nothing else`](../../packages/vimma-core/test/recorded-request.test.ts)

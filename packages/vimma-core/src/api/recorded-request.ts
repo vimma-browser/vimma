@@ -558,6 +558,21 @@ function checkPathArgs(
   }
 }
 
+/**
+ * Whether a path template names its parameters as the description's reader requires
+ * (recorded-description.ts checkPath): each one a whole segment `{pN}`, numbered from 1 in order.
+ * checkPathArgs reads a parameter only in a segment of that shape, while buildRequest fills one
+ * anywhere in a segment, so an index entry of another shape is not built (RA9).
+ */
+function wellFormedPath(path: string) {
+  let n = 0;
+  return path.split("/").every((segment) => {
+    if (!/[{}]/.test(segment)) return true;
+    n += 1;
+    return segment === `{p${n}}`;
+  });
+}
+
 /** A recorded service as buildRecordedRequest reads it. */
 type RecordedService = Pick<ApiService, "name" | "only" | "write"> & {
   site: string;
@@ -616,6 +631,7 @@ export function buildRecordedRequest(
   if (!isObj(rec) || !Array.isArray(rec.bodyFields) || !Array.isArray(rec.derived)) {
     return unusable();
   }
+  if (typeof op.path !== "string" || !wellFormedPath(op.path)) return unusable();
   if (rec.accept !== undefined && keptMediaType(rec.accept, { list: true }) !== rec.accept) {
     return unusable();
   }
