@@ -268,7 +268,7 @@ export function readsAsJson(contentType: unknown, text: unknown, max = MAX_SNIFF
 const UTF8 = new TextEncoder();
 
 /**
- * The source of a pattern for every spelling of a token a reply may echo: each character as itself, or
+ * A pattern for every spelling of a token a reply may echo: each character as itself, or
  * percent-encoded once or twice (`%2F`, `%252F`, as a next page that carries the request's
  * address holds it) in either case of hex (so an encoder that leaves some characters as they
  * are, such as Python's `quote` keeping `/`, or one that encodes more, such as URLSearchParams),
@@ -278,9 +278,11 @@ const UTF8 = new TextEncoder();
  * its UTF-16 units (`\u00E9`, a surrogate pair past the BMP). Each character has at most six
  * alternatives, none longer than a character's four bytes encoded twice, so the pattern's size
  * is linear in the token's. Built for the token as given and as folded (NFKC). Base64 and HTML
- * entities are not undone. secretPatterns adds the flags: `g`, and `i` unless `cased`.
+ * entities are not undone.
+ * @param cased  letters match only in their own case
  */
-function spellingSource(token: string) {
+// Stryker disable next-line BooleanLiteral: secretPatterns, the only caller, always passes cased
+function spellingPattern(token: string, cased = false) {
   // Stryker disable next-line MethodExpression: the token is not empty, nor is its NFKC fold
   const forms = [...new Set([token, token.normalize("NFKC")])].filter(Boolean);
   /** Hex digits in either case, also when the pattern is cased. */
@@ -309,7 +311,8 @@ function spellingSource(token: string) {
     }
     return `(?:${alts.join("|")})`;
   };
-  return forms.map((f) => [...f].map(one).join("")).join("|");
+  const source = forms.map((f) => [...f].map(one).join("")).join("|");
+  return new RegExp(source, cased ? "g" : "gi");
 }
 
 /**
@@ -327,8 +330,8 @@ export type Secrets = string | readonly Secret[];
  * The longest secret, as given and as folded (NFKC), in UTF-16 units, whose pattern is built:
  * above a basic pair's base64 at MAX_TOKEN_CHARS (5,464), and below the length at which V8, on a
  * shallow stack, cannot build the pattern (some 6,200 characters; SpiderMonkey builds longer
- * ones), whose error would quote it. A longer secret, such as a long value a recorded call
- * withholds, withholds every text of the call instead.
+ * ones), whose error would quote it. A longer secret,
+ * such as a long value a recorded call withholds, withholds every text of the call instead.
  */
 export const MAX_SECRET_CHARS = 6_000;
 
@@ -345,23 +348,11 @@ function secretPatterns(token: Secrets | undefined): RegExp[] {
     .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
     .filter((t) => t.text)
     .sort((a, b) => b.text.length - a.text.length)
-    .map((t) => {
-      if (Math.max(t.text.length, t.text.normalize("NFKC").length) > MAX_SECRET_CHARS) {
-        return EVERY_TEXT;
-      }
-      // V8 builds a pattern when first used, and on a deep stack a pattern within the limit can
-      // fail too, with an error that quotes it: built here, so that it withholds instead. The
-      // source is made outside, so that the stack its own code runs out of is the caller's error.
-      const source = spellingSource(t.text);
-      try {
-        const pattern = new RegExp(source, t.cased ? "g" : "gi");
-        // Stryker disable next-line StringLiteral: any text makes the engine build the pattern
-        pattern.test("");
-        return pattern;
-      } catch {
-        return EVERY_TEXT;
-      }
-    });
+    .map((t) =>
+      Math.max(t.text.length, t.text.normalize("NFKC").length) > MAX_SECRET_CHARS
+        ? EVERY_TEXT
+        : spellingPattern(t.text, t.cased),
+    );
 }
 
 /**
