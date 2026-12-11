@@ -139,7 +139,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [flatpak](specs/flatpak.md), [macos-build](specs/macos-build.md),
   [macos-homebrew](specs/macos-homebrew.md), [nix-package](specs/nix-package.md),
   [m0-updater](specs/m0-updater.md),
-  [m6a-updater](specs/m6a-updater.md), [update-notices](specs/update-notices.md),
+  [m6a-updater](specs/m6a-updater.md), [update-notices](specs/update-notices.md), [whats-new](specs/whats-new.md),
   [site-keys-mirror](specs/site-keys-mirror.md).
 
 ## The former plan.md
