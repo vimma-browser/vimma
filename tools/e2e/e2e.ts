@@ -101,7 +101,7 @@ import {
   updateEnv,
   updatePrefs,
 } from "./update-host.ts";
-import { syncSources } from "../sync-browser.ts";
+import { syncsSources } from "../built-chrome.ts";
 import type { Build } from "./launcher.ts";
 import type { UpdateRun } from "./update-host.ts";
 import type { Scenario, UpdateServe } from "./scenario.ts";
@@ -212,9 +212,16 @@ async function main() {
         build = findBuild({ build: values.build, artifact: values.artifact, env: process.env });
       }
     }
-    // The scenarios run the checkout's browser modules and vimma-core through these copies; a
-    // tarball's own are inside its omni.ja, so only the copies are made for it.
-    if (runnable.length) syncSources(REPO, values.tarball ? undefined : build?.binary);
+    // A build that links its chrome files to the checkout (an objdir, a lane's artifact build)
+    // runs the checkout's browser modules and vimma-core through these copies, so they are made
+    // and the build is checked against jar.mn. A packaged one (a tarball, a dmg's Vimma.app) runs
+    // its own from omni.ja: sync-browser.ts, which needs amaro from npm, is not loaded for it, as
+    // the macOS smoke jobs run this script with no npm ci.
+    const binary = values.tarball ? undefined : build?.binary;
+    if (runnable.length && syncsSources(binary)) {
+      const { syncSources } = await import("../sync-browser.ts");
+      syncSources(REPO, binary);
+    }
     if (runnable.length) {
       ctlBin = findVimmaCtl({ flag: values["vimma-ctl"], env: process.env });
       // In-process: it dies with the CLI, so a signal needs no cleanup for it.

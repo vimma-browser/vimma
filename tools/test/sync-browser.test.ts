@@ -12,6 +12,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -20,13 +21,8 @@ import {
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  builtChromeDir,
-  removeDanglingLinks,
-  sourceOf,
-  staleBuildErrors,
-  syncBrowser,
-} from "../sync-browser.ts";
+import { builtChromeDir, syncsSources } from "../built-chrome.ts";
+import { removeDanglingLinks, sourceOf, staleBuildErrors, syncBrowser } from "../sync-browser.ts";
 import { tempDir } from "./temp-dir.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -338,6 +334,31 @@ describe("the stale-build message", () => {
     expect(builtChromeDir(join(base, "dist/Vimma.app/Contents/MacOS/vimma"))).toBe(chrome);
     expect(builtChromeDir(join(resources, "vimma"))).toBe(chrome);
   });
+
+  it("builtChromeDir follows a link to a build's binary", () => {
+    const base = tempDir("vimma-sync-browser-link-");
+    const chrome = join(base, "dist/bin/browser/chrome/browser/content/browser/vimma");
+    mkdirSync(chrome, { recursive: true });
+    writeFileSync(join(base, "dist/bin/vimma"), "");
+    symlinkSync(join(base, "dist/bin/vimma"), join(base, "vimma"));
+    expect(builtChromeDir(join(base, "vimma"))).toBe(realpathSync(chrome));
+  });
+
+  // The macOS smoke jobs run e2e against a dmg's Vimma.app with no npm package: e2e makes the
+  // copies, which need amaro, only for a build that reads them.
+  it("e2e makes the copies for a linked build only, never for a packaged one or a tarball", () => {
+    const base = tempDir("vimma-sync-browser-syncs-");
+    mkdirSync(join(base, "obj/dist/bin/browser/chrome/browser/content/browser/vimma"), {
+      recursive: true,
+    });
+    mkdirSync(join(base, "dmg/Vimma.app/Contents/Resources/browser"), { recursive: true });
+    expect(syncsSources(join(base, "obj/dist/bin/vimma"))).toBe(true);
+    expect(syncsSources(join(base, "dmg/Vimma.app/Contents/MacOS/vimma"))).toBe(false);
+    expect(syncsSources(undefined)).toBe(false);
+    expect(readFileSync(join(ROOT, "tools/e2e/e2e.ts"), "utf8")).toMatch(
+      /if \(runnable\.length && syncsSources\(binary\)\) \{\n\s+const \{ syncSources \} = await import/,
+    );
+  });
 });
 
 describe("the commands that start a build", () => {
@@ -359,16 +380,17 @@ describe("the commands that start a build", () => {
     const tc = steps(scripts.typecheck);
     expect(tc.slice(0, 2)).toEqual(["npm run sync-core", "npm run sync-browser"]);
     // start, mochitest and e2e run both syncs, then judge the build they are about to launch,
-    // before the launch.
-    for (const [tool, launch] of [
-      ["tools/start.ts", "spawn(bin"],
-      ["tools/mochitest.ts", "runWithBus("],
-      ["tools/e2e/e2e.ts", "startPageServer("],
+    // before the launch. start and e2e load sync-browser where they call it, so that the macOS
+    // smoke jobs run e2e.ts with no npm ci (smoke-imports.test.ts).
+    const STATIC = /import \{[^}]*\bsyncSources\b[^}]*\} from "\.\.?\/(\.\.\/)?sync-browser\.ts";/;
+    const DYNAMIC = /const \{ syncSources \} = await import\("\.\.?\/sync-browser\.ts"\);/;
+    for (const [tool, launch, imports] of [
+      ["tools/start.ts", "spawn(bin", DYNAMIC],
+      ["tools/mochitest.ts", "runWithBus(", STATIC],
+      ["tools/e2e/e2e.ts", "startPageServer(", DYNAMIC],
     ] as const) {
       const text = readFileSync(join(ROOT, tool), "utf8");
-      expect(text, tool).toMatch(
-        /import \{[^}]*\bsyncSources\b[^}]*\} from "\.\.?\/(\.\.\/)?sync-browser\.ts";/,
-      );
+      expect(text, tool).toMatch(imports);
       const call = text.indexOf("syncSources(");
       expect(call, tool).toBeGreaterThan(0);
       expect(call, tool).toBeLessThan(text.indexOf(launch));

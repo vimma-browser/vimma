@@ -1126,7 +1126,9 @@ of the same commit read it too, so a tree without it could not be released anywa
   in any case, since macOS's file system does not tell `Erased/` from `erased/`. With no `.mts`
   file the step only removes leftovers of earlier runs, so a build packs the same tree as before
   it existed. `npm run import` runs it before `surfer import`, and `npm start`,
-  `npm run mochitest`, `npm run e2e` and `npm run typecheck` run it first; the release build
+  `npm run mochitest`, `npm run e2e` and `npm run typecheck` run it first (`npm run e2e` only
+  for a build that links its chrome files to the checkout: a packaged build reads its own from
+  `omni.ja`, and the macOS smoke jobs run the harness with no npm package); the release build
   runs `npm run import`, so it packs the erased copies of the commit it builds. `npm start`,
   `npm run mochitest` and `npm run e2e` also refuse a local build in which a file `jar.mn` names
   one by one (not the `core/` pattern) is missing or is a link to another file than `jar.mn`
