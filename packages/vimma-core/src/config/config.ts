@@ -1216,9 +1216,11 @@ function validateMcp(
     } else if (key === "open_per_minute" || key === "load_per_minute" || key === "api_per_minute") {
       const { min, max: top } =
         MCP_BOUNDS[
+          // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: the three per-minute bounds are the same
           key === "open_per_minute"
             ? "openPerMinute"
-            : key === "load_per_minute"
+            : // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: the three per-minute bounds are the same
+              key === "load_per_minute"
               ? "loadPerMinute"
               : "apiPerMinute"
         ];
@@ -1277,6 +1279,7 @@ function validateAgent(
   const localOnly = agent.local_only === true;
   for (const [key, v] of Object.entries(agent)) {
     const path = ["agent", key];
+    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (key === "local_only") {
       if (typeof v !== "boolean") typeError(path, v, "a boolean");
@@ -1323,6 +1326,7 @@ function validateAgent(
     if ("price_in" in p !== "price_out" in p) fail(at, "price_in and price_out go together");
     for (const [key, v] of Object.entries(p)) {
       const path = [...at, key];
+      // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
       if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
       else if (key === "name") {
         if (!text(path, v, MAX_PROVIDER_NAME)) continue;
@@ -1387,6 +1391,7 @@ function validateCliProvider(
   if (!("cli" in p)) fail(at, 'a CLI provider needs "cli"');
   for (const [key, v] of Object.entries(p)) {
     const path = [...at, key];
+    // Stryker disable next-line MethodExpression: a secret key the check misses reaches unknownKey, which fails it with the same message (SECRET_LIKE ignores case)
     if (SECRET_KEYS.has(key.toLowerCase())) fail(path, SECRET_IN_CONFIG);
     else if (PROGRAM_KEYS.has(key)) fail(path, PROGRAM_IN_CONFIG);
     else if (key === "kind") {
@@ -1645,6 +1650,7 @@ export function mergeWithDefaults(
       // A name that is not built in gives the default; validate() lets only a removed one
       // (REMOVED_THEME_NAMES) through, with a warning.
       name:
+        // Stryker disable next-line EqualityOperator: "vimma" is the one built-in palette and the default, so either way the name is the default's
         theme.name !== undefined && THEME_NAMES.includes(theme.name) ? theme.name : defTheme.name,
       // Only when the file sets it: config.toml then wins over `:theme` (theme-appearance B4).
       ...(theme.appearance === undefined ? {} : { appearance: theme.appearance }),
@@ -2053,12 +2059,14 @@ export function addAgentProviderText(
   if (
     !read ||
     read.endpoint !== provider.endpoint ||
+    // Stryker disable next-line ConditionalExpression: a new model is written with tomlLiteral, which reads back as given; a known provider is matched by model
     read.model !== provider.model ||
     // Stryker disable next-line ConditionalExpression: a new kind reads back as written, a known one matched by kind
     read.kind !== provider.kind ||
     (makeDefault && agent.default !== name) ||
     !rawBefore.ok ||
     !rawAfter.ok ||
+    // Stryker disable next-line ConditionalExpression: a guard: the block goes after the file's last line, under its own header, and setTomlKeys sets default alone
     withoutAgent(rawBefore.value) !== withoutAgent(rawAfter.value)
   ) {
     return { error: "the edit would change other keys of config.toml; nothing written" };
