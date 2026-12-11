@@ -10,7 +10,7 @@
 // is installed here when Omarchy is found (pref vimma.theme.omarchyHook): ThemeHost looks for
 // Omarchy once (docs/specs/theme-appearance.md, A); without it nothing here touches the disk.
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils" | "ThemeHost">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "ThemeHost">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   ThemeHost: "chrome://browser/content/vimma/ui/theme-host.mjs",
@@ -29,26 +29,27 @@ const MARKER =
   "# Written by Vimma (pref vimma.theme.omarchyHook). Edit it and it is yours. sha256:";
 
 /** engine/toolkit/components/commandlines/nsICommandLine.idl, the part used here. */
-/** @typedef {{ handleFlag(flag: string, caseSensitive: boolean): boolean, readonly state: number,
- *   preventDefault: boolean }} CommandLine */
+interface CommandLine {
+  handleFlag(flag: string, caseSensitive: boolean): boolean;
+  readonly state: number;
+  preventDefault: boolean;
+}
 
 const handler = {
-  handle(/** @type {CommandLine} */ cmdLine) {
+  handle(cmdLine: CommandLine) {
     if (!cmdLine.handleFlag(FLAG, false)) return;
     // Only a line from another process: at first launch there is no theme to refresh yet, and
     // the window the launch opens is what the launch is for.
     if (cmdLine.state === Ci.nsICommandLine.STATE_INITIAL_LAUNCH) return;
     cmdLine.preventDefault = true;
-    lazy.ThemeHost.reload().catch((/** @type {unknown} */ e) =>
-      console.error("vimma: theme reload failed", e),
-    );
+    lazy.ThemeHost.reload().catch((e: unknown) => console.error("vimma: theme reload failed", e));
   },
   helpInfo: `  --${FLAG}  Make the running Vimma read its Omarchy theme now.\n`,
   QueryInterface: ChromeUtils.generateQI(["nsICommandLineHandler"]),
 };
 
 const factory = {
-  createInstance(/** @type {nsIJSIID<unknown>} */ iid) {
+  createInstance(iid: nsIJSIID<unknown>) {
     return handler.QueryInterface(iid);
   },
   QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
@@ -56,8 +57,7 @@ const factory = {
 
 let registered = false;
 
-/** @param {string} text */
-function sha256(text) {
+function sha256(text: string) {
   const hash = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
   hash.init(Ci.nsICryptoHash.SHA256);
   const bytes = new TextEncoder().encode(text);
@@ -67,31 +67,24 @@ function sha256(text) {
   );
 }
 
-/**
- * The file Vimma writes: the hook and a last line with its hash, so an edit shows.
- * @param {string} body
- */
-function render(body) {
+/** The file Vimma writes: the hook and a last line with its hash, so an edit shows. */
+function render(body: string) {
   return `${body}${body.endsWith("\n") ? "" : "\n"}${MARKER}${sha256(body)}\n`;
 }
 
-/**
- * The hook's body if Vimma wrote `text` and nobody edited it since, else null.
- * @param {string} text
- */
-function unedited(text) {
+/** The hook's body if Vimma wrote `text` and nobody edited it since, else null. */
+function unedited(text: string) {
   const at = text.lastIndexOf(`\n${MARKER}`);
   if (at < 0) return null;
   const body = text.slice(0, at + 1);
   return render(body) === text ? body : null;
 }
 
-/** @param {string} path */
-async function readOrNull(path) {
+async function readOrNull(path: string) {
   try {
     return await IOUtils.readUTF8(path);
   } catch (e) {
-    if (/** @type {Thrown} */ (e)?.name === "NotFoundError") return null;
+    if ((e as Thrown)?.name === "NotFoundError") return null;
     throw e;
   }
 }
@@ -100,11 +93,12 @@ async function readOrNull(path) {
  * Brings `<home>/.config/omarchy/hooks/theme-set.d/vimma-theme-reload.sh` in line with the pref.
  * omarchy-hook reads `$HOME/.config/omarchy/hooks` (not XDG_CONFIG_HOME); no such directory, no
  * Omarchy. Never touches a file it did not write unedited.
- * @param {string} home
- * @returns {Promise<"no-omarchy" | "installed" | "updated" | "current" | "modified" | "removed"
- *   | "off" | "deleted">}
  */
-async function sync(home) {
+async function sync(
+  home: string,
+): Promise<
+  "no-omarchy" | "installed" | "updated" | "current" | "modified" | "removed" | "off" | "deleted"
+> {
   const hooks = PathUtils.join(home, ".config", "omarchy", "hooks");
   if (!(await IOUtils.exists(hooks))) return "no-omarchy";
   const dir = PathUtils.join(hooks, "theme-set.d");
@@ -132,12 +126,10 @@ async function sync(home) {
 
 /**
  * `sync`, but only where ThemeHost found Omarchy: elsewhere not even its hooks directory is
- * looked for.
- * @param {string} home
- * @param {boolean} installed  ThemeHost's detection
+ * looked for. `installed`: ThemeHost's detection.
  */
-function syncIfInstalled(home, installed) {
-  return installed ? sync(home) : Promise.resolve(/** @type {const} */ ("no-omarchy"));
+function syncIfInstalled(home: string, installed: boolean) {
+  return installed ? sync(home) : Promise.resolve("no-omarchy" as const);
 }
 
 export const OmarchyHook = {
@@ -177,7 +169,7 @@ export const OmarchyHook = {
     const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
     const run = () =>
       sync(home).catch((e) => console.warn("vimma: Omarchy theme hook not synced", e));
-    lazy.ThemeHost.omarchyDetected.then((/** @type {boolean} */ installed) => {
+    lazy.ThemeHost.omarchyDetected.then((installed: boolean) => {
       if (!installed) return; // syncIfInstalled's rule
       // Live: turning the pref off removes Vimma's unedited hook at once, on writes it again.
       Services.prefs.addObserver(ENABLED_PREF, run);

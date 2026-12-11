@@ -3,8 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // about:vimma's page script (spec: docs/specs/m5-about-vimma.md). It runs with the system
-// principal (AboutVimma.sys.mjs), so it reads the app's modules directly. Text only goes in
+// principal (AboutVimma.sys.mts), so it reads the app's modules directly. Text only goes in
 // through textContent: config errors and workspace names are the user's text.
+
+import type { AboutData } from "./AboutVimma.sys.mjs";
 
 const { AboutVimma } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
@@ -18,45 +20,32 @@ const { ThemeHost } = ChromeUtils.importESModule(
 
 ThemeHost.attachDocument(document);
 
-/**
- * @param {string} tag
- * @param {Record<string, string>} [attrs]
- * @param {...(Node | string)} children
- */
-function el(tag, attrs = {}, ...children) {
+function el(tag: string, attrs: Record<string, string> = {}, ...children: (Node | string)[]) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   node.append(...children);
   return node;
 }
 
-/** @param {Array<[string, Node | string]>} pairs */
-function dl(pairs) {
+function dl(pairs: Array<[string, Node | string]>) {
   return el("dl", {}, ...pairs.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 
-/** @param {string} label @param {string | number} value @param {string} id */
-const field = (label, value, id) =>
-  /** @type {[string, Node]} */ ([label, el("span", { id }, String(value))]);
+const field = (label: string, value: string | number, id: string) =>
+  [label, el("span", { id }, String(value))] as [string, Node];
 
-/**
- * Replaces section `id`'s body (everything after its heading).
- * @param {string} id
- * @param {...(Node | string)} body
- */
-function fill(id, ...body) {
-  const section = /** @type {HTMLElement} */ (document.getElementById(id));
-  section.replaceChildren(/** @type {Element} */ (section.firstElementChild), ...body);
+/** Replaces section `id`'s body (everything after its heading). */
+function fill(id: string, ...body: (Node | string)[]) {
+  const section = document.getElementById(id) as HTMLElement;
+  section.replaceChildren(section.firstElementChild as Element, ...body);
 }
 
 // about:vimma loads in the parent process (AboutVimma's module does not ask for a content one),
 // where every context is canonical.
-const win = /** @type {BrowserWindow} */ (
-  /** @type {CanonicalBrowsingContext} */ (window.browsingContext).topChromeWindow
-);
+const win = (window.browsingContext as CanonicalBrowsingContext).topChromeWindow as BrowserWindow;
 
 /** What each install type is called on the page (docs/specs/m6a-updater.md §3). */
-const INSTALL_TYPES = /** @type {Record<string, string>} */ ({
+const INSTALL_TYPES: Record<string, string> = {
   source: "source build (never checks)",
   tarball: "tarball",
   appimage: "AppImage",
@@ -70,9 +59,9 @@ const INSTALL_TYPES = /** @type {Record<string, string>} */ ({
   packaged: "a package this version does not know",
   homebrew: "Homebrew cask",
   dmg: ".dmg",
-});
+};
 
-const OUTCOMES = /** @type {Record<string, string>} */ ({
+const OUTCOMES: Record<string, string> = {
   never: "not checked yet",
   current: "up to date",
   offer: "a newer Vimma is available",
@@ -80,16 +69,14 @@ const OUTCOMES = /** @type {Record<string, string>} */ ({
   refused: "the manifest was refused",
   off: "checks are off",
   source: "not checked (source build)",
-});
+};
 
 /**
  * The Updates section: the switch, the last check and its result, and for an offer the exact
  * steps for this install (`:update` opens the page here).
- * @param {import("./AboutVimma.sys.mjs").AboutData["updates"]} u
  */
-function renderUpdates(u) {
-  /** @type {[string, string | Node][]} */
-  const rows = [
+function renderUpdates(u: AboutData["updates"]) {
+  const rows: [string, string | Node][] = [
     [
       "Checks",
       u.enabled
@@ -138,8 +125,9 @@ function renderUpdates(u) {
           : failed
             ? `not replaced: ${reason}`
             : "not replaced yet";
-    /** @type {Record<string, string>} */
-    const attrs = failed ? { id: "update-appimage", class: "error" } : { id: "update-appimage" };
+    const attrs: Record<string, string> = failed
+      ? { id: "update-appimage", class: "error" }
+      : { id: "update-appimage" };
     rows.push(["AppImage", el("span", attrs, text)]);
   }
   // A tarball that Firefox's updater updates (m6a-updater §3): how far it got with the offer.
@@ -178,8 +166,7 @@ function renderUpdates(u) {
   fill("updates", ...body);
 }
 
-/** @param {import("./AboutVimma.sys.mjs").AboutData} d */
-function render(d) {
+function render(d: AboutData) {
   const v = d.version;
   fill(
     "version",
@@ -294,8 +281,7 @@ function render(d) {
     t.appearance.from === "config"
       ? "change [theme] appearance in config.toml"
       : ":theme dark, :theme light or :theme system";
-  /** @type {[string, string | Node][]} */
-  const rows = [["Source", omarchy ? "Omarchy" : "built in"]];
+  const rows: [string, string | Node][] = [["Source", omarchy ? "Omarchy" : "built in"]];
   if (omarchy) rows.push(["Omarchy path", t.path], ["State", t.state]);
   rows.push(
     ["Theme", t.name ?? "-"],
@@ -318,10 +304,8 @@ function render(d) {
         ? []
         : [field("Open tabs", d.workspaces.live, "workspace-live")]),
       ...AboutVimma.workspaceNotes(d)
-        .map((/** @type {string} */ line) => line.trim())
-        .map((/** @type {string} */ line, /** @type {number} */ i) =>
-          field(i ? "" : "Notes", line, `workspace-note-${i}`),
-        ),
+        .map((line: string) => line.trim())
+        .map((line: string, i: number) => field(i ? "" : "Notes", line, `workspace-note-${i}`)),
     ]),
     d.workspaces.window.length
       ? el(
@@ -350,8 +334,7 @@ function render(d) {
   );
 
   const routes = d.routes;
-  /** @type {(Node | string)[]} */
-  const tabLine = [];
+  const tabLine: (Node | string)[] = [];
   if (routes.tab) {
     const t = routes.tab;
     const text =
@@ -545,9 +528,8 @@ function render(d) {
  * "APIs" (docs/specs/agent-apis.md behaviour 67, decision 58): how many services are kept, tried
  * and off, how many files have an error and how many services are paused, and that `:api` lists
  * them. It names no service, so that the report is the page's text with nothing to strip.
- * @param {import("./AboutVimma.sys.mjs").AboutData["apis"]} apis
  */
-function renderApis(apis) {
+function renderApis(apis: AboutData["apis"]) {
   let section = document.getElementById("apis");
   if (!section) {
     section = el(
@@ -577,9 +559,8 @@ async function refresh() {
   return data;
 }
 
-/** @param {string} text */
-function say(text) {
-  /** @type {HTMLElement} */ (document.getElementById("status")).textContent = text;
+function say(text: string) {
+  (document.getElementById("status") as HTMLElement).textContent = text;
 }
 
 async function copyReport() {

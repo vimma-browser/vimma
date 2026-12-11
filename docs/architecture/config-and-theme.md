@@ -217,7 +217,7 @@ among them `firefox_website_appearance_wins`.
 
 ## 6. The Omarchy hook: a reload without waiting for the poll
 
-`omarchy/OmarchyHook.sys.mjs` registers, once per process, a command-line handler for
+`omarchy/OmarchyHook.sys.mts` registers, once per process, a command-line handler for
 `-vimma-reload-theme`. A line that carries the flag from another process calls `ThemeHost.reload`,
 which waits for a running check, forgets the signature and checks again. On a first launch the
 handler drops the flag, and the launch opens its window as usual. When `ThemeHost` has found
