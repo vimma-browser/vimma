@@ -61,7 +61,10 @@ Requirements on the sync step and the checks. `<vimma>` is `src/browser/base/con
    text changed, each through a temporary file and a rename, so that a running build never
    reads a missing or half-written module.
 5. `npm run import`, `npm start`, `npm run mochitest`, `npm run e2e` and `npm run typecheck`
-   **must** run the step before anything reads the erased files.
+   **must** run the step before anything reads the erased files. `npm run e2e` runs it for a
+   build that links its chrome files to the checkout and skips it for a packaged one (a tarball,
+   a dmg's Vimma.app), because a packaged build reads its own copies from `omni.ja` and the
+   macOS smoke jobs run the harness with Node alone, without the npm packages the step needs.
 6. A converted module **must** be served at the `chrome://browser/content/vimma/<path>/<name>.mjs`
    URL it had before, so that no import, actor registration, worker URL, page `<script>`,
    category entry or mochitest changes.
