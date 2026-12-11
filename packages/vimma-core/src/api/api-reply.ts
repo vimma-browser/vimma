@@ -277,8 +277,8 @@ const UTF8 = new TextEncoder();
  * U+00FF also as its one Latin-1 byte (`%E9`), each of these once or twice, and JSON-escaped as
  * its UTF-16 units (`\u00E9`, a surrogate pair past the BMP). Each character has at most six
  * alternatives, none longer than a character's four bytes encoded twice, so the pattern's size
- * is linear in the token's. Built for the token as given and as folded (NFKC). Base64 and HTML entities are not
- * undone.
+ * is linear in the token's. Built for the token as given and as folded (NFKC). Base64 and HTML
+ * entities are not undone.
  * @param cased  letters match only in their own case
  */
 // Stryker disable next-line BooleanLiteral: secretPatterns, the only caller, always passes cased
@@ -327,16 +327,32 @@ export type Secret = string | { text: string; cased: true };
 export type Secrets = string | readonly Secret[];
 
 /**
+ * A pattern that every non-empty text spells, in place of a secret's pattern the engine cannot
+ * build, so that every text is withheld.
+ */
+const EVERY_TEXT = /[^]+/g;
+
+/**
  * The patterns of every secret, the longest first, so that a password inside its pair is not
  * replaced before the pair; built once for a reply's many strings (the review of agent-export
- * Delivery 3).
+ * Delivery 3). A pattern past the engine's limits (in V8, a secret of some 6,000 characters)
+ * fails when first used, with an error that quotes it, so each is tried here, and EVERY_TEXT
+ * takes its place.
  */
 function secretPatterns(token: Secrets | undefined): RegExp[] {
   return (typeof token === "string" ? [token] : (token ?? []))
     .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
     .filter((t) => t.text)
     .sort((a, b) => b.text.length - a.text.length)
-    .map((t) => spellingPattern(t.text, t.cased));
+    .map((t) => {
+      try {
+        const pattern = spellingPattern(t.text, t.cased);
+        pattern.test("");
+        return pattern;
+      } catch {
+        return EVERY_TEXT;
+      }
+    });
 }
 
 /**

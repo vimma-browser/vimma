@@ -755,7 +755,7 @@ describe("the spellings of a secret, at their edges", () => {
     expect(scrubToken("/login?k=%25E4%25F6", "äö")).toBe("/login?k=[token]");
   });
 
-  // A secret of MAX_TOKEN_CHARS that is all characters past ASCII, each up to four bytes
+  // A withheld value of 4,095 UTF-16 units, all characters past ASCII, each up to four bytes
   // encoded, builds a pattern of a few alternatives per character, found in a reply of
   // MAX_REPLY_BYTES; a reply of near misses (the secret's first characters, encoded) is scrubbed
   // in time linear in its length.
@@ -782,6 +782,18 @@ describe("the spellings of a secret, at their edges", () => {
       },
       budget(120_000),
     );
+  });
+
+  // A pattern past the engine's size limit fails when first used, with an error whose message
+  // quotes the pattern; every text is withheld instead.
+  test("a secret too long for the engine's patterns withholds every text, and names none", () => {
+    const secret = "漢".repeat(7_000);
+    const withheld = "(withheld: the reply contains the service's token)";
+    expect(scrubToken("abc", secret)).toBe(withheld);
+    expect(scrubToken("", secret)).toBe("");
+    const { header, body } = reply({ contentType: "text/plain", text: "abc", token: secret });
+    expect(inner(body)).toBe(withheld);
+    expect(header).toBe(withheld);
   });
 
   test('a JSON escape of / " and \\ spells the token, and no other backslash does', () => {
