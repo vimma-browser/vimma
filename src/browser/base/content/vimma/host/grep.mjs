@@ -221,6 +221,8 @@ export class GrepSession {
     this.previewing = null;
     /** How many jumps (Enter, `]q`, `[q`) have yet to hear from their frame. */
     this.jumping = 0;
+    /** How many jumps have started: one that a later jump started during its tab switch stops. */
+    this.jumps = 0;
     /** @type {Map<string, { bc: CanonicalBrowsingContext, wg: WindowGlobalParent | null }>} each searched frame, by `${tabId}:${key}` */
     this.frames = new Map();
     /** @type {Map<string, BrowserWindow>} the window of each tab in the last scope, by tab id */
@@ -736,6 +738,7 @@ export class GrepSession {
    *   the tab switched, the jump stops there and leaves focus and the frame to that search
    */
   async jump(row, query, opened = this.opened) {
+    const serial = ++this.jumps;
     const win = this.windowFor(row.tabId);
     const tab = tabById(win, row.tabId);
     if (!tab) {
@@ -748,7 +751,9 @@ export class GrepSession {
       const shown = switchDone(win);
       gBrowser.selectedTab = tab;
       await shown;
-      if (this.opened !== opened) return;
+      // `]q` pressed again during the switch (TabSwitchDone takes 300 to 400 ms on the macOS
+      // runner) has jumped since: selecting this match would undo it, under its notice.
+      if (this.opened !== opened || this.jumps !== serial) return;
     }
     tab.linkedBrowser?.focus();
     const frame = this.frames.get(`${row.tabId}:${row.frameKey}`);

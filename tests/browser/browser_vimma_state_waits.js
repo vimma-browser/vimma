@@ -513,6 +513,9 @@ add_task(async function test_state_reports_the_setup_screen() {
 // A screen is named only once its paint has reached the screen: an e2e scenario photographs the
 // framebuffer as soon as the state names it, and a screen drawn into the DOM but not yet painted
 // showed the one before it (the welcome screen under load, in place of the content blocker).
+// Checked against the transaction that carries the page's last change, not against any paint
+// still to come: the window's other paints (its bars, the tab strip) can still be in flight when
+// the page's has reached the screen, as on the macOS runner, whose compositor lags behind.
 add_task(async function test_state_names_a_setup_screen_once_painted() {
   // Skipping the essentials marks that chapter in vimma.setup.chapters: popPrefEnv clears it.
   await SpecialPowers.pushPrefEnv({
@@ -522,18 +525,38 @@ add_task(async function test_state_names_a_setup_screen_once_painted() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma-setup");
   /** @type {MutationObserver | undefined} */
   let observer;
+  /** @type {((e: Event) => void) | undefined} */
+  let painted;
   try {
     const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
     const win = /** @type {Window} */ (doc.defaultView);
     const root = doc.documentElement;
     /** @type {string[]} */
     const early = [];
+    // The newest transaction of the page that has reached the screen (MozAfterPaint, fired on
+    // the page's chrome event handler, its browser), and the one that carries its last change.
+    let composited = 0;
+    let carries = 0;
+    /** @param {Event} e */
+    painted = (e) => {
+      const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
+      if (e.isTrusted) composited = Math.max(composited, id);
+    };
+    tab.linkedBrowser.addEventListener("MozAfterPaint", painted);
     const look = () => {
-      const screen = state().setup?.screen;
-      if (!screen || screen === "loading") return;
-      // A layout flush first, so that a change still to be painted is known as one.
+      // A layout flush first, so that a change still to be painted is known as one: it goes in
+      // the next transaction.
       root.getBoundingClientRect();
-      if (win.windowUtils.isMozAfterPaintPending) early.push(screen);
+      const utils = win.windowUtils;
+      const screen = state().setup?.screen;
+      if (!screen || screen === "loading") {
+        carries = Math.max(
+          carries,
+          utils.lastTransactionId + (utils.isMozAfterPaintPending ? 1 : 0),
+        );
+        return;
+      }
+      if (composited < carries) early.push(screen);
     };
     // Each change of the page's screen marks is looked at before the next refresh can paint it.
     observer = new win.MutationObserver(look);
@@ -547,6 +570,7 @@ add_task(async function test_state_names_a_setup_screen_once_painted() {
     Assert.deepEqual(early, [], "no screen named while its paint was still to reach the screen");
   } finally {
     observer?.disconnect();
+    if (painted) tab.linkedBrowser.removeEventListener("MozAfterPaint", painted);
     BrowserTestUtils.removeTab(tab);
     await SpecialPowers.popPrefEnv();
   }

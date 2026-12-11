@@ -726,11 +726,32 @@ add_task(async function tab_right_after_esc_on_a_busy_page_keeps_its_focus() {
   await withPage(async (browser) => {
     await pageFocuses(browser, "editor");
     await waitForMode(browser, "insert");
+    // The order the page had its keys and focus changes in, logged for a failure on the macOS
+    // runner, which cannot be watched (it failed there once with nothing focused).
+    await SpecialPowers.spawn(browser, [], () => {
+      const win = content.wrappedJSObject;
+      win.vimmaOrder = [];
+      for (const type of ["keydown", "focusin", "focusout"]) {
+        content.addEventListener(
+          type,
+          (/** @type {Event} */ e) => {
+            const what =
+              e instanceof content.KeyboardEvent ? e.key : /** @type {Element} */ (e.target).id;
+            win.vimmaOrder.push(`${type} ${what}`);
+          },
+          true,
+        );
+      }
+    });
     await busyPage(browser);
     EventUtils.synthesizeKey("KEY_Escape");
     EventUtils.synthesizeKey("KEY_Tab");
     // Queued after the blur, so it runs after it.
     await SpecialPowers.spawn(browser, [], () => {});
+    const order = await SpecialPowers.spawn(browser, [], () => [
+      ...content.wrappedJSObject.vimmaOrder,
+    ]);
+    info(`the page had: ${order.join(", ")}`);
     Assert.equal(await activeId(browser), "button", "Tab's focus stays");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
   });

@@ -582,6 +582,54 @@ add_task(async function a_step_that_ends_after_grep_reopens_leaves_the_new_searc
   Assert.equal(await grepTextsAfterDrop(c), 0, "closing the new search ends Charlie's frame (L5)");
 });
 
+// A step's jump waits for its tab switch (TabSwitchDone, 300 to 400 ms on the macOS runner); `]q`
+// pressed again meanwhile jumps at once in the tab already selected. The first step's late jump
+// must not then select its own match over the newer one the notice names.
+add_task(async function a_step_whose_tab_switch_ends_after_the_next_step_leaves_its_match() {
+  await reset();
+  const a = await openFixture({ title: "Alpha", t: "alpha needle" });
+  const b = await openFixture({ title: "Bravo", t: "bravo needle|bravo second needle" });
+  await BrowserTestUtils.switchTab(gBrowser, a);
+  await openGrep();
+  type("needle");
+  await resultsSettle(3);
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(() => !isOpen(), "jumped to the first result");
+  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await focusContent(a.linkedBrowser);
+
+  const session = /** @type {GrepSession} */ (VimmaHost._grep(window));
+  const { jump } = session;
+  let jumps = 0;
+  session.jump = async (/** @type {Parameters<GrepSession["jump"]>} */ ...args) => {
+    try {
+      return await jump.apply(session, args);
+    } finally {
+      jumps++;
+    }
+  };
+  // Held, the first step's jump waits for its tab switch the full second.
+  const hold = (/** @type {Event} */ e) => e.stopPropagation();
+  window.addEventListener("TabSwitchDone", hold, true);
+  try {
+    type("]q");
+    await until(() => gBrowser.selectedTab === b, "]q selects Bravo");
+    await focusContent(b.linkedBrowser);
+    type("]q");
+    await until(() => noticeText() === "grep 3/3", "the next one, in Bravo");
+    await until(() => jumps === 2, "both steps' jumps end");
+  } finally {
+    window.removeEventListener("TabSwitchDone", hold, true);
+    session.jump = jump;
+  }
+  const line = await SpecialPowers.spawn(b.linkedBrowser, [], () => {
+    const sel = /** @type {Selection} */ (content.getSelection());
+    return sel.anchorNode?.textContent ?? "";
+  });
+  Assert.equal(line, "bravo second needle", "the newer step's match stays selected");
+  Assert.equal(noticeText(), "grep 3/3", "as the notice says");
+});
+
 // #419: a step's jump waits for its tab switch (TabSwitchDone, at most 1 second), 300 to 400 ms
 // on the macOS runner; grep opened meanwhile must keep its frame and the keyboard. Holding
 // TabSwitchDone makes the jump wait the full second.
