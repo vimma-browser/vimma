@@ -211,8 +211,8 @@ export type ResolvedConfig = {
   passwords: { save: boolean; fillOnLoad: boolean; manager: string; fillCommand: string };
   /** `[search]`, null without it; docs/specs/search-engines.md */
   search: ResolvedSearch | null;
-  /** `[updates]`, docs/specs/m6a-updater.md */
-  updates: { check: boolean };
+  /** `[updates]`: docs/specs/m6a-updater.md, and `whats_new`, docs/specs/whats-new.md */
+  updates: { check: boolean; whatsNew: boolean };
   /** `[agent]`, docs/specs/builtin-agent.md */
   agent: AgentConfig;
 };
@@ -424,8 +424,9 @@ const UI_KEYS = [
 const STATUSBAR_KEYS = ["tab"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
-/** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"). */
-const UPDATES_KEYS = ["check"];
+/** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
+ * decision 11). */
+const UPDATES_KEYS = ["check", "whats_new"];
 /** `[mcp]` (docs/specs/vimma-mcp.md, decision 26) and its bounds. */
 const MCP_KEYS = [
   "enabled",
@@ -1047,7 +1048,7 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   if (isTable(raw.updates)) {
     for (const [key, v] of Object.entries(raw.updates)) {
       const path = ["updates", key];
-      if (key !== "check") unknownKey(path, key, UPDATES_KEYS);
+      if (!UPDATES_KEYS.includes(key)) unknownKey(path, key, UPDATES_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1709,7 +1710,10 @@ export function mergeWithDefaults(
       fillCommand: user.passwords?.fill_command ?? defPasswords.fill_command,
     },
     search: resolveSearch(user.search),
-    updates: { check: user.updates?.check ?? true },
+    updates: {
+      check: user.updates?.check ?? true,
+      whatsNew: user.updates?.whats_new ?? true,
+    },
     // validateAgent checked `[agent]` field by field; UserConfig keeps it as it was parsed.
     agent: resolveAgent(user.agent as AgentInput | undefined),
   };
@@ -1865,8 +1869,8 @@ function strayCheck(value: unknown): boolean {
  * `[updates] check` as the file says it, even when the file as a whole has errors elsewhere
  * (docs/specs/m6a-updater.md decision 31): a boolean; "missing" when the TOML parses and says
  * nothing about it; null when it cannot be read (the TOML does not parse, `updates` is not a
- * table, `check` is not a boolean, `[updates]` has other keys but no `check`, such as a
- * misspelt `chekc = false`, the file has a top-level key no section is named, such as
+ * table, `check` is not a boolean, `[updates]` has a key other than a boolean `whats_new` but no
+ * `check`, such as a misspelt `chekc = false`, the file has a top-level key no section is named, such as
  * `[update]`, or a boolean `check` sits in another table), since the file may then mean
  * `check = false`.
  */
@@ -1881,7 +1885,12 @@ export function rawUpdatesCheck(text: string): boolean | "missing" | null {
   if (Object.keys(rest).some(unknown) || strayCheck(rest)) return null;
   if (updates === undefined) return "missing";
   if (!isTable(updates)) return null;
-  if (updates.check === undefined) return Object.keys(updates).length ? null : "missing";
+  if (updates.check === undefined) {
+    // A boolean `whats_new` says nothing about checks (docs/specs/whats-new.md, decision 11); any
+    // other key may be a misspelt `check`, and any other `whats_new` may hold a `check`.
+    const harmless = ([k, v]: [string, unknown]) => k === "whats_new" && typeof v === "boolean";
+    return Object.entries(updates).every(harmless) ? "missing" : null;
+  }
   return typeof updates.check === "boolean" ? updates.check : null;
 }
 

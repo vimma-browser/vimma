@@ -1273,3 +1273,5 @@ support-files = [
 ]
 
 ["browser_vimma_whats_new.js"]
+
+["browser_vimma_whats_new_message.js"]

@@ -1392,11 +1392,12 @@ describe("[updates] check (config.toml) and the pref", () => {
   const cfg = (...lines: string[]) => ["# config.toml", ...lines].join("\n") + "\n";
 
   test("defaults to on; false turns it off", () => {
-    expect(parseConfig(cfg()).config?.updates).toEqual({ check: true });
+    expect(parseConfig(cfg()).config?.updates).toEqual({ check: true, whatsNew: true });
     expect(parseConfig(cfg("[updates]", "check = false")).config?.updates).toEqual({
       check: false,
+      whatsNew: true,
     });
-    expect(DEFAULT_CONFIG.updates).toEqual({ check: true });
+    expect(DEFAULT_CONFIG.updates).toEqual({ check: true, whats_new: true });
     expect(formatDefaultsToml()).toMatch(/^\[updates\]\n(#.*\n)*check = true(?: +#.*)?$/m);
   });
 

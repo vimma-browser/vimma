@@ -971,6 +971,10 @@ mar` needs the host `mar` tool from the same objdir. Nothing here can ship befor
     keeps the setting in effect and never turns checks on: held stays held, and checks stay on
     only when both the setting in effect and the config in force have them on;
     [#967](https://github.com/vimma-browser/vimma/issues/967).)
+    (Since changed: `[updates]` also holds `whats_new` ([whats-new](whats-new.md), decision 11),
+    so a file whose `[updates]` holds only a boolean `whats_new` says nothing about `check`,
+    which reads as missing; any other key there without `check`, or a `whats_new` that is not a
+    boolean, still counts as unreadable.)
 32. **A manifest response may hold at most 256 KiB, counted after decompression**: a larger
     `Content-Length` is refused before reading, and the body is read as a stream and cancelled
     past the cap, because a compromised host could otherwise send a body or a gzip or brotli bomb

@@ -194,9 +194,10 @@ wins over them. manager and fill_command are for the login key (gl, ctrl+b s).
 Every 12 hours Vimma asks updates.vimma.dev for a newer version, naming only the update channel and
 the platform.
 
-| Key     | Default | What it does                                                      |
-| ------- | ------- | ----------------------------------------------------------------- |
-| `check` | `true`  | false stops every update check, even when this file has a mistake |
+| Key         | Default | What it does                                                          |
+| ----------- | ------- | --------------------------------------------------------------------- |
+| `check`     | `true`  | false stops every update check, even when this file has a mistake     |
+| `whats_new` | `true`  | false: no message after an update; :whatsnew still shows what changed |
 
 See also: [Several splits](guide.md#several-splits), [Picking a tab during a
 split](guide.md#picking-a-tab-during-a-split), [Layouts](guide.md#layouts), [Colours and

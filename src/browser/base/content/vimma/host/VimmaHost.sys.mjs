@@ -54,6 +54,7 @@ import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { ApiRecorder } from "../services/ApiRecorder.sys.mjs";
 import { closeTabById, openOrSay, selectTab, selectableTabs } from "./tab-ops.mjs";
+import { workspaceHoldsMessage } from "./whats-new-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
 import { PINNED_TEXT } from "../core/sidepanel.mjs";
 import { selectedTabId, tabById } from "./goto.mjs";
@@ -1055,6 +1056,7 @@ export const VimmaHost = {
       hideNotice: (text) => {
         if (state.notice.el?.textContent === text) state.notice.hide();
       },
+      agentWorkspace: () => workspaceHoldsMessage(win),
       openSteps: () => openOrSay(state, "about:vimma#updates", "tab"),
       restart: (confirmed) => {
         if (confirmed) restartOrSay(state);
