@@ -18,6 +18,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { builtChromeDir } from "./built-chrome.ts";
 import {
   amaroStrip,
   lstatOrNull,
@@ -26,6 +27,8 @@ import {
   syncCoreTree,
   writeTree,
 } from "./sync-core.ts";
+
+export { builtChromeDir };
 
 /** The chrome tree's Vimma folder, relative to the repository and to engine/. */
 export const VIMMA = "src/browser/base/content/vimma";
@@ -186,20 +189,6 @@ export function staleBuildErrors(jar: string, chrome: string): string[] {
       `sync-browser: the build is older than jar.mn: ${s}. Run \`npm run import\`, then ` +
       "`npx surfer build --ui` (in a lane, `node tools/artifact-build/artifact-build.ts`)",
   );
-}
-
-/**
- * The Vimma chrome folder of the build whose binary is `binary`, when the build keeps its chrome
- * files unpacked (an objdir's dist/bin, or a Vimma.app inside one); null for a packaged build,
- * whose chrome is inside omni.ja.
- */
-export function builtChromeDir(binary: string): string | null {
-  const bin = dirname(binary);
-  const tail = "browser/chrome/browser/content/browser/vimma";
-  for (const dir of [join(bin, tail), join(bin, "../Resources", tail)]) {
-    if (existsSync(dir)) return dir;
-  }
-  return null;
 }
 
 /**

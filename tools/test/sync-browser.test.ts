@@ -359,16 +359,17 @@ describe("the commands that start a build", () => {
     const tc = steps(scripts.typecheck);
     expect(tc.slice(0, 2)).toEqual(["npm run sync-core", "npm run sync-browser"]);
     // start, mochitest and e2e run both syncs, then judge the build they are about to launch,
-    // before the launch.
-    for (const [tool, launch] of [
-      ["tools/start.ts", "spawn(bin"],
-      ["tools/mochitest.ts", "runWithBus("],
-      ["tools/e2e/e2e.ts", "startPageServer("],
+    // before the launch. start and e2e load sync-browser where they call it, so that the macOS
+    // smoke jobs run e2e.ts with no npm ci (smoke-imports.test.ts).
+    const STATIC = /import \{[^}]*\bsyncSources\b[^}]*\} from "\.\.?\/(\.\.\/)?sync-browser\.ts";/;
+    const DYNAMIC = /const \{ syncSources \} = await import\("\.\.?\/sync-browser\.ts"\);/;
+    for (const [tool, launch, imports] of [
+      ["tools/start.ts", "spawn(bin", DYNAMIC],
+      ["tools/mochitest.ts", "runWithBus(", STATIC],
+      ["tools/e2e/e2e.ts", "startPageServer(", DYNAMIC],
     ] as const) {
       const text = readFileSync(join(ROOT, tool), "utf8");
-      expect(text, tool).toMatch(
-        /import \{[^}]*\bsyncSources\b[^}]*\} from "\.\.?\/(\.\.\/)?sync-browser\.ts";/,
-      );
+      expect(text, tool).toMatch(imports);
       const call = text.indexOf("syncSources(");
       expect(call, tool).toBeGreaterThan(0);
       expect(call, tool).toBeLessThan(text.indexOf(launch));

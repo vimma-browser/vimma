@@ -44,7 +44,6 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { artifactAppIni, refreshAppIni } from "./artifact-build/artifact-build.ts";
-import { syncSources } from "./sync-browser.ts";
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 export const READ_PATH_PREF = "security.sandbox.content.read_path_whitelist";
@@ -435,7 +434,10 @@ async function main(): Promise<number> {
   const engine = join(REPO, "engine");
   const build = selectBuild({ engine });
   // An edit to a browser module or to vimma-core reaches the build only through these copies.
+  // Loaded here, not at the top: e2e.ts imports this file's prefs, and the macOS smoke jobs run
+  // it with no npm ci, so loading it must not need sync-browser.ts's amaro.
   try {
+    const { syncSources } = await import("./sync-browser.ts");
     syncSources(REPO, build.binary);
   } catch (e) {
     process.stderr.write(`start: ${(e as Error).message}\n`);
