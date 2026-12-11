@@ -36,13 +36,19 @@ uses:
 - `packages/vimma-core` is Vimma's logic with no Firefox in it
   ([ADR-005](docs/adr/005-pure-core-package.md)). `npm run sync-core` copies it into
   `src/browser/base/content/vimma/core/` (git-ignored), where the chrome code imports it.
-- The code Firefox loads from `src/browser/base/content/vimma/` is JavaScript ES modules with
-  JSDoc types, checked by `tsc --checkJs` ([ADR-004](docs/adr/004-javascript-jsdoc.md)), because
-  Firefox loads those files through Surfer's symlinks as they are. vimma-core's source is moving
-  to TypeScript, folder by folder: sync-core replaces each `.ts` module's types with spaces and
+- The code Firefox loads from `src/browser/base/content/vimma/` is ES modules, checked by
+  `tsc`. Firefox loads JavaScript through Surfer's symlinks as it is, so the modules began as
+  `.mjs` files with JSDoc types ([ADR-004](docs/adr/004-javascript-jsdoc.md)). vimma-core's
+  source is TypeScript: sync-core replaces each `.ts` module's types with spaces and
   writes the result as `core/<name>.mjs`, so lines and columns in the browser match the source,
   and it checks on every run that only types were blanked
-  ([ADR-027](docs/adr/027-core-typescript-erased.md)). The Node-side tools under `tools/` are
+  ([ADR-027](docs/adr/027-core-typescript-erased.md)). The browser modules are moving to
+  TypeScript the same way, slice by slice: a module written as `<path>/<name>.mts` is erased by
+  `npm run sync-browser` into the git-ignored `erased/<path>/<name>.mjs`, which `jar.mn` packages
+  under the URL the module always had, so no import changes
+  ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/` and live grep's
+  matcher and worker in `actors/` are `.mts`; the other folders are still `.mjs` with JSDoc, and
+  a new module is `.mts`. The Node-side tools under `tools/` are
   moving to TypeScript that Node runs as it is, by erasing the types, with no build step
   ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
   Vitest loads; `tools/vimma-ctl` is Rust
@@ -148,6 +154,12 @@ shell service), the start page, `about:vimma`, the address bar's rows, the actor
 the Omarchy hook, the host, workspaces, split panes, `config.toml`, the first-run setup, the
 update check, the control server, the agent modules and the private-workspace swap. `jar.mn` lists
 every file that ships; `moz.build` adds the folder to the build.
+
+Two folders here are generated and git-ignored, and neither is edited by hand: `core/`, the copy
+of `packages/vimma-core` that sync-core writes, and `erased/`, which mirrors the folders below
+and holds, for each module written as `.mts`, the `.mjs` file with its types blanked that
+sync-browser writes and `jar.mn` packages. A module named in this file as `<name>.mjs` may since
+have converted to `<name>.mts`; its `chrome://` URL still ends in `.mjs`.
 
 | Folder              | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

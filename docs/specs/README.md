@@ -85,6 +85,11 @@ written against.
   them `index.ts`. `packages/vimma-core/src/<name>.mjs` in a spec names `<name>.ts`; the browser still
   loads it as `core/<name>.mjs`, with its types erased by sync-core
   ([ADR-027](../adr/027-core-typescript-erased.md)).)
+- (Since changed: the browser modules are converting to TypeScript slice by slice, #2174.
+  `<name>.mjs` under `src/browser/base/content/vimma/` in a spec names `<name>.mts` once that
+  module has converted; its `chrome://` URL keeps the `.mjs` name, and Firefox loads the copy
+  that sync-browser writes with the types erased
+  ([ADR-028](../adr/028-browser-typescript-erased.md)).)
 
 ### Keeping statuses current
 

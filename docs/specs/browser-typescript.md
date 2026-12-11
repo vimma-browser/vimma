@@ -1,6 +1,6 @@
 # Spec: browser-typescript
 
-Status: accepted (Delivery steps 2 and 3 built: `tools/sync-browser.ts`, the `erased/` folder, the packaging rule and the stale-build message; every tool reads a browser `.mts` module, Semgrep in a second pass; step 4, the pilot: six modules converted and the ratchet with its allowlist of 148) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
+Status: accepted (Delivery steps 2 and 3 built: `tools/sync-browser.ts`, the `erased/` folder, the packaging rule and the stale-build message; every tool reads a browser `.mts` module, Semgrep in a second pass; step 4, the pilot: six modules converted and the ratchet with its allowlist of 148; step 5, the contributor docs in `CONTRIBUTING.md`, the contributor instructions, `ARCHITECTURE.md`, the runbook and `docs/specs/README.md`) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
 becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-browser.ts`,
 `tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check),
 `package.json` scripts, `tsconfig.json`, `eslint.config.mjs`, `tools/gen-vimma-modules.ts`,
