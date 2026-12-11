@@ -803,6 +803,32 @@ describe("the spellings of a secret, at their edges", () => {
     }
   });
 
+  // Run from deeper and deeper in the stack, the scrub first fails for the stack its own code
+  // needs (RangeError), then, while V8 still lacks the stack to build a long pattern, withholds
+  // the text; the engine's error, which quotes the pattern, never comes out.
+  test("on a stack too deep to build a secret's pattern, the text is withheld", () => {
+    const secret = `deep${"a".repeat(MAX_SECRET_CHARS - 8)}deep`;
+    const escaped: unknown[] = [];
+    let out: string | undefined;
+    const dive = (): void => {
+      try {
+        dive();
+      } catch (e) {
+        if (!(e instanceof RangeError)) throw e;
+      }
+      if (out !== undefined || escaped.length) return;
+      try {
+        out = scrubToken("abc", secret);
+      } catch (e) {
+        if (!(e instanceof RangeError)) escaped.push(e);
+      }
+    };
+    dive();
+    expect(escaped.map(String)).toEqual([]);
+    expect(["(withheld: the reply contains the service's token)", "abc"]).toContain(out);
+  });
+
+  // At the cap, with a margin of a few hundred small frames of V8's stack.
   test("a secret of MAX_SECRET_CHARS, as given and folded, is matched", () => {
     const long = [
       "a".repeat(MAX_SECRET_CHARS),

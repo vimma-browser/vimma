@@ -328,9 +328,10 @@ export type Secrets = string | readonly Secret[];
 
 /**
  * The longest secret, as given and as folded (NFKC), in UTF-16 units, whose pattern is built:
- * above a basic pair's base64 at MAX_TOKEN_CHARS (5,464), and below the length at which V8
- * cannot build the pattern (some 6,200 characters), whose error would quote it. A longer secret,
- * such as a long value a recorded call withholds, withholds every text of the call instead.
+ * above a basic pair's base64 at MAX_TOKEN_CHARS (5,464), and below the length at which V8, on a
+ * shallow stack, cannot build the pattern (some 6,200 characters; SpiderMonkey builds longer
+ * ones), whose error would quote it. A longer secret, such as a long value a recorded call
+ * withholds, withholds every text of the call instead.
  */
 export const MAX_SECRET_CHARS = 6_000;
 
@@ -347,11 +348,20 @@ function secretPatterns(token: Secrets | undefined): RegExp[] {
     .map((t) => (typeof t === "string" ? { text: t, cased: false } : t))
     .filter((t) => t.text)
     .sort((a, b) => b.text.length - a.text.length)
-    .map((t) =>
-      Math.max(t.text.length, t.text.normalize("NFKC").length) > MAX_SECRET_CHARS
-        ? EVERY_TEXT
-        : spellingPattern(t.text, t.cased),
-    );
+    .map((t) => {
+      if (Math.max(t.text.length, t.text.normalize("NFKC").length) > MAX_SECRET_CHARS) {
+        return EVERY_TEXT;
+      }
+      // V8 builds a pattern when first used, and on a deep stack a pattern within the limit can
+      // fail too, with an error that quotes it: built here, so that it withholds instead.
+      try {
+        const pattern = spellingPattern(t.text, t.cased);
+        pattern.test("");
+        return pattern;
+      } catch {
+        return EVERY_TEXT;
+      }
+    });
 }
 
 /**
