@@ -74,7 +74,7 @@ const openTabs = (win: BrowserWindow) => win.gBrowser.tabs.filter((t) => !t.clos
 
 /**
  * Tabs of the private workspace's other browser windows. Its pop-ups (a sign-in) do not keep it
- * open: closing the private workspace closes them too (private-ops.mjs, closePrivate).
+ * open: closing the private workspace closes them too (private-ops.mts, closePrivate).
  */
 const otherPrivateTabs = (win: BrowserWindow) =>
   privateWindows()

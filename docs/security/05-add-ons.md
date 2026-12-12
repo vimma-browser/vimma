@@ -1,11 +1,11 @@
-## 5. Add-ons and the extension layer (`host/addon-ops.mjs`, `host/login-ops.mjs`)
+## 5. Add-ons and the extension layer (`host/addon-ops.mts`, `host/login-ops.mts`)
 
 The add-on picker lists, enables, disables and removes extensions. The extension layer runs an
 installed extension's toolbar button or one of its commands, through one function with one set
-of checks (`runAddonTarget` in `host/addon-ops.mjs`): `Enter` in the add-on picker, `:addon`,
+of checks (`runAddonTarget` in `host/addon-ops.mts`): `Enter` in the add-on picker, `:addon`,
 the command picker (`addons.commands`), the keys of `[addons.keys]` (`addons.run`) and the login
 key (`login.fill`) with a password manager add-on all call it. Only the table of password
-managers (core `page/logins.ts`) and the saved-login path (`host/login-ops.mjs`) know about
+managers (core `page/logins.ts`) and the saved-login path (`host/login-ops.mts`) know about
 logins. Specs: [addon-manager](../specs/addon-manager.md),
 [keyboard-logins](../specs/keyboard-logins.md) (decision 13). The login key is on by default,
 as `gl` in normal mode and `ctrl+b s` in every mode (decision 14); the command picker and

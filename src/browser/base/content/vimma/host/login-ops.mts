@@ -4,7 +4,7 @@
 
 // The login key, `login.fill` and `:login` (docs/specs/keyboard-logins.md behaviours 1 to 8): one
 // key fills the page's login form from Firefox's saved logins or from a password manager add-on,
-// which it runs through the extension layer (host/addon-ops.mjs). Chrome-only: VimmaHost runs it
+// which it runs through the extension layer (host/addon-ops.mts). Chrome-only: VimmaHost runs it
 // from the user's key and command line, never from a page or an agent (behaviour 14).
 //
 // A password manager add-on (behaviours 2 and 4 to 8, decisions 7, 15 and 20): core's table

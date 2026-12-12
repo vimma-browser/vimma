@@ -7,7 +7,7 @@
 // exact slot; going back swaps again. This module does the I/O around core's hyprswap.ts: it
 // finds Hyprland, learns each Vimma window's address from a random nonce title, keeps the pair
 // in memory (nothing on disk, decision 8), and never leaves a window stranded (decision 7).
-// Elsewhere, or with `[private] placement = "window"`, it does nothing and private-ops.mjs
+// Elsewhere, or with `[private] placement = "window"`, it does nothing and private-ops.mts
 // shows windows as before.
 
 import {
