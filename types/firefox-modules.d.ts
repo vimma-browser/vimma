@@ -51,7 +51,7 @@ interface VimmaModules {
     };
   };
   // engine/devtools/shared/network-observer/NetworkObserver.sys.mjs: the recorder of recorded
-  // site APIs (services/ApiRecorder.sys.mjs) and the browser tests' probes.
+  // site APIs (services/ApiRecorder.sys.mts) and the browser tests' probes.
   "resource://devtools/shared/network-observer/NetworkObserver.sys.mjs": {
     NetworkObserver: LazyModules["NetworkObserver"];
   };

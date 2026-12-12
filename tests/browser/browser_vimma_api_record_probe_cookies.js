@@ -7,7 +7,7 @@
 // container's origin attributes and without LOAD_ANONYMOUS carries the container's
 // `SameSite=Strict`, `Lax` and `None` cookies to the site, and none of another container. Each
 // case names the loading and triggering principal it was made with, so the probe records which
-// of them a recorded call needs. No product code: the channel is made here as api-net.mjs makes
+// of them a recorded call needs. No product code: the channel is made here as api-net.mts makes
 // its own.
 
 "use strict";

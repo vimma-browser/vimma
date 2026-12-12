@@ -260,8 +260,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mts");
   "chrome://browser/content/vimma/search/UrlbarRows.sys.mjs": typeof import("../src/browser/base/content/vimma/search/UrlbarRows.sys.mts");
   "chrome://browser/content/vimma/services/ApiHost.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs");
-  "chrome://browser/content/vimma/services/ApiKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiKeys.sys.mjs");
-  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs");
+  "chrome://browser/content/vimma/services/ApiKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiKeys.sys.mts");
+  "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiRecorder.sys.mts");
   "chrome://browser/content/vimma/services/AppLauncher.sys.mjs": typeof import("../src/browser/base/content/vimma/services/AppLauncher.sys.mjs");
   "chrome://browser/content/vimma/services/MozillaServices.sys.mjs": typeof import("../src/browser/base/content/vimma/services/MozillaServices.sys.mjs");
   "chrome://browser/content/vimma/services/Passwords.sys.mjs": typeof import("../src/browser/base/content/vimma/services/Passwords.sys.mjs");
@@ -269,8 +269,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/services/TabSleep.sys.mjs": typeof import("../src/browser/base/content/vimma/services/TabSleep.sys.mjs");
   "chrome://browser/content/vimma/services/ViewedDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ViewedDownloads.sys.mjs");
   "chrome://browser/content/vimma/services/WakeLock.sys.mjs": typeof import("../src/browser/base/content/vimma/services/WakeLock.sys.mjs");
-  "chrome://browser/content/vimma/services/api-index-worker.mjs": typeof import("../src/browser/base/content/vimma/services/api-index-worker.mjs");
-  "chrome://browser/content/vimma/services/api-net.mjs": typeof import("../src/browser/base/content/vimma/services/api-net.mjs");
+  "chrome://browser/content/vimma/services/api-index-worker.mjs": typeof import("../src/browser/base/content/vimma/services/api-index-worker.mts");
+  "chrome://browser/content/vimma/services/api-net.mjs": typeof import("../src/browser/base/content/vimma/services/api-net.mts");
   "chrome://browser/content/vimma/services/end-process.mjs": typeof import("../src/browser/base/content/vimma/services/end-process.mjs");
   "chrome://browser/content/vimma/setup/SetupHost.sys.mjs": typeof import("../src/browser/base/content/vimma/setup/SetupHost.sys.mts");
   "chrome://browser/content/vimma/setup/flow.mjs": typeof import("../src/browser/base/content/vimma/setup/flow.mts");

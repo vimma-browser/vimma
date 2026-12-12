@@ -40,7 +40,7 @@ const { MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
 
-// The request principal's session-only denies (api-net.mjs) do not outlive the file.
+// The request principal's session-only denies (api-net.mts) do not outlive the file.
 registerCleanupFunction(async () => {
   for (const p of Services.perms.all) {
     if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);

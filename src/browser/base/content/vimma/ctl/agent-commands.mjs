@@ -2137,7 +2137,7 @@ async function batchWait(service) {
  * out. The second counts from there, not from a slot each second: a timer that fires late (a busy
  * main thread; macOS coalesces timers) or a first request slowed by the token store or the name
  * lookup would otherwise leave the next request less than a second after it. `last`, a recorded
- * call's second name lookup (api-net.mjs, `ready`), runs after the wait and before the turn, so
+ * call's second name lookup (api-net.mts, `ready`), runs after the wait and before the turn, so
  * that no lookup sits between the turn and the channel's open; another request may take the
  * turn while it runs, and then the wait and `last` run again.
  * @param {{ name: string, origin: string }} service

@@ -8,7 +8,7 @@
 // puts only its own service out of force, and its errors go to the status bar with their line.
 //
 // A service's description is downloaded (or read, for a file path) here and converted in a
-// worker (api-index-worker.mjs) only when it is first used or on `:api refresh <name>`, never when the
+// worker (api-index-worker.mts) only when it is first used or on `:api refresh <name>`, never when the
 // file is read, so that no host learns of a service the user only listed. The compiled index,
 // never the description, is cached in `<profile>/vimma/api-index/`, named by a hash of the spec
 // address and the converter's version, revalidated with the description's ETag at most once a
@@ -904,7 +904,7 @@ const NOT_CONVERTED = { error: "the description could not be converted" };
  */
 
 /**
- * The description's only request, made by api-net.mjs as an operation's request is: without
+ * The description's only request, made by api-net.mts as an operation's request is: without
  * cookies or the HTTP cache, following no redirect (a 3xx is an error, so a description is never
  * fetched from another origin than apis/ names), refused at connect time when its peer is a
  * local address, and read no further than the byte limit, counted on the unpacked body as it
@@ -1406,7 +1406,7 @@ const offText = (name) => `${name} is off: its description is not downloaded (:a
 
 /**
  * The index of a proposal's or `:api add`'s description, downloaded before its question as a
- * service's is (decisions 9 and 31, M69: api-net.mjs, no redirect, the byte cap, the
+ * service's is (decisions 9 and 31, M69: api-net.mts, no redirect, the byte cap, the
  * local-address checks), with the cache entry a service with that `spec` would have, which is
  * saved only once the entry is written, so that a refused proposal leaves nothing in the profile.
  * @param {string} spec  an address checkProposal accepted
@@ -4498,7 +4498,7 @@ export const ApiHost = {
 
   /**
    * Sends one operation's request, as buildRequest made it, byte for byte (decision 16), in the
-   * container `userContextId` (decision 5), through api-net.mjs, and shapes what came back
+   * container `userContextId` (decision 5), through api-net.mts, and shapes what came back
    * (behaviours 12 and 14). A service with `auth = "token"` gets its token attached here, as
    * `Authorization: Bearer`, in `token_header` (decision 7) or in the query parameter
    * `token_query` names (behaviour 53), and one with `auth = "basic"` its user name and password
@@ -4510,7 +4510,7 @@ export const ApiHost = {
    * A recorded service's read (docs/specs/recorded-apis.md behaviours 23 to 29, decision 11)
    * comes with `recorded` and only then carries a session: the cookies of the container
    * `userContextId`, which the caller chose as the call's container (signInContainer), with the
-   * site's page as its origin and referrer (api-net.mjs). Its address is checked again here, an
+   * site's page as its origin and referrer (api-net.mts). Its address is checked again here, an
    * `https` address on one of the site's own hosts, and so are its stale mark, the day's cap and
    * the container's cookie, after every wait (behaviour 24's step 5); its reply is read for drift
    * before anything of it is shaped (behaviour 29), and the fields a derived value comes from are

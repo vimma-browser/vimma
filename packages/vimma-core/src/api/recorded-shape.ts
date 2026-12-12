@@ -25,7 +25,7 @@
  * Raw observations are read here and dropped at once: the instance keeps shapes and literal path
  * segments, and DerivedTracker (recorded-derive.ts) the header, cookie and reply values it
  * compares to find where a derived value comes from, until clear(). Pure: the recorder
- * (services/ApiRecorder.sys.mjs) does the observing.
+ * (services/ApiRecorder.sys.mts) does the observing.
  */
 import { PAY_PHRASES } from "../agent/agent-checkpoint.ts";
 import { browserSetsHeader, isHeaderName } from "../config/apis-file.ts";

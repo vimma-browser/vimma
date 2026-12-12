@@ -356,7 +356,7 @@ async function withApiServices(task) {
     await task();
   } finally {
     ApiHost.forgetTriesForTests();
-    // The agent APIs' request principal keeps session-only denies (api-net.mjs).
+    // The agent APIs' request principal keeps session-only denies (api-net.mts).
     for (const p of Services.perms.all) {
       if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);
     }

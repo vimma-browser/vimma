@@ -20,7 +20,7 @@
 // A restricted module (tools/layering/layers.ts): ApiHost is its one importer, and it hands the
 // token only to the request it attaches it to and to the reply's scrub.
 
-const lazy = /** @type {Lazy<"OSKeyStore">} */ ({});
+const lazy = {} as Lazy<"OSKeyStore">;
 ChromeUtils.defineESModuleGetters(lazy, {
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
 });
@@ -35,16 +35,17 @@ const TRIGGER = "vimma_api_token";
 /**
  * The origin each service's token was stored for, as this session last stored or read it: what
  * `peek` answers from without decrypting. Holds no token.
- * @type {Map<string, string>}
  */
-const known = new Map();
+const known = new Map<string, string>();
 
-/** @typedef {"soon" | "today" | "expired"} SaidStage */
-/**
- * What the record keeps of a token: never the token.
- * @typedef {{ origin: string, entered: string, expires: string | null, said: SaidStage | null }}
- *   TokenRecord
- */
+export type SaidStage = "soon" | "today" | "expired";
+/** What the record keeps of a token: never the token. */
+export type TokenRecord = {
+  origin: string;
+  entered: string;
+  expires: string | null;
+  said: SaidStage | null;
+};
 
 const RECORD_MODE = 0o600;
 const RECORD_DIR_MODE = 0o700;
@@ -57,21 +58,17 @@ const SAID = new Set(["soon", "today", "expired"]);
  * The record as this session holds it: read from the file once, then changed only by
  * editRecords, since ApiKeys is the file's one writer. Kept in memory also when a write fails, so
  * that a stage said is not said again on every poll (each is a notice that stays until a key).
- * @type {Map<string, TokenRecord> | null}
  */
-let cache = null;
+let cache: Map<string, TokenRecord> | null = null;
 
 /**
  * The record file, an entry for each token that has one; an entry that does not read as one
  * Vimma wrote is left out, since the profile's files are not checked otherwise. Only a regular
  * file is read: a FIFO put in its place would hold the poll that reads it.
- * @returns {Promise<Map<string, TokenRecord>>}
  */
-async function readRecords() {
-  /** @type {Map<string, TokenRecord>} */
-  const all = new Map();
-  /** @type {unknown} */
-  let parsed;
+async function readRecords(): Promise<Map<string, TokenRecord>> {
+  const all = new Map<string, TokenRecord>();
+  let parsed: unknown;
   try {
     if ((await IOUtils.stat(recordPath())).type !== "regular") return all;
   } catch {
@@ -83,27 +80,27 @@ async function readRecords() {
     // The next write replaces it, and with it the dates it held: say so once.
     console.warn(
       "vimma: the API tokens' dates could not be read; they start empty",
-      /** @type {Thrown} */ (e)?.name,
+      (e as Thrown)?.name,
     );
     return all;
   }
-  const tokens = /** @type {{ tokens?: unknown }} */ (parsed ?? {}).tokens;
+  const tokens = ((parsed ?? {}) as { tokens?: unknown }).tokens;
   if (!tokens || typeof tokens !== "object") return all;
   for (const [name, r] of Object.entries(tokens)) {
-    const e = /** @type {Record<string, unknown>} */ (r ?? {});
+    const e = (r ?? {}) as Record<string, unknown>;
     if (
       SERVICE_NAME.test(name) &&
       typeof e.origin === "string" &&
       typeof e.entered === "string" &&
       DAY.test(e.entered) &&
       (e.expires === null || (typeof e.expires === "string" && DAY.test(e.expires))) &&
-      (e.said === null || SAID.has(/** @type {string} */ (e.said)))
+      (e.said === null || SAID.has(e.said as string))
     ) {
       all.set(name, {
         origin: e.origin,
         entered: e.entered,
-        expires: /** @type {string | null} */ (e.expires),
-        said: /** @type {SaidStage | null} */ (e.said),
+        expires: e.expires as string | null,
+        said: e.said as SaidStage | null,
       });
     }
   }
@@ -122,10 +119,9 @@ async function loadRecords() {
 /**
  * Lets `change` edit the record in memory and writes it when `change` returns true, one edit
  * after another.
- * @param {(all: Map<string, TokenRecord>) => boolean} change
- * @returns {Promise<boolean>} whether the file now holds the change (memory always does)
+ * @returns  whether the file now holds the change (memory always does)
  */
-function editRecords(change) {
+function editRecords(change: (all: Map<string, TokenRecord>) => boolean): Promise<boolean> {
   const run = recordQueue.then(async () => {
     const all = await loadRecords();
     if (!change(all)) return true;
@@ -144,10 +140,7 @@ function editRecords(change) {
       await IOUtils.move(tmp, path);
       return true;
     } catch (e) {
-      console.error(
-        "vimma: the API tokens' dates could not be written",
-        /** @type {Thrown} */ (e)?.name,
-      );
+      console.error("vimma: the API tokens' dates could not be written", (e as Thrown)?.name);
       return false;
     }
   });
@@ -161,34 +154,30 @@ function editRecords(change) {
 /** Login storage (nsILoginManager), which the Services typings leave out. */
 const logins = () => Services.logins;
 
-/** @param {string} service */
-const search = (service) =>
+const search = (service: string) =>
   logins()
     .searchLoginsAsync({ origin: TOKEN_ORIGIN, httpRealm: REALM })
-    .then((/** @type {nsILoginInfo[]} */ all) => all.filter((l) => l.username === service));
+    .then((all: nsILoginInfo[]) => all.filter((l) => l.username === service));
 
 /**
  * A login's id and the time its value last changed, which a new token entered under the same
  * login changes (modifyLoginAsync keeps the id): never its value.
- * @param {nsILoginInfo} login
  */
-const stampOf = (login) => {
-  const meta = /** @type {nsILoginInfo & { guid?: string, timePasswordChanged?: number }} */ (
-    login
-  );
+const stampOf = (login: nsILoginInfo) => {
+  const meta = login as nsILoginInfo & { guid?: string; timePasswordChanged?: number };
   return `${meta.guid ?? ""}:${meta.timePasswordChanged ?? 0}`;
 };
 
 /** OSKeyStore encrypts UTF-8 bytes and decrypts to them, one character a byte. */
-const fromBytes = (/** @type {string} */ s) =>
+const fromBytes = (s: string) =>
   new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)));
 
 /**
  * The stored token, its origin and its kind, or null when the login cannot be read back.
- * @param {nsILoginInfo} login
- * @returns {Promise<{ token: string, origin: string, kind: "token" | "basic" } | null>}
  */
-async function open(login) {
+async function open(
+  login: nsILoginInfo,
+): Promise<{ token: string; origin: string; kind: "token" | "basic" } | null> {
   try {
     const stored = JSON.parse(fromBytes(await lazy.OSKeyStore.decrypt(login.password, TRIGGER)));
     if (typeof stored?.token !== "string" || typeof stored.origin !== "string") return null;
@@ -201,7 +190,7 @@ async function open(login) {
   } catch (e) {
     // The error's text is not passed on: nothing of the ciphertext or the token goes to the
     // console.
-    console.error("vimma: an API token could not be read", /** @type {Thrown} */ (e)?.name);
+    console.error("vimma: an API token could not be read", (e as Thrown)?.name);
     return null;
   }
 }
@@ -209,18 +198,23 @@ async function open(login) {
 export const ApiKeys = {
   /**
    * Store `token` for `service`, bound to `origin`, replacing any token it had and its record.
-   * @param {string} service  a name of apis/
-   * @param {string} token  as checkToken accepted it
-   * @param {string} origin  the origin of the service's base
-   * @param {{ entered: string, expires?: string | null, said?: SaidStage | null }} [dates]
-   *   the local date it was entered, the expiry date typed with it (checkExpiry) and the stage
-   *   the store's notice says
-   * @param {"token" | "basic"} [kind]  a token, or a basic authentication's `user:password`
-   *   (agent-apis behaviour 53), kept encrypted beside it as the origin is, so that `get` never
-   *   hands a password to a service that would send it as a token, nor the other way round
-   * @returns {Promise<boolean>} whether the record of its dates was written too
+   * @param service  a name of apis/
+   * @param token  as checkToken accepted it
+   * @param origin  the origin of the service's base
+   * @param dates  the local date it was entered, the expiry date typed with it (checkExpiry) and
+   *   the stage the store's notice says
+   * @param kind  a token, or a basic authentication's `user:password` (agent-apis behaviour 53),
+   *   kept encrypted beside it as the origin is, so that `get` never hands a password to a
+   *   service that would send it as a token, nor the other way round
+   * @returns  whether the record of its dates was written too
    */
-  async set(service, token, origin, dates, kind = "token") {
+  async set(
+    service: string,
+    token: string,
+    origin: string,
+    dates?: { entered: string; expires?: string | null; said?: SaidStage | null },
+    kind: "token" | "basic" = "token",
+  ): Promise<boolean> {
     if (!service || !token || !origin)
       throw new Error("a service, a token and an origin are needed");
     const cipher = await lazy.OSKeyStore.encrypt(
@@ -230,7 +224,7 @@ export const ApiKeys = {
     login.init(TOKEN_ORIGIN, null, REALM, service, cipher, "", "");
     const old = await search(service);
     if (old.length) {
-      await logins().modifyLoginAsync(/** @type {nsILoginInfo} */ (old[0]), login);
+      await logins().modifyLoginAsync(old[0] as nsILoginInfo, login);
       for (const extra of old.slice(1)) await logins().removeLoginAsync(extra);
     } else {
       await logins().addLoginAsync(login);
@@ -252,9 +246,8 @@ export const ApiKeys = {
   /**
    * The record of each stored token's dates (behaviour 76), read without decrypting anything or
    * searching the logins; never a token.
-   * @returns {Promise<Map<string, TokenRecord>>}
    */
-  records() {
+  records(): Promise<Map<string, TokenRecord>> {
     return recordQueue.then(loadRecords).then((all) => new Map(all));
   },
 
@@ -262,11 +255,9 @@ export const ApiKeys = {
    * Notes that the notice of `stage` is said for `service`'s token, so that it is said once,
    * also across a restart; only while the record is still the one `seen` was read from, since a
    * token entered meanwhile has its own dates.
-   * @param {string} service @param {SaidStage} stage
-   * @param {TokenRecord} seen
-   * @returns {Promise<boolean>} whether it was marked: false when the record changed meanwhile
+   * @returns  whether it was marked: false when the record changed meanwhile
    */
-  async markSaid(service, stage, seen) {
+  async markSaid(service: string, stage: SaidStage, seen: TokenRecord): Promise<boolean> {
     let marked = false;
     await editRecords((all) => {
       const r = all.get(service);
@@ -284,9 +275,8 @@ export const ApiKeys = {
    * Drops `service`'s record without touching a login: for a record whose token is gone. With
    * `seen`, only while the record is still the one read, since a token entered meanwhile has its
    * own.
-   * @param {string} service @param {TokenRecord} [seen]
    */
-  async dropRecord(service, seen) {
+  async dropRecord(service: string, seen?: TokenRecord) {
     await editRecords((all) => {
       const r = all.get(service);
       if (!r) return false;
@@ -305,11 +295,9 @@ export const ApiKeys = {
    * when none is, null while login storage is locked, so that it never asks for the primary
    * password. Unlike peek, it does not answer from what this session stored, since a login can be
    * removed outside Vimma (about:logins).
-   * @param {string} service
-   * @returns {Promise<boolean | null>}
    */
-  async exists(service) {
-    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+  async exists(service: string): Promise<boolean | null> {
+    if (!((logins() as { isLoggedIn?: boolean }).isLoggedIn ?? true)) return null;
     return (await search(service)).length > 0;
   },
 
@@ -318,14 +306,12 @@ export const ApiKeys = {
    * changed), without decrypting one (behaviour 64): null while login storage is locked, so that
    * listing never asks for the primary password; a store without one is never locked.
    * OSKeyStore, which would ask for the desktop keyring, is not touched.
-   * @returns {Promise<Map<string, string> | null>}
    */
-  async names() {
-    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+  async names(): Promise<Map<string, string> | null> {
+    if (!((logins() as { isLoggedIn?: boolean }).isLoggedIn ?? true)) return null;
     const all = await logins().searchLoginsAsync({ origin: TOKEN_ORIGIN, httpRealm: REALM });
-    /** @type {Map<string, string[]>} */
-    const by = new Map();
-    for (const l of /** @type {nsILoginInfo[]} */ (all)) {
+    const by = new Map<string, string[]>();
+    for (const l of all as nsILoginInfo[]) {
       by.set(l.username, [...(by.get(l.username) ?? []), stampOf(l)]);
     }
     return new Map([...by].map(([name, stamps]) => [name, stamps.sort().join(" ")]));
@@ -335,10 +321,9 @@ export const ApiKeys = {
    * Forgets `service`'s token only while its logins are the ones `stamp` (from `names`) was
    * made of, so that a token entered or synchronised meanwhile is never the one removed
    * (behaviour 64). Nothing is decrypted.
-   * @param {string} service @param {string} stamp
-   * @returns {Promise<boolean>} whether it was forgotten: false when the logins changed
+   * @returns  whether it was forgotten: false when the logins changed
    */
-  async deleteIf(service, stamp) {
+  async deleteIf(service: string, stamp: string): Promise<boolean> {
     const old = await search(service);
     if (old.map(stampOf).sort().join(" ") !== stamp) return false;
     known.delete(service);
@@ -350,11 +335,13 @@ export const ApiKeys = {
   /**
    * `service`'s token for a request to `origin`, or null: none stored, or stored for another
    * origin or as another kind. Only for the request it goes with and that request's scrub.
-   * @param {string} service @param {string} origin
-   * @param {"token" | "basic"} [kind]  how the service signs in now
-   * @returns {Promise<string | null>}
+   * @param kind  how the service signs in now
    */
-  async get(service, origin, kind = "token") {
+  async get(
+    service: string,
+    origin: string,
+    kind: "token" | "basic" = "token",
+  ): Promise<string | null> {
     const [login] = await search(service);
     if (!login) return null;
     const stored = await open(login);
@@ -366,10 +353,8 @@ export const ApiKeys = {
    * Whether `service`'s stored token is bound to `origin`: true or false, or null when it could
    * not be read (a keyring refused or cancelled), so that a caller about to forget a token keeps
    * it when unsure (behaviour 64). It decrypts: only after the user's yes.
-   * @param {string} service @param {string} origin
-   * @returns {Promise<boolean | null>}
    */
-  async boundTo(service, origin) {
+  async boundTo(service: string, origin: string): Promise<boolean | null> {
     const [login] = await search(service);
     if (!login) return false;
     const stored = await open(login);
@@ -384,24 +369,21 @@ export const ApiKeys = {
    * when none is stored or this session knows it was stored for another origin, true when this
    * session knows it was stored for `origin`, null when one is stored for an origin not yet
    * known, or login storage is locked. `get` decides after the question.
-   * @param {string} service @param {string} origin
-   * @returns {Promise<boolean | null>}
    */
-  async peek(service, origin) {
+  async peek(service: string, origin: string): Promise<boolean | null> {
     const was = known.get(service);
     if (was !== undefined) return was === origin;
     // A search of a locked store would ask for the primary password.
     // isLoggedIn (nsILoginManager.idl) is missing from the typings.
-    if (!(/** @type {{ isLoggedIn?: boolean }} */ (logins()).isLoggedIn ?? true)) return null;
+    if (!((logins() as { isLoggedIn?: boolean }).isLoggedIn ?? true)) return null;
     return (await search(service)).length ? null : false;
   },
 
   /**
    * Whether `service` has a token for `origin` (behaviour 6): what `:api` and the agent's list
    * show, never the token.
-   * @param {string} service @param {string} origin @param {"token" | "basic"} [kind]
    */
-  async has(service, origin, kind = "token") {
+  async has(service: string, origin: string, kind: "token" | "basic" = "token") {
     return (await this.get(service, origin, kind)) !== null;
   },
 
@@ -409,9 +391,8 @@ export const ApiKeys = {
    * Whether a token is stored under `service`, for any origin, without decrypting it: what
    * `:api rename` checks so that it never moves a token over another (agent-apis behaviour 75).
    * A locked store asks for the primary password, as `delete` does: only after the user's command.
-   * @param {string} service
    */
-  async stored(service) {
+  async stored(service: string) {
     return (await search(service)).length > 0;
   },
 
@@ -421,16 +402,15 @@ export const ApiKeys = {
    * never decrypted and no keyring is asked. Refused when `to` has a token: the store
    * refuses a second login of that name too (storage-json.sys.mjs, modifyLoginAsync). Listing the
    * logins decrypts the login store, so a locked one asks for its primary password, as `delete`.
-   * @param {string} from @param {string} to
-   * @returns {Promise<boolean>} whether there was a token to move
+   * @returns  whether there was a token to move
    */
-  async rename(from, to) {
+  async rename(from: string, to: string): Promise<boolean> {
     if (!from || !to) throw new Error("two service names are needed");
     // Checked first, also when `from` has none: a file renamed to `to` would take that token.
     if ((await search(to)).length) throw new Error("a token is stored under the new name");
     const old = await search(from);
     if (!old.length) return false;
-    const first = /** @type {nsILoginInfo} */ (old[0]);
+    const first = old[0] as nsILoginInfo;
     // The same encrypted value under the new name: the store keeps the login's guid and dates,
     // and marks no password change since the value is unchanged (LoginHelper.buildModifiedLogin).
     const login = Cc["@mozilla.org/login-manager/loginInfo;1"].createInstance(Ci.nsILoginInfo);
@@ -455,18 +435,15 @@ export const ApiKeys = {
     for (const extra of old.slice(1)) {
       await logins()
         .removeLoginAsync(extra)
-        .catch((/** @type {Thrown} */ e) =>
+        .catch((e: Thrown) =>
           console.error("vimma: a stale API token login could not be removed", e?.name),
         );
     }
     return true;
   },
 
-  /**
-   * @param {string} service
-   * @returns {Promise<boolean>} whether there was a token
-   */
-  async delete(service) {
+  /** @returns  whether there was a token */
+  async delete(service: string): Promise<boolean> {
     known.delete(service);
     const old = await search(service);
     for (const login of old) await logins().removeLoginAsync(login);

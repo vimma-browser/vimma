@@ -11,26 +11,22 @@
 
 import { indexDescription } from "../core/openapi-index.mjs";
 
-/**
- * The worker's global, a DedicatedWorkerGlobalScope (which the DOM library does not declare).
- * @typedef {{ onmessage: ((event: MessageEvent) => void) | null, postMessage(message: unknown): void }} WorkerScope
- */
-const scope = /** @type {WorkerScope} */ (globalThis);
+import type { ApiIndex } from "../core/openapi-index.mjs";
 
-/**
- * @typedef {{ bytes: ArrayBuffer }} Job
- * @typedef {{ index: import("../core/openapi-index.mjs").ApiIndex } | { error: string }} JobResult
- */
+/** The worker's global, a DedicatedWorkerGlobalScope (which the DOM library does not declare). */
+export type WorkerScope = {
+  onmessage: ((event: MessageEvent) => void) | null;
+  postMessage(message: unknown): void;
+};
+const scope = globalThis as WorkerScope;
+
+export type Job = { bytes: ArrayBuffer };
+export type JobResult = { index: ApiIndex } | { error: string };
 
 const NOT_CONVERTED = { error: "the description could not be converted" };
 
-/**
- * @param {ArrayBuffer} bytes
- * @returns {JobResult}
- */
-function convert(bytes) {
-  /** @type {string} */
-  let text;
+function convert(bytes: ArrayBuffer): JobResult {
+  let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
@@ -39,14 +35,13 @@ function convert(bytes) {
   try {
     return { index: indexDescription(text) };
   } catch (e) {
-    const message = /** @type {{ name?: string, message?: string }} */ (e);
+    const message = e as { name?: string; message?: string };
     if (message?.name === "OpenApiError" && message.message) return { error: message.message };
     return NOT_CONVERTED;
   }
 }
 
-/** @param {MessageEvent} event */
-scope.onmessage = (event) => {
+scope.onmessage = (event: MessageEvent) => {
   // A dedicated worker hears only the script that created it, and Firefox gives that message an
   // empty origin and no source (dom/workers/MessageEventRunnable.cpp, InitMessageEvent); a
   // message with either set did not come through that path and is refused.
@@ -54,7 +49,7 @@ scope.onmessage = (event) => {
     scope.postMessage(NOT_CONVERTED);
     return;
   }
-  const job = /** @type {Partial<Job> | null} */ (event.data);
+  const job = event.data as Partial<Job> | null;
   if (typeof job !== "object" || job === null || !(job.bytes instanceof ArrayBuffer)) {
     scope.postMessage(NOT_CONVERTED);
     return;

@@ -5,7 +5,7 @@
 // Shared helpers of the recorded-apis phase 0 probes (docs/specs/recorded-apis.md, Tests,
 // "Phase 0"): the fixture's addresses, the agent container and a second one, the site's cookies
 // set in a container by the site itself, and a request made by the parent the way the agent
-// APIs' channel makes it (services/api-net.mjs, `send`), with its principals and its
+// APIs' channel makes it (services/api-net.mts, `send`), with its principals and its
 // LOAD_ANONYMOUS as parameters. Loaded with Services.scriptloader.loadSubScript into the test's
 // scope.
 
@@ -113,7 +113,7 @@ async function setProbeCookies(userContextId, tag) {
 
 /**
  * A principal by the name a probe gives it, in the container `userContextId`:
- * `system`; `api`, the agent APIs' own request principal (api-net.mjs, REQUEST_ORIGIN);
+ * `system`; `api`, the agent APIs' own request principal (api-net.mts, REQUEST_ORIGIN);
  * `site`, the probed site's origin; `elsewhere`, another site's origin.
  * @param {"system" | "api" | "site" | "elsewhere"} kind @param {number} userContextId
  */
@@ -145,7 +145,7 @@ function probePrincipal(kind, userContextId) {
  */
 
 /**
- * Sends one request from the parent on a channel made as api-net.mjs's `send` makes its own
+ * Sends one request from the parent on a channel made as api-net.mts's `send` makes its own
  * (TYPE_OTHER, no caching, no service worker, no redirect, `Connection: close`, the address
  * space `Public`), with the principals, LOAD_ANONYMOUS, the referrer and the cookie jar
  * settings as given.
