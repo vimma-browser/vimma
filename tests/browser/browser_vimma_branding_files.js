@@ -106,13 +106,18 @@ add_task(async function product_names_are_neutral() {
     "browser/preferences/preferences.ftl",
     "browser/firefoxView.ftl",
   ];
+  // Firefox 163 removes the Translations brand term and fx-translate-web-pages, its one message
+  // here; Settings' heading says Translations without it. Both go with the bump to 163.
+  const brandings = await text("resource://gre/localization/en-US/toolkit/branding/brandings.ftl");
+  const translations = /^-translations-brand-name = /m.test(brandings);
   const got = await format(resources, [
     { id: "addressbar-header-firefox-suggest-2", attr: "label" },
     { id: "urlbar-result-menu-manage-firefox-suggest2" },
     { id: "home-mode-choice-default-fx", attr: "label" },
     { id: "firefoxview-page-title" },
     { id: "quickactions-labs" },
-    { id: "fx-translate-web-pages" },
+    { id: "settings-translations-header", attr: "label" },
+    ...(translations ? [{ id: "fx-translate-web-pages" }] : []),
   ]);
   Assert.deepEqual(got, [
     "Address Bar Suggestions",
@@ -121,6 +126,7 @@ add_task(async function product_names_are_neutral() {
     "Tab Overview",
     "Open Labs",
     "Translations",
+    ...(translations ? ["Translations"] : []),
   ]);
 });
 

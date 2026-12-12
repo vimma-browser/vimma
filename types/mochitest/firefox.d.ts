@@ -131,6 +131,8 @@ interface XPCOMInterfaces {
   nsIZipReader: nsIJSIID<nsIZipReader>;
 }
 interface nsIResProtocolHandler extends nsISupports {
+  /** Whether `root` (a resource:// host) is registered. */
+  hasSubstitution(root: string): boolean;
   resolveURI(uri: nsIURI): string;
 }
 interface nsIFileURL extends nsIURI {
@@ -1054,11 +1056,6 @@ interface nsIStringBundle {
 interface nsIStringBundleService {
   createBundle(urlSpec: string): nsIStringBundle;
 }
-
-// engine/browser/components/tabbrowser/NewTabPagePreloading.sys.mjs, a browser window global
-// (engine/browser/base/content/browser.js): removes the window's preloaded new-tab browser, if
-// it has one.
-declare var NewTabPagePreloading: { removePreloadedBrowser(window: Window): void };
 
 // engine/browser/components/sidebar/sidebar-history.mjs (SidebarHistory): the History sidebar's
 // <sidebar-history>. Its constructor makes `controller`, so it is undefined until the element is

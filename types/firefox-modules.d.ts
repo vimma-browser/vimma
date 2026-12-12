@@ -22,6 +22,10 @@ interface VimmaModules {
       readonly REMOTE_SETTINGS_SERVER_URLS: string;
     };
   };
+  // engine/toolkit/components/ctypes/ctypes.sys.mjs at its Firefox 162 URL and at its Firefox 163
+  // one (ctl/AgentDownloads.sys.mts); the types are in types/firefox-downloads.d.ts.
+  "resource://gre/modules/ctypes.sys.mjs": { ctypes: CtypesModule };
+  "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs": { ctypes: CtypesModule };
   // engine/toolkit/components/places/PlacesUtils.sys.mjs
   "resource://gre/modules/PlacesUtils.sys.mjs": { PlacesUtils: PlacesUtilsApi };
   // engine/browser/components/places/PlacesBrowserStartup.sys.mjs: set once Places' browser

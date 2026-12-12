@@ -10,7 +10,14 @@
 "use strict";
 
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
-const { SafeBrowsing } = ChromeUtils.importESModule("resource://gre/modules/SafeBrowsing.sys.mjs");
+// Firefox 163 ships SafeBrowsing.sys.mjs under moz-src:/// only; a test build crashes on a module
+// URL it does not ship. The resource URL goes with the bump to 163.
+const { SafeBrowsing } =
+  Services.vc.compare(Services.appinfo.version, "163.0a1") < 0
+    ? ChromeUtils.importESModule("resource://gre/modules/SafeBrowsing.sys.mjs")
+    : ChromeUtils.importESModule(
+        "moz-src:///toolkit/components/url-classifier/SafeBrowsing.sys.mjs",
+      );
 const { MozillaServices } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/MozillaServices.sys.mjs",
 );

@@ -6,6 +6,11 @@
 
 "use strict";
 
+// Firefox 163 no longer makes NewTabPagePreloading a browser window global (browser.js).
+const { NewTabPagePreloading: NewTabPreloading } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs",
+);
+
 const { AppConstants } = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 
 const BRAND = "Vimma";
@@ -192,7 +197,7 @@ add_task(async function about_home_and_newtab_render() {
       ["dom.ipc.keepProcessesAlive.privilegedabout", 0],
     ],
   });
-  NewTabPagePreloading.removePreloadedBrowser(window);
+  NewTabPreloading.removePreloadedBrowser(window);
   for (const url of ["about:home", "about:newtab"]) {
     await BrowserTestUtils.withNewTab({ gBrowser, url }, async (browser) => {
       const rendered = await SpecialPowers.spawn(browser, [], async () => {

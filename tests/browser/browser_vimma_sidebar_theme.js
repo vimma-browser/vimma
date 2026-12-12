@@ -259,8 +259,13 @@ function assertSidebarFollowsTheTheme(label, doc) {
 
   const button = /** @type {Element} */ (launcherRoot().querySelector("moz-button[view]"));
   Assert.equal(style(button).color, text, `${label}: a launcher button's text is --vimma-fg`);
+  // The icon's fill is --button-icon-fill where moz-button paints it, on its face: Firefox 162's
+  // sidebar-main.css sets it on the host, and Firefox 163's toolbar type sets it on the face.
+  const face = /** @type {Element} */ (
+    /** @type {ShadowRoot} */ (button.shadowRoot).querySelector(".button-background")
+  );
   Assert.equal(
-    colourVar(button, "--button-icon-fill"),
+    colourVar(face, "--button-icon-fill"),
     text,
     `${label}: a launcher button's icon is --vimma-fg`,
   );

@@ -694,7 +694,9 @@ export const AgentDrive = {
           tab.label,
           tab.labelIsContentTitle,
           String(browser.currentURI?.spec ?? ""),
-          browser.userTypedValue,
+          // The URL it is loading, as agent-tabs' loadingUrl reads it (that module is
+          // restricted): Firefox 163 renames userTypedValue urlbarOverrideValue.
+          browser.urlbarOverrideValue ?? browser.userTypedValue,
         ),
       ),
       loading: !!browser.webProgress?.isLoadingDocument || tab.hasAttribute("busy"),

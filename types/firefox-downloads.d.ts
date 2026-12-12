@@ -85,7 +85,7 @@ interface SubprocessInputPipe {
   close(force?: boolean): Promise<unknown>;
 }
 
-// engine/js/src/ctypes (js-ctypes, through resource://gre/modules/ctypes.sys.mjs): the types
+// engine/js/src/ctypes (js-ctypes, through ctypes.sys.mjs): the types
 // Vimma declares statx(2), lstat(2) and readlink(2) with (ctl/AgentDownloads.sys.mts). A
 // CType<T, I> converts its C value to T in JS (integers of 32 bits or fewer to a number, the
 // 64-bit and size types to a CInt64 object), and takes an I as a function's argument.

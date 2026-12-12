@@ -10,6 +10,11 @@
 
 "use strict";
 
+// Firefox 163 no longer makes NewTabPagePreloading a browser window global (browser.js).
+const { NewTabPagePreloading: NewTabPreloading } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs",
+);
+
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global contextOf, windowGlobalOf -- from head.js */
 
@@ -51,7 +56,7 @@ const aboutProcessRuns = () =>
  * @param {string} what  the wait's message
  */
 async function endAboutProcesses(what) {
-  NewTabPagePreloading.removePreloadedBrowser(window);
+  NewTabPreloading.removePreloadedBrowser(window);
   const ending = new Set(
     ChromeUtils.getAllDOMProcesses()
       .filter((p) => p.remoteType === "privilegedabout")
