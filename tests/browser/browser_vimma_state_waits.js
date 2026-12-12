@@ -576,6 +576,47 @@ add_task(async function test_state_names_a_setup_screen_once_painted() {
   }
 });
 
+// The setup page runs in this process, but as a tab's top browsing context it has a refresh driver
+// of its own (nsPresContext::Init shares the parent document's only below the top), ticked by its
+// own vsync timer apart from the window's, which is the one that paints it. So a frame of the
+// page says nothing about the window's paint: with the window's refresh held, the page's frames
+// go on while the screen it drew is still to be painted, and it is not named until it is.
+add_task(async function test_a_setup_screen_waits_for_the_window_to_paint_it() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["vimma.setup.amoApi", "http://127.0.0.1:1/"]],
+    clear: [["vimma.setup.chapters"]],
+  });
+  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma-setup");
+  const utils = window.windowUtils;
+  let held = false;
+  try {
+    const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
+    const win = /** @type {Window} */ (doc.defaultView);
+    await until(() => state().setup?.screen === "welcome", "the welcome screen");
+    await focusContent(tab.linkedBrowser);
+    EventUtils.synthesizeKey("KEY_Enter", {}, win);
+    await until(() => state().setup?.screen === "content_blocker", "the first step");
+    // The window's refresh driver stops at one tick under test control; the page's runs on.
+    utils.advanceTimeAndRefresh(0);
+    held = true;
+    type("sssss", win);
+    for (let i = 0; i < 3; i++) {
+      await new Promise((resolve) =>
+        win.requestAnimationFrame(() => Services.tm.dispatchToMainThread(() => resolve(null))),
+      );
+    }
+    Assert.equal(doc.documentElement.dataset.step, "stop", "the page drew its stop screen");
+    Assert.equal(state().setup?.screen, "loading", "not named while the window has not painted it");
+    utils.restoreNormalRefresh();
+    held = false;
+    await until(() => state().setup?.screen === "stop", "named once the window has painted it");
+  } finally {
+    if (held) utils.restoreNormalRefresh();
+    BrowserTestUtils.removeTab(tab);
+    await SpecialPowers.popPrefEnv();
+  }
+});
+
 // The downloads picker opens only once its rows are read, and draws them as it opens: `mode:
 // "help"` is the e2e scenarios' wait for its rows, with `downloads: null` for the `↓` segment
 // that opening it clears, drawn at the bar's next frame.
