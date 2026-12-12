@@ -27,7 +27,7 @@ import {
   OUTLINE_MAX_URL,
 } from "../core/pdfoutline.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -157,9 +157,8 @@ const MAX_LINK_HASH = 8192;
 /**
  * Firefox's own test for the pdf.js viewer (nsContentUtils::IsPDFJS): its scheme and its origin
  * without the container suffix, so it holds in every workspace (V1).
- * @param {nsIPrincipal | null | undefined} principal
  */
-export function isPdfJsPrincipal(principal) {
+export function isPdfJsPrincipal(principal: nsIPrincipal | null | undefined) {
   try {
     return (
       !!principal &&
@@ -175,30 +174,27 @@ export function isPdfJsPrincipal(principal) {
  * `v` when it is an object (a function too), else null. Only that is checked: the caller casts it
  * to the PdfJs shape it expects (types/pdfjs.d.ts), whose members all stay unknown until read and
  * checked.
- * @param {unknown} v
- * @returns {object | null}
  */
-function objectOr(v) {
+function objectOr(v: unknown): object | null {
   return (typeof v === "object" && v !== null) || typeof v === "function" ? v : null;
 }
 
 /**
  * Calls the viewer's method `name` of `self` as `self[name](...args)` does, or throws when it is no
  * function, which fails the operation that needed it. The result is the viewer's: unknown (V4).
- * @template {string} K
- * @param {PdfJs.Members<K>} self
- * @param {NoInfer<K>} name
- * @param {...unknown} args
- * @returns {unknown}
  */
-function invoke(self, name, ...args) {
+function invoke<K extends string>(
+  self: PdfJs.Members<K>,
+  name: NoInfer<K>,
+  ...args: unknown[]
+): unknown {
   const fn = self[name];
   if (typeof fn !== "function") throw new TypeError(`pdf.js has no ${name}()`);
   return Reflect.apply(fn, self, args);
 }
 
-/** @param {() => unknown} read @returns {number} NaN unless pdf.js gave a number */
-function num(read) {
+/** @returns NaN unless pdf.js gave a number */
+function num(read: () => unknown): number {
   try {
     const v = read();
     return typeof v === "number" ? v : NaN;
@@ -207,8 +203,8 @@ function num(read) {
   }
 }
 
-/** @param {() => unknown} read @returns {string} "" unless pdf.js gave a string */
-function str(read) {
+/** @returns "" unless pdf.js gave a string */
+function str(read: () => unknown): string {
   try {
     const v = read();
     return typeof v === "string" ? v : "";
@@ -217,59 +213,57 @@ function str(read) {
   }
 }
 
-/**
- * An outline entry as the parent gets it (parsePdfOutline): primitives only (V8).
- * @typedef {{ title: string, level: number, page: number, kind: string, collapsed: boolean, url?: string }} OutlineEntry
- */
+/** An outline entry as the parent gets it (parsePdfOutline): primitives only (V8). */
+export interface OutlineEntry {
+  title: string;
+  level: number;
+  page: number;
+  kind: string;
+  collapsed: boolean;
+  url?: string;
+}
 
-/**
- * The outline message for the parent (`Vimma:PdfOutline`): primitives only, bounded (V8).
- * @typedef {{ entries: OutlineEntry[], truncated: boolean }} PdfOutlineMessage
- */
+/** The outline message for the parent (`Vimma:PdfOutline`): primitives only, bounded (V8). */
+export interface PdfOutlineMessage {
+  entries: OutlineEntry[];
+  truncated: boolean;
+}
 
-/**
- * The state message for the parent (`Vimma:PdfState`): primitives only (parsePdfState).
- * @typedef {ReturnType<PdfView["read"]>} PdfStateMessage
- */
+/** The state message for the parent (`Vimma:PdfState`): primitives only (parsePdfState). */
+export type PdfStateMessage = ReturnType<PdfView["read"]>;
 
 export class PdfView {
-  /** @type {PdfJs.App} the viewer's PDFViewerApplication, waived */
-  #app;
-  /** @type {Document} the viewer's document, through Xrays */
-  #doc;
+  /** The viewer's PDFViewerApplication, waived. */
+  #app: PdfJs.App;
+  /** The viewer's document, through Xrays. */
+  #doc: Document;
   /** The spread `d` goes back to, and the scroll mode `w` goes back to (decision 8). */
-  /** @type {number} */
-  #lastSpread = PDF_SPREAD.EVEN;
-  /** @type {number} */
-  #previousScroll = PDF_SCROLL.VERTICAL;
-  /** @type {(state: PdfStateMessage) => void} */
-  #send;
-  /** @type {(outline: PdfOutlineMessage) => void} */
-  #sendOutline;
-  /** @type {() => number} how many operations the actor has received from the parent */
-  #ops;
-  /** @type {(() => void) | null} the window's resize listener */
-  #onResize = null;
-  /** @type {MutationObserver | null} gives each text layer pdf.js adds a focus that keeps the view */
-  #textLayers = null;
-  /** @type {Window} the viewer's window, through Xrays: exported functions belong to it */
-  #win;
+  #lastSpread: number = PDF_SPREAD.EVEN;
+  #previousScroll: number = PDF_SCROLL.VERTICAL;
+  #send: (state: PdfStateMessage) => void;
+  #sendOutline: (outline: PdfOutlineMessage) => void;
+  /** How many operations the actor has received from the parent. */
+  #ops: () => number;
+  /** The window's resize listener. */
+  #onResize: (() => void) | null = null;
+  /** Gives each text layer pdf.js adds a focus that keeps the view. */
+  #textLayers: MutationObserver | null = null;
+  /** The viewer's window, through Xrays: exported functions belong to it. */
+  #win: Window;
   /**
    * The outline as last read: the message for the parent, and each entry's target, which stays
    * here (V7, V8). null until the user's first Tab.
-   * @type {{ message: PdfOutlineMessage, targets: unknown[] } | null}
    */
-  #outline = null;
+  #outline: { message: PdfOutlineMessage; targets: unknown[] } | null = null;
   #readingOutline = false;
-  /** @type {(() => void) | null} the read waiting for pdf.js's pages, which a Tab hurries */
-  #waitingRead = null;
+  /** The read waiting for pdf.js's pages, which a Tab hurries. */
+  #waitingRead: (() => void) | null = null;
   /** Counts the documents pdf.js opens in this viewer, so the parent drops an old outline. */
   #generation = 0;
-  /** @type {number | null} */
-  #timer = null;
+  #timer: number | null = null;
   #find = { current: 0, total: 0 };
-  /** @type {[string, (event: unknown) => void][]} made with Cu.exportFunction */
-  #listeners = [];
+  /** Made with Cu.exportFunction. */
+  #listeners: [string, (event: unknown) => void][] = [];
   /** The token sheet loaded into the viewer, as a data: URI; "" before the first. */
   #themeUri = "";
   /** PDF_SHEET is loaded (once). */
@@ -283,40 +277,44 @@ export class PdfView {
 
   /**
    * The adapter for an actor's document, or null when it is not the top-level pdf.js viewer.
-   * @param {JSWindowActorChild} actor   the VimmaChild
-   * @param {(state: PdfStateMessage) => void} send
-   * @param {(outline: PdfOutlineMessage) => void} [sendOutline]
-   * @param {() => number} [ops]  how many operations the actor has received
-   * @returns {PdfView | null}
+   * @param actor   the VimmaChild
+   * @param ops  how many operations the actor has received
    */
-  static attach(actor, send, sendOutline = () => {}, ops = () => 0) {
+  static attach(
+    actor: JSWindowActorChild,
+    send: (state: PdfStateMessage) => void,
+    sendOutline: (outline: PdfOutlineMessage) => void = () => {},
+    ops: () => number = () => 0,
+  ): PdfView | null {
     // Top level only: a PDF in a web page's frame keeps the page's keys (V2).
     if (actor.browsingContext.parent) return null;
     const doc = actor.document;
     if (!isPdfJsPrincipal(doc?.nodePrincipal)) return null;
     const win = actor.contentWindow;
     if (!win) return null;
-    /** @type {unknown} */
-    let app;
+    let app: unknown;
     try {
       // Waived, the window shows what the viewer's script set on it: unknown until checked.
-      const waived = /** @type {{ readonly [name: string]: unknown }} */ (Cu.waiveXrays(win));
+      const waived = Cu.waiveXrays(win) as { readonly [name: string]: unknown };
       app = waived.PDFViewerApplication;
     } catch {
       return null;
     }
     if (!app || typeof app !== "object") return null;
-    return new PdfView(win, /** @type {PdfJs.App} */ (app), send, sendOutline, ops);
+    return new PdfView(win, app as PdfJs.App, send, sendOutline, ops);
   }
 
   /**
-   * @param {Window} win  the viewer's window, through Xrays
-   * @param {PdfJs.App} app  waived
-   * @param {(state: PdfStateMessage) => void} send
-   * @param {(outline: PdfOutlineMessage) => void} sendOutline
-   * @param {() => number} ops
+   * @param win  the viewer's window, through Xrays
+   * @param app  waived
    */
-  constructor(win, app, send, sendOutline, ops) {
+  constructor(
+    win: Window,
+    app: PdfJs.App,
+    send: (state: PdfStateMessage) => void,
+    sendOutline: (outline: PdfOutlineMessage) => void,
+    ops: () => number,
+  ) {
     this.#app = app;
     this.#win = win;
     this.#doc = win.document;
@@ -336,7 +334,7 @@ export class PdfView {
     // pdf.js calls these with its own event objects; Cu.exportFunction keeps the arguments
     // behind Xrays (V3, V4).
     const onState = Cu.exportFunction(() => this.schedule(), win);
-    const onCount = Cu.exportFunction((/** @type {unknown} */ evt) => this.#onCount(evt), win);
+    const onCount = Cu.exportFunction((evt: unknown) => this.#onCount(evt), win);
     // pdf.js can open another PDF in the same viewer: the outline read goes with the old one,
     // and the parent learns of it from the next state message (V11).
     const onDocument = Cu.exportFunction(() => {
@@ -376,10 +374,10 @@ export class PdfView {
    */
   #keepViewOnTextLayerFocus() {
     const win = this.#win;
-    const keep = (/** @type {Element} */ layer) => {
+    const keep = (layer: Element) => {
       const focus = Cu.exportFunction(() => {
         try {
-          /** @type {HTMLElement} */ (layer).focus({ preventScroll: true });
+          (layer as HTMLElement).focus({ preventScroll: true });
         } catch {
           // the layer went with its page
         }
@@ -405,11 +403,11 @@ export class PdfView {
       this.#textLayers = new win.MutationObserver((records) => {
         for (const record of records) {
           // A text layer is a page's child; a zoom refills one with its text, which needs no look.
-          const parent = /** @type {Element} */ (record.target);
+          const parent = record.target as Element;
           if (parent.nodeType !== 1 || !parent.matches(PDFJS_DOM.anyPage)) continue;
           for (const node of record.addedNodes) {
             if (node.nodeType !== 1) continue;
-            const el = /** @type {Element} */ (node);
+            const el = node as Element;
             if (el.matches(PDFJS_DOM.textLayer)) keep(el);
           }
         }
@@ -423,23 +421,20 @@ export class PdfView {
   /**
    * One of PDFViewerApplication's parts, waived; throws when the viewer has no such object, which
    * fails the operation that needed it. Its getter is the viewer's, and may throw too.
-   * @template {keyof PdfJs.Parts} K
-   * @param {K} name
-   * @returns {PdfJs.Parts[K]}
    */
-  #part(name) {
+  #part<K extends keyof PdfJs.Parts>(name: K): PdfJs.Parts[K] {
     const part = objectOr(this.#app[name]);
     if (!part) throw new TypeError(`pdf.js has no ${name}`);
-    return /** @type {PdfJs.Parts[K]} */ (part);
+    return part as PdfJs.Parts[K];
   }
 
-  /** @param {unknown} evt  through Xrays: only own data properties are visible */
-  #onCount(evt) {
+  /** @param evt  through Xrays: only own data properties are visible */
+  #onCount(evt: unknown) {
     let current = NaN;
     let total = NaN;
     try {
-      const e = /** @type {PdfJs.FindEvent | null} */ (objectOr(evt));
-      const m = /** @type {PdfJs.MatchesCount | null} */ (objectOr(e?.matchesCount));
+      const e = objectOr(evt) as PdfJs.FindEvent | null;
+      const m = objectOr(e?.matchesCount) as PdfJs.MatchesCount | null;
       current = typeof m?.current === "number" ? m.current : NaN;
       total = typeof m?.total === "number" ? m.total : NaN;
     } catch {
@@ -456,10 +451,9 @@ export class PdfView {
    * here. Only primitives go into pdf.js, and a mark's destination and the arguments that go with
    * it are cloned into the viewer (V3); pdf.js's return values are not used, and nothing it
    * returns is awaited (V4).
-   * @param {unknown} raw
-   * @returns {boolean} whether it reached pdf.js
+   * @returns whether it reached pdf.js
    */
-  run(raw) {
+  run(raw: unknown): boolean {
     const msg = parsePdfOp(raw);
     if (!msg) return false;
     const { op, n } = msg;
@@ -469,7 +463,7 @@ export class PdfView {
     // that throws fails this operation, not the report that follows it.
     const page = num(() => app.page);
     const pages = num(() => app.pagesCount);
-    const live = (/** @type {number[]} */ ...v) => v.every(Number.isFinite);
+    const live = (...v: number[]) => v.every(Number.isFinite);
     try {
       switch (op) {
         case "next":
@@ -575,7 +569,7 @@ export class PdfView {
           const raw = app.pdfHistory;
           this.#settle();
           if (raw !== null && raw !== undefined) {
-            const history = /** @type {PdfJs.History | null} */ (objectOr(raw));
+            const history = objectOr(raw) as PdfJs.History | null;
             if (!history) throw new TypeError("pdf.js has no pdfHistory");
             invoke(history, "pushCurrentPosition");
             invoke(
@@ -621,9 +615,8 @@ export class PdfView {
    * page has no page, and the selection of an outline shown beside the document cannot follow
    * the page (#1424). The read waits for pdf.js's `pagesPromise`, all the way with `allPages`,
    * else at most OUTLINE_PAGES_MS.
-   * @param {boolean} allPages
    */
-  #readOutline(allPages) {
+  #readOutline(allPages: boolean) {
     if (this.#outline) {
       this.#sendOutline(this.#outline.message);
       return;
@@ -640,7 +633,7 @@ export class PdfView {
     }, OUTLINE_READ_MS);
     // A read under way when pdf.js opens another PDF is the old document's: dropped (V11).
     const generation = this.#generation;
-    const done = Cu.exportFunction((/** @type {unknown} */ items) => {
+    const done = Cu.exportFunction((items: unknown) => {
       if (generation === this.#generation) this.#onOutline(items);
       else this.#readingOutline = false;
     }, this.#win);
@@ -671,14 +664,13 @@ export class PdfView {
    * Calls `read` (a pdf.js method that returns a promise) and passes the callbacks to the
    * promise's own `then`, seen through Xrays: a viewer's object with a `then` of its own is a
    * plain object there, whose functions Xrays do not show.
-   * @param {() => unknown} read
-   * @param {(value: unknown) => void} done  made with Cu.exportFunction
-   * @param {() => void} failed  made with Cu.exportFunction
-   * @returns {boolean} whether the callbacks were passed on
+   * @param done  made with Cu.exportFunction
+   * @param failed  made with Cu.exportFunction
+   * @returns whether the callbacks were passed on
    */
-  #then(read, done, failed) {
+  #then(read: () => unknown, done: (value: unknown) => void, failed: () => void): boolean {
     try {
-      const promise = /** @type {PdfJs.Thenable | null} */ (objectOr(Cu.unwaiveXrays(read())));
+      const promise = objectOr(Cu.unwaiveXrays(read())) as PdfJs.Thenable | null;
       if (!promise) return false;
       invoke(promise, "then", done, failed);
       return true;
@@ -691,54 +683,50 @@ export class PdfView {
    * The outline tree from pdf.js, read through Xrays (V4): only the fields Vimma shows, as
    * primitives, bounded as the parent bounds them (parsePdfOutline), and each entry's target
    * kept here.
-   * @param {unknown} items  through Xrays
+   * @param items  through Xrays
    */
-  #onOutline(items) {
+  #onOutline(items: unknown) {
     const pages = num(() => this.#app.pagesCount);
-    /** @type {OutlineEntry[]} */
-    const entries = [];
-    /** @type {unknown[]} */
-    const targets = [];
-    /** @type {[number, string][]} entries whose destination is a name, resolved below */
-    const named = [];
+    const entries: OutlineEntry[] = [];
+    const targets: unknown[] = [];
+    /** Entries whose destination is a name, resolved below. */
+    const named: [number, string][] = [];
     let truncated = false;
     // Items visited, not entries kept: a sparse array with a huge length stops here too.
     let visited = 0;
-    /** @param {unknown} value  through Xrays @param {number} level */
-    const walk = (value, level) => {
-      const list =
-        /** @type {{ readonly [i: number]: unknown, readonly length: unknown } | null} */ (
-          objectOr(value)
-        );
+    /** @param value  through Xrays */
+    const walk = (value: unknown, level: number) => {
+      const list = objectOr(value) as {
+        readonly [i: number]: unknown;
+        readonly length: unknown;
+      } | null;
       const length = num(() => list?.length);
       for (let i = 0; i < length; i++) {
         if (entries.length >= OUTLINE_MAX_ENTRIES || ++visited > OUTLINE_MAX_ENTRIES) {
           truncated = true;
           return;
         }
-        /** @type {unknown} */
-        let value;
+        let value: unknown;
         try {
           value = list?.[i];
         } catch {
           continue;
         }
         if (!value || typeof value !== "object") continue;
-        const item = /** @type {PdfJs.OutlineItem} */ (value);
+        const item = value as PdfJs.OutlineItem;
         const { entry, target } = this.#entry(item, level, pages);
         if (typeof target === "string" && entry.kind === "dest") {
           named.push([entries.length, target]);
         }
         targets.push(target);
         entries.push(entry);
-        /** @type {unknown} */
-        let children = null;
+        let children: unknown = null;
         try {
           children = item.items;
         } catch {
           // no children
         }
-        const kids = /** @type {{ readonly length?: unknown } | null} */ (objectOr(children));
+        const kids = objectOr(children) as { readonly length?: unknown } | null;
         if (num(() => kids?.length) > 0) {
           if (level >= OUTLINE_MAX_DEPTH) truncated = true;
           else walk(children, level + 1);
@@ -761,8 +749,7 @@ export class PdfView {
     // viewer resolves a name (#1433): getDestinations gives a Map, which no own-key lookup
     // matches. Names are asked once each, all at once; one not answered within
     // OUTLINE_NAMES_MS stays 0.
-    /** @type {Map<string, number[]>} */
-    const byName = new Map();
+    const byName = new Map<string, number[]>();
     for (const [index, name] of named) {
       const indexes = byName.get(name);
       if (indexes) indexes.push(index);
@@ -770,8 +757,7 @@ export class PdfView {
     }
     let pending = byName.size;
     let finished = false;
-    /** @type {ReturnType<typeof setTimeout> | null} */
-    let timer = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const settle = () => {
       if (finished) return;
       finished = true;
@@ -783,7 +769,7 @@ export class PdfView {
     };
     timer = lazy.setTimeout(settle, OUTLINE_NAMES_MS);
     for (const [name, indexes] of byName) {
-      const resolved = Cu.exportFunction((/** @type {unknown} */ dest) => {
+      const resolved = Cu.exportFunction((dest: unknown) => {
         if (!finished) {
           const page = this.#pageOf(dest, pages);
           for (const index of indexes) {
@@ -802,14 +788,15 @@ export class PdfView {
   /**
    * One outline item, as pdf.js's outline view reads it (`_bindLink`): its kind, by the first of
    * url, action, attachment, layer change and destination it has.
-   * @param {PdfJs.OutlineItem} item  through Xrays
-   * @param {number} level
-   * @param {number} pages
-   * @returns {{ entry: OutlineEntry, target: unknown }} the target stays in this process (V8)
+   * @param item  through Xrays
+   * @returns the target stays in this process (V8)
    */
-  #entry(item, level, pages) {
-    /** @param {keyof PdfJs.OutlineItem} key @returns {unknown} */
-    const get = (key) => {
+  #entry(
+    item: PdfJs.OutlineItem,
+    level: number,
+    pages: number,
+  ): { entry: OutlineEntry; target: unknown } {
+    const get = (key: keyof PdfJs.OutlineItem): unknown => {
       try {
         return item[key];
       } catch {
@@ -821,16 +808,14 @@ export class PdfView {
     const url = get("url");
     const action = get("action");
     const dest = get("dest");
-    /** @type {OutlineEntry} */
-    const entry = {
+    const entry: OutlineEntry = {
       title: typeof title === "string" ? title.slice(0, OUTLINE_MAX_TITLE) : "",
       level,
       page: 0,
       kind: "none",
       collapsed: typeof count === "number" && count < 0,
     };
-    /** @type {unknown} */
-    let target = null;
+    let target: unknown = null;
     if (typeof url === "string" && url) {
       // A longer URL is no link Vimma opens (V8): the entry stays, with nothing to follow.
       if (url.length <= OUTLINE_MAX_URL) {
@@ -858,13 +843,12 @@ export class PdfView {
   /**
    * The page an explicit destination points at, as pdf.js resolves its current outline item: a
    * page reference it has seen, or a page index; 0 when it does not resolve.
-   * @param {unknown} dest  through Xrays
-   * @param {number} pages
+   * @param dest  through Xrays
    */
-  #pageOf(dest, pages) {
+  #pageOf(dest: unknown, pages: number) {
     let page = NaN;
     try {
-      const ref = /** @type {{ readonly 0?: unknown } | null} */ (objectOr(dest))?.[0];
+      const ref = (objectOr(dest) as { readonly 0?: unknown } | null)?.[0];
       if (typeof ref === "number") page = ref + 1;
       else if (ref && typeof ref === "object") {
         page = num(() => invoke(this.#part("pdfDocument"), "cachedPageNumber", ref));
@@ -878,10 +862,9 @@ export class PdfView {
   /**
    * Follows the outline entry at `index` as pdf.js's outline view does (decision 10): the
    * target never left this process, so the parent names it by its index only (V7).
-   * @param {number} index
-   * @returns {boolean} whether pdf.js was asked
+   * @returns whether pdf.js was asked
    */
-  #follow(index) {
+  #follow(index: number): boolean {
     const entries = this.#outline?.message.entries;
     const target = this.#outline?.targets[index];
     const kind = entries?.[index]?.kind;
@@ -918,15 +901,13 @@ export class PdfView {
    * (parsePdfPosition).
    */
   position() {
-    /** @type {PdfJs.Viewer | null} */
-    let viewer = null;
-    /** @type {PdfJs.Location | null} */
-    let location = null;
+    let viewer: PdfJs.Viewer | null = null;
+    let location: PdfJs.Location | null = null;
     // A mark set right after a key that scrolled is where the view is now.
     this.#settle();
     try {
       viewer = this.#part("pdfViewer");
-      location = /** @type {PdfJs.Location | null} */ (objectOr(viewer._location));
+      location = objectOr(viewer._location) as PdfJs.Location | null;
     } catch {
       // no position: the parent drops the record
     }
@@ -943,12 +924,11 @@ export class PdfView {
    * fragment read as pdf.js's setHash reads it (`page=`, an explicit destination in JSON, or a
    * named destination). `done` gets a page number, or 0 when it does not resolve; a named
    * destination comes back only through an exported callback (V4).
-   * @param {Element} el  the link, through Xrays
-   * @param {(page: number) => void} done
+   * @param el  the link, through Xrays
    */
-  linkPage(el, done) {
+  linkPage(el: Element, done: (page: number) => void) {
     let answered = false;
-    const answer = (/** @type {number} */ page) => {
+    const answer = (page: number) => {
       if (answered) return;
       answered = true;
       done(page);
@@ -956,13 +936,12 @@ export class PdfView {
     const pages = num(() => this.#app.pagesCount);
     let hash = "";
     try {
-      hash = URL.parse(/** @type {HTMLAnchorElement} */ (el).href)?.hash.slice(1) ?? "";
+      hash = URL.parse((el as HTMLAnchorElement).href)?.hash.slice(1) ?? "";
     } catch {
       // not a link
     }
     if (!hash || hash.length > MAX_LINK_HASH) return answer(0);
-    /** @type {unknown} */
-    let dest = unescape(hash);
+    let dest: unknown = unescape(hash);
     if (hash.includes("=")) {
       const params = new URLSearchParams(hash);
       if (params.has("nameddest")) dest = params.get("nameddest") ?? "";
@@ -972,7 +951,7 @@ export class PdfView {
       }
     } else {
       try {
-        dest = JSON.parse(/** @type {string} */ (dest));
+        dest = JSON.parse(dest as string);
         // pdf.js reads anything but an array as a destination's name (`#5` names "5").
         if (!Array.isArray(dest)) dest = String(dest);
       } catch {
@@ -986,11 +965,11 @@ export class PdfView {
     if (typeof dest !== "string") return answer(0);
     lazy.setTimeout(() => answer(0), LINK_PAGE_MS);
     const resolved = Cu.exportFunction(
-      (/** @type {unknown} */ explicit) => answer(this.#pageOf(explicit, pages)),
+      (explicit: unknown) => answer(this.#pageOf(explicit, pages)),
       this.#win,
     );
     const failed = Cu.exportFunction(() => answer(0), this.#win);
-    const name = /** @type {string} */ (dest);
+    const name = dest as string;
     const read = () => invoke(this.#part("pdfDocument"), "getDestination", name);
     if (!this.#then(read, resolved, failed)) {
       answer(0);
@@ -1003,9 +982,8 @@ export class PdfView {
    * and PDF_SHEET, as author sheets of the viewer's document, which its CSP does not apply to.
    * CSS only: nothing runs in the viewer and nothing goes into pdf.js. A new token sheet loads
    * before the old one goes, so no frame is drawn without tokens.
-   * @param {unknown} css
    */
-  setTheme(css) {
+  setTheme(css: unknown) {
     if (typeof css !== "string" || !css || css.length > PDF_THEME_MAX) return;
     const uri = `data:text/css;charset=utf-8,${encodeURIComponent(css)}`;
     if (uri === this.#themeUri) return;
@@ -1036,14 +1014,12 @@ export class PdfView {
   /**
    * In presentation mode Vimma's scroll keys turn pages, since pdf.js shows one page at a time
    * there (decision 15).
-   * @param {string} kind  the scroll kind
-   * @param {number} count
-   * @returns {boolean} whether it turned the page (false: scroll as usual)
+   * @param kind  the scroll kind
+   * @returns whether it turned the page (false: scroll as usual)
    */
-  turnPage(kind, count) {
+  turnPage(kind: string, count: number): boolean {
     if (!this.presenting()) return false;
-    /** @type {Record<string, string>} */
-    const ops = {
+    const ops: Record<string, string> = {
       down: "next",
       half_down: "next",
       right: "next",
@@ -1062,10 +1038,8 @@ export class PdfView {
   /**
    * `H` / `P` and `L`: the current page's top or bottom edge at the view's, measured through
    * Xrays, so nothing of the viewer's script runs.
-   * @param {boolean} top
-   * @param {number} page
    */
-  #toPageEdge(top, page) {
+  #toPageEdge(top: boolean, page: number) {
     if (!Number.isSafeInteger(page)) return;
     const el = this.#doc.querySelector(PDFJS_DOM.container);
     const div = this.#doc.querySelector(PDFJS_DOM.page.replace("{n}", String(page)));
@@ -1144,9 +1118,8 @@ export class PdfView {
     const page = num(() => this.#app.page);
     const view = doc.querySelector(PDFJS_DOM.container)?.getBoundingClientRect();
     if (!view || !Number.isSafeInteger(page) || page < 1) return false;
-    const pageDiv = (/** @type {number} */ n) =>
-      doc.querySelector(PDFJS_DOM.page.replace("{n}", String(n)));
-    const inView = (/** @type {Element | null} */ div) => {
+    const pageDiv = (n: number) => doc.querySelector(PDFJS_DOM.page.replace("{n}", String(n)));
+    const inView = (div: Element | null) => {
       const r = div?.getBoundingClientRect();
       return (
         !!r &&

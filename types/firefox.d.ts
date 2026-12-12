@@ -341,7 +341,7 @@ interface XPCComponentsUtils {
     setContainerNode(node: Node): void;
     encodeToString(): string;
   };
-  // The PDF viewer's adapter (actors/pdf-view.mjs; xpccomponents.idl). Waived, an object shows
+  // The PDF viewer's adapter (actors/pdf-view.mts; xpccomponents.idl). Waived, an object shows
   // what the page's own scripts set on it, which no type describes: the caller checks each value
   // it reads. Unwaived, it is the Xray view again.
   waiveXrays(obj: object): { readonly [name: string]: unknown };
