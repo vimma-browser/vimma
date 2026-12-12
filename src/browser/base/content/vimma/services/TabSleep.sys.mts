@@ -10,10 +10,10 @@
 
 import { SLEEP_CHECK_MS, planSleep } from "../core/tabsleep.mjs";
 
-/** @import { SleepMode, SleepOutcome, SleepTab } from "../core/tabsleep.mjs" */
+import type { SleepMode, SleepOutcome, SleepTab } from "../core/tabsleep.mjs";
 
-/** @typedef {"PrivateBrowsingUtils" | "webrtcUI" | "setInterval" | "clearInterval"} LazyName */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName = "PrivateBrowsingUtils" | "webrtcUI" | "setInterval" | "clearInterval";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
@@ -26,55 +26,59 @@ export const CHECK_PREF = "vimma.tabs.sleepCheckMs";
 /** Firefox's low-memory unloader, read at each low-memory signal (TabUnloader.sys.mjs). */
 export const UNLOAD_PREF = "browser.tabs.unloadOnLowMemory";
 
-/** @typedef {MozTabbrowserTab} Tab */
+export type Tab = MozTabbrowserTab;
 
 /**
  * What TabSleep reads of higher layers, which services/ does not import (ADR-026): vimma.js
  * hands over their module singletons once.
- * @typedef {object} TabSleepDeps
- * @property {{ readonly config: { tabs: { sleepAfter: number, sleepOnLowMemory: boolean },
- *   sites: readonly { match: string, sleep: boolean }[] } | null }} configHost  the config in
- *   force (null before the first read)
- * @property {string} configTopic  notified after each config read
- * @property {{ readonly agentConnected: boolean,
- *   watchAgentConnected(fn: () => void): () => void }} mcp  whether an agent connection is open,
- *   and a call when that changes
- * @property {{ isAgentContainer(userContextId: number | null | undefined): boolean }} workspaces
- *   whether a container is the agent workspace's, its conversations' included
- *   (docs/specs/agent-chat-v2.md V22)
- * @property {{ get(win: BrowserWindow): { readonly shownTabs: Tab[] } | undefined,
- *   watch(win: BrowserWindow, fn: () => void): () => void }} panes  the panes of the split each
- *   window shows, and a call after each change of them
  */
+export type TabSleepDeps = {
+  /** the config in force (null before the first read) */
+  configHost: {
+    readonly config: {
+      tabs: { sleepAfter: number; sleepOnLowMemory: boolean };
+      sites: readonly { match: string; sleep: boolean }[];
+    } | null;
+  };
+  /** notified after each config read */
+  configTopic: string;
+  /** whether an agent connection is open, and a call when that changes */
+  mcp: { readonly agentConnected: boolean; watchAgentConnected(fn: () => void): () => void };
+  /**
+   * whether a container is the agent workspace's, its conversations' included
+   * (docs/specs/agent-chat-v2.md V22)
+   */
+  workspaces: { isAgentContainer(userContextId: number | null | undefined): boolean };
+  /** the panes of the split each window shows, and a call after each change of them */
+  panes: {
+    get(win: BrowserWindow): { readonly shownTabs: Tab[] } | undefined;
+    watch(win: BrowserWindow, fn: () => void): () => void;
+  };
+};
 
-/** @param {TabSleepDeps} d @param {Tab} tab  in one of the agent workspace's containers */
-function isAgentTab(d, tab) {
+/** @param tab  in one of the agent workspace's containers */
+function isAgentTab(d: TabSleepDeps, tab: Tab) {
   return d.workspaces.isAgentContainer(tab.userContextId);
 }
 
-/** @param {TabSleepDeps} d @param {BrowserWindow} win */
-const shownTabs = (d, win) => d.panes.get(win)?.shownTabs ?? [];
+const shownTabs = (d: TabSleepDeps, win: BrowserWindow) => d.panes.get(win)?.shownTabs ?? [];
 
-/** @type {TabSleepDeps | null} */
-let deps = null;
-/** @type {number | null} */
-let timer = null;
+let deps: TabSleepDeps | null = null;
+let timer: number | null = null;
 let checks = 0;
 /**
  * When a check last found each tab on screen (decision 4): a pane watched without focus keeps
  * its `lastAccessed` from when focus left it. In memory only.
- * @type {WeakMap<Tab, number>}
  */
-const seenOnScreen = new WeakMap();
+const seenOnScreen: WeakMap<Tab, number> = new WeakMap();
 
 /**
  * The browsers' permanent keys of the tabs this module marked `undiscardable`, so that it never
  * clears a mark an add-on set (`autoDiscardable: false`, ext-tabs.js). The key, not the tab:
  * Firefox moves both the key and the attribute to the new tab when a tab changes window
  * (Tabbrowser.sys.mjs, swapBrowsersAndCloseOther), and keeps the key through a discard.
- * @type {WeakSet<object>}
  */
-const marked = new WeakSet();
+const marked: WeakSet<object> = new WeakSet();
 
 /** Whether `[tabs] sleep_on_low_memory` asks for Firefox's low-memory unloader (decision 21). */
 function configUnloads() {
@@ -101,10 +105,8 @@ function applyUnloadPref() {
 
 /**
  * Sets or clears this module's `undiscardable` mark on `tab`; a mark it did not set stays.
- * @param {Tab} tab
- * @param {boolean} want
  */
-function mark(tab, want) {
+function mark(tab: Tab, want: boolean) {
   const key = tab.permanentKey;
   if (!key) return;
   if (want && !tab.undiscardable) {
@@ -122,15 +124,14 @@ function mark(tab, want) {
  * the split on screen, which PaneView would reload at once, and the agent workspace's tabs
  * while an agent is connected, whose ids the agent holds (decisions 5, 8 and 21). The selected
  * tab needs no mark; the unloader skips it.
- * @param {BrowserWindow} win
  */
-function markWindow(win) {
+function markWindow(win: BrowserWindow) {
   const d = deps;
   if (!d || win.closed || !win.gBrowser) return;
   const on = lowMemoryOn();
   const shown = new Set(on ? shownTabs(d, win) : []);
   const agents = on && d.mcp.agentConnected;
-  for (const tab of /** @type {Tab[]} */ (win.gBrowser.tabs)) {
+  for (const tab of win.gBrowser.tabs as Tab[]) {
     mark(tab, shown.has(tab) || (agents && isAgentTab(d, tab)));
   }
 }
@@ -150,9 +151,8 @@ function refresh() {
  * Whether the tab has no loaded page: Firefox's lazy tab, with no browser or one still to
  * restore, whoever left it so (a restart, this module or Firefox's unloader; decision 16).
  * Reads attributes only, so it never inserts the browser.
- * @param {Tab} tab
  */
-export const tabAsleep = (tab) => !tab.linkedPanel || tab.hasAttribute("pending");
+export const tabAsleep = (tab: Tab) => !tab.linkedPanel || tab.hasAttribute("pending");
 
 /** The limit in force, in ms; 0 when the check is off or nothing is known yet. */
 function sleepAfterMs() {
@@ -171,7 +171,7 @@ function update() {
     // At least 100 ms, so that a mistyped value never runs the walk back to back.
     const ms = Math.max(100, Services.prefs.getIntPref(CHECK_PREF, SLEEP_CHECK_MS));
     timer = lazy.setInterval(() => {
-      TabSleep._check().catch((/** @type {unknown} */ e) => console.error("vimma: tab sleep", e));
+      TabSleep._check().catch((e: unknown) => console.error("vimma: tab sleep", e));
     }, ms);
   }
 }
@@ -185,9 +185,8 @@ function restart() {
 /**
  * Whether the tab holds a camera, microphone or screen stream, or a WebRTC connection, as
  * Firefox's unloader asks (TabUnloader.sys.mjs, usingWebRTC).
- * @param {Tab} tab
  */
-function sharing(tab) {
+function sharing(tab: Tab) {
   const browser = tab.linkedBrowser;
   if (!browser) return false;
   return (
@@ -203,12 +202,8 @@ function sharing(tab) {
  * the user may have selected the tab or shown its split meanwhile, or an agent connected and
  * been given the tab's id (decision 8), or it closed, or something else (the check, Firefox's
  * unloader) put it to sleep. Resolves to null once asleep, else what became of it.
- * @param {BrowserWindow} win
- * @param {Tab} tab
- * @param {TabSleepDeps} d
- * @returns {Promise<SleepOutcome>}
  */
-async function discard(win, tab, d) {
+async function discard(win: BrowserWindow, tab: Tab, d: TabSleepDeps): Promise<SleepOutcome> {
   await win.gBrowser.prepareDiscardBrowser(tab);
   if (win.closed || tab.closing || !tab.parentNode) return "closed";
   if (tabAsleep(tab)) return "asleep";
@@ -219,12 +214,17 @@ async function discard(win, tab, d) {
 
 /**
  * The facts `planSleep` reads of `tab`, read without touching its page.
- * @param {TabSleepDeps} d
- * @param {Tab} tab
- * @param {{ id: string, now: number, isPrivate: boolean, shown: ReadonlySet<Tab> }} where
- * @returns {SleepTab}
  */
-function factsOf(d, tab, { id, now, isPrivate, shown }) {
+function factsOf(
+  d: TabSleepDeps,
+  tab: Tab,
+  {
+    id,
+    now,
+    isPrivate,
+    shown,
+  }: { id: string; now: number; isPrivate: boolean; shown: ReadonlySet<Tab> },
+): SleepTab {
   const onScreen = tab.selected || shown.has(tab);
   if (onScreen) seenOnScreen.set(tab, now);
   const asleep = tabAsleep(tab);
@@ -247,9 +247,8 @@ function factsOf(d, tab, { id, now, isPrivate, shown }) {
 export const TabSleep = {
   /**
    * Once per process (vimma.js); later calls change nothing.
-   * @param {TabSleepDeps} d
    */
-  init(d) {
+  init(d: TabSleepDeps) {
     if (deps) return;
     deps = d;
     Services.prefs.addObserver(CHECK_PREF, restart);
@@ -262,16 +261,15 @@ export const TabSleep = {
   /**
    * Keeps the marks of `win`'s tabs current (vimma.js, once per window): after each change of
    * its panes, and for each tab it opens, which may be an agent's.
-   * @param {BrowserWindow} win
    */
-  watch(win) {
+  watch(win: BrowserWindow) {
     const d = deps;
     if (!d) return;
     const stop = d.panes.watch(win, () => markWindow(win));
     // The new tab itself: an agent's, opened while it is connected, is marked before its page
     // loads.
-    const onOpen = (/** @type {Event} */ e) => {
-      const tab = /** @type {Tab} */ (e.target);
+    const onOpen = (e: Event) => {
+      const tab = e.target as Tab;
       if (lowMemoryOn() && d.mcp.agentConnected && isAgentTab(d, tab)) mark(tab, true);
     };
     win.addEventListener("TabOpen", onOpen);
@@ -299,25 +297,21 @@ export const TabSleep = {
   /**
    * One check, at time `now` (tests move the clock): every tab of every window that the rules
    * let sleep is discarded. Resolves to the tabs put to sleep.
-   * @param {number} [now]
-   * @returns {Promise<Tab[]>}
    */
-  async _check(now = Date.now()) {
+  async _check(now: number = Date.now()): Promise<Tab[]> {
     const d = deps;
     const limit = sleepAfterMs();
     const config = d?.configHost.config;
     if (d) markAll();
     if (!d || !config || limit <= 0) return [];
     checks++;
-    /** @type {SleepTab[]} */
-    const facts = [];
-    /** @type {Map<string, { win: BrowserWindow, tab: Tab }>} */
-    const byId = new Map();
+    const facts: SleepTab[] = [];
+    const byId: Map<string, { win: BrowserWindow; tab: Tab }> = new Map();
     for (const win of Services.wm.getEnumerator("navigator:browser")) {
       if (win.closed || !win.gBrowser) continue;
       const isPrivate = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
       const shown = new Set(shownTabs(d, win));
-      for (const tab of /** @type {Tab[]} */ (win.gBrowser.tabs)) {
+      for (const tab of win.gBrowser.tabs as Tab[]) {
         if (tab.closing) continue;
         const id = String(byId.size);
         byId.set(id, { win, tab });
@@ -331,10 +325,9 @@ export const TabSleep = {
       sites: config.sites,
       agentConnected: d.mcp.agentConnected,
     });
-    /** @type {Tab[]} */
-    const slept = [];
+    const slept: Tab[] = [];
     for (const id of plan.sleep) {
-      const { win, tab } = /** @type {{ win: BrowserWindow, tab: Tab }} */ (byId.get(id));
+      const { win, tab } = byId.get(id) as { win: BrowserWindow; tab: Tab };
       if ((await discard(win, tab, d)) === null) slept.push(tab);
     }
     return slept;
@@ -347,18 +340,18 @@ export const TabSleep = {
    * null once put to sleep, "asleep" when it had no loaded page already, "closed" when it closed
    * meanwhile, else why it stayed.
    * The flushes run together, so that `:sleep all` over many tabs takes about one flush.
-   * @param {readonly { win: BrowserWindow, tab: Tab }[]} tabs  each with the window it is in
-   * @param {Exclude<SleepMode, "time">} mode
-   * @returns {Promise<SleepOutcome[]>}
+   * @param tabs  each with the window it is in
    */
-  async sleepTabs(tabs, mode) {
+  async sleepTabs(
+    tabs: readonly { win: BrowserWindow; tab: Tab }[],
+    mode: Exclude<SleepMode, "time">,
+  ): Promise<SleepOutcome[]> {
     const d = deps;
     // vimma.js starts TabSleep before any window's keys run; without it nothing knows the panes
     // on screen or the agent, so nothing is put to sleep.
     if (!d) throw new Error("TabSleep has not started");
     const now = Date.now();
-    /** @type {Map<BrowserWindow, { isPrivate: boolean, shown: Set<Tab> }>} */
-    const windows = new Map();
+    const windows: Map<BrowserWindow, { isPrivate: boolean; shown: Set<Tab> }> = new Map();
     const facts = tabs.map(({ win, tab }, i) => {
       let w = windows.get(win);
       if (!w) {
@@ -378,12 +371,11 @@ export const TabSleep = {
       agentConnected: d.mcp.agentConnected,
       mode,
     });
-    /** @type {SleepOutcome[]} */
-    const out = facts.map((f) => (f.asleep ? "asleep" : null));
+    const out: SleepOutcome[] = facts.map((f) => (f.asleep ? "asleep" : null));
     for (const k of plan.keep) out[Number(k.id)] = k.reason;
     await Promise.all(
       plan.sleep.map(async (id) => {
-        const { win, tab } = /** @type {{ win: BrowserWindow, tab: Tab }} */ (tabs[Number(id)]);
+        const { win, tab } = tabs[Number(id)] as { win: BrowserWindow; tab: Tab };
         out[Number(id)] = await discard(win, tab, d);
       }),
     );

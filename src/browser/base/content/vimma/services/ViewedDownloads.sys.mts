@@ -8,7 +8,7 @@
 // security.dialog_enable_delay), so focus left the page and Vimma's keys went to the panel until
 // a click. The new tab is the notice; the downloads button still animates.
 
-const lazy = /** @type {Lazy<"Downloads">} */ ({});
+const lazy = {} as Lazy<"Downloads">;
 ChromeUtils.defineESModuleGetters(lazy, {
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
 });
@@ -24,9 +24,8 @@ const view = {
    * `handleInternally` is final by now: DownloadLegacy starts a download before adding it to
    * the list, and the start runs the integration's shouldBlockForParentalControls at once, where
    * AgentDownloads clears it for an agent's download, which no tab ever shows.
-   * @param {FirefoxDownload} download
    */
-  onDownloadAdded(download) {
+  onDownloadAdded(download: FirefoxDownload) {
     if (download.handleInternally) download.openDownloadsListOnStart = false;
   },
 };

@@ -51,11 +51,11 @@ uses:
   private-swap and service-registry leaves of `host/`, its tab, page, find, prompt, update notice
   and MCP switch modules and its workspace, pane, download, add-on, login, private window, bookmark
   action and last-tab modules, all of `actors/` (the actor pair, its leaf modules, its page reading
-  modules and the agent's page work), the API tokens, recorder, request channel and index worker of
-  `services/`, and the agent command helpers and control socket server of `ctl/` are `.mts`; the
-  other modules are still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools under
-  `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no build
-  step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
+  modules and the agent's page work), every module of `services/` but its API host, and the agent
+  command helpers and control socket server of `ctl/` are `.mts`; the other modules are still
+  `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools under `tools/` are moving to
+  TypeScript that Node runs as it is, by erasing the types, with no build step
+  ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
   Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 

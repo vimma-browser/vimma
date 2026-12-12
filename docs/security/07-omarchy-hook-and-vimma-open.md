@@ -68,7 +68,7 @@ asks `ps` about each parent process in turn) for the names of its parent process
 
 - O10. Settings' Make default button **must** register only the package's own desktop entry,
   never a command another program chose. On Linux, BrowserGlue's `browser-before-ui-startup`
-  category runs `services/AppLauncher.sys.mjs` (before the command line runs, so before Firefox
+  category runs `services/AppLauncher.sys.mts` (before the command line runs, so before Firefox
   handles `vimma -setDefaultBrowser`, and before the first window), which starts Firefox's shell
   service with `MOZ_APP_LAUNCHER` set to the `vimma-open` next to the binary, replacing any value
   inherited from the caller, and then

@@ -3201,7 +3201,7 @@ interface nsICommandLine extends nsISupports {
   /** One of the STATE_ constants: the first launch, or a remote one. */
   readonly state: number;
 }
-// engine/xpcom/system/nsIGIOService.idl, the members Make Default uses (AppLauncher.sys.mjs,
+// engine/xpcom/system/nsIGIOService.idl, the members Make Default uses (AppLauncher.sys.mts,
 // #855); merged into the declarations above. findAppFromCommand throws when no entry runs it.
 interface nsIGIOService {
   findAppFromCommand(command: string): nsIGIOMimeApp;
