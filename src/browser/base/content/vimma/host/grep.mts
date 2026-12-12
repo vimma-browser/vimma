@@ -42,14 +42,23 @@ import { isPrivateBrowsing, isPrivateWorkspace } from "./private-ops.mjs";
 import { reopenClosed, windowsFrom } from "./tab-search.mjs";
 import { GrepPicker } from "../ui/grep.mjs";
 
-/** @import { GrepClosedEntry, GrepClosedRow, GrepFrame, GrepList, GrepMatchRow, GrepPickerState, GrepRow, GrepTab } from "../core/grep.mjs" */
-/** @import { GrepInfo } from "../ui/grep.mjs" */
-/** @import { GrepAsk } from "../actors/grep-page.mjs" */
+import type {
+  GrepClosedEntry,
+  GrepClosedRow,
+  GrepFrame,
+  GrepList,
+  GrepMatchRow,
+  GrepPickerState,
+  GrepRow,
+  GrepTab,
+} from "../core/grep.mjs";
+import type { GrepInfo } from "../ui/grep.mjs";
+import type { GrepAsk } from "../actors/grep-page.mjs";
 
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
 );
-const lazy = /** @type {Lazy<"SessionStore">} */ ({});
+const lazy = {} as Lazy<"SessionStore">;
 ChromeUtils.defineESModuleGetters(lazy, {
   SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 });
@@ -67,24 +76,20 @@ export const CLOSED_GONE_TEXT = "no longer in recently closed";
 /** A tab's title as rows, the preview title and an option's name take it; pages set any length. */
 const TITLE_MAX = 300;
 
-/**
- * @typedef {object} GrepHost
- * @property {(text: string) => void} notice
- * @property {() => void} emit  the mode may have changed (the picker opened or closed)
- */
+interface GrepHost {
+  notice: (text: string) => void;
+  /** the mode may have changed (the picker opened or closed) */
+  emit: () => void;
+}
 
-/** @param {BrowserWindow} win */
-const gBrowserOf = (win) => win.gBrowser;
+const gBrowserOf = (win: BrowserWindow) => win.gBrowser;
 
 /**
  * The windows a scope searches (decision 10): this one, and for `windows` and `closed` every
  * other browser window on the same side of the private line, most recently used first, as tab
  * search lists them. A private window never reaches a normal one, nor the other way (L1).
- * @param {BrowserWindow} win
- * @param {GrepPickerState["scope"]} scope
- * @returns {BrowserWindow[]}
  */
-function scopeWindows(win, scope) {
+function scopeWindows(win: BrowserWindow, scope: GrepPickerState["scope"]): BrowserWindow[] {
   if (scope !== "windows" && scope !== "closed") return [win];
   const priv = isPrivateBrowsing(win);
   return windowsFrom(win).filter((w) => isPrivateBrowsing(w) === priv);
@@ -92,9 +97,8 @@ function scopeWindows(win, scope) {
 
 /**
  * The URL of a closed tab's saved state: its current history entry.
- * @param {SessionTabState | undefined} state
  */
-function closedUrl(state) {
+function closedUrl(state: SessionTabState | undefined) {
   const entries = state?.entries ?? [];
   const entry = entries[(state?.index ?? entries.length) - 1] ?? entries.at(-1);
   return { url: String(entry?.url ?? ""), title: String(entry?.title ?? "") };
@@ -104,20 +108,16 @@ function closedUrl(state) {
  * Recently closed tabs of the scope's windows and, from a normal window, recently closed
  * windows (Firefox keeps no closed private window, SessionStore.sys.mjs `#maybeSaveClosedWindow`
  * callers). SessionStore keeps a closed tab's history entries, not its text.
- * @param {BrowserWindow} win
- * @param {BrowserWindow[]} windows  the scope's, this one first
- * @returns {GrepClosedEntry[]}
+ * @param windows  the scope's, this one first
  */
-function closedEntries(win, windows) {
+function closedEntries(win: BrowserWindow, windows: BrowserWindow[]): GrepClosedEntry[] {
   const agentId = WorkspaceStore.agent?.id ?? null;
   const priv = isPrivateWorkspace(win);
   /** A conversation's container counts as the agent workspace's (agent-chat-v2 V22). */
-  const owner = (/** @type {number} */ ucid) => WorkspaceStore.workspaceOfContainer(ucid);
-  /** @type {GrepClosedEntry[]} */
-  const out = [];
+  const owner = (ucid: number) => WorkspaceStore.workspaceOfContainer(ucid);
+  const out: GrepClosedEntry[] = [];
   windows.forEach((w, i) => {
-    /** @type {SessionClosedTab[]} */
-    let data;
+    let data: SessionClosedTab[];
     try {
       data = lazy.SessionStore.getClosedTabDataForWindow(w);
     } catch {
@@ -170,10 +170,8 @@ function closedEntries(win, windows) {
 /**
  * Resolves once the tab switch in progress is done (Firefox's TabSwitchDone), so the page has
  * its viewport's size before the match is scrolled to its middle; after a second at most.
- * @param {BrowserWindow} win
- * @returns {Promise<void>}
  */
-function switchDone(win) {
+function switchDone(win: BrowserWindow): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(done, 1000);
     function done() {
@@ -185,8 +183,7 @@ function switchDone(win) {
   });
 }
 
-/** @type {GrepInfo} */
-const IDLE = Object.freeze({
+const IDLE: GrepInfo = Object.freeze({
   count: 0,
   literal: false,
   timedOut: false,
@@ -196,55 +193,70 @@ const IDLE = Object.freeze({
 });
 
 export class GrepSession {
-  /**
-   * @param {BrowserWindow} win
-   * @param {GrepHost} host
-   */
-  constructor(win, host) {
+  declare win: BrowserWindow;
+  declare host: GrepHost;
+  declare ui: GrepPicker;
+  declare state: GrepPickerState | null;
+  declare info: GrepInfo;
+  /** The generation of the newest search; replies for an older one are dropped. */
+  declare gen: number;
+  /** How many times the picker has opened: a jump or step that waited across an opening
+   * belongs to an older search and leaves the frames to the newer one. */
+  declare opened: number;
+  declare timer: number | undefined;
+  declare previewTimer: number | undefined;
+  /** the selected row whose preview is asked for and not yet drawn */
+  declare previewing: string | null;
+  /** How many jumps (Enter, `]q`, `[q`) have yet to hear from their frame. */
+  declare jumping: number;
+  /** How many jumps have started: one that a later jump started during its tab switch stops. */
+  declare jumps: number;
+  /** each searched frame, by `${tabId}:${key}` */
+  declare frames: Map<string, { bc: CanonicalBrowsingContext; wg: WindowGlobalParent | null }>;
+  /** the window of each tab in the last scope, by tab id */
+  declare windowOf: Map<string, BrowserWindow>;
+  /** the last jump's results (decision 8) */
+  declare list: GrepList | null;
+  /** the windows the grep list's tabs are in, by tab id */
+  declare listWindows: Map<string, BrowserWindow>;
+  /** windows whose TabClose prunes the grep list */
+  declare watched: Set<BrowserWindow>;
+  /** The matcher key of this session's recently closed text: a newer query replaces the
+   * older one, and closing the picker drops it (L5, L6). */
+  declare closedKey: string;
+  /** The query `:grep` alone resumes. */
+  declare lastQuery: string;
+  /** focused before open */
+  declare opener: Element | null;
+  declare onTabClose: (e: Event) => void;
+  declare onUnload: (e: Event) => void;
+
+  constructor(win: BrowserWindow, host: GrepHost) {
     this.win = win;
     this.host = host;
     this.ui = new GrepPicker(win);
-    /** @type {GrepPickerState | null} */
     this.state = null;
-    /** @type {GrepInfo} */
     this.info = { ...IDLE };
-    /** The generation of the newest search; replies for an older one are dropped. */
     this.gen = 0;
-    /** How many times the picker has opened: a jump or step that waited across an opening
-     * belongs to an older search and leaves the frames to the newer one. */
     this.opened = 0;
-    /** @type {number | undefined} */
     this.timer = undefined;
-    /** @type {number | undefined} */
     this.previewTimer = undefined;
-    /** @type {string | null} the selected row whose preview is asked for and not yet drawn */
     this.previewing = null;
-    /** How many jumps (Enter, `]q`, `[q`) have yet to hear from their frame. */
     this.jumping = 0;
-    /** How many jumps have started: one that a later jump started during its tab switch stops. */
     this.jumps = 0;
-    /** @type {Map<string, { bc: CanonicalBrowsingContext, wg: WindowGlobalParent | null }>} each searched frame, by `${tabId}:${key}` */
     this.frames = new Map();
-    /** @type {Map<string, BrowserWindow>} the window of each tab in the last scope, by tab id */
     this.windowOf = new Map();
-    /** @type {GrepList | null} the last jump's results (decision 8) */
     this.list = null;
-    /** @type {Map<string, BrowserWindow>} the windows the grep list's tabs are in, by tab id */
     this.listWindows = new Map();
-    /** @type {Set<BrowserWindow>} windows whose TabClose prunes the grep list */
     this.watched = new Set();
-    /** The matcher key of this session's recently closed text: a newer query replaces the
-     * older one, and closing the picker drops it (L5, L6). */
     this.closedKey = `closed-${GrepMatcher.newKey()}`;
-    /** The query `:grep` alone resumes. */
     this.lastQuery = "";
-    /** @type {Element | null} focused before open */
     this.opener = null;
     // A closed tab's lines leave the grep list at once, in any window the list reaches (L5).
     // Windows are compared by document: a tab's ownerGlobal is not the same object as the
     // window this session holds.
-    this.onTabClose = (/** @type {Event} */ e) => {
-      const closed = /** @type {MozTabbrowserTab} */ (e.target);
+    this.onTabClose = (e: Event) => {
+      const closed = e.target as MozTabbrowserTab;
       const doc = closed.ownerDocument;
       this.prune((id) => {
         const w = this.listWindows.get(id) ?? this.win;
@@ -252,7 +264,7 @@ export class GrepSession {
       });
     };
     // A window closing takes its tabs' lines with it; it fires no TabClose for them.
-    this.onUnload = (/** @type {Event} */ e) => {
+    this.onUnload = (e: Event) => {
       const doc = e.target;
       const gone = [...this.watched].find((w) => w !== this.win && w.document === doc);
       if (gone) {
@@ -266,8 +278,7 @@ export class GrepSession {
     this.watch(win);
   }
 
-  /** @param {BrowserWindow} w */
-  watch(w) {
+  watch(w: BrowserWindow) {
     if (this.watched.has(w)) return;
     this.watched.add(w);
     w.addEventListener("TabClose", this.onTabClose);
@@ -284,8 +295,7 @@ export class GrepSession {
     }
   }
 
-  /** @param {(tabId: string) => boolean} alive */
-  prune(alive) {
+  prune(alive: (tabId: string) => boolean) {
     if (!this.list) return;
     this.list = pruneGrepList(this.list, alive);
     if (!this.list) this.setList(null);
@@ -293,9 +303,8 @@ export class GrepSession {
 
   /**
    * The grep list and the windows it reaches.
-   * @param {GrepList | null} list
    */
-  setList(list) {
+  setList(list: GrepList | null) {
     this.list = list;
     this.listWindows = new Map();
     for (const row of list?.rows ?? []) {
@@ -308,10 +317,8 @@ export class GrepSession {
 
   /**
    * The window a row's tab is in: the grep list's, else the last scope's, else this one.
-   * @param {string} tabId
-   * @returns {BrowserWindow}
    */
-  windowFor(tabId) {
+  windowFor(tabId: string): BrowserWindow {
     const w = this.listWindows.get(tabId) ?? this.windowOf.get(tabId);
     return w && !w.closed ? w : this.win;
   }
@@ -335,28 +342,22 @@ export class GrepSession {
    * it has more to draw (`busy`). Enter closes the picker and then jumps: the tab is selected,
    * then its frame selects and scrolls to the match, and that is reported as busy until the
    * frame has answered (or failed to), so a reader waits for the page the jump draws.
-   * @returns {{ busy: boolean } | null}
    */
-  drawn() {
+  drawn(): { busy: boolean } | null {
     return this.isOpen || this.jumping > 0 ? { busy: this.busy } : null;
   }
 
   /**
    * A frame's reply to one message; the test replaces it to hold replies back.
-   * @param {CanonicalBrowsingContext} bc
-   * @param {GrepAsk} data
-   * @param {string} [name]
-   * @returns {Promise<unknown>}
    */
-  ask(bc, data, name = "Vimma:Grep") {
+  ask(bc: CanonicalBrowsingContext, data: GrepAsk, name: string = "Vimma:Grep"): Promise<unknown> {
     return VimmaActors.grepAsk(bc, name, data, FRAME_TIMEOUT_MS);
   }
 
   /**
    * `ctrl+b f g` (empty) and `:grep text` (that query); `:grep` alone resumes (`resume`).
-   * @param {string} [text]
    */
-  open(text) {
+  open(text?: string) {
     if (this.isOpen) return;
     this.opener = Services.focus.focusedElement;
     // Frames from earlier searches are kept only while the grep list can go back to them.
@@ -379,9 +380,8 @@ export class GrepSession {
   /**
    * The scope box (decision 10): which windows, workspaces and tabs the search covers, shown
    * before anything is typed and whenever ctrl+s changes the scope.
-   * @param {ReturnType<GrepSession["scopeTabs"]>} [scoped]
    */
-  showScope(scoped) {
+  showScope(scoped?: ReturnType<GrepSession["scopeTabs"]>) {
     if (!this.state) return;
     const { scope } = this.state;
     const { tabs, windows } = scoped ?? this.scopeTabs(scope);
@@ -406,9 +406,8 @@ export class GrepSession {
 
   /**
    * One key (formatKey text) while the picker is open.
-   * @param {string} key
    */
-  key(key) {
+  key(key: string) {
     if (!this.state) return;
     const before = this.state;
     const { state, effect } = grepPickerKey({ ...before, preview: this.ui.previewShown() }, key);
@@ -464,8 +463,7 @@ export class GrepSession {
     this.previewTimer = setTimeout(() => this.preview(row), PREVIEW_DEBOUNCE_MS);
   }
 
-  /** @param {GrepMatchRow} row */
-  async preview(row) {
+  async preview(row: GrepMatchRow) {
     try {
       const frame = this.frames.get(`${row.tabId}:${row.frameKey}`);
       if (!frame || frame.bc.currentWindowGlobal !== frame.wg) return;
@@ -482,14 +480,14 @@ export class GrepSession {
   /**
    * The tabs in the scope, in the order the list shows them (decision 10): window by window,
    * this one first; in each, the current workspace, or every workspace from `window` on.
-   * @param {GrepPickerState["scope"]} scope
-   * @returns {{ tabs: { tab: GrepTab, browser: MozBrowser }[], windows: BrowserWindow[] }}
    */
-  scopeTabs(scope) {
+  scopeTabs(scope: GrepPickerState["scope"]): {
+    tabs: { tab: GrepTab; browser: MozBrowser }[];
+    windows: BrowserWindow[];
+  } {
     const agentId = WorkspaceStore.agent?.id ?? null;
     const windows = scopeWindows(this.win, scope);
-    /** @type {{ tab: GrepTab, browser: MozBrowser }[]} */
-    const out = [];
+    const out: { tab: GrepTab; browser: MozBrowser }[] = [];
     this.windowOf = new Map();
     windows.forEach((win, w) => {
       const model = pickerWorkspaces(win);
@@ -526,11 +524,11 @@ export class GrepSession {
   /**
    * Recently closed tabs and windows whose title or URL matches, matched in a worker of this
    * process with a time budget, as page text is in its own (L6).
-   * @param {BrowserWindow[]} windows
-   * @param {string} query
-   * @returns {Promise<{ rows: GrepClosedRow[], timedOut: boolean }>}
    */
-  async searchClosed(windows, query) {
+  async searchClosed(
+    windows: BrowserWindow[],
+    query: string,
+  ): Promise<{ rows: GrepClosedRow[]; timedOut: boolean }> {
     const closed = closedSearchText(closedEntries(this.win, windows));
     if (!closed.entries.length) return { rows: [], timedOut: false };
     // One key a session: this query replaces the session's older one; close() drops it.
@@ -547,15 +545,13 @@ export class GrepSession {
     const parsed = parseQuery(query);
     const live = () => this.gen === gen && this.isOpen;
     if (query) this.lastQuery = query;
-    /** @type {Map<string, (GrepFrame | null)[]>} */
-    const slots = new Map();
+    const slots: Map<string, (GrepFrame | null)[]> = new Map();
     // A query no frame would take is not sent (L6); the prompt says why.
     const tooLong = query.length > GREP_CAPS.query;
     const inScope = this.scopeTabs(scope);
     const scoped = parsed && !tooLong ? inScope.tabs : [];
     const tabs = scoped.map((s) => s.tab);
-    /** @type {GrepClosedRow[]} */
-    let closed = [];
+    let closed: GrepClosedRow[] = [];
     this.info = {
       ...IDLE,
       literal: !!parsed?.literal,
@@ -566,14 +562,12 @@ export class GrepSession {
      * The replies holding matches, ranked by the list's order: past the row cap the worst
      * ones keep only their counts (core holdReplies), so the parent never holds more than the
      * list can show, and always the best of it.
-     * @type {{ rank: number, reply: GrepFrame["reply"], slot: GrepFrame }[]}
      */
-    let held = [];
+    let held: { rank: number; reply: GrepFrame["reply"]; slot: GrepFrame }[] = [];
     let heldCount = 0;
     const ranked = [...tabs.filter((t) => !t.agent), ...tabs.filter((t) => t.agent)];
     const tabRank = new Map(ranked.map((t, i) => [t.tabId, i]));
-    /** @param {number} rank @param {GrepFrame} slot */
-    const hold = (rank, slot) => {
+    const hold = (rank: number, slot: GrepFrame) => {
       if (!slot.reply.matches.length) return;
       const worst = held.reduce((m, e) => Math.max(m, e.rank), -1);
       if (heldCount >= GREP_CAPS.rows && rank > worst) {
@@ -592,10 +586,9 @@ export class GrepSession {
     let pending = false;
     const update = () => {
       if (!live() || !this.state) return;
-      /** @type {Map<string, GrepFrame[]>} */
-      const frames = new Map();
+      const frames: Map<string, GrepFrame[]> = new Map();
       for (const [id, list] of slots) {
-        frames.set(id, /** @type {GrepFrame[]} */ (list.filter(Boolean)));
+        frames.set(id, list.filter(Boolean) as GrepFrame[]);
       }
       const { rows, count, tabsWithMatches } = grepRows(tabs, frames, GREP_CAPS, closed);
       this.info = { ...this.info, count };
@@ -623,8 +616,7 @@ export class GrepSession {
         const { frames: bcs, cut } = VimmaActors.grepFrames(browser, GREP_CAPS.frames);
         if (cut) this.info = { ...this.info, cut: true };
         const topSite = bcs[0]?.currentWindowGlobal?.documentPrincipal?.siteOrigin;
-        /** @type {(GrepFrame | null)[]} */
-        const list = bcs.map(() => null);
+        const list: (GrepFrame | null)[] = bcs.map(() => null);
         slots.set(tab.tabId, list);
         await Promise.all(
           bcs.map(async (bc, i) => {
@@ -672,9 +664,8 @@ export class GrepSession {
 
   /**
    * Enter on a row: closes the picker and goes there (decision 7, 11).
-   * @param {GrepRow} row
    */
-  async choose(row) {
+  async choose(row: GrepRow) {
     // Counted from before the picker closes, so no read between sees nothing to come.
     this.jumping++;
     try {
@@ -684,8 +675,7 @@ export class GrepSession {
     }
   }
 
-  /** @param {GrepRow} row */
-  async chooseRow(row) {
+  async chooseRow(row: GrepRow) {
     const state = this.state;
     this.close({ keepFrames: true });
     if (row.kind === "unloaded") {
@@ -709,35 +699,32 @@ export class GrepSession {
     if (this.isOpen) return;
     this.endFrames();
     // Only the frames the grep list can go back to are kept.
-    const kept = new Set(rows.map((r) => `${r.tabId}:${/** @type {GrepMatchRow} */ (r).frameKey}`));
+    const kept = new Set(rows.map((r) => `${r.tabId}:${(r as GrepMatchRow).frameKey}`));
     for (const key of this.frames.keys()) if (!kept.has(key)) this.frames.delete(key);
   }
 
   /**
    * Enter on a closed row: the tab reopens in this window and is selected (SessionStore's
    * undoCloseTab selects it); a closed window reopens and comes to the front.
-   * @param {GrepClosedRow} row
    */
-  reopen(row) {
+  reopen(row: GrepClosedRow) {
     // Tab search's reopening; a stale id (restored or forgotten since the search) reopens
     // nothing, and says so.
     const reopened = reopenClosed(this.win, row.id);
     if (!reopened) this.host.notice(CLOSED_GONE_TEXT);
     else if (row.closedWindow) {
       // A window (undoCloseWindow's); a tab has no focus to call.
-      const w = /** @type {{ focus?: () => void }} */ (reopened);
+      const w = reopened as { focus?: () => void };
       if (typeof w.focus === "function") w.focus();
     }
   }
 
   /**
    * Selects the row's tab, in its own window, and asks its frame to select the match.
-   * @param {GrepMatchRow} row
-   * @param {string} query
-   * @param {number} [opened]  this.opened when the jump was asked for: if grep opened while
+   * @param opened  this.opened when the jump was asked for: if grep opened while
    *   the tab switched, the jump stops there and leaves focus and the frame to that search
    */
-  async jump(row, query, opened = this.opened) {
+  async jump(row: GrepMatchRow, query: string, opened: number = this.opened) {
     const serial = ++this.jumps;
     const win = this.windowFor(row.tabId);
     const tab = tabById(win, row.tabId);
@@ -772,9 +759,8 @@ export class GrepSession {
 
   /**
    * `]q` / `[q`: the next or previous result of the grep list (decision 8).
-   * @param {1 | -1} dir
    */
-  async step(dir) {
+  async step(dir: 1 | -1) {
     this.jumping++;
     try {
       await this.stepList(dir);
@@ -783,13 +769,12 @@ export class GrepSession {
     }
   }
 
-  /** @param {1 | -1} dir */
-  async stepList(dir) {
+  async stepList(dir: 1 | -1) {
     if (!this.list) {
       this.host.notice(NO_LIST_TEXT);
       return;
     }
-    const alive = (/** @type {string} */ id) => {
+    const alive = (id: string) => {
       const tab = tabById(this.windowFor(id), id);
       return !!tab && !tab.closing;
     };
@@ -800,7 +785,7 @@ export class GrepSession {
       return;
     }
     this.list = next;
-    const row = /** @type {GrepMatchRow} */ (next.rows[next.index]);
+    const row = next.rows[next.index] as GrepMatchRow;
     this.host.notice(grepListText(next));
     const opened = this.opened;
     await this.jump(row, next.query, opened);
@@ -820,9 +805,11 @@ export class GrepSession {
 
   /**
    * Closes the picker; focus returns where it was.
-   * @param {{ keepFrames?: boolean, tabChanged?: boolean }} [options]
    */
-  close({ keepFrames = false, tabChanged = false } = {}) {
+  close({
+    keepFrames = false,
+    tabChanged = false,
+  }: { keepFrames?: boolean; tabChanged?: boolean } = {}) {
     if (!this.isOpen) return;
     clearTimeout(this.timer);
     clearTimeout(this.previewTimer);

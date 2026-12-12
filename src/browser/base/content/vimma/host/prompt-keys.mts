@@ -6,7 +6,7 @@
 // decision 11a). VimmaHost hands every keydown here from its capture listener, after the agent
 // question's: `y` clicks the prompt's main button, `n` its secondary one, `Tab` moves focus onto
 // its buttons (where Firefox's own Tab, arrow keys, Enter and Space work), and Esc stays
-// Firefox's. As the agent question line (agent-ui.mjs), the prompt never takes focus by itself,
+// Firefox's. As the agent question line (agent-ui.mts), the prompt never takes focus by itself,
 // a key counts only once it is armed, and a key typed on through it (any key) starts the delay
 // again, so typing never answers it; keys typed in a field are the field's, the prompt's own
 // fields included (the password prompt's username and password). The delay is

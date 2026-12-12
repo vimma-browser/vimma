@@ -7,7 +7,7 @@
 // it would run the old version even after the AppImage replaced its file, and keep the old mount
 // alive. An AppImage therefore quits and starts `$APPIMAGE` anew, through a small /bin/sh script
 // that waits for this process to exit, so the profile lock is free when the new one starts. The
-// host (host/restart.mjs) brings the process and the quit.
+// host (host/restart.mts) brings the process and the quit.
 
 import type { InstallType } from "./updates.ts";
 

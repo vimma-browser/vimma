@@ -9,7 +9,7 @@
 // API keys (agent/), config.toml's refusal and setup's write to it (config/). The host may not
 // import those folders, so vimma.js, the window script, which imports every folder, hands them
 // over here before the first window's host starts, and the host calls them through here or
-// hands them to the window (host/agent-chat-ops.mjs). Only host/ imports this registry. Each
+// hands them to the window (host/agent-chat-ops.mts). Only host/ imports this registry. Each
 // service is provided once and never replaced, and the registry is frozen: that is the
 // guarantee. The check that the caller is vimma.js only catches mistakes, since code that
 // already runs with the system principal can run under that file name. The object services

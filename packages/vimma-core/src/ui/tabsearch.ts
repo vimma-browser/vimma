@@ -5,7 +5,7 @@
 /**
  * Tab search (docs/specs/tab-search.md): what the goto picker lists across windows and recently
  * closed tabs and windows, its sections, the private filter, the caps and the accessible names.
- * Pure; the host (host/tab-search.mjs) collects the windows and SessionStore's closed data.
+ * Pure; the host (host/tab-search.mts) collects the windows and SessionStore's closed data.
  */
 import { AGENT_GLYPH } from "../agent/agent.ts";
 import { markerWords, sectionOf } from "./picker.ts";

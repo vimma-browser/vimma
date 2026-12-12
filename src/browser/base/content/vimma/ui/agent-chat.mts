@@ -6,7 +6,7 @@
 // 6-7, 10-17, 27-28): a box in the side panel's slot, about 420 px wide, styled by
 // side-panel.css. Top to bottom: the header (where data goes, where the agent works), the
 // transcript (core agent-chat.ts, from the loop's and the gate's events), the prompt slot (an
-// AgentPrompt that only host/agent-ui.mjs fills, with a question of the gate) and the input.
+// AgentPrompt that only host/agent-ui.mts fills, with a question of the gate) and the input.
 // Every value is set as text (security.md C1): no Markdown, HTML, image or link the model wrote
 // becomes anything but characters; agent-chat-view.mts builds and draws the box from this
 // window's state, through its one text-only `el`, agent-chat-key.mts holds the API key entry and
@@ -163,7 +163,7 @@ export type ChatKeys = {
 
 /**
  * What the window uses of higher folders, handed over by the host that builds it, which reads
- * each one when the window calls (host/agent-chat-ops.mjs's CHAT_SERVICES).
+ * each one when the window calls (host/agent-chat-ops.mts's CHAT_SERVICES).
  */
 export type AgentChatServices = {
   chat: ChatConversations;
@@ -259,7 +259,7 @@ export class AgentChatWindow {
   declare slotBox: HTMLElement | null;
   declare input: HTMLTextAreaElement | null;
   declare hint: HTMLElement | null;
-  /** The question slot: shown and answered by host/agent-ui.mjs only (B19). */
+  /** The question slot: shown and answered by host/agent-ui.mts only (B19). */
   declare slot: AgentPrompt;
   declare view: "chat" | "models" | "list" | "key";
   /** the masked key field (Behaviour 3) */

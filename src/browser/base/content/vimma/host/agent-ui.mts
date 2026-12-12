@@ -46,9 +46,12 @@ import { fieldsOf } from "./browser-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 
-/** @import { Question, GateEvent } from "./AgentGate.sys.mjs" */
+import type { Question, GateEvent } from "./AgentGate.sys.mjs";
+import type { AgentPrompt } from "../ui/agent-prompt.mjs";
+import type { ConnId } from "../core/agent.mjs";
+import type { ChatNotices } from "../core/agent-notices.mjs";
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -71,46 +74,60 @@ const HELD_DELAY_MS = 1600;
 /** How long a held notice stays: as long as an update announcement. */
 const HELD_MS = 6000;
 
-/**
- * What the host tells the agent UI about one window.
- * @typedef {object} AgentWindow
- * @property {import("../ui/agent-prompt.mjs").AgentPrompt} prompt
- * @property {() => boolean} inField  focus is in an editable field (insert mode)
- * @property {() => boolean} otherOpen  a picker, prompt, panel or the command line is open
- * @property {() => boolean} pending  a key sequence is under way (after ctrl+b)
- * @property {(text: string, ms?: number) => void} notice  `ms`: how long it stays
- * @property {() => boolean} noticeOpen  a notice is on screen
- * @property {(question: string, yes: () => void) => void} ask  a y/N on the prompt line
- * @property {() => void} emit  redraw the status bar
- * @property {import("../ui/agent-prompt.mjs").AgentPrompt} [slot]  the chat window's prompt
- *   slot (docs/specs/builtin-agent.md Behaviour 27)
- * @property {() => import("../core/agent.mjs").ConnId | null} [slotConn]  the connection of the
- *   conversation the chat window shows, while it is open
- * @property {() => boolean} [chatFocused]  focus is in the chat window
- * @property {() => void} [slotChanged]  the slot opened or closed
- * @property {() => void} [focusChat]  focus the chat window (its question waits there)
- * @property {(view: { title: string, body: string }, waits: () => boolean) => boolean}
- *   [showRequest]  opens `:mcp request`'s view (docs/specs/agent-export.md behaviour 7)
- * @property {() => boolean} [requestOpen]  that view is open: its keys are its own
- */
+/** What the host tells the agent UI about one window. */
+interface AgentWindow {
+  prompt: AgentPrompt;
+  /** focus is in an editable field (insert mode) */
+  inField: () => boolean;
+  /** a picker, prompt, panel or the command line is open */
+  otherOpen: () => boolean;
+  /** a key sequence is under way (after ctrl+b) */
+  pending: () => boolean;
+  /** `ms`: how long it stays */
+  notice: (text: string, ms?: number) => void;
+  /** a notice is on screen */
+  noticeOpen: () => boolean;
+  /** a y/N on the prompt line */
+  ask: (question: string, yes: () => void) => void;
+  /** redraw the status bar */
+  emit: () => void;
+  /** the chat window's prompt slot (docs/specs/builtin-agent.md Behaviour 27) */
+  slot?: AgentPrompt;
+  /** the connection of the conversation the chat window shows, while it is open */
+  slotConn?: () => ConnId | null;
+  /** focus is in the chat window */
+  chatFocused?: () => boolean;
+  /** the slot opened or closed */
+  slotChanged?: () => void;
+  /** focus the chat window (its question waits there) */
+  focusChat?: () => void;
+  /** opens `:mcp request`'s view (docs/specs/agent-export.md behaviour 7) */
+  showRequest?: (view: { title: string; body: string }, waits: () => boolean) => boolean;
+  /** that view is open: its keys are its own */
+  requestOpen?: () => boolean;
+}
 
-/** @type {Map<BrowserWindow, AgentWindow>} */
-const windows = new Map();
-/** When each window last had a key. @type {WeakMap<BrowserWindow, number>} */
-const lastKey = new WeakMap();
+const windows: Map<BrowserWindow, AgentWindow> = new Map();
+/** When each window last had a key. */
+const lastKey: WeakMap<BrowserWindow, number> = new WeakMap();
 /**
  * The question on screen: which, where, the digits typed, and whether in a chat window's slot
  * rather than on the question line.
- * @type {{ id: number, win: BrowserWindow, count: string, question: Question, slot: boolean } | null}
  */
-let current = null;
+let current: {
+  id: number;
+  win: BrowserWindow;
+  count: string;
+  question: Question;
+  slot: boolean;
+} | null = null;
 /** Questions a window not in front was told about already (decision 15: once each). */
 const alerted = new Set();
-let poll = /** @type {number | null} */ (null);
-let tick = /** @type {number | null} */ (null);
-/** A notice that waits until no question waits, and its timer. @type {string | null} */
-let held = null;
-let heldTimer = /** @type {number | null} */ (null);
+let poll: number | null = null;
+let tick: number | null = null;
+/** A notice that waits until no question waits, and its timer. */
+let held: string | null = null;
+let heldTimer: number | null = null;
 /** Since when no question has waited (0 while one waits). */
 let freeSince = 0;
 let listening = false;
@@ -127,27 +144,24 @@ function askingWindow() {
   return best;
 }
 
-/** @param {BrowserWindow} win */
-const isFocused = (win) => Services.focus.activeWindow === win;
+const isFocused = (win: BrowserWindow) => Services.focus.activeWindow === win;
 
-/** @param {BrowserWindow} win */
-const isFullscreen = (win) => win.document.documentElement.hasAttribute("inDOMFullscreen");
+const isFullscreen = (win: BrowserWindow) =>
+  win.document.documentElement.hasAttribute("inDOMFullscreen");
 
 const grantMinutes = () => McpHost.config?.grantMinutes ?? 0;
 const armMs = () => Services.prefs.getIntPref(ARMING_PREF, 1000);
 
 /** Window events after which the line must arm again (security.md M4). */
 const REARM_EVENTS = ["activate", "deactivate", "focus", "blur"];
-/** @type {WeakMap<BrowserWindow, (e: Event) => void>} */
-const rearmers = new WeakMap();
+const rearmers: WeakMap<BrowserWindow, (e: Event) => void> = new WeakMap();
 
 /**
  * The window came to the front or left it, or its page was hidden or shown: a just-focused
  * window counts as one being typed in (no opening by itself for 1.5 s), and an open line arms
  * again, so a key meant for another window never answers it.
- * @param {BrowserWindow} win @param {Event} e
  */
-function onWindowChange(win, e) {
+function onWindowChange(win: BrowserWindow, e: Event) {
   // focus and blur bubble from every element: only the window's own count.
   if ((e.type === "focus" || e.type === "blur") && e.target !== win) return;
   lastKey.set(win, Date.now());
@@ -156,9 +170,8 @@ function onWindowChange(win, e) {
 
 /**
  * Where a question shows: the line, or the chat window's slot.
- * @param {{ win: BrowserWindow, slot: boolean }} where
  */
-function promptOf({ win, slot }) {
+function promptOf({ win, slot }: { win: BrowserWindow; slot: boolean }) {
   const w = windows.get(win);
   return slot ? w?.slot : w?.prompt;
 }
@@ -166,10 +179,8 @@ function promptOf({ win, slot }) {
 /**
  * The window whose chat shows the conversation that asks: its questions go to that window's
  * slot, not the line (docs/specs/builtin-agent.md Behaviour 27), one place at a time.
- * @param {import("../core/agent.mjs").ConnId} conn
- * @returns {BrowserWindow | null}
  */
-function slotWindow(conn) {
+function slotWindow(conn: ConnId): BrowserWindow | null {
   for (const [win, w] of windows) {
     if (w.slot && w.slotConn?.() === conn && !lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return win;
@@ -178,8 +189,7 @@ function slotWindow(conn) {
   return null;
 }
 
-/** @param {BrowserWindow} win @param {Question} q @param {boolean} [slot] */
-function open(win, q, slot = false) {
+function open(win: BrowserWindow, q: Question, slot: boolean = false) {
   const w = windows.get(win);
   const prompt = slot ? w?.slot : w?.prompt;
   if (!w || !prompt) return false;
@@ -292,9 +302,8 @@ function showHeld() {
 /**
  * Decision 15: the urgency hint, and a desktop notification with who and what, never a URL or
  * title, and no buttons (an approval outside Vimma's view and its arming delay).
- * @param {BrowserWindow} win @param {Question} q
  */
-function attention(win, q) {
+function attention(win: BrowserWindow, q: Question) {
   try {
     win.getAttention();
   } catch (e) {
@@ -309,9 +318,8 @@ function attention(win, q) {
 /**
  * A desktop notification, unless `[mcp] notify = false`. `name`: a later one of the same name
  * replaces it.
- * @param {string} name @param {string} text
  */
-function desktopAlert(name, text) {
+function desktopAlert(name: string, text: string) {
   if (McpHost.config?.notify === false) return;
   try {
     const alert = Cc["@mozilla.org/alert-notification;1"].createInstance(Ci.nsIAlertNotification);
@@ -324,9 +332,8 @@ function desktopAlert(name, text) {
 
 /**
  * The notices for what the gate did (decisions 16, 20, 23), in the window that asks.
- * @param {GateEvent | undefined} event
  */
-function onGate(event) {
+function onGate(event: GateEvent | undefined) {
   const win = current?.win ?? askingWindow();
   const w = win && windows.get(win);
   // A built-in conversation's steps under its grant are in its transcript, and its running
@@ -404,10 +411,8 @@ export const AgentUi = {
    * 6-7): the notice in the window that asks, unless a chat window shows that conversation with
    * focus, where the user sees it already; and the desktop notification while that window is
    * not in front.
-   * @param {import("../core/agent.mjs").ConnId} conn
-   * @param {import("../core/agent-notices.mjs").ChatNotices} notices
    */
-  chatNotice(conn, { notice, alert }) {
+  chatNotice(conn: ConnId, { notice, alert }: ChatNotices) {
     for (const [win, w] of windows) {
       if (w.slotConn?.() === conn && w.chatFocused?.() && isFocused(win)) return;
     }
@@ -420,11 +425,10 @@ export const AgentUi = {
 
   /**
    * A browser window's prompt and what the host knows about it (VimmaHost.init).
-   * @param {BrowserWindow} win @param {AgentWindow} w
    */
-  register(win, w) {
+  register(win: BrowserWindow, w: AgentWindow) {
     windows.set(win, w);
-    const rearm = (/** @type {Event} */ e) => onWindowChange(win, e);
+    const rearm = (e: Event) => onWindowChange(win, e);
     rearmers.set(win, rearm);
     for (const type of REARM_EVENTS) win.addEventListener(type, rearm, true);
     win.document.addEventListener("visibilitychange", rearm, true);
@@ -434,8 +438,8 @@ export const AgentUi = {
     }
   },
 
-  /** @param {BrowserWindow} win  closing (VimmaHost.uninit) */
-  unregister(win) {
+  /** @param win  closing (VimmaHost.uninit) */
+  unregister(win: BrowserWindow) {
     const rearm = rearmers.get(win);
     if (rearm) {
       for (const type of REARM_EVENTS) win.removeEventListener(type, rearm, true);
@@ -455,10 +459,9 @@ export const AgentUi = {
    * Every keydown in `win`, before any binding: the open question's keys (consumed), or a
    * timestamp for the "no key for 1,500 ms" rule. Chords with ctrl, alt or meta go on to the
    * bindings. A held key never counts; nothing counts before the line is armed.
-   * @param {BrowserWindow} win @param {KeyboardEvent} e
-   * @returns {boolean} whether the key was the question's
+   * @returns whether the key was the question's
    */
-  onKey(win, e) {
+  onKey(win: BrowserWindow, e: KeyboardEvent): boolean {
     lastKey.set(win, Date.now());
     if (!current || current.win !== win) return false;
     const w = windows.get(win);
@@ -538,9 +541,8 @@ export const AgentUi = {
   /**
    * Focus moved in `win`: into a field, the line goes back to waiting (decision 14), so what
    * is typed there is never an answer.
-   * @param {BrowserWindow} win
    */
-  onFocusChange(win) {
+  onFocusChange(win: BrowserWindow) {
     if (current?.win !== win || current.slot) return;
     if (windows.get(win)?.inField()) {
       close();
@@ -552,9 +554,8 @@ export const AgentUi = {
    * `ctrl+b shift+a` (`mcp.answer`): the waiting question opens here, whatever the guards say;
    * with none, every grant ends at once (docs/specs/mcp-grants.md G4: ending is the safe
    * direction, so it takes no second key).
-   * @param {BrowserWindow} win
    */
-  answer(win) {
+  answer(win: BrowserWindow) {
     const w = windows.get(win);
     if (!w) return;
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
@@ -610,9 +611,8 @@ export const AgentUi = {
 
   /**
    * Focus came into `win`'s chat window: a question in its slot arms again (security.md M43).
-   * @param {BrowserWindow} win
    */
-  rearmSlot(win) {
+  rearmSlot(win: BrowserWindow) {
     if (current?.win === win && current.slot) windows.get(win)?.slot?.rearm(armMs());
   },
 
@@ -624,9 +624,8 @@ export const AgentUi = {
   /**
    * The window that asks and shows the notices: where the user answers (mcp-drive D6 names
    * another window that a show switched).
-   * @returns {BrowserWindow | null}
    */
-  askingWindow() {
+  askingWindow(): BrowserWindow | null {
     return askingWindow();
   },
 

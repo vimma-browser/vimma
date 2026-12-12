@@ -4,7 +4,7 @@
 
 // The built-in agent's chat window, run (docs/specs/builtin-agent.md Behaviour 14, 17): `:agent`
 // and its words, and giving the selected tab to a conversation, which moves it to the agent
-// workspace after a y/N, as the workspace picker's `m` does (host/workspace-ops.mjs), so that
+// workspace after a y/N, as the workspace picker's `m` does (host/workspace-ops.mts), so that
 // one rule describes sharing a tab with any agent (B16); going to the conversation's tab and
 // releasing it (docs/specs/agent-chat-v2.md Behaviours 17-19). A tab that changes hands is
 // reopened by its address in the container it moves to: the conversation's own on a give, the
@@ -19,16 +19,15 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { HostServices } from "./host-services.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 
-/** @import { AgentChatServices } from "../ui/agent-chat.mjs" */
-/** @import { WindowWorkspacesImpl } from "../workspaces/WindowWorkspaces.sys.mjs" */
+import type { AgentChatServices, AgentChatWindow } from "../ui/agent-chat.mjs";
+import type { WindowWorkspacesImpl } from "../workspaces/WindowWorkspaces.sys.mjs";
 
 /**
  * What the chat window (ui/agent-chat.mts) uses of the agent, config.toml and `[agent]`, which
  * the host hands it when it builds it: ui/ may import none of those folders (ADR-026). Each is
  * read from the registry (or from McpHost, in host/) at the moment the window calls, never kept.
- * @type {Readonly<AgentChatServices>}
  */
-export const CHAT_SERVICES = Object.freeze({
+export const CHAT_SERVICES: Readonly<AgentChatServices> = Object.freeze({
   get chat() {
     return HostServices.agentChat;
   },
@@ -40,22 +39,24 @@ export const CHAT_SERVICES = Object.freeze({
   },
   configRefused: () => HostServices.configRefused(),
   addAgentProvider: (
-    /** @type {Parameters<AgentChatServices["addAgentProvider"]>[0]} */ provider,
-    /** @type {{ makeDefault: boolean }} */ opts,
+    provider: Parameters<AgentChatServices["addAgentProvider"]>[0],
+    opts: { makeDefault: boolean },
   ) => HostServices.addAgentProvider(provider, opts),
   agentConfig: () => McpHost.agentConfig,
 });
 
-/** What a tab is called in the transcript. @param {MozTabbrowserTab} tab */
-const tabTitle = (tab) => transcriptTabTitle(tab.label);
+/** What a tab is called in the transcript. */
+const tabTitle = (tab: MozTabbrowserTab) => transcriptTabTitle(tab.label);
 
 /**
  * Whether `tab` is in the agent workspace: in its container or a conversation's, and not adopted
  * there as a foreign tab.
- * @param {WindowWorkspacesImpl} ww @param {MozTabbrowserTab} tab
- * @param {{ id: string, userContextId: number | null }} agent
  */
-const inAgentWorkspace = (ww, tab, agent) =>
+const inAgentWorkspace = (
+  ww: WindowWorkspacesImpl,
+  tab: MozTabbrowserTab,
+  agent: { id: string; userContextId: number | null },
+) =>
   (tab.userContextId === agent.userContextId ||
     WorkspaceStore.conversationWorkspace(tab.userContextId) === agent.id) &&
   !ww.isForeign(tab);
@@ -63,11 +64,14 @@ const inAgentWorkspace = (ww, tab, agent) =>
 /**
  * Reopens `tab` by its address in container `container` of the agent workspace (V25), and
  * hands the copy to `then` before the original closes. Returns why not, or null.
- * @param {WindowWorkspacesImpl} ww @param {MozTabbrowserTab} tab
- * @param {{ id: string }} agent @param {number} container
- * @param {(fresh: MozTabbrowserTab) => void} then
  */
-function reopenIn(ww, tab, agent, container, then) {
+function reopenIn(
+  ww: WindowWorkspacesImpl,
+  tab: MozTabbrowserTab,
+  agent: { id: string },
+  container: number,
+  then: (fresh: MozTabbrowserTab) => void,
+) {
   return ww.moveTab(
     tab,
     { id: agent.id },
@@ -92,11 +96,13 @@ function reopenIn(ww, tab, agent, container, then) {
  * agents reaches the model. A tab of another workspace moves to the agent workspace after a y;
  * the agent never reads it where it is (B16). A tab of the agent workspace that no conversation
  * owns needs no question, as before: it is already the agents'.
- * @param {BrowserWindow} win @param {number} id
- * @param {(question: string, yes: () => void) => void} ask
- * @param {(text: string) => void} say
  */
-export function giveSelectedTab(win, id, ask, say) {
+export function giveSelectedTab(
+  win: BrowserWindow,
+  id: number,
+  ask: (question: string, yes: () => void) => void,
+  say: (text: string) => void,
+) {
   const agent = WorkspaceStore.agent;
   const ww = WindowWorkspaces.get(win);
   if (!agent || !ww?.model) {
@@ -113,7 +119,7 @@ export function giveSelectedTab(win, id, ask, say) {
     try {
       container = chat.container(id);
     } catch (e) {
-      say(`agent: ${/** @type {Error} */ (e).message}`);
+      say(`agent: ${(e as Error).message}`);
       return false;
     }
     // A tab of the conversation's container owned by none (restored after a restart, V12) is
@@ -159,13 +165,10 @@ export function giveSelectedTab(win, id, ask, say) {
 /**
  * `gt`, `:agent tab` (agent-chat-v2 Behaviour 17): the tab conversation `id`'s agent used last,
  * selected in its window and workspace, so that the alternate workspace (`ctrl+b ^`) returns.
- * @param {BrowserWindow} win @param {number} id @param {(text: string) => void} say
  */
-export function showConversationTab(win, id, say) {
+export function showConversationTab(win: BrowserWindow, id: number, say: (text: string) => void) {
   const tab = HostServices.agentChat.lastTab(id);
-  const at = /** @type {BrowserWindow | null} */ (
-    /** @type {unknown} */ (tab?.ownerDocument?.defaultView ?? null)
-  );
+  const at = (tab?.ownerDocument?.defaultView ?? null) as unknown as BrowserWindow | null;
   const ww = at && WindowWorkspaces.get(at);
   if (!tab || !ww) {
     say(`agent: ${NO_TAB}`);
@@ -181,9 +184,8 @@ export function showConversationTab(win, id, say) {
  * conversation `id` owns it, goes to no one, so that MCP agents can use it. It is reopened by
  * its address in the agent workspace's own container, the one MCP agents share, so that none of
  * the conversation's logins goes with it; the conversation keeps its container and other tabs.
- * @param {BrowserWindow} win @param {number} id @param {(text: string) => void} say
  */
-export function releaseSelectedTab(win, id, say) {
+export function releaseSelectedTab(win: BrowserWindow, id: number, say: (text: string) => void) {
   const tab = win.gBrowser.selectedTab;
   const title = tabTitle(tab);
   const chat = HostServices.agentChat;
@@ -216,12 +218,14 @@ export function releaseSelectedTab(win, id, say) {
  * would carry their cookies, and only as an http or https address, loaded with a principal of no
  * authority in the agent's container, as an agent's own `vimma_open` loads one. core's
  * linkTarget checked the URL before the question; it is checked again here, where it opens.
- * @param {BrowserWindow} win @param {number} id @param {string} href
- * @param {(text: string, error?: boolean) => void} say
  */
-export function openReplyLink(win, id, href, say) {
-  /** @type {URL} */
-  let uri;
+export function openReplyLink(
+  win: BrowserWindow,
+  id: number,
+  href: string,
+  say: (text: string, error?: boolean) => void,
+) {
+  let uri: URL;
   try {
     uri = new URL(href);
   } catch {
@@ -248,7 +252,7 @@ export function openReplyLink(win, id, href, say) {
   try {
     userContextId = HostServices.agentChat.container(id);
   } catch (e) {
-    say(`agent: ${/** @type {Error} */ (e).message}`, true);
+    say(`agent: ${(e as Error).message}`, true);
     return;
   }
   // No AgentDownloads.openedBy and no gate or rate limit, unlike an agent's own open: the user,
@@ -270,11 +274,12 @@ export function openReplyLink(win, id, href, say) {
 
 /**
  * `:agent [word]` (Behaviour 14) for a window's chat.
- * @param {import("../ui/agent-chat.mjs").AgentChatWindow} chat
- * @param {string | undefined} text
- * @param {(text: string, error?: boolean) => void} say
  */
-export function runAgentCommand(chat, text, say) {
+export function runAgentCommand(
+  chat: AgentChatWindow,
+  text: string | undefined,
+  say: (text: string, error?: boolean) => void,
+) {
   const command = parseAgentCommand(text);
   switch (command.kind) {
     case "open":

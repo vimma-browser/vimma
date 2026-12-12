@@ -131,7 +131,7 @@ describe("chrome code", () => {
   // the path after `--`, no shell, no PATH search, and no other way to reach Subprocess.
   test("never starts a process, but ClamAV, an AppImage's restart and an agent CLI", () => {
     const CLAM = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
-    const RESTART = src("src/browser/base/content/vimma/host/restart.mjs");
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mts");
     const all = hits(/Subprocess|nsIProcess|@mozilla\.org\/process\/|\.launch\(\)|\.reveal\(\)/);
     expect(
       all.filter(
@@ -299,7 +299,7 @@ describe("chrome code", () => {
   // `$APPIMAGE`. One call site, the program and arguments only from relaunchCommand, the pid and
   // the path as positional arguments that the script never reads as shell text.
   test("restarts an AppImage through one fixed script, with its path never shell text", () => {
-    const RESTART = src("src/browser/base/content/vimma/host/restart.mjs");
+    const RESTART = src("src/browser/base/content/vimma/host/restart.mts");
     const text = readFileSync(join(ROOT, RESTART), "utf8");
     expect(text).not.toMatch(/Subprocess|\.launch\(\)|\.reveal\(\)|\brun(Async)?\(|\brunwAsync\(/);
     expect(text.match(/@mozilla\.org\/process\/util;1/g)).toHaveLength(1);
