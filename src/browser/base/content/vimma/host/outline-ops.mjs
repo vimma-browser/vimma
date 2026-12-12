@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The PDF viewer's outline in the side panel's slot (docs/specs/pdf-mode.md decisions 10 and
-// 19): Tab asks the viewer for it (pdf-ops.mjs) and shows it, or shows it beside the document by
+// 19): Tab asks the viewer for it (pdf-ops.mts) and shows it, or shows it beside the document by
 // itself; Enter on an entry follows it. VimmaHost (focus, tab and outline changes) and runners.mjs
 // (Tab, `pdf.outline`) call these with the window's state.
 

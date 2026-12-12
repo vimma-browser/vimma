@@ -7,7 +7,7 @@
 // with Firefox's own window visibility call and shows the private one at its exact frame. Core
 // plans each swap (nativeswap.ts) and keeps the pair (privatepair.ts); this module reads and
 // applies frames and watches each window's close, activation and new tabs. Nothing is written to
-// disk. private-swap.mjs selects it on macOS; everywhere else it does nothing.
+// disk. private-swap.mts selects it on macOS; everywhere else it does nothing.
 
 import { frameApplied, openFrame, planNativeShow } from "../core/nativeswap.mjs";
 import { pairStep, parkedWindow } from "../core/privatepair.mjs";
@@ -560,7 +560,7 @@ function onUnload(win: BrowserWindow) {
 }
 
 export const NativeSwap = {
-  /** Whether private-swap.mjs uses this backend: on macOS, outside headless runs and tests. */
+  /** Whether private-swap.mts uses this backend: on macOS, outside headless runs and tests. */
   get selected() {
     return selected();
   },

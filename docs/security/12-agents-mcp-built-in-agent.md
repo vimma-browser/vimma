@@ -420,7 +420,7 @@ for the user.
   for its endpoint **must** be asked for it, and `AgentChat.send` **must** refuse it, before any
   request is sent; an endpoint **must not** carry a query or a fragment; `x` in the picker
   deletes a key after a `y`. The window reaches the keys only through what the host hands it
-  from `host/host-services.mjs`: `AgentKeys` narrowed to `hint`, `set` and `delete`, never the
+  from `host/host-services.mts`: `AgentKeys` narrowed to `hint`, `set` and `delete`, never the
   call that returns a key, passed straight through so that the registry holds no key, and
   provided once by `vimma.js` and never replaced (D4 says what the caller check is worth). Asked
   for before it is provided, no key is known, stored or deleted.
@@ -792,7 +792,7 @@ own process, not a process group.
   folder, since its error reports hold the conversation. Between a run's start and its end,
   and after a crash until the next start, the conversation is on disk in Gemini CLI's folder
   (`docs/limits.md`). The chat window reaches `AgentCli` only through what the host hands it
-  from `host/host-services.mjs`, narrowed to `enabled`, `find`, `noneFound` and `use`: neither
+  from `host/host-services.mts`, narrowed to `enabled`, `find`, `noneFound` and `use`: neither
   the window nor any host module can start a CLI through the registry. The host and the window
   reach `AgentChat` there the same way, without `issueTicket` (M51), `reset` or `prune`.
   [`test_setup_lists_only_found_clis_and_stores_the_path`](../../tests/browser/browser_vimma_agent_cli_run.js),
