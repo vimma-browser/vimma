@@ -304,7 +304,7 @@ add_task(async function a_pdf_in_a_frame_gets_no_pdf_context() {
       // A state message from the frame's actor is dropped.
       Assert.ok(frame, `the ${tag}'s viewer has a browsing context`);
       const actor =
-        /** @type {import("../../src/browser/base/content/vimma/host/VimmaParent.sys.mjs").VimmaParent} */ (
+        /** @type {import("../../src/browser/base/content/vimma/host/VimmaParent.sys.mts").VimmaParent} */ (
           /** @type {WindowGlobalParent} */ (frame.currentWindowGlobal).getActor("Vimma")
         );
       actor.receiveMessage({

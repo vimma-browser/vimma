@@ -12,21 +12,21 @@ agents may call, one file each in `apis/` beside `config.toml`, which `config/Co
 downloads each service's OpenAPI description, which a worker (`api-index-worker.mts`) converts
 into an operation index it caches in the profile.
 `ApiRecorder.sys.mts` records a site's own requests in the agent workspace as a recorded service's
-operations: `:api record` (`host/api-ops.mjs`) starts it, a DevTools NetworkObserver hands it the
+operations: `:api record` (`host/api-ops.mts`) starts it, a DevTools NetworkObserver hands it the
 agent workspace's script-made JSON requests to the site, and it keeps their shapes as the seen
 list of a stopped recording, in memory only. It learns MCP's
 state, the agent workspace, the caps of `[mcp]`, a page's card fields and the notice from what
 `vimma.js` hands its `init`.
 `SavedFile.sys.mts` writes a file of the user's own to the download folder under a name not in
 use, mode 0600, and lists it as a finished download: the conversation export
-(`agent/AgentExport.sys.mts`) and `:api export` (`host/api-ops.mjs`) call it.
+(`agent/AgentExport.sys.mts`) and `:api export` (`host/api-ops.mts`) call it.
 `end-process.mts` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
 
 **Entry points:** each module's `init()`, called once by `vimma.js`; the app launcher first,
 before anything starts Firefox's shell service. `Passwords.configure()`, called by
 `config/ConfigHost.sys.mts`; `Passwords.init()` is one of the `init()`s `vimma.js` calls.
-`ApiHost` has none: ConfigHost hands it the folder's files on each poll, and `host/api-ops.mjs` runs
+`ApiHost` has none: ConfigHost hands it the folder's files on each poll, and `host/api-ops.mts` runs
 `:api`. `ApiRecorder.init()` is one of the `init()`s `vimma.js` calls.
 
 **May import (layer 1, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` only.

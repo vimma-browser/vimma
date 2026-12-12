@@ -25,7 +25,7 @@ console reads) is `agent-page.mts`, which only `VimmaChild` may import (`RESTRIC
 
 **May import (layer 2, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` and the layer 1
 folders. Nothing here names a `host/` module, not even in a string: the parent actor, which
-only forwards reports to the host, is `host/VimmaParent.sys.mjs`, and `vimma.js` passes its URL
+only forwards reports to the host, is `host/VimmaParent.sys.mts`, and `vimma.js` passes its URL
 to `register()`.
 
 **Security:** pages are untrusted; what the actors take from them is checked as

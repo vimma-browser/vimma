@@ -60,7 +60,7 @@ poll timer, create a missing file from the commented template on a profile's fir
 
 One read runs at a time; a forced read asked for during one runs after it.
 
-`:source` is the action `config.reload`, whose runner in `host/runners.mjs` notifies
+`:source` is the action `config.reload`, whose runner in `host/runners.mts` notifies
 `CONFIG_RELOAD_TOPIC`, which `ConfigHost` observes, so the host never imports it.
 `ConfigHost.reload` without an argument reads `config.toml` now, changed or not. With a path,
 `source` reads that file instead and puts it in force the same way; there a missing file is an

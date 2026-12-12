@@ -40,7 +40,7 @@ sequenceDiagram
 
 ## Before the key: the keymap
 
-`VimmaHost.init` gives each window (in `newWindowState`, `host/window-state.mjs`) a dispatcher over the keymap in force (`settings.keymap`), or
+`VimmaHost.init` gives each window (in `newWindowState`, `host/window-state.mts`) a dispatcher over the keymap in force (`settings.keymap`), or
 over the built-in one (`compileKeymap({})`) while `config.toml` has not been read yet;
 `VimmaHost.configure` replaces every window's when `ConfigHost` applies the file
 ([Config and theme](config-and-theme.md)). `compileKeymap` in
@@ -186,7 +186,7 @@ and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
 ## 5. The runner
 
 `_run` refuses an id outside `RUNNABLE` with a notice, then looks in two tables that
-`host/runners.mjs` builds and `VimmaHost.sys.mjs` exports as `RUNNERS` and `CONTENT_RUNNERS`:
+`host/runners.mts` builds and `VimmaHost.sys.mjs` exports as `RUNNERS` and `CONTENT_RUNNERS`:
 
 - `contentRunners(host, page)` holds the actions on the focused page: scrolls, history, reload,
   hints, insert, find, element focus, and the copy mode, page and PDF runners spread in from
@@ -195,10 +195,10 @@ and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
   (`ON_SELECTED`) the selected tab's.
 - `hostRunners(host, page)` holds the actions on the window, each called with the window's state,
   the action and any command-line text: tabs, panes, workspaces, pickers, the side panel, help,
-  the command line and the rest, through the `host/*-ops.mjs` modules (`tab-ops.mts`,
+  the command line and the rest, through the `host/*-ops.mts` modules (`tab-ops.mts`,
   `pane-ops.mts`, `workspace-ops.mts` and others).
 
-The host is passed into both builders, never imported by `runners.mjs`, so that module and the
+The host is passed into both builders, never imported by `runners.mts`, so that module and the
 ops modules load without an import cycle. `j` is `scroll.down`, whose runner calls
 `VimmaActors.scroll(browser, "down", count)`.
 
@@ -206,7 +206,7 @@ ops modules load without an import cycle. `j` is `scroll.down`, whose runner cal
 
 `VimmaActors.register` (called once per process from `vimma.js`, before `VimmaHost.init`) registers
 the JSWindowActor pair: `VimmaChild` in every frame (`allFrames`) of http, https, file, about and
-view-source documents and the start page, `VimmaParent` in the parent (`host/VimmaParent.sys.mjs`,
+view-source documents and the start page, `VimmaParent` in the parent (`host/VimmaParent.sys.mts`,
 whose URL `vimma.js` passes in: `actors/` names no `host/` module), marked
 `safeForUntrustedWebProcess` because the parent trusts nothing from the child but a descriptor,
 which at worst flips that tab's mode, and checks every other reply. `VimmaActors.scroll` sends

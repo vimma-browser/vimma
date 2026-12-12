@@ -102,7 +102,7 @@ there. Tests: `new_tabs_without_a_container_take_the_active_workspaces` and
 
 ## 1. The switch
 
-`workspace.next` is `workspaceStep("next")` in `host/runners.mjs`. From the private workspace it
+`workspace.next` is `workspaceStep("next")` in `host/runners.mts`. From the private workspace it
 leaves private instead (see the last section); otherwise it calls `WindowWorkspaces.next`, which
 asks core's `nextWorkspace` for the next model, skipping the agent workspace, and hands both
 models to `#show`:

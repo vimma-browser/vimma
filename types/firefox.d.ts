@@ -479,14 +479,14 @@ declare class JSWindowActorChild {
    */
   readonly docShell: nsIDocShell | null;
   sendAsyncMessage(name: string, data?: unknown): void;
-  /** The parent actor's answer to one of Vimma's queries (host/VimmaParent.sys.mjs). */
+  /** The parent actor's answer to one of Vimma's queries (host/VimmaParent.sys.mts). */
   sendQuery<K extends keyof VimmaChildQueries>(
     name: K,
     data?: unknown,
   ): Promise<VimmaChildQueries[K]>;
   sendQuery(name: string, data?: unknown): Promise<unknown>;
 }
-// What VimmaParent answers its child's queries with (host/VimmaParent.sys.mjs).
+// What VimmaParent answers its child's queries with (host/VimmaParent.sys.mts).
 interface VimmaChildQueries {
   /** The theme's token sheet, null for any actor but the top viewer's current one (V12). */
   "Vimma:PdfTheme": string | null;
@@ -1179,10 +1179,10 @@ interface nsIDragSession {
 // of a document's window global in the parent.
 interface WindowGlobalParent {
   readonly innerWindowId: number;
-  /** Vimma's actor is host/VimmaParent.sys.mjs's class (actors/VimmaActors.sys.mjs register). */
+  /** Vimma's actor is host/VimmaParent.sys.mts's class (actors/VimmaActors.sys.mts register). */
   getActor(
     name: "Vimma",
-  ): import("../src/browser/base/content/vimma/host/VimmaParent.sys.mjs").VimmaParent;
+  ): import("../src/browser/base/content/vimma/host/VimmaParent.sys.mts").VimmaParent;
   /** engine/toolkit/actors/AutoCompleteParent.sys.mjs: the popup it shows the frame's list in. */
   getActor(name: "AutoComplete"): { readonly openedPopup: Element | null };
   getActor(name: string): JSWindowActorParent;

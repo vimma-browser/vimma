@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Normal-mode page keys on the focused page (spec: docs/specs/m1-actor-insert-scroll.md,
-// "Follow-up: normal-mode extras"): yy, p / P, gi, gu / gU, gf. runners.mjs spreads these into
+// "Follow-up: normal-mode extras"): yy, p / P, gi, gu / gU, gf. runners.mts spreads these into
 // CONTENT_RUNNERS, so each acts on the focused <browser>: in a split, the focused pane's.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
