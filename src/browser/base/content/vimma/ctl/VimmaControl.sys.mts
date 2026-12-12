@@ -47,13 +47,19 @@ import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { AgentError, forgetAgentConnection, runAgentCommand } from "./agent-commands.mjs";
 
-/** @import { Chord } from "../core/keys.mjs" */
+import type { Chord } from "../core/keys.mjs";
+import type { Axis, Leaf, PaneNode, Panes } from "../core/panes.mjs";
+import type { AgentConn } from "./agent-commands.mjs";
 
-/**
- * @typedef {"AppConstants" | "AsyncShutdown" | "BrowserWindowTracker" | "clearTimeout"
- *   | "PrivateBrowsingUtils" | "SessionStore" | "setTimeout"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName =
+  | "AppConstants"
+  | "AsyncShutdown"
+  | "BrowserWindowTracker"
+  | "clearTimeout"
+  | "PrivateBrowsingUtils"
+  | "SessionStore"
+  | "setTimeout";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
@@ -98,9 +104,9 @@ const DRAIN_MS = 1000;
 /**
  * A refusal: `retryAfter` (milliseconds) only on a used-up rate's busy denial, to a client new
  * enough to read it (ctl/agent-commands.mjs rateDenied).
- * @typedef {{ code: string, message: string, reason?: string, retryAfter?: number }} ProtocolError
  */
-/** @typedef {"agent" | "full"} Role */
+export type ProtocolError = { code: string; message: string; reason?: string; retryAfter?: number };
+type Role = "agent" | "full";
 
 /** What a hello for a role that is off is told: the switch that turns it on. */
 const ROLE_OFF = {
@@ -108,13 +114,13 @@ const ROLE_OFF = {
   full: "the control socket is off: set the pref vimma.control.enabled to true",
 };
 
-/** The roles the switches serve now, in ROLES order. @returns {Role[]} */
-function enabledRoles() {
+/** The roles the switches serve now, in ROLES order. */
+function enabledRoles(): Role[] {
   const on = {
     agent: McpHost.state.enabled,
     full: Services.prefs.getBoolPref(ENABLED_PREF, false),
   };
-  return /** @type {Role[]} */ (ROLES.filter((r) => on[/** @type {Role} */ (r)]));
+  return ROLES.filter((r) => on[r as Role]) as Role[];
 }
 
 let connectionIds = 0;
@@ -129,16 +135,23 @@ let connectionIds = 0;
  * when one ends, so the run's clock can stand while every one waits on a checkpoint
  * (docs/specs/agent-chat-v2.md V3). `onResult` is told of each command's result on its way to the CLI,
  * for the page reads its next run is given (agent-chat-v2 Behaviour 24).
- * @typedef {{ ticket: string, id: string, conn: string,
- *   state: import("./agent-commands.mjs").AgentConn, label: string,
- *   live: Connection | null, used: boolean, session: string | null,
- *   onCommand: ((command: string) => string | null) | null,
- *   onCommandEnd: (() => void) | null, inFlight: number,
- *   onResult: ((command: string, args: Record<string, unknown>, result: unknown) => void)
- *     | null }} Ticket
  */
-/** Live tickets, by id (HMAC-SHA256(ticket, TICKET_CONTEXT)). @type {Map<string, Ticket>} */
-const tickets = new Map();
+type Ticket = {
+  ticket: string;
+  id: string;
+  conn: string;
+  state: AgentConn;
+  label: string;
+  live: Connection | null;
+  used: boolean;
+  session: string | null;
+  onCommand: ((command: string) => string | null) | null;
+  onCommandEnd: (() => void) | null;
+  inFlight: number;
+  onResult: ((command: string, args: Record<string, unknown>, result: unknown) => void) | null;
+};
+/** Live tickets, by id (HMAC-SHA256(ticket, TICKET_CONTEXT)). */
+const tickets: Map<string, Ticket> = new Map();
 /**
  * A new full connection asks the user first while an agent may be running with a shell that can
  * read the token (vimma-mcp decision 29): MCP is on, or an agent CLI's ticket is live, since a
@@ -155,21 +168,21 @@ let ticketRids = 0;
  * A failure the client caused (or `failed`): answered with `code`, not logged as a bug.
  */
 class ControlError extends Error {
-  /** @param {string} code @param {string} message */
-  constructor(code, message) {
+  declare code: string;
+  constructor(code: string, message: string) {
     super(message);
     this.code = code;
   }
 }
 
-/** Bytes as a hex string. @param {Uint8Array} bytes */
-const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+/** Bytes as a hex string. */
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /**
  * HMAC-SHA256(key, message) over their UTF-8 bytes, as lowercase hex (protocol v1's `proof`).
- * @param {string} key @param {string} message
  */
-async function hmacHex(key, message) {
+async function hmacHex(key: string, message: string) {
   const enc = new TextEncoder();
   const k = await crypto.subtle.importKey(
     "raw",
@@ -181,15 +194,14 @@ async function hmacHex(key, message) {
   return hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(message))));
 }
 
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * An XPCOM exception's result code (`Components.Exception`'s `result`), or undefined for
  * anything else thrown.
- * @param {unknown} e
  */
-const resultOf = (e) =>
+const resultOf = (e: unknown) =>
   typeof e === "object" && e !== null && "result" in e ? e.result : undefined;
 
 /** The browser window keys and state are for: the most recently focused one. */
@@ -206,8 +218,7 @@ function topWindow() {
 // keydown listener, Firefox's shortcuts and the page see what a keyboard would have produced.
 
 /** vimma-core's named keys → DOM KeyboardEvent key and code. */
-/** @type {Record<string, [string, string]>} */
-const NAMED_DOM_KEYS = {
+const NAMED_DOM_KEYS: Record<string, [string, string]> = {
   esc: ["Escape", "Escape"],
   enter: ["Enter", "Enter"],
   tab: ["Tab", "Tab"],
@@ -227,8 +238,7 @@ const NAMED_DOM_KEYS = {
 for (let i = 1; i <= 12; i++) NAMED_DOM_KEYS[`f${i}`] = [`F${i}`, `F${i}`];
 
 /** US-layout keyCodes for printable characters that are not letters or digits. */
-/** @type {Record<string, number>} */
-const PUNCTUATION_KEYCODES = {
+const PUNCTUATION_KEYCODES: Record<string, number> = {
   ";": 59,
   ":": 59,
   "=": 61,
@@ -263,8 +273,8 @@ const PUNCTUATION_KEYCODES = {
   ")": 48,
 };
 
-/** @type {Array<[keyof Chord, string, string]>} chord flag, DOM key, DOM code */
-const MODIFIER_KEYS = [
+/** Chord flag, DOM key, DOM code. */
+const MODIFIER_KEYS: Array<[keyof Chord, string, string]> = [
   ["ctrl", "Control", "ControlLeft"],
   ["alt", "Alt", "AltLeft"],
   ["shift", "Shift", "ShiftLeft"],
@@ -273,9 +283,8 @@ const MODIFIER_KEYS = [
 
 /**
  * The KeyboardEvent init for a chord's key (modifiers are pressed separately).
- * @param {Chord} chord
  */
-function keyInit(chord) {
+function keyInit(chord: Chord) {
   const named = NAMED_DOM_KEYS[chord.key];
   if (named) {
     const [key, code] = named;
@@ -305,13 +314,11 @@ function keyInit(chord) {
  * longer owns the window. Holding it takes nothing from anyone: a keyboard's IME or another
  * processor still takes the window whenever no key of ours is being dispatched, and a closed
  * window's widget unlinks it (TextInputProcessor::OnRemovedFrom).
- * @type {nsITextInputProcessor | null}
  */
-let processor = null;
+let processor: nsITextInputProcessor | null = null;
 const processorCallback = () => true;
 
-/** @param {BrowserWindow} win */
-function beginInput(win) {
+function beginInput(win: BrowserWindow) {
   processor ??= Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor);
   let begun = false;
   try {
@@ -333,11 +340,11 @@ function beginInput(win) {
  * after a wait (docs/specs/firefox-dialogs.md, decision 3) and would drop them (#1306). A
  * `dialogopen` while the keys are being pressed is a dialog in a nested event loop: one that
  * opens later, after the keys, does not hold them, and the result is then plain `{ sent }`.
- * @param {BrowserWindow} win
- * @param {Chord[]} chords
- * @returns {Promise<{ sent: number, dialog?: true }>}
  */
-function pressChords(win, chords) {
+function pressChords(
+  win: BrowserWindow,
+  chords: Chord[],
+): Promise<{ sent: number; dialog?: true }> {
   return new Promise((resolve, reject) => {
     let sent = 0;
     let dialog = false;
@@ -357,8 +364,8 @@ function pressChords(win, chords) {
         for (const chord of chords) {
           if (dialog) break;
           sent++;
-          /** @type {Array<[string, string]>} modifiers pressed and not yet released */
-          const down = [];
+          /** Modifiers pressed and not yet released. */
+          const down: Array<[string, string]> = [];
           try {
             for (const [flag, key, code] of MODIFIER_KEYS) {
               if (!chord[flag]) continue;
@@ -398,10 +405,9 @@ function pressChords(win, chords) {
  * `state.panes`: the window's pane tree with state's tab ids, or null with one pane (protocol
  * spec, "state"). The tree names tabs by panel; a leaf also gets its place in `tabs` (-1 when
  * its tab is not visible), so a scenario can match a layout without knowing the ids.
- * @param {BrowserWindow} win
- * @param {MozTabbrowserTab[]} visible gBrowser.visibleTabs
+ * @param visible gBrowser.visibleTabs
  */
-function paneState(win, visible) {
+function paneState(win: BrowserWindow, visible: MozTabbrowserTab[]) {
   const panes = PaneViews.get(win)?.panes;
   if (!panes) return null;
   const { root, focus, zoomed } = treeState(win, visible, panes);
@@ -414,10 +420,9 @@ function paneState(win, visible) {
  * `panes` and `number` and `shown` in place of `hidden` (docs/specs/multiple-splits.md, "Control
  * protocol"), as `{ splits }` to spread into the result; `{}` without a PaneView, so the key is
  * absent. Tab ids and places only: a private window's entry names no URL or title.
- * @param {BrowserWindow} win
- * @param {MozTabbrowserTab[]} visible gBrowser.visibleTabs
+ * @param visible gBrowser.visibleTabs
  */
-function splitsState(win, visible) {
+function splitsState(win: BrowserWindow, visible: MozTabbrowserTab[]) {
   const view = PaneViews.get(win);
   if (!view) return {};
   const { splits, shown } = view.splits;
@@ -429,29 +434,20 @@ function splitsState(win, visible) {
   };
 }
 
-/**
- * A pane of `state.panes`' tree: a tab (its id and visible index), or a split of panes.
- * @typedef {{ tab: string | null, index: number }
- *   | { axis: import("../core/panes.mjs").Axis, ratios: number[], children: PaneState[] }} PaneState
- */
+/** A pane of `state.panes`' tree: a tab (its id and visible index), or a split of panes. */
+type PaneState =
+  { tab: string | null; index: number } | { axis: Axis; ratios: number[]; children: PaneState[] };
 
-/**
- * One pane tree with state's tab ids (see paneState).
- * @param {BrowserWindow} win
- * @param {MozTabbrowserTab[]} visible
- * @param {import("../core/panes.mjs").Panes} panes
- */
-function treeState(win, visible, panes) {
+/** One pane tree with state's tab ids (see paneState). */
+function treeState(win: BrowserWindow, visible: MozTabbrowserTab[], panes: Panes) {
   // A split that is not shown names a lazy tab by its uuid (multiple-splits behaviour 10).
   const view = PaneViews.get(win);
-  const tabOf = (/** @type {string | undefined} */ panel) =>
+  const tabOf = (panel: string | undefined) =>
     panel === undefined
       ? undefined
       : (win.gBrowser.tabs.find((t) => t.linkedPanel === panel) ?? view?.tabOf(panel));
-  const idOf = (/** @type {MozTabbrowserTab | undefined} */ tab) =>
-    tab ? stateTabId(win, tab) : null;
-  /** @param {import("../core/panes.mjs").PaneNode} n @returns {PaneState} */
-  const node = (n) => {
+  const idOf = (tab: MozTabbrowserTab | undefined) => (tab ? stateTabId(win, tab) : null);
+  const node = (n: PaneNode): PaneState => {
     if (n.type === "leaf") {
       const tab = tabOf(n.tab);
       // indexOf(undefined) is -1, a tab that is not visible.
@@ -459,11 +455,7 @@ function treeState(win, visible, panes) {
     }
     return { axis: n.axis, ratios: [...n.ratios], children: n.children.map(node) };
   };
-  /**
-   * @param {import("../core/panes.mjs").PaneNode} n
-   * @returns {import("../core/panes.mjs").Leaf | null | undefined}
-   */
-  const focused = (n) =>
+  const focused = (n: PaneNode): Leaf | null | undefined =>
     n.type === "leaf" ? (n.pane === panes.focus ? n : null) : n.children.map(focused).find(Boolean);
   return {
     focus: idOf(tabOf(focused(panes.root)?.tab)),
@@ -478,9 +470,8 @@ function treeState(win, visible, panes) {
  * workspace uuid instead, so that its panes and its row stay apart from every other lazy tab's,
  * until it loads (docs/specs/m0-control-protocol-and-vimma-ctl.md, "state"; issue #1332). Read
  * only: no uuid is handed out here.
- * @param {BrowserWindow} win @param {MozTabbrowserTab} tab
  */
-function stateTabId(win, tab) {
+function stateTabId(win: BrowserWindow, tab: MozTabbrowserTab) {
   const id = tab.linkedBrowser.browserId;
   if (id) return String(id);
   const uuid = PaneViews.get(win)?.adoption?.idOf?.(tab) ?? "";
@@ -493,9 +484,8 @@ function stateTabId(win, tab) {
  * private window keeps it, where it is the only sign of a loaded page (#567). A new window is
  * listed before it starts to load its first page, which it does in delayed startup
  * (browser-init.js): until then its tabs are on their initial about:blank and not busy yet.
- * @param {BrowserWindow} win @param {MozTabbrowserTab} tab
  */
-function tabLoading(win, tab) {
+function tabLoading(win: BrowserWindow, tab: MozTabbrowserTab) {
   if (tab.hasAttribute("busy")) return true;
   // A lazy (restored or unloaded) tab loads nothing, and reading its browser's webProgress
   // would insert the browser and start a content process: `state` stays read-only (S9).
@@ -526,9 +516,8 @@ function tabLoading(win, tab) {
  * command up by name through the Record type.
  * The arguments are the request's, checked by the validator; each command narrows what it
  * reads again.
- * @typedef {Record<string, (args: Record<string, unknown>) => object>} Commands
  */
-/** @satisfies {Commands} */
+type Commands = Record<string, (args: Record<string, unknown>) => object>;
 const COMMANDS = {
   "send-keys"({ keys }) {
     if (typeof keys !== "string") throw new ControlError("invalid-args", "keys must be a string");
@@ -638,17 +627,42 @@ const COMMANDS = {
   "reload-theme"() {
     return ThemeHost.reload();
   },
-};
+} satisfies Commands;
 
 // ---------------------------------------------------------------------------------------------
 // Connections
 
 class Connection {
-  /**
-   * @param {Server} server
-   * @param {nsISocketTransport} transport
-   */
-  constructor(server, transport) {
+  declare server: Server;
+  declare transport: nsISocketTransport;
+  declare input: nsIAsyncInputStream;
+  declare binary: nsIBinaryInputStream;
+  declare output: nsIAsyncOutputStream;
+  declare framer: LineFramer;
+  declare authenticated: boolean;
+  declare stage: "hello" | "auth";
+  declare closed: boolean;
+  declare heard: boolean;
+  declare pendingOut: string;
+  declare closeAfterWrite: boolean;
+  declare stopping: boolean;
+  declare draining: boolean;
+  declare running: boolean;
+  declare queue: Promise<void>;
+  declare timer: ReturnType<typeof lazy.setTimeout> | null;
+  declare decoder: TextDecoder;
+  declare id: number;
+  declare role: Role | null;
+  declare protocol: number;
+  declare agentState: AgentConn;
+  declare inflight: number;
+  declare cancelAsk: (() => void) | null;
+  declare ticket: Ticket | null;
+  declare reconnect: boolean;
+  declare helloed: boolean;
+  declare rids: Map<number, number>;
+
+  constructor(server: Server, transport: nsISocketTransport) {
     this.server = server;
     this.transport = transport;
     this.input = transport.openInputStream(0, 0, 0).QueryInterface(Ci.nsIAsyncInputStream);
@@ -658,7 +672,7 @@ class Connection {
     /** Bytes in, lines out (core control.ts; fuzzed in its tests). */
     this.framer = new LineFramer();
     this.authenticated = false;
-    /** Which handshake line comes next. @type {"hello" | "auth"} */
+    /** Which handshake line comes next. */
     this.stage = "hello";
     this.closed = false;
     /** Some of its bytes have been read. */
@@ -677,28 +691,22 @@ class Connection {
     this.decoder = new TextDecoder("utf-8", { fatal: true });
     /** Its key in AgentGate. */
     this.id = ++connectionIds;
-    /** Fixed by the hello: protocol 1 is `full`. @type {Role | null} */
+    /** Fixed by the hello: protocol 1 is `full`. */
     this.role = null;
     this.protocol = CONTROL_PROTOCOL;
-    /**
-     * An agent connection's labels, once its agent-hello is in.
-     * @type {import("./agent-commands.mjs").AgentConn}
-     */
+    /** An agent connection's labels, once its agent-hello is in. */
     this.agentState = {};
     /** Agent requests waiting for an answer or running: they do not wait for each other. */
     this.inflight = 0;
-    /**
-     * Withdraws a full-control question still waiting (decision 29 C).
-     * @type {(() => void) | null}
-     */
+    /** Withdraws a full-control question still waiting (decision 29 C). */
     this.cancelAsk = null;
-    /** The ticket its hello named: it then acts as that ticket's conversation. @type {Ticket | null} */
+    /** The ticket its hello named: it then acts as that ticket's conversation. */
     this.ticket = null;
     /** A ticket's connection after one before it: its agent-hello must carry their session. */
     this.reconnect = false;
     /** A ticket's connection has said its agent-hello. */
     this.helloed = false;
-    /** A ticket's requests running: the client's id → the id it runs under. @type {Map<number, number>} */
+    /** A ticket's requests running: the client's id → the id it runs under. */
     this.rids = new Map();
   }
 
@@ -717,8 +725,7 @@ class Connection {
     this.waitForInput();
   }
 
-  /** @param {number} ms @param {() => void} onTimeout */
-  arm(ms, onTimeout) {
+  arm(ms: number, onTimeout: () => void) {
     if (this.timer !== null) lazy.clearTimeout(this.timer);
     this.timer = lazy.setTimeout(() => {
       this.timer = null;
@@ -767,8 +774,7 @@ class Connection {
     }
   }
 
-  /** @param {Uint8Array} bytes */
-  receive(bytes) {
+  receive(bytes: Uint8Array) {
     for (const line of this.framer.push(bytes)) {
       // A line that ended the connection drops the rest.
       if (this.closed || this.draining) return;
@@ -779,10 +785,9 @@ class Connection {
     }
   }
 
-  /** @param {Uint8Array} bytes one line without its newline, at most MAX_LINE_LENGTH bytes */
-  onLine(bytes) {
-    /** @type {unknown} */
-    let message;
+  /** @param bytes one line without its newline, at most MAX_LINE_LENGTH bytes */
+  onLine(bytes: Uint8Array) {
+    let message: unknown;
     try {
       message = JSON.parse(this.decoder.decode(bytes));
     } catch {
@@ -806,16 +811,15 @@ class Connection {
    * m0-control-protocol-and-vimma-ctl). The server proves it knows the token before the client
    * sends it, so a squatter on a stale port never sees it. One deadline (`start`) covers the
    * whole handshake; anything out of order ends the connection.
-   * @param {unknown} m
    */
-  async handshake(m) {
+  async handshake(m: unknown) {
     if (this.closed || this.draining) return;
     if (this.stage === "hello") {
       if (!isObject(m) || m.type !== "hello") {
         this.fail(null, "bad-request", "the first line must be a hello");
         return;
       }
-      if (Number.isInteger(m.protocol) && !PROTOCOLS.includes(/** @type {number} */ (m.protocol))) {
+      if (Number.isInteger(m.protocol) && !PROTOCOLS.includes(m.protocol as number)) {
         this.fail(
           null,
           "unsupported-protocol",
@@ -847,13 +851,13 @@ class Connection {
         return;
       }
       // Protocol 1 is the full role (vimma-mcp decision 2).
-      const role = /** @type {Role} */ (m.protocol === 1 ? "full" : m.role);
+      const role = (m.protocol === 1 ? "full" : m.role) as Role;
       if (!this.server.roles.includes(role)) {
         this.fail(null, "role-off", ROLE_OFF[role]);
         return;
       }
       this.role = role;
-      this.protocol = /** @type {number} */ (m.protocol);
+      this.protocol = m.protocol as number;
       this.stage = "auth";
       // Domain-separated, so this answer to an unauthenticated nonce is good for nothing else.
       const proof = await hmacHex(this.server.token, CHALLENGE_CONTEXT + m.nonce);
@@ -880,8 +884,8 @@ class Connection {
     }
     const { server: srv } = this;
     // The role's switch may have gone off during the handshake.
-    if (!srv.roles.includes(/** @type {Role} */ (this.role))) {
-      this.fail(null, "role-off", ROLE_OFF[/** @type {Role} */ (this.role)]);
+    if (!srv.roles.includes(this.role as Role)) {
+      this.fail(null, "role-off", ROLE_OFF[this.role as Role]);
       return;
     }
     srv.waiting.delete(this);
@@ -938,10 +942,9 @@ class Connection {
    * The auth of a ticket's connection: the ticket itself, once. A second connection while one
    * lives, or after one that kept no session id, is refused with a notice; a later one is let
    * in to prove with its agent-hello that it is the same `vimma-ctl mcp` reconnecting.
-   * @param {Record<string, unknown>} m
    */
-  ticketAuth(m) {
-    const ticket = /** @type {Ticket} */ (this.ticket);
+  ticketAuth(m: Record<string, unknown>) {
+    const ticket = this.ticket as Ticket;
     if (typeof m.ticket !== "string" || !tokensEqual(m.ticket, ticket.ticket)) {
       this.fail(null, "unauthorized", "bad ticket");
       return;
@@ -984,10 +987,9 @@ class Connection {
   /**
    * Another program has the ticket (any process of the user can read the CLI's environment):
    * refused, and the user told, never with the ticket's value.
-   * @param {unknown} id
    */
-  refuseTicket(id) {
-    const { label } = /** @type {Ticket} */ (this.ticket);
+  refuseTicket(id: unknown) {
+    const { label } = this.ticket as Ticket;
     AgentGate.notify(`a second program used ${label}'s ticket and was refused`);
     this.fail(id, "unauthorized", "this ticket is already in use");
   }
@@ -996,10 +998,9 @@ class Connection {
    * A command of a ticket's connection, run as its conversation (builtin-agent-cli C1): on the
    * conversation's connection and state, so its tabs, grant, rates and budget are the
    * conversation's. Its agent-hello labels nothing: the conversation keeps its own label.
-   * @param {string} command @param {Record<string, unknown>} args @param {number} id
    */
-  async ticketCommand(command, args, id) {
-    const ticket = /** @type {Ticket} */ (this.ticket);
+  async ticketCommand(command: string, args: Record<string, unknown>, id: number) {
+    const ticket = this.ticket as Ticket;
     if (command === "agent-hello") {
       if (this.helloed) throw new AgentError("bad-request", "agent-hello was already sent");
       this.helloed = true;
@@ -1019,7 +1020,7 @@ class Connection {
         if (rid !== undefined) (ticket.state.withdrawn ??= new Set()).add(rid);
         return { cancelled: false };
       }
-      ticket.state.cancels?.delete(/** @type {number} */ (rid));
+      ticket.state.cancels?.delete(rid as number);
       cancel();
       return { cancelled: true };
     }
@@ -1055,21 +1056,20 @@ class Connection {
     }
   }
 
-  /** @param {unknown} m */
-  async request(m) {
+  async request(m: unknown) {
     if (this.closed) return;
     if (!isObject(m)) {
       this.respond(null, { error: { code: "bad-request", message: "not a JSON object" } });
       return;
     }
-    const id = Number.isInteger(m.id) && /** @type {number} */ (m.id) >= 1 ? m.id : null;
+    const id = Number.isInteger(m.id) && (m.id as number) >= 1 ? m.id : null;
     const extra = Object.keys(m).filter((k) => !["type", "id", "command", "args"].includes(k));
     if (m.type !== "request" || id === null || extra.length || !isObject(m.args)) {
       const v = validateMessage(m, { kind: "request" });
       this.respond(id, { error: { code: "bad-request", message: v.errors.join("; ") } });
       return;
     }
-    const command = /** @type {string} */ (m.command);
+    const command = m.command as string;
     // Only the commands of the connection's role exist for it (security.md S7, S12): an agent
     // connection never reaches send-keys, state or open, and a full one no agent command.
     const agent = this.role === "agent";
@@ -1112,7 +1112,7 @@ class Connection {
     }
     this.running = true;
     try {
-      const result = await /** @type {Commands} */ (COMMANDS)[command]?.(m.args);
+      const result = await (COMMANDS as Commands)[command]?.(m.args);
       this.respond(id, { result });
     } catch (e) {
       if (e instanceof ControlError) {
@@ -1131,15 +1131,14 @@ class Connection {
   /**
    * An agent command: validated, then run; it may wait for the user (AgentGate) while the
    * connection's other requests go on.
-   * @param {unknown} id @param {Record<string, unknown>} m
    */
-  async agentRequest(id, m) {
+  async agentRequest(id: unknown, m: Record<string, unknown>) {
     const v = validateMessage(m, { kind: "request" });
     if (!v.valid) {
       this.respond(id, { error: { code: "invalid-args", message: v.errors.join("; ") } });
       return;
     }
-    const command = /** @type {string} */ (m.command);
+    const command = m.command as string;
     // An object: the validator refuses a request whose args are not.
     const args = isObject(m.args) ? m.args : {};
     // A ticket's later connection must be the same vimma-ctl process: its session id says so.
@@ -1159,7 +1158,7 @@ class Connection {
     }
     if (counted) this.inflight++;
     try {
-      const rid = /** @type {number} */ (id);
+      const rid = id as number;
       const result = this.ticket
         ? await this.ticketCommand(command, args, rid)
         : await runAgentCommand(this.id, this.agentState, command, args, rid);
@@ -1190,11 +1189,7 @@ class Connection {
     this.flush();
   }
 
-  /**
-   * @param {unknown} id
-   * @param {{ result?: object, error?: ProtocolError }} body
-   */
-  respond(id, body) {
+  respond(id: unknown, body: { result?: object; error?: ProtocolError }) {
     this.write({ type: "response", id, ok: !body.error, ...body });
   }
 
@@ -1203,18 +1198,17 @@ class Connection {
    * DRAIN_MS. Whatever the client still sends meanwhile is read and dropped. Closing at once
    * loses the answer now and then: with unread input the kernel resets the connection (RST),
    * and a client may see the close before it has read the line.
-   * @param {unknown} id @param {string} code @param {string} message
-   * @param {string} [reason]  a denial's (`denied` needs one)
+   * @param reason  a denial's (`denied` needs one)
    */
-  fail(id, code, message, reason) {
+  fail(id: unknown, code: string, message: string, reason?: string) {
     this.respond(id, { error: { code, message, ...(reason ? { reason } : {}) } });
     this.draining = true;
     this.arm(DRAIN_MS, () => this.stop());
     this.waitForInput();
   }
 
-  /** @param {{ type: string } & Record<string, unknown>} message  one protocol line */
-  write(message) {
+  /** @param message  one protocol line */
+  write(message: { type: string } & Record<string, unknown>) {
     if (this.closed || this.closeAfterWrite) return;
     const bytes = new TextEncoder().encode(JSON.stringify(message) + "\n");
     let s = "";
@@ -1283,21 +1277,29 @@ class Connection {
 // Server
 
 class Server {
-  /** @param {string} token @param {Role[]} roles */
-  constructor(token, roles) {
+  declare token: string;
+  declare roles: Role[];
+  declare fullAsks: boolean | null;
+  declare connections: Set<Connection>;
+  declare waiting: Set<Connection>;
+  declare closing: Set<Connection>;
+  declare socket: nsIServerSocket;
+  declare port: number;
+
+  constructor(token: string, roles: Role[]) {
     this.token = token;
     /** The roles served now; a hello for any other is told `role-off`. */
     this.roles = roles;
     /**
      * Whether the discovery file says a new full connection asks (`fullAsks`); null while it
-     * is being written. @type {boolean | null}
+     * is being written.
      */
     this.fullAsks = false;
-    /** Authenticated. @type {Set<Connection>} */
+    /** Authenticated. */
     this.connections = new Set();
-    /** Waiting for a hello, oldest first. @type {Set<Connection>} */
+    /** Waiting for a hello, oldest first. */
     this.waiting = new Set();
-    /** Refused (busy) connections waiting to close. @type {Set<Connection>} */
+    /** Refused (busy) connections waiting to close. */
     this.closing = new Set();
     // Loopback only: Init(…, true, …) binds 127.0.0.1 (PR_IpAddrLoopback, AF_INET;
     // netwerk/base/nsServerSocket.cpp InitSpecialConnection). Port -1: the OS picks one.
@@ -1307,15 +1309,15 @@ class Server {
     this.port = this.socket.port;
   }
 
-  /** nsIServerSocketListener @param {unknown} _socket @param {nsISocketTransport} transport */
-  onSocketAccepted(_socket, transport) {
+  /** nsIServerSocketListener */
+  onSocketAccepted(_socket: unknown, transport: nsISocketTransport) {
     const connection = new Connection(this, transport);
     if (this.waiting.size >= MAX_WAITING) {
       // Evict the oldest waiting connection that has not spoken (else the oldest), answering
       // busy so its client can retry; it lingers in `closing` (not counted) until its client
       // closes or DRAIN_MS pass.
       const waiting = [...this.waiting];
-      const evicted = waiting.find((c) => !c.spoke()) ?? /** @type {Connection} */ (waiting[0]);
+      const evicted = waiting.find((c) => !c.spoke()) ?? (waiting[0] as Connection);
       this.waiting.delete(evicted);
       this.refuse(evicted, "busy", `evicted: ${MAX_WAITING} newer connections are waiting`);
     }
@@ -1327,9 +1329,8 @@ class Server {
    * Answer `code` and close. Up to MAX_CLOSING refused connections linger to let their client
    * read the answer (see Connection.fail); beyond that a flood gets the answer written and an
    * immediate close, so refused connections cannot pile up either.
-   * @param {Connection} connection @param {string} code @param {string} message
    */
-  refuse(connection, code, message) {
+  refuse(connection: Connection, code: string, message: string) {
     if (this.closing.size >= MAX_CLOSING) {
       connection.respond(null, { error: { code, message } });
       connection.closeAfterWrite = true;
@@ -1343,9 +1344,8 @@ class Server {
   /**
    * A switch flipped while running: serve `roles` from now on, and close every connection of a
    * role that went off (`:mcp off` ends the agents' connections, and with them their grants).
-   * @param {Role[]} roles
    */
-  setRoles(roles) {
+  setRoles(roles: Role[]) {
     this.roles = roles;
     // A ticket's connection does not depend on a switch: it ends with its ticket.
     for (const c of [...this.connections, ...this.waiting]) {
@@ -1361,8 +1361,7 @@ class Server {
   }
 }
 
-/** @type {Server | null} */
-let server = null;
+let server: Server | null = null;
 let initialised = false;
 /** quit-application-granted and the shutdown blocker are registered once per process. */
 let hooksAdded = false;
@@ -1372,8 +1371,7 @@ let watching = false;
 let quitting = false;
 /** Resolves once the first browser window has finished its delayed startup, or at shutdown. */
 let windowReady = Promise.resolve();
-/** @type {(() => void) | null} */
-let releaseWindowWait = null;
+let releaseWindowWait: (() => void) | null = null;
 /** start/stop run one after another, so quick pref flips settle in order. */
 let chain = Promise.resolve();
 
@@ -1413,7 +1411,7 @@ function removeDiscoveryFile() {
  * Vimma's version lets `vimma-ctl mcp` say it is older before it connects (spec ship-vimma-ctl,
  * behaviour 5). A build whose display version is not X.Y.Z leaves it out.
  */
-function discoveryOf(/** @type {Server} */ s) {
+function discoveryOf(s: Server) {
   const version = lazy.AppConstants.MOZ_APP_VERSION_DISPLAY;
   return {
     protocol: LATEST_PROTOCOL,
@@ -1473,9 +1471,8 @@ const wanted = () => enabledRoles().length > 0 || tickets.size > 0;
 /**
  * The ticket ends: its connection, and any still in its handshake, close at once, and the
  * listener stops if nothing else needs it.
- * @param {Ticket} ticket
  */
-function revoke(ticket) {
+function revoke(ticket: Ticket) {
   tickets.delete(ticket.id);
   for (const c of server ? [...server.connections, ...server.waiting] : []) {
     if (c.ticket === ticket) c.close();
@@ -1489,9 +1486,8 @@ function revoke(ticket) {
  * Atomically, and 0600 from the first byte: create the temporary file with mode 0600, write
  * into it (an "overwrite" write keeps the file's mode), then rename it over the real name.
  * IOUtils.writeJSON's tmpPath would create the temporary file 0644 first.
- * @param {ReturnType<typeof discoveryOf>} discovery
  */
-async function writeDiscovery(discovery) {
+async function writeDiscovery(discovery: ReturnType<typeof discoveryOf>) {
   const tmp = await IOUtils.createUniqueFile(PathUtils.profileDir, `${DISCOVERY_FILE}.tmp`, 0o600);
   try {
     await IOUtils.writeUTF8(tmp, JSON.stringify(discovery) + "\n");
@@ -1511,8 +1507,7 @@ async function stopServer() {
   s.stop();
 }
 
-/** @param {() => Promise<void> | void} step */
-function enqueue(step) {
+function enqueue(step: () => Promise<void> | void) {
   chain = chain.then(step).catch((e) => console.error("vimma control:", e));
   return chain;
 }
@@ -1531,16 +1526,14 @@ export const VimmaControl = {
    * run (whatever the pref says) and starts watching the pref, but the server starts only once
    * that window has finished its delayed startup: a client that sees the discovery file must
    * find a window to send keys to and report on (the e2e harness saw "no browser window").
-   * @param {BrowserWindow | { gBrowserInit?: { delayedStartupFinished?: boolean } }} win
    */
-  init(win) {
+  init(win: BrowserWindow | { gBrowserInit?: { delayedStartupFinished?: boolean } }) {
     if (initialised) return;
     initialised = true;
     const w = win;
     if (!w.gBrowserInit?.delayedStartupFinished) {
       windowReady = new Promise((resolve) => {
-        /** @param {unknown} subject */
-        const observer = (subject) => {
+        const observer = (subject: unknown) => {
           if (subject !== win) return;
           release();
         };
@@ -1594,21 +1587,31 @@ export const VimmaControl = {
    * reconnects by session id) until `revokeTicket`. Starts the listener if it is off. The
    * ticket goes only into the run's 0600 MCP configuration, for the CLI's `vimma-ctl mcp`
    * (security.md M53, M56): never a pref, a profile file, a log or a notice.
-   * @param {{ conn: string, state: import("./agent-commands.mjs").AgentConn, label: string,
-   *   onCommand?: (command: string) => string | null, onCommandEnd?: () => void,
-   *   onResult?: (command: string, args: Record<string, unknown>, result: unknown) => void }}
-   *   binding  the conversation's connection and state, the CLI's name for a notice, the run's
-   *   budget, told of each command before it reaches the gate, and what is told of each result
-   * @returns {Promise<{ ticket: string, port: number }>}
+   * @param binding  the conversation's connection and state, the CLI's name for a notice, the
+   *   run's budget, told of each command before it reaches the gate, and what is told of each
+   *   result
    */
-  async issueTicket({ conn, state, label, onCommand, onCommandEnd, onResult }) {
+  async issueTicket({
+    conn,
+    state,
+    label,
+    onCommand,
+    onCommandEnd,
+    onResult,
+  }: {
+    conn: string;
+    state: AgentConn;
+    label: string;
+    onCommand?: (command: string) => string | null;
+    onCommandEnd?: () => void;
+    onResult?: (command: string, args: Record<string, unknown>, result: unknown) => void;
+  }): Promise<{ ticket: string; port: number }> {
     if (quitting) throw new Error("Vimma is shutting down");
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
     const ticket = hex(bytes);
     const id = await hmacHex(ticket, TICKET_CONTEXT);
-    /** @type {Ticket} */
-    const t = {
+    const t: Ticket = {
       ticket,
       id,
       conn,
@@ -1633,21 +1636,20 @@ export const VimmaControl = {
 
   /**
    * The commands of `conn`'s tickets running now, pings aside (agent-chat-v2 V3).
-   * @param {string} conn
    */
-  ticketInFlight(conn) {
+  ticketInFlight(conn: string) {
     let n = 0;
     for (const t of tickets.values()) if (t.conn === conn) n += t.inFlight;
     return n;
   },
 
-  /** The run ended: its ticket and its connection go at once. @param {string} ticket */
-  revokeTicket(ticket) {
+  /** The run ended: its ticket and its connection go at once. */
+  revokeTicket(ticket: string) {
     for (const t of tickets.values()) if (t.ticket === ticket) revoke(t);
   },
 
-  /** Every ticket of a conversation's connection goes (a stop, a delete). @param {string} conn */
-  revokeTickets(conn) {
+  /** Every ticket of a conversation's connection goes (a stop, a delete). */
+  revokeTickets(conn: string) {
     for (const t of [...tickets.values()]) if (t.conn === conn) revoke(t);
   },
 
@@ -1659,10 +1661,11 @@ export const VimmaControl = {
   /**
    * Test-only: shut down, run `before` (e.g. leave a stale file), then start over as at app
    * startup with `win` as the first window.
-   * @param {BrowserWindow | { gBrowserInit?: { delayedStartupFinished?: boolean } }} win
-   * @param {() => Promise<unknown> | unknown} [before]
    */
-  async _restartForTests(win, before) {
+  async _restartForTests(
+    win: BrowserWindow | { gBrowserInit?: { delayedStartupFinished?: boolean } },
+    before?: () => Promise<unknown> | unknown,
+  ) {
     await this.shutdown();
     await before?.();
     initialised = false;
