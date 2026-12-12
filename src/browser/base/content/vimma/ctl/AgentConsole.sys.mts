@@ -37,18 +37,17 @@ import { inExtensionFrame } from "../host/extension-frames.mjs";
 import { MCP_CHANGED_TOPIC, MCP_ENABLED_PREF, McpHost } from "../host/mcp-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
-/** @import { ConsoleEntry, RequestLog } from "../core/agent-act.mjs" */
+import type { ConsoleEntry, RequestLog } from "../core/agent-act.mjs";
 
 /** How long the frames may take to answer: a hung page must not hold the read. */
 const FRAME_TIMEOUT_MS = 5000;
 
-/** Each agent tab's failed requests, by its browser id. @type {Map<number, RequestLog>} */
-const logs = new Map();
+/** Each agent tab's failed requests, by its browser id. */
+const logs: Map<number, RequestLog> = new Map();
 
 let initialised = false;
 
-/** @param {number | null | undefined} userContextId */
-function isAgentContainer(userContextId) {
+function isAgentContainer(userContextId: number | null | undefined) {
   const agent = WorkspaceStore.agent?.userContextId;
   if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
   // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
@@ -89,8 +88,7 @@ const TYPES = (() => {
     "WEB_TRANSPORT",
     "JSON",
   ];
-  /** @type {Map<number, string>} */
-  const names = new Map();
+  const names: Map<number, string> = new Map();
   for (const word of words) {
     const value = Ci.nsIContentPolicy[`TYPE_${word}`];
     if (typeof value === "number") names.set(value, word.toLowerCase());
@@ -109,30 +107,27 @@ const PRELOADS = new Set(
     .filter((value) => typeof value === "number"),
 );
 
-/** @param {nsIPrincipal | null | undefined} p */
-const isAddons = (p) =>
+const isAddons = (p: nsIPrincipal | null | undefined) =>
   !!p && (p.isExpandedPrincipal || !!p.addonPolicy || !!p.precursorPrincipal?.addonPolicy);
 
 /**
  * Whether an add-on made the request, not the page (F22; security.md M30): its content script
  * (whose principal is an expanded one, the page's and the add-on's), a frame of its own in the
  * page or one inside such a frame, or anything else an add-on's principal started.
- * @param {nsILoadInfo} loadInfo
  */
-const byAnAddon = (loadInfo) =>
+const byAnAddon = (loadInfo: nsILoadInfo) =>
   isAddons(loadInfo.triggeringPrincipal) ||
   isAddons(loadInfo.loadingPrincipal) ||
   inExtensionFrame(loadInfo.browsingContext);
 
-/** @param {unknown} subject  an nsIHttpChannel, stopped */
-function onStopRequest(subject) {
+/** @param subject an nsIHttpChannel, stopped */
+function onStopRequest(subject: unknown) {
   if (!McpHost.state.enabled) return;
-  /** @type {nsIHttpChannel} */
-  let channel;
+  let channel: nsIHttpChannel;
   try {
     // QueryInterface gives the object as the interface asked or throws, as a subject without it
     // does: either way the catch below.
-    const qi = /** @type {{ QueryInterface(iid: unknown): nsIHttpChannel }} */ (subject);
+    const qi = subject as { QueryInterface(iid: unknown): nsIHttpChannel };
     channel = qi.QueryInterface(Ci.nsIHttpChannel);
   } catch {
     return;
@@ -155,8 +150,7 @@ function onStopRequest(subject) {
   const error = Components.isSuccessCode(code) ? null : ChromeUtils.getXPCOMErrorName(code);
   const failed = requestFailure(status, error);
   if (!failed) return;
-  /** @type {{ spec: string }} */
-  let uri = channel.URI;
+  let uri: { spec: string } = channel.URI;
   try {
     // Without a user name and password a URL may carry.
     uri = Services.io.createExposableURI(uri);
@@ -192,14 +186,13 @@ function prune() {
   }
 }
 
-/** @param {unknown} subject @param {string} topic */
-function observe(subject, topic) {
+function observe(subject: unknown, topic: string) {
   if (topic === "http-on-stop-request") onStopRequest(subject);
   else if (topic === "browsing-context-discarded") {
     // A tab that closes discards its top context; a process switch replaces it under the same
     // browser id, which then still has a current one. The subject is the context
     // (BrowsingContext::Detach notifies with it).
-    const bc = /** @type {BrowsingContext | null} */ (subject);
+    const bc = subject as BrowsingContext | null;
     const id = bc?.browserId;
     if (!bc?.parent && id !== undefined && logs.has(id)) {
       Promise.resolve().then(prune);
@@ -212,17 +205,17 @@ function observe(subject, topic) {
  * each frame's child answers for its own document, at most a reply's worth, and the parent's
  * console service adds what Firefox logged there for those documents. A frame that has no actor,
  * fails or does not answer in time adds nothing. `omitted` counts what the frames left out.
- * @param {MozBrowser} browser @param {number} since
- * @returns {Promise<{ errors: ConsoleEntry[], omitted: number }>}
  */
-async function pageErrors(browser, since) {
+async function pageErrors(
+  browser: MozBrowser,
+  since: number,
+): Promise<{ errors: ConsoleEntry[]; omitted: number }> {
   // An add-on's frame in the page, and any frame inside one, is the add-on's, not the page's.
   const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
     .filter((bc) => !inExtensionFrame(bc))
     .slice(0, AGENT_CONSOLE.frames);
   const ids = new Set(frames.map((bc) => bc.currentWindowGlobal?.innerWindowId).filter(Boolean));
-  /** @type {ConsoleEntry[]} */
-  const out = [];
+  const out: ConsoleEntry[] = [];
   let omitted = 0;
   const answers = await AgentActors.agentConsole(browser, FRAME_TIMEOUT_MS, {
     since,
@@ -269,9 +262,8 @@ async function pageErrors(browser, since) {
 /**
  * `s` as well-formed Unicode: a lone surrogate becomes U+FFFD, so the reply is one line
  * vimma-ctl's strict parser accepts (security.md M7).
- * @param {string} s
  */
-const wf = (s) => s.toWellFormed();
+const wf = (s: string) => s.toWellFormed();
 
 export const AgentConsole = {
   /** Once per app (vimma.js): the observers stay for the session. */
@@ -288,9 +280,8 @@ export const AgentConsole = {
    * The errors and failed requests of the agent tab `browser` after `since` (F22, F24): Vimma's
    * clock at the read, each list wrapped in the untrusted-content delimiters, and how many
    * entries were left out.
-   * @param {MozBrowser} browser @param {number} since
    */
-  async read(browser, since) {
+  async read(browser: MozBrowser, since: number) {
     const time = Date.now();
     const { errors, omitted } = await pageErrors(browser, since);
     prune();
@@ -304,8 +295,8 @@ export const AgentConsole = {
     };
   },
 
-  /** Test-only: the failed requests logged for a tab. @param {number} browserId */
-  _requestsForTests(browserId) {
+  /** Test-only: the failed requests logged for a tab. */
+  _requestsForTests(browserId: number) {
     return [...(logs.get(browserId)?.entries ?? [])];
   },
 

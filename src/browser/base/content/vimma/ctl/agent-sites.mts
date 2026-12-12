@@ -13,14 +13,13 @@ import { hostsInText } from "../core/task-sites.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 
-/** @import { ConnId } from "../core/agent.mjs" */
+import type { ConnId } from "../core/agent.mjs";
 
 /**
  * The registrable domain of `host` (eTLD+1), in its ASCII form, or the host itself when it has
  * none (an address, a single label); "" for what is not a host.
- * @param {string} host
  */
-export function siteOfHost(host) {
+export function siteOfHost(host: string) {
   let ascii;
   try {
     ascii = new URL(`http://${host}/`).hostname;
@@ -34,11 +33,8 @@ export function siteOfHost(host) {
   }
 }
 
-/**
- * The site of an http or https address, or "" for any other.
- * @param {string} url
- */
-export function siteOfUrl(url) {
+/** The site of an http or https address, or "" for any other. */
+export function siteOfUrl(url: string) {
   try {
     const u = new URL(url);
     return u.protocol === "http:" || u.protocol === "https:" ? siteOfHost(u.hostname) : "";
@@ -48,31 +44,26 @@ export function siteOfUrl(url) {
 }
 
 /** The sites the user named in a conversation's messages, or gave it a tab of (T2). */
-/** @type {Map<ConnId, Set<string>>} */
-const userSites = new Map();
+const userSites: Map<ConnId, Set<string>> = new Map();
 
 /**
  * The user sent `text` to conversation `conn`: the hosts it names are the task's sites for as
  * long as the conversation is open (T2).
- * @param {ConnId} conn @param {string} text
  */
-export function noteUserText(conn, text) {
+export function noteUserText(conn: ConnId, text: string) {
   for (const host of hostsInText(text)) noteUserSite(conn, siteOfHost(host));
 }
 
-/**
- * The user gave conversation `conn` a tab on `site` (T2).
- * @param {ConnId} conn @param {string} site
- */
-export function noteUserSite(conn, site) {
+/** The user gave conversation `conn` a tab on `site` (T2). */
+export function noteUserSite(conn: ConnId, site: string) {
   if (!site) return;
   const sites = userSites.get(conn) ?? new Set();
   sites.add(site);
   userSites.set(conn, sites);
 }
 
-/** The conversation is gone. @param {ConnId} conn */
-export function forgetUserSites(conn) {
+/** The conversation is gone. */
+export function forgetUserSites(conn: ConnId) {
   userSites.delete(conn);
 }
 
@@ -81,9 +72,8 @@ export function forgetUserSites(conn) {
  * the conversation or gave it a tab of, a site of a service in force for it (a recorded service's
  * site, the host of a service's `base`, its `sites`), or the default search engine's. The gate
  * holds the others (T3).
- * @param {ConnId} conn @param {string} site
  */
-export function startsWith(conn, site) {
+export function startsWith(conn: ConnId, site: string) {
   if (!site) return false;
   if (userSites.get(conn)?.has(site)) return true;
   const search = SearchHost.defaultHost;
@@ -100,15 +90,21 @@ export function startsWith(conn, site) {
  * A load an agent addressed itself, while it has not yet made its first document (T6): the site
  * it was addressed to, whether another site is the task's, and what to do when one of its
  * redirects is stopped.
- * @typedef {{ site: string, taskSite: (site: string) => boolean, onStop: (host: string) => void,
- *   until: number, doc: number, stopped: string, wake: (() => void) | null }} Addressed  `doc`:
- *   the tab's document the load replaces, -1 for a new tab's initial one
  */
+interface Addressed {
+  site: string;
+  taskSite: (site: string) => boolean;
+  onStop: (host: string) => void;
+  until: number;
+  /** The tab's document the load replaces, -1 for a new tab's initial one. */
+  doc: number;
+  stopped: string;
+  wake: (() => void) | null;
+}
 
-/** By the browserId of the agent tab the load is in. @type {Map<number, Addressed>} */
-const addressed = new Map();
-/** @type {((subject: unknown) => void) | null} */
-let observer = null;
+/** By the browserId of the agent tab the load is in. */
+const addressed: Map<number, Addressed> = new Map();
+let observer: ((subject: unknown) => void) | null = null;
 
 /** How long a load stays watched at most: as long as an agent's step waits for a page. */
 const WATCH_MS = 30_000;
@@ -127,12 +123,11 @@ const TOPICS = [
  * the network does before it follows the redirect (`nsHttpChannel::ProcessResponse` notifies
  * these observers, then `ContinueProcessResponse1` handles a 3xx), so the next request is never
  * sent. A redirect the page's script makes is a new load, not watched.
- * @param {unknown} subject
  */
-function onResponse(subject) {
+function onResponse(subject: unknown) {
   let channel;
   try {
-    const qi = /** @type {{ QueryInterface(iid: unknown): nsIHttpChannel }} */ (subject);
+    const qi = subject as { QueryInterface(iid: unknown): nsIHttpChannel };
     channel = qi.QueryInterface(Ci.nsIHttpChannel);
   } catch {
     return;
@@ -150,10 +145,8 @@ function onResponse(subject) {
     forget(id);
     return;
   }
-  /** @type {number} */
-  let status;
-  /** @type {string} */
-  let location;
+  let status: number;
+  let location: string;
   try {
     status = channel.responseStatus;
     location = channel.getResponseHeader("Location");
@@ -179,8 +172,7 @@ function onResponse(subject) {
   }
 }
 
-/** @param {number} id */
-function forget(id) {
+function forget(id: number) {
   addressed.get(id)?.wake?.();
   addressed.delete(id);
   if (!addressed.size && observer) {
@@ -193,10 +185,12 @@ export const RedirectGuard = {
   /**
    * Watch the load an agent just addressed in `browser` to `site` (T6) until its first document
    * replaces the tab's current one, or WATCH_MS.
-   * @param {MozBrowser} browser @param {string} site
-   * @param {{ taskSite: (site: string) => boolean, onStop: (host: string) => void }} how
    */
-  watch(browser, site, { taskSite, onStop }) {
+  watch(
+    browser: MozBrowser,
+    site: string,
+    { taskSite, onStop }: { taskSite: (site: string) => boolean; onStop: (host: string) => void },
+  ) {
     const id = browser.browserId;
     if (!id) return;
     const now = Date.now();
@@ -222,10 +216,8 @@ export const RedirectGuard = {
   /**
    * Resolves with the host of a redirect the guard stopped in `browser`'s watched load, or ""
    * once the watch ends without one.
-   * @param {MozBrowser} browser
-   * @returns {Promise<string>}
    */
-  stopped(browser) {
+  stopped(browser: MozBrowser): Promise<string> {
     const watch = addressed.get(browser.browserId);
     if (!watch) return Promise.resolve("");
     if (watch.stopped) return Promise.resolve(watch.stopped);
@@ -238,8 +230,8 @@ export const RedirectGuard = {
     });
   },
 
-  /** The tab's watch ends (its step is over). @param {MozBrowser} browser */
-  end(browser) {
+  /** The tab's watch ends (its step is over). */
+  end(browser: MozBrowser) {
     forget(browser.browserId);
   },
 };

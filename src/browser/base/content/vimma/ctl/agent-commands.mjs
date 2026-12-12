@@ -11,9 +11,9 @@
 // nothing else. What an agent can reach is decided in
 // the browser, when each command runs (decision 7): a tab of the agent workspace **and** of its
 // container, in a normal window (private windows have no workspaces and are never enumerated);
-// agent-tabs.mjs holds that test. Every command but hello and ping asks through AgentGate first,
+// agent-tabs.mts holds that test. Every command but hello and ping asks through AgentGate first,
 // here (decision 12), and after the yes the tab and URL must still be the ones asked about, or
-// nothing happens (decision 19, agent-tabs.mjs's stillAsAsked, called by each handler here).
+// nothing happens (decision 19, agent-tabs.mts's stillAsAsked, called by each handler here).
 
 import {
   ACT_RATE,
@@ -5064,7 +5064,7 @@ export function builtinHello(conn, state, label) {
  * Tab ownership for the built-in agent (B17): giving a tab to a conversation (Behaviour 17),
  * releasing it and finding the one its agent used last (agent-chat-v2 Behaviours 17-18), a
  * deleted conversation's tabs going back to no one, and the tabs a restart left marked with a
- * conversation's stored id (Behaviour 20, V11). It stays here, not in agent-tabs.mjs, so that
+ * conversation's stored id (Behaviour 20, V11). It stays here, not in agent-tabs.mts, so that
  * the tab model has one importer (tools/layering/layers.ts, RESTRICTED): the built-in agent
  * reaches ownership through these calls only.
  */

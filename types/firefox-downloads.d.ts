@@ -1,5 +1,5 @@
 // The Firefox modules the agent's downloads (ctl/AgentDownloads.sys.mjs) and the agent pages'
-// hooks (ctl/AgentPages.sys.mjs) read lazily, with the members Vimma uses: LazyModules in
+// hooks (ctl/AgentPages.sys.mts) read lazily, with the members Vimma uses: LazyModules in
 // types/firefox.d.ts points at them. Their downloads are FirefoxDownload (types/firefox.d.ts).
 
 // engine/toolkit/components/downloads/DownloadPaths.sys.mjs

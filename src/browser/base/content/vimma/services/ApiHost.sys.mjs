@@ -2159,7 +2159,7 @@ function siteCookie(site, userContextId) {
  * @returns {nsICookie[]}
  */
 function siteJar(site, userContextId) {
-  // A conversation that has no container yet (agent-tabs.mjs NO_CONTAINER) holds no cookie.
+  // A conversation that has no container yet (agent-tabs.mts NO_CONTAINER) holds no cookie.
   if (!Number.isSafeInteger(userContextId) || userContextId <= 0) return [];
   /** @type {readonly nsICookie[]} */
   let cookies;
