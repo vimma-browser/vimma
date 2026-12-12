@@ -1,4 +1,4 @@
-## 23. Recorded site APIs (`services/ApiRecorder.sys.mjs`, `api/recorded-*.mjs`)
+## 23. Recorded site APIs (`services/ApiRecorder.sys.mts`, `api/recorded-*.mjs`)
 
 A recording watches the JSON requests a site's own pages make in the agent workspace and keeps
 their shapes, so that an agent can later call the few operations its task needs as structured

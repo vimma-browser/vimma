@@ -46,7 +46,7 @@ const req = (over: Record<string, unknown> = {}) =>
     ...over,
   }) as never;
 
-/** What the network answered, as services/api-net.mjs reports it. */
+/** What the network answered, as services/api-net.mts reports it. */
 const reply = (over: Record<string, unknown> = {}) => ({
   kind: "reply",
   status: 200,

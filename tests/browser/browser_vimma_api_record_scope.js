@@ -60,7 +60,7 @@ async function tabIn(userContextId, url, win = /** @type {BrowserWindow} */ (win
 
 /**
  * Vimma's own recorded call of `url` in the container `userContextId`, with the site's session
- * (services/api-net.mjs, docs/specs/recorded-apis.md behaviour 24); its session-only denies of
+ * (services/api-net.mts, docs/specs/recorded-apis.md behaviour 24); its session-only denies of
  * the local network are taken off afterwards.
  * @param {string} url @param {number} userContextId
  */

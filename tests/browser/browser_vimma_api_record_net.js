@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/recorded-apis.md behaviours 23 and 24, decision 11;
-// docs/security/12-agents-mcp.md M87. The agent APIs' channel (services/api-net.mjs) given a
+// docs/security/12-agents-mcp.md M87. The agent APIs' channel (services/api-net.mts) given a
 // `session` makes a recorded call: it carries the cookies of the container it is given and of no
 // other, with the site's own origin as its triggering principal and a referrer of the site, and
 // that origin holds the session-only deny of the loopback and local network permissions in that

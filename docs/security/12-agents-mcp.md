@@ -22,7 +22,7 @@ passes them the tab.
 In each frame, the agent's page work is `actors/agent-page.mts` (`AgentPage`): its listed
 elements (M25), its clicks, fills and submissions, run after the child's reply and checked again
 just before (M26 to M28), the wait for the page to settle, the in-place changes after a click
-(M26) and the console read (M30). The frame's child, `actors/VimmaChild.sys.mjs`, builds one and hands
+(M26) and the console read (M30). The frame's child, `actors/VimmaChild.sys.mts`, builds one and hands
 it the parent's `Vimma:Agent*` messages, and keeps what it shares with your hints: whether an
 element is still on the frame's page (M25) and the click itself, the same press your `f` sends
 (M26). `agent-page.mts` is restricted too: `VimmaChild` is its one importer, so no other module
@@ -2053,7 +2053,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`agent_tabs_list_no_temporary_tab`](../../tests/browser/browser_vimma_temporary_containers.js)
 - M69. An agent API request ([agent-apis](../specs/agent-apis.md) behaviours 4, 13 and 14,
   decisions 3 to 5; `agent-api-call`, and the description download `agent-api-find` and
-  `:api refresh` start) **must** be made only by `services/api-net.mjs`, which only `ApiHost`
+  `:api refresh` start) **must** be made only by `services/api-net.mts`, which only `ApiHost`
   imports (`RESTRICTED` in `tools/layering/layers.ts`), and only for a service in force in
   `apis/`: to the address `buildRequest` built from the service's index and confined to `base`
   (origin and path, each path argument one encoded segment; M8's re-check: the entry must still
@@ -2373,7 +2373,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`no file and no try, or a token bound to another origin than base names now`](../../packages/vimma-core/test/api-list.test.ts)
-  `services/ApiKeys.sys.mjs` reads and writes these logins, and only `ApiHost` imports it
+  `services/ApiKeys.sys.mts` reads and writes these logins, and only `ApiHost` imports it
   (`RESTRICTED` in `tools/layering/layers.ts`). `ApiHost` **must** attach a token only to a
   request of M69 for its own service, only when the request's address is under the service's
   `base` (origin and path, checked again beside the token) and the token was stored for that
@@ -3203,7 +3203,7 @@ https://api.github.com/repos/o/r/issues/32/labels (allowed, 3 of 10)`), also for
   the call's principal holds is set for the site's origin in the call's container and in no
   other, so it also stops that origin's pages there, and no other container's.
 
-  On the channel (`services/api-net.mjs`, a request given `session`): the request is made with the
+  On the channel (`services/api-net.mts`, a request given `session`): the request is made with the
   origin attributes of the
   container its caller passes, which `ApiNet` never chooses, and is refused before its channel
   opens when that container is none (0, whose jar holds the user's own sign-ins) or an id that

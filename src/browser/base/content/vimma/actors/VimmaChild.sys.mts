@@ -32,54 +32,104 @@ import { dispatchAsPage } from "./page-events.mjs";
 import { DocumentHover } from "./hover.mjs";
 import { loginFieldReply, loginListReply, openLoginList } from "./login-field.mjs";
 
-/** @import { EditableDescriptor } from "../core/editable.mjs" */
+import type { EditableDescriptor } from "../core/editable.mjs";
+import type { FieldSnapshot } from "../core/suggestions.mjs";
+import type { BlockMessage } from "./block.mjs";
+import type { PdfOutlineMessage, PdfStateMessage } from "./pdf-view.mjs";
 
 /**
  * A message the parent (host/VimmaParent.sys.mjs) sends this child, by name, with its data as
  * the parent sends it. Each handler still checks what it reads, as before: the types say what
  * is sent, not what has been checked.
- * @typedef {{ name: "Vimma:Scroll", data: { kind: Parameters<PageScroll["scroll"]>[0],
- *     count: number, instant?: boolean, step?: unknown } }
- *   | { name: "Vimma:PdfTheme", data: { css?: unknown } | undefined }
- *   | { name: "Vimma:PdfOp", data: unknown }
- *   | { name: "Vimma:PdfLinkPage", data: { gen?: unknown, id?: unknown } | undefined }
- *   | { name: "Vimma:Blur", data: { gen?: unknown, keys?: unknown } | undefined }
- *   | { name: "Vimma:FocusInput", data: { count?: number } | undefined }
- *   | { name: "Vimma:Edit", data: { command: string } }
- *   | { name: "Vimma:Selection", data: { max?: unknown } | undefined }
- *   | { name: "Vimma:ScrollTo", data: Parameters<PageScroll["scrollTo"]>[0] }
- *   | { name: "Vimma:ScrollAreaPick", data: { index?: unknown } | undefined }
- *   | { name: "Vimma:Grep", data: Parameters<GrepPage["search"]>[0] }
- *   | { name: "Vimma:GrepPreview", data: Parameters<GrepPage["preview"]>[0] }
- *   | { name: "Vimma:GrepJump", data: Parameters<GrepPage["jump"]>[0] }
- *   | { name: "Vimma:CollectHints", data: { gen: number, linksOnly: boolean, blocks?: boolean,
- *       texts?: boolean, elements?: boolean, hover?: boolean, hoverToo?: boolean,
- *       filterTexts?: boolean } }
- *   | { name: "Vimma:HintsMoved", data: { gen?: unknown, x?: unknown, y?: unknown,
- *       dx?: unknown, dy?: unknown, shift?: unknown, other?: unknown } | undefined }
- *   | { name: "Vimma:ActivateHint", data: { gen: number, id: number } }
- *   | { name: "Vimma:Hover", data: { op?: unknown, gen?: unknown, id?: unknown } | undefined }
- *   | { name: "Vimma:HoverEmbedder", data: { op?: unknown, frame?: unknown } | undefined }
- *   | { name: "Vimma:AgentElement", data: Parameters<AgentPage["element"]>[0] }
- *   | { name: "Vimma:AgentQuiet", data: Parameters<AgentPage["quiet"]>[0] }
- *   | { name: "Vimma:AgentConsole", data: Parameters<AgentPage["consoleEntries"]>[0] }
- *   | { name: "Vimma:AgentStorage", data: Parameters<AgentPage["pageStorage"]>[0] }
- *   | { name: "Vimma:Caret", data: unknown }
- *   | { name: "Vimma:LinkUrls", data: { from?: unknown } | null | undefined }
- *   | { name: "Vimma:Block", data: BlockMessage }
- *   | { name: "Vimma:LoginList", data: { field?: unknown, frames?: unknown } | undefined }
- *   | { name: "Vimma:PdfZoom" | "Vimma:PdfWhere" | "Vimma:ScrollFraction" | "Vimma:FocusLast"
- *       | "Vimma:SuggestionsOpen" | "Vimma:ScrollPosition" | "Vimma:FindAnchor"
- *       | "Vimma:FindClosed" | "Vimma:FindStep" | "Vimma:GrepEnd" | "Vimma:AgentCards" | "Vimma:AgentSecretFields"
- *       | "Vimma:AgentTotal" | "Vimma:AgentSensitiveShown" | "Vimma:AgentOutline"
- *       | "Vimma:AgentText" | "Vimma:Painted" | "Vimma:LoginField" | "Vimma:LoginOpen"
- *       | "Vimma:ScrollAreas" | "Vimma:ScrollAreaClear" | "Vimma:ReportFocus", data?: unknown }}
- *   ChildMessage
  */
-/** @import { BlockMessage } from "./block.mjs" */
-/** @import { PdfOutlineMessage, PdfStateMessage } from "./pdf-view.mjs" */
+export type ChildMessage =
+  | {
+      name: "Vimma:Scroll";
+      data: {
+        kind: Parameters<PageScroll["scroll"]>[0];
+        count: number;
+        instant?: boolean;
+        step?: unknown;
+      };
+    }
+  | { name: "Vimma:PdfTheme"; data: { css?: unknown } | undefined }
+  | { name: "Vimma:PdfOp"; data: unknown }
+  | { name: "Vimma:PdfLinkPage"; data: { gen?: unknown; id?: unknown } | undefined }
+  | { name: "Vimma:Blur"; data: { gen?: unknown; keys?: unknown } | undefined }
+  | { name: "Vimma:FocusInput"; data: { count?: number } | undefined }
+  | { name: "Vimma:Edit"; data: { command: string } }
+  | { name: "Vimma:Selection"; data: { max?: unknown } | undefined }
+  | { name: "Vimma:ScrollTo"; data: Parameters<PageScroll["scrollTo"]>[0] }
+  | { name: "Vimma:ScrollAreaPick"; data: { index?: unknown } | undefined }
+  | { name: "Vimma:Grep"; data: Parameters<GrepPage["search"]>[0] }
+  | { name: "Vimma:GrepPreview"; data: Parameters<GrepPage["preview"]>[0] }
+  | { name: "Vimma:GrepJump"; data: Parameters<GrepPage["jump"]>[0] }
+  | {
+      name: "Vimma:CollectHints";
+      data: {
+        gen: number;
+        linksOnly: boolean;
+        blocks?: boolean;
+        texts?: boolean;
+        elements?: boolean;
+        hover?: boolean;
+        hoverToo?: boolean;
+        filterTexts?: boolean;
+      };
+    }
+  | {
+      name: "Vimma:HintsMoved";
+      data:
+        | {
+            gen?: unknown;
+            x?: unknown;
+            y?: unknown;
+            dx?: unknown;
+            dy?: unknown;
+            shift?: unknown;
+            other?: unknown;
+          }
+        | undefined;
+    }
+  | { name: "Vimma:ActivateHint"; data: { gen: number; id: number } }
+  | { name: "Vimma:Hover"; data: { op?: unknown; gen?: unknown; id?: unknown } | undefined }
+  | { name: "Vimma:HoverEmbedder"; data: { op?: unknown; frame?: unknown } | undefined }
+  | { name: "Vimma:AgentElement"; data: Parameters<AgentPage["element"]>[0] }
+  | { name: "Vimma:AgentQuiet"; data: Parameters<AgentPage["quiet"]>[0] }
+  | { name: "Vimma:AgentConsole"; data: Parameters<AgentPage["consoleEntries"]>[0] }
+  | { name: "Vimma:AgentStorage"; data: Parameters<AgentPage["pageStorage"]>[0] }
+  | { name: "Vimma:Caret"; data: unknown }
+  | { name: "Vimma:LinkUrls"; data: { from?: unknown } | null | undefined }
+  | { name: "Vimma:Block"; data: BlockMessage }
+  | { name: "Vimma:LoginList"; data: { field?: unknown; frames?: unknown } | undefined }
+  | {
+      name:
+        | "Vimma:PdfZoom"
+        | "Vimma:PdfWhere"
+        | "Vimma:ScrollFraction"
+        | "Vimma:FocusLast"
+        | "Vimma:SuggestionsOpen"
+        | "Vimma:ScrollPosition"
+        | "Vimma:FindAnchor"
+        | "Vimma:FindClosed"
+        | "Vimma:FindStep"
+        | "Vimma:GrepEnd"
+        | "Vimma:AgentCards"
+        | "Vimma:AgentSecretFields"
+        | "Vimma:AgentTotal"
+        | "Vimma:AgentSensitiveShown"
+        | "Vimma:AgentOutline"
+        | "Vimma:AgentText"
+        | "Vimma:Painted"
+        | "Vimma:LoginField"
+        | "Vimma:LoginOpen"
+        | "Vimma:ScrollAreas"
+        | "Vimma:ScrollAreaClear"
+        | "Vimma:ReportFocus";
+      data?: unknown;
+    };
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -102,11 +152,8 @@ const VOID_LEAVES = new Set(["br", "hr", "img", "input", "wbr", "embed", "video"
  * Whether `sel` is collapsed at the start of `root`'s text: the state a focus leaves a field in
  * that neither the user nor the page put a caret in. In an editor (`html`), collapsible white
  * space before the first block is no text: the focus may put the caret before it.
- * @param {Selection | null} sel
- * @param {Element | null} root
- * @param {boolean} [html]
  */
-function atStart(sel, root, html = false) {
+function atStart(sel: Selection | null, root: Element | null, html = false) {
   if (!sel || !root || sel.rangeCount !== 1 || !sel.isCollapsed || !sel.anchorNode) return false;
   if (!root.contains(sel.anchorNode)) return false;
   const before = root.ownerDocument.createRange();
@@ -133,12 +180,11 @@ const NOT_EDITOR_TEXT = new Set([
 /**
  * Whether `node` holds text the caret can end at: an element that is rendered and not one of
  * NOT_EDITOR_TEXT, or text beyond collapsible white space.
- * @param {Node} node
  */
-function holdsCaret(node) {
+function holdsCaret(node: Node) {
   if (node.nodeType === 3) return NOT_COLLAPSIBLE.test(node.nodeValue ?? "");
   if (node.nodeType !== 1) return false;
-  const el = /** @type {Element} */ (node);
+  const el = node as Element;
   return !NOT_EDITOR_TEXT.has(el.localName) && el.checkVisibility();
 }
 
@@ -148,18 +194,15 @@ function holdsCaret(node) {
  * the end of the last text, inside the last block, not after it, so typed text joins that line.
  * A non-editable element (a mention chip) is a leaf the caret goes after, as HTMLEditUtils'
  * TreatNonEditableNodeAsLeafNode makes it: inside it, typing does nothing.
- * @param {Element} root
- * @returns {{ node: Node, offset: number }}
  */
-function endOfLastLeaf(root) {
-  /** @type {Node} */
-  let node = root;
+function endOfLastLeaf(root: Element): { node: Node; offset: number } {
+  let node: Node = root;
   for (;;) {
     let child = node.lastChild;
     while (child && !holdsCaret(child)) child = child.previousSibling;
     if (!child) return { node, offset: node.childNodes.length };
-    if (child.nodeType === 3) return { node: child, offset: /** @type {Text} */ (child).length };
-    const el = /** @type {HTMLElement} */ (child);
+    if (child.nodeType === 3) return { node: child, offset: (child as Text).length };
+    const el = child as HTMLElement;
     const index = Array.prototype.indexOf.call(node.childNodes, child);
     if (!el.isContentEditable) return { node, offset: index + 1 };
     if (VOID_LEAVES.has(el.localName)) return { node, offset: index };
@@ -167,12 +210,8 @@ function endOfLastLeaf(root) {
   }
 }
 
-/**
- * The focused element, through open and closed shadow roots.
- * @param {Document} doc
- * @returns {Element | null}
- */
-function deepActiveElement(doc) {
+/** The focused element, through open and closed shadow roots. */
+function deepActiveElement(doc: Document): Element | null {
   let el = doc.activeElement;
   while (el?.openOrClosedShadowRoot?.activeElement) el = el.openOrClosedShadowRoot.activeElement;
   return el;
@@ -183,10 +222,8 @@ function deepActiveElement(doc) {
  * `dialog` or `alertdialog` that can take focus and is not editable; else null. A native
  * `<dialog>` is left out: the
  * browser's own cancel closes it on Esc wherever focus is in it.
- * @param {Element} el
- * @returns {Element | null}
  */
-function dialogAround(el) {
+function dialogAround(el: Element): Element | null {
   for (let p = parentOf(el); p; p = parentOf(p)) {
     if (p.localName === "dialog") return null;
     if (!DIALOG_ROLES.has(roleOf(p))) continue;
@@ -200,18 +237,17 @@ function dialogAround(el) {
 /** The ARIA roles of a dialog. */
 const DIALOG_ROLES = new Set(["dialog", "alertdialog"]);
 
-/** @param {Element} el  its first ARIA role token, lower case, or "" */
-const roleOf = (el) => (el.getAttribute("role") ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+/** Its first ARIA role token, lower case, or "". */
+const roleOf = (el: Element) =>
+  (el.getAttribute("role") ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 
 /**
  * A field as core suggestions.ts reads it (docs/specs/page-suggestions.md decision 4): its
  * role, aria-expanded, and the elements its aria-controls and aria-owns name, looked up in its
  * own tree (a shadow root or the document).
- * @param {Element} el
- * @returns {import("../core/suggestions.mjs").FieldSnapshot}
  */
-function fieldSnapshot(el) {
-  const root = /** @type {Document | ShadowRoot} */ (el.getRootNode());
+function fieldSnapshot(el: Element): FieldSnapshot {
+  const root = el.getRootNode() as Document | ShadowRoot;
   const ids = `${el.getAttribute("aria-controls") ?? ""} ${el.getAttribute("aria-owns") ?? ""}`
     .split(/\s+/)
     .filter(Boolean)
@@ -230,31 +266,21 @@ function fieldSnapshot(el) {
   return { role: roleOf(el), expanded: el.getAttribute("aria-expanded") ?? "", popups };
 }
 
-/**
- * The nearest ancestor with role="combobox" (the ARIA 1.1 wrapper), across shadow roots.
- * @param {Element} el
- * @returns {Element | null}
- */
-function comboboxAncestor(el) {
-  /** @type {Node | null} */
-  let node = el.parentNode;
+/** The nearest ancestor with role="combobox" (the ARIA 1.1 wrapper), across shadow roots. */
+function comboboxAncestor(el: Element): Element | null {
+  let node: Node | null = el.parentNode;
   while (node) {
-    if (node.nodeType === 1 && roleOf(/** @type {Element} */ (node)) === "combobox") {
-      return /** @type {Element} */ (node);
+    if (node.nodeType === 1 && roleOf(node as Element) === "combobox") {
+      return node as Element;
     }
-    node = node.parentNode ?? /** @type {ShadowRoot} */ (node).host ?? null;
+    node = node.parentNode ?? (node as ShadowRoot).host ?? null;
   }
   return null;
 }
 
-/**
- * @param {Element} el
- * @returns {EditableDescriptor}
- */
-function describe(el) {
+function describe(el: Element): EditableDescriptor {
   const doc = el.ownerDocument;
-  /** @type {EditableDescriptor} */
-  const d = {
+  const d: EditableDescriptor = {
     tagName: el.localName,
     disabled: el.matches(":disabled"),
     role: el.getAttribute("role"),
@@ -263,21 +289,20 @@ function describe(el) {
     designMode: doc.designMode === "on",
     classes: [...el.classList],
   };
-  const html = /** @type {HTMLInputElement} */ (el);
+  const html = el as HTMLInputElement;
   if (el.localName === "input") d.type = html.type;
   if (el.localName === "input" || el.localName === "textarea") d.readOnly = html.readOnly;
   if (typeof html.isContentEditable === "boolean") d.isContentEditable = html.isContentEditable;
   return d;
 }
 
-/** @param {EventTarget | null} t @returns {t is Node} */
-const isNode = (t) => !!t && "nodeType" in t;
+const isNode = (t: EventTarget | null): t is Node => !!t && "nodeType" in t;
 
 /** How often, in ms, a collection waiting for its page's first size looks again (#sized). */
 const SIZE_POLL_MS = 25;
 
-/** Whether the frame has been given a viewport size. @param {Window} win */
-function hasSize(win) {
+/** Whether the frame has been given a viewport size. */
+function hasSize(win: Window) {
   const { vw, vh } = viewportSize(win);
   return vw > 0 && vh > 0;
 }
@@ -287,12 +312,8 @@ const NO_MATCH = "\uffff";
 /** nsITypeAheadFind.FIND_INITIAL: a new search, as typing in the find bar starts. */
 const FIND_INITIAL = 0;
 
-/**
- * Whether the selection is a range at least partly inside the viewport.
- * @param {Selection} sel
- * @param {Window} win
- */
-function selectionOnScreen(sel, win) {
+/** Whether the selection is a range at least partly inside the viewport. */
+function selectionOnScreen(sel: Selection, win: Window) {
   if (!sel.rangeCount || sel.isCollapsed) return false;
   const r = sel.getRangeAt(0).getBoundingClientRect();
   return r.bottom > 0 && r.top < win.innerHeight;
@@ -328,43 +349,38 @@ const TYPED_INPUT = new Set([
   "insertFromDrop",
 ]);
 
-/**
- * @param {unknown} n
- * @returns {n is number}
- */
-const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isIndex = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /**
  * Whether `el` is a link or inside one, through shadow roots to their hosts: a press on it
  * passes through the link, whose handling sets the window's link preview.
- * @param {Element} el
  */
-function inLink(el) {
-  /** @type {Element | null} */
-  let n = el;
+function inLink(el: Element) {
+  let n: Element | null = el;
   while (n) {
     if (n.matches(":any-link")) return true;
-    n = n.parentElement ?? /** @type {ShadowRoot | null} */ (n.parentNode)?.host ?? null;
+    n = n.parentElement ?? (n.parentNode as ShadowRoot | null)?.host ?? null;
   }
   return false;
 }
 
-/**
- * Where an element's border box starts in the viewport.
- * @param {Element} el
- */
-function corner(el) {
+/** Where an element's border box starts in the viewport. */
+function corner(el: Element) {
   const r = el.getBoundingClientRect();
   return { x: r.x, y: r.y };
 }
 
-/**
- * No hint collection: what `#hints` holds before the first one and after a label was followed.
- * @type {{ gen: number, els: WeakRef<Element>[], at: { x: number, y: number }[],
- *   frames: { el: WeakRef<Element>, at: { x: number, y: number } }[],
- *   page: { x: number, y: number } }}
- */
-const HINTS_NONE = { gen: -1, els: [], at: [], frames: [], page: { x: 0, y: 0 } };
+/** The user's last hint collection in a frame (VimmaChild #hints). */
+type Hints = {
+  gen: number;
+  els: WeakRef<Element>[];
+  at: { x: number; y: number }[];
+  frames: { el: WeakRef<Element>; at: { x: number; y: number } }[];
+  page: { x: number; y: number };
+};
+
+/** No hint collection: what `#hints` holds before the first one and after a label was followed. */
+const HINTS_NONE: Hints = { gen: -1, els: [], at: [], frames: [], page: { x: 0, y: 0 } };
 
 export class VimmaChild extends JSWindowActorChild {
   /**
@@ -372,9 +388,8 @@ export class VimmaChild extends JSWindowActorChild {
    * submission calls just before its own check, so that a test can change the form in the one
    * moment a busy page could. Only chrome code in the content process can set it, and it is read
    * only in automation (`Cu.isInAutomation`), never in a release; null otherwise.
-   * @type {string | null}
    */
-  static _beforeSubmitCheckForTests = null;
+  static _beforeSubmitCheckForTests: string | null = null;
 
   /**
    * Test-only (browser_vimma_mcp_follow.js): how many hint collections in this process wait for
@@ -386,9 +401,8 @@ export class VimmaChild extends JSWindowActorChild {
    * Test-only (browser_vimma_mcp_follow.js): how often, in ms, a collection waiting for its
    * page's size looks again, instead of SIZE_POLL_MS, so that a test can order two collections.
    * Read only in automation (`Cu.isInAutomation`); null otherwise.
-   * @type {number | null}
    */
-  static _sizePollMsForTests = null;
+  static _sizePollMsForTests: number | null = null;
 
   /** Scrolling in this frame (docs/specs/m1-actor-insert-scroll.md). */
   #scroll = new PageScroll(
@@ -403,7 +417,7 @@ export class VimmaChild extends JSWindowActorChild {
    * each subframe was (`frames`: their targets move with them) and where the page was scrolled
    * to (`page`).
    */
-  #hints = HINTS_NONE;
+  #hints: Hints = HINTS_NONE;
   /** The agent's page work in this frame (docs/specs/mcp-forms.md, mcp-checkpoints.md). */
   #agent = new AgentPage(this, {
     onPage: (el) => this.#onPage(el),
@@ -426,8 +440,8 @@ export class VimmaChild extends JSWindowActorChild {
   #caret = new Caret();
   /** Element focus in this document (docs/specs/element-focus.md). */
   #block = new BlockFocus();
-  /** @type {PdfView | null} the pdf.js viewer's adapter, in its top document only */
-  #pdf = null;
+  /** the pdf.js viewer's adapter, in its top document only */
+  #pdf: PdfView | null = null;
   /**
    * How many `Vimma:PdfOp` messages this actor has received, whether or not they reached the
    * viewer: the state report carries it, so the parent knows which report came after an
@@ -441,27 +455,24 @@ export class VimmaChild extends JSWindowActorChild {
     selCon: () => this.#selCon(),
   });
   /** The document's selection while a listener for mouse selections is on it. */
-  /** @type {Selection | null} */
-  #watched = null;
+  #watched: Selection | null = null;
   /** A drag and drop started since the last mousedown: its end is no selection gesture. */
   #dragging = false;
-  /** @type {WeakRef<Element> | null} the text field that last took focus here, for `i` */
-  #lastField = null;
+  /** the text field that last took focus here, for `i` */
+  #lastField: WeakRef<Element> | null = null;
   /**
    * The editable elements the user has been in on this page (a key, a click, a focus from their
    * input): `i` and `gi` keep their caret, and put any other field's at the end of its text
    * (docs/specs/insert-focus.md, behaviour 9).
-   * @type {WeakSet<Element>}
    */
-  #userFields = new WeakSet();
+  #userFields: WeakSet<Element> = new WeakSet();
   /** This actor is focusing an element (`i`, a hint): the focus is the user's, not the find's. */
   #focusing = false;
   /**
    * The dialog Esc's blur is focusing (#blur): its own focusin is a recheck. Another element a
    * page's handler focuses meanwhile is the page's focus, reported as a focusin.
-   * @type {Element | null}
    */
-  #dialogFocusing = null;
+  #dialogFocusing: Element | null = null;
   /**
    * An agent's press is running (#press): the page's listeners for its trusted click() run as
    * "handling user input" (EventListenerManager::HandleEventInternal pushes it for every trusted
@@ -481,9 +492,11 @@ export class VimmaChild extends JSWindowActorChild {
    * arrived. The content process usually handles input before other messages, so a key typed
    * right after Esc can reach the page before Esc's blur does; the blur then must not take the
    * focus that key gave (#850, insert-focus behaviour 8). No key itself is kept.
-   * @type {{ count: number, focus: { n: number, el: WeakRef<Element> | null }[] }}
    */
-  #keys = { count: 0, focus: [] };
+  #keys: { count: number; focus: { n: number; el: WeakRef<Element> | null }[] } = {
+    count: 0,
+    focus: [],
+  };
   /**
    * No trusted keyup has come since this document's last keydown: that key's keypress may still
    * be on its way (#blurAfterKeys). A keyup, its own or another key's, comes after it. A keyup
@@ -494,32 +507,26 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * Esc's blur (Vimma:Blur's data) while it waits for the key events sent before it
    * (#blurAfterKeys); null otherwise.
-   * @type {{ gen?: unknown, keys?: unknown } | null}
    */
-  #heldBlur = null;
+  #heldBlur: { gen?: unknown; keys?: unknown } | null = null;
   /** How many of Vimma's messages wait behind a held blur (receiveMessage). */
   #waiting = 0;
   /** How many of them are blurs (a second Esc): the user has left the field (#findAnchor). */
   #blursWaiting = 0;
   /** The document is going away (didDestroy): a held blur or message is dropped. */
   #gone = false;
-  /** @type {WeakRef<HTMLInputElement> | null} the text field a find focused and we blurred */
-  #findMatchField = null;
+  /** the text field a find focused and we blurred */
+  #findMatchField: WeakRef<HTMLInputElement> | null = null;
   /**
-   * @type {WeakRef<Element> | null} the text field whose focus the current find step gave back
-   * (#442): the finder still names it as its match, but it focuses it only once per step, so a
-   * later focus there (the page's script) is not the find's. Vimma:FindStep starts a step.
+   * the text field whose focus the current find step gave back (#442): the finder still names
+   * it as its match, but it focuses it only once per step, so a later focus there (the page's
+   * script) is not the find's. Vimma:FindStep starts a step.
    */
-  #findGaveBack = null;
+  #findGaveBack: WeakRef<Element> | null = null;
   /** Tells the parent about a selection the user made with the mouse (spec m1-copy-mode). */
   #selectionListener = {
     QueryInterface: ChromeUtils.generateQI(["nsISelectionListener"]),
-    /**
-     * @param {Document} _doc
-     * @param {Selection} sel
-     * @param {number} reason
-     */
-    notifySelectionChanged: (_doc, sel, reason) => {
+    notifySelectionChanged: (_doc: Document, sel: Selection, reason: number) => {
       // Firefox ends every mouse selection (drag, double and triple click, shift+click) with a
       // MOUSEUP_REASON notification (nsFrameSelection::SetDragState); a script's has JS_REASON.
       if (!(reason & MOUSEUP_REASON) || reason & JS_REASON) return;
@@ -558,10 +565,8 @@ export class VimmaChild extends JSWindowActorChild {
 
   /**
    * The adapter's state or outline message; its timer can fire while the document goes away.
-   * @param {PdfStateMessage | PdfOutlineMessage} data
-   * @param {string} [name]
    */
-  #sendPdf(data, name = "Vimma:PdfState") {
+  #sendPdf(data: PdfStateMessage | PdfOutlineMessage, name = "Vimma:PdfState") {
     try {
       this.sendAsyncMessage(name, data);
     } catch {
@@ -628,8 +633,7 @@ export class VimmaChild extends JSWindowActorChild {
     return !!el && el !== doc.body && isEditable(describe(el)).editable;
   }
 
-  /** @param {Event} event */
-  handleEvent(event) {
+  handleEvent(event: Event) {
     if (event.type === "pagehide") {
       // Registered for trusted events only; checked again, as a forged one could skip a step.
       if (!event.isTrusted) return;
@@ -647,7 +651,7 @@ export class VimmaChild extends JSWindowActorChild {
       return;
     }
     if (event.type === "wheel") {
-      this.#scroll.wheeled(/** @type {WheelEvent} */ (event));
+      this.#scroll.wheeled(event as WheelEvent);
       return;
     }
     const doc = this.document;
@@ -655,9 +659,9 @@ export class VimmaChild extends JSWindowActorChild {
       case "focusin": {
         this.#scroll.focusMoved();
         // Unretargeted: the element itself, also inside an open or closed shadow root.
-        const target = /** @type {Element | null} */ (event.originalTarget);
+        const target = event.originalTarget as Element | null;
         if (target && this.#focusedByFind(target)) {
-          this.#unfocusFindMatch(/** @type {HTMLInputElement} */ (target));
+          this.#unfocusFindMatch(target as HTMLInputElement);
           return;
         }
         const el = target?.nodeType === 1 ? target : deepActiveElement(doc);
@@ -700,7 +704,7 @@ export class VimmaChild extends JSWindowActorChild {
         // Stopped, not prevented: a prevented keypress reads as one the page took. And stopped
         // for this target's later listeners too: a contenteditable's editor listens on this
         // same target, the window's parent (HTMLEditor::GetDOMEventTarget), after this actor.
-        const e = /** @type {KeyboardEvent & { multipleActionsPrevented: boolean }} */ (event);
+        const e = event as KeyboardEvent & { multipleActionsPrevented: boolean };
         if (!e.isTrusted || !e.multipleActionsPrevented || e.defaultPrevented) return;
         if (this.#suggestionsOpen()) e.stopImmediatePropagation();
         return;
@@ -708,7 +712,7 @@ export class VimmaChild extends JSWindowActorChild {
       case "focusout":
         // Focus moving to another element of this document reports its own focusin; checking
         // in between would flicker insert → normal → insert.
-        if (/** @type {FocusEvent} */ (event).relatedTarget) return;
+        if ((event as FocusEvent).relatedTarget) return;
         this.#recheck();
         return;
       case "focus": {
@@ -762,7 +766,7 @@ export class VimmaChild extends JSWindowActorChild {
       case "beforeinput": {
         // Text typed, composed, pasted or dropped into an editor. An agent's fill sets values
         // with setUserInput, whose beforeinput is insertReplacementText, never one of these.
-        const type = /** @type {InputEvent} */ (event).inputType;
+        const type = (event as InputEvent).inputType;
         if (event.isTrusted && TYPED_INPUT.has(type)) this.#noteTyping(false);
         return;
       }
@@ -791,9 +795,8 @@ export class VimmaChild extends JSWindowActorChild {
    * bar closes on it (Finder.focusContent) or `n` reaches it while the page has focus
    * (nsTypeAheadFind focuses the field itself). No user input is being handled then, and the
    * finder's last match is in this very field.
-   * @param {Element} el
    */
-  #focusedByFind(el) {
+  #focusedByFind(el: Element) {
     if (this.#focusing || this.contentWindow?.windowUtils.isHandlingUserInput) return false;
     return this.#foundEditable() === el && this.#findGaveBack?.deref() !== el;
   }
@@ -813,9 +816,8 @@ export class VimmaChild extends JSWindowActorChild {
    * Gives back the focus a find put into a text field, and keeps its match highlighted: the
    * tab stays in normal mode, `n` and `N` go on from the match (the finder starts from the
    * field's selection), and no key types into the field.
-   * @param {HTMLInputElement} el
    */
-  #unfocusFindMatch(el) {
+  #unfocusFindMatch(el: HTMLInputElement) {
     // Where the find bar's close focuses the field, it then collapses the field's selection
     // (Finder.focusContent): the match is the selection now, before that.
     const { selectionStart: start, selectionEnd: end } = el;
@@ -837,9 +839,8 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * Draws the match in a blurred text field the way the finder draws one: blurring hides the
    * field's selection, and the finder shows its match as ATTENTION.
-   * @param {HTMLInputElement} el
    */
-  #showFindMatch(el) {
+  #showFindMatch(el: HTMLInputElement) {
     const controller = el.editor?.selectionController;
     controller?.setDisplaySelection(Ci.nsISelectionController.SELECTION_ATTENTION);
     controller?.repaintSelection(Ci.nsISelectionController.SELECTION_NORMAL);
@@ -862,9 +863,8 @@ export class VimmaChild extends JSWindowActorChild {
 
   /**
    * Focuses `el` for the user: a find's match in it does not stop its focusin report.
-   * @param {HTMLElement} el
    */
-  #focus(el) {
+  #focus(el: HTMLElement) {
     this.#focusing = true;
     try {
       el.focus();
@@ -876,22 +876,19 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * The focused document root when it is editable as a whole (designMode, or a contenteditable
    * <body>/<html>), else null.
-   * @returns {Element | null}
    */
-  #editableRoot() {
+  #editableRoot(): Element | null {
     const doc = this.document;
     const el = deepActiveElement(doc) ?? doc.body;
     if (!el || (el !== doc.body && el !== doc.documentElement)) return null;
-    const editable = doc.designMode === "on" || /** @type {HTMLElement} */ (el).isContentEditable;
+    const editable = doc.designMode === "on" || (el as HTMLElement).isContentEditable;
     return editable ? el : null;
   }
 
   /**
    * The focused element, if it is editable and `target` is in it.
-   * @param {EventTarget | null} target
-   * @returns {Element | null}
    */
-  #focusedFieldUnder(target) {
+  #focusedFieldUnder(target: EventTarget | null): Element | null {
     const el = deepActiveElement(this.document);
     if (!el || el === this.document.body || !isEditable(describe(el)).editable) return null;
     // The flattened tree: a click in a text field lands in its anonymous editor, which
@@ -915,9 +912,8 @@ export class VimmaChild extends JSWindowActorChild {
    * task of input priority runs after it, in order (TaskController.h, Task::PriorityCompare).
    * Vimma's messages that come meanwhile wait behind it the same way (receiveMessage), so `i`
    * right after Esc focuses after the blur, and `j` scrolls after the keys are in.
-   * @param {{ gen?: unknown, keys?: unknown }} data
    */
-  #blurAfterKeys(data) {
+  #blurAfterKeys(data: { gen?: unknown; keys?: unknown }) {
     const sent = data.keys;
     const count = this.#keys.count;
     if (!isIndex(sent) || count > sent || (count === sent && !this.#keyOpen)) {
@@ -933,18 +929,16 @@ export class VimmaChild extends JSWindowActorChild {
 
   /**
    * Runs `task` after the input this process has already received (#blurAfterKeys).
-   * @param {() => void} task
    */
-  #afterInput(task) {
+  #afterInput(task: () => void) {
     Services.tm.dispatchToMainThread(task, Ci.nsIRunnablePriority.PRIORITY_INPUT_HIGH);
   }
 
   /**
    * Esc's blur: the focused element loses focus, unless a key typed after Esc moved it
    * (#keptByLaterKeys).
-   * @param {{ gen?: unknown, keys?: unknown }} data
    */
-  #blur(data) {
+  #blur(data: { gen?: unknown; keys?: unknown }) {
     if (isIndex(data.gen)) this.#blurGen = data.gen;
     const el = deepActiveElement(this.document);
     if (this.#keptByLaterKeys(data.keys, el)) {
@@ -963,14 +957,14 @@ export class VimmaChild extends JSWindowActorChild {
       // would take the tab back to insert at the next key the page gets.
       this.#dialogFocusing = dialog;
       try {
-        /** @type {HTMLElement} */ (dialog).focus({ preventScroll: true });
+        (dialog as HTMLElement).focus({ preventScroll: true });
       } finally {
         this.#dialogFocusing = null;
       }
-    } else /** @type {HTMLElement} */ (el).blur();
+    } else (el as HTMLElement).blur();
     // The page's focus handlers ran: one may have removed this frame, and its actor with it.
     if (this.#gone) return;
-    if (deepActiveElement(this.document) === el) /** @type {HTMLElement} */ (el).blur();
+    if (deepActiveElement(this.document) === el) (el as HTMLElement).blur();
   }
 
   /**
@@ -980,10 +974,9 @@ export class VimmaChild extends JSWindowActorChild {
    * the count again from nothing, so that a count that drifted (more keys here than the parent
    * saw) lasts until this blur only; the parent then counts more, and a blur falls back to a
    * plain one.
-   * @param {unknown} sent
-   * @param {Element | null} el  the focused element now
+   * @param el  the focused element now
    */
-  #keptByLaterKeys(sent, el) {
+  #keptByLaterKeys(sent: unknown, el: Element | null) {
     const before = isIndex(sent) ? sent : this.#keys.count;
     const first = this.#keys.focus.find((k) => k.n === before);
     this.#keys = { count: 0, focus: [] };
@@ -994,9 +987,9 @@ export class VimmaChild extends JSWindowActorChild {
    * Tells the parent the user put text in this frame (Vimma:UserInput), so that a field the page
    * focused by itself is theirs (docs/specs/mcp-drive.md D13). A beforeinput is sent at most once
    * a second: one a second apart keeps the tab theirs, as any input within 5 s does.
-   * @param {boolean} always  a composition or a drop, always sent
+   * @param always  a composition or a drop, always sent
    */
-  #noteTyping(always) {
+  #noteTyping(always: boolean) {
     const now = ChromeUtils.now();
     if (!always && now - this.#typedAt < 1000) return;
     this.#typedAt = now;
@@ -1006,11 +999,8 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * Runs an agent's step that may run page listeners as "handling user input" (a click(), a
    * checkbox's click() in a fill): a focus they make is the page's, not the user's (#report).
-   * @template T
-   * @param {() => T} fn
-   * @returns {T}
    */
-  #asAgent(fn) {
+  #asAgent<T>(fn: () => T): T {
     const before = this.#agentPress;
     this.#agentPress = true;
     try {
@@ -1026,11 +1016,7 @@ export class VimmaChild extends JSWindowActorChild {
     this.#report(deepActiveElement(this.document) ?? this.document.body, "recheck");
   }
 
-  /**
-   * @param {Element | null} el
-   * @param {"focusin" | "recheck"} trigger
-   */
-  #report(el, trigger) {
+  #report(el: Element | null, trigger: "focusin" | "recheck") {
     if (!el || FRAMES.has(el.localName)) return;
     // `user`: the focus came from the user's input in this page (a click, Tab, a key the page
     // answered) or from this actor for a Vimma key (`i`, a hint), not from the page's script on
@@ -1059,15 +1045,13 @@ export class VimmaChild extends JSWindowActorChild {
    * on screen when the MozAfterPaint of its transaction fires
    * (nsPresContext::NotifyDidPaintForSubtree, on the compositor's DidComposite); the event goes
    * to the chrome event handler, which the page cannot reach.
-   * @returns {Promise<void>}
    */
-  #painted() {
+  #painted(): Promise<void> {
     const win = this.contentWindow;
     const handler = this.docShell?.chromeEventHandler;
     if (!win || !handler) return Promise.resolve();
     const utils = win.windowUtils;
-    /** @type {string} */
-    let size;
+    let size: string;
     try {
       size = `${win.innerWidth}x${win.innerHeight}`;
     } catch {
@@ -1076,7 +1060,7 @@ export class VimmaChild extends JSWindowActorChild {
       return Promise.resolve();
     }
     /** The last transaction before the page had its new size; null until then. */
-    let before = /** @type {number | null} */ (null);
+    let before = null as number | null;
     return new Promise((resolve) => {
       let over = false;
       const done = () => {
@@ -1089,9 +1073,8 @@ export class VimmaChild extends JSWindowActorChild {
       // The parent stops waiting long before this; it only ends a wait nothing else ends, such
       // as that of a page that is not drawn, whose refresh never runs.
       const timer = lazy.setTimeout(done, PAINTED_MAX_MS);
-      /** @param {Event} e */
-      const onPaint = (e) => {
-        const id = /** @type {Event & { transactionId: number }} */ (e).transactionId;
+      const onPaint = (e: Event) => {
+        const id = (e as Event & { transactionId: number }).transactionId;
         if (e.isTrusted && before !== null && id > before) done();
       };
       // A transaction without invalidations fires no MozAfterPaint: each refresh checks whether
@@ -1126,8 +1109,7 @@ export class VimmaChild extends JSWindowActorChild {
     });
   }
 
-  /** @param {ChildMessage} msg */
-  receiveMessage(msg) {
+  receiveMessage(msg: ChildMessage) {
     if ((!this.#heldBlur && !this.#waiting) || AHEAD_OF_A_BLUR.has(msg.name)) {
       return this.#receive(msg, false);
     }
@@ -1148,11 +1130,8 @@ export class VimmaChild extends JSWindowActorChild {
     });
   }
 
-  /**
-   * @param {ChildMessage} msg
-   * @param {boolean} queued  it waited behind a held blur: the input received before it has run
-   */
-  #receive(msg, queued) {
+  /** @param queued  it waited behind a held blur: the input received before it has run */
+  #receive(msg: ChildMessage, queued: boolean) {
     switch (msg.name) {
       case "Vimma:Scroll":
         // pdf.js's presentation mode shows one page at a time: the scroll keys turn pages.
@@ -1341,9 +1320,8 @@ export class VimmaChild extends JSWindowActorChild {
    * (`focus`, normal mode).
    * Only the frame with focus answers, as for copy mode; null for a malformed message, an
    * unfocused frame, or `caret` while copy mode is off here.
-   * @param {{ from?: unknown } | null | undefined} data
    */
-  #linkUrls(data) {
+  #linkUrls(data: { from?: unknown } | null | undefined) {
     const from = data && typeof data === "object" ? data.from : undefined;
     if (from !== "caret" && from !== "focus") return null;
     const win = this.contentWindow;
@@ -1416,14 +1394,21 @@ export class VimmaChild extends JSWindowActorChild {
    * the user's (F4). A top frame without a size yet is given time to get one first (#sized).
    * A smooth scroll this frame started is finished first; one taken over since is waited for
    * (m1-hints, issues #1308 and #1337).
-   * @param {{ gen: number, linksOnly: boolean, blocks?: boolean, texts?: boolean,
-   *   elements?: boolean, hover?: boolean, hoverToo?: boolean, filterTexts?: boolean }} data
-   *   `hoverToo`: an agent's list asked with the kind hover also lists what only hovering does
+   * @param data  `hoverToo`: an agent's list asked with the kind hover also lists what only hovering does
    *   something with (docs/specs/hover.md decision 10); `filterTexts`: the user's collection
    *   with `hint_filter = "text"` gets each target's text for the filter, never a field's value
    *   (docs/specs/hint-text-filter.md decision 6)
    */
-  async #collectHints(data) {
+  async #collectHints(data: {
+    gen: number;
+    linksOnly: boolean;
+    blocks?: boolean;
+    texts?: boolean;
+    elements?: boolean;
+    hover?: boolean;
+    hoverToo?: boolean;
+    filterTexts?: boolean;
+  }) {
     const gen = data?.gen;
     const win = this.contentWindow;
     if (!isIndex(gen) || !win) return null;
@@ -1514,11 +1499,20 @@ export class VimmaChild extends JSWindowActorChild {
    * machine that came after the quiet time, which had the labels kept where the page had been.
    * A wheel with ctrl, alt or meta (`other`: zoom, history) or over a subframe is waited for as
    * before, from now.
-   * @param {{ gen?: unknown, x?: unknown, y?: unknown, dx?: unknown, dy?: unknown,
-   *   shift?: unknown, other?: unknown } | undefined} data
-   * @returns {Promise<boolean>}
    */
-  async #hintsMoved(data) {
+  async #hintsMoved(
+    data:
+      | {
+          gen?: unknown;
+          x?: unknown;
+          y?: unknown;
+          dx?: unknown;
+          dy?: unknown;
+          shift?: unknown;
+          other?: unknown;
+        }
+      | undefined,
+  ): Promise<boolean> {
     const win = this.contentWindow;
     const gen = data?.gen;
     if (!win || !isIndex(gen) || gen !== this.#hints.gen) return true;
@@ -1560,24 +1554,21 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * Whether any target of this frame's last collection, or the page, is no longer where it was
    * collected.
-   * @param {Window} win
    */
-  #targetsMoved(win) {
+  #targetsMoved(win: Window) {
     const { els, at, frames, page } = this.#hints;
-    const moved = (
-      /** @type {{ x: number, y: number }} */ a,
-      /** @type {{ x: number, y: number } | undefined} */ b,
-    ) => !b || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5;
+    const moved = (a: { x: number; y: number }, b: { x: number; y: number } | undefined) =>
+      !b || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5;
     if (moved({ x: win.scrollX, y: win.scrollY }, page)) return true;
-    const gone = (/** @type {Element | undefined} */ el) => !el?.isConnected;
+    const gone = (el: Element | undefined) => !el?.isConnected;
     return (
       els.some((ref, i) => {
         const el = ref.deref();
-        return gone(el) || moved(corner(/** @type {Element} */ (el)), at[i]);
+        return gone(el) || moved(corner(el as Element), at[i]);
       }) ||
       frames.some((f) => {
         const el = f.el.deref();
-        return gone(el) || moved(corner(/** @type {Element} */ (el)), f.at);
+        return gone(el) || moved(corner(el as Element), f.at);
       })
     );
   }
@@ -1589,9 +1580,8 @@ export class VimmaChild extends JSWindowActorChild {
    * come after the page loaded: a fresh hidden tab can be complete at 0 by 0, where no element is
    * on screen, and an agent's `f` there listed no link (#605). Out of time, the page is collected
    * as it is.
-   * @param {Window} win
    */
-  async #sized(win) {
+  async #sized(win: Window) {
     const doc = win.document;
     const until = ChromeUtils.now() + HINT_SIZE_WAIT_MS;
     const test = Cu.isInAutomation ? VimmaChild._sizePollMsForTests : null;
@@ -1623,10 +1613,8 @@ export class VimmaChild extends JSWindowActorChild {
    * replaced the page, the actor keeps the old document until it is destroyed, while its
    * window is no longer current (JSWindowActorChild::GetContentWindow returns null; issue
    * #1028).
-   * @param {Element | null | undefined} el
-   * @returns {el is Element}
    */
-  #onPage(el) {
+  #onPage(el: Element | null | undefined): el is Element {
     try {
       return (
         !!el?.isConnected && el.ownerDocument === this.document && !!this.manager?.isCurrentGlobal
@@ -1651,20 +1639,19 @@ export class VimmaChild extends JSWindowActorChild {
    * label the user typed in chrome, so the press is the user's gesture in the page: their
    * transient user activation, as a click would give (user-gesture.mts; issue #1303). An
    * agent's click reaches #press through AgentPage, never through here (mcp-forms F8).
-   * @param {{ gen: number, id: number }} data
    */
-  #activateHint(data) {
+  #activateHint(data: { gen: number; id: number }) {
     if (!isIndex(data?.gen) || !isIndex(data?.id) || data.gen !== this.#hints.gen) return false;
     const el = this.#hints.els[data.id]?.deref();
     this.#hints = HINTS_NONE;
     // Not on a page this process has replaced since the labels were drawn (issue #1028).
     const win = this.contentWindow;
     if (!win || !this.#onPage(el)) return false;
-    const html = /** @type {HTMLElement} */ (el);
+    const html = el as HTMLElement;
     // Before the text fields: a select is one for insert mode (core isEditable), and its focus
     // alone left the list closed.
     if (el.localName === "select") {
-      const select = /** @type {HTMLSelectElement} */ (el);
+      const select = el as HTMLSelectElement;
       this.#focus(html);
       // A disabled select opens nothing: no activation is given for it.
       if (select.disabled || select.matches(":disabled")) return true;
@@ -1688,10 +1675,11 @@ export class VimmaChild extends JSWindowActorChild {
    * or `release` it. Only the parent sends this, for a label the user typed in chrome, for
    * `hover.release` and for the release triggers, so the events are dispatched by this actor and
    * reach the page trusted, as a real pointer's do. An agent's hover never comes through here.
-   * @param {{ op?: unknown, gen?: unknown, id?: unknown } | undefined} data
-   * @returns {{ hovered: boolean, text?: string }}
    */
-  #hoverMessage(data) {
+  #hoverMessage(data: { op?: unknown; gen?: unknown; id?: unknown } | undefined): {
+    hovered: boolean;
+    text?: string;
+  } {
     if (data?.op === "release") {
       if (this.#hover.release()) this.#afterHoverLink();
       this.#hoverByAgent = false;
@@ -1720,9 +1708,9 @@ export class VimmaChild extends JSWindowActorChild {
    * gate: the events are dispatched as the page's own, untrusted, as an agent's click's mouse
    * events are (M26), and never set the link preview. A user's hover of a link it replaces lets
    * the preview go, as a mouse moving off the link would.
-   * @param {Element} el  an element of the agent's current list, on this page
+   * @param el  an element of the agent's current list, on this page
    */
-  #agentHover(el) {
+  #agentHover(el: Element) {
     const wasLink = this.#hoverInLink;
     this.#hoverInLink = false;
     this.#hover.hover(el, {
@@ -1763,15 +1751,14 @@ export class VimmaChild extends JSWindowActorChild {
    * Locks (or releases) the `<iframe>` element's chain of a hovered subframe (docs/specs/hover.md
    * decision 12). The parent names the subframe by the browsing context it asked to hover; it is
    * taken only when it is this frame's own child, embedded in this frame's document.
-   * @param {{ op?: unknown, frame?: unknown } | undefined} data
    */
-  #hoverEmbedder(data) {
+  #hoverEmbedder(data: { op?: unknown; frame?: unknown } | undefined) {
     if (data?.op === "release") {
       this.#hover.releaseEmbedder();
       return;
     }
     if (data?.op !== "lock" || !isIndex(data.frame)) return;
-    const child = BrowsingContext.get(/** @type {number} */ (data.frame));
+    const child = BrowsingContext.get(data.frame as number);
     const frame = child?.embedderElement;
     if (!child || child.parent !== this.browsingContext || !frame) return;
     if (frame.ownerDocument !== this.document || !this.#onPage(frame)) return;
@@ -1790,14 +1777,17 @@ export class VimmaChild extends JSWindowActorChild {
    * in both cases, so the page sees a trusted click (mcp-forms F8). Neither gives transient
    * user activation itself: the user's hint wraps the press in asUserGesture, an agent's never.
    * `still`: checked after the mouse events; when false, no click.
-   * @param {Element} el @param {() => boolean} [still] @param {{ agent?: boolean }} [opts]
-   * @returns {boolean} whether it clicked
+   * @returns whether it clicked
    */
-  #press(el, still = () => true, { agent = false } = {}) {
+  #press(
+    el: Element,
+    still: () => boolean = () => true,
+    { agent = false }: { agent?: boolean } = {},
+  ): boolean {
     // A page this process has replaced since (#onPage): nothing to press.
     const win = this.contentWindow;
     if (!win || !this.#onPage(el)) return false;
-    const html = /** @type {HTMLElement} */ (el);
+    const html = el as HTMLElement;
     const r = el.getBoundingClientRect();
     const init = {
       bubbles: true,
@@ -1854,10 +1844,10 @@ export class VimmaChild extends JSWindowActorChild {
   /**
    * Focuses the text field that last took focus in this document, if it is still in it, visible
    * and editable (`i`, docs/specs/insert-focus.md).
-   * @returns {boolean} whether it took focus
+   * @returns whether it took focus
    */
-  #focusLast() {
-    const el = /** @type {HTMLElement | undefined} */ (this.#lastField?.deref());
+  #focusLast(): boolean {
+    const el = this.#lastField?.deref() as HTMLElement | undefined;
     if (!el?.isConnected || el.ownerDocument !== this.document) return false;
     if (!isEditable(describe(el)).editable || !el.checkVisibility({ visibilityProperty: true })) {
       return false;
@@ -1870,10 +1860,9 @@ export class VimmaChild extends JSWindowActorChild {
    * clamped to the last), in document order, among those that can take focus: a
    * `role=searchbox` that is not a field (`contenteditable="false"`, no `tabindex`) cannot, and
    * insert with nothing focused would give every key to the page's shortcuts (#2020).
-   * @param {number} [count]
-   * @returns {boolean} whether one took focus
+   * @returns whether one took focus
    */
-  #focusInput(count) {
+  #focusInput(count?: number): boolean {
     const fields = [...this.document.querySelectorAll(TEXT_FIELDS)].filter(
       (el) =>
         el.localName !== "select" &&
@@ -1881,9 +1870,8 @@ export class VimmaChild extends JSWindowActorChild {
         el.checkVisibility({ visibilityProperty: true }) &&
         Services.focus.elementIsFocusable(el, 0),
     );
-    const el = /** @type {HTMLElement | undefined} */ (
-      fields[inputIndex(Number(count) || undefined, fields.length)]
-    );
+    const el = fields[inputIndex(Number(count) || undefined, fields.length)] as
+      HTMLElement | undefined;
     return !!el && this.#focusAtEnd(el);
   }
 
@@ -1891,10 +1879,9 @@ export class VimmaChild extends JSWindowActorChild {
    * Focuses `el` for `i`, `gi` or a hint, and puts its caret at the end of its text unless the
    * user has been in it or the page moved its selection on focus: a page fills its field from
    * markup with the selection at 0, where a scripted focus keeps it (#1522).
-   * @param {HTMLElement} el
-   * @returns {boolean} whether it took focus
+   * @returns whether it took focus
    */
-  #focusAtEnd(el) {
+  #focusAtEnd(el: HTMLElement): boolean {
     this.#focus(el);
     if (deepActiveElement(this.document) !== el) return false;
     if (this.#userFields.has(el)) return true;
@@ -1902,7 +1889,7 @@ export class VimmaChild extends JSWindowActorChild {
       if (el.localName === "input" || el.localName === "textarea") {
         // The field's own editor: setSelectionRange throws, and selectionStart is null, for an
         // email or number input.
-        const editor = /** @type {HTMLInputElement} */ (el).editor;
+        const editor = (el as HTMLInputElement).editor;
         if (!editor || !atStart(editor.selection, editor.rootElement)) return true;
         editor.endOfDocument();
       } else if (el.isContentEditable) {

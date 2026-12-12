@@ -36,9 +36,9 @@ const { VimmaControl: ShopControl } = ChromeUtils.importESModule(
 );
 
 /**
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
  *   .SeenRecording} ShopSeenRecording
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
  *   .StopReason} ShopStopReason
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
  *   .RecordedDescription} ShopRecordedDescription

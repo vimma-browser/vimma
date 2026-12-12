@@ -38,7 +38,7 @@ const BASE = "https://petstore3.swagger.io/api/v3";
 const NOTICE_ID = "vimma-notice";
 const LIST_ID = "vimma-api-list";
 
-// The agent APIs' request principal keeps session-only denies (api-net.mjs); none outlives the
+// The agent APIs' request principal keeps session-only denies (api-net.mts); none outlives the
 // file, as the harness checks.
 registerCleanupFunction(() => {
   for (const p of Services.perms.all) {

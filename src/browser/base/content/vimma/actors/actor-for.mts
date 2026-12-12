@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The Vimma actor's name and the lookup of a frame's actor, shared by the host's requests
-// (VimmaActors.sys.mjs) and the agent's (AgentActors.sys.mts).
+// (VimmaActors.sys.mts) and the agent's (AgentActors.sys.mts).
 
 /** The name the actor pair is registered under (VimmaActors.register). */
 export const NAME = "Vimma";

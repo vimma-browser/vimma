@@ -155,6 +155,52 @@ addTidyTask(async function test_a_weekly_shop_the_agent_addresses_itself_asks_on
   );
 });
 
+// T5: `y` on a new site's question runs the open and adds the site; the transcript's line says
+// yes, also after a no to an open of the same site (#2335).
+addTidyTask(async function test_the_transcript_says_yes_to_a_new_site_after_a_no() {
+  const c = AgentChat.create({ provider: PROVIDER });
+  await AgentChat.send(
+    c.id,
+    script([
+      { call: "vimma_open", args: { url: `${SHOP_UNNAMED}?q=oat+drink` } },
+      { call: "vimma_open", args: { url: `${SHOP_UNNAMED}?product=1` } },
+      { reply: "done" },
+    ]),
+  );
+  const answers = /** @type {const} */ (["deny", "once"]);
+  /** @type {string[]} */
+  const answered = [];
+  const done = () => !AgentChat.get(c.id).running && AgentChat.get(c.id).last !== null;
+  while (!done()) {
+    const q = AgentGate.waiting.find((w) => w.conn === c.conn);
+    const kind = answers[answered.length];
+    if (q && kind) {
+      Assert.equal(newSiteOf(q), "example.org", `open ${answered.length + 1} asks for the site`);
+      answered.push(kind);
+      AgentGate.answer(q.id, { kind });
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  Assert.deepEqual(answered, [...answers], "both opens asked");
+  const opens = AgentChat.transcript(c.id).entries.filter(
+    (e) => e.kind === "step" && e.text.startsWith("opened"),
+  );
+  Assert.deepEqual(
+    opens.map((e) => e.outcome),
+    ["denied", "asked → yes"],
+    "the no is denied and the yes is a yes",
+  );
+  // vimma_open returns once the tab is opened, before its load commits: wait for the address.
+  await until(
+    () => agentTabs().some((t) => t.linkedBrowser.currentURI.spec.endsWith("?product=1")),
+    "the open the user allowed ran",
+  );
+  Assert.ok(
+    !agentTabs().some((t) => t.linkedBrowser.currentURI.spec.endsWith("?q=oat+drink")),
+    "the open the user denied did not",
+  );
+});
+
 /** An MCP agent connection after its hello, with a grant made on its read of `tab`. */
 async function grantedAgent(/** @type {MozTabbrowserTab} */ tab) {
   const c = new Client(/** @type {number} */ (VimmaControl.port));

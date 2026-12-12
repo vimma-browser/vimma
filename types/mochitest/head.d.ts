@@ -228,17 +228,17 @@ declare const ShopWindowWorkspaces: never;
 declare const ShopConfigHost: never;
 declare const ShopControl: never;
 type ShopSeenRecording =
-  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs").SeenRecording;
+  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").SeenRecording;
 type ShopStopReason =
-  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs").StopReason;
+  import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts").StopReason;
 type ShopRecordedDescription =
   import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedDescription;
 type ShopRecordedOperation =
   import("../../src/browser/base/content/vimma/core/recorded-description.mjs").RecordedOperation;
 /**
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
  *   .SeenRecording} ShopSeenRecording
- * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mjs")
+ * @typedef {import("../../src/browser/base/content/vimma/services/ApiRecorder.sys.mts")
  *   .StopReason} ShopStopReason
  * @typedef {import("../../src/browser/base/content/vimma/core/recorded-description.mjs")
  *   .RecordedDescription} ShopRecordedDescription
@@ -604,7 +604,7 @@ declare function probeCookies(userContextId: number): Record<string, string>;
 declare function setProbeCookies(userContextId: number, tag: string): Promise<void>;
 /**
  * A principal by the name a probe gives it, in the container `userContextId`:
- * `system`; `api`, the agent APIs' own request principal (api-net.mjs, REQUEST_ORIGIN);
+ * `system`; `api`, the agent APIs' own request principal (api-net.mts, REQUEST_ORIGIN);
  * `site`, the probed site's origin; `elsewhere`, another site's origin.
  * @param {"system" | "api" | "site" | "elsewhere"} kind @param {number} userContextId
  */
@@ -667,7 +667,7 @@ type ParentRequest = {
  *   that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings)
  */
 /**
- * Sends one request from the parent on a channel made as api-net.mjs's `send` makes its own
+ * Sends one request from the parent on a channel made as api-net.mts's `send` makes its own
  * (TYPE_OTHER, no caching, no service worker, no redirect, `Connection: close`, the address
  * space `Public`), with the principals, LOAD_ANONYMOUS, the referrer and the cookie jar
  * settings as given.

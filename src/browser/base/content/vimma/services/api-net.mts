@@ -45,7 +45,7 @@
 
 import { isLocalHost } from "../core/apis-file.mjs";
 
-const lazy = /** @type {Lazy<"NetUtil" | "clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"NetUtil" | "clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -60,45 +60,55 @@ const LNA_PERMISSIONS = ["loopback-network", "local-network"];
 /**
  * The prefs that turn Firefox's local network check off or make an exception to it: while one
  * of them is changed from its default, nothing is sent.
- * @type {[string, boolean | string][]}
  */
-const LNA_PREFS = [
+const LNA_PREFS: [string, boolean | string][] = [
   ["network.lna.enabled", true],
   ["network.lna.blocking", true],
   ["network.lna.skip-domains", ""],
   ["network.lna.address_space.public.override", ""],
 ];
 
-/**
- * @typedef {object} NetRequest
- * @property {string} url
- * @property {string} method
- * @property {Record<string, string>} [headers]
- * @property {string | null} [body]
- * @property {string | null} [contentType]  the body's
- * @property {number} maxBytes  the most bytes of the unpacked body read
- * @property {number} timeoutMs
- * @property {number} [userContextId]  the container the request is made in; 0 is none
- * @property {Session} [session]  a recorded call's: the request carries the container's
- *   session on the site (docs/specs/recorded-apis.md behaviour 24)
- * @property {(lookAgain: () => Promise<boolean>) => Promise<boolean>} [ready]  the caller's last
- *   step before the channel opens, awaited after the name lookup: a recorded call takes its turn
- *   of the pace of one request a second there (recorded-apis behaviour 28) and checks and counts
- *   its cap (behaviour 33), so that neither is spent before a lookup that waits; false sends
- *   nothing (`{ kind: "error", unsent: true }`, which the caller reads as its own refusal, or the
- *   lookup's refusal when `lookAgain` refused). The pace may wait longer than the address is
- *   cached, so the name is looked up again after the wait: `ready` calls `lookAgain` after its
- *   last wait and takes its turn after it with no await between, so that the second the pace
- *   counts starts at the channel's open; `lookAgain` false means the name is refused and `ready`
- *   returns false. A `ready` that never calls it has the name looked up again after it returns
- */
+export interface NetRequest {
+  url: string;
+  method: string;
+  headers?: Record<string, string>;
+  body?: string | null;
+  /** the body's */
+  contentType?: string | null;
+  /** the most bytes of the unpacked body read */
+  maxBytes: number;
+  timeoutMs: number;
+  /** the container the request is made in; 0 is none */
+  userContextId?: number;
+  /**
+   * a recorded call's: the request carries the container's session on the site
+   * (docs/specs/recorded-apis.md behaviour 24)
+   */
+  session?: Session;
+  /**
+   * the caller's last step before the channel opens, awaited after the name lookup: a recorded
+   * call takes its turn of the pace of one request a second there (recorded-apis behaviour 28)
+   * and checks and counts its cap (behaviour 33), so that neither is spent before a lookup that
+   * waits; false sends nothing (`{ kind: "error", unsent: true }`, which the caller reads as its
+   * own refusal, or the lookup's refusal when `lookAgain` refused). The pace may wait longer
+   * than the address is cached, so the name is looked up again after the wait: `ready` calls
+   * `lookAgain` after its last wait and takes its turn after it with no await between, so that
+   * the second the pace counts starts at the channel's open; `lookAgain` false means the name is
+   * refused and `ready` returns false. A `ready` that never calls it has the name looked up
+   * again after it returns
+   */
+  ready?: (lookAgain: () => Promise<boolean>) => Promise<boolean>;
+}
 
-/**
- * @typedef {object} Session
- * @property {string} origin  the `https` origin of the site's page the operation was recorded
- *   from, which the request is made as
- * @property {string} referrer  a page of that origin, sent as the Referer
- */
+export interface Session {
+  /**
+   * the `https` origin of the site's page the operation was recorded from, which the request is
+   * made as
+   */
+  origin: string;
+  /** a page of that origin, sent as the Referer */
+  referrer: string;
+}
 
 /**
  * The headers a service says its rate limit in (docs/specs/agent-apis.md behaviour 48), which
@@ -121,27 +131,34 @@ const RATE_HEADERS = Object.freeze([
 ]);
 
 /**
- * @typedef {{ kind: "reply", status: number, contentType: string, bytes: Uint8Array,
- *     retryAfter: string, link: string, etag: string, rate: Record<string, string> }
- *   | { kind: "redirect", status: number, location: string }
- *   | { kind: "local", unsent?: true }
- *   | { kind: "unchecked", pref: string }
- *   | { kind: "too-large", maxBytes: number }
- *   | { kind: "timeout", ms: number, unsent?: true }
- *   | { kind: "error", unsent?: true }} NetResult
- *   `local`: the peer was a local address, refused before the request was written (`unsent`) or,
- *   for a range only Vimma counts as local, its reply dropped; `unchecked`: Firefox's check is off
- *   or has an exception (`pref`), so nothing was sent; `unsent` on `error`: refused before the
- *   channel opened
+ * `local`: the peer was a local address, refused before the request was written (`unsent`) or,
+ * for a range only Vimma counts as local, its reply dropped; `unchecked`: Firefox's check is off
+ * or has an exception (`pref`), so nothing was sent; `unsent` on `error`: refused before the
+ * channel opened
  */
+export type NetResult =
+  | {
+      kind: "reply";
+      status: number;
+      contentType: string;
+      bytes: Uint8Array;
+      retryAfter: string;
+      link: string;
+      etag: string;
+      rate: Record<string, string>;
+    }
+  | { kind: "redirect"; status: number; location: string }
+  | { kind: "local"; unsent?: true }
+  | { kind: "unchecked"; pref: string }
+  | { kind: "too-large"; maxBytes: number }
+  | { kind: "timeout"; ms: number; unsent?: true }
+  | { kind: "error"; unsent?: true };
 
 /**
  * The rate headers of a reply that has them, by lower-case name.
- * @param {nsIHttpChannel} channel
  */
-function rateOf(channel) {
-  /** @type {Record<string, string>} */
-  const rate = {};
+function rateOf(channel: nsIHttpChannel) {
+  const rate: Record<string, string> = {};
   for (const name of RATE_HEADERS) {
     const value = header(channel, name);
     if (value) rate[name.toLowerCase()] = value;
@@ -163,9 +180,8 @@ function uncheckedBy() {
 
 /**
  * The request principal for a container, with its session-only denies in place.
- * @param {number} userContextId
  */
-function requestPrincipal(userContextId) {
+function requestPrincipal(userContextId: number) {
   return deniedPrincipal(REQUEST_ORIGIN, userContextId);
 }
 
@@ -173,9 +189,8 @@ function requestPrincipal(userContextId) {
  * The principal of `origin` in the container `userContextId`, holding session-only denies of the
  * loopback and local network permissions. Vimma keeps permissions per container
  * (`permissions.isolateBy.userContext`), so the deny covers that container alone.
- * @param {string} origin @param {number} userContextId
  */
-function deniedPrincipal(origin, userContextId) {
+function deniedPrincipal(origin: string, userContextId: number) {
   const principal = Services.scriptSecurityManager.createContentPrincipal(
     Services.io.newURI(origin),
     userContextId ? { userContextId } : {},
@@ -205,10 +220,11 @@ const SESSION_HEADERS = ["authorization", "cookie", "proxy-authorization"];
  * sign-ins (M87), or in an id no container has, with a credential header of its own, to another
  * site than the session's, or not `https` throughout, with the origin given as a bare origin and
  * the referrer a page of it.
- * @param {NetRequest} request @param {number} userContextId
- * @returns {Session | null | "refused"}
  */
-function sessionOf({ url, headers = {}, session }, userContextId) {
+function sessionOf(
+  { url, headers = {}, session }: NetRequest,
+  userContextId: number,
+): Session | null | "refused" {
   if (!session) return null;
   // XPCOM would cut a fraction or wrap a negative or larger id into another container.
   if (!Number.isInteger(userContextId) || userContextId <= 0 || userContextId >= 2 ** 32 - 1) {
@@ -238,9 +254,8 @@ function sessionOf({ url, headers = {}, session }, userContextId) {
  * gets settings that block every cookie (netwerk/base/LoadInfo.cpp, CreateCookieJarSettings);
  * settings made for the request's own address send the container's cookies for it, as for a
  * download an extension starts (toolkit/components/downloads/DownloadCore.sys.mjs).
- * @param {string} url
  */
-function sessionJar(url) {
+function sessionJar(url: string) {
   const jar = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(Ci.nsICookieJarSettings);
   jar.initWithURI(Services.io.newURI(url), false);
   return jar;
@@ -251,22 +266,20 @@ function sessionJar(url) {
  * partition key its cookie jar settings give its connection, which Firefox adds to the
  * connection's origin attributes and so to the key of its DNS cache entry
  * (StoragePrincipalHelper.cpp, nsHostRecord.cpp).
- * @typedef {{ origin?: string, partitionKey?: string }} LookupAs
  */
+export type LookupAs = { origin?: string; partitionKey?: string };
 
 /**
  * The origin attributes of a lookup in the container `userContextId`, as for `as`.
- * @param {number} userContextId @param {LookupAs} as
  */
-function lookupAttributes(userContextId, as) {
+function lookupAttributes(userContextId: number, as: LookupAs) {
   return {
     ...(userContextId ? { userContextId } : {}),
     ...(as.partitionKey ? { partitionKey: as.partitionKey } : {}),
   };
 }
 
-/** @param {nsIHttpChannel} channel @param {string} name */
-function header(channel, name) {
+function header(channel: nsIHttpChannel, name: string) {
   try {
     return channel.getResponseHeader(name);
   } catch {
@@ -277,22 +290,19 @@ function header(channel, name) {
 /**
  * Whether the connected peer is a local address by Vimma's ranges (apis-file.ts, isLocalHost),
  * when the request went directly to it.
- * @param {nsIHttpChannel} channel
  */
-function localPeer(channel) {
+function localPeer(channel: nsIHttpChannel) {
   try {
-    if (/** @type {nsIProxiedChannel} */ (channel.QueryInterface(Ci.nsIProxiedChannel)).proxyInfo) {
+    if ((channel.QueryInterface(Ci.nsIProxiedChannel) as nsIProxiedChannel).proxyInfo) {
       return false;
     }
   } catch {
     // not a proxied channel: direct
   }
-  /** @type {string} */
-  let address;
+  let address: string;
   try {
-    address = /** @type {nsIHttpChannelInternal} */ (
-      channel.QueryInterface(Ci.nsIHttpChannelInternal)
-    ).remoteAddress;
+    address = (channel.QueryInterface(Ci.nsIHttpChannelInternal) as nsIHttpChannelInternal)
+      .remoteAddress;
   } catch {
     return false;
   }
@@ -306,12 +316,14 @@ function localPeer(channel) {
  * request goes. The channel is made as `send` makes its own, with its triggering principal, the
  * container and the partition key, so that a proxy chosen per container or per origin (an
  * extension's) is judged as for the request.
- * @param {string} url @param {number} userContextId
- * @param {(c: nsICancelable) => void} keep  given the proxy service's request, to cancel it
- * @param {LookupAs} as
- * @returns {Promise<boolean>}
+ * @param keep  given the proxy service's request, to cancel it
  */
-function proxied(url, userContextId, keep, as) {
+function proxied(
+  url: string,
+  userContextId: number,
+  keep: (c: nsICancelable) => void,
+  as: LookupAs,
+): Promise<boolean> {
   const pps = Cc["@mozilla.org/network/protocol-proxy-service;1"].getService(
     Ci.nsIProtocolProxyService,
   );
@@ -342,31 +354,35 @@ function proxied(url, userContextId, keep, as) {
 /**
  * Opens the request's channel and reads its reply, as the comment at the top says, carrying the
  * session `carried` when it is not null and stopping after `timeoutMs`.
- * @param {NetRequest} request @param {Session | null} carried @param {number} timeoutMs
- * @returns {Promise<NetResult>}
  */
 function open(
-  { url, method, headers = {}, body = null, contentType = null, maxBytes, userContextId = 0 },
-  carried,
-  timeoutMs,
-) {
+  {
+    url,
+    method,
+    headers = {},
+    body = null,
+    contentType = null,
+    maxBytes,
+    userContextId = 0,
+  }: NetRequest,
+  carried: Session | null,
+  timeoutMs: number,
+): Promise<NetResult> {
   // A recorded call is made as the site's own page would make it (Firefox then writes the
   // site's Origin and `Sec-Fetch-Site: same-origin`), so that the site's anti-forgery checks
   // pass; that origin holds the denies the request principal holds, in this container only.
   const principal = carried
     ? deniedPrincipal(carried.origin, userContextId)
     : requestPrincipal(userContextId);
-  const channel = /** @type {nsIHttpChannel} */ (
-    lazy.NetUtil.newChannel({
-      uri: url,
-      // A request of the browser's own, so that no page's rules (CORS, opaque response
-      // blocking) apply; the triggering principal is what the local network check asks about.
-      loadingPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-      triggeringPrincipal: principal,
-      securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
-      contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
-    }).QueryInterface(Ci.nsIHttpChannel)
-  );
+  const channel = lazy.NetUtil.newChannel({
+    uri: url,
+    // A request of the browser's own, so that no page's rules (CORS, opaque response
+    // blocking) apply; the triggering principal is what the local network check asks about.
+    loadingPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+    triggeringPrincipal: principal,
+    securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+    contentPolicyType: Ci.nsIContentPolicy.TYPE_OTHER,
+  }).QueryInterface(Ci.nsIHttpChannel) as nsIHttpChannel;
   channel.loadInfo.originAttributes = userContextId ? { userContextId } : {};
   channel.loadFlags |=
     Ci.nsIRequest.INHIBIT_CACHING |
@@ -388,9 +404,13 @@ function open(
       Ci.nsIStringInputStream,
     );
     stream.setUTF8Data(body);
-    /** @type {nsIUploadChannel2} */ (
-      channel.QueryInterface(Ci.nsIUploadChannel2)
-    ).explicitSetUploadStream(stream, contentType ?? "", -1, method, false);
+    (channel.QueryInterface(Ci.nsIUploadChannel2) as nsIUploadChannel2).explicitSetUploadStream(
+      stream,
+      contentType ?? "",
+      -1,
+      method,
+      false,
+    );
   } else {
     channel.requestMethod = method;
   }
@@ -402,8 +422,7 @@ function open(
   // address space, which the local network check lets through, and it would send the TLS
   // hello to a local peer. It also gives each request a connection of its own, checked anew.
   channel.setRequestHeader("Connection", "close", false);
-  /** @type {() => void} */
-  let unwatch = () => {};
+  let unwatch: () => void = () => {};
   if (carried) {
     // No HTTP authentication goes with a recorded call, only the container's cookies (behaviour
     // 24). Without LOAD_ANONYMOUS, Firefox would send an identity the container's cache holds
@@ -414,11 +433,8 @@ function open(
     // if it stayed, and it is removed when the request's observers run, before it is written.
     channel.setEmptyRequestHeader("Authorization");
     const id = channel.channelId;
-    /** @param {unknown} subject */
-    const observe = (subject) => {
-      const c = /** @type {nsIHttpChannel} */ (
-        /** @type {nsISupports} */ (subject).QueryInterface(Ci.nsIHttpChannel)
-      );
+    const observe = (subject: unknown) => {
+      const c = (subject as nsISupports).QueryInterface(Ci.nsIHttpChannel) as nsIHttpChannel;
       if (c.channelId !== id) return;
       c.setRequestHeader("Authorization", "", false);
       unwatch();
@@ -431,22 +447,19 @@ function open(
   }
 
   return new Promise((resolve) => {
-    /** @type {NetResult | null} what ended the request early */
-    let ended = null;
-    /** @type {Uint8Array[]} */
-    const chunks = [];
+    /** what ended the request early */
+    let ended: NetResult | null = null;
+    const chunks: Uint8Array[] = [];
     let total = 0;
     const timer = lazy.setTimeout(() => {
       ended ??= { kind: "timeout", ms: timeoutMs };
       channel.cancel(Cr.NS_ERROR_NET_TIMEOUT);
     }, timeoutMs);
-    /** @param {NetResult} r */
-    const stop = (r) => {
+    const stop = (r: NetResult) => {
       ended ??= r;
       channel.cancel(Cr.NS_BINDING_ABORTED);
     };
-    /** @type {nsIStreamListener & { QueryInterface: unknown }} */
-    const listener = {
+    const listener: nsIStreamListener & { QueryInterface: unknown } = {
       QueryInterface: ChromeUtils.generateQI(["nsIStreamListener", "nsIRequestObserver"]),
       onStartRequest() {
         if (!Components.isSuccessCode(channel.status)) return;
@@ -454,8 +467,7 @@ function open(
           stop({ kind: "local" });
           return;
         }
-        /** @type {number} */
-        let status;
+        let status: number;
         try {
           status = channel.responseStatus;
         } catch {
@@ -495,7 +507,6 @@ function open(
         }
         if (status === Cr.NS_ERROR_REDIRECT_LOOP) {
           // redirectionLimit 0: the 3xx itself ends the request, with its head kept.
-          /** @type {number} */
           let code = 0;
           try {
             code = channel.responseStatus;
@@ -559,26 +570,22 @@ export const ApiNet = {
    * its triggering principal's origin and its partition key: the connection of such a request
    * has the partition key in its origin attributes, which key its DNS cache entry, so a lookup
    * without it would leave an entry of its own and the connection would look the name up anew.
-   * @param {string} url
-   * @param {number} [userContextId]
-   * @param {number} [timeoutMs]
-   * @param {LookupAs} [as]
-   * @returns {Promise<NetResult | null>}
    */
-  async resolve(url, userContextId = 0, timeoutMs = 30_000, as = {}) {
+  async resolve(
+    url: string,
+    userContextId = 0,
+    timeoutMs = 30_000,
+    as: LookupAs = {},
+  ): Promise<NetResult | null> {
     const pref = uncheckedBy();
     if (pref) return { kind: "unchecked", pref };
     const host = Services.io.newURI(url).asciiHost;
-    /** @type {nsICancelable | null} */
-    let lookup = null;
-    /** @type {ReturnType<typeof lazy.setTimeout> | null} */
-    let timer = null;
+    let lookup: nsICancelable | null = null;
+    let timer: ReturnType<typeof lazy.setTimeout> | null = null;
     let timedOut = false;
-    /** @type {nsICancelable | null} */
-    let proxyLookup = null;
+    let proxyLookup: nsICancelable | null = null;
     // One time limit for the proxy's answer (a PAC script may hang) and the lookup together.
-    /** @type {Promise<NetResult>} */
-    const late = new Promise((resolve) => {
+    const late: Promise<NetResult> = new Promise((resolve) => {
       timer = lazy.setTimeout(() => {
         timedOut = true;
         proxyLookup?.cancel(Cr.NS_ERROR_NET_TIMEOUT);
@@ -586,8 +593,7 @@ export const ApiNet = {
         resolve({ kind: "timeout", ms: timeoutMs });
       }, timeoutMs);
     });
-    /** @returns {Promise<NetResult | null>} */
-    const check = async () => {
+    const check = async (): Promise<NetResult | null> => {
       if (await proxied(url, userContextId, (c) => (proxyLookup = c), as)) return null;
       // Past the time limit no lookup starts: the write has already been refused.
       if (timedOut) return null;
@@ -605,9 +611,7 @@ export const ApiNet = {
                   resolve({ kind: "error" });
                   return;
                 }
-                const addresses = /** @type {nsIDNSAddrRecord} */ (
-                  record.QueryInterface(Ci.nsIDNSAddrRecord)
-                );
+                const addresses = record.QueryInterface(Ci.nsIDNSAddrRecord) as nsIDNSAddrRecord;
                 let any = false;
                 while (addresses.hasMore()) {
                   const address = addresses.getNextAddrAsString();
@@ -643,10 +647,8 @@ export const ApiNet = {
    * (nsHttpChannel::UpdateLocalNetworkAccessPermissions), which a recorded call to the host its
    * page was on is, so the deny its origin holds does not stop it and Firefox would connect and
    * write the request, cookies included, to a loopback or private peer.
-   * @param {NetRequest} request
-   * @returns {Promise<NetResult>}
    */
-  async send(request) {
+  async send(request: NetRequest): Promise<NetResult> {
     const pref = uncheckedBy();
     if (pref) return { kind: "unchecked", pref };
     const userContextId = request.userContextId ?? 0;
@@ -675,7 +677,7 @@ export const ApiNet = {
       if (!found) return null;
       // A lookup that found a local address, found nothing or ran out of time sent nothing.
       if (found.kind === "local" || found.kind === "error" || found.kind === "timeout") {
-        return { ...found, unsent: /** @type {const} */ (true) };
+        return { ...found, unsent: true as const };
       }
       return found;
     };
@@ -687,8 +689,7 @@ export const ApiNet = {
       // up again after the caller's last wait, from the cache when it is still there, and refused
       // as before. The caller takes the pace's turn after that lookup, so that nothing waits
       // between the turn and the open.
-      /** @type {NetResult | null} */
-      let again = null;
+      let again: NetResult | null = null;
       let lookedAgain = false;
       const lookAgain = async () => {
         lookedAgain = true;
