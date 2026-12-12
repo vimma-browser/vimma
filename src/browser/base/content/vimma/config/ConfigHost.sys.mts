@@ -83,10 +83,19 @@ import {
   signatureHead,
 } from "./BookmarksFile.sys.mjs";
 
-/** @import { ActiveConfig, ConfigError, ResolvedConfig } from "../core/config.mjs" */
-/** @import { RoutesFile } from "../core/routes-file.mjs" */
+import type {
+  ActiveConfig,
+  AgentProviderConfig,
+  ConfigError,
+  ResolvedConfig,
+} from "../core/config.mjs";
+import type { RoutesFile } from "../core/routes-file.mjs";
+import type { BookmarkletsSetting } from "../core/bookmarks.mjs";
+import type { WriteBack } from "../core/bookmarks-file.mjs";
+import type { TomlEdit } from "../core/toml.mjs";
+import type { ServiceFileRead } from "../services/ApiHost.sys.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout" | "PrivateBrowsingUtils">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout" | "PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -112,7 +121,7 @@ const DIR_MODE = 0o700;
 const DEFAULT_POLL_MS = 2000;
 
 /** IOUtils rejects with a DOMException named NotFoundError for a missing file. */
-const notFound = (/** @type {unknown} */ e) => /** @type {Thrown} */ (e)?.name === "NotFoundError";
+const notFound = (e: unknown) => (e as Thrown)?.name === "NotFoundError";
 
 const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
 
@@ -142,40 +151,38 @@ let routesPresent = false;
 /**
  * routes.toml's last good read, which a file with errors keeps in force (Behaviour 5); null
  * when it is missing or no read has succeeded since it appeared.
- * @type {RoutesFile | null}
  */
-let routesGood = null;
-/** @type {ConfigError[]} routes.toml's errors, each with `file` */
-let routesFileErrors = [];
-/** @type {ConfigError[]} config.toml's routes that routes.toml leaves out (Behaviours 3, 4) */
-let routesWarnings = [];
+let routesGood: RoutesFile | null = null;
+/** routes.toml's errors, each with `file` */
+let routesFileErrors: ConfigError[] = [];
+/** config.toml's routes that routes.toml leaves out (Behaviours 3, 4) */
+let routesWarnings: ConfigError[] = [];
 /** The text of the config in force and its file, for each rule's line (about:vimma). */
 let appliedText = "";
 let appliedPath = "";
 /**
  * The last text use() was given, to read it again when routes.toml appears or goes, since that
  * decides whether its `routes` are checked (parseConfig's routesFile).
- * @type {{ path: string, text: string, left: ConfigError[] } | null}
  */
-let lastUse = null;
+let lastUse: { path: string; text: string; left: ConfigError[] } | null = null;
 
-/** @type {ActiveConfig | null} the config in force; null until the first read */
-let active = null;
+/** the config in force; null until the first read */
+let active: ActiveConfig | null = null;
 /** The config in force is the defaults standing in for a file with errors, never applied. */
 let fallback = false;
 /**
- * @type {{ check: boolean, held: boolean } | null} what the last read told VimmaUpdates: the
- * setting in effect, which an unreadable `check` keeps (#967); null before the first read
+ * what the last read told VimmaUpdates: the setting in effect, which an unreadable `check` keeps
+ * (#967); null before the first read
  */
-let updates = null;
-/** @type {ConfigError[]} the last read's errors; [] when it was applied */
-let errors = [];
-/** @type {ConfigError[]} what the last applied read left out (an unknown agent CLI, #742) */
-let warnings = [];
+let updates: { check: boolean; held: boolean } | null = null;
+/** the last read's errors; [] when it was applied */
+let errors: ConfigError[] = [];
+/** what the last applied read left out (an unknown agent CLI, #742) */
+let warnings: ConfigError[] = [];
 /** The file `errors` are about: config.toml, or the file `:source <path>` named. */
 let errorsPath = "";
-/** @type {string | null} the file `:source <path>` put in force; null: config.toml */
-let sourced = null;
+/** the file `:source <path>` put in force; null: config.toml */
+let sourced: string | null = null;
 /** What the file looked like at the last read (fileSignature); "" forces one. */
 let signature = "";
 /**
@@ -183,49 +190,43 @@ let signature = "";
  * is read again at each poll until it reads, as a failure may pass without a change the
  * signature sees (a folder's permissions, a transient I/O error), but without counting as a
  * change of the file: `:source <file>` stays in force, and nothing is said again.
- * @type {string | null}
  */
-let failed = null;
+let failed: string | null = null;
 /**
  * A poll found config.toml gone after a read of it: the next poll that finds it gone too applies
  * the defaults (an editor's save, or a `git checkout`, can leave it gone for a moment).
  */
 let goneOnce = false;
-/** @type {Promise<void> | null} */
-let running = null;
+let running: Promise<void> | null = null;
 /** Another read was asked for while one ran (`:source` during a poll). */
 let again = false;
-/** @type {number | null} */
-let timer = null;
-/** @type {Set<BrowserWindow>} */
-const windows = new Set();
+let timer: number | null = null;
+const windows: Set<BrowserWindow> = new Set();
 /**
  * `[ui] toolbar` of the last config applied; null before the first. The pref is written only
  * when it changes, so ctrl+b u lasts until a restart or an edit of that line, as a tmux `set`
  * lasts until .tmux.conf is sourced (docs/specs/toolbar-toggle.md decision 4).
- * @type {string | null}
  */
-let appliedToolbar = null;
-/** `[ui] pdf_outline` of the last config applied; null before the first. @type {string | null} */
-let appliedPdfOutline = null;
+let appliedToolbar: string | null = null;
+/** `[ui] pdf_outline` of the last config applied; null before the first. */
+let appliedPdfOutline: string | null = null;
 /**
  * `[bookmarks] bookmarklets` of the last config.toml read that applied, for the bookmarks.toml
- * mirror. @type {import("../core/bookmarks.mjs").BookmarkletsSetting}
+ * mirror.
  */
-let appliedBookmarklets = "none";
+let appliedBookmarklets: BookmarkletsSetting = "none";
 /**
  * `[bookmarks] write_back` of the last config.toml read that applied (bookmarks-file D12).
- * @type {import("../core/bookmarks-file.mjs").WriteBack}
  */
-let appliedWriteBack = "all";
+let appliedWriteBack: WriteBack = "all";
 /**
  * The one queue of edits (docs/specs/bookmarks-file.md D11): config.toml's (rewriteConfig) and
  * bookmarks.toml's, and the bookmarks mirror's applies to Places. A task never waits for a task
  * it queues: an edit's re-read runs after the edit's task ends.
  */
 const edits = serialQueue();
-/** @type {ConfigError[]} bookmarks.toml's errors and warnings (docs/specs/bookmarks-file.md) */
-let bookmarksErrors = [];
+/** bookmarks.toml's errors and warnings (docs/specs/bookmarks-file.md) */
+let bookmarksErrors: ConfigError[] = [];
 
 /**
  * bookmarks.toml beside config.toml (docs/specs/bookmarks-file.md): fed config.toml's text after
@@ -249,10 +250,9 @@ const bookmarksFile = new BookmarksFileImpl({
   },
 });
 /** `[ui] tabline` of the last config applied, null before the first (tab-line decision 5). */
-let appliedTabline = /** @type {string | null} */ (null);
+let appliedTabline = null as string | null;
 
-/** @param {BrowserWindow} win @param {ResolvedConfig} config */
-function applyToWindow(win, config) {
+function applyToWindow(win: BrowserWindow, config: ResolvedConfig) {
   const view = PaneViews.get(win);
   if (!view) return;
   view.max = config.panes.max;
@@ -263,10 +263,9 @@ function applyToWindow(win, config) {
 }
 
 /**
- * @param {ActiveConfig} next
- * @param {string} text  the file it was read from, to locate `[search]`'s problems
+ * @param text  the file it was read from, to locate `[search]`'s problems
  */
-function apply(next, text) {
+function apply(next: ActiveConfig, text: string) {
   const { config, keymap } = next;
   VimmaHost.configure({
     keymap,
@@ -339,12 +338,11 @@ function apply(next, text) {
 
 /**
  * Sets the errors of the last read and hands them to the status bar, which names the file.
- * @param {string} path
- * @param {ConfigError[]} list  [] when the file was applied
- * @param {boolean} kept  a config was in force before (else: the defaults are)
- * @param {ConfigError[]} [left]  what an applied file left out, or took from a default
+ * @param list  [] when the file was applied
+ * @param kept  a config was in force before (else: the defaults are)
+ * @param left  what an applied file left out, or took from a default
  */
-function report(path, list, kept, left = []) {
+function report(path: string, list: ConfigError[], kept: boolean, left: ConfigError[] = []) {
   errors = list;
   warnings = left;
   errorsPath = path;
@@ -370,8 +368,7 @@ function report(path, list, kept, left = []) {
  * the profile's engines reveal once the file is applied (search-engines decision 9).
  */
 function showErrors() {
-  /** @param {ConfigError} e */
-  const warning = (e) => ({ ...e, warning: true });
+  const warning = (e: ConfigError) => ({ ...e, warning: true });
   VimmaHost.configure({
     configErrors: [
       ...errors,
@@ -389,12 +386,10 @@ SearchHost.onErrors = showErrors;
 
 /**
  * Applies `text` (the contents of `path`) when it is valid, else reports its errors.
- * @param {string} path
- * @param {string} text
- * @param {ConfigError[]} [left]  more that an applied file leaves out
- * @returns {boolean} whether it was applied
+ * @param left  more that an applied file leaves out
+ * @returns whether it was applied
  */
-function use(path, text, left = []) {
+function use(path: string, text: string, left: ConfigError[] = []): boolean {
   lastUse = { path, text, left };
   const previous = active;
   const r = reloadConfig(active, text, {
@@ -475,9 +470,8 @@ function applyRoutes() {
 
 /**
  * Whether `path` is a symbolic link, to something or to nothing (lstat).
- * @param {string} path
  */
-function isLink(path) {
+function isLink(path: string) {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   file.initWithPath(path);
   try {
@@ -490,16 +484,15 @@ function isLink(path) {
 /**
  * Whether something is at `path`, following links (a synchronous stat, for a check inside an
  * edit's compute).
- * @param {string} path
  */
-function existsNow(path) {
+function existsNow(path: string) {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   file.initWithPath(path);
   return file.exists();
 }
 
 /** A failed read of routes.toml: no rule from it, never config.toml's in its place. */
-const unreadRoutes = (/** @type {string} */ message) => ({
+const unreadRoutes = (message: string) => ({
   routes: null,
   defaultWorkspace: null,
   lines: [],
@@ -510,10 +503,8 @@ const unreadRoutes = (/** @type {string} */ message) => ({
  * routes.toml's stat signature: "missing" only when nothing is there; "unreadable" for a link to
  * nothing, which is still the user's routes file, and for a stat that fails otherwise, so that
  * routes.toml's trouble never keeps config.toml from loading.
- * @param {string} path
- * @returns {Promise<string>}
  */
-async function routesStat(path) {
+async function routesStat(path: string): Promise<string> {
   try {
     const now = await fileSignature(path, MAX_ROUTES_FILE_BYTES);
     return now === "missing" && isLink(path) ? "unreadable" : now;
@@ -526,12 +517,10 @@ async function routesStat(path) {
 /**
  * Reads routes.toml (its stat `now`): a file with errors keeps the last good read in force
  * (routes-file Behaviour 5); a missing one makes config.toml the routes file again (Behaviour 6).
- * @param {string} now
  */
-async function readRoutes(now) {
+async function readRoutes(now: string) {
   const path = routesPath();
-  /** @type {RoutesFile} */
-  let r;
+  let r: RoutesFile;
   if (now === "missing") {
     routesPresent = false;
     routesGood = null;
@@ -568,12 +557,11 @@ async function readRoutes(now) {
  * WorkspaceStore's init, so its first workspace was not the one shown at the start. Only a
  * regular file is read (a FIFO would block this read and every later one), never more than the
  * limit, even if it grows meanwhile, and as strict UTF-8.
- * @param {string} path
- * @param {number} [maxBytes]
- * @returns {Promise<({ text: string } | { problem: string } | { missing: true }) &
- *   { signature: string }>}
  */
-async function readConfig(path, maxBytes = MAX_CONFIG_FILE_BYTES) {
+async function readConfig(
+  path: string,
+  maxBytes: number = MAX_CONFIG_FILE_BYTES,
+): Promise<({ text: string } | { problem: string } | { missing: true }) & { signature: string }> {
   let signature = "unreadable";
   try {
     const info = await IOUtils.stat(path);
@@ -599,7 +587,7 @@ async function readConfig(path, maxBytes = MAX_CONFIG_FILE_BYTES) {
   } catch (e) {
     if (notFound(e)) return { missing: true, signature: "missing" };
     // Logged by report() once, not at every poll's retry.
-    const denied = /** @type {Thrown} */ (e)?.name === "NotAllowedError";
+    const denied = (e as Thrown)?.name === "NotAllowedError";
     return { problem: `cannot be read${denied ? " (no permission)" : ""}; not read`, signature };
   }
 }
@@ -608,12 +596,9 @@ async function readConfig(path, maxBytes = MAX_CONFIG_FILE_BYTES) {
  * config.toml could not be read: said in the status bar, as an error in the file is, and the
  * config in force stays (the defaults, before any read). A read that fails the same way again,
  * at the next poll, is not said again.
- * @param {string} path
- * @param {string} message
  */
-function refuse(path, message) {
-  /** @type {ConfigError[]} */
-  const list = [{ path: "", message }];
+function refuse(path: string, message: string) {
+  const list: ConfigError[] = [{ path: "", message }];
   if (active && errorsPath === path && JSON.stringify(errors) === JSON.stringify(list)) return;
   const previous = active;
   if (!active) {
@@ -629,8 +614,8 @@ function refuse(path, message) {
   report(path, list, previous !== null);
 }
 
-/** @param {boolean} force  read even when the stat is unchanged (`:source`) */
-async function check(force) {
+/** @param force  read even when the stat is unchanged (`:source`) */
+async function check(force: boolean) {
   const path = configPath();
   // Both files at once, so that the first read is no later than config.toml's alone: a config
   // that arrives before WorkspaceStore is ready is the one its init reads (its first workspace
@@ -713,9 +698,9 @@ async function check(force) {
 /**
  * `:source <path>`: that file replaces the config in force, all or nothing, as config.toml
  * does. Unlike config.toml, a missing file is an error: the user named it.
- * @param {string} path  absolute
+ * @param path  absolute
  */
-async function source(path) {
+async function source(path: string) {
   // routes.toml stays the routes file under a sourced config, and is read now too
   // (docs/specs/routes-file.md Behaviour 7, decision 12).
   routesSignature = await routesStat(routesPath());
@@ -741,10 +726,8 @@ async function source(path) {
 /**
  * One read at a time. A forced read asked for during a running one runs after it, so `:source`
  * always sees the file as it is when it was typed.
- * @param {boolean} [force]
- * @returns {Promise<void>}
  */
-function poll(force = false) {
+function poll(force: boolean = false): Promise<void> {
   if (running) {
     if (force) again = true;
     return running;
@@ -775,10 +758,8 @@ const apisDir = () => PathUtils.join(PathUtils.parent(configPath()) ?? "/", APIS
 
 /**
  * Every name in the folder, or null when it is missing (or is not a folder).
- * @param {string} dir
- * @returns {Promise<string[] | null>}
  */
-async function folderNames(dir) {
+async function folderNames(dir: string): Promise<string[] | null> {
   try {
     const info = await IOUtils.stat(dir);
     if (info.type !== "directory") return null;
@@ -792,13 +773,12 @@ async function folderNames(dir) {
  * The folder apis/ beside config.toml (docs/specs/agent-apis.md behaviours 27 to 29), its service
  * files read as routes.toml is and handed to ApiHost. A file's errors put only its own service out
  * of force and join the status bar's.
- * @param {boolean} force  read even when unchanged (`:source`)
+ * @param force  read even when unchanged (`:source`)
  */
-async function checkApis(force) {
+async function checkApis(force: boolean) {
   const dir = apisDir();
   const names = await folderNames(dir);
-  /** @type {import("../services/ApiHost.sys.mjs").ServiceFileRead[]} */
-  const files = [];
+  const files: ServiceFileRead[] = [];
   // A folder that is there but cannot be listed is an error the status bar shows, not "none".
   if (names === null && (isLink(dir) || existsNow(dir))) {
     files.push({
@@ -870,9 +850,8 @@ function sayNewOperations() {
 
 /**
  * Runs `task` once no read is running, and holds polls off while it runs.
- * @param {() => Promise<void>} task
  */
-async function exclusive(task) {
+async function exclusive(task: () => Promise<void>) {
   while (running) await running;
   running = task()
     .catch((e) => console.error("vimma: config read failed", e))
@@ -885,9 +864,8 @@ async function exclusive(task) {
 /**
  * `:source <path>`: the path as typed, expanded as core's resolveSourcePath says; a relative
  * one is next to config.toml.
- * @param {string} arg
  */
-function sourcePath(arg) {
+function sourcePath(arg: string) {
   return resolveSourcePath(arg, {
     home: home(),
     xdgConfigHome: Services.env.get("XDG_CONFIG_HOME"),
@@ -898,10 +876,9 @@ function sourcePath(arg) {
 /**
  * Creates `path` from the commented template, its folder too (0700, only when missing), with
  * mode 0600. Never overwrites: "create" fails on a file (or symlink) that is there.
- * @param {string} path
- * @returns {Promise<boolean>} whether this call created it
+ * @returns whether this call created it
  */
-async function createFromTemplate(path) {
+async function createFromTemplate(path: string): Promise<boolean> {
   if (await IOUtils.exists(path)) return false;
   const parent = PathUtils.parent(path);
   if (parent && !(await IOUtils.exists(parent))) {
@@ -913,7 +890,7 @@ async function createFromTemplate(path) {
 }
 
 /** `path` with the home folder as `~`, for a notice. */
-function tilde(/** @type {string} */ path) {
+function tilde(path: string) {
   const h = home();
   return path.startsWith(h + "/") ? `~${path.slice(h.length)}` : path;
 }
@@ -921,10 +898,8 @@ function tilde(/** @type {string} */ path) {
 /**
  * First run: creates a missing config.toml from the template (as `:config` would), with one
  * notice, and marks the profile done either way. An existing file, even empty, is left alone.
- * @param {BrowserWindow} win
- * @returns {Promise<"created" | "exists" | "failed">}
  */
-async function firstRun(win) {
+async function firstRun(win: BrowserWindow): Promise<"created" | "exists" | "failed"> {
   const path = configPath();
   let created;
   try {
@@ -945,9 +920,8 @@ async function firstRun(win) {
 /**
  * Why startup does not create config.toml, or null when it may: another file is in force
  * (`vimma.config.path`), the profile's first run is done, or a test harness runs the browser.
- * @returns {"path" | "done" | "automation" | null}
  */
-function firstRunBlocked() {
+function firstRunBlocked(): "path" | "done" | "automation" | null {
   if (Services.prefs.getStringPref(PATH_PREF, "")) return "path";
   if (Services.prefs.getBoolPref(FIRST_RUN_PREF, false)) return "done";
   if (Cu.isInAutomation) return "automation";
@@ -957,9 +931,8 @@ function firstRunBlocked() {
 /**
  * `:config`: config.toml in a new tab (view-source, read-only), first created from the
  * commented template, folders too, when it does not exist. An existing file is never written.
- * @param {BrowserWindow} win
  */
-async function edit(win) {
+async function edit(win: BrowserWindow) {
   const path = configPath();
   // A link to nothing: "create" would fail on the link, and the user's link is not ours to
   // replace or follow with a new file.
@@ -997,12 +970,7 @@ function startTimer() {
   }, ms);
 }
 
-/**
- * @param {unknown} _subject
- * @param {string} _topic
- * @param {string} pref
- */
-function onPref(_subject, _topic, pref) {
+function onPref(_subject: unknown, _topic: string, pref: string) {
   if (pref === POLL_PREF) startTimer();
   else ConfigHost.reload(); // another path: read it now
 }
@@ -1010,14 +978,13 @@ function onPref(_subject, _topic, pref) {
 /**
  * `:source`: the file read, then a word on it in the window it was typed in, since a file that
  * applies changes nothing visible at once. Errors and warnings are in the status bar already.
- * @param {unknown} subject  that window (null from an older caller)
- * @param {string} _topic
- * @param {string | null} data  `:source`'s path as typed, "" or null without one
+ * @param subject  that window (null from an older caller)
+ * @param data  `:source`'s path as typed, "" or null without one
  */
-const reloadObserver = (subject, _topic, data) => {
+const reloadObserver = (subject: unknown, _topic: string, data: string | null) => {
   ConfigHost.reload(data ?? "")
     .then(() => {
-      const win = /** @type {BrowserWindow | null} */ (subject);
+      const win = subject as BrowserWindow | null;
       if (!win || errors.length) return;
       const name = PathUtils.filename(ConfigHost.path);
       const missing = !sourced && signature === "missing";
@@ -1026,15 +993,13 @@ const reloadObserver = (subject, _topic, data) => {
     .catch((e) => console.error("vimma: :source failed", e));
 };
 
-/** @param {unknown} subject  the window `:config` was typed in */
-const editObserver = (subject) => {
-  edit(/** @type {BrowserWindow} */ (subject)).catch((e) =>
-    console.error("vimma: :config failed", e),
-  );
+/** @param subject  the window `:config` was typed in */
+const editObserver = (subject: unknown) => {
+  edit(subject as BrowserWindow).catch((e) => console.error("vimma: :config failed", e));
 };
 
-/** @param {BrowserWindow} win  the first window, for the first run's notice */
-function start(win) {
+/** @param win  the first window, for the first run's notice */
+function start(win: BrowserWindow) {
   Services.prefs.addObserver(PATH_PREF, onPref);
   Services.prefs.addObserver(POLL_PREF, onPref);
   Services.obs.addObserver(reloadObserver, CONFIG_RELOAD_TOPIC);
@@ -1064,11 +1029,10 @@ function stop() {
  * returns the new text with whatever the caller wants back, `{ text: null }` to leave the file
  * alone, or `{ error }`. Written as writeFileNow writes, in the one edit queue (D11); then the
  * file is read, after the edit's task has ended, so the read never waits on the edit.
- * @template {{ text: string | null }} R
- * @param {(text: string | null) => R | { error: string }} compute
- * @returns {Promise<R | { error: string }>}
  */
-async function rewriteConfig(compute) {
+async function rewriteConfig<R extends { text: string | null }>(
+  compute: (text: string | null) => R | { error: string },
+): Promise<R | { error: string }> {
   // One edit at a time: two that read the same text would both pass writeFileNow's check, and
   // the second rename would drop the first edit after both said they were written.
   const r = await edits.run(() => writeFileNow(configPath(), compute, MAX_CONFIG_FILE_BYTES));
@@ -1080,16 +1044,20 @@ async function rewriteConfig(compute) {
  * `path` as an edit reads it: the file a symlink points to (`target`), its stat and its text, both
  * null when it does not exist. Refused for a link to nothing, a file that is not a regular one,
  * or one over `maxBytes`.
- * @param {string} path
- * @param {number} [maxBytes]
- * @returns {Promise<{ text: string | null, target: string,
- *   before: Awaited<ReturnType<IOUtilsNamespace["stat"]>> | null } | { error: string }>}
  */
-async function readForEdit(path, maxBytes = Infinity) {
-  /** @type {string | null} */
-  let text = null;
-  /** @type {Awaited<ReturnType<IOUtilsNamespace["stat"]>> | null} */
-  let before = null;
+async function readForEdit(
+  path: string,
+  maxBytes: number = Infinity,
+): Promise<
+  | {
+      text: string | null;
+      target: string;
+      before: Awaited<ReturnType<IOUtilsNamespace["stat"]>> | null;
+    }
+  | { error: string }
+> {
+  let text: string | null = null;
+  let before: Awaited<ReturnType<IOUtilsNamespace["stat"]>> | null = null;
   let target = path;
   try {
     const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
@@ -1099,7 +1067,7 @@ async function readForEdit(path, maxBytes = Infinity) {
     try {
       link = file.isSymlink();
     } catch (e) {
-      if (/** @type {Thrown} */ (e)?.result !== Cr.NS_ERROR_FILE_NOT_FOUND) throw e;
+      if ((e as Thrown)?.result !== Cr.NS_ERROR_FILE_NOT_FOUND) throw e;
     }
     if (link) {
       // A link to nothing: writing would replace the user's link with a plain file.
@@ -1126,13 +1094,13 @@ async function readForEdit(path, maxBytes = Infinity) {
  * and a crash never leaves half a file. A link to nothing is never replaced. Nothing is written
  * when the file changed while it was edited (`changed`: the caller may compute again from the new
  * text). A missing file is created, with its folder, only by a `compute` that takes null.
- * @template {{ text: string | null }} R
- * @param {string} path
- * @param {(text: string | null) => R | { error: string }} compute
- * @param {number} [maxBytes]  a larger file is not read (the bookmarks file's limit)
- * @returns {Promise<R | { error: string, changed?: boolean }>}
+ * @param maxBytes  a larger file is not read (the bookmarks file's limit)
  */
-async function writeFileNow(path, compute, maxBytes = Infinity) {
+async function writeFileNow<R extends { text: string | null }>(
+  path: string,
+  compute: (text: string | null) => R | { error: string },
+  maxBytes: number = Infinity,
+): Promise<R | { error: string; changed?: boolean }> {
   const read = await readForEdit(path, maxBytes);
   if ("error" in read) return read;
   const { text, before, target } = read;
@@ -1179,10 +1147,12 @@ async function writeFileNow(path, compute, maxBytes = Infinity) {
  * changed meanwhile is never written over and a symlinked file stays a link. It never creates
  * routes.toml. A file that cannot be written (a read-only link into a generated store) is said
  * so, with the lines to add by hand.
- * @param {{ domain: string, workspace: string }} rule
- * @returns {Promise<{ error: string } | { added: string }>}  `added`: the file written
+ * @returns `added`: the file written
  */
-async function writeRoute(rule) {
+async function writeRoute(rule: {
+  domain: string;
+  workspace: string;
+}): Promise<{ error: string } | { added: string }> {
   const routes = routesPath();
   const inRoutes = isLink(routes) || (await IOUtils.exists(routes));
   const path = inRoutes ? routes : configPath();
@@ -1218,10 +1188,8 @@ async function writeRoute(rule) {
  * An edit's error as the user should read it: a config.toml that cannot be written (a link into
  * a read-only store such as Nix's, a read-only folder, or a full disk) is said so, with the lines
  * to add by hand, as `:route add` says it (writeRoute).
- * @param {string} error
- * @param {string[]} lines
  */
-function readOnly(error, lines) {
+function readOnly(error: string, lines: string[]) {
   if (!error.startsWith("cannot write") || !lines.length) return error;
   // A URL's user and password are not shown: the status bar may be on a shared screen.
   const shown = lines.map((l) => l.replace(/(:\/\/)[^/@\s"]*@/, "$1…@"));
@@ -1234,10 +1202,11 @@ function readOnly(error, lines) {
  * behaviour 24, decision 27): the folder is created with mode 0700 when missing, the text goes
  * into a 0600 temporary file beside it, which is moved into place only if nothing has the name,
  * so a file written meanwhile by the user or a sync is never replaced.
- * @param {string} path @param {string} text
- * @returns {Promise<{ text: string } | { error: string }>}
  */
-async function createFileNow(path, text) {
+async function createFileNow(
+  path: string,
+  text: string,
+): Promise<{ text: string } | { error: string }> {
   const dir = PathUtils.parent(path) ?? "/";
   const name = PathUtils.filename(path);
   const tmp = PathUtils.join(
@@ -1270,10 +1239,10 @@ async function createFileNow(path, text) {
  * Moves the files of the folder apis/ named `fileNames` aside, each to its removed name with one
  * copy number for all of them (docs/specs/agent-apis.md decision 59), never over a removed copy
  * that is there; returns the names they took. A file that is gone is skipped.
- * @param {string[]} fileNames
- * @returns {Promise<{ moved: [string, string][] } | { error: string }>}
  */
-async function trashFilesNow(fileNames) {
+async function trashFilesNow(
+  fileNames: string[],
+): Promise<{ moved: [string, string][] } | { error: string }> {
   const dir = apisDir();
   const present = (await folderNames(dir)) ?? [];
   let n = 1;
@@ -1283,19 +1252,18 @@ async function trashFilesNow(fileNames) {
     if (names.some((x) => x === null)) {
       return { error: "too many removed copies of it in apis/; nothing was moved" };
     }
-    const top = Math.max(...names.map((x) => /** @type {{ n: number }} */ (x).n));
-    if (names.every((x) => /** @type {{ n: number }} */ (x).n === top)) {
+    const top = Math.max(...names.map((x) => (x as { n: number }).n));
+    if (names.every((x) => (x as { n: number }).n === top)) {
       n = top;
       break;
     }
     n = top;
   }
-  /** @type {[string, string][]} */
-  const moved = [];
+  const moved: [string, string][] = [];
   for (const f of fileNames) {
     const from = PathUtils.join(dir, f);
     if (!isLink(from) && !(await IOUtils.exists(from))) continue;
-    const to = /** @type {{ name: string }} */ (removedName(f, present, n)).name;
+    const to = (removedName(f, present, n) as { name: string }).name;
     try {
       // A link is moved as a link: the file it points to is never touched.
       await IOUtils.move(from, PathUtils.join(dir, to), { noOverwrite: true });
@@ -1311,11 +1279,13 @@ async function trashFilesNow(fileNames) {
 /**
  * Brings back the newest removed copy of `fileName` and of each of `withIt` that has the same
  * copy number (`:api restore`, decision 59), never over a file that is there.
- * @param {string} fileName  `<name>.toml`
- * @param {string[]} withIt  `<name>.json`
- * @returns {Promise<{ restored: string[], kept: string[] } | { error: string }>}
+ * @param fileName  `<name>.toml`
+ * @param withIt  `<name>.json`
  */
-async function restoreFilesNow(fileName, withIt) {
+async function restoreFilesNow(
+  fileName: string,
+  withIt: string[],
+): Promise<{ restored: string[]; kept: string[] } | { error: string }> {
   const dir = apisDir();
   const present = (await folderNames(dir)) ?? [];
   const newest = newestRemoved(fileName, present);
@@ -1323,10 +1293,8 @@ async function restoreFilesNow(fileName, withIt) {
   if (present.includes(fileName)) {
     return { error: `${APIS_DIR}/${fileName} is there; nothing was restored` };
   }
-  /** @type {string[]} */
-  const restored = [];
-  /** @type {string[]} */
-  const kept = [];
+  const restored: string[] = [];
+  const kept: string[] = [];
   for (const f of [fileName, ...withIt]) {
     const copy =
       f === fileName ? newest.name : `${f}.removed${newest.n === 1 ? "" : `.${newest.n}`}`;
@@ -1352,11 +1320,12 @@ async function restoreFilesNow(fileName, withIt) {
  * behaviour 75), never over a file, and only when `check` accepts its text as read now: a file
  * changed since the folder was read is not moved under a name given for what it was.
  * A link is moved as a link. `check` null: the move back after a token that could not be moved.
- * @param {string} fromFile @param {string} toFile
- * @param {((text: string) => boolean) | null} check
- * @returns {Promise<{ ok: true } | { error: string }>}
  */
-async function renameFileNow(fromFile, toFile, check) {
+async function renameFileNow(
+  fromFile: string,
+  toFile: string,
+  check: ((text: string) => boolean) | null,
+): Promise<{ ok: true } | { error: string }> {
   const dir = apisDir();
   const from = PathUtils.join(dir, fromFile);
   const to = PathUtils.join(dir, toFile);
@@ -1427,7 +1396,7 @@ ApiHost.connectFile({
           text === null ? { error: `${shown} is gone; nothing was written` } : compute(text),
         maxBytes,
       );
-      if (!("error" in r)) return { ok: /** @type {const} */ (true) };
+      if (!("error" in r)) return { ok: true as const };
       // writeFileNow names the file by its path; the notice names it as the folder's.
       return { error: r.error.split(path).join(shown) };
     }),
@@ -1439,16 +1408,14 @@ export const ConfigHost = {
    * Test-only (browser_vimma_routes_file.js): run, with the file's path, while `:route add`
    * computes the new text, so that a test can change the file meanwhile; read only in
    * automation (`Cu.isInAutomation`).
-   * @type {((path: string) => void) | null}
    */
-  _duringRouteWriteForTests: null,
+  _duringRouteWriteForTests: null as ((path: string) => void) | null,
 
   /**
    * routes.toml's errors, and config.toml's routes it leaves out (docs/specs/routes-file.md
    * Behaviours 3 to 5), as the status bar shows them after config.toml's.
-   * @returns {readonly ConfigError[]}
    */
-  get routesProblems() {
+  get routesProblems(): readonly ConfigError[] {
     return [...routesFileErrors, ...routesWarnings];
   },
 
@@ -1463,20 +1430,20 @@ export const ConfigHost = {
   /**
    * `:bookmarks forget` (docs/specs/bookmarks-file.md Behaviour 19), which vimma.js hands the
    * host through host-services. A function of its own, so it can be handed over alone.
-   * @returns {Promise<string>} what to tell the user
+   * @returns what to tell the user
    */
-  bookmarksForget() {
+  bookmarksForget(): Promise<string> {
     return bookmarksFile.forget();
   },
 
   /**
    * `:bookmarks export` and `export!` (docs/specs/bookmarks-file.md Behaviour 17), which vimma.js
    * hands the host through host-services.
-   * @param {BrowserWindow | null} win  the window the command was typed in
-   * @param {boolean} replace  `export!`
-   * @returns {Promise<string>} what to tell the user
+   * @param win  the window the command was typed in
+   * @param replace  `export!`
+   * @returns what to tell the user
    */
-  bookmarksExport(win, replace) {
+  bookmarksExport(win: BrowserWindow | null, replace: boolean): Promise<string> {
     return bookmarksFile.exportFile(win, replace);
   },
 
@@ -1490,18 +1457,16 @@ export const ConfigHost = {
    * applied, are not among them), and the file they are about: why the agent window has no model
    * (docs/specs/builtin-agent.md, Behaviour 6). A method, not a getter, so that vimma.js can hand
    * the host this function on its own (HostServices).
-   * @returns {{ errors: readonly ConfigError[], file: string }}
    */
-  refused() {
+  refused(): { errors: readonly ConfigError[]; file: string } {
     return { errors, file: PathUtils.filename(errorsPath || configPath()) };
   },
 
   /**
    * Once per browser window (vimma.js), after VimmaHost and PaneViews: the config in force now,
    * and polling while any window is open.
-   * @param {BrowserWindow} win
    */
-  init(win) {
+  init(win: BrowserWindow) {
     if (windows.has(win)) return;
     const first = windows.size === 0;
     windows.add(win);
@@ -1521,10 +1486,10 @@ export const ConfigHost = {
   /**
    * Reads config.toml now, changed or not (`:source`, a new path), or with `arg` (`:source
    * <path>`) that file instead.
-   * @param {string} [arg]  a path as typed
-   * @returns {Promise<void>} settled once the read is applied or reported
+   * @param arg  a path as typed
+   * @returns settled once the read is applied or reported
    */
-  async reload(arg = "") {
+  async reload(arg: string = ""): Promise<void> {
     const path = sourcePath(arg);
     if (path) {
       await exclusive(() => source(path));
@@ -1542,10 +1507,12 @@ export const ConfigHost = {
    * read. Refused, with nothing written, when the file would not parse with the rule or changed
    * meanwhile. Run in the one edit queue (setup-v2 decision 5), so that a rewrite of config.toml
    * never races it.
-   * @param {{ domain: string, workspace: string }} rule
-   * @returns {Promise<{ error: string } | { added: string }>}  `added`: the file, for the notice
+   * @returns `added`: the file, for the notice
    */
-  async addRoute(rule) {
+  async addRoute(rule: {
+    domain: string;
+    workspace: string;
+  }): Promise<{ error: string } | { added: string }> {
     const r = await edits.run(() => writeRoute(rule));
     if ("error" in r) return r;
     // ConfigHost, not `this`: vimma.js hands the host this method on its own (HostServices).
@@ -1561,13 +1528,12 @@ export const ConfigHost = {
    * `keys` may be a plan run on the file's text inside the queue, so that what is written is
    * judged against the file at that moment (setup-v2 decision 4); a plan of no keys writes
    * nothing, not even a missing file.
-   * @param {readonly import("../core/toml.mjs").TomlEdit[]
-   *   | ((text: string | null) => readonly import("../core/toml.mjs").TomlEdit[] | { error: string })} keys
-   * @returns {Promise<string | null>} why not, or null once written (or already so) and read
+   * @returns why not, or null once written (or already so) and read
    */
-  async setConfigKeys(keys) {
-    /** @type {readonly import("../core/toml.mjs").TomlEdit[]} */
-    let planned = [];
+  async setConfigKeys(
+    keys: readonly TomlEdit[] | ((text: string | null) => readonly TomlEdit[] | { error: string }),
+  ): Promise<string | null> {
+    let planned: readonly TomlEdit[] = [];
     /** Tables the file writes as `table.key = …` lines only (bare names: setTomlKeys's rule). */
     const dottedTables = new Set();
     const r = await rewriteConfig((text) => {
@@ -1602,13 +1568,13 @@ export const ConfigHost = {
    * lines stay as they are. Written through a 0600 temporary file renamed over the file a
    * symlinked config.toml points to, so a dotfile link stays a link; nothing is written when the
    * file does not parse, would not with the edit, or changed while it was edited.
-   * @param {import("../core/config.mjs").AgentProviderConfig} provider
-   * @param {{ makeDefault: boolean }} opts
-   * @returns {Promise<{ name: string } | { error: string }>} the name it has in the file
+   * @returns the name it has in the file
    */
-  async addAgentProvider(provider, { makeDefault }) {
-    /** @type {string[]} */
-    let added = [];
+  async addAgentProvider(
+    provider: AgentProviderConfig,
+    { makeDefault }: { makeDefault: boolean },
+  ): Promise<{ name: string } | { error: string }> {
+    let added: string[] = [];
     const r = await rewriteConfig((text) => {
       const out = addAgentProviderText(text, provider, {
         makeDefault,
@@ -1626,11 +1592,11 @@ export const ConfigHost = {
    * lines kept, then the file read. Written as `addAgentProvider` writes; nothing is written
    * when the file has errors, would not load with the edit, changed meanwhile, or already says
    * so (a key it lists, or none of the keys to remove).
-   * @param {string} table
-   * @param {{ add?: string[], remove?: string[] }} change
-   * @returns {Promise<{ added: string[], already: string[], removed: string[] } | { error: string }>}
    */
-  async editSiteUnbind(table, change) {
+  async editSiteUnbind(
+    table: string,
+    change: { add?: string[]; remove?: string[] },
+  ): Promise<{ added: string[]; already: string[]; removed: string[] } | { error: string }> {
     const r = await rewriteConfig((text) => {
       const edit = editSiteUnbindText(text, table, change, {
         mac: Services.appinfo.OS === "Darwin",
@@ -1645,9 +1611,8 @@ export const ConfigHost = {
   /**
    * One poll of the files, as the timer runs it: read only what changed (tests hold the timer
    * off with a long `vimma.config.pollMs` and poll by hand).
-   * @returns {Promise<void>}
    */
-  async poll() {
+  async poll(): Promise<void> {
     await poll();
     while (running) await running;
   },
@@ -1700,9 +1665,8 @@ export const ConfigHost = {
   /**
    * The file as last read (about:vimma): "pending" before the first read, "missing" (the
    * defaults), else "read" (applied, or the previous config kept when `errors` is not empty).
-   * @returns {"pending" | "missing" | "read"}
    */
-  get file() {
+  get file(): "pending" | "missing" | "read" {
     if (!active) return "pending";
     if (sourced) return "read";
     return signature === "missing" ? "missing" : "read";

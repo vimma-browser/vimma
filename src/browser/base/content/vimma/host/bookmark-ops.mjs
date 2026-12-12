@@ -81,7 +81,7 @@ export function bookmarkletsSetting() {
 
 /**
  * The folders bookmarks.toml mirrors (docs/specs/bookmarks-file.md), set by
- * config/BookmarksFile.sys.mjs after each run. A change in them, or in any folder below, is an
+ * config/BookmarksFile.sys.mts after each run. A change in them, or in any folder below, is an
  * edit of the file first and of Places after it (Behaviour 10, D18), through `writer`; with no
  * writer (`write_back = "none"`, a paused file) the keys refuse (Behaviour 11), and in a private
  * window they always do (Behaviour 12).

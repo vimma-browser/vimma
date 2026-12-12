@@ -1,4 +1,4 @@
-## 8. `config.toml` (`config/ConfigHost.sys.mjs`)
+## 8. `config.toml` (`config/ConfigHost.sys.mts`)
 
 A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.md),
 [ADR-008](../adr/008-config-toml.md).

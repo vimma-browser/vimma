@@ -38,7 +38,7 @@ sequenceDiagram
 
 ## 1. Finding and reading `config.toml`
 
-`config/ConfigHost.sys.mjs` is one module for the app. `vimma.js` calls `ConfigHost.init` for each
+`config/ConfigHost.sys.mts` is one module for the app. `vimma.js` calls `ConfigHost.init` for each
 window, after `VimmaHost` and `PaneViews` exist; the first window starts it. Until the first read
 the windows run on the built-in keymap, and the read never blocks startup. The file is the one the
 pref `vimma.config.path` names, else `$XDG_CONFIG_HOME/vimma/config.toml` when that variable is an
