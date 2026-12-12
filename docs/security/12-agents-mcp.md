@@ -1,21 +1,21 @@
-## 12. Agents (MCP) (`host/AgentGate.sys.mjs`, `ctl/agent-commands.mjs`, `ctl/agent-tabs.mjs`, `actors/agent-page.mts`)
+## 12. Agents (MCP) (`host/AgentGate.sys.mjs`, `ctl/agent-commands.mjs`, `ctl/agent-tabs.mts`, `actors/agent-page.mts`)
 
 Lets AI agents (Claude Code, Codex, opencode, Copilot) use the MCP tools in one workspace,
 **agent**, through the control socket's `agent` role: list, read, open and close its tabs, and
 the tools the specs below add. Spec:
 [vimma-mcp](../specs/vimma-mcp.md), [ADR-019](../adr/019-agents-over-mcp.md).
 
-`ctl/agent-commands.mjs` asks the gate and runs each command; `ctl/agent-tabs.mjs` decides which
+`ctl/agent-commands.mjs` asks the gate and runs each command; `ctl/agent-tabs.mts` decides which
 tabs an agent reaches (`isAgentTab`, `findAgentTab`, tab ownership; M2) and checks after the yes
-that the tab and URL are still those asked about (`stillAsAsked`; M8). `agent-tabs.mjs` and
-`ctl/agent-errors.mjs` (the refusals) never import the gate: they are called before and after the
-question, never in its place. `agent-tabs.mjs` is restricted too (`RESTRICTED` in
+that the tab and URL are still those asked about (`stillAsAsked`; M8). `agent-tabs.mts` and
+`ctl/agent-errors.mts` (the refusals) never import the gate: they are called before and after the
+question, never in its place. `agent-tabs.mts` is restricted too (`RESTRICTED` in
 `tools/layering/layers.ts`): `agent-commands.mjs` is its one importer and hands none of it on, so
 the built-in agent reaches tab ownership only through `AgentTabOwners` there.
-`ctl/agent-waits.mjs` (load waits, time limits, the raise of a tab's process) and
-`ctl/agent-steps.mjs` (which `vimma_keys` step acts first and whether it may pay, so that the
+`ctl/agent-waits.mts` (load waits, time limits, the raise of a tab's process) and
+`ctl/agent-steps.mts` (which `vimma_keys` step acts first and whether it may pay, so that the
 question says so, mcp-checkpoints C6 and C7; what a submission shows; the cuts of a reply) and
-`ctl/agent-sites.mjs` (the sites a task starts with and the redirect guard of M95) import
+`ctl/agent-sites.mts` (the sites a task starts with and the redirect guard of M95) import
 neither the gate nor the tab model: `agent-commands.mjs` finds the tab, asks, re-checks, and
 passes them the tab.
 
