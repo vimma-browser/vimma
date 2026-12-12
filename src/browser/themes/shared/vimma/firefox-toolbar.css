@@ -151,7 +151,7 @@
   }
 }
 
-/* The keys line Vimma adds to a permission prompt (host/prompt-keys.mjs): the command line's
+/* The keys line Vimma adds to a permission prompt (host/prompt-keys.mts): the command line's
  * hint look (cmdline.css). */
 .vimma-prompt-keys {
   margin: 0 var(--panel-padding, 16px) var(--space-small, 4px);
@@ -169,7 +169,7 @@
 }
 
 /* Until the prompt is armed the line is invisible but keeps its place: a panel that changed size
-   would restart Firefox's own delay for the prompt (host/prompt-keys.mjs). */
+   would restart Firefox's own delay for the prompt (host/prompt-keys.mts). */
 .vimma-prompt-keys:not([armed]) {
   visibility: hidden;
 }

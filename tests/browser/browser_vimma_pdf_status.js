@@ -179,7 +179,7 @@ add_task(async function find_count() {
       () => VimmaHost.status(window).mode === "normal",
       "Esc leaves the search",
     );
-    // Enter at once: pdf.js runs the new query from the top (host/find.mjs accept).
+    // Enter at once: pdf.js runs the new query from the top (host/find.mts accept).
     EventUtils.sendString("/Vimma");
     EventUtils.synthesizeKey("KEY_Enter");
     await TestUtils.waitForCondition(

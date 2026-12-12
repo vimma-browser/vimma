@@ -893,7 +893,7 @@ interface LazyModules {
   AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mjs").AgentGate;
   AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts").AgentKeys;
   ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mts").ConfigHost;
-  McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mjs").McpHost;
+  McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mts").McpHost;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
   VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mjs").VimmaHost;

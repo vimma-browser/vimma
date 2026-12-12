@@ -64,7 +64,7 @@ const cue = () =>
   document.querySelector('#vimma-statusbar [data-segment="popups"]')?.textContent ?? null;
 const bar = (browser = gBrowser.selectedBrowser) =>
   gBrowser.readNotificationBox(browser)?.getNotificationWithValue("popup-blocked") ?? null;
-/** The keys line inside the bar, the permission prompt's (host/prompt-keys.mjs). */
+/** The keys line inside the bar, the permission prompt's (host/prompt-keys.mts). */
 const line = () => bar()?.querySelector(".vimma-prompt-keys") ?? null;
 /** The line says `text` and shows: armed, and visible. @param {string} text */
 const lineShows = (text) =>
@@ -297,7 +297,7 @@ add_task(async function a_permission_prompt_over_the_bar_hides_its_keys_line() {
   const { ExtensionsUI } = ChromeUtils.importESModule("resource:///modules/ExtensionsUI.sys.mjs");
   const tab = await blockingTab();
   await until(() => lineShows("y allow · n block · Esc close"), "the bar names its keys");
-  // The add-on install prompt takes y and n first (host/prompt-keys.mjs), so the bar must not
+  // The add-on install prompt takes y and n first (host/prompt-keys.mts), so the bar must not
   // offer them while it is open.
   const panel = PopupNotifications.panel;
   const shown = BrowserTestUtils.waitForEvent(panel, "popupshown");

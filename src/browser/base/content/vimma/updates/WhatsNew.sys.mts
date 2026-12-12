@@ -4,7 +4,7 @@
 
 // What's new after an update (docs/specs/whats-new.md): the feature pref, the seen version and the
 // bundled notes, for `:whatsnew` (host/whats-new-ops.mjs), its page (about/whats-new.mjs) and the
-// message after an update (host/update-ui.mjs). The rules are core's (core/whats-new.mjs,
+// message after an update (host/update-ui.mts). The rules are core's (core/whats-new.mjs,
 // decision 6); this brings the prefs, the setting and the build's files. The notes come from the
 // build (tools/whats-new), never from the network (decision 3).
 

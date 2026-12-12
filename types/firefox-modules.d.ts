@@ -121,7 +121,7 @@ interface VimmaModules {
   };
   // engine/browser/components/urlbar/UrlbarUtils.sys.mjs: the base class of the address bar's
   // result providers, which host/urlbar-commands.mts extends (it overrides the members it uses),
-  // and UrlbarUtils, which tab-ops.mjs reads lazily and the browser tests replace a method of.
+  // and UrlbarUtils, which tab-ops.mts reads lazily and the browser tests replace a method of.
   "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs": {
     UrlbarProvider: new () => object;
     UrlbarUtils: LazyModules["UrlbarUtils"];

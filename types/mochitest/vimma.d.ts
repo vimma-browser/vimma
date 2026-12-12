@@ -47,7 +47,7 @@ type AskedWhat = import("../../src/browser/base/content/vimma/core/agent-prompt.
 type AskedQuestion = Omit<GateQuestion, "what"> & { what: AskedWhat };
 
 type McpHostApi =
-  (typeof import("../../src/browser/base/content/vimma/host/mcp-ops.mjs"))["McpHost"];
+  (typeof import("../../src/browser/base/content/vimma/host/mcp-ops.mts"))["McpHost"];
 /** `[agent]` as the config resolves it (core/config.mjs AgentConfig). */
 type AgentConfig = NonNullable<Parameters<McpHostApi["configureAgent"]>[0]>;
 /** A model provider of `[[agent.providers]]` (core/config.mjs AgentProviderConfig). */

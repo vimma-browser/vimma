@@ -13,7 +13,7 @@ side of the JSWindowActor pair `actors/` registers: it checks the page reports (
 mouse selections, text blocks, the PDF viewer's state and outline) and hands them to the host
 and `pdf-ops.mts`. `AgentGate.sys.mjs` is the agent gate: every agent command of `ctl/` and
 the built-in agent asks it, and it holds the questions the agent line (`agent-ui.mjs`) shows,
-the grants and `:mcp log` (`mcp-ops.mjs`), beside `[mcp]` and full control's state.
+the grants and `:mcp log` (`mcp-ops.mts`), beside `[mcp]` and full control's state.
 `host-services.mts` holds the
 commands of higher folders the host runs: the built-in agent's conversations, the agent-download
 test and `:route add`'s write to `config.toml`; and what the agent chat window it builds uses of
