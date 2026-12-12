@@ -103,6 +103,8 @@ describe("the generated file", () => {
   it("is committed with the renamed features", () => {
     const text = readFileSync(GENERATED, "utf8");
     for (const [term, value] of Object.entries(RENAME)) {
+      // A Beta run regenerates the file from an upstream that may lack an OPTIONAL term.
+      if (OPTIONAL.includes(term) && !text.includes(`\n${term} = `)) continue;
       expect(text).toContain(`${term} = ${value}\n`);
     }
   });

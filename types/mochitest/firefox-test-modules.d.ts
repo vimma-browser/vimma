@@ -222,6 +222,11 @@ interface VimmaModules {
       _setHomeRegion(region: string | null, notify?: boolean): void;
     };
   };
+  // engine/browser/components/tabbrowser/NewTabPagePreloading.sys.mjs: removes the window's
+  // preloaded new-tab browser, if it has one.
+  "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs": {
+    NewTabPagePreloading: { removePreloadedBrowser(window: Window): void };
+  };
   // engine/toolkit/components/url-classifier/SafeBrowsing.sys.mjs: checkGoogleSafeBrowsingKey
   // gives "" (falsy) for a Google provider without a key; a provider has no entry until read.
   "resource://gre/modules/SafeBrowsing.sys.mjs": {

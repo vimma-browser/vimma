@@ -1195,8 +1195,11 @@ interface WindowGlobalParent {
 // finder is set either way.
 interface MozTabBrowser extends MozBrowser {
   readonly currentURI: nsIURI;
-  /** The URL being loaded, kept as if typed until the load ends (Tabbrowser addTab); or null. */
-  readonly userTypedValue: string | null;
+  /** The URL being loaded, kept as if typed until the load ends (Tabbrowser addTab); or null.
+   * Firefox 162; Firefox 163 renames it urlbarOverrideValue and leaves this undefined. */
+  readonly userTypedValue: string | null | undefined;
+  /** Firefox 163's userTypedValue (browser-custom-element.mjs); undefined on 162. */
+  readonly urlbarOverrideValue?: string | null;
   readonly finder: MozFinder;
   /** Tabbrowser makes it in its browser window's document. Null once that has no window. */
   readonly documentGlobal: BrowserWindow | null;

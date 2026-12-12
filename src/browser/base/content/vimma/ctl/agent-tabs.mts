@@ -289,8 +289,21 @@ export function tabUrl(tab: Tab) {
  * the URL the tab is at and the URL it is loading.
  */
 export function tabTitle(tab: Tab) {
-  const b = tab.linkedBrowser;
-  return agentTabTitle(tab.label, tab.labelIsContentTitle, tabUrl(tab), b?.userTypedValue);
+  return agentTabTitle(
+    tab.label,
+    tab.labelIsContentTitle,
+    tabUrl(tab),
+    loadingUrl(tab.linkedBrowser),
+  );
+}
+
+/**
+ * The URL a browser is loading, which Tabbrowser keeps for the address bar until the load ends:
+ * userTypedValue on Firefox 162, urlbarOverrideValue from Firefox 163, which renames it. The
+ * userTypedValue read goes with the bump to 163, here and in AgentDrive's keys result.
+ */
+export function loadingUrl(b: MozTabBrowser | null | undefined): string | null | undefined {
+  return b?.urlbarOverrideValue ?? b?.userTypedValue;
 }
 
 /**

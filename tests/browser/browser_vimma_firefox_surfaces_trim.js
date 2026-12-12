@@ -197,30 +197,35 @@ const xulById = (id) =>
   /** @type {XULElement} */ (/** @type {Element} */ (document.getElementById(id)));
 
 /**
- * Open the content context menu on the page's link and report which items show.
+ * Opens the page's context menu on its text and on its link, and reports which items show.
  * @returns {Promise<{askChat: boolean, previewLink: boolean}>}
  */
 async function linkContextMenuItems() {
   const menu = popupById("contentAreaContextMenu");
-  const html = `<a id="link" href="https://example.com/">a link</a>`;
+  const html = `<p id="text">some text</p><a id="link" href="https://example.com/">a link</a>`;
   return BrowserTestUtils.withNewTab(
     `data:text/html,${encodeURIComponent(html)}`,
     async (browser) => {
-      const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
-      await BrowserTestUtils.synthesizeMouseAtCenter(
-        "#link",
-        { type: "contextmenu", button: 2 },
-        browser,
-      );
-      await shown;
-      const items = {
-        askChat: !xulById("context-ask-chat").hidden,
-        previewLink: !xulById("context-previewlink").hidden,
+      /** Whether the item shows in the page menu opened on `selector`. */
+      const shows = async (/** @type {string} */ selector, /** @type {string} */ id) => {
+        const shown = BrowserTestUtils.waitForPopupEvent(menu, "shown");
+        await BrowserTestUtils.synthesizeMouseAtCenter(
+          selector,
+          { type: "contextmenu", button: 2 },
+          browser,
+        );
+        await shown;
+        const visible = !xulById(id).hidden;
+        const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
+        menu.hidePopup();
+        await hidden;
+        return visible;
       };
-      const hidden = BrowserTestUtils.waitForPopupEvent(menu, "hidden");
-      menu.hidePopup();
-      await hidden;
-      return items;
+      // On the page's text: Firefox 163 leaves Ask an AI Chatbot out of a link's menu.
+      return {
+        askChat: await shows("#text", "context-ask-chat"),
+        previewLink: await shows("#link", "context-previewlink"),
+      };
     },
   );
 }
