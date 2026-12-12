@@ -239,7 +239,8 @@ add_task(async function only_the_users_hints_give_user_activation() {
   const imported = /import\s*\{\s*(\w+)\s*\}\s*from\s*"[^"]*user-gesture\.mjs"/.exec(child);
   Assert.ok(imported, "VimmaChild imports it by one name");
   const { 0: line, 1: name, index: at } = /** @type {RegExpExecArray} */ (imported);
-  const start = child.indexOf("  #activateHint(data) {");
+  // The module is TypeScript: its packaged copy has the parameter's type blanked to spaces.
+  const start = child.search(/ {2}#activateHint\(data *\) \{/);
   const end = child.indexOf("\n  }\n", start);
   Assert.greater(start, -1, "VimmaChild has #activateHint");
   const uses = [...child.matchAll(new RegExp(`\\b${name}\\b`, "g"))].map((m) => m.index);
@@ -256,7 +257,9 @@ add_task(async function only_the_users_hints_give_user_activation() {
   // The parent sends Vimma:ActivateHint from one function, which only the host's hint keys call.
   const actors = await read("actors/VimmaActors.sys.mjs");
   Assert.equal([...actors.matchAll(/"Vimma:ActivateHint"/g)].length, 1, "one sender");
-  Assert.ok(/\n {2}activateHint\(target\) \{/.test(actors), "VimmaActors.activateHint sends it");
+  // TypeScript too: blanks where the parameter's type was.
+  const activateAt = actors.search(/\n {2}activateHint\(target *\) \{/);
+  Assert.greater(activateAt, -1, "VimmaActors.activateHint sends it");
   for (const file of [
     "actors/AgentActors.sys.mjs",
     "ctl/AgentAct.sys.mjs",
@@ -296,7 +299,6 @@ add_task(async function only_the_users_hints_give_user_activation() {
   Assert.equal([...frameChild.matchAll(/this\.#press\(/g)].length, 1, "and for nothing else");
   const frameSends = [...actors.matchAll(/"VimmaFrameHints:Press"/g)].map((m) => m.index ?? -1);
   Assert.equal(frameSends.length, 1, "one sender of VimmaFrameHints:Press");
-  const activateAt = actors.indexOf("\n  activateHint(target) {");
   Assert.ok(
     frameSends[0] > activateAt && frameSends[0] < actors.indexOf("\n  },\n", activateAt),
     "in VimmaActors.activateHint",
@@ -362,7 +364,10 @@ add_task(async function the_submit_check_test_hook_is_read_only_in_automation() 
   const source = await (await fetch(file)).text();
   Assert.greater(source.length, 0, "VimmaChild.sys.mjs is read");
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-  const uses = [...code.matchAll(/^.*\b_beforeSubmitCheck\w*.*$/gm)].map((m) => m[0].trim());
+  // The module is TypeScript: the field's type is blanked to spaces between its name and `=`.
+  const uses = [...code.matchAll(/^.*\b_beforeSubmitCheck\w*.*$/gm)].map((m) =>
+    m[0].trim().replace(/^(static _beforeSubmitCheckForTests) +=/, "$1 ="),
+  );
   Assert.deepEqual(
     uses,
     [

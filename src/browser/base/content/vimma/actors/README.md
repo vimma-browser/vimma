@@ -5,7 +5,7 @@ each page's process and does what needs the page's DOM (scrolling, hints, the ca
 model, text blocks, live grep's matcher and worker, the PDF viewer adapter, the fields an agent
 reads and fills). `VimmaParent`, in `host/`, receives its reports in the parent process.
 
-**Entry points:** `VimmaActors.sys.mjs`: `VimmaActors.register(parentURI)` (called by `vimma.js`
+**Entry points:** `VimmaActors.sys.mts`: `VimmaActors.register(parentURI)` (called by `vimma.js`
 with the parent actor's URL) and the functions the host uses to send a request to a page and
 await its answer. `AgentActors.sys.mts`: the same for the agent commands of `ctl/` (`agent*`:
 inspect, click, fill, submit, wait, checkpoints, console, screenshots), with the agent's

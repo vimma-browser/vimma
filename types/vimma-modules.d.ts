@@ -9,8 +9,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/about/about.mjs": typeof import("../src/browser/base/content/vimma/about/about.mts");
   "chrome://browser/content/vimma/about/whats-new.mjs": typeof import("../src/browser/base/content/vimma/about/whats-new.mts");
   "chrome://browser/content/vimma/actors/AgentActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/AgentActors.sys.mts");
-  "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
-  "chrome://browser/content/vimma/actors/VimmaChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaChild.sys.mjs");
+  "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mts");
+  "chrome://browser/content/vimma/actors/VimmaChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaChild.sys.mts");
   "chrome://browser/content/vimma/actors/VimmaFrameHintsChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaFrameHintsChild.sys.mts");
   "chrome://browser/content/vimma/actors/actor-for.mjs": typeof import("../src/browser/base/content/vimma/actors/actor-for.mts");
   "chrome://browser/content/vimma/actors/agent-fields.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-fields.mts");

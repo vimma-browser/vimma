@@ -48,11 +48,8 @@ uses:
   under the URL the module always had, so no import changes
   ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`,
   `about/`, `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, the key, small-op,
-  bookmark, PDF, private-swap and service-registry leaves of `host/`, live grep's matcher and
-  worker, the content-process leaf modules in `actors/` (hint collection, hover, text model,
-  login field, submission marks, user gesture and the others), its page reading modules
-  (scrolling, copy mode, element focus, link URLs and the PDF viewer's adapter) and the agent's
-  page work (its element list, fills and clicks, and the parent's requests for them) are `.mts`;
+  bookmark, PDF, private-swap and service-registry leaves of `host/` and all of `actors/` (the
+  actor pair, its leaf modules, its page reading modules and the agent's page work) are `.mts`;
   the other modules are still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools
   under `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no
   build step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests,
@@ -89,7 +86,7 @@ after that, and always while MCP is off, its commands reach the host on the toke
 - **Content processes.** Web pages run in sandboxed processes. Vimma reaches them only through
   one JSWindowActor pair: `VimmaChild` runs in every frame and reports focus changes, scrolls,
   collects link hints, drives the caret, searches text; `VimmaParent` (`host/VimmaParent.sys.mjs`)
-  hands its reports to the host, and the host sends commands through `actors/VimmaActors.sys.mjs`.
+  hands its reports to the host, and the host sends commands through `actors/VimmaActors.sys.mts`.
   An extension's frame embedded in a page gets no `VimmaChild`, only a second, smaller actor,
   `VimmaFrameHintsChild`, which answers the parent's two hint queries for the user's `f` with
   rectangles and kinds and no text.

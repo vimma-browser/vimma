@@ -4,7 +4,7 @@
 
 // Sends the agent's requests to the Vimma actor of a page's frames and checks their answers, for
 // the agent commands of ctl/ (docs/specs/mcp-forms.md, mcp-checkpoints.md; security.md M26-M28).
-// The actor pair itself is registered by VimmaActors.sys.mjs, which sends the host's requests.
+// The actor pair itself is registered by VimmaActors.sys.mts, which sends the host's requests.
 
 import { parseActTarget, parseFillTarget } from "../core/agent-act.mjs";
 import { parsePayInfo, parseSentFields } from "../core/agent-checkpoint.mjs";
