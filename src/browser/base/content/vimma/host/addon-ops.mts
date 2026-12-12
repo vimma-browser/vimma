@@ -127,7 +127,9 @@ export async function runCommandRow(win: BrowserWindow, id: string): Promise<str
   return runAddonTarget(win, parsed.target);
 }
 
-/** Every installed extension, as core reads them. */
+/**
+ * Every installed extension, as core reads them.
+ */
 async function readAddons(): Promise<{ records: AddonRecord[]; byId: Map<string, AddonWrapper> }> {
   const AddonManager = addonManager();
   const [addons, installs] = await Promise.all([
