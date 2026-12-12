@@ -23,10 +23,10 @@ import { IDENTITY_FIELDS, isStatedTotal } from "../core/agent-checkpoint.mjs";
 import { isSensitiveAutocomplete, isSubmitControl } from "../core/agent-element.mjs";
 import { isHTML, isHTMLElement, linkText } from "./hint-collect.mjs";
 
-/**
- * @typedef {"AutofillFormFactory" | "FormAutofillHeuristics" | "FormAutofillUtils"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+import type { AgentElementInfo, AgentForm } from "../core/agent-element.mjs";
+
+type LazyName = "AutofillFormFactory" | "FormAutofillHeuristics" | "FormAutofillUtils";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AutofillFormFactory: "resource://gre/modules/shared/AutofillFormFactory.sys.mjs",
   FormAutofillHeuristics: "resource://gre/modules/shared/FormAutofillHeuristics.sys.mjs",
@@ -45,7 +45,7 @@ const BUTTON_TYPES = new Set(["button", "submit", "reset", "image"]);
 /** Inputs whose value is no text an agent reads: a file's is a fake path, a button's its text. */
 const NO_VALUE = new Set(["file", "checkbox", "radio", ...BUTTON_TYPES]);
 /** ARIA roles and the kind they list as, for elements that are not form controls. */
-const ROLE_KINDS = /** @type {Record<string, string>} */ ({
+const ROLE_KINDS = {
   button: "button",
   link: "link",
   checkbox: "checkbox",
@@ -53,24 +53,16 @@ const ROLE_KINDS = /** @type {Record<string, string>} */ ({
   menuitemcheckbox: "checkbox",
   radio: "radio",
   menuitemradio: "radio",
-});
+} as Record<string, string>;
 
-/** @param {unknown} s @param {number} max */
-const cap = (s, max) => String(s ?? "").slice(0, max);
+const cap = (s: unknown, max: number) => String(s ?? "").slice(0, max);
 
-/** @param {string} s */
-const oneLine = (s) => s.replace(/\s+/g, " ").trim();
-
-/**
- * @typedef {import("../core/agent-element.mjs").AgentElementInfo} AgentElementInfo
- * @typedef {import("../core/agent-element.mjs").AgentForm} AgentForm
- */
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /**
  * The kind an element is listed as (F5).
- * @param {Element} el
  */
-function kindOf(el) {
+function kindOf(el: Element) {
   switch (el.localName) {
     case "a":
       return el.hasAttribute("href") ? "link" : roleKind(el);
@@ -91,8 +83,7 @@ function kindOf(el) {
   return roleKind(el);
 }
 
-/** @param {Element} el */
-function roleKind(el) {
+function roleKind(el: Element) {
   const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   return ROLE_KINDS[role] ?? "click";
 }
@@ -100,18 +91,16 @@ function roleKind(el) {
 /**
  * Whether `el` is a form control whose text is its value (a field, a select): its own text
  * would be its content, so it is named only by its accessible label or title.
- * @param {Element} el @param {string} kind
  */
-const isControl = (el, kind) =>
+const isControl = (el: Element, kind: string) =>
   (kind === "field" || kind === "select" || kind === "checkbox" || kind === "radio") &&
   ["input", "select", "textarea"].includes(el.localName);
 
 /**
  * What the element says: a button input's value, a control's accessible label or title, else
  * the rendered text as for an agent's link list.
- * @param {Element} el @param {string} kind
  */
-function textOf(el, kind) {
+function textOf(el: Element, kind: string) {
   if (isHTML(el, "input") && BUTTON_TYPES.has(el.type)) {
     return oneLine(el.value || el.getAttribute("alt") || el.getAttribute("aria-label") || "");
   }
@@ -124,9 +113,8 @@ function textOf(el, kind) {
 
 /**
  * The text of a control's `<label>` elements, else its placeholder.
- * @param {Element} el
  */
-function captionOf(el) {
+function captionOf(el: Element) {
   const labels = labelableOf(el)?.labels ?? [];
   const text = oneLine([...labels].map((l) => l.innerText ?? l.textContent ?? "").join(" "));
   return text || oneLine(el.getAttribute("placeholder") ?? "");
@@ -134,9 +122,8 @@ function captionOf(el) {
 
 /**
  * `el` as one of the elements a `<label>` can label (HTML's labelable elements), else null.
- * @param {Element} el
  */
-function labelableOf(el) {
+function labelableOf(el: Element) {
   return isHTML(el, "input") ||
     isHTML(el, "select") ||
     isHTML(el, "textarea") ||
@@ -150,18 +137,16 @@ function labelableOf(el) {
 
 /**
  * `el` as a form field (an HTML input, select or text area), else null.
- * @param {Element | null | undefined} el
  */
-function fieldElementOf(el) {
+function fieldElementOf(el: Element | null | undefined) {
   return isHTML(el, "input") || isHTML(el, "select") || isHTML(el, "textarea") ? el : null;
 }
 
 /**
  * The field name of `el`'s autocomplete attribute as Firefox parses it, undefined for an element
  * that is no form field. Throws as getAutocompleteInfo does.
- * @param {Element} el
  */
-function autocompleteOf(el) {
+function autocompleteOf(el: Element) {
   return fieldElementOf(el)?.getAutocompleteInfo()?.fieldName;
 }
 
@@ -173,12 +158,10 @@ function autocompleteOf(el) {
  * to the host (RetargetReferenceTargetForBindings), with no method, action or fields of its own
  * (issue #1079; security.md M28). The owner is followed to the form Gecko submits; one that
  * leads to no form throws, so that a click or a fill on it is refused, never judged by the host.
- * @param {Element} el
- * @returns {HTMLFormElement | null}
  */
-export function formOf(el) {
+export function formOf(el: Element): HTMLFormElement | null {
   // A control's, a label's or a legend's `form` is an element or null.
-  const owner = /** @type {Element | null | undefined} */ ("form" in el ? el.form : null);
+  const owner = ("form" in el ? el.form : null) as Element | null | undefined;
   if (!owner) return null;
   const form = referenceTargetOf(owner);
   if (!isHTML(form, "form")) throw new Error("a control's form owner is no form");
@@ -200,22 +183,19 @@ const LABELLEDBY_NODES = 2048;
  */
 const NOT_NAME = "script, style, noscript, template, textarea, select, [contenteditable]";
 
-/** @param {Node | undefined} n @returns {n is Text} */
-const isText = (n) => n?.nodeType === 3; /* Node.TEXT_NODE */
-/** @param {Node | undefined} n @returns {n is Element} */
-const isElement = (n) => n?.nodeType === 1; /* Node.ELEMENT_NODE */
+const isText = (n: Node | undefined): n is Text => n?.nodeType === 3; /* Node.TEXT_NODE */
+const isElement = (n: Node | undefined): n is Element => n?.nodeType === 1; /* Node.ELEMENT_NODE */
 
 /**
  * The text of `node` as part of an accessible name: its text nodes, hidden ones included, but
  * none inside NOT_NAME, gathered until `max` characters or LABELLEDBY_NODES nodes.
- * @param {Element} node @param {number} max
  */
-function labelTextOf(node, max) {
+function labelTextOf(node: Element, max: number) {
   if (node.matches(NOT_NAME)) return "";
   let out = "";
   let seen = 0;
-  /** @type {Node[]} iterative: a page may nest deeper than the stack allows */
-  const stack = [...node.childNodes].reverse();
+  /** Iterative: a page may nest deeper than the stack allows. */
+  const stack: Node[] = [...node.childNodes].reverse();
   while (stack.length && out.length < max && seen++ < LABELLEDBY_NODES) {
     const n = stack.pop();
     if (isText(n)) out += n.data;
@@ -226,11 +206,7 @@ function labelTextOf(node, max) {
   return cap(out, max);
 }
 
-/**
- * @param {Node} root
- * @returns {root is Document | DocumentFragment}
- */
-const hasIds = (root) =>
+const hasIds = (root: Node): root is Document | DocumentFragment =>
   root.nodeType === 9 /* Node.DOCUMENT_NODE */ ||
   root.nodeType === 11; /* Node.DOCUMENT_FRAGMENT_NODE */
 
@@ -240,15 +216,13 @@ const hasIds = (root) =>
  * `aria-label`. A shop's add button that shows only `+` names its product here (issue #693).
  * The pay check reads it too (mcp-checkpoints C6), so the model is never shown a name that the
  * checkpoint does not read.
- * @param {Element} el
  */
-function ariaLabelOf(el) {
+function ariaLabelOf(el: Element) {
   const ids = (el.getAttribute("aria-labelledby")?.trim().split(/\s+/) ?? [])
     .filter(Boolean)
     .slice(0, LABELLEDBY_IDS);
   const root = el.getRootNode();
-  /** @type {string[]} */
-  const named = [];
+  const named: string[] = [];
   let length = 0;
   for (const id of ids) {
     if (length >= TEXT) break;
@@ -265,11 +239,10 @@ function ariaLabelOf(el) {
 /**
  * The heading of the card `el` is in: that of the nearest ancestor holding exactly one heading.
  * An ancestor with more is a list of cards, whose headings belong to other cards: none.
- * @param {Element} el
- * @param {Map<Element, Element | null | false>} seen  each ancestor's lone heading (null: none,
- *   false: several), shared across one list: repeated buttons share their ancestors
+ * @param seen  each ancestor's lone heading (null: none, false: several), shared across one
+ *   list: repeated buttons share their ancestors
  */
-function cardHeadingOf(el, seen) {
+function cardHeadingOf(el: Element, seen: Map<Element, Element | null | false>) {
   let node = el.parentElement;
   for (let depth = 0; node && depth < CARD_DEPTH; depth++, node = node.parentElement) {
     let lone = seen.get(node);
@@ -290,15 +263,13 @@ function cardHeadingOf(el, seen) {
 /**
  * Give each element whose kind, text and caption repeat in `infos` its card's heading as (the
  * start of) its caption, so that a row of identical "Add" buttons says which product each adds.
- * @param {Element[]} els @param {AgentElementInfo[]} infos  in the same order
+ * @param infos  in the same order
  */
-function nameRepeats(els, infos) {
-  const key = (/** @type {AgentElementInfo} */ i) => `${i.kind}\n${i.text}\n${i.caption ?? ""}`;
-  /** @type {Map<string, number>} */
-  const counts = new Map();
+function nameRepeats(els: Element[], infos: AgentElementInfo[]) {
+  const key = (i: AgentElementInfo) => `${i.kind}\n${i.text}\n${i.caption ?? ""}`;
+  const counts: Map<string, number> = new Map();
   for (const i of infos) counts.set(key(i), (counts.get(key(i)) ?? 0) + 1);
-  /** @type {Map<Element, Element | null | false>} */
-  const seen = new Map();
+  const seen: Map<Element, Element | null | false> = new Map();
   infos.forEach((info, n) => {
     if ((counts.get(key(info)) ?? 0) < 2) return;
     const el = els[n];
@@ -311,17 +282,14 @@ function nameRepeats(els, infos) {
 /**
  * The payment card fields among `fields`, as form autofill's heuristics infer them over each
  * field's form-like group (F6). Every field of a group whose heuristics throw counts too.
- * @param {Element[]} fields  inputs, selects and text areas
- * @returns {Set<Element>}
+ * @param fields  inputs, selects and text areas
  */
-function cardFields(fields) {
-  /** @type {Set<Element>} */
-  const out = new Set();
-  /** @type {Set<Element>} roots of the groups already read */
-  const done = new Set();
+function cardFields(fields: Element[]): Set<Element> {
+  const out: Set<Element> = new Set();
+  /** Roots of the groups already read. */
+  const done: Set<Element> = new Set();
   for (const field of fields) {
-    /** @type {FormLike | null} */
-    let formLike = null;
+    let formLike: FormLike | null = null;
     try {
       formLike = lazy.AutofillFormFactory.createFromField(field);
       if (done.has(formLike.rootElement)) continue;
@@ -331,7 +299,7 @@ function cardFields(fields) {
       const undecided = [];
       let card = false;
       for (const d of details) {
-        const names = /** @type {unknown[]} */ ([]).concat(d?.fieldName ?? []);
+        const names = ([] as unknown[]).concat(d?.fieldName ?? []);
         const el = d.element;
         if (names.some((n) => lazy.FormAutofillUtils.isCreditCardField(n))) {
           if (el) out.add(el);
@@ -354,9 +322,8 @@ function cardFields(fields) {
 /**
  * Whether a field is sensitive now (F6), without the heuristics: it is or was ever a password
  * field, the page draws it as dots, or its autocomplete field name says so.
- * @param {Element} el
  */
-export function plainlySensitive(el) {
+export function plainlySensitive(el: Element) {
   if (isHTML(el, "input") && (el.hasBeenTypePassword || el.type === "password")) return true;
   // Drawn as dots without type=password (PIN and card code widgets): the page treats it as secret.
   try {
@@ -377,9 +344,8 @@ export function plainlySensitive(el) {
 /**
  * Whether a form control shows a value: text in a field or text area (a number field's text it
  * cannot parse, an autofill preview), a select's choice other than the page's own default. A file field's value is a fake path and a button's its text.
- * @param {Element} el
  */
-function showsValue(el) {
+function showsValue(el: Element) {
   if (isHTML(el, "textarea")) return el.value !== "";
   if (isHTML(el, "input")) {
     if (NO_VALUE.has(el.type) || el.type === "hidden") return false;
@@ -402,20 +368,16 @@ function showsValue(el) {
  * element list keeps such values from the agent too. Every form control of the document and its
  * shadow trees (open and closed) is visited, not only those a click reaches, and one whose box
  * meets the viewport counts even if the page hides it otherwise, so that a doubt refuses.
- * @param {Window} win
- * @returns {boolean}
  */
-export function sensitiveValueShown(win) {
+export function sensitiveValueShown(win: Window): boolean {
   const doc = win.document;
   const vw = win.innerWidth;
   const vh = win.innerHeight;
-  /** @type {Element[]} */
-  const shown = [];
-  /** @param {Node} root */
-  const visit = (root) => {
+  const shown: Element[] = [];
+  const visit = (root: Node) => {
     const walker = doc.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const el = /** @type {Element} */ (node);
+      const el = node as Element;
       if (["input", "select", "textarea"].includes(el.localName) && showsValue(el)) {
         const r = el.getBoundingClientRect();
         const onScreen =
@@ -436,22 +398,20 @@ export function sensitiveValueShown(win) {
 /**
  * Each element as `vimma_elements` lists it, in the same order, and the forms they belong to,
  * each once, by index (F5). A sensitive field's value and selected option are never read.
- * @param {Element[]} els
- * @param {Set<Element>} [hoverOnly]  those listed as kind hover (docs/specs/hover.md decision 10)
- * @returns {{ elements: AgentElementInfo[], forms: AgentForm[] }}
+ * @param hoverOnly  those listed as kind hover (docs/specs/hover.md decision 10)
  */
-export function describeAgentElements(els, hoverOnly = new Set()) {
+export function describeAgentElements(
+  els: Element[],
+  hoverOnly: Set<Element> = new Set(),
+): { elements: AgentElementInfo[]; forms: AgentForm[] } {
   const fields = els.filter((el) => ["input", "select", "textarea"].includes(el.localName));
   const cards = fields.length ? cardFields(fields) : new Set();
-  /** @type {Map<Element, number>} */
-  const formIndex = new Map();
-  /** @type {AgentForm[]} */
-  const forms = [];
+  const formIndex: Map<Element, number> = new Map();
+  const forms: AgentForm[] = [];
   const elements = els.map((el) => {
     // docs/specs/hover.md decision 10: what only hovering does something with.
     const kind = hoverOnly.has(el) ? "hover" : kindOf(el);
-    /** @type {AgentElementInfo} */
-    const info = { kind, text: cap(textOf(el, kind), TEXT) };
+    const info: AgentElementInfo = { kind, text: cap(textOf(el, kind), TEXT) };
     const field = fieldElementOf(el);
     const control = field ?? (isHTML(el, "button") ? el : null);
     if (isHTML(el, "input") || isHTML(el, "button")) info.type = cap(el.type, 32);
@@ -550,13 +510,12 @@ const INTERACTIVE_WITH = new Map([
 /**
  * Whether `el` is interactive content as Gecko decides it (Element::IsInteractiveHTMLContent):
  * HTML only; an `a` only with an href, an `input` unless hidden.
- * @param {Element} el
  */
-function isInteractive(el) {
+function isInteractive(el: Element) {
   if (!isHTMLElement(el)) return false;
   const name = el.localName;
   if (INTERACTIVE.has(name)) return true;
-  if (name === "input") return /** @type {HTMLInputElement} */ (el).type !== "hidden";
+  if (name === "input") return (el as HTMLInputElement).type !== "hidden";
   const attr = INTERACTIVE_WITH.get(name);
   return attr !== undefined && el.hasAttribute(attr);
 }
@@ -564,23 +523,20 @@ function isInteractive(el) {
 /**
  * The element's parent on a click event's path: the slot it is assigned to, else its parent,
  * and for a shadow root's child the root's host; null at the top.
- * @param {Element} el
- * @returns {Element | null}
  */
-function pathParent(el) {
+function pathParent(el: Element): Element | null {
   // The chrome-only slot: the web's assignedSlot hides a closed shadow root's (Gecko's event path
   // uses GetAssignedSlot, whatever the root's mode).
   const p = el.openOrClosedAssignedSlot ?? el.parentNode;
   if (p && isShadowRoot(p)) return p.host;
-  return p && p.nodeType === 1 ? /** @type {Element} */ (p) : null;
+  return p && p.nodeType === 1 ? (p as Element) : null;
 }
 
 /**
  * What a click on `el` would reach that an agent may not click (F9): a text-like field, a
  * select, an editable root or a file field, else null.
- * @param {Element | null | undefined} el
  */
-function fieldOf(el) {
+function fieldOf(el: Element | null | undefined) {
   if (!el) return null;
   if (isHTML(el, "input")) {
     if (el.type === "file") return "file";
@@ -596,10 +552,8 @@ function fieldOf(el) {
 /**
  * The control a click on `el` also activates: a `<label>`'s, when `el` is the label or plain
  * content inside it (a click on a label clicks or focuses its control).
- * @param {Element} el
- * @returns {Element | null}
  */
-function labelledControl(el) {
+function labelledControl(el: Element): Element | null {
   // As HTMLLabelElement::PostHandleEvent: the nearest HTML label on the click's path takes it,
   // unless an element from the target up to that label is interactive content
   // (nsContentUtils::IsInInteractiveHTMLContent). A label of another namespace is no label.
@@ -607,8 +561,7 @@ function labelledControl(el) {
   // slot takes, a slot's own content while nodes are assigned to it): nothing above counts.
   let interactive = false;
   let flat = true;
-  /** @type {Element | null} */
-  let label = el;
+  let label: Element | null = el;
   while (label && !isHTML(label, "label")) {
     if (flat) {
       interactive ||= isInteractive(label);
@@ -629,16 +582,13 @@ function labelledControl(el) {
  * in the label's tree (GetControlForBindings): no submit button and no field, so a submit or a
  * field behind it would go unjudged (security.md M28, M29). With the pref off a shadow root has
  * no `referenceTarget`, and `el` is returned as it is.
- * @param {Element} el
- * @returns {Element}
  */
-function referenceTargetOf(el) {
+function referenceTargetOf(el: Element): Element {
   let target = el;
   for (;;) {
     // `referenceTarget` exists only with the pref on (ShadowRoot.webidl).
-    const root = /** @type {(ShadowRoot & { referenceTarget?: string | null }) | null} */ (
-      target.openOrClosedShadowRoot
-    );
+    const root = target.openOrClosedShadowRoot as
+      (ShadowRoot & { referenceTarget?: string | null }) | null;
     const id = root?.referenceTarget;
     if (!root || id === null || id === undefined) return target;
     const next = root.getElementById(id);
@@ -654,9 +604,8 @@ function referenceTargetOf(el) {
  * One of a form's listed elements (`form.elements`) as the HTML control it is; null for a
  * form-associated custom element, whose name and value its page script holds: an Xray shows
  * neither.
- * @param {Element} el
  */
-function listedControl(el) {
+function listedControl(el: Element) {
   return (
     fieldElementOf(el) ??
     (isHTML(el, "button") || isHTML(el, "fieldset") || isHTML(el, "output") || isHTML(el, "object")
@@ -669,9 +618,8 @@ function listedControl(el) {
  * How many fields a submission by `submitter` sends (F15): the form's enabled, named controls,
  * checkboxes and radios only when checked, and of the buttons only the submitter, and the entries
  * none of them accounts for (a form-associated custom element's: unlistedEntriesOf).
- * @param {HTMLFormElement} form @param {Submitter | null} submitter
  */
-function fieldCount(form, submitter) {
+function fieldCount(form: HTMLFormElement, submitter: Submitter | null) {
   let n = unlistedEntriesOf(form).entries.length;
   for (const listed of form.elements) {
     const el = listedControl(listed);
@@ -712,14 +660,10 @@ const DIRNAME_TYPES = new Set([
  * SubmitDirnameDir). Never more than Gecko sends: a name counted here hides an entry of that
  * name from unlistedEntriesOf. A field in a `datalist`, which Gecko sends, is left out, so that
  * its entry is left over and asks.
- * @param {HTMLFormElement} form
- * @returns {Map<string, number>}
  */
-function fieldEntryNames(form) {
-  /** @type {Map<string, number>} */
-  const names = new Map();
-  /** @param {string} name */
-  const add = (name) => names.set(name, (names.get(name) ?? 0) + 1);
+function fieldEntryNames(form: HTMLFormElement): Map<string, number> {
+  const names: Map<string, number> = new Map();
+  const add = (name: string) => names.set(name, (names.get(name) ?? 0) + 1);
   for (const listed of form.elements) {
     const c = fieldElementOf(listed);
     if (!c || c.matches(":disabled") || c.closest("datalist")) continue;
@@ -753,17 +697,15 @@ function fieldEntryNames(form) {
  * (HTMLFormElement::ConstructEntryList fires the event after the controls added theirs). The
  * path is taken generously: the form, its ancestors with the slots it and they are assigned to,
  * each shadow root and its host, the document and its window. A check that fails counts as one.
- * @param {HTMLFormElement} form
  */
-function scriptBuildsEntries(form) {
-  /** @type {EventTarget[]} */
-  const path = [];
-  /** @type {Node | null} */
-  let node = form;
+function scriptBuildsEntries(form: HTMLFormElement) {
+  const path: EventTarget[] = [];
+  let node: Node | null = form;
   while (node) {
     path.push(node);
-    /** @type {Node | null} the slot replaces the parent on an event's path */
-    const slot = isElement(node) || isText(node) ? node.openOrClosedAssignedSlot : null;
+    /** The slot replaces the parent on an event's path. */
+    const slot: Node | null =
+      isElement(node) || isText(node) ? node.openOrClosedAssignedSlot : null;
     node = slot ?? node.parentNode ?? (isShadowRoot(node) ? node.host : null);
   }
   const win = form.ownerDocument?.defaultView;
@@ -775,8 +717,7 @@ function scriptBuildsEntries(form) {
   }
 }
 
-/** @param {Node} n @returns {n is ShadowRoot} */
-const isShadowRoot = (n) =>
+const isShadowRoot = (n: Node): n is ShadowRoot =>
   n.nodeType === 11 /* Node.DOCUMENT_FRAGMENT_NODE */ && "host" in n && !!n.host;
 
 /**
@@ -792,13 +733,13 @@ const isShadowRoot = (n) =>
  * into a reply. Building the list fires `formdata` at the form, so it is built only when no
  * listener could run (scriptBuildsEntries); otherwise, or when building it fails, `unread` says
  * that what the form sends is not known whole, which asks.
- * @param {HTMLFormElement} form
- * @returns {{ entries: { name: string, file?: true }[], unread: boolean }}
  */
-function unlistedEntriesOf(form) {
+function unlistedEntriesOf(form: HTMLFormElement): {
+  entries: { name: string; file?: true }[];
+  unread: boolean;
+} {
   if (scriptBuildsEntries(form)) return { entries: [], unread: true };
-  /** @type {[string, FormDataEntryValue][]} */
-  let built;
+  let built: [string, FormDataEntryValue][];
   try {
     built = [...new FormData(form)];
   } catch (e) {
@@ -806,8 +747,7 @@ function unlistedEntriesOf(form) {
     return { entries: [], unread: true };
   }
   const left = fieldEntryNames(form);
-  /** @type {{ name: string, file?: true }[]} */
-  const entries = [];
+  const entries: { name: string; file?: true }[] = [];
   for (const [name, value] of built) {
     const n = left.get(name) ?? 0;
     if (n > 0) left.set(name, n - 1);
@@ -820,10 +760,11 @@ function unlistedEntriesOf(form) {
  * Where a submission by `submitter` (or by the form's own script, without one) goes: the
  * button's `formmethod` and `formaction` when it has them, else the form's (F15). A button's
  * `formAction` is the document's URL when it has no attribute, so the attribute decides.
- * @param {HTMLFormElement} form @param {Submitter | null} [submitter]
- * @returns {{ method: string, action: string }}
  */
-export function destinationOf(form, submitter) {
+export function destinationOf(
+  form: HTMLFormElement,
+  submitter?: Submitter | null,
+): { method: string; action: string } {
   const method = submitter?.hasAttribute("formmethod") ? submitter.formMethod : form.method;
   const action = submitter?.hasAttribute("formaction") ? submitter.formAction : form.action;
   return { method: String(method ?? ""), action: cap(action, ACTION) };
@@ -832,11 +773,10 @@ export function destinationOf(form, submitter) {
 /**
  * The submit control a click on `el` presses, and its form: `el` itself, the button it is
  * inside, or its label's control (F15).
- * @param {Element} el
- * @returns {{ submitter: Submitter, form: HTMLFormElement, method: string, action: string }
- *   | null}
  */
-export function submitOf(el) {
+export function submitOf(
+  el: Element,
+): { submitter: Submitter; form: HTMLFormElement; method: string; action: string } | null {
   const candidates = [el, el.closest("button"), labelledControl(el)];
   for (const c of candidates) {
     // Only a button or an input submits (core isSubmitControl).
@@ -851,17 +791,15 @@ export function submitOf(el) {
   return null;
 }
 
-/** @typedef {HTMLButtonElement | HTMLInputElement} Submitter */
+export type Submitter = HTMLButtonElement | HTMLInputElement;
 
 const XLINK = "http://www.w3.org/1999/xlink";
 
 /**
  * The address of the link a click on `el` follows, resolved: an HTML `a` or `area` with an
  * href, or an SVG `a` with `href` or `xlink:href`, the element or one around it; else null.
- * @param {Element} el
- * @returns {string | null}
  */
-function linkHrefOf(el) {
+function linkHrefOf(el: Element): string | null {
   for (
     let node = el.closest("a, area");
     node;
@@ -882,25 +820,27 @@ function linkHrefOf(el) {
   return null;
 }
 
-/**
- * What actTargetOf answers; the parent checks it again (core parseActTarget).
- * @typedef {{ alive: boolean, kind?: string, text?: string, type?: string, disabled?: true,
- *   field?: string, href?: string,
- *   submit?: { method: string, action: string, fields: number } }} ActTargetRaw
- */
+/** What actTargetOf answers; the parent checks it again (core parseActTarget). */
+export type ActTargetRaw = {
+  alive: boolean;
+  kind?: string;
+  text?: string;
+  type?: string;
+  disabled?: true;
+  field?: string;
+  href?: string;
+  submit?: { method: string; action: string; fields: number };
+};
 
 /**
  * The element now, as a click on it would find it (F4, F9, F10, F15), for core's
  * `parseActTarget`: its kind and text, whether it is disabled, a field the click would reach,
  * the link it would follow, and the form it would submit.
- * @param {Element | null | undefined} el
- * @returns {ActTargetRaw}
  */
-export function actTargetOf(el) {
+export function actTargetOf(el: Element | null | undefined): ActTargetRaw {
   if (!el?.isConnected) return { alive: false };
   const kind = kindOf(el);
-  /** @type {ActTargetRaw} */
-  const out = { alive: true, kind, text: cap(textOf(el, kind), TEXT) };
+  const out: ActTargetRaw = { alive: true, kind, text: cap(textOf(el, kind), TEXT) };
   if (isHTML(el, "input") || isHTML(el, "button")) out.type = cap(el.type, 32);
   if (el.matches(":disabled")) out.disabled = true;
   const field = fieldOf(el) ?? fieldOf(labelledControl(el));
@@ -926,10 +866,8 @@ export function actTargetOf(el) {
  * or the page draws it as dots, `code` or `card` by its autocomplete field name, `card` when form
  * autofill's heuristics infer a payment card field for it, or every field of its group when they
  * fail.
- * @param {Element} el
- * @returns {"password" | "code" | "card" | null}
  */
-export function secretOf(el) {
+export function secretOf(el: Element): "password" | "code" | "card" | null {
   if (!["input", "select", "textarea"].includes(el.localName)) return null;
   if (plainlySensitive(el)) {
     let name = "";
@@ -946,9 +884,8 @@ export function secretOf(el) {
 
 /**
  * What a field is to a fill (F12, F13): how it would be set, or what it is instead.
- * @param {Element | null | undefined} el
  */
-function fillFieldOf(el) {
+function fillFieldOf(el: Element | null | undefined) {
   if (!el) return "none";
   if (isHTML(el, "input")) {
     if (el.type === "file") return "file";
@@ -964,9 +901,8 @@ function fillFieldOf(el) {
 /**
  * The option of a select that a fill's value names: by its value, else by its exact text.
  * Disabled options are never chosen, as the user cannot choose them.
- * @param {HTMLSelectElement} select @param {string} value
  */
-function optionOf(select, value) {
+function optionOf(select: HTMLSelectElement, value: string) {
   // `:disabled` counts a disabled group too, which the user cannot choose from either.
   const options = [...select.options].filter((o) => !o.matches(":disabled"));
   return options.find((o) => o.value === value) ?? options.find((o) => o.text === value) ?? null;
@@ -976,9 +912,8 @@ function optionOf(select, value) {
  * Whether a text input takes `value` as it is (F13): a date, number or color input empties a
  * value that does not parse, an email or URL input trims it. A detached input of the same type
  * in the same document tells, without touching the page's field or running page code.
- * @param {HTMLInputElement} input @param {string} value
  */
-function inputTakes(input, value) {
+function inputTakes(input: HTMLInputElement, value: string) {
   const probe = input.ownerDocument.createElement("input");
   probe.type = input.type;
   // A range clamps to its bounds and step, an email field with `multiple` takes a list.
@@ -994,13 +929,11 @@ function inputTakes(input, value) {
  * The form's default submission (F15): where its first submit button, or the form itself when
  * it has none, sends it, and how many fields it sends; null when it only closes a dialog or its
  * default button is disabled, which no implicit submission passes.
- * @param {HTMLFormElement} form
- * @returns {{ submitter: Submitter | null, method: string, action: string, fields: number }
- *   | null}
  */
-export function defaultSubmitOf(form) {
-  /** @type {Submitter | null} */
-  let submitter = null;
+export function defaultSubmitOf(
+  form: HTMLFormElement,
+): { submitter: Submitter | null; method: string; action: string; fields: number } | null {
+  let submitter: Submitter | null = null;
   for (const e of form.elements) {
     if (
       (isHTML(e, "button") && e.type === "submit") ||
@@ -1016,28 +949,34 @@ export function defaultSubmitOf(form) {
   return { submitter, method, action, fields: fieldCount(form, submitter) };
 }
 
-/**
- * What fillTargetOf answers; the parent checks it again (core parseFillTarget).
- * @typedef {{ alive: boolean, kind?: string, field?: string, type?: string, name?: string,
- *   caption?: string, autocomplete?: string, secret?: "password" | "code" | "card",
- *   readonly?: true, disabled?: true, checked?: boolean, accepts?: boolean,
- *   submit?: { method: string, action: string, fields: number } }} FillTargetRaw
- */
+/** What fillTargetOf answers; the parent checks it again (core parseFillTarget). */
+export type FillTargetRaw = {
+  alive: boolean;
+  kind?: string;
+  field?: string;
+  type?: string;
+  name?: string;
+  caption?: string;
+  autocomplete?: string;
+  secret?: "password" | "code" | "card";
+  readonly?: true;
+  disabled?: true;
+  checked?: boolean;
+  accepts?: boolean;
+  submit?: { method: string; action: string; fields: number };
+};
 
 /**
  * A field now, as a fill with `value` would find it (F4, F6, F12, F13), for core's
  * `parseFillTarget`: its kind, how it is set, why it is sensitive, its state, whether it takes
  * the value, and its form's default submission.
- * @param {Element | null | undefined} el @param {unknown} value
- * @returns {FillTargetRaw}
  */
-export function fillTargetOf(el, value) {
+export function fillTargetOf(el: Element | null | undefined, value: unknown): FillTargetRaw {
   if (!el?.isConnected) return { alive: false };
   const kind = kindOf(el);
   const field = fillFieldOf(el);
   const control = fieldElementOf(el);
-  /** @type {FillTargetRaw} */
-  const out = { alive: true, kind, field };
+  const out: FillTargetRaw = { alive: true, kind, field };
   if (isHTML(el, "input")) out.type = cap(el.type, 32);
   else if (el.localName === "textarea") out.type = "textarea";
   if (["input", "select", "textarea"].includes(el.localName)) {
@@ -1075,10 +1014,9 @@ export function fillTargetOf(el, value) {
  * choice, which fires them as its popup does; a checkbox or radio with `click()` when its state
  * differs. Nothing is focused and no key event is sent. A file field, an editable root or a
  * sensitive field is never set, whatever the caller checked before.
- * @param {Element} el @param {string | boolean} value
- * @returns {boolean} whether the field holds the value afterwards (the page may put it back)
+ * @returns whether the field holds the value afterwards (the page may put it back)
  */
-export function fillField(el, value) {
+export function fillField(el: Element, value: string | boolean): boolean {
   if (secretOf(el)) return false;
   // fillFieldOf's kinds: a text input or a text area, a select, a checkbox or radio input.
   const field = fillFieldOf(el);
@@ -1117,16 +1055,15 @@ const NOT_SHOWN = new Set(["script", "style", "noscript", "template"]);
 /**
  * The page's text in `doc`, outside scripts and styles, as its length and a 32-bit FNV-1a hash:
  * enough to tell that it changed, without keeping a copy of a large page between polls.
- * @param {Document} doc
  */
-function textMark(doc) {
+function textMark(doc: Document) {
   if (!doc.body) return "";
   const walker = doc.createTreeWalker(doc.body, 4 /* NodeFilter.SHOW_TEXT */);
   let hash = 0x811c9dc5;
   let length = 0;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (NOT_SHOWN.has(node.parentElement?.localName ?? "")) continue;
-    const text = /** @type {Text} */ (node).data;
+    const text = (node as Text).data;
     length += text.length;
     for (let i = 0; i < text.length; i++) {
       hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
@@ -1140,19 +1077,18 @@ function textMark(doc) {
  * the clicked element and the other listed elements as `vimma_elements` describes them (no
  * sensitive value, M31) and whether each is shown, the page's text, and its visible dialogs.
  * Kept in this process: the parent only ever gets the words of `pageChanges`.
- * @param {Document} doc @param {(Element | undefined)[]} listed  undefined: gone
- * @param {number} clicked  its index in `listed`
+ * @param listed  undefined: gone
+ * @param clicked  its index in `listed`
  */
-export function pageMarks(doc, listed, clicked) {
-  const live = /** @type {Element[]} */ (listed.filter((el) => el?.isConnected));
+export function pageMarks(doc: Document, listed: (Element | undefined)[], clicked: number) {
+  const live = listed.filter((el) => el?.isConnected) as Element[];
   const { elements } = describeAgentElements(live);
-  /** @type {Map<Element, string>} */
-  const described = new Map();
+  const described: Map<Element, string> = new Map();
   live.forEach((el, i) => {
     const shown = el.checkVisibility?.() ?? true;
     described.set(el, JSON.stringify([elements[i], shown]));
   });
-  const markOf = (/** @type {Element | undefined} */ el) => (el && described.get(el)) ?? "gone";
+  const markOf = (el: Element | undefined) => (el && described.get(el)) ?? "gone";
   return {
     clicked: markOf(listed[clicked]),
     listed: listed.filter((_, i) => i !== clicked).map(markOf),
@@ -1166,10 +1102,11 @@ export function pageMarks(doc, listed, clicked) {
 /**
  * Which parts of the page changed since `before` (#510), in core's fixed words
  * (FRAME_CHANGES): a dialog counts when one is shown that was not before.
- * @param {ReturnType<typeof pageMarks>} before @param {ReturnType<typeof pageMarks>} now
- * @returns {string[]}
  */
-export function pageChanges(before, now) {
+export function pageChanges(
+  before: ReturnType<typeof pageMarks>,
+  now: ReturnType<typeof pageMarks>,
+): string[] {
   const changed = [];
   if (now.clicked !== before.clicked) changed.push("element");
   if (now.listed.some((mark, i) => mark !== before.listed[i])) changed.push("elements");
@@ -1189,15 +1126,12 @@ const TOTAL_CHILDREN_MAX = 12;
 
 /**
  * Every input and select of `root` and its shadow trees, open and closed.
- * @param {Document} doc @param {Node} root
- * @returns {Element[]}
  */
-function controlsIn(doc, root) {
-  /** @type {Element[]} */
-  const out = [];
+function controlsIn(doc: Document, root: Node): Element[] {
+  const out: Element[] = [];
   const walker = doc.createTreeWalker(root, 1 /* NodeFilter.SHOW_ELEMENT */);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const el = /** @type {Element} */ (node);
+    const el = node as Element;
     if (el.localName === "input" || el.localName === "select") out.push(el);
     const shadow = el.openOrClosedShadowRoot;
     if (shadow) out.push(...controlsIn(doc, shadow));
@@ -1210,9 +1144,8 @@ function controlsIn(doc, root) {
  * (`cc-*`), or that form autofill's heuristics infer as one. Only fields the page shows count, so
  * a card form a shop keeps hidden on every page does not make every click a payment; a failure
  * of the heuristics counts as one (cardFields), so that a doubt asks.
- * @param {Document} doc
  */
-export function cardFieldShown(doc) {
+export function cardFieldShown(doc: Document) {
   const shown = controlsIn(doc, doc).filter((el) => {
     if (isHTML(el, "input") && (NO_VALUE.has(el.type) || el.type === "hidden")) return false;
     if (!el.checkVisibility({ visibilityProperty: true })) return false;
@@ -1233,9 +1166,8 @@ export function cardFieldShown(doc) {
 /**
  * Whether `doc` shows a password field (docs/specs/agent-task-sites.md T7): an input of type
  * password, or one whose autocomplete names a password, that the page shows.
- * @param {Document} doc
  */
-export function passwordFieldShown(doc) {
+export function passwordFieldShown(doc: Document) {
   return controlsIn(doc, doc).some((el) => {
     if (!isHTML(el, "input")) return false;
     let auto = "";
@@ -1256,23 +1188,20 @@ export function passwordFieldShown(doc) {
  * the last one in the document when there is no `el` (a key step). Elements with many children
  * or much text are containers and are skipped, so the quote is the line that states it; an
  * element the page does not show has no rendered text and never matches.
- * @param {Document} doc @param {Element | null} el
- * @returns {string | undefined}
  */
-export function totalBefore(doc, el) {
+export function totalBefore(doc: Document, el: Element | null): string | undefined {
   if (!doc.body) return undefined;
-  /** @type {string | undefined} */
-  let found;
+  let found: string | undefined;
   const walker = doc.createTreeWalker(doc.body, 1 /* NodeFilter.SHOW_ELEMENT */, {
     acceptNode: (node) =>
-      NOT_SHOWN.has(/** @type {Element} */ (node).localName)
+      NOT_SHOWN.has((node as Element).localName)
         ? 2 /* NodeFilter.FILTER_REJECT */
         : 1 /* NodeFilter.FILTER_ACCEPT */,
   });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node === el) break;
     // SHOW_ELEMENT: every node is an element.
-    const element = /** @type {Element} */ (node);
+    const element = node as Element;
     if (element.childElementCount > TOTAL_CHILDREN_MAX) continue;
     const raw = node.textContent ?? "";
     if (raw.length > TOTAL_TEXT_MAX || !/\d/.test(raw)) continue;
@@ -1287,10 +1216,8 @@ export function totalBefore(doc, el) {
  * The control a step presses: for a click, the submit control it presses (`el`, the button it
  * is in, its label's control) or else `el`; for a form's default submission (`form`), the form's
  * default button, or null when it has none.
- * @param {Element} el @param {"click" | "form"} by
- * @returns {Element | null}
  */
-function pressedBy(el, by) {
+function pressedBy(el: Element, by: "click" | "form"): Element | null {
   if (by === "form") {
     const form = formOf(el);
     return form ? (defaultSubmitOf(form)?.submitter ?? null) : null;
@@ -1301,14 +1228,15 @@ function pressedBy(el, by) {
 /**
  * What a payment's question needs of the control a step presses (C6, C7): its text, accessible
  * name, title and value, and the text of the total before it.
- * @param {Element | null | undefined} el @param {"click" | "form"} by
- * @returns {{ texts: string[], total?: string } | null} null: the element is gone
+ * @returns null: the element is gone
  */
-export function payInfoOf(el, by) {
+export function payInfoOf(
+  el: Element | null | undefined,
+  by: "click" | "form",
+): { texts: string[]; total?: string } | null {
   if (!el?.isConnected) return null;
   const control = pressedBy(el, by);
-  /** @type {string[]} */
-  const texts = [];
+  const texts: string[] = [];
   if (control) {
     const words = [
       textOf(control, kindOf(control)),
@@ -1323,11 +1251,11 @@ export function payInfoOf(el, by) {
       if (t && !texts.includes(t)) texts.push(t);
     }
   }
-  const total = totalBefore(/** @type {Document} */ (el.ownerDocument), control ?? el);
+  const total = totalBefore(el.ownerDocument as Document, control ?? el);
   return { texts: texts.slice(0, 4), ...(total ? { total } : {}) };
 }
 
-/** @typedef {HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement} SentControl */
+type SentControl = HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 /** Fields a form's question gets at most; the rest are counted (core CHECKPOINT_CAPS). */
 const SENT_MAX = 64;
@@ -1343,14 +1271,10 @@ const TEXT_TYPES = new Set(["text", "url", "email", "tel"]);
  * the autocomplete name the page gives, by `type=email` or `type=tel`, or by the name form
  * autofill's address heuristics infer. A failure of the heuristics marks every field, so that a
  * doubt asks.
- * @param {HTMLFormElement} form
- * @returns {Set<Element>}
  */
-function identityFields(form) {
-  /** @type {Set<Element>} */
-  const out = new Set();
-  /** @type {(HTMLInputElement | HTMLSelectElement)[]} */
-  const fields = [];
+function identityFields(form: HTMLFormElement): Set<Element> {
+  const out: Set<Element> = new Set();
+  const fields: (HTMLInputElement | HTMLSelectElement)[] = [];
   for (const c of form.elements) if (isHTML(c, "input") || isHTML(c, "select")) fields.push(c);
   for (const c of fields) {
     if (c.type === "email" || c.type === "tel") out.add(c);
@@ -1365,7 +1289,7 @@ function identityFields(form) {
   try {
     const formLike = lazy.AutofillFormFactory.createFromField(first);
     for (const d of lazy.FormAutofillHeuristics.getFormInfo(formLike, false) ?? []) {
-      const names = /** @type {unknown[]} */ ([]).concat(d?.fieldName ?? []);
+      const names = ([] as unknown[]).concat(d?.fieldName ?? []);
       if (d.element && names.some((n) => lazy.FormAutofillUtils.isAddressField(n))) {
         out.add(d.element);
       }
@@ -1387,29 +1311,31 @@ function identityFields(form) {
  * (docs/specs/mcp-consequence.md K2). An entry none of the form's HTML fields accounts for (a
  * form-associated custom element's) is named and marked `opaque`, its value never read, and
  * `unread` says that the page's script may add to what is sent (unlistedEntriesOf).
- * @param {Element | null | undefined} el @param {"click" | "form"} by @param {Set<Element>} skip
- * @returns {{ fields: SentEntry[], hidden: number, more: number, unread?: true } | null} null: it
- *   submits no form
+ * @returns null: it submits no form
  */
-export function sentFieldsOf(el, by, skip) {
+export function sentFieldsOf(
+  el: Element | null | undefined,
+  by: "click" | "form",
+  skip: Set<Element>,
+): { fields: SentEntry[]; hidden: number; more: number; unread?: true } | null {
   if (!el?.isConnected) return null;
   const form = by === "form" ? formOf(el) : submitOf(el)?.form;
   const submit = form ? (by === "form" ? defaultSubmitOf(form) : submitOf(el)) : null;
   if (!form || !submit) return null;
-  /** @type {SentEntry[]} */
-  const fields = [];
+  const fields: SentEntry[] = [];
   let hidden = 0;
   let more = 0;
   const identity = identityFields(form);
   /**
    * One field sent; `f.value` is the whole value, cut here.
-   * @param {{ name: string, value?: string, secret?: true, file?: true, opaque?: true }} f
-   * @param {SentControl} [c] the field, for its marks
+   * @param c  the field, for its marks
    */
-  const add = (f, c) => {
+  const add = (
+    f: { name: string; value?: string; secret?: true; file?: true; opaque?: true },
+    c?: SentControl,
+  ) => {
     if (fields.length >= SENT_MAX) return more++;
-    /** @type {SentEntry} */
-    const out = { ...f };
+    const out: SentEntry = { ...f };
     if (c && (c.localName === "textarea" || TEXT_TYPES.has(c.type))) out.text = true;
     if (c && identity.has(c)) out.identity = true;
     // What is past the cut is not known: a doubt asks (mcp-consequence K3). Judged on each value
@@ -1452,27 +1378,32 @@ export function sentFieldsOf(el, by, skip) {
     add({
       name: cap(e.name, TEXT),
       opaque: true,
-      ...(e.file ? { file: /** @type {const} */ (true) } : {}),
+      ...(e.file ? { file: true as const } : {}),
     });
   }
   return {
     fields,
     hidden,
     more,
-    ...(unlisted.unread ? { unread: /** @type {const} */ (true) } : {}),
+    ...(unlisted.unread ? { unread: true as const } : {}),
   };
 }
 
-/**
- * @typedef {{ name: string, value?: string, secret?: true, file?: true, opaque?: true,
- *   text?: true, identity?: true, cut?: true }} SentEntry
- */
+export type SentEntry = {
+  name: string;
+  value?: string;
+  secret?: true;
+  file?: true;
+  opaque?: true;
+  text?: true;
+  identity?: true;
+  cut?: true;
+};
 
 /**
  * The value a typed field holds now: an input's or textarea's value, an editable element's text.
- * @param {Element} el
  */
-export function typedValueOf(el) {
+export function typedValueOf(el: Element) {
   const field = isHTML(el, "input") || isHTML(el, "textarea") ? el : null;
   return String(field ? field.value : (el.textContent ?? ""));
 }
@@ -1486,13 +1417,13 @@ export function typedValueOf(el) {
  * form autofill's address heuristics, whose failure marks every field), and `cut` for a value
  * longer than is read. Boxes and options a click sets are not typed text and are left out.
  * A field whose value is the one a click the user allowed sent (`sent`, Y4) is left out.
- * @param {Element[]} els @param {WeakMap<Element, string>} [sent]
- * @returns {{ fields: SentEntry[], hidden: 0, more: number }}
  */
-export function typedEntriesOf(els, sent = new WeakMap()) {
+export function typedEntriesOf(
+  els: Element[],
+  sent: WeakMap<Element, string> = new WeakMap(),
+): { fields: SentEntry[]; hidden: 0; more: number } {
   const live = els.filter((el) => el.isConnected && sent.get(el) !== typedValueOf(el));
-  /** @type {Set<Element>} */
-  const identity = new Set();
+  const identity: Set<Element> = new Set();
   for (const c of live) {
     if (!isHTML(c, "input") && !isHTML(c, "textarea")) continue;
     if (c.type === "email" || c.type === "tel") identity.add(c);
@@ -1509,7 +1440,7 @@ export function typedEntriesOf(els, sent = new WeakMap()) {
     try {
       const formLike = lazy.AutofillFormFactory.createFromField(first);
       for (const d of lazy.FormAutofillHeuristics.getFormInfo(formLike, false) ?? []) {
-        const names = /** @type {unknown[]} */ ([]).concat(d?.fieldName ?? []);
+        const names = ([] as unknown[]).concat(d?.fieldName ?? []);
         if (d.element && names.some((n) => lazy.FormAutofillUtils.isAddressField(n))) {
           identity.add(d.element);
         }
@@ -1519,8 +1450,7 @@ export function typedEntriesOf(els, sent = new WeakMap()) {
       for (const c of live) identity.add(c);
     }
   }
-  /** @type {SentEntry[]} */
-  const fields = [];
+  const fields: SentEntry[] = [];
   let more = 0;
   for (const c of live) {
     const input = isHTML(c, "input") ? c : null;
@@ -1533,8 +1463,7 @@ export function typedEntriesOf(els, sent = new WeakMap()) {
       continue;
     }
     const named = input?.name || area?.name || c.id || c.getAttribute("aria-label") || c.localName;
-    /** @type {SentEntry} */
-    const out = { name: cap(named, TEXT), value: cap(whole, VALUE) };
+    const out: SentEntry = { name: cap(named, TEXT), value: cap(whole, VALUE) };
     if (area || !input || TEXT_TYPES.has(input.type)) out.text = true;
     if (identity.has(c)) out.identity = true;
     if (whole.length > VALUE) out.cut = true;
@@ -1550,19 +1479,18 @@ const OUTLINE_SELECTOR =
   "h1, h2, h3, h4, [role='heading'], main, [role='main'], nav, [role='navigation'], search, " +
   "[role='search'], form, [role='form']";
 /** Landmark roles by element, and the explicit roles the outline lists. */
-const LANDMARK_OF = /** @type {Record<string, string>} */ ({
+const LANDMARK_OF = {
   main: "main",
   nav: "nav",
   search: "search",
   form: "form",
   navigation: "nav",
-});
+} as Record<string, string>;
 
 /**
  * An element's landmark (main, nav, search or form), its explicit role first; null for none.
- * @param {Element} el
  */
-function landmarkOf(el) {
+function landmarkOf(el: Element) {
   const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase();
   if (role) return role === "heading" ? null : (LANDMARK_OF[role] ?? null);
   return LANDMARK_OF[el.localName] ?? null;
@@ -1571,9 +1499,8 @@ function landmarkOf(el) {
 /**
  * An element's heading level, 1 to 6, or null: h1 to h4 by name (the outline goes no deeper,
  * Design 3), an ARIA heading by its `aria-level` (2 when it has none, as ARIA says).
- * @param {Element} el
  */
-function headingLevelOf(el) {
+function headingLevelOf(el: Element) {
   const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase();
   if (role && role !== "heading") return null;
   if (role === "heading") {
@@ -1587,9 +1514,8 @@ function headingLevelOf(el) {
 /**
  * Whether `el` is a field an agent may fill: an input that is no button and not hidden, a
  * select or a text area.
- * @param {Element} el
  */
-function isOutlineField(el) {
+function isOutlineField(el: Element) {
   if (isHTML(el, "input")) return el.type !== "hidden" && !BUTTON_TYPES.has(el.type);
   return isHTML(el, "select") || isHTML(el, "textarea");
 }
@@ -1602,11 +1528,9 @@ function isOutlineField(el) {
  * a form come last, with no method); and the links, buttons and fields of the whole document.
  * The top document only, as Firefox's text extractor reads only it. The parent checks every
  * value again (core page-parts.ts, parseOutlineReply).
- * @param {Document} doc
  */
-export function pageOutlineOf(doc) {
-  /** @type {({ level: number, text: string } | { landmark: string, name?: string })[]} */
-  const outline = [];
+export function pageOutlineOf(doc: Document) {
+  const outline: ({ level: number; text: string } | { landmark: string; name?: string })[] = [];
   for (const el of doc.querySelectorAll(OUTLINE_SELECTOR)) {
     if (outline.length >= OUTLINE.entries) break;
     // Every element, SVG and MathML ones too: hidden text the extractor leaves out stays out.
@@ -1624,8 +1548,7 @@ export function pageOutlineOf(doc) {
     outline.push({ landmark, ...(name ? { name } : {}) });
   }
   let room = OUTLINE.fields;
-  /** @param {Iterable<Element>} els */
-  const fieldsOf = (els) => {
+  const fieldsOf = (els: Iterable<Element>) => {
     const fields = [];
     for (const el of els) {
       if (room <= 0) break;

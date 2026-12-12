@@ -456,11 +456,12 @@ JSDoc to `.mts`, one slice per pull request (#2174,
 `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, twenty-two leaf modules of
 `host/`, live grep's `actors/grep-matcher.mts` and `actors/grep-worker.mts`, the
 content-process leaf modules of `actors/` (hint collection, hover, text model, login field,
-submission marks, user gesture, the extension frames' hints actor and five small helpers) and
-its page reading modules (scrolling, copy mode, element focus, link URLs and the PDF viewer's
-adapter) are converted; every other module is still `.mjs` with JSDoc and is listed in
-`tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the mochitests with their `head*.js` and
-`.sjs` files, and the default-pref files stay JavaScript (ADR-028, decision 15).
+submission marks, user gesture, the extension frames' hints actor and five small helpers), its
+page reading modules (scrolling, copy mode, element focus, link URLs and the PDF viewer's
+adapter) and the agent's page work (`agent-fields.mts`, `agent-page.mts` and
+`AgentActors.sys.mts`) are converted; every other module is still `.mjs` with JSDoc and is
+listed in `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the mochitests with their
+`head*.js` and `.sjs` files, and the default-pref files stay JavaScript (ADR-028, decision 15).
 
 Firefox still loads JavaScript. `npm run sync-browser` replaces the types of each
 `<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder
