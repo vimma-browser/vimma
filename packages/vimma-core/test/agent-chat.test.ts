@@ -826,6 +826,27 @@ describe("the transcript's edges", () => {
     expect(stoppedAtCheckpoint(t.entries)).toBe(false);
   });
 
+  // docs/specs/agent-task-sites.md T5: the gate answers `y` on a new site's question as `here`,
+  // which runs the call and adds the site (#2335).
+  test("a yes to an open of a site new to the task is a yes, after a no to the same site", () => {
+    const t = new Transcript();
+    const what = { url: "https://example.org/", newSite: { site: "example.org", key: "s" } };
+    for (const [id, answer] of [
+      ["c1", "deny"],
+      ["c2", "here"],
+    ] as const) {
+      t.task({ type: "call", call: call("vimma_open", {}, id) });
+      t.gate({ kind: "asked", tool: "vimma_open", what });
+      t.gate({ kind: "answered", tool: "vimma_open", what, answer });
+      t.task({
+        type: "result",
+        call: call("vimma_open", {}, id),
+        result: answer === "here" ? ok : failed,
+      });
+    }
+    expect(t.entries.map((e) => e.outcome)).toEqual(["denied", "asked → yes"]);
+  });
+
   test("an answer the window does not know is a denial", () => {
     const t = new Transcript();
     t.task({ type: "call", call: call("vimma_tabs") });
