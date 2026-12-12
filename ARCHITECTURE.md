@@ -55,8 +55,8 @@ uses:
   work), every module of `services/` but its API host, and the agent command helpers and control
   socket server of `ctl/` are `.mts`; the other modules are still `.mjs` with JSDoc, and a new
   module is `.mts`. The Node-side tools under `tools/` are moving to TypeScript that Node runs as it
-  is, by erasing the types, with no build step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
-  Vitest loads; `tools/vimma-ctl` is Rust
+  is, by erasing the types, with no build step ([ADR-025](docs/adr/025-typescript-for-tools.md)),
+  and so are vimma-core's tests, which only Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
 There are two ways to build. A **full build** compiles all of Firefox (about 40 minutes) and is
