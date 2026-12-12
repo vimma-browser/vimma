@@ -278,7 +278,8 @@ add_task(async function only_the_users_hints_give_user_activation() {
     1: frameName,
     index: frameAt,
   } = /** @type {RegExpExecArray} */ (frameImport);
-  const pressStart = frameChild.indexOf("  #press(data) {");
+  // The module is TypeScript: its packaged copy has the parameter's type blanked to spaces.
+  const pressStart = frameChild.search(/ {2}#press\(data\s*\)\s*\{/);
   const pressEnd = frameChild.indexOf("\n  }\n", pressStart);
   Assert.greater(pressStart, -1, "VimmaFrameHintsChild has #press");
   const frameCalls = [...frameChild.matchAll(new RegExp(`\\b${frameName}\\b`, "g"))]

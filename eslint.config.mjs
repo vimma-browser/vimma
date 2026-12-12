@@ -140,7 +140,7 @@ export default [
         Components: "readonly",
         // Live grep's matching worker (actors/grep-worker.mts), started by the child.
         ChromeWorker: "readonly",
-        // DevTools' pseudo-class locks, for a hover (actors/hover.mjs, docs/specs/hover.md).
+        // DevTools' pseudo-class locks, for a hover (actors/hover.mts, docs/specs/hover.md).
         InspectorUtils: "readonly",
       },
     },

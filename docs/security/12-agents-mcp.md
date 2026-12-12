@@ -27,7 +27,7 @@ it the parent's `Vimma:Agent*` messages, and keeps what it shares with your hint
 element is still on the frame's page (M25) and the click itself, the same press your `f` sends
 (M26). `agent-page.mjs` is restricted too: `VimmaChild` is its one importer, so no other module
 of the content process acts in a page for an agent. The press gives no user activation; your own
-hint gets it from `actors/user-gesture.mjs`, which is restricted the same way, to `VimmaChild`,
+hint gets it from `actors/user-gesture.mts`, which is restricted the same way, to `VimmaChild`,
 where only the handler of the parent's `Vimma:ActivateHint` calls it, and to the hints actor of
 an extension's frame, `VimmaFrameHintsChild`, where only the handler of
 `VimmaFrameHints:Press` calls it (M26, K18).
@@ -1134,7 +1134,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
 - M26. An agent's click (`agent-activate`, mcp-forms F8) **must** be the frame's child calling
   the element's `click()` after `mouseover`, `mousedown` and `mouseup` that it dispatches as the
   page's own script would, through the page's own `dispatchEvent` with Xrays waived, so that the
-  call runs in the page's realm (`actors/page-events.mjs`, issue #1321), with no event through
+  call runs in the page's realm (`actors/page-events.mts`, issue #1321), with no event through
   `nsIDOMWindowUtils` or the widget. The page sees those three events untrusted, so Gecko runs
   none of a real press's link handling on them: the link takes no focus, its address shows in
   none of your windows' link previews, and the page's listeners of them do not run as "handling
@@ -1151,7 +1151,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   needs a real gesture. Vimma **never** gives an agent tab's
   document user activation on an agent's behalf. Your own `f` hints do give the page your
   activation, as your click would (issue #1303): the child wraps the press in
-  `nsIDOMWindowUtils.setHandlingUserInput` only in `actors/user-gesture.mjs`, called only by its
+  `nsIDOMWindowUtils.setHandlingUserInput` only in `actors/user-gesture.mts`, called only by its
   handler of `Vimma:ActivateHint`, and in an extension's frame by the hints actor's handler of
   `VimmaFrameHints:Press` (K18), which the parent sends only from the hint keys you type in
   chrome (`VimmaActors.activateHint`). An agent's click comes as `Vimma:AgentElement`, whose
@@ -1324,7 +1324,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   showed. A fill allows its submission only after its last field is set, so a form the page
   submits while it is being filled is cancelled like any other.
   Before every click and every fill the tab is marked in the parent (`AgentActors.agentMark`; the
-  marks and the `http-on-opening-request` observer are in `actors/submit-marks.mjs`, one instance
+  marks and the `http-on-opening-request` observer are in `actors/submit-marks.mts`, one instance
   per parent process; the request is checked as the parent opens it, before anything is sent,
   issue #1484), after the page's transient user activation is consumed in every frame, and
   from then on, while its top document is the same, the request of every navigating form

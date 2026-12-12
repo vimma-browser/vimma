@@ -303,7 +303,7 @@ addTidyTask(async function test_activate_presses_with_untrusted_mouse_events() {
 });
 
 addTidyTask(async function test_activate_on_a_page_whose_dispatch_event_throws_still_clicks() {
-  // A page can replace the dispatchEvent an agent's press calls (page-events.mjs): it gets only
+  // A page can replace the dispatchEvent an agent's press calls (page-events.mts): it gets only
   // its own element and its own MouseEvents, its throw is caught, and the click still follows.
   await mcp(true);
   const url = `${PRESS}?hostile`;
