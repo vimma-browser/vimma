@@ -15,7 +15,7 @@
 // the document they were collected from (for AGENT_LINKS.ttlMs at most; core's labelsCurrent). `f<label>` follows one as a load
 // of its href with the page's own principal, in the same tab: no click event fires, so no page
 // handler runs (M18). A link to another site is asked as a `vimma_open` of its URL first (D18).
-// `vimma_elements` (ctl/AgentAct.sys.mjs, docs/specs/mcp-forms.md F3) keeps its labels in the
+// `vimma_elements` (ctl/AgentAct.sys.mts, docs/specs/mcp-forms.md F3) keeps its labels in the
 // same store, each list replacing the other; `f<label>` follows only a link from either, and from
 // an element list only while the link is still in the page (F4). `vimma_activate` clicks, and
 // `vimma_fill` fills, only an element of a `vimma_elements` list (`element`).
@@ -38,10 +38,11 @@ import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { VimmaHost } from "../host/VimmaHost.sys.mjs";
 import { AgentAct } from "./AgentAct.sys.mjs";
 import { AgentShot } from "./AgentShot.sys.mjs";
+import type { AgentStep } from "../core/agent-keys.mjs";
+import type { HintTarget, ScrollKind } from "../actors/VimmaActors.sys.mjs";
+import type { ConnId } from "../core/agent.mjs";
 
-/** @import { AgentStep } from "../core/agent-keys.mjs" */
-
-const lazy = /** @type {Lazy<"setTimeout">} */ ({});
+const lazy = {} as Lazy<"setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -54,84 +55,111 @@ const FIND_TIMEOUT_MS = 5000;
 const FIND_NOTFOUND = 1;
 const FIND_WRAPPED = 2;
 
+type Tab = MozTabbrowserTab;
+type Browser = MozTabBrowser;
+type StepResult = { keys: string; action: string; ok: boolean; note?: string };
+type FindResult = { query: string; found: boolean; wrapped: boolean };
+type KeysResult = {
+  url: string;
+  title: string;
+  loading: boolean;
+  scroll: { y: number };
+  steps: StepResult[];
+  stopped?: "changed" | "in-use" | "timeout" | "denied";
+  find?: FindResult;
+  links?: string;
+  dropped?: number;
+};
 /**
- * @typedef {MozTabbrowserTab} Tab
- * @typedef {MozTabBrowser} Browser
- * @typedef {{ keys: string, action: string, ok: boolean, note?: string }} StepResult
- * @typedef {{ query: string, found: boolean, wrapped: boolean }} FindResult
- * @typedef {{ url: string, title: string, loading: boolean, scroll: { y: number },
- *   steps: StepResult[], stopped?: "changed" | "in-use" | "timeout" | "denied",
- *   find?: FindResult, links?: string, dropped?: number }} KeysResult
- * @typedef {{ mark: { doc: number, url: string }, at: number, source: "links" | "elements",
- *   byLabel: Map<string, import("../actors/VimmaActors.sys.mjs").HintTarget>,
- *   scroll?: { x: number, y: number } | null }} LinkSession
- *   one `f`'s or `vimma_elements`' labels: the page they were collected on, when, by which
- *   (D12; mcp-forms F3), and for a list, where the top frame was scrolled to (F20)
- * @typedef {object} DriveContext
- * @property {unknown} conn  the agent connection: its labels are its own
- * @property {(url: string, until: number) => Promise<string | null>} askOpen  asks a cross-site
- *   follow of `url` as a `vimma_open` (D18), or runs it under the connection's grant, withdrawn
- *   at `until`; null when it may load, else the denial's reason
- * @property {(url: string, keys: string) => void} followed  a follow loaded `url`: into
- *   `:mcp log`, and a grant's notice names its host (D14, M23)
- * @property {(step: AgentStep, index: number,
- *   found: { target: import("../actors/VimmaActors.sys.mjs").HintTarget, elements: boolean } | null,
- *   until: number | undefined) => Promise<string | null>} askPay  a step that acts (a follow,
- *   `gu`, `gU`, `H`, `L`) on a page where it may pay asks as a payment, under any grant
- *   (docs/specs/mcp-checkpoints.md C1, C6), withdrawn at `until` when there is one (a
- *   conversation's waits until answered, docs/specs/agent-chat-v2.md V1); null when it may run (no
- *   payment, or the user's yes), else the denial's reason. `found`: a follow's link and whether
- *   it is from a `vimma_elements` list
- * @property {() => boolean} canLoad  whether the load rate has a slot left, without taking it
- * @property {() => boolean} stillAgent  the tab is still an agent tab (M2), checked before
- *   each step
- * @property {(url: string) => boolean} load  loads `url` in the tab as the agent's (its
- *   principal, its downloads, a slot of the load rate); false when the rate is used up
- * @property {(url: string) => boolean} countLoad  a history load of `url`: a slot of the load
- *   rate, its downloads the agent's; false when the rate is used up
- * @property {number} deadline  ms since the epoch: the call stops here (D15)
+ * One `f`'s or `vimma_elements`' labels: the page they were collected on, when, by which
+ * (D12; mcp-forms F3), and for a list, where the top frame was scrolled to (F20).
  */
+type LinkSession = {
+  mark: { doc: number; url: string };
+  at: number;
+  source: "links" | "elements";
+  byLabel: Map<string, HintTarget>;
+  scroll?: { x: number; y: number } | null;
+};
+type DriveContext = {
+  /** the agent connection: its labels are its own */
+  conn: unknown;
+  /**
+   * asks a cross-site follow of `url` as a `vimma_open` (D18), or runs it under the connection's
+   * grant, withdrawn at `until`; null when it may load, else the denial's reason
+   */
+  askOpen: (url: string, until: number) => Promise<string | null>;
+  /** a follow loaded `url`: into `:mcp log`, and a grant's notice names its host (D14, M23) */
+  followed: (url: string, keys: string) => void;
+  /**
+   * a step that acts (a follow, `gu`, `gU`, `H`, `L`) on a page where it may pay asks as a
+   * payment, under any grant (docs/specs/mcp-checkpoints.md C1, C6), withdrawn at `until` when
+   * there is one (a conversation's waits until answered, docs/specs/agent-chat-v2.md V1); null
+   * when it may run (no payment, or the user's yes), else the denial's reason. `found`: a
+   * follow's link and whether it is from a `vimma_elements` list
+   */
+  askPay: (
+    step: AgentStep,
+    index: number,
+    found: { target: HintTarget; elements: boolean } | null,
+    until: number | undefined,
+  ) => Promise<string | null>;
+  /** whether the load rate has a slot left, without taking it */
+  canLoad: () => boolean;
+  /** the tab is still an agent tab (M2), checked before each step */
+  stillAgent: () => boolean;
+  /**
+   * loads `url` in the tab as the agent's (its principal, its downloads, a slot of the load
+   * rate); false when the rate is used up
+   */
+  load: (url: string) => boolean;
+  /**
+   * a history load of `url`: a slot of the load rate, its downloads the agent's; false when the
+   * rate is used up
+   */
+  countLoad: (url: string) => boolean;
+  /** ms since the epoch: the call stops here (D15) */
+  deadline: number;
+};
 
 /** The most the link list may take of the 1 MiB reply line (protocol decision 4). */
 const LINKS_BYTES = 768 * 1024;
 
 /** What a step says when a cross-site follow was not allowed, by the denial's reason. */
-const NOT_ALLOWED = /** @type {Record<string, string>} */ ({
+const NOT_ALLOWED = {
   user: "the user did not allow loading",
   timeout: "no answer in Vimma to loading",
   muted: "this agent is muted in Vimma; it did not load",
   ignored: "the user muted this agent in Vimma until it reconnects; it did not load",
   busy: "too many agent requests wait in Vimma; it did not load",
   cancelled: "the question was withdrawn; it did not load",
-});
+} as Record<string, string>;
 
 /** What a step says when the user did not allow it at a payment checkpoint, by the reason. */
-const NOT_PAID = /** @type {Record<string, string>} */ ({
+const NOT_PAID = {
   user: "the user said no at the payment checkpoint; nothing was loaded",
   timeout: "no answer in Vimma at the payment checkpoint; nothing was loaded",
   muted: "this agent is muted in Vimma; nothing was loaded",
   ignored: "the user muted this agent in Vimma until it reconnects; nothing was loaded",
   busy: "too many agent requests wait in Vimma; nothing was loaded",
   cancelled: "the payment question was withdrawn; nothing was loaded",
-});
+} as Record<string, string>;
 
 /**
  * A page links are listed and followed on: a web page (D12). A tab moved into the agent
  * workspace may show a file, about: or the start page, whose principals may load anything.
- * @param {nsIPrincipal | null | undefined} principal
  */
-const onTheWeb = (principal) =>
+const onTheWeb = (principal: nsIPrincipal | null | undefined) =>
   !!principal?.isContentPrincipal && (principal.schemeIs("http") || principal.schemeIs("https"));
 
-/** Each connection's labels, per agent tab (D12). @type {Map<unknown, WeakMap<Browser, LinkSession>>} */
-const sessions = new Map();
+/** Each connection's labels, per agent tab (D12). */
+const sessions: Map<unknown, WeakMap<Browser, LinkSession>> = new Map();
 
 /**
  * A URI's site, its registrable domain (eTLD+1, D18); its host when it has none (an IP address,
  * localhost).
- * @param {nsIURI | null} uri
  */
-function siteOf(uri) {
+function siteOf(uri: nsIURI | null) {
   try {
     return Services.eTLD.getBaseDomain(uri);
   } catch {
@@ -139,11 +167,10 @@ function siteOf(uri) {
   }
 }
 
-/** @param {number} ms */
-const sleep = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
 
 /** What a label of something other than a link names, in a refused follow (mcp-forms F3). */
-const KIND_NAMES = /** @type {Record<string, string>} */ ({
+const KIND_NAMES = {
   button: "a button",
   field: "a field",
   checkbox: "a checkbox",
@@ -151,26 +178,23 @@ const KIND_NAMES = /** @type {Record<string, string>} */ ({
   select: "a select",
   click: "a clickable element",
   link: "a link without an address",
-});
+} as Record<string, string>;
 
 /** How long one query to the page's child may take: a hung content process must not hold a call. */
 const ACTOR_TIMEOUT_MS = 5000;
 
 /**
  * `promise`, or `fallback` after ACTOR_TIMEOUT_MS or once `deadline` passed, whichever is first.
- * @template T
- * @param {Promise<T>} promise @param {T} fallback @param {number} deadline
- * @returns {Promise<T>}
  */
-function bounded(promise, fallback, deadline) {
+function bounded<T>(promise: Promise<T>, fallback: T, deadline: number): Promise<T> {
   const ms = Math.max(0, Math.min(ACTOR_TIMEOUT_MS, deadline - Date.now()));
   return Promise.race([promise, sleep(ms).then(() => fallback)]);
 }
 
-/** @param {unknown} s  well-formed, so the reply is one line vimma-ctl's parser takes */
-const wf = (s) => String(s ?? "").toWellFormed();
+/** @param s well-formed, so the reply is one line vimma-ctl's parser takes */
+const wf = (s: unknown) => String(s ?? "").toWellFormed();
 
-const SCROLLS = /** @type {Record<string, import("../actors/VimmaActors.sys.mjs").ScrollKind>} */ ({
+const SCROLLS = {
   "scroll.down": "down",
   "scroll.up": "up",
   "scroll.left": "left",
@@ -179,14 +203,13 @@ const SCROLLS = /** @type {Record<string, import("../actors/VimmaActors.sys.mjs"
   "scroll.half_up": "half_up",
   "scroll.top": "top",
   "scroll.bottom": "bottom",
-});
+} as Record<string, ScrollKind>;
 
 /**
  * What the page is now, to see when a load it started is through: its document, and its URL
  * (a same-document navigation keeps the document).
- * @param {Browser} browser
  */
-function pageMark(browser) {
+function pageMark(browser: Browser) {
   return {
     doc: browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0,
     url: String(browser.currentURI?.spec ?? ""),
@@ -197,13 +220,16 @@ function pageMark(browser) {
  * Waits until the page left `mark` and is ready (AgentAct.ready: loaded, or past its
  * DOMContentLoaded and quiet a moment; issue #579), or until `until`. An initial about:blank
  * (a process switch makes one in the tab) is a step on the way, not the page.
- * @param {Browser} browser @param {{ doc: number, url: string }} mark @param {number} until
- * @returns {Promise<boolean>} whether it was ready in time
+ * @returns whether it was ready in time
  */
-function loaded(browser, mark, until) {
+function loaded(
+  browser: Browser,
+  mark: { doc: number; url: string },
+  until: number,
+): Promise<boolean> {
   return AgentAct.ready(
     browser,
-    (/** @type {WindowGlobalParent} */ wg) => {
+    (wg: WindowGlobalParent) => {
       const now = pageMark(browser);
       return (now.doc !== mark.doc || now.url !== mark.url) && !wg.isInitialDocument;
     },
@@ -214,19 +240,21 @@ function loaded(browser, mark, until) {
 /**
  * One find on the tab's own finder, never the window's find bar (D11): resolves with
  * nsITypeAheadFind's result, or null if the finder did not answer.
- * @param {Browser} browser @param {string} query @param {boolean} again @param {boolean} backward
- * @returns {Promise<number | null>}
  */
-function findOnce(browser, query, again, backward) {
+function findOnce(
+  browser: Browser,
+  query: string,
+  again: boolean,
+  backward: boolean,
+): Promise<number | null> {
   const finder = browser.finder;
   return new Promise((resolve) => {
     let done = false;
     const listener = {
       // FinderParent passes on the page's process's answer (Finder.sys.mjs onFindResult).
-      onFindResult(/** @type {unknown} */ data) {
+      onFindResult(data: unknown) {
         if (typeof data !== "object" || data === null) return;
-        const { searchString, result } =
-          /** @type {{ searchString?: unknown, result?: unknown }} */ (data);
+        const { searchString, result } = data as { searchString?: unknown; result?: unknown };
         if (done || String(searchString ?? "") !== query) return;
         finish(Number(result));
       },
@@ -236,8 +264,7 @@ function findOnce(browser, query, again, backward) {
       // The agent's find never moves focus into the page (M16).
       shouldFocusContent: () => false,
     };
-    /** @param {number | null} result */
-    const finish = (result) => {
+    const finish = (result: number | null) => {
       done = true;
       finder.removeResultListener(listener);
       resolve(result);
@@ -254,32 +281,31 @@ function findOnce(browser, query, again, backward) {
 
 export const AgentDrive = {
   /** Test-only: called after each step with the number of steps done. */
-  _onStep: /** @type {((n: number) => void | Promise<void>) | null} */ (null),
+  _onStep: null as ((n: number) => void | Promise<void>) | null,
   /** Test-only: how long `f`'s labels live, in place of AGENT_LINKS.ttlMs. */
-  _linkTtlMs: /** @type {number | null} */ (null),
+  _linkTtlMs: null as number | null,
   /** Test-only: how long a list's labels are drawn, in place of AGENT_ELEMENTS.drawMs. */
-  _drawMs: /** @type {number | null} */ (null),
+  _drawMs: null as number | null,
   /** Test-only: the wait for the page a step loaded. */
   _loaded: loaded,
 
-  /**
-   * The connection closed: its labels go.
-   * @param {unknown} conn
-   */
-  forget(conn) {
+  /** The connection closed: its labels go. */
+  forget(conn: unknown) {
     sessions.delete(conn);
   },
 
   /**
    * A connection's labels for the page now in `browser`, in place of its last `f`'s or list's
    * (D12; mcp-forms F3).
-   * @param {unknown} conn @param {Browser} browser
-   * @param {Map<string, import("../actors/VimmaActors.sys.mjs").HintTarget>} byLabel
-   * @param {"links" | "elements"} source
-   * @param {{ x: number, y: number } | null} [scroll]  the top frame's scroll position when they
-   *   were collected
+   * @param scroll the top frame's scroll position when they were collected
    */
-  remember(conn, browser, byLabel, source, scroll = null) {
+  remember(
+    conn: unknown,
+    browser: Browser,
+    byLabel: Map<string, HintTarget>,
+    source: "links" | "elements",
+    scroll: { x: number; y: number } | null = null,
+  ) {
     let labels = sessions.get(conn);
     if (!labels) sessions.set(conn, (labels = new WeakMap()));
     labels.set(browser, { mark: pageMark(browser), at: Date.now(), source, byLabel, scroll });
@@ -288,14 +314,12 @@ export const AgentDrive = {
   /**
    * The connection's labels for the page now in `browser`, while they are current: collected on
    * this document and URL, and an `f` list less than its lifetime ago (labelsCurrent); else null.
-   * @param {unknown} conn @param {Browser} browser
-   * @returns {LinkSession | null}
    */
-  current(conn, browser) {
+  current(conn: unknown, browser: Browser): LinkSession | null {
     const session = sessions.get(conn)?.get(browser);
     const page = { now: Date.now(), mark: pageMark(browser) };
     return labelsCurrent(session, page, this._linkTtlMs ?? AGENT_LINKS.ttlMs)
-      ? /** @type {LinkSession} */ (session)
+      ? (session as LinkSession)
       : null;
   },
 
@@ -304,9 +328,8 @@ export const AgentDrive = {
    * to draw on a screenshot (mcp-forms F20), with the top frame's scroll position when it was
    * listed; null when there is none: `f`'s link list, a list of another page, or one older than
    * AGENT_ELEMENTS.drawMs, whose rects the page may have moved since.
-   * @param {unknown} conn @param {Browser} browser
    */
-  elementLabels(conn, browser) {
+  elementLabels(conn: unknown, browser: Browser) {
     const session = this.current(conn, browser);
     if (session?.source !== "elements") return null;
     if (Date.now() - session.at >= (this._drawMs ?? AGENT_ELEMENTS.drawMs)) return null;
@@ -317,10 +340,12 @@ export const AgentDrive = {
    * The element a label of the connection's last `vimma_elements` on the page now in `browser`
    * names (mcp-forms F3), for `vimma_activate` and `vimma_fill`; or why there is none. Only a `vimma_elements`
    * list's labels are clicked: it showed the agent each element's kind and details.
-   * @param {unknown} conn @param {Browser} browser @param {string} label
-   * @returns {{ target: import("../actors/VimmaActors.sys.mjs").HintTarget } | { refused: string }}
    */
-  element(conn, browser, label) {
+  element(
+    conn: unknown,
+    browser: Browser,
+    label: string,
+  ): { target: HintTarget } | { refused: string } {
     const session = this.current(conn, browser);
     if (!session) return { refused: "stale labels: call vimma_elements again" };
     if (session.source !== "elements") {
@@ -338,44 +363,44 @@ export const AgentDrive = {
     return { target };
   },
 
-  /**
-   * Forgets the connection's labels for `browser`: its page moved on after a click.
-   * @param {unknown} conn @param {Browser} browser
-   */
-  drop(conn, browser) {
+  /** Forgets the connection's labels for `browser`: its page moved on after a click. */
+  drop(conn: unknown, browser: Browser) {
     sessions.get(conn)?.delete(browser);
   },
 
-  /**
-   * Runs `steps` on `tab`, in order, in the background.
-   * @param {Tab} tab @param {AgentStep[]} steps @param {DriveContext} ctx
-   * @returns {Promise<KeysResult>}
-   */
+  /** Runs `steps` on `tab`, in order, in the background. */
   async run(
-    tab,
-    steps,
-    { conn, askOpen, askPay, followed, canLoad, stillAgent, load, countLoad, deadline },
-  ) {
+    tab: Tab,
+    steps: AgentStep[],
+    {
+      conn,
+      askOpen,
+      askPay,
+      followed,
+      canLoad,
+      stillAgent,
+      load,
+      countLoad,
+      deadline,
+    }: DriveContext,
+  ): Promise<KeysResult> {
     const browser = tab.linkedBrowser;
-    /** @type {StepResult[]} */
-    const done = [];
-    /** @type {KeysResult["stopped"]} */
-    let stopped;
-    /** @type {{ query: string, backward: boolean } | null} the call's last search */
-    let last = null;
-    /** @type {FindResult | undefined} */
-    let find;
-    /** @type {{ text: string, dropped: number } | undefined} the call's link list */
-    let links;
+    const done: StepResult[] = [];
+    let stopped: KeysResult["stopped"];
+    /** the call's last search */
+    let last: { query: string; backward: boolean } | null = null;
+    let find: FindResult | undefined;
+    /** the call's link list */
+    let links: { text: string; dropped: number } | undefined;
     let labels = sessions.get(conn);
     if (!labels) sessions.set(conn, (labels = new WeakMap()));
     const ttl = this._linkTtlMs ?? AGENT_LINKS.ttlMs;
     /** Whether `session` still names the links of the page in the tab (D12). */
-    const current = (/** @type {LinkSession | undefined} */ session) =>
+    const current = (session: LinkSession | undefined) =>
       labelsCurrent(session, { now: Date.now(), mark: pageMark(browser) }, ttl);
 
-    /** Why the call must stop now, or null. @returns {KeysResult["stopped"] | null} */
-    const halt = () =>
+    /** Why the call must stop now, or null. */
+    const halt = (): KeysResult["stopped"] | null =>
       Date.now() > deadline
         ? "timeout"
         : !stillAgent()
@@ -387,14 +412,16 @@ export const AgentDrive = {
     /**
      * A step that may pay asks first (mcp-checkpoints C1, C6): true when it may not run, its note
      * said and the call stopped.
-     * @param {AgentStep} step @param {number} index
-     * @param {{ target: import("../actors/VimmaActors.sys.mjs").HintTarget, elements: boolean }
-     *   | null} found @param {StepResult} result
      */
-    const payStops = async (step, index, found, result) => {
+    const payStops = async (
+      step: AgentStep,
+      index: number,
+      found: { target: HintTarget; elements: boolean } | null,
+      result: StepResult,
+    ) => {
       // A conversation's checkpoint waits until it is answered (agent-chat-v2 V1): it is asked
       // with no `until`, and the call's time limit moves on by the wait, which was the user's.
-      const untimed = isBuiltinConn(/** @type {import("../core/agent.mjs").ConnId} */ (conn));
+      const untimed = isBuiltinConn(conn as ConnId);
       const asked = Date.now();
       // The history too: a step back or forward found its entry by index before the question.
       const entries = () => {
@@ -430,8 +457,7 @@ export const AgentDrive = {
         stopped = why;
         break;
       }
-      /** @type {StepResult} */
-      const result = { keys: step.keys, action: step.action, ok: true };
+      const result: StepResult = { keys: step.keys, action: step.action, ok: true };
       const count = step.count ?? 1;
       try {
         const id = step.action;
@@ -516,7 +542,7 @@ export const AgentDrive = {
           if (!labelled.length) result.note = "no links on screen";
         } else if (id === "hint.follow") {
           // `f<label>`: a load of the link's href, never a click (D12, D18; M18).
-          const label = /** @type {string} */ (step.label);
+          const label = step.label as string;
           const session = labels.get(browser);
           const target = current(session) ? session?.byLabel.get(label) : undefined;
           const url = target ? URL.parse(target.href ?? "") : null;
@@ -554,8 +580,7 @@ export const AgentDrive = {
               linkable = false;
             }
             const elsewhere = linkable && siteOf(url.URI) !== siteOf(browser.currentURI);
-            /** @type {string | null} */
-            let refused = null;
+            let refused: string | null = null;
             if (!linkable || !onTheWeb(principal)) {
               Object.assign(result, { ok: false, note: "the page may not link there" });
             } else if (!canLoad()) {
@@ -612,8 +637,7 @@ export const AgentDrive = {
         } else {
           // find.forward, find.backward, find.next, find.previous (D11).
           const fresh = id === "find.forward" || id === "find.backward";
-          if (fresh)
-            last = { query: /** @type {string} */ (step.query), backward: id === "find.backward" };
+          if (fresh) last = { query: step.query as string, backward: id === "find.backward" };
           if (!last) {
             Object.assign(result, { ok: false, note: "no search to repeat in this call" });
           } else if (VimmaHost.isFocusedPage(browser)) {
@@ -662,8 +686,7 @@ export const AgentDrive = {
         stopped: "changed",
       };
     }
-    /** @type {KeysResult} */
-    const out = {
+    const out: KeysResult = {
       // Without the page's user name and password (security.md M7, #1209).
       url: wf(agentUrl(browser.currentURI?.spec ?? "", AGENT_PAGE_URL_MAX)),
       title: wf(
