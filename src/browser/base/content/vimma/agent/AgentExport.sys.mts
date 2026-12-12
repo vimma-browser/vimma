@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The user's export of a conversation or a reply (docs/specs/agent-export.md, behaviours 1 to
-// 5): core agent-export.ts makes the Markdown and the name; services/SavedFile.sys.mjs writes
+// 5): core agent-export.ts makes the Markdown and the name; services/SavedFile.sys.mts writes
 // the file to Firefox's download folder and lists it as a finished download of the user's,
 // without the agent mark (decision 1). Only the user's key or command reaches this; no agent
 // command does (docs/security/12-agents-mcp-built-in-agent.md M78).
