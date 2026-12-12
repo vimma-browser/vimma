@@ -667,8 +667,15 @@ let paintSerial = 0;
  * the last one sent carries this draw, and is on screen when its MozAfterPaint fires
  * (nsPresContext::NotifyDidPaintForSubtree, on the compositor's DidComposite; as in VimmaChild's
  * #painted). This page's docshell is a content one, so the event goes to its chrome event
- * handler only (nsPresContext::FireDOMPaintEvent). A refresh that runs this frame callback and
- * then sends no transaction had nothing to paint: the screen already shows the page.
+ * handler only (nsPresContext::FireDOMPaintEvent).
+ * Whether a paint is still to come is asked of Gecko, not read from this page's frames: the page
+ * is a tab's top browsing context, so it has a refresh driver of its own (nsPresContext::Init),
+ * ticked apart from the window's, which paints it; a frame of the page that saw no new
+ * transaction could end before the window's refresh had painted the draw. isMozAfterPaintPending
+ * is true while the window has a paint scheduled or a transaction of this page has yet to reach
+ * the screen, and asking it makes Gecko fire a MozAfterPaint for that coming paint
+ * (nsPresContext::IsDOMPaintEventPending). False after the flush: the screen already shows the
+ * page.
  */
 function markPainted() {
   const serial = ++paintSerial;
@@ -681,22 +688,24 @@ function markPainted() {
     handler?.removeEventListener("MozAfterPaint", onPaint);
     if (serial === paintSerial) root.dataset.painted = "true";
   };
+  // A transaction sent since the draw carries it: its own MozAfterPaint is the one to wait for,
+  // as isMozAfterPaintPending no longer counts it once it has left (a transaction of this page
+  // already in flight answers it first, and then nothing marks the next one for this page).
+  const settled = () => {
+    root.getBoundingClientRect();
+    return utils.lastTransactionId === before && !utils.isMozAfterPaintPending;
+  };
   const onPaint = (e: Event) => {
     const id = (e as Event & { transactionId: number }).transactionId;
     if (serial !== paintSerial) handler?.removeEventListener("MozAfterPaint", onPaint);
-    else if (e.isTrusted && id > before) done();
+    // A transaction sent before this draw reached the screen: done if nothing is still to come.
+    else if (e.isTrusted && (id > before || settled())) done();
   };
-  if (!handler) {
+  if (!handler || settled()) {
     done();
     return;
   }
   handler.addEventListener("MozAfterPaint", onPaint);
-  window.requestAnimationFrame(() =>
-    Services.tm.dispatchToMainThread(() => {
-      if (serial !== paintSerial) handler.removeEventListener("MozAfterPaint", onPaint);
-      else if (utils.lastTransactionId === before) done();
-    }),
-  );
 }
 
 /**
