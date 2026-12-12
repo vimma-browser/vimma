@@ -149,9 +149,9 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 - `packages/vimma-core`: dispatcher, key notation, `actions.ts`, keymap, config, theme, control
   protocol validator, agent gate logic, state tree (pure).
-- `src/browser/base/content/vimma/` (`.mts` in the converted folders, `.mjs` with JSDoc in the
-  rest; `erased/` is sync-browser's git-ignored output):
-  - `host/`: `VimmaHost.sys.mjs` (key capture, applies actions to `gBrowser`), `*-ops.mjs` and
+- `src/browser/base/content/vimma/` (`.mts`, but for the `.mjs` modules with JSDoc listed in
+  `tools/test/browser-mjs-allowlist.txt`; `erased/` is sync-browser's git-ignored output):
+  - `host/`: `VimmaHost.sys.mjs` (key capture, applies actions to `gBrowser`), `*-ops.mts` and
     `AgentGate.sys.mjs` (the agent gate).
   - `actors/`: JSWindowActor parent/child (focus, scroll, hints, caret, page reads).
   - `ui/`: status bar, help overlay, command line, side panel, pickers, prompts, agent line.
