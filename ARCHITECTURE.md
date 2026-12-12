@@ -51,11 +51,11 @@ uses:
   bookmark, PDF, private-swap and service-registry leaves of `host/`, live grep's matcher and
   worker, the content-process leaf modules in `actors/` (hint collection, hover, text model,
   login field, submission marks, user gesture and the others) and its page reading modules
-  (scrolling, copy mode, element focus, link URLs and the PDF viewer's adapter) are `.mts`; the other modules are still `.mjs` with JSDoc, and a new
-  module is `.mts`. The Node-side tools under `tools/` are moving to TypeScript that Node runs as
-  it is, by erasing the types, with no build step
-  ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
-  Vitest loads; `tools/vimma-ctl` is Rust
+  (scrolling, copy mode, element focus, link URLs and the PDF viewer's adapter) are `.mts`; the
+  other modules are still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools
+  under `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no
+  build step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests,
+  which only Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
 There are two ways to build. A **full build** compiles all of Firefox (about 40 minutes) and is
