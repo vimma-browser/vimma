@@ -116,7 +116,7 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
 
   /**
    * Presses target `id` of collection `gen`: a select opens its list, a text field takes focus,
-   * anything else gets the pointer's events and a click, as the user's gesture (user-gesture.mjs),
+   * anything else gets the pointer's events and a click, as the user's gesture (user-gesture.mts),
    * for the label the user typed in chrome. Once, like a page's hint.
    */
   #press(data: { gen?: unknown; id?: unknown } | undefined): boolean {
