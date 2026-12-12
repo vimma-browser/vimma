@@ -32,21 +32,17 @@ import {
 import { formatRoutesCache, parseRoutesCache } from "../core/routes-file.mjs";
 import { WorkspaceStore } from "./WorkspaceStore.sys.mjs";
 
-/** @import { Route } from "../core/routes.mjs" */
-/** @import { WorkspaceDefinition } from "../core/workspacedefs.mjs" */
+import type { Route } from "../core/routes.mjs";
+import type { WorkspaceDefinition } from "../core/workspacedefs.mjs";
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils" | "URILoadingHelper">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils" | "URILoadingHelper">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
 
-/**
- * `ucid`, unless it is the agent workspace's container (or 0, no container): then null.
- * @param {number | null | undefined} ucid
- * @returns {number | null}
- */
-function notAgent(ucid) {
+/** `ucid`, unless it is the agent workspace's container (or 0, no container): then null. */
+function notAgent(ucid: number | null | undefined): number | null {
   return !ucid || WorkspaceStore.isAgentContainer(ucid) ? null : ucid;
 }
 
@@ -54,10 +50,8 @@ function notAgent(ucid) {
  * `ucid` for a link from another app: notAgent's, and null for a temporary container too
  * (docs/specs/temporary-containers.md, decision 8), since a link from outside was not opened by
  * the throwaway session and lands with the workspace's sign-ins.
- * @param {number | null | undefined} ucid
- * @returns {number | null}
  */
-function forOutside(ucid) {
+function forOutside(ucid: number | null | undefined): number | null {
   return WorkspaceStore.isTemporaryContainer(ucid) ? null : notAgent(ucid);
 }
 
@@ -72,28 +66,23 @@ const CACHE_PREF = "vimma.routes.cache";
 const DEFAULT_PREF = "vimma.routes.defaultWorkspace";
 
 const cached = parseRoutesCache(Services.prefs.getStringPref(CACHE_PREF, "[]"));
-/** @type {Route[]} */
-let routes = cached.routes;
+let routes: Route[] = cached.routes;
 /**
  * The file the rules came from and each one's line, for about:vimma, `:route add`'s message and
  * ConfigHost's last good routes.toml rules at a cold start (docs/specs/routes-file.md Behaviours
  * 5 and 13). Before the first read: the cache's file, lines unknown.
- * @type {{ file: string, lines: readonly number[] }}
  */
-let source = { file: cached.file, lines: [] };
-/** @type {string | null} */
-let defaultWorkspace = Services.prefs.getStringPref(DEFAULT_PREF, "") || null;
+let source: { file: string; lines: readonly number[] } = { file: cached.file, lines: [] };
+let defaultWorkspace: string | null = Services.prefs.getStringPref(DEFAULT_PREF, "") || null;
 /** The programs of the command line being handled, until the current task ends. */
-/** @type {string[]} */
-let pendingApps = [];
+let pendingApps: string[] = [];
 /** `VIMMA_FROM`, read and cleared once per process, at init or the first window's first tab. */
 let envRead = false;
 /**
  * The cold start's programs, until the first window has routed its first tab or finished
  * starting; null when none were given.
- * @type {string[] | null}
  */
-let startupApps = null;
+let startupApps: string[] | null = null;
 /**
  * Until the first window has asked for its first tab or finished starting: that window is the
  * cold start's, whose URL list (an nsIArray) came from the command line.
@@ -105,30 +94,28 @@ let coldStart = true;
  * `:route move` and about:vimma match the tab with these names while it stays on that host, so
  * a `domain` rule below the app rule does not call it misplaced. Memory only, never shown with
  * a URL.
- * @typedef {{ names: readonly string[], host: string }} Placed
  */
-/** @type {WeakMap<MozTabbrowserTab, Placed>} */
-const placed = new WeakMap();
+type Placed = { names: readonly string[]; host: string };
+const placed: WeakMap<MozTabbrowserTab, Placed> = new WeakMap();
 /**
  * The open an app rule just routed, until TabOpen adopts the tab openURI creates for it (in the
  * same task) or the task ends.
- * @type {(Placed & { ucid: number }) | null}
  */
-let pendingPlace = null;
+let pendingPlace: (Placed & { ucid: number }) | null = null;
 /**
  * The most recent link from another program, for about:vimma (decision 15): its names and what
  * it matched, never its URL. Memory only.
- * @typedef {{ names: readonly string[], rule: number | null, workspace: string | null,
- *   by: "rule" | "default" | "none" }} LastLink
  */
-/** @type {LastLink | null} */
-let lastLink = null;
+type LastLink = {
+  names: readonly string[];
+  rule: number | null;
+  workspace: string | null;
+  by: "rule" | "default" | "none";
+};
+let lastLink: LastLink | null = null;
 
-/**
- * The host of `url`, or null (a URL with none, such as about:blank).
- * @param {string} url
- */
-function hostOf(url) {
+/** The host of `url`, or null (a URL with none, such as about:blank). */
+function hostOf(url: string) {
   try {
     return new URL(url).hostname || null;
   } catch {
@@ -136,11 +123,8 @@ function hostOf(url) {
   }
 }
 
-/**
- * Holds `place` for the tab the routed open creates, until the current task ends.
- * @param {Placed & { ucid: number }} place
- */
-function placeNext(place) {
+/** Holds `place` for the tab the routed open creates, until the current task ends. */
+function placeNext(place: Placed & { ucid: number }) {
   pendingPlace = place;
   Services.tm.dispatchToMainThread(() => {
     if (pendingPlace === place) pendingPlace = null;
@@ -175,16 +159,12 @@ function armStartupDrop() {
 }
 let registered = false;
 
-/** @param {Window | null | undefined} win */
-function unroutable(win) {
+function unroutable(win: Window | null | undefined) {
   return !win || lazy.PrivateBrowsingUtils.isWindowPrivate(win) || win.toolbar?.visible === false;
 }
 
-/**
- * What a command line's `url` loads as (`example.com` → `http://example.com/`), or `url` itself.
- * @param {string} url
- */
-function fixup(url) {
+/** What a command line's `url` loads as (`example.com` → `http://example.com/`), or `url` itself. */
+function fixup(url: string) {
   try {
     return (
       Services.uriFixup.getFixupURIInfo(url, Ci.nsIURIFixup.FIXUP_FLAG_NONE).preferredURI?.spec ??
@@ -197,9 +177,8 @@ function fixup(url) {
 
 /** `-vimma-from <names>`: held for the command line being handled, then dropped. */
 const handler = {
-  handle(/** @type {nsICommandLine} */ cmdLine) {
-    /** @type {string | null} */
-    let raw;
+  handle(cmdLine: nsICommandLine) {
+    let raw: string | null;
     try {
       raw = cmdLine.handleFlagWithParam(FLAG, false);
     } catch {
@@ -219,7 +198,7 @@ const handler = {
 };
 
 const factory = {
-  createInstance(/** @type {nsIJSIID<unknown>} */ iid) {
+  createInstance(iid: nsIJSIID<unknown>) {
     return handler.QueryInterface(iid);
   },
   QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
@@ -254,10 +233,13 @@ export const WorkspaceRouter = {
   },
 
   /**
-   * @param {Route[]} next  core `routesInForce(...).routes`
-   * @param {{ file: string, lines: readonly number[] }} [from]  where they are written
+   * @param next  core `routesInForce(...).routes`
+   * @param from  where they are written
    */
-  setRoutes(next, from = { file: "config.toml", lines: [] }) {
+  setRoutes(
+    next: Route[],
+    from: { file: string; lines: readonly number[] } = { file: "config.toml", lines: [] },
+  ) {
     routes = next;
     source = from;
     try {
@@ -267,11 +249,8 @@ export const WorkspaceRouter = {
     }
   },
 
-  /**
-   * `[routing] default_workspace` (ConfigHost sets it from config.toml), or null.
-   * @param {string | null} name
-   */
-  setDefaultWorkspace(name) {
+  /** `[routing] default_workspace` (ConfigHost sets it from config.toml), or null. */
+  setDefaultWorkspace(name: string | null) {
     defaultWorkspace = name;
     try {
       Services.prefs.setStringPref(DEFAULT_PREF, name ?? "");
@@ -294,12 +273,12 @@ export const WorkspaceRouter = {
    * The first rule for `url` opened by `apps` whose workspace exists, with that workspace.
    * `external`: a link from another program, which passes over rules naming the agent
    * workspace (app-routes, decision 5).
-   * @param {string} url
-   * @param {readonly string[]} [apps]
-   * @param {{ external?: boolean }} [options]
-   * @returns {{ route: Route, workspace: WorkspaceDefinition } | null}
    */
-  match(url, apps = [], { external = false } = {}) {
+  match(
+    url: string,
+    apps: readonly string[] = [],
+    { external = false }: { external?: boolean } = {},
+  ): { route: Route; workspace: WorkspaceDefinition } | null {
     if (!routes.length || WorkspaceStore.disabled) return null;
     const defs = WorkspaceStore.definitions.workspaces;
     const route = matchRoute(
@@ -314,11 +293,8 @@ export const WorkspaceRouter = {
   /**
    * The container for a link from another program: a rule's (never the agent workspace's),
    * else `[routing] default_workspace`'s, else null.
-   * @param {string} url
-   * @param {readonly string[]} apps
-   * @returns {number | null}
    */
-  externalContainer(url, apps) {
+  externalContainer(url: string, apps: readonly string[]): number | null {
     if (WorkspaceStore.disabled) return null;
     const names = apps.filter((a) => isAppToken(a));
     const match = this.match(url, names, { external: true });
@@ -344,9 +320,8 @@ export const WorkspaceRouter = {
   /**
    * WindowWorkspaces, on TabOpen: the tab openURI created for the link an app rule just
    * routed takes that link's names (decision 14).
-   * @param {MozTabbrowserTab} tab
    */
-  adoptTab(tab) {
+  adoptTab(tab: MozTabbrowserTab) {
     const place = pendingPlace;
     if (!place || tab?.userContextId !== place.ucid) return;
     pendingPlace = null;
@@ -356,10 +331,8 @@ export const WorkspaceRouter = {
   /**
    * WindowWorkspaces, on a tab's top-level location change: a tab that left the host its app
    * rule placed it on is matched by the rules alone from then on (its own navigation).
-   * @param {MozTabbrowserTab} tab
-   * @param {string} url
    */
-  noteLocation(tab, url) {
+  noteLocation(tab: MozTabbrowserTab, url: string) {
     const rec = placed.get(tab);
     const host = rec && hostOf(url);
     if (rec && host && host !== rec.host) placed.delete(tab);
@@ -372,10 +345,8 @@ export const WorkspaceRouter = {
    * only open rules route (workspace-routing, decision 9), so a rule naming the agent workspace
    * is passed over: it routes nothing, and `:route move` would otherwise reopen the page, with
    * any token in its URL, in the agent's container (vimma-mcp, decision 42).
-   * @param {MozTabbrowserTab} tab
-   * @param {string} [url]
    */
-  matchTab(tab, url = tab?.linkedBrowser?.currentURI?.spec ?? "") {
+  matchTab(tab: MozTabbrowserTab, url: string = tab?.linkedBrowser?.currentURI?.spec ?? "") {
     const rec = placed.get(tab);
     const names = rec && hostOf(url) === rec.host ? rec.names : [];
     return this.match(url, names, { external: true });
@@ -390,9 +361,8 @@ export const WorkspaceRouter = {
    * For about:vimma (decision 15), per rule: the earlier rule that wins over it wherever it
    * applies (core `shadowedBy`), and whether it names the agent workspace, which links from
    * other programs pass over.
-   * @returns {{ shadowedBy: number | null, agent: boolean }[]}
    */
-  ruleMarks() {
+  ruleMarks(): { shadowedBy: number | null; agent: boolean }[] {
     const agents = agentNames();
     const options = {
       workspaces: WorkspaceStore.definitions.workspaces.map((d) => d.name),
@@ -404,11 +374,11 @@ export const WorkspaceRouter = {
     }));
   },
 
-  /**
-   * `[routing] default_workspace` for about:vimma: its name and whether it applies.
-   * @returns {{ name: string, state: "in force" | "no such workspace" | "agent" } | null}
-   */
-  defaultWorkspaceState() {
+  /** `[routing] default_workspace` for about:vimma: its name and whether it applies. */
+  defaultWorkspaceState(): {
+    name: string;
+    state: "in force" | "no such workspace" | "agent";
+  } | null {
     if (defaultWorkspace === null) return null;
     const names = WorkspaceStore.definitions.workspaces.map((d) => d.name);
     if (!names.includes(defaultWorkspace)) {
@@ -423,13 +393,14 @@ export const WorkspaceRouter = {
    * a page opens inside the browser (the URL bar, `:open`, bookmarks, a link) is never routed
    * (spec workspace-routing, decision 9), so `params.userContextId` is returned unchanged. The
    * patch keeps calling this until its hunk next changes (ADR-003's register line).
-   * @param {Window | null} _win
-   * @param {string} _url
-   * @param {string} _where
-   * @param {OpenLinkInParams} params
-   * @returns {number | null | undefined} `params.userContextId`, for openLinkIn's own copy
+   * @returns `params.userContextId`, for openLinkIn's own copy
    */
-  routeLinkIn(_win, _url, _where, params) {
+  routeLinkIn(
+    _win: Window | null,
+    _url: string,
+    _where: string,
+    params: OpenLinkInParams,
+  ): number | null | undefined {
     return params.userContextId;
   },
 
@@ -439,12 +410,10 @@ export const WorkspaceRouter = {
    * else the window's workspace's; never the agent workspace's (vimma-mcp decision 42), so a
    * login link clicked in a mail app is never readable by an agent. Null where the workspace
    * default is null (a private window, containers off): addTab then does as upstream.
-   * @param {nsIURI} uri
-   * @param {BrowserWindow | null} win  the window it opens in
-   * @param {boolean} guess  whether Firefox's guess from the open tabs is on
-   * @returns {number | null}
+   * @param win  the window it opens in
+   * @param guess  whether Firefox's guess from the open tabs is on
    */
-  externalUserContextId(uri, win, guess) {
+  externalUserContextId(uri: nsIURI, win: BrowserWindow | null, guess: boolean): number | null {
     let ucid = null;
     try {
       if ((routes.length || defaultWorkspace !== null) && !unroutable(win)) {
@@ -467,11 +436,9 @@ export const WorkspaceRouter = {
    * BrowserDOMWindow, for a link from another app once `aWhere` is resolved: "the current tab"
    * becomes a new tab when the selected tab is the agent workspace's (vimma-mcp decision 42) or
    * a temporary container's (temporary-containers decision 8).
-   * @param {number} where  an nsIBrowserDOMWindow OPEN_* value
-   * @param {BrowserWindow} win
-   * @returns {number}
+   * @param where  an nsIBrowserDOMWindow OPEN_* value
    */
-  externalWhere(where, win) {
+  externalWhere(where: number, win: BrowserWindow): number {
     const { OPEN_CURRENTWINDOW, OPEN_NEWTAB } = Ci.nsIBrowserDOMWindow;
     if (where !== OPEN_CURRENTWINDOW) return where;
     try {
@@ -490,10 +457,8 @@ export const WorkspaceRouter = {
    * default_workspace` included), opened by the cold start's programs (`VIMMA_FROM`, read once
    * and cleared); null for any other window: one opened inside Vimma (`ctrl+n` to a routed home
    * page, a URL opened in a new window) is never routed (spec workspace-routing, decision 9).
-   * @param {BrowserWindow | null} win
-   * @returns {number | null}
    */
-  firstTab(win) {
+  firstTab(win: BrowserWindow | null): number | null {
     try {
       // A cold start's programs; else an external link opened as a window during its command line.
       const apps = this.takeStartupApps() ?? pendingApps;
@@ -552,9 +517,8 @@ export const WorkspaceRouter = {
  * Whether `window.arguments[1]` marks a window BrowserContentHandler opened for one URL from a
  * command line (`fromExternal`, browser/components/BrowserContentHandler.sys.mjs
  * openBrowserWindow): a cold start's link or another program's link opened as a window.
- * @param {unknown} arg
  */
-function fromExternal(arg) {
+function fromExternal(arg: unknown) {
   try {
     return arg instanceof Ci.nsIPropertyBag2 && arg.getPropertyAsBool("fromExternal") === true;
   } catch {
@@ -572,12 +536,9 @@ function agentNames() {
 /**
  * `window.arguments[0]` when it is one URL: a string, an nsISupportsString or an nsIArray of one
  * (browser-init.js `uriToLoadPromise`). A `|`-separated list is several pages: not routed.
- * @param {unknown} arg
- * @returns {string | null}
  */
-function singleUrl(arg) {
-  /** @type {string | null} */
-  let url = null;
+function singleUrl(arg: unknown): string | null {
+  let url: string | null = null;
   if (typeof arg === "string") url = arg;
   else if (arg instanceof Ci.nsISupportsString) url = arg.data;
   else if (arg instanceof Ci.nsIArray && arg.length === 1) {

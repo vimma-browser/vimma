@@ -44,17 +44,19 @@ import { unpinnedNotice } from "../core/workspacedefs.mjs";
 import { TEMPORARY_REFUSALS, numberTemporary } from "../core/tempcontainers.mjs";
 import { CHANGED_TOPIC, WorkspaceStore } from "./WorkspaceStore.sys.mjs";
 
-/** @import { Workspaces, WorkspaceRef, WorkspaceState } from "../core/workspaces.mjs" */
-/** @import { Panes, PaneNode } from "../core/panes.mjs" */
-/** @import { NumberedSplit, Splits } from "../core/splits.mjs" */
-/** @import { TabInfo } from "../core/switchplan.mjs" */
-/** @import { TabLabels } from "../core/tablabels.mjs" */
+import type { Workspaces, WorkspaceRef, WorkspaceState } from "../core/workspaces.mjs";
+import type { Panes, PaneNode } from "../core/panes.mjs";
+import type { NumberedSplit, Splits } from "../core/splits.mjs";
+import type { TabInfo } from "../core/switchplan.mjs";
+import type { TabLabels } from "../core/tablabels.mjs";
 
-/**
- * @typedef {"ContextualIdentityService" | "E10SUtils" | "PrivateBrowsingUtils" | "SessionStore"
- *   | "WorkspaceRouter"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName =
+  | "ContextualIdentityService"
+  | "E10SUtils"
+  | "PrivateBrowsingUtils"
+  | "SessionStore"
+  | "WorkspaceRouter";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   ContextualIdentityService:
     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
@@ -67,13 +69,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** Sent by ContextualIdentityService when a container is renamed or restyled. */
 const IDENTITY_UPDATED_TOPIC = "contextual-identity-updated";
 
-/**
- * Sets the element's one `identity-<kind>-<value>` class, as Tabbrowser's indicator does.
- * @param {Element} element
- * @param {"color" | "icon"} kind
- * @param {string} value
- */
-function replaceIdentityClass(element, kind, value) {
+/** Sets the element's one `identity-<kind>-<value>` class, as Tabbrowser's indicator does. */
+function replaceIdentityClass(element: Element, kind: "color" | "icon", value: string) {
   const prefix = `identity-${kind}-`;
   for (const name of [...element.classList]) {
     if (name.startsWith(prefix) && name !== prefix + value) element.classList.remove(name);
@@ -88,12 +85,13 @@ export const TAB_KEY = "vimma-tab";
 /** The tab value holding the id of a tab's workspace. */
 export const TAB_WORKSPACE_KEY = "vimma-workspace";
 
-/**
- * @typedef {MozTabbrowserTab} Tab
- * @typedef {object} WindowWorkspacesOptions
- * @property {() => void} [onChange]  told after the model or visibility changed
- * @property {(text: string) => void} [notify]  a status message (`opened in "work"`)
- */
+type Tab = MozTabbrowserTab;
+interface WindowWorkspacesOptions {
+  /** told after the model or visibility changed */
+  onChange?: () => void;
+  /** a status message (`opened in "work"`) */
+  notify?: (text: string) => void;
+}
 
 const TAB_EVENTS = [
   "TabOpen",
@@ -142,9 +140,8 @@ function stuckRestoreMs() {
 /**
  * A page loading into `browser` in the parent process before its layout has started: the
  * initial about:blank the load replaces, or the new document while the parser still runs.
- * @param {MozBrowser} browser
  */
-function layoutPending(browser) {
+function layoutPending(browser: MozBrowser) {
   const doc = browser.contentDocument;
   if (!doc || !browser.webProgress?.isLoadingDocument) return false;
   return doc.isInitialDocument || doc.readyState === "loading";
@@ -157,9 +154,8 @@ function layoutPending(browser) {
  * parent's active entry is current by the time onLocationChange arrives: the docshell commits
  * it (nsDocShell::Embed, MoveLoadingToActiveEntry) before it fires the location change, over
  * the same IPC channel. A server redirect keeps the principal of the load it redirects.
- * @param {Tab} tab
  */
-function openedByUser(tab) {
+function openedByUser(tab: Tab) {
   const entry = tab.linkedBrowser?.browsingContext?.activeSessionHistoryEntry;
   return entry?.triggeringPrincipal?.isSystemPrincipal === true;
 }
@@ -172,21 +168,17 @@ function newId() {
 /**
  * A pane tree with every leaf's tab renamed by `fn`; a leaf `fn` maps to undefined is closed.
  * Null when fewer than two panes are left (one pane is no split).
- * @param {Panes} panes
- * @param {(tab: string) => string | undefined} fn
- * @returns {Panes | null}
  */
-function mapTree(panes, fn) {
+function mapTree(panes: Panes, fn: (tab: string) => string | undefined): Panes | null {
   let tree = panes;
   for (const leaf of leaves(panes)) {
     if (fn(leaf.tab) !== undefined) continue;
     if (leaves(tree).length <= 2) return null;
     tree = closePane(tree, leaf.pane);
   }
-  /** @type {(n: PaneNode) => PaneNode} */
-  const walk = (n) =>
+  const walk: (n: PaneNode) => PaneNode = (n) =>
     n.type === "leaf"
-      ? { ...n, tab: /** @type {string} */ (fn(n.tab)) }
+      ? { ...n, tab: fn(n.tab) as string }
       : { ...n, children: n.children.map(walk) };
   return leaves(tree).length >= 2 ? { ...tree, root: walk(tree.root) } : null;
 }
@@ -196,14 +188,14 @@ function mapTree(panes, fn) {
  * snapshot, which writes them as `splits` and `shown` and derives `panes` from them as an older
  * Vimma reads it. A split loses the panes whose tab is gone or in another workspace, and ends
  * below two. The selected tab is the shown split's focused pane's, else the tab shown alone.
- * @param {WorkspaceState} w
- * @param {Splits} splits  PaneView's, in panel ids
- * @param {(panel: string) => string | undefined} uuid
- * @returns {WorkspaceState}
+ * @param splits  PaneView's, in panel ids
  */
-function withSplits(w, splits, uuid) {
-  /** @type {NumberedSplit[]} */
-  const list = [];
+function withSplits(
+  w: WorkspaceState,
+  splits: Splits,
+  uuid: (panel: string) => string | undefined,
+): WorkspaceState {
+  const list: NumberedSplit[] = [];
   for (const x of splits.splits) {
     const tree = mapTree(x, (panel) => {
       const id = uuid(panel);
@@ -211,8 +203,7 @@ function withSplits(w, splits, uuid) {
     });
     if (tree) list.push(Object.freeze({ ...tree, number: x.number }));
   }
-  const kept = (/** @type {number | null} */ n) =>
-    n !== null && list.some((x) => x.number === n) ? n : null;
+  const kept = (n: number | null) => (n !== null && list.some((x) => x.number === n) ? n : null);
   const shown = kept(splits.shown);
   const showing = list.find((x) => x.number === shown);
   const focus = showing && leaves(showing).find((l) => l.pane === showing.focus)?.tab;
@@ -225,40 +216,31 @@ function withSplits(w, splits, uuid) {
   };
 }
 
-/**
- * The refusal for a workspace the model does not have.
- * @param {WorkspaceRef} ref
- */
-function unknown(ref) {
+/** The refusal for a workspace the model does not have. */
+function unknown(ref: WorkspaceRef) {
   const name = "name" in ref ? ref.name : "index" in ref ? String(ref.index) : ref.id;
   return `no workspace "${name}"`;
 }
 
 export class WindowWorkspacesImpl {
-  /** @type {BrowserWindow} */
-  #win;
-  /** @type {Workspaces | null} null until built, and for windows without workspaces */
-  #model = null;
+  #win: BrowserWindow;
+  /** null until built, and for windows without workspaces */
+  #model: Workspaces | null = null;
   /** Tabs of a container no workspace owns, adopted by the active workspace (decision 1). */
-  /** @type {Set<string>} */
-  #foreign = new Set();
+  #foreign: Set<string> = new Set();
   /**
    * The window's temporary containers' numbers, userContextId → n for the `tmp<n>` markers
    * (docs/specs/temporary-containers.md decision 16), renumbered only when a new one shows up.
-   * @type {ReadonlyMap<number, number>}
    */
-  #temporaryNumbers = new Map();
+  #temporaryNumbers: ReadonlyMap<number, number> = new Map();
   /** Each tab's uuid, and back. */
-  /** @type {WeakMap<Tab, string>} */
-  #ids = new WeakMap();
-  /** @type {Map<string, Tab>} */
-  #byId = new Map();
+  #ids: WeakMap<Tab, string> = new WeakMap();
+  #byId: Map<string, Tab> = new Map();
   #switching = false;
   /** While `quietly` runs: tabs it opens get no `opened in` notice. */
   #quiet = false;
   /** While moveTab opens the copy: the tab it replaces and the target workspace. */
-  /** @type {{ from: string, to: string } | null} */
-  #moving = null;
+  #moving: { from: string; to: string } | null = null;
   /** Between SSWindowStateBusy and SSWindowStateReady: a restore is under way. */
   #pending = false;
   /** When the pending restore began (Date.now()). */
@@ -271,11 +253,10 @@ export class WindowWorkspacesImpl {
   #busySeen = false;
   /**
    * The last restore that never finished: why the wait ended, after how long, and when.
-   * @type {{ reason: string, afterMs: number, at: number } | null}
    */
-  #recovered = null;
-  /** @type {{ message: string, at: number } | null} the last failed rebuild */
-  #lastError = null;
+  #recovered: { reason: string; afterMs: number; at: number } | null = null;
+  /** the last failed rebuild */
+  #lastError: { message: string; at: number } | null = null;
   /** #start got as far as building (a Ready before that builds nothing). */
   #started = false;
   #saveQueued = false;
@@ -284,11 +265,10 @@ export class WindowWorkspacesImpl {
   /**
    * The saved splits (in uuids) of each workspace not shown since the last restore, kept out of
    * PaneView until it is (#unpark), so that their tabs stay lazy.
-   * @type {Map<string, Splits>}
    */
-  #unvisited = new Map();
-  #onChange;
-  #notify;
+  #unvisited: Map<string, Splits> = new Map();
+  #onChange: () => void;
+  #notify: (text: string) => void;
   /**
    * Whether a pinned tab is unpinned (decision 11). The guards for pinned tabs in the tab keys,
    * the side panel and the agent's tab list stay, since windows without workspaces (private
@@ -296,13 +276,12 @@ export class WindowWorkspacesImpl {
    */
   unpinsPinnedTabs = true;
   /** Resolves once the model is built (or the window has none). */
-  ready;
+  ready: Promise<void>;
 
-  /**
-   * @param {BrowserWindow} win
-   * @param {WindowWorkspacesOptions} [options]
-   */
-  constructor(win, { onChange = () => {}, notify = () => {} } = {}) {
+  constructor(
+    win: BrowserWindow,
+    { onChange = () => {}, notify = () => {} }: WindowWorkspacesOptions = {},
+  ) {
     this.#win = win;
     this.#onChange = onChange;
     this.#notify = notify;
@@ -361,7 +340,7 @@ export class WindowWorkspacesImpl {
           const model = this.#model;
           return model ? workspaceOfTab(model, this.#idOf(tab))?.id : undefined;
         },
-        active: () => /** @type {Workspaces} */ (this.#model).active,
+        active: () => (this.#model as Workspaces).active,
         busy: () => !this.#model || this.#switching || this.#pending,
         notify: (text) => this.#notify(text),
         // Only a uuid already given: a tab event must not hand out new ones (#rereadIds does).
@@ -399,30 +378,21 @@ export class WindowWorkspacesImpl {
     };
   }
 
-  /**
-   * The model's id of `tab`: its uuid.
-   * @param {Tab} tab
-   */
-  idOf(tab) {
+  /** The model's id of `tab`: its uuid. */
+  idOf(tab: Tab) {
     return this.#idOf(tab);
   }
 
-  /**
-   * The open tab with model id `id`, or undefined.
-   * @param {string} id
-   */
-  tabOf(id) {
+  /** The open tab with model id `id`, or undefined. */
+  tabOf(id: string) {
     return this.#tab(id);
   }
 
   /**
    * Runs `open`, which opens tabs, with no `opened in` notice for them: an agent's background
    * open, which its question already named (docs/specs/vimma-mcp.md, decision 10).
-   * @template T
-   * @param {() => T} open
-   * @returns {T}
    */
-  quietly(open) {
+  quietly<T>(open: () => T): T {
     this.#quiet = true;
     try {
       return open();
@@ -431,16 +401,12 @@ export class WindowWorkspacesImpl {
     }
   }
 
-  /** @param {Tab} tab */
-  isForeign(tab) {
+  isForeign(tab: Tab) {
     return this.#foreign.has(this.#idOf(tab));
   }
 
-  /**
-   * Whether `tab` is in a temporary container (docs/specs/temporary-containers.md).
-   * @param {Tab} tab
-   */
-  isTemporary(tab) {
+  /** Whether `tab` is in a temporary container (docs/specs/temporary-containers.md). */
+  isTemporary(tab: Tab) {
     return WorkspaceStore.isTemporaryContainer(tab.userContextId);
   }
 
@@ -450,10 +416,8 @@ export class WindowWorkspacesImpl {
    * The numbers are worked out again only for a container without one, from the temporary
    * containers that still have a tab here, so a closed container's number is free again and an
    * open one's never changes.
-   * @param {Tab} tab
-   * @returns {number | null}
    */
-  temporaryNumber(tab) {
+  temporaryNumber(tab: Tab): number | null {
     const ucid = tab.userContextId;
     if (!this.isTemporary(tab)) return null;
     const known = this.#temporaryNumbers.get(ucid);
@@ -481,12 +445,8 @@ export class WindowWorkspacesImpl {
     };
   }
 
-  /**
-   * Shows workspace `ref`. Returns why not, or null.
-   * @param {WorkspaceRef} ref
-   * @returns {string | null}
-   */
-  switchTo(ref) {
+  /** Shows workspace `ref`. Returns why not, or null. */
+  switchTo(ref: WorkspaceRef): string | null {
     const model = this.#model;
     if (!model) return "no workspaces in this window";
     if (!findWorkspace(model, ref)) return unknown(ref);
@@ -498,10 +458,8 @@ export class WindowWorkspacesImpl {
    * Shows `tab`'s workspace with `tab` selected, through the same switch as `switchTo`, so the
    * workspace left becomes the alternate and its split is parked (docs/specs/mcp-drive.md D2).
    * Returns why not, or null.
-   * @param {Tab} tab
-   * @returns {string | null}
    */
-  showTab(tab) {
+  showTab(tab: Tab): string | null {
     const model = this.#model;
     if (!model) return "no workspaces in this window";
     const id = this.#idOf(tab);
@@ -524,16 +482,18 @@ export class WindowWorkspacesImpl {
    * data stay behind; the label and mute come along), then closes it. A tab in a split leaves
    * the split first. The window stays in its workspace; one left empty gets its home tab.
    * Returns why not, or null.
-   * @param {Tab} tab  the selected tab, or one outside any split
-   * @param {WorkspaceRef} ref
-   * @param {{ onMoved?: (fresh: Tab) => void, container?: number }} [opts]  `onMoved` is told
-   *   the reopened tab, before the old one closes (a tab given to the built-in agent,
-   *   docs/specs/builtin-agent.md Behaviour 17); `container` reopens it in that container of
-   *   the target rather than the target's own: a conversation's, or the agent workspace's own
-   *   for a released tab (docs/specs/agent-chat-v2.md V25), within the agent workspace too
-   * @returns {string | null}
+   * @param tab  the selected tab, or one outside any split
+   * @param opts  `onMoved` is told the reopened tab, before the old one closes (a tab given to the
+   *   built-in agent, docs/specs/builtin-agent.md Behaviour 17); `container` reopens it in that
+   *   container of the target rather than the target's own: a conversation's, or the agent
+   *   workspace's own for a released tab (docs/specs/agent-chat-v2.md V25), within the agent
+   *   workspace too
    */
-  moveTab(tab, ref, { onMoved, container } = {}) {
+  moveTab(
+    tab: Tab,
+    ref: WorkspaceRef,
+    { onMoved, container }: { onMoved?: (fresh: Tab) => void; container?: number } = {},
+  ): string | null {
     const model = this.#model;
     if (!model) return "no workspaces in this window";
     // Temporary containers, decision 4: reopening it in the target's container would carry a
@@ -571,8 +531,7 @@ export class WindowWorkspacesImpl {
     // A lazy (never selected) tab stays lazy: its copy loads on first selection, as Firefox's
     // own adoptTab and session restore keep such tabs.
     const lazyTab = !tab.linkedPanel;
-    /** @type {MozTabbrowserTab} */
-    let fresh;
+    let fresh: MozTabbrowserTab;
     this.#moving = { from: id, to: target.id };
     try {
       fresh = gBrowser.addTab(tab.linkedBrowser.currentURI.spec, {
@@ -601,13 +560,10 @@ export class WindowWorkspacesImpl {
    * (a lazy tab's, from SessionStore) with the new container, a null principal for an opaque
    * one, the system principal as is (about: and chrome: pages). From tab-context-menu.js's
    * reopenInContainer.
-   * @param {Tab} tab
-   * @param {number} userContextId
    */
-  #principalFor(tab, userContextId) {
+  #principalFor(tab: Tab, userContextId: number) {
     const ssm = Services.scriptSecurityManager;
-    /** @type {nsIPrincipal | null} */
-    let principal;
+    let principal: nsIPrincipal | null;
     if (tab.linkedPanel) {
       principal = tab.linkedBrowser.contentPrincipal;
     } else {
@@ -626,9 +582,8 @@ export class WindowWorkspacesImpl {
   /**
    * The workspaces the cycle and the alternate skip: the agent workspace (docs/specs/vimma-mcp.md,
    * decision 9), reached on purpose through the picker or `:ws agent`.
-   * @returns {ReadonlySet<string>}
    */
-  #skip() {
+  #skip(): ReadonlySet<string> {
     const agent = WorkspaceStore.agent;
     return new Set(agent ? [agent.id] : []);
   }
@@ -665,13 +620,12 @@ export class WindowWorkspacesImpl {
     return null;
   }
 
-  /** @param {Event} e */
-  handleEvent(e) {
+  handleEvent(e: Event) {
     if (this.#win.closed) return;
     // Before the restore check: openURI's tab for a routed link comes in the routing's task.
-    if (e.type === "TabOpen") lazy.WorkspaceRouter.adoptTab(/** @type {Tab} */ (e.target));
+    if (e.type === "TabOpen") lazy.WorkspaceRouter.adoptTab(e.target as Tab);
     // Also inside a restore: a temporary container goes with its last tab in any window.
-    if (e.type === "TabClose") WorkspaceStore.temporaryTabClosing(/** @type {Tab} */ (e.target));
+    if (e.type === "TabClose") WorkspaceStore.temporaryTabClosing(e.target as Tab);
     switch (e.type) {
       case "SSWindowRestoring":
       case "SSWindowStateBusy":
@@ -713,7 +667,7 @@ export class WindowWorkspacesImpl {
         this.#win.queueMicrotask(() => this.#guardFocus());
         break;
       case "SSTabRestored":
-        this.#onLoaded(/** @type {Tab} */ (e.target));
+        this.#onLoaded(e.target as Tab);
         return;
     }
     // Tab events inside a restore are not applied: the Ready reconcile reads the live tabs. The
@@ -722,7 +676,7 @@ export class WindowWorkspacesImpl {
     // snapshot the Ready reads. Only the timer ends a restore that never finishes; every real
     // bracket ends synchronously or in a 0 ms timer SessionStore scheduled before its Busy.
     if (!this.#model || this.#pending) return;
-    const tab = /** @type {Tab} */ (e.target);
+    const tab = e.target as Tab;
     switch (e.type) {
       case "TabOpen":
       case "TabUnpinned":
@@ -744,8 +698,7 @@ export class WindowWorkspacesImpl {
   }
 
   /** The host last hinted about, per tab (spec workspace-routing, decision 5). */
-  /** @type {WeakMap<Tab, string>} */
-  #hinted = new WeakMap();
+  #hinted: WeakMap<Tab, string> = new WeakMap();
 
   /**
    * Same-tab navigation is never moved to another workspace (spec workspace-routing, decision
@@ -755,28 +708,28 @@ export class WindowWorkspacesImpl {
    */
   #progress = {
     onStateChange: (
-      /** @type {MozBrowser} */ browser,
-      /** @type {nsIWebProgress | null} */ webProgress,
-      /** @type {unknown} */ _request,
-      /** @type {number} */ flags,
+      browser: MozBrowser,
+      webProgress: nsIWebProgress | null,
+      _request: unknown,
+      flags: number,
     ) => {
       const { STATE_STOP, STATE_IS_WINDOW } = Ci.nsIWebProgressListener;
       if (!webProgress?.isTopLevel || browser !== this.#restoring) return;
       if ((flags & (STATE_STOP | STATE_IS_WINDOW)) !== (STATE_STOP | STATE_IS_WINDOW)) return;
       // A restore's own load ends before SessionStore calls it restored (SSTabRestored).
-      const tab = /** @type {Tab | null} */ (this.#gBrowser.getTabForBrowser(browser));
+      const tab = this.#gBrowser.getTabForBrowser(browser) as Tab | null;
       if (tab && !lazy.SessionStore.isTabRestoring(tab)) this.#onLoaded(tab);
     },
     onLocationChange: (
-      /** @type {MozBrowser} */ browser,
-      /** @type {nsIWebProgress | null} */ webProgress,
-      /** @type {unknown} */ _request,
-      /** @type {nsIURI} */ location,
-      /** @type {number} */ flags,
+      browser: MozBrowser,
+      webProgress: nsIWebProgress | null,
+      _request: unknown,
+      location: nsIURI,
+      flags: number,
     ) => {
       if (!webProgress?.isTopLevel) return;
       if (flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) return;
-      const tab = /** @type {Tab | null} */ (this.#gBrowser.getTabForBrowser(browser));
+      const tab = this.#gBrowser.getTabForBrowser(browser) as Tab | null;
       // Also during a restore: a tab that leaves its host then must not keep its app names.
       if (tab) lazy.WorkspaceRouter.noteLocation(tab, location.spec);
       if (!this.#model || this.#pending) return;
@@ -790,18 +743,16 @@ export class WindowWorkspacesImpl {
    * are never routed; once per tab and host. Never for a page the user opened inside the browser
    * (decision 9): they chose this workspace. A rule naming the agent workspace is never hinted
    * (`matchTab`).
-   * @param {Tab} tab
-   * @param {nsIURI | null} [location]  the browser's current one by default
+   * @param location  the browser's current one by default
    */
-  #hint(tab, location = tab.linkedBrowser?.currentURI) {
+  #hint(tab: Tab, location: nsIURI | null = tab.linkedBrowser?.currentURI) {
     if (tab.pinned || !location || openedByUser(tab)) return;
     const hit = lazy.WorkspaceRouter.matchTab(tab, location.spec);
     if (!hit || hit.workspace.userContextId === tab.userContextId) {
       this.#hinted.delete(tab);
       return;
     }
-    /** @type {string} */
-    let host;
+    let host: string;
     try {
       host = location.host;
     } catch {
@@ -826,9 +777,8 @@ export class WindowWorkspacesImpl {
    * Every tab event was dropped from then on, so tab search and the side panel missed each tab
    * opened afterwards (issue #546). No Busy or Ready comes for that window again; its tab events
    * are applied as they come, like any window's outside a restore.
-   * @param {string} reason
    */
-  #endStuckRestore(reason) {
+  #endStuckRestore(reason: string) {
     if (!this.#pending || this.#win.closed) return;
     const afterMs = Date.now() - this.#pendingSince;
     this.#endPending();
@@ -846,7 +796,7 @@ export class WindowWorkspacesImpl {
    * Busy (the count was already stuck, so only SSWindowRestoring came), the restore finished
    * normally and is not reported as stuck.
    */
-  #windowRestored = (/** @type {unknown} */ subject) => {
+  #windowRestored = (subject: unknown) => {
     if (subject !== this.#win || !this.#pending) return;
     if (this.#busySeen) {
       this.#endStuckRestore("restored without SSWindowStateReady");
@@ -869,10 +819,10 @@ export class WindowWorkspacesImpl {
    * tab is in that container. It runs in every window, with or without workspaces, since any
    * container can be renamed (also in Settings).
    */
-  #identityUpdated = (/** @type {unknown} */ subject) => {
+  #identityUpdated = (subject: unknown) => {
     const win = this.#win;
-    const ucid = /** @type {{ wrappedJSObject?: ContextualIdentity } | null} */ (subject)
-      ?.wrappedJSObject?.userContextId;
+    const ucid = (subject as { wrappedJSObject?: ContextualIdentity } | null)?.wrappedJSObject
+      ?.userContextId;
     if (win.closed || !ucid) return;
     const browser = win.gBrowser?.selectedBrowser;
     if (browser?.getAttribute("usercontextid") !== String(ucid)) return;
@@ -907,13 +857,11 @@ export class WindowWorkspacesImpl {
     return !!tab && !tab.selected;
   }
 
-  /** @param {Tab} tab */
-  #live(tab) {
+  #live(tab: Tab) {
     return tab.isConnected && !tab.closing;
   }
 
-  /** @param {string} id */
-  #tab(id) {
+  #tab(id: string) {
     const tab = this.#byId.get(id);
     return tab && this.#live(tab) ? tab : undefined;
   }
@@ -921,9 +869,8 @@ export class WindowWorkspacesImpl {
   /**
    * A tab's uuid: the one it has, else its `vimma-tab` value unless another open tab holds it
    * (a duplicated tab copies its values), else a new one. Writes nothing; #save does.
-   * @param {Tab} tab
    */
-  #idOf(tab) {
+  #idOf(tab: Tab) {
     const known = this.#ids.get(tab);
     if (known) return known;
     const value = this.#tabValue(tab, TAB_KEY);
@@ -942,8 +889,7 @@ export class WindowWorkspacesImpl {
     this.#ids = new WeakMap();
     this.#byId = new Map();
     const tabs = this.#gBrowser.tabs.filter((t) => this.#live(t));
-    /** @param {Tab} tab @param {string} id */
-    const take = (tab, id) => {
+    const take = (tab: Tab, id: string) => {
       this.#ids.set(tab, id);
       this.#byId.set(id, tab);
     };
@@ -961,8 +907,7 @@ export class WindowWorkspacesImpl {
     }
   }
 
-  /** @param {Tab} tab @param {string} key */
-  #tabValue(tab, key) {
+  #tabValue(tab: Tab, key: string) {
     try {
       return lazy.SessionStore.getCustomTabValue(tab, key) || "";
     } catch {
@@ -977,10 +922,9 @@ export class WindowWorkspacesImpl {
 
   /**
    * The workspace that owns a container (decision 1), or undefined.
-   * @param {number} userContextId
-   * @param {Workspaces | null} [model]  the model to look in (a rebuild's, before it is live)
+   * @param model  the model to look in (a rebuild's, before it is live)
    */
-  #owner(userContextId, model = this.#model) {
+  #owner(userContextId: number, model: Workspaces | null = this.#model) {
     return model?.workspaces.find((w) => w.container === String(userContextId));
   }
 
@@ -990,10 +934,8 @@ export class WindowWorkspacesImpl {
    * decision 3), so that its tabs are that workspace's own and not foreign; for a conversation's
    * container, the agent workspace (docs/specs/agent-chat-v2.md V22). Undefined for any other
    * container.
-   * @param {number} userContextId
-   * @param {Workspaces | null} [model]
    */
-  #home(userContextId, model = this.#model) {
+  #home(userContextId: number, model: Workspaces | null = this.#model) {
     const owner = this.#owner(userContextId, model);
     if (owner) return owner;
     const id =
@@ -1013,7 +955,7 @@ export class WindowWorkspacesImpl {
       const gBrowser = this.#gBrowser;
       if (this.#win.closed || !gBrowser) return;
       const doomed = gBrowser.tabs.filter(
-        (/** @type {Tab} */ t) => !t.closing && WorkspaceStore.wasPurged(t.userContextId),
+        (t: Tab) => !t.closing && WorkspaceStore.wasPurged(t.userContextId),
       );
       if (!doomed.length) return;
       const model = this.#model;
@@ -1066,8 +1008,7 @@ export class WindowWorkspacesImpl {
     this.#rereadIds();
     const raw = this.#windowValue();
     const restored = raw !== "" && raw !== this.#written;
-    /** @type {{ state: Workspaces, tabLabels: TabLabels } | null} */
-    let snapshot = null;
+    let snapshot: { state: Workspaces; tabLabels: TabLabels } | null = null;
     if (restored && canWrite(raw)) {
       try {
         snapshot = readSnapshot(raw);
@@ -1078,7 +1019,7 @@ export class WindowWorkspacesImpl {
       console.warn("vimma: this window's workspaces were saved by a newer vimma; left alone");
     }
     const base = snapshot?.state ?? this.#model;
-    const known = (/** @type {string | undefined} */ id) =>
+    const known = (id: string | undefined) =>
       id && defs.some((d) => d.id === id) ? id : undefined;
 
     const prev = this.#model;
@@ -1122,15 +1063,12 @@ export class WindowWorkspacesImpl {
     }
     this.#model = from;
     this.#show(from, model);
-    WorkspaceStore.setActive(this.#win, /** @type {Workspaces} */ (this.#model).active);
+    WorkspaceStore.setActive(this.#win, (this.#model as Workspaces).active);
     this.#dropPurged();
   }
 
-  /**
-   * A label the snapshot has for a tab that came back without its `vimma.tabLabel` value.
-   * @param {TabLabels} labels
-   */
-  #restoreLabels(labels) {
+  /** A label the snapshot has for a tab that came back without its `vimma.tabLabel` value. */
+  #restoreLabels(labels: TabLabels) {
     for (const [id, label] of Object.entries(labels)) {
       const tab = this.#tab(id);
       if (tab && !this.#tabValue(tab, TAB_LABEL_KEY)) {
@@ -1142,15 +1080,13 @@ export class WindowWorkspacesImpl {
   /**
    * Hands the shown workspace's saved pane trees to the window's PaneView, with the panel ids
    * PaneView uses, and keeps every other workspace's until it is shown. Returns whether it did.
-   * @param {Workspaces} saved
-   * @param {Workspaces} model  the rebuilt model
+   * @param model  the rebuilt model
    */
-  #restorePanes(saved, model) {
+  #restorePanes(saved: Workspaces, model: Workspaces) {
     const view = PaneViews.get(this.#win);
     if (!view) return false;
     this.#unvisited = new Map();
-    /** @type {Map<string, Splits>} */
-    const trees = new Map();
+    const trees: Map<string, Splits> = new Map();
     for (const w of saved.workspaces) {
       // Every split with its number, which one shows and which showed last
       // (docs/specs/multiple-splits.md behaviour 10).
@@ -1177,37 +1113,29 @@ export class WindowWorkspacesImpl {
    * and its next save then writes it without its scroll position and form data (issues #1305,
    * #1318, #1332).
    * A tab gone or no longer in the workspace leaves its split.
-   * @param {Workspaces} model
-   * @param {string} id
-   * @param {Splits} own
-   * @returns {Splits | null}
    */
-  #panelSplits(model, id, own) {
+  #panelSplits(model: Workspaces, id: string, own: Splits): Splits | null {
     const ours = findWorkspace(model, { id });
     if (!ours) return null;
-    const panel = (/** @type {string} */ uuid) => {
+    const panel = (uuid: string) => {
       const tab = this.#tab(uuid);
       if (!tab || !ours.tabs.includes(uuid)) return undefined;
       return tab.linkedPanel || uuid;
     };
-    /** @type {NumberedSplit[]} */
-    const list = [];
+    const list: NumberedSplit[] = [];
     for (const x of own.splits) {
       const tree = mapTree(x, panel);
       if (tree) list.push(Object.freeze({ ...tree, number: x.number }));
     }
-    const kept = (/** @type {number | null} */ n) =>
-      n !== null && list.some((x) => x.number === n) ? n : null;
+    const kept = (n: number | null) => (n !== null && list.some((x) => x.number === n) ? n : null);
     return list.length ? { splits: list, shown: kept(own.shown), last: kept(own.last) } : null;
   }
 
   /**
    * Hands workspace `id`'s restored splits to PaneView as it is about to be shown, if it has not
    * been since the restore.
-   * @param {Workspaces} model
-   * @param {string} id
    */
-  #unpark(model, id) {
+  #unpark(model: Workspaces, id: string) {
     const own = this.#unvisited.get(id);
     if (!own) return;
     const panels = this.#panelSplits(model, id, own);
@@ -1220,10 +1148,8 @@ export class WindowWorkspacesImpl {
    * The saved splits (in uuids) of workspace `id` while it has not been shown since a restore,
    * without the tabs that closed or left it since (a split left with one pane ends); null when
    * none is left, and for any other workspace, whose splits PaneView holds.
-   * @param {string} id
-   * @returns {Splits | null}
    */
-  unvisitedSplits(id) {
+  unvisitedSplits(id: string): Splits | null {
     const own = this.#unvisited.get(id);
     const w = own && this.#model && findWorkspace(this.#model, { id });
     if (!own || !w) return null;
@@ -1234,13 +1160,12 @@ export class WindowWorkspacesImpl {
   /**
    * Puts a tab in the model: in the workspace owning its container, else the active one, marked
    * foreign. A tab joining a workspace that is not shown is hidden (decision 12: no switch).
-   * @param {Tab} tab
-   * @param {((name: string) => void) | null} [defer]  hide in a microtask instead, unless the
-   *   tab got selected meanwhile, and then call this with the workspace's name (TabOpen)
-   * @returns {string | null} the name of the workspace it was hidden in, if it was (now)
+   * @param defer  hide in a microtask instead, unless the tab got selected meanwhile, and then
+   *   call this with the workspace's name (TabOpen)
+   * @returns the name of the workspace it was hidden in, if it was (now)
    */
-  #adopt(tab, defer = null) {
-    const model = /** @type {Workspaces} */ (this.#model);
+  #adopt(tab: Tab, defer: ((name: string) => void) | null = null): string | null {
+    const model = this.#model as Workspaces;
     const id = this.#idOf(tab);
     if (workspaceOfTab(model, id)) return null;
     const owner = this.#home(tab.userContextId);
@@ -1258,7 +1183,7 @@ export class WindowWorkspacesImpl {
         if (tab.selected || tab.hidden) return;
         const w = workspaceOfTab(now, id);
         if (!w || w.id === now.active) return;
-        if (!this.#gBrowser.visibleTabs.some((/** @type {Tab} */ t) => t !== tab && !t.closing)) {
+        if (!this.#gBrowser.visibleTabs.some((t: Tab) => t !== tab && !t.closing)) {
           return;
         }
         this.#gBrowser.hideTab(tab);
@@ -1275,11 +1200,10 @@ export class WindowWorkspacesImpl {
     return ws.name;
   }
 
-  /** @param {Tab} tab */
-  #onOpen(tab) {
+  #onOpen(tab: Tab) {
     if (tab.pinned) return;
     const moving = this.#moving;
-    const model = /** @type {Workspaces} */ (this.#model);
+    const model = this.#model as Workspaces;
     if (
       moving &&
       this.#home(tab.userContextId)?.id === moving.to &&
@@ -1305,9 +1229,8 @@ export class WindowWorkspacesImpl {
    * imported session) would show in every workspace. It is unpinned after the event, since
    * tabbrowser is still inside `pinTab` while `TabPinned` is dispatched; its `TabUnpinned` puts
    * it back in the workspace of its container.
-   * @param {Tab} tab
    */
-  #unpin(tab) {
+  #unpin(tab: Tab) {
     this.#win.queueMicrotask(() => {
       if (!this.unpinsPinnedTabs || !tab.pinned || tab.closing || !tab.isConnected || !this.#model)
         return;
@@ -1316,9 +1239,8 @@ export class WindowWorkspacesImpl {
     });
   }
 
-  /** @param {Tab} tab */
-  #onClose(tab) {
-    const model = /** @type {Workspaces} */ (this.#model);
+  #onClose(tab: Tab) {
+    const model = this.#model as Workspaces;
     const id = this.#idOf(tab);
     this.#foreign.delete(id);
     if (!workspaceOfTab(model, id)) return;
@@ -1331,11 +1253,10 @@ export class WindowWorkspacesImpl {
   /**
    * A tab of another workspace selected (the goto picker, URL-bar switch-to-tab, undo close)
    * switches to that workspace (mapping table, `selectTab`).
-   * @param {Tab} tab
    */
-  #onSelect(tab) {
+  #onSelect(tab: Tab) {
     if (!this.#switching) this.#hint(tab);
-    let model = /** @type {Workspaces} */ (this.#model);
+    let model = this.#model as Workspaces;
     const id = this.#idOf(tab);
     if (this.#switching || tab.pinned) return;
     if (!workspaceOfTab(model, id)) {
@@ -1343,7 +1264,7 @@ export class WindowWorkspacesImpl {
       // rebuild failed): selecting it puts it back, as #sync does for orphans (issue #546).
       this.#adopt(tab);
       this.#changed();
-      model = /** @type {Workspaces} */ (this.#model);
+      model = this.#model as Workspaces;
       if (!workspaceOfTab(model, id)) return;
     }
     const next = selectTab(model, id);
@@ -1366,13 +1287,11 @@ export class WindowWorkspacesImpl {
 
   /** Brings the model in line with the store: new workspaces, renames, deletions. */
   #sync() {
-    const before = /** @type {Workspaces} */ (this.#model);
+    const before = this.#model as Workspaces;
     let model = before;
     const defs = this.#defs();
-    /** @type {string[]} */
-    let orphans = [];
-    /** @type {string[]} */
-    const lost = [];
+    let orphans: string[] = [];
+    const lost: string[] = [];
     for (const w of model.workspaces) {
       if (defs.some((d) => d.id === w.id) || model.workspaces.length === 1) continue;
       const { state, closedTabs } = deleteWorkspace(model, { id: w.id });
@@ -1422,8 +1341,8 @@ export class WindowWorkspacesImpl {
       const tab = this.#tab(id);
       if (tab) this.#adopt(tab);
     }
-    if (/** @type {Workspaces} */ (this.#model).active !== before.active) {
-      this.#show(before, /** @type {Workspaces} */ (this.#model));
+    if ((this.#model as Workspaces).active !== before.active) {
+      this.#show(before, this.#model as Workspaces);
     } else {
       this.#changed();
     }
@@ -1433,8 +1352,7 @@ export class WindowWorkspacesImpl {
   /** Firefox's tabs as the switch planner reads them. */
   #tabsState() {
     const gBrowser = this.#gBrowser;
-    /** @type {TabInfo[]} */
-    const tabs = gBrowser.tabs
+    const tabs: TabInfo[] = gBrowser.tabs
       .filter((t) => !t.closing)
       .map((t) => ({
         id: this.#idOf(t),
@@ -1449,10 +1367,8 @@ export class WindowWorkspacesImpl {
    * Applies `next` (from `prev`): the target's tab selected first (Firefox will not hide the
    * selected tab), its tabs shown, every other workspace's hidden, splits as a whole; an empty
    * target gets a start-page tab (or its `home`) in its container.
-   * @param {Workspaces} prev
-   * @param {Workspaces} next
    */
-  #show(prev, next) {
+  #show(prev: Workspaces, next: Workspaces) {
     // Leaving the agent workspace, the alternate stays the one before it (vimma-mcp 9).
     next = leaveSkipped(prev, next, this.#skip());
     const gBrowser = this.#gBrowser;
@@ -1464,7 +1380,7 @@ export class WindowWorkspacesImpl {
       view?.swap(prev.active, next.active);
       const target = activeWorkspace(next);
       if (!target.activeTab) this.#openHome(target.id, Number(target.container));
-      const model = /** @type {Workspaces} */ (this.#model);
+      const model = this.#model as Workspaces;
       const plan = planWorkspaceSwitch(model, undefined, this.#tabsState());
       const select = plan.select ? this.#tab(plan.select) : undefined;
       if (select && gBrowser.selectedTab !== select) gBrowser.selectedTab = select;
@@ -1490,7 +1406,7 @@ export class WindowWorkspacesImpl {
     }
     // Before the TabSelect microtask: a key sent in the same task as the switch reaches us too.
     this.#guardFocus();
-    const active = /** @type {Workspaces} */ (this.#model).active;
+    const active = (this.#model as Workspaces).active;
     if (active !== prev.active) WorkspaceStore.setActive(this.#win, active);
     this.#changed();
   }
@@ -1498,9 +1414,8 @@ export class WindowWorkspacesImpl {
   /**
    * The selected tab's browser while its page loads in the parent process (the start page) or
    * SessionStore restores one into it, kept without focus until then (#guardFocus).
-   * @type {MozTabBrowser | null}
    */
-  #restoring = null;
+  #restoring: MozTabBrowser | null = null;
 
   /** Focus moved: it may have gone into a loading page (#guardFocus), after this event. */
   #onFocus = () => {
@@ -1531,9 +1446,8 @@ export class WindowWorkspacesImpl {
   /**
    * `tab`'s page has loaded or restored: it gets the focus #guardFocus kept from it, unless it
    * is no longer selected or something else has taken focus meanwhile.
-   * @param {Tab} tab
    */
-  #onLoaded(tab) {
+  #onLoaded(tab: Tab) {
     const browser = tab.linkedBrowser;
     if (!browser || browser !== this.#restoring) return;
     this.#restoring = null;
@@ -1556,11 +1470,7 @@ export class WindowWorkspacesImpl {
     if (lost && !browser.hasAttribute("tabDialogShowing")) browser.focus();
   }
 
-  /**
-   * @param {string} id
-   * @param {number} userContextId
-   */
-  #openHome(id, userContextId) {
+  #openHome(id: string, userContextId: number) {
     const def = WorkspaceStore.definitions.workspaces.find((d) => d.id === id);
     const url = def?.home ?? this.#win.BROWSER_NEW_TAB_URL;
     // TabOpen puts it in the model (its container's workspace, active by now).
@@ -1585,20 +1495,17 @@ export class WindowWorkspacesImpl {
   /**
    * The model with PaneView's trees (the shown one and the parked ones) in uuids, each
    * workspace's selected tab being its focused pane's, as core's snapshot requires.
-   * @param {Workspaces} model
-   * @returns {Workspaces}
    */
-  #withPanes(model) {
+  #withPanes(model: Workspaces): Workspaces {
     const view = PaneViews.get(this.#win);
     if (!view) return model;
     // A panel, or a lazy tab's uuid in a split that is not the current one (#panelSplits).
-    const uuid = (/** @type {string} */ panel) => {
+    const uuid = (panel: string) => {
       const tab = this.#gBrowser.tabs.find((t) => t.linkedPanel === panel && this.#live(t));
       if (tab) return this.#idOf(tab);
       return this.#tab(panel) ? panel : undefined;
     };
-    /** @type {WorkspaceState[]} */
-    const workspaces = model.workspaces.map((w) => {
+    const workspaces: WorkspaceState[] = model.workspaces.map((w) => {
       const unvisited = w.id === model.active ? undefined : this.#unvisited.get(w.id);
       if (unvisited) return withSplits(w, unvisited, (id) => id);
       const splits = w.id === model.active ? view.splits : view.parkedSplits(w.id);
@@ -1615,8 +1522,7 @@ export class WindowWorkspacesImpl {
     const model = this.#model;
     if (!model || this.#pending || this.#win.closed) return;
     const SessionStore = lazy.SessionStore;
-    /** @type {Record<string, string>} */
-    const labels = {};
+    const labels: Record<string, string> = {};
     for (const w of model.workspaces) {
       for (const id of w.tabs) {
         const tab = this.#tab(id);
@@ -1652,28 +1558,21 @@ export class WindowWorkspacesImpl {
   }
 }
 
-/** @type {WeakMap<BrowserWindow, WindowWorkspacesImpl>} */
-const windows = new WeakMap();
+const windows: WeakMap<BrowserWindow, WindowWorkspacesImpl> = new WeakMap();
 
 /** One WindowWorkspaces per browser window; VimmaHost starts and stops them. */
 export const WindowWorkspaces = Object.freeze({
-  /**
-   * @param {BrowserWindow} win
-   * @param {WindowWorkspacesOptions} [options]
-   */
-  init(win, options) {
+  init(win: BrowserWindow, options?: WindowWorkspacesOptions) {
     if (!windows.has(win)) windows.set(win, new WindowWorkspacesImpl(win, options));
-    return /** @type {WindowWorkspacesImpl} */ (windows.get(win));
+    return windows.get(win) as WindowWorkspacesImpl;
   },
 
-  /** @param {BrowserWindow} win */
-  uninit(win) {
+  uninit(win: BrowserWindow) {
     windows.get(win)?.destroy();
     windows.delete(win);
   },
 
-  /** @param {BrowserWindow} win */
-  get(win) {
+  get(win: BrowserWindow) {
     return windows.get(win);
   },
 });
