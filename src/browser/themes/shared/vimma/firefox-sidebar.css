@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /* Firefox's own sidebar in the theme's colours (docs/specs/firefox-sidebar-theme.md), loaded by
- * ui/theme-host.mjs into every window next to the token sheet. Firefox paints the panel, its edge
+ * ui/theme-host.mts into every window next to the token sheet. Firefox paints the panel, its edge
  * and its trees from three tokens of its own; pointing them at Vimma's tokens is enough for those.
  * The same surface as Vimma's side panel: --vimma-bg-dark. firefox-sidebar-page.css does the same
  * inside the documents the panel loads.

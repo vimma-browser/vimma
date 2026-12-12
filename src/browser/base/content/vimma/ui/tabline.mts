@@ -21,10 +21,10 @@ import {
   tabLineShown,
 } from "../core/tabline.mjs";
 
-/** @import { TabLineLabels, TabLineFit, TabLineHold } from "../core/tabline.mjs" */
-/** @import { Mode } from "../core/modes.mjs" */
-/** @import { TabLineSetting } from "../core/defaults.mjs" */
-/** @import { PanelState } from "../core/sidepanel.mjs" */
+import type { TabLineLabels, TabLineFit, TabLineHold } from "../core/tabline.mjs";
+import type { Mode } from "../core/modes.mjs";
+import type { TabLineSetting } from "../core/defaults.mjs";
+import type { PanelState } from "../core/sidepanel.mjs";
 
 export const TABLINE_ID = "vimma-tabline";
 /** `[ui] tabline` in force, in every window (decision 5); `:tabline` writes it too. */
@@ -54,19 +54,17 @@ const TAB_EVENTS = [
 // A held run (tab-line-mouse decision 10) ends when the list of tabs changes, or the current tab
 // changes other than by a press.
 const HOLD_EVENTS = ["TabSelect", "TabOpen", "TabClose", "TabMove", "TabShow", "TabHide"];
-/** @type {WeakSet<Window>} windows our sheet is loaded into (loading one twice throws) */
-const styled = new WeakSet();
-/** @type {Set<TabLine>} */
-const instances = new Set();
+/** windows our sheet is loaded into (loading one twice throws) */
+const styled: WeakSet<Window> = new WeakSet();
+const instances: Set<TabLine> = new Set();
 
 /**
  * A mini window (Firefox 162) is a single-tab window like a popup (tab-bar-visibility.mjs): its
  * second tab shows Firefox's strip, as a popup's does, and a popup has no line (no workspaces, so
  * no rows). Only the line is left out: the window keeps its workspaces, which keep the tab's own
  * when it goes back to the window it came from.
- * @param {Window} win
  */
-const lineless = (win) => win.document.documentElement.hasAttribute("mini-window");
+const lineless = (win: Window) => win.document.documentElement.hasAttribute("mini-window");
 
 /**
  * `[ui] tabline_width`, `[ui] tabline_mouse` and `[statusbar] tab` from config.toml, for every
@@ -74,12 +72,10 @@ const lineless = (win) => win.document.documentElement.hasAttribute("mini-window
  * line's pointer handler on or off.
  */
 export const TabLineConfig = {
-  /** @type {number} */
-  width: TABLINE_WIDTH.default,
+  width: TABLINE_WIDTH.default as number,
   statusTab: true,
   mouse: false,
-  /** @param {{ width: number, statusTab: boolean, mouse: boolean }} next */
-  set({ width, statusTab, mouse }) {
+  set({ width, statusTab, mouse }: { width: number; statusTab: boolean; mouse: boolean }) {
     if (width === this.width && statusTab === this.statusTab && mouse === this.mouse) return;
     this.width = width;
     this.statusTab = statusTab;
@@ -92,21 +88,61 @@ export const TabLineConfig = {
   },
 };
 
-/**
- * @typedef {object} TabLineHost  what the line needs from VimmaHost
- * @property {() => PanelState | null} rows  the side panel's rows (SidePanel.snapshot)
- * @property {() => TabLineLabels | null} labels  gb's labels while they show
- * @property {(fn: () => void) => () => void} subscribe  host state changes; returns unsubscribe
- * @property {() => void} changed  whether the line is drawn changed: the status bar may differ
- * @property {() => Mode} mode  the mode a press is judged in (core tabLinePress)
- * @property {() => string} current  the selected tab's id, as the entries name it
- * @property {(tabId: string) => void} select  a press switches, as a gb label does
- * @property {(tabId: string) => void} close  a double press closes, as the side panel's x does
- */
+/** what the line needs from VimmaHost */
+interface TabLineHost {
+  /** the side panel's rows (SidePanel.snapshot) */
+  rows: () => PanelState | null;
+  /** gb's labels while they show */
+  labels: () => TabLineLabels | null;
+  /** host state changes; returns unsubscribe */
+  subscribe: (fn: () => void) => () => void;
+  /** whether the line is drawn changed: the status bar may differ */
+  changed: () => void;
+  /** the mode a press is judged in (core tabLinePress) */
+  mode: () => Mode;
+  /** the selected tab's id, as the entries name it */
+  current: () => string;
+  /** a press switches, as a gb label does */
+  select: (tabId: string) => void;
+  /** a double press closes, as the side panel's x does */
+  close: (tabId: string) => void;
+}
 
 export class TabLine {
-  /** @param {BrowserWindow} win */
-  static get(win) {
+  declare win: EarlyBrowserWindow;
+  declare host: TabLineHost;
+  declare line: HTMLElement | null;
+  declare list: HTMLElement | null;
+  declare probe: HTMLElement | null;
+  declare width: number;
+  declare column: number;
+  declare frame: number;
+  declare last: string;
+  /** whether the last render drew the line */
+  declare drawn: boolean;
+  declare resize: ResizeObserver | null;
+  declare unsubscribe: (() => void) | null;
+  /** Each drawn entry's tab: a press names its tab by id, never by text (decision 6). */
+  declare ids: WeakMap<Element, string>;
+  declare fit: TabLineFit | null;
+  /** the run kept under the pointer (tab-line-mouse decision 10) */
+  declare hold: TabLineHold | null;
+  /** the tab the last first press landed on (core tabLinePress) */
+  declare armed: string | null;
+  declare pressing: boolean;
+  declare listening: boolean;
+  /** a close by double press is running (its page may be asking first) */
+  declare closing: boolean;
+  /** presses wait for the pointer to move after a close */
+  declare afterClose: boolean;
+  declare moved: () => void;
+  declare update: () => void;
+  declare start: () => void;
+  declare press: (e: MouseEvent) => void;
+  declare unhold: () => void;
+  declare left: () => void;
+
+  static get(win: BrowserWindow) {
     for (const line of instances) if (line.win === win) return line;
     return null;
   }
@@ -114,78 +150,55 @@ export class TabLine {
   /**
    * The pref, else `[ui] tabline`'s default ("auto", decision 3), so a window drawn before the
    * config is read agrees with it, as the toolbar's pref does (toolbar-toggle decision 3).
-   * @returns {TabLineSetting}
    */
-  static get setting() {
+  static get setting(): TabLineSetting {
     const fallback = DEFAULT_CONFIG.ui?.tabline ?? "auto";
     const v = Services.prefs.getStringPref(TABLINE_PREF, fallback);
-    return /** @type {readonly string[]} */ (TABLINE_SETTINGS).includes(v)
-      ? /** @type {TabLineSetting} */ (v)
-      : fallback;
+    return (TABLINE_SETTINGS as readonly string[]).includes(v) ? (v as TabLineSetting) : fallback;
   }
 
-  /** @param {TabLineSetting} setting */
-  static set setting(setting) {
+  static set setting(setting: TabLineSetting) {
     Services.prefs.setStringPref(TABLINE_PREF, setting);
   }
 
   /**
    * `:tabline` (decision 6): hides the line where `win` draws it, else shows it, in every window.
-   * @param {BrowserWindow} win
-   * @returns {boolean} whether it is shown now
+   * @returns whether it is shown now
    */
-  static toggle(win) {
+  static toggle(win: BrowserWindow): boolean {
     const next = nextTabLineSetting(!!TabLine.get(win)?.drawn);
     TabLine.setting = next;
     return next !== "off";
   }
 
-  /**
-   * @param {BrowserWindow} win  a browser window, possibly before its body exists
-   * @param {TabLineHost} host
-   */
-  constructor(win, host) {
-    this.win = /** @type {EarlyBrowserWindow} */ (win);
+  /** @param win  a browser window, possibly before its body exists */
+  constructor(win: BrowserWindow, host: TabLineHost) {
+    this.win = win as EarlyBrowserWindow;
     this.host = host;
-    /** @type {HTMLElement | null} */
     this.line = null;
-    /** @type {HTMLElement | null} */
     this.list = null;
-    /** @type {HTMLElement | null} */
     this.probe = null;
     this.width = 0;
     this.column = 0;
     this.frame = 0;
     this.last = "";
-    /** whether the last render drew the line */
     this.drawn = false;
-    /** @type {ResizeObserver | null} */
     this.resize = null;
-    /** @type {(() => void) | null} */
     this.unsubscribe = null;
-    /** Each drawn entry's tab: a press names its tab by id, never by text (decision 6). */
-    /** @type {WeakMap<Element, string>} */
     this.ids = new WeakMap();
-    /** @type {TabLineFit | null} */
     this.fit = null;
-    /** the run kept under the pointer (tab-line-mouse decision 10) */
-    /** @type {TabLineHold | null} */
     this.hold = null;
-    /** the tab the last first press landed on (core tabLinePress) */
-    /** @type {string | null} */
     this.armed = null;
     this.pressing = false;
     this.listening = false;
-    /** a close by double press is running (its page may be asking first) */
     this.closing = false;
-    /** presses wait for the pointer to move after a close */
     this.afterClose = false;
     this.moved = () => {
       this.afterClose = false;
     };
     this.update = () => this.schedule();
     this.start = () => this.build();
-    this.press = (/** @type {MouseEvent} */ e) => this.onPress(e);
+    this.press = (e: MouseEvent) => this.onPress(e);
     this.unhold = () => {
       if (!this.pressing) this.dropHold();
     };
@@ -235,16 +248,14 @@ export class TabLine {
 
   /**
    * The tab ids in line order, as drawn or as they would be: gb labels them (decision 12).
-   * @returns {string[]}
    */
-  tabIds() {
+  tabIds(): string[] {
     if (lineless(this.win)) return [];
     return (this.host.rows()?.rows ?? []).map((r) => r.tabId);
   }
 
-  /** @private */
-  build() {
-    const win = /** @type {BrowserWindow} */ (this.win);
+  private build() {
+    const win = this.win as BrowserWindow;
     const doc = win.document;
     const navBar = doc.getElementById("nav-bar");
     if (this.line || !navBar) return;
@@ -252,8 +263,8 @@ export class TabLine {
       win.windowUtils.loadSheetUsingURIString(STYLESHEET, win.windowUtils.AUTHOR_SHEET);
       styled.add(win);
     }
-    const el = (/** @type {string} */ tag, /** @type {string} */ className) => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className: string) => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       node.className = className;
       return node;
     };
@@ -272,7 +283,7 @@ export class TabLine {
     this.probe = el("span", "vimma-tabline-probe");
     this.probe.setAttribute("aria-hidden", "true");
     this.probe.textContent = "0".repeat(PROBE_CHARS);
-    const toolbox = /** @type {Element} */ (navBar.parentElement);
+    const toolbox = navBar.parentElement as Element;
     // Above the address bar, which toolbar.css takes out of the flow when hidden (decision 2).
     navBar.before(line, this.probe);
     this.line = line;
@@ -309,9 +320,8 @@ export class TabLine {
    * Adds the pointer handler while `[ui] tabline_mouse` is on and removes it when it turns off,
    * so the default is a line with no pointer handler (tab-line-mouse decision 4). Without
    * `wantsUntrusted`: only the user's own press counts (decision 20).
-   * @param {boolean} on
    */
-  listen(on) {
+  listen(on: boolean) {
     const line = this.line;
     if (!line || on === this.listening) return;
     this.listening = on;
@@ -335,15 +345,13 @@ export class TabLine {
   /**
    * Whether `e` is a press this line handles, so the window's own press handling (which ends
    * hint mode and a focused block) leaves it alone.
-   * @param {Event} e
    */
-  takes(e) {
-    const target = /** @type {Node | null} */ (e.target);
+  takes(e: Event) {
+    const target = e.target as Node | null;
     return this.listening && !!target && !!this.line?.contains(target);
   }
 
-  /** @private */
-  dropHold() {
+  private dropHold() {
     if (!this.hold) return;
     this.hold = null;
     this.schedule();
@@ -352,17 +360,15 @@ export class TabLine {
   /**
    * A press on the line (docs/specs/tab-line-mouse.md): core decides, the host acts. A switch
    * keeps the run in view, so the entries hold still under the pointer (decision 10).
-   * @private
-   * @param {MouseEvent} e
    */
-  onPress(e) {
+  private onPress(e: MouseEvent) {
     // A close in flight: its "leave this page?" question spins a nested event loop inside this
     // handler, and a second close of the same tab would skip the question (Tabbrowser
     // beginRemoveTab, #tabsPendingPermitUnload). After a close, presses wait for the pointer to
     // move: GTK counts clicks only up to 3 (nsWindow.cpp), so a fourth press of the same burst
     // would arrive as a first press on the entry that slid under the pointer (behaviour 7).
     if (this.closing || this.afterClose) return;
-    const target = /** @type {Element | null} */ (e.target);
+    const target = e.target as Element | null;
     const entry = target?.closest?.(".vimma-tabline-tab");
     const tabId = (entry && this.ids.get(entry)) ?? null;
     const { effect, armed } = tabLinePress({
@@ -413,8 +419,7 @@ export class TabLine {
     }
   }
 
-  /** @private */
-  render() {
+  private render() {
     const line = this.line;
     if (!line) return;
     const labels = this.host.labels();
@@ -422,7 +427,7 @@ export class TabLine {
     // Off, or under "auto" with one tab, and no labels: nothing to list, so the panel's rows are
     // not built and the default costs a tab event nothing. The window's visible tabs are its
     // workspace's.
-    const win = /** @type {BrowserWindow} */ (this.win);
+    const win = this.win as BrowserWindow;
     const idle =
       lineless(win) ||
       (!labels &&
@@ -455,29 +460,24 @@ export class TabLine {
     const key = JSON.stringify([fit, labels?.typed ?? null]);
     if (key === this.last) return;
     this.last = key;
-    /** @type {HTMLElement} */ (this.list).replaceChildren(...this.draw(fit));
+    (this.list as HTMLElement).replaceChildren(...this.draw(fit));
   }
 
-  /**
-   * @private
-   * @param {TabLineFit} fit
-   */
-  draw(fit) {
+  private draw(fit: TabLineFit) {
     const doc = this.win.document;
-    const el = (/** @type {string} */ className, /** @type {string} */ text = "") => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "span"));
+    const el = (className: string, text: string = "") => {
+      const node = doc.createElementNS(HTML_NS, "span") as HTMLElement;
       node.className = className;
       node.textContent = text;
       return node;
     };
     /** A glyph shown, its words read in its place (m7-a11y: no meaning by glyph alone). */
-    const glyph = (/** @type {string} */ shown, /** @type {string} */ words) => {
+    const glyph = (shown: string, words: string) => {
       const seen = el("vimma-tabline-glyph", shown);
       seen.setAttribute("aria-hidden", "true");
       return [seen, el("vimma-tabline-sr", words)];
     };
-    /** @type {HTMLElement[]} */
-    const out = [];
+    const out: HTMLElement[] = [];
     if (fit.before) {
       const more = el("vimma-tabline-more", `‹${fit.before}`);
       more.dataset.side = "before";

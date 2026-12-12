@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The status bar (ui/statusbar.mjs). Colours and the font come only from
+/* The status bar (ui/statusbar.mts). Colours and the font come only from
    the --vimma-* theme tokens. Widths are counted in columns of the bar's monospace font, so
    separators and badge padding are in ch. */
 

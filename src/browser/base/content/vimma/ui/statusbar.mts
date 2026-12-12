@@ -19,11 +19,23 @@ import { readerOriginalUrl } from "../core/pageurl.mjs";
 import { HIDDEN_ATTR as TOOLBAR_HIDDEN_ATTR } from "./toolbar.mjs";
 import { TABLINE_ATTR, TabLineConfig } from "./tabline.mjs";
 
-/** @import { Mode } from "../core/modes.mjs" */
-/** @import { FindStatus } from "../core/find.mjs" */
-/** @import { Announced, Segment, StatusInput } from "../core/statusbar.mjs" */
+import type { Mode } from "../core/modes.mjs";
+import type { FindStatus } from "../core/find.mjs";
+import type {
+  Announced,
+  ElementStatus,
+  HintStatus,
+  HoverStatus,
+  Segment,
+  StatusInput,
+  UrlOrigin,
+} from "../core/statusbar.mjs";
+import type { ConfigError } from "../core/config.mjs";
+import type { UpdateNotice } from "../core/updates.mjs";
+import type { PdfState } from "../core/pdf.mjs";
+import type { DownloadSegment } from "../core/downloads.mjs";
 
-const lazy = /** @type {Lazy<"BrowserUIUtils">} */ ({});
+const lazy = {} as Lazy<"BrowserUIUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
 });
@@ -48,83 +60,105 @@ const TAB_EVENTS = [
 // transition stand in, and the blocker's own updates cover Firefox removing it.
 const NOTIFICATION_EVENTS = ["AlertActive", "click", "transitionend"];
 const BLOCKER_EVENTS = ["DOMUpdateBlockedPopups", "DOMUpdateBlockedRedirect"];
-/** @type {WeakSet<Window>} windows our sheets are loaded into (loading one twice throws) */
-const styled = new WeakSet();
+/** windows our sheets are loaded into (loading one twice throws) */
+const styled: WeakSet<Window> = new WeakSet();
 
-/** @import { ConfigError } from "../core/config.mjs" */
-
-/**
- * @typedef {object} StatusBarHost  what the bar needs from VimmaHost, as plain functions
- * @property {() => { mode: Mode, pending: readonly string[], find?: FindStatus | null,
- *   pane?: { index: number, count: number } | null,
- *   workspace?: { name: string, index: number, color?: string } | null,
- *   temporary?: number | null,
- *   configErrors?: readonly ConfigError[], configFile?: string,
- *   alerts?: readonly string[],
- *   agent?: { waiting: number, minutes: number | null, ran: boolean,
- *     builtin?: string | null } | null,
- *   update?: import("../core/updates.mjs").UpdateNotice | null,
- *   element?: import("../core/statusbar.mjs").ElementStatus | null,
- *   hint?: import("../core/statusbar.mjs").HintStatus | null, popups?: string | null,
- *   hover?: import("../core/statusbar.mjs").HoverStatus | null, scrollArea?: boolean,
- *   pdf?: import("../core/pdf.mjs").PdfState | null,
- *   downloads?: import("../core/downloads.mjs").DownloadSegment | null,
- *   recording?: { name: string, count: number } | null, unkept?: readonly string[] }} status
- * @property {(fn: () => void) => () => void} subscribe  host state changes; returns unsubscribe
- * @property {(tab: Element) => string | null} [labelFor]  a user's tab rename (tab rename spec)
- */
+/** what the bar needs from VimmaHost, as plain functions */
+interface StatusBarHost {
+  status: () => {
+    mode: Mode;
+    pending: readonly string[];
+    find?: FindStatus | null;
+    pane?: { index: number; count: number } | null;
+    workspace?: { name: string; index: number; color?: string } | null;
+    temporary?: number | null;
+    configErrors?: readonly ConfigError[];
+    configFile?: string;
+    alerts?: readonly string[];
+    agent?: {
+      waiting: number;
+      minutes: number | null;
+      ran: boolean;
+      builtin?: string | null;
+    } | null;
+    update?: UpdateNotice | null;
+    element?: ElementStatus | null;
+    hint?: HintStatus | null;
+    popups?: string | null;
+    hover?: HoverStatus | null;
+    scrollArea?: boolean;
+    pdf?: PdfState | null;
+    downloads?: DownloadSegment | null;
+    recording?: { name: string; count: number } | null;
+    unkept?: readonly string[];
+  };
+  /** host state changes; returns unsubscribe */
+  subscribe: (fn: () => void) => () => void;
+  /** a user's tab rename (tab rename spec) */
+  labelFor?: (tab: Element) => string | null;
+}
 
 export class StatusBar {
+  declare win: EarlyBrowserWindow;
+  declare host: StatusBarHost;
+  declare bar: HTMLElement | null;
+  declare left: HTMLElement | null;
+  declare right: HTMLElement | null;
+  declare live: HTMLElement | null;
+  declare probe: HTMLElement | null;
+  /** bar content width in CSS px, from the ResizeObserver */
+  declare width: number;
+  /** one column of the bar's font in CSS px; 0 until measured */
+  declare column: number;
+  declare frame: number;
+  declare lastBar: string;
   /**
-   * @param {BrowserWindow} win  a browser window, possibly before its body exists
-   * @param {StatusBarHost} host
+   * The agent segment as last drawn, for the control socket's `state.agent`: what is on
+   * screen, which lags the gate's own state until the next redraw (the ran dot goes at
+   * RAN_MS + 50 ms, later under load). Null when none is drawn.
    */
-  constructor(win, host) {
-    this.win = /** @type {EarlyBrowserWindow} */ (win);
+  declare drawnAgent: { waiting: number; ran: boolean } | null;
+  /**
+   * Which `↓` segment was last drawn, for the control socket's `state.downloads` (#1006): its
+   * kind, never its text; null when none is drawn, as when the bar is too narrow for it.
+   */
+  declare drawnDownloads: DownloadSegment["kind"] | null;
+  /** what the live region last said */
+  declare announced: Announced;
+  /** said with the next render's announcement (say) */
+  declare queued: string | null;
+  declare resize: ResizeObserver | null;
+  /** the address bar's "in use" icons (toolbar-toggle 12) */
+  declare identity: MutationObserver | null;
+  declare unsubscribe: (() => void) | null;
+  declare update: () => void;
+  declare onNotification: (e: Event) => void;
+  declare start: () => void;
+  declare progress: { onLocationChange: () => void; onSecurityChange: () => void };
+
+  /** @param win  a browser window, possibly before its body exists */
+  constructor(win: BrowserWindow, host: StatusBarHost) {
+    this.win = win as EarlyBrowserWindow;
     this.host = host;
-    /** @type {HTMLElement | null} */
     this.bar = null;
-    /** @type {HTMLElement | null} */
     this.left = null;
-    /** @type {HTMLElement | null} */
     this.right = null;
-    /** @type {HTMLElement | null} */
     this.live = null;
-    /** @type {HTMLElement | null} */
     this.probe = null;
-    /** bar content width in CSS px, from the ResizeObserver */
     this.width = 0;
-    /** one column of the bar's font in CSS px; 0 until measured */
     this.column = 0;
     this.frame = 0;
     this.lastBar = "";
-    /**
-     * The agent segment as last drawn, for the control socket's `state.agent`: what is on
-     * screen, which lags the gate's own state until the next redraw (the ran dot goes at
-     * RAN_MS + 50 ms, later under load). Null when none is drawn.
-     * @type {{ waiting: number, ran: boolean } | null}
-     */
     this.drawnAgent = null;
-    /**
-     * Which `↓` segment was last drawn, for the control socket's `state.downloads` (#1006): its
-     * kind, never its text; null when none is drawn, as when the bar is too narrow for it.
-     * @type {import("../core/downloads.mjs").DownloadSegment["kind"] | null}
-     */
     this.drawnDownloads = null;
-    /** @type {Announced} what the live region last said */
     this.announced = { mode: null, notFound: null };
-    /** @type {string | null} said with the next render's announcement (say) */
     this.queued = null;
-    /** @type {ResizeObserver | null} */
     this.resize = null;
-    /** @type {MutationObserver | null} the address bar's "in use" icons (toolbar-toggle 12) */
     this.identity = null;
-    /** @type {(() => void) | null} */
     this.unsubscribe = null;
     this.update = () => this.schedule();
-    /** @param {Event} e */
     this.onNotification = (e) => {
-      if (/** @type {Element | null} */ (e.target)?.localName === "notification-message") {
+      if ((e.target as Element | null)?.localName === "notification-message") {
         this.schedule();
       }
     };
@@ -172,18 +206,16 @@ export class StatusBar {
   /**
    * Say `text` once in the bar's polite live region: a download that finished, failed or was
    * blocked (docs/specs/downloads.md, Behaviour 13).
-   * @param {string} text
    */
-  announce(text) {
+  announce(text: string) {
     if (this.live) this.live.textContent = text;
   }
 
   /**
    * Say `text` with the next render's announcement, after the mode it may change: a gb jump's
    * new place (docs/specs/tab-line.md decision 18), which the mode's own words would replace.
-   * @param {string} text
    */
-  say(text) {
+  say(text: string) {
     this.queued = text;
     this.schedule();
   }
@@ -197,24 +229,19 @@ export class StatusBar {
     });
   }
 
-  /** @private */
-  build() {
+  private build() {
     // At DOMContentLoaded or later (init), once browser-main.js has created gBrowser.
-    const win = /** @type {BrowserWindow} */ (this.win);
+    const win = this.win as BrowserWindow;
     const doc = win.document;
     const anchor = doc.getElementById("browser");
     if (this.bar || !anchor) return;
-    // The theme tokens are ui/theme-host.mjs's sheet (spec m5-omarchy-theme), loaded by vimma.js.
+    // The theme tokens are ui/theme-host.mts's sheet (spec m5-omarchy-theme), loaded by vimma.js.
     if (!styled.has(win)) {
       win.windowUtils.loadSheetUsingURIString(STYLESHEET, win.windowUtils.AUTHOR_SHEET);
       styled.add(win);
     }
-    /**
-     * @param {string} tag
-     * @param {string} [className]
-     */
-    const el = (tag, className) => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className?: string) => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       if (className) node.className = className;
       return node;
     };
@@ -272,7 +299,7 @@ export class StatusBar {
     const permissionBox = doc.getElementById("identity-permission-box");
     if (permissionBox) {
       this.identity = new win.MutationObserver(() => this.schedule());
-      /** @type {MutationObserver} */ (this.identity).observe(permissionBox, {
+      (this.identity as MutationObserver).observe(permissionBox, {
         attributes: true,
         subtree: true,
         attributeFilter: ["sharing", "paused"],
@@ -282,24 +309,22 @@ export class StatusBar {
     this.schedule();
   }
 
-  /** @private */
-  input() {
+  private input() {
     const status = this.host.status();
     const { mode, pending, find = null, pane = null, workspace = null } = status;
     // Only once the bar is built (render), so gBrowser exists.
-    const gBrowser = /** @type {BrowserWindow} */ (this.win).gBrowser;
+    const gBrowser = (this.win as BrowserWindow).gBrowser;
     const tab = gBrowser.selectedTab;
     const visible = gBrowser.visibleTabs;
     const browser = tab.linkedBrowser;
-    /** @type {StatusInput} */
-    const input = {
+    const input: StatusInput = {
       mode,
       pending,
       tab: {
         index: visible.indexOf(tab) + 1,
         count: visible.length,
         title: browser.contentTitle || tab.label || null,
-        ...barUrl(/** @type {BrowserWindow} */ (this.win), browser),
+        ...barUrl(this.win as BrowserWindow, browser),
         label: this.host.labelFor?.(tab) ?? null,
       },
       loading: tab.hasAttribute("busy"),
@@ -337,17 +362,12 @@ export class StatusBar {
     return input;
   }
 
-  /** @private */
-  render() {
+  private render() {
     if (!this.bar) return;
     this.renderBar(this.input());
   }
 
-  /**
-   * @private
-   * @param {StatusInput} input
-   */
-  renderBar(input) {
+  private renderBar(input: StatusInput) {
     const all = statusSegments(input);
     const columns = this.column > 0 ? Math.floor(this.width / this.column + 0.01) : 0;
     // A badge (a segment with a background) has half a column of padding on each side.
@@ -365,10 +385,10 @@ export class StatusBar {
     const key = JSON.stringify(fitted.map((s) => [s.id, s.text, s.fg, s.bg]));
     if (key !== this.lastBar) {
       this.lastBar = key;
-      /** @type {(side: "left" | "right") => HTMLElement[]} */
-      const side = (which) => fitted.filter((s) => s.side === which).map((s) => this.segment(s));
-      /** @type {HTMLElement} */ (this.left).replaceChildren(...side("left"));
-      /** @type {HTMLElement} */ (this.right).replaceChildren(...side("right"));
+      const side: (side: "left" | "right") => HTMLElement[] = (which) =>
+        fitted.filter((s) => s.side === which).map((s) => this.segment(s));
+      (this.left as HTMLElement).replaceChildren(...side("left"));
+      (this.right as HTMLElement).replaceChildren(...side("right"));
     }
     // Spoken once, and not where focused UI speaks already (core statusAnnouncement).
     const { text, last } = statusAnnouncement(this.announced, {
@@ -383,18 +403,14 @@ export class StatusBar {
     this.announced = last;
     const said = [text, this.queued].filter(Boolean).join(". ");
     this.queued = null;
-    const live = /** @type {HTMLElement} */ (this.live);
+    const live = this.live as HTMLElement;
     // The same words twice (two gb jumps to the same place) change no text, which a screen
     // reader does not say again: a no-break space at the end makes it a change.
     if (said) live.textContent = said === live.textContent ? `${said}\u00a0` : said;
   }
 
-  /**
-   * @private
-   * @param {Segment} s
-   */
-  segment(s) {
-    const span = /** @type {HTMLElement} */ (this.win.document.createElementNS(HTML_NS, "span"));
+  private segment(s: Segment) {
+    const span = this.win.document.createElementNS(HTML_NS, "span") as HTMLElement;
     span.className = "vimma-sb-segment";
     span.dataset.segment = s.id;
     if (s.label) {
@@ -419,20 +435,15 @@ export class StatusBar {
   }
 }
 
-/** @typedef {import("../core/statusbar.mjs").UrlOrigin} UrlOrigin */
-
 /**
  * The host as the bar shows it and its registrable domain, for truncation that never cuts the
  * latter (docs/security/06-chrome-ui-rendering.md C3). The base domain is counted in labels from
  * the
  * ASCII form Services.eTLD answers in, then taken from the display form, so an IDN host keeps
  * its Unicode. An IP address, or a host without a public suffix, is its own base.
- * @param {nsIURI} uri
- * @returns {UrlOrigin | null}
  */
-function originOf(uri) {
-  /** @type {string} */
-  let host;
+function originOf(uri: nsIURI): UrlOrigin | null {
+  let host: string;
   try {
     host = uri.displayHost;
   } catch {
@@ -454,17 +465,16 @@ function originOf(uri) {
  * shows no address only when Firefox's address bar would show none
  * (BrowserUIUtils.checkEmptyPageOrigin): an about:blank a page opened or wrote into reads
  * `about:blank from <the page that controls it>` (docs/security/06-chrome-ui-rendering.md C3).
- * @param {BrowserWindow} win
- * @param {MozTabBrowser} browser
- * @returns {{ url: string | null, origin: UrlOrigin | null }}
  */
-function barUrl(win, browser) {
+function barUrl(
+  win: BrowserWindow,
+  browser: MozTabBrowser,
+): { url: string | null; origin: UrlOrigin | null } {
   const uri = browser.currentURI;
   if (!uri) return { url: null, origin: null };
   const initial = win.isInitialPage?.(uri) ?? uri.spec === "about:blank";
   if (initial || uri.spec === "about:blank") {
-    /** @type {boolean} */
-    let empty;
+    let empty: boolean;
     try {
       empty = lazy.BrowserUIUtils.checkEmptyPageOrigin(browser, uri);
     } catch {
@@ -498,10 +508,8 @@ function barUrl(win, browser) {
  * about:reader address (ReaderMode.getOriginalUrlObjectForDisplay): the reader renders that
  * page's content, fetched from it. Null for any other page, and for a malformed reader address,
  * which the bar then shows as it is.
- * @param {nsIURI} uri
- * @returns {nsIURI | null}
  */
-function readerArticle(uri) {
+function readerArticle(uri: nsIURI): nsIURI | null {
   const article = readerOriginalUrl(uri.spec);
   if (!article) return null;
   try {
@@ -515,11 +523,8 @@ function readerArticle(uri) {
  * The origin of a URL without a host of its own: a nested one's inner URL (view-source:), else
  * the page's principal (blob:, which carries its creator's origin), so the bar can still keep
  * that origin's domain whole (docs/security/06-chrome-ui-rendering.md C3).
- * @param {MozTabBrowser} browser
- * @param {nsIURI} uri
- * @returns {UrlOrigin | null}
  */
-function innerOrigin(browser, uri) {
+function innerOrigin(browser: MozTabBrowser, uri: nsIURI): UrlOrigin | null {
   try {
     const inner = uri.QueryInterface(Ci.nsINestedURI).innermostURI;
     const origin = originOf(inner);
@@ -540,9 +545,8 @@ function innerOrigin(browser, uri) {
  * The selected page's connection, from the browser's security state as Firefox's identity
  * block reads it (browser-siteIdentity.js), never from the address bar, so an unsent edit in
  * the hidden address bar changes nothing (docs/security/06-chrome-ui-rendering.md C3).
- * @param {MozTabBrowser} browser
  */
-function securityOf(browser) {
+function securityOf(browser: MozTabBrowser) {
   const W = Ci.nsIWebProgressListener;
   const state = browser.securityUI?.state ?? 0;
   const doc = browser.documentURI;
@@ -566,10 +570,8 @@ function securityOf(browser) {
 /**
  * The URL as the user may see it: no credentials (createExposableURI), IDN decoded; none for
  * an empty tab.
- * @param {nsIURI} uri
- * @returns {string | null}
  */
-function displaySpec(uri) {
+function displaySpec(uri: nsIURI): string | null {
   if (uri.spec === "about:blank") return null;
   try {
     return Services.io.createExposableURI(uri).displaySpec;

@@ -46,46 +46,56 @@ const WINDOW_EVENTS = [
   "mouseup",
 ];
 
-/** @typedef {"minimal" | "prompt" | "full"} Size */
+type Size = "minimal" | "prompt" | "full";
 /**
  * A popupshowing or popuphidden target: a popup, or, for a popup in a shadow tree, its host
  * (the window's capture listener sees the event retargeted), which has no anchor.
- * @typedef {Element & Partial<Pick<XULPopupElement, "anchorNode" | "triggerNode">>} PopupTarget
  */
-/** @type {readonly Size[]} smallest first */
-const SIZES = ["minimal", "prompt", "full"];
+type PopupTarget = Element & Partial<Pick<XULPopupElement, "anchorNode" | "triggerNode">>;
+/** smallest first */
+const SIZES: readonly Size[] = ["minimal", "prompt", "full"];
 
-/**
- * @typedef {object} ToolbarHost  what the toolbar needs from VimmaHost
- * @property {(text: string) => void} say  the notice
- * @property {(text: string) => void} log  about:vimma's key log
- * @property {() => void} changed  the status bar may say something else now
- */
+/** what the toolbar needs from VimmaHost */
+interface ToolbarHost {
+  /** the notice */
+  say: (text: string) => void;
+  /** about:vimma's key log */
+  log: (text: string) => void;
+  /** the status bar may say something else now */
+  changed: () => void;
+}
 
 /**
  * Gives focus back to `el`, the element that had it when an overlay opened. The address bar's
  * field goes through `gURLBar.focus()`, whose `beforefocus` reveals the hidden bar (the default,
  * docs/specs/toolbar-toggle.md decisions 3 and 7): the field focused directly stays collapsed
  * and refuses focus, which lost it. With the bar shown, the two are the same.
- * @param {Window} win
- * @param {Element} el
  */
-export function focusOpener(win, el) {
-  const urlbar = /** @type {{ gURLBar?: { inputField: Element, focus(): void } }} */ (
-    /** @type {unknown} */ (win)
-  ).gURLBar;
+export function focusOpener(win: Window, el: Element) {
+  const urlbar = (win as unknown as { gURLBar?: { inputField: Element; focus(): void } }).gURLBar;
   if (urlbar && el === urlbar.inputField) urlbar.focus();
-  else /** @type {HTMLElement} */ (el).focus();
+  else (el as HTMLElement).focus();
 }
 
-/** @type {WeakMap<Window, Toolbar>} */
-const instances = new WeakMap();
-/** @type {WeakSet<Window>} windows our stylesheet is loaded into (loading it twice throws) */
-const styled = new WeakSet();
+const instances: WeakMap<Window, Toolbar> = new WeakMap();
+/** windows our stylesheet is loaded into (loading it twice throws) */
+const styled: WeakSet<Window> = new WeakSet();
 
 export class Toolbar {
-  /** @param {BrowserWindow} win */
-  static get(win) {
+  declare win: EarlyBrowserWindow;
+  declare host: ToolbarHost;
+  /** why the bar is revealed, and how much each reason asks for */
+  declare reasons: Map<unknown, Size>;
+  /** reasons that end once a popup anchored in the bar shows */
+  declare awaiting: Set<unknown>;
+  /** what the root attributes said last: "" or a size */
+  declare shown: "" | Size;
+  /** inside a PopupNotificationsBeforeAnchor: Firefox is anchoring right now */
+  declare anchoring: boolean;
+  declare onPref: () => void;
+  declare onEvent: (e: Event) => void;
+
+  static get(win: BrowserWindow) {
     return instances.get(win) ?? null;
   }
 
@@ -94,28 +104,20 @@ export class Toolbar {
     return Services.prefs.getBoolPref(TOOLBAR_PREF, true);
   }
 
-  /** @param {boolean} hidden */
-  static setHidden(hidden) {
+  static setHidden(hidden: boolean) {
     Services.prefs.setBoolPref(TOOLBAR_PREF, hidden);
   }
 
-  /**
-   * @param {BrowserWindow} win  a browser window, from its first script (before the body exists)
-   * @param {ToolbarHost} host
-   */
-  constructor(win, host) {
-    this.win = /** @type {EarlyBrowserWindow} */ (win);
+  /** @param win  a browser window, from its first script (before the body exists) */
+  constructor(win: BrowserWindow, host: ToolbarHost) {
+    this.win = win as EarlyBrowserWindow;
     this.host = host;
-    /** @type {Map<unknown, Size>} why the bar is revealed, and how much each reason asks for */
     this.reasons = new Map();
-    /** @type {Set<unknown>} reasons that end once a popup anchored in the bar shows */
     this.awaiting = new Set();
-    /** what the root attributes said last: "" or a size */
-    this.shown = /** @type {"" | Size} */ ("");
-    /** inside a PopupNotificationsBeforeAnchor: Firefox is anchoring right now */
+    this.shown = "" as "" | Size;
     this.anchoring = false;
     this.onPref = () => this.apply();
-    this.onEvent = (/** @type {Event} */ e) => this.handleEvent(e);
+    this.onEvent = (e: Event) => this.handleEvent(e);
   }
 
   init() {
@@ -146,19 +148,14 @@ export class Toolbar {
     return root.hasAttribute(HIDDEN_ATTR) && !root.matches(FIREFOX_OWNS);
   }
 
-  /**
-   * Adds a reason to reveal the bar.
-   * @param {unknown} key
-   * @param {Size} size
-   */
-  hold(key, size) {
+  /** Adds a reason to reveal the bar. */
+  hold(key: unknown, size: Size) {
     if (this.reasons.get(key) === size) return;
     this.reasons.set(key, size);
     this.update();
   }
 
-  /** @param {unknown} key */
-  release(key) {
+  release(key: unknown) {
     this.awaiting.delete(key);
     if (this.reasons.delete(key)) this.update();
   }
@@ -166,10 +163,8 @@ export class Toolbar {
   /**
    * A reason that holds until a popup anchored in the bar shows (that popup's own reason then
    * holds the bar), or AWAIT_POPUP_MS if none does: an add-on popup about to open.
-   * @param {unknown} key
-   * @param {Size} size
    */
-  holdForPopup(key, size) {
+  holdForPopup(key: unknown, size: Size) {
     this.awaiting.add(key);
     this.hold(key, size);
     this.win.setTimeout(() => {
@@ -183,7 +178,7 @@ export class Toolbar {
     const doc = this.win.document;
     if (hidden && this.focusInBar()) {
       // Focus in the bar: the window is up, with its gBrowser.
-      /** @type {BrowserWindow} */ (this.win).gBrowser.selectedBrowser.focus();
+      (this.win as BrowserWindow).gBrowser.selectedBrowser.focus();
       this.reasons.delete("urlbar");
       this.reasons.delete("focus");
     }
@@ -193,9 +188,8 @@ export class Toolbar {
     this.host.changed();
   }
 
-  /** @private */
-  update() {
-    let size = /** @type {"" | Size} */ ("");
+  private update() {
+    let size = "" as "" | Size;
     for (const s of this.reasons.values()) {
       if (!size || SIZES.indexOf(s) > SIZES.indexOf(size)) size = s;
     }
@@ -214,11 +208,8 @@ export class Toolbar {
     this.host.changed();
   }
 
-  /**
-   * Sets the root attributes toolbar.css reveals the bar from.
-   * @param {"" | Size} size
-   */
-  reveal(size) {
+  /** Sets the root attributes toolbar.css reveals the bar from. */
+  reveal(size: "" | Size) {
     const root = this.win.document.documentElement;
     root.toggleAttribute(REVEALED_ATTR, !!size);
     // The prompt bar is the minimal one with the site's identity and the prompts' icons.
@@ -226,15 +217,14 @@ export class Toolbar {
     root.toggleAttribute(PROMPT_ATTR, size === "prompt");
   }
 
-  /** @param {Event} e */
-  handleEvent(e) {
+  handleEvent(e: Event) {
     switch (e.type) {
       case "keydown":
-        this.keyDown(/** @type {KeyboardEvent} */ (e));
+        this.keyDown(e as KeyboardEvent);
         break;
       case "beforefocus":
       case "beforeselect":
-        this.beforeUrlbarFocus(/** @type {Element} */ (e.target));
+        this.beforeUrlbarFocus(e.target as Element);
         break;
       case "focusin":
         this.focusChanged();
@@ -245,13 +235,13 @@ export class Toolbar {
         if (this.inBar(e.target)) this.win.setTimeout(() => this.focusChanged(), 0);
         break;
       case "popupshowing":
-        this.popupShowing(/** @type {PopupTarget | null} */ (e.target));
+        this.popupShowing(e.target as PopupTarget | null);
         break;
       case "popuphidden":
-        this.popupHidden(/** @type {PopupTarget | null} */ (e.target));
+        this.popupHidden(e.target as PopupTarget | null);
         break;
       case "PopupNotificationsBeforeAnchor":
-        this.beforeAnchor(/** @type {Element} */ (e.target));
+        this.beforeAnchor(e.target as Element);
         break;
       case "mousedown":
         this.pressed(e.target);
@@ -266,10 +256,8 @@ export class Toolbar {
   /**
    * Reason a: the URL bar is about to take focus. Revealed now, before `focus()` runs, so focus
    * lands on a laid-out field. If it is still not visible, the toolbar comes back (decision 13).
-   * @private
-   * @param {Element} target
    */
-  beforeUrlbarFocus(target) {
+  private beforeUrlbarFocus(target: Element) {
     const urlbar = this.win.gURLBar;
     if (!target?.closest?.("#urlbar") || !this.inBar(target)) return;
     this.hold("urlbar", "minimal");
@@ -282,10 +270,8 @@ export class Toolbar {
   /**
    * The safety net (decision 13): what had to be revealed is still not visible, so the toolbar
    * comes back for good, before Firefox focuses or anchors to it.
-   * @private
-   * @param {string} text
    */
-  revealFailed(text) {
+  private revealFailed(text: string) {
     this.host.log(text);
     console.error(`vimma: ${text}`);
     Toolbar.setHidden(false);
@@ -296,10 +282,8 @@ export class Toolbar {
    * F6 and shift+F6 move focus between the page and the URL bar through the focus manager
    * (EventStateManager), which skips a collapsed bar and fires no `beforefocus`: reveal the
    * minimal bar first, as F11's toolbox does on F6 (FullScreen._keyToggleCallback).
-   * @private
-   * @param {KeyboardEvent} e
    */
-  keyDown(e) {
+  private keyDown(e: KeyboardEvent) {
     if (e.key !== "F6" || e.ctrlKey || e.altKey || e.metaKey) return;
     if (!this.applies || this.win.gURLBar?.focused) return;
     this.hold("f6", "minimal");
@@ -310,9 +294,8 @@ export class Toolbar {
    * Reasons a and b: the URL bar (focused, or its results open) asks for minimal; focus on an
    * item of the bar for the size that shows it: the site's identity and the prompts' icons in
    * the prompt bar, the buttons only in the full one.
-   * @private
    */
-  focusChanged() {
+  private focusChanged() {
     const urlbar = this.win.gURLBar;
     if (urlbar?.focused || urlbar?.view?.isOpen) this.hold("urlbar", "minimal");
     else this.release("urlbar");
@@ -326,10 +309,8 @@ export class Toolbar {
    * prompt's icon takes focus from the field, or closes the prompt hanging from it, before the
    * click lands: the bar keeps its size until the button is up, so the click reaches the icon,
    * whose panel then holds the bar (reason d).
-   * @private
-   * @param {EventTarget | null} target
    */
-  pressed(target) {
+  private pressed(target: EventTarget | null) {
     if (this.shown && this.inBar(target)) this.hold("pointer", this.shown);
   }
 
@@ -337,17 +318,14 @@ export class Toolbar {
    * The size of bar that shows `node`: the minimal bar holds the URL field and its suggestions;
    * the prompt bar the rest of the field (the site's identity, the prompts' icons, page
    * actions); the full bar everything else.
-   * @private
-   * @param {Element} node
-   * @returns {Size}
    */
-  sizeFor(node) {
+  private sizeFor(node: Element): Size {
     if (!node.closest("#urlbar")) return "full";
     return node.closest(IN_FIELD) ? "minimal" : "prompt";
   }
 
-  /** Reason c: a doorhanger is about to anchor in the bar. @private @param {Element} anchor */
-  beforeAnchor(anchor) {
+  /** Reason c: a doorhanger is about to anchor in the bar. */
+  private beforeAnchor(anchor: Element) {
     if (!this.inBar(anchor)) return;
     this.anchoring = true;
     try {
@@ -362,8 +340,7 @@ export class Toolbar {
     this.win.setTimeout(() => this.doorhangerClosed(), AWAIT_POPUP_MS);
   }
 
-  /** @private */
-  doorhangerClosed() {
+  private doorhangerClosed() {
     if ((this.win.PopupNotifications?.panel.state ?? "closed") === "closed") {
       this.release("doorhanger");
     }
@@ -372,15 +349,13 @@ export class Toolbar {
   /**
    * Reason d: a panel or menu anchored in the bar holds it at the size its anchor needs, until
    * it closes, as F11's toolbox does (FullScreen._setPopupOpen).
-   * @private
-   * @param {PopupTarget | null} popup
    */
-  popupShowing(popup) {
+  private popupShowing(popup: PopupTarget | null) {
     if (popup?.localName === "tooltip") return;
     const anchor = popup?.anchorNode ?? popup?.triggerNode;
     if (!this.inBar(anchor)) return;
     // inBar is true only for a node with `closest`, which only an element has.
-    this.hold(popup, this.sizeFor(/** @type {Element} */ (anchor)));
+    this.hold(popup, this.sizeFor(anchor as Element));
     for (const key of [...this.awaiting]) {
       this.awaiting.delete(key);
       this.reasons.delete(key);
@@ -388,8 +363,7 @@ export class Toolbar {
     this.update();
   }
 
-  /** @private @param {PopupTarget | null} popup */
-  popupHidden(popup) {
+  private popupHidden(popup: PopupTarget | null) {
     this.release(popup);
     // A doorhanger that moves to another anchor hides and opens again: look after that.
     if (popup === this.win.PopupNotifications?.panel) {
@@ -397,23 +371,17 @@ export class Toolbar {
     }
   }
 
-  /** @private */
-  focusInBar() {
+  private focusInBar() {
     const focused = this.focusedElement();
     return !!focused && this.inBar(focused);
   }
 
-  /** @private @returns {Element | null} */
-  focusedElement() {
+  private focusedElement(): Element | null {
     return this.win.document.commandDispatcher?.focusedElement ?? null;
   }
 
-  /**
-   * @private
-   * @param {(EventTarget & { closest?: Element["closest"] }) | null | undefined} node  only an
-   *   element has `closest`; any other target is outside the bar
-   */
-  inBar(node) {
+  /** @param node  only an element has `closest`; any other target is outside the bar */
+  private inBar(node: (EventTarget & { closest?: Element["closest"] }) | null | undefined) {
     return !!node?.closest?.("#nav-bar");
   }
 }

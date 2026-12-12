@@ -174,7 +174,7 @@ add_task(async function the_help_overlay_marks_and_lists_an_override() {
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("?", { shiftKey: true });
-  // help-overlay.mjs: a modal <dialog>.
+  // help-overlay.mts: a modal <dialog>.
   const help = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
   await until(() => !!help()?.open, "ctrl+b ? opens the overlay");

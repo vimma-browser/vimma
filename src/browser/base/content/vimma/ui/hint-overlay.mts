@@ -9,32 +9,38 @@
 // in a layer of its own beside it (docs/specs/element-focus.md, decision 6), and `gs` the scroll
 // area it chose for a moment (docs/specs/scroll-area.md, decision 8).
 
-/** @import { Hint } from "../core/hints.mjs" */
-/** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
+import type { Hint } from "../core/hints.mjs";
+import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 
 export const HINT_OVERLAY_ID = "vimma-hints";
 export const ELEMENT_OUTLINE_ID = "vimma-element";
 export const SCROLL_AREA_OUTLINE_ID = "vimma-scroll-area";
 const STYLESHEET = "chrome://browser/skin/vimma/hints.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-/** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
-const styled = new WeakSet();
+/** windows our stylesheet is loaded into */
+const styled: WeakSet<BrowserWindow> = new WeakSet();
 
 export class HintOverlay {
-  /** @param {BrowserWindow} win  a browser window */
-  constructor(win) {
+  declare win: BrowserWindow;
+  declare layer: HTMLElement | null;
+  /** label → its element, of the hints shown */
+  declare labels: Map<string, HTMLElement>;
+  /** target → its element, of every one drawn */
+  declare byTarget: Map<HintTarget, HTMLElement>;
+  /** the element-focus outline's layer */
+  declare ring: HTMLElement | null;
+  /** the scroll area outline's layer, while it shows */
+  declare area: HTMLElement | null;
+  declare areaTimer: number;
+
+  /** @param win  a browser window */
+  constructor(win: BrowserWindow) {
     this.win = win;
-    /** @type {HTMLElement | null} */
     this.layer = null;
-    /** @type {Map<string, HTMLElement>} label → its element, of the hints shown */
     this.labels = new Map();
-    /** @type {Map<HintTarget, HTMLElement>} target → its element, of every one drawn */
     this.byTarget = new Map();
-    /** @type {HTMLElement | null} the element-focus outline's layer */
     this.ring = null;
-    /** @type {HTMLElement | null} the scroll area outline's layer, while it shows */
     this.area = null;
-    /** @type {number} */
     this.areaTimer = 0;
   }
 
@@ -48,30 +54,29 @@ export class HintOverlay {
    * Outlines a text block: a ring just outside its border box, in chrome over the page. Called
    * again as the block moves (a scroll, `j`), it moves the same ring; a null box (the block is
    * scrolled out of its frame) hides it until the next.
-   * @param {MozBrowser} browser
-   * @param {{ x: number, y: number, width: number, height: number } | null} box  in the top
-   *   frame's CSS pixels
+   * @param box  in the top frame's CSS pixels
    */
-  outline(browser, box) {
+  outline(
+    browser: MozBrowser,
+    box: { x: number; y: number; width: number; height: number } | null,
+  ) {
     // The selected tab's <browser>, so in the document: a tab switch ends the session first.
-    const parent = /** @type {ParentNode} */ (
-      browser.closest(".browserStack") ?? browser.parentNode
-    );
+    const parent = (browser.closest(".browserStack") ?? browser.parentNode) as ParentNode;
     if (this.ring?.parentNode !== parent) this.clearOutline();
     this.#style();
     const doc = this.win.document;
     if (!this.ring) {
-      const layer = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "div"));
+      const layer = doc.createElementNS(HTML_NS, "div") as HTMLElement;
       layer.id = ELEMENT_OUTLINE_ID;
       // The status bar says what is focused (m7-a11y); the ring is a picture of where.
       layer.setAttribute("aria-hidden", "true");
-      const ring = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "div"));
+      const ring = doc.createElementNS(HTML_NS, "div") as HTMLElement;
       ring.className = "vimma-element-ring";
       layer.append(ring);
       parent.append(layer);
       this.ring = layer;
     }
-    const ring = /** @type {HTMLElement} */ (this.ring.firstElementChild);
+    const ring = this.ring.firstElementChild as HTMLElement;
     ring.hidden = !box;
     if (!box) return;
     const zoom = Number(browser.fullZoom) || 1;
@@ -85,23 +90,22 @@ export class HintOverlay {
   /**
    * Outlines the scroll area `gs` chose for `ms`, then removes the outline; a later call
    * replaces it.
-   * @param {MozBrowser} browser
-   * @param {{ x: number, y: number, width: number, height: number }} box  in the top frame's
-   *   CSS pixels
-   * @param {number} ms
+   * @param box  in the top frame's CSS pixels
    */
-  flashArea(browser, box, ms) {
+  flashArea(
+    browser: MozBrowser,
+    box: { x: number; y: number; width: number; height: number },
+    ms: number,
+  ) {
     this.clearArea();
-    const parent = /** @type {ParentNode} */ (
-      browser.closest(".browserStack") ?? browser.parentNode
-    );
+    const parent = (browser.closest(".browserStack") ?? browser.parentNode) as ParentNode;
     this.#style();
     const doc = this.win.document;
-    const layer = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "div"));
+    const layer = doc.createElementNS(HTML_NS, "div") as HTMLElement;
     layer.id = SCROLL_AREA_OUTLINE_ID;
     // The status bar says an area is chosen; the outline is a picture of which.
     layer.setAttribute("aria-hidden", "true");
-    const ring = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "div"));
+    const ring = doc.createElementNS(HTML_NS, "div") as HTMLElement;
     ring.className = "vimma-scroll-area-ring";
     const zoom = Number(browser.fullZoom) || 1;
     // Just inside the area, so an area that fills the page keeps its whole outline in view.
@@ -131,11 +135,14 @@ export class HintOverlay {
 
   /**
    * Draws a label at the top left of each target.
-   * @param {MozBrowser} browser  the <browser> the targets belong to
-   * @param {readonly Hint<HintTarget>[]} hints
-   * @param {"lower" | "upper"} [labelCase]  the case the labels are drawn in (core hintLabelCase)
+   * @param browser  the <browser> the targets belong to
+   * @param labelCase  the case the labels are drawn in (core hintLabelCase)
    */
-  show(browser, hints, labelCase = "upper") {
+  show(
+    browser: MozBrowser,
+    hints: readonly Hint<HintTarget>[],
+    labelCase: "lower" | "upper" = "upper",
+  ) {
     this.#draw(
       browser,
       hints.map((h) => h.target),
@@ -147,11 +154,10 @@ export class HintOverlay {
   /**
    * Text filtering (docs/specs/hint-text-filter.md): a box on every target of the session, so
    * that a filter can show any of them again, with numbers on those `hints` holds.
-   * @param {MozBrowser} browser
-   * @param {readonly HintTarget[]} all  every target, in reading order
-   * @param {readonly Hint<HintTarget>[]} hints  the targets the filter leaves, numbered
+   * @param all  every target, in reading order
+   * @param hints  the targets the filter leaves, numbered
    */
-  showText(browser, all, hints) {
+  showText(browser: MozBrowser, all: readonly HintTarget[], hints: readonly Hint<HintTarget>[]) {
     this.#draw(browser, all, "upper");
     this.relabel(hints);
   }
@@ -159,9 +165,9 @@ export class HintOverlay {
   /**
    * Shows `hints` with their labels and hides every other box: after a filter key the targets
    * left are numbered again (decision 8). The boxes stay where they were drawn.
-   * @param {readonly Hint<HintTarget>[]} hints  targets drawn by `show` or `showText`
+   * @param hints  targets drawn by `show` or `showText`
    */
-  relabel(hints) {
+  relabel(hints: readonly Hint<HintTarget>[]) {
     for (const el of this.byTarget.values()) el.hidden = true;
     this.labels.clear();
     for (const { label, target } of hints) {
@@ -174,16 +180,11 @@ export class HintOverlay {
     }
   }
 
-  /**
-   * @param {MozBrowser} browser
-   * @param {readonly HintTarget[]} targets
-   * @param {"lower" | "upper"} labelCase
-   */
-  #draw(browser, targets, labelCase) {
+  #draw(browser: MozBrowser, targets: readonly HintTarget[], labelCase: "lower" | "upper") {
     this.hide();
     const doc = this.win.document;
     this.#style();
-    const layer = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "div"));
+    const layer = doc.createElementNS(HTML_NS, "div") as HTMLElement;
     layer.id = HINT_OVERLAY_ID;
     layer.dataset.case = labelCase;
     // Labels drawn over a page are a picture of where to type, thousands of them: out of the
@@ -194,7 +195,7 @@ export class HintOverlay {
     const zoom = Number(browser.fullZoom) || 1;
     const fragment = doc.createDocumentFragment();
     for (const target of targets) {
-      const el = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "span"));
+      const el = doc.createElementNS(HTML_NS, "span") as HTMLElement;
       el.className = "vimma-hint";
       el.style.left = `${Math.round(target.rect.x * zoom)}px`;
       el.style.top = `${Math.round(target.rect.y * zoom)}px`;
@@ -204,17 +205,12 @@ export class HintOverlay {
     }
     layer.append(fragment);
     // The selected tab's <browser>, so in the document: a tab switch cancels the hints first.
-    /** @type {ParentNode} */ (browser.closest(".browserStack") ?? browser.parentNode).append(
-      layer,
-    );
+    ((browser.closest(".browserStack") ?? browser.parentNode) as ParentNode).append(layer);
     this.layer = layer;
   }
 
-  /**
-   * Hides the labels that do not start with `typed` and marks the typed part of the others.
-   * @param {string} typed
-   */
-  filter(typed) {
+  /** Hides the labels that do not start with `typed` and marks the typed part of the others. */
+  filter(typed: string) {
     for (const [label, el] of this.labels) {
       const match = label.startsWith(typed);
       el.hidden = !match;
@@ -232,12 +228,7 @@ export class HintOverlay {
     this.byTarget.clear();
   }
 
-  /**
-   * @param {HTMLElement} el
-   * @param {string} label
-   * @param {string} typed
-   */
-  #fill(el, label, typed) {
+  #fill(el: HTMLElement, label: string, typed: string) {
     const doc = this.win.document;
     const done = doc.createElementNS(HTML_NS, "span");
     done.className = "vimma-hint-typed";

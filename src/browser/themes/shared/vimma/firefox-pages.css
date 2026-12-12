@@ -5,7 +5,7 @@
 /* Firefox's own pages and dialogs in the theme's colours (docs/specs/firefox-surfaces-theme.md):
  * Settings, Add-ons, Downloads, Troubleshooting, about:config, Tab Overview and the other
  * privileged pages a tab shows, the dialogs those pages open, and the prompts and print settings
- * that open over a tab or as a window of their own. Loaded by ui/theme-host.mjs into each such
+ * that open over a tab or as a window of their own. Loaded by ui/theme-host.mts into each such
  * document with the token sheet and focus.css; the window's sheets do not reach them.
  * These documents draw from Firefox's design-system tokens (tokens-shared.css, tokens-brand.css,
  * in-content/common-shared.css), which this sheet points at Vimma's, as about:vimma lays them
@@ -86,7 +86,7 @@
     --button-text-color-hover: var(--vimma-fg) !important;
     --button-text-color-active: var(--vimma-fg) !important;
     /* Nova outlines them in the accent, which makes each look like the main button; they are
-     * bordered --vimma-muted, as a prompt in a window of its own draws them (theme-host.mjs,
+     * bordered --vimma-muted, as a prompt in a window of its own draws them (theme-host.mts,
      * DIALOG_BUTTON_RULES) and as fields are. */
     --button-border-color: var(--vimma-muted) !important;
 
@@ -133,7 +133,7 @@
   /* The import wizard (Settings, Import browser data) is an HTML <dialog> in the page, painted
    * from --dialog-background-color and --dialog-border-color (preferences.css) with the UA's
    * CanvasText: a dialog's surface, as above. Its browser list is themed from inside the
-   * wizard's shadow root (theme-host.mjs, WIZARD_RULES). */
+   * wizard's shadow root (theme-host.mts, WIZARD_RULES). */
   #migrationWizardDialog {
     --dialog-background-color: var(--vimma-bg-dark) !important;
     --dialog-border-color: var(--vimma-muted) !important;
@@ -151,7 +151,7 @@
  * 2, 3 and 6): Firefox Labs, the data collection group (no telemetry uploads), the extension and
  * feature recommendation switches (the cfr provider is off), the connect.mozilla.org link no pref
  * sets, and the Firefox Home content group while Vimma's start page replaces Firefox Home
- * (theme-host.mjs sets vimma-startpage from vimma.startpage.newtab). Outside the high-contrast
+ * (theme-host.mts sets vimma-startpage from vimma.startpage.newtab). Outside the high-contrast
  * block, so these stay hidden there too (decision 7). Firefox rewrites the Labs button's
  * `hidden` (firefoxLabs.mjs), hence CSS. Both the redesigned groups and the legacy markup
  * Firefox keeps for unmigrated panes are named. */
@@ -212,7 +212,7 @@
  * opens (Change Primary Password, the exceptions lists, Fonts, Connection Settings and the
  * others) are documents of their own in a SubDialog frame, which #preferences-root does not
  * reach, so every themed dialog is named as well: those, a page's prompt over a tab and a prompt
- * in a window of its own, whose native buttons theme-host.mjs squares (DIALOG_BUTTON_RULES). */
+ * in a window of its own, whose native buttons theme-host.mts squares (DIALOG_BUTTON_RULES). */
 #preferences-root,
 :root:is([subdialog], :has(> #commonDialog)) {
   --border-radius-xsmall: 0px !important;

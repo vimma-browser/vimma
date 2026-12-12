@@ -131,7 +131,7 @@ const promptPanel = () => /** @type {XULPopupElement} */ (PopupNotifications.pan
 const promptEl = () =>
   /** @type {MozPopupNotification} */ (PopupNotifications.panel.firstElementChild);
 /**
- * A prompt's keys line (toolbar.mjs adds it), null before the first.
+ * A prompt's keys line (toolbar.mts adds it), null before the first.
  * @param {Element} n
  */
 const hintOf = (n) => n.querySelector(".vimma-prompt-keys");
