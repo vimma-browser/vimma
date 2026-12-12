@@ -13,25 +13,23 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { gotoItems, tabById } from "./goto.mjs";
 import { isPrivateBrowsing, isPrivateWorkspace } from "./private-ops.mjs";
 
-/** @import { PickerItem } from "../core/picker.mjs" */
-/** @import { ClosedTab, ClosedWindow } from "../core/tabsearch.mjs" */
+import type { PickerItem } from "../core/picker.mjs";
+import type { ClosedTab, ClosedWindow } from "../core/tabsearch.mjs";
 
-const lazy = /** @type {Lazy<"BrowserWindowTracker" | "SessionStore">} */ ({});
+const lazy = {} as Lazy<"BrowserWindowTracker" | "SessionStore">;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 });
 
-/** @param {EarlyBrowserWindow} w */
-const isBrowserWindow = (w) => !w.closed && w.toolbar?.visible !== false && !!w.gBrowser;
+const isBrowserWindow = (w: EarlyBrowserWindow) =>
+  !w.closed && w.toolbar?.visible !== false && !!w.gBrowser;
 
 /**
  * The windows tab search lists, this one first, then the rest most recent first. Live grep's
- * wider scopes take the same windows (host/grep.mjs).
- * @param {BrowserWindow} win
- * @returns {BrowserWindow[]}
+ * wider scopes take the same windows (host/grep.mts).
  */
-export function windowsFrom(win) {
+export function windowsFrom(win: BrowserWindow): BrowserWindow[] {
   const others = lazy.BrowserWindowTracker.orderedWindows.filter(
     (w) => w !== win && isBrowserWindow(w),
   );
@@ -40,9 +38,8 @@ export function windowsFrom(win) {
 
 /**
  * The URL of a closed tab's saved state: its current history entry.
- * @param {SessionTabState | undefined} state
  */
-function closedUrl(state) {
+function closedUrl(state: SessionTabState | undefined) {
   const entries = state?.entries ?? [];
   const entry = entries[(state?.index ?? entries.length) - 1] ?? entries.at(-1);
   return entry?.url ?? "";
@@ -51,10 +48,8 @@ function closedUrl(state) {
 /**
  * Recently closed tabs on this side of the private line. SessionStore never keeps a private
  * tab closed in a normal window, and `private` restricts the windows it reads.
- * @param {boolean} inPrivate
- * @returns {ClosedTab[]}
  */
-function closedTabs(inPrivate) {
+function closedTabs(inPrivate: boolean): ClosedTab[] {
   const agentId = WorkspaceStore.agent?.id ?? null;
   const data = lazy.SessionStore.getClosedTabData({ private: inPrivate });
   return data.map((c) => {
@@ -74,9 +69,8 @@ function closedTabs(inPrivate) {
 
 /**
  * Recently closed windows (never private ones: Firefox keeps none).
- * @returns {ClosedWindow[]}
  */
-function closedWindows() {
+function closedWindows(): ClosedWindow[] {
   const data = lazy.SessionStore.getClosedWindowData();
   return data.map((w) => ({
     closedId: w.closedId,
@@ -88,15 +82,15 @@ function closedWindows() {
 
 /**
  * Everything tab search lists for `win`, and the window each open tab's row belongs to.
- * @param {BrowserWindow} win
- * @returns {{ items: PickerItem[], windowOf: Map<string, BrowserWindow> }}
  */
-export function tabSearchList(win) {
+export function tabSearchList(win: BrowserWindow): {
+  items: PickerItem[];
+  windowOf: Map<string, BrowserWindow>;
+} {
   const inPrivate = isPrivateWorkspace(win);
   const agentId = WorkspaceStore.agent?.id ?? null;
   const windows = windowsFrom(win).filter((w) => isPrivateWorkspace(w) === inPrivate);
-  /** @type {Map<string, BrowserWindow>} */
-  const windowOf = new Map();
+  const windowOf: Map<string, BrowserWindow> = new Map();
   const listed = windows.map((w) => {
     const items = gotoItems(w, { agentId, ...(inPrivate ? { name: PRIVATE_NAME } : {}) });
     for (const item of items) windowOf.set(item.tabId, w);
@@ -114,11 +108,10 @@ export function tabSearchList(win) {
 /**
  * Enter on an open tab's row: that window to the front, if it is another, and the tab selected
  * there; its workspace becomes current as for any selection (WindowWorkspaces' TabSelect).
- * @param {BrowserWindow} win  the window searching
- * @param {BrowserWindow | undefined} target  the row's window
- * @param {string} tabId
+ * @param win  the window searching
+ * @param target  the row's window
  */
-export function goToTab(win, target, tabId) {
+export function goToTab(win: BrowserWindow, target: BrowserWindow | undefined, tabId: string) {
   const into = target && !target.closed ? target : win;
   const tab = tabById(into, tabId);
   if (!tab) return;
@@ -129,14 +122,14 @@ export function goToTab(win, target, tabId) {
 /**
  * Enter on a recently closed row: the tab reopens in this window (its container, so its
  * workspace, comes with its saved state) and is selected; a closed window reopens. Live grep's
- * closed rows reopen the same way (host/grep.mjs).
- * @param {BrowserWindow} win
- * @param {string} id  `closed:<closedId>` or `closedwin:<closedId>`
- * @returns {MozTabbrowserTab | ChromeWindow | undefined} the reopened tab or window; undefined
- *   when the entry is gone (restored or
- *   forgotten since it was listed)
+ * closed rows reopen the same way (host/grep.mts). Returns the reopened tab or window; undefined
+ * when the entry is gone (restored or forgotten since it was listed).
+ * @param id  `closed:<closedId>` or `closedwin:<closedId>`
  */
-export function reopenClosed(win, id) {
+export function reopenClosed(
+  win: BrowserWindow,
+  id: string,
+): MozTabbrowserTab | ChromeWindow | undefined {
   const m = /^closed(win)?:(\d+)$/.exec(id);
   if (!m) return undefined;
   const closedId = Number(m[2]);

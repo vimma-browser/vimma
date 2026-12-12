@@ -21,10 +21,10 @@ import {
 import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { privateTabCount } from "./private-ops.mjs";
 
-/** @import { InstallType } from "../core/updates.mjs" */
-/** @import { WindowState } from "./VimmaHost.sys.mjs" */
+import type { InstallType } from "../core/updates.mjs";
+import type { WindowState } from "./VimmaHost.sys.mjs";
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
@@ -32,18 +32,18 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** Firefox's restart sets it in SessionStore's quit-application; a plain quit does not. */
 const RESUME_PREF = "browser.sessionstore.resume_session_once";
 
-/**
- * What quits; Services.startup outside tests.
- * @typedef {{ quit(mode: number): void, readonly attemptingQuit: boolean,
- *   restartInSafeMode(mode: number): void }} Startup
- */
+/** What quits; Services.startup outside tests. */
+export interface Startup {
+  quit(mode: number): void;
+  readonly attemptingQuit: boolean;
+  restartInSafeMode(mode: number): void;
+}
 
 /**
  * Starts relaunchCommand's process and does not wait for it (security.md C2: its only caller is
  * startRelaunch, with relaunchCommand's program and arguments).
- * @param {string} program @param {string[]} args
  */
-function runDetached(program, args) {
+function runDetached(program: string, args: string[]) {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   file.initWithPath(program);
   const proc = Cc["@mozilla.org/process/util;1"].createInstance(Ci.nsIProcess);
@@ -53,22 +53,20 @@ function runDetached(program, args) {
   proc.runw(false, args, args.length);
 }
 
-/** @type {Startup | null} */
-let startupOverride = null;
+let startupOverride: Startup | null = null;
 let spawn = runDetached;
 /** The AppImage to start once the quit is certain; null when no relaunch waits. */
-let relaunchPath = /** @type {string | null} */ (null);
+let relaunchPath: string | null = null;
 
 /** The test hooks below work only in automation (`Cu.isInAutomation`), never in a release. */
 const inAutomation = () =>
-  /** @type {{ Cu?: { isInAutomation?: unknown } }} */ (globalThis).Cu?.isInAutomation === true;
+  (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
 
 /** Services, with the members this module uses that the typings leave out. */
 const services = Services;
-const startup = () => /** @type {Startup} */ (startupOverride ?? services.startup);
+const startup = () => (startupOverride ?? services.startup) as Startup;
 
-/** @param {string} path */
-function isExecutableFile(path) {
+function isExecutableFile(path: string) {
   try {
     const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
     file.initWithPath(path);
@@ -109,8 +107,7 @@ const observer = () => startRelaunch();
  * too, until Sanitizer migrates it at the first shutdown that sanitizes.
  */
 function clearsHistoryOnClose() {
-  const on = (/** @type {string} */ name, /** @type {boolean} */ fallback) =>
-    Services.prefs.getBoolPref(name, fallback);
+  const on = (name: string, fallback: boolean) => Services.prefs.getBoolPref(name, fallback);
   return (
     on("privacy.sanitize.sanitizeOnShutdown", false) &&
     (on("privacy.clearOnShutdown_v2.browsingHistoryAndDownloads", true) ||
@@ -120,9 +117,9 @@ function clearsHistoryOnClose() {
 
 /**
  * Whether session restore brings the tabs back after restartVimma with this `appImage`.
- * @param {string | null} appImage  the AppImage it would start again, null for Firefox's restart
+ * @param appImage  the AppImage it would start again, null for Firefox's restart
  */
-export function tabsKeptBy(appImage) {
+export function tabsKeptBy(appImage: string | null) {
   return restartKeepsTabs({
     appImage: !!appImage,
     permanentPrivate: !!lazy.PrivateBrowsingUtils.permanentPrivateBrowsing,
@@ -133,9 +130,14 @@ export function tabsKeptBy(appImage) {
 /**
  * Restarts Vimma. Returns false when something cancelled it (an add-on, a page's beforeunload),
  * true when the restart is under way.
- * @param {{ installType: InstallType | null, appImage: string | null }} where
  */
-export function restartVimma({ installType, appImage }) {
+export function restartVimma({
+  installType,
+  appImage,
+}: {
+  installType: InstallType | null;
+  appImage: string | null;
+}) {
   if (relaunchPath) return true;
   const cancel = Cc["@mozilla.org/supports-PRBool;1"].createInstance(Ci.nsISupportsPRBool);
   Services.obs.notifyObservers(cancel, "quit-application-requested", "restart");
@@ -168,10 +170,11 @@ export const Restart = {
   /**
    * Test-only: a fake for what quits, and for what starts the relaunch process; null restores
    * Firefox's.
-   * @param {Startup | null} fakeStartup
-   * @param {((program: string, args: string[]) => void) | null} [fakeSpawn]
    */
-  _setStartup(fakeStartup, fakeSpawn = null) {
+  _setStartup(
+    fakeStartup: Startup | null,
+    fakeSpawn: ((program: string, args: string[]) => void) | null = null,
+  ) {
     if (!inAutomation()) throw new Error("test-only");
     startupOverride = fakeStartup;
     spawn = fakeSpawn ?? runDetached;
@@ -200,16 +203,14 @@ export const Restart = {
  * Restarts Vimma now (docs/specs/m6a-updater.md §5); says so when something cancelled it. An
  * AppImage starts its own file again, and only when this Vimma is the AppImage `$APPIMAGE`
  * names, never one it inherited the variable from.
- * @param {WindowState} s
  */
-export async function restartNow(s) {
+export async function restartNow(s: WindowState) {
   const appImage = await VimmaUpdates.ownAppImage();
   const going = restartVimma({ installType: appImage ? "appimage" : null, appImage });
   if (!going) s.notice.show("restart cancelled");
 }
 
-/** @param {WindowState} s */
-export function restartOrSay(s) {
+export function restartOrSay(s: WindowState) {
   restartNow(s).catch((e) => {
     console.error("vimma: :restart failed", e);
     s.notice.show(`restart failed: ${e?.message ?? e}`, { error: true });
@@ -219,9 +220,8 @@ export function restartOrSay(s) {
 /**
  * `:restart`: asks first when tabs would be lost (core restartConfirmation), as `:private close`
  * asks before it closes the private workspace.
- * @param {WindowState} s
  */
-export async function restartAsking(s) {
+export async function restartAsking(s: WindowState) {
   const appImage = await VimmaUpdates.ownAppImage();
   const question = restartConfirmation({
     privateTabs: privateTabCount(),
