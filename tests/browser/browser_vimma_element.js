@@ -503,7 +503,7 @@ function segment(id) {
 
 /**
  * Waits until segment `id` of the status bar passes `test`. The bar renders on the animation
- * frame after the host changes (ui/statusbar.mjs, schedule), so a frame's reply and the outline
+ * frame after the host changes (ui/statusbar.mts, schedule), so a frame's reply and the outline
  * it draws can come before the segment does; the live region is written in that same render.
  * @param {string} id
  * @param {(text: string | null) => boolean} test

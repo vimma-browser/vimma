@@ -61,7 +61,7 @@ function type(text, win = window) {
   for (const ch of text) EventUtils.synthesizeKey(ch, {}, win);
 }
 
-/** Live grep's dialog (ui/grep.mjs), once a window has made it. @param {Window} [win] */
+/** Live grep's dialog (ui/grep.mts), once a window has made it. @param {Window} [win] */
 const grepDialog = (win = window) =>
   /** @type {HTMLDialogElement | null} */ (win.document.getElementById("vimma-grep"));
 
@@ -621,7 +621,7 @@ add_task(async function test_the_downloads_picker_opens_with_its_rows() {
     Assert.ok(picker.textContent?.includes("report.txt"), "open in help mode: its row is drawn");
     Assert.strictEqual(s.downloads.segment(), null, "opening it cleared the segment's end");
     // `state.downloads` is the segment as drawn, and the bar draws at its next animation frame
-    // (statusbar.mjs, schedule): its frame was asked for when the end cleared, before this one.
+    // (statusbar.mts, schedule): its frame was asked for when the end cleared, before this one.
     await new Promise((resolve) => requestAnimationFrame(resolve));
     Assert.strictEqual(state().downloads, null, "no `↓` segment drawn");
   } finally {
