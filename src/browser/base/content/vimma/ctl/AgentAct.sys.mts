@@ -296,8 +296,8 @@ const titleOf = (browser: MozBrowser) => String(browser.contentTitle ?? "");
  */
 function watchDialogs(browser: MozTabBrowser) {
   const top = browser.browsingContext;
-  const seen = {
-    dialog: null as { type: string; text: string } | null,
+  const seen: { dialog: { type: string; text: string } | null; stop: () => void } = {
+    dialog: null,
     stop: () => Services.obs.removeObserver(observer, "common-dialog-loaded"),
   };
   const observer = (subject: unknown) => {
