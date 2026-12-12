@@ -705,7 +705,7 @@ describe("Vimma's chat (behaviour 42)", () => {
 // The review of Delivery 13: each finding with its test.
 describe("the review's findings", () => {
   test("m answers a write's question as the window reads its keys, a checkpoint without a grant count", () => {
-    // host/agent-ui.mjs passes noGrant for every checkpoint, and an API write is one.
+    // host/agent-ui.mts passes noGrant for every checkpoint, and an API write is one.
     expect(promptKey({ count: "" }, "m", { noGrant: true, more: true })).toEqual({
       kind: "answer",
       answer: { kind: "more" },

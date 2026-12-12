@@ -142,7 +142,7 @@ type PaneSplit = Extract<Panes["root"], { type: "split" }>;
 /** A pane of that tree, with its tab's panel id (core/panes.mjs Leaf). */
 type PaneLeaf = Extract<Panes["root"], { type: "leaf" }>;
 
-/** A window's live grep (host/grep.mjs); VimmaHost._grep(win) is undefined before VimmaHost starts the window. */
+/** A window's live grep (host/grep.mts); VimmaHost._grep(win) is undefined before VimmaHost starts the window. */
 type GrepSession = import("../../src/browser/base/content/vimma/host/grep.mjs").GrepSession;
 
 /** A group of the address bar's results, as search/UrlbarRows.sys.mjs reads Firefox's. */

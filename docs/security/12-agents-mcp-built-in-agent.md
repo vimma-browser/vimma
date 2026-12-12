@@ -277,8 +277,8 @@ core's Markdown tree, `agent-markdown.ts`; `ui/agent-chat-nav.mts`, find, the in
 `ui/agent-chat-key.mts`, the API key entry and its masked field;
 `ui/agent-chat-models.mts`, the model picker and setup, which checks a new endpoint with
 `checkEndpoint` and asks for its key only through the window, and whose `RESTRICTED` entry in
-`tools/layering/layers.ts` lets only `ui/agent-chat.mts` import it; `host/agent-chat-ops.mjs`,
-`host/agent-ui.mjs`):
+`tools/layering/layers.ts` lets only `ui/agent-chat.mts` import it; `host/agent-chat-ops.mts`,
+`host/agent-ui.mts`):
 Vimma's own chrome, a box in the side panel's slot, never a page. It shows the user's messages,
 the model's replies, a line per step and the gate's questions of its open conversation, so it
 holds text a page may have written (a reply quoting it, a tab's title or a button's words in a
@@ -303,7 +303,7 @@ for the user.
   A link is followed only by `gx` on the selected reply (agent-chat-v2 Behaviour 33, V19): the
   whole URL, as the URL parser writes it (a host in other scripts as punycode), is shown on the
   prompt line and opens only after the user's `y`; only an absolute `http` or `https` URL without
-  a user name or password opens, checked in core and again in `host/agent-chat-ops.mjs` where it
+  a user name or password opens, checked in core and again in `host/agent-chat-ops.mts` where it
   opens; it opens as the conversation's tab in the agent workspace's container, loaded with a
   null principal as an agent's `vimma_open` is, never in the user's own workspaces, so a link a
   page talked the model into writing reaches no cookie of the user's and nothing the agent could
@@ -343,7 +343,7 @@ for the user.
   [`a step the gate says nothing of shows the loop's own name for it`](../../packages/vimma-core/test/agent-chat.test.ts),
   [`a tool name the model made up stays on one line, cut short`](../../packages/vimma-core/test/agent-chat.test.ts)
 - M43. A question of the open conversation **must** show only in the window's prompt slot, an
-  element outside the transcript that only `host/agent-ui.mjs` fills from `AgentGate`, and in
+  element outside the transcript that only `host/agent-ui.mts` fills from `AgentGate`, and in
   one place at a time (the question line when the window is closed or open on another
   conversation). The slot **must** take keys only while focus is in the window and only once
   armed (`security.dialog_enable_delay`, M4), arming again whenever focus comes into the window

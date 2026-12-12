@@ -12,13 +12,13 @@ typed in the start page's address bar as a command line instead of a search. `Vi
 side of the JSWindowActor pair `actors/` registers: it checks the page reports (focus, clicks,
 mouse selections, text blocks, the PDF viewer's state and outline) and hands them to the host
 and `pdf-ops.mts`. `AgentGate.sys.mjs` is the agent gate: every agent command of `ctl/` and
-the built-in agent asks it, and it holds the questions the agent line (`agent-ui.mjs`) shows,
+the built-in agent asks it, and it holds the questions the agent line (`agent-ui.mts`) shows,
 the grants and `:mcp log` (`mcp-ops.mts`), beside `[mcp]` and full control's state.
 `host-services.mts` holds the
 commands of higher folders the host runs: the built-in agent's conversations, the agent-download
 test and `:route add`'s write to `config.toml`; and what the agent chat window it builds uses of
 them (the agent CLIs, the API keys, `config.toml`'s refusal and setup's write to it), which
-`agent-chat-ops.mjs` hands the window as `CHAT_SERVICES`. Only `host/` imports the registry,
+`agent-chat-ops.mts` hands the window as `CHAT_SERVICES`. Only `host/` imports the registry,
 which serves the agent's objects narrowed to the members used (no key, no CLI start, no ticket).
 
 **Entry points:** `VimmaHost.init(win)` and `VimmaHost.uninit(win)`, called by `vimma.js`;

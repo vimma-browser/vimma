@@ -8,7 +8,7 @@
  * desktop notification's text (15, 16, 23), the status bar's agent state (24), full control's
  * question (29 C) and `:control` (29 D), and the checkpoints' questions and notices, for
  * sending a form and paying (docs/specs/mcp-checkpoints.md). The browser's ui/agent-prompt.mts draws it and
- * host/agent-ui.mjs runs it; every value here is plain text, set as text there (security.md C1).
+ * host/agent-ui.mts runs it; every value here is plain text, set as text there (security.md C1).
  */
 
 import { AGENT_GLYPH, FORM_ALLOWANCE_SENDS, isBuiltinConn } from "./agent.ts";
@@ -1451,7 +1451,7 @@ function checkpointLine(q: Asked, who: Part[], slot: boolean): { parts: Part[]; 
       return { parts, hint: "y keep it unscanned · n delete" };
     }
     // The slot takes every key while its window has focus, so `:` there opens the text itself
-    // (host/agent-ui.mjs) and `:mcp request` cannot be typed (issue #1788).
+    // (host/agent-ui.mts) and `:mcp request` cannot be typed (issue #1788).
     const show = slot ? ": shows the text" : ":mcp request shows the text";
     return { parts, hint: `y save it · n stop · ${show}` };
   }
