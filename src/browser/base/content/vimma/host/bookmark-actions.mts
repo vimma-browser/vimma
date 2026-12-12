@@ -33,29 +33,25 @@ import {
 } from "./bookmark-ops.mjs";
 import { splitPane } from "./pane-ops.mjs";
 
-/** @import { BookmarksEffect, Folder } from "../core/bookmarks.mjs" */
-/** @import { Scope } from "./bookmark-ops.mjs" */
-/** @import { RenamePrompt } from "../ui/rename-prompt.mjs" */
-/** @import { WindowState } from "./VimmaHost.sys.mjs" */
-/** @import { BookmarksPanel } from "../ui/bookmarks-panel.mjs" */
-/** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
+import type { BookmarksEffect, Folder } from "../core/bookmarks.mjs";
+import type { Scope } from "./bookmark-ops.mjs";
+import type { RenamePrompt } from "../ui/rename-prompt.mjs";
+import type { WindowState } from "./VimmaHost.sys.mjs";
+import type { BookmarksPanel } from "../ui/bookmarks-panel.mjs";
+import type { BookmarkItem } from "../core/bookmark-open.mjs";
 
-/**
- * @typedef {object} BookmarkContext
- * @property {BrowserWindow} win
- * @property {RenamePrompt} prompt
- * @property {BookmarksPanel} panel
- * @property {(text: string) => void} say  the notice
- */
+interface BookmarkContext {
+  win: BrowserWindow;
+  prompt: RenamePrompt;
+  panel: BookmarksPanel;
+  /** The notice. */
+  say: (text: string) => void;
+}
 
 const NOT_BOOKMARKABLE = "bookmark: only http, https, file and about: pages";
 
-/**
- * Runs a Places change and says its outcome (or its error) on the notice.
- * @param {BookmarkContext} ctx
- * @param {() => Promise<string | null | void>} change
- */
-function apply(ctx, change) {
+/** Runs a Places change and says its outcome (or its error) on the notice. */
+function apply(ctx: BookmarkContext, change: () => Promise<string | null | void>) {
   change()
     .then((said) => said && ctx.say(said))
     .catch((e) => {
@@ -67,17 +63,13 @@ function apply(ctx, change) {
 /**
  * Tab completion of a path from folder `base` of the scope's tree; `@` completes workspace
  * names, then their folders (spec decision 11).
- * @param {Scope} scope
- * @param {string} base
  */
-const completer = (scope, base) => (/** @type {string} */ before) =>
+const completer = (scope: Scope, base: string) => (before: string) =>
   completeWorkspacePath({ current: scope.tree, workspaces: scope.workspaces }, base, before);
 
-/**
- * How the notice names the top of the tree: "@work", "the bookmarks toolbar".
- * @param {Folder} tree
- */
-const topName = (tree) => (tree.root === "workspace" ? rootLabel(tree) : `the ${rootLabel(tree)}`);
+/** How the notice names the top of the tree: "@work", "the bookmarks toolbar". */
+const topName = (tree: Folder) =>
+  tree.root === "workspace" ? rootLabel(tree) : `the ${rootLabel(tree)}`;
 
 /**
  * `ctrl+b a` and `:bookmark [path]`: files the selected page under a typed path from the
@@ -85,10 +77,8 @@ const topName = (tree) => (tree.root === "workspace" ? rootLabel(tree) : `the ${
  * `@name/…`: another workspace's). Already bookmarked, it says where and offers to move or
  * rename that bookmark instead (spec decision 7); one outside every workspace folder is
  * offered at the top under its title.
- * @param {BookmarkContext} ctx
- * @param {string} [text]
  */
-export async function quickAdd(ctx, text) {
+export async function quickAdd(ctx: BookmarkContext, text?: string) {
   const page = currentPage(ctx.win);
   if (!page) {
     ctx.say(NOT_BOOKMARKABLE);
@@ -134,12 +124,8 @@ export async function quickAdd(ctx, text) {
   });
 }
 
-/**
- * Opens a prompt over the window's scope, read fresh (the `@name/` folders included).
- * @param {BookmarkContext} ctx
- * @param {(scope: Scope) => void} fn
- */
-function withScope(ctx, fn) {
+/** Opens a prompt over the window's scope, read fresh (the `@name/` folders included). */
+function withScope(ctx: BookmarkContext, fn: (scope: Scope) => void) {
   loadScope(ctx.win)
     .then((scope) => {
       if (ctx.panel.isOpen) fn(scope);
@@ -147,12 +133,8 @@ function withScope(ctx, fn) {
     .catch((e) => console.error("vimma: bookmarks could not be read", e));
 }
 
-/**
- * A folder's path for a prompt's label: `work/docs/`, or "" for the tree's top.
- * @param {Folder} tree
- * @param {string} guid
- */
-function where(tree, guid) {
+/** A folder's path for a prompt's label: `work/docs/`, or "" for the tree's top. */
+function where(tree: Folder, guid: string) {
   const names = folderPath(tree, guid);
   return names.length ? `${formatBookmarkPath(names)}/` : "";
 }
@@ -161,12 +143,13 @@ function where(tree, guid) {
  * Loads `url` in the panel's window (spec decision 6): this tab, a background tab (the
  * workspace's container, by the m3 routing), or a new split pane. `foreground`: the new tab is
  * selected, as `:tabnew`'s is (bookmark-open decision 3).
- * @param {BookmarkContext} ctx
- * @param {string} url
- * @param {"current" | "tab" | "vertical" | "horizontal"} at
- * @param {boolean} [foreground]
  */
-function openBookmark(ctx, url, at, foreground = false) {
+function openBookmark(
+  ctx: BookmarkContext,
+  url: string,
+  at: "current" | "tab" | "vertical" | "horizontal",
+  foreground = false,
+) {
   const win = ctx.win;
   if (at === "tab") {
     win.openTrustedLinkIn(url, "tab", { inBackground: !foreground });
@@ -193,16 +176,21 @@ function openBookmark(ctx, url, at, foreground = false) {
  * The bookmarks panel's Enter and l come here, and so do `:bookmarkopen` and `:bookmarktab`
  * (`from: "command"`, docs/specs/bookmark-open.md) with the guid of the bookmark the user
  * picked: typed text picks a stored bookmark and never becomes the URL.
- * @param {BookmarkContext} ctx
- * @param {string} guid
- * @param {"current" | "tab" | "vertical" | "horizontal"} where
- * @param {{ from?: "panel" | "command", listed?: string, page?: PageSeen }} [options]
- *   `from: "command"`: the new tab is in front and the refusals name the command; `listed`: the
- *   bookmark's URL when its row was listed, refused if it changed since;
- *   `page`: the tab and page the command was given on, which a bookmarklet must still run on
- *   (bookmark-open decision 6)
+ * Options: `from: "command"`: the new tab is in front and the refusals name the command;
+ * `listed`: the bookmark's URL when its row was listed, refused if it changed since; `page`: the
+ * tab and page the command was given on, which a bookmarklet must still run on (bookmark-open
+ * decision 6).
  */
-export async function openUserBookmark(ctx, guid, where, { from = "panel", listed, page } = {}) {
+export async function openUserBookmark(
+  ctx: BookmarkContext,
+  guid: string,
+  where: "current" | "tab" | "vertical" | "horizontal",
+  {
+    from = "panel",
+    listed,
+    page,
+  }: { from?: "panel" | "command"; listed?: string; page?: PageSeen } = {},
+) {
   const bm = await fetchBookmark(guid);
   if (!bm) {
     ctx.say("bookmark: it is no longer there");
@@ -241,41 +229,32 @@ export async function openUserBookmark(ctx, guid, where, { from = "panel", liste
   browser.focus();
 }
 
-/**
- * The tab and page a command or picker was asked on.
- * @typedef {{ browser: MozBrowser, uri: string }} PageSeen
- */
+/** The tab and page a command or picker was asked on. */
+type PageSeen = { browser: MozBrowser; uri: string };
 
-/**
- * The selected tab's page now, for openUserBookmark's `page`.
- * @param {BrowserWindow} win
- * @returns {PageSeen}
- */
-export function pageSeen(win) {
+/** The selected tab's page now, for openUserBookmark's `page`. */
+export function pageSeen(win: BrowserWindow): PageSeen {
   const browser = win.gBrowser.selectedBrowser;
   return { browser, uri: browser.currentURI?.spec ?? "" };
 }
 
-/**
- * Whether `browser` is the tab, still on the page, the command was given on.
- * @param {PageSeen} page
- * @param {MozBrowser} browser
- */
-const samePage = (page, browser) =>
+/** Whether `browser` is the tab, still on the page, the command was given on. */
+const samePage = (page: PageSeen, browser: MozBrowser) =>
   page.browser === browser && (browser.currentURI?.spec ?? "") === page.uri;
 
 /**
  * `:bookmarkopen [title]` (`where` "current") and `:bookmarktab [title]` ("tab"), docs/specs/
  * bookmark-open.md: every bookmark is read afresh; one titled exactly `text` opens at once
  * through openUserBookmark, several or a part of a title go to `pick` with the text as its
- * query, none is said on the notice.
- * @param {BookmarkContext} ctx
- * @param {string | undefined} text
- * @param {"current" | "tab"} where
- * @param {(items: BookmarkItem[], query: string, page: PageSeen) => void} pick  opens the
- *   bookmark picker; `page` is where the command was given
+ * query, none is said on the notice. `pick` opens the bookmark picker; its `page` is where the
+ * command was given.
  */
-export async function openBookmarkByTitle(ctx, text, where, pick) {
+export async function openBookmarkByTitle(
+  ctx: BookmarkContext,
+  text: string | undefined,
+  where: "current" | "tab",
+  pick: (items: BookmarkItem[], query: string, page: PageSeen) => void,
+) {
   const page = pageSeen(ctx.win);
   const items = bookmarkOpenItems(await loadAllBookmarks());
   const target = bookmarkOpenTarget(items, text);
@@ -287,12 +266,8 @@ export async function openBookmarkByTitle(ctx, text, where, pick) {
   }
 }
 
-/**
- * One effect of the bookmarks panel's keys.
- * @param {BookmarkContext} ctx
- * @param {BookmarksEffect} effect
- */
-export function runBookmarkEffect(ctx, effect) {
+/** One effect of the bookmarks panel's keys. */
+export function runBookmarkEffect(ctx: BookmarkContext, effect: BookmarksEffect) {
   const tree = ctx.panel.tree;
   if (!tree) return;
   // In a folder bookmarks.toml mirrors, the panel's changes refuse before their prompt opens
@@ -313,12 +288,8 @@ export function runBookmarkEffect(ctx, effect) {
   runEffect(ctx, effect);
 }
 
-/**
- * runBookmarkEffect, once a change is allowed.
- * @param {BookmarkContext} ctx
- * @param {BookmarksEffect} effect
- */
-function runEffect(ctx, effect) {
+/** runBookmarkEffect, once a change is allowed. */
+function runEffect(ctx: BookmarkContext, effect: BookmarksEffect) {
   switch (effect.type) {
     case "open":
       openBookmark(ctx, effect.url, effect.where);
@@ -398,15 +369,12 @@ function runEffect(ctx, effect) {
   }
 }
 
-/**
- * What the bookmark effects run with.
- * @param {WindowState} s
- */
-export function bookmarkContext(s) {
+/** What the bookmark effects run with. */
+export function bookmarkContext(s: WindowState) {
   return {
     win: s.win,
     prompt: s.rename,
     panel: s.bookmarks,
-    say: (/** @type {string} */ text) => s.notice.show(text),
+    say: (text: string) => s.notice.show(text),
   };
 }

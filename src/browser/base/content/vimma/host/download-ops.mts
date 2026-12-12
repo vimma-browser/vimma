@@ -31,13 +31,23 @@ import { refusedScheme } from "../core/pageurl.mjs";
 import { openUrl } from "./tab-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 
-/** @import { DownloadEndState, DownloadItem, DownloadOp, DownloadRecord, DownloadSegment } from "../core/downloads.mjs" */
+import type {
+  DownloadEndState,
+  DownloadItem,
+  DownloadOp,
+  DownloadRecord,
+  DownloadSegment,
+} from "../core/downloads.mjs";
 
-/**
- * @typedef {"AppConstants" | "DownloadHistory" | "DownloadIntegration" | "Downloads"
- *   | "DownloadsCommon" | "Integration" | "PrivateBrowsingUtils"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName =
+  | "AppConstants"
+  | "DownloadHistory"
+  | "DownloadIntegration"
+  | "Downloads"
+  | "DownloadsCommon"
+  | "Integration"
+  | "PrivateBrowsingUtils";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
@@ -61,8 +71,7 @@ const PROGRESS_MS = 1000;
 const ids = new WeakMap();
 let nextId = 1;
 
-/** @param {DownloadListEntry} download */
-function idOf(download) {
+function idOf(download: DownloadListEntry) {
   let id = ids.get(download);
   if (id === undefined) {
     id = nextId++;
@@ -71,17 +80,17 @@ function idOf(download) {
   return id;
 }
 
-/** @param {DownloadError | null | undefined} error  a Downloads.Error, or null */
-function errorOf(error) {
+/** @param error  a Downloads.Error, or null */
+function errorOf(error: DownloadError | null | undefined) {
   if (!error) return null;
-  /** @type {"parental" | "reputation" | "contentAnalysis" | "failed"} */
-  const kind = error.becauseBlockedByParentalControls
-    ? "parental"
-    : error.becauseBlockedByReputationCheck
-      ? "reputation"
-      : error.becauseBlockedByContentAnalysis
-        ? "contentAnalysis"
-        : "failed";
+  const kind: "parental" | "reputation" | "contentAnalysis" | "failed" =
+    error.becauseBlockedByParentalControls
+      ? "parental"
+      : error.becauseBlockedByReputationCheck
+        ? "reputation"
+        : error.becauseBlockedByContentAnalysis
+          ? "contentAnalysis"
+          : "failed";
   return {
     kind,
     verdict: String(error.reputationCheckVerdict ?? ""),
@@ -93,19 +102,15 @@ function errorOf(error) {
  * What a picker row needs beyond the status bar: whether it is an agent download, another
  * workspace's name, and whether Firefox shows the file itself. Read once per state, not on every
  * progress chunk: the agent test and the MIME lookup cost more than the byte counts.
- * @typedef {{ key: string, agent: boolean, workspace: string | null, viewsInternally: boolean }}
- *   About
  */
-/** @type {WeakMap<DownloadListEntry, About>} */
-const abouts = new WeakMap();
+type About = { key: string; agent: boolean; workspace: string | null; viewsInternally: boolean };
+const abouts: WeakMap<DownloadListEntry, About> = new WeakMap();
 
 /**
  * The workspace whose container a session download came from, when it is not this window's
  * current one (decision 4). A history entry keeps no container, so it names none.
- * @param {BrowserWindow} win
- * @param {DownloadListEntry} d
  */
-function workspaceOf(win, d) {
+function workspaceOf(win: BrowserWindow, d: DownloadListEntry) {
   const ucid = d.source?.userContextId;
   if (!ucid) return null;
   // A conversation's container is the agent workspace's (docs/specs/agent-chat-v2.md V22).
@@ -117,9 +122,8 @@ function workspaceOf(win, d) {
 /**
  * Whether Firefox would show the finished file in a tab of its own (a PDF), as its panel decides
  * `openInSystemViewer` (DownloadsViewUI.sys.mjs, isCommandEnabled).
- * @param {DownloadListEntry} d
  */
-function viewsInternally(d) {
+function viewsInternally(d: DownloadListEntry) {
   if (!d.succeeded) return false;
   try {
     const type = lazy.DownloadsCommon.getMimeInfo(d)?.type;
@@ -129,12 +133,7 @@ function viewsInternally(d) {
   }
 }
 
-/**
- * @param {BrowserWindow} win
- * @param {DownloadListEntry} d
- * @returns {About}
- */
-function aboutOf(win, d) {
+function aboutOf(win: BrowserWindow, d: DownloadListEntry): About {
   const key = `${d.stopped}/${d.succeeded}/${d.target?.path ?? ""}`;
   const known = abouts.get(d);
   if (known && known.key === key) return known;
@@ -155,11 +154,8 @@ function aboutOf(win, d) {
  * A Firefox `Download` (toolkit/components/downloads/DownloadCore.sys.mjs), or a history entry
  * (DownloadHistory.sys.mjs, HistoryDownload: no byte counts, no referrer, no start time but its
  * Places visit's), as a core record. With `win`, the picker's fields are filled too.
- * @param {DownloadListEntry} d
- * @param {BrowserWindow | null} [win]
- * @returns {DownloadRecord}
  */
-export function recordOf(d, win = null) {
+export function recordOf(d: DownloadListEntry, win: BrowserWindow | null = null): DownloadRecord {
   const path = d.target?.path ?? "";
   const about = win ? aboutOf(win, d) : { agent: false, workspace: null, viewsInternally: false };
   const start = d.startTime
@@ -198,10 +194,8 @@ export function recordOf(d, win = null) {
 /**
  * The list a window shows (decision 3): a private window, its private session's downloads only;
  * a normal one, the profile's session downloads then the newest from history, as the Library.
- * @param {BrowserWindow} win
- * @returns {Promise<DownloadList>}
  */
-function listFor(win) {
+function listFor(win: BrowserWindow): Promise<DownloadList> {
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return lazy.Downloads.getList(lazy.Downloads.PRIVATE);
   }
@@ -218,43 +212,50 @@ function listFor(win) {
  * once (Behaviour 12 and 13).
  */
 export class DownloadWatch {
+  declare win: BrowserWindow;
+  declare emit: () => void;
+  declare say: (text: string) => void;
+  declare downloads: Set<DownloadListEntry>;
+  declare list: DownloadList | null;
+  declare view: DownloadListView<DownloadListEntry> | null;
+  declare current: DownloadSegment | null;
+  declare text: string;
+  declare destroyed: boolean;
+  /** each download's last state, for downloadEnds */
+  declare seen: Map<number, number>;
+  /** When the list was first read: a download already ended before it is not announced. */
+  declare since: number;
+  declare end: { state: DownloadEndState; at: number } | null;
+  /** the timer that takes `↓ done` away */
+  declare doneTimer: number | null;
+
   /**
-   * @param {BrowserWindow} win
-   * @param {() => void} emit  the segment changed
-   * @param {(text: string) => void} [say]  an announcement for the status bar's live region
+   * @param emit  the segment changed
+   * @param say  an announcement for the status bar's live region
    */
-  constructor(win, emit, say = () => {}) {
+  constructor(win: BrowserWindow, emit: () => void, say: (text: string) => void = () => {}) {
     this.win = win;
     this.emit = emit;
     this.say = say;
-    /** @type {Set<DownloadListEntry>} */
     this.downloads = new Set();
-    /** @type {DownloadList | null} */
     this.list = null;
     this.view = null;
-    /** @type {DownloadSegment | null} */
     this.current = null;
     this.text = "null";
     this.destroyed = false;
-    /** @type {Map<number, number>} each download's last state, for downloadEnds */
     this.seen = new Map();
-    /** When the list was first read: a download already ended before it is not announced. */
     this.since = Infinity;
-    /** @type {{ state: DownloadEndState, at: number } | null} */
     this.end = null;
-    /** @type {number | null} the timer that takes `↓ done` away */
     this.doneTimer = null;
     this.attach().catch(console.error);
   }
 
-  /** @private A view on the window's list, for the life of the window. */
-  async attach() {
+  /** A view on the window's list, for the life of the window. */
+  private async attach() {
     const view = {
-      /** @param {DownloadListEntry} d */
-      onDownloadAdded: (d) => (this.downloads.add(d), this.changed()),
+      onDownloadAdded: (d: DownloadListEntry) => (this.downloads.add(d), this.changed()),
       onDownloadChanged: () => this.changed(),
-      /** @param {DownloadListEntry} d */
-      onDownloadRemoved: (d) => (this.downloads.delete(d), this.changed()),
+      onDownloadRemoved: (d: DownloadListEntry) => (this.downloads.delete(d), this.changed()),
     };
     this.view = view;
     const priv = lazy.PrivateBrowsingUtils.isWindowPrivate(this.win);
@@ -269,8 +270,7 @@ export class DownloadWatch {
     this.since = Date.now();
   }
 
-  /** @private */
-  detach() {
+  private detach() {
     if (this.list && this.view) this.list.removeView(this.view);
     this.list = null;
     this.view = null;
@@ -279,13 +279,12 @@ export class DownloadWatch {
     this.end = null;
   }
 
-  /** @private */
-  records() {
+  private records() {
     return [...this.downloads].map((d) => recordOf(d));
   }
 
-  /** @private Progress fires on every chunk; the bar hears only of a change it shows. */
-  changed() {
+  /** Progress fires on every chunk; the bar hears only of a change it shows. */
+  private changed() {
     if (this.view && this.since !== Infinity) this.ended();
     this.current = this.compute();
     const text = JSON.stringify(this.current);
@@ -294,8 +293,8 @@ export class DownloadWatch {
     this.emit();
   }
 
-  /** @private Announce the downloads that ended, and keep the worst end for the segment. */
-  ended() {
+  /** Announce the downloads that ended, and keep the worst end for the segment. */
+  private ended() {
     const { texts, end, seen } = downloadEnds(this.seen, this.records(), { since: this.since });
     this.seen = seen;
     // One announcement for every end at once: a second write to the region would cut the first.
@@ -320,16 +319,12 @@ export class DownloadWatch {
     this.changed();
   }
 
-  /**
-   * The segment as last computed: the bar asks on every host change, downloads change it rarely.
-   * @returns {DownloadSegment | null}
-   */
-  segment() {
+  /** The segment as last computed: the bar asks on every host change, downloads change it rarely. */
+  segment(): DownloadSegment | null {
     return this.current;
   }
 
-  /** @private */
-  compute() {
+  private compute() {
     if (!this.view) return null;
     return downloadSegment(downloadSummary(this.records()), this.end, Date.now());
   }
@@ -347,37 +342,34 @@ export class DownloadWatch {
  * most once a second, so a fast download does not rebuild the list on every chunk.
  */
 export class DownloadRows {
-  /**
-   * @param {BrowserWindow} win
-   * @param {(rows: DownloadItem[]) => void} changed  new rows while open
-   */
-  constructor(win, changed) {
+  declare win: BrowserWindow;
+  declare changed: (rows: DownloadItem[]) => void;
+  declare downloads: Set<DownloadListEntry>;
+  declare list: DownloadList | null;
+  declare view: DownloadListView<DownloadListEntry> | null;
+  declare shape: string;
+  declare at: number;
+  declare timer: number | null;
+
+  /** @param changed  new rows while open */
+  constructor(win: BrowserWindow, changed: (rows: DownloadItem[]) => void) {
     this.win = win;
     this.changed = changed;
-    /** @type {Set<DownloadListEntry>} */
     this.downloads = new Set();
-    /** @type {DownloadList | null} */
     this.list = null;
-    /** @type {DownloadListView<DownloadListEntry> | null} */
     this.view = null;
     this.shape = "";
     this.at = 0;
-    /** @type {number | null} */
     this.timer = null;
   }
 
-  /**
-   * Attach to the window's list and read it.
-   * @returns {Promise<DownloadItem[]>}
-   */
-  async open() {
+  /** Attach to the window's list and read it. */
+  async open(): Promise<DownloadItem[]> {
     if (!this.view) {
       const view = {
-        /** @param {DownloadListEntry} d */
-        onDownloadAdded: (d) => (this.downloads.add(d), this.update()),
+        onDownloadAdded: (d: DownloadListEntry) => (this.downloads.add(d), this.update()),
         onDownloadChanged: () => this.update(),
-        /** @param {DownloadListEntry} d */
-        onDownloadRemoved: (d) => (this.downloads.delete(d), this.update()),
+        onDownloadRemoved: (d: DownloadListEntry) => (this.downloads.delete(d), this.update()),
       };
       this.view = view;
       const list = await listFor(this.win);
@@ -405,17 +397,13 @@ export class DownloadRows {
     this.timer = null;
   }
 
-  /**
-   * The download a row stands for, or null when it has gone.
-   * @param {string} id
-   */
-  byId(id) {
+  /** The download a row stands for, or null when it has gone. */
+  byId(id: string) {
     for (const d of this.downloads) if (String(idOf(d)) === id) return d;
     return null;
   }
 
-  /** @private */
-  read() {
+  private read() {
     const records = [...this.downloads].map((d) => recordOf(d, this.win));
     const shape = JSON.stringify(
       records.map((r) => [r.id, downloadState(r), r.targetExists, r.partFileExists, r.deleted]),
@@ -423,8 +411,7 @@ export class DownloadRows {
     return { rows: downloadSections(records, Date.now()), shape };
   }
 
-  /** @private */
-  update() {
+  private update() {
     if (!this.list) return;
     const { rows, shape } = this.read();
     const now = Date.now();
@@ -450,9 +437,8 @@ export class DownloadRows {
  * Show a download's file in its folder through `Download.showContainingDirectory`, which goes
  * through DownloadIntegration (decision 5). A history entry is not a `Download`: one is made for
  * its path, as `DownloadsCommon.openDownload` makes one to open it.
- * @param {DownloadListEntry} d
  */
-async function showInFolder(d) {
+async function showInFolder(d: DownloadListEntry) {
   const download = isSession(d) ? d : await downloadFromHistory(d);
   await download.showContainingDirectory();
 }
@@ -460,9 +446,8 @@ async function showInFolder(d) {
 /**
  * A `Download` for a history entry's file. Core offers the keys that need one only for a file
  * that exists, whose path the entry has; without one, createDownload would throw all the same.
- * @param {DownloadListEntry} d
  */
-function downloadFromHistory(d) {
+function downloadFromHistory(d: DownloadListEntry) {
   const path = d.target.path;
   if (!path) throw new Error("the download has no file");
   return lazy.Downloads.createDownload({ source: d.source.url, target: path });
@@ -471,10 +456,8 @@ function downloadFromHistory(d) {
 /**
  * The download as it is now, or null when it has left the window's list (removed in the
  * Library, by another window, or by clearing history).
- * @param {BrowserWindow} win
- * @param {DownloadListEntry} d
  */
-async function current(win, d) {
+async function current(win: BrowserWindow, d: DownloadListEntry) {
   const list = await listFor(win);
   if (!(await list.getAll()).includes(d)) return null;
   // The file may have gone outside Firefox while the question was open: `refresh` reads the
@@ -488,13 +471,15 @@ async function current(win, d) {
  * closed, so the answer goes to the question. The yes stands only for the download asked about:
  * if it changed before the answer, nothing is done and the notice says so
  * (docs/security/21-downloads-picker.md D5).
- * @param {BrowserWindow} win
- * @param {DownloadListEntry} d
- * @param {DownloadRecord} asked  the download as it was when the question showed
- * @param {"cancel" | "delete"} op
- * @param {(text: string, error?: boolean) => void} say
+ * @param asked  the download as it was when the question showed
  */
-async function answered(win, d, asked, op, say) {
+async function answered(
+  win: BrowserWindow,
+  d: DownloadListEntry,
+  asked: DownloadRecord,
+  op: "cancel" | "delete",
+  say: (text: string, error?: boolean) => void,
+) {
   if (downloadChanged(asked, await current(win, d), op)) {
     say(`${op}: "${asked.name}" changed since you were asked; nothing was done`, true);
     return;
@@ -527,13 +512,14 @@ async function answered(win, d, asked, op, say) {
 /**
  * Pause, resume, retry and remove, as Firefox's panel runs them (DownloadsViewUI.sys.mjs,
  * downloadsCmd_pauseResume, downloadsCmd_retry and cmd_delete).
- * @param {BrowserWindow} win
- * @param {DownloadListEntry} d
- * @param {DownloadRecord} r
- * @param {DownloadOp} op
- * @param {(text: string, error?: boolean) => void} say
  */
-function runState(win, d, r, op, say) {
+function runState(
+  win: BrowserWindow,
+  d: DownloadListEntry,
+  r: DownloadRecord,
+  op: DownloadOp,
+  say: (text: string, error?: boolean) => void,
+) {
   if (op === "pauseResume") {
     if (d.stopped) {
       // A failure while it runs is reported as the download's own failed state.
@@ -569,11 +555,9 @@ function runState(win, d, r, op, say) {
  * window's non-agent one for a history entry, which keeps none. Never the agent workspace's, even
  * with it on screen: the full referrer may carry a token, and an agent can read that workspace's
  * pages (docs/security/21-downloads-picker.md D4). A private window opens it as any private tab.
- * @param {BrowserWindow} win
- * @param {DownloadListEntry} d
- * @param {string} referrer  core allows an http: or https: page only
+ * @param referrer  core allows an http: or https: page only
  */
-function openReferrer(win, d, referrer) {
+function openReferrer(win: BrowserWindow, d: DownloadListEntry, referrer: string) {
   if (refusedScheme(referrer)) return;
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     openUrl(win, referrer, "tab");
@@ -601,12 +585,13 @@ const allowOverride = () => Services.prefs.getBoolPref("browser.safebrowsing.all
  * a blocked file, and opening is a separate `o` (decision 7, docs/security/21-downloads-picker.md
  * D3). The answer stands only for the download asked about, as in D5: the dialog is modal, but the
  * list, the file and the pref can change under it.
- * @param {BrowserWindow} win
- * @param {DownloadListEntry} d
- * @param {DownloadRecord} asked
- * @param {(text: string, error?: boolean) => void} say
  */
-async function unblock(win, d, asked, say) {
+async function unblock(
+  win: BrowserWindow,
+  d: DownloadListEntry,
+  asked: DownloadRecord,
+  say: (text: string, error?: boolean) => void,
+) {
   const action = await lazy.DownloadsCommon.confirmUnblockDownload({
     verdict: d.error?.reputationCheckVerdict,
     // A content-analysis warning is worded by its verdict without the reputation flag.
@@ -634,47 +619,46 @@ async function unblock(win, d, asked, say) {
   }
 }
 
-/**
- * What a failure says: its message, else the value itself.
- * @param {unknown} e
- */
-const failureText = (e) =>
+/** What a failure says: its message, else the value itself. */
+const failureText = (e: unknown) =>
   String((e !== null && typeof e === "object" && "message" in e ? e.message : undefined) ?? e);
 
 /**
  * `d` as a session download, for a key core offers only for one (a history entry is stopped,
  * with no partial or blocked data): a history entry here is a bug, thrown as one.
- * @param {DownloadListEntry} d
- * @returns {SessionDownload}
  */
-function session(d) {
+function session(d: DownloadListEntry): SessionDownload {
   if (!isSession(d)) throw new Error("not a session download");
   return d;
 }
 
-/**
- * A session download: a history entry has none of a Download's methods but `refresh`.
- * @param {DownloadListEntry} d
- * @returns {d is SessionDownload}
- */
-const isSession = (d) => typeof (/** @type {Partial<SessionDownload>} */ (d).start) === "function";
+/** A session download: a history entry has none of a Download's methods but `refresh`. */
+const isSession = (d: DownloadListEntry): d is SessionDownload =>
+  typeof (d as Partial<SessionDownload>).start === "function";
 
-/** @param {string} text */
-function copy(text) {
+function copy(text: string) {
   Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
 }
 
 /**
  * A key on a download row (the table under Behaviour), through core downloadKey and Firefox's
  * own download code.
- * @param {BrowserWindow} win
- * @param {DownloadRows} rows
- * @param {string} key
- * @param {string} id
- * @param {{ say: (text: string, error?: boolean) => void, close: () => void,
- *   ask: (question: string, yes: () => void) => boolean }} ui
  */
-export function downloadPickerKey(win, rows, key, id, { say, close, ask }) {
+export function downloadPickerKey(
+  win: BrowserWindow,
+  rows: DownloadRows,
+  key: string,
+  id: string,
+  {
+    say,
+    close,
+    ask,
+  }: {
+    say: (text: string, error?: boolean) => void;
+    close: () => void;
+    ask: (question: string, yes: () => void) => boolean;
+  },
+) {
   const d = rows.byId(id);
   if (!d) {
     say("that download is gone", true);
@@ -687,13 +671,13 @@ export function downloadPickerKey(win, rows, key, id, { say, close, ask }) {
   if (result.type === "notice") say(result.text);
   if (result.type !== "run") return;
   if (downloadAsks(result.op)) {
-    const op = /** @type {"cancel" | "delete"} */ (result.op);
+    const op = result.op as "cancel" | "delete";
     // An open picker takes every key first: it closes, so the `y` reaches the question
     // (decision 6, docs/security/21-downloads-picker.md D5). Closing detaches the rows; `d` and `r`
     // are kept.
     close();
     const asked = ask(downloadQuestion(r, op), () =>
-      answered(win, d, r, op, say).catch((/** @type {unknown} */ e) => {
+      answered(win, d, r, op, say).catch((e: unknown) => {
         console.error(e);
         say(`${op}: ${failureText(e)}`, true);
       }),
@@ -727,7 +711,7 @@ export function downloadPickerKey(win, rows, key, id, { say, close, ask }) {
               : "asked the file manager to show it",
           ),
         )
-        .catch((/** @type {unknown} */ e) => {
+        .catch((e: unknown) => {
           console.error(e);
           say("could not show the folder", true);
         });
@@ -742,7 +726,7 @@ export function downloadPickerKey(win, rows, key, id, { say, close, ask }) {
       return;
     case "referrer":
       close();
-      openReferrer(win, d, /** @type {string} */ (r.referrer));
+      openReferrer(win, d, r.referrer as string);
       return;
     case "library":
       close();
@@ -754,7 +738,7 @@ export function downloadPickerKey(win, rows, key, id, { say, close, ask }) {
       // on its own turn, not inside the key's dispatch.
       close();
       win.setTimeout(() =>
-        unblock(win, d, r, say).catch((/** @type {unknown} */ e) => {
+        unblock(win, d, r, say).catch((e: unknown) => {
           console.error(e);
           say(`allow: ${failureText(e)}`, true);
         }),

@@ -453,8 +453,9 @@ the browser code" below):
 The modules Firefox loads from `src/browser/base/content/vimma/` are moving from `.mjs` with
 JSDoc to `.mts`, one slice per pull request (#2174,
 [ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
-`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, thirty-six modules of `host/` (its
-leaf modules and its tab, page, find, prompt, update notice and MCP switch modules) and all of
+`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, forty-four modules of `host/` (its
+leaf modules, its tab, page, find, prompt, update notice and MCP switch modules, and its workspace,
+pane, download, add-on, login, private window, bookmark action and last-tab modules) and all of
 `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its content-process leaf
 modules, its page reading modules and the agent's page work), every module of `services/` but
 `ApiHost.sys.mjs` (the process services, such as `AppLauncher.sys.mts`, `TabSleep.sys.mts` and
