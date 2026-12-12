@@ -361,20 +361,10 @@ export function locateKeys(text: string): (path: Path) => number | undefined {
       i++;
     }
   };
-  const multiline = (delim: string) => {
-    i += 3;
-    for (;;) {
-      if (delim === '"""' && text[i] === "\\") i += 2;
-      else if (text.startsWith(delim, i)) break;
-      else i++;
-    }
-    i += 3;
-    while (text[i] === delim[0]) i++; // up to two quotes may end the content
-  };
   const value = (path: Path) => {
     const c = text[i];
     if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
-      multiline(text.slice(i, i + 3));
+      i = multilineEnd(text, i);
     } else if (c === '"' || c === "'") {
       quoted(c);
     } else if (c === "[") {
@@ -451,6 +441,25 @@ export function locateKeys(text: string): (path: Path) => number | undefined {
     }
     return undefined;
   };
+}
+
+/**
+ * Where the multi-line string that opens at `text[i]` (`"""` or `'''`) ends: the index past its
+ * closing quotes, in text that parsed. A basic string's escapes are content (`\"""` closes
+ * nothing), a literal string has none, and up to two quotes right before the closing ones belong
+ * to the content (TOML 1.0, "String").
+ */
+export function multilineEnd(text: string, i: number) {
+  const delim = text.slice(i, i + 3);
+  i += 3;
+  for (;;) {
+    if (delim === '"""' && text[i] === "\\") i += 2;
+    else if (text.startsWith(delim, i)) break;
+    else i++;
+  }
+  i += 3;
+  while (text[i] === delim[0]) i++; // up to two quotes may end the content
+  return i;
 }
 
 /**
