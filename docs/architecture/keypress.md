@@ -251,7 +251,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
   path through `cmdline.run`. Tests:
   [browser_vimma_cmdline.js](../../tests/browser/browser_vimma_cmdline.js),
   [cmdline.test.ts](../../packages/vimma-core/test/cmdline.test.ts).
-- **`vimma-ctl send-keys`.** The control socket's `send-keys` (`ctl/VimmaControl.sys.mjs`, full
+- **`vimma-ctl send-keys`.** The control socket's `send-keys` (`ctl/VimmaControl.sys.mts`, full
   role only) parses each chord with `parseKey` and presses it into the top window with
   `nsITextInputProcessor` (`pressChords`), so the keys arrive as `keydown` events in the window
   and take the same path as typed ones. The e2e scenarios drive the browser this way. Test:

@@ -45,7 +45,7 @@ sequenceDiagram
 The control socket is off by default. Three things start it: MCP for agents (`:mcp on`, or
 `[mcp] enabled` in `config.toml`), the pref `vimma.control.enabled` for `vimma-ctl`'s own commands,
 and a live ticket of an agent CLI the built-in agent runs (see the last section). With MCP on,
-`ctl/VimmaControl.sys.mjs` starts its server (`startServer`) on 127.0.0.1 and a random port, makes a
+`ctl/VimmaControl.sys.mts` starts its server (`startServer`) on 127.0.0.1 and a random port, makes a
 256-bit token, and writes the discovery file `<profile>/vimma-control.json` through
 `writeDiscovery`: created with mode 0600, written, then renamed into place, so no reader ever sees
 it readable by others. `discoveryOf` puts in the protocol (2), the port, the token, the process id,
@@ -95,7 +95,7 @@ nothing:
 
 1. The client sends `hello` with protocol 2, role `agent` and a fresh 256-bit nonce
    (`protocol::hello_v2`), but no token.
-2. The server (`Connection.handshake` in `VimmaControl.sys.mjs`) validates it with core's
+2. The server (`Connection.handshake` in `VimmaControl.sys.mts`) validates it with core's
    `validateMessage`, refuses a role that is off (`role-off`), and answers with a `challenge`:
    HMAC-SHA256 of the token over `vimma-server` NUL and the nonce (`CHALLENGE_CONTEXT` in
    `packages/vimma-core/src/control/control.ts`).
