@@ -1257,7 +1257,7 @@ export const VimmaActors = {
   },
 
   /**
-   * Copy mode (m1-copy-mode) in the focused frame: `enter`, a motion (caret.mjs), `toggle`,
+   * Copy mode (m1-copy-mode) in the focused frame: `enter`, a motion (caret.mts), `toggle`,
    * a selection op, `yank`, `yank_lines` or `exit`. The reply is from a content process:
    * anything but the expected type counts as a failure (false, or "" for `yank`).
    * @param {MozBrowser} browser

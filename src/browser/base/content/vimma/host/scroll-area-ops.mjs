@@ -4,7 +4,7 @@
 
 // Which scroll area the scroll keys move (docs/specs/scroll-area.md): `gs` and `gS` across the
 // frames of a tab, and the status bar marker. The choice itself lives in each frame's
-// PageScroll (actors/page-scroll.mjs); this keeps only which document of a tab holds one, so the
+// PageScroll (actors/page-scroll.mts); this keeps only which document of a tab holds one, so the
 // marker can say so, and forgets it with that document.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";

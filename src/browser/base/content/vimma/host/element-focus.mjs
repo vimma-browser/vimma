@@ -5,7 +5,7 @@
 // The ELEMENT mode of one window (spec: docs/specs/element-focus.md): the text block a label
 // of `hint.element` chose, outlined in chrome while `+`, `-`, `j` and `k` move the focus, until
 // `v` selects it in copy mode, `y` copies it, or anything else leaves. The block lives in its
-// frame's actor (actors/block.mjs); this module keeps where it is drawn and what the status bar
+// frame's actor (actors/block.mts); this module keeps where it is drawn and what the status bar
 // says about it. VimmaHost routes the mode's keys and the actor's reports here.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";

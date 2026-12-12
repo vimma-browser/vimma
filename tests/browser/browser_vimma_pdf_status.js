@@ -269,7 +269,7 @@ add_task(async function a_pdf_in_a_frame_gets_no_pdf_context() {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
     const browser = tab.linkedBrowser;
     try {
-      // The framed viewer's own actor sends nothing (pdf-view.mjs checks for a top document).
+      // The framed viewer's own actor sends nothing (pdf-view.mts checks for a top document).
       /** @type {CanonicalBrowsingContext | undefined} */
       let frame;
       let fromFrame = 0;
