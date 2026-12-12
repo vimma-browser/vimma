@@ -73,7 +73,7 @@ interface ChildProcess {
   kill(timeout?: number): Promise<{ exitCode: number }>;
 }
 // What BaseProcess keeps of its worker (subprocess_common.sys.mjs), which endProcess
-// (services/end-process.mjs) signals itself to catch the worker's answer. The "kill" request
+// (services/end-process.mts) signals itself to catch the worker's answer. The "kill" request
 // takes the process's id and whether to send SIGKILL rather than SIGTERM.
 interface ChildProcessInternals {
   readonly id: number;

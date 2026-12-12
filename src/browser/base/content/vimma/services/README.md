@@ -1,11 +1,11 @@
 # `vimma/services/`
 
 Process-wide adjustments to Firefox, each on its own: the app launcher name
-(`AppLauncher.sys.mjs`), Mozilla service defaults (`MozillaServices.sys.mjs`), the wake lock
-while a video plays (`WakeLock.sys.mjs`), no downloads panel for a download Firefox shows in a
-tab of its own (`ViewedDownloads.sys.mjs`), and tabs put to sleep after a time unseen
-(`TabSleep.sys.mjs`, which learns the config, the agent connections and the panes on screen
-from what `vimma.js` hands its `init`). `Passwords.sys.mjs` sets Firefox's password saving and fill
+(`AppLauncher.sys.mts`), Mozilla service defaults (`MozillaServices.sys.mts`), the wake lock
+while a video plays (`WakeLock.sys.mts`), no downloads panel for a download Firefox shows in a
+tab of its own (`ViewedDownloads.sys.mts`), and tabs put to sleep after a time unseen
+(`TabSleep.sys.mts`, which learns the config, the agent connections and the panes on screen
+from what `vimma.js` hands its `init`). `Passwords.sys.mts` sets Firefox's password saving and fill
 on page load from `[passwords]`: `ConfigHost` calls it after each read of `config.toml`, and it
 sets the last values again as the first window opens. `ApiHost.sys.mjs` holds the services
 agents may call, one file each in `apis/` beside `config.toml`, which `config/ConfigHost.sys.mts` reads and hands it, and
@@ -17,10 +17,10 @@ agent workspace's script-made JSON requests to the site, and it keeps their shap
 list of a stopped recording, in memory only. It learns MCP's
 state, the agent workspace, the caps of `[mcp]`, a page's card fields and the notice from what
 `vimma.js` hands its `init`.
-`SavedFile.sys.mjs` writes a file of the user's own to the download folder under a name not in
+`SavedFile.sys.mts` writes a file of the user's own to the download folder under a name not in
 use, mode 0600, and lists it as a finished download: the conversation export
 (`agent/AgentExport.sys.mts`) and `:api export` (`host/api-ops.mjs`) call it.
-`end-process.mjs` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
+`end-process.mts` ends a process Vimma started (an agent CLI, a ClamAV scanner when its run
 ends) without leaving the worker's answer uncaught when the process has just exited.
 
 **Entry points:** each module's `init()`, called once by `vimma.js`; the app launcher first,

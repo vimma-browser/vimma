@@ -21,7 +21,7 @@
 import { displayDir } from "../core/agent-downloads.mjs";
 import { uniqueNames } from "../core/agent-export.mjs";
 
-const lazy = /** @type {Lazy<"DownloadHistory" | "Downloads" | "FileUtils">} */ ({});
+const lazy = {} as Lazy<"DownloadHistory" | "Downloads" | "FileUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   DownloadHistory: "resource://gre/modules/DownloadHistory.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
@@ -37,16 +37,15 @@ const home = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
  * included, throws NS_ERROR_FILE_ALREADY_EXISTS and the next is tried, so no file is ever
  * replaced, even one made between a check and the write. Any other failure removes the file it
  * reserved and ends the write, so a full disk leaves nothing behind.
- * @param {string} dir @param {string} name @param {string} text
- * @returns {Promise<string>} the path written
+ * @returns  the path written
  */
-async function writeNew(dir, name, text) {
+async function writeNew(dir: string, name: string, text: string): Promise<string> {
   for (const n of uniqueNames(name)) {
     const path = PathUtils.join(dir, n);
     try {
       new lazy.FileUtils.File(path).create(Ci.nsIFile.NORMAL_FILE_TYPE, 0o600);
     } catch (e) {
-      if (/** @type {{ result?: number }} */ (e)?.result === Cr.NS_ERROR_FILE_ALREADY_EXISTS) {
+      if ((e as { result?: number })?.result === Cr.NS_ERROR_FILE_ALREADY_EXISTS) {
         continue;
       }
       throw e;
@@ -71,9 +70,9 @@ async function writeNew(dir, name, text) {
  * (updateMetaData); one listed finished has neither. History keys an entry by its source URL, so
  * each such download needs a source of its own that Places stores (BaseHistory::CanStore, not
  * `about:`). A failure leaves it listed for this session, as the file is written all the same.
- * @param {FirefoxDownload} download  listed in the public list, finished
+ * @param download  listed in the public list, finished
  */
-export async function keepInHistory(download) {
+export async function keepInHistory(download: FirefoxDownload) {
   try {
     download.endTime = Date.now();
     await lazy.DownloadHistory.addDownloadToHistory(download);
@@ -88,11 +87,14 @@ export async function keepInHistory(download) {
  * mode 0600, and lists it as a finished download of the user's. A failure to list it leaves the
  * file written and says so in `listed`, so that the caller does not report a written file as
  * unwritten and invite a second copy.
- * @param {string} name @param {string} text @param {string} contentType
- * @returns {Promise<{ file: string, dir: string, listed: boolean }>} the name written, its folder
- *   as the user reads it (`~` for the home folder), and whether the downloads list has it
+ * @returns  the name written, its folder as the user reads it (`~` for the home folder), and
+ *   whether the downloads list has it
  */
-export async function saveToDownloads(name, text, contentType) {
+export async function saveToDownloads(
+  name: string,
+  text: string,
+  contentType: string,
+): Promise<{ file: string; dir: string; listed: boolean }> {
   const dir = await lazy.Downloads.getPreferredDownloadsDirectory();
   await IOUtils.makeDirectory(dir, { ignoreExisting: true });
   const path = await writeNew(dir, name, text);

@@ -1957,7 +1957,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   including in the gap before a dropped `vimma-ctl mcp` link reconnects (mcp-session-grants
   S3), where the agent's next call finds its old ids gone and lists the tabs again; only an
   agent command that already wakes a lazy tab wakes one (vimma-mcp B2).
-  `services/TabSleep.sys.mjs` learns only whether a connection is open, from
+  `services/TabSleep.sys.mts` learns only whether a connection is open, from
   `McpHost.agentConnected`, which reads whether the gate lists any; it does not import the
   gate, reads only a tab's URL and state flags, and acts on a tab only through Firefox's own
   discard and Firefox's `undiscardable` attribute. Firefox's low-memory unloader, which Vimma

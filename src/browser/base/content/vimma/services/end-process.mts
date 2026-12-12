@@ -6,8 +6,8 @@
 // scanner when its run ends (ctl/AgentDownloads.sys.mjs). It only signals a ChildProcess its
 // caller holds, through that process's worker, and starts nothing.
 
-/** @typedef {"setTimeout"} LazyName */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName = "setTimeout";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -21,13 +21,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * handles the worker's answer to its wait, which may still be queued (issue #1758). A process
  * can exit so at any stop: a run's stop closes its connection first (C9), and the CLI may quit
  * on that; a scanner may finish just as its time runs out.
- * @param {ChildProcess} proc @param {number} [ms]
  */
-export function endProcess(proc, ms = 300) {
+export function endProcess(proc: ChildProcess, ms = 300) {
   if (proc.exitCode !== null) return;
-  const { worker, id } = /** @type {ChildProcessInternals} */ (/** @type {unknown} */ (proc));
-  /** @param {boolean} force */
-  const signal = (force) => {
+  const { worker, id } = proc as unknown as ChildProcessInternals;
+  const signal = (force: boolean) => {
     if (proc.exitCode === null) worker.call("kill", [id, force]).catch(() => {});
   };
   signal(ms <= 0);
