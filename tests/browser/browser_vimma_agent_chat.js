@@ -507,7 +507,7 @@ addTidyTask(async function test_reply_rendered_as_text() {
   Assert.ok(!requests.some((r) => r.path === "/elsewhere"), "and nothing was loaded");
 });
 
-/** The tags the window draws a reply with (ui/agent-chat-view.mjs); nothing else may appear. */
+/** The tags the window draws a reply with (ui/agent-chat-view.mts); nothing else may appear. */
 const REPLY_TAGS = new Set([
   "div",
   "span",

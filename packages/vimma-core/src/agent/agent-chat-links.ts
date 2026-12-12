@@ -5,7 +5,7 @@
 // The links of a reply in the chat window and which of them `gx` may open, pure
 // (docs/specs/agent-chat-v2.md Behaviour 33, V19; docs/security/12-agents-mcp-built-in-agent.md
 // M42). A link in a reply is model output, which a page may have talked the model into writing:
-// it is drawn as text (ui/agent-chat-markdown.mjs), and `gx` opens it only after showing it in
+// it is drawn as text (ui/agent-chat-markdown.mts), and `gx` opens it only after showing it in
 // full, only as an http or https address, and only as a tab of the conversation in the agent
 // workspace, never in the user's own.
 
@@ -18,7 +18,7 @@ function inlineLinks(parts: Inline[], out: string[]) {
   for (const p of parts) {
     if (p.type === "link") {
       out.push(p.url);
-      // ui/agent-chat-markdown.mjs draws a link whose text is its URL as the URL alone, without
+      // ui/agent-chat-markdown.mts draws a link whose text is its URL as the URL alone, without
       // the links nested in its text: they are not drawn, so they get no label.
       if (inlineText(p.children) !== p.url) inlineLinks(p.children, out);
     } else if (p.type === "strong" || p.type === "em" || p.type === "del") {

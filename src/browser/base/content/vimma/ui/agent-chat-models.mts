@@ -8,7 +8,7 @@
 // then the key through the window's own `askKey`), and a provider kept in config.toml. It reads
 // and writes the agent only through the services the host hands the window (`chat.services`),
 // never agent/, config/ or host/ (ADR-026), and asks for a key only through the window, never
-// agent-chat-key.mjs. The state stays on the AgentChatWindow (ui/agent-chat.mjs) passed in,
+// agent-chat-key.mts. The state stays on the AgentChatWindow (ui/agent-chat.mts) passed in,
 // which is never imported here, so the two do not form a cycle.
 
 import { needsKey, providerWhere, whereDataGoes } from "../core/agent-chat.mjs";
@@ -28,9 +28,9 @@ import {
   unavailableText,
 } from "../core/agent-setup.mjs";
 
-/** @import { AgentChatServices, AgentChatWindow, Row } from "./agent-chat.mjs" */
-/** @import { LocalServer, ModelState } from "../core/agent-setup.mjs" */
-/** @typedef {import("../core/config.mjs").AgentProviderConfig} AgentProviderConfig */
+import type { AgentChatServices, AgentChatWindow, Row } from "./agent-chat.mjs";
+import type { LocalServer, ModelState, Placement } from "../core/agent-setup.mjs";
+import type { AgentProviderConfig } from "../core/config.mjs";
 
 /** Anthropic's API, which setup's "add: Anthropic" uses (Behaviour 3). */
 const ANTHROPIC_ENDPOINT = "https://api.anthropic.com";
@@ -39,9 +39,8 @@ const ANTHROPIC_MODEL = "claude-sonnet-4-5";
 /**
  * A name for a provider set up in the window: `base`, or with a number when config.toml has a
  * provider of that name already, so its key (stored by name) and the file agree.
- * @param {AgentChatServices} services @param {string} base
  */
-function freeName(services, base) {
+function freeName(services: AgentChatServices, base: string) {
   const taken = new Set((services.agentConfig()?.providers ?? []).map((p) => p.name));
   let name = base;
   for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
@@ -51,11 +50,10 @@ function freeName(services, base) {
 /**
  * The model picked this session (Behaviour 7), else the provider `[agent] default` names, else
  * the first configured, else none (setup).
- * @param {AgentChatServices} services
  */
-export function defaultProvider(services) {
+export function defaultProvider(services: AgentChatServices) {
   const config = services.agentConfig();
-  const providers = /** @type {AgentProviderConfig[]} */ (config?.providers ?? []);
+  const providers = (config?.providers ?? []) as AgentProviderConfig[];
   return (
     services.chat.chosen ??
     providers.find((p) => p.name === config?.default) ??
@@ -68,31 +66,29 @@ export function defaultProvider(services) {
  * The models view (Behaviour 7): the conversation's model when nothing else lists it, the
  * configured providers, setup's hosted providers, then what the local servers list now; the
  * conversation's model is selected, and one that is not there is shown as such.
- * @param {AgentChatWindow} chat
  */
-export function loadModels(chat) {
+export function loadModels(chat: AgentChatWindow) {
   const shownAt = ++chat.listed;
   chat.modelsAt = shownAt;
   const shown = () => chat.opened && chat.view === "models" && chat.listed === shownAt;
   const config = chat.services.agentConfig();
   // An agent CLI only while that feature is on (builtin-agent-cli, Delivery).
-  const providers = /** @type {AgentProviderConfig[]} */ (config?.providers ?? []).filter(
+  const providers = ((config?.providers ?? []) as AgentProviderConfig[]).filter(
     (p) => p.kind !== "cli" || chat.services.cli.enabled,
   );
   const current =
     chat.conversation === null ? null : chat.services.chat.get(chat.conversation).provider;
-  /** @type {Map<string, string>} key hints, which arrive one by one */
-  const hints = new Map();
+  /** key hints, which arrive one by one */
+  const hints = new Map<string, string>();
   let first = true;
   /**
-   * @param {LocalServer[] | null} found  the probe's servers, null until it answers
-   * @param {Map<string, ModelState> | null} states  by providerKey, null until asked
+   * @param found  the probe's servers, null until it answers
+   * @param states  by providerKey, null until asked
    */
-  const draw = (found, states) => {
+  const draw = (found: LocalServer[] | null, states: Map<string, ModelState> | null) => {
     const selected = chat.rows[chat.row]?.label;
     const entries = pickerEntries({ providers, found, states, current });
-    /** @type {Row[]} */
-    const rows = entries.map((e) => {
+    const rows: Row[] = entries.map((e) => {
       const p = e.provider;
       if (p && e.otherModel) {
         // builtin-agent-cli Behaviour 17: a model of the CLI's that the list does not name.
@@ -147,7 +143,7 @@ export function loadModels(chat) {
                 .map((c) => c.title)
                 .join(", ")})`,
               detail: "its own login",
-              add: /** @type {const} */ ("cli"),
+              add: "cli" as const,
             },
           ]
         : []),
@@ -168,7 +164,7 @@ export function loadModels(chat) {
   for (const p of providers) {
     if (!needsKey(p)) continue;
     chat.services.keys.hint(p.name, p.endpoint).then(
-      (/** @type {string | null} */ hint) => {
+      (hint: string | null) => {
         if (!shown()) return;
         hints.set(`${p.name} · ${p.model}`, hint ?? "no key · Enter adds one");
         const row = chat.rows.find((r) => r.provider === p);
@@ -195,17 +191,18 @@ export function loadModels(chat) {
     ([found, states]) => {
       if (shown()) draw(found, states);
     },
-    (/** @type {unknown} */ e) => console.error("vimma agent: probe failed", e),
+    (e: unknown) => console.error("vimma agent: probe failed", e),
   );
 }
 
 /**
  * `Enter` (or `D`, `makeDefault`) on a row: a conversation opens, or the model is used by the
  * open conversation and this session's new ones (Behaviour 7).
- * @param {AgentChatWindow} chat
- * @param {{ makeDefault?: boolean }} [opts]
  */
-export async function pick(chat, { makeDefault = false } = {}) {
+export async function pick(
+  chat: AgentChatWindow,
+  { makeDefault = false }: { makeDefault?: boolean } = {},
+) {
   const row = chat.rows[chat.row];
   if (!row) return;
   if (chat.view === "list" && row.id !== undefined) {
@@ -235,7 +232,7 @@ export async function pick(chat, { makeDefault = false } = {}) {
     const info = CLIS[row.cliPick.cli];
     if (!info) return;
     const listed = (chat.services.agentConfig()?.providers ?? []).find(
-      (/** @type {AgentProviderConfig} */ p) => p.kind === "cli" && p.cli === info.id,
+      (p: AgentProviderConfig) => p.kind === "cli" && p.cli === info.id,
     );
     // A CLI config.toml lists keeps its model; only a new one asks for it.
     if (!listed) {
@@ -290,7 +287,7 @@ export async function pick(chat, { makeDefault = false } = {}) {
     } catch (e) {
       // A later pick says its own; this one's failure is still the answer to its Enter.
       if (chat.picks === pickAt) {
-        chat.host.say(`agent: ${/** @type {Thrown} */ (e)?.message ?? e}`, true);
+        chat.host.say(`agent: ${(e as Thrown)?.message ?? e}`, true);
       }
       return;
     }
@@ -300,11 +297,9 @@ export async function pick(chat, { makeDefault = false } = {}) {
   if (row.local) {
     const { endpoint, model } = provider;
     // After the pick, since loading a large model takes a minute.
-    chat.services.chat
-      .placeLocal(endpoint, model)
-      .then((/** @type {import("../core/agent-setup.mjs").Placement | null} */ placement) => {
-        if (placement) chat.host.say(`agent: ${placementText(model, placement)}`);
-      });
+    chat.services.chat.placeLocal(endpoint, model).then((placement: Placement | null) => {
+      if (placement) chat.host.say(`agent: ${placementText(model, placement)}`);
+    });
   }
 }
 
@@ -312,13 +307,17 @@ export async function pick(chat, { makeDefault = false } = {}) {
  * A new agent CLI's model, on the prompt line (builtin-agent-cli Behaviour 2): the CLI's
  * suggested model, editable, and empty for the CLI's own default. A model the command line
  * would refuse is refused here and asked again; nothing is stored before a model is taken.
- * @param {AgentChatWindow} chat
- * @param {string} cli  a key of CLIS
- * @param {string} path  the program setup found
- * @param {{ makeDefault: boolean }} opts
- * @param {string} [value]  what was typed before, to correct
+ * @param cli  a key of CLIS
+ * @param path  the program setup found
+ * @param value  what was typed before, to correct
  */
-export function askCliModel(chat, cli, path, opts, value) {
+export function askCliModel(
+  chat: AgentChatWindow,
+  cli: string,
+  path: string,
+  opts: { makeDefault: boolean },
+  value?: string,
+) {
   const info = CLIS[cli];
   if (!info) return;
   chat.prompted++;
@@ -355,12 +354,15 @@ export function askCliModel(chat, cli, path, opts, value) {
 /**
  * A model of a configured agent CLI that its list does not name (builtin-agent-cli
  * Behaviour 7), on the prompt line under setup's rule; then used as a picked row is.
- * @param {AgentChatWindow} chat
- * @param {AgentProviderConfig} base  the CLI's provider in config.toml
- * @param {{ makeDefault: boolean }} opts
- * @param {string} [value]  what was typed before, to correct
+ * @param base  the CLI's provider in config.toml
+ * @param value  what was typed before, to correct
  */
-export function askOtherModel(chat, base, opts, value) {
+export function askOtherModel(
+  chat: AgentChatWindow,
+  base: AgentProviderConfig,
+  opts: { makeDefault: boolean },
+  value?: string,
+) {
   chat.prompted++;
   const ask = modelPrompt(base.cli ?? "");
   chat.host.prompt({
@@ -382,12 +384,13 @@ export function askOtherModel(chat, base, opts, value) {
 
 /**
  * The picked provider goes to the open conversation, and to config.toml as `pick` says.
- * @param {AgentChatWindow} chat
- * @param {AgentProviderConfig} picked
- * @param {{ makeDefault: boolean, addedCli?: boolean }} opts  `addedCli`: an agent CLI setup
- *   found that config.toml does not list yet
+ * @param opts  `addedCli`: an agent CLI setup found that config.toml does not list yet
  */
-export function usePicked(chat, picked, { makeDefault, addedCli = false }) {
+export function usePicked(
+  chat: AgentChatWindow,
+  picked: AgentProviderConfig,
+  { makeDefault, addedCli = false }: { makeDefault: boolean; addedCli?: boolean },
+) {
   if (!chat.useProvider(picked)) return;
   chat.insert();
   const what = picked.kind === "cli" ? cliModelText(picked.cli ?? "", picked.model) : picked.model;
@@ -415,17 +418,21 @@ export function usePicked(chat, picked, { makeDefault, addedCli = false }) {
 /**
  * Setup's agent CLIs (builtin-agent-cli Behaviour 1): a search of PATH and each one's
  * `--version`, only while setup is open on this row, each listed with its path to pick.
- * @param {AgentChatWindow} chat
  */
-export function findClis(chat) {
+export function findClis(chat: AgentChatWindow) {
   const shownAt = ++chat.listed;
   chat.rows = [];
   chat.row = 0;
   chat.render();
   chat.services.cli.find().then(
     (
-      /** @type {{ cli: string, path: string, label: string, shim: string | null,
-       *   problem: string | null }[]} */ found,
+      found: {
+        cli: string;
+        path: string;
+        label: string;
+        shim: string | null;
+        problem: string | null;
+      }[],
     ) => {
       if (!chat.opened || chat.view !== "models" || chat.listed !== shownAt) return;
       if (!found.length) {
@@ -448,7 +455,7 @@ export function findClis(chat) {
       const first = found[0];
       if (first) chat.host.say(`agent: found ${first.label}`, !!first.problem);
     },
-    (/** @type {unknown} */ e) => console.error("vimma agent: looking for agent CLIs failed", e),
+    (e: unknown) => console.error("vimma agent: looking for agent CLIs failed", e),
   );
 }
 
@@ -456,14 +463,16 @@ export function findClis(chat) {
  * A provider goes to config.toml (B12): a hosted provider added in the window, so that its
  * key has a provider after a restart, and, with `makeDefault` (setup, or `D` in the picker),
  * as `[agent] default`, which new conversations use. Its key stays in login storage.
- * @param {AgentChatWindow} chat
- * @param {AgentProviderConfig} provider
- * @param {{ makeDefault?: boolean }} [opts]  without it, a listed provider writes nothing
- * @returns {Promise<string>} what the notice adds: "" when nothing was written
+ * @param opts  without it, a listed provider writes nothing
+ * @returns what the notice adds: "" when nothing was written
  */
-export async function remember(chat, provider, { makeDefault = false } = {}) {
+export async function remember(
+  chat: AgentChatWindow,
+  provider: AgentProviderConfig,
+  { makeDefault = false }: { makeDefault?: boolean } = {},
+): Promise<string> {
   const config = chat.services.agentConfig();
-  const providers = /** @type {AgentProviderConfig[]} */ (config?.providers ?? []);
+  const providers = (config?.providers ?? []) as AgentProviderConfig[];
   const listed = providers.find(
     (p) =>
       p.kind === provider.kind &&
@@ -482,11 +491,9 @@ export async function remember(chat, provider, { makeDefault = false } = {}) {
 
 /**
  * The open conversation's model, and this session's new conversations' (Behaviour 7).
- * @param {AgentChatWindow} chat
- * @param {AgentProviderConfig} provider
- * @returns {boolean} whether it is in use (a running task keeps its model)
+ * @returns whether it is in use (a running task keeps its model)
  */
-export function useProvider(chat, provider) {
+export function useProvider(chat: AgentChatWindow, provider: AgentProviderConfig): boolean {
   if (chat.conversation === null) {
     chat.conversation = chat.services.chat.create({ provider }).id;
     chat.services.chat.choose(provider);
@@ -507,11 +514,9 @@ export function useProvider(chat, provider) {
  * A hosted provider's prices per million tokens, on the prompt line (agent-chat-v2 Behaviour
  * 26, V17), so that `max_cost` applies without a hand edit of config.toml; Enter on an empty
  * line skips them. A wrong answer is named and asked again with what was typed. Then its key.
- * @param {AgentChatWindow} chat
- * @param {AgentProviderConfig} provider
- * @param {string} [value]  what was typed before, to correct
+ * @param value  what was typed before, to correct
  */
-function askPrices(chat, provider, value = "") {
+function askPrices(chat: AgentChatWindow, provider: AgentProviderConfig, value = "") {
   chat.prompted++;
   return chat.host.prompt({
     label: "agent price in/out per million (Enter skips): ",
@@ -533,13 +538,10 @@ function askPrices(chat, provider, value = "") {
  * which must be https:// off this machine; then its model on the prompt line, a hosted one's
  * prices, then its key in the window's masked field. The provider lasts the session;
  * config.toml keeps one for good.
- * @param {AgentChatWindow} chat
- * @param {"anthropic" | "openai"} kind
  */
-export function addProvider(chat, kind) {
+export function addProvider(chat: AgentChatWindow, kind: "anthropic" | "openai") {
   const localOnly = !!chat.services.agentConfig()?.localOnly;
-  /** @param {string} endpoint */
-  const askModel = (endpoint) => {
+  const askModel = (endpoint: string) => {
     // The prompt line takes focus: no pick still waiting is used under it (#1005).
     chat.prompted++;
     return chat.host.prompt({
@@ -551,8 +553,7 @@ export function addProvider(chat, kind) {
           kind === "anthropic" ? "anthropic" : new URL(endpoint).hostname,
         );
         if (!model.trim()) return chat.host.say("agent: a model name is needed", true);
-        /** @type {AgentProviderConfig} */
-        const provider = {
+        const provider: AgentProviderConfig = {
           name,
           kind,
           endpoint,

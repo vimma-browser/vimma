@@ -27,10 +27,14 @@ import {
 } from "./side-panel.mjs";
 import { rowNumber } from "../core/sidepanel.mjs";
 
-/**
- * @import { BookmarkletsSetting, BookmarksEffect, BookmarksState, Folder, Row }
- *   from "../core/bookmarks.mjs"
- */
+import type {
+  BookmarkletsSetting,
+  BookmarksEffect,
+  BookmarksState,
+  Folder,
+  Row,
+} from "../core/bookmarks.mjs";
+import type { Opener } from "./side-panel.mjs";
 
 export const BOOKMARKS_ID = "vimma-bookmarks";
 export const FILTER_ID = "vimma-bookmarks-filter";
@@ -38,25 +42,26 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** Places events in one burst (an import, Sync) re-read the tree once, after this delay. */
 const RELOAD_DELAY_MS = 30;
 
-/**
- * @typedef {object} BookmarksPanelHost
- * @property {() => Promise<Folder>} load  the tree from Places
- * @property {(fn: () => void) => () => void} observe  Places changes; returns the unsubscribe
- * @property {(effect: BookmarksEffect) => void} effect  an open, run, add, rename, move,
- *   delete, yank or refusal for the host to carry out
- * @property {() => BookmarkletsSetting} bookmarklets  who may run bookmarklets
- *   (docs/specs/bookmarklets.md B1), read at each key so a config reload applies at once
- */
+export interface BookmarksPanelHost {
+  /** the tree from Places */
+  load: () => Promise<Folder>;
+  /** Places changes; returns the unsubscribe */
+  observe: (fn: () => void) => () => void;
+  /** an open, run, add, rename, move, delete, yank or refusal for the host to carry out */
+  effect: (effect: BookmarksEffect) => void;
+  /**
+   * who may run bookmarklets (docs/specs/bookmarklets.md B1), read at each key so a config
+   * reload applies at once
+   */
+  bookmarklets: () => BookmarkletsSetting;
+}
 
 /**
  * An empty workspace folder or Bookmarks Toolbar (docs/specs/bookmarks.md, decisions 2 and
  * 11): what the panel shows, how to add to it, and how to see the bookmarks it leaves out. Not
  * a row: the tree describes itself with it, as with "no bookmarks".
- * @param {Document} doc
- * @param {HTMLElement} list
- * @param {Folder} tree
  */
-function emptyState(doc, list, tree) {
+function emptyState(doc: Document, list: HTMLElement, tree: Folder) {
   const li = emptyRow(
     doc,
     list,
@@ -64,11 +69,7 @@ function emptyState(doc, list, tree) {
     "",
     "vimma-panel-empty vimma-bookmarks-empty",
   );
-  /**
-   * @param {string} tag
-   * @param {string} text
-   */
-  const el = (tag, text) => panelElement(doc, tag, "", text);
+  const el = (tag: string, text: string) => panelElement(doc, tag, "", text);
   const add = el("p", "Press ");
   add.append(el("kbd", "a"), " to add the current page here.");
   if (tree.root === "workspace") {
@@ -103,10 +104,8 @@ function emptyState(doc, list, tree) {
 /**
  * What a row shows under its title: a bookmark's site (its folder path in the filter's flat
  * list), nothing for a folder.
- * @param {Row} row
- * @param {boolean} filtering
  */
-function subtitle(row, filtering) {
+function subtitle(row: Row, filtering: boolean) {
   if (row.kind === "folder") return "";
   if (filtering) return row.path;
   try {
@@ -118,45 +117,58 @@ function subtitle(row, filtering) {
 }
 
 export class BookmarksPanel {
+  declare win: BrowserWindow;
+  declare host: BookmarksPanelHost;
+  declare box: HTMLElement | null;
+  declare list: HTMLElement | null;
+  declare filter: HTMLInputElement | null;
+  /** the header's title */
+  declare name: HTMLElement | null;
+  /** null until the tree has loaded */
+  declare state: BookmarksState | null;
+  declare opened: boolean;
+  /** Kept from one opening to the next, for this window's session. */
+  declare expanded: readonly string[];
+  declare lastGuid: string | null;
+  /** The first rendered row and the rows it was rendered from. */
+  declare start: number;
+  declare rendered: readonly Row[] | null;
+  /** Whether the rendered rows carry numbers (`[panel] numbers`). */
+  declare numbered: boolean;
+  declare unobserve: (() => void) | null;
+  declare reloadTimer: number | null;
+  declare generation: number;
+  /** the window's workspace, as the host last said it */
+  declare workspace: string | null;
+  /** The next load starts afresh: a workspace switch (other folders, other rows). */
+  declare fresh: boolean;
+  /** focus before open, for close */
+  declare opener: Opener | null;
+  declare onSwitchDone: () => void;
+  declare onFocusIn: () => void;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {BookmarksPanelHost} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(win: BrowserWindow, host: BookmarksPanelHost) {
     this.win = win;
     this.host = host;
-    /** @type {HTMLElement | null} */
     this.box = null;
-    /** @type {HTMLElement | null} */
     this.list = null;
-    /** @type {HTMLInputElement | null} */
     this.filter = null;
-    /** @type {HTMLElement | null} the header's title */
     this.name = null;
-    /** @type {BookmarksState | null} null until the tree has loaded */
     this.state = null;
     this.opened = false;
-    /** Kept from one opening to the next, for this window's session. */
-    /** @type {readonly string[]} */
     this.expanded = [];
-    /** @type {string | null} */
     this.lastGuid = null;
-    /** The first rendered row and the rows it was rendered from. */
     this.start = 0;
-    /** @type {readonly Row[] | null} */
     this.rendered = null;
-    /** Whether the rendered rows carry numbers (`[panel] numbers`). */
     this.numbered = false;
-    /** @type {(() => void) | null} */
     this.unobserve = null;
-    /** @type {number | null} */
     this.reloadTimer = null;
     this.generation = 0;
-    /** @type {string | null} the window's workspace, as the host last said it */
     this.workspace = null;
-    /** The next load starts afresh: a workspace switch (other folders, other rows). */
     this.fresh = false;
-    /** @type {import("./side-panel.mjs").Opener | null} focus before open, for close */
     this.opener = null;
     this.onSwitchDone = () => {
       const el = this.win.document.activeElement;
@@ -200,7 +212,7 @@ export class BookmarksPanel {
     this.win.addEventListener("TabSwitchDone", this.onSwitchDone);
     this.win.addEventListener("focusin", this.onFocusIn);
     // The tree, which carries aria-activedescendant (m7-a11y).
-    /** @type {HTMLElement} */ (this.list).focus();
+    (this.list as HTMLElement).focus();
     this.reload();
   }
 
@@ -225,11 +237,11 @@ export class BookmarksPanel {
     this.reloadTimer = null;
     this.win.removeEventListener("TabSwitchDone", this.onSwitchDone);
     this.win.removeEventListener("focusin", this.onFocusIn);
-    const box = /** @type {HTMLElement} */ (this.box);
+    const box = this.box as HTMLElement;
     // Focus first, then hide (side-panel.mts giveFocusBack).
     giveFocusBack(this.win, box, this.opener);
     this.opener = null;
-    /** @type {HTMLInputElement} */ (this.filter).hidden = true;
+    (this.filter as HTMLInputElement).hidden = true;
     box.hidden = true;
   }
 
@@ -240,9 +252,8 @@ export class BookmarksPanel {
 
   /**
    * One `[modal.panel]` action: `panel.*` and `bookmarks.*`, with its count.
-   * @param {{ id: string, arg?: number, count?: number }} action
    */
-  action(action) {
+  action(action: { id: string; arg?: number; count?: number }) {
     // Still loading: only Esc means something.
     if (!this.state) {
       if (action.id === "panel.close") this.close();
@@ -277,9 +288,8 @@ export class BookmarksPanel {
   /**
    * The window's workspace (an id and name, or null): a change re-reads the panel afresh, as
    * it shows that workspace's folder (docs/specs/bookmarks.md, decision 11).
-   * @param {string | null} key
    */
-  setWorkspace(key) {
+  setWorkspace(key: string | null) {
     if (key === this.workspace) return;
     const switched = this.workspace?.split("\n")[0] !== key?.split("\n")[0];
     this.workspace = key;
@@ -288,8 +298,7 @@ export class BookmarksPanel {
     this.scheduleReload();
   }
 
-  /** @private */
-  reload() {
+  private reload() {
     const generation = ++this.generation;
     this.host
       .load()
@@ -310,37 +319,32 @@ export class BookmarksPanel {
       .catch((e) => console.error("vimma: bookmarks could not be read", e));
   }
 
-  /** @private */
-  startFilter() {
-    const filter = /** @type {HTMLInputElement} */ (this.filter);
+  private startFilter() {
+    const filter = this.filter as HTMLInputElement;
     filter.hidden = false;
     filter.value = this.state?.query ?? "";
     filter.focus();
   }
 
-  /** @private */
-  endFilter() {
-    const filter = /** @type {HTMLInputElement} */ (this.filter);
+  private endFilter() {
+    const filter = this.filter as HTMLInputElement;
     const focused = this.filterFocused;
     filter.hidden = true;
     filter.value = "";
     if (focused) this.list?.focus();
   }
 
-  /** @private */
-  onFilterInput() {
+  private onFilterInput() {
     if (!this.state) return;
-    this.state = setBookmarksQuery(this.state, /** @type {HTMLInputElement} */ (this.filter).value);
+    this.state = setBookmarksQuery(this.state, (this.filter as HTMLInputElement).value);
     this.render();
   }
 
   /**
    * Enter keeps the filter and gives the keys back to the list. Esc comes through the host as
    * panel.close, which clears it.
-   * @private
-   * @param {KeyboardEvent} e
    */
-  onFilterKey(e) {
+  private onFilterKey(e: KeyboardEvent) {
     if (e.key !== "Enter" || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
     e.stopPropagation();
@@ -355,10 +359,9 @@ export class BookmarksPanel {
     this.box = this.list = this.filter = this.name = null;
   }
 
-  /** @private */
-  render() {
+  private render() {
     const doc = this.win.document;
-    const list = /** @type {HTMLElement} */ (this.list);
+    const list = this.list as HTMLElement;
     const state = this.state;
     if (!state) {
       list.replaceChildren(emptyRow(doc, list, `${BOOKMARKS_ID}-empty`, "loading…"));
@@ -392,8 +395,8 @@ export class BookmarksPanel {
       this.numbered = numbered;
       const end = Math.min(rows.length, start + RENDER_CAP);
       const items = [];
-      /** A "… n more" line: not a row of the tree. @param {string} text */
-      const more = (text) => {
+      /** A "… n more" line: not a row of the tree. */
+      const more = (text: string) => {
         const li = panelElement(doc, "li", "vimma-bookmarks-more", text);
         li.setAttribute("role", "none");
         return li;
@@ -401,7 +404,7 @@ export class BookmarksPanel {
       list.removeAttribute("aria-describedby");
       if (start > 0) items.push(more(`… ${start} more`));
       for (let i = start; i < end; i++) {
-        const r = /** @type {Row} */ (rows[i]);
+        const r = rows[i] as Row;
         const row = panelElement(doc, "li", "vimma-panel-row");
         row.id = `${BOOKMARKS_ID}-${i}`;
         row.setAttribute("role", "treeitem");
@@ -441,7 +444,7 @@ export class BookmarksPanel {
     }
     if (numbered) {
       for (const li of list.querySelectorAll("[role=treeitem]")) {
-        const i = Number(/** @type {HTMLElement} */ (li).id.slice(BOOKMARKS_ID.length + 1));
+        const i = Number((li as HTMLElement).id.slice(BOOKMARKS_ID.length + 1));
         const number = li.querySelector(".vimma-panel-number");
         if (number) number.textContent = String(rowNumber("relative", i, selected));
       }
@@ -456,11 +459,7 @@ export class BookmarksPanel {
     }
   }
 
-  /**
-   * @private
-   * @returns {HTMLElement}
-   */
-  build() {
+  private build(): HTMLElement {
     const { box, header, list } = buildPanelBox(this.win, {
       id: BOOKMARKS_ID,
       label: "Bookmarks",
@@ -471,7 +470,7 @@ export class BookmarksPanel {
     list.setAttribute("role", "tree");
     list.setAttribute("aria-label", "Bookmarks");
     list.id = `${BOOKMARKS_ID}-tree`;
-    const filter = /** @type {HTMLInputElement} */ (doc.createElementNS(HTML_NS, "input"));
+    const filter = doc.createElementNS(HTML_NS, "input") as HTMLInputElement;
     filter.id = FILTER_ID;
     filter.className = "vimma-bookmarks-filter";
     filter.type = "text";

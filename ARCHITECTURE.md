@@ -47,14 +47,13 @@ uses:
   `npm run sync-browser` into the git-ignored `erased/<path>/<name>.mjs`, which `jar.mn` packages
   under the URL the module always had, so no import changes
   ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`,
-  `about/`, `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, the key and small-op leaves
-  of `host/`, live grep's matcher and worker, the content-process leaf modules in `actors/`
-  (hint collection, hover, text model, login field, submission marks, user gesture and the
-  others) and its page reading modules (scrolling, copy mode, element focus, link URLs and the
-  PDF viewer's adapter), and the bars, overlays, prompts and pickers in `ui/` are `.mts`; the
-  other modules are still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools
-  under `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no
-  build step
+  `about/`, `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, the key and small-op
+  leaves of `host/`, live grep's matcher and worker, the content-process leaf modules in
+  `actors/` (hint collection, hover, text model, login field, submission marks, user gesture and
+  the others) and its page reading modules (scrolling, copy mode, element focus, link URLs and
+  the PDF viewer's adapter) are `.mts`; the other modules are still `.mjs` with JSDoc, and a new
+  module is `.mts`. The Node-side tools under `tools/` are moving to TypeScript that Node runs as
+  it is, by erasing the types, with no build step
   ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
   Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
@@ -306,7 +305,7 @@ passed in, as `host/runners.mjs` is passed the host. The commands of higher fold
 (`:route add`, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
 picker's agent mark) come from `host/host-services.mjs`, which `vimma.js` fills, once,
 before the first window's host starts; so do the agent CLIs, the API keys and `config.toml`'s
-refusal and setup write, which the host hands the agent chat window (`ui/agent-chat.mjs`) when
+refusal and setup write, which the host hands the agent chat window (`ui/agent-chat.mts`) when
 it builds it, with the `[agent]` providers. No import points upwards: the agent gate
 (`host/AgentGate.sys.mjs`), which the host shows, sits in `host/`, below the control commands
 and the built-in agent that ask it. `tools/layering/layers.ts` lists no exception, and the check

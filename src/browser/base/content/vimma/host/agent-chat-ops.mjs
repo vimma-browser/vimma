@@ -23,7 +23,7 @@ import { McpHost } from "./mcp-ops.mjs";
 /** @import { WindowWorkspacesImpl } from "../workspaces/WindowWorkspaces.sys.mjs" */
 
 /**
- * What the chat window (ui/agent-chat.mjs) uses of the agent, config.toml and `[agent]`, which
+ * What the chat window (ui/agent-chat.mts) uses of the agent, config.toml and `[agent]`, which
  * the host hands it when it builds it: ui/ may import none of those folders (ADR-026). Each is
  * read from the registry (or from McpHost, in host/) at the moment the window calls, never kept.
  * @type {Readonly<AgentChatServices>}

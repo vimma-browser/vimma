@@ -7,7 +7,7 @@
 // never that line, since the line shows and keeps what is typed. It names the service, the
 // origin the token will be sent to and the file and line of the entry, and warns on an entry an
 // agent proposed. Its input is a password field that never reveals what it holds, as the built-in
-// agent's key field (ui/agent-chat-key.mjs): no eye button, no copy, cut, drag or context menu.
+// agent's key field (ui/agent-chat-key.mts): no eye button, no copy, cut, drag or context menu.
 // What is typed goes only to the `store` callback on Enter; any way out of the field empties it.
 // After the token, a second line asks for its expiry date (behaviour 76), shown as typed, since a
 // date is no secret: the token leaves its input on the first Enter and is held only until the
