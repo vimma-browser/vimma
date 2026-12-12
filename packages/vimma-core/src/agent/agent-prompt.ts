@@ -7,7 +7,7 @@
  * itself (decision 14), what it says (13), what each key does (13, 20), the notices and the
  * desktop notification's text (15, 16, 23), the status bar's agent state (24), full control's
  * question (29 C) and `:control` (29 D), and the checkpoints' questions and notices, for
- * sending a form and paying (docs/specs/mcp-checkpoints.md). The browser's ui/agent-prompt.mjs draws it and
+ * sending a form and paying (docs/specs/mcp-checkpoints.md). The browser's ui/agent-prompt.mts draws it and
  * host/agent-ui.mjs runs it; every value here is plain text, set as text there (security.md C1).
  */
 

@@ -12,7 +12,7 @@
 // withdrawn by a stop, or ended by a restart (docs/specs/agent-chat-v2.md V1). One per app, in
 // memory only: nothing here is written to disk (decision 22), and a restart ends it all.
 //
-// The question itself (ui/agent-prompt.mjs, host/agent-ui.mjs: the line, the status bar's
+// The question itself (ui/agent-prompt.mts, host/agent-ui.mjs: the line, the status bar's
 // `◇ agent 1?`, `ctrl+b shift+a`) watches the gate through `addListener` and answers through
 // `answer`. While an agent may be running (MCP on, or an agent CLI's ticket live), a new
 // full-control connection asks here too (`askFull`, decision 29 C), as a question of its own

@@ -5,7 +5,7 @@
 // Moving around the chat window's transcript and taking text out of it, pure
 // (docs/specs/agent-chat-v2.md Behaviours 30-32, V18): find (`/`, `n`, `N`), the input's
 // history (`ctrl+p`, `ctrl+n`) and the final reply of a task (`Y`). The window's keys are in
-// agent-chat.ts's chatKey; ui/agent-chat-nav.mjs runs these against the open conversation.
+// agent-chat.ts's chatKey; ui/agent-chat-nav.mts runs these against the open conversation.
 
 import { entryView } from "./agent-chat.ts";
 import { inlineText, parseMarkdown } from "./agent-markdown.ts";

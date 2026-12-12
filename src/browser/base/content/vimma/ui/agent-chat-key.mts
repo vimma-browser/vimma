@@ -6,13 +6,13 @@
 // M40): the masked key field and what never lets it show the key, and asking for, storing,
 // clearing and deleting a hosted provider's key. A key typed here goes only to the AgentKeys
 // the host hands the window (`chat.services.keys`); it is never drawn, logged or kept. The state
-// stays on the AgentChatWindow (ui/agent-chat.mjs) passed in, which is never imported here, so
+// stays on the AgentChatWindow (ui/agent-chat.mts) passed in, which is never imported here, so
 // the two do not form a cycle.
 
 import { sameProvider } from "../core/agent-setup.mjs";
 
-/** @import { AgentChatWindow } from "./agent-chat.mjs" */
-/** @typedef {import("../core/config.mjs").AgentProviderConfig} AgentProviderConfig */
+import type { AgentChatWindow } from "./agent-chat.mjs";
+import type { AgentProviderConfig } from "../core/config.mjs";
 
 export const CHAT_KEY_ID = "vimma-agent-chat-key";
 
@@ -21,17 +21,16 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 // goes in as an agent sheet (an author sheet such as side-panel.css drops it).
 const NO_REVEAL_SHEET =
   "data:text/css," + encodeURIComponent(`#${CHAT_KEY_ID}::-moz-reveal { display: none; }`);
-/** @type {WeakSet<BrowserWindow>} windows NO_REVEAL_SHEET is loaded into (a second load throws) */
-const noReveal = new WeakSet();
+/** windows NO_REVEAL_SHEET is loaded into (a second load throws) */
+const noReveal = new WeakSet<BrowserWindow>();
 
 /**
- * The masked key field (Behaviour 3), built once per window by agent-chat-view.mjs's `build`:
+ * The masked key field (Behaviour 3), built once per window by agent-chat-view.mts's `build`:
  * a password field that never reveals the key (M46).
- * @param {BrowserWindow} win
  */
-export function keyField(win) {
+export function keyField(win: BrowserWindow) {
   const doc = win.document;
-  const keyInput = /** @type {HTMLInputElement} */ (doc.createElementNS(HTML_NS, "input"));
+  const keyInput = doc.createElementNS(HTML_NS, "input") as HTMLInputElement;
   keyInput.id = CHAT_KEY_ID;
   keyInput.type = "password";
   keyInput.autocomplete = "off";
@@ -59,39 +58,34 @@ export function keyField(win) {
 /**
  * The masked key field for `provider` (Behaviour 3): what is typed there goes only to login
  * storage, encrypted with OSKeyStore (B8), and is never drawn, logged or kept by the window.
- * @param {AgentChatWindow} chat
- * @param {AgentProviderConfig} provider
  */
-export function askKey(chat, provider) {
+export function askKey(chat: AgentChatWindow, provider: AgentProviderConfig) {
   if (!chat.opened) chat.open();
   chat.clearKey();
   chat.keyFor = provider;
   chat.view = "key";
   chat.listed++;
   chat.render();
-  /** @type {HTMLInputElement} */ (chat.keyInput).focus();
+  (chat.keyInput as HTMLInputElement).focus();
 }
 
 /**
  * Esc in the key field: back to the transcript, which empties the field.
- * @param {AgentChatWindow} chat
  */
-export function cancelKey(chat) {
+export function cancelKey(chat: AgentChatWindow) {
   chat.insert();
 }
 
 /**
  * The field holds a key only while it is typed: any way out of it empties it (M46).
- * @param {AgentChatWindow} chat
  */
-export function clearKey(chat) {
+export function clearKey(chat: AgentChatWindow) {
   if (chat.keyInput) chat.keyInput.value = "";
   chat.keyFor = null;
 }
 
-/** @param {AgentChatWindow} chat */
-export async function storeKey(chat) {
-  const field = /** @type {HTMLInputElement} */ (chat.keyInput);
+export async function storeKey(chat: AgentChatWindow) {
+  const field = chat.keyInput as HTMLInputElement;
   const provider = chat.keyFor;
   // Out of the field at once: it holds the key only while it is typed.
   const key = field.value.trim();
@@ -118,7 +112,7 @@ export async function storeKey(chat) {
     hint = await chat.services.keys.hint(provider.name, provider.endpoint);
   } catch (e) {
     // The error's text is not shown: it could carry what was typed.
-    console.error("vimma agent: the key could not be stored", /** @type {Thrown} */ (e)?.name);
+    console.error("vimma agent: the key could not be stored", (e as Thrown)?.name);
     chat.host.say(`agent: the key for ${provider.name} could not be stored`, true);
     // Typed again only by a user still in the field.
     if (chat.listed === shownAt) chat.keyFor = provider;
@@ -156,14 +150,13 @@ export async function storeKey(chat) {
 
 /**
  * `x` on a provider in the picker: its stored key goes, after a y (Behaviour 3).
- * @param {AgentChatWindow} chat
  */
-export function deleteKey(chat) {
+export function deleteKey(chat: AgentChatWindow) {
   const p = chat.rows[chat.row]?.provider;
   if (!p) return;
   chat.host.ask(`Delete the API key of ${p.name}? y/N`, () => {
     chat.services.keys.delete(p.name).then(
-      (/** @type {boolean} */ had) => {
+      (had: boolean) => {
         chat.host.say(had ? `agent: deleted the key of ${p.name}` : `agent: ${p.name} has no key`);
         // Any model list shown, a picker opened again since included, since its hints were
         // read before the key went; setup's agent CLI list is left alone (issue #1001).
@@ -172,7 +165,7 @@ export function deleteKey(chat) {
           chat.loadModels();
         }
       },
-      (/** @type {Thrown} */ e) => console.error("vimma agent: deleting the key failed", e?.name),
+      (e: Thrown) => console.error("vimma agent: deleting the key failed", e?.name),
     );
   });
 }

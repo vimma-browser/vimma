@@ -270,14 +270,14 @@ deletes it.
   [`a task ends after the same call is refused three times in a row`](../../packages/vimma-core/test/agent-loop.test.ts),
   [`max_running and keep_days parse within their bounds`](../../packages/vimma-core/test/config-agent.test.ts)
 
-**The chat window** (`ui/agent-chat.mjs`; `ui/agent-chat-view.mjs`, which builds its box and
-draws every value in it as text; `ui/agent-chat-markdown.mjs`, which draws an agent's reply from
-core's Markdown tree, `agent-markdown.ts`; `ui/agent-chat-nav.mjs`, find, the input's history,
+**The chat window** (`ui/agent-chat.mts`; `ui/agent-chat-view.mts`, which builds its box and
+draws every value in it as text; `ui/agent-chat-markdown.mts`, which draws an agent's reply from
+core's Markdown tree, `agent-markdown.ts`; `ui/agent-chat-nav.mts`, find, the input's history,
 `Y` and `gx` on a reply's links, by core's `agent-chat-nav.ts` and `agent-chat-links.ts`;
-`ui/agent-chat-key.mjs`, the API key entry and its masked field;
-`ui/agent-chat-models.mjs`, the model picker and setup, which checks a new endpoint with
+`ui/agent-chat-key.mts`, the API key entry and its masked field;
+`ui/agent-chat-models.mts`, the model picker and setup, which checks a new endpoint with
 `checkEndpoint` and asks for its key only through the window, and whose `RESTRICTED` entry in
-`tools/layering/layers.ts` lets only `ui/agent-chat.mjs` import it; `host/agent-chat-ops.mjs`,
+`tools/layering/layers.ts` lets only `ui/agent-chat.mts` import it; `host/agent-chat-ops.mjs`,
 `host/agent-ui.mjs`):
 Vimma's own chrome, a box in the side panel's slot, never a page. It shows the user's messages,
 the model's replies, a line per step and the gate's questions of its open conversation, so it
@@ -388,8 +388,8 @@ for the user.
   [`test_forget_all_leaves_no_text_for_the_next_conversation`](../../tests/browser/browser_vimma_agent_picker_race.js),
   [`the notice before the first task names the host and, when known, who runs it`](../../packages/vimma-core/test/agent-chat.test.ts)
 - M46. A hosted provider's key **must** be typed only into the window's password field
-  (`ui/agent-chat-key.mjs` builds it and stores, clears and deletes the key; its `RESTRICTED`
-  entry in `tools/layering/layers.ts` lets only `ui/agent-chat.mjs` and `ui/agent-chat-view.mjs`
+  (`ui/agent-chat-key.mts` builds it and stores, clears and deletes the key; its `RESTRICTED`
+  entry in `tools/layering/layers.ts` lets only `ui/agent-chat.mts` and `ui/agent-chat-view.mts`
   import it), which hands it to `AgentKeys` (M40) and is emptied at once; the key **must not** be drawn in the
   window, the transcript, the status bar or a notice (which may show its last four characters),
   nor kept in a pref or the conversation, and an error storing it **must not** be shown with its

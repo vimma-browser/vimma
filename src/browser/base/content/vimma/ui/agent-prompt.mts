@@ -15,39 +15,55 @@ export const AGENT_PROMPT_ID = "vimma-agent-prompt";
 const STATUSBAR_ID = "vimma-statusbar";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
-/** @import { Part } from "../core/agent-prompt.mjs" */
+import type { Part } from "../core/agent-prompt.mjs";
+
+interface PromptLook {
+  id?: string;
+  color?: string;
+  parent?: () => Element | null;
+}
 
 export class AgentPrompt {
+  declare win: BrowserWindow;
+  declare id: string;
+  declare color: string;
+  declare parent: (() => Element | null) | null;
+  declare el: HTMLElement | null;
+  declare text: HTMLElement | null;
+  declare count: HTMLElement | null;
+  declare hint: HTMLElement | null;
+  declare armed: boolean;
+  declare armTimer: number | null;
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {{ id?: string, color?: string, parent?: () => Element | null }} [look]  the update
+   * At the window's foot (not in a chat window's slot): open, it moves the notice above itself
+   * (cmdline.css), as the command line does, so that no notice covers its key hint; in the
+   * slot, the notice keeps to the right of the chat window (side-panel.css).
+   */
+  declare atFoot: boolean;
+  declare resizeObserver: ResizeObserver | null;
+
+  /**
+   * @param win  a browser window
+   * @param look  the update
    *   question (docs/specs/update-notices.md) is the same line with its own id and colour; the
    *   built-in agent's prompt slot (docs/specs/builtin-agent.md Behaviour 27) is the same line
    *   inside the chat window (`parent`), in place of the window's foot
    */
-  constructor(win, { id = AGENT_PROMPT_ID, color = "var(--vimma-text-cyan)", parent } = {}) {
+  constructor(
+    win: BrowserWindow,
+    { id = AGENT_PROMPT_ID, color = "var(--vimma-text-cyan)", parent }: PromptLook = {},
+  ) {
     this.win = win;
     this.id = id;
     this.color = color;
     this.parent = parent ?? null;
-    /** @type {HTMLElement | null} */
     this.el = null;
-    /** @type {HTMLElement | null} */
     this.text = null;
-    /** @type {HTMLElement | null} */
     this.count = null;
-    /** @type {HTMLElement | null} */
     this.hint = null;
     this.armed = false;
-    /** @type {number | null} */
     this.armTimer = null;
-    /**
-     * At the window's foot (not in a chat window's slot): open, it moves the notice above itself
-     * (cmdline.css), as the command line does, so that no notice covers its key hint; in the
-     * slot, the notice keeps to the right of the chat window (side-panel.css).
-     */
     this.atFoot = false;
-    /** @type {ResizeObserver | null} */
     this.resizeObserver = null;
   }
 
@@ -75,22 +91,20 @@ export class AgentPrompt {
 
   /**
    * Show a question; keys count only after `armMs`, and the hint appears then.
-   * @param {{ parts: Part[], hint: string, label: string }} line
-   * @param {number} armMs
-   * @returns {boolean} whether it opened (never over a page in DOM full screen)
+   * @returns whether it opened (never over a page in DOM full screen)
    */
-  show(line, armMs) {
+  show(line: { parts: Part[]; hint: string; label: string }, armMs: number): boolean {
     const doc = this.win.document;
     if (doc.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.el) this.build();
-    const el = /** @type {HTMLElement} */ (this.el);
-    const text = /** @type {HTMLElement} */ (this.text);
+    const el = this.el as HTMLElement;
+    const text = this.text as HTMLElement;
     text.replaceChildren(
       ...line.parts.map((p) => {
         // Text an agent or a page chose is its own bidi run (security.md M4): a name or a
         // title is a <bdi>, a URL a left-to-right isolate, so neither can reorder the question.
         const tag = p.isolate === "auto" && !p.strong ? "bdi" : p.strong ? "b" : "span";
-        const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+        const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
         if (p.isolate === "ltr") {
           node.dir = "ltr";
           node.style.unicodeBidi = "isolate";
@@ -106,7 +120,7 @@ export class AgentPrompt {
       }),
     );
     el.setAttribute("aria-label", line.label);
-    /** @type {HTMLElement} */ (this.hint).textContent = line.hint;
+    (this.hint as HTMLElement).textContent = line.hint;
     this.setCount("");
     el.hidden = false;
     doc.documentElement.setAttribute(this.openAttr, "true");
@@ -118,24 +132,23 @@ export class AgentPrompt {
    * Keys count only `armMs` from now: after the window came to the front, lost it, or a key
    * arrived before the line was armed (security.md M4; as PopupNotifications re-arms on
    * activate). The hint hides until then.
-   * @param {number} armMs
    */
-  rearm(armMs) {
+  rearm(armMs: number) {
     if (!this.isOpen) return;
     this.disarm();
-    /** @type {HTMLElement} */ (this.hint).hidden = true;
+    (this.hint as HTMLElement).hidden = true;
     this.armTimer = this.win.setTimeout(
       () => {
         this.armTimer = null;
         this.armed = true;
-        /** @type {HTMLElement} */ (this.hint).hidden = false;
+        (this.hint as HTMLElement).hidden = false;
       },
       Math.max(0, armMs),
     );
   }
 
-  /** @param {string} count  the digits of a grant typed so far */
-  setCount(count) {
+  /** @param count  the digits of a grant typed so far */
+  setCount(count: string) {
     if (this.count) this.count.textContent = count ? ` ${count}` : "";
   }
 
@@ -155,20 +168,17 @@ export class AgentPrompt {
     this.el = this.text = this.count = this.hint = null;
   }
 
-  /** @private */
-  disarm() {
+  private disarm() {
     if (this.armTimer !== null) this.win.clearTimeout(this.armTimer);
     this.armTimer = null;
     this.armed = false;
   }
 
-  /** @private */
-  build() {
+  private build() {
     const doc = this.win.document;
     loadCmdlineSheet(this.win);
-    /** @param {string} tag @param {string} [className] */
-    const el = (tag, className) => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className?: string) => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       if (className) node.className = className;
       return node;
     };
@@ -200,9 +210,8 @@ export class AgentPrompt {
     this.atFoot = !parent;
     if (this.atFoot) {
       // The panel's height as it wraps, for the notice above it (as ui/cmdline.mts does).
-      const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
-        this.win
-      ).ResizeObserver;
+      const Observer = (this.win as BrowserWindow & { ResizeObserver: typeof ResizeObserver })
+        .ResizeObserver;
       this.resizeObserver = new Observer(() => {
         if (!this.isOpen) return;
         const height = Math.ceil(panel.getBoundingClientRect().height);

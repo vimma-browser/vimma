@@ -8,7 +8,7 @@
 // call, its result) and the gate's events for the conversation (asked, answered, ran under the
 // grant), never from a tool's own result format, so a step reads the same whatever the tool
 // returns and page text never reaches it except as the gate's notice words name a tab or a
-// button. Every value is plain text; the browser's ui/agent-chat.mjs sets it as text.
+// button. Every value is plain text; the browser's ui/agent-chat.mts sets it as text.
 
 import { closest } from "../keys/actions.ts";
 import { AGENT_GLYPH } from "./agent.ts";

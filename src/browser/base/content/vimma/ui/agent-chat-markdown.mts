@@ -12,15 +12,12 @@
 
 import { imageText } from "../core/agent-markdown.mjs";
 
-/** @import { Block, Inline } from "../core/agent-markdown.mjs" */
+import type { Block, Inline } from "../core/agent-markdown.mjs";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
-/**
- * @param {Document} doc @param {string} tag @param {string} [className] @param {string} [text]
- */
-function make(doc, tag, className = "", text = "") {
-  const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+function make(doc: Document, tag: string, className = "", text = "") {
+  const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
@@ -28,10 +25,8 @@ function make(doc, tag, className = "", text = "") {
 
 /**
  * Inline parts as nodes: a line break is a "\n" text node, which the entry's pre-wrap keeps.
- * @param {Document} doc @param {Inline[]} parts
- * @returns {Node[]}
  */
-function inlineNodes(doc, parts) {
+function inlineNodes(doc: Document, parts: Inline[]): Node[] {
   return parts.map((p) => {
     switch (p.type) {
       case "text":
@@ -61,8 +56,7 @@ function inlineNodes(doc, parts) {
   });
 }
 
-/** @type {Readonly<Record<string, string>>} */
-const ALIGN = Object.freeze({
+const ALIGN: Readonly<Record<string, string>> = Object.freeze({
   left: "vimma-agent-chat-md-left",
   center: "vimma-agent-chat-md-center",
   right: "vimma-agent-chat-md-right",
@@ -70,13 +64,11 @@ const ALIGN = Object.freeze({
 
 /**
  * A table in a box of its own, which scrolls sideways when its columns cannot fit the window.
- * @param {Document} doc @param {Extract<Block, { type: "table" }>} b
  */
-function tableNode(doc, b) {
+function tableNode(doc: Document, b: Extract<Block, { type: "table" }>) {
   const box = make(doc, "div", "vimma-agent-chat-md-table");
   const table = make(doc, "table");
-  /** @param {"th" | "td"} tag @param {Inline[][]} row */
-  const rowNode = (tag, row) => {
+  const rowNode = (tag: "th" | "td", row: Inline[][]) => {
     const tr = make(doc, "tr");
     tr.append(
       ...row.map((cell, i) => {
@@ -103,10 +95,8 @@ function tableNode(doc, b) {
 
 /**
  * The reply's blocks as nodes.
- * @param {Document} doc @param {Block[]} blocks
- * @returns {HTMLElement[]}
  */
-export function blockNodes(doc, blocks) {
+export function blockNodes(doc: Document, blocks: Block[]): HTMLElement[] {
   return blocks.flatMap((b) => {
     switch (b.type) {
       case "p": {
