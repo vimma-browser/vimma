@@ -125,7 +125,7 @@ Tests: `prefix_parens_show_one_workspace_and_restore_its_tab` and
 
 ## 2. The split view
 
-A pane key (`ctrl+b v`, `ctrl+b -`) reaches `host/pane-ops.mjs`, which calls `PaneView.split`: it
+A pane key (`ctrl+b v`, `ctrl+b -`) reaches `host/pane-ops.mts`, which calls `PaneView.split`: it
 refuses wherever core's `splitRefusal` says no (`[panes] max`, or no room next to the focused
 pane), opens the new tab in the background, and sets the tree that core's `split` returns. On a
 tab shown alone while the splits are hidden, it splits that tab instead and core's `addSplit`
@@ -231,7 +231,7 @@ security.md §2.
 ## The private workspace
 
 The private workspace is Firefox's own private window, shown as one more workspace; every
-privacy guarantee is Firefox's. `host/private-ops.mjs` finds, opens, focuses and closes those
+privacy guarantee is Firefox's. `host/private-ops.mts` finds, opens, focuses and closes those
 windows, and core `privatews.ts` holds the rules: `ctrl+b )` and `ctrl+b (` never enter it, a tab
 moves in only after a question and never out, and Vimma keeps what it knows of it in memory
 only; that the pages leave nothing on disk is Firefox's private browsing guarantee. Inside a

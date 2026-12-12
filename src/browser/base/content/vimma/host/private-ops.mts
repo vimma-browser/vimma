@@ -26,10 +26,10 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { PrivateSwap, isBrowserWindow, startedUp } from "./private-swap.mjs";
 import { workspacePickerItems } from "./workspace-ops.mjs";
 
-/** @import { WorkspaceItem } from "../core/picker.mjs" */
-/** @import { WorkspaceState, Workspaces } from "../core/workspaces.mjs" */
+import type { WorkspaceItem } from "../core/picker.mjs";
+import type { WorkspaceState, Workspaces } from "../core/workspaces.mjs";
 
-const lazy = /** @type {Lazy<"BrowserWindowTracker" | "PrivateBrowsingUtils">} */ ({});
+const lazy = {} as Lazy<"BrowserWindowTracker" | "PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -45,16 +45,14 @@ const NO_NORMAL = "no normal window is open";
 /**
  * The window and workspace private was entered from, in memory only (decision 8a): what
  * `ctrl+^` and the toggle go back to.
- * @type {{ win: WeakRef<BrowserWindow>, workspace: string | null } | null}
  */
-let left = null;
+let left: { win: WeakRef<BrowserWindow>; workspace: string | null } | null = null;
 
 /**
  * Any private window, permanent private browsing too: what Vimma's own diagnostics leave out
  * (about:vimma's window modes and key log; decision 8b).
- * @param {BrowserWindow} win
  */
-export function isPrivateBrowsing(win) {
+export function isPrivateBrowsing(win: BrowserWindow) {
   return lazy.PrivateBrowsingUtils.isWindowPrivate(win);
 }
 const isPrivate = isPrivateBrowsing;
@@ -63,18 +61,16 @@ const isPrivate = isPrivateBrowsing;
  * Whether `win` is (part of) the private workspace: a private window, pop-ups included, unless
  * every window is private (`browser.privatebrowsing.autostart`): then there is no private
  * workspace, and private windows behave as before it existed (decision 3).
- * @param {BrowserWindow} win
  */
-export function isPrivateWorkspace(win) {
+export function isPrivateWorkspace(win: BrowserWindow) {
   return isPrivate(win) && !lazy.PrivateBrowsingUtils.permanentPrivateBrowsing;
 }
 
 /**
  * Every open private browser window, most recent first: together, the private workspace
  * (decision 4).
- * @returns {BrowserWindow[]}
  */
-export function privateWindows() {
+export function privateWindows(): BrowserWindow[] {
   return allPrivateWindows().filter(isBrowserWindow);
 }
 
@@ -82,9 +78,8 @@ export function privateWindows() {
  * Every open private window, pop-ups included, most recent first. A private pop-up (an OAuth
  * sign-in) holds the private cookie jar as much as a browser window: closing the private
  * workspace closes it too, or Firefox would never discard the data.
- * @returns {BrowserWindow[]}
  */
-function allPrivateWindows() {
+function allPrivateWindows(): BrowserWindow[] {
   return lazy.BrowserWindowTracker.orderedWindows.filter((w) => !w.closed && isPrivateWorkspace(w));
 }
 
@@ -104,16 +99,12 @@ export function privateTabCount() {
   );
 }
 
-/**
- * The status bar's workspace segment in a private window (decision 6).
- * @param {BrowserWindow} win
- */
-export function privateStatus(win) {
+/** The status bar's workspace segment in a private window (decision 6). */
+export function privateStatus(win: BrowserWindow) {
   return isPrivateWorkspace(win) ? { name: PRIVATE_NAME, index: 0, private: true } : null;
 }
 
-/** @param {BrowserWindow} win */
-function remember(win) {
+function remember(win: BrowserWindow) {
   if (isPrivateWorkspace(win)) return;
   left = { win: new WeakRef(win), workspace: WindowWorkspaces.get(win)?.model?.active ?? null };
 }
@@ -121,15 +112,11 @@ function remember(win) {
 /**
  * Shows workspace `id` in normal window `win` (unless it shows it already) and focuses it. On
  * Hyprland a parked window comes back in the private window's slot instead (private-swap):
- * focusing a parked window would open its special workspace.
- * @param {BrowserWindow} win
- * @param {string | null} id
- * @returns {string | null} a refusal
+ * focusing a parked window would open its special workspace. Returns a refusal.
  */
-function showNormal(win, id) {
+function showNormal(win: BrowserWindow, id: string | null): string | null {
   const ww = WindowWorkspaces.get(win);
-  /** @type {string | null} */
-  let refused = null;
+  let refused: string | null = null;
   if (id && ww?.model && ww.model.active !== id) refused = ww.switchTo({ id });
   if (!PrivateSwap.show(win)) win.focus();
   return refused;
@@ -138,10 +125,8 @@ function showNormal(win, id) {
 /**
  * Opens the private workspace: a private window at the current window's size and, where the
  * platform lets a client place its windows (not Wayland), its position (decision 7).
- * @param {BrowserWindow} from
- * @returns {BrowserWindow}
  */
-function openPrivate(from) {
+function openPrivate(from: BrowserWindow): BrowserWindow {
   remember(from);
   const f = from;
   const size = [`outerWidth=${f.outerWidth}`, `outerHeight=${f.outerHeight}`];
@@ -159,9 +144,8 @@ function openPrivate(from) {
 /**
  * Going to the private workspace from a normal window: the most recent private window, or a
  * new one. On Hyprland it takes `from`'s place (private-swap); elsewhere it is focused.
- * @param {BrowserWindow} from
  */
-function enterPrivate(from) {
+function enterPrivate(from: BrowserWindow) {
   const [existing] = privateWindows();
   const priv = existing ?? openPrivate(from);
   if (existing) remember(from);
@@ -182,10 +166,9 @@ function refusal() {
 
 /**
  * `ctrl+^` from private, and the toggle in it: the workspace left, in the window left, else
- * the most recent normal window as it is.
- * @returns {string | null} a refusal
+ * the most recent normal window as it is. Returns a refusal.
  */
-export function leavePrivate() {
+export function leavePrivate(): string | null {
   const before = left?.win.deref();
   const win = before && isBrowserWindow(before) ? before : normalWindow();
   if (!win) return NO_NORMAL;
@@ -195,11 +178,10 @@ export function leavePrivate() {
 }
 
 /**
- * `workspace.private` (ctrl+b shift+p, ctrl+shift+p, `:private`): toggles (decision 2).
- * @param {BrowserWindow} win
- * @returns {string | null} a refusal
+ * `workspace.private` (ctrl+b shift+p, ctrl+shift+p, `:private`): toggles (decision 2). Returns
+ * a refusal.
  */
-export function togglePrivate(win) {
+export function togglePrivate(win: BrowserWindow): string | null {
   const t = privateToggle({
     enabled: lazy.PrivateBrowsingUtils.enabled,
     permanent: lazy.PrivateBrowsingUtils.permanentPrivateBrowsing,
@@ -219,11 +201,9 @@ export function togglePrivate(win) {
 
 /**
  * `ctrl+b )` / `ctrl+b (` (and `]w`, `[w`, `:wn`, `:wp`) in private: the first or the last
- * normal workspace, in the most recent normal window (decision 5).
- * @param {"next" | "previous"} dir
- * @returns {string | null} a refusal
+ * normal workspace, in the most recent normal window (decision 5). Returns a refusal.
  */
-export function cycleOutOfPrivate(dir) {
+export function cycleOutOfPrivate(dir: "next" | "previous"): string | null {
   const win = normalWindow();
   if (!win) return NO_NORMAL;
   // The agent workspace is never a cycle's target (docs/specs/vimma-mcp.md, decision 9).
@@ -235,12 +215,13 @@ export function cycleOutOfPrivate(dir) {
 }
 
 /**
- * `:workspace name` in private: that workspace of the most recent normal window.
- * @param {(model: Workspaces) => string | null} pick  the workspace's id, or null for none
- * @param {string} text  as typed, for the refusal
- * @returns {string | null}
+ * `:workspace name` in private: that workspace of the most recent normal window. `pick` gives
+ * the workspace's id, or null for none; `text` is as typed, for the refusal.
  */
-export function switchFromPrivate(pick, text) {
+export function switchFromPrivate(
+  pick: (model: Workspaces) => string | null,
+  text: string,
+): string | null {
   const win = normalWindow();
   if (!win) return NO_NORMAL;
   const model = WindowWorkspaces.get(win)?.model;
@@ -251,11 +232,10 @@ export function switchFromPrivate(pick, text) {
 
 /**
  * Closing the private workspace (decision 3): asks with every private window's tab count, then
- * closes them all; Firefox discards the data when the last private context goes.
- * @param {(question: string, yes: () => void) => void} ask
- * @returns {string | null} a refusal
+ * closes them all; Firefox discards the data when the last private context goes. Returns a
+ * refusal.
  */
-export function closePrivate(ask) {
+export function closePrivate(ask: (question: string, yes: () => void) => void): string | null {
   // Permanent private browsing: closing "it" would close every window and quit.
   const refused = refusal();
   if (refused) return refused;
@@ -273,10 +253,8 @@ export function closePrivate(ask) {
 /**
  * The workspace picker's rows (decision 5): the normal workspaces, then the private row. In a
  * private window the normal rows are the most recent normal window's.
- * @param {BrowserWindow} win
- * @returns {WorkspaceItem[]}
  */
-export function pickerItemsWithPrivate(win) {
+export function pickerItemsWithPrivate(win: BrowserWindow): WorkspaceItem[] {
   const inPrivate = isPrivateWorkspace(win);
   const from = inPrivate ? normalWindow() : win;
   const normal = from ? normalItems(from, inPrivate) : [];
@@ -286,24 +264,18 @@ export function pickerItemsWithPrivate(win) {
   ];
 }
 
-/**
- * @param {BrowserWindow} win  a normal window
- * @param {boolean} inPrivate  seen from private: no row is the current one
- */
-function normalItems(win, inPrivate) {
+/** `win` is a normal window; `inPrivate`, seen from private: no row is the current one. */
+function normalItems(win: BrowserWindow, inPrivate: boolean) {
   const items = workspacePickerItems(win);
   return inPrivate ? items.map((i) => Object.freeze({ ...i, active: false })) : items;
 }
 
 /**
  * Enter on a picker row: the private row goes there, a normal row from private switches the
- * most recent normal window.
- * @param {BrowserWindow} win
- * @param {string} id
- * @returns {string | null | undefined} a refusal; undefined when the row is a normal one seen
- *   from a normal window (the caller switches)
+ * most recent normal window. Returns a refusal; undefined when the row is a normal one seen from
+ * a normal window (the caller switches).
  */
-export function pickerSelect(win, id) {
+export function pickerSelect(win: BrowserWindow, id: string): string | null | undefined {
   if (id === PRIVATE_WORKSPACE_ID) {
     if (isPrivateWorkspace(win)) return null;
     const refused = refusal();
@@ -318,16 +290,17 @@ export function pickerSelect(win, id) {
 /**
  * `m` on a picker row. From private every move is refused (decision 5). From a normal window
  * to the private row: after y/N, the tab's URL is reopened in the private workspace and the tab
- * closed (Firefox's "Open Link in New Private Window", as a move).
- * @param {BrowserWindow} win
- * @param {string} id
- * @param {(question: string, yes: () => void) => void} ask
- * @param {(text: string) => void} say
- * @param {MozTabbrowserTab} [row]  a side-panel row's tab instead of the selected one
- *   (moveTabFromPicker)
- * @returns {string | null | undefined} a refusal; undefined for a normal move (the caller's)
+ * closed (Firefox's "Open Link in New Private Window", as a move). `row` is a side-panel row's
+ * tab instead of the selected one (moveTabFromPicker). Returns a refusal; undefined for a normal
+ * move (the caller's).
  */
-export function pickerMove(win, id, ask, say, row) {
+export function pickerMove(
+  win: BrowserWindow,
+  id: string,
+  ask: (question: string, yes: () => void) => void,
+  say: (text: string) => void,
+  row?: MozTabbrowserTab,
+): string | null | undefined {
   if (isPrivateWorkspace(win)) {
     return id === PRIVATE_WORKSPACE_ID
       ? `already in "${PRIVATE_NAME}"`
@@ -362,12 +335,10 @@ export const MOVE_OUT_REFUSED = PRIVATE_REFUSALS["move-out-of-private"];
 /**
  * Reopens `tab`'s page in the private workspace, selected, and closes it here. The principal
  * is the page's own with the private origin attributes (tab-context-menu.js reopenInContainer
- * does the same for a container), so nothing loads with more rights than the page had.
- * @param {BrowserWindow} win
- * @param {MozTabbrowserTab} tab
- * @returns {Promise<string | null>} a refusal
+ * does the same for a container), so nothing loads with more rights than the page had. Resolves
+ * to a refusal.
  */
-async function moveIntoPrivate(win, tab) {
+async function moveIntoPrivate(win: BrowserWindow, tab: MozTabbrowserTab): Promise<string | null> {
   const ssm = Services.scriptSecurityManager;
   const browser = tab.linkedBrowser;
   // The getter gives null for a browser without a webNavigation.
@@ -408,17 +379,17 @@ async function moveIntoPrivate(win, tab) {
 
 /**
  * The side panel's model in a private window (decision 6): its tabs, under the private
- * workspace's id and name, and the `ctrl+b (` / `ctrl+b )` targets as its neighbours.
- * @param {Workspaces} model  the window's tabs as one workspace (goto.mts pickerWorkspaces)
+ * workspace's id and name, and the `ctrl+b (` / `ctrl+b )` targets as its neighbours. `model` is
+ * the window's tabs as one workspace (goto.mts pickerWorkspaces).
  */
-export function privatePanel(model) {
+export function privatePanel(model: Workspaces) {
   const [w] = model.workspaces;
   // pickerWorkspaces gives a window without workspaces its one.
-  const workspace = /** @type {WorkspaceState} */ ({
+  const workspace = {
     ...w,
     id: PRIVATE_WORKSPACE_ID,
     name: PRIVATE_NAME,
-  });
+  } as WorkspaceState;
   const normal = normalWindow();
   const ww = normal ? WindowWorkspaces.get(normal) : undefined;
   // Past the agent workspace, as cycleOutOfPrivate goes (docs/specs/vimma-mcp.md, decision 9).

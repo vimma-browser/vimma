@@ -64,7 +64,7 @@ export function newTab(win: BrowserWindow) {
  * event, browser-commands.js): on a pinned tab it selects the first unpinned tab instead of
  * closing; otherwise it closes the selected tab. The window's last tab follows `[tabs]
  * close_last` through `lastTab` (docs/specs/close-last-tab.md). Metrics as for ctrl+w.
- * @param lastTab  a user close's rule (close-last-ops.mjs)
+ * @param lastTab  a user close's rule (close-last-ops.mts)
  */
 export function closeTab(win: BrowserWindow, lastTab: LastTabRule | null = null) {
   const gBrowser = gBrowserOf(win);
@@ -80,7 +80,7 @@ export function closeTab(win: BrowserWindow, lastTab: LastTabRule | null = null)
 /**
  * `x` in the side panel (docs/specs/key-handling-batch.md § 4): closes `tab` as the tab
  * strip's close button would, selected or not. A pinned tab stays (core refuses it first).
- * @param lastTab  a user close's rule (close-last-ops.mjs)
+ * @param lastTab  a user close's rule (close-last-ops.mts)
  */
 export function closeTabById(
   win: BrowserWindow,

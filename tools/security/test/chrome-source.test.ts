@@ -367,7 +367,7 @@ describe("chrome code", () => {
   // (AgentDownloads' launchDownload) are always on the way; no control, MCP or agent code can
   // reach those ops (D6).
   test("opens and reveals downloads only through Firefox's Download, from download-ops", () => {
-    const OPS = src("src/browser/base/content/vimma/host/download-ops.mjs");
+    const OPS = src("src/browser/base/content/vimma/host/download-ops.mts");
     const AGENT = src("src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
     const TOOLBAR = src("src/browser/base/content/vimma/ui/toolbar.mjs");
     const all = hits(
@@ -435,7 +435,7 @@ describe("chrome code", () => {
   // command runs through one function, runAddonTarget, which makes the checks first; nothing else
   // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
   test("runs an extension's button or command only through runAddonTarget, from host/", () => {
-    const OPS = src("src/browser/base/content/vimma/host/addon-ops.mjs");
+    const OPS = src("src/browser/base/content/vimma/host/addon-ops.mts");
     const KEYS = src("src/browser/base/content/vimma/host/firefox-keys.mts");
     const at = (h: string) => h.replace(/:\d+:/, ":");
     const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");

@@ -5,7 +5,7 @@ Split panes on Firefox's own split view ([ADR-013](../../../../../../docs/adr/01
 the rectangles vimma-core computes for it.
 
 **Entry points:** `PaneViews.init(window)`, called by `vimma.js`; each window's `PaneView` is driven by
-`host/pane-ops.mjs`.
+`host/pane-ops.mts`.
 
 **May import (layer 1, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` only.
 

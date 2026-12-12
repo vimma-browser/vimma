@@ -5,7 +5,7 @@
 /**
  * The password managers the login key knows, and what `[passwords] manager` resolves to
  * (docs/specs/keyboard-logins.md, behaviours 2, 6 and 7, decisions 7, 15 and 20). The only part
- * of the extension layer that knows about logins besides host/login-ops.mjs: it turns the
+ * of the extension layer that knows about logins besides host/login-ops.mts: it turns the
  * setting into a target, and the layer runs it like any other. It also decides which frame of a
  * manager is the list it draws under the focused field (behaviour 18, decision 24), from
  * rectangles the page's process reports and that this module checks.

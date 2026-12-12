@@ -1,4 +1,4 @@
-## 21. Downloads picker (`host/download-ops.mjs`)
+## 21. Downloads picker (`host/download-ops.mts`)
 
 `ctrl+b d` (or `:downloads`) opens a picker over the window's downloads, where one key opens a
 file, opens it in the system's app, shows it in its folder, copies its link or path, opens the

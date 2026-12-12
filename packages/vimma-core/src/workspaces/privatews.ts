@@ -5,7 +5,7 @@
 /**
  * The private workspace (docs/specs/private-workspace.md): Firefox's private window, presented
  * as one more workspace. Pure rules only: where its keys go, its picker row, its questions and
- * refusals. The host owns the windows (host/private-ops.mjs).
+ * refusals. The host owns the windows (host/private-ops.mts).
  */
 
 import type { WorkspaceItem } from "../ui/picker.ts";

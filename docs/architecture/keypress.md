@@ -196,7 +196,7 @@ and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
 - `hostRunners(host, page)` holds the actions on the window, each called with the window's state,
   the action and any command-line text: tabs, panes, workspaces, pickers, the side panel, help,
   the command line and the rest, through the `host/*-ops.mjs` modules (`tab-ops.mts`,
-  `pane-ops.mjs`, `workspace-ops.mjs` and others).
+  `pane-ops.mts`, `workspace-ops.mts` and others).
 
 The host is passed into both builders, never imported by `runners.mjs`, so that module and the
 ops modules load without an import cycle. `j` is `scroll.down`, whose runner calls
