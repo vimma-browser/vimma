@@ -29,14 +29,14 @@ import {
 } from "./bookmark-ops.mjs";
 import { BLOCKED_URL_TEXT } from "./tab-ops.mjs";
 
-/** @import { WorkspaceItem } from "../core/picker.mjs" */
-/** @import { PaneResult, Tab as PaneTab } from "../split/PaneView.mjs" */
-/** @import { WorkspaceRef, Workspaces } from "../core/workspaces.mjs" */
-/** @import { WorkspaceDefinition } from "../core/workspacedefs.mjs" */
+import type { WorkspaceItem } from "../core/picker.mjs";
+import type { PaneResult, Tab as PaneTab } from "../split/PaneView.mjs";
+import type { WorkspaceRef, Workspaces } from "../core/workspaces.mjs";
+import type { WorkspaceDefinition } from "../core/workspacedefs.mjs";
 
 export const NO_WORKSPACES = "no workspaces in this window";
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
@@ -48,12 +48,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * private and the agent workspace (behaviour 8). The container is given explicitly, so neither
  * a routing rule nor the selected tab's container decides it. `:tmp vsplit` / `:tmp split`
  * split the focused pane instead, as `:vsplit` / `:split` do, with the new pane's tab in the new
- * container (behaviour 2); a refused split makes no container.
- * @param {BrowserWindow} win
- * @param {string} [text]
- * @returns {string | null} why not, or null
+ * container (behaviour 2); a refused split makes no container. Returns why not, or null.
  */
-export function openTemporaryTab(win, text = "") {
+export function openTemporaryTab(win: BrowserWindow, text = ""): string | null {
   const ww = WindowWorkspaces.get(win);
   const refusal = temporaryRefusal({
     privateWindow: lazy.PrivateBrowsingUtils.isWindowPrivate(win),
@@ -67,15 +64,16 @@ export function openTemporaryTab(win, text = "") {
   if (typed && refusedScheme(typed)) {
     return BLOCKED_URL_TEXT;
   }
-  /** @type {number} */
-  let userContextId;
+  let userContextId: number;
   try {
     userContextId = WorkspaceStore.createTemporary(ww.model.active);
   } catch (e) {
-    return `:tmp: ${/** @type {Error} */ (e).message}`;
+    return `:tmp: ${(e as Error).message}`;
   }
-  /** @type {{ openTrustedLinkIn: (url: string, where: string, params: object) => void }} */ (
-    /** @type {unknown} */ (win)
+  (
+    win as unknown as {
+      openTrustedLinkIn: (url: string, where: string, params: object) => void;
+    }
   ).openTrustedLinkIn(typed || win.BROWSER_NEW_TAB_URL, "tab", {
     userContextId,
     inBackground: false,
@@ -88,32 +86,28 @@ export function openTemporaryTab(win, text = "") {
  * `:tmp vsplit` / `:tmp split` (decision 9): the focused pane split right / down, the new pane
  * on the new-tab page in a new temporary container of `workspace`, focused, its URL bar ready
  * for an address as after `:vsplit`. The container is made only once the split is allowed.
- * @param {BrowserWindow} win
- * @param {string} workspace
- * @param {"vertical" | "horizontal"} direction
- * @param {string} word  as typed, for the refusal
- * @returns {string | null} why not, or null
+ * `word` is as typed, for the refusal. Returns why not, or null.
  */
-function splitTemporary(win, workspace, direction, word) {
+function splitTemporary(
+  win: BrowserWindow,
+  workspace: string,
+  direction: "vertical" | "horizontal",
+  word: string,
+): string | null {
   const view = PaneViews.get(win);
   if (!view) return `:tmp ${word}: no panes in this window`;
-  /** @type {PaneResult} */
-  let result;
+  let result: PaneResult;
   try {
     result = view.split(direction, {
       // A new tab has its panel at once (addTab), as PaneView's own new pane does.
       open: () =>
-        /** @type {PaneTab} */ (
-          /** @type {unknown} */ (
-            win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
-              inBackground: true,
-              userContextId: WorkspaceStore.createTemporary(workspace),
-            })
-          )
-        ),
+        win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
+          inBackground: true,
+          userContextId: WorkspaceStore.createTemporary(workspace),
+        }) as unknown as PaneTab,
     });
   } catch (e) {
-    return `:tmp ${word}: ${/** @type {Error} */ (e).message}`;
+    return `:tmp ${word}: ${(e as Error).message}`;
   }
   if (!result.ok) {
     // It already says what happened; the command's name would only lengthen it (pane-ops).
@@ -126,23 +120,16 @@ function splitTemporary(win, workspace, direction, word) {
 /**
  * What the user typed as a workspace: a workspace of exactly that name first (config.toml
  * accepts names of digits), else a number is its place in workspace order, else a name.
- * @param {string} text
- * @param {Workspaces | null | undefined} model  the window's
- * @returns {WorkspaceRef}
+ * `model` is the window's.
  */
-export function workspaceRef(text, model) {
+export function workspaceRef(text: string, model: Workspaces | null | undefined): WorkspaceRef {
   return workspaceRefFor(model, text);
 }
 
-/** @param {unknown} e */
-const reason = (e) => /** @type {Error} */ (e).message;
+const reason = (e: unknown) => (e as Error).message;
 
-/**
- * The definition of the window's active workspace, or of `text`'s.
- * @param {BrowserWindow} win
- * @param {string} [text]
- */
-function definitionOf(win, text) {
+/** The definition of the window's active workspace, or of `text`'s. */
+function definitionOf(win: BrowserWindow, text?: string) {
   const model = WindowWorkspaces.get(win)?.model;
   if (!model) return { refused: NO_WORKSPACES };
   const id = !text ? model.active : findWorkspace(model, workspaceRefFor(model, text))?.id;
@@ -150,13 +137,8 @@ function definitionOf(win, text) {
   return def ? { def } : { refused: `no workspace "${text}"` };
 }
 
-/**
- * `prefix+shift+n` / `:wsnew name`: a runtime workspace with its own container, shown at once.
- * @param {BrowserWindow} win
- * @param {string} name
- * @returns {string | null}
- */
-export function newWorkspace(win, name) {
+/** `prefix+shift+n` / `:wsnew name`: a runtime workspace with its own container, shown at once. */
+export function newWorkspace(win: BrowserWindow, name: string): string | null {
   const ww = WindowWorkspaces.get(win);
   if (!ww?.model) return NO_WORKSPACES;
   try {
@@ -168,22 +150,20 @@ export function newWorkspace(win, name) {
   }
 }
 
-/**
- * The active workspace's name, for `prefix+shift+w` to put on the command line.
- * @param {BrowserWindow} win
- */
-export function activeWorkspaceName(win) {
+/** The active workspace's name, for `prefix+shift+w` to put on the command line. */
+export function activeWorkspaceName(win: BrowserWindow) {
   return definitionOf(win).def?.name ?? null;
 }
 
 /**
- * `:wsrename name`: renames the active workspace (and its container), in every window.
- * @param {BrowserWindow} win
- * @param {string} name
- * @param {(text: string) => void} [say]  the notice, for what the folder's rename says later
- * @returns {string | null}
+ * `:wsrename name`: renames the active workspace (and its container), in every window. `say` is
+ * the notice, for what the folder's rename says later.
  */
-export function renameWorkspace(win, name, say) {
+export function renameWorkspace(
+  win: BrowserWindow,
+  name: string,
+  say?: (text: string) => void,
+): string | null {
   const { def, refused } = definitionOf(win);
   if (!def) return refused ?? NO_WORKSPACES;
   try {
@@ -206,15 +186,16 @@ export function renameWorkspace(win, name, say) {
  * one with its container and site data, a config one only its tabs (in every window). A
  * runtime one whose bookmarks folder has items asks next, through `choose`, what becomes of
  * them (docs/specs/bookmarks.md, decision 12): keep the folder (Enter), move them to another
- * workspace, or delete them; Esc or another key closes nothing.
- * @param {BrowserWindow} win
- * @param {string | undefined} text
- * @param {(question: string, yes: () => void) => void} ask
- * @param {(text: string) => void} say  the notice, for a refusal after the answer
- * @param {(question: string, choices: Record<string, () => void>) => void} [choose]
- * @returns {string | null}
+ * workspace, or delete them; Esc or another key closes nothing. `say` is the notice, for a
+ * refusal after the answer.
  */
-export function closeWorkspace(win, text, ask, say, choose) {
+export function closeWorkspace(
+  win: BrowserWindow,
+  text: string | undefined,
+  ask: (question: string, yes: () => void) => void,
+  say: (text: string) => void,
+  choose?: (question: string, choices: Record<string, () => void>) => void,
+): string | null {
   const { def, refused } = definitionOf(win, text);
   if (!def) return refused ?? NO_WORKSPACES;
   // The agent workspace is only emptied, never deleted (docs/specs/vimma-mcp.md, decision 8),
@@ -305,21 +286,32 @@ export function closeWorkspace(win, text, ask, say, choose) {
 /**
  * The second question of a runtime workspace's delete: its bookmarks folder (decision 12).
  * Each answer stands for the workspace, its folder and the move's target as asked about.
- * @param {WorkspaceDefinition} def
- * @param {{ guid: string, count: number }} folder
- * @param {{ unchanged: () => WorkspaceDefinition | null, close: () => Promise<boolean>,
- *   say: (text: string) => void, noMove?: boolean,
- *   choose: (question: string, choices: Record<string, () => void>) => void }} flow
  */
-function askBookmarks(def, folder, { unchanged, close, say, choose, noMove = false }) {
-  const count = (/** @type {number} */ n) => `${n} bookmark${n === 1 ? "" : "s"}`;
+function askBookmarks(
+  def: WorkspaceDefinition,
+  folder: { guid: string; count: number },
+  {
+    unchanged,
+    close,
+    say,
+    choose,
+    noMove = false,
+  }: {
+    unchanged: () => WorkspaceDefinition | null;
+    close: () => Promise<boolean>;
+    say: (text: string) => void;
+    noMove?: boolean;
+    choose: (question: string, choices: Record<string, () => void>) => void;
+  },
+) {
+  const count = (n: number) => `${n} bookmark${n === 1 ? "" : "s"}`;
   // A destination bookmarks.toml mirrors cannot take them (docs/specs/bookmarks-file.md
   // Behaviour 11): then only k and d are offered.
   const to = noMove
     ? null
     : (WorkspaceStore.definitions.workspaces.find((d) => d.id !== def.id) ?? null);
-  /** @param {(guid: string) => Promise<string>} act  what is done with the folder, said after */
-  const answer = (act) => () => {
+  /** `act` is what is done with the folder, said after. */
+  const answer = (act: (guid: string) => Promise<string>) => () => {
     if (!unchanged()) return;
     workspaceFolder(def)
       .then(async (now) => {
@@ -336,8 +328,7 @@ function askBookmarks(def, folder, { unchanged, close, say, choose, noMove = fal
   const keep = answer(
     async () => `closed "${def.name}"; its bookmarks folder stays in the toolbar`,
   );
-  /** @type {Record<string, () => void>} */
-  const choices = {
+  const choices: Record<string, () => void> = {
     k: keep,
     Enter: keep,
     d: answer(async (guid) => {
@@ -366,14 +357,11 @@ function askBookmarks(def, folder, { unchanged, close, say, choose, noMove = fal
 /**
  * Tabs in workspace `id`'s containers, in every browser window: its own, and for the agent
  * workspace its conversations' (docs/specs/agent-chat-v2.md V22).
- * @param {string} id
  */
-function countTabs(id) {
+function countTabs(id: string) {
   let n = 0;
   for (const w of Services.wm.getEnumerator("navigator:browser")) {
-    const tabs = /** @type {{ userContextId: number, closing?: boolean }[]} */ (
-      w.gBrowser?.tabs ?? []
-    );
+    const tabs = (w.gBrowser?.tabs ?? []) as { userContextId: number; closing?: boolean }[];
     n += tabs.filter(
       (t) => !t.closing && WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === id,
     ).length;
@@ -384,14 +372,15 @@ function countTabs(id) {
 /**
  * `:wsmove name|number`: the selected tab to that workspace (decision 6), reopened there. Into
  * the agent workspace it asks first, through `ask` (docs/specs/vimma-mcp.md, decision 11):
- * agents can read it there.
- * @param {BrowserWindow} win
- * @param {string} text
- * @param {(question: string, yes: () => void) => void} [ask]
- * @param {(text: string) => void} [say]  the notice, after the answer
- * @returns {string | null} what happened, or why not; null while asking
+ * agents can read it there. `say` is the notice, after the answer. Returns what happened, or why
+ * not; null while asking.
  */
-export function moveTabToWorkspace(win, text, ask, say) {
+export function moveTabToWorkspace(
+  win: BrowserWindow,
+  text: string,
+  ask?: (question: string, yes: () => void) => void,
+  say?: (text: string) => void,
+): string | null {
   const ww = WindowWorkspaces.get(win);
   if (!ww?.model) return NO_WORKSPACES;
   const ref = workspaceRef(text, ww.model);
@@ -407,21 +396,13 @@ export function moveTabToWorkspace(win, text, ask, say) {
   return `moved to "${to}": reopened there, without its back/forward history`;
 }
 
-/**
- * The window's workspace names in workspace order, for Tab after `:ws`, `:wd` and `:wsmove`.
- * @param {BrowserWindow} win
- * @returns {string[]}
- */
-export function workspaceNames(win) {
+/** The window's workspace names in workspace order, for Tab after `:ws`, `:wd` and `:wsmove`. */
+export function workspaceNames(win: BrowserWindow): string[] {
   return WindowWorkspaces.get(win)?.model?.workspaces.map((w) => w.name) ?? [];
 }
 
-/**
- * The `prefix+w` picker's rows: the window's workspaces, with their tab counts.
- * @param {BrowserWindow} win
- * @returns {WorkspaceItem[]}
- */
-export function workspacePickerItems(win) {
+/** The `prefix+w` picker's rows: the window's workspaces, with their tab counts. */
+export function workspacePickerItems(win: BrowserWindow): WorkspaceItem[] {
   const ww = WindowWorkspaces.get(win);
   const model = ww?.model;
   if (!ww || !model) return [];
@@ -444,16 +425,17 @@ export function workspacePickerItems(win) {
  * `m` in the workspace picker: moves the selected tab to workspace `id` once the user has
  * answered y to the warning that its history stays behind (decision 6). The yes stands for this
  * tab and the workspace as asked about: a tab no longer selected, or a workspace renamed or gone
- * by the time of the `y`, moves nothing.
- * @param {BrowserWindow} win
- * @param {string} id
- * @param {(question: string, yes: () => void) => void} ask
- * @param {(text: string) => void} say  the notice, after the answer
- * @param {MozTabbrowserTab} [row]  a side-panel row's tab (`m` there) instead of the selected one; it need
- *   not stay selected until the answer, only open
- * @returns {string | null} why not, before asking
+ * by the time of the `y`, moves nothing. `say` is the notice, after the answer; `row` is a
+ * side-panel row's tab (`m` there) instead of the selected one, which need not stay selected until
+ * the answer, only open. Returns why not, before asking.
  */
-export function moveTabFromPicker(win, id, ask, say, row) {
+export function moveTabFromPicker(
+  win: BrowserWindow,
+  id: string,
+  ask: (question: string, yes: () => void) => void,
+  say: (text: string) => void,
+  row?: MozTabbrowserTab,
+): string | null {
   const ww = WindowWorkspaces.get(win);
   const model = ww?.model;
   if (!ww || !model) return NO_WORKSPACES;

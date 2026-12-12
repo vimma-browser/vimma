@@ -42,14 +42,14 @@ import { isEmbeddedExtensionFrame } from "../actors/extension-frame.mjs";
 import { Passwords, SAVE_PREF } from "../services/Passwords.sys.mjs";
 import { enabledAddonIds, runAddonTarget } from "./addon-ops.mjs";
 
-/** @import { WindowState } from "./VimmaHost.sys.mjs" */
-/** @import { LoginListRect } from "../core/logins.mjs" */
+import type { WindowState } from "./VimmaHost.sys.mjs";
+import type { LoginListRect } from "../core/logins.mjs";
 
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs",
 );
 
-const lazy = /** @type {Lazy<"LoginHelper">} */ ({});
+const lazy = {} as Lazy<"LoginHelper">;
 ChromeUtils.defineESModuleGetters(lazy, {
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
 });
@@ -77,20 +77,28 @@ const LOGIN_ROW = "loginWithOrigin";
  * `escaped` says whether the user pressed Esc there since the key; `enter`, once the login field
  * has focus, puts the tab in insert mode as `gi` does, or after such an Esc takes that focus away
  * again, and returns whether it entered.
- * @typedef {{ escaped: () => boolean, enter: () => boolean }} LoginInsert
  */
+export interface LoginInsert {
+  escaped: () => boolean;
+  enter: () => boolean;
+}
 
 /**
  * `login.fill`. Resolves to the notice's text, or null.
- * @param {WindowState} s
- * @param {{ insert: LoginInsert | null,
- *   labelList: (browser: MozBrowser, frames: LoginListFrames) => Promise<boolean> }} options
- *   `insert` is the key's insert mode in the selected tab, null with no tab;
- *   `labelList` labels the targets of these extension frames only, each while it still shows
- *   the document that was checked, and resolves false when it labelled nothing
- * @returns {Promise<string | null>}
+ * `insert` is the key's insert mode in the selected tab, null with no tab;
+ * `labelList` labels the targets of these extension frames only, each while it still shows
+ * the document that was checked, and resolves false when it labelled nothing.
  */
-export async function fillLogin(s, { insert, labelList }) {
+export async function fillLogin(
+  s: WindowState,
+  {
+    insert,
+    labelList,
+  }: {
+    insert: LoginInsert | null;
+    labelList: (browser: MozBrowser, frames: LoginListFrames) => Promise<boolean>;
+  },
+): Promise<string | null> {
   const { win } = s;
   // The tab of the key, before the add-ons are read.
   const tab = win.gBrowser.selectedTab;
@@ -122,12 +130,9 @@ export async function fillLogin(s, { insert, labelList }) {
 
 /**
  * The saved-login path of the key (docs/specs/keyboard-logins.md behaviour 3). Each refusal
- * leaves focus and mode as they were.
- * @param {BrowserWindow} win
- * @param {LoginInsert} insert  the selected tab's
- * @returns {Promise<string | null>}
+ * leaves focus and mode as they were. `insert` is the selected tab's.
  */
-async function fillSavedLogin(win, insert) {
+async function fillSavedLogin(win: BrowserWindow, insert: LoginInsert): Promise<string | null> {
   if (!Services.prefs.getBoolPref(SAVE_PREF, true)) return SAVED_LOGINS_OFF;
   const browser = win.gBrowser.selectedBrowser;
   const found = await findLoginFrame(browser);
@@ -141,7 +146,7 @@ async function fillSavedLogin(win, insert) {
       // (LoginManagerParent.searchAndDedupeLogins with ignoreActionAndRealm).
       siteOrigins(origin).map((o) => Services.logins.countLoginsAsync(o, "", "")),
     );
-    count = counts.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0);
+    count = counts.reduce((a: number, b: number) => a + b, 0);
   } catch {
     // Storage that cannot count: Firefox's list says what it has.
   }
@@ -181,24 +186,23 @@ async function fillSavedLogin(win, insert) {
  * The frames of a manager's list, by browsing context id, each with the document that was
  * checked: a frame that shows another document by the time it is asked for its targets (the
  * page pointed the same frame elsewhere) is not labelled.
- * @typedef {ReadonlyMap<number, WindowGlobalParent>} LoginListFrames
  */
+type LoginListFrames = ReadonlyMap<number, WindowGlobalParent>;
 
 /**
  * `Vimma:LoginList` to `bc`'s document, checked: null when it does not answer in
  * LOGIN_FRAME_WAIT_MS, navigates, or sends anything but rectangles.
- * @param {CanonicalBrowsingContext} bc
- * @param {{ field: boolean, frames: number[] }} data
  */
-async function askLoginList(bc, data) {
+async function askLoginList(
+  bc: CanonicalBrowsingContext,
+  data: { field: boolean; frames: number[] },
+) {
   const wg = bc.currentWindowGlobal;
   const actor = actorFor(bc);
   if (!wg || !actor) return null;
-  /** @type {number | undefined} */
-  let timer;
+  let timer: number | undefined;
   try {
-    /** @type {Promise<null>} */
-    const late = new Promise((resolve) => {
+    const late: Promise<null> = new Promise((resolve) => {
       timer = setTimeout(resolve, LOGIN_FRAME_WAIT_MS, null);
     });
     const reply = parseLoginListReply(
@@ -229,19 +233,18 @@ async function askLoginList(bc, data) {
  * those documents report it. CSS transforms and zoom on the frames between are not applied:
  * a list misjudged that way is either not labelled, and the key runs the manager, or labelled
  * though it is the manager's own frame elsewhere in the page.
- * @param {MozBrowser} browser
- * @param {string} addonId
- * @returns {Promise<Map<number, WindowGlobalParent>>}
  */
-export async function findLoginList(browser, addonId) {
+export async function findLoginList(
+  browser: MozBrowser,
+  addonId: string,
+): Promise<Map<number, WindowGlobalParent>> {
   const top = browser.browsingContext;
   const focused = Services.focus.focusedContentBrowsingContext;
-  /** @type {Map<number, WindowGlobalParent>} */
-  const found = new Map();
+  const found: Map<number, WindowGlobalParent> = new Map();
   if (!top || !focused || focused.top !== top || isEmbeddedExtensionFrame(focused)) return found;
-  /** @type {CanonicalBrowsingContext[]} the field's document, then each one around it */
-  const chain = [];
-  for (let c = /** @type {CanonicalBrowsingContext | null} */ (focused); c; c = c.parent) {
+  // The field's document, then each one around it.
+  const chain: CanonicalBrowsingContext[] = [];
+  for (let c = focused as CanonicalBrowsingContext | null; c; c = c.parent) {
     chain.push(c);
   }
   // Each frame with the document whose add-on was checked, read together before any await: a
@@ -252,18 +255,17 @@ export async function findLoginList(browser, addonId) {
     .filter(
       ({ bc, wg }) =>
         isEmbeddedExtensionFrame(bc) &&
-        /** @type {WebExtensionPolicy | null | undefined} */ (wg?.documentPrincipal?.addonPolicy)
-          ?.id === addonId &&
-        chain.includes(/** @type {CanonicalBrowsingContext} */ (bc.parent)),
+        (wg?.documentPrincipal?.addonPolicy as WebExtensionPolicy | null | undefined)?.id ===
+          addonId &&
+        chain.includes(bc.parent as CanonicalBrowsingContext),
     );
   if (!ours.length) return found;
-  /** @param {CanonicalBrowsingContext} doc */
-  const framesOf = (doc) => ours.filter(({ bc }) => bc.parent === doc).map(({ bc }) => bc.id);
+  const framesOf = (doc: CanonicalBrowsingContext) =>
+    ours.filter(({ bc }) => bc.parent === doc).map(({ bc }) => bc.id);
   const first = await askLoginList(focused, { field: true, frames: framesOf(focused) });
   let field = first?.field;
   if (!first || !field) return found;
-  /** @param {{ id: number, rect: LoginListRect }} f @param {LoginListRect} at */
-  const take = (f, at) => {
+  const take = (f: { id: number; rect: LoginListRect }, at: LoginListRect) => {
     const frame = ours.find(({ bc }) => bc.id === f.id);
     if (!frame?.wg || frame.bc.currentWindowGlobal !== frame.wg) return;
     if (isLoginList(at, f.rect)) found.set(f.id, frame.wg);
@@ -271,7 +273,7 @@ export async function findLoginList(browser, addonId) {
   for (const f of first.frames) take(f, field);
   // Up from the field's document while a frame of the add-on is in a document further up.
   const highest = Math.max(
-    ...ours.map(({ bc }) => chain.indexOf(/** @type {CanonicalBrowsingContext} */ (bc.parent))),
+    ...ours.map(({ bc }) => chain.indexOf(bc.parent as CanonicalBrowsingContext)),
   );
   let below = focused;
   for (const doc of chain.slice(1, highest + 1)) {
@@ -285,11 +287,8 @@ export async function findLoginList(browser, addonId) {
   return found;
 }
 
-/**
- * The host and port the notice names, or "" for a principal without them.
- * @param {nsIPrincipal} principal
- */
-function hostOf(principal) {
+/** The host and port the notice names, or "" for a principal without them. */
+function hostOf(principal: nsIPrincipal) {
   try {
     return principal.hostPort;
   } catch {
@@ -302,11 +301,10 @@ function hostOf(principal) {
  * named without listing the store: the origin; its http: twin on an https: page while
  * signon.schemeUpgrades is on; and while signon.includeOtherSubdomainsInLookup is on, each parent
  * host down to the base domain and www. of it (LoginManagerParent.searchAndDedupeLogins matches
- * more widely, but only searchLoginsAsync, which decrypts, lists the store: #1964).
- * @param {string} origin  a login origin (LoginHelper.getLoginOrigin)
- * @returns {string[]}
+ * more widely, but only searchLoginsAsync, which decrypts, lists the store: #1964). `origin` is
+ * a login origin (LoginHelper.getLoginOrigin).
  */
-function siteOrigins(origin) {
+function siteOrigins(origin: string): string[] {
   const url = new URL(origin);
   const port = url.port ? `:${url.port}` : "";
   const schemes = [url.protocol];
@@ -336,11 +334,10 @@ function siteOrigins(origin) {
  * LOGIN_FRAME_WAIT_MS to answer. The first in that order whose reply passes the check wins as soon
  * as each frame before it has answered or run out of time, so a slow frame after it does not hold
  * the key.
- * @param {MozBrowser} browser
- * @returns {Promise<{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent, origin: string }
- *   | null>}
  */
-async function findLoginFrame(browser) {
+async function findLoginFrame(
+  browser: MozBrowser,
+): Promise<{ bc: CanonicalBrowsingContext; wg: WindowGlobalParent; origin: string } | null> {
   const top = browser.browsingContext;
   if (!top) return null;
   const frames = top.getAllBrowsingContextsInSubtree();
@@ -350,8 +347,7 @@ async function findLoginFrame(browser) {
     if (at > 0) frames.unshift(...frames.splice(at, 1));
   }
   const replies = frames.map(async (bc) => {
-    /** @type {number | undefined} */
-    let timer;
+    let timer: number | undefined;
     // All of it in the try: the replies after the winner are never awaited, so none may reject.
     try {
       const wg = bc.currentWindowGlobal;
@@ -363,8 +359,7 @@ async function findLoginFrame(browser) {
         ? lazy.LoginHelper.getLoginOrigin(principal.spec)
         : null;
       if (!wg || !actor || !origin) return null;
-      /** @type {Promise<null>} */
-      const late = new Promise((resolve) => {
+      const late: Promise<null> = new Promise((resolve) => {
         timer = setTimeout(resolve, LOGIN_FRAME_WAIT_MS, null);
       });
       // From a content process, which may be compromised: checked, and nothing of it is kept
@@ -389,10 +384,8 @@ async function findLoginFrame(browser) {
 /**
  * Whether the window's popup shows the list of `wg`'s document: its AutoComplete actor opened it
  * (AutoCompleteParent.sys.mjs, showPopupWithResults).
- * @param {WindowGlobalParent} wg
- * @param {AutoCompletePopupElement} popup
  */
-function listOf(wg, popup) {
+function listOf(wg: WindowGlobalParent, popup: AutoCompletePopupElement) {
   try {
     return wg.getActor("AutoComplete").openedPopup === popup;
   } catch {
@@ -407,16 +400,16 @@ function listOf(wg, popup) {
  * counts: the window's one popup also shows other frames' lists and an extension popup's. The
  * wait ends at the first key the user presses in the window, a tab switch, or after
  * LIST_WAIT_MS, so a list that shows later for another reason is left as Firefox opens it.
- * @param {BrowserWindow} win
- * @param {MozBrowser} browser
- * @param {WindowGlobalParent} wg  the login field's document
- * @returns {{ cancel: () => void, listShownAlready: () => void }}
+ * `wg` is the login field's document.
  */
-function selectFirstLogin(win, browser, wg) {
+function selectFirstLogin(
+  win: BrowserWindow,
+  browser: MozBrowser,
+  wg: WindowGlobalParent,
+): { cancel: () => void; listShownAlready: () => void } {
   const popup = browser.autoCompletePopup;
   let waiting = !!popup;
-  /** @type {number | undefined} */
-  let timer;
+  let timer: number | undefined;
   const cancel = () => {
     if (!waiting) return;
     waiting = false;
