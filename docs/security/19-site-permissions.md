@@ -31,7 +31,7 @@ which Firefox's site information panel shows already, and stores nothing of its 
 - SP4. A change **must** go through Firefox's own code paths: one
   `SitePermissions.setForPrincipal` or `SitePermissions.removeFromPrincipal` call, the calls
   Page Info makes, and only in `host/permission-ops.mts`; no other Vimma code changes a site
-  permission, except `ctl/AgentPages.sys.mjs`'s browser-scoped DENY for camera, microphone,
+  permission, except `ctl/AgentPages.sys.mts`'s browser-scoped DENY for camera, microphone,
   screen and speaker on each agent tab (M10): one `Services.perms.addFromPrincipalForBrowser`
   call that only denies and never allows. The test pins every permission-manager writer,
   including the `…ForBrowser`, `…Since` and `…ByType` forms. The one direct permission-manager write is a pop-up block for the page's own

@@ -11,26 +11,26 @@
  * milliseconds until the next call is allowed, issue #592).
  */
 export class AgentError extends Error {
+  declare code: string;
+  declare reason: string | undefined;
+  declare retryAfter: number | undefined;
   /**
-   * @param {string} code @param {string} message @param {string} [reason]
-   * @param {number} [retryAfter]
+   * A `busy` denial Vimma's own agent does not wait out and run again, so that the model gets
+   * its text (the API loop breaker, agent-apis decision 41).
    */
-  constructor(code, message, reason, retryAfter) {
+  declare noRetry: boolean;
+
+  constructor(code: string, message: string, reason?: string, retryAfter?: number) {
     super(message);
     this.code = code;
     this.reason = reason;
     this.retryAfter = retryAfter;
-    /**
-     * A `busy` denial Vimma's own agent does not wait out and run again, so that the model gets
-     * its text (the API loop breaker, agent-apis decision 41).
-     * @type {boolean}
-     */
     this.noRetry = false;
   }
 }
 
 /** The denial texts, by reason (decision 4); the MCP layer words them for the model. */
-const DENIED = /** @type {Record<string, string>} */ ({
+const DENIED: Record<string, string> = {
   user: "the user denied this request in Vimma",
   timeout: "no answer in Vimma in time; treated as denied",
   busy: "too many agent requests are waiting in Vimma; try again later",
@@ -39,10 +39,10 @@ const DENIED = /** @type {Record<string, string>} */ ({
   changed: "the tab changed after the user was asked; nothing was done",
   cancelled: "the request was cancelled",
   "in-use": "the user is using this tab in Vimma; nothing was done",
-});
+};
 
-/** @param {string} reason */
-export const denied = (reason) => new AgentError("denied", DENIED[reason] ?? reason, reason);
+export const denied = (reason: string) =>
+  new AgentError("denied", DENIED[reason] ?? reason, reason);
 
 /**
  * The refusal of a command on a tab where the user is filling a login (docs/specs/keyboard-logins.md

@@ -790,7 +790,7 @@ describe("restrictedErrors", () => {
     ]);
   });
   test("the agent tab model has one importer, agent-commands.mjs, and a new one fails", () => {
-    // ctl/agent-tabs.mjs decides which tabs an agent reaches and re-checks a tab after the yes
+    // ctl/agent-tabs.mts decides which tabs an agent reaches and re-checks a tab after the yes
     // (M2, M8): another caller could give a conversation a tab or skip the re-check.
     const tabs = "ctl/agent-tabs.mjs";
     expect(RESTRICTED[tabs]?.importers).toEqual(["ctl/agent-commands.mjs"]);

@@ -9,10 +9,10 @@
 
 import { AgentError } from "./agent-errors.mjs";
 
-/** @import { Tab } from "./agent-tabs.mjs" */
+import type { Tab } from "./agent-tabs.mjs";
 
-/** @typedef {"setTimeout"} LazyName */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName = "setTimeout";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -20,22 +20,17 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** How long a read waits for a page (a lazy tab's first load) before it gives up. */
 export const LOAD_TIMEOUT_MS = 20000;
 
-/** Whether the page in `tab` is loading no document now. @param {Tab} tab */
-export const notLoading = (tab) => !(tab.linkedBrowser.webProgress?.isLoadingDocument ?? true);
+/** Whether the page in `tab` is loading no document now. */
+export const notLoading = (tab: Tab) => !(tab.linkedBrowser.webProgress?.isLoadingDocument ?? true);
 
-/** @param {MozBrowser} browser  the id of its top document */
-export const docOf = (browser) => browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
+/** The id of `browser`'s top document. */
+export const docOf = (browser: MozBrowser) =>
+  browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
 
-/** @param {number} ms */
-const sleep = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
 
-/**
- * `promise`, or a `failed` refusal after `ms`.
- * @template T
- * @param {number} ms @param {Promise<T>} promise
- * @returns {Promise<T>}
- */
-export function within(ms, promise) {
+/** `promise`, or a `failed` refusal after `ms`. */
+export function within<T>(ms: number, promise: Promise<T>): Promise<T> {
   return Promise.race([
     promise,
     sleep(ms).then(() => {
@@ -44,12 +39,14 @@ export function within(ms, promise) {
   ]);
 }
 
-/**
- * The agent tabs' browsers that commands are running on, and how many commands each.
- * @type {Map<MozBrowser, { count: number, ours: Set<{ priorityHint: boolean }>,
- *   apply: () => void }>}
- */
-const raised = new Map();
+interface Raise {
+  count: number;
+  ours: Set<{ priorityHint: boolean }>;
+  apply: () => void;
+}
+
+/** The agent tabs' browsers that commands are running on, and how many commands each. */
+const raised: Map<MozBrowser, Raise> = new Map();
 
 /**
  * Runs the content process of `browser` at foreground priority until the returned release is
@@ -60,14 +57,12 @@ const raised = new Map();
  * same way, through nsIRemoteTab.priorityHint, which neither renders nor shows anything. A lazy
  * tab gets its process during the command, and a load can move the page to another process:
  * each new frame loader is raised too. Overlapping commands on one tab share the raise.
- * @param {MozBrowser} browser
- * @returns {() => void} release
+ * @returns release
  */
-export function raisePriority(browser) {
+export function raisePriority(browser: MozBrowser): () => void {
   let entry = raised.get(browser);
   if (!entry) {
-    /** @type {{ count: number, ours: Set<{ priorityHint: boolean }>, apply: () => void }} */
-    const e = {
+    const e: Raise = {
       count: 0,
       ours: new Set(),
       apply() {

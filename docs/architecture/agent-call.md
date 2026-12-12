@@ -129,11 +129,11 @@ connection run only its role's commands: an agent connection asking for `send-ke
 (`test_each_role_runs_only_its_commands`). `agentRequest` validates the arguments again, refuses a
 fifth request in flight (an `agent-cancel` is not counted) as `denied` with reason `busy`, and calls
 `runAgentCommand`, which requires `agent-hello` first and raises the named tab to foreground
-priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent-waits.mjs`).
+priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent-waits.mts`).
 
 `COMMANDS["agent-activate"]` then decides everything it can before the user is asked:
 
-- `agentWorkspace` (`ctl/agent-tabs.mjs`, with the rest of the tab model and `stillAsAsked`)
+- `agentWorkspace` (`ctl/agent-tabs.mts`, with the rest of the tab model and `stillAsAsked`)
   fails when there is no agent workspace (containers off); `findAgentTab` answers
   `invalid-args` for any tab outside it, in the same words whether the tab is in another
   workspace, another window or another conversation's, so nothing leaks (M2).

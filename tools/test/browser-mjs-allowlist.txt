@@ -4,18 +4,10 @@
 # and fails on a tracked .mjs module there that is not listed, and on a listed one that is gone.
 # core/ and erased/ hold the copies sync-core and sync-browser write, and are not listed.
 src/browser/base/content/vimma/ctl/AgentAct.sys.mjs
-src/browser/base/content/vimma/ctl/AgentConsole.sys.mjs
 src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs
 src/browser/base/content/vimma/ctl/AgentDrive.sys.mjs
-src/browser/base/content/vimma/ctl/AgentPages.sys.mjs
-src/browser/base/content/vimma/ctl/AgentShot.sys.mjs
 src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs
 src/browser/base/content/vimma/ctl/agent-commands.mjs
-src/browser/base/content/vimma/ctl/agent-errors.mjs
-src/browser/base/content/vimma/ctl/agent-sites.mjs
-src/browser/base/content/vimma/ctl/agent-steps.mjs
-src/browser/base/content/vimma/ctl/agent-tabs.mjs
-src/browser/base/content/vimma/ctl/agent-waits.mjs
 src/browser/base/content/vimma/host/AgentGate.sys.mjs
 src/browser/base/content/vimma/host/VimmaHost.sys.mjs
 src/browser/base/content/vimma/host/VimmaParent.sys.mjs

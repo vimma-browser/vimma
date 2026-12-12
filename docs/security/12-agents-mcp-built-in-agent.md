@@ -136,7 +136,7 @@ deletes it.
   carries it; a closed tab kept for undo keeps it, and so does a tab Firefox duplicates from an
   owned one, which no conversation owns: either is at most offered again after a restart, and
   still needs the `y`. A page, a model or an MCP client cannot write the value: only
-  `agent-tabs.mjs` sets it, and an extension's session values carry its own prefix. A session
+  `agent-tabs.mts` sets it, and an extension's session values carry its own prefix. A session
   file edited by another local process can name a conversation's id, which still only leads to
   the question.
   [`test_an_owned_tab_carries_its_conversation_and_y_gives_it_back`](../../tests/browser/browser_vimma_agent_tabs_restart.js),
