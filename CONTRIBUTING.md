@@ -456,9 +456,9 @@ JSDoc to `.mts`, one slice per pull request (#2174,
 `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, live grep's `actors/grep-matcher.mts`
 and `actors/grep-worker.mts`, the content-process leaf modules of `actors/` (hint collection,
 hover, text model, login field, submission marks, user gesture, the extension frames' hints
-actor and five small helpers), and the bars and overlays in `ui/` (the status bar, tab line, toolbar,
-tab strip, theme, notices, hints, help, live grep's dialog and the bookmarks toolbar) are
-converted; every other module is still `.mjs` with JSDoc and is listed in
+actor and five small helpers), and the bars and overlays in `ui/` (the status bar, tab line,
+toolbar, tab strip, theme, notices, hints, help, live grep's dialog and the bookmarks toolbar)
+are converted; every other module is still `.mjs` with JSDoc and is listed in
 `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
 mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay JavaScript
 (ADR-028, decision 15).

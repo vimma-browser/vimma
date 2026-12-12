@@ -50,10 +50,9 @@ uses:
   `about/`, `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, live grep's matcher and
   worker and the content-process leaf modules in `actors/` (hint collection, hover, text model,
   login field, submission marks, user gesture and the others), and the bars and overlays in
-  `ui/` are `.mts`; the other modules are
-  still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools under `tools/` are
-  moving to TypeScript that Node runs as it is, by erasing the types, with no build step
-  ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
+  `ui/` are `.mts`; the other modules are still `.mjs` with JSDoc, and a new module is `.mts`.
+  The Node-side tools under `tools/` are moving to TypeScript that Node runs as it is, by
+  erasing the types, with no build step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
   Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
