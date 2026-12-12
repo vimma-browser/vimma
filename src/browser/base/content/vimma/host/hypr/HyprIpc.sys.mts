@@ -9,7 +9,7 @@
 
 import { hyprSockets, isAllowedRequest } from "../../core/hyprswap.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -22,18 +22,16 @@ const TICK_MS = 50;
 /** A reply larger than this is cut off: j/clients with hundreds of windows is far below it. */
 const MAX_REPLY = 4 * 1024 * 1024;
 
-/** @type {{ request: string, events: string } | null | undefined} undefined: from the env */
-let override;
+/** undefined: from the env */
+let override: { request: string; events: string } | null | undefined;
 
-/** @param {string} path */
-function fileOf(path) {
+function fileOf(path: string) {
   const f = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   f.initWithPath(path);
   return f;
 }
 
-/** @param {nsISocketTransport} transport */
-function streams(transport) {
+function streams(transport: nsISocketTransport) {
   // Unbuffered: a buffered stream is a pipe that the socket thread copies later, so a close
   // could overtake what was written.
   const flags = Ci.nsITransport.OPEN_UNBUFFERED;
@@ -44,21 +42,15 @@ function streams(transport) {
   return { input, output, binary };
 }
 
-/** @param {string} path */
-function connect(path) {
+function connect(path: string) {
   const sts = Cc["@mozilla.org/network/socket-transport-service;1"].getService(
     Ci.nsISocketTransportService,
   );
   return sts.createUnixDomainTransport(fileOf(path));
 }
 
-/**
- * Writes all of `bytes` to an async output stream once it can take them.
- * @param {nsIAsyncOutputStream} output
- * @param {Uint8Array} bytes
- * @returns {Promise<void>}
- */
-function writeAll(output, bytes) {
+/** Writes all of `bytes` to an async output stream once it can take them. */
+function writeAll(output: nsIAsyncOutputStream, bytes: Uint8Array): Promise<void> {
   return new Promise((resolve, reject) => {
     let offset = 0;
     const step = () => {
@@ -70,7 +62,7 @@ function writeAll(output, bytes) {
           if (n < chunk.length) break;
         }
       } catch (e) {
-        if (/** @type {Thrown} */ (e)?.result !== Cr.NS_BASE_STREAM_WOULD_BLOCK) {
+        if ((e as Thrown)?.result !== Cr.NS_BASE_STREAM_WOULD_BLOCK) {
           reject(e);
           return;
         }
@@ -85,16 +77,13 @@ function writeAll(output, bytes) {
 /**
  * Reads what is available: bytes, [] when nothing is there yet, null at the end of the stream.
  * A socket at its end reports 0 available until a read finds nothing, so 0 tries a read.
- * @param {nsIInputStream} input @param {nsIBinaryInputStream} binary
- * @returns {Uint8Array | null}
  */
-function readAvailable(input, binary) {
+function readAvailable(input: nsIInputStream, binary: nsIBinaryInputStream): Uint8Array | null {
   try {
     const n = input.available();
     return new Uint8Array(binary.readByteArray(n || 1));
   } catch (e) {
-    if (/** @type {Thrown} */ (e)?.result === Cr.NS_BASE_STREAM_WOULD_BLOCK)
-      return new Uint8Array();
+    if ((e as Thrown)?.result === Cr.NS_BASE_STREAM_WOULD_BLOCK) return new Uint8Array();
     return null; // closed, reset or at its end
   }
 }
@@ -125,16 +114,13 @@ export const HyprIpc = {
   /**
    * One request: connect, write, read until Hyprland closes. Rejects on a refused request (not
    * in the whitelist), no socket, or no reply within REPLY_MS.
-   * @param {string} text
-   * @returns {Promise<string>}
    */
-  request(text) {
+  request(text: string): Promise<string> {
     if (!isAllowedRequest(text)) return Promise.reject(new Error("request not allowed"));
     const sockets = this.sockets;
     if (!sockets) return Promise.reject(new Error("no Hyprland socket"));
     return new Promise((resolve, reject) => {
-      /** @type {nsISocketTransport} */
-      let transport;
+      let transport: nsISocketTransport;
       try {
         transport = connect(sockets.request);
       } catch (e) {
@@ -142,14 +128,11 @@ export const HyprIpc = {
         return;
       }
       const { input, output, binary } = streams(transport);
-      /** @type {Uint8Array[]} */
-      const chunks = [];
+      const chunks: Uint8Array[] = [];
       let size = 0;
       let done = false;
-      /** @type {number | null} */
-      let timer = null;
-      /** @param {Error | null} error */
-      const finish = (error) => {
+      let timer: number | null = null;
+      const finish = (error: Error | null) => {
         if (done) return;
         done = true;
         lazy.clearTimeout(timer);
@@ -211,11 +194,8 @@ export const HyprIpc = {
   /**
    * Holds `.socket2.sock` open and hands each line to `onLine`; `onClose` when it ends. The
    * lines carry every window's title: the listener compares and drops them (decision 8).
-   * @param {(line: string) => void} onLine
-   * @param {() => void} onClose
-   * @returns {{ close: () => void }}
    */
-  listen(onLine, onClose) {
+  listen(onLine: (line: string) => void, onClose: () => void): { close: () => void } {
     const sockets = this.sockets;
     if (!sockets) throw new Error("no Hyprland socket");
     const transport = connect(sockets.events);
@@ -242,7 +222,7 @@ export const HyprIpc = {
       }
       pending += decoder.decode(bytes, { stream: true });
       const lines = pending.split("\n");
-      pending = /** @type {string} */ (lines.pop());
+      pending = lines.pop() as string;
       // A runaway line without a newline is dropped rather than kept growing.
       if (pending.length > 65536) pending = "";
       for (const line of lines) {
@@ -261,9 +241,8 @@ export const HyprIpc = {
   /**
    * Tests only: talk to a fake Hyprland at these sockets (null: none at all; undefined: back to
    * the environment). The environment itself is never changed.
-   * @param {{ request: string, events: string } | null | undefined} sockets
    */
-  _setSocketsForTests(sockets) {
+  _setSocketsForTests(sockets: { request: string; events: string } | null | undefined) {
     override = sockets;
   },
 };

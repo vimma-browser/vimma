@@ -18,70 +18,110 @@
 // which runs a CLI, or AgentChat.issueTicket, which lets a process act as a conversation; and it
 // holds no key.
 
-/** @import { BudgetStatus } from "../core/agent-chat.mjs" */
-/** @import { ChatConversations, ChatClis, ChatKeys, AgentChatServices } from "../ui/agent-chat.mjs" */
+import type { BudgetStatus } from "../core/agent-chat.mjs";
+import type {
+  ChatConversations,
+  ChatClis,
+  ChatKeys,
+  AgentChatServices,
+} from "../ui/agent-chat.mjs";
 
 /**
  * The built-in agent's conversations, as far as the host uses them: the agent line follows them
  * and stops their tasks, `:agent give` hands a tab to one, the status bar counts the running
  * ones; and as far as the chat window drives them (ChatConversations).
- * @typedef {object} HostChatService
- * @property {(listener: () => void) => void} addListener
- * @property {(listener: () => void) => void} removeListener
- * @property {() => void} stopAll
- * @property {() => { id: number, running: boolean, budget: BudgetStatus | null }[]} list
- * @property {(tab: MozTabbrowserTab) => number | null} ownerOf  the conversation that owns a tab, or null
- * @property {(id: number, tab: MozTabbrowserTab, title: string, line?: string) => void} give
- * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} release
- *   `:agent release`: why not, or null
- * @property {(id: number, tab: MozTabbrowserTab, title: string) => string | null} releaseRefusal
- *   why `:agent release` would be refused, or null; nothing changes
- * @property {(id: number) => number} container  the conversation's own container, made if it
- *   has none yet, where a tab given to it is reopened (docs/specs/agent-chat-v2.md V22, V25)
- * @property {(id: number) => MozTabbrowserTab | null} lastTab  the tab `gt` goes to, or null
- * @typedef {HostChatService & ChatConversations} AgentChatService
  */
+interface HostChatService {
+  addListener: (listener: () => void) => void;
+  removeListener: (listener: () => void) => void;
+  stopAll: () => void;
+  list: () => { id: number; running: boolean; budget: BudgetStatus | null }[];
+  /** the conversation that owns a tab, or null */
+  ownerOf: (tab: MozTabbrowserTab) => number | null;
+  give: (id: number, tab: MozTabbrowserTab, title: string, line?: string) => void;
+  /** `:agent release`: why not, or null */
+  release: (id: number, tab: MozTabbrowserTab, title: string) => string | null;
+  /** why `:agent release` would be refused, or null; nothing changes */
+  releaseRefusal: (id: number, tab: MozTabbrowserTab, title: string) => string | null;
+  /**
+   * the conversation's own container, made if it has none yet, where a tab given to it is
+   * reopened (docs/specs/agent-chat-v2.md V22, V25)
+   */
+  container: (id: number) => number;
+  /** the tab `gt` goes to, or null */
+  lastTab: (id: number) => MozTabbrowserTab | null;
+}
+type AgentChatService = HostChatService & ChatConversations;
 
-/**
- * @typedef {object} Services
- * @property {AgentChatService} agentChat  agent/AgentChat.sys.mts's `AgentChat`, served as the
- *   members the host and the chat window use only
- * @property {(download: {
- *   source: { url?: string, userContextId?: number, browsingContextId?: number },
- *   target: { path?: string, partFilePath?: string | null } }) => boolean} isAgentDownload
- *   ctl/AgentDownloads.sys.mjs's test (docs/security/12-agents-mcp.md M11): the downloads picker
- *   opens, retries, unblocks and follows none
- * @property {(rule: { domain: string, workspace: string }) =>
- *   Promise<{ error: string } | { added: string }>} addRoute
- *   config/ConfigHost.sys.mts's: appends a `[[routes]]` rule to the routes file (routes.toml,
- *   else config.toml) and reads the files again; why not, or where it went
- *   (docs/specs/routes-file.md)
- * @property {ChatClis} agentCli  agent/AgentCli.sys.mts's `AgentCli`, served as its `enabled`,
- *   `find`, `noneFound` and `use` only, for the chat window
- * @property {ChatKeys} agentKeys  agent/AgentKeys.sys.mts's `AgentKeys`, served as its `hint`,
- *   `set` and `delete` only, for the chat window (docs/security/12-agents-mcp-built-in-agent.md
- *   M40, M46)
- * @property {AgentChatServices["configRefused"]} configRefused  config/ConfigHost.sys.mts's
- *   `refused`: why config.toml did not apply, for the chat window (Behaviour 6)
- * @property {AgentChatServices["addAgentProvider"]} addAgentProvider
- *   config/ConfigHost.sys.mts's: setup's write of a provider to config.toml, for the chat
- *   window (B12)
- * @property {(table: string, change: { add?: string[], remove?: string[] }) =>
- *   Promise<{ added: string[], already: string[], removed: string[] } | { error: string }>}
- *   editSiteUnbind  config/ConfigHost.sys.mts's: `:siteunbind --save` and `:sitebind --delete`
- *   edit `[sites."<host>"] unbind` (docs/specs/site-unbind-command.md decision 10)
- * @property {() => Promise<string>} bookmarksFileForget  config/ConfigHost.sys.mts's:
- *   `:bookmarks forget` drops the bookmarks.toml mirror's base (docs/specs/bookmarks-file.md
- *   Behaviour 19); what to say
- * @property {(win: BrowserWindow | null, replace: boolean) => Promise<string>}
- *   bookmarksFileExport  config/ConfigHost.sys.mts's: `:bookmarks export` and `export!` write
- *   Places' workspace folders to bookmarks.toml (docs/specs/bookmarks-file.md Behaviour 17);
- *   what to say
- * @property {() => string[]} bookmarksFileWords  config/ConfigHost.sys.mts's: the words
- *   `:bookmarks` takes, `export`, `export!` and `forget` while the bookmarks.toml mirror runs
- */
+interface Services {
+  /**
+   * agent/AgentChat.sys.mts's `AgentChat`, served as the members the host and the chat window
+   * use only
+   */
+  agentChat: AgentChatService;
+  /**
+   * ctl/AgentDownloads.sys.mjs's test (docs/security/12-agents-mcp.md M11): the downloads picker
+   * opens, retries, unblocks and follows none
+   */
+  isAgentDownload: (download: {
+    source: { url?: string; userContextId?: number; browsingContextId?: number };
+    target: { path?: string; partFilePath?: string | null };
+  }) => boolean;
+  /**
+   * config/ConfigHost.sys.mts's: appends a `[[routes]]` rule to the routes file (routes.toml,
+   * else config.toml) and reads the files again; why not, or where it went
+   * (docs/specs/routes-file.md)
+   */
+  addRoute: (rule: {
+    domain: string;
+    workspace: string;
+  }) => Promise<{ error: string } | { added: string }>;
+  /**
+   * agent/AgentCli.sys.mts's `AgentCli`, served as its `enabled`, `find`, `noneFound` and `use`
+   * only, for the chat window
+   */
+  agentCli: ChatClis;
+  /**
+   * agent/AgentKeys.sys.mts's `AgentKeys`, served as its `hint`, `set` and `delete` only, for the
+   * chat window (docs/security/12-agents-mcp-built-in-agent.md M40, M46)
+   */
+  agentKeys: ChatKeys;
+  /**
+   * config/ConfigHost.sys.mts's `refused`: why config.toml did not apply, for the chat window
+   * (Behaviour 6)
+   */
+  configRefused: AgentChatServices["configRefused"];
+  /**
+   * config/ConfigHost.sys.mts's: setup's write of a provider to config.toml, for the chat window
+   * (B12)
+   */
+  addAgentProvider: AgentChatServices["addAgentProvider"];
+  /**
+   * config/ConfigHost.sys.mts's: `:siteunbind --save` and `:sitebind --delete` edit
+   * `[sites."<host>"] unbind` (docs/specs/site-unbind-command.md decision 10)
+   */
+  editSiteUnbind: (
+    table: string,
+    change: { add?: string[]; remove?: string[] },
+  ) => Promise<{ added: string[]; already: string[]; removed: string[] } | { error: string }>;
+  /**
+   * config/ConfigHost.sys.mts's: `:bookmarks forget` drops the bookmarks.toml mirror's base
+   * (docs/specs/bookmarks-file.md Behaviour 19); what to say
+   */
+  bookmarksFileForget: () => Promise<string>;
+  /**
+   * config/ConfigHost.sys.mts's: `:bookmarks export` and `export!` write Places' workspace
+   * folders to bookmarks.toml (docs/specs/bookmarks-file.md Behaviour 17); what to say
+   */
+  bookmarksFileExport: (win: BrowserWindow | null, replace: boolean) => Promise<string>;
+  /**
+   * config/ConfigHost.sys.mts's: the words `:bookmarks` takes, `export`, `export!` and `forget`
+   * while the bookmarks.toml mirror runs
+   */
+  bookmarksFileWords: () => string[];
+}
 
-/** @typedef {keyof Services} ServiceName */
+type ServiceName = keyof Services;
 
 /**
  * The one caller expected to provide the services: the window script, at startup. A guard
@@ -89,8 +129,7 @@
  */
 const PROVIDER = "chrome://browser/content/vimma/vimma.js";
 
-/** @type {readonly ServiceName[]} */
-const NAMES = Object.freeze([
+const NAMES: readonly ServiceName[] = Object.freeze([
   "agentChat",
   "isAgentDownload",
   "addRoute",
@@ -124,9 +163,8 @@ const NOT_READ = Object.freeze({
  * switched or confirmed, and a send would first say where its data goes; no agent CLI is
  * offered or kept; no key is known, stored or deleted; config.toml counts as refused, so the
  * chat window offers no setup, and nothing is written to it.
- * @type {Readonly<Services>}
  */
-const UNPROVIDED = Object.freeze({
+const UNPROVIDED: Readonly<Services> = Object.freeze({
   agentChat: Object.freeze({
     addListener() {},
     removeListener() {},
@@ -190,48 +228,41 @@ const UNPROVIDED = Object.freeze({
   bookmarksFileWords: () => [],
 });
 
-/** @typedef {"agentChat" | "agentCli" | "agentKeys"} ObjectServiceName */
+type ObjectServiceName = "agentChat" | "agentCli" | "agentKeys";
 
 /**
  * The services that are objects, by the members their users call: each member of the unprovided
  * one that is a function is a method a provided one must have, the rest are properties it must
  * have. The types fix UNPROVIDED's members, so the type, the default, this check and what the
  * registry serves (`narrow`) are one list.
- * @type {Readonly<Record<ObjectServiceName, { methods: readonly string[],
- *   properties: readonly string[] }>>}
  */
-const SHAPES = Object.freeze(
-  /** @type {Record<ObjectServiceName, { methods: readonly string[], properties: readonly string[] }>} */ (
-    Object.fromEntries(
-      /** @type {ObjectServiceName[]} */ (["agentChat", "agentCli", "agentKeys"]).map((name) => {
-        const members = Object.entries(UNPROVIDED[name]);
-        return [
-          name,
-          Object.freeze({
-            methods: Object.freeze(
-              members.filter(([, v]) => typeof v === "function").map(([m]) => m),
-            ),
-            properties: Object.freeze(
-              members.filter(([, v]) => typeof v !== "function").map(([m]) => m),
-            ),
-          }),
-        ];
-      }),
-    )
-  ),
+const SHAPES: Readonly<
+  Record<ObjectServiceName, { methods: readonly string[]; properties: readonly string[] }>
+> = Object.freeze(
+  Object.fromEntries(
+    (["agentChat", "agentCli", "agentKeys"] as ObjectServiceName[]).map((name) => {
+      const members = Object.entries(UNPROVIDED[name]);
+      return [
+        name,
+        Object.freeze({
+          methods: Object.freeze(
+            members.filter(([, v]) => typeof v === "function").map(([m]) => m),
+          ),
+          properties: Object.freeze(
+            members.filter(([, v]) => typeof v !== "function").map(([m]) => m),
+          ),
+        }),
+      ];
+    }),
+  ) as Record<ObjectServiceName, { methods: readonly string[]; properties: readonly string[] }>,
 );
 
-/**
- * Why `value` cannot be service `name`, or null.
- * @param {string} name @param {unknown} value
- */
-function refusal(name, value) {
-  if (!NAMES.includes(/** @type {ServiceName} */ (name))) return `there is no service ${name}`;
-  const shape = Object.hasOwn(SHAPES, name)
-    ? SHAPES[/** @type {ObjectServiceName} */ (name)]
-    : null;
+/** Why `value` cannot be service `name`, or null. */
+function refusal(name: string, value: unknown) {
+  if (!NAMES.includes(name as ServiceName)) return `there is no service ${name}`;
+  const shape = Object.hasOwn(SHAPES, name) ? SHAPES[name as ObjectServiceName] : null;
   if (!shape) return typeof value === "function" ? null : `${name} must be a function`;
-  const service = /** @type {Record<string, unknown> | null} */ (value);
+  const service = value as Record<string, unknown> | null;
   const missing = [
     ...shape.methods.filter((m) => typeof service?.[m] !== "function"),
     ...shape.properties.filter((p) => !service || typeof service !== "object" || !(p in service)),
@@ -245,16 +276,13 @@ function refusal(name, value) {
  * the host and the chat window do not use is not reachable through the registry (AgentChat's
  * tickets, AgentCli's start, AgentKeys.get, which returns a key) and nothing is kept here.
  * Properties are read when asked (`AgentCli.enabled` follows its pref).
- * @param {ObjectServiceName} name @param {Record<string, unknown>} service
  */
-function narrow(name, service) {
+function narrow(name: ObjectServiceName, service: Record<string, unknown>) {
   const { methods, properties } = SHAPES[name];
-  /** @type {PropertyDescriptorMap} */
-  const members = {};
+  const members: PropertyDescriptorMap = {};
   for (const m of methods) {
     members[m] = {
-      value: (/** @type {unknown[]} */ ...args) =>
-        /** @type {(...a: unknown[]) => unknown} */ (service[m])(...args),
+      value: (...args: unknown[]) => (service[m] as (...a: unknown[]) => unknown)(...args),
       enumerable: true,
     };
   }
@@ -265,24 +293,18 @@ function narrow(name, service) {
 /**
  * A registry of the host's services. The app has one, `HostServices`; a test makes its own,
  * naming its own file as the provider.
- * @param {string} [provider]  the script URL whose top-level code may call `provide`
+ * @param provider  the script URL whose top-level code may call `provide`
  */
-export function createHostServices(provider = PROVIDER) {
-  /** @type {Partial<Services>} what vimma.js handed over, to tell a second value from the same */
-  const provided = {};
-  /** @type {Partial<Services>} what the host gets: the same, the objects narrowed (`narrow`) */
-  const served = {};
-  /** @type {Set<ServiceName>} */
-  const reported = new Set();
+export function createHostServices(provider: string = PROVIDER) {
+  /** what vimma.js handed over, to tell a second value from the same */
+  const provided: Partial<Services> = {};
+  /** what the host gets: the same, the objects narrowed (`narrow`) */
+  const served: Partial<Services> = {};
+  const reported: Set<ServiceName> = new Set();
 
-  /**
-   * @template {ServiceName} K
-   * @param {K} name
-   * @returns {Services[K]}
-   */
-  function get(name) {
+  function get<K extends ServiceName>(name: K): Services[K] {
     const service = served[name];
-    if (service) return /** @type {Services[K]} */ (service);
+    if (service) return service as Services[K];
     if (!reported.has(name)) {
       reported.add(name);
       console.error(`vimma: the host asked for ${name} before vimma.js provided it`);
@@ -295,9 +317,8 @@ export function createHostServices(provider = PROVIDER) {
      * Hands the host its services, from vimma.js only. Each window runs vimma.js, so a service
      * provided again as the same value changes nothing; another value, a name the host does not
      * use or a value of the wrong shape throws, and then nothing of the call is provided.
-     * @param {Partial<Services>} services
      */
-    provide(services) {
+    provide(services: Partial<Services>) {
       const caller = Components.stack.caller?.filename;
       if (caller !== provider) {
         throw new Error(
@@ -307,18 +328,15 @@ export function createHostServices(provider = PROVIDER) {
       for (const [name, value] of Object.entries(services)) {
         const why = refusal(name, value);
         if (why) throw new Error(`HostServices: ${why}`);
-        const known = provided[/** @type {ServiceName} */ (name)];
+        const known = provided[name as ServiceName];
         if (known && known !== value) throw new Error(`HostServices: ${name} is already provided`);
       }
       for (const [name, value] of Object.entries(services)) {
-        const key = /** @type {ServiceName} */ (name);
+        const key = name as ServiceName;
         if (provided[key]) continue;
-        /** @type {Record<string, unknown>} */ (provided)[key] = value;
-        /** @type {Record<string, unknown>} */ (served)[key] = Object.hasOwn(SHAPES, key)
-          ? narrow(
-              /** @type {ObjectServiceName} */ (key),
-              /** @type {Record<string, unknown>} */ (value),
-            )
+        (provided as Record<string, unknown>)[key] = value;
+        (served as Record<string, unknown>)[key] = Object.hasOwn(SHAPES, key)
+          ? narrow(key as ObjectServiceName, value as Record<string, unknown>)
           : value;
       }
     },

@@ -23,31 +23,25 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 );
 
-/** @import { PdfPosition, PdfState } from "../core/pdf.mjs" */
-/** @import { PdfOutline } from "../core/pdfoutline.mjs" */
-/** @import { Context } from "../core/modes.mjs" */
-/** @import { FindStatus } from "../core/find.mjs" */
+import type { PdfPosition, PdfState } from "../core/pdf.mjs";
+import type { PdfOutline } from "../core/pdfoutline.mjs";
+import type { Context } from "../core/modes.mjs";
+import type { FindStatus } from "../core/find.mjs";
 
-/** @type {WeakMap<MozBrowser, { windowId: number, state: PdfState }>} */
-const states = new WeakMap();
+const states: WeakMap<MozBrowser, { windowId: number; state: PdfState }> = new WeakMap();
 
-/** @type {Set<(browser: MozBrowser) => void>} */
-const listeners = new Set();
+const listeners: Set<(browser: MozBrowser) => void> = new Set();
 
 /**
  * How many `Vimma:PdfOp` messages each viewer document was sent (`state.pdf`, #1006), by its
  * window global, which its actor counts the same way: a report counting fewer is from before
  * the last one. Kept with the window global, so a document back from the back-forward cache
  * keeps its count, as its actor does.
- * @type {WeakMap<WindowGlobalParent, number>}
  */
-const sentOps = new WeakMap();
+const sentOps: WeakMap<WindowGlobalParent, number> = new WeakMap();
 
-/**
- * The chrome windows whose tabs' zoom changes are watched (watchZoom).
- * @type {WeakSet<Window>}
- */
-const zoomWatched = new WeakSet();
+/** The chrome windows whose tabs' zoom changes are watched (watchZoom). */
+const zoomWatched: WeakSet<Window> = new WeakSet();
 
 /**
  * A tab's full zoom changed (#1040): the report kept from before reads as not drawn, so a zoom
@@ -57,10 +51,9 @@ const zoomWatched = new WeakSet();
  * none of its own. The message goes after the zoom's own sync to the content process, so the
  * report carries the new zoom. FullZoomChange is chrome-only, dispatched on the tab's browser
  * by BrowsingContext::DidSet (or by the browser itself in Responsive Design Mode).
- * @param {Event} event
  */
-function onZoomChange(event) {
-  const browser = /** @type {MozBrowser} */ (event.target);
+function onZoomChange(event: Event) {
+  const browser = event.target as MozBrowser;
   const kept = states.get(browser);
   const wg = viewerGlobal(browser);
   if (!kept || !wg) return;
@@ -68,11 +61,8 @@ function onZoomChange(event) {
   wg.getActor("Vimma").sendAsyncMessage("Vimma:PdfZoom");
 }
 
-/**
- * Watches the zoom of the tabs of `browser`'s window, once per window.
- * @param {MozBrowser} browser
- */
-function watchZoom(browser) {
+/** Watches the zoom of the tabs of `browser`'s window, once per window. */
+function watchZoom(browser: MozBrowser) {
   const win = browser.ownerDocument?.defaultView;
   if (!win || zoomWatched.has(win)) return;
   zoomWatched.add(win);
@@ -81,10 +71,10 @@ function watchZoom(browser) {
 
 /**
  * Sends the viewer's actor one operation, and counts it.
- * @param {WindowGlobalParent} wg  the viewer's window global (viewerGlobal)
- * @param {NonNullable<ReturnType<typeof parsePdfOp>>} msg  a parsed operation
+ * @param wg  the viewer's window global (viewerGlobal)
+ * @param msg  a parsed operation
  */
-function sendOp(wg, msg) {
+function sendOp(wg: WindowGlobalParent, msg: NonNullable<ReturnType<typeof parsePdfOp>>) {
   wg.getActor("Vimma").sendAsyncMessage("Vimma:PdfOp", msg);
   sentOps.set(wg, (sentOps.get(wg) ?? 0) + 1);
 }
@@ -93,46 +83,41 @@ function sendOp(wg, msg) {
  * The parsed outline of a tab's document, kept in memory until the tab navigates or closes
  * (decision 10, V11), and the documents asked for theirs (V8). `doc` is the viewer's count of
  * documents it opened when the outline was read.
- * @type {WeakMap<MozBrowser, { windowId: number, doc: number, outline: PdfOutline }>}
  */
-const outlines = new WeakMap();
-/** @type {WeakMap<MozBrowser, number>} the window global asked for its outline */
-const asked = new WeakMap();
+const outlines: WeakMap<MozBrowser, { windowId: number; doc: number; outline: PdfOutline }> =
+  new WeakMap();
+/** the window global asked for its outline */
+const asked: WeakMap<MozBrowser, number> = new WeakMap();
 
-/** @type {Set<(browser: MozBrowser, outline: PdfOutline | null) => void>} */
-const outlineListeners = new Set();
+const outlineListeners: Set<(browser: MozBrowser, outline: PdfOutline | null) => void> = new Set();
 
 /**
  * Marks (decision 11, V11): by document (pdfDocumentKey), then by character, in memory only.
  * A private window's marks are kept apart and go when the last private window closes.
- * @type {{ normal: Map<string, Map<string, PdfPosition>>, private: Map<string, Map<string, PdfPosition>> }}
  */
-const marks = { normal: new Map(), private: new Map() };
+const marks: {
+  normal: Map<string, Map<string, PdfPosition>>;
+  private: Map<string, Map<string, PdfPosition>>;
+} = { normal: new Map(), private: new Map() };
 /** Documents with marks kept at most; the one marked longest ago goes first. */
 const MAX_MARKED_DOCUMENTS = 1000;
 Services.obs.addObserver(() => marks.private.clear(), "last-pb-context-exited");
 
-/**
- * The marks of `browser`'s kind of window.
- * @param {MozBrowser} browser
- */
-const marksFor = (browser) => {
+/** The marks of `browser`'s kind of window. */
+const marksFor = (browser: MozBrowser) => {
   const win = browser?.ownerDocument?.defaultView;
   return win && PrivateBrowsingUtils.isWindowPrivate(win) ? marks.private : marks.normal;
 };
 
-/**
- * The <browser> a top context is in: in the parent, its embedder element.
- * @param {CanonicalBrowsingContext | null} bc
- * @returns {MozBrowser | null}
- */
-const topBrowser = (bc) => /** @type {MozBrowser | null} */ (bc?.embedderElement ?? null);
+/** The <browser> a top context is in: in the parent, its embedder element. */
+const topBrowser = (bc: CanonicalBrowsingContext | null): MozBrowser | null =>
+  (bc?.embedderElement ?? null) as MozBrowser | null;
 
 /**
  * The top document's window global when it is the pdf.js viewer, from the parent's view.
- * @param {MozBrowser | null} browser  a tab's <browser>
+ * @param browser  a tab's <browser>
  */
-function viewerGlobal(browser) {
+function viewerGlobal(browser: MozBrowser | null) {
   const wg = browser?.browsingContext?.currentWindowGlobal;
   if (!wg || wg.isInitialDocument || !isPdfJsPrincipal(wg.documentPrincipal)) return null;
   // The viewer keeps the PDF's own URL (PdfStreamConverter sets channel.originalURI). A document
@@ -142,11 +127,8 @@ function viewerGlobal(browser) {
   return ["http", "https", "file"].includes(scheme) ? wg : null;
 }
 
-/**
- * The viewers' actors that took the token sheet, to send it again on a theme change (V12).
- * @type {Set<JSWindowActorParent>}
- */
-const themed = new Set();
+/** The viewers' actors that took the token sheet, to send it again on a theme change (V12). */
+const themed: Set<JSWindowActorParent> = new Set();
 
 /** A theme change: each viewer still showing its document gets the new token sheet. */
 function pushTheme() {
@@ -165,8 +147,7 @@ function pushTheme() {
 }
 Services.obs.addObserver(pushTheme, "vimma-theme-changed");
 
-/** @param {PdfState} a @param {PdfState} b */
-const sameState = (a, b) =>
+const sameState = (a: PdfState, b: PdfState) =>
   a.page === b.page &&
   a.pages === b.pages &&
   a.label === b.label &&
@@ -174,11 +155,8 @@ const sameState = (a, b) =>
   a.find.total === b.find.total &&
   a.doc === b.doc;
 
-/**
- * The fields only `state.pdf` reads (#1006): a change in them alone is kept without a redraw.
- * @param {PdfState} a @param {PdfState} b
- */
-const sameView = (a, b) =>
+/** The fields only `state.pdf` reads (#1006): a change in them alone is kept without a redraw. */
+const sameView = (a: PdfState, b: PdfState) =>
   a.drawn === b.drawn &&
   a.ops === b.ops &&
   a.width === b.width &&
@@ -189,19 +167,13 @@ export const PdfOps = {
   /**
    * The keymap context for `browser`: `pdf` while its top document is the pdf.js viewer
    * (ADR-024). Never from a report of the child, and never for a viewer in a frame (V2).
-   * @param {MozBrowser} browser
-   * @returns {Context}
    */
-  context(browser) {
+  context(browser: MozBrowser): Context {
     return viewerGlobal(browser) ? "pdf" : "page";
   },
 
-  /**
-   * The viewer's last state for `browser`'s current document, or null.
-   * @param {MozBrowser} browser
-   * @returns {PdfState | null}
-   */
-  state(browser) {
+  /** The viewer's last state for `browser`'s current document, or null. */
+  state(browser: MozBrowser): PdfState | null {
     const wg = viewerGlobal(browser);
     const entry = wg && states.get(browser);
     return entry && entry.windowId === wg.innerWindowId ? entry.state : null;
@@ -211,10 +183,9 @@ export const PdfOps = {
    * A state message from a VimmaParent. Taken only from the actor of the top document's current
    * window global, when that document is the viewer (V2); a record out of bounds clears the
    * state (V6).
-   * @param {JSWindowActorParent} actor  the VimmaParent
-   * @param {unknown} data
+   * @param actor  the VimmaParent
    */
-  onState(actor, data) {
+  onState(actor: JSWindowActorParent, data: unknown) {
     const bc = actor.browsingContext;
     if (!bc || bc.parent) return;
     const browser = topBrowser(bc);
@@ -250,12 +221,10 @@ export const PdfOps = {
   /**
    * Sends the viewer in `browser` one operation (V7): a name and a number, to the actor of the
    * top document only when the parent itself sees the pdf.js viewer there (V2).
-   * @param {MozBrowser} browser
-   * @param {string} op  one of PDF_OPS
-   * @param {number} [n]
-   * @returns {boolean} false when `browser` does not show the PDF viewer
+   * @param op  one of PDF_OPS
+   * @returns false when `browser` does not show the PDF viewer
    */
-  run(browser, op, n = 0) {
+  run(browser: MozBrowser, op: string, n: number = 0): boolean {
     const wg = viewerGlobal(browser);
     const msg = parsePdfOp({ op, n });
     if (!wg || !msg) return false;
@@ -275,10 +244,8 @@ export const PdfOps = {
    * it, and was made at the tab's present size and zoom, so neither a key just sent nor a
    * resize or full-zoom change under way reads as drawn (#1040). One flag: never the page, the
    * page count, the title or the outline.
-   * @param {MozBrowser} browser
-   * @returns {{ drawn: boolean } | null}
    */
-  drawn(browser) {
+  drawn(browser: MozBrowser): { drawn: boolean } | null {
     const wg = viewerGlobal(browser);
     if (!wg) return null;
     const sent = sentOps.get(wg) ?? 0;
@@ -301,11 +268,9 @@ export const PdfOps = {
    * inside the PDF the tab shows (decision 9), or null. pdf.js records its jumps with pushState
    * while Vimma takes the keys in chrome, so the entries carry no user interaction, and goBack /
    * goForward would skip them all (browser.navigation.requireUserInteraction).
-   * @param {MozBrowser} browser
-   * @param {number} delta  -1 back, 1 forward; any other step is not a jump
-   * @returns {number | null}
+   * @param delta  -1 back, 1 forward; any other step is not a jump
    */
-  jumpIndex(browser, delta) {
+  jumpIndex(browser: MozBrowser, delta: number): number | null {
     if (Math.abs(delta) !== 1 || this.context(browser) !== "pdf") return null;
     const history = browser.browsingContext?.sessionHistory;
     if (!history) return null;
@@ -322,16 +287,14 @@ export const PdfOps = {
   /**
    * `m{c}` (decision 11): asks the viewer where its view is and keeps that as mark `c` of the
    * document, in memory only (V11).
-   * @param {MozBrowser} browser
-   * @param {string} c  a letter or digit
-   * @returns {Promise<boolean>} false when nothing was kept
+   * @param c  a letter or digit
+   * @returns false when nothing was kept
    */
-  async setMark(browser, c) {
+  async setMark(browser: MozBrowser, c: string): Promise<boolean> {
     const wg = viewerGlobal(browser);
     const key = wg && pdfDocumentKey(wg.documentURI?.spec ?? "");
     if (!wg || !key || !isPdfMarkChar(c)) return false;
-    /** @type {unknown} */
-    let raw;
+    let raw: unknown;
     try {
       raw = await wg.getActor("Vimma").sendQuery("Vimma:PdfWhere");
     } catch {
@@ -352,11 +315,8 @@ export const PdfOps = {
   /**
    * `'{c}` (decision 11): sends the viewer mark `c` of its document as an `XYZ` destination,
    * which pdf.js records as a jump (decision 9).
-   * @param {MozBrowser} browser
-   * @param {string} c
-   * @returns {"went" | "none" | "not-pdf"}
    */
-  goToMark(browser, c) {
+  goToMark(browser: MozBrowser, c: string): "went" | "none" | "not-pdf" {
     const wg = viewerGlobal(browser);
     const key = wg && pdfDocumentKey(wg.documentURI?.spec ?? "");
     if (!wg || !key) return "not-pdf";
@@ -380,16 +340,16 @@ export const PdfOps = {
    * The page an internal link of the PDF goes to, for `F` (decision 16): asked of the viewer
    * that labelled it, by the hint's own generation and index, never by its URL (V7); 0 when
    * `target` is not a link of `browser`'s viewer or does not resolve.
-   * @param {MozBrowser} browser
-   * @param {{ gen: number, id: number, bc: CanonicalBrowsingContext, wg: WindowGlobalParent }} target  a hint target
-   * @returns {Promise<number>}
+   * @param target  a hint target
    */
-  async linkPage(browser, target) {
+  async linkPage(
+    browser: MozBrowser,
+    target: { gen: number; id: number; bc: CanonicalBrowsingContext; wg: WindowGlobalParent },
+  ): Promise<number> {
     const wg = viewerGlobal(browser);
     const pages = this.state(browser)?.pages ?? 0;
     if (!wg || target.wg !== wg || target.bc !== browser.browsingContext) return 0;
-    /** @type {unknown} */
-    let page;
+    let page: unknown;
     try {
       page = await wg
         .getActor("Vimma")
@@ -403,10 +363,10 @@ export const PdfOps = {
   },
 
   /**
-   * @param {(browser: MozBrowser) => void} fn  called after a tab's PDF state changes
-   * @returns {() => void} unsubscribe
+   * @param fn  called after a tab's PDF state changes
+   * @returns unsubscribe
    */
-  subscribe(fn) {
+  subscribe(fn: (browser: MozBrowser) => void): () => void {
     listeners.add(fn);
     return () => listeners.delete(fn);
   },
@@ -416,10 +376,8 @@ export const PdfOps = {
    * the parent's own view, never the viewer's count of the PDFs it opened, which a compromised
    * viewer could raise to have its outline read and shown again (V8). Null unless it is the
    * viewer with a state.
-   * @param {MozBrowser} browser
-   * @returns {string | null}
    */
-  documentKey(browser) {
+  documentKey(browser: MozBrowser): string | null {
     const wg = viewerGlobal(browser);
     return wg && this.state(browser) ? String(wg.innerWindowId) : null;
   },
@@ -427,10 +385,9 @@ export const PdfOps = {
   /**
    * The token sheet for a VimmaParent's `Vimma:PdfTheme` (decision 20, V12): only for the actor
    * of the top viewer's current window global, which then gets every later theme change too.
-   * @param {JSWindowActorParent} actor  the VimmaParent
-   * @returns {string | null}
+   * @param actor  the VimmaParent
    */
-  theme(actor) {
+  theme(actor: JSWindowActorParent): string | null {
     const bc = actor.browsingContext;
     if (!bc || bc.parent) return null;
     if (viewerGlobal(topBrowser(bc)) !== actor.manager) return null;
@@ -438,21 +395,16 @@ export const PdfOps = {
     return ThemeHost.css;
   },
 
-  /**
-   * A VimmaParent went with its document: no more theme changes for it.
-   * @param {JSWindowActorParent} actor
-   */
-  dropActor(actor) {
+  /** A VimmaParent went with its document: no more theme changes for it. */
+  dropActor(actor: JSWindowActorParent) {
     themed.delete(actor);
   },
 
   /**
    * The outline of `browser`'s current document, once read, or null. An outline of a document
    * the tab has left is dropped here (V11).
-   * @param {MozBrowser} browser
-   * @returns {PdfOutline | null}
    */
-  outline(browser) {
+  outline(browser: MozBrowser): PdfOutline | null {
     const wg = viewerGlobal(browser);
     const entry = outlines.get(browser);
     if (entry && entry.windowId === wg?.innerWindowId) return entry.outline;
@@ -460,11 +412,8 @@ export const PdfOps = {
     return null;
   },
 
-  /**
-   * Drops `browser`'s outline and any outline asked for: its tab left the document (V11).
-   * @param {MozBrowser} browser
-   */
-  forget(browser) {
+  /** Drops `browser`'s outline and any outline asked for: its tab left the document (V11). */
+  forget(browser: MozBrowser) {
     outlines.delete(browser);
     asked.delete(browser);
   },
@@ -475,11 +424,9 @@ export const PdfOps = {
    * viewer's principal, which triggers the load, with no referrer and no fixup. A load with the
    * system principal would look typed (no Sec-Fetch-Site, SameSite=Strict cookies sent) and could
    * be routed to another workspace.
-   * @param {MozBrowser} browser
-   * @param {string} url
-   * @returns {boolean} false when refused
+   * @returns false when refused
    */
-  openUrl(browser, url) {
+  openUrl(browser: MozBrowser, url: string): boolean {
     const wg = viewerGlobal(browser);
     const parsed = outlineUrlAllowed(url) ? URL.parse(url) : null;
     if (!wg || !parsed) return false;
@@ -502,13 +449,12 @@ export const PdfOps = {
   /**
    * Asks the viewer in `browser` for its outline, on the user's key (V8); the answer comes to
    * the outline listeners. An outline already read is not asked for again.
-   * @param {MozBrowser} browser
-   * @param {boolean} [allPages]  wait for every page, so that each entry has its page: for the
-   *   outline shown as the PDF opens, which no key waits for (decision 19); Tab's read waits at
-   *   most a second, inside the time Tab gives the reply
-   * @returns {boolean} false when `browser` does not show the PDF viewer
+   * @param allPages  wait for every page, so that each entry has its page: for the outline shown
+   *   as the PDF opens, which no key waits for (decision 19); Tab's read waits at most a second,
+   *   inside the time Tab gives the reply
+   * @returns false when `browser` does not show the PDF viewer
    */
-  askOutline(browser, allPages = false) {
+  askOutline(browser: MozBrowser, allPages: boolean = false): boolean {
     const wg = viewerGlobal(browser);
     if (!wg) return false;
     asked.set(browser, wg.innerWindowId);
@@ -520,10 +466,9 @@ export const PdfOps = {
    * current document, and only after the parent asked that document for it (V8). It is parsed
    * against the page count the parent holds; an outline outside its bounds is dropped whole,
    * and the listeners hear null.
-   * @param {JSWindowActorParent} actor  the VimmaParent
-   * @param {unknown} data
+   * @param actor  the VimmaParent
    */
-  onOutline(actor, data) {
+  onOutline(actor: JSWindowActorParent, data: unknown) {
     const bc = actor.browsingContext;
     if (!bc || bc.parent) return;
     const browser = topBrowser(bc);
@@ -544,11 +489,10 @@ export const PdfOps = {
   },
 
   /**
-   * @param {(browser: MozBrowser, outline: PdfOutline | null) => void} fn  called with an outline asked
-   *   for on the user's key, or null when it was malformed
-   * @returns {() => void} unsubscribe
+   * @param fn  called with an outline asked for on the user's key, or null when it was malformed
+   * @returns unsubscribe
    */
-  subscribeOutline(fn) {
+  subscribeOutline(fn: (browser: MozBrowser, outline: PdfOutline | null) => void): () => void {
     outlineListeners.add(fn);
     return () => outlineListeners.delete(fn);
   },
@@ -557,11 +501,8 @@ export const PdfOps = {
 /**
  * The find status with pdf.js's own match count, which it gives only to the find bar
  * (decision 13): capped at the limit Firefox uses for pages.
- * @param {FindStatus | null} find
- * @param {PdfState | null} pdf
- * @returns {FindStatus | null}
  */
-export function pdfFindStatus(find, pdf) {
+export function pdfFindStatus(find: FindStatus | null, pdf: PdfState | null): FindStatus | null {
   if (!find || !pdf?.find.total) return find;
   const limit = Services.prefs.getIntPref("accessibility.typeaheadfind.matchesCountLimit", 1000);
   const { current, total } = pdf.find;
@@ -576,9 +517,8 @@ export const NOT_PDF = "only in the PDF viewer";
 /**
  * The PDF viewer's actions (docs/specs/pdf-mode.md delivery PR 3): each sends one operation
  * with the key's count, which the adapter applies to pdf.js's live values.
- * @type {Readonly<Record<string, [op: string, sign?: number]>>}
  */
-const PDF_ACTIONS = Object.freeze({
+const PDF_ACTIONS: Readonly<Record<string, [op: string, sign?: number]>> = Object.freeze({
   "pdf.next_page": ["next"],
   "pdf.previous_page": ["prev"],
   "pdf.first_page": ["first"],
@@ -598,17 +538,15 @@ const PDF_ACTIONS = Object.freeze({
   "pdf.presentation": ["presentation"],
 });
 
-/**
- * The host's runners for the PDF viewer's actions.
- * @param {(browser: MozBrowser, text: string) => void} notice
- * @returns {Record<string, (browser: MozBrowser, action: { count?: number }) => void>}
- */
-export function pdfRunners(notice) {
+/** The host's runners for the PDF viewer's actions. */
+export function pdfRunners(
+  notice: (browser: MozBrowser, text: string) => void,
+): Record<string, (browser: MozBrowser, action: { count?: number }) => void> {
   return {
     ...Object.fromEntries(
       Object.entries(PDF_ACTIONS).map(([id, [op, sign = 1]]) => [
         id,
-        (/** @type {MozBrowser} */ browser, /** @type {{ count?: number }} */ action) => {
+        (browser: MozBrowser, action: { count?: number }) => {
           // Zoom steps carry their direction; every other count is a count (0 for none).
           const count = action.count ?? 0;
           const n = op === "zoom" ? sign * (count || 1) : count;
@@ -618,12 +556,12 @@ export function pdfRunners(notice) {
     ),
     // Marks (decision 11): a letter or digit; any other key after m or ' does nothing.
     "pdf.mark_set": (browser, action) => {
-      const c = /** @type {{ char?: string }} */ (action).char ?? "";
+      const c = (action as { char?: string }).char ?? "";
       if (PdfOps.context(browser) !== "pdf") notice(browser, NOT_PDF);
       else if (isPdfMarkChar(c)) PdfOps.setMark(browser, c);
     },
     "pdf.mark_go": (browser, action) => {
-      const c = /** @type {{ char?: string }} */ (action).char ?? "";
+      const c = (action as { char?: string }).char ?? "";
       if (!isPdfMarkChar(c)) return;
       const went = PdfOps.goToMark(browser, c);
       if (went === "not-pdf") notice(browser, NOT_PDF);

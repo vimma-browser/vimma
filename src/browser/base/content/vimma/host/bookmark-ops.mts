@@ -28,29 +28,31 @@ import { pageUrl } from "../core/pageurl.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
-/**
- * @import { BookmarkletsSetting, BookmarksRoot, BookmarksWorkspace, Folder, PlacesItem }
- *   from "../core/bookmarks.mjs"
- */
-/** @import { WorkspaceDefinition } from "../core/workspacedefs.mjs" */
+import type {
+  BookmarkletsSetting,
+  BookmarksRoot,
+  BookmarksWorkspace,
+  Folder,
+  PlacesItem,
+} from "../core/bookmarks.mjs";
+import type { WorkspaceDefinition } from "../core/workspacedefs.mjs";
 
 /**
  * What a window's bookmark keys work on: `tree` is the panel's (the current workspace's folder,
  * the toolbar or the Menu); `workspaces` every workspace with its folder's tree (workspace root
  * only), for `@name/` paths; `current` the window's workspace there.
- * @typedef {{ tree: Folder, workspaces: (BookmarksWorkspace & { tree: Folder })[],
- *   current: BookmarksWorkspace | null }} Scope
  */
+export type Scope = {
+  tree: Folder;
+  workspaces: (BookmarksWorkspace & { tree: Folder })[];
+  current: BookmarksWorkspace | null;
+};
 
 /** `[bookmarks] root` (spec decision 2), for every window: VimmaHost.configure sets it. */
-/** @type {BookmarksRoot} */
-let root = "workspace";
+let root: BookmarksRoot = "workspace";
 
-/**
- * Roots the tree at the workspace's folder, the toolbar or the Menu; paths and quick add follow.
- * @param {BookmarksRoot} next
- */
-export function setBookmarksRoot(next) {
+/** Roots the tree at the workspace's folder, the toolbar or the Menu; paths and quick add follow. */
+export function setBookmarksRoot(next: BookmarksRoot) {
   root = next;
 }
 
@@ -62,15 +64,11 @@ export function bookmarksRoot() {
 /**
  * `[bookmarks] bookmarklets` (docs/specs/bookmarklets.md B3): set only by VimmaHost.configure
  * from config.toml. No pref, command or socket message reaches it.
- * @type {BookmarkletsSetting}
  */
-let bookmarklets = "none";
+let bookmarklets: BookmarkletsSetting = "none";
 
-/**
- * Who may run bookmarklets from now on; anything but a known level is `"none"`.
- * @param {BookmarkletsSetting} next
- */
-export function setBookmarkletsSetting(next) {
+/** Who may run bookmarklets from now on; anything but a known level is `"none"`. */
+export function setBookmarkletsSetting(next: BookmarkletsSetting) {
   bookmarklets = BOOKMARKLETS_SETTINGS.includes(next) ? next : "none";
 }
 
@@ -85,9 +83,8 @@ export function bookmarkletsSetting() {
  * edit of the file first and of Places after it (Behaviour 10, D18), through `writer`; with no
  * writer (`write_back = "none"`, a paused file) the keys refuse (Behaviour 11), and in a private
  * window they always do (Behaviour 12).
- * @type {ReadonlySet<string>}
  */
-let mirrored = new Set();
+let mirrored: ReadonlySet<string> = new Set();
 
 /** Why a key changes nothing in a mirrored folder, when nothing more particular applies. */
 export const MIRRORED_REFUSAL =
@@ -104,28 +101,43 @@ let refusal = MIRRORED_REFUSAL;
  * A change in a mirrored folder, by Places guid, for the mirror to write to the file first:
  * `parent` the deepest folder that exists and `missing` the folders to make below it; `outside`
  * makes and returns a destination outside every mirrored folder; `into` a workspace's folder.
- * @typedef {{ type: "add", parent: string, missing: string[], title: string | null,
- *     url: string | null }
- *   | { type: "move", guid: string, parent: string, missing: string[], title: string | null,
- *     outside: () => Promise<string> }
- *   | { type: "remove", guid: string }
- *   | { type: "renameTable", folder: string, to: string }
- *   | { type: "moveTable", from: string, target: string | null, into: () => Promise<string> }
- *   | { type: "removeTable", folder: string }} FileChange
- * @typedef {{ error: string } | { guid: string | null, path: string[], count: number,
- *   renamed?: { from: string, to: string } }} FileChangeResult
- * @typedef {(change: FileChange) => Promise<FileChangeResult>} FileWriter
  */
+export type FileChange =
+  | { type: "add"; parent: string; missing: string[]; title: string | null; url: string | null }
+  | {
+      type: "move";
+      guid: string;
+      parent: string;
+      missing: string[];
+      title: string | null;
+      outside: () => Promise<string>;
+    }
+  | { type: "remove"; guid: string }
+  | { type: "renameTable"; folder: string; to: string }
+  | { type: "moveTable"; from: string; target: string | null; into: () => Promise<string> }
+  | { type: "removeTable"; folder: string };
+export type FileChangeResult =
+  | { error: string }
+  | {
+      guid: string | null;
+      path: string[];
+      count: number;
+      renamed?: { from: string; to: string };
+    };
+export type FileWriter = (change: FileChange) => Promise<FileChangeResult>;
 
-/** @type {FileWriter | null} */
-let writer = null;
+let writer: FileWriter | null = null;
 
 /**
- * @param {ReadonlySet<string>} guids  the tables' folders
- * @param {string} [why]  what a refused key says
- * @param {FileWriter | null} [write]  writes a change to the file and then Places; null refuses
+ * @param guids  the tables' folders
+ * @param why  what a refused key says
+ * @param write  writes a change to the file and then Places; null refuses
  */
-export function setMirroredFolders(guids, why = MIRRORED_REFUSAL, write = null) {
+export function setMirroredFolders(
+  guids: ReadonlySet<string>,
+  why: string = MIRRORED_REFUSAL,
+  write: FileWriter | null = null,
+) {
   mirrored = new Set(guids);
   refusal = why;
   writer = write;
@@ -141,16 +153,13 @@ export function mirroredRefusal() {
   return refusal;
 }
 
-/**
- * Whether `guid` is a mirrored folder or anything under one, read from Places now.
- * @param {string | null | undefined} guid
- */
-export async function isMirrored(guid) {
+/** Whether `guid` is a mirrored folder or anything under one, read from Places now. */
+export async function isMirrored(guid: string | null | undefined) {
   if (!mirrored.size || !guid || isPendingFolder(guid)) return false;
   const PU = places();
-  for (let g = /** @type {string | undefined} */ (guid), depth = 0; g && depth < 64; depth++) {
+  for (let g = guid as string | undefined, depth = 0; g && depth < 64; depth++) {
     if (mirrored.has(g)) return true;
-    if (/** @type {string[]} */ (Object.values(PLACES_ROOTS)).includes(g)) return false;
+    if ((Object.values(PLACES_ROOTS) as string[]).includes(g)) return false;
     g = (await PU.bookmarks.fetch(g))?.parentGuid;
   }
   return false;
@@ -159,11 +168,12 @@ export async function isMirrored(guid) {
 /**
  * How a change that touches `guids` goes: null when none is mirrored (Places alone, as before
  * bookmarks.toml), else through the file's writer, or refused.
- * @param {BrowserWindow | null} win  the window the key was typed in
- * @param {...(string | null | undefined)} guids
- * @returns {Promise<{ refused: string } | { write: FileWriter } | null>}
+ * @param win  the window the key was typed in
  */
-async function routeMirrored(win, ...guids) {
+async function routeMirrored(
+  win: BrowserWindow | null,
+  ...guids: (string | null | undefined)[]
+): Promise<{ refused: string } | { write: FileWriter } | null> {
   let any = false;
   for (const g of guids) if (!any && (await isMirrored(g))) any = true;
   if (!any) return null;
@@ -177,25 +187,22 @@ async function routeMirrored(win, ...guids) {
 /**
  * Why a change touching `guids` would be refused (a mirrored folder that is not written now, or
  * a private window), or null: the panel says it before its prompt opens.
- * @param {BrowserWindow | null} win
- * @param {...(string | null | undefined)} guids
  */
-export async function mirroredRefusalFor(win, ...guids) {
+export async function mirroredRefusalFor(
+  win: BrowserWindow | null,
+  ...guids: (string | null | undefined)[]
+) {
   const route = await routeMirrored(win, ...guids);
   return route && "refused" in route ? route.refused : null;
 }
 
-/**
- * What a file write's outcome adds to the notice: a duplicate name made unique (Behaviour 15).
- * @param {FileChangeResult} r
- */
-const renamedNote = (r) =>
+/** What a file write's outcome adds to the notice: a duplicate name made unique (Behaviour 15). */
+const renamedNote = (r: FileChangeResult) =>
   "renamed" in r && r.renamed
     ? ` (${JSON.stringify(r.renamed.from)} is taken there, so bookmarks.toml has ${JSON.stringify(r.renamed.to)})`
     : "";
 
-/** @returns {PlacesUtilsApi} */
-function places() {
+function places(): PlacesUtilsApi {
   return ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs").PlacesUtils;
 }
 
@@ -215,16 +222,17 @@ export const BOOKMARK_EVENTS = Object.freeze([
   "bookmark-url-changed",
 ]);
 
-/** @param {WorkspaceDefinition} d @returns {BookmarksWorkspace} */
-const asWorkspace = (d) => ({ id: d.id, name: d.name, folder: d.bookmarksFolder ?? null });
+const asWorkspace = (d: WorkspaceDefinition): BookmarksWorkspace => ({
+  id: d.id,
+  name: d.name,
+  folder: d.bookmarksFolder ?? null,
+});
 
 /**
  * Stores the folder a workspace was found by (its name, for a folder made outside Vimma), so a
  * rename keeps it. A read-only store keeps finding it by name.
- * @param {string} id
- * @param {string | null} guid
  */
-function link(id, guid) {
+function link(id: string, guid: string | null) {
   try {
     WorkspaceStore.setBookmarksFolder(id, guid);
   } catch (e) {
@@ -238,10 +246,8 @@ function link(id, guid) {
 /**
  * The window's scope at the configured root (core fromPlaces, workspaceTree). With the
  * workspace root, a window without workspaces (private, containers off) gets the toolbar.
- * @param {BrowserWindow | null} [win]
- * @returns {Promise<Scope>}
  */
-export async function loadScope(win = null) {
+export async function loadScope(win: BrowserWindow | null = null): Promise<Scope> {
   const all = await placesTree();
   const model = win ? WindowWorkspaces.get(win)?.model : null;
   if (root !== "workspace" || !model) {
@@ -266,28 +272,21 @@ export async function loadScope(win = null) {
 /**
  * Every bookmark, whatever the panel's root (core fromPlaces `"all"`), for `:bookmarkopen`
  * (docs/specs/bookmark-open.md decision 1).
- * @returns {Promise<Folder>}
  */
-export async function loadAllBookmarks() {
+export async function loadAllBookmarks(): Promise<Folder> {
   return fromPlaces(await placesTree(), "all");
 }
 
-/**
- * The panel's tree for `win` (loadScope).
- * @param {BrowserWindow | null} [win]
- * @returns {Promise<Folder>}
- */
-export async function loadTree(win = null) {
+/** The panel's tree for `win` (loadScope). */
+export async function loadTree(win: BrowserWindow | null = null): Promise<Folder> {
   return (await loadScope(win)).tree;
 }
 
 /**
  * Makes `missing` folders, one inside the next, under `parentGuid`.
- * @param {string} parentGuid
- * @param {readonly string[]} missing
- * @returns {Promise<string>} the guid of the deepest
+ * @returns the guid of the deepest
  */
-async function makeFolders(parentGuid, missing) {
+async function makeFolders(parentGuid: string, missing: readonly string[]): Promise<string> {
   const PU = places();
   let guid = parentGuid;
   for (const title of missing) {
@@ -303,10 +302,8 @@ async function makeFolders(parentGuid, missing) {
 /**
  * Workspace `id`'s folder, made at the end of the Bookmarks Toolbar on its first bookmark and
  * linked to the workspace.
- * @param {string} id
- * @returns {Promise<string>}
  */
-async function makeWorkspaceFolder(id) {
+async function makeWorkspaceFolder(id: string): Promise<string> {
   const def = WorkspaceStore.definitions.workspaces.find((d) => d.id === id);
   if (!def) throw new Error("that workspace is gone");
   const found = workspaceFolderGuid(fromPlaces(await placesTree(), "toolbar"), asWorkspace(def));
@@ -315,13 +312,8 @@ async function makeWorkspaceFolder(id) {
   return guid;
 }
 
-/**
- * The folder `names` lead to from `base`, made where missing (a workspace's own folder too).
- * @param {Folder} tree
- * @param {string} base
- * @param {readonly string[]} names
- */
-async function ensureFolders(tree, base, names) {
+/** The folder `names` lead to from `base`, made where missing (a workspace's own folder too). */
+async function ensureFolders(tree: Folder, base: string, names: readonly string[]) {
   let { guid, missing } = resolveFolders(tree, base, names);
   if (isPendingFolder(guid)) guid = await makeWorkspaceFolder(pendingWorkspaceId(guid));
   return makeFolders(guid, missing);
@@ -330,13 +322,12 @@ async function ensureFolders(tree, base, names) {
 /**
  * Where a typed path goes: `@name/rest` in that workspace's folder, else from `base` (by
  * default the top of the window's tree).
- * @param {Scope} scope
- * @param {string} text
- * @param {string} [base]
- * @returns {{ tree: Folder, base: string, folders: string[], leaf: string | null }
- *   | { refused: string }}
  */
-function target(scope, text, base) {
+function target(
+  scope: Scope,
+  text: string,
+  base?: string,
+): { tree: Folder; base: string; folders: string[]; leaf: string | null } | { refused: string } {
   const { workspace, rest } = splitWorkspacePath(text);
   if (workspace === null) {
     return { tree: scope.tree, base: base ?? scope.tree.guid, ...parseBookmarkPath(text) };
@@ -355,11 +346,8 @@ function target(scope, text, base) {
 /**
  * A bookmark's path as the window's prompts write it: from the top of its tree, or `@name/…` in
  * another workspace's folder; null outside them all.
- * @param {Scope} scope
- * @param {string} parentGuid
- * @param {string} title
  */
-function pathIn(scope, parentGuid, title) {
+function pathIn(scope: Scope, parentGuid: string, title: string) {
   if (inTree(scope.tree, parentGuid)) {
     return formatBookmarkPath([...folderPath(scope.tree, parentGuid), title]);
   }
@@ -371,10 +359,8 @@ function pathIn(scope, parentGuid, title) {
 /**
  * The page a key bookmarks: the selected tab's URL and title, when the panel could open it; in
  * Reader View the article's own URL, which opens anywhere, not the about:reader one.
- * @param {BrowserWindow} win
- * @returns {{ url: string, title: string } | null}
  */
-export function currentPage(win) {
+export function currentPage(win: BrowserWindow): { url: string; title: string } | null {
   const browser = win.gBrowser.selectedBrowser;
   const url = pageUrl(browser.currentURI?.spec ?? "");
   if (!isOpenable(url) || url === "about:blank") return null;
@@ -386,11 +372,11 @@ export function currentPage(win) {
  * `@name/…` in another workspace's folder, or from the Menu outside them (`outside`); `value`
  * is what the move/rename prompt starts with (outside every folder: its title alone, so Enter
  * files it at the top).
- * @param {BrowserWindow | null} win
- * @param {string} url
- * @returns {Promise<{ guid: string, path: string, value: string, outside: boolean } | null>}
  */
-export async function findBookmark(win, url) {
+export async function findBookmark(
+  win: BrowserWindow | null,
+  url: string,
+): Promise<{ guid: string; path: string; value: string; outside: boolean } | null> {
   const bm = await places().bookmarks.fetch({ url });
   if (!bm) return null;
   const scope = await loadScope(win);
@@ -416,13 +402,14 @@ export async function findBookmark(win, url) {
  * Files `page` under `text` from folder `base`, by default the tree's top (spec decision 5);
  * `@name/…` in that workspace's folder. `folderOnly`: a trailing `/` makes the folders and no
  * bookmark (the panel's `a`, neo-tree); else the page goes into them under its own title.
- * @param {BrowserWindow | null} win
- * @param {string} text
- * @param {{ url: string, title: string }} page
- * @param {{ base?: string, folderOnly?: boolean }} [options]
- * @returns {Promise<string>} what to tell the user
+ * @returns what to tell the user
  */
-export async function addBookmark(win, text, page, { base, folderOnly = false } = {}) {
+export async function addBookmark(
+  win: BrowserWindow | null,
+  text: string,
+  page: { url: string; title: string },
+  { base, folderOnly = false }: { base?: string; folderOnly?: boolean } = {},
+): Promise<string> {
   const to = target(await loadScope(win), text, base);
   if ("refused" in to) return to.refused;
   const { folders, leaf } = to;
@@ -452,13 +439,8 @@ export async function addBookmark(win, text, page, { base, folderOnly = false } 
   return `bookmarked: ${pathIn(await loadScope(win), parentGuid, title) ?? title}`;
 }
 
-/**
- * A folder named by `text` (its last segment; the ones before are made too) under `base`.
- * @param {BrowserWindow | null} win
- * @param {string} text
- * @param {string} base
- */
-export async function addFolder(win, text, base) {
+/** A folder named by `text` (its last segment; the ones before are made too) under `base`. */
+export async function addFolder(win: BrowserWindow | null, text: string, base: string) {
   const to = target(await loadScope(win), text, base);
   if ("refused" in to) return to.refused;
   const names = to.leaf ? [...to.folders, to.leaf] : to.folders;
@@ -484,11 +466,8 @@ export async function addFolder(win, text, base) {
 /**
  * Moves and renames bookmark `guid` to `text` from the tree's top (the already-bookmarked
  * prompt), or into another workspace's folder (`@name/…`): a trailing `/` keeps its title.
- * @param {BrowserWindow | null} win
- * @param {string} guid
- * @param {string} text
  */
-export async function placeBookmark(win, guid, text) {
+export async function placeBookmark(win: BrowserWindow | null, guid: string, text: string) {
   const to = target(await loadScope(win), text);
   if ("refused" in to) return to.refused;
   const { folders, leaf } = to;
@@ -515,8 +494,10 @@ export async function placeBookmark(win, guid, text) {
   const bm = await PU.bookmarks.fetch(guid);
   if (!bm) return "bookmark: it is gone";
   const title = leaf ?? bm.title;
-  /** @type {{ guid: string, title: string, parentGuid?: string, index?: number }} */
-  const change = { guid, title };
+  const change: { guid: string; title: string; parentGuid?: string; index?: number } = {
+    guid,
+    title,
+  };
   if (bm.parentGuid !== parentGuid) {
     change.parentGuid = parentGuid;
     change.index = PU.bookmarks.DEFAULT_INDEX;
@@ -526,12 +507,14 @@ export async function placeBookmark(win, guid, text) {
 }
 
 /**
- * @param {string} guid
- * @param {string} title
- * @param {BrowserWindow | null} [win]  the window the key was typed in
- * @returns {Promise<string | null>} why not, or what to say
+ * @param win  the window the key was typed in
+ * @returns why not, or what to say
  */
-export async function renameItem(guid, title, win = null) {
+export async function renameItem(
+  guid: string,
+  title: string,
+  win: BrowserWindow | null = null,
+): Promise<string | null> {
   const name = title.trim();
   if (!name) return "rename: empty name";
   const route = await routeMirrored(win, guid);
@@ -557,11 +540,8 @@ export async function renameItem(guid, title, win = null) {
 /**
  * Moves `guid` into the folder `text` names from the tree's top, or in another workspace's
  * folder (`@name/…`), made where missing; never into itself or below itself.
- * @param {BrowserWindow | null} win
- * @param {string} guid
- * @param {string} text
  */
-export async function moveItem(win, guid, text) {
+export async function moveItem(win: BrowserWindow | null, guid: string, text: string) {
   const to = target(await loadScope(win), text);
   if ("refused" in to) return to.refused;
   const names = to.leaf ? [...to.folders, to.leaf] : to.folders;
@@ -592,11 +572,13 @@ export async function moveItem(win, guid, text) {
 }
 
 /**
- * @param {string} guid
- * @param {BrowserWindow | null} [win]  the window the key was typed in
- * @returns {Promise<string | null>} why not, or null once removed
+ * @param win  the window the key was typed in
+ * @returns why not, or null once removed
  */
-export async function removeItem(guid, win = null) {
+export async function removeItem(
+  guid: string,
+  win: BrowserWindow | null = null,
+): Promise<string | null> {
   const route = await routeMirrored(win, guid);
   if (route) {
     if ("refused" in route) return route.refused;
@@ -610,10 +592,9 @@ export async function removeItem(guid, win = null) {
 /**
  * A closed workspace's folder deleted with everything in it (decision 12's `d`): for a mirrored
  * folder its table goes from the file first (Behaviour 10).
- * @param {string} guid
- * @returns {Promise<string | null>} why not, or null once removed
+ * @returns why not, or null once removed
  */
-export async function removeWorkspaceFolder(guid) {
+export async function removeWorkspaceFolder(guid: string): Promise<string | null> {
   const route = await routeMirrored(null, guid);
   if (route) {
     if ("refused" in route) return route.refused;
@@ -627,11 +608,8 @@ export async function removeWorkspaceFolder(guid) {
 /**
  * A bookmark's path as the notice shows it, read from Places after the file's write: from the
  * window's tree, `@name/…` in another workspace's folder; else the path the file holds.
- * @param {BrowserWindow | null} win
- * @param {string | null} guid
- * @param {readonly string[]} path
  */
-async function shownPath(win, guid, path) {
+async function shownPath(win: BrowserWindow | null, guid: string | null, path: readonly string[]) {
   const bm = guid ? await places().bookmarks.fetch(guid) : null;
   const shown = bm ? pathIn(await loadScope(win), bm.parentGuid, bm.title) : null;
   return shown ?? formatBookmarkPath([...path]);
@@ -640,26 +618,28 @@ async function shownPath(win, guid, path) {
 /**
  * Workspace `def`'s folder in the toolbar and how many items are in it (folders included), or
  * null when it has none.
- * @param {WorkspaceDefinition} def
- * @returns {Promise<{ guid: string, count: number } | null>}
  */
-export async function workspaceFolder(def) {
+export async function workspaceFolder(
+  def: WorkspaceDefinition,
+): Promise<{ guid: string; count: number } | null> {
   const toolbar = fromPlaces(await placesTree(), "toolbar");
   const tree = workspaceTree(toolbar, asWorkspace(def));
   if (isPendingFolder(tree.guid)) return null;
-  /** @param {Folder} f @returns {number} */
-  const count = (f) => f.children.reduce((n, c) => n + 1 + (c.kind === "folder" ? count(c) : 0), 0);
+  const count = (f: Folder): number =>
+    f.children.reduce((n, c) => n + 1 + (c.kind === "folder" ? count(c) : 0), 0);
   return { guid: tree.guid, count: count(tree) };
 }
 
 /**
  * A workspace was renamed: its folder takes the new name (decision 11). The link is by guid, so
  * a folder renamed in the Library stays linked; this only keeps the names alike.
- * @param {WorkspaceDefinition} before  the definition before the rename
- * @param {string} name
- * @returns {Promise<string | null>} what to tell the user, if anything
+ * @param before  the definition before the rename
+ * @returns what to tell the user, if anything
  */
-export async function renameWorkspaceFolder(before, name) {
+export async function renameWorkspaceFolder(
+  before: WorkspaceDefinition,
+  name: string,
+): Promise<string | null> {
   const folder = await workspaceFolder(before);
   if (!folder) return null;
   link(before.id, folder.guid);
@@ -678,11 +658,9 @@ export async function renameWorkspaceFolder(before, name) {
 /**
  * Moves everything in folder `from` into workspace `toId`'s folder (made if needed), then
  * removes `from` once it is empty (decision 12).
- * @param {string} from
- * @param {string} toId
- * @returns {Promise<number>} how many items moved
+ * @returns how many items moved
  */
-export async function moveWorkspaceBookmarks(from, toId) {
+export async function moveWorkspaceBookmarks(from: string, toId: string): Promise<number> {
   const PU = places();
   const def = WorkspaceStore.definitions.workspaces.find((d) => d.id === toId);
   const target = def
@@ -714,11 +692,8 @@ export async function moveWorkspaceBookmarks(from, toId) {
   return kids.length;
 }
 
-/**
- * Listens to Places' bookmark events; returns the function that stops listening.
- * @param {() => void} fn
- */
-export function observeBookmarks(fn) {
+/** Listens to Places' bookmark events; returns the function that stops listening. */
+export function observeBookmarks(fn: () => void) {
   const PU = places();
   const listener = () => fn();
   PU.observers.addListener([...BOOKMARK_EVENTS], listener);
@@ -728,10 +703,10 @@ export function observeBookmarks(fn) {
 /**
  * A stored bookmark, read afresh from Places by its guid (bookmarklets B10, B15), or null when
  * there is none or it is a folder.
- * @param {string} guid
- * @returns {Promise<{ guid: string, title: string, url: string } | null>}
  */
-export async function fetchBookmark(guid) {
+export async function fetchBookmark(
+  guid: string,
+): Promise<{ guid: string; title: string; url: string } | null> {
   const bm = await places().bookmarks.fetch(guid);
   if (!bm?.url) return null;
   return { guid: bm.guid, title: bm.title ?? "", url: bm.url.href };
@@ -740,14 +715,12 @@ export async function fetchBookmark(guid) {
 /**
  * Every bookmarklet among the user's bookmarks whose title is exactly `name` (bookmarklets
  * B12), anywhere in Places, with its folder path for the question.
- * @param {string} name
- * @returns {Promise<{ guid: string, title: string, url: string, path: string }[]>}
  */
-export async function bookmarkletsNamed(name) {
-  /** @type {{ guid: string, title: string, url: string, path: string }[]} */
-  const found = [];
-  /** @param {PlacesItem} node @param {string[]} folders */
-  const walk = (node, folders) => {
+export async function bookmarkletsNamed(
+  name: string,
+): Promise<{ guid: string; title: string; url: string; path: string }[]> {
+  const found: { guid: string; title: string; url: string; path: string }[] = [];
+  const walk = (node: PlacesItem, folders: string[]) => {
     const url = node.uri;
     if (url !== undefined) {
       if (node.guid && node.title === name && bookmarkKind(url) === "bookmarklet") {
@@ -771,9 +744,8 @@ export async function bookmarkletsNamed(name) {
  * Whether `browser` shows a page a bookmarklet may run on (bookmarklets B9): one with an http,
  * https or file content principal. Never a system-principal page, Vimma's own pages, `about:`
  * or an extension's page.
- * @param {MozBrowser} browser
  */
-export function bookmarkletPage(browser) {
+export function bookmarkletPage(browser: MozBrowser) {
   const p = browser.contentPrincipal;
   return !!p?.isContentPrincipal && ["http", "https", "file"].some((s) => p.schemeIs(s));
 }
@@ -789,12 +761,13 @@ export function bookmarkletPage(browser) {
  * directly, not through openTrustedLinkIn, which raises the window (`w.focus()`): an agent's run
  * must not. `popups`: the user's run allows them, as Firefox's does; an agent's does not.
  * Returns the refusal to show, or null once the load is started.
- * @param {MozBrowser} browser
- * @param {string} url  a stored bookmark's URL, unchanged; the caller decided it is a bookmarklet
- * @param {{ popups: boolean }} options
- * @returns {string | null}
+ * @param url  a stored bookmark's URL, unchanged; the caller decided it is a bookmarklet
  */
-export function runBookmarklet(browser, url, { popups }) {
+export function runBookmarklet(
+  browser: MozBrowser,
+  url: string,
+  { popups }: { popups: boolean },
+): string | null {
   if (bookmarkKind(url) !== "bookmarklet") return "only a bookmarklet can be run";
   if (!bookmarkletPage(browser)) return "bookmarklets run only on web pages";
   let loadFlags = Ci.nsIWebNavigation.LOAD_FLAGS_NONE;
