@@ -5,7 +5,7 @@
 // Child side of the Vimma actor (spec: docs/specs/m1-actor-insert-scroll.md). One per frame,
 // including out-of-process iframes: reports focus changes in its own document as an
 // EditableDescriptor (vimma-core editable.ts) and runs blur and focus-input commands; scroll
-// commands go to its PageScroll (page-scroll.mjs), live grep's to its GrepPage (grep-page.mjs),
+// commands go to its PageScroll (page-scroll.mjs), live grep's to its GrepPage (grep-page.mts),
 // an agent's clicks, fills and reads to its AgentPage (agent-page.mjs).
 
 import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
@@ -1649,7 +1649,7 @@ export class VimmaChild extends JSWindowActorChild {
    * Follows a target of the last collection: a text field gets focus (its focusin report enters
    * insert), a select opens its list, anything else a click. Only the parent sends this, for a
    * label the user typed in chrome, so the press is the user's gesture in the page: their
-   * transient user activation, as a click would give (user-gesture.mjs; issue #1303). An
+   * transient user activation, as a click would give (user-gesture.mts; issue #1303). An
    * agent's click reaches #press through AgentPage, never through here (mcp-forms F8).
    * @param {{ gen: number, id: number }} data
    */
@@ -1784,7 +1784,7 @@ export class VimmaChild extends JSWindowActorChild {
    * activation behaviour follows links. The user's hint dispatches the mouse events from this
    * actor, so the page sees them trusted (EventDispatcher::DispatchDOMEvent stamps an event
    * that system code dispatches), as it would a real press. An agent's are dispatched as the
-   * page's own script would (page-events.mjs; issue #1321), so they are untrusted: Gecko then
+   * page's own script would (page-events.mts; issue #1321), so they are untrusted: Gecko then
    * neither focuses a link on the mousedown nor shows its URL in the user's window, and the
    * page runs their listeners without "handling user input". click() is called by this actor
    * in both cases, so the page sees a trusted click (mcp-forms F8). Neither gives transient
@@ -1838,7 +1838,7 @@ export class VimmaChild extends JSWindowActorChild {
    * (nsDocShell::OnLeaveLink), without one: the page sees the pointer stay on the element, so a
    * menu that opened on the hover stays open. Only after a press in a link: the call clears
    * whatever the window shows, the user's own hover included. The user's hints only: an agent's
-   * press sends untrusted events, which never set the preview (page-events.mjs, #1321).
+   * press sends untrusted events, which never set the preview (page-events.mts, #1321).
    */
   #leaveLink() {
     try {

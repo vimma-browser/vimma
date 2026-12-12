@@ -9,7 +9,7 @@
 // the browsing context itself, the focus manager's focused frame and its document's principal,
 // never from a report of a page's, so a page cannot claim it; and nothing is stored, so there is
 // no state for a page to move. The extension's frame has no main actor of Vimma's, only the
-// hints actor of K18 (actors/VimmaFrameHintsChild.sys.mjs).
+// hints actor of K18 (actors/VimmaFrameHintsChild.sys.mts).
 
 import { actorFor } from "../actors/actor-for.mjs";
 import { isEmbeddedExtensionFrame } from "../actors/extension-frame.mjs";

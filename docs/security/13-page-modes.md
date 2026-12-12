@@ -79,7 +79,7 @@ embed.
 - K5. Vim's text-field keys ([key-handling-batch](../specs/key-handling-batch.md) § 2) **must**
   act only on a key the user pressed, in insert mode or in a focused chrome field, and in a page
   only after the page left the key alone. `ctrl+j` and `ctrl+m` press a trusted `Enter` from the
-  parent (`actors/enter-key.mjs`, a `TextInputProcessor`), which Firefox routes to the focused
+  parent (`actors/enter-key.mts`, a `TextInputProcessor`), which Firefox routes to the focused
   element as a keyboard's `Enter`: it carries no modifier, it is pressed only while the same
   chrome field, or the same `<browser>` and frame, still has focus, a page's reply acts only on
   the `<browser>` it came from (a late reply never edits the tab or pane focused since), and no
@@ -101,7 +101,7 @@ embed.
   `<browser>` the key went to, and only in the frame focused when the page's reply arrives and
   still focused, in the same mode, at the press: a page's late reply neither presses a key in,
   nor runs the chord's other binding for, the tab or pane focused since, and `Esc` meanwhile
-  stops both. The key comes from the parent's `TextInputProcessor` (`actors/enter-key.mjs`, as
+  stops both. The key comes from the parent's `TextInputProcessor` (`actors/enter-key.mts`, as
   for K5's `Enter`), carries no modifier, and is the page's: Vimma's own key handling skips it,
   so it neither completes a Vimma sequence nor runs a binding on an arrow key. The focused frame's actor answers `Vimma:SuggestionsOpen` with one
   boolean computed from its page's own attributes; the parent treats anything but `true` as
@@ -309,7 +309,7 @@ embed.
   see the page's styles; a label over nothing the user can see is the sign of it.
   The press, a label the user typed in chrome, gives the frame the user's activation as a hint
   in a page does (M26); the actor's handler of `VimmaFrameHints:Press` is its only caller of
-  `actors/user-gesture.mjs`, and `VimmaActors.activateHint` its only sender.
+  `actors/user-gesture.mts`, and `VimmaActors.activateHint` its only sender.
   [`a reply with a text, an address or a value is refused whole`](../../packages/vimma-core/test/frame-hints.test.ts),
   [`one key more on the reply, a target or a rect refuses the whole reply`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
   [`never throws, and no string of the input but a kind reaches the output`](../../packages/vimma-core/test/fuzz/frame-hints.fuzz.test.ts),
@@ -335,7 +335,7 @@ embed.
   without one, so a page that takes the key, or focuses a field while it runs it, still ends in
   normal mode with nothing focused; a late reply leaves alone an insert the user entered after
   the `Esc`. When Firefox's own list of the field took that `Esc` (its form fill withholds it
-  from the page), Vimma presses another `Escape` for the page after the reply, at most two, from the parent's `TextInputProcessor` (`actors/enter-key.mjs`, as K5's `Enter`): with
+  from the page), Vimma presses another `Escape` for the page after the reply, at most two, from the parent's `TextInputProcessor` (`actors/enter-key.mts`, as K5's `Enter`): with
   no modifier, only while the same `<browser>` has focus, never from a message of a content
   process, and only for a reply to the user's own `Esc` (`BrowserParent::RecvReplyKeyEvent`
   checks a reply against the key it sent). The page then gets an `Escape` that plain Firefox

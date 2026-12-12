@@ -22,7 +22,7 @@ let pressing = false;
  * (`ctrl+b`, resize mode's arrows), and a suggestion action bound to an arrow key would press
  * itself again (docs/security/13-page-modes.md K6).
  */
-export const pressingKey = () => pressing;
+export const pressingKey = (): boolean => pressing;
 
 // Escape: the second Esc of the login wait, once Firefox's own list of the field took the first
 // (host/VimmaHost.sys.mjs, `_escapeReplied`; docs/security/13-page-modes.md K19).
@@ -35,11 +35,14 @@ const KEY_CODES = Object.freeze({ Enter: 13, ArrowUp: 38, ArrowDown: 40, Escape:
  * state, so the key goes without the ctrl still held on the keyboard: ctrl+Enter is another
  * key (the address bar adds www. and .com), and ctrl+ArrowDown moves a field's caret instead of
  * a page's suggestion list (docs/specs/page-suggestions.md decision 2).
- * @param {Window} win  a browser window
- * @param {keyof typeof KEY_CODES} key
- * @param {() => boolean} stillFocused  checked then: the field may have lost focus meanwhile
+ * @param win  a browser window
+ * @param stillFocused  checked then: the field may have lost focus meanwhile
  */
-export function pressKeyLater(win, key, stillFocused) {
+export function pressKeyLater(
+  win: Window,
+  key: keyof typeof KEY_CODES,
+  stillFocused: () => boolean,
+): void {
   Services.tm.dispatchToMainThread(() => {
     if (win.closed || !stillFocused()) return;
     const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor);

@@ -22,16 +22,13 @@
  * and a page that breaks it loses only its own mouse events (the click still follows). Each
  * event **must** be built with the page's own constructor (`new win.MouseEvent`), so that only
  * page objects reach that code; tools/layering/layers.ts lets only VimmaChild import this.
- * @param {Element} el @param {Event[]} events
  */
-export function dispatchAsPage(el, events) {
+export function dispatchAsPage(el: Element, events: Event[]): void {
   const win = el.ownerDocument.defaultView;
   // A system principal's realm is chrome, and its events trusted.
   if (!win || !el.nodePrincipal || el.nodePrincipal.isSystemPrincipal) return;
   try {
-    const page = /** @type {{ EventTarget: typeof EventTarget }} */ (
-      /** @type {unknown} */ (Cu.waiveXrays(win))
-    );
+    const page = Cu.waiveXrays(win) as unknown as { EventTarget: typeof EventTarget };
     const dispatch = page.EventTarget.prototype.dispatchEvent;
     for (const event of events) Reflect.apply(dispatch, Cu.waiveXrays(el), [Cu.waiveXrays(event)]);
   } catch {

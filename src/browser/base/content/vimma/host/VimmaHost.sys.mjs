@@ -1947,7 +1947,7 @@ export const VimmaHost = {
     // A key the page has had, back for chrome's shortcuts (requestReplyFromRemoteContent): it
     // was dispatched once already, before the page.
     if (/** @type {ChromeKeyEvent} */ (e).isReplyEventFromRemoteContent) return;
-    // An Enter or arrow key Vimma pressed itself (enter-key.mjs) is the page's.
+    // An Enter or arrow key Vimma pressed itself (enter-key.mts) is the page's.
     if (pressingKey()) {
       // The second Esc of `_escapeReplied`, once Firefox's list closed: its reply ends the wait.
       const browser = this._focusedBrowser(win);
@@ -2614,7 +2614,7 @@ export const VimmaHost = {
    * The page had the Esc of `_escapeToPage`, or its reply did not come in time (`timedOut`): the
    * blur Esc makes in insert, and the end of the login wait once an Esc reached the page. When
    * Firefox's own list of the field took that Esc, the page never saw it, so a second Esc goes
-   * to the page first, as a keyboard's key (actors/enter-key.mjs), now that the list is closed
+   * to the page first, as a keyboard's key (actors/enter-key.mts), now that the list is closed
    * in the page's process (AutoCompleteChild.closePopup clears its state at once).
    * @param {MozBrowser} browser
    * @param {boolean} [timedOut]

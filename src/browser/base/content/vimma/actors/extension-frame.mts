@@ -8,18 +8,16 @@
 // (VimmaActors) can ask it as well as the host (host/extension-frames.mts re-exports it), since
 // actors/ may not import host/ (ADR-026).
 
-/** @param {CanonicalBrowsingContext | null | undefined} bc */
-const isExtensions = (bc) => !!bc?.currentWindowGlobal?.documentPrincipal?.addonPolicy;
+const isExtensions = (bc: CanonicalBrowsingContext | null | undefined): boolean =>
+  !!bc?.currentWindowGlobal?.documentPrincipal?.addonPolicy;
 
 /**
  * Whether `bc` is a frame of an extension embedded in a web page: it has a parent context, its
  * document's principal is an extension's (`currentWindowGlobal.documentPrincipal.addonPolicy`),
  * and its top document's is not. Read in the parent from the browsing context; nothing a page or
  * a frame reports.
- * @param {CanonicalBrowsingContext | null | undefined} bc
- * @returns {boolean}
  */
-export function isEmbeddedExtensionFrame(bc) {
+export function isEmbeddedExtensionFrame(bc: CanonicalBrowsingContext | null | undefined): boolean {
   if (!bc?.parent || !isExtensions(bc)) return false;
-  return !isExtensions(/** @type {CanonicalBrowsingContext} */ (bc.top));
+  return !isExtensions(bc.top as CanonicalBrowsingContext);
 }

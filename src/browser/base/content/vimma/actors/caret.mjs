@@ -6,7 +6,7 @@
 // browsing (F7) without its pref: the layout motions are nsISelectionController's, the methods
 // F7's key bindings call, and the caret is enabled on this document's PresShell only. Vim's
 // text motions (e, W, f, iw…) are computed by core motions.ts over the text around the caret
-// (text-model.mjs) and set through the Selection API.
+// (text-model.mts) and set through the Selection API.
 
 import { findChar, firstNonBlank, textMotion, wordObject } from "../core/motions.mjs";
 import { textAround } from "./text-model.mjs";
