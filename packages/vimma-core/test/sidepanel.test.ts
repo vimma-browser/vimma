@@ -216,7 +216,7 @@ describe("panelKey", () => {
   });
 
   test("Enter without a range leaves the panel's state as it was", () => {
-    // The panel redraws only when panelKey hands back another state (ui/side-panel.mjs).
+    // The panel redraws only when panelKey hands back another state (ui/side-panel.mts).
     expect(press(s, [{ id: "panel.open" }]).state).toBe(s);
   });
 

@@ -52,7 +52,7 @@ const panel = () => /** @type {HTMLElement | null} */ (document.getElementById(P
 /** The side panel, which a test reads while it is open. */
 const shownPanel = () => /** @type {HTMLElement} */ (panel());
 const isOpen = () => !!panel() && !shownPanel().hidden && BrowserTestUtils.isVisible(shownPanel());
-/** The panel's rows (side-panel.mjs makes each an <li>). */
+/** The panel's rows (side-panel.mts makes each an <li>). */
 const rows = () => [
   .../** @type {NodeListOf<HTMLElement> | never[]} */ (
     panel()?.querySelectorAll("[role=option]") ?? []
@@ -431,7 +431,7 @@ add_task(async function x_closes_the_selected_tab_and_the_panel_stays_open_on_th
 // picker; the workspace chosen there gets the row's tab, not the selected one.
 const PICKER_ID = "vimma-workspace-picker";
 const PROMPT_ID = "vimma-rename";
-// ui/picker.mjs makes each picker a <dialog>.
+// ui/picker.mts makes each picker a <dialog>.
 const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
 const pickerOpen = () => !!picker()?.open;
 /** The workspace picker, which a test reads while it is open. */

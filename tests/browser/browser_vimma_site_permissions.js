@@ -41,7 +41,7 @@ function found(value) {
   return /** @type {T} */ (value);
 }
 
-// The pickers are modal <dialog>s in the chrome document (ui/picker.mjs), their rows HTML
+// The pickers are modal <dialog>s in the chrome document (ui/picker.mts), their rows HTML
 // elements.
 /** @param {Document} doc @param {string} id */
 const dialogIn = (doc, id) => /** @type {HTMLDialogElement | null} */ (doc.getElementById(id));

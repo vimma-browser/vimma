@@ -49,7 +49,7 @@ function found(value) {
   return /** @type {T} */ (value);
 }
 
-// The picker is a modal <dialog> in the chrome document (ui/picker.mjs), its rows HTML elements.
+// The picker is a modal <dialog> in the chrome document (ui/picker.mts), its rows HTML elements.
 const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
 const isOpen = () => !!picker()?.open;
 const rows = () =>

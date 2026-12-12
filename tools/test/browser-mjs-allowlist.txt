@@ -101,13 +101,6 @@ src/browser/base/content/vimma/ui/agent-chat-nav.mjs
 src/browser/base/content/vimma/ui/agent-chat-view.mjs
 src/browser/base/content/vimma/ui/agent-chat.mjs
 src/browser/base/content/vimma/ui/agent-prompt.mjs
-src/browser/base/content/vimma/ui/api-record-picker.mjs
-src/browser/base/content/vimma/ui/api-token-field.mjs
 src/browser/base/content/vimma/ui/bookmarks-panel.mjs
-src/browser/base/content/vimma/ui/cmdline.mjs
 src/browser/base/content/vimma/ui/pdf-outline.mjs
-src/browser/base/content/vimma/ui/picker.mjs
-src/browser/base/content/vimma/ui/rename-prompt.mjs
-src/browser/base/content/vimma/ui/request-view.mjs
-src/browser/base/content/vimma/ui/side-panel.mjs
 src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs

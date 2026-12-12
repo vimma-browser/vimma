@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The PDF viewer's outline panel (docs/specs/pdf-mode.md decision 10): a box in the side panel's
-// slot, built by its helpers (side-panel.mjs) and styled by side-panel.css, showing the outline
+// slot, built by its helpers (side-panel.mts) and styled by side-panel.css, showing the outline
 // the host parsed (parsePdfOutline). Keys reach it only through VimmaHost (`action`) in `index`
 // mode; the logic is core pdfoutline.ts. Titles are text only (docs/security/ section 20,
 // V8; section 6, C1), and at most RENDER_CAP rows are in the DOM.
@@ -185,7 +185,7 @@ export class OutlinePanel {
       this.listening = false;
     }
     const box = /** @type {HTMLElement} */ (this.box);
-    // Focus first, then hide (side-panel.mjs giveFocusBack).
+    // Focus first, then hide (side-panel.mts giveFocusBack).
     if (focused) giveFocusBack(this.win, box, this.opener);
     this.opener = null;
     this.endFilter();

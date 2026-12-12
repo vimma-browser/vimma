@@ -50,7 +50,7 @@ function found(value) {
   return /** @type {T} */ (value);
 }
 
-/** The picker, a <dialog> (ui/picker.mjs); null until its first opening makes it. */
+/** The picker, a <dialog> (ui/picker.mts); null until its first opening makes it. */
 const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
 const isOpen = () => !!picker()?.open;
 const rows = () => [

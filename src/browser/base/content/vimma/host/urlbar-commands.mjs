@@ -50,7 +50,7 @@ export function onStartPage(win) {
 /**
  * Whether `event` is an Enter the user pressed that the command line itself would run: not
  * synthesized by a script, not mid-composition, and with no modifier but shift (the line
- * ignores ctrl, alt and meta+Enter: ui/cmdline.mjs onKeyDown).
+ * ignores ctrl, alt and meta+Enter: ui/cmdline.mts onKeyDown).
  * @param {Event | null | undefined} event
  */
 export function runsLine(event) {

@@ -67,7 +67,7 @@ const shownPanel = (win = window) => /** @type {HTMLElement} */ (panel(win));
 const isOpen = (win = window) =>
   !!panel(win) && !shownPanel(win).hidden && BrowserTestUtils.isVisible(shownPanel(win));
 /**
- * The panel's rows (side-panel.mjs makes each an <li>).
+ * The panel's rows (side-panel.mts makes each an <li>).
  * @param {Window} [win]
  */
 const rows = (win = window) => [

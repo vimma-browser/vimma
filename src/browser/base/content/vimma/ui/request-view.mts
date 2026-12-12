@@ -28,24 +28,28 @@ const OPEN_ATTR = "vimma-request-view-open";
 const HEIGHT_VAR = "--vimma-request-view-height";
 
 export class RequestView {
+  declare win: BrowserWindow;
+  declare changed: () => void;
+  declare el: HTMLElement | null;
+  declare title: HTMLElement | null;
+  declare body: HTMLElement | null;
+  /** the keys line at its foot */
+  declare keys: HTMLElement | null;
+  /** the check that its question still waits */
+  declare timer: number | null;
+  declare resizeObserver: ResizeObserver | null;
+
   /**
-   * @param {BrowserWindow} win
-   * @param {{ changed?: () => void }} [callbacks]  changed: after it opens or closes
+   * @param callbacks  changed: after it opens or closes
    */
-  constructor(win, { changed = () => {} } = {}) {
+  constructor(win: BrowserWindow, { changed = () => {} }: { changed?: () => void } = {}) {
     this.win = win;
     this.changed = changed;
-    /** @type {HTMLElement | null} */
     this.el = null;
-    /** @type {HTMLElement | null} */
     this.title = null;
-    /** @type {HTMLElement | null} */
     this.body = null;
-    /** @type {HTMLElement | null} the keys line at its foot */
     this.keys = null;
-    /** @type {number | null} the check that its question still waits */
     this.timer = null;
-    /** @type {ResizeObserver | null} */
     this.resizeObserver = null;
   }
 
@@ -57,23 +61,26 @@ export class RequestView {
    * Shows `view`; its text goes in as text, never markup. It stays open only while `waits`
    * holds: once its question is answered, withdrawn or timed out it closes and calls `gone`, so a
    * new question with other values never comes back on the line behind an old body.
-   * @param {{ title: string, body: string, answer?: string }} view  `answer`: the question's own
-   *   answers, when they are not y and n
-   * @param {() => boolean} waits  the question shown still waits
-   * @param {() => void} [gone]  the question ended while the view was open
-   * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
+   * @param view  `answer`: the question's own answers, when they are not y and n
+   * @param waits  the question shown still waits
+   * @param gone  the question ended while the view was open
+   * @returns whether it opened (not over a page in DOM fullscreen)
    */
-  open(view, waits, gone = () => {}) {
+  open(
+    view: { title: string; body: string; answer?: string },
+    waits: () => boolean,
+    gone: () => void = () => {},
+  ): boolean {
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.el) this.build();
-    /** @type {HTMLElement} */ (this.title).textContent = view.title;
+    (this.title as HTMLElement).textContent = view.title;
     // A proposal is answered with t, k or n (agent-apis behaviour 30), a widening with t or n.
-    /** @type {HTMLElement} */ (this.keys).textContent =
+    (this.keys as HTMLElement).textContent =
       `j k scroll · q closes · answer the question with ${view.answer ?? "y or n"} once it is back`;
-    const body = /** @type {HTMLElement} */ (this.body);
+    const body = this.body as HTMLElement;
     body.textContent = view.body;
     body.scrollTop = 0;
-    /** @type {HTMLElement} */ (this.el).hidden = false;
+    (this.el as HTMLElement).hidden = false;
     this.win.document.documentElement.setAttribute(OPEN_ATTR, "true");
     this.stopWatching();
     this.timer = this.win.setInterval(() => {
@@ -86,8 +93,7 @@ export class RequestView {
     return true;
   }
 
-  /** @private */
-  stopWatching() {
+  private stopWatching() {
     if (this.timer !== null) this.win.clearInterval(this.timer);
     this.timer = null;
   }
@@ -95,7 +101,7 @@ export class RequestView {
   close() {
     this.stopWatching();
     if (!this.isOpen) return;
-    /** @type {HTMLElement} */ (this.el).hidden = true;
+    (this.el as HTMLElement).hidden = true;
     this.win.document.documentElement.removeAttribute(OPEN_ATTR);
     this.changed();
   }
@@ -103,9 +109,9 @@ export class RequestView {
   /**
    * A key while open: j and k (or the arrows) a line, space and ctrl+d or ctrl+u (or the page
    * keys) a page, g and G the ends; q, Esc and Enter close. Every other key does nothing.
-   * @param {string} key  as formatKey writes it
+   * @param key  as formatKey writes it
    */
-  key(key) {
+  key(key: string) {
     const body = this.body;
     if (!body) return;
     // A line of the body's text at the size in force (`[theme] font_size`, ui-font-size
@@ -161,13 +167,11 @@ export class RequestView {
     this.el = this.title = this.body = this.keys = null;
   }
 
-  /** @private */
-  build() {
+  private build() {
     const doc = this.win.document;
     loadCmdlineSheet(this.win);
-    /** @param {string} tag @param {string} [className] */
-    const el = (tag, className) => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className?: string) => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       if (className) node.className = className;
       return node;
     };
@@ -187,10 +191,9 @@ export class RequestView {
     if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
-    // The panel's height, for the notice above it (as ui/cmdline.mjs).
-    const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
-      this.win
-    ).ResizeObserver;
+    // The panel's height, for the notice above it (as ui/cmdline.mts).
+    const Observer = (this.win as BrowserWindow & { ResizeObserver: typeof ResizeObserver })
+      .ResizeObserver;
     this.resizeObserver = new Observer(() => {
       if (!this.isOpen) return;
       const height = Math.ceil(panel.getBoundingClientRect().height);

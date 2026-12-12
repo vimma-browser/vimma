@@ -2,12 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The `:` command line (ui/cmdline.mjs, spec m1-cmdline). The theme tokens when the token
+/* The `:` command line (ui/cmdline.mts, spec m1-cmdline). The theme tokens when the token
    sheet is loaded (the status bar loads it), legible system colours otherwise. */
 
 /* A zero-height row in the chrome body's flex column, after #browser (before the status bar):
    the panel overlays the bottom of the content, so opening the line never reflows the page.
-   The tab rename prompt (ui/rename-prompt.mjs), the agent question (ui/agent-prompt.mjs,
+   The tab rename prompt (ui/rename-prompt.mts), the agent question (ui/agent-prompt.mjs,
    docs/specs/vimma-mcp.md) and the security update question (docs/specs/update-notices.md) are
    the same row. */
 #vimma-cmdline,
@@ -40,8 +40,8 @@
 /* The notice (notice.css) sits above the status bar; while the line is open, above the line.
    The same above a question at the window's foot (ui/agent-prompt.mjs), so that a notice never
    covers its key hint, such as `!` on a dangerous download (issue #1790), and above the prompt
-   line (ui/rename-prompt.mjs), whose y/N questions end at its right (issue #1813), and above
-   `:mcp request` (ui/request-view.mjs) and `:api token` (ui/api-token-field.mjs), whose text and
+   line (ui/rename-prompt.mts), whose y/N questions end at its right (issue #1813), and above
+   `:mcp request` (ui/request-view.mts) and `:api token` (ui/api-token-field.mts), whose text and
    keys reach the right end too (issue #1815). Each open line lends its height only while it is
    open, and the notice clears the tallest, since a question and the command line can be open
    for a moment together. */
@@ -144,7 +144,7 @@
   padding-inline-end: 0.15rem;
 }
 
-/* A line above the prompt's row (ui/rename-prompt.mjs `above`): what a prompt shows besides its
+/* A line above the prompt's row (ui/rename-prompt.mts `above`): what a prompt shows besides its
    label, such as the values the picker's keep writes (docs/specs/recorded-apis.md behaviour 60),
    on its own lines, so that the field beside the label keeps its room however long it is. At
    most half the window, as `:mcp request`'s body, so that its first line and the field stay on
@@ -187,7 +187,7 @@
   min-width: 0;
 }
 
-/* `:api token`'s masked field (ui/api-token-field.mjs, docs/specs/agent-apis.md behaviour 5):
+/* `:api token`'s masked field (ui/api-token-field.mts, docs/specs/agent-apis.md behaviour 5):
    where the token goes above the input, and on an agent's proposed entry a warning. */
 .vimma-api-token-info {
   color: var(--vimma-fg-dim, GrayText);
@@ -209,7 +209,7 @@
   flex: none;
 }
 
-/* `:mcp request` (ui/request-view.mjs, docs/specs/agent-export.md behaviour 7): the waiting
+/* `:mcp request` (ui/request-view.mts, docs/specs/agent-export.md behaviour 7): the waiting
    question's title, then its whole text, which scrolls within half the window; long lines wrap
    rather than hide a value off to the side. */
 .vimma-request-view-title {

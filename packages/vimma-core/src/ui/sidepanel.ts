@@ -4,7 +4,7 @@
 
 /**
  * The side panel (docs/specs/m3-workspaces.md, sub-spec 6): what it lists and what its keys do,
- * as pure functions over the workspace model. The host renders it (ui/side-panel.mjs).
+ * as pure functions over the workspace model. The host renders it (ui/side-panel.mts).
  */
 import { activeWorkspace, nextWorkspace, previousWorkspace } from "../workspaces/workspaces.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";

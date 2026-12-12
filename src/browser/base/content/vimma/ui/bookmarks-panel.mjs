@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The bookmarks panel (spec: docs/specs/bookmarks.md): a box in the side panel's slot, built by
-// its helpers (side-panel.mjs) and styled by side-panel.css, listing Places' bookmarks as a
+// its helpers (side-panel.mts) and styled by side-panel.css, listing Places' bookmarks as a
 // tree. Keys reach it only through VimmaHost (`action`) in `panel` mode; the logic is core
 // bookmarks.ts, the Places calls host/bookmark-ops.mjs. Text only, at most RENDER_CAP rows.
 
@@ -162,7 +162,7 @@ export class BookmarksPanel {
       const el = this.win.document.activeElement;
       if (this.isOpen && el?.localName === "browser") this.list?.focus();
     };
-    // As the side panel (side-panel.mjs addressBarFocused).
+    // As the side panel (side-panel.mts addressBarFocused).
     this.onFocusIn = () => {
       if (this.isOpen && addressBarFocused(this.win)) this.close();
     };
@@ -226,7 +226,7 @@ export class BookmarksPanel {
     this.win.removeEventListener("TabSwitchDone", this.onSwitchDone);
     this.win.removeEventListener("focusin", this.onFocusIn);
     const box = /** @type {HTMLElement} */ (this.box);
-    // Focus first, then hide (side-panel.mjs giveFocusBack).
+    // Focus first, then hide (side-panel.mts giveFocusBack).
     giveFocusBack(this.win, box, this.opener);
     this.opener = null;
     /** @type {HTMLInputElement} */ (this.filter).hidden = true;

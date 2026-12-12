@@ -50,7 +50,7 @@ const active = (win = window) => live(win).model.active;
 /** @param {BrowserWindow} [win] */
 const alternate = (win = window) => live(win).model.alternate;
 /**
- * The workspace picker, a <dialog> (ui/picker.mjs), or null when it was never opened.
+ * The workspace picker, a <dialog> (ui/picker.mts), or null when it was never opened.
  * @param {Window} [win]
  */
 const picker = (win = window) =>
