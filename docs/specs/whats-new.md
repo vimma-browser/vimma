@@ -5,7 +5,7 @@ bundled by `tools/whats-new/`, the page with `:whatsnew`, and the message with
 `[updates] whats_new`) · Area:
 `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
-`src/browser/base/content/vimma/updates/`, `host/update-ui.mjs`, the `about:vimma-whatsnew` page
+`src/browser/base/content/vimma/updates/`, `host/update-ui.mts`, the `about:vimma-whatsnew` page
 (new), `packages/vimma-core/src/config/`, `jar.mn`,
 `src/browser/branding/vimma/pref/firefox-branding.js`; `docs/guide.md`, `docs/config.md`,
 `docs/limits.md` · Upstream patches: none · ADR: none
@@ -178,7 +178,7 @@ Firefox version.
 
 ### Surfaces Vimma already has
 
-- **The notice area** above the status bar (`ui/notice.mjs`): text that never takes focus,
+- **The notice area** above the status bar (`ui/notice.mts`): text that never takes focus,
   stays longer the longer it is, and is kept by `:messages`. The update message uses it.
 - **The question line** at the window's foot, used for the security update question. It takes
   `y` and `n` when it opens.
