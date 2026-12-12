@@ -15,8 +15,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/actor-for.mjs": typeof import("../src/browser/base/content/vimma/actors/actor-for.mts");
   "chrome://browser/content/vimma/actors/agent-fields.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-fields.mjs");
   "chrome://browser/content/vimma/actors/agent-page.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-page.mjs");
-  "chrome://browser/content/vimma/actors/block.mjs": typeof import("../src/browser/base/content/vimma/actors/block.mjs");
-  "chrome://browser/content/vimma/actors/caret.mjs": typeof import("../src/browser/base/content/vimma/actors/caret.mjs");
+  "chrome://browser/content/vimma/actors/block.mjs": typeof import("../src/browser/base/content/vimma/actors/block.mts");
+  "chrome://browser/content/vimma/actors/caret.mjs": typeof import("../src/browser/base/content/vimma/actors/caret.mts");
   "chrome://browser/content/vimma/actors/enter-key.mjs": typeof import("../src/browser/base/content/vimma/actors/enter-key.mts");
   "chrome://browser/content/vimma/actors/extension-frame.mjs": typeof import("../src/browser/base/content/vimma/actors/extension-frame.mts");
   "chrome://browser/content/vimma/actors/grep-matcher.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-matcher.mts");
@@ -24,11 +24,11 @@ interface VimmaModules {
   "chrome://browser/content/vimma/actors/grep-worker.mjs": typeof import("../src/browser/base/content/vimma/actors/grep-worker.mts");
   "chrome://browser/content/vimma/actors/hint-collect.mjs": typeof import("../src/browser/base/content/vimma/actors/hint-collect.mts");
   "chrome://browser/content/vimma/actors/hover.mjs": typeof import("../src/browser/base/content/vimma/actors/hover.mts");
-  "chrome://browser/content/vimma/actors/link-at.mjs": typeof import("../src/browser/base/content/vimma/actors/link-at.mjs");
+  "chrome://browser/content/vimma/actors/link-at.mjs": typeof import("../src/browser/base/content/vimma/actors/link-at.mts");
   "chrome://browser/content/vimma/actors/login-field.mjs": typeof import("../src/browser/base/content/vimma/actors/login-field.mts");
   "chrome://browser/content/vimma/actors/page-events.mjs": typeof import("../src/browser/base/content/vimma/actors/page-events.mts");
-  "chrome://browser/content/vimma/actors/page-scroll.mjs": typeof import("../src/browser/base/content/vimma/actors/page-scroll.mjs");
-  "chrome://browser/content/vimma/actors/pdf-view.mjs": typeof import("../src/browser/base/content/vimma/actors/pdf-view.mjs");
+  "chrome://browser/content/vimma/actors/page-scroll.mjs": typeof import("../src/browser/base/content/vimma/actors/page-scroll.mts");
+  "chrome://browser/content/vimma/actors/pdf-view.mjs": typeof import("../src/browser/base/content/vimma/actors/pdf-view.mts");
   "chrome://browser/content/vimma/actors/submit-marks.mjs": typeof import("../src/browser/base/content/vimma/actors/submit-marks.mts");
   "chrome://browser/content/vimma/actors/text-model.mjs": typeof import("../src/browser/base/content/vimma/actors/text-model.mts");
   "chrome://browser/content/vimma/actors/user-gesture.mjs": typeof import("../src/browser/base/content/vimma/actors/user-gesture.mts");
