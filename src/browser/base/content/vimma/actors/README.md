@@ -7,7 +7,7 @@ reads and fills). `VimmaParent`, in `host/`, receives its reports in the parent 
 
 **Entry points:** `VimmaActors.sys.mjs`: `VimmaActors.register(parentURI)` (called by `vimma.js`
 with the parent actor's URL) and the functions the host uses to send a request to a page and
-await its answer. `AgentActors.sys.mjs`: the same for the agent commands of `ctl/` (`agent*`:
+await its answer. `AgentActors.sys.mts`: the same for the agent commands of `ctl/` (`agent*`:
 inspect, click, fill, submit, wait, checkpoints, console, screenshots), with the agent's
 submission blocker, `submit-marks.mts` (security.md M28), which both import by relative path so
 that its marks and its observer stay one instance. `actor-for.mts` finds a frame's actor for
@@ -20,7 +20,7 @@ answers the parent's `VimmaFrameHints:Collect` with rectangles and kinds, no tex
 `extension-frame.mts` tells such a frame from its principal, for the hint collection and the host.
 
 The agent's page work in a frame (its listed elements, clicks, fills, submissions, waits and
-console reads) is `agent-page.mjs`, which only `VimmaChild` may import (`RESTRICTED` in
+console reads) is `agent-page.mts`, which only `VimmaChild` may import (`RESTRICTED` in
 `tools/layering/layers.ts`; security.md section 12).
 
 **May import (layer 2, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` and the layer 1

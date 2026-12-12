@@ -7,7 +7,7 @@
  * (C5, C6), the total a payment's question quotes (C7), and the replies the page's child sends
  * for them, checked like any reply from a content process. The browser asks each frame of an
  * agent tab whether it holds a payment card field and the frame of the control for its words and
- * the total before it (actors/agent-fields.mjs); every string here is the page's.
+ * the total before it (actors/agent-fields.mts); every string here is the page's.
  */
 
 import { FILL_INVISIBLE } from "./agent-act.ts";

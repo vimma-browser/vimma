@@ -48,84 +48,115 @@ import {
   totalBefore,
 } from "./agent-fields.mjs";
 
-const lazy = /** @type {Lazy<"setTimeout">} */ ({});
+const lazy = {} as Lazy<"setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
-/**
- * @param {unknown} n
- * @returns {n is number}
- */
-const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isIndex = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
-/** The parent's number for an agent's step, or -1 without one. @param {{ step?: unknown }} asked */
-const stepOf = (asked) => (isIndex(asked.step) ? asked.step : -1);
+/** The parent's number for an agent's step, or -1 without one. */
+const stepOf = (asked: { step?: unknown }) => (isIndex(asked.step) ? asked.step : -1);
 
 /**
  * An agent's step that runs after the child's reply (AgentPage #afterReply): the element of
  * the agent's list it acts on, the parent's number for the step (-1 for a fill, which the
  * parent does not number), and its outcome so far.
- * @template {string} T
- * @typedef {{ gen: number, id: number, step: number, outcome: "pending" | "skipped" | T }} AgentStep
  */
+type AgentStep<T extends string> = {
+  gen: number;
+  id: number;
+  step: number;
+  outcome: "pending" | "skipped" | T;
+};
 
-/**
- * @typedef {object} AgentPageHooks  what the helper needs of the child's private parts
- * @property {(el: Element | null | undefined) => el is Element} onPage  whether `el` is still in the
- *   frame's document, and that document still the frame's (VimmaChild #onPage, security.md M25)
- * @property {(el: Element, still?: () => boolean) => boolean} press  the child's click, as the
- *   user's hints make it (M26); `still` is checked after the mouse events, and when false
- *   nothing is clicked
- * @property {<T>(fn: () => T) => T} asAgent  runs `fn` as the agent's step: a focus the page
- *   makes in listeners it runs as "handling user input" (a checkbox's click()) is not the user's
- * @property {() => string | null} beforeSubmitCheck  the name of the page function the child's
- *   test hook names, read only in automation (M28); null otherwise
- * @property {(el: Element) => boolean} hover  the child's hover as an agent's: the `:hover` lock
- *   and the pointer's events, dispatched as the page's own (docs/specs/hover.md decision 3, M67)
- * @property {() => boolean} releaseHover  ends an agent's hover in this document, never the
- *   user's; whether there was one
- */
+/** What the helper needs of the child's private parts. */
+export type AgentPageHooks = {
+  /**
+   * Whether `el` is still in the frame's document, and that document still the frame's
+   * (VimmaChild #onPage, security.md M25).
+   */
+  onPage: (el: Element | null | undefined) => el is Element;
+  /**
+   * The child's click, as the user's hints make it (M26); `still` is checked after the mouse
+   * events, and when false nothing is clicked.
+   */
+  press: (el: Element, still?: () => boolean) => boolean;
+  /**
+   * Runs `fn` as the agent's step: a focus the page makes in listeners it runs as "handling user
+   * input" (a checkbox's click()) is not the user's.
+   */
+  asAgent: <T>(fn: () => T) => T;
+  /**
+   * The name of the page function the child's test hook names, read only in automation (M28);
+   * null otherwise.
+   */
+  beforeSubmitCheck: () => string | null;
+  /**
+   * The child's hover as an agent's: the `:hover` lock and the pointer's events, dispatched as
+   * the page's own (docs/specs/hover.md decision 3, M67).
+   */
+  hover: (el: Element) => boolean;
+  /** Ends an agent's hover in this document, never the user's; whether there was one. */
+  releaseHover: () => boolean;
+};
+
+/** What the parent may send with an agent's `Vimma:AgentElement`, unchecked. */
+type ElementAsk = {
+  op: string;
+  gen: number;
+  id: number;
+  submit?: unknown;
+  href?: unknown;
+  until?: unknown;
+  value?: unknown;
+  expect?: unknown;
+  by?: unknown;
+  skip?: unknown;
+  step?: unknown;
+  typed?: unknown;
+};
+
+type StepWatch = {
+  doc: Document;
+  at: number;
+  last: number | null;
+  observer: MutationObserver | null;
+};
 
 /** Firefox's own pref: a form's navigation runs in a task of its own (nsDocShell::OnFormSubmit). */
 const ASYNC_SUBMIT_PREF = "dom.forms.submit_async_navigation";
 
 export class AgentPage {
-  /** @type {JSWindowActorChild} */
-  #actor;
-  /** @type {AgentPageHooks} */
-  #hooks;
+  #actor: JSWindowActorChild;
+  #hooks: AgentPageHooks;
   /**
    * An agent's last `vimma_elements` in this frame (docs/specs/mcp-forms.md F4): beside the
    * user's collection, never in its place, so neither voids the other.
    */
-  #agentEls = { gen: -1, els: /** @type {WeakRef<Element>[]} */ ([]) };
+  #agentEls = { gen: -1, els: [] as WeakRef<Element>[] };
   /**
    * The agent's last click here (docs/specs/mcp-forms.md F8), or its fill's submission (F15): its
    * element and whether it ran or was skipped because the page changed the element before it,
    * or went away.
-   * @type {AgentStep<"clicked"> | null}
    */
-  #agentClick = null;
+  #agentClick: AgentStep<"clicked"> | null = null;
   /**
    * The page as it was just before the agent's last click here (#510), for `changes`: what
    * changed in place when the click loaded no page.
-   * @type {{ gen: number, id: number, before: ReturnType<typeof pageMarks> } | null}
    */
-  #agentWatch = null;
+  #agentWatch: { gen: number; id: number; before: ReturnType<typeof pageMarks> } | null = null;
   /**
    * The agent's last fill of one field here (docs/specs/mcp-forms.md F12): its element and
    * whether it is still to run, kept its value, was put back by the page, or was skipped because
    * the field changed or its page went away before it.
-   * @type {AgentStep<"kept" | "reset"> | null}
    */
-  #agentFill = null;
+  #agentFill: AgentStep<"kept" | "reset"> | null = null;
   /**
    * The fields an agent's fills set in this document (docs/specs/agent-typed-sends.md Y1): a
    * later click a script may send them from asks, unless the user allowed that button with them.
-   * @type {Set<Element>}
    */
-  #typed = new Set();
+  #typed: Set<Element> = new Set();
   /**
    * The number of the agent's last fill here: a click asked about what was typed names it, and
    * runs, and forgets the fields, only while no fill came after the question (Y4).
@@ -134,15 +165,13 @@ export class AgentPage {
   /**
    * The value each typed field had when a click the user allowed with it ran (Y4): a field that
    * still holds it is not asked about again.
-   * @type {WeakMap<Element, string>}
    */
-  #typedSent = new WeakMap();
+  #typedSent: WeakMap<Element, string> = new WeakMap();
   /**
    * How to skip each agent step that is still to run after its reply here (#afterReply): the
    * page's trusted `pagehide` skips them all.
-   * @type {Set<() => void>}
    */
-  #toRun = new Set();
+  #toRun: Set<() => void> = new Set();
   /**
    * The requests this document had open just before the agent's last click or submission here
    * (issue #579): only the ones the step started keep its wait going, not a page's long poll.
@@ -150,22 +179,19 @@ export class AgentPage {
   #netBase = 0;
   /**
    * The changes to this document since the agent's last step here began (`#startStepWatch`).
-   * @type {{ doc: Document, at: number, last: number | null, observer: MutationObserver | null } | null}
    */
-  #stepWatch = null;
+  #stepWatch: StepWatch | null = null;
   /**
    * The listener that names the agent's own submission to the parent (`#claimSubmission`), kept
    * here while it listens: a docshell holds its progress listeners only weakly.
-   * @type {nsIWebProgressListener | null}
    */
-  #claim = null;
+  #claim: nsIWebProgressListener | null = null;
 
   /**
-   * @param {JSWindowActorChild} actor  the VimmaChild: its document, window, docshell and
-   *   manager are read, and its skipped steps sent to the parent
-   * @param {AgentPageHooks} hooks
+   * @param actor  the VimmaChild: its document, window, docshell and manager are read, and its
+   *   skipped steps sent to the parent
    */
-  constructor(actor, hooks) {
+  constructor(actor: JSWindowActorChild, hooks: AgentPageHooks) {
     this.#actor = actor;
     this.#hooks = hooks;
   }
@@ -184,8 +210,7 @@ export class AgentPage {
     for (const skip of [...this.#toRun]) skip();
   }
 
-  /** @param {{ since?: unknown, max?: unknown }} data */
-  consoleEntries(data) {
+  consoleEntries(data: { since?: unknown; max?: unknown }) {
     // An agent's vimma_console (docs/specs/mcp-forms.md F22, F23): this frame's own errors.
     try {
       return this.#agentConsole(data);
@@ -215,18 +240,17 @@ export class AgentPage {
    * of those entries, or null, for a call. Only a top-level page answers: a frame's storage is
    * partitioned under the page that embeds it. A failure, or storage the page may not use,
    * answers nothing.
-   * @param {{ keys?: unknown } | undefined} data
-   * @returns {[string, string, string][] | Record<string, string | null> | null}
    */
-  pageStorage(data) {
+  pageStorage(
+    data: { keys?: unknown } | undefined,
+  ): [string, string, string][] | Record<string, string | null> | null {
     const win = this.#actor.contentWindow;
     if (!win || this.#actor.browsingContext?.parent) return null;
     try {
       const storage = win.localStorage;
       if (!storage) return null;
       if (data?.keys === undefined) {
-        /** @type {[string, string][]} */
-        const items = [];
+        const items: [string, string][] = [];
         const n = Math.min(storage.length, MAX_STORAGE_ENTRIES);
         for (let i = 0; i < n; i++) {
           const key = storage.key(i);
@@ -236,8 +260,7 @@ export class AgentPage {
         return storageStrings(items);
       }
       if (!Array.isArray(data.keys) || data.keys.length > MAX_STORAGE_KEYS) return null;
-      /** @type {Record<string, string | null>} */
-      const out = Object.create(null);
+      const out: Record<string, string | null> = Object.create(null);
       for (const key of data.keys) {
         if (typeof key !== "string") return null;
         const value = storage.getItem(key);
@@ -295,13 +318,10 @@ export class AgentPage {
    * escapeMarkdownLink calls `replace` on it): then the plain text, which writes no links. The
    * page is ready: the parent's first query, which failed, waited for it on this same actor.
    * Null on a failure.
-   * @param {unknown} data  the read's options, from the parent
-   * @returns {Promise<string | null>}
+   * @param data  the read's options, from the parent
    */
-  async text(data) {
-    const asked = /** @type {Record<string, unknown>} */ (
-      data && typeof data === "object" ? data : {}
-    );
+  async text(data: unknown): Promise<string | null> {
+    const asked = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
     const options = {
       removeBoilerplate: asked.removeBoilerplate === true,
       useSimpleText: asked.useSimpleText === true,
@@ -311,8 +331,7 @@ export class AgentPage {
       ...(typeof asked.sourceUrl === "string" ? { sourceUrl: asked.sourceUrl } : {}),
     };
     const extractor = () => this.#actor.manager.getActor("PageExtractor");
-    /** @param {unknown} got */
-    const textOf = (got) => {
+    const textOf = (got: unknown) => {
       const text = got && typeof got === "object" && "text" in got ? got.text : null;
       return typeof text === "string" ? text : null;
     };
@@ -349,9 +368,8 @@ export class AgentPage {
 
   /**
    * The agent's listed element `id`, while it is in this frame's document (#onPage).
-   * @param {number} id
    */
-  #agentListed(id) {
+  #agentListed(id: number) {
     const el = this.#agentEls.els[id]?.deref();
     return el && this.#hooks.onPage(el) ? el : undefined;
   }
@@ -360,11 +378,8 @@ export class AgentPage {
    * An element of the agent's last `vimma_elements` here (docs/specs/mcp-forms.md F4): `alive`
    * says whether it is still in the document, so a label never names an element the page has
    * replaced since.
-   * @param {{ op: string, gen: number, id: number, submit?: unknown, href?: unknown,
-   *   until?: unknown, value?: unknown, expect?: unknown, by?: unknown, skip?: unknown,
-   *   step?: unknown, typed?: unknown }} data
    */
-  element(data) {
+  element(data: ElementAsk) {
     const known = isIndex(data?.gen) && isIndex(data?.id) && data.gen === this.#agentEls.gen;
     const el = known ? this.#agentListed(data.id) : undefined;
     switch (data?.op) {
@@ -421,8 +436,7 @@ export class AgentPage {
         return { ...typedEntriesOf([...this.#typed], this.#typedSent), gen: this.#typedGen };
       case "sent": {
         // Behaviour 4: what the form sends, but for the fields the same call fills.
-        /** @type {Set<Element>} */
-        const skip = new Set();
+        const skip: Set<Element> = new Set();
         for (const id of Array.isArray(data.skip) ? data.skip : []) {
           const field = isIndex(id) ? this.#agentListed(id) : undefined;
           if (field) skip.add(field);
@@ -438,19 +452,24 @@ export class AgentPage {
    * must still be what the user was asked about and not sensitive, then it is set after this
    * reply, so that a dialog the page opens in its `input` or `change` handler never holds the
    * parent's call. It is checked again just before the set, which is skipped if it changed.
-   * @param {Element | undefined} el
-   * @param {{ gen: number, id: number, value?: unknown, expect?: unknown, until?: unknown }} asked
-   *   `expect`: how the field was to be set (`field`) and its type, when the question was asked
-   * @returns {"ok" | "gone" | "changed"}
+   * @param asked  `expect`: how the field was to be set (`field`) and its type, when the
+   *   question was asked
    */
-  #agentFillField(el, asked) {
+  #agentFillField(
+    el: Element | undefined,
+    asked: { gen: number; id: number; value?: unknown; expect?: unknown; until?: unknown },
+  ): "ok" | "gone" | "changed" {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     const value = asked.value;
     if (typeof value !== "string" && typeof value !== "boolean") return "changed";
     if (!this.#fillAsAsked(el, asked)) return "changed";
-    /** @type {AgentStep<"kept" | "reset">} */
-    const fill = { gen: asked.gen, id: asked.id, step: -1, outcome: "pending" };
+    const fill: AgentStep<"kept" | "reset"> = {
+      gen: asked.gen,
+      id: asked.id,
+      step: -1,
+      outcome: "pending",
+    };
     this.#agentFill = fill;
     const until = asked.until;
     this.#afterReply(fill, false, () => {
@@ -470,12 +489,11 @@ export class AgentPage {
   /**
    * Whether `el` is still the field the agent's question showed: set the same way, of the same
    * type, not sensitive, disabled or read-only, and taking the value.
-   * @param {Element} el @param {{ value?: unknown, expect?: unknown }} asked
    */
-  #fillAsAsked(el, asked) {
+  #fillAsAsked(el: Element, asked: { value?: unknown; expect?: unknown }) {
     const now = fillTargetOf(el, asked.value);
-    /** @type {{ field?: unknown, type?: unknown }} */
-    const expect = asked.expect && typeof asked.expect === "object" ? asked.expect : {};
+    const expect: { field?: unknown; type?: unknown } =
+      asked.expect && typeof asked.expect === "object" ? asked.expect : {};
     if (!now.alive || now.secret || isSensitiveAutocomplete(now.autocomplete)) return false;
     if (now.disabled || now.readonly || now.accepts === false) return false;
     if (!["text", "textarea", "select", "checkbox", "radio"].includes(now.field ?? "")) {
@@ -489,24 +507,28 @@ export class AgentPage {
    * F15; security.md M28), after its fill: only to the method and destination the question
    * named, by `requestSubmit`, after this reply. No user activation is given: the parent lets
    * through only the submission the question allowed.
-   * @param {Element | undefined} el
-   * @param {{ gen: number, id: number, submit?: unknown, until?: unknown, step?: unknown }} asked
-   *   `step`: the parent's number for this step, said back if it is skipped
-   * @returns {"ok" | "gone" | "changed"}
+   * @param asked  `step`: the parent's number for this step, said back if it is skipped
    */
-  #agentSubmit(el, asked) {
+  #agentSubmit(
+    el: Element | undefined,
+    asked: { gen: number; id: number; submit?: unknown; until?: unknown; step?: unknown },
+  ): "ok" | "gone" | "changed" {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     const form = formOf(el);
     const now = form ? defaultSubmitOf(form) : null;
-    /** @type {{ method?: unknown, action?: unknown } | null} */
-    const named = asked.submit && typeof asked.submit === "object" ? asked.submit : null;
+    const named: { method?: unknown; action?: unknown } | null =
+      asked.submit && typeof asked.submit === "object" ? asked.submit : null;
     if (!now || !named || now.method !== named.method || now.action !== named.action) {
       return "changed";
     }
     // The parent's wait for a page counts from when this ran (`outcome`, as for a click).
-    /** @type {AgentStep<"clicked">} */
-    const sent = { gen: asked.gen, id: asked.id, step: stepOf(asked), outcome: "pending" };
+    const sent: AgentStep<"clicked"> = {
+      gen: asked.gen,
+      id: asked.id,
+      step: stepOf(asked),
+      outcome: "pending",
+    };
     this.#agentClick = sent;
     const until = asked.until;
     this.#afterReply(sent, true, () => {
@@ -546,14 +568,22 @@ export class AgentPage {
    * before click(), which is skipped if it changed. Nothing is focused, and no event goes
    * through the widget or nsIDOMWindowUtils, so the page gets no user activation. A request
    * whose time is up (`until`, ms since the epoch) clicks nothing: the parent stopped waiting.
-   * @param {Element | undefined} el
-   * @param {{ gen: number, id: number, submit?: unknown, href?: unknown, until?: unknown,
-   *   step?: unknown, typed?: unknown }} asked  `submit`: the method and destination the
-   *   question named, or null; `step`: the parent's number for this step, said back if it is
-   *   skipped; `typed`: the generation of the typed fields the click was judged with
-   * @returns {"ok" | "gone" | "changed"}
+   * @param asked  `submit`: the method and destination the question named, or null; `step`: the
+   *   parent's number for this step, said back if it is skipped; `typed`: the generation of the
+   *   typed fields the click was judged with
    */
-  #agentActivate(el, asked) {
+  #agentActivate(
+    el: Element | undefined,
+    asked: {
+      gen: number;
+      id: number;
+      submit?: unknown;
+      href?: unknown;
+      until?: unknown;
+      step?: unknown;
+      typed?: unknown;
+    },
+  ): "ok" | "gone" | "changed" {
     if (!el || !actTargetOf(el).alive) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
     if (!this.#asAsked(el, asked)) return "changed";
@@ -562,8 +592,12 @@ export class AgentPage {
     const typed = typeof asked.typed === "number" ? asked.typed : null;
     if (typed !== null && typed !== this.#typedGen) return "changed";
     const typedStill = () => typed === null || typed === this.#typedGen;
-    /** @type {AgentStep<"clicked">} */
-    const click = { gen: asked.gen, id: asked.id, step: stepOf(asked), outcome: "pending" };
+    const click: AgentStep<"clicked"> = {
+      gen: asked.gen,
+      id: asked.id,
+      step: stepOf(asked),
+      outcome: "pending",
+    };
     this.#agentClick = click;
     this.#agentWatch = null;
     const until = asked.until;
@@ -597,15 +631,19 @@ export class AgentPage {
    * after this reply, as a click does, so that a dialog a hover handler opens never holds the
    * parent's call, and its outcome is kept as a click's (`outcome`), with the page as it was
    * before it for `changes`.
-   * @param {Element | undefined} el
-   * @param {{ gen: number, id: number, until?: unknown, step?: unknown }} asked
-   * @returns {"ok" | "gone"}
    */
-  #agentHover(el, asked) {
+  #agentHover(
+    el: Element | undefined,
+    asked: { gen: number; id: number; until?: unknown; step?: unknown },
+  ): "ok" | "gone" {
     if (!this.#hooks.onPage(el)) return "gone";
     if (typeof asked.until !== "number" || Date.now() > asked.until) return "gone";
-    /** @type {AgentStep<"clicked">} */
-    const step = { gen: asked.gen, id: asked.id, step: stepOf(asked), outcome: "pending" };
+    const step: AgentStep<"clicked"> = {
+      gen: asked.gen,
+      id: asked.id,
+      step: stepOf(asked),
+      outcome: "pending",
+    };
     this.#agentClick = step;
     this.#agentWatch = null;
     const until = asked.until;
@@ -633,11 +671,9 @@ export class AgentPage {
    * page is no longer the frame's; the skip is decided on the old page's `pagehide`, while this
    * actor can still message the parent, so a skipped click or submission (`tell`) reaches it
    * ahead of the next document (#skipped).
-   * @template {string} T
-   * @param {AgentStep<T>} step @param {boolean} tell
-   * @param {() => T | "skipped"} run  the step; returns its outcome
+   * @param run  the step; returns its outcome
    */
-  #afterReply(step, tell, run) {
+  #afterReply<T extends string>(step: AgentStep<T>, tell: boolean, run: () => T | "skipped"): void {
     const skipped = () => {
       step.outcome = "skipped";
       if (tell) this.#skipped(step);
@@ -671,8 +707,7 @@ export class AgentPage {
     const doc = this.#actor.document;
     const win = this.#actor.contentWindow;
     if (!doc || !win) return;
-    /** @type {{ doc: Document, at: number, last: number | null, observer: MutationObserver | null }} */
-    const watch = { doc, at: Date.now(), last: null, observer: null };
+    const watch: StepWatch = { doc, at: Date.now(), last: null, observer: null };
     try {
       watch.observer = new win.MutationObserver(() => {
         watch.last = Date.now();
@@ -715,14 +750,18 @@ export class AgentPage {
    * request the step started is open, for at most `max` ms (core quietVerdict), and never
    * past `until` (ms since the epoch). A MutationObserver sees the changes, which the page
    * cannot hide from it; only whether the page changed is kept, none of what it shows.
-   * @param {{ ready?: unknown, net?: unknown, quiet?: unknown, still?: unknown, max?: unknown,
-   *   until?: unknown }} data
-   * @returns {Promise<{ settled: "quiet" | "busy", state: string } | null>} null: the
-   *   document went away, or its time ran out before its DOMContentLoaded
+   * @returns null: the document went away, or its time ran out before its DOMContentLoaded
    */
-  async quiet(data) {
-    /** @param {unknown} v @param {number} cap */
-    const ms = (v, cap) => (typeof v === "number" && v >= 0 ? Math.min(v, cap) : 0);
+  async quiet(data: {
+    ready?: unknown;
+    net?: unknown;
+    quiet?: unknown;
+    still?: unknown;
+    max?: unknown;
+    until?: unknown;
+  }): Promise<{ settled: "quiet" | "busy"; state: string } | null> {
+    const ms = (v: unknown, cap: number) =>
+      typeof v === "number" && v >= 0 ? Math.min(v, cap) : 0;
     const limits = {
       quiet: ms(data?.quiet, 5000),
       still: ms(data?.still, 5000),
@@ -752,8 +791,7 @@ export class AgentPage {
     const step = !data?.ready && this.#stepWatch?.doc === doc ? this.#stepWatch : null;
     this.#endStepWatch();
     const start = step?.at ?? Date.now();
-    /** @type {number | null} */
-    let last = data?.ready ? start : (step?.last ?? null);
+    let last: number | null = data?.ready ? start : (step?.last ?? null);
     const observer = new win.MutationObserver(() => {
       last = Date.now();
     });
@@ -781,11 +819,10 @@ export class AgentPage {
 
   /**
    * This frame's page as a click on the listed element `id` could change it in place (#510).
-   * @param {number} id
    */
-  #pageMarks(id) {
+  #pageMarks(id: number) {
     const listed = this.#agentEls.els.map((_, i) => this.#agentListed(i));
-    return pageMarks(/** @type {Document} */ (this.#actor.document), listed, id);
+    return pageMarks(this.#actor.document as Document, listed, id);
   }
 
   /**
@@ -797,9 +834,8 @@ export class AgentPage {
    * itself afterwards is then cancelled like any other submission. It names the step, so the
    * parent can tell the agent its click was skipped after the page went away (issue #1028), and
    * by the parent's own number for it, so that a late one is not taken for a later step's.
-   * @param {{ gen: number, id: number, step: number }} step
    */
-  #skipped({ gen, id, step }) {
+  #skipped({ gen, id, step }: { gen: number; id: number; step: number }): void {
     try {
       this.#actor.sendAsyncMessage("Vimma:AgentSkipped", { gen, id, step });
     } catch {
@@ -824,16 +860,12 @@ export class AgentPage {
    * The name reaches the parent ahead of the request: the load group starts the document's
    * progress before `DocumentChannelChild` asks the parent to open it, and the actor's messages
    * and the page's loads go over the same PContent channel, in order.
-   * @template T
-   * @param {number} step  the parent's number for this step
-   * @param {() => T} send
-   * @returns {T}
+   * @param step  the parent's number for this step
    */
-  #claimSubmission(step, send) {
+  #claimSubmission<T>(step: number, send: () => T): T {
     this.#endClaim();
     const bc = this.#actor.browsingContext;
-    /** @type {nsIWebProgress | undefined} */
-    let progress;
+    let progress: nsIWebProgress | undefined;
     try {
       progress = this.#actor.docShell
         ?.QueryInterface(Ci.nsIInterfaceRequestor)
@@ -843,8 +875,7 @@ export class AgentPage {
     }
     if (!bc || !progress) return send();
     const { STATE_START } = Ci.nsIWebProgressListener;
-    /** @type {nsIWebProgressListener} */
-    const listener = {
+    const listener: nsIWebProgressListener = {
       QueryInterface: ChromeUtils.generateQI([
         "nsIWebProgressListener",
         "nsISupportsWeakReference",
@@ -853,8 +884,7 @@ export class AgentPage {
         if (!(flags & STATE_START) || this.#claim !== listener || wp?.browsingContext !== bc) {
           return;
         }
-        /** @type {nsIIdentChannel} */
-        let channel;
+        let channel: nsIIdentChannel;
         try {
           channel = request.QueryInterface(Ci.nsIIdentChannel);
         } catch {
@@ -920,13 +950,12 @@ export class AgentPage {
   /**
    * Whether `el` is still what the agent's question showed: nothing an agent may not click, a
    * submit only if asked as one and to the same method and destination, the same link.
-   * @param {Element} el @param {{ submit?: unknown, href?: unknown }} asked
    */
-  #asAsked(el, asked) {
+  #asAsked(el: Element, asked: { submit?: unknown; href?: unknown }) {
     const now = actTargetOf(el);
     if (!now.alive || now.field || now.disabled) return false;
-    /** @type {{ method?: unknown, action?: unknown, check?: unknown } | null} */
-    const named = asked.submit && typeof asked.submit === "object" ? asked.submit : null;
+    const named: { method?: unknown; action?: unknown; check?: unknown } | null =
+      asked.submit && typeof asked.submit === "object" ? asked.submit : null;
     if (!now.submit !== !named) return false;
     if (
       now.submit &&
@@ -955,20 +984,19 @@ export class AgentPage {
    * script or injected code logs and throws under the page's window id, and is left out by its
    * file. Only the newest `max` entries after `since` are answered, each string cut, with how many
    * more there are, so a noisy page cannot make the parent copy everything it logged.
-   * @param {{ since?: unknown, max?: unknown }} data
    */
-  #agentConsole(data) {
-    const since = Number.isSafeInteger(data?.since) ? /** @type {number} */ (data.since) : 0;
+  #agentConsole(data: { since?: unknown; max?: unknown }) {
+    const since = Number.isSafeInteger(data?.since) ? (data.since as number) : 0;
     const max = Math.min(
-      Number.isSafeInteger(data?.max) ? /** @type {number} */ (data.max) : AGENT_CONSOLE.errors,
+      Number.isSafeInteger(data?.max) ? (data.max as number) : AGENT_CONSOLE.errors,
       AGENT_CONSOLE.errors,
     );
-    /** A count from Firefox's event, else 0. @param {unknown} v */
-    const n = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+    /** A count from Firefox's event, else 0. */
+    const n = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
     const id = this.#actor.manager?.innerWindowId;
     if (!id) return { entries: [], omitted: 0 };
-    /** @param {unknown} s @param {number} most */
-    const cut = (s, most) => cutTo(String(s ?? "").slice(0, 4 * most), most);
+    const cut = (s: unknown, most: number) => cutTo(String(s ?? "").slice(0, 4 * most), most);
     const out = [];
     for (const m of Services.console.getMessageArray() ?? []) {
       if (!(m instanceof Ci.nsIScriptError) || m.innerWindowID !== id) continue;

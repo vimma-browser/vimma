@@ -101,7 +101,7 @@ export const whereOf = (uri: nsIURI): string => `${uri.prePath}${uri.filePath}`;
  * The request carries its document's transient user activation, which an agent's click never
  * gives, so a submission with it is the user's, and it ends the mark.
  * The allowed one is known by its channel id, which the child of the step names before the
- * parent opens the request (agent-page.mjs `#claimSubmission`) and Firefox gives the parent's
+ * parent opens the request (agent-page.mts `#claimSubmission`) and Firefox gives the parent's
  * request too (`DocumentLoadListener::Open`): a page's submission to the same method and
  * destination, whenever its request is opened, is not it. It must also have been triggered from
  * that child's process (`triggeringRemoteType`, which the parent sets from the sender), so that a

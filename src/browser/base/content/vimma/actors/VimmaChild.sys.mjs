@@ -6,7 +6,7 @@
 // including out-of-process iframes: reports focus changes in its own document as an
 // EditableDescriptor (vimma-core editable.ts) and runs blur and focus-input commands; scroll
 // commands go to its PageScroll (page-scroll.mts), live grep's to its GrepPage (grep-page.mts),
-// an agent's clicks, fills and reads to its AgentPage (agent-page.mjs).
+// an agent's clicks, fills and reads to its AgentPage (agent-page.mts).
 
 import { INSERT_EDIT_COMMANDS, isEditable } from "../core/editable.mjs";
 import { inputIndex } from "../core/pageurl.mjs";
