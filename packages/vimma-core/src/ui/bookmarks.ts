@@ -5,7 +5,7 @@
 /**
  * The bookmarks panel and quick add (docs/specs/bookmarks.md): paths, the tree as rows, the
  * filter and the panel's keys, as pure functions over a tree the host reads from Places
- * (PlacesUtils.promiseBookmarksTree). The host renders it (ui/bookmarks-panel.mjs).
+ * (PlacesUtils.promiseBookmarksTree). The host renders it (ui/bookmarks-panel.mts).
  */
 import { scoreField } from "./picker.ts";
 import { panelMove } from "./sidepanel.ts";

@@ -11,7 +11,7 @@
 // ends; `ask` (`ctrl+Enter`) ends that grant so every step asks. The model loop is vimma-core's,
 // the one the bench measures. Each conversation keeps its transcript (core agent-chat.ts), built
 // from the loop's events and the gate's events for its connection, which the chat window
-// (ui/agent-chat.mjs) draws. Each conversation is also kept across restarts (B15, Behaviour
+// (ui/agent-chat.mts) draws. Each conversation is also kept across restarts (B15, Behaviour
 // 19-23): its messages, the agent's replies and Vimma's own task summaries, never page text or
 // tool output, encrypted in its own file (AgentStore.sys.mts). A reopened or cleared one sends the
 // model only those. Its tabs are in a container of its own inside the agent workspace, made with

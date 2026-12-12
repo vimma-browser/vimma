@@ -106,7 +106,7 @@ interface Uint8ArrayConstructor {
 }
 
 /**
- * What a window's chat reaches of the app (ui/agent-chat.mjs AgentChatServices). A test hands
+ * What a window's chat reaches of the app (ui/agent-chat.mts AgentChatServices). A test hands
  * the chat a fake of only the parts it reaches, cast through unknown.
  */
 type AgentChatServices = ConstructorParameters<

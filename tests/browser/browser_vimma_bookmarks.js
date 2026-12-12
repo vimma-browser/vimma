@@ -50,7 +50,7 @@ const isOpen = (win = window) =>
 const sidePanel = () => document.getElementById("vimma-panel");
 const sideOpen = () => !!sidePanel() && !(/** @type {HTMLElement} */ (sidePanel()).hidden);
 /**
- * The panel's rows (bookmarks-panel.mjs makes each an <li>).
+ * The panel's rows (bookmarks-panel.mts makes each an <li>).
  * @param {Window} [win]
  */
 const rows = (win = window) => [

@@ -6,7 +6,7 @@
 // built-in agent, which it reaches through host/host-services.mjs (ADR-026, issue #936):
 // `:agent give` on a tab already in the agent workspace hands it over without a question, and
 // never takes it from another conversation; every window's status bar hears of each change to
-// the conversations, until the window closes. The chat window (ui/agent-chat.mjs) takes the
+// the conversations, until the window closes. The chat window (ui/agent-chat.mts) takes the
 // conversations, the agent CLIs, the API keys, config.toml's refusal and its setup write, and
 // the [agent] providers from the host that builds it, and reaches none of them itself.
 
@@ -65,7 +65,7 @@ const hostChat = () =>
 const openChat = (opts = {}) =>
   new Promise((resolve) => hostChat().open({ ...opts, then: () => resolve(undefined) }));
 // `[agent]` without localOnly, keepDays and keepResults, which every reader of them (AgentChat,
-// the chat window's ui/agent-chat.mjs) takes as false, null and null when they are left out.
+// the chat window's ui/agent-chat.mts) takes as false, null and null when they are left out.
 const SCRIPTED_ONLY = () =>
   McpHost.configureAgent(
     /** @type {AgentConfig} */ ({ ...AGENT_DEFAULTS, default: "scripted", providers: [PROVIDER] }),

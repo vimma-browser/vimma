@@ -169,7 +169,7 @@ description of what the call touches, and `always` set for a submission or a pay
   denials in a row (`muted`), or one the user muted with `x` until it reconnects (`ignored`).
 - Otherwise the question waits, with a timer of `[mcp] ask_timeout` (50 s by default, 10 to
   300). Listeners hear an `asked` event: `host/agent-ui.mjs` draws the question line
-  (`ui/agent-prompt.mjs`) or the status bar's `◇ agent 1?`, and passes the user's key to
+  (`ui/agent-prompt.mts`) or the status bar's `◇ agent 1?`, and passes the user's key to
   `AgentGate.answer`.
 
 `answer` turns the key into the outcome: on a checkpoint a grant key allows that step once and

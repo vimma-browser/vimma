@@ -26,46 +26,64 @@ import {
   rowsShown,
 } from "./side-panel.mjs";
 
-/** @import { OutlineEffect, OutlineRow, OutlineState, PdfOutline } from "../core/pdfoutline.mjs" */
+import type { OutlineEffect, OutlineRow, OutlineState, PdfOutline } from "../core/pdfoutline.mjs";
+import type { Opener } from "./side-panel.mjs";
 
 export const OUTLINE_ID = "vimma-outline";
 export const OUTLINE_FILTER_ID = "vimma-outline-filter";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
-/**
- * @typedef {object} OutlinePanelHost
- * @property {(browser: MozBrowser, effect: OutlineEffect) => void} effect  a follow, for the host
- * @property {(browser: MozBrowser) => void} left  the tab left the document the outline was read
- *   from
- * @property {(browser: MozBrowser) => void} [hidden]  the user hid an outline shown beside the
- *   document
- */
+export interface OutlinePanelHost {
+  /** a follow, for the host */
+  effect: (browser: MozBrowser, effect: OutlineEffect) => void;
+  /** the tab left the document the outline was read from */
+  left: (browser: MozBrowser) => void;
+  /** the user hid an outline shown beside the document */
+  hidden?: (browser: MozBrowser) => void;
+}
 
 export class OutlinePanel {
+  declare win: BrowserWindow;
+  declare host: OutlinePanelHost;
+  declare box: HTMLElement | null;
+  declare list: HTMLElement | null;
+  declare filter: HTMLInputElement | null;
+  declare state: OutlineState | null;
+  /** the <browser> whose document the outline is */
+  declare browser: MozBrowser | null;
+  declare opener: Opener | null;
+  declare start: number;
+  declare listening: boolean;
+  /** The keys are the panel's (`index` mode); false while it is only shown (decision 19). */
+  declare focused: boolean;
+  /** Shown beside the document when it opened: following an entry leaves it shown. */
+  declare beside: boolean;
+  declare onTabSelect: () => void;
+  declare progress: {
+    onLocationChange: (
+      browser: MozBrowser,
+      _p: unknown,
+      _r: unknown,
+      _l: unknown,
+      flags: number,
+    ) => void;
+  };
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {OutlinePanelHost} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(win: BrowserWindow, host: OutlinePanelHost) {
     this.win = win;
     this.host = host;
-    /** @type {HTMLElement | null} */
     this.box = null;
-    /** @type {HTMLElement | null} */
     this.list = null;
-    /** @type {HTMLInputElement | null} */
     this.filter = null;
-    /** @type {OutlineState | null} */
     this.state = null;
-    /** @type {MozBrowser | null} the <browser> whose document the outline is */
     this.browser = null;
-    /** @type {import("./side-panel.mjs").Opener | null} */
     this.opener = null;
     this.start = 0;
     this.listening = false;
-    /** The keys are the panel's (`index` mode); false while it is only shown (decision 19). */
     this.focused = false;
-    /** Shown beside the document when it opened: following an entry leaves it shown. */
     this.beside = false;
     // The outline belongs to one document: it closes when its tab stops being the selected one.
     this.onTabSelect = () => {
@@ -74,12 +92,14 @@ export class OutlinePanel {
     };
     // And when its tab loads another document (V11); a jump inside the PDF stays.
     this.progress = {
-      /**
-       * Tabbrowser's tabs progress listener (Tabbrowser.sys.mjs, TabProgressListener).
-       * @param {MozBrowser} browser @param {unknown} _p @param {unknown} _r @param {unknown} _l
-       * @param {number} flags
-       */
-      onLocationChange: (browser, _p, _r, _l, flags) => {
+      /** Tabbrowser's tabs progress listener (Tabbrowser.sys.mjs, TabProgressListener). */
+      onLocationChange: (
+        browser: MozBrowser,
+        _p: unknown,
+        _r: unknown,
+        _l: unknown,
+        flags: number,
+      ) => {
         if (browser !== this.browser) return;
         if (flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT) return;
         this.host.left(browser);
@@ -105,12 +125,8 @@ export class OutlinePanel {
   /**
    * Shows `outline` for `browser`'s document, with the entry for `page` selected. With `focus`
    * false it is only shown beside the document (decision 19): the keys stay the document's.
-   * @param {MozBrowser} browser
-   * @param {PdfOutline} outline
-   * @param {number} page
-   * @param {boolean} [focus]
    */
-  open(browser, outline, page, focus = true) {
+  open(browser: MozBrowser, outline: PdfOutline, page: number, focus = true) {
     const box = this.box ?? this.build();
     if (this.state && this.browser === browser && !this.focused && focus) {
       // Shown beside the document already: Tab gives it the keys, as it was.
@@ -139,14 +155,13 @@ export class OutlinePanel {
     if (!this.focused) this.opener = rememberFocus(this.win);
     this.focused = true;
     // The tree, which carries aria-activedescendant (m7-a11y).
-    /** @type {HTMLElement} */ (this.list).focus();
+    (this.list as HTMLElement).focus();
   }
 
   /**
    * The document's page, for an outline shown beside it: its entry is selected as it changes.
-   * @param {number} page
    */
-  followPage(page) {
+  followPage(page: number) {
     if (!this.state || this.focused) return;
     const next = selectOutlinePage(this.state, page);
     if (next === this.state) return;
@@ -159,7 +174,7 @@ export class OutlinePanel {
     if (!this.state || !this.focused) return;
     this.focused = false;
     this.endFilter();
-    giveFocusBack(this.win, /** @type {HTMLElement} */ (this.box), this.opener);
+    giveFocusBack(this.win, this.box as HTMLElement, this.opener);
     this.opener = null;
   }
 
@@ -184,7 +199,7 @@ export class OutlinePanel {
       gBrowser?.removeTabsProgressListener(this.progress);
       this.listening = false;
     }
-    const box = /** @type {HTMLElement} */ (this.box);
+    const box = this.box as HTMLElement;
     // Focus first, then hide (side-panel.mts giveFocusBack).
     if (focused) giveFocusBack(this.win, box, this.opener);
     this.opener = null;
@@ -194,12 +209,11 @@ export class OutlinePanel {
 
   /**
    * One `[modal.index]` action.
-   * @param {{ id: string }} action
    */
-  action(action) {
+  action(action: { id: string }) {
     if (!this.state) return;
     // Set with the state (open) and cleared with it (close).
-    const browser = /** @type {MozBrowser} */ (this.browser);
+    const browser = this.browser as MozBrowser;
     const { state, effect } = outlineKey(this.state, { id: action.id, page: rowsShown(this.list) });
     if (state !== this.state) {
       const leftFilter = this.state.query !== null && state.query === null;
@@ -218,16 +232,14 @@ export class OutlinePanel {
     }
   }
 
-  /** @private */
-  startFilter() {
-    const filter = /** @type {HTMLInputElement} */ (this.filter);
+  private startFilter() {
+    const filter = this.filter as HTMLInputElement;
     filter.hidden = false;
     filter.value = this.state?.query ?? "";
     filter.focus();
   }
 
-  /** @private */
-  endFilter() {
+  private endFilter() {
     const filter = this.filter;
     if (!filter) return;
     const focused = this.filterFocused;
@@ -236,10 +248,9 @@ export class OutlinePanel {
     if (focused) this.list?.focus();
   }
 
-  /** @private */
-  onFilterInput() {
+  private onFilterInput() {
     if (!this.state) return;
-    this.state = setOutlineQuery(this.state, /** @type {HTMLInputElement} */ (this.filter).value);
+    this.state = setOutlineQuery(this.state, (this.filter as HTMLInputElement).value);
     this.start = 0;
     this.render();
   }
@@ -248,13 +259,14 @@ export class OutlinePanel {
    * The filter's own keys, which reach the input rather than the keymap: Enter goes to the
    * match, the arrow keys move, Tab closes the outline. Esc, ctrl+n and ctrl+p come through the
    * host as `index` actions.
-   * @private
-   * @param {KeyboardEvent} e
    */
-  onFilterKey(e) {
+  private onFilterKey(e: KeyboardEvent) {
     if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-    /** @type {Record<string, string>} */
-    const ids = { Enter: "index.follow", ArrowDown: "index.down", ArrowUp: "index.up" };
+    const ids: Record<string, string> = {
+      Enter: "index.follow",
+      ArrowDown: "index.down",
+      ArrowUp: "index.up",
+    };
     const id = ids[e.key];
     if (!id && e.key !== "Tab") return;
     e.preventDefault();
@@ -270,10 +282,9 @@ export class OutlinePanel {
     this.box = this.list = this.filter = null;
   }
 
-  /** @private */
-  render() {
+  private render() {
     const doc = this.win.document;
-    const list = /** @type {HTMLElement} */ (this.list);
+    const list = this.list as HTMLElement;
     const state = this.state;
     if (!state) return;
     const rows = outlineRows(state);
@@ -285,10 +296,8 @@ export class OutlinePanel {
     const start = renderStart(rows.length, selected, this.start);
     this.start = start;
     const end = Math.min(rows.length, start + RENDER_CAP);
-    /** @type {HTMLElement[]} */
-    const items = [];
-    /** @param {string} text */
-    const more = (text) => {
+    const items: HTMLElement[] = [];
+    const more = (text: string) => {
       const li = panelElement(doc, "li", "vimma-outline-more", text);
       li.setAttribute("role", "none");
       return li;
@@ -296,7 +305,7 @@ export class OutlinePanel {
     list.removeAttribute("aria-describedby");
     if (start > 0) items.push(more(`… ${start} more`));
     for (let i = start; i < end; i++) {
-      items.push(this.row(/** @type {OutlineRow} */ (rows[i]), i, filtering));
+      items.push(this.row(rows[i] as OutlineRow, i, filtering));
     }
     if (end < rows.length) items.push(more(`… ${rows.length - end} more`));
     if (!rows.length) {
@@ -316,12 +325,8 @@ export class OutlinePanel {
   /**
    * One entry's row: its twisty, its title (the filter's matches marked) and its page, or in
    * the filter the titles above it. Text only.
-   * @private
-   * @param {OutlineRow} r
-   * @param {number} i
-   * @param {boolean} filtering
    */
-  row(r, i, filtering) {
+  private row(r: OutlineRow, i: number, filtering: boolean) {
     const doc = this.win.document;
     const row = panelElement(doc, "li", "vimma-panel-row");
     row.id = `${OUTLINE_ID}-${i}`;
@@ -352,11 +357,7 @@ export class OutlinePanel {
     return row;
   }
 
-  /**
-   * @private
-   * @returns {HTMLElement}
-   */
-  build() {
+  private build(): HTMLElement {
     const { box, header, list } = buildPanelBox(this.win, {
       id: OUTLINE_ID,
       label: "Outline",
@@ -366,7 +367,7 @@ export class OutlinePanel {
     list.setAttribute("role", "tree");
     list.setAttribute("aria-label", "Outline");
     list.id = `${OUTLINE_ID}-tree`;
-    const filter = /** @type {HTMLInputElement} */ (doc.createElementNS(HTML_NS, "input"));
+    const filter = doc.createElementNS(HTML_NS, "input") as HTMLInputElement;
     filter.id = OUTLINE_FILTER_ID;
     filter.className = "vimma-outline-filter";
     filter.type = "text";

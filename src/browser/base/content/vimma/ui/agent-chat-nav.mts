@@ -19,10 +19,8 @@ import {
 } from "../core/agent-chat-links.mjs";
 import { findEntry, finalReply, historyStep, sentMessages } from "../core/agent-chat-nav.mjs";
 
-/**
- * @typedef {import("./agent-chat.mjs").AgentChatWindow} AgentChatWindow
- * @typedef {import("../core/agent-chat.mjs").Entry} Entry
- */
+import type { AgentChatWindow } from "./agent-chat.mjs";
+import type { Entry } from "../core/agent-chat.mjs";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -30,30 +28,27 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 const FIND_HINT = "n next match · N previous · Esc ends the find";
 const LINK_HINT = "type a link's label · Esc";
 
-/** @param {AgentChatWindow} chat */
-const entriesOf = (chat) =>
+const entriesOf = (chat: AgentChatWindow) =>
   chat.conversation === null ? [] : chat.services.chat.transcript(chat.conversation).entries;
 
 /**
  * The hint line for the window's mode, or null for its usual one.
- * @param {AgentChatWindow} chat
  */
-export const modeHint = (chat) => (chat.linkHints ? LINK_HINT : chat.find ? FIND_HINT : null);
+export const modeHint = (chat: AgentChatWindow) =>
+  chat.linkHints ? LINK_HINT : chat.find ? FIND_HINT : null;
 
 /**
  * Ends a find, the input's history and the link hints: the conversation changed, or the window
  * closed.
- * @param {AgentChatWindow} chat
  */
-export function resetNav(chat) {
+export function resetNav(chat: AgentChatWindow) {
   chat.find = "";
   chat.history = null;
   if (chat.linkHints) chat.drawn = -1;
   chat.linkHints = null;
 }
 
-/** @param {AgentChatWindow} chat @param {number} i */
-function select(chat, i) {
+function select(chat: AgentChatWindow, i: number) {
   chat.entry = i;
   chat.render();
   chat.log?.querySelectorAll(".vimma-agent-chat-entry")[i]?.scrollIntoView({ block: "nearest" });
@@ -61,10 +56,9 @@ function select(chat, i) {
 
 /**
  * Moves to the next or previous match of the active find, and says where it is.
- * @param {AgentChatWindow} chat @param {number} at  the entry selected
- * @param {"next" | "previous"} dir
+ * @param at  the entry selected
  */
-function findStep(chat, at, dir) {
+function findStep(chat: AgentChatWindow, at: number, dir: "next" | "previous") {
   const r = findEntry(entriesOf(chat), at, chat.find, dir);
   if (!r) {
     chat.host.say(`agent: "${chat.find}" is not in the transcript`);
@@ -79,10 +73,10 @@ function findStep(chat, at, dir) {
 
 /**
  * A key of the window's normal mode that belongs here; false for any other.
- * @param {AgentChatWindow} chat @param {string} what  chatKey's
- * @param {number} at  the entry selected
+ * @param what  chatKey's
+ * @param at  the entry selected
  */
-export function navAction(chat, what, at) {
+export function navAction(chat: AgentChatWindow, what: string, at: number) {
   switch (what) {
     case "find":
       chat.host.prompt({
@@ -129,9 +123,8 @@ export function navAction(chat, what, at) {
 
 /**
  * `gx` (Behaviour 33): the selected entry's one link is asked about; several get hints first.
- * @param {AgentChatWindow} chat @param {number} at
  */
-function followLink(chat, at) {
+function followLink(chat: AgentChatWindow, at: number) {
   const entry = entriesOf(chat)[at];
   const urls = entry ? entryLinks(entry) : [];
   if (!urls.length) {
@@ -139,12 +132,12 @@ function followLink(chat, at) {
     return;
   }
   if (new Set(urls).size === 1) {
-    askToOpen(chat, /** @type {string} */ (urls[0]));
+    askToOpen(chat, urls[0] as string);
     return;
   }
   chat.linkHints = {
     entry: at,
-    ref: /** @type {Entry} */ (entry),
+    ref: entry as Entry,
     text: entry?.text ?? "",
     labels: linkHints(urls.length),
     urls,
@@ -157,9 +150,8 @@ function followLink(chat, at) {
 /**
  * Whether the hints still stand over the entry they were made for: a transcript cleared or
  * changed under them (ctrl+b chords reach the keymap while they show) ends them.
- * @param {AgentChatWindow} chat
  */
-function hintsCurrent(chat) {
+function hintsCurrent(chat: AgentChatWindow) {
   const hints = chat.linkHints;
   if (!hints) return false;
   const entry = entriesOf(chat)[hints.entry];
@@ -168,14 +160,14 @@ function hintsCurrent(chat) {
 
 /**
  * A key while the link hints show. Every key is theirs: one that picks no label ends them.
- * @param {AgentChatWindow} chat @param {string} key  core formatKey
+ * @param key  core formatKey
  */
-export function linkHintsKey(chat, key) {
+export function linkHintsKey(chat: AgentChatWindow, key: string) {
   const hints = chat.linkHints;
   if (!hints) return;
   const r = hintsCurrent(chat)
     ? linkHintKey(hints.labels, hints.typed, key)
-    : /** @type {{ kind: "end" }} */ ({ kind: "end" });
+    : ({ kind: "end" } as { kind: "end" });
   if (r.kind === "more") {
     hints.typed = r.typed;
     return;
@@ -183,14 +175,14 @@ export function linkHintsKey(chat, key) {
   chat.linkHints = null;
   chat.drawn = -1;
   chat.render();
-  if (r.kind === "pick") askToOpen(chat, /** @type {string} */ (hints.urls[r.index]));
+  if (r.kind === "pick") askToOpen(chat, hints.urls[r.index] as string);
 }
 
 /**
  * The URL in full on the prompt line, then, after y, the host opens it in the agent workspace.
- * @param {AgentChatWindow} chat @param {string} url  as the reply wrote it
+ * @param url  as the reply wrote it
  */
-function askToOpen(chat, url) {
+function askToOpen(chat: AgentChatWindow, url: string) {
   const target = linkTarget(url);
   if ("refused" in target) {
     chat.host.say(`agent: ${target.refused}`, true);
@@ -203,16 +195,16 @@ function askToOpen(chat, url) {
 
 /**
  * The hinted entry's links get their labels, in drawing order (core entryLinks' order).
- * @param {AgentChatWindow} chat @param {number} i  the entry's index @param {HTMLElement} node
+ * @param i  the entry's index
  */
-export function hintEntry(chat, i, node) {
+export function hintEntry(chat: AgentChatWindow, i: number, node: HTMLElement) {
   const hints = chat.linkHints;
   if (!hints || hints.entry !== i || !hintsCurrent(chat)) return node;
   const doc = node.ownerDocument;
   node.querySelectorAll(".vimma-agent-chat-md-link").forEach((link, n) => {
     const label = hints.labels[n];
     if (!label) return;
-    const hint = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, "span"));
+    const hint = doc.createElementNS(HTML_NS, "span") as HTMLElement;
     hint.className = "vimma-agent-chat-hint";
     hint.textContent = label;
     link.prepend(hint);
@@ -223,9 +215,8 @@ export function hintEntry(chat, i, node) {
 /**
  * ctrl+p and ctrl+n in the input (Behaviour 31): the messages sent in this conversation, and past
  * the newest the text that was being typed.
- * @param {AgentChatWindow} chat @param {"previous" | "next"} dir
  */
-export function historyKey(chat, dir) {
+export function historyKey(chat: AgentChatWindow, dir: "previous" | "next") {
   const input = chat.input;
   if (!input) return;
   const r = historyStep(sentMessages(entriesOf(chat)), chat.history, dir, input.value);
