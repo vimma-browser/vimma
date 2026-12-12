@@ -45,10 +45,15 @@ import {
   usePicked,
   useProvider,
 } from "./agent-chat-models.mjs";
+import type { AgentConfig, AgentProviderConfig, ConfigError } from "../core/config.mjs";
+import type { BudgetStatus, Entry, Transcript } from "../core/agent-chat.mjs";
+import type { HistoryState } from "../core/agent-chat-nav.mjs";
+import type { LocalServer, ModelState, Placement } from "../core/agent-setup.mjs";
+import type { Opener } from "./side-panel.mjs";
 
 export { CHAT_ID, CHAT_INPUT_ID, CHAT_LOG_ID, CHAT_SLOT_ID } from "./agent-chat-view.mjs";
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
@@ -64,137 +69,271 @@ const LIST_MOVES = new Map([
   ["ctrl+p", "up"],
 ]);
 
-/**
- * @typedef {import("../core/config.mjs").AgentProviderConfig} AgentProviderConfig
- * @typedef {import("../core/config.mjs").AgentConfig} AgentConfig
- * @typedef {import("../core/config.mjs").ConfigError} ConfigError
- * @typedef {import("../core/agent-chat.mjs").BudgetStatus} BudgetStatus
- * @typedef {import("../core/agent-chat.mjs").Transcript} Transcript
- * @typedef {import("../core/agent-setup.mjs").LocalServer} LocalServer
- * @typedef {import("../core/agent-setup.mjs").ModelState} ModelState
- * @typedef {import("../core/agent-setup.mjs").Placement} Placement
- */
+/** What the window reads of a conversation (agent/AgentChat.sys.mts's view of one). */
+export type ChatConversation = {
+  id: number;
+  /** its gate connection, whose questions the slot shows */
+  conn: string;
+  title: string;
+  provider: AgentProviderConfig;
+  /** what its agent CLI reported */
+  cli: { model: string; tools: string[] | null } | null;
+  running: boolean;
+  granted: boolean;
+  asking: boolean;
+  /** a question of its connection waits in the gate */
+  waiting: boolean;
+  budget: BudgetStatus | null;
+  /** its last use, ms since the epoch */
+  used: number;
+};
 
-/**
- * What the window reads of a conversation (agent/AgentChat.sys.mts's view of one).
- * @typedef {object} ChatConversation
- * @property {number} id
- * @property {string} conn  its gate connection, whose questions the slot shows
- * @property {string} title
- * @property {AgentProviderConfig} provider
- * @property {{ model: string, tools: string[] | null } | null} cli  what its agent CLI reported
- * @property {boolean} running
- * @property {boolean} granted
- * @property {boolean} asking
- * @property {boolean} waiting  a question of its connection waits in the gate
- * @property {BudgetStatus | null} budget
- * @property {number} used  its last use, ms since the epoch
- */
+/** The built-in agent's conversations, as far as the window drives them (AgentChat). */
+export type ChatConversations = {
+  /** the stored conversations were read */
+  restored: boolean;
+  /** the model picked this session */
+  chosen: AgentProviderConfig | null;
+  restore: () => Promise<void>;
+  list: () => ChatConversation[];
+  get: (id: number) => ChatConversation;
+  create: (o: { provider: AgentProviderConfig }) => ChatConversation;
+  addListener: (listener: () => void) => void;
+  removeListener: (listener: () => void) => void;
+  send: (
+    id: number,
+    text: string,
+    o: { ask: boolean },
+  ) => Promise<
+    { started: true } | { steered: true } | { held: true } | { refused: string; pick?: true }
+  >;
+  stop: (id: number) => void;
+  /** why not, or null */
+  clear: (id: number) => string | null;
+  /** `E`, or with `entry` `e` (agent-export behaviour 1): the notice */
+  exportFile: (id: number, o?: { entry?: number }) => Promise<{ text: string; error?: true }>;
+  /** the text of its last task, for `r` */
+  lastTask: (id: number) => string | null;
+  delete: (id: number) => Promise<void>;
+  forgetAll: () => Promise<void>;
+  transcript: (id: number) => Readonly<Transcript>;
+  /** why not */
+  setProvider: (id: number, provider: AgentProviderConfig) => string | null;
+  choose: (provider: AgentProviderConfig | null) => void;
+  /** Behaviour 5's notice comes before a send */
+  needsNotice: (id: number) => boolean;
+  /** the notice was answered y */
+  confirm: (id: number, target: string) => void;
+  /** restored tabs to offer back (agent-chat-v2 Behaviour 20) */
+  tabsToOffer: (id: number) => number;
+  /** that offer's answer */
+  takeTabs: (id: number, yes: boolean) => void;
+  /** the local model servers, only while the picker is open */
+  probe: (o: { extra?: { server: string; endpoint: string }[] }) => Promise<LocalServer[]>;
+  modelStates: (providers: AgentProviderConfig[]) => Promise<Map<string, ModelState>>;
+  prepareLocal: (endpoint: string, model: string) => Promise<{ model: string }>;
+  placeLocal: (endpoint: string, model: string) => Promise<Placement | null>;
+};
 
-/**
- * The built-in agent's conversations, as far as the window drives them (AgentChat).
- * @typedef {object} ChatConversations
- * @property {boolean} restored  the stored conversations were read
- * @property {AgentProviderConfig | null} chosen  the model picked this session
- * @property {() => Promise<void>} restore
- * @property {() => ChatConversation[]} list
- * @property {(id: number) => ChatConversation} get
- * @property {(o: { provider: AgentProviderConfig }) => ChatConversation} create
- * @property {(listener: () => void) => void} addListener
- * @property {(listener: () => void) => void} removeListener
- * @property {(id: number, text: string, o: { ask: boolean }) =>
- *   Promise<{ started: true } | { steered: true } | { held: true }
- *   | { refused: string, pick?: true }>} send
- * @property {(id: number) => void} stop
- * @property {(id: number) => string | null} clear  why not, or null
- * @property {(id: number, o?: { entry?: number }) => Promise<{ text: string, error?: true }>}
- *   exportFile  `E`, or with `entry` `e` (agent-export behaviour 1): the notice
- * @property {(id: number) => string | null} lastTask  the text of its last task, for `r`
- * @property {(id: number) => Promise<void>} delete
- * @property {() => Promise<void>} forgetAll
- * @property {(id: number) => Readonly<Transcript>} transcript
- * @property {(id: number, provider: AgentProviderConfig) => string | null} setProvider  why not
- * @property {(provider: AgentProviderConfig | null) => void} choose
- * @property {(id: number) => boolean} needsNotice  Behaviour 5's notice comes before a send
- * @property {(id: number, target: string) => void} confirm  the notice was answered y
- * @property {(id: number) => number} tabsToOffer  restored tabs to offer back (agent-chat-v2
- *   Behaviour 20)
- * @property {(id: number, yes: boolean) => void} takeTabs  that offer's answer
- * @property {(o: { extra?: { server: string, endpoint: string }[] }) => Promise<LocalServer[]>}
- *   probe  the local model servers, only while the picker is open
- * @property {(providers: AgentProviderConfig[]) => Promise<Map<string, ModelState>>} modelStates
- * @property {(endpoint: string, model: string) => Promise<{ model: string }>} prepareLocal
- * @property {(endpoint: string, model: string) => Promise<Placement | null>} placeLocal
- */
-
-/**
- * The agent CLIs, as far as setup and the picker offer them (agent/AgentCli.sys.mts).
- * @typedef {object} ChatClis
- * @property {boolean} enabled  `vimma.agent.cli.enabled`
- * @property {() => Promise<{ cli: string, path: string, label: string, shim: string | null,
- *   problem: string | null }[]>} find  a search of PATH, only while setup asks
- * @property {() => string} noneFound  why setup lists none
- * @property {(cli: string, path: string) => void} use  the path setup picked, kept as a pref
- */
+/** The agent CLIs, as far as setup and the picker offer them (agent/AgentCli.sys.mts). */
+export type ChatClis = {
+  /** `vimma.agent.cli.enabled` */
+  enabled: boolean;
+  /** a search of PATH, only while setup asks */
+  find: () => Promise<
+    { cli: string; path: string; label: string; shim: string | null; problem: string | null }[]
+  >;
+  /** why setup lists none */
+  noneFound: () => string;
+  /** the path setup picked, kept as a pref */
+  use: (cli: string, path: string) => void;
+};
 
 /**
  * The provider API keys, as far as the window asks for and shows them (agent/AgentKeys.sys.mts):
  * a stored key's last four characters, a typed key stored, a key deleted. Never the key itself
  * (docs/security/12-agents-mcp-built-in-agent.md M46).
- * @typedef {object} ChatKeys
- * @property {(provider: string, endpoint: string) => Promise<string | null>} hint
- * @property {(provider: string, key: string, endpoint: string) => Promise<void>} set
- * @property {(provider: string) => Promise<boolean>} delete  whether there was a key
  */
+export type ChatKeys = {
+  hint: (provider: string, endpoint: string) => Promise<string | null>;
+  set: (provider: string, key: string, endpoint: string) => Promise<void>;
+  /** whether there was a key */
+  delete: (provider: string) => Promise<boolean>;
+};
 
 /**
  * What the window uses of higher folders, handed over by the host that builds it, which reads
  * each one when the window calls (host/agent-chat-ops.mjs's CHAT_SERVICES).
- * @typedef {object} AgentChatServices
- * @property {ChatConversations} chat
- * @property {ChatClis} cli
- * @property {ChatKeys} keys
- * @property {() => { errors: readonly ConfigError[], file: string }} configRefused  the errors
- *   that kept config.toml from applying, and the file they are about (Behaviour 6)
- * @property {(provider: AgentProviderConfig, opts: { makeDefault: boolean }) =>
- *   Promise<{ name: string } | { error: string }>} addAgentProvider  setup's write of a
- *   provider to config.toml (B12)
- * @property {() => AgentConfig | null} agentConfig  `[agent]` in force, null before the read
  */
+export type AgentChatServices = {
+  chat: ChatConversations;
+  cli: ChatClis;
+  keys: ChatKeys;
+  /**
+   * the errors that kept config.toml from applying, and the file they are about (Behaviour 6)
+   */
+  configRefused: () => { errors: readonly ConfigError[]; file: string };
+  /** setup's write of a provider to config.toml (B12) */
+  addAgentProvider: (
+    provider: AgentProviderConfig,
+    opts: { makeDefault: boolean },
+  ) => Promise<{ name: string } | { error: string }>;
+  /** `[agent]` in force, null before the read */
+  agentConfig: () => AgentConfig | null;
+};
+
+export type AgentChatHost = {
+  /**
+   * a y/N on the prompt line; `no`: any other answer, or the question closed unanswered;
+   * `settleMs`: keys sooner are ignored
+   */
+  ask: (
+    question: string,
+    yes: () => void,
+    no?: () => void,
+    options?: { settleMs?: number },
+  ) => void;
+  /** a notice */
+  say: (text: string, error?: boolean) => void;
+  /** `P`, `:agent give`: the selected tab to conversation id */
+  give: (id: number) => void;
+  /** `gt`, `:agent tab`: to the tab conversation id used last */
+  tab: (id: number) => void;
+  /** `:agent release`: the selected tab back from conversation id */
+  release: (id: number) => void;
+  /** to the clipboard */
+  copy: (text: string) => void;
+  /**
+   * `gx`, after the user's y: an http or https address as conversation id's tab in the agent
+   * workspace (agent-chat-v2 V19)
+   */
+  openLink: (id: number, href: string) => void;
+  /** focus came into the window: its slot's question arms again */
+  rearm: () => void;
+  /**
+   * a line of text on the prompt line (a hosted provider's endpoint and model, an agent CLI's
+   * model)
+   */
+  prompt: (o: {
+    label: string;
+    value?: string;
+    placeholder?: string;
+    submit: (text: string) => void;
+  }) => void;
+  /**
+   * the window opened, closed or switched conversation: the question may move between the line
+   * and the slot, and the status bar redraws
+   */
+  changed: () => void;
+};
 
 /**
- * @typedef {object} AgentChatHost
- * @property {(question: string, yes: () => void, no?: () => void,
- *   options?: { settleMs?: number }) => void} ask  a y/N on the prompt line; `no`: any other
- *   answer, or the question closed unanswered; `settleMs`: keys sooner are ignored
- * @property {(text: string, error?: boolean) => void} say  a notice
- * @property {(id: number) => void} give  `P`, `:agent give`: the selected tab to conversation id
- * @property {(id: number) => void} tab  `gt`, `:agent tab`: to the tab conversation id used last
- * @property {(id: number) => void} release  `:agent release`: the selected tab back from
- *   conversation id
- * @property {(text: string) => void} copy  to the clipboard
- * @property {(id: number, href: string) => void} openLink  `gx`, after the user's y: an http or
- *   https address as conversation id's tab in the agent workspace (agent-chat-v2 V19)
- * @property {() => void} rearm  focus came into the window: its slot's question arms again
- * @property {(o: { label: string, value?: string, placeholder?: string,
- *   submit: (text: string) => void }) => void} prompt  a line of text on the prompt line (a
- *   hosted provider's endpoint and model, an agent CLI's model)
- * @property {() => void} changed  the window opened, closed or switched conversation: the
- *   question may move between the line and the slot, and the status bar redraws
- * @typedef {{ label: string, detail: string, provider?: AgentProviderConfig,
- *   add?: "anthropic" | "openai" | "cli", cliPick?: { cli: string, path: string },
- *   local?: { endpoint: string, model: string, server: string }, id?: number,
- *   unavailable?: string, current?: boolean, otherModel?: AgentProviderConfig }} Row
- *   `unavailable`: why it cannot be picked; `otherModel`: the agent CLI provider whose model
- *   the row asks for by name
+ * A row of the models or conversations list. `unavailable`: why it cannot be picked;
+ * `otherModel`: the agent CLI provider whose model the row asks for by name.
  */
+export type Row = {
+  label: string;
+  detail: string;
+  provider?: AgentProviderConfig;
+  add?: "anthropic" | "openai" | "cli";
+  cliPick?: { cli: string; path: string };
+  local?: { endpoint: string; model: string; server: string };
+  id?: number;
+  unavailable?: string;
+  current?: boolean;
+  otherModel?: AgentProviderConfig;
+};
 
 /** Keys this soon after the offer of restored tabs shows do not answer it (Behaviour 20). */
 export const OFFER_SETTLE_MS = 1000;
 
 export class AgentChatWindow {
-  /** @type {number | null} */
-  #conversation = null;
+  #conversation: number | null = null;
+  declare win: BrowserWindow;
+  declare host: AgentChatHost;
+  declare services: AgentChatServices;
+  declare box: HTMLElement | null;
+  /** the header's two lines */
+  declare head: HTMLElement[];
+  declare log: HTMLElement | null;
+  declare slotBox: HTMLElement | null;
+  declare input: HTMLTextAreaElement | null;
+  declare hint: HTMLElement | null;
+  /** The question slot: shown and answered by host/agent-ui.mjs only (B19). */
+  declare slot: AgentPrompt;
+  declare view: "chat" | "models" | "list" | "key";
+  /** the masked key field (Behaviour 3) */
+  declare keyInput: HTMLInputElement | null;
+  declare keyLabel: HTMLElement | null;
+  /** the provider whose key the field asks for */
+  declare keyFor: AgentProviderConfig | null;
+  /** A key is being stored. */
+  declare storing: boolean;
+  /**
+   * The `listed` count of a send waiting for its provider's key hint, else -1: a second Enter in
+   * the same view finds its message still in the input, and is not sent again (issue #1010).
+   */
+  declare sendingAt: number;
+  /**
+   * the input of each conversation not shown: the text belongs to the conversation it was typed
+   * in, so that none of it is sent to another's provider (security.md M45, issue #1010)
+   */
+  declare drafts: Map<number, string>;
+  /** the models or conversations listed */
+  declare rows: Row[];
+  /**
+   * Which list the window shows, counted up each time it shows another: the model picker and
+   * setup's agent CLI list are both the `models` view, and a probe, a search or a key hint
+   * that answers late is drawn only into the list that asked for it (issue #1001).
+   */
+  declare listed: number;
+  /** The `listed` count of the model list last shown: a late key deletion reloads only it. */
+  declare modelsAt: number;
+  /** Counted up by each pick: of picks that wait, only the latest is used (issue #1005). */
+  declare picks: number;
+  /**
+   * Counted up by each prompt line a picker row opens: it takes focus, so no pick still
+   * waiting is used under it, nor moves focus to the key field (issue #1005).
+   */
+  declare prompted: number;
+  /** The `listed` count of a model list a key's deletion reloaded: its picks say why. */
+  declare reloadedAt: number;
+  /** The conversation list's filter by title (Behaviour 19), lower case. */
+  declare filter: string;
+  declare row: number;
+  /** The entry selected in normal mode, for `y`; -1: none yet (the last). */
+  declare entry: number;
+  /** The reader is at the transcript's end, so a redraw keeps it there (#1885). */
+  declare follow: boolean;
+  /**
+   * the entries whose detail Enter shows (#1696); a conversation's entries are its own objects,
+   * so no other's opens
+   */
+  declare shown: WeakSet<Entry>;
+  /** `g` waiting for a second `g`. */
+  declare pending: string;
+  /** The active find's text (agent-chat-v2 Behaviour 30); "": none. */
+  declare find: string;
+  /** ctrl+p's place */
+  declare history: HistoryState | null;
+  /**
+   * the labels `gx` shows over an entry's links (Behaviour 33), with the entry and its text when
+   * they were made
+   */
+  declare linkHints: {
+    entry: number;
+    ref: Entry;
+    text: string;
+    labels: string[];
+    urls: string[];
+    typed: string;
+  } | null;
+  /** The transcript version last drawn, and whose. */
+  declare drawn: number;
+  declare drawnId: number | null;
+  declare opened: boolean;
+  declare opener: Opener | null;
+  declare onChange: () => void;
 
   /** The conversation shown, or null. */
   get conversation() {
@@ -205,109 +344,55 @@ export class AgentChatWindow {
    * Another conversation drops the selected entry: an index into one transcript selects an
    * unrelated entry of another, which `y`, `Y` and `e` would then act on (agent-export
    * behaviour 1).
-   * @param {number | null} id
    */
-  set conversation(id) {
+  set conversation(id: number | null) {
     if (id !== this.#conversation) this.entry = -1;
     this.#conversation = id;
   }
 
   /**
-   * @param {BrowserWindow} win @param {AgentChatHost} host
-   * @param {AgentChatServices} services  the agent's, from the host
+   * @param services  the agent's, from the host
    */
-  constructor(win, host, services) {
+  constructor(win: BrowserWindow, host: AgentChatHost, services: AgentChatServices) {
     this.win = win;
     this.host = host;
     this.services = services;
-    /** @type {HTMLElement | null} */
     this.box = null;
-    /** @type {HTMLElement[]} the header's two lines */
     this.head = [];
-    /** @type {HTMLElement | null} */
     this.log = null;
-    /** @type {HTMLElement | null} */
     this.slotBox = null;
-    /** @type {HTMLTextAreaElement | null} */
     this.input = null;
-    /** @type {HTMLElement | null} */
     this.hint = null;
-    /** The question slot: shown and answered by host/agent-ui.mjs only (B19). */
     this.slot = new AgentPrompt(win, {
       id: CHAT_SLOT_ID,
       color: "var(--vimma-text-cyan)",
       parent: () => this.slotBox,
     });
-    /** @type {"chat" | "models" | "list" | "key"} */
     this.view = "chat";
-    /** @type {HTMLInputElement | null} the masked key field (Behaviour 3) */
     this.keyInput = null;
-    /** @type {HTMLElement | null} */
     this.keyLabel = null;
-    /** @type {AgentProviderConfig | null} the provider whose key the field asks for */
     this.keyFor = null;
-    /** A key is being stored. */
     this.storing = false;
-    /**
-     * The `listed` count of a send waiting for its provider's key hint, else -1: a second Enter in
-     * the same view finds its message still in the input, and is not sent again (issue #1010).
-     */
     this.sendingAt = -1;
-    /**
-     * @type {Map<number, string>} the input of each conversation not shown: the text belongs to
-     *   the conversation it was typed in, so that none of it is sent to another's provider
-     *   (security.md M45, issue #1010)
-     */
     this.drafts = new Map();
-    /** @type {Row[]} the models or conversations listed */
     this.rows = [];
-    /**
-     * Which list the window shows, counted up each time it shows another: the model picker and
-     * setup's agent CLI list are both the `models` view, and a probe, a search or a key hint
-     * that answers late is drawn only into the list that asked for it (issue #1001).
-     */
     this.listed = 0;
-    /** The `listed` count of the model list last shown: a late key deletion reloads only it. */
     this.modelsAt = -1;
-    /** Counted up by each pick: of picks that wait, only the latest is used (issue #1005). */
     this.picks = 0;
-    /**
-     * Counted up by each prompt line a picker row opens: it takes focus, so no pick still
-     * waiting is used under it, nor moves focus to the key field (issue #1005).
-     */
     this.prompted = 0;
-    /** The `listed` count of a model list a key's deletion reloaded: its picks say why. */
     this.reloadedAt = -1;
-    /** The conversation list's filter by title (Behaviour 19), lower case. */
     this.filter = "";
     this.row = 0;
-    /** The entry selected in normal mode, for `y`; -1: none yet (the last). */
     this.entry = -1;
-    /** The reader is at the transcript's end, so a redraw keeps it there (#1885). */
     this.follow = true;
-    /**
-     * @type {WeakSet<import("../core/agent-chat.mjs").Entry>} the entries whose detail Enter
-     *   shows (#1696); a conversation's entries are its own objects, so no other's opens
-     */
     this.shown = new WeakSet();
-    /** `g` waiting for a second `g`. */
     this.pending = "";
-    /** The active find's text (agent-chat-v2 Behaviour 30); "": none. */
     this.find = "";
-    /** @type {import("../core/agent-chat-nav.mjs").HistoryState | null} ctrl+p's place */
     this.history = null;
-    /**
-     * @type {{ entry: number, ref: import("../core/agent-chat.mjs").Entry, text: string,
-     *   labels: string[], urls: string[], typed: string } | null} the labels `gx` shows over an
-     *   entry's links (Behaviour 33), with the entry and its text when they were made
-     */
     this.linkHints = null;
-    /** The transcript version last drawn, and whose. */
     this.drawn = -1;
-    /** @type {number | null} */
     this.drawnId = null;
     this.opened = false;
-    /** @type {import("./side-panel.mjs").Opener | null} */
     this.opener = null;
     // The conversation list follows the tasks while it shows (agent-chat-v2 Behaviour 34).
     this.onChange = () => (this.view === "list" ? this.loadList({ keep: true }) : this.render());
@@ -340,14 +425,24 @@ export class AgentChatWindow {
 
   /**
    * Opens the window on the last conversation shown, else a new one with the default provider.
-   * @param {{ conversation?: number, view?: "chat" | "models" | "list", then?: () => void,
-   *   ifMoved?: () => void, focus?: boolean }} [opts]
-   *   `then`: run once it is open, which waits for the stored conversations the first time;
+   * @param opts  `then`: run once it is open, which waits for the stored conversations the first time;
    *   `ifMoved`: run instead of `then` when focus moved elsewhere during that wait, since the
    *   window then opens without taking focus; `focus`: false opens it so (that wait's own use)
-   * @returns {boolean} whether it opened
+   * @returns whether it opened
    */
-  open({ conversation, view = "chat", then, ifMoved, focus = true } = {}) {
+  open({
+    conversation,
+    view = "chat",
+    then,
+    ifMoved,
+    focus = true,
+  }: {
+    conversation?: number;
+    view?: "chat" | "models" | "list";
+    then?: () => void;
+    ifMoved?: () => void;
+    focus?: boolean;
+  } = {}): boolean {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(this.win)) {
       this.host.say("the built-in agent works in a normal window");
       return false;
@@ -383,7 +478,7 @@ export class AgentChatWindow {
     this.drawn = -1;
     this.render();
     if (view === "chat") this.toTranscript({ focus });
-    else if (focus) /** @type {HTMLElement} */ (this.log).focus();
+    else if (focus) (this.log as HTMLElement).focus();
     if (view === "models") this.loadModels();
     if (view === "list") {
       this.filter = "";
@@ -421,9 +516,8 @@ export class AgentChatWindow {
    * Shows conversation `id`: the input keeps the text typed for the conversation it shows, and
    * the one left keeps its own, so a message typed for one provider is never sent to another's
    * (security.md M45). From no conversation (no model yet), what was typed stays.
-   * @param {number | null} id
    */
-  show(id) {
+  show(id: number | null) {
     if (id === this.conversation) return;
     resetNav(this);
     const input = this.input;
@@ -434,17 +528,16 @@ export class AgentChatWindow {
     }
     this.conversation = id;
     if (input && id !== null && this.drafts.has(id)) {
-      this.putBack(input, /** @type {string} */ (this.drafts.get(id)));
+      this.putBack(input, this.drafts.get(id) as string);
       this.drafts.delete(id);
     }
   }
 
   /**
    * Text that was not sent goes back in the input, before anything typed there since.
-   * @param {HTMLTextAreaElement} input @param {string} text
-   * @returns {boolean} whether the input was empty
+   * @returns whether the input was empty
    */
-  putBack(input, text) {
+  putBack(input: HTMLTextAreaElement, text: string): boolean {
     if (!input.value) {
       input.value = text;
       return true;
@@ -457,12 +550,10 @@ export class AgentChatWindow {
   /**
    * A message of conversation `id` that was not sent: back in its input, the shown one or the
    * one kept for its conversation, never over what the user typed since (issue #1010).
-   * @param {number} id @param {string} text
-   * @returns {{ where: string, plain: boolean }} the notice's words for where it is; `plain`: in
-   *   the input shown, which was empty
+   * @returns the notice's words for where it is; `plain`: in the input shown, which was empty
    */
-  keepUnsent(id, text) {
-    const input = /** @type {HTMLTextAreaElement} */ (this.input);
+  keepUnsent(id: number, text: string): { where: string; plain: boolean } {
+    const input = this.input as HTMLTextAreaElement;
     if (id === this.conversation) {
       if (input.value === text) return { where: "the message is still in the input", plain: true };
       return this.putBack(input, text)
@@ -478,10 +569,9 @@ export class AgentChatWindow {
 
   /**
    * The notice's words for where a message of conversation `id`, not the one shown, is kept.
-   * @param {number} id
-   * @returns {string | null} null once that conversation was deleted
+   * @returns null once that conversation was deleted
    */
-  keptIn(id) {
+  keptIn(id: number): string | null {
     const c = this.services.chat.list().find((x) => x.id === id);
     return c ? `the message is kept in the input of "${c.title || "New conversation"}"` : null;
   }
@@ -500,7 +590,7 @@ export class AgentChatWindow {
     resetNav(this);
     this.opened = false;
     this.services.chat.removeListener(this.onChange);
-    const box = /** @type {HTMLElement} */ (this.box);
+    const box = this.box as HTMLElement;
     giveFocusBack(this.win, box, this.opener);
     this.opener = null;
     box.hidden = true;
@@ -521,9 +611,8 @@ export class AgentChatWindow {
 
   /**
    * The transcript and its input, with focus in the input only if `focus`.
-   * @param {{ focus: boolean }} opts
    */
-  toTranscript({ focus }) {
+  toTranscript({ focus }: { focus: boolean }) {
     // Every way out of the key field empties it (security.md M46), a late pick's included.
     this.clearKey();
     this.view = "chat";
@@ -618,7 +707,7 @@ export class AgentChatWindow {
       if (this.opened) this.close();
       this.services.chat.forgetAll().then(
         () => this.host.say(`agent: deleted ${n} conversation${n === 1 ? "" : "s"}`),
-        (/** @type {Thrown} */ e) => {
+        (e: Thrown) => {
           console.error("vimma agent: forget all failed", e?.name);
           this.host.say("agent: some conversation files could not be deleted", true);
         },
@@ -650,10 +739,9 @@ export class AgentChatWindow {
   /**
    * A keydown while focus is in the window and no key sequence is under way. Plain keys and
    * the window's own chords are its; other chords (ctrl+b) go on to the keymap.
-   * @param {KeyboardEvent} e
-   * @returns {boolean} whether the key was the window's
+   * @returns whether the key was the window's
    */
-  onKey(e) {
+  onKey(e: KeyboardEvent): boolean {
     if (!this.focused) return false;
     const chord = chordFromEvent(e);
     if (!chord) return false;
@@ -717,15 +805,14 @@ export class AgentChatWindow {
     return true;
   }
 
-  /** @param {string} what */
-  normalAction(what) {
-    const log = /** @type {HTMLElement} */ (this.log);
+  normalAction(what: string) {
+    const log = this.log as HTMLElement;
     const entries = log.querySelectorAll(".vimma-agent-chat-entry");
     const last = entries.length - 1;
     // A redraw makes the entries anew, so the one to scroll to is looked up after it.
-    const reveal = (/** @type {number} */ i) =>
+    const reveal = (i: number) =>
       log.querySelectorAll(".vimma-agent-chat-entry")[i]?.scrollIntoView({ block: "nearest" });
-    const select = (/** @type {number} */ i) => {
+    const select = (i: number) => {
       this.entry = Math.max(0, Math.min(last, i));
       this.render();
       reveal(this.entry);
@@ -799,9 +886,8 @@ export class AgentChatWindow {
    * `E`, `e`, `:agent export [reply]` (agent-export behaviours 1 to 5): the open conversation,
    * or with `reply` the final reply of the selected entry's task (the last entry's when none is
    * selected), to a file; the notice says where.
-   * @param {{ reply?: boolean }} [opts]
    */
-  async exportFile({ reply = false } = {}) {
+  async exportFile({ reply = false }: { reply?: boolean } = {}) {
     const id = this.conversation;
     if (id === null || !this.services.chat.list().some((c) => c.id === id)) {
       this.host.say("nothing to export");
@@ -821,10 +907,9 @@ export class AgentChatWindow {
   /**
    * Enter or ctrl+Enter in the input (Behaviour 14-15, 24-25): the text goes to the open
    * conversation, after Behaviour 5's notice for a provider off this machine.
-   * @param {{ ask: boolean }} opts
    */
-  submit({ ask }) {
-    const input = /** @type {HTMLTextAreaElement} */ (this.input);
+  submit({ ask }: { ask: boolean }) {
+    const input = this.input as HTMLTextAreaElement;
     const text = input.value;
     if (!text.trim()) return;
     const id = this.conversation;
@@ -855,7 +940,7 @@ export class AgentChatWindow {
             this.host.say(`agent: ${r.refused}${kept}`, true);
           }
         },
-        (/** @type {Thrown} */ e) => {
+        (e: Thrown) => {
           console.error("vimma agent: send failed", e);
           const { where, plain } = this.keepUnsent(id, text);
           this.host.say(`agent: ${e?.message ?? e}${plain ? "" : `; ${where}`}`, true);
@@ -883,7 +968,7 @@ export class AgentChatWindow {
         return true;
       };
       this.services.keys.hint(chosen.name, chosen.endpoint).then(
-        (/** @type {string | null} */ hint) => {
+        (hint: string | null) => {
           if (left()) return;
           if (hint === null) this.askKey(chosen);
           else if (input.value !== text) {
@@ -894,7 +979,7 @@ export class AgentChatWindow {
             );
           } else this.afterKey(id, go);
         },
-        (/** @type {Thrown} */ e) => {
+        (e: Thrown) => {
           console.error("vimma agent: the key could not be read", e?.name);
           if (!left()) this.askKey(chosen);
         },
@@ -906,9 +991,8 @@ export class AgentChatWindow {
 
   /**
    * The rest of a send once its provider has the key it needs: Behaviour 5's notice, then go.
-   * @param {number} id @param {() => void} go
    */
-  afterKey(id, go) {
+  afterKey(id: number, go: () => void) {
     if (this.services.chat.needsNotice(id)) {
       const provider = this.services.chat.get(id).provider;
       this.host.ask(sendNotice(provider), () => {
@@ -920,8 +1004,7 @@ export class AgentChatWindow {
     go();
   }
 
-  /** @param {string} key */
-  listKey(key) {
+  listKey(key: string) {
     if (key === "j" || key === "down") this.row = Math.min(this.rows.length - 1, this.row + 1);
     else if (key === "k" || key === "up") this.row = Math.max(0, this.row - 1);
     else if (key === "esc" || key === "q") {
@@ -967,9 +1050,8 @@ export class AgentChatWindow {
    * first, by title, provider, model and last use, filtered by title after `/`; a running one
    * by its progress (agent-chat-v2 Behaviour 34). `keep`: the same list drawn again as its
    * conversations change, with the selected row kept.
-   * @param {{ keep?: boolean }} [opts]
    */
-  loadList({ keep = false } = {}) {
+  loadList({ keep = false }: { keep?: boolean } = {}) {
     const selected = keep ? this.rows[this.row]?.id : this.conversation;
     if (!keep) this.listed++;
     const now = Date.now();
@@ -985,38 +1067,23 @@ export class AgentChatWindow {
     this.render();
   }
 
-  /**
-   * See agent-chat-models.mjs.
-   * @param {{ makeDefault?: boolean }} [opts]
-   */
-  pick(opts) {
+  /** See agent-chat-models.mjs. */
+  pick(opts?: { makeDefault?: boolean }) {
     return pick(this, opts);
   }
 
-  /**
-   * See agent-chat-models.mjs.
-   * @param {string} cli @param {string} path @param {{ makeDefault: boolean }} opts
-   * @param {string} [value]
-   */
-  askCliModel(cli, path, opts, value) {
+  /** See agent-chat-models.mjs. */
+  askCliModel(cli: string, path: string, opts: { makeDefault: boolean }, value?: string) {
     askCliModel(this, cli, path, opts, value);
   }
 
-  /**
-   * See agent-chat-models.mjs.
-   * @param {AgentProviderConfig} base @param {{ makeDefault: boolean }} opts
-   * @param {string} [value]
-   */
-  askOtherModel(base, opts, value) {
+  /** See agent-chat-models.mjs. */
+  askOtherModel(base: AgentProviderConfig, opts: { makeDefault: boolean }, value?: string) {
     askOtherModel(this, base, opts, value);
   }
 
-  /**
-   * See agent-chat-models.mjs.
-   * @param {AgentProviderConfig} picked
-   * @param {{ makeDefault: boolean, addedCli?: boolean }} opts
-   */
-  usePicked(picked, opts) {
+  /** See agent-chat-models.mjs. */
+  usePicked(picked: AgentProviderConfig, opts: { makeDefault: boolean; addedCli?: boolean }) {
     usePicked(this, picked, opts);
   }
 
@@ -1025,35 +1092,25 @@ export class AgentChatWindow {
     findClis(this);
   }
 
-  /**
-   * See agent-chat-models.mjs.
-   * @param {AgentProviderConfig} provider @param {{ makeDefault?: boolean }} [opts]
-   */
-  remember(provider, opts) {
+  /** See agent-chat-models.mjs. */
+  remember(provider: AgentProviderConfig, opts?: { makeDefault?: boolean }) {
     return remember(this, provider, opts);
   }
 
-  /**
-   * See agent-chat-models.mjs.
-   * @param {AgentProviderConfig} provider
-   */
-  useProvider(provider) {
+  /** See agent-chat-models.mjs. */
+  useProvider(provider: AgentProviderConfig) {
     return useProvider(this, provider);
   }
 
-  /**
-   * See agent-chat-models.mjs.
-   * @param {"anthropic" | "openai"} kind
-   */
-  addProvider(kind) {
+  /** See agent-chat-models.mjs. */
+  addProvider(kind: "anthropic" | "openai") {
     return addProvider(this, kind);
   }
 
   /**
    * The masked key field for `provider` (Behaviour 3); agent-chat-key.mjs.
-   * @param {AgentProviderConfig} provider
    */
-  askKey(provider) {
+  askKey(provider: AgentProviderConfig) {
     askKey(this, provider);
   }
 

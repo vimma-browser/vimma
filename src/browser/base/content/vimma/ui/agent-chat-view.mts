@@ -26,7 +26,8 @@ import { hintEntry, modeHint } from "./agent-chat-nav.mjs";
 import { blockNodes } from "./agent-chat-markdown.mjs";
 import { buildPanelBox } from "./side-panel.mjs";
 
-/** @import { AgentChatServices, AgentChatWindow } from "./agent-chat.mjs" */
+import type { AgentChatServices, AgentChatWindow } from "./agent-chat.mjs";
+import type { Entry } from "../core/agent-chat.mjs";
 
 export const CHAT_ID = "vimma-agent-chat";
 export const CHAT_INPUT_ID = "vimma-agent-chat-input";
@@ -44,9 +45,8 @@ const LIST_HINT = "j k move · Enter open · d delete · n new · / filter · Es
 const MODELS_HINT = "j k move · Enter use · D default · x delete its key · Esc back";
 const SLOT_HINT = "a question waits: answer it here";
 
-/** @param {Document} doc @param {string} tag @param {string} className @param {string} [text] */
-export const el = (doc, tag, className, text = "") => {
-  const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+export const el = (doc: Document, tag: string, className: string, text = "") => {
+  const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
   node.className = className;
   node.textContent = text;
   return node;
@@ -54,9 +54,8 @@ export const el = (doc, tag, className, text = "") => {
 
 /**
  * Why there is no model when config.toml was refused, else null (Behaviour 6).
- * @param {AgentChatServices} services
  */
-export function refused(services) {
+export function refused(services: AgentChatServices) {
   const { errors, file } = services.configRefused();
   return noModelReason(errors, file);
 }
@@ -64,9 +63,8 @@ export function refused(services) {
 /**
  * Redraws the open window from its state: the header, then the key field, a list or the
  * transcript, and the hint line.
- * @param {AgentChatWindow} chat
  */
-export function render(chat) {
+export function render(chat: AgentChatWindow) {
   if (!chat.box || !chat.opened) return;
   const doc = chat.win.document;
   const c =
@@ -87,15 +85,15 @@ export function render(chat) {
   const note = noPricesNote(c?.provider ?? null);
   if (note) lines[1] = `${lines[1]} · ${note}`;
   chat.head.forEach((h, i) => (h.textContent = lines[i] ?? ""));
-  const log = /** @type {HTMLElement} */ (chat.log);
-  const input = /** @type {HTMLTextAreaElement} */ (chat.input);
+  const log = chat.log as HTMLElement;
+  const input = chat.input as HTMLTextAreaElement;
   input.hidden = chat.view !== "chat";
-  const keyBox = /** @type {HTMLElement} */ (chat.keyInput?.parentElement);
+  const keyBox = chat.keyInput?.parentElement as HTMLElement;
   keyBox.hidden = chat.view !== "key";
   if (chat.view === "key") {
-    /** @type {HTMLElement} */ (chat.keyLabel).textContent =
+    (chat.keyLabel as HTMLElement).textContent =
       `API key for ${chat.keyFor?.name ?? ""} (${whereDataGoes(chat.keyFor?.endpoint ?? "")})`;
-    /** @type {HTMLElement} */ (chat.hint).textContent = KEY_HINT;
+    (chat.hint as HTMLElement).textContent = KEY_HINT;
     return;
   }
   if (chat.view !== "chat") {
@@ -123,8 +121,7 @@ export function render(chat) {
       );
     }
     chat.drawn = -1;
-    /** @type {HTMLElement} */ (chat.hint).textContent =
-      chat.view === "list" ? LIST_HINT : MODELS_HINT;
+    (chat.hint as HTMLElement).textContent = chat.view === "list" ? LIST_HINT : MODELS_HINT;
     return;
   }
   log.setAttribute("role", "log");
@@ -163,7 +160,7 @@ export function render(chat) {
       chat.drawnId = c.id;
     }
   }
-  /** @type {HTMLElement} */ (chat.hint).textContent = chat.slot.isOpen
+  (chat.hint as HTMLElement).textContent = chat.slot.isOpen
     ? SLOT_HINT
     : focusedLog(chat)
       ? (modeHint(chat) ?? NORMAL_HINT)
@@ -174,9 +171,8 @@ export function render(chat) {
  * The empty transcript (agent-chat-v2 Behaviour 28, V21): starter tasks and keys as plain lines,
  * none of them an entry, a button or a link, so that `j`, `k`, `Enter` and `y` find nothing to
  * act on and no key sends a task.
- * @param {Document} doc
  */
-function introNodes(doc) {
+function introNodes(doc: Document) {
   const { lead, tasks, keys } = emptyTranscript();
   return [
     el(doc, "div", "vimma-agent-chat-empty", lead),
@@ -197,28 +193,23 @@ function introNodes(doc) {
 
 /**
  * Whether `log` is scrolled to its end, within a few pixels of rounding.
- * @param {HTMLElement} log
  */
-const atEnd = (log) => log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+const atEnd = (log: HTMLElement) => log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
 
-/** @param {AgentChatWindow} chat */
-function focusedLog(chat) {
+function focusedLog(chat: AgentChatWindow) {
   return chat.win.document.activeElement === chat.log;
 }
 
 /**
  * Each reply's drawn Markdown, by entry: the transcript is drawn again on every j, k and step,
  * and a reply is parsed and built once, then copied.
- * @type {WeakMap<import("../core/agent-chat.mjs").Entry, { doc: Document, text: string,
- *   node: Node }>}
  */
-const replies = new WeakMap();
+const replies = new WeakMap<Entry, { doc: Document; text: string; node: Node }>();
 
 /**
  * A reply drawn from its Markdown (Behaviour 13).
- * @param {Document} doc @param {import("../core/agent-chat.mjs").Entry} entry @param {string} text
  */
-function replyNode(doc, entry, text) {
+function replyNode(doc: Document, entry: Entry, text: string) {
   let drawn = replies.get(entry);
   if (!drawn || drawn.doc !== doc || drawn.text !== text) {
     const reply = el(doc, "div", "vimma-agent-chat-line vimma-agent-chat-md");
@@ -233,10 +224,8 @@ function replyNode(doc, entry, text) {
  * One transcript entry: a label line, then its lines, indented (B19); an agent's reply drawn
  * from its Markdown (Behaviour 13); its detail below it while `open` (#1696). `data-text`, what
  * `y` copies, is the entry as written, a reply's Markdown included, with its detail.
- * @param {Document} doc @param {import("../core/agent-chat.mjs").Entry} entry
- * @param {boolean} selected @param {boolean} [open]
  */
-export function entryNode(doc, entry, selected, open = false) {
+export function entryNode(doc: Document, entry: Entry, selected: boolean, open = false) {
   const view = entryView(entry);
   const node = el(doc, "div", `vimma-agent-chat-entry vimma-agent-chat-${view.tone}`);
   const text = view.lines.join("\n");
@@ -260,9 +249,8 @@ export function entryNode(doc, entry, selected, open = false) {
 
 /**
  * Builds the window's box once and keeps its parts on `chat`.
- * @param {AgentChatWindow} chat
  */
-export function build(chat) {
+export function build(chat: AgentChatWindow) {
   const { box, header, list } = buildPanelBox(chat.win, {
     id: CHAT_ID,
     label: "Built-in agent",
@@ -290,7 +278,7 @@ export function build(chat) {
     if (chat.view === "chat" && chat.follow) log.scrollTop = log.scrollHeight;
   }).observe(log);
   const slotBox = el(doc, "div", "vimma-agent-chat-slotbox");
-  const input = /** @type {HTMLTextAreaElement} */ (doc.createElementNS(HTML_NS, "textarea"));
+  const input = doc.createElementNS(HTML_NS, "textarea") as HTMLTextAreaElement;
   input.id = CHAT_INPUT_ID;
   input.className = "vimma-agent-chat-input";
   input.rows = 3;
@@ -305,7 +293,7 @@ export function build(chat) {
   log.after(slotBox, input, keyBox);
   chat.keyInput = keyInput;
   chat.keyLabel = keyLabel;
-  chat.hint = /** @type {HTMLElement} */ (box.querySelector(".vimma-panel-hint"));
+  chat.hint = box.querySelector(".vimma-panel-hint") as HTMLElement;
   chat.box = box;
   chat.log = log;
   chat.slotBox = slotBox;
@@ -313,7 +301,7 @@ export function build(chat) {
   // Focus coming into the window from outside arms the slot's question again (security.md
   // M4, M43): a key typed on the way in, meant for the input, never answers it.
   box.addEventListener("focusin", (e) => {
-    const from = /** @type {Node | null} */ (e.relatedTarget);
+    const from = e.relatedTarget as Node | null;
     if (!from || !box.contains(from)) chat.host.rearm();
   });
   input.addEventListener("focus", () => chat.render());
