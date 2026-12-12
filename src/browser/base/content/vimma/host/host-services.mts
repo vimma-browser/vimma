@@ -60,7 +60,7 @@ interface Services {
    */
   agentChat: AgentChatService;
   /**
-   * ctl/AgentDownloads.sys.mjs's test (docs/security/12-agents-mcp.md M11): the downloads picker
+   * ctl/AgentDownloads.sys.mts's test (docs/security/12-agents-mcp.md M11): the downloads picker
    * opens, retries, unblocks and follows none
    */
   isAgentDownload: (download: {

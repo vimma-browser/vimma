@@ -1729,7 +1729,7 @@ interface ContentPermissionIntegration {
 
 // engine/toolkit/components/downloads/DownloadCore.sys.mjs: a Download, with the members of its
 // DownloadSource, DownloadTarget and DownloadSaver that Vimma's agent downloads read
-// (ctl/AgentDownloads.sys.mjs). The saver is a DownloadCopySaver or, for a helper-app download,
+// (ctl/AgentDownloads.sys.mts). The saver is a DownloadCopySaver or, for a helper-app download,
 // a DownloadLegacySaver, which alone has `request` (its channel, null until it starts) and
 // `deferExecuted`. It is what Downloads.getList's lists hold: a session download.
 interface FirefoxDownload extends SessionDownload {
@@ -1783,7 +1783,7 @@ interface nsIHelperAppLauncher {
   promptForSaveDestination(): void;
   saveDestinationAvailable(file: { readonly path: string } | null): void;
 }
-// The modules ctl/AgentDownloads.sys.mjs reads lazily, named here and not there:
+// The modules ctl/AgentDownloads.sys.mts reads lazily, named here and not there:
 // tools/security/test/chrome-source.test.ts pins every mention of the process module in it.
 type AgentDownloadsLazy = Lazy<
   | "DownloadPaths"
@@ -2424,7 +2424,7 @@ interface DownloadsModule {
   getList(type: string): Promise<DownloadList<FirefoxDownload>>;
   createDownload(properties: { source: string; target: string }): Promise<SessionDownload>;
   // A download that has already succeeded, as a restored session's (kPlainSerializableDownloadProperties):
-  // no saver runs for it (ctl/AgentDownloads.sys.mjs lists a file Vimma wrote this way).
+  // no saver runs for it (ctl/AgentDownloads.sys.mts lists a file Vimma wrote this way).
   createDownload(properties: {
     source: { url: string };
     target: { path: string };

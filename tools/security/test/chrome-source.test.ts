@@ -163,13 +163,13 @@ describe("chrome code", () => {
     // runProgram is the call's only way in: each caller passes a found scanner and a builder's
     // fixed arguments.
     expect([...text.matchAll(/runProgram\((?:[^()]|\([^()]*\))*\)/g)].map((m) => m[0])).toEqual([
-      "runProgram(program, args)",
+      "runProgram(\n  program: string,\n  args: string[],\n)",
       "runProgram(program, args)",
       "runProgram(clamd.path, clamdArguments(clamd.conf, path))",
       "runProgram(clam, clamArguments(path))",
     ]);
     expect(text.match(/definitionsProblem\((?:[^()]|\([^()]*\))*\)/g)).toEqual([
-      "definitionsProblem(program, args)",
+      "definitionsProblem(program: string, args: string[])",
       "definitionsProblem(clamd.path, clamVersionArguments(clamd.conf))",
       "definitionsProblem(clam, clamVersionArguments())",
     ]);
@@ -357,7 +357,7 @@ describe("chrome code", () => {
     ]);
     expect(text).toContain('const LSTAT = { aarch64: "lstat", x86_64: "lstat$INODE64" };');
     expect(text.match(/const symbol = [^;]*;/g)).toEqual([
-      "const symbol = LSTAT[/** @type {keyof typeof LSTAT} */ (arch)];",
+      "const symbol = LSTAT[arch as keyof typeof LSTAT];",
     ]);
   });
 
@@ -376,7 +376,7 @@ describe("chrome code", () => {
     const at = (h: string) => h.replace(/:\d+:/, ":");
     expect(all.filter((h) => !h.startsWith(`${OPS}:`)).map(at)).toEqual([
       // The agent rule's override and its delegation to Firefox's own launchDownload (M12).
-      `${AGENT}: launchDownload(download, options) {`,
+      `${AGENT}: launchDownload(download: FirefoxDownload, options: unknown) {`,
       `${AGENT}: return super.launchDownload(download, options);`,
       // The toolbar's own method, not nsIFile.reveal.
       `${TOOLBAR}: this.reveal(shown);`,

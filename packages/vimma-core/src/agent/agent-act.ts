@@ -6,7 +6,7 @@
  * Agents acting on a page of the agent workspace (docs/specs/mcp-forms.md). Pure: the element
  * list `vimma_elements` returns (F2-F7; security.md M25, M31), with its labels and caps, and what
  * `vimma_activate` will click (F8-F10, F15; M26, M28, M29). The browser collects the elements
- * (ctl/AgentAct.sys.mjs) and wraps the list in the untrusted-content delimiters; every string in
+ * (ctl/AgentAct.sys.mts) and wraps the list in the untrusted-content delimiters; every string in
  * it is the page's.
  */
 
