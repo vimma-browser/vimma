@@ -190,10 +190,14 @@ addTidyTask(async function test_the_transcript_says_yes_to_a_new_site_after_a_no
     ["denied", "asked → yes"],
     "the no is denied and the yes is a yes",
   );
-  Assert.equal(
-    agentTabs().filter((t) => t.linkedBrowser.currentURI.spec.endsWith("?product=1")).length,
-    1,
+  // vimma_open returns once the tab is opened, before its load commits: wait for the address.
+  await until(
+    () => agentTabs().some((t) => t.linkedBrowser.currentURI.spec.endsWith("?product=1")),
     "the open the user allowed ran",
+  );
+  Assert.ok(
+    !agentTabs().some((t) => t.linkedBrowser.currentURI.spec.endsWith("?q=oat+drink")),
+    "the open the user denied did not",
   );
 });
 
