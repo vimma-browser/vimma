@@ -29,7 +29,14 @@ import {
   splitPath,
   tableNameProblem,
 } from "./bookmarks-file.ts";
-import { parseToml, locateKeys, sameTomlValue, tomlLiteral, valueEnd } from "./toml.ts";
+import {
+  parseToml,
+  locateKeys,
+  multilineEnd,
+  sameTomlValue,
+  tomlLiteral,
+  valueEnd,
+} from "./toml.ts";
 
 import type { Base, BaseEntry, BookmarksSource } from "./bookmarks-file.ts";
 import type { BookmarkletsSetting } from "../ui/bookmarks.ts";
@@ -232,6 +239,8 @@ export function scanBookmarkLines(
   const parsed = parseToml(text, { integersAsBigInt: true });
   if (!parsed.ok) return { error: `line ${parsed.error.line}: ${parsed.error.message}` };
   const rows = text.split("\n");
+  const starts = [0];
+  for (const row of rows) starts.push(starts[starts.length - 1]! + row.length + 1);
   const lineOf = locateKeys(text);
   const tables: ScanTable[] = [];
   const section = parsed.value.bookmarks;
@@ -255,11 +264,10 @@ export function scanBookmarkLines(
         const path = splitPath(key, MAX_BOOKMARK_DEPTH);
         if (vs < 0 || !path) return { error: `line ${at}: not a "path" = "URL" line` };
         let end = at;
-        const delim = row.slice(vs, vs + 3);
-        if ((delim === '"""' || delim === "'''") && row.indexOf(delim, vs + 3) < 0) {
-          // Stryker disable next-line StringLiteral: the text parsed, so its closing quotes come
-          while (end < rows.length && !(rows[end] ?? "").includes(delim)) end++;
-          end++;
+        if (row.startsWith('"""', vs) || row.startsWith("'''", vs)) {
+          // The parser's own scan of the string: `\"""` in a basic string closes nothing.
+          const from = starts[at - 1]! + vs;
+          end += text.slice(from, multilineEnd(text, from)).split("\n").length - 1;
         }
         lines.push({
           line: at,

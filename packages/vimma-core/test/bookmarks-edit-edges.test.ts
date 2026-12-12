@@ -1220,3 +1220,92 @@ describe("the key and header readers on rows that are not what they look for", (
     );
   });
 });
+
+describe("multi-line strings end where TOML ends them", () => {
+  // An escaped `\"""` in a basic multi-line string is content, not its end.
+  const escaped = [
+    "[bookmarks.a]",
+    '"m" = """',
+    'https://m/?q=\\"""',
+    'x"""',
+    '"o" = """https://o/?q=\\"""',
+    'y"""',
+    '"z" = "https://z/"',
+    "[bookmarks.b]",
+    '"y" = "https://y/"',
+    "",
+  ].join("\n");
+
+  test('an escaped \\""" inside the value: the line ends at the real closing quotes', () => {
+    const s = scanBookmarkLines(escaped);
+    if ("error" in s) throw new Error(s.error);
+    expect(s.tables[0]?.lines.map((l) => [l.line, l.end, l.value])).toEqual([
+      [2, 4, 'https://m/?q="""\nx'],
+      [5, 6, 'https://o/?q="""\ny'],
+      [7, 7, "https://z/"],
+    ]);
+  });
+
+  test('an edit of a file with an escaped \\""" removes and moves the whole value', () => {
+    const r = editBookmarks(
+      escaped,
+      "bookmarks.toml",
+      { op: "remove", table: "a", kind: "bookmark", path: ["m"] },
+      { bookmarklets: "none" },
+    );
+    if (!r.ok) throw new Error(r.error);
+    expect(r.text).toBe(escaped.replace('"m" = """\nhttps://m/?q=\\"""\nx"""\n', ""));
+    expect(lines(escaped, [{ op: "remove", line: 5 }])).toBe(
+      escaped.replace('"o" = """https://o/?q=\\"""\ny"""\n', ""),
+    );
+    expect(lines(escaped, [{ op: "move", line: 2, table: "b" }])).toBe(
+      [
+        "[bookmarks.a]",
+        '"o" = """https://o/?q=\\"""',
+        'y"""',
+        '"z" = "https://z/"',
+        "[bookmarks.b]",
+        '"y" = "https://y/"',
+        '"m" = """',
+        'https://m/?q=\\"""',
+        'x"""',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("up to two quotes before the closing ones, escaped backslashes, and literal strings", () => {
+    const text = [
+      "[bookmarks.a]",
+      '"q1" = """',
+      'https://q1/""""',
+      '"q2" = """https://q2/',
+      '"""""',
+      '"bs" = """',
+      'https://bs/\\\\"""',
+      '"nl" = """\\',
+      "  https://nl/\\",
+      '  """',
+      "\"l1\" = '''",
+      "https://l1/\\'''",
+      "\"l2\" = '''https://l2/",
+      "'''''",
+      '"z" = "https://z/"',
+      "",
+    ].join("\n");
+    const s = scanBookmarkLines(text);
+    if ("error" in s) throw new Error(s.error);
+    expect(s.tables[0]?.lines.map((l) => [l.line, l.end, l.value])).toEqual([
+      [2, 3, 'https://q1/"'],
+      [4, 5, 'https://q2/\n""'],
+      [6, 7, "https://bs/\\"],
+      [8, 10, "https://nl/"],
+      [11, 12, "https://l1/\\"],
+      [13, 14, "https://l2/\n''"],
+      [15, 15, "https://z/"],
+    ]);
+    expect(lines(text, [{ op: "remove", line: 8 }])).toBe(
+      text.replace('"nl" = """\\\n  https://nl/\\\n  """\n', ""),
+    );
+  });
+});
