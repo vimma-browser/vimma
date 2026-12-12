@@ -28,7 +28,6 @@ export class OpenMenus {
   handleEvent(e: Event) {
     // A popup in a shadow tree reaches the window retargeted to its host.
     const popup = e.originalTarget as XULPopupElement;
-
     if (popup.localName === "menupopup") this.popups.add(popup);
   }
 

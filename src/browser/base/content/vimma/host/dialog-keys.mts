@@ -311,7 +311,6 @@ export class DialogKeys {
     const accept = state.dialog.getButton("accept");
     const cancel = state.dialog.getButton("cancel");
     const focused = doc.activeElement as Partial<HTMLInputElement> | null;
-
     const result = dialogKey(key, {
       // Firefox keeps the main button disabled until its window has had focus for a while
       // (PromptUtils.sys.mjs, EnableDelayHelper), or until an application is picked

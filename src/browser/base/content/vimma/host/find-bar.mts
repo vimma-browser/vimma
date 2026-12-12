@@ -100,7 +100,6 @@ export function watchFindBars(win: BrowserWindow): () => void {
   const onInit = (e: Event) => {
     // TabFindInitialized is dispatched on the tab (Tabbrowser.getFindBar).
     const findbar = win.gBrowser.getCachedFindBar(e.target as MozTabbrowserTab);
-
     if (findbar) decorate(findbar);
   };
   win.addEventListener("TabFindInitialized", onInit, true);

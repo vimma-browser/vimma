@@ -136,7 +136,6 @@ export const LoginGuard = {
     // Automation only (Cu.isInAutomation, read as restart.mjs does): a release keeps its wait.
     const inAutomation =
       (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
-
     if (inAutomation) waitForTests = ms;
   },
 };

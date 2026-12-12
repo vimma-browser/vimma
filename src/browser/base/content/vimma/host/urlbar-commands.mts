@@ -165,7 +165,6 @@ export class UrlbarCommands {
   destroy() {
     this.win.removeEventListener("focusin", this.onFocus, true);
     const bar = this.bar as Partial<UrlbarInput> | null;
-
     // Only while ours are still there: a wrapper someone added over them stays.
     if (bar && this.wrapped) {
       if (bar.handleCommand === this.wrapped.handleCommand) delete bar.handleCommand;

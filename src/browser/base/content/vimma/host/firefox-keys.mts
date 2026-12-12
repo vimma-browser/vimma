@@ -296,7 +296,6 @@ function isMenuKeyRecord(r: MutationRecord) {
   if (r.type === "attributes") return true;
   return [...r.addedNodes].some((n) => {
     const el = n as Element;
-
     return el.nodeType === 1 && (el.hasAttribute("key") || !!el.querySelector("menuitem[key]"));
   });
 }
