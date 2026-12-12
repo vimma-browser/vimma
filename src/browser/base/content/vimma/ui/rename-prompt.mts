@@ -429,7 +429,7 @@ export class RenamePrompt {
     if (statusBar) statusBar.before(container);
     else if (browser) browser.after(container);
     else doc.body.append(container);
-    // The panel's height as a long question wraps, for the notice above it (as ui/cmdline.mjs).
+    // The panel's height as a long question wraps, for the notice above it (as ui/cmdline.mts).
     const Observer = (this.win as BrowserWindow & { ResizeObserver: typeof ResizeObserver })
       .ResizeObserver;
     this.resizeObserver = new Observer(() => {

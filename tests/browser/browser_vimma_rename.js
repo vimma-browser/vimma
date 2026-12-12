@@ -30,7 +30,7 @@ registerCleanupFunction(() => {
 
 /** @param {string} id */
 const $ = (id) => document.getElementById(id);
-/** The prompt's field (rename-prompt.mjs makes an <input>), which a test reads while the prompt is open. */
+/** The prompt's field (rename-prompt.mts makes an <input>), which a test reads while the prompt is open. */
 const input = () => /** @type {HTMLInputElement} */ ($(INPUT_ID));
 const promptOpen = () => !!$(PROMPT_ID) && !(/** @type {HTMLElement} */ ($(PROMPT_ID)).hidden);
 const titleSegment = () =>
@@ -94,7 +94,7 @@ add_task(async function prefix_shift_t_prompts_and_enter_sets_the_label() {
 
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("g");
-  // picker.mjs makes a <dialog>. A missing picker, row or title throws below, as before.
+  // picker.mts makes a <dialog>. A missing picker, row or title throws below, as before.
   const picker = /** @type {HTMLDialogElement} */ ($("vimma-picker"));
   Assert.ok(picker?.open, "the picker opens");
   const row = /** @type {Element} */ (

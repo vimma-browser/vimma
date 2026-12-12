@@ -156,7 +156,7 @@ add_task(async function panel_close_active_tab_closes_the_shown_tab_and_keeps_th
   Assert.ok(isOpen(), "the panel stays open");
   Assert.equal(selectedTitle(), "cat-one", "the highlight stays on cat-one");
   // Firefox focuses the next tab's page after the switch; the panel takes focus back
-  // (side-panel.mjs, onSwitchDone).
+  // (side-panel.mts, onSwitchDone).
   await until(() => panel()?.contains(document.activeElement), "the panel keeps focus");
 
   // On the active row the highlight moves on, as x moves it.

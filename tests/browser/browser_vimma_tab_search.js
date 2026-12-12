@@ -50,7 +50,7 @@ registerCleanupFunction(async () => {
 });
 
 /**
- * An option of the picker: ui/picker.mjs gives each its item's id.
+ * An option of the picker: ui/picker.mts gives each its item's id.
  * @typedef {HTMLElement & { dataset: DOMStringMap & { id: string } }} PickerRow
  */
 

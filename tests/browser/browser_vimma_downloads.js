@@ -155,7 +155,7 @@ const selectedTitle = () =>
 const headings = () =>
   [...(picker()?.querySelectorAll(".vimma-picker-heading") ?? [])].map((h) => h.textContent);
 const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
-/** The `y/N` line at the window's foot (ui/rename-prompt.mjs). */
+/** The `y/N` line at the window's foot (ui/rename-prompt.mts). */
 const promptOpen = () => document.getElementById("vimma-rename")?.hidden === false;
 const promptText = () =>
   document.getElementById("vimma-rename")?.querySelector(".vimma-cmdline-prompt")?.textContent ??

@@ -454,10 +454,10 @@ The modules Firefox loads from `src/browser/base/content/vimma/` are moving from
 JSDoc to `.mts`, one slice per pull request (#2174,
 [ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
 `split/`, `setup/`, `agent/`, `workspaces/`, live grep's `actors/grep-matcher.mts` and
-`actors/grep-worker.mts`, and the bars and overlays in `ui/` (the status bar, tab line, toolbar,
-tab strip, theme, notices, hints, help, live grep's dialog and the bookmarks toolbar) are
-converted; every other module is still `.mjs` with JSDoc and is listed in
-`tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
+`actors/grep-worker.mts`, and in `ui/` the bars and overlays (the status bar, tab line, toolbar,
+tab strip, theme, notices, hints, help, live grep's dialog and the bookmarks toolbar), the command
+line, the side panel, the pickers and the prompts are converted; every other module is still
+`.mjs` with JSDoc and is listed in `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
 mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay JavaScript
 (ADR-028, decision 15).
 

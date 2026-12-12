@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /* The prefix+g goto picker (tab search), prefix+w workspace and prefix+e add-on pickers
-   (ui/picker.mjs): the help overlay's look (help-overlay.css), theme tokens when the status bar
+   (ui/picker.mts): the help overlay's look (help-overlay.css), theme tokens when the status bar
    has loaded them, legible system colours otherwise. */
 
 .vimma-picker {

@@ -43,7 +43,7 @@ const shownPanel = () => /** @type {HTMLElement} */ (panel());
 const isOpen = () => !!panel() && !shownPanel().hidden && BrowserTestUtils.isVisible(shownPanel());
 /** The panel's list, which the open panel has; with none, reading it throws, as before. */
 const list = () => /** @type {Element} */ (shownPanel().querySelector("[role=listbox]"));
-/** The panel's rows (side-panel.mjs makes each an <li>). */
+/** The panel's rows (side-panel.mts makes each an <li>). */
 const rows = () => [
   .../** @type {NodeListOf<HTMLElement> | never[]} */ (
     panel()?.querySelectorAll("[role=option]") ?? []

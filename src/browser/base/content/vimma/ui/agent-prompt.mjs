@@ -199,7 +199,7 @@ export class AgentPrompt {
     else doc.body.append(container);
     this.atFoot = !parent;
     if (this.atFoot) {
-      // The panel's height as it wraps, for the notice above it (as ui/cmdline.mjs does).
+      // The panel's height as it wraps, for the notice above it (as ui/cmdline.mts does).
       const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
         this.win
       ).ResizeObserver;
