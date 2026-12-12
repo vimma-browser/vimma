@@ -232,6 +232,8 @@ interface VimmaModules {
       checkGoogleSafeBrowsingKey(provider: string): boolean | "";
     };
   };
+  // The same module where Firefox 163 ships it.
+  "moz-src:///toolkit/components/url-classifier/SafeBrowsing.sys.mjs": VimmaModules["resource://gre/modules/SafeBrowsing.sys.mjs"];
   // engine/toolkit/modules/ShortcutUtils.sys.mjs: the system action a key event triggers, or
   // undefined.
   "resource://gre/modules/ShortcutUtils.sys.mjs": {

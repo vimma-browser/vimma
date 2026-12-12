@@ -863,8 +863,6 @@ interface LazyModules {
   UrlbarSearchUtils: {
     tokenAliasEngines(): Promise<{ engine: SearchEngine; tokenAliases: string[] }[]>;
   };
-  // The agent's downloads and the agent pages' hooks: types/firefox-downloads.d.ts.
-  ctypes: CtypesModule;
   // engine/uriloader/exthandler/ContentDispatchChooser.sys.mjs and toolkit/mozapps/downloads/
   // HelperAppDlg.sys.mjs: the classes the agent's wrappers construct and fall back to.
   nsContentDispatchChooser: new () => ContentDispatchChooser;
@@ -1791,7 +1789,6 @@ type AgentDownloadsLazy = Lazy<
   | "FileUtils"
   | "Integration"
   | "Subprocess"
-  | "ctypes"
   | "clearInterval"
   | "clearTimeout"
   | "setInterval"

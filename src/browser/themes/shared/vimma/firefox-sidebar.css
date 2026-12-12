@@ -34,6 +34,11 @@
    * ghost buttons do. */
   --button-background-color-selected: var(--vimma-selection) !important;
   --button-text-color-selected: var(--vimma-fg-bright) !important;
+  /* Firefox 163 makes the launcher's buttons toolbar moz-buttons, whose selected state has
+   * tokens of its own (Nova's ghost-active fill and text). */
+  --button-background-color-toolbar-selected: var(--vimma-selection) !important;
+  --button-text-color-toolbar-selected: var(--vimma-fg-bright) !important;
+  --button-border-color-toolbar-selected: transparent !important;
   --button-background-color-hover: color-mix(in srgb, currentColor 17%, transparent) !important;
   --button-background-color-active: color-mix(in srgb, currentColor 30%, transparent) !important;
   /* Nova also borders a non-ghost button in --color-accent-primary, resolved on the root, so

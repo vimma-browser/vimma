@@ -131,6 +131,8 @@ interface XPCOMInterfaces {
   nsIZipReader: nsIJSIID<nsIZipReader>;
 }
 interface nsIResProtocolHandler extends nsISupports {
+  /** Whether `root` (a resource:// host) is registered. */
+  hasSubstitution(root: string): boolean;
   resolveURI(uri: nsIURI): string;
 }
 interface nsIFileURL extends nsIURI {

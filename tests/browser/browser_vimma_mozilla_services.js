@@ -147,6 +147,9 @@ function shipsFile(url) {
   const handler = Cc["@mozilla.org/network/protocol;1?name=resource"].getService(
     Ci.nsIResProtocolHandler,
   );
+  // Firefox 163 removes Normandy whole, its resource://normandy/ host with it: resolveURI throws
+  // NS_ERROR_NOT_AVAILABLE for a host nothing registers.
+  if (!handler.hasSubstitution(Services.io.newURI(url).host)) return false;
   const resolved = Services.io.newURI(handler.resolveURI(Services.io.newURI(url)));
   if (resolved.schemeIs("file")) return resolved.QueryInterface(Ci.nsIFileURL).file.exists();
   // A packaged build: jar:file:///…/omni.ja!/modules/…
@@ -162,7 +165,8 @@ function shipsFile(url) {
 
 add_task(async function test_normandy_and_nimbus_do_not_run() {
   const recipeRunnerUrl = "resource://normandy/lib/RecipeRunner.sys.mjs";
-  // Firefox 162 removes Normandy's recipe runner (Mozilla bug 2059780): nothing is left to run.
+  // Firefox 162 removes Normandy's recipe runner (Mozilla bug 2059780), and 163 the rest of
+  // Normandy: nothing is left to run.
   if (!shipsFile(recipeRunnerUrl)) {
     Assert.ok(true, "Firefox has no Normandy recipe runner");
     checkNimbusIsOff();

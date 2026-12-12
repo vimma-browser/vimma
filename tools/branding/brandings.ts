@@ -34,6 +34,15 @@ export const RENAME: Readonly<Record<string, string>> = Object.freeze({
   "-screenshots-brand-name": "Screenshots",
 });
 
+/**
+ * Renamed terms upstream may lack: Firefox 163 removes these two, and its strings name the
+ * features without a brand. They leave RENAME with the bump to 163.
+ */
+export const OPTIONAL: readonly string[] = Object.freeze([
+  "-translations-brand-name",
+  "-screenshots-brand-name",
+]);
+
 /** Mozilla's own products and services, whose names stay as upstream has them. */
 export const KEEP: readonly string[] = Object.freeze([
   "-monitor-brand-name",
@@ -92,7 +101,7 @@ export function generate(upstream: string): string {
     );
   }
   const present = new Set([...upstream.matchAll(TERM)].map((m) => m[1]));
-  const gone = Object.keys(RENAME).filter((term) => !present.has(term));
+  const gone = Object.keys(RENAME).filter((term) => !present.has(term) && !OPTIONAL.includes(term));
   if (gone.length > 0) {
     throw new Error(`brandings.ftl: upstream no longer defines ${gone.join(", ")}; update RENAME`);
   }

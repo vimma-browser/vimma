@@ -66,7 +66,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
   Integration: "resource://gre/modules/Integration.sys.mjs",
   Subprocess: "resource://gre/modules/Subprocess.sys.mjs",
-  ctypes: "resource://gre/modules/ctypes.sys.mjs",
   clearInterval: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
@@ -591,12 +590,24 @@ function socketOwner(path: string): FileOwner | null {
 }
 
 /**
+ * js-ctypes. Firefox 163 ships its module at moz-src:///toolkit/components/ctypes/ctypes.sys.mjs
+ * (MOZ_SRC_FILES) and no longer at resource://gre/modules/; importing a URL the build lacks
+ * throws, and crashes a test build ("Missing chrome or resource URLs"). The resource URL goes
+ * with the bump to 163.
+ */
+function jsctypes(): CtypesModule {
+  return Services.vc.compare(Services.appinfo.version, "163.0a1") < 0
+    ? ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs").ctypes
+    : ChromeUtils.importESModule("moz-src:///toolkit/components/ctypes/ctypes.sys.mjs").ctypes;
+}
+
+/**
  * statx(2) from glibc. statx is used, not stat, because struct statx has one layout on every
  * architecture (linux/include/uapi/linux/stat.h), where struct stat differs between x86_64 and
  * aarch64.
  */
 function statxOwner(path: string): FileOwner | null {
-  const ctypes = lazy.ctypes;
+  const ctypes = jsctypes();
   let libc: CLibrary | undefined;
   try {
     libc = ctypes.open("libc.so.6");
@@ -652,7 +663,7 @@ function statxOwner(path: string): FileOwner | null {
  * of another size, gives null.
  */
 function lstatOwner(path: string): FileOwner | null {
-  const ctypes = lazy.ctypes;
+  const ctypes = jsctypes();
   let libc: CLibrary | undefined;
   try {
     // XPCOMABI throws when it is not known.
@@ -699,7 +710,7 @@ function lstatOwner(path: string): FileOwner | null {
 function readLink(path: string): string | null {
   const os = Services.appinfo.OS;
   if (os !== "Linux" && os !== "Darwin") return null;
-  const ctypes = lazy.ctypes;
+  const ctypes = jsctypes();
   let libc: CLibrary | undefined;
   try {
     // An absolute path on macOS, as in lstatOwner: dyld searches the working directory too.

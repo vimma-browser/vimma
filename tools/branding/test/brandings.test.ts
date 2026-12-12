@@ -8,7 +8,15 @@
 // engine/ and skips those checks.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { GENERATED, KEEP, RENAME, generate, readUpstream, undecidedTerms } from "../brandings.ts";
+import {
+  GENERATED,
+  KEEP,
+  OPTIONAL,
+  RENAME,
+  generate,
+  readUpstream,
+  undecidedTerms,
+} from "../brandings.ts";
 
 const FIXTURE = `# License header.
 
@@ -62,9 +70,23 @@ describe("generate", () => {
     expect(generate(text)).toContain("-firefox-enterprise-brand-name = Firefox Enterprise\n");
   });
 
+  it("accepts an upstream without the terms Firefox 163 removes", () => {
+    // Firefox 163 drops -translations-brand-name and -screenshots-brand-name: its strings say
+    // Translations and Screenshots without a brand.
+    const text = FIXTURE.replace(/^-(translations|screenshots)-brand-name = .*\n/gm, "");
+    const out = generate(text);
+    expect(out).not.toContain("-translations-brand-name");
+    expect(out).not.toContain("-screenshots-brand-name");
+    expect(out).toContain("-firefox-home-brand-name = Start Page\n");
+  });
+
   it("refuses a renamed term that upstream no longer has", () => {
     const text = FIXTURE.replace("-firefox-home-brand-name = Firefox Home\n", "");
     expect(() => generate(text)).toThrow(/-firefox-home-brand-name/);
+  });
+
+  it("lets only renamed terms be missing", () => {
+    for (const term of OPTIONAL) expect(Object.keys(RENAME)).toContain(term);
   });
 
   it("decides each term once", () => {
