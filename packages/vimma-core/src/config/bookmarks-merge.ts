@@ -6,7 +6,7 @@
  * bookmarks.toml's outside write-back (docs/specs/bookmarks-file.md, Delivery slice 3), pure: the
  * three-way merge (D4) of what Places holds now (a change made in the Library, by Sync, an import
  * or a restore) with the bookmarks file and the base, written as one edit of the file's lines
- * (D10, Behaviour 13). The host (config/BookmarksFile.sys.mjs) writes the edit, saves the base,
+ * (D10, Behaviour 13). The host (config/BookmarksFile.sys.mts) writes the edit, saves the base,
  * and then runs the mirror's plan (bookmarks-file.ts), which brings Places to the merged file.
  *
  * Per item, by its guid in the base: a change on one side only is taken; when both sides changed
