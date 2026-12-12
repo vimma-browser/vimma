@@ -45,7 +45,7 @@ export function onStartPage(win: BrowserWindow | null | undefined) {
 /**
  * Whether `event` is an Enter the user pressed that the command line itself would run: not
  * synthesized by a script, not mid-composition, and with no modifier but shift (the line
- * ignores ctrl, alt and meta+Enter: ui/cmdline.mjs onKeyDown).
+ * ignores ctrl, alt and meta+Enter: ui/cmdline.mts onKeyDown).
  */
 export function runsLine(event: Event | null | undefined) {
   if (!event?.isTrusted || event.type !== "keydown") return false;

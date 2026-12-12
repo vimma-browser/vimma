@@ -131,7 +131,7 @@ const promptPanel = () => /** @type {XULPopupElement} */ (PopupNotifications.pan
 const promptEl = () =>
   /** @type {MozPopupNotification} */ (PopupNotifications.panel.firstElementChild);
 /**
- * A prompt's keys line (toolbar.mjs adds it), null before the first.
+ * A prompt's keys line (toolbar.mts adds it), null before the first.
  * @param {Element} n
  */
 const hintOf = (n) => n.querySelector(".vimma-prompt-keys");
@@ -1431,7 +1431,7 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
   const ID = "toolbar-popup@vimma.test";
   const pick = async () => {
     prefix("e");
-    // picker.mjs makes a <dialog>.
+    // picker.mts makes a <dialog>.
     const pickerEl = () => /** @type {HTMLDialogElement | null} */ ($("vimma-addon-picker"));
     await until(() => pickerEl()?.open, "the add-on picker");
     const picker = found(pickerEl());

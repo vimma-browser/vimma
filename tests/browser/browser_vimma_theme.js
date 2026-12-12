@@ -156,7 +156,7 @@ async function assertSurfacesFollowTheTheme(label) {
 }
 
 /**
- * Shows the toast (ui/notice.mjs) and checks what it paints, not its variables: its surface,
+ * Shows the toast (ui/notice.mts) and checks what it paints, not its variables: its surface,
  * text and border are the tokens Vimma's other surfaces use, not the system's Canvas colours.
  * @param {string} label  which theme, for the messages
  */

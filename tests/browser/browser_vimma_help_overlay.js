@@ -46,7 +46,7 @@ function isShown() {
   return !!o && o.open && BrowserTestUtils.isVisible(o);
 }
 
-/** The filter field (help-overlay.mjs makes an <input>); null in an overlay without one. */
+/** The filter field (help-overlay.mts makes an <input>); null in an overlay without one. */
 function filterInput() {
   return shown().querySelector("input");
 }
@@ -61,7 +61,7 @@ function found(node) {
 }
 
 /**
- * An action's row (help-overlay.mjs makes each a <div>).
+ * An action's row (help-overlay.mts makes each a <div>).
  * @param {Element} dialog
  * @param {string} name
  */

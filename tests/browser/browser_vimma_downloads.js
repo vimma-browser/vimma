@@ -155,7 +155,7 @@ const selectedTitle = () =>
 const headings = () =>
   [...(picker()?.querySelectorAll(".vimma-picker-heading") ?? [])].map((h) => h.textContent);
 const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
-/** The `y/N` line at the window's foot (ui/rename-prompt.mjs). */
+/** The `y/N` line at the window's foot (ui/rename-prompt.mts). */
 const promptOpen = () => document.getElementById("vimma-rename")?.hidden === false;
 const promptText = () =>
   document.getElementById("vimma-rename")?.querySelector(".vimma-cmdline-prompt")?.textContent ??
@@ -489,7 +489,7 @@ add_task(async function test_the_picker_is_on_by_default_in_help_and_the_command
   const tab = await pageTab();
   // Its help row is listed beside `downloads` (the Library).
   prefix("?", { shiftKey: true });
-  // ui/help-overlay.mjs makes it a <dialog>.
+  // ui/help-overlay.mts makes it a <dialog>.
   const help = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
   await until(() => !!help()?.open, "the help overlay opens");

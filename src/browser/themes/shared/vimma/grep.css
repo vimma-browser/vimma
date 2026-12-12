@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Live grep (ui/grep.mjs, docs/specs/live-grep.md decision 5): Telescope's horizontal layout,
-   80 % of the window's width over the page area's full height (ui/grep.mjs sets
+/* Live grep (ui/grep.mts, docs/specs/live-grep.md decision 5): Telescope's horizontal layout,
+   80 % of the window's width over the page area's full height (ui/grep.mts sets
    --vimma-grep-top and --vimma-grep-height from it, so the dialog follows the toolbar), the scope
    and the results above the prompt with the best result at the bottom, the preview on the
    right, hidden below 900 pixels. Theme tokens when the status bar has loaded them, legible
@@ -147,7 +147,7 @@
     text-overflow: ellipsis;
   }
 
-  /* The line takes the room the frame's host leaves; ui/grep.mjs fits it to that room. */
+  /* The line takes the room the frame's host leaves; ui/grep.mts fits it to that room. */
   & .vimma-grep-where {
     display: flex;
     min-width: 0;

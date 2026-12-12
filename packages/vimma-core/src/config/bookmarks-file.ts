@@ -7,7 +7,7 @@
  * workspace, one `"path" = "url"` line per bookmark, mirrored into the workspace's folder in
  * Places. Everything here is pure: reading and checking the file (Behaviour 2-5), the model, the
  * stored base (D4) and the plan of Places operations that brings each table's folder to the file
- * (D5, D6, D13, D14, D16). The host (config/BookmarksFile.sys.mjs) reads the files and Places,
+ * (D5, D6, D13, D14, D16). The host (config/BookmarksFile.sys.mts) reads the files and Places,
  * asks the questions and applies the plan. This is the read-only mirror (Delivery slice 1): the
  * file always wins, and a change made in Places is put back.
  *

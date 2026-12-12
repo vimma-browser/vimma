@@ -11,15 +11,18 @@ export const TABSTRIP_PREF = "vimma.ui.tabstrip.hidden";
 export const TABSTRIP_ATTR = "vimma-tabstrip-hidden";
 const STYLESHEET = "chrome://browser/skin/vimma/tabstrip.css";
 const TOOLBOX_EVENTS = ["customizationstarting", "aftercustomization"];
-/** @type {WeakSet<Window>} windows our stylesheet is loaded into (loading it twice throws) */
-const styled = new WeakSet();
+/** windows our stylesheet is loaded into (loading it twice throws) */
+const styled: WeakSet<Window> = new WeakSet();
 
 export class TabStrip {
-  /** @param {BrowserWindow} win  a browser window, from its first script (before the body exists) */
-  constructor(win) {
-    this.win = /** @type {EarlyBrowserWindow} */ (win);
+  declare win: EarlyBrowserWindow;
+  declare onPref: () => void;
+  declare onToolbox: (e: Event) => void;
+
+  /** @param win  a browser window, from its first script (before the body exists) */
+  constructor(win: BrowserWindow) {
+    this.win = win as EarlyBrowserWindow;
     this.onPref = () => this.apply();
-    /** @param {Event} e */
     this.onToolbox = (e) => {
       // Entering or leaving customize mode, where the strip shows (tabstrip.css): re-lay out.
       if (e.target === this.win.gNavToolbox) this.update();
@@ -52,14 +55,12 @@ export class TabStrip {
     this.update();
   }
 
-  /** @private */
-  setAttribute() {
+  private setAttribute() {
     const hidden = Services.prefs.getBoolPref(TABSTRIP_PREF, true);
     this.win.document.documentElement.toggleAttribute(TABSTRIP_ATTR, hidden);
   }
 
-  /** @private */
-  update() {
+  private update() {
     this.win.TabBarVisibility.update(true);
   }
 }

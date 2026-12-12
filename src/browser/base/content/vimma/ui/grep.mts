@@ -12,7 +12,7 @@
 import { AGENT_GLYPH } from "../core/agent.mjs";
 import { fitAround } from "../core/grep.mjs";
 
-/** @import { GrepPickerState, GrepPreview, GrepRow } from "../core/grep.mjs" */
+import type { GrepPickerState, GrepPreview, GrepRow } from "../core/grep.mjs";
 
 const PREVIEW_TITLE = "Grep Preview";
 /** The preview box's title cuts the selected result's tab title to this many characters. */
@@ -29,43 +29,54 @@ const ROW_BEFORE = 16;
 const PREVIEW_BEFORE = 60;
 /** The probe that measures a character's width holds this many. */
 const PROBE_CHARS = 10;
-/**
- * @typedef {{ list: HTMLElement, query: HTMLElement, cursor: HTMLElement, marker: HTMLElement,
- *   flags: HTMLElement, count: HTMLElement, preview: HTMLElement, previewBody: HTMLElement,
- *   previewTitle: HTMLElement, scope: HTMLElement, scopeTitle: HTMLElement,
- *   scopeBody: HTMLElement, status: HTMLElement, probe: HTMLElement }} Parts
- */
+type Parts = {
+  list: HTMLElement;
+  query: HTMLElement;
+  cursor: HTMLElement;
+  marker: HTMLElement;
+  flags: HTMLElement;
+  count: HTMLElement;
+  preview: HTMLElement;
+  previewBody: HTMLElement;
+  previewTitle: HTMLElement;
+  scope: HTMLElement;
+  scopeTitle: HTMLElement;
+  scopeBody: HTMLElement;
+  status: HTMLElement;
+  probe: HTMLElement;
+};
 /**
  * A line that fit cuts to its box: the whole line, the match in it, the most context kept
  * before the match, and the text it shows now.
- * @typedef {{ text: string, at: [number, number], before: number, shown: string }} FitLine
  */
-/** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
-const styled = new WeakSet();
+type FitLine = { text: string; at: [number, number]; before: number; shown: string };
+/** windows our stylesheet is loaded into */
+const styled: WeakSet<BrowserWindow> = new WeakSet();
 
-/**
- * What the prompt line shows besides the query.
- * @typedef {object} GrepInfo
- * @property {number} count  matches found
- * @property {boolean} literal  the query is matched literally
- * @property {boolean} timedOut  a frame did not answer in time
- * @property {boolean} busy  frames are still answering
- * @property {boolean} cut  a tab had more frames, or a page more text, than are searched
- * @property {boolean} tooLong  the query is longer than a frame takes; nothing was searched
- */
+/** What the prompt line shows besides the query. */
+export interface GrepInfo {
+  /** matches found */
+  count: number;
+  /** the query is matched literally */
+  literal: boolean;
+  /** a frame did not answer in time */
+  timedOut: boolean;
+  /** frames are still answering */
+  busy: boolean;
+  /** a tab had more frames, or a page more text, than are searched */
+  cut: boolean;
+  /** the query is longer than a frame takes; nothing was searched */
+  tooLong: boolean;
+}
 
-/**
- * @param {string} s
- * @param {number} n
- */
-const cut = (s, n) => ([...s].length > n ? `${[...s].slice(0, n - 1).join("")}…` : s);
+const cut = (s: string, n: number) =>
+  [...s].length > n ? `${[...s].slice(0, n - 1).join("")}…` : s;
 
 /**
  * An option's accessible name (decision 15): the line, its tab, host and workspace, and its
  * window when it is another; a closed row says it is recently closed.
- * @param {GrepRow} row
  */
-function accessibleName(row) {
+function accessibleName(row: GrepRow) {
   const other = row.window > 1 ? [`window ${row.window}`] : [];
   if (row.kind === "closed") {
     const what = row.closedWindow ? "recently closed window" : "recently closed tab";
@@ -78,26 +89,31 @@ function accessibleName(row) {
 }
 
 export class GrepPicker {
-  /** @param {BrowserWindow} win  a browser window */
-  constructor(win) {
+  declare win: BrowserWindow;
+  declare dialog: HTMLDialogElement | null;
+  declare built: Parts | null;
+  /** the row id the preview shows */
+  declare previewOf: string | null;
+  declare onResize: () => void;
+  /** The rows' lines fitted to their box's width (fit), by their element. */
+  declare rowLines: Map<HTMLElement, FitLine>;
+  /** the preview's matched line */
+  declare previewLine: (FitLine & { el: HTMLElement }) | null;
+  /** refits the lines when the list or the preview resizes */
+  declare resized: ResizeObserver | null;
+  /** the list's and the preview's widths last fitted to */
+  declare fitWidths: WeakMap<Element, number>;
+
+  /** @param win  a browser window */
+  constructor(win: BrowserWindow) {
     this.win = win;
-    /** @type {HTMLDialogElement | null} */
     this.dialog = null;
-    /** @type {Parts | null} */
     this.built = null;
-    /** @type {string | null} the row id the preview shows */
     this.previewOf = null;
     this.onResize = () => this.place();
-    /**
-     * The rows' lines fitted to their box's width (fit), by their element.
-     * @type {Map<HTMLElement, FitLine>}
-     */
     this.rowLines = new Map();
-    /** @type {(FitLine & { el: HTMLElement }) | null} the preview's matched line */
     this.previewLine = null;
-    /** @type {ResizeObserver | null} refits the lines when the list or the preview resizes */
     this.resized = null;
-    /** @type {WeakMap<Element, number>} the list's and the preview's widths last fitted to */
     this.fitWidths = new WeakMap();
   }
 
@@ -122,7 +138,7 @@ export class GrepPicker {
   /** Closes it; the caller decides where focus goes. */
   close() {
     if (!this.isOpen) return;
-    /** @type {HTMLDialogElement} */ (this.dialog).close();
+    (this.dialog as HTMLDialogElement).close();
     this.win.removeEventListener("resize", this.onResize);
     this.resized?.disconnect();
     this.rowLines.clear();
@@ -154,7 +170,7 @@ export class GrepPicker {
 
   /** The dialog's parts; build() made them. */
   get parts() {
-    return /** @type {Parts} */ (this.built);
+    return this.built as Parts;
   }
 
   /** Whether the preview is shown: CSS hides it in a dialog narrower than 900 pixels. */
@@ -163,13 +179,8 @@ export class GrepPicker {
     return !!preview && this.win.getComputedStyle(preview).display !== "none";
   }
 
-  /**
-   * @param {string} tag
-   * @param {string} className
-   * @param {string} [text]
-   */
-  el(tag, className, text = "") {
-    const node = /** @type {HTMLElement} */ (this.win.document.createElementNS(HTML_NS, tag));
+  el(tag: string, className: string, text: string = "") {
+    const node = this.win.document.createElementNS(HTML_NS, tag) as HTMLElement;
     if (className) node.className = className;
     if (text) node.textContent = text;
     return node;
@@ -177,11 +188,8 @@ export class GrepPicker {
 
   /**
    * `text` with [start, end] in a <mark>, into `into`.
-   * @param {HTMLElement} into
-   * @param {string} text
-   * @param {[number, number]} at
    */
-  marked(into, text, [start, end]) {
+  marked(into: HTMLElement, text: string, [start, end]: [number, number]) {
     into.append(text.slice(0, start));
     if (end > start) into.append(this.el("mark", "", text.slice(start, end)));
     into.append(text.slice(end));
@@ -193,35 +201,35 @@ export class GrepPicker {
    * out, so the line is drawn whole first, then fitted here: every width is read before any
    * line is rewritten, which lays the dialog out once. A box with no width (the preview, hidden
    * in a narrow dialog) keeps its line whole.
-   * @param {{ rows?: boolean, preview?: boolean }} [which]  the rows' lines, the preview's, or both
+   * @param which  the rows' lines, the preview's, or both
    */
-  fit({ rows = true, preview = true } = {}) {
+  fit({ rows = true, preview = true }: { rows?: boolean; preview?: boolean } = {}) {
     if (!this.built || !this.isOpen) return;
-    /** @type {(FitLine & { el: HTMLElement })[]} */
-    const lines = rows ? [...this.rowLines].map(([el, line]) => Object.assign(line, { el })) : [];
+    const lines: (FitLine & { el: HTMLElement })[] = rows
+      ? [...this.rowLines].map(([el, line]) => Object.assign(line, { el }))
+      : [];
     if (preview && this.previewLine) lines.push(this.previewLine);
     if (!lines.length) return;
     const ch = this.parts.probe.getBoundingClientRect().width / PROBE_CHARS;
     if (!ch) return;
     const chars = lines.map(({ el }) => Math.floor(el.getBoundingClientRect().width / ch));
-    lines.forEach((line, i) => this.fitLine(line, /** @type {number} */ (chars[i])));
+    lines.forEach((line, i) => this.fitLine(line, chars[i] as number));
     // The probe measures a `0`; full-width (CJK) text or a proportional font can still be wider
     // than the count says, and the CSS ellipsis would then hide the match again. One more read
     // finds those lines, and they are cut again in proportion to how far they overflow.
     const over = lines.map(({ el }) => el.scrollWidth / Math.max(1, el.clientWidth));
     lines.forEach((line, i) => {
-      const by = /** @type {number} */ (over[i]);
-      const n = /** @type {number} */ (chars[i]);
+      const by = over[i] as number;
+      const n = chars[i] as number;
       if (by > 1) this.fitLine(line, Math.max(0, Math.floor(n / by) - 1));
     });
   }
 
   /**
    * Draws `line` fitted to `chars` characters, unless it already shows that text.
-   * @param {FitLine & { el: HTMLElement }} line
-   * @param {number} chars  0: the box has no width yet, and the line is left as it is
+   * @param chars  0: the box has no width yet, and the line is left as it is
    */
-  fitLine(line, chars) {
+  fitLine(line: FitLine & { el: HTMLElement }, chars: number) {
     if (!chars) return;
     const { text, at } = fitAround(line.text, line.at, chars, line.before);
     if (text === line.shown) return;
@@ -233,9 +241,8 @@ export class GrepPicker {
   /**
    * Refits the rows when the list's width changes and the preview's line when the preview's
    * does; the list's height, which changes as results arrive, does not need it.
-   * @param {ResizeObserverEntry[]} entries
    */
-  onBoxResize(entries) {
+  onBoxResize(entries: ResizeObserverEntry[]) {
     const changed = entries.filter(({ target, contentRect }) => {
       const was = this.fitWidths.get(target);
       this.fitWidths.set(target, contentRect.width);
@@ -247,13 +254,9 @@ export class GrepPicker {
     this.fit({ rows, preview });
   }
 
-  /**
-   * @param {GrepPickerState} state
-   * @param {GrepInfo} info
-   */
-  render(state, info) {
+  render(state: GrepPickerState, info: GrepInfo) {
     const p = this.parts;
-    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
+    const dialog = this.dialog as HTMLDialogElement;
     dialog.toggleAttribute("busy", info.busy);
     p.query.textContent = state.refine ? state.refine.query : state.query;
     p.cursor.hidden = state.mode !== "search";
@@ -266,8 +269,7 @@ export class GrepPicker {
     if (info.tooLong) flags.push("too long");
     p.flags.textContent = flags.join(" · ");
     // Closed rows are matches too, on their title or URL; not-loaded tabs are not.
-    const found = (/** @type {readonly GrepRow[]} */ rows) =>
-      rows.filter((r) => r.kind !== "unloaded").length;
+    const found = (rows: readonly GrepRow[]) => rows.filter((r) => r.kind !== "unloaded").length;
     const matches = found(state.rows);
     const total = state.refine ? found(state.all) : info.count;
     p.count.textContent = state.query || state.refine ? `${matches} / ${total}` : "";
@@ -288,11 +290,8 @@ export class GrepPicker {
   /**
    * A row: its window (`w2`), its tab (number and title, or `closed`), its host, the line
    * number and the line with the match marked; a closed row's title and URL instead of a line.
-   * @param {GrepRow} row
-   * @param {number} i
-   * @param {boolean} selected
    */
-  row(row, i, selected) {
+  row(row: GrepRow, i: number, selected: boolean) {
     const li = this.el("li", "vimma-grep-row");
     li.id = `${GREP_ID}-${i}`;
     li.setAttribute("role", "option");
@@ -343,9 +342,8 @@ export class GrepPicker {
 
   /**
    * The scope box: which windows, workspaces and tabs are searched (core grepScopeText).
-   * @param {{ title: string, lines: string[] }} scope
    */
-  setScope({ title, lines }) {
+  setScope({ title, lines }: { title: string; lines: string[] }) {
     const p = this.parts;
     p.scopeTitle.textContent = title;
     p.scopeBody.replaceChildren(
@@ -356,9 +354,8 @@ export class GrepPicker {
   /**
    * The preview box's title names where the selected result is: its window, workspace, tab and
    * host, so a result is never shown without its place.
-   * @param {GrepRow | null} row
    */
-  setPreviewTitle(row) {
+  setPreviewTitle(row: GrepRow | null) {
     const p = this.parts;
     if (!row) {
       p.previewTitle.textContent = PREVIEW_TITLE;
@@ -375,10 +372,8 @@ export class GrepPicker {
 
   /**
    * The preview of the row `rowId`, or empty.
-   * @param {string | null} rowId
-   * @param {GrepPreview | null} preview
    */
-  setPreview(rowId, preview) {
+  setPreview(rowId: string | null, preview: GrepPreview | null) {
     this.previewOf = rowId;
     const body = this.parts.previewBody;
     this.previewLine = null;
@@ -408,46 +403,39 @@ export class GrepPicker {
     this.fit({ rows: false });
     const match = body.querySelector(".vimma-grep-preview-match");
     if (match) {
-      const lineTop = /** @type {HTMLElement} */ (match).offsetTop;
+      const lineTop = (match as HTMLElement).offsetTop;
       body.scrollTop = lineTop - body.clientHeight / 2;
     }
   }
 
   /**
    * ctrl+d / ctrl+u: half the preview's height down or up.
-   * @param {1 | -1} by
    */
-  scrollPreview(by) {
+  scrollPreview(by: 1 | -1) {
     const body = this.parts.previewBody;
     body.scrollBy({ top: (by * body.clientHeight) / 2, behavior: "instant" });
   }
 
   /**
    * The live region's text (decision 15).
-   * @param {string} text
    */
-  announce(text) {
+  announce(text: string) {
     if (this.parts.status.textContent !== text) this.parts.status.textContent = text;
   }
 
-  /**
-   * @private
-   * @returns {HTMLDialogElement}
-   */
-  build() {
+  private build(): HTMLDialogElement {
     const doc = this.win.document;
     if (!styled.has(this.win)) {
       this.win.windowUtils.loadSheetUsingURIString(STYLESHEET, this.win.windowUtils.AUTHOR_SHEET);
       styled.add(this.win);
     }
-    const dialog = /** @type {HTMLDialogElement} */ (this.el("dialog", "vimma-grep"));
+    const dialog = this.el("dialog", "vimma-grep") as HTMLDialogElement;
     dialog.id = GREP_ID;
     dialog.tabIndex = -1;
     dialog.setAttribute("aria-label", "Live Grep");
     dialog.setAttribute("aria-modal", "true");
 
-    /** @param {string} className @param {string} title */
-    const box = (className, title) => {
+    const box = (className: string, title: string) => {
       const section = this.el("section", `vimma-grep-box ${className}`);
       section.append(this.el("h2", "vimma-grep-title", title));
       return section;
@@ -455,7 +443,7 @@ export class GrepPicker {
     const scope = box("vimma-grep-scope", "Scope");
     scope.setAttribute("role", "region");
     scope.setAttribute("aria-label", "Scope");
-    const scopeTitle = /** @type {HTMLElement} */ (scope.firstChild);
+    const scopeTitle = scope.firstChild as HTMLElement;
     const scopeBody = this.el("div", "vimma-grep-scope-body");
     scope.append(scopeBody);
 
@@ -483,7 +471,7 @@ export class GrepPicker {
     const preview = box("vimma-grep-preview", PREVIEW_TITLE);
     preview.setAttribute("role", "region");
     preview.setAttribute("aria-label", PREVIEW_TITLE);
-    const previewTitle = /** @type {HTMLElement} */ (preview.firstChild);
+    const previewTitle = preview.firstChild as HTMLElement;
     const previewBody = this.el("div", "vimma-grep-preview-body");
     preview.append(previewBody);
 

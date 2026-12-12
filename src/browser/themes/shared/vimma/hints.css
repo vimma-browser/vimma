@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Link-hint labels (ui/hint-overlay.mjs), in chrome over the page's <browser>. Colours are the
+/* Link-hint labels (ui/hint-overlay.mts), in chrome over the page's <browser>. Colours are the
  * theme tokens of m5-core-config-and-theme; the fallbacks are the built-in vimma dark. */
 
 #vimma-hints {

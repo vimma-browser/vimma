@@ -11,7 +11,7 @@
 
 import { pickLines } from "../core/api-list.mjs";
 
-/** @import { PickState } from "../core/api-list.mjs" */
+import type { PickState } from "../core/api-list.mjs";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
@@ -23,14 +23,16 @@ export const PICK_HINT =
   "j/k move · space mark · r no question for a search · Enter keep · Esc back";
 
 export class ApiRecordPick {
+  declare win: BrowserWindow;
+  declare dialog: HTMLDialogElement;
+  declare list: HTMLElement | null;
+
   /**
-   * @param {BrowserWindow} win
-   * @param {HTMLDialogElement} dialog  `:api`'s, whose header stays above the rows
+   * @param dialog  `:api`'s, whose header stays above the rows
    */
-  constructor(win, dialog) {
+  constructor(win: BrowserWindow, dialog: HTMLDialogElement) {
     this.win = win;
     this.dialog = dialog;
-    /** @type {HTMLElement | null} */
     this.list = null;
   }
 
@@ -41,14 +43,11 @@ export class ApiRecordPick {
   /**
    * Draws `state` and brings its selected row into view. Returns the title, for the dialog's
    * heading.
-   * @param {PickState} state
-   * @returns {string}
    */
-  show(state) {
+  show(state: PickState): string {
     const doc = this.win.document;
-    /** @param {string} tag @param {string} className @param {string} [text] */
-    const el = (tag, className, text = "") => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className: string, text = "") => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       node.className = className;
       node.textContent = text;
       return node;
@@ -65,8 +64,7 @@ export class ApiRecordPick {
     }
     const { title, rows } = pickLines(state);
     list.setAttribute("aria-label", title);
-    /** @type {HTMLElement | null} */
-    let selected = null;
+    let selected: HTMLElement | null = null;
     list.replaceChildren(
       ...rows.map((r, i) => {
         const li = el("li", `vimma-picker-row${r.problem ? " vimma-picker-problem" : ""}`);
@@ -88,8 +86,8 @@ export class ApiRecordPick {
       }),
     );
     if (selected) {
-      list.setAttribute("aria-activedescendant", /** @type {HTMLElement} */ (selected).id);
-      /** @type {HTMLElement} */ (selected).scrollIntoView({ block: "nearest" });
+      list.setAttribute("aria-activedescendant", (selected as HTMLElement).id);
+      (selected as HTMLElement).scrollIntoView({ block: "nearest" });
     } else list.removeAttribute("aria-activedescendant");
     list.hidden = false;
     list.focus();

@@ -38,7 +38,7 @@ sequenceDiagram
 
 ## 1. Finding and reading `config.toml`
 
-`config/ConfigHost.sys.mjs` is one module for the app. `vimma.js` calls `ConfigHost.init` for each
+`config/ConfigHost.sys.mts` is one module for the app. `vimma.js` calls `ConfigHost.init` for each
 window, after `VimmaHost` and `PaneViews` exist; the first window starts it. Until the first read
 the windows run on the built-in keymap, and the read never blocks startup. The file is the one the
 pref `vimma.config.path` names, else `$XDG_CONFIG_HOME/vimma/config.toml` when that variable is an
@@ -147,7 +147,7 @@ security.md §8.
 
 ## 4. The theme tokens
 
-`ui/theme-host.mjs` (`ThemeHost`) is also one module for the app. `vimma.js` calls
+`ui/theme-host.mts` (`ThemeHost`) is also one module for the app. `vimma.js` calls
 `ThemeHost.init` for each window before the host starts, and it loads the current token sheet as
 an author sheet (a `data:` URI) together with Vimma's sheets for Firefox's surfaces. The first
 window starts it: it observes the theme prefs and looks once for Omarchy (`lookForOmarchy`:

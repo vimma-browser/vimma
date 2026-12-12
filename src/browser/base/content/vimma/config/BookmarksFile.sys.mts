@@ -55,15 +55,19 @@ import {
 import { openUrl } from "../host/tab-ops.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 
-/**
- * @import { Base, BookmarksFileError, BookmarksSource, MirrorOp, PlacesNode, WriteBack }
- *   from "../core/bookmarks-file.mjs"
- * @import { BookmarkChange, TreeNode } from "../core/bookmarks-edit.mjs"
- * @import { BookmarkletsSetting } from "../core/bookmarks.mjs"
- * @import { FileChange, FileChangeResult, FileWriter } from "../host/bookmark-ops.mjs"
- */
+import type {
+  Base,
+  BookmarksFileError,
+  BookmarksSource,
+  MirrorOp,
+  PlacesNode,
+  WriteBack,
+} from "../core/bookmarks-file.mjs";
+import type { BookmarkChange, TreeNode } from "../core/bookmarks-edit.mjs";
+import type { BookmarkletsSetting } from "../core/bookmarks.mjs";
+import type { FileChange, FileChangeResult, FileWriter } from "../host/bookmark-ops.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -99,20 +103,18 @@ const EVENTS = [
   "bookmark-guid-changed",
 ];
 
-/** @returns {PlacesUtilsApi} */
-function places() {
+function places(): PlacesUtilsApi {
   return ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs").PlacesUtils;
 }
 
 /** IOUtils rejects with a DOMException named NotFoundError for a missing file. */
-const notFound = (/** @type {unknown} */ e) => /** @type {Thrown} */ (e)?.name === "NotFoundError";
+const notFound = (e: unknown) => (e as Thrown)?.name === "NotFoundError";
 
 /**
  * The file a path names after its symbolic links (nsIFile's target follows the chain, also to
  * nothing), or the path itself when it is no link.
- * @param {string} path
  */
-function resolved(path) {
+function resolved(path: string) {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
   file.initWithPath(path);
   try {
@@ -131,11 +133,8 @@ function resolved(path) {
  * did `cp -p` and `rsync -t` (#1474; the Omarchy theme poll had the same gap, #1455). Only a
  * regular file is hashed (a FIFO would block); a digest that fails, as for a file without read
  * permission, says "unreadable", so that the reader is asked and says why.
- * @param {string} path
- * @param {number} maxBytes
- * @returns {Promise<string>}
  */
-export async function fileSignature(path, maxBytes) {
+export async function fileSignature(path: string, maxBytes: number): Promise<string> {
   let info;
   try {
     info = await IOUtils.stat(path);
@@ -151,18 +150,18 @@ export async function fileSignature(path, maxBytes) {
 
 /**
  * fileSignature's part from the stat: the file a link resolves to, its type, time and size.
- * @param {string} path
- * @param {{ type?: string, lastModified?: number, size?: number }} info
  */
-export function signatureHead(path, info) {
+export function signatureHead(
+  path: string,
+  info: { type?: string; lastModified?: number; size?: number },
+) {
   return `${resolved(path)}|${info.type}|${info.lastModified}|${info.size}`;
 }
 
 /**
  * The SHA-256 of bytes already read, in hex, for a signature made from the read itself.
- * @param {Uint8Array} bytes
  */
-export function hexDigest(bytes) {
+export function hexDigest(bytes: Uint8Array) {
   const hash = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
   hash.init(Ci.nsICryptoHash.SHA256);
   hash.update(bytes, bytes.length);
@@ -171,8 +170,7 @@ export function hexDigest(bytes) {
   );
 }
 
-/** @param {string} text */
-function sha256(text) {
+function sha256(text: string) {
   const bytes = new TextEncoder().encode(text);
   const hash = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
   hash.init(Ci.nsICryptoHash.SHA256);
@@ -182,16 +180,30 @@ function sha256(text) {
 
 /**
  * A PlacesBookmark event: the fields read here (PlacesEvent.webidl).
- * @typedef {{ type: string, guid: string, parentGuid?: string, oldParentGuid?: string,
- *   source: number, isTagging?: boolean, itemType?: number, title?: string, url?: string,
- *   index?: number }} BookmarkEvent
  */
+type BookmarkEvent = {
+  type: string;
+  guid: string;
+  parentGuid?: string;
+  oldParentGuid?: string;
+  source: number;
+  isTagging?: boolean;
+  itemType?: number;
+  title?: string;
+  url?: string;
+  index?: number;
+};
 
 /**
  * One Places write of the mirror's own, as its event will show it (#1576).
- * @typedef {{ added?: true, title?: string, url?: string, parentGuid?: string, index?: number }}
- *   OwnWrite
  */
+type OwnWrite = {
+  added?: true;
+  title?: string;
+  url?: string;
+  parentGuid?: string;
+  index?: number;
+};
 
 /**
  * What starts a run, and what a `y` approved: `approved` is the number of removals the
@@ -201,24 +213,30 @@ function sha256(text) {
  * `keepRemovals`, its `n` or no answer: the removals are put back from the file and the rest of
  * the change is written. `retried`: the
  * run after one whose apply failed (a second failure pauses).
- * @typedef {{ trigger: "start" | "file" | "config" | "places" | "vimma", approved?: number,
- *   asked?: string, adopted?: string, outside?: number, keepRemovals?: boolean,
- *   retried?: boolean }} RunHow
  */
+type RunHow = {
+  trigger: "start" | "file" | "config" | "places" | "vimma";
+  approved?: number;
+  asked?: string;
+  adopted?: string;
+  outside?: number;
+  keepRemovals?: boolean;
+  retried?: boolean;
+};
 
 /**
  * Writes `path` in the edit queue (ConfigHost's writeFileNow): `compute` gets its text.
- * @typedef {(path: string, compute: (text: string | null) => { text: string | null } |
- *   { error: string }) => Promise<{ text: string | null } | { error: string, changed?: boolean }>}
- *   WriteFile
  */
+type WriteFile = (
+  path: string,
+  compute: (text: string | null) => { text: string | null } | { error: string },
+) => Promise<{ text: string | null } | { error: string; changed?: boolean }>;
 
 /**
  * How a notice names who made a change (Behaviour 14): Firefox stands for every
  * DEFAULT-source change (the Library, the star, the menus, an add-on).
- * @param {number} source
  */
-function sourceName(source) {
+function sourceName(source: number) {
   const S = places().bookmarks.SOURCES;
   if (source === S.SYNC || source === S.SYNC_REPARENT_REMOVED_FOLDER_CHILDREN) return "Sync";
   if (source === S.IMPORT) return "import";
@@ -226,17 +244,13 @@ function sourceName(source) {
   return "Firefox";
 }
 
-/** @param {number} n @param {string} word */
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * Who changed `tables` in a burst, for a notice or a question: "Sync", "Firefox", ….
- * @param {Map<string, Set<string>>} burst
- * @param {readonly string[]} tables
  */
-function whoChanged(burst, tables) {
-  /** @type {Set<string>} */
-  const who = new Set();
+function whoChanged(burst: Map<string, Set<string>>, tables: readonly string[]) {
+  const who: Set<string> = new Set();
   for (const t of tables) for (const w of burst.get(t) ?? []) who.add(w);
   return who.size ? [...who].join(", ") : "Firefox";
 }
@@ -245,31 +259,95 @@ function whoChanged(burst, tables) {
  * The hash of what the bookmarks file holds, for `:bookmarks forget`: bookmarks.toml's text, or
  * config.toml's inline tables alone (an unrelated config.toml edit changes nothing); "" when
  * there is no bookmarks file or it cannot be read.
- * @param {ReturnType<typeof readBookmarks> | null} r
- * @param {string | null} fileText
  */
-function contentHash(r, fileText) {
+function contentHash(r: ReturnType<typeof readBookmarks> | null, fileText: string | null) {
   if (!r || r.from === null) return "";
   if (r.from === BOOKMARKS_FILE) return sha256(fileText ?? "");
   return sha256(JSON.stringify(r.tables));
 }
 
+type Ask = (
+  win: BrowserWindow | null,
+  question: string,
+  yes: () => void,
+  no: () => void,
+) => (() => void) | null;
+
+type BookmarksFileOptions = {
+  configPath: () => string;
+  basePath?: string;
+  initComplete?: () => Promise<void>;
+  say?: (text: string) => void;
+  ask?: Ask;
+  whenFree?: (fn: (win: BrowserWindow | null) => void) => () => void;
+  showErrors?: (errors: BookmarksFileError[]) => void;
+  mirrored?: (guids: ReadonlySet<string>, refusal: string, write: FileWriter | null) => void;
+  queue?: ReturnType<typeof serialQueue>;
+  writeFile?: WriteFile;
+  reloadConfig?: () => void;
+  newDatabase?: () => boolean;
+  privateNow?: () => boolean;
+  confirm?: Ask;
+  open?: (win: BrowserWindow, path: string) => void;
+};
+
 export class BookmarksFileImpl {
+  declare configPath: () => string;
+  declare basePath: string;
+  declare initComplete: () => Promise<void>;
+  declare say: (text: string) => void;
+  declare ask: Ask;
+  declare whenFree: (fn: (win: BrowserWindow | null) => void) => () => void;
+  declare showErrors: (errors: BookmarksFileError[]) => void;
+  declare mirrored: (guids: ReadonlySet<string>, refusal: string, write: FileWriter | null) => void;
+  declare edits: ReturnType<typeof serialQueue>;
+  declare writeFile: WriteFile | null;
+  declare reloadConfig: () => void;
+  declare newDatabase: () => boolean;
+  declare privateNow: () => boolean;
+  declare confirm: Ask;
+  declare open: (win: BrowserWindow, path: string) => void;
+  declare writeBack: WriteBack;
+  declare freshDatabase: boolean;
+  declare privateAdded: Set<string>;
+  declare privateChanged: Set<string>;
+  declare publicChanged: Set<string>;
+  declare windowSeq: number;
+  declare windowSeen: Map<string, number>;
+  declare keptSaid: Set<string>;
+  declare held: Set<string>;
+  declare putBacks: Map<string, number[]>;
+  declare eventTables: Map<string, string>;
+  declare heldContent: string;
+  declare writer: FileWriter;
+  declare configText: string | null | undefined;
+  declare bookmarklets: BookmarkletsSetting;
+  declare base: Base | null | undefined;
+  declare placesReady: boolean;
+  declare ready: boolean;
+  declare active: boolean;
+  declare started: boolean;
+  declare signature: string;
+  declare settling: string | null;
+  declare paused: {
+    why: "error" | "missing" | "declined" | "failed";
+    input: string;
+    file?: string;
+  } | null;
+  declare lastInput: string;
+  declare applying: boolean;
+  declare applyingWrites: Map<string, OwnWrite[]>;
+  declare burstTimer: number | null;
+  declare settleTimer: number | null;
+  declare burst: Map<string, Set<string>>;
+  declare tableOf: Map<string, string>;
+  declare cancelAsk: (() => void) | null;
+  declare listener: ((events: unknown[]) => void) | null;
+  declare errors: BookmarksFileError[];
+  declare warnings: BookmarksFileError[];
+
   /**
-   * @param {{ configPath: () => string, basePath?: string,
-   *   initComplete?: () => Promise<void>, say?: (text: string) => void,
-   *   ask?: (win: BrowserWindow | null, question: string, yes: () => void, no: () => void) =>
-   *     (() => void) | null,
-   *   whenFree?: (fn: (win: BrowserWindow | null) => void) => () => void,
-   *   showErrors?: (errors: BookmarksFileError[]) => void,
-   *   mirrored?: (guids: ReadonlySet<string>, refusal: string, write: FileWriter | null) =>
-   *     void,
-   *   queue?: ReturnType<typeof serialQueue>, writeFile?: WriteFile,
-   *   reloadConfig?: () => void, newDatabase?: () => boolean,
-   *   privateNow?: () => boolean,
-   *   confirm?: (win: BrowserWindow | null, question: string, yes: () => void, no: () => void) =>
-   *     (() => void) | null,
-   *   open?: (win: BrowserWindow, path: string) => void }} options
+   * @param options
    *   `configPath`: config.toml's path, not its symlink's target (D1); `queue`: the one edit queue (D11); `writeFile`: an atomic write of a file in it,
    *   without which nothing is written back; `reloadConfig`: config.toml is read again after
    *   an edit of its inline tables; `newDatabase`: Places made a new database at this start
@@ -278,7 +356,7 @@ export class BookmarksFileImpl {
    *   in a tab; the rest default to
    *   the profile, Places and the most recent window, and are replaced by tests
    */
-  constructor(options) {
+  constructor(options: BookmarksFileOptions) {
     this.configPath = options.configPath;
     this.basePath = options.basePath ?? PathUtils.join(PathUtils.profileDir, BASE_FILE);
     this.initComplete = options.initComplete ?? placesInitComplete;
@@ -297,46 +375,42 @@ export class BookmarksFileImpl {
     this.open = options.open ?? openInTab;
     /**
      * `[bookmarks] write_back` of the last config.toml that applied (Behaviour 9, D12).
-     * @type {WriteBack}
      */
     this.writeBack = "all";
     /** Places made a new database at this start: the first run writes nothing back (D17). */
     this.freshDatabase = false;
-    /** @type {Set<string>} items added in a mirrored folder from a private window (Behaviour 12) */
+    /** items added in a mirrored folder from a private window (Behaviour 12) */
     this.privateAdded = new Set();
-    /** @type {Set<string>} items changed there from a private window: put back, never written */
+    /** items changed there from a private window: put back, never written */
     this.privateChanged = new Set();
-    /** @type {Set<string>} items changed from a normal window: taken off the base's `local` */
+    /** items changed from a normal window: taken off the base's `local` */
     this.publicChanged = new Set();
     /** Counts the events above, so that a run forgets only what no event touched during it. */
     this.windowSeq = 0;
-    /** @type {Map<string, number>} each guid's last event in those sets, by `windowSeq` */
+    /** each guid's last event in those sets, by `windowSeq` */
     this.windowSeen = new Map();
-    /** @type {Set<string>} items the file cannot hold that a notice already named */
+    /** items the file cannot hold that a notice already named */
     this.keptSaid = new Set();
-    /** @type {Set<string>} tables paused both ways by the put-back loop guard */
+    /** tables paused both ways by the put-back loop guard */
     this.held = new Set();
-    /** @type {Map<string, number[]>} each put-back bookmark's times (notePutBacks) */
+    /** each put-back bookmark's times (notePutBacks) */
     this.putBacks = new Map();
-    /** @type {Map<string, string>} the table of each guid a burst's events named */
+    /** the table of each guid a burst's events named */
     this.eventTables = new Map();
     /** The bookmarks' content hash when the loop guard paused: a change of it lifts the pause. */
     this.heldContent = "";
-    /** @type {FileWriter} */
     this.writer = (change) => this.edit(change);
     /**
      * config.toml's text as last read: undefined before ConfigHost's first read, null when the
      * file is missing. The first run waits for it, so inline tables are never read as gone.
-     * @type {string | null | undefined}
      */
     this.configText = undefined;
     /**
      * `[bookmarks] bookmarklets` of the last config.toml that applied (D12, D13): a file with
      * errors, or one `:source <file>` loaded, allows nothing.
-     * @type {BookmarkletsSetting}
      */
     this.bookmarklets = "none";
-    /** @type {Base | null | undefined} undefined until read from disk */
+    /** undefined until read from disk */
     this.base = undefined;
     /** Places' start-up is done (D17). */
     this.placesReady = false;
@@ -346,16 +420,12 @@ export class BookmarksFileImpl {
     this.active = false;
     /** start() was called (ConfigHost's first window). */
     this.started = false;
-    /** @type {string} bookmarks.toml's stat at the last read; "" forces one */
+    /** bookmarks.toml's stat at the last read; "" forces one */
     this.signature = "";
-    /** @type {string | null} a changed stat waiting to settle */
+    /** a changed stat waiting to settle */
     this.settling = null;
-    /**
-     * @type {{ why: "error" | "missing" | "declined" | "failed", input: string,
-     *   file?: string } | null}
-     */
     this.paused = null;
-    /** @type {string} what the last applied run read: the file, the settings */
+    /** what the last applied run read: the file, the settings */
     this.lastInput = "";
     /** A run is applying: Places events wait for its closing compare (D5). */
     this.applying = false;
@@ -363,24 +433,18 @@ export class BookmarksFileImpl {
      * What the running apply writes, by guid: its own events, told apart from a change that
      * races it, which still needs its window noted (#1576). A change to an item the apply also
      * writes is the apply's only when it is what the apply wrote.
-     * @type {Map<string, OwnWrite[]>}
      */
     this.applyingWrites = new Map();
-    /** @type {number | null} */
     this.burstTimer = null;
-    /** @type {number | null} */
     this.settleTimer = null;
-    /** @type {Map<string, Set<string>>} table → who changed it in the current burst */
+    /** table → who changed it in the current burst */
     this.burst = new Map();
-    /** @type {Map<string, string>} each mirrored guid → its table */
+    /** each mirrored guid → its table */
     this.tableOf = new Map();
-    /** @type {(() => void) | null} closes the open (or waiting) question */
+    /** closes the open (or waiting) question */
     this.cancelAsk = null;
-    /** @type {((events: unknown[]) => void) | null} */
     this.listener = null;
-    /** @type {BookmarksFileError[]} */
     this.errors = [];
-    /** @type {BookmarksFileError[]} */
     this.warnings = [];
   }
 
@@ -452,12 +516,11 @@ export class BookmarksFileImpl {
    * `:bookmarks forget` (Behaviour 19): turns the mirror off, across restarts, until the
    * bookmarks file's content changes or a file appears again; Places keeps every bookmark it
    * has. The base keeps only the hash of the content it was forgotten for.
-   * @returns {Promise<string>} what to tell the user
+   * @returns what to tell the user
    */
-  forget() {
+  forget(): Promise<string> {
     if (!this.active) return Promise.resolve(":bookmarks forget: bookmarks in a file are off");
-    /** @type {Promise<string>} */
-    const run = this.edits.run(async () => {
+    const run: Promise<string> = this.edits.run(async () => {
       this.cancelAsk?.();
       this.burst.clear();
       this.held.clear();
@@ -491,18 +554,17 @@ export class BookmarksFileImpl {
    * so that nothing the file held is lost. Never from a private window (Behaviour 12). The
    * question is asked outside the edit queue and the export computed again inside it after a
    * `y`, from the file and Places as they are then (D11).
-   * @param {BrowserWindow | null} win  the window the command was typed in
-   * @param {boolean} replace  `export!`
-   * @returns {Promise<string>} what to tell the user
+   * @param win  the window the command was typed in
+   * @param replace  `export!`
+   * @returns what to tell the user
    */
-  async exportFile(win, replace) {
+  async exportFile(win: BrowserWindow | null, replace: boolean): Promise<string> {
     if (!this.active) return ":bookmarks export: bookmarks in a file are off";
     if (win && isPrivate(win)) return PRIVATE_REFUSAL;
     if (!this.writeFile) return `${BOOKMARKS_FILE} cannot be written here; nothing exported`;
     const first = await this.edits.run(() => this.exportNow(win, replace, null));
     if (!("ask" in first)) return this.afterExport(first);
-    /** @type {"yes" | "no" | "busy"} */
-    const answer = await new Promise((resolve) => {
+    const answer: "yes" | "no" | "busy" = await new Promise((resolve) => {
       const close = this.confirm(
         win,
         first.ask,
@@ -525,9 +587,8 @@ export class BookmarksFileImpl {
   /**
    * What an export says, once the mirror's run of the new file has ended: said last, so a
    * notice of that run (a bookmarklet not added) never hides what was written and left out.
-   * @param {{ said: string, wrote?: boolean }} r
    */
-  async afterExport(r) {
+  async afterExport(r: { said: string; wrote?: boolean }) {
     if (r.wrote) await this.settledRuns();
     return r.said;
   }
@@ -535,14 +596,13 @@ export class BookmarksFileImpl {
   /**
    * The export, in the edit queue. `confirmed`: the text of the file a `y` agreed to replace;
    * a file that holds anything else is asked about again.
-   * @param {BrowserWindow | null} win
-   * @param {boolean} replace
-   * @param {string | null} confirmed
-   * @returns {Promise<{ said: string, wrote?: boolean } | { ask: string, existing: string }>}
    */
-  async exportNow(win, replace, confirmed) {
-    /** @type {string | null} */
-    let backup = null;
+  async exportNow(
+    win: BrowserWindow | null,
+    replace: boolean,
+    confirmed: string | null,
+  ): Promise<{ said: string; wrote?: boolean } | { ask: string; existing: string }> {
+    let backup: string | null = null;
     const writeFile = this.writeFile;
     if (!writeFile) return { said: `${BOOKMARKS_FILE} cannot be written here; nothing exported` };
     const { text: existing, problem } = await this.readFile();
@@ -550,7 +610,7 @@ export class BookmarksFileImpl {
     // The base names the tables already mirrored, which the export must keep.
     await this.loadBase();
     const PU = places();
-    const tree = /** @type {PlacesNode} */ (await PU.promiseBookmarksTree(""));
+    const tree = (await PU.promiseBookmarksTree("")) as PlacesNode;
     // Each table's folder as the mirror's first load of the file will find it (D6).
     const r = exportBookmarks({
       places: tree,
@@ -625,10 +685,10 @@ export class BookmarksFileImpl {
    * Where `export!` keeps the text it replaces (M1 of its review): `same`, the newest backup
    * when that already holds `text` (nothing is written again), else `path`, a name beside the
    * file that no file has: one past the highest numbered backup. A backup is never replaced.
-   * @param {string} text
-   * @returns {Promise<{ path: string, same: null } | { path: null, same: string }>}
    */
-  async backupPlan(text) {
+  async backupPlan(
+    text: string,
+  ): Promise<{ path: string; same: null } | { path: null; same: string }> {
     const dir = PathUtils.parent(this.path) ?? "/";
     let newest = 0;
     let newestName = "";
@@ -661,9 +721,8 @@ export class BookmarksFileImpl {
   /**
    * Gives Places' items the names an export wrote for them; an item gone meanwhile is skipped
    * (the mirror's run then finds it as it is). Returns how many were renamed.
-   * @param {readonly { guid: string, title: string }[]} renames
    */
-  async renameInPlaces(renames) {
+  async renameInPlaces(renames: readonly { guid: string; title: string }[]) {
     const B = places().bookmarks;
     let n = 0;
     this.applying = true;
@@ -692,11 +751,15 @@ export class BookmarksFileImpl {
 
   /**
    * config.toml was read (ConfigHost): its inline tables and the settings may have changed.
-   * @param {string | null} text  null: there is no config.toml
-   * @param {BookmarkletsSetting} [bookmarklets]  of the last config.toml that applied
-   * @param {WriteBack} [writeBack]  of the last config.toml that applied; applies live
+   * @param text  null: there is no config.toml
+   * @param bookmarklets  of the last config.toml that applied
+   * @param writeBack  of the last config.toml that applied; applies live
    */
-  configRead(text, bookmarklets = "none", writeBack = "all") {
+  configRead(
+    text: string | null,
+    bookmarklets: BookmarkletsSetting = "none",
+    writeBack: WriteBack = "all",
+  ) {
     const first = this.configText === undefined;
     const changed = this.configText !== text || this.bookmarklets !== bookmarklets;
     this.configText = text;
@@ -712,10 +775,8 @@ export class BookmarksFileImpl {
   /**
    * ConfigHost's poll: reads bookmarks.toml once its stat is the same at two reads a settle
    * apart (D15). `force` (`:source`) reads it now.
-   * @param {boolean} [force]
-   * @returns {Promise<void>}
    */
-  async tick(force = false) {
+  async tick(force: boolean = false): Promise<void> {
     if (!this.ready) return;
     const now = await this.stat();
     if (force) {
@@ -739,8 +800,7 @@ export class BookmarksFileImpl {
     return undefined;
   }
 
-  /** @param {string} seen */
-  async settled(seen) {
+  async settled(seen: string) {
     const now = await this.stat();
     if (now !== seen) {
       this.settling = null;
@@ -755,11 +815,7 @@ export class BookmarksFileImpl {
     return fileSignature(this.path, MAX_BOOKMARKS_FILE_BYTES);
   }
 
-  /**
-   * @param {RunHow} how
-   * @returns {Promise<void>}
-   */
-  enqueue(how) {
+  enqueue(how: RunHow): Promise<void> {
     return this.edits
       .run(() => (this.active ? this.run(how) : undefined))
       .catch((e) => console.error("vimma: bookmarks.toml run failed", e));
@@ -780,10 +836,9 @@ export class BookmarksFileImpl {
    * Keeps `base` and saves it in the profile. A save that fails (a full disk) never stops the
    * change it follows (#1347): the base in memory is right, and the next save writes it whole;
    * a step left undone after a file write would leave an item in neither the file nor the base.
-   * @param {Base | null} base
-   * @returns {Promise<boolean>} whether it was saved
+   * @returns whether it was saved
    */
-  async saveBase(base) {
+  async saveBase(base: Base | null): Promise<boolean> {
     this.base = base;
     this.follow(base);
     try {
@@ -804,9 +859,8 @@ export class BookmarksFileImpl {
   /**
    * Keeps the keys' refusal (bookmark-ops) and the Places listener in step with the base; a
    * missing file's pause says how out of it.
-   * @param {Base | null} base
    */
-  follow(base) {
+  follow(base: Base | null) {
     this.tableOf = new Map();
     for (const t of base?.tables ?? []) {
       this.tableOf.set(t.folder, t.name);
@@ -820,9 +874,8 @@ export class BookmarksFileImpl {
   /**
    * Tells the bookmark keys which folders are mirrored and how a change there goes now: written
    * through the file, or refused.
-   * @param {Iterable<string>} folders
    */
-  keys(folders) {
+  keys(folders: Iterable<string>) {
     const write = !this.paused && this.writable() ? this.writer : null;
     this.mirrored(new Set(folders), this.refusal(), write);
   }
@@ -843,7 +896,7 @@ export class BookmarksFileImpl {
 
   listen() {
     if (this.listener) return;
-    this.listener = (events) => this.onEvents(/** @type {BookmarkEvent[]} */ (events));
+    this.listener = (events) => this.onEvents(events as BookmarkEvent[]);
     places().observers.addListener(EVENTS, this.listener);
   }
 
@@ -857,15 +910,12 @@ export class BookmarksFileImpl {
    * A change to a mirrored folder starts a burst, written to the file (Behaviour 13) or put back
    * (Behaviour 14) a second after its last event. The mirror's own writes, and the startup
    * restore's (D17), start none.
-   * @param {BookmarkEvent[]} events
    */
-  onEvents(events) {
+  onEvents(events: BookmarkEvent[]) {
     const S = places().bookmarks.SOURCES;
     let any = false;
-    /** @type {Map<string, string>} */
-    const named = new Map();
-    /** @type {BookmarkEvent[]} */
-    const mine = [];
+    const named: Map<string, string> = new Map();
+    const mine: BookmarkEvent[] = [];
     for (const e of events) {
       if (e.isTagging || e.source === S.RESTORE_ON_STARTUP) continue;
       const table =
@@ -941,10 +991,8 @@ export class BookmarksFileImpl {
   /**
    * Notes a write the running apply is about to make, so that its event is told apart from a
    * change that races it (#1576). Places keeps 4096 characters of a title and a URL's href.
-   * @param {string} guid
-   * @param {OwnWrite} write
    */
-  expectWrite(guid, write) {
+  expectWrite(guid: string, write: OwnWrite) {
     const w = { ...write };
     if (w.title !== undefined) w.title = w.title.slice(0, 4096);
     if (w.url !== undefined) w.url = URL.parse(w.url)?.href ?? w.url;
@@ -956,9 +1004,8 @@ export class BookmarksFileImpl {
   /**
    * The event is one of the running apply's own writes (expectWrite); a removal always counts,
    * as no removal is put back or kept out of the file.
-   * @param {BookmarkEvent} e
    */
-  ownWrite(e) {
+  ownWrite(e: BookmarkEvent) {
     if (e.type === "bookmark-removed") return true;
     return (this.applyingWrites.get(e.guid) ?? []).some((w) => {
       switch (e.type) {
@@ -984,9 +1031,8 @@ export class BookmarksFileImpl {
    * Reads bookmarks.toml; null when it does not exist. Only a regular file is read (a FIFO
    * would block the queue), and never more than the limit, even if it grows meanwhile
    * (Behaviour 4).
-   * @returns {Promise<{ text: string | null, problem: string | null }>}
    */
-  async readFile() {
+  async readFile(): Promise<{ text: string | null; problem: string | null }> {
     try {
       const info = await IOUtils.stat(this.path);
       if (info.type !== "regular") return { text: null, problem: "not a regular file; not read" };
@@ -1006,10 +1052,8 @@ export class BookmarksFileImpl {
 
   /**
    * Sets the errors and warnings the status bar keeps, and logs a change of them.
-   * @param {BookmarksFileError[]} errors
-   * @param {BookmarksFileError[]} warnings
    */
-  report(errors, warnings) {
+  report(errors: BookmarksFileError[], warnings: BookmarksFileError[]) {
     warnings = [...warnings, ...this.holdWarnings()];
     const key = JSON.stringify([errors, warnings]);
     if (key !== JSON.stringify([this.errors, this.warnings])) {
@@ -1043,11 +1087,8 @@ export class BookmarksFileImpl {
   /**
    * Pauses for a missing file (D9): the bookmarks file, or config.toml holding the inline
    * tables, existed and is gone; nothing is deleted.
-   * @param {string} file
-   * @param {string} input
-   * @param {BookmarksFileError[]} warnings
    */
-  pauseMissing(file, input, warnings) {
+  pauseMissing(file: string, input: string, warnings: BookmarksFileError[]) {
     if (this.paused?.why !== "missing") this.say(`${file} is missing; bookmarks paused`);
     this.paused = { why: "missing", input, file };
     this.report([], warnings);
@@ -1059,10 +1100,8 @@ export class BookmarksFileImpl {
    * Places' outside changes to the file, merged three ways (Behaviour 13); then plans, asks when it
    * must, applies, and ends with one more compare, so that a change that landed during the apply
    * is handled then. Runs one at a time (enqueue).
-   * @param {RunHow} how
-   * @returns {Promise<void>}
    */
-  async run(how) {
+  async run(how: RunHow): Promise<void> {
     if (!this.ready) return;
     // Who changed what since the last run (Behaviour 14), taken now, so that a change that lands
     // during this run is named by the run that writes it.
@@ -1077,11 +1116,10 @@ export class BookmarksFileImpl {
     let { text: fileText, problem } = await this.readFile();
     let configText = this.configText ?? null;
     const bookmarklets = this.bookmarklets;
-    /** @returns {ReturnType<typeof readBookmarks>} */
-    const readAll = () =>
+    const readAll = (): ReturnType<typeof readBookmarks> =>
       problem
         ? {
-            from: /** @type {const} */ ("bookmarks.toml"),
+            from: "bookmarks.toml" as const,
             tables: [],
             errors: [{ file: BOOKMARKS_FILE, line: 0, message: problem }],
             warnings: [],
@@ -1142,8 +1180,7 @@ export class BookmarksFileImpl {
     ) {
       return;
     }
-    /** @type {number | null} */
-    let approved = how.approved ?? null;
+    let approved: number | null = how.approved ?? null;
     if (how.asked !== undefined && how.asked !== input) approved = null; // changed: ask again
     const wasPaused = this.paused;
     if (
@@ -1172,8 +1209,7 @@ export class BookmarksFileImpl {
 
     // Behaviour 13: Places' outside changes go to the file first, so the plan below finds the
     // file, the base and Places in agreement on them.
-    /** @type {Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>> | undefined} */
-    let outside;
+    let outside: Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>> | undefined;
     if (this.writeBack === "all" && this.writeFile && base && source) {
       const text = source === BOOKMARKS_FILE ? fileText : configText;
       outside = await this.writeOutside(source, base, how, input, burst, text ?? "");
@@ -1197,15 +1233,17 @@ export class BookmarksFileImpl {
       folder: d.bookmarksFolder ?? null,
     }));
     /**
-     * @param {{ tables: Base["tables"] } | null} from
-     * @param {number | null} ok
-     * @param {PlacesNode} [tree]  Places as already read; read now when absent
+     * @param tree  Places as already read; read now when absent
      */
-    const plan = async (from, ok, tree) =>
+    const plan = async (
+      from: { tables: Base["tables"] } | null,
+      ok: number | null,
+      tree?: PlacesNode,
+    ) =>
       planMirror({
         tables,
         base: from,
-        places: tree ?? /** @type {PlacesNode} */ (await PU.promiseBookmarksTree("")),
+        places: tree ?? ((await PU.promiseBookmarksTree("")) as PlacesNode),
         workspaces: ws,
         bookmarklets,
         approved: ok,
@@ -1239,10 +1277,9 @@ export class BookmarksFileImpl {
       console.warn("vimma: bookmarks.toml apply failed; trying again from Places as it is", e);
       failed = true;
     }
-    /** @type {Base} */
-    const next = {
+    const next: Base = {
       version: 1,
-      source: /** @type {Base["source"]} */ (source ?? base?.source ?? BOOKMARKS_FILE),
+      source: (source ?? base?.source ?? BOOKMARKS_FILE) as Base["source"],
       tables: p.base.tables,
       ...(local.length ? { local } : {}),
     };
@@ -1290,21 +1327,13 @@ export class BookmarksFileImpl {
     const putBack = rerun ? [p.ops] : failed ? [[...p.ops, ...again.ops]] : [p.ops, again.ops];
     if (!rerun) p = { ...again, removed: [...p.removed, ...again.removed], skipped: p.skipped };
     this.paused = null;
-    /** @type {Base | null} */
-    const saved = rerun && failed ? base : rerun ? next : { ...next, tables: again.base.tables };
-    /** @type {string | null} */
-    let holdSaid = null;
+    const saved: Base | null =
+      rerun && failed ? base : rerun ? next : { ...next, tables: again.base.tables };
+    let holdSaid: string | null = null;
     if (outside && !outside.putBack) {
       holdSaid = this.guardItems(outside.merge.putBack, r.warnings, content);
     } else if (how.trigger === "places" && !outside) {
-      holdSaid = this.guard(
-        putBack,
-        base,
-        /** @type {Base} */ (saved),
-        r.warnings,
-        content,
-        eventTables,
-      );
+      holdSaid = this.guard(putBack, base, saved as Base, r.warnings, content, eventTables);
     }
     await this.saveBase(source === null && !saved?.tables.length ? null : saved);
     // What a private window touched is now in the base's `local` list, or put back.
@@ -1342,17 +1371,18 @@ export class BookmarksFileImpl {
    * writes nothing and pauses until the file changes, so Places keeps the change: never lost.
    * Returns null when the run stops here (it asked, or paused); `putBack`: the run writes nothing
    * and puts Places back (the first run on a new Places database, D17).
-   * @param {BookmarksSource} source
-   * @param {Base} base
-   * @param {RunHow} how
-   * @param {string} input
-   * @param {Map<string, Set<string>>} burst
-   * @param {string} text  the bookmarks file's text as the run read it
+   * @param text  the bookmarks file's text as the run read it
    */
-  async writeOutside(source, base, how, input, burst, text) {
-    const tree = /** @type {PlacesNode} */ (await places().promiseBookmarksTree(""));
-    /** @type {Omit<Parameters<typeof mergeOutside>[0], "text">} */
-    const options = {
+  async writeOutside(
+    source: BookmarksSource,
+    base: Base,
+    how: RunHow,
+    input: string,
+    burst: Map<string, Set<string>>,
+    text: string,
+  ) {
+    const tree = (await places().promiseBookmarksTree("")) as PlacesNode;
+    const options: Omit<Parameters<typeof mergeOutside>[0], "text"> = {
       source,
       base,
       places: tree,
@@ -1399,8 +1429,7 @@ export class BookmarksFileImpl {
       );
       return null;
     }
-    /** @type {Base} */
-    const merged = {
+    const merged: Base = {
       version: 1,
       source,
       tables: first.base.tables,
@@ -1411,8 +1440,7 @@ export class BookmarksFileImpl {
     }
     let merge = first;
     const allowed = how.outside ?? (many ? 0 : removing);
-    /** @param {string | null} now */
-    const compute = (now) => {
+    const compute = (now: string | null) => {
       if (now === null) return { error: `${source} is missing; Firefox's change kept` };
       const m = now === text ? first : mergeOutside({ ...options, text: now });
       if (!m.ok) return { error: m.error };
@@ -1441,8 +1469,7 @@ export class BookmarksFileImpl {
         this.configText = w.text;
         this.reloadConfig();
       }
-      /** @type {Base} */
-      const after = {
+      const after: Base = {
         version: 1,
         source,
         tables: merge.base.tables,
@@ -1457,11 +1484,8 @@ export class BookmarksFileImpl {
   /**
    * Outside changes that cannot be written (the merge refused, the file could not be written):
    * nothing is put back, so Places keeps them; both ways pause until the file changes.
-   * @param {string} error
-   * @param {string} input
-   * @param {Base} base
    */
-  failOutside(error, input, base) {
+  failOutside(error: string, input: string, base: Base) {
     console.error(`vimma: Firefox's bookmark change not written: ${error}`);
     if (this.paused?.why !== "failed") {
       this.say(
@@ -1480,11 +1504,11 @@ export class BookmarksFileImpl {
   /**
    * D7: writes what taken-over folders hold that their tables lack to the end of each table.
    * Returns what to say, or null when nothing was written.
-   * @param {BookmarksSource} source
-   * @param {{ table: string, items: { names: string[], url: string | null, from?: string }[] }[]}
-   *   adopt
    */
-  async adopt(source, adopt) {
+  async adopt(
+    source: BookmarksSource,
+    adopt: { table: string; items: { names: string[]; url: string | null; from?: string }[] }[],
+  ) {
     const w = await this.writeEdits(
       source,
       adopt.map((a) => ({ op: "append", table: a.table, items: a.items })),
@@ -1494,7 +1518,7 @@ export class BookmarksFileImpl {
       return null;
     }
     const said = w.results
-      .map((r, i) => ({ n: r.written, table: /** @type {{ table: string }} */ (adopt[i]).table }))
+      .map((r, i) => ({ n: r.written, table: (adopt[i] as { table: string }).table }))
       .filter((x) => x.n)
       .map((x) => `${plural(x.n, "bookmark")} of ${JSON.stringify(x.table)} written to ${source}`);
     // Behaviour 15: a second item of one name is written, and renamed in Places, as `name (2)`.
@@ -1510,17 +1534,22 @@ export class BookmarksFileImpl {
    * The put-back loop guard (open question 2, answer b): notes each bookmark a burst's run put
    * back; a table where one was put back three times in ten minutes pauses both ways, with a
    * notice and a line in the status bar, until the file changes.
-   * @param {readonly (readonly MirrorOp[])[]} rounds  what each of the run's applies did
-   * @param {Base | null} before  the base the run started from
-   * @param {Base} after  the base it saved
-   * @param {BookmarksFileError[]} warnings
-   * @param {string} content  the bookmarks' hash now: the pause lasts until it changes
-   * @param {ReadonlyMap<string, string>} eventTables  the table of each guid the burst named
-   * @returns {string | null} what to say
+   * @param rounds  what each of the run's applies did
+   * @param before  the base the run started from
+   * @param after  the base it saved
+   * @param content  the bookmarks' hash now: the pause lasts until it changes
+   * @param eventTables  the table of each guid the burst named
+   * @returns what to say
    */
-  guard(rounds, before, after, warnings, content, eventTables) {
-    /** @type {{ table: string, id: string, round: number }[]} */
-    const items = [];
+  guard(
+    rounds: readonly (readonly MirrorOp[])[],
+    before: Base | null,
+    after: Base,
+    warnings: BookmarksFileError[],
+    content: string,
+    eventTables: ReadonlyMap<string, string>,
+  ): string | null {
+    const items: { table: string; id: string; round: number }[] = [];
     for (const [round, ops] of rounds.entries()) {
       for (const o of ops) {
         const guid = o.op === "reorder" ? o.parentGuid : o.guid;
@@ -1540,12 +1569,14 @@ export class BookmarksFileImpl {
   /**
    * The loop guard's count of the bookmarks one run put back (open question 2): under
    * `write_back = "all"` those where the file won over Places' change, by guid (Sync keeps it).
-   * @param {readonly { table: string, id: string, round?: number }[]} items
-   * @param {BookmarksFileError[]} warnings
-   * @param {string} content  the bookmarks' hash now: the pause lasts until it changes
-   * @returns {string | null} what to say
+   * @param content  the bookmarks' hash now: the pause lasts until it changes
+   * @returns what to say
    */
-  guardItems(items, warnings, content) {
+  guardItems(
+    items: readonly { table: string; id: string; round?: number }[],
+    warnings: BookmarksFileError[],
+    content: string,
+  ): string | null {
     if (!items.length) return null;
     const tripped = notePutBacks(this.putBacks, items, Date.now()).filter((t) => !this.held.has(t));
     if (!tripped.length) return null;
@@ -1561,19 +1592,24 @@ export class BookmarksFileImpl {
    * Writes edits of the bookmarks file in turn, inside the edit queue (D11), through a temporary
    * file renamed over it; computed again once from the new text when the file changed meanwhile.
    * After an edit of config.toml's inline tables, config.toml is read again (outside the queue).
-   * @param {BookmarksSource} source
-   * @param {readonly BookmarkChange[]} changes
-   * @returns {Promise<{ results: Extract<ReturnType<typeof editBookmarks>, { ok: true }>[],
-   *   written: boolean, before: string | null, after: string | null } | { error: string }>}
-   *   `before` and `after`: the text read and the text written (null: nothing written)
+   * @returns `before` and `after`: the text read and the text written (null: nothing written)
    */
-  async writeEdits(source, changes) {
+  async writeEdits(
+    source: BookmarksSource,
+    changes: readonly BookmarkChange[],
+  ): Promise<
+    | {
+        results: Extract<ReturnType<typeof editBookmarks>, { ok: true }>[];
+        written: boolean;
+        before: string | null;
+        after: string | null;
+      }
+    | { error: string }
+  > {
     if (!this.writeFile) return { error: NONE_REFUSAL };
     const path = source === BOOKMARKS_FILE ? this.path : this.configPath();
-    /** @type {Extract<ReturnType<typeof editBookmarks>, { ok: true }>[]} */
-    let results = [];
-    /** @param {string | null} text */
-    const compute = (text) => {
+    let results: Extract<ReturnType<typeof editBookmarks>, { ok: true }>[] = [];
+    const compute = (text: string | null) => {
       results = [];
       if (text === null) return { error: `${source} is missing; nothing written` };
       let out = text;
@@ -1585,10 +1621,8 @@ export class BookmarksFileImpl {
       }
       return { text: out === text ? null : out };
     };
-    /** @type {string | null} */
-    let read = null;
-    /** @param {string | null} text */
-    const reading = (text) => {
+    let read: string | null = null;
+    const reading = (text: string | null) => {
       read = text;
       return compute(text);
     };
@@ -1608,11 +1642,12 @@ export class BookmarksFileImpl {
 
   /**
    * Puts back the text an edit replaced, while the file still holds what the edit wrote.
-   * @param {BookmarksSource} source
-   * @param {{ before: string | null, after: string | null }} w
-   * @returns {Promise<boolean>} whether the file holds its old text again
+   * @returns whether the file holds its old text again
    */
-  async revert(source, w) {
+  async revert(
+    source: BookmarksSource,
+    w: { before: string | null; after: string | null },
+  ): Promise<boolean> {
     const { before, after } = w;
     if (!this.writeFile || before === null) return false;
     if (after === null) return true; // nothing was written
@@ -1637,10 +1672,8 @@ export class BookmarksFileImpl {
    * the file is edited first, the base follows (so every moved item keeps its guid), Places is
    * changed where the change leaves or enters the mirrored folders, and a run brings Places to
    * the file. Nothing reaches Places when the file is not written.
-   * @param {FileChange} change
-   * @returns {Promise<FileChangeResult>}
    */
-  edit(change) {
+  edit(change: FileChange): Promise<FileChangeResult> {
     if (!this.active) return Promise.resolve({ error: MIRRORED_REFUSAL });
     return this.edits
       .run(() => this.editNow(change))
@@ -1652,10 +1685,8 @@ export class BookmarksFileImpl {
 
   /**
    * edit(), in the queue.
-   * @param {FileChange} change
-   * @returns {Promise<FileChangeResult>}
    */
-  async editNow(change) {
+  async editNow(change: FileChange): Promise<FileChangeResult> {
     if (!this.ready || this.base === undefined) {
       return { error: `${BOOKMARKS_FILE} is still loading; try again` };
     }
@@ -1678,31 +1709,26 @@ export class BookmarksFileImpl {
     const source = read.from;
     const PU = places();
     const B = PU.bookmarks;
-    const at = (/** @type {string} */ g) => locateInBase(base, g);
+    const at = (g: string) => locateInBase(base, g);
     const notYet = `${BOOKMARKS_FILE} does not hold that yet; try again in a moment`;
-    /** @param {string | undefined} t */
-    const held = (t) =>
+    const held = (t: string | undefined) =>
       t !== undefined && this.held.has(t)
         ? `${BOOKMARKS_FILE}: ${JSON.stringify(t)} is paused (put back ${PUT_BACK_TIMES} times); edit the file to go on`
         : null;
-    /** @type {BookmarkChange[]} */
-    let changes = [];
-    /** @type {(results: Extract<ReturnType<typeof editBookmarks>, { ok: true }>[]) =>
-     *   Parameters<typeof baseAfterEdit>[1]} */
-    let baseEdit = () => ({});
-    /** @type {(() => Promise<void>) | null} */
-    let placesOp = null;
+    let changes: BookmarkChange[] = [];
+    let baseEdit: (
+      results: Extract<ReturnType<typeof editBookmarks>, { ok: true }>[],
+    ) => Parameters<typeof baseAfterEdit>[1] = () => ({});
+    let placesOp: (() => Promise<void>) | null = null;
     /**
      * A move out of the file whose Places step never ran: writes the item back into the file
      * where it was (#1347), so it is never in neither the file nor the base.
-     * @type {(() => Promise<boolean>) | null}
      */
-    let restore = null;
+    let restore: (() => Promise<boolean>) | null = null;
     // Whether the Places step changed anything yet: a revert must never lose an item, so the
     // file and the base go back only while Places is as it was.
     let placesChanged = false;
-    /** @template T @param {Promise<T>} write @returns {Promise<T>} */
-    const step = async (write) => {
+    const step = async <T,>(write: Promise<T>): Promise<T> => {
       const done = await write;
       placesChanged = true;
       return done;
@@ -1744,7 +1770,7 @@ export class BookmarksFileImpl {
               path: src.path,
               toTable: dst.table,
               toFolders: [...dst.path, ...change.missing],
-              toTitle: change.title ?? /** @type {string} */ (src.path.at(-1)),
+              toTitle: change.title ?? (src.path.at(-1) as string),
             },
           ];
           baseEdit = (res) => ({ moves: res[0]?.moves ?? [] });
@@ -1754,17 +1780,20 @@ export class BookmarksFileImpl {
           baseEdit = () => ({ drop: [{ table: src.table, kind: src.kind, path: src.path }] });
           placesOp = async () => {
             const parentGuid = await change.outside();
-            /** @type {{ guid: string, parentGuid: string, index: number, title?: string }} */
-            const info = { guid, parentGuid, index: B.DEFAULT_INDEX };
+            const info: { guid: string; parentGuid: string; index: number; title?: string } = {
+              guid,
+              parentGuid,
+              index: B.DEFAULT_INDEX,
+            };
             if (change.title !== null) info.title = change.title;
             this.expectWrite(guid, { parentGuid, title: info.title });
             await step(B.update(info));
           };
           restore = async () => {
             const tree = await PU.promiseBookmarksTree(guid);
-            const node = tree ? treeNode(/** @type {PlacesNode} */ (tree)) : null;
+            const node = tree ? treeNode(tree as PlacesNode) : null;
             if (!node || !this.base) return false;
-            node.title = /** @type {string} */ (src.path.at(-1));
+            node.title = src.path.at(-1) as string;
             const back = await this.writeEdits(source, [
               { op: "addTree", table: src.table, folders: src.path.slice(0, -1), node },
             ]);
@@ -1777,7 +1806,7 @@ export class BookmarksFileImpl {
           // Into the file from a folder it does not mirror: the item and everything in it.
           const tree = await PU.promiseBookmarksTree(guid);
           if (!tree) return { error: "bookmark: it is gone" };
-          const node = treeNode(/** @type {PlacesNode} */ (tree));
+          const node = treeNode(tree as PlacesNode);
           if (!node) return { error: "bookmark: a separator is not a bookmark" };
           if (change.title !== null) node.title = change.title;
           changes = [
@@ -1846,7 +1875,7 @@ export class BookmarksFileImpl {
         }
         const into = await change.into();
         const to = at(into);
-        const tree = /** @type {PlacesNode | null} */ (await PU.promiseBookmarksTree(change.from));
+        const tree = (await PU.promiseBookmarksTree(change.from)) as PlacesNode | null;
         const kids = tree?.children ?? [];
         count = kids.length;
         if (from?.kind === "table" && to?.kind === "table") {
@@ -1857,8 +1886,7 @@ export class BookmarksFileImpl {
           baseEdit = () => ({ removeTable: from.table });
         } else if (to?.kind === "table") {
           // One edit for every item, so the file is read and checked once (not once per item).
-          /** @type {TreeNode[]} */
-          const nodes = [];
+          const nodes: TreeNode[] = [];
           for (const k of kids) {
             const node = treeNode(k);
             if (node) nodes.push(node);
@@ -1870,10 +1898,10 @@ export class BookmarksFileImpl {
         if (h) return { error: h };
         placesOp = async () => {
           for (const k of kids) {
-            this.expectWrite(/** @type {string} */ (k.guid), { parentGuid: into });
+            this.expectWrite(k.guid as string, { parentGuid: into });
             await step(
               B.update({
-                guid: /** @type {string} */ (k.guid),
+                guid: k.guid as string,
                 parentGuid: into,
                 index: B.DEFAULT_INDEX,
               }),
@@ -1891,8 +1919,7 @@ export class BookmarksFileImpl {
     const results = w.results;
     await this.saveBase(baseAfterEdit(base, baseEdit(results)));
     if (placesOp) {
-      /** @type {unknown} */
-      let failed = null;
+      let failed: unknown = null;
       this.applying = true;
       try {
         await placesOp();
@@ -1910,7 +1937,7 @@ export class BookmarksFileImpl {
         // that did not move gets a copy from the file: at worst twice, never nowhere. A revert
         // the file refuses (changed meanwhile) keeps the edited base, which matches the file.
         console.error("vimma: bookmark change failed in Places", failed);
-        const why = /** @type {Thrown} */ (failed)?.message ?? String(failed);
+        const why = (failed as Thrown)?.message ?? String(failed);
         if (!placesChanged && (await this.revert(source, w))) {
           await this.saveBase(base);
           await this.run({ trigger: "vimma" });
@@ -1929,7 +1956,7 @@ export class BookmarksFileImpl {
               guid: change.guid,
               parentGuid: PLACES_ROOTS.unfiled,
               index: B.DEFAULT_INDEX,
-            }).catch((/** @type {unknown} */ e) =>
+            }).catch((e: unknown) =>
               console.error("vimma: bookmark not moved to Other Bookmarks", e),
             );
           }
@@ -1949,11 +1976,10 @@ export class BookmarksFileImpl {
     await this.run({ trigger: "vimma" });
     const last = results.at(-1);
     const path = last?.path ?? [];
-    /** @type {string | null} */
-    let guid = null;
+    let guid: string | null = null;
     if (change.type === "move") guid = change.guid;
     else if (change.type === "add" && change.url !== null && last) {
-      const table = /** @type {{ table: string }} */ (changes[0]).table;
+      const table = (changes[0] as { table: string }).table;
       guid =
         this.base?.tables
           .find((t) => t.name === table)
@@ -1967,22 +1993,27 @@ export class BookmarksFileImpl {
   /**
    * What the run says (Behaviour 5, 6, 14), as one notice. A put-back is said only for a table
    * the run changed: a separator or a kept bookmarklet is no change to put back.
-   * @param {RunHow} how
-   * @param {ReturnType<typeof planMirror>} p
-   * @param {boolean} loaded  the file or its settings changed since the last run
-   * @param {string} bookmarklets
-   * @param {Map<string, Set<string>>} burst  who changed each table before the run
-   * @param {ReadonlySet<string>} touched  the tables the run changed
-   * @param {string | null} [holdSaid]  what the loop guard says, after the rest
-   * @param {Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>>} [outside]  what the run wrote
+   * @param loaded  the file or its settings changed since the last run
+   * @param burst  who changed each table before the run
+   * @param touched  the tables the run changed
+   * @param holdSaid  what the loop guard says, after the rest
+   * @param outside  what the run wrote
    *   of Places' outside changes (`write_back = "all"`)
-   * @param {boolean} [privateTouched]  a private window changed a mirrored folder (Behaviour 12)
+   * @param privateTouched  a private window changed a mirrored folder (Behaviour 12)
    */
-  notices(how, p, loaded, bookmarklets, burst, touched, holdSaid = null, outside, privateTouched) {
-    /** @type {string[]} */
-    const said = how.adopted ? [how.adopted] : [];
-    /** @type {Map<string, number>} */
-    const fromFile = new Map();
+  notices(
+    how: RunHow,
+    p: ReturnType<typeof planMirror>,
+    loaded: boolean,
+    bookmarklets: string,
+    burst: Map<string, Set<string>>,
+    touched: ReadonlySet<string>,
+    holdSaid: string | null = null,
+    outside?: Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>>,
+    privateTouched?: boolean,
+  ) {
+    const said: string[] = how.adopted ? [how.adopted] : [];
+    const fromFile: Map<string, number> = new Map();
     for (const r of p.removed) {
       if (r.cause === "file" || r.cause === "adopt") {
         fromFile.set(r.table, (fromFile.get(r.table) ?? 0) + r.count);
@@ -2021,14 +2052,13 @@ export class BookmarksFileImpl {
   /**
    * What writing Places' outside changes says (Behaviour 13, 15): conflicts the file won,
    * removals written, names made unique, and items the file cannot hold, each once.
-   * @param {NonNullable<Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>>>} outside
-   * @param {Map<string, Set<string>>} burst
-   * @returns {string[]}
    */
-  outsideNotices(outside, burst) {
+  outsideNotices(
+    outside: NonNullable<Awaited<ReturnType<BookmarksFileImpl["writeOutside"]>>>,
+    burst: Map<string, Set<string>>,
+  ): string[] {
     const m = outside.merge;
-    /** @type {string[]} */
-    const said = [];
+    const said: string[] = [];
     for (const c of m.conflicts) {
       const where = [JSON.stringify(c.table), ...c.path].join("/");
       said.push(
@@ -2068,11 +2098,8 @@ export class BookmarksFileImpl {
    * line and command line are free (never over a prompt the user is typing in); the 60 s start
    * when it shows. A `y` runs the plan again, approving `removing` removals and no more. `n`,
    * Esc, a closed prompt or no answer in time applies nothing and pauses until the file changes.
-   * @param {string} text
-   * @param {number} removing
-   * @param {string} input
    */
-  question(text, removing, input) {
+  question(text: string, removing: number, input: string) {
     this.askYesNo(
       text,
       () => {
@@ -2088,18 +2115,12 @@ export class BookmarksFileImpl {
    * A y/N question outside the run (D11), in the most recent window once it is free. `no` runs
    * on `n`, Esc, a closed prompt or no answer in time; a newer question, `:bookmarks forget` or
    * the mirror stopping cancel it, which is a `no` only when `cancelIsNo`.
-   * @param {string} text
-   * @param {() => void} yes
-   * @param {() => void} no
-   * @param {boolean} [cancelIsNo]
    */
-  askYesNo(text, yes, no, cancelIsNo = false) {
+  askYesNo(text: string, yes: () => void, no: () => void, cancelIsNo: boolean = false) {
     this.cancelAsk?.();
     let answered = false;
-    /** @type {number | null} */
-    let timer = null;
-    /** @type {(() => void) | null} */
-    let close = null;
+    let timer: number | null = null;
+    let close: (() => void) | null = null;
     const end = () => {
       answered = true;
       if (timer !== null) lazy.clearTimeout(timer);
@@ -2144,9 +2165,8 @@ export class BookmarksFileImpl {
   /**
    * Applies a plan's writes to Places, in order, with the default source so that Sync uploads
    * them (Research). Places' own events of these writes start no burst (D5).
-   * @param {readonly MirrorOp[]} ops
    */
-  async apply(ops) {
+  async apply(ops: readonly MirrorOp[]) {
     if (!ops.length) return;
     const B = places().bookmarks;
     // Events during the apply are forgotten (its own, and any that race it); a change that landed
@@ -2170,25 +2190,26 @@ export class BookmarksFileImpl {
       // Runs of inserts go in as trees, one transaction per parent (insertTree appends in the
       // order given, as the plan expects); removals in one call.
       for (let i = 0; i < ops.length;) {
-        const op = /** @type {MirrorOp} */ (ops[i]);
+        const op = ops[i] as MirrorOp;
         if (op.op === "insert") {
           let j = i;
           while (j < ops.length && ops[j]?.op === "insert") j++;
-          await this.insertTrees(
-            /** @type {Extract<MirrorOp, { op: "insert" }>[]} */ (ops.slice(i, j)),
-          );
+          await this.insertTrees(ops.slice(i, j) as Extract<MirrorOp, { op: "insert" }>[]);
           i = j;
         } else if (op.op === "remove") {
           let j = i;
           while (j < ops.length && ops[j]?.op === "remove") j++;
           // An array takes info objects; a bare guid is only read when it comes alone.
-          await B.remove(
-            ops.slice(i, j).map((o) => ({ guid: /** @type {{ guid: string }} */ (o).guid })),
-          );
+          await B.remove(ops.slice(i, j).map((o) => ({ guid: (o as { guid: string }).guid })));
           i = j;
         } else if (op.op === "update") {
-          /** @type {{ guid: string, title?: string, url?: string, parentGuid?: string, index?: number }} */
-          const info = { guid: op.guid };
+          const info: {
+            guid: string;
+            title?: string;
+            url?: string;
+            parentGuid?: string;
+            index?: number;
+          } = { guid: op.guid };
           if (op.title !== undefined) info.title = op.title;
           if (op.url !== undefined) info.url = op.url;
           if (op.parentGuid !== undefined) {
@@ -2212,24 +2233,21 @@ export class BookmarksFileImpl {
   /**
    * Inserts consecutive insert operations: a new folder's own inserts go inside it, the rest
    * under their existing parents, each parent's in the order given.
-   * @param {Extract<MirrorOp, { op: "insert" }>[]} inserts
    */
-  async insertTrees(inserts) {
+  async insertTrees(inserts: Extract<MirrorOp, { op: "insert" }>[]) {
     const B = places().bookmarks;
-    /** @typedef {{ guid: string, title: string, type?: number, url?: string, children?: Child[] }} Child */
-    /** @type {Map<string, Child>} */
-    const made = new Map();
-    /** @type {Map<string, Child[]>} existing parent → its new children */
-    const roots = new Map();
+    type Child = { guid: string; title: string; type?: number; url?: string; children?: Child[] };
+    const made: Map<string, Child> = new Map();
+    /** existing parent → its new children */
+    const roots: Map<string, Child[]> = new Map();
     for (const op of inserts) {
-      /** @type {Child} */
-      const node =
+      const node: Child =
         op.kind === "folder"
           ? { guid: op.guid, title: op.title, type: B.TYPE_FOLDER, children: [] }
           : { guid: op.guid, title: op.title, url: op.url };
       if (op.kind === "folder") made.set(op.guid, node);
       const parent = made.get(op.parentGuid);
-      if (parent) /** @type {Child[]} */ (parent.children).push(node);
+      if (parent) (parent.children as Child[]).push(node);
       else {
         const list = roots.get(op.parentGuid) ?? [];
         list.push(node);
@@ -2241,10 +2259,8 @@ export class BookmarksFileImpl {
 
   /**
    * A table's folder becomes its workspace's (bookmarks decision 11), so the panel finds it.
-   * @param {string} name
-   * @param {string} folder
    */
-  link(name, folder) {
+  link(name: string, folder: string) {
     const def = WorkspaceStore.definitions.workspaces.find((d) => d.name === name);
     if (!def || def.bookmarksFolder === folder) return;
     try {
@@ -2261,17 +2277,14 @@ export class BookmarksFileImpl {
 /**
  * A Places item as the file writes it: a bookmark, or a folder with its bookmarks and folders;
  * null for a separator.
- * @param {PlacesNode} n
- * @returns {TreeNode | null}
  */
-function treeNode(n) {
+function treeNode(n: PlacesNode): TreeNode | null {
   const B = places().bookmarks;
   if (n.typeCode === B.TYPE_BOOKMARK) {
     return { ...(n.guid ? { guid: n.guid } : {}), title: n.title ?? "", url: n.uri ?? "" };
   }
   if (n.typeCode !== B.TYPE_FOLDER) return null;
-  /** @type {TreeNode[]} */
-  const children = [];
+  const children: TreeNode[] = [];
   for (const c of n.children ?? []) {
     const t = treeNode(c);
     if (t) children.push(t);
@@ -2286,13 +2299,13 @@ function placesDatabaseIsNew() {
   return status === 1 || status === 2;
 }
 
-/**
- * @typedef {{ showPlacesOrganizer: (...args: unknown[]) => unknown, vimmaTracked?: boolean }}
- *   LibraryCommands
- */
+type LibraryCommands = {
+  showPlacesOrganizer: (...args: unknown[]) => unknown;
+  vimmaTracked?: boolean;
+};
 
-/** @type {WeakRef<Window> | null} the browser window that last opened or raised the Library */
-let libraryFrom = null;
+/** the browser window that last opened or raised the Library */
+let libraryFrom: WeakRef<Window> | null = null;
 
 /**
  * Notes which browser window last opened or brought forward the Library: there is one Library
@@ -2303,14 +2316,11 @@ let libraryFrom = null;
 function trackLibraryOpeners() {
   if (trackLibraryOpeners.done) return;
   trackLibraryOpeners.done = true;
-  /** @param {Window} win */
-  const hook = (win) => {
-    const commands = /** @type {{ PlacesCommandHook?: LibraryCommands }} */ (
-      /** @type {unknown} */ (win)
-    ).PlacesCommandHook;
+  const hook = (win: Window) => {
+    const commands = (win as unknown as { PlacesCommandHook?: LibraryCommands }).PlacesCommandHook;
     if (!commands || commands.vimmaTracked) return;
     const show = commands.showPlacesOrganizer;
-    commands.showPlacesOrganizer = function (/** @type {unknown[]} */ ...args) {
+    commands.showPlacesOrganizer = function (...args: unknown[]) {
       libraryFrom = new WeakRef(win);
       return show.apply(this, args);
     };
@@ -2318,7 +2328,7 @@ function trackLibraryOpeners() {
   };
   for (const win of Services.wm.getEnumerator("navigator:browser")) hook(win);
   Services.obs.addObserver(
-    (win) => hook(/** @type {Window} */ (/** @type {unknown} */ (win))),
+    (win) => hook(win as unknown as Window),
     "browser-delayed-startup-finished",
   );
 }
@@ -2336,11 +2346,11 @@ function changeWindowIsPrivate() {
   try {
     let win = Services.focus.activeWindow ?? Services.wm.getMostRecentWindow(null);
     for (let hops = 0; win && hops < 8; hops++) {
-      if (isPrivate(/** @type {BrowserWindow} */ (win))) return true;
+      if (isPrivate(win as BrowserWindow)) return true;
       const type = win.document?.documentElement?.getAttribute("windowtype");
       if (type === "navigator:browser") return false;
       const from = type === "Places:Organizer" ? libraryFrom?.deref() : undefined;
-      win = /** @type {Window | null} */ (from && !from.closed ? from : win.opener);
+      win = (from && !from.closed ? from : win.opener) as Window | null;
     }
     const recent = recentWindow();
     return !!recent && isPrivate(recent);
@@ -2350,8 +2360,7 @@ function changeWindowIsPrivate() {
   }
 }
 
-/** @param {BrowserWindow} win */
-function isPrivate(win) {
+function isPrivate(win: BrowserWindow) {
   const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
     "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   );
@@ -2362,26 +2371,25 @@ function isPrivate(win) {
  * A y/N for a command the user typed: in its window's prompt line, ignoring keys for a moment
  * as it shows, since it shows only after the export is computed (seconds on a large profile),
  * when a key meant for the page may be on its way.
- * @param {BrowserWindow | null} win
- * @param {string} question
- * @param {() => void} yes
- * @param {() => void} no
  */
-function confirmInWindow(win, question, yes, no) {
+function confirmInWindow(
+  win: BrowserWindow | null,
+  question: string,
+  yes: () => void,
+  no: () => void,
+) {
   return win ? VimmaHost.ask(win, question, yes, no, { settleMs: ASK_SETTLE_MS }) : null;
 }
 
 /**
  * The file in a new tab, read-only, as `:config` opens config.toml.
- * @param {BrowserWindow} win
- * @param {string} path
  */
-function openInTab(win, path) {
+function openInTab(win: BrowserWindow, path: string) {
   openUrl(win, `view-source:${PathUtils.toFileURI(path)}`, "tab");
 }
 
 /** Resolves once Places' browser start-up is done, its startup restore included (D17). */
-function placesInitComplete() {
+function placesInitComplete(): Promise<void> {
   const { PlacesBrowserStartup } = ChromeUtils.importESModule(
     "moz-src:///browser/components/places/PlacesBrowserStartup.sys.mjs",
   );
@@ -2398,22 +2406,18 @@ function placesInitComplete() {
 
 /** The most recently used normal window, which the notices and questions go to. */
 function recentWindow() {
-  return /** @type {BrowserWindow | null} */ (Services.wm.getMostRecentWindow("navigator:browser"));
+  return Services.wm.getMostRecentWindow("navigator:browser") as BrowserWindow | null;
 }
 
-/** @param {string} text */
-function sayInRecentWindow(text) {
+function sayInRecentWindow(text: string) {
   const win = recentWindow();
   if (win) VimmaHost.say(win, text);
 }
 
 /**
- * @param {BrowserWindow | null} win  the window the question waited on
- * @param {string} question
- * @param {() => void} yes
- * @param {() => void} no
+ * @param win  the window the question waited on
  */
-function askInWindow(win, question, yes, no) {
+function askInWindow(win: BrowserWindow | null, question: string, yes: () => void, no: () => void) {
   return win ? VimmaHost.ask(win, question, yes, no, { settleMs: ASK_SETTLE_MS }) : null;
 }
 
@@ -2422,13 +2426,12 @@ function askInWindow(win, question, yes, no) {
  * no page field there has the keys: at once, or on the window's next state change that leaves
  * it free. If that window closes or loses focus meanwhile, the most recent one is taken again.
  * `fn` gets null when there is no window.
- * @param {(win: BrowserWindow | null) => void} fn
- * @returns {() => void}  stops waiting
+ * @returns stops waiting
  */
-function whenRecentWindowFree(fn) {
+function whenRecentWindowFree(fn: (win: BrowserWindow | null) => void): () => void {
   let done = false;
   let cleanup = () => {};
-  const run = (/** @type {BrowserWindow | null} */ win) => {
+  const run = (win: BrowserWindow | null) => {
     if (done) return;
     done = true;
     cleanup();

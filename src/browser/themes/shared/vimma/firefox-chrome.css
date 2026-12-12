@@ -4,7 +4,7 @@
 
 /* The rest of Firefox's window chrome in the theme's colours (docs/specs/firefox-surfaces-theme.md):
  * the find bar, the menu bar and every menu (context menus, the menu bar's menus, the toolbar's
- * drop-downs). Loaded by ui/theme-host.mjs into every window next to the token sheet and
+ * drop-downs). Loaded by ui/theme-host.mts into every window next to the token sheet and
  * firefox-toolbar.css, which already covers the toolbar and the arrow panels. Like that sheet it
  * points Firefox's own tokens at Vimma's, and under prefers-contrast and forced colours Firefox's
  * high-contrast colours stay.

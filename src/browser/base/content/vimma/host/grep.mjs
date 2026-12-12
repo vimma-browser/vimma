@@ -4,7 +4,7 @@
 
 // Live grep (docs/specs/live-grep.md): one session per window. It sends the query to every frame
 // of every loaded tab in scope (`Vimma:Grep`), checks each reply (core parseGrepReply), merges
-// them in tab order (core grepRows) and renders them in the picker (ui/grep.mjs); it asks the
+// them in tab order (core grepRows) and renders them in the picker (ui/grep.mts); it asks the
 // selected result's frame for the preview, jumps on Enter, and keeps the grep list for ]q / [q.
 // The scope (decision 10) reaches other windows only on the same side of the private line, so
 // the private workspace (its own window) and normal windows never see each other's pages

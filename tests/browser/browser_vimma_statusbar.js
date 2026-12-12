@@ -38,14 +38,14 @@ function shownBar() {
 }
 
 /**
- * The bar's segments (statusbar.mjs makes each a <span>).
+ * The bar's segments (statusbar.mts makes each a <span>).
  * @param {Element} b
  */
 function segments(b) {
   return /** @type {NodeListOf<HTMLElement>} */ (b.querySelectorAll("[data-segment]"));
 }
 
-/** The help overlay (help-overlay.mjs makes a <dialog>), or null before its first opening. */
+/** The help overlay (help-overlay.mts makes a <dialog>), or null before its first opening. */
 function help() {
   return /** @type {HTMLDialogElement | null} */ ($("vimma-help"));
 }
@@ -105,7 +105,7 @@ add_task(async function no_download_end_on_the_bar() {
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("d");
-  // picker.mjs makes a <dialog>.
+  // picker.mts makes a <dialog>.
   const picker = () => /** @type {HTMLDialogElement | null} */ ($("vimma-downloads-picker"));
   await until(() => !!picker()?.open, "the downloads picker opens");
   EventUtils.synthesizeKey("KEY_Escape");

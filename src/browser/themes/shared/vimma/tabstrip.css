@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Firefox's tab strip, hidden while the pref vimma.ui.tabstrip.hidden is on (ui/tabstrip.mjs sets
+/* Firefox's tab strip, hidden while the pref vimma.ui.tabstrip.hidden is on (ui/tabstrip.mts sets
  * the root attribute). Customize mode shows it, so its widgets can still be moved. Popups, taskbar
  * tabs and mini windows are left to Firefox (tab-bar-visibility.mjs `isSingleTabWindow`): it
  * shows their strip once they hold a second tab, so that tab is not lost. */
