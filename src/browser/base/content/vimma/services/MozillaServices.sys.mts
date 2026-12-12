@@ -47,8 +47,7 @@ const NO_SAFEBROWSING_KEY = "no-google-safebrowsing-api-key";
 
 let started = false;
 
-/** @returns {string} */
-function buildSafeBrowsingKey() {
+function buildSafeBrowsingKey(): string {
   const { AppConstants } = ChromeUtils.importESModule(
     "resource://gre/modules/AppConstants.sys.mjs",
   );
@@ -75,9 +74,9 @@ export const MozillaServices = {
    * Keyless builds: Safe Browsing off on the default branch, so no user value is written and the
    * same profile in a keyed build gets Firefox's defaults back. Keyed builds: nothing changes.
    * Idempotent; the default branch is not saved, so this runs at every startup.
-   * @param {string} [key] the build's key; AppConstants' when omitted
+   * @param key  the build's key; AppConstants' when omitted
    */
-  applySafeBrowsingDefaults(key = buildSafeBrowsingKey()) {
+  applySafeBrowsingDefaults(key: string = buildSafeBrowsingKey()) {
     if (key && key.trim() && key !== NO_SAFEBROWSING_KEY) {
       return;
     }

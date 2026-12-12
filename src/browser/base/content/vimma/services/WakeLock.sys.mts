@@ -21,10 +21,14 @@ const WAYLAND_IDLE_INHIBIT = "WaylandIdleInhibit";
 export const WakeLock = {
   /**
    * Once per process, before any page plays video. A value the user exported wins.
-   *
-   * @param {{ platform?: string, env?: { get(name: string): string, set(name: string, value: string): void } }} [deps]
    */
-  init({ platform, env = Services.env } = {}) {
+  init({
+    platform,
+    env = Services.env,
+  }: {
+    platform?: string;
+    env?: { get(name: string): string; set(name: string, value: string): void };
+  } = {}) {
     platform ??= ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs")
       .AppConstants.platform;
     if (platform !== "linux" || env.get(ENV)) {

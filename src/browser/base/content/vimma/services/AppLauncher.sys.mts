@@ -41,8 +41,7 @@ const GIO_SERVICE = "@mozilla.org/gio-service;1";
  * its order: the schemes, then each type with its file extensions.
  */
 const DEFAULT_SCHEMES = ["http", "https", "chrome"];
-/** @type {[type: string, extensions: string][]} */
-const DEFAULT_TYPES = [
+const DEFAULT_TYPES: [type: string, extensions: string][] = [
   ["text/html", "htm html shtml"],
   ["application/xhtml+xml", "xhtml xht"],
 ];
@@ -54,11 +53,8 @@ const CHECK_COUNT_PREF = "browser.shell.defaultBrowserCheckCount";
 /** A mimeapps.list longer than this is not read: the check then keeps Firefox's answer. */
 const MAX_LIST_BYTES = 64 * 1024;
 
-/**
- * @param {string} path
- * @returns {boolean} whether `path` is an executable file
- */
-function isExecutableFile(path) {
+/** @returns  whether `path` is an executable file */
+function isExecutableFile(path: string): boolean {
   try {
     const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
     file.initWithPath(path);
@@ -68,12 +64,8 @@ function isExecutableFile(path) {
   }
 }
 
-/**
- * @param {string} path
- * @param {number} [max]
- * @returns {string} the start of the file, or "" when it cannot be read
- */
-function readSmallFile(path, max = 256) {
+/** @returns  the start of the file, or "" when it cannot be read */
+function readSmallFile(path: string, max = 256): string {
   try {
     const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
     file.initWithPath(path);
@@ -95,18 +87,15 @@ function readSmallFile(path, max = 256) {
   }
 }
 
-/** @returns {boolean} whether something has already started the shell service */
-function shellServiceRunning() {
+/** @returns  whether something has already started the shell service */
+function shellServiceRunning(): boolean {
   return Components.manager
     .QueryInterface(Ci.nsIServiceManager)
     .isServiceInstantiatedByContractID(SHELL_SERVICE, Ci.nsISupports);
 }
 
-/**
- * @param {string} path
- * @returns {boolean} whether the file exists and can be read, as the shell's `-r` tells
- */
-function isReadableFile(path) {
+/** @returns  whether the file exists and can be read, as the shell's `-r` tells */
+function isReadableFile(path: string): boolean {
   try {
     const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
     file.initWithPath(path);
@@ -117,12 +106,11 @@ function isReadableFile(path) {
 }
 
 /**
- * @param {string} path
- * @returns {string | null} a whole mimeapps.list or desktop entry; "" for one that exists but is
- *   empty or too long, which hides the copies after it as it does for Omarchy's launcher; null
- *   when there is no readable file
+ * @returns  a whole mimeapps.list or desktop entry; "" for one that exists but is empty or too
+ *   long, which hides the copies after it as it does for Omarchy's launcher; null when there is
+ *   no readable file
  */
-function readList(path) {
+function readList(path: string): string | null {
   if (!isReadableFile(path)) {
     return null;
   }
@@ -130,8 +118,8 @@ function readList(path) {
   return text.length <= MAX_LIST_BYTES ? text : "";
 }
 
-/** @returns {nsIGIOService | null} the GIO service, or null where there is none */
-function gioService() {
+/** @returns  the GIO service, or null where there is none */
+function gioService(): nsIGIOService | null {
   try {
     return Cc[GIO_SERVICE]?.getService(Ci.nsIGIOService) ?? null;
   } catch {
@@ -139,11 +127,8 @@ function gioService() {
   }
 }
 
-/**
- * @param {string} scheme
- * @returns {string} the id of GIO's default handler, or "" (none, or a Flatpak portal handler)
- */
-function gioDefaultFor(scheme) {
+/** @returns  the id of GIO's default handler, or "" (none, or a Flatpak portal handler) */
+function gioDefaultFor(scheme: string): string {
   const gio = gioService();
   // Under Flatpak each call is a portal round trip, and its handler is never Omarchy's router.
   if (!gio || gio.isRunningUnderFlatpak) {
@@ -159,13 +144,12 @@ function gioDefaultFor(scheme) {
 }
 
 /**
- * @param {string} program
- * @param {string} path PATH
- * @returns {string} the file the shell would run for the program: the program itself when it is
- *   an absolute path to an executable file, else the first one by its name in an absolute PATH
- *   dir; "" when there is none
+ * @param path  PATH
+ * @returns  the file the shell would run for the program: the program itself when it is an
+ *   absolute path to an executable file, else the first one by its name in an absolute PATH dir;
+ *   "" when there is none
  */
-function findIn(program, path) {
+function findIn(program: string, path: string): string {
   if (program.startsWith("/")) {
     return isExecutableFile(program) ? program : "";
   }
@@ -181,19 +165,15 @@ function findIn(program, path) {
 }
 
 /**
- * @param {string} program
- * @param {string} path PATH
- * @returns {boolean} whether the shell would find the program
+ * @param path  PATH
+ * @returns  whether the shell would find the program
  */
-function resolvesIn(program, path) {
+function resolvesIn(program: string, path: string): boolean {
   return findIn(program, path) !== "";
 }
 
-/**
- * @param {string} scheme
- * @returns {string} the command line of GIO's default handler, or "" (none, or under Flatpak)
- */
-function gioCommandFor(scheme) {
+/** @returns  the command line of GIO's default handler, or "" (none, or under Flatpak) */
+function gioCommandFor(scheme: string): string {
   const gio = gioService();
   if (!gio || gio.isRunningUnderFlatpak) {
     return "";
@@ -210,11 +190,8 @@ function gioCommandFor(scheme) {
  * Firefox's isDefaultBrowser answer, or true when isDefaultThroughRouter() says so; the original
  * always runs first, for the side effect of its startup check (ShellService._checkedThisSession).
  * A failure in the second look is a no, which is Firefox's answer.
- *
- * @param {() => boolean} check
- * @returns {boolean}
  */
-function safely(check) {
+function safely(check: () => boolean): boolean {
   try {
     return check();
   } catch (e) {
@@ -223,35 +200,29 @@ function safely(check) {
   }
 }
 
-/**
- * @typedef {{
- *   platform?: string,
- *   env?: { get(name: string): string, set(name: string, value: string): void },
- *   exePath?: string,
- *   exeDir?: string,
- *   exists?: (path: string) => boolean,
- *   marker?: string,
- *   running?: () => boolean,
- *   startShellService?: () => void,
- * }} StartDeps
- */
+export type StartDeps = {
+  platform?: string;
+  env?: { get(name: string): string; set(name: string, value: string): void };
+  exePath?: string;
+  exeDir?: string;
+  exists?: (path: string) => boolean;
+  marker?: string;
+  running?: () => boolean;
+  startShellService?: () => void;
+};
+
+/** Firefox's ShellService, whose methods wrapIsDefault and wrapSetDefault replace. */
+export type ShellServiceApi =
+  VimmaModules["moz-src:///browser/components/shell/ShellService.sys.mjs"]["ShellService"];
 
 /**
- * Firefox's ShellService, whose methods wrapIsDefault and wrapSetDefault replace.
- * @typedef {VimmaModules["moz-src:///browser/components/shell/ShellService.sys.mjs"]["ShellService"]}
- *   ShellServiceApi
+ * @returns  the first desktop entry GIO lists whose Exec program, found as the shell finds it, is
+ *   `own`, as Firefox's own Make Default takes it: usually the package's, but a user entry in
+ *   ~/.local/share/applications that runs `own` (extra arguments and all) comes first, which only
+ *   a program that could write mimeapps.list itself can place there (security §11); null under
+ *   Flatpak, or when there is none
  */
-
-/**
- * @param {nsIGIOService | null} gio
- * @param {string} own
- * @returns {nsIGIOMimeApp | null} the first desktop entry GIO lists whose Exec program, found as
- *   the shell finds it, is `own`, as Firefox's own Make Default takes it: usually the package's,
- *   but a user entry in ~/.local/share/applications that runs `own` (extra arguments and all)
- *   comes first, which only a program that could write mimeapps.list itself can place there
- *   (security §11); null under Flatpak, or when there is none
- */
-function ownEntry(gio, own) {
+function ownEntry(gio: nsIGIOService | null, own: string): nsIGIOMimeApp | null {
   if (!gio || gio.isRunningUnderFlatpak) {
     return null;
   }
@@ -291,10 +262,8 @@ export const AppLauncher = {
   /**
    * Who ran init first: "before-ui-startup" (beforeUIStartup), "window" (vimma.js, which only
    * comes first where the category entry is missing), or "" before either.
-   *
-   * @type {"" | "before-ui-startup" | "window"}
    */
-  firstCaller: "",
+  firstCaller: "" as "" | "before-ui-startup" | "window",
 
   /**
    * BrowserGlue's browser-before-ui-startup category (jar.mn), at final-ui-startup: after the
@@ -302,9 +271,9 @@ export const AppLauncher = {
    * BrowserContentHandler handles `-setDefaultBrowser` with Firefox's Make Default, and before
    * any window. Its arguments (the category's jsGlobal) are ignored.
    *
-   * @returns {boolean} init's result
+   * @returns  init's result
    */
-  beforeUIStartup() {
+  beforeUIStartup(): boolean {
     if (!done) {
       this.firstCaller = "before-ui-startup";
     }
@@ -324,10 +293,10 @@ export const AppLauncher = {
    * its package marker, keeps AppRun's value (the .AppImage, which outlives the mount). Without
    * vimma-open (the tarball, a build from source) the shell service keeps Firefox's behaviour.
    *
-   * @param {StartDeps} [deps] for tests; each defaults to the real one, and passing any runs init again
-   * @returns {boolean} whether the shell service started with vimma-open as its command
+   * @param deps  for tests; each defaults to the real one, and passing any runs init again
+   * @returns  whether the shell service started with vimma-open as its command
    */
-  init(deps) {
+  init(deps?: StartDeps): boolean {
     if (deps) {
       return start(deps).started;
     }
@@ -360,20 +329,15 @@ export const AppLauncher = {
   /**
    * Whether Vimma runs under Flatpak, where the shell service can neither set nor detect the
    * default browser (Settings' DefaultBrowserHelper.canCheck hides Make Default there).
-   *
-   * @returns {boolean}
    */
-  underFlatpak() {
+  underFlatpak(): boolean {
     return Boolean(gioService()?.isRunningUnderFlatpak);
   },
 
   /**
    * init's work with test doubles, without keeping its result.
-   *
-   * @param {StartDeps} deps
-   * @returns {{ started: boolean, appPath: string, own: string }}
    */
-  probe(deps) {
+  probe(deps: StartDeps): { started: boolean; appPath: string; own: string } {
     return start(deps);
   },
 
@@ -382,20 +346,20 @@ export const AppLauncher = {
    * it (core/default-browser.mjs). Replaces the two methods on ShellService's internal object,
    * which its proxy returns before the native service's; everything that asks (Settings'
    * DefaultBrowserHelper, DefaultBrowserCheck, BrowserGlue) goes through them.
-   *
-   * @param {Pick<ShellServiceApi, "isDefaultBrowser" | "isDefaultBrowserAsync">} target
-   * @param {() => boolean} check
    */
-  wrapIsDefault(target, check) {
+  wrapIsDefault(
+    target: Pick<ShellServiceApi, "isDefaultBrowser" | "isDefaultBrowserAsync">,
+    check: () => boolean,
+  ) {
     const isDefault = target.isDefaultBrowser;
     const isDefaultAsync = target.isDefaultBrowserAsync;
     target.isDefaultBrowser = function vimmaIsDefaultBrowser(
-      /** @type {Parameters<ShellServiceApi["isDefaultBrowser"]>} */ ...args
+      ...args: Parameters<ShellServiceApi["isDefaultBrowser"]>
     ) {
       return Boolean(isDefault.apply(this, args)) || safely(check);
     };
     target.isDefaultBrowserAsync = async function vimmaIsDefaultBrowserAsync(
-      /** @type {Parameters<ShellServiceApi["isDefaultBrowserAsync"]>} */ ...args
+      ...args: Parameters<ShellServiceApi["isDefaultBrowserAsync"]>
     ) {
       return Boolean(await isDefaultAsync.apply(this, args)) || safely(check);
     };
@@ -409,28 +373,33 @@ export const AppLauncher = {
    * Firefox's own method runs. Only an explicit request reaches it: Settings' button, the startup prompt's,
    * and `vimma -setDefaultBrowser`.
    *
-   * @param {Pick<ShellServiceApi, "setDefaultBrowser">
-   *   & { _attemptedSetDefaultThisSession?: boolean }} target
-   *   ShellService, whose proxy returns its internal object's methods before the native service's
-   * @param {string} own vimma-open's absolute path
-   * @param {{
-   *   gio?: () => nsIGIOService | null,
-   *   allowed?: () => boolean,
-   *   setPref?: (name: string, value: boolean | number) => void,
-   * }} [deps] for tests; each defaults to the real one
+   * @param target  ShellService, whose proxy returns its internal object's methods before the
+   *   native service's
+   * @param own  vimma-open's absolute path
+   * @param deps  for tests; each defaults to the real one
    */
-  wrapSetDefault(target, own, deps = {}) {
+  wrapSetDefault(
+    target: Pick<ShellServiceApi, "setDefaultBrowser"> & {
+      _attemptedSetDefaultThisSession?: boolean;
+    },
+    own: string,
+    deps: {
+      gio?: () => nsIGIOService | null;
+      allowed?: () => boolean;
+      setPref?: (name: string, value: boolean | number) => void;
+    } = {},
+  ) {
     const original = target.setDefaultBrowser;
     const gio = deps.gio ?? gioService;
     const allowed = deps.allowed ?? (() => Services.policies.isAllowed("setDefaultBrowser"));
     const setPref =
       deps.setPref ??
-      ((/** @type {string} */ name, /** @type {boolean | number} */ value) =>
+      ((name: string, value: boolean | number) =>
         typeof value === "boolean"
           ? Services.prefs.setBoolPref(name, value)
           : Services.prefs.setIntPref(name, value));
     target.setDefaultBrowser = async function vimmaSetDefaultBrowser(
-      /** @type {Parameters<ShellServiceApi["setDefaultBrowser"]>} */ ...args
+      ...args: Parameters<ShellServiceApi["setDefaultBrowser"]>
     ) {
       const app = allowed() ? ownEntry(gio(), own) : null;
       if (!app) {
@@ -438,7 +407,7 @@ export const AppLauncher = {
       }
       this._attemptedSetDefaultThisSession = true;
       // Each call stands alone, as in Firefox, which ignores their results.
-      const each = (/** @type {() => void} */ set) => {
+      const each = (set: () => void) => {
         try {
           set();
         } catch (e) {
@@ -462,14 +431,17 @@ export const AppLauncher = {
    * Whether GIO's http and https handlers both run `own`, the package's vimma-open, after a late
    * start (core/default-browser.mjs handlersRun); false when `own` is "".
    *
-   * @param {{
-   *   own: string,
-   *   commandFor?: (scheme: string) => string,
-   *   which?: (program: string) => string,
-   * }} deps `commandFor` and `which` for tests; each defaults to the real one
-   * @returns {boolean}
+   * @param deps  `commandFor` and `which` for tests; each defaults to the real one
    */
-  handlersRunOwn({ own, commandFor = gioCommandFor, which }) {
+  handlersRunOwn({
+    own,
+    commandFor = gioCommandFor,
+    which,
+  }: {
+    own: string;
+    commandFor?: (scheme: string) => string;
+    which?: (program: string) => string;
+  }): boolean {
     if (!own) {
       return false;
     }
@@ -484,16 +456,17 @@ export const AppLauncher = {
    * Whether GIO's http and https handler is Omarchy's router and the router opens Vimma's own
    * entry (core/default-browser.mjs). Reads nothing unless GIO names the router.
    *
-   * @param {{
-   *   env?: { get(name: string): string },
-   *   appPath?: string,
-   *   readFile?: (path: string) => string | null,
-   *   defaultFor?: (scheme: string) => string,
-   *   resolves?: (program: string) => boolean,
-   * }} [deps] for tests; each defaults to the real one
-   * @returns {boolean}
+   * @param deps  for tests; each defaults to the real one
    */
-  isDefaultThroughRouter(deps = {}) {
+  isDefaultThroughRouter(
+    deps: {
+      env?: { get(name: string): string };
+      appPath?: string;
+      readFile?: (path: string) => string | null;
+      defaultFor?: (scheme: string) => string;
+      resolves?: (program: string) => boolean;
+    } = {},
+  ): boolean {
     const defaultFor = deps.defaultFor ?? gioDefaultFor;
     if (defaultFor("http") !== OMARCHY_ROUTER) {
       return false;
@@ -531,12 +504,11 @@ export const AppLauncher = {
 };
 
 /**
- * @param {string} value MOZ_APP_LAUNCHER as the shell service finds it
- * @param {string} exePath
- * @returns {string} the command the shell service takes from it (GetAppPathFromLauncher, else the
+ * @param value  MOZ_APP_LAUNCHER as the shell service finds it
+ * @returns  the command the shell service takes from it (GetAppPathFromLauncher, else the
  *   binary); "" for a relative value, which it looks up in PATH
  */
-function commandFrom(value, exePath) {
+function commandFrom(value: string, exePath: string): string {
   if (!value) {
     return exePath;
   }
@@ -544,12 +516,10 @@ function commandFrom(value, exePath) {
 }
 
 /**
- * @param {StartDeps} deps
- * @returns {{ started: boolean, appPath: string, own: string }} whether the shell service
- *   started with vimma-open as its command, the command it takes, and vimma-open's path when the
- *   service had started first with another one ("" otherwise)
+ * @returns  whether the shell service started with vimma-open as its command, the command it
+ *   takes, and vimma-open's path when the service had started first with another one ("" otherwise)
  */
-function start(deps) {
+function start(deps: StartDeps): { started: boolean; appPath: string; own: string } {
   const { env = Services.env, exists = isExecutableFile, running = shellServiceRunning } = deps;
   const platform =
     deps.platform ??
