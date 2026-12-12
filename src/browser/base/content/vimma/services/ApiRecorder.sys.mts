@@ -41,12 +41,19 @@ import {
   waitingText,
 } from "../core/recorded-waiting.mjs";
 
-/** @import { RecordedDescription } from "../core/recorded-description.mjs" */
-/** @import { Observation } from "../core/recorded-shape.mjs" */
-/** @import { NotCovered } from "../core/recorded-uncovered.mjs" */
+import type { RecordedDescription } from "../core/recorded-description.mjs";
+import type { Observation } from "../core/recorded-shape.mjs";
+import type { NotCovered } from "../core/recorded-uncovered.mjs";
 
-const lazy =
-  /** @type {Lazy<"PrivateBrowsingUtils" | "NetworkObserver" | "ApiHost" | "AsyncShutdown" | "setInterval" | "setTimeout" | "clearTimeout">} */ ({});
+const lazy = {} as Lazy<
+  | "PrivateBrowsingUtils"
+  | "NetworkObserver"
+  | "ApiHost"
+  | "AsyncShutdown"
+  | "setInterval"
+  | "setTimeout"
+  | "clearTimeout"
+>;
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
@@ -58,88 +65,142 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ApiHost: "chrome://browser/content/vimma/services/ApiHost.sys.mjs",
 });
 
-/**
- * Why a recording stopped (behaviour 4).
- * @typedef {"command" | "tab-closed" | "workspace-closed" | "quit" | "mcp-off" | "time"
- *   | "requests" | "agent" | "task-ended" | "agent-gone"} StopReason
- */
+/** Why a recording stopped (behaviour 4). */
+export type StopReason =
+  | "command"
+  | "tab-closed"
+  | "workspace-closed"
+  | "quit"
+  | "mcp-off"
+  | "time"
+  | "requests"
+  | "agent"
+  | "task-ended"
+  | "agent-gone";
 /**
  * A stopped recording's seen list (behaviour 14): shapes, and beside them the values the filter
  * of behaviours 57 and 58 kept (`constants`, never in the description), frozen.
- * @typedef {{ name: string, site: string, description: RecordedDescription, stoppedAt: number,
- *   reason: StopReason, constants: ConstantValues }} SeenRecording
- * @typedef {{ headers: [string, string][], defaults: [string, string | number | boolean][],
- *   scoped?: [string, string | number | boolean, string[]][], carried?: [string, string[]][],
- *   more: number }} ConstantValues  `scoped`: the values kept with the operations that sent
- *   them, and `carried` every operation that sent each such name (decision 61)
  */
+export type SeenRecording = {
+  name: string;
+  site: string;
+  description: RecordedDescription;
+  stoppedAt: number;
+  reason: StopReason;
+  constants: ConstantValues;
+};
+/**
+ * `scoped`: the values kept with the operations that sent them, and `carried` every operation
+ * that sent each such name (decision 61)
+ */
+export type ConstantValues = {
+  headers: [string, string][];
+  defaults: [string, string | number | boolean][];
+  scoped?: [string, string | number | boolean, string[]][];
+  carried?: [string, string[]][];
+  more: number;
+};
 /**
  * What the recorder needs of higher folders, handed to `init` by vimma.js: whether MCP is on and
  * the topic told of its changes; the agent workspace (its own container, not its
  * conversations') and the topic told of a workspace change; the config's caps; whether a tab's
  * page shows a payment card field in any frame (M33); and the notice of a stop.
- * @typedef {object} RecorderDeps
- * @property {{ readonly state: { enabled: boolean } }} mcp
- * @property {string} [mcpTopic]  told of `:mcp off`'s hold and of `[mcp] enabled`
- * @property {string} [mcpPref]  `:mcp on|off`'s pref, whose change the topic does not tell
- * @property {{ readonly agent: { userContextId: number | null } | null,
- *   isConversationContainer(userContextId: number | undefined): boolean }} [workspaces]  the agent
- *   workspace's own container, and whether a container is an agent's (its own or a
- *   conversation's, M80)
- * @property {string} [workspacesTopic]
- * @property {{ readonly config: { mcp?: { recordMaxMinutes?: number,
- *   recordMaxRequests?: number } } | null }} [configHost]
- * @property {{ agentCards(browser: MozBrowser, ms: number, options?: { lateMs?: number }):
- *   Promise<boolean>,
- *   agentStorage(wg: WindowGlobalParent, keys: string[] | undefined, ms: number):
- *   Promise<[string, string, string][] | Map<string, string> | null> }} [actors]  also the page
- *   storage of a top-level page, for behaviour 71
- * @property {RecorderHost} [host]
- * @property {(name: string, host: RecorderHost) => void} [stopped]  told, with `host`, of every
- *   stop but the command's and quit's that left a seen list, so that a new recording of a kept
- *   service asks its diff (behaviour 30); a module's function, never one of a window's scope
  */
-/**
- * The window host's notice, question and whether a window's keys are free for one.
- * @typedef {{ say(win: BrowserWindow, text: string, options?: { ms?: number }): boolean,
- *   choose(win: BrowserWindow, question: string, choices: Record<string, () => void>,
- *     options?: { settleMs?: number, exact?: boolean }): boolean,
- *   promptBusy(win: BrowserWindow): boolean,
- *   onStateChange(win: BrowserWindow, fn: () => void): () => void }} RecorderHost
- */
+export interface RecorderDeps {
+  mcp: { readonly state: { enabled: boolean } };
+  /** told of `:mcp off`'s hold and of `[mcp] enabled` */
+  mcpTopic?: string;
+  /** `:mcp on|off`'s pref, whose change the topic does not tell */
+  mcpPref?: string;
+  /**
+   * the agent workspace's own container, and whether a container is an agent's (its own or a
+   * conversation's, M80)
+   */
+  workspaces?: {
+    readonly agent: { userContextId: number | null } | null;
+    isConversationContainer(userContextId: number | undefined): boolean;
+  };
+  workspacesTopic?: string;
+  configHost?: {
+    readonly config: { mcp?: { recordMaxMinutes?: number; recordMaxRequests?: number } } | null;
+  };
+  /** also the page storage of a top-level page, for behaviour 71 */
+  actors?: {
+    agentCards(browser: MozBrowser, ms: number, options?: { lateMs?: number }): Promise<boolean>;
+    agentStorage(
+      wg: WindowGlobalParent,
+      keys: string[] | undefined,
+      ms: number,
+    ): Promise<[string, string, string][] | Map<string, string> | null>;
+  };
+  host?: RecorderHost;
+  /**
+   * told, with `host`, of every stop but the command's and quit's that left a seen list, so that
+   * a new recording of a kept service asks its diff (behaviour 30); a module's function, never
+   * one of a window's scope
+   */
+  stopped?: (name: string, host: RecorderHost) => void;
+}
+/** The window host's notice, question and whether a window's keys are free for one. */
+export type RecorderHost = {
+  say(win: BrowserWindow, text: string, options?: { ms?: number }): boolean;
+  choose(
+    win: BrowserWindow,
+    question: string,
+    choices: Record<string, () => void>,
+    options?: { settleMs?: number; exact?: boolean },
+  ): boolean;
+  promptBusy(win: BrowserWindow): boolean;
+  onStateChange(win: BrowserWindow, fn: () => void): () => void;
+};
 /**
  * A running recording. `pending` holds the requests whose replies have not ended: their raw
  * values, dropped with the recording.
- * @typedef {object} Recording
- * @property {string} name
- * @property {string} site
- * @property {number} userContextId  the container of the tab it started on: an agent's
- * @property {number} agentAt  the agent workspace's own container as it started
- * @property {MozTabbrowserTab} tab  the tab it started on
- * @property {{ conn: string | number, who: string } | null} by  the agent that asked for it, or null for
- *   the user's `:api record` (behaviour 46)
- * @property {RecordingShapes} shapes
- * @property {Uncovered} uncovered  what it does not cover (behaviour 69): counts and host names
- * @property {WeakMap<nsIChannel, string>} others  the script requests to another company's host
- *   whose reply has yet to come, never observed: only the reply's media type is read
- * @property {InstanceType<typeof lazy.NetworkObserver>} observer
- * @property {Set<PendingRequest>} pending
- * @property {WeakMap<nsIChannel, { browser: MozBrowser, pageHost: string, pageUrl: string } | null>} decided
- *   whether each channel seen is observed, as first decided
- * @property {WeakMap<MozBrowser, { check: Promise<boolean>, at: number }>} cards  a tab's
- *   latest card-field check in flight, and when it started
- * @property {WeakMap<WindowGlobalParent, { read: Promise<[string, string, string][]>,
- *   at: number }>} stored  a page's latest read of its page storage, and when it started
- * @property {number} startedAt
- * @property {number} endsAt
- * @property {number} minutes  the caps it started with (behaviour 35)
- * @property {number} maxRequests
- * @property {(() => void)[]} undo  removes its listeners
- * @property {boolean} closing  an agent's stop waits for the requests already observed to end
- *   (behaviour 52): no request sent after it is observed
- * @property {Set<() => void>} settlers  told each time an observed request ends, and at the stop
- * @property {Promise<void>} [settling]  the wait of an agent's stop, once one started it
  */
+export interface Recording {
+  name: string;
+  site: string;
+  /** the container of the tab it started on: an agent's */
+  userContextId: number;
+  /** the agent workspace's own container as it started */
+  agentAt: number;
+  /** the tab it started on */
+  tab: MozTabbrowserTab;
+  /** the agent that asked for it, or null for the user's `:api record` (behaviour 46) */
+  by: { conn: string | number; who: string } | null;
+  shapes: RecordingShapes;
+  /** what it does not cover (behaviour 69): counts and host names */
+  uncovered: Uncovered;
+  /**
+   * the script requests to another company's host whose reply has yet to come, never observed:
+   * only the reply's media type is read
+   */
+  others: WeakMap<nsIChannel, string>;
+  observer: InstanceType<typeof lazy.NetworkObserver>;
+  pending: Set<PendingRequest>;
+  /** whether each channel seen is observed, as first decided */
+  decided: WeakMap<nsIChannel, { browser: MozBrowser; pageHost: string; pageUrl: string } | null>;
+  /** a tab's latest card-field check in flight, and when it started */
+  cards: WeakMap<MozBrowser, { check: Promise<boolean>; at: number }>;
+  /** a page's latest read of its page storage, and when it started */
+  stored: WeakMap<WindowGlobalParent, { read: Promise<[string, string, string][]>; at: number }>;
+  startedAt: number;
+  endsAt: number;
+  /** the caps it started with (behaviour 35) */
+  minutes: number;
+  maxRequests: number;
+  /** removes its listeners */
+  undo: (() => void)[];
+  /**
+   * an agent's stop waits for the requests already observed to end (behaviour 52): no request
+   * sent after it is observed
+   */
+  closing: boolean;
+  /** told each time an observed request ends, and at the stop */
+  settlers: Set<() => void>;
+  /** the wait of an agent's stop, once one started it */
+  settling?: Promise<void>;
+}
 
 /** Behaviour 33's defaults, used when no config was read. */
 const DEFAULT_MINUTES = 30;
@@ -179,8 +240,7 @@ const STORAGE_MS = 2000;
  */
 const STORAGE_SHARE_MS = 100;
 
-/** @type {RecorderDeps | null} */
-let deps = null;
+let deps: RecorderDeps | null = null;
 /**
  * Where the recordings that were not kept wait (decision 67): a file a name, the profile's own,
  * so that one profile's recordings never show in another's.
@@ -195,25 +255,31 @@ const PARTIAL = /^\.[a-z][a-z0-9-]*\.json\.[0-9a-f]{8}$/;
 let saving = Promise.resolve();
 /** Whether the start's read was queued and the quit's wait for the writes is in place. */
 let waitingStarted = false;
-/** @type {Map<string, SeenRecording>} by name */
-const seenLists = new Map();
-/** @type {Set<(name: string) => void>} */
-const listeners = new Set();
-/** @type {Recording | null} */
-let recording = null;
+/** by name */
+const seenLists = new Map<string, SeenRecording>();
+const listeners = new Set<(name: string) => void>();
+let recording: Recording | null = null;
 /**
  * The last recording each agent asked for, as it stopped (behaviour 52): a stop that comes after
- * a cap or the user's command answers with it. Forgotten with the connection.
- * @type {Map<string | number, { name: string, site: string, reason: StopReason, operations: number,
- *   excluded: number, telemetry: number, notCovered: NotCovered | null,
- *   list: WeakRef<SeenRecording> | null }>}  `list`: the seen list it left, which a later
- *   recording of the name replaces (behaviour 54); weak, so that `:api remove` and a replacement
- *   free its values here too
+ * a cap or the user's command answers with it. Forgotten with the connection. `list`: the seen
+ * list it left, which a later recording of the name replaces (behaviour 54); weak, so that
+ * `:api remove` and a replacement free its values here too
  */
-const lastBy = new Map();
+const lastBy = new Map<
+  string | number,
+  {
+    name: string;
+    site: string;
+    reason: StopReason;
+    operations: number;
+    excluded: number;
+    telemetry: number;
+    notCovered: NotCovered | null;
+    list: WeakRef<SeenRecording> | null;
+  }
+>();
 
-/** @param {string} name */
-function changed(name) {
+function changed(name: string) {
   for (const listener of listeners) {
     try {
       listener(name);
@@ -223,12 +289,7 @@ function changed(name) {
   }
 }
 
-/**
- * @template T
- * @param {T} value
- * @returns {T}
- */
-function deepFreeze(value) {
+function deepFreeze<T>(value: T): T {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
     Object.freeze(value);
     for (const v of Object.values(value)) deepFreeze(v);
@@ -236,15 +297,13 @@ function deepFreeze(value) {
   return value;
 }
 
-/** @param {SeenRecording} list */
-const expired = (list) => Date.now() - list.stoppedAt > WAIT_MS;
+const expired = (list: SeenRecording) => Date.now() - list.stoppedAt > WAIT_MS;
 
 /**
  * Holds `list` as its name's seen list and writes its waiting file; an expired list goes, and
  * past MAX_WAITING the lists that stopped first go with their files (decision 67).
- * @param {SeenRecording} list
  */
-function hold(list) {
+function hold(list: SeenRecording) {
   seenLists.set(list.name, list);
   persist(list.name);
   trim(list);
@@ -253,9 +312,8 @@ function hold(list) {
 /**
  * Drops the expired lists and, past MAX_WAITING, those that stopped first, with their files;
  * `keep` stays whatever its age, since it was just held.
- * @param {SeenRecording | null} [keep]
  */
-function trim(keep = null) {
+function trim(keep: SeenRecording | null = null) {
   const old = [...seenLists.values()].filter((l) => l !== keep && expired(l));
   const rest = [...seenLists.values()]
     .filter((l) => !old.includes(l))
@@ -274,16 +332,14 @@ const SWEEP_MS = 60 * 60 * 1000;
  * The lists read back from the profile: one whose name a service file holds by now (a keep
  * whose removal of the file a crash cut short, or a file the user added) is a stale copy, never
  * the recording that behaviour 30 compares with the kept description.
- * @type {WeakSet<SeenRecording>}
  */
-const restored = new WeakSet();
+const restored = new WeakSet<SeenRecording>();
 
 /**
  * Whether a service file holds `name`: its seen list then only waits for the diff of behaviour
  * 30 in this session, and a keep wrote what is kept.
- * @param {string} name
  */
-function filed(name) {
+function filed(name: string) {
   try {
     const fileName = serviceFileName(name);
     return lazy.ApiHost.rows.some((r) => r.fileName === fileName);
@@ -296,9 +352,8 @@ function filed(name) {
  * Queues the write of `name`'s waiting file as its seen list is now, or its removal when it has
  * none or a service file holds the name. The text is made now, so that the files follow the
  * order of the changes.
- * @param {string} name
  */
-function persist(name) {
+function persist(name: string) {
   if (!isServiceName(name)) return;
   const list = seenLists.get(name);
   const text = list && !filed(name) ? waitingText(list) : null;
@@ -315,9 +370,8 @@ function persist(name) {
 /**
  * Writes `text` to `path` through a file made empty with mode 0600 before any text is in it, so
  * that the values are never readable more widely, even for a moment, then moved into place.
- * @param {string} path @param {string} text
  */
-async function writeWaiting(path, text) {
+async function writeWaiting(path: string, text: string) {
   const dir = waitingDir();
   await IOUtils.makeDirectory(dir, { createAncestors: true, permissions: DIR_MODE });
   // A folder made more widely by hand is narrowed: the values are the user's alone.
@@ -345,16 +399,14 @@ async function writeWaiting(path, text) {
  */
 async function loadWaiting() {
   const dir = waitingDir();
-  /** @type {string[]} */
-  let paths;
+  let paths: string[];
   try {
     paths = await IOUtils.getChildren(dir);
   } catch {
     return; // no folder: nothing waits
   }
   const now = Date.now();
-  /** @type {{ path: string, list: SeenRecording }[]} */
-  const found = [];
+  const found: { path: string; list: SeenRecording }[] = [];
   for (const path of paths) {
     const file = PathUtils.filename(path);
     if (PARTIAL.test(file)) {
@@ -363,8 +415,7 @@ async function loadWaiting() {
     }
     const name = file.endsWith(".json") ? file.slice(0, -".json".length) : "";
     if (!isServiceName(name)) continue;
-    /** @type {ReturnType<typeof readWaiting>} */
-    let read = { error: "unreadable" };
+    let read: ReturnType<typeof readWaiting> = { error: "unreadable" };
     try {
       // The type first: a FIFO in its place would block the read. UTF-8 is at most 4 bytes a
       // character, and readWaiting holds the text to its cap.
@@ -387,7 +438,7 @@ async function loadWaiting() {
         site: w.site,
         description: w.description,
         stoppedAt: w.stoppedAt,
-        reason: /** @type {StopReason} */ (w.reason),
+        reason: w.reason as StopReason,
         constants: w.constants,
       },
     });
@@ -409,7 +460,7 @@ async function loadWaiting() {
 /** Today as "YYYY-MM-DD", in local time, as a kept service's age is counted. */
 function today() {
   const d = new Date();
-  const pad = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
@@ -421,9 +472,8 @@ function agentContainer() {
 /**
  * Whether `userContextId` is an agent container: the agent workspace's own, or a conversation's
  * (decision 36). Never 0, the container of no workspace.
- * @param {number | undefined} userContextId
  */
-function isAgentContainer(userContextId) {
+function isAgentContainer(userContextId: number | undefined) {
   if (!userContextId) return false;
   return (
     userContextId === agentContainer() || !!deps?.workspaces?.isConversationContainer(userContextId)
@@ -433,15 +483,12 @@ function isAgentContainer(userContextId) {
 /**
  * The site a recording of `tab` would observe (behaviour 1): the registrable domain of its https
  * page, or why there is none.
- * @param {MozTabbrowserTab} tab
- * @returns {{ site: string } | { error: string }}
  */
-function tabSite(tab) {
+function tabSite(tab: MozTabbrowserTab): { site: string } | { error: string } {
   const uri = tab.linkedBrowser?.currentURI;
   if (uri?.scheme !== "https") return { error: "the page is not https: only https is recorded" };
   const host = uri.asciiHost.toLowerCase();
-  /** @type {string | null} */
-  let site = null;
+  let site: string | null = null;
   if (!isLocalHost(host)) {
     try {
       site = Services.eTLD.getBaseDomainFromHost(host);
@@ -455,12 +502,11 @@ function tabSite(tab) {
   return { site };
 }
 
-/** Every tab of every browser window. @returns {MozTabbrowserTab[]} */
-function allTabs() {
-  /** @type {MozTabbrowserTab[]} */
-  const tabs = [];
+/** Every tab of every browser window. */
+function allTabs(): MozTabbrowserTab[] {
+  const tabs: MozTabbrowserTab[] = [];
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    const gBrowser = /** @type {BrowserWindow} */ (win).gBrowser;
+    const gBrowser = (win as BrowserWindow).gBrowser;
     if (gBrowser) tabs.push(...gBrowser.tabs);
   }
   return tabs;
@@ -470,9 +516,8 @@ function allTabs() {
  * The name of the kept recorded service of `site`, or null (decision 73): a new recording with no
  * name records it again, and one under another name says it is kept. With several, the first by
  * file name, the order `:api` lists them in.
- * @param {string} site
  */
-function keptName(site) {
+function keptName(site: string) {
   const row = lazy.ApiHost.rows.find(
     (r) => r.service?.source === "recorded" && r.service.site === site,
   );
@@ -482,9 +527,8 @@ function keptName(site) {
 /**
  * Why `name` cannot record `site`, or null: a service file of that name that is not a recording
  * of the same site, a broken file of that name, or a try of `:api add` (behaviour 1).
- * @param {string} name @param {string} site
  */
-function nameTaken(name, site) {
+function nameTaken(name: string, site: string) {
   const host = lazy.ApiHost;
   if (host.hasTry(name)) return `${name} is an API you are trying: :api drop ${name} first`;
   const fileName = serviceFileName(name);
@@ -511,10 +555,11 @@ function nameTaken(name, site) {
  * main thread before it could be cut. Decided once a channel, at its first notification, so
  * that every later one agrees; and turned away while MAX_PENDING requests are open, and once an
  * agent's stop waits for the requests it observed already.
- * @param {Recording} r @param {nsIChannel} channel
- * @returns {{ browser: MozBrowser, pageHost: string, pageUrl: string } | null}
  */
-function observedBy(r, channel) {
+function observedBy(
+  r: Recording,
+  channel: nsIChannel,
+): { browser: MozBrowser; pageHost: string; pageUrl: string } | null {
   if (r.decided.has(channel)) return r.decided.get(channel) ?? null;
   let by = null;
   try {
@@ -529,9 +574,8 @@ function observedBy(r, channel) {
 /**
  * A content principal on https on the site: a page of the site, not of a frame of another site,
  * an add-on or the system.
- * @param {string} site @param {nsIPrincipal | null | undefined} principal
  */
-function ofSite(site, principal) {
+function ofSite(site: string, principal: nsIPrincipal | null | undefined) {
   if (!principal?.isContentPrincipal || !principal.schemeIs("https")) return false;
   try {
     return isOwnHost(site, principal.asciiHost.toLowerCase());
@@ -540,8 +584,7 @@ function ofSite(site, principal) {
   }
 }
 
-/** @param {Recording} r @param {nsIChannel} channel */
-function decide(r, channel) {
+function decide(r: Recording, channel: nsIChannel) {
   const li = channel.loadInfo;
   if (!li) return null;
   const attrs = li.originAttributes;
@@ -567,8 +610,8 @@ function decide(r, channel) {
   if (!top || !page || page.scheme !== "https") return null;
   const pageHost = page.asciiHost.toLowerCase();
   if (!isOwnHost(r.site, pageHost)) return null;
-  const browser = /** @type {MozBrowser | null} */ (top.embedderElement);
-  const win = /** @type {BrowserWindow | null} */ (top.topChromeWindow);
+  const browser = top.embedderElement as MozBrowser | null;
+  const win = top.topChromeWindow as BrowserWindow | null;
   const tab = browser && win?.gBrowser?.getTabForBrowser(browser);
   if (!browser || !tab || tab.userContextId !== attrs.userContextId) return null;
   if (!own) {
@@ -585,19 +628,30 @@ function decide(r, channel) {
  * the bodies. Its values go to RecordingShapes when the reply ends, and are dropped then.
  */
 class PendingRequest {
-  /** @type {string | null} */ requestBody = null;
-  /** @type {string | null} */ replyBody = null;
+  requestBody: string | null = null;
+  replyBody: string | null = null;
   /** The reply was longer than MAX_BODY_CHARS: what it handed out was not read. */
   replyCut = false;
+  declare recording: Recording;
+  declare channel: nsIHttpChannel;
+  declare pageHost: string;
+  declare pageUrl: string;
+  declare payment: Promise<boolean>;
+  declare storage: Promise<[string, string, string][]>;
 
   /**
-   * @param {Recording} r @param {nsIHttpChannel} channel @param {string} pageHost
-   * @param {string} pageUrl  the top page's address, which only the merge of literals reads
-   * @param {Promise<boolean>} payment  whether the page showed a card field at the request
-   * @param {Promise<[string, string, string][]>} storage  the top page's storage values as the
-   *   request went (behaviour 71)
+   * @param pageUrl  the top page's address, which only the merge of literals reads
+   * @param payment  whether the page showed a card field at the request
+   * @param storage  the top page's storage values as the request went (behaviour 71)
    */
-  constructor(r, channel, pageHost, pageUrl, payment, storage) {
+  constructor(
+    r: Recording,
+    channel: nsIHttpChannel,
+    pageHost: string,
+    pageUrl: string,
+    payment: Promise<boolean>,
+    storage: Promise<[string, string, string][]>,
+  ) {
     this.recording = r;
     this.channel = channel;
     this.pageHost = pageHost;
@@ -611,23 +665,20 @@ class PendingRequest {
     return recording === this.recording && this.recording.pending.has(this);
   }
 
-  /** @param {{ text?: string, size?: number }} data */
-  addRequestPostData({ text, size }) {
+  addRequestPostData({ text, size }: { text?: string; size?: number }) {
     if (!this.live) return;
     this.requestBody =
       typeof text === "string" && (size ?? text.length) <= MAX_BODY_CHARS ? text : null;
   }
 
-  /** @param {{ text?: string, encoding?: string }} response */
-  addResponseContent(response) {
+  addResponseContent(response: { text?: string; encoding?: string }) {
     if (!this.live) return;
     // A body the observer could not read as text comes base64-encoded: not JSON.
     this.replyBody =
       typeof response?.text === "string" && response.encoding !== "base64" ? response.text : null;
   }
 
-  /** @param {{ truncated?: boolean, blockedReason?: unknown }} details */
-  addResponseContentComplete(details) {
+  addResponseContentComplete(details: { truncated?: boolean; blockedReason?: unknown }) {
     if (!this.live) return;
     this.replyCut = !!details?.truncated;
     // blockedReason is 0 for a request nothing blocked (NetworkUtils.getBlockedReason).
@@ -649,9 +700,8 @@ class PendingRequest {
 
 /**
  * The values of the cookies `userContextId` holds for `site` and its hosts.
- * @param {string} site @param {number} userContextId @returns {string[]}
  */
-function jarValues(site, userContextId) {
+function jarValues(site: string, userContextId: number): string[] {
   try {
     // Any partition key: a cookie set as Partitioned (CHIPS) is the container's too.
     const pattern = JSON.stringify({ userContextId, privateBrowsingId: 0 });
@@ -664,9 +714,9 @@ function jarValues(site, userContextId) {
 /**
  * The reply of `p` ended: its observation goes to the shapes, unless the recording stopped
  * meanwhile, and the caps are checked.
- * @param {PendingRequest} p @param {boolean} cut  the reply was truncated or blocked
+ * @param cut  the reply was truncated or blocked
  */
-async function finish(p, cut) {
+async function finish(p: PendingRequest, cut: boolean) {
   const r = p.recording;
   // The bodies leave the request now, whatever happens next, and die with this call.
   const { requestBody, replyBody } = p;
@@ -687,17 +737,21 @@ async function finish(p, cut) {
 
 /**
  * The observation of `p`, whose reply ended, to the shapes, and the caps checked.
- * @param {Recording} r @param {PendingRequest} p @param {boolean} paymentSignal
- * @param {string | null} requestBody @param {string | null} replyBody
- * @param {boolean} cut  the reply was truncated or blocked
- * @param {[string, string, string][]} storage  the top page's storage values (behaviour 71)
+ * @param cut  the reply was truncated or blocked
+ * @param storage  the top page's storage values (behaviour 71)
  */
-function shape(r, p, paymentSignal, requestBody, replyBody, cut, storage) {
+function shape(
+  r: Recording,
+  p: PendingRequest,
+  paymentSignal: boolean,
+  requestBody: string | null,
+  replyBody: string | null,
+  cut: boolean,
+  storage: [string, string, string][],
+) {
   const channel = p.channel;
-  /** @type {[string, string][]} */
-  const requestHeaders = [];
-  /** @type {string[]} */
-  const replyCookies = [];
+  const requestHeaders: [string, string][] = [];
+  const replyCookies: string[] = [];
   let status;
   let replyContentType;
   let requestContentType = "";
@@ -745,8 +799,7 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut, storage) {
   // goes unread. The request still goes to the shapes, which leave it no shape but let a value
   // it carried otherwise refuse a name (behaviour 57), as they did before it was counted.
   const pageData = !redirect && isPageData(replyContentType);
-  /** @type {Observation} */
-  const observation = {
+  const observation: Observation = {
     method: channel.requestMethod,
     url: channel.URI.spec,
     pageHost: p.pageHost,
@@ -780,14 +833,12 @@ function shape(r, p, paymentSignal, requestBody, replyBody, cut, storage) {
 
 /**
  * Resolves once every request `r` observes now has ended, or `r` stopped, or after `ms`.
- * @param {Recording} r @param {number} ms @returns {Promise<void>}
  */
-function settled(r, ms) {
+function settled(r: Recording, ms: number): Promise<void> {
   const waited = new Set(r.pending);
   if (waited.size === 0) return Promise.resolve();
   return new Promise((resolve) => {
-    /** @type {ReturnType<typeof lazy.setTimeout> | undefined} */
-    let timer;
+    let timer: ReturnType<typeof lazy.setTimeout> | undefined;
     const check = () => {
       if (recording === r && [...waited].some((p) => r.pending.has(p))) return;
       lazy.clearTimeout(timer);
@@ -805,14 +856,20 @@ function settled(r, ms) {
 /**
  * Whether `wg` is a top-level page of `https://<host>` in the container `userContextId`, outside
  * private browsing, whose page storage is the site's own for that container (behaviour 71).
- * @param {WindowGlobalParent | null | undefined} wg @param {string} host
- * @param {number} userContextId
  */
-function ownTopPage(wg, host, userContextId) {
+function ownTopPage(
+  wg: WindowGlobalParent | null | undefined,
+  host: string,
+  userContextId: number,
+) {
   const principal = wg?.documentPrincipal;
   if (!wg || wg.browsingContext?.parent || !principal?.isContentPrincipal) return false;
-  const attrs = /** @type {{ userContextId: number, privateBrowsingId: number,
-    firstPartyDomain?: string, partitionKey?: string }} */ (principal.originAttributes);
+  const attrs = principal.originAttributes as {
+    userContextId: number;
+    privateBrowsingId: number;
+    firstPartyDomain?: string;
+    partitionKey?: string;
+  };
   try {
     return (
       principal.schemeIs("https") &&
@@ -833,10 +890,12 @@ function ownTopPage(wg, host, userContextId) {
  * The page storage values of `browser`'s top-level page on `pageHost` now (behaviour 71), for a
  * request it is sending: one read in flight for a page at a time, which the requests of its first
  * STORAGE_SHARE_MS share. A page that does not answer, or is not such a page, gives none.
- * @param {Recording} r @param {MozBrowser} browser @param {string} pageHost
- * @returns {Promise<[string, string, string][]>}
  */
-function storageOf(r, browser, pageHost) {
+function storageOf(
+  r: Recording,
+  browser: MozBrowser,
+  pageHost: string,
+): Promise<[string, string, string][]> {
   const wg = browser.browsingContext?.currentWindowGlobal;
   const reader = deps?.actors?.agentStorage;
   // The request's own container, which decide() checked against the tab's.
@@ -854,7 +913,7 @@ function storageOf(r, browser, pageHost) {
   if (running && now - running.at < STORAGE_SHARE_MS) return running.read;
   const read = reader(wg, undefined, STORAGE_MS)
     .then((got) => (Array.isArray(got) ? got : []))
-    .catch(() => /** @type {[string, string, string][]} */ ([]));
+    .catch(() => [] as [string, string, string][]);
   r.stored.set(wg, { read, at: now });
   return read;
 }
@@ -865,14 +924,16 @@ function storageOf(r, browser, pageHost) {
  * derived parameter: null when no tab shows such a page, else the entries it holds by key (none
  * when it did not answer in STORAGE_MS). Read in
  * the page's own process, since the parent cannot open a page's storage without a document of it.
- * @param {number} userContextId @param {string} host @param {string[]} keys
- * @returns {Promise<Map<string, string> | null>}
  */
-async function pageStorage(userContextId, host, keys) {
+async function pageStorage(
+  userContextId: number,
+  host: string,
+  keys: string[],
+): Promise<Map<string, string> | null> {
   const reader = deps?.actors?.agentStorage;
   if (!reader) return null;
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
-    const browserWin = /** @type {BrowserWindow} */ (win);
+    const browserWin = win as BrowserWindow;
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(browserWin)) continue;
     for (const tab of browserWin.gBrowser?.tabs ?? []) {
       if (tab.userContextId !== userContextId) continue;
@@ -880,7 +941,7 @@ async function pageStorage(userContextId, host, keys) {
       if (!ownTopPage(wg, host, userContextId)) continue;
       // The first such page only: one that does not answer gives no entry, and the call ends
       // as a missing value, rather than waiting on page after page.
-      const got = await reader(/** @type {WindowGlobalParent} */ (wg), keys, STORAGE_MS);
+      const got = await reader(wg as WindowGlobalParent, keys, STORAGE_MS);
       return got instanceof Map ? got : new Map();
     }
   }
@@ -893,10 +954,8 @@ async function pageStorage(userContextId, host, keys) {
  * request starts its own, since a slow frame may hold a check open twice as long and the
  * answers of the others would then be old. A check that fails, or no way to check, counts as a
  * card field, so that a doubt leaves the request out.
- * @param {Recording} r @param {MozBrowser} browser
- * @returns {Promise<boolean>}
  */
-function cardsOf(r, browser) {
+function cardsOf(r: Recording, browser: MozBrowser): Promise<boolean> {
   const running = r.cards.get(browser);
   // Monotonic, so that a change of the clock neither stretches nor ends a check's sharing.
   const now = ChromeUtils.now();
@@ -933,13 +992,11 @@ function minuteMs() {
  * removed, quit, MCP turned off, and its time cap; their removals go to `r.undo`.
  * An agent's recording does not stop with a tab, since an agent closes tabs as it works
  * (behaviour 51, decision 31): its agent's task or connection ends it (ctl/agent-commands.mjs).
- * @param {Recording} r
  */
-function watch(r) {
+function watch(r: Recording) {
   // Into the recording's own list as each is added, so that a throw leaves them removable.
   const undo = r.undo;
-  /** @param {string} topic @param {() => void} fn */
-  const observe = (topic, fn) => {
+  const observe = (topic: string, fn: () => void) => {
     const observer = () => fn();
     Services.obs.addObserver(observer, topic);
     undo.push(() => Services.obs.removeObserver(observer, topic));
@@ -948,8 +1005,7 @@ function watch(r) {
   // Behaviour 69: a script request to another company's host (decide) is counted by its host
   // when its reply is JSON by its media type, the one thing read of its reply; its address is
   // read only as a search's or not, so that a search host is named before busier ones.
-  /** @param {unknown} subject */
-  const onReply = (subject) => {
+  const onReply = (subject: unknown) => {
     if (recording !== r || !(subject instanceof Ci.nsIHttpChannel)) return;
     const channel = subject.QueryInterface(Ci.nsIHttpChannel);
     observedBy(r, channel);
@@ -975,9 +1031,8 @@ function watch(r) {
   }
 
   // The tab: a tab moved to another window closes in the old one and is adopted by a new one.
-  /** @param {Event} e */
-  const onTabClose = (e) => {
-    const adopted = /** @type {CustomEvent} */ (e).detail?.adoptedBy;
+  const onTabClose = (e: Event) => {
+    const adopted = (e as CustomEvent).detail?.adoptedBy;
     if (adopted) {
       r.tab.removeEventListener("TabClose", onTabClose);
       r.tab = adopted;
@@ -997,9 +1052,8 @@ function watch(r) {
   // the next task, against those open as the first of them closed.
   let closedInTask = 0;
   let openAtFirstClose = 0;
-  /** @param {Event} e */
-  const onAnyTabClose = (e) => {
-    const closing = /** @type {MozTabbrowserTab} */ (e.target);
+  const onAnyTabClose = (e: Event) => {
+    const closing = e.target as MozTabbrowserTab;
     if (closing.userContextId !== r.userContextId) return;
     if (closedInTask++ === 0) {
       openAtFirstClose = allTabs().filter(
@@ -1042,47 +1096,44 @@ function watch(r) {
 /**
  * Starts observing `site` from `tab`, checked already: the observer, then every stop, and only
  * then the recording that the observer keeps requests for.
- * @param {MozTabbrowserTab} tab @param {string} name @param {string} site
- * @param {{ conn: string | number, who: string } | null} by
- * @returns {{ ok: true, site: string } | { error: string }}
  */
-function begin(tab, name, site, by) {
+function begin(
+  tab: MozTabbrowserTab,
+  name: string,
+  site: string,
+  by: { conn: string | number; who: string } | null,
+): { ok: true; site: string } | { error: string } {
   const { minutes, maxRequests } = caps();
   const startedAt = Date.now();
-  /** @type {Recording} */
-  const r = /** @type {Recording} */ (
-    /** @type {unknown} */ ({
-      name,
-      site,
-      userContextId: tab.userContextId,
-      agentAt: agentContainer(),
-      tab,
-      by,
-      shapes: new RecordingShapes({ site }),
-      uncovered: new Uncovered(),
-      others: new WeakMap(),
-      pending: new Set(),
-      decided: new WeakMap(),
-      cards: new WeakMap(),
-      stored: new WeakMap(),
-      startedAt,
-      endsAt: startedAt + minutes * minuteMs(),
-      minutes,
-      maxRequests,
-      undo: [],
-      closing: false,
-      settlers: new Set(),
-    })
-  );
+  const r: Recording = {
+    name,
+    site,
+    userContextId: tab.userContextId,
+    agentAt: agentContainer(),
+    tab,
+    by,
+    shapes: new RecordingShapes({ site }),
+    uncovered: new Uncovered(),
+    others: new WeakMap(),
+    pending: new Set(),
+    decided: new WeakMap(),
+    cards: new WeakMap(),
+    stored: new WeakMap(),
+    startedAt,
+    endsAt: startedAt + minutes * minuteMs(),
+    minutes,
+    maxRequests,
+    undo: [],
+    closing: false,
+    settlers: new Set(),
+  } as unknown as Recording;
   r.observer = new lazy.NetworkObserver({
     collectSecurityInfo: false,
     bodyLimit: MAX_BODY_CHARS,
-    /** @param {nsIChannel} channel */
-    ignoreChannelFunction: (channel) => recording !== r || !observedBy(r, channel),
-    /** @param {unknown} event @param {nsIChannel} channel */
-    onNetworkEvent: (event, channel) => {
+    ignoreChannelFunction: (channel: nsIChannel) => recording !== r || !observedBy(r, channel),
+    onNetworkEvent: (event: unknown, channel: nsIChannel) => {
       // A blocked request gets no reply listener, so it would never end: not observed.
-      const blocked = /** @type {{ blockedReason?: unknown } | null} */ (event)?.blockedReason;
+      const blocked = (event as { blockedReason?: unknown } | null)?.blockedReason;
       const by = recording === r && blocked === undefined ? observedBy(r, channel) : null;
       // The observer asks for an owner for each channel it did not ignore; one it hands back
       // for a channel no longer observed records nothing.
@@ -1102,7 +1153,7 @@ function begin(tab, name, site, by) {
     watch(r);
   } catch (e) {
     // Not started: the observer goes with whatever listeners were added.
-    console.error("vimma: a recording could not watch its stops", /** @type {Error} */ (e)?.name);
+    console.error("vimma: a recording could not watch its stops", (e as Error)?.name);
     for (const undo of r.undo) {
       try {
         undo();
@@ -1124,9 +1175,11 @@ export const ApiRecorder = {
    * Tests only (honoured in automation): `minuteMs` is how long a minute of
    * `record_max_minutes` lasts, so that a test reaches the time cap; `settleMs` is how long an
    * agent's stop waits at most, so that a test reaches that bound.
-   * @type {{ minuteMs: number | null, settleMs: number | null }}
    */
-  limits: { minuteMs: null, settleMs: null },
+  limits: { minuteMs: null, settleMs: null } as {
+    minuteMs: number | null;
+    settleMs: number | null;
+  },
 
   /**
    * The page storage entries `keys` of the site's page on `host` in the container
@@ -1137,9 +1190,8 @@ export const ApiRecorder = {
 
   /**
    * Once per process (vimma.js); later calls change nothing.
-   * @param {RecorderDeps} d
    */
-  init(d) {
+  init(d: RecorderDeps) {
     deps ??= d;
     if (waitingStarted) return;
     waitingStarted = true;
@@ -1171,10 +1223,11 @@ export const ApiRecorder = {
    * or unnamed host, and a name taken. Without a name, the kept recorded service of the tab's site
    * is recorded again, or the site gives one (decision 73); `keptAs` names the kept service of the
    * site that a recording under another name would sit beside.
-   * @param {BrowserWindow} win @param {string | null} name
-   * @returns {{ site: string, name: string, keptAs?: string } | { error: string }}
    */
-  check(win, name) {
+  check(
+    win: BrowserWindow,
+    name: string | null,
+  ): { site: string; name: string; keptAs?: string } | { error: string } {
     if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
       return { error: "a private window has no agent workspace to record" };
     }
@@ -1218,10 +1271,11 @@ export const ApiRecorder = {
    * running (`busy`, with the tab's site). Busy comes last so that which refusal an agent gets
    * never depends on whether something records (RA8). The private window is the user's check: an
    * agent's tab is never in one.
-   * @param {MozTabbrowserTab} tab @param {string} name
-   * @returns {{ site: string } | { error: string } | { error: string, busy: true, site: string }}
    */
-  checkTab(tab, name) {
+  checkTab(
+    tab: MozTabbrowserTab,
+    name: string,
+  ): { site: string } | { error: string } | { error: string; busy: true; site: string } {
     if (deps?.mcp.state.enabled !== true) return { error: "MCP is off: :mcp on, then record" };
     if (!isServiceName(name)) return { error: `a service cannot have the name ${name}` };
     if (!isAgentContainer(tab.userContextId)) {
@@ -1240,28 +1294,29 @@ export const ApiRecorder = {
 
   /**
    * After the user's `y`: checks again and starts observing the current tab's site.
-   * @param {BrowserWindow} win @param {string} name
-   * @returns {{ ok: true, site: string } | { error: string }}
    */
-  start(win, name) {
+  start(win: BrowserWindow, name: string): { ok: true; site: string } | { error: string } {
     const checked = this.check(win, name);
     if ("error" in checked) return checked;
-    return begin(
-      /** @type {MozTabbrowserTab} */ (win.gBrowser.selectedTab),
-      name,
-      checked.site,
-      null,
-    );
+    return begin(win.gBrowser.selectedTab as MozTabbrowserTab, name, checked.site, null);
   },
 
   /**
    * After the user's `y` to an agent's start (behaviour 48): checks `tab` again and starts
    * observing its site for that agent, which stops it, and whose task or connection ends it.
-   * @param {{ tab: MozTabbrowserTab, name: string, site: string,
-   *   by: { conn: string | number, who: string } }} start  `site`: the one the user was asked about
-   * @returns {{ ok: true, site: string } | { error: string }}
+   * @param start  `site`: the one the user was asked about
    */
-  startFor({ tab, name, site, by }) {
+  startFor({
+    tab,
+    name,
+    site,
+    by,
+  }: {
+    tab: MozTabbrowserTab;
+    name: string;
+    site: string;
+    by: { conn: string | number; who: string };
+  }): { ok: true; site: string } | { error: string } {
     const checked = this.checkTab(tab, name);
     if ("error" in checked) return { error: checked.error };
     // M8: the yes was for the site the question named; nothing starts on another.
@@ -1273,11 +1328,10 @@ export const ApiRecorder = {
   /**
    * Stops the recording and keeps its shapes as a seen list; idempotent. Any reason but
    * "command" (and "quit", with no window left to read it) shows a notice that names it.
-   * @param {StopReason} [reason]
-   * @returns {SeenRecording | null}  the seen list this stop held: null when no recording ran
-   *   or it saw no operation (decision 72), when an earlier list of the name may still wait
+   * @returns  the seen list this stop held: null when no recording ran or it saw no operation
+   *   (decision 72), when an earlier list of the name may still wait
    */
-  stop(reason = "command") {
+  stop(reason: StopReason = "command"): SeenRecording | null {
     const r = recording;
     if (!r) return null;
     recording = null;
@@ -1291,7 +1345,7 @@ export const ApiRecorder = {
     try {
       r.observer.destroy();
     } catch (e) {
-      console.error("vimma: a recording's observer did not stop", /** @type {Error} */ (e)?.name);
+      console.error("vimma: a recording's observer did not stop", (e as Error)?.name);
     }
     for (const p of r.pending) {
       p.requestBody = null;
@@ -1299,10 +1353,8 @@ export const ApiRecorder = {
     }
     r.pending.clear();
     for (const settled of [...r.settlers]) settled();
-    /** @type {RecordedDescription | null} */
-    let description = null;
-    /** @type {ConstantValues} */
-    let constants = { headers: [], defaults: [], more: 0 };
+    let description: RecordedDescription | null = null;
+    let constants: ConstantValues = { headers: [], defaults: [], more: 0 };
     try {
       // Test 2 (behaviour 57) also refuses the container's cookies for the site: those set by
       // a page's script, a navigation or a redirect, which no observed reply carried.
@@ -1318,10 +1370,7 @@ export const ApiRecorder = {
       // Behaviour 58: the values that passed stay with the seen list, the raw traffic goes.
       constants = r.shapes.constants();
     } catch (e) {
-      console.error(
-        "vimma: a recording's shapes did not make a description",
-        /** @type {Error} */ (e)?.name,
-      );
+      console.error("vimma: a recording's shapes did not make a description", (e as Error)?.name);
     } finally {
       r.shapes.clear();
       r.uncovered.clear();
@@ -1329,8 +1378,7 @@ export const ApiRecorder = {
     const read = description
       ? readDescription(JSON.stringify(description))
       : { error: "no description" };
-    /** @type {SeenRecording | null} */
-    let list = null;
+    let list: SeenRecording | null = null;
     if ("error" in read) {
       // Not the error's text: it may quote a name the site sent.
       console.error("vimma: a recording's shapes did not make a description");
@@ -1363,9 +1411,7 @@ export const ApiRecorder = {
         list: list && new WeakRef(list),
       });
     }
-    const win = /** @type {BrowserWindow | null} */ (
-      Services.wm.getMostRecentWindow("navigator:browser")
-    );
+    const win = Services.wm.getMostRecentWindow("navigator:browser") as BrowserWindow | null;
     if (reason !== "command" && reason !== "quit" && win) {
       deps?.host?.say(
         win,
@@ -1389,7 +1435,7 @@ export const ApiRecorder = {
       try {
         if (deps?.host) deps.stopped?.(r.name, deps.host);
       } catch (e) {
-        console.error("vimma: a recording's stop listener", /** @type {Error} */ (e)?.name);
+        console.error("vimma: a recording's stop listener", (e as Error)?.name);
       }
     }
     return list;
@@ -1401,10 +1447,10 @@ export const ApiRecorder = {
    * check answered, or after `ms`. An agent stops right after its last step, and a page that
    * step opened may still be waiting for the replies to the requests it made as it loaded, a
    * results page's search among them. Another stop meanwhile ends the wait.
-   * @param {StopReason} reason @param {number} [ms]  the bound, SETTLE_MS unless given
-   * @returns {Promise<boolean>} whether this call stopped it: false when another stop came first
+   * @param ms  the bound, SETTLE_MS unless given
+   * @returns  whether this call stopped it: false when another stop came first
    */
-  async stopSettled(reason, ms) {
+  async stopSettled(reason: StopReason, ms?: number): Promise<boolean> {
     const r = recording;
     if (!r) return false;
     r.closing = true;
@@ -1424,11 +1470,18 @@ export const ApiRecorder = {
   /**
    * The recording that runs, or null. `by`: the connection of the agent that asked for it, null
    * for the user's.
-   * @returns {{ name: string, site: string, operations: number, excluded: number,
-   *   telemetry: number, notCovered: NotCovered | null, startedAt: number, endsAt: number,
-   *   by: string | number | null } | null}
    */
-  get running() {
+  get running(): {
+    name: string;
+    site: string;
+    operations: number;
+    excluded: number;
+    telemetry: number;
+    notCovered: NotCovered | null;
+    startedAt: number;
+    endsAt: number;
+    by: string | number | null;
+  } | null {
     const r = recording;
     return (
       r && {
@@ -1447,40 +1500,35 @@ export const ApiRecorder = {
 
   /**
    * The last recording that agent `conn` asked for, as it stopped, or null (behaviour 52).
-   * @param {string | number} conn
    */
-  lastOf(conn) {
+  lastOf(conn: string | number) {
     return lastBy.get(conn) ?? null;
   },
 
   /**
    * Agent `conn` is gone: its running recording stops with `reason`, and its last one is
    * forgotten once that stop is told nobody (behaviour 51).
-   * @param {string | number} conn @param {StopReason} reason
    */
-  endFor(conn, reason) {
+  endFor(conn: string | number, reason: StopReason) {
     if (recording?.by?.conn === conn) this.stop(reason);
   },
 
-  /** @param {string | number} conn */
-  forgetAgent(conn) {
+  forgetAgent(conn: string | number) {
     lastBy.delete(conn);
   },
 
   /**
    * The status bar's mark, `● rec shop 9`, or null (behaviour 3).
-   * @returns {{ name: string, count: number } | null}
    */
-  status() {
+  status(): { name: string; count: number } | null {
     const r = recording;
     return r && { name: r.name, count: r.shapes.operations };
   },
 
   /**
    * The caps the running recording started with (behaviour 35), or null.
-   * @returns {{ minutes: number, requests: number } | null}
    */
-  get caps() {
+  get caps(): { minutes: number; requests: number } | null {
     const r = recording;
     return r && { minutes: r.minutes, requests: r.maxRequests };
   },
@@ -1488,10 +1536,8 @@ export const ApiRecorder = {
   /**
    * A stopped recording's seen list, or null. MCP off leaves it in view, since turning MCP off
    * is one of the stops that keep one (behaviour 4).
-   * @param {string} name
-   * @returns {SeenRecording | null}
    */
-  seen(name) {
+  seen(name: string): SeenRecording | null {
     const list = seenLists.get(name);
     if (!list || expired(list)) return null;
     if (restored.has(list) && filed(name)) {
@@ -1512,9 +1558,8 @@ export const ApiRecorder = {
 
   /**
    * Drops the seen list `name` (`:api remove`) and its waiting file; whether there was one.
-   * @param {string} name
    */
-  forget(name) {
+  forget(name: string) {
     if (!seenLists.delete(name)) return false;
     persist(name);
     changed(name);
@@ -1524,9 +1569,8 @@ export const ApiRecorder = {
   /**
    * Writes or removes the waiting file of `name` as things are now (decision 67): the file goes
    * once a service file holds the name, so a keep leaves no copy of the seen list behind.
-   * @param {string} name
    */
-  resave(name) {
+  resave(name: string) {
     persist(name);
   },
 
@@ -1552,10 +1596,9 @@ export const ApiRecorder = {
 
   /**
    * Told of a start, a stop, a new seen operation and a forget, with the recording's name.
-   * @param {(name: string) => void} listener
-   * @returns {() => void} removes the listener
+   * @returns  removes the listener
    */
-  onChanged(listener) {
+  onChanged(listener: (name: string) => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
@@ -1564,16 +1607,17 @@ export const ApiRecorder = {
    * Automation only: seeds the seen list `name` as a recording's stop by the command leaves
    * it, so that tests of the proposal need no recording. The description must pass
    * readDescription, as a written one must. `constants`: the values it kept, none by default.
-   * @param {string} name @param {RecordedDescription} description
-   * @param {{ headers: [string, string][], defaults: [string, string | number | boolean][],
-   *   more: number }} [constants]
-   * @param {{ stoppedAt?: number }} [options]  when it stopped: now unless given
+   * @param options  when it stopped: now unless given
    */
   setSeenForTests(
-    name,
-    description,
-    constants = { headers: [], defaults: [], more: 0 },
-    { stoppedAt = Date.now() } = {},
+    name: string,
+    description: RecordedDescription,
+    constants: {
+      headers: [string, string][];
+      defaults: [string, string | number | boolean][];
+      more: number;
+    } = { headers: [], defaults: [], more: 0 },
+    { stoppedAt = Date.now() }: { stoppedAt?: number } = {},
   ) {
     if (!Cu.isInAutomation) throw new Error("setSeenForTests runs only in automation");
     if (!isServiceName(name)) throw new Error(`a service cannot have the name ${name}`);
@@ -1585,7 +1629,7 @@ export const ApiRecorder = {
         site: read.description.site,
         description: read.description,
         stoppedAt,
-        reason: /** @type {StopReason} */ ("command"),
+        reason: "command" as StopReason,
         constants,
       }),
     );
