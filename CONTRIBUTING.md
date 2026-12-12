@@ -454,11 +454,12 @@ The modules Firefox loads from `src/browser/base/content/vimma/` are moving from
 JSDoc to `.mts`, one slice per pull request (#2174,
 [ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
 `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, sixteen leaf modules of `host/`,
-live grep's `actors/grep-matcher.mts` and `actors/grep-worker.mts`, and the content-process leaf
+live grep's `actors/grep-matcher.mts` and `actors/grep-worker.mts`, the content-process leaf
 modules of `actors/` (hint collection, hover, text model, login field, submission marks, user
-gesture, the extension frames' hints actor and five small helpers) are converted; every other
-module is still `.mjs` with JSDoc and is listed in `tools/test/browser-mjs-allowlist.txt`.
-`vimma.js`, the
+gesture, the extension frames' hints actor and five small helpers) and its page reading modules
+(scrolling, copy mode, element focus, link URLs and the PDF viewer's adapter) are converted;
+every other module is still `.mjs` with JSDoc and is listed in
+`tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
 mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay JavaScript
 (ADR-028, decision 15).
 

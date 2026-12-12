@@ -1,10 +1,10 @@
 // The pdf.js viewer's objects as the PDF viewer's adapter (src/browser/base/content/vimma/actors/
-// pdf-view.mjs) reads them: only the members it reads, sets or calls, each one `unknown`. The
+// pdf-view.mts) reads them: only the members it reads, sets or calls, each one `unknown`. The
 // adapter reaches them through PDFViewerApplication with Xrays waived, so every value is what the
 // viewer's script left there, and a viewer that a malformed PDF compromised controls them all
 // (docs/security/20-pdf-viewer.md, "Reach"); the outline items, find events and destinations come
 // through Xrays instead, which show only own data properties. Either way, the adapter checks each
-// value before it relies on its type. PDFJS_CONTRACT in pdf-view.mjs names the same members with
+// value before it relies on its type. PDFJS_CONTRACT in pdf-view.mts names the same members with
 // the type pdf.js gives them, which a mochitest holds to the pdf.js this build ships.
 //
 // The mochitests' own view of these objects, read past the Xrays to drive and inspect the viewer,

@@ -10,7 +10,7 @@
 import { LINK_URL_MAX, LINK_URLS_MAX, isScriptUrl } from "../core/link-urls.mjs";
 import { isPdfJsPrincipal } from "./pdf-view.mjs";
 
-/** @import { LinkUrlsReply } from "../core/link-urls.mjs" */
+import type { LinkUrlsReply } from "../core/link-urls.mjs";
 
 const XLINK = "http://www.w3.org/1999/xlink";
 /** Every element a link can be: HTML a and area, SVG a. `link` in a head is not one. */
@@ -22,16 +22,14 @@ const TEST_LIMIT = 50000;
 
 /**
  * The link `node` is in, crossing out of shadow roots to their hosts, or null.
- * @param {Node | null} node
- * @returns {Element | null}
  */
-export function linkAround(node) {
-  let el = node && (node.nodeType === 1 ? /** @type {Element} */ (node) : node.parentElement);
-  if (!el && node?.parentNode) el = /** @type {ShadowRoot} */ (node.parentNode).host ?? null;
+export function linkAround(node: Node | null): Element | null {
+  let el = node && (node.nodeType === 1 ? (node as Element) : node.parentElement);
+  if (!el && node?.parentNode) el = (node.parentNode as ShadowRoot).host ?? null;
   while (el) {
     const link = el.closest(LINKS);
     if (link) return link;
-    el = /** @type {ShadowRoot} */ (el.getRootNode()).host ?? null;
+    el = (el.getRootNode() as ShadowRoot).host ?? null;
   }
   return null;
 }
@@ -39,13 +37,8 @@ export function linkAround(node) {
 /**
  * Whether point (a, ao) is before point (b, bo) in the document; false when they are in
  * different trees.
- * @param {Document} doc
- * @param {Node} a
- * @param {number} ao
- * @param {Node} b
- * @param {number} bo
  */
-function before(doc, a, ao, b, bo) {
+function before(doc: Document, a: Node, ao: number, b: Node, bo: number) {
   try {
     const r = doc.createRange();
     r.setStart(a, ao);
@@ -59,20 +52,17 @@ function before(doc, a, ao, b, bo) {
  * The links `range` is inside or overlaps, in document order: the one around it, then each one
  * whose contents share at least a point of text or an element with it (decision 2). A link that
  * only touches an end of the range is not one.
- * @param {Document} doc
- * @param {Range} range
- * @returns {Element[]}
  */
-function linksOfRange(doc, range) {
+function linksOfRange(doc: Document, range: Range): Element[] {
   const around = linkAround(range.commonAncestorContainer);
   if (range.collapsed) return around ? [around] : [];
   const out = around ? [around] : [];
   const common = range.commonAncestorContainer;
-  const root = /** @type {Element | Document | DocumentFragment} */ (
+  const root = (
     common.nodeType === 1 || common.nodeType === 9 || common.nodeType === 11
       ? common
       : common.parentNode
-  );
+  ) as Element | Document | DocumentFragment;
   if (!root?.querySelectorAll) return out;
   let tested = 0;
   for (const link of root.querySelectorAll(LINKS)) {
@@ -93,11 +83,8 @@ function linksOfRange(doc, range) {
 /**
  * The selection's links: in the PDF viewer, the link annotations over it; elsewhere, those
  * of its first range.
- * @param {Window} win
- * @param {Selection} sel
- * @returns {Element[]}
  */
-export function linksOfSelection(win, sel) {
+export function linksOfSelection(win: Window, sel: Selection): Element[] {
   if (!sel.rangeCount) return [];
   const range = sel.getRangeAt(0);
   const doc = win.document;
@@ -110,11 +97,8 @@ export function linksOfSelection(win, sel) {
  * whole selection; in the PDF viewer, the link annotation over it when there is exactly one.
  * Only one, because a page can make a selection by itself, and normal mode copies what the
  * user can see is a single link, never a list the page chose.
- * @param {Window} win
- * @param {Selection} sel
- * @returns {Element | null}
  */
-export function linkAroundSelection(win, sel) {
+export function linkAroundSelection(win: Window, sel: Selection): Element | null {
   if (!sel.rangeCount) return null;
   const range = sel.getRangeAt(0);
   const doc = win.document;
@@ -128,10 +112,8 @@ export function linkAroundSelection(win, sel) {
 /**
  * A focused block's links: the link around it when it is in one, else every link inside it
  * (decision 3).
- * @param {Element} el
- * @returns {Element[]}
  */
-export function linksOfBlock(el) {
+export function linksOfBlock(el: Element): Element[] {
   const around = linkAround(el);
   if (around) return [around];
   return [...el.querySelectorAll(LINKS)].slice(0, SCAN_LIMIT);
@@ -140,10 +122,8 @@ export function linksOfBlock(el) {
 /**
  * The element with focus in `doc`, through open and closed shadow roots, if it is a link or in
  * one (after a find, or Tab).
- * @param {Document} doc
- * @returns {Element | null}
  */
-export function focusedLink(doc) {
+export function focusedLink(doc: Document): Element | null {
   let el = doc.activeElement;
   while (el?.openOrClosedShadowRoot?.activeElement) el = el.openOrClosedShadowRoot.activeElement;
   if (!el || el === doc.body || el === doc.documentElement) return null;
@@ -154,15 +134,11 @@ export function focusedLink(doc) {
  * pdf.js draws each link as an `<a>` in a `section.linkAnnotation` of the annotation layer,
  * beside the text layer the selection is in (Research, "PDF links"): the links are those whose
  * box meets one of the selection's boxes, or the caret's, in the annotation layer's order.
- * @param {Document} doc
- * @param {Range} range
- * @returns {Element[]}
  */
-function pdfLinksOver(doc, range) {
+function pdfLinksOver(doc: Document, range: Range): Element[] {
   const boxes = [...range.getClientRects()];
   if (!boxes.length) boxes.push(range.getBoundingClientRect());
-  /** @type {Element[]} */
-  const out = [];
+  const out: Element[] = [];
   for (const link of doc.querySelectorAll(".annotationLayer .linkAnnotation > a[href]")) {
     const r = link.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) continue;
@@ -178,11 +154,9 @@ function pdfLinksOver(doc, range) {
 /**
  * A link's resolved, absolute URL: an HTML link's `href` (resolved by the document, base
  * included), an SVG link's attribute resolved against its base.
- * @param {Element} link
- * @returns {string | null}
  */
-function urlOf(link) {
-  const href = /** @type {HTMLAnchorElement} */ (link).href;
+function urlOf(link: Element): string | null {
+  const href = (link as HTMLAnchorElement).href;
   if (typeof href === "string") return href;
   const raw = link.getAttribute("href") ?? link.getAttributeNS(XLINK, "href");
   if (raw === null) return null;
@@ -193,12 +167,9 @@ function urlOf(link) {
  * The reply for `links`: their URLs, each once, in order, at most LINK_URLS_MAX of at most
  * LINK_URL_MAX characters, with no `javascript:` URL, and how many were left out for being
  * a script or too long (decisions 3, 5 and 6).
- * @param {Element[]} links
- * @returns {LinkUrlsReply}
  */
-export function linkUrls(links) {
-  /** @type {Set<string>} */
-  const urls = new Set();
+export function linkUrls(links: Element[]): LinkUrlsReply {
+  const urls = new Set<string>();
   let scripts = 0;
   let long = 0;
   for (const link of links) {
