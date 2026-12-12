@@ -2,12 +2,12 @@
 
 The orchestrator of each browser window: key capture and dispatch in `VimmaHost.sys.mjs`, the
 action tables in `runners.mjs`, one area's actions per `*-ops.mjs` module
-([ARCHITECTURE.md](../../../../../../ARCHITECTURE.md#module-map)). `key-log.mjs` keeps the last
+([ARCHITECTURE.md](../../../../../../ARCHITECTURE.md#module-map)). `key-log.mts` keeps the last
 key events the host dispatched, which `about:vimma` shows. `window-state.mjs` builds a window's
 widgets (help, command line, pickers, prompts, panels, element focus, the agent chat) and wires
 their callbacks to the host, which it takes as an argument; `VimmaHost.init` then adds the
-listeners and registrations whose order matters. `urlbar-queries.mjs` follows the address
-bar's queries for the control socket's `state.urlbar`; `urlbar-commands.mjs` runs a `:` line
+listeners and registrations whose order matters. `urlbar-queries.mts` follows the address
+bar's queries for the control socket's `state.urlbar`; `urlbar-commands.mts` runs a `:` line
 typed in the start page's address bar as a command line instead of a search. `VimmaParent.sys.mjs` is the parent
 side of the JSWindowActor pair `actors/` registers: it checks the page reports (focus, clicks,
 mouse selections, text blocks, the PDF viewer's state and outline) and hands them to the host

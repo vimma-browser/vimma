@@ -246,7 +246,7 @@ add_task(async function the_start_page_url_is_the_same() {
   const commands = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/urlbar-commands.mjs",
   );
-  Assert.equal(commands.START_PAGE_URL, START_PAGE_URL, "urlbar-commands.mjs's copy agrees");
+  Assert.equal(commands.START_PAGE_URL, START_PAGE_URL, "urlbar-commands.mts's copy agrees");
 });
 
 add_task(async function searches_and_addresses_still_work_on_the_start_page() {

@@ -436,7 +436,7 @@ describe("chrome code", () => {
   // calls Firefox's triggerAction or a command's onCommand, and only host/ reaches the function.
   test("runs an extension's button or command only through runAddonTarget, from host/", () => {
     const OPS = src("src/browser/base/content/vimma/host/addon-ops.mjs");
-    const KEYS = src("src/browser/base/content/vimma/host/firefox-keys.mjs");
+    const KEYS = src("src/browser/base/content/vimma/host/firefox-keys.mts");
     const at = (h: string) => h.replace(/:\d+:/, ":");
     const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const ACTORS = src("src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
@@ -556,7 +556,7 @@ describe("chrome code", () => {
   // security.md SP4, SP5: a site permission changes only through Firefox's SitePermissions, from
   // the picker's ops, and no control, MCP or agent code can reach those ops.
   test("changes a site permission only from the site permissions picker", () => {
-    const OPS = src("src/browser/base/content/vimma/host/permission-ops.mjs");
+    const OPS = src("src/browser/base/content/vimma/host/permission-ops.mts");
     // Every Services.perms writer, including the ...ForBrowser, ...Since and ...ByType forms.
     const writes = hits(
       /setForPrincipal|removeFromPrincipal\w*\(|addFromPrincipal\w*\(|addDefaultFromPrincipal\w*\(|perms\.(add|remove|set)\w*\(|removePermission\(|removeAll(Since|ExceptTypes)\w*\(|removeBy\w*\(|SitePermissions\.(setDefault|remove|clear)\w*/,

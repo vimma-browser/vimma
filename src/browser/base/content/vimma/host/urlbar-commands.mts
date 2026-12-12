@@ -31,19 +31,14 @@ const PRIORITY = 1000;
 /**
  * The command line in `text`, the address bar's value: what follows its first `:`, or null when
  * it does not start with one (leading spaces aside, which Firefox would trim before searching).
- * @param {string} text
- * @returns {string | null}
  */
-export function colonLine(text) {
+export function colonLine(text: string): string | null {
   const m = /^\s*:/.exec(text);
   return m ? text.slice(m[0].length) : null;
 }
 
-/**
- * Whether the window's selected tab shows the start page.
- * @param {BrowserWindow | null | undefined} win
- */
-export function onStartPage(win) {
+/** Whether the window's selected tab shows the start page. */
+export function onStartPage(win: BrowserWindow | null | undefined) {
   return win?.gBrowser?.selectedBrowser?.currentURI?.spec === START_PAGE_URL;
 }
 
@@ -51,11 +46,10 @@ export function onStartPage(win) {
  * Whether `event` is an Enter the user pressed that the command line itself would run: not
  * synthesized by a script, not mid-composition, and with no modifier but shift (the line
  * ignores ctrl, alt and meta+Enter: ui/cmdline.mts onKeyDown).
- * @param {Event | null | undefined} event
  */
-export function runsLine(event) {
+export function runsLine(event: Event | null | undefined) {
   if (!event?.isTrusted || event.type !== "keydown") return false;
-  const key = /** @type {KeyboardEvent} */ (event);
+  const key = event as KeyboardEvent;
   return key.key === "Enter" && !key.isComposing && !key.ctrlKey && !key.altKey && !key.metaKey;
 }
 
@@ -85,11 +79,10 @@ function registerProvider() {
     get type() {
       return UrlbarShared.PROVIDER_TYPE.HEURISTIC;
     }
-    /**
-     * @param {{ sapName: string, trimmedSearchString: string }} context
-     * @param {{ browserWindow?: BrowserWindow } | null} controller
-     */
-    async isActive(context, controller) {
+    async isActive(
+      context: { sapName: string; trimmedSearchString: string },
+      controller: { browserWindow?: BrowserWindow } | null,
+    ) {
       return (
         context.sapName === "urlbar" &&
         context.trimmedSearchString.startsWith(":") &&
@@ -107,20 +100,24 @@ function registerProvider() {
 
 /** A window's address bar hooks. */
 export class UrlbarCommands {
+  declare win: BrowserWindow;
+  declare take: (line: string, run: boolean) => void;
+  declare bar: UrlbarInput | null;
+  /** Ours, to undo. */
+  declare wrapped: { handleCommand: Function; handleNavigation: Function } | null;
+  declare onFocus: () => void;
+
   /**
-   * @param {BrowserWindow} win
-   * @param {(line: string, run: boolean) => void} take  gets the line after its `:`, and whether
-   *   to run it (else it only goes on the command line)
+   * @param take gets the line after its `:`, and whether to run it (else it only goes on the
+   *   command line)
    */
-  constructor(win, take) {
+  constructor(win: BrowserWindow, take: (line: string, run: boolean) => void) {
     this.win = win;
     this.take = take;
-    /** @type {UrlbarInput | null} */
     this.bar = null;
-    /** @type {{ handleCommand: Function, handleNavigation: Function } | null} ours, to undo */
     this.wrapped = null;
     registerProvider();
-    // The field may not exist yet at window init (urlbar-queries.mjs): hook it at first focus.
+    // The field may not exist yet at window init (urlbar-queries.mts): hook it at first focus.
     this.onFocus = () => this.attach();
     win.addEventListener("focusin", this.onFocus, true);
     this.attach();
@@ -129,7 +126,7 @@ export class UrlbarCommands {
   /** Wraps the field's two ways to a load, once it exists. */
   attach() {
     if (this.bar) return;
-    const bar = /** @type {UrlbarInput | null} */ (this.win.document.getElementById("urlbar"));
+    const bar = this.win.document.getElementById("urlbar") as UrlbarInput | null;
     if (!bar?.handleCommand || !bar.handleNavigation) return;
     this.bar = bar;
     this.win.removeEventListener("focusin", this.onFocus, true);
@@ -138,14 +135,11 @@ export class UrlbarCommands {
     const handleNavigation = bar.handleNavigation;
     // Own properties over the prototype's methods; handleCommand calls this.handleNavigation, so
     // a line that gets past one (it cannot: both decide alike) is still caught by the other.
-    /** @type {UrlbarInput["handleCommand"]} */
     bar.handleCommand = function (event = null) {
       // A right click does nothing in Firefox's handleCommand either.
-      const rightClick =
-        event?.type !== "keydown" && /** @type {MouseEvent} */ (event)?.button === 2;
+      const rightClick = event?.type !== "keydown" && (event as MouseEvent)?.button === 2;
       if (rightClick || !self.intercept(event)) handleCommand.call(this, event);
     };
-    /** @type {UrlbarInput["handleNavigation"]} */
     bar.handleNavigation = function (params) {
       if (!self.intercept(params?.event ?? null)) handleNavigation.call(this, params);
     };
@@ -155,10 +149,9 @@ export class UrlbarCommands {
   /**
    * Takes the field's line when it is a `:` line on the start page: empties the field and hands
    * the line over after this event, from outside Firefox's handler. Returns whether it took it.
-   * @param {Event | null | undefined} event
    */
-  intercept(event) {
-    const bar = /** @type {UrlbarInput} */ (this.bar);
+  intercept(event: Event | null | undefined) {
+    const bar = this.bar as UrlbarInput;
     const line = colonLine(bar.value);
     if (line === null || !onStartPage(this.win)) return false;
     const run = runsLine(event);
@@ -171,7 +164,7 @@ export class UrlbarCommands {
 
   destroy() {
     this.win.removeEventListener("focusin", this.onFocus, true);
-    const bar = /** @type {Partial<UrlbarInput> | null} */ (this.bar);
+    const bar = this.bar as Partial<UrlbarInput> | null;
     // Only while ours are still there: a wrapper someone added over them stays.
     if (bar && this.wrapped) {
       if (bar.handleCommand === this.wrapped.handleCommand) delete bar.handleCommand;

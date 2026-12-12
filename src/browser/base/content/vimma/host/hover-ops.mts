@@ -16,24 +16,27 @@ import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { hoverStatusText } from "../core/hints.mjs";
 
-/** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
-/** @import { ConnId } from "../core/agent.mjs" */
+import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
+import type { ConnId } from "../core/agent.mjs";
 
-/**
- * @typedef {object} HeldHover
- * @property {CanonicalBrowsingContext} bc  the frame of the hovered element
- * @property {WindowGlobalParent} wg  its document when hovered
- * @property {string} text  for the status bar, cleaned and cut (core hoverStatusText)
- * @property {number} seq  changes on every hover, so that each is spoken
- * @property {ConnId | null} conn  the agent connection whose hover it is; null: the user's
- */
+interface HeldHover {
+  /** The frame of the hovered element. */
+  bc: CanonicalBrowsingContext;
+  /** Its document when hovered. */
+  wg: WindowGlobalParent;
+  /** For the status bar, cleaned and cut (core hoverStatusText). */
+  text: string;
+  /** Changes on every hover, so that each is spoken. */
+  seq: number;
+  /** The agent connection whose hover it is; null: the user's. */
+  conn: ConnId | null;
+}
 
 /**
  * Lets a hover go in its frame, through the message of whoever began it, and unlocks the frames
  * around it.
- * @param {{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent, conn: ConnId | null }} h
  */
-function letGo(h) {
+function letGo(h: { bc: CanonicalBrowsingContext; wg: WindowGlobalParent; conn: ConnId | null }) {
   if (h.conn === null) {
     VimmaActors.releaseHover(h.bc, h.wg);
     return;
@@ -42,43 +45,36 @@ function letGo(h) {
   VimmaActors.hoverEmbedders(h.bc, "release");
 }
 
-/** @type {WeakMap<MozBrowser, HeldHover>} */
-const held = new WeakMap();
+const held: WeakMap<MozBrowser, HeldHover> = new WeakMap();
 /**
  * A hover asked of a frame and not yet answered: a release or a newer hover meanwhile must reach
  * the frame too, which may hover the element before it hears of either.
- * @type {WeakMap<MozBrowser, { bc: CanonicalBrowsingContext, wg: WindowGlobalParent,
- *   conn: ConnId | null }>}
  */
-const pending = new WeakMap();
+const pending: WeakMap<
+  MozBrowser,
+  { bc: CanonicalBrowsingContext; wg: WindowGlobalParent; conn: ConnId | null }
+> = new WeakMap();
 /** Browsers that hold or are asking a hover, for the selected tab's change; weak, as tabs close. */
-/** @type {Set<WeakRef<MozBrowser>>} */
-const holders = new Set();
+const holders: Set<WeakRef<MozBrowser>> = new Set();
 let seq = 0;
 /** Each hover's run: a release or a newer hover while one is asked drops the older answer. */
-/** @type {WeakMap<MozBrowser, number>} */
-const runs = new WeakMap();
+const runs: WeakMap<MozBrowser, number> = new WeakMap();
 
-/** @type {(browser: MozBrowser) => void} */
-let changed = () => {};
+let changed: (browser: MozBrowser) => void = () => {};
 
 /**
  * Each tab's agent releases, by connection: a hover call that began before the count it read
  * changed was released before it ran, and must not hover (security.md M67).
- * @type {WeakMap<MozBrowser, Map<ConnId, number>>}
  */
-const releases = new WeakMap();
+const releases: WeakMap<MozBrowser, Map<ConnId, number>> = new WeakMap();
 /** Connections that ended: a hover of theirs still on its way must not run. */
-/** @type {Set<ConnId>} */
-const ended = new Set();
+const ended: Set<ConnId> = new Set();
 
-/** @param {MozBrowser} browser @param {ConnId} conn */
-function releaseCount(browser, conn) {
+function releaseCount(browser: MozBrowser, conn: ConnId) {
   return releases.get(browser)?.get(conn) ?? 0;
 }
 
-/** @param {MozBrowser} browser */
-function forget(browser) {
+function forget(browser: MozBrowser) {
   held.delete(browser);
   if (pending.has(browser)) return;
   for (const ref of holders) {
@@ -87,8 +83,7 @@ function forget(browser) {
   }
 }
 
-/** @param {MozBrowser} browser */
-function track(browser) {
+function track(browser: MozBrowser) {
   for (const ref of holders) if (ref.deref() === browser) return;
   holders.add(new WeakRef(browser));
 }
@@ -96,9 +91,8 @@ function track(browser) {
 export const HoverOps = {
   /**
    * Who hears that a tab's hover changed: the host, which redraws that window's status bar.
-   * @param {(browser: MozBrowser) => void} fn
    */
-  onChange(fn) {
+  onChange(fn: (browser: MozBrowser) => void) {
     changed = fn;
   },
 
@@ -107,10 +101,8 @@ export const HoverOps = {
    * first; one in the same document moves, sharing the ancestors both hover (decision 2). The
    * frames around it lock their `<iframe>` chains only once the frame holds the hover, and only
    * while this run is the tab's last (decision 12).
-   * @param {MozBrowser} browser
-   * @param {HintTarget} target
    */
-  async hover(browser, target) {
+  async hover(browser: MozBrowser, target: HintTarget) {
     this.cancelPending(browser);
     const run = (runs.get(browser) ?? 0) + 1;
     runs.set(browser, run);
@@ -147,10 +139,9 @@ export const HoverOps = {
    * An agent's hover of `target` in `browser` is about to run (docs/specs/hover.md decision 9):
    * a hover held in another frame of the tab ends first, and the frame's hover is pending until
    * `agentRan` says whether it ran, so that an end the page reports meanwhile is not lost.
-   * @param {MozBrowser} browser @param {HintTarget} target @param {ConnId} conn
-   * @returns {number} the run, for agentRan
+   * @returns the run, for agentRan
    */
-  agentBegin(browser, target, conn) {
+  agentBegin(browser: MozBrowser, target: HintTarget, conn: ConnId): number {
     this.cancelPending(browser);
     const run = (runs.get(browser) ?? 0) + 1;
     runs.set(browser, run);
@@ -170,10 +161,15 @@ export const HoverOps = {
    * connection's, with `text` for the status bar, and the frames around it lock their `<iframe>`
    * chains (decision 12). False when it does not hold: it did not run, its frame shows another
    * document, or it ended or was replaced meanwhile.
-   * @param {MozBrowser} browser @param {number} run @param {HintTarget} target
-   * @param {ConnId} conn @param {boolean} ran @param {string} text
    */
-  agentRan(browser, run, target, conn, ran, text) {
+  agentRan(
+    browser: MozBrowser,
+    run: number,
+    target: HintTarget,
+    conn: ConnId,
+    ran: boolean,
+    text: string,
+  ) {
     if (runs.get(browser) !== run) {
       // Released or replaced while it was on its way: a hover that ran anyway is let go, unless
       // a newer one holds that document (it replaced this one there).
@@ -208,10 +204,9 @@ export const HoverOps = {
   /**
    * An agent's `release: true` (decision 9): ends the connection's own hover in the tab, held
    * or pending, never the user's or another connection's.
-   * @param {MozBrowser} browser @param {ConnId} conn
-   * @returns {boolean} whether it had one
+   * @returns whether it had one
    */
-  agentRelease(browser, conn) {
+  agentRelease(browser: MozBrowser, conn: ConnId): boolean {
     let counts = releases.get(browser);
     if (!counts) releases.set(browser, (counts = new Map()));
     counts.set(conn, releaseCount(browser, conn) + 1);
@@ -223,9 +218,8 @@ export const HoverOps = {
    * A token for an agent's hover call in `browser`, taken when the call starts: `stillWanted`
    * says whether it may still hover, false once the connection released in that tab or ended
    * since, so that a release or an end that overtakes a hover on its way ends it too.
-   * @param {MozBrowser} browser @param {ConnId} conn
    */
-  agentCall(browser, conn) {
+  agentCall(browser: MozBrowser, conn: ConnId) {
     const at = releaseCount(browser, conn);
     return { stillWanted: () => !ended.has(conn) && releaseCount(browser, conn) === at };
   },
@@ -233,17 +227,13 @@ export const HoverOps = {
   /**
    * Whether the user holds or is asking a hover in `browser`: an agent's hover there would
    * replace it, so it is denied as the tab being in use.
-   * @param {MozBrowser} browser
    */
-  userHovering(browser) {
+  userHovering(browser: MozBrowser) {
     return held.get(browser)?.conn === null || pending.get(browser)?.conn === null;
   },
 
-  /**
-   * The agent connection `conn` ended (decision 9): each of its hovers ends.
-   * @param {ConnId} conn
-   */
-  forgetConn(conn) {
+  /** The agent connection `conn` ended (decision 9): each of its hovers ends. */
+  forgetConn(conn: ConnId) {
     ended.add(conn);
     for (const ref of [...holders]) {
       const b = ref.deref();
@@ -254,9 +244,8 @@ export const HoverOps = {
   /**
    * Ends each agent's hover in a tab that is no longer its connection's to act in (the tab left
    * the agent workspace, decision 9).
-   * @param {(browser: MozBrowser, conn: ConnId) => boolean} keep
    */
-  recheckAgents(keep) {
+  recheckAgents(keep: (browser: MozBrowser, conn: ConnId) => boolean) {
     for (const ref of [...holders]) {
       const b = ref.deref();
       const conn = b && (held.get(b)?.conn ?? pending.get(b)?.conn ?? null);
@@ -267,19 +256,15 @@ export const HoverOps = {
   /**
    * The user pressed a key in `browser`'s page: an agent's hover there ends, since the user has
    * started to use the tab (decision 9); the user's own stays.
-   * @param {MozBrowser | null | undefined} browser
    */
-  userActs(browser) {
+  userActs(browser: MozBrowser | null | undefined) {
     if (!browser) return;
     const conn = held.get(browser)?.conn ?? pending.get(browser)?.conn ?? null;
     if (conn !== null) this.release(browser);
   },
 
-  /**
-   * A hover asked and not answered ends: the frame hears a release after the hover it was sent.
-   * @param {MozBrowser} browser
-   */
-  cancelPending(browser) {
+  /** A hover asked and not answered ends: the frame hears a release after the hover it was sent. */
+  cancelPending(browser: MozBrowser) {
     const p = pending.get(browser);
     if (!p) return;
     pending.delete(browser);
@@ -289,10 +274,9 @@ export const HoverOps = {
 
   /**
    * Ends the tab's hover, held or asked.
-   * @param {MozBrowser} browser
-   * @returns {boolean} whether it held or asked one
+   * @returns whether it held or asked one
    */
-  release(browser) {
+  release(browser: MozBrowser): boolean {
     const asked = pending.has(browser);
     this.cancelPending(browser);
     runs.set(browser, (runs.get(browser) ?? 0) + 1);
@@ -307,20 +291,15 @@ export const HoverOps = {
     return true;
   },
 
-  /**
-   * Whether the tab holds a hover (core resolveEscape's `hovering`).
-   * @param {MozBrowser | null | undefined} browser
-   */
-  held(browser) {
+  /** Whether the tab holds a hover (core resolveEscape's `hovering`). */
+  held(browser: MozBrowser | null | undefined) {
     return !!browser && held.has(browser);
   },
 
-  /**
-   * What the status bar shows of the tab's hover (decision 8), or null.
-   * @param {MozBrowser | null | undefined} browser
-   * @returns {{ text: string, agent: boolean, seq: number } | null}
-   */
-  status(browser) {
+  /** What the status bar shows of the tab's hover (decision 8), or null. */
+  status(
+    browser: MozBrowser | null | undefined,
+  ): { text: string; agent: boolean; seq: number } | null {
     const h = browser ? held.get(browser) : undefined;
     return h ? { text: h.text, agent: h.conn !== null, seq: h.seq } : null;
   },
@@ -329,13 +308,12 @@ export const HoverOps = {
    * The selected tab of `win` changed (a tab, workspace or split pane switch): every other tab
    * of the window lets the user's hover go, since the status bar shows only the selected tab's
    * (decision 5). An agent's stays: its tab is in the background by design (decision 9).
-   * @param {BrowserWindow} win
    */
-  onTabSelect(win) {
+  onTabSelect(win: BrowserWindow) {
     const selected = win.gBrowser?.selectedBrowser;
     for (const ref of [...holders]) {
       const b = ref.deref();
-      const own = /** @type {unknown} */ (b?.ownerDocument?.defaultView) === win;
+      const own = (b?.ownerDocument?.defaultView as unknown) === win;
       const agent = !!b && (held.get(b)?.conn ?? pending.get(b)?.conn ?? null) !== null;
       if (b && b !== selected && own && !agent) this.release(b);
     }
@@ -345,9 +323,8 @@ export const HoverOps = {
    * A frame's document ended its hover itself (Vimma:HoverEnded), or went away (a navigation, a
    * crash, a discarded or closed tab): the tab whose hover it held lets it go. The page's own
    * locks went with its document, or were removed by the frame; the frames around it unlock.
-   * @param {WindowGlobalParent} wg
    */
-  onEnded(wg) {
+  onEnded(wg: WindowGlobalParent) {
     for (const ref of [...holders]) {
       const b = ref.deref();
       // A frame that ended or lost a hover still being asked: its answer is dropped.
