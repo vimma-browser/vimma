@@ -643,8 +643,9 @@ function folderResolver(
     !!g && !roots.has(g) && all.get(g)?.node.typeCode === TYPE_FOLDER;
   // Stryker disable next-line OptionalChaining: callers pass indexed guids
   const atTop = (g: string) => all.get(g)?.parent === PLACES_ROOTS.toolbar;
+  // Stryker disable next-line ObjectLiteral: a stand-in toolbar is read for its children alone
   const toolbar: PlacesNode = all.get(PLACES_ROOTS.toolbar)?.node ?? { guid: PLACES_ROOTS.toolbar };
-  // Stryker disable next-line ArrayDeclaration: the filter drops a non-node
+  // Stryker disable next-line ArrayDeclaration,MethodExpression: unused() takes folders only
   const topFolders = (toolbar.children ?? []).filter((c) => c.typeCode === TYPE_FOLDER);
   const baseTables = new Map((base?.tables ?? []).map((t) => [t.name, t]));
   // The base's folders at the toolbar's top, and whether a base folder is inside one of them
@@ -828,6 +829,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     let folderGuid = folderOf(table.name);
     // Stryker disable next-line OptionalChaining: folderOf gives indexed guids
     const node = folderGuid ? (all.get(folderGuid)?.node ?? null) : null;
+    // Stryker disable next-line LogicalOperator: folderOf gives indexed guids, so both or neither
     if (!folderGuid || !node) {
       folderGuid = makeGuid();
       folderInserts.push({
@@ -872,7 +874,9 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     }
   }
   // A held table's items belong to it, so no other table claims or removes them.
+  // Stryker disable next-line BlockStatement: claimed holds them; no sweep enters a used folder
   for (const h of held) {
+    // Stryker disable next-line CallExpression: claimed holds them; no sweep enters a used folder
     if (h.node) for (const n of subtree(h.node)) if (n.guid) mirroredIn.set(n.guid, h.table.name);
   }
 
@@ -922,6 +926,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
     const baseByUrl = new Map<string, BaseEntry[]>();
     for (const e of known?.entries ?? []) {
       baseByPath.set(keyOf(e.kind, e.path), e);
+      // Stryker disable next-line LogicalOperator: no line's URL is "" or undefined
       if (e.kind === "bookmark" && e.url) {
         const list = baseByUrl.get(e.url) ?? [];
         list.push(e);
@@ -1012,6 +1017,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
           }
         } else {
           guid = makeGuid();
+          // Stryker disable next-line CallExpression: a new guid is in no tree, so no lookup asks
           claimed.add(guid);
           touched.add(table.name);
           if (item.kind === "folder") {
@@ -1147,6 +1153,7 @@ export function planMirror(input: MirrorInput): MirrorPlan {
   // Stryker disable next-line ArrayDeclaration: it names no table or folder
   for (const known of base?.tables ?? []) {
     if (tables.some((t) => t.name === known.name) || hold.has(known.name)) continue;
+    // Stryker disable next-line LogicalOperator: mirroredIn has a used folder's items; a non-folder's sweep finds none
     if (usedFolders.has(known.folder) || !isFolderGuid(known.folder)) continue;
     if (!atTop(known.folder)) continue; // a base folder elsewhere is not trusted (above)
     // Stryker disable next-line OptionalChaining: isFolderGuid found the guid

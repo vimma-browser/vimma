@@ -1781,6 +1781,21 @@ describe("bookmarks.toml: the plan at its edges", () => {
     ]);
   });
 
+  test("a base naming one table twice sweeps neither folder of a table the file still has", () => {
+    const p = plan({
+      tables: tablesOf(`[bookmarks.w]\nx = "${UB}"`),
+      places: places({
+        toolbar: [folder("f1", "w", [bm("b1", "a", UA)]), folder("f2", "w", [bm("b2", "x", UB)])],
+      }),
+      base: baseOf(
+        { name: "w", folder: "f1", entries: [be(["a"], UA, "b1")] },
+        { name: "w", folder: "f2", entries: [be(["x"], UB, "b2")] },
+      ),
+    });
+    expect(p.ops).toEqual([]);
+    expect(p.removed).toEqual([]);
+  });
+
   describe("a held table (the put-back loop guard)", () => {
     const hBase = { name: "h", folder: "fh", entries: [be(["a"], UA, "h1")] };
     const wBase = { name: "w", folder: "fw", entries: [be(["x"], UB, "b1")] };
@@ -1864,6 +1879,20 @@ describe("bookmarks.toml: the plan at its edges", () => {
         workspaces: [{ name: "w", folder: "fw" }],
       });
       expect(p.ops).toEqual([{ op: "update", guid: "fw", parentGuid: PLACES_ROOTS.toolbar }]);
+    });
+
+    test("gone from the file keeps what its folder holds while it is held", () => {
+      const tree = places({
+        toolbar: [folder("fh", "h", [bm("h1", "a", UA)]), folder("fw", "w", [bm("b1", "x", UB)])],
+      });
+      const input = { tables: tablesOf(`[bookmarks.w]\nx = "${UB}"`), places: tree };
+      const held = plan({ ...input, base: baseOf(hBase, wBase), hold: new Set(["h"]) });
+      expect(held.ops).toEqual([]);
+      expect(held.removed).toEqual([]);
+      // Once no longer held, the bookmark the base knew goes with its line.
+      const free = plan({ ...input, base: baseOf(hBase, wBase) });
+      expect(free.ops).toEqual([{ op: "remove", guid: "h1" }]);
+      expect(free.removed).toEqual([{ table: "h", count: 1, cause: "file" }]);
     });
 
     test("dragged into another table's folder keeps what it holds from that table's lines", () => {

@@ -218,6 +218,13 @@ describe("editBookmarkLines: lines of every form, and every refusal", () => {
     );
   });
 
+  test("removing the only table of a file without a last line break leaves it empty", () => {
+    for (const end of ["\n", "\r\n"]) {
+      const text = `[bookmarks.a]${end}x = "https://a.example/"`;
+      expect(lines(text, [{ op: "removeTable", name: "a" }])).toBe("");
+    }
+  });
+
   test("each operation on a line or table that is not there is refused with its reason", () => {
     const text = '[bookmarks.a]\n"x" = "https://x/"\n[bookmarks.b]\n"y" = "https://y/"\n';
     const add = (table: string, after?: number | string) =>
@@ -239,6 +246,10 @@ describe("editBookmarkLines: lines of every form, and every refusal", () => {
     );
     expect(refusal(text, [{ op: "move", line: 2, table: "zz" }])).toBe(
       "no place for line 2 in [bookmarks.zz]",
+    );
+    // After itself: the line is out of the table while it moves.
+    expect(refusal(text, [{ op: "move", line: 2, table: "a", after: 2 }])).toBe(
+      "no place for line 2 in [bookmarks.a]",
     );
     expect(
       refusal(text, [
@@ -1152,6 +1163,8 @@ describe("the key and header readers on rows that are not what they look for", (
     expect(keyEnd("  a-b_1\t= 1", 2)).toBe(7);
     expect(keyEnd('"abc', 0)).toBe(-1);
     expect(keyEnd("'abc", 0)).toBe(-1);
+    // Unclosed after other text: never the `=` before the key.
+    expect(keyEnd("= 'abc", 2)).toBe(-1);
     expect(keyEnd("abc", 0)).toBe(-1);
     expect(keyEnd("= 1", 0)).toBe(-1);
     expect(keyEnd("ab c", 0)).toBe(-1);
