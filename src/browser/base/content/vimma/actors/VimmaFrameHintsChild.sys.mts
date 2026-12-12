@@ -20,18 +20,14 @@ import { FRAME_HINTS_MAX_TARGETS } from "../core/frame-hints.mjs";
 import { collectTargets, viewportSize } from "./hint-collect.mjs";
 import { asUserGesture } from "./user-gesture.mjs";
 
-/** @import { FrameHintTarget } from "../core/frame-hints.mjs" */
+import type { FrameHintTarget } from "../core/frame-hints.mjs";
 
-/** @param {unknown} n */
-const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isIndex = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0;
 
-/** @typedef {{ gen: number, els: WeakRef<Element>[], kinds: FrameHintTarget["kind"][] }} Collected */
+type Collected = { gen: number; els: WeakRef<Element>[]; kinds: FrameHintTarget["kind"][] };
 
-/**
- * No collection yet, or its targets used: a press then does nothing.
- * @type {Collected}
- */
-const NONE = Object.freeze({ gen: -1, els: [], kinds: [] });
+/** No collection yet, or its targets used: a press then does nothing. */
+const NONE: Collected = Object.freeze({ gen: -1, els: [], kinds: [] });
 
 /** What a page names as a control or a place to click, rather than finding it by its listeners. */
 const NAMED = "a, button, input, select, textarea, summary, label, [role], [tabindex]";
@@ -46,20 +42,19 @@ const NAMED = "a, button, input, select, textarea, summary, label, [role], [tabi
  * bubbles. A row that listens itself and holds a small button keeps its label, since the button
  * covers little of it and may do something else. One walk up from each target, so the cost is
  * the targets times the depth.
- * @param {{ el: Element, rect: { width: number, height: number } }[]} found
- * @returns {Set<Element>}
  */
-function containers(found) {
-  /** @type {Map<Element, number>} the area of the targets inside each element */
-  const inside = new Map();
+function containers(
+  found: { el: Element; rect: { width: number; height: number } }[],
+): Set<Element> {
+  /** The area of the targets inside each element. */
+  const inside = new Map<Element, number>();
   for (const t of found) {
     const area = t.rect.width * t.rect.height;
     for (let p = t.el.parentElement; p; p = p.parentElement) {
       inside.set(p, (inside.get(p) ?? 0) + area);
     }
   }
-  /** @type {Set<Element>} */
-  const out = new Set();
+  const out = new Set<Element>();
   for (const t of found) {
     const covered = inside.get(t.el);
     if (covered === undefined || t.el.matches(NAMED)) continue;
@@ -69,25 +64,18 @@ function containers(found) {
 }
 
 export class VimmaFrameHintsChild extends JSWindowActorChild {
-  /**
-   * The last collection's elements and kinds, by the index each was sent with.
-   * @type {Collected}
-   */
-  #hints = NONE;
+  /** The last collection's elements and kinds, by the index each was sent with. */
+  #hints: Collected = NONE;
 
-  /**
-   * @param {{ name: string, data: unknown }} msg
-   * @returns {unknown}
-   */
-  receiveMessage(msg) {
+  receiveMessage(msg: { name: string; data: unknown }): unknown {
     // Nothing in a top-level document. The parent asks only a frame that its principal and its
     // top's name as an extension's in a web page (isEmbeddedExtensionFrame; K18).
     if (!this.browsingContext?.parent) return null;
     switch (msg.name) {
       case "VimmaFrameHints:Collect":
-        return this.#collect(/** @type {{ gen?: unknown } | undefined} */ (msg.data));
+        return this.#collect(msg.data as { gen?: unknown } | undefined);
       case "VimmaFrameHints:Press":
-        return this.#press(/** @type {{ gen?: unknown, id?: unknown } | undefined} */ (msg.data));
+        return this.#press(msg.data as { gen?: unknown; id?: unknown } | undefined);
       default:
         return null;
     }
@@ -97,21 +85,16 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
    * The targets on screen in this frame, as `f` finds them in a page, each as a plain rectangle
    * in this frame's CSS pixels and a kind. A rect is built of four numbers here, never a DOMRect,
    * whose sides do not survive the structured clone as own keys (parseFrameHintsReply).
-   * @param {{ gen?: unknown } | undefined} data
-   * @returns {{ targets: FrameHintTarget[], ms: number } | null}
    */
-  #collect(data) {
+  #collect(data: { gen?: unknown } | undefined): { targets: FrameHintTarget[]; ms: number } | null {
     const gen = data?.gen;
     const win = this.contentWindow;
     if (!isIndex(gen) || !win) return null;
     const t0 = ChromeUtils.now();
     const { vw, vh } = viewportSize(win);
-    /** @type {FrameHintTarget[]} */
-    const targets = [];
-    /** @type {WeakRef<Element>[]} */
-    const els = [];
-    /** @type {FrameHintTarget["kind"][]} */
-    const kinds = [];
+    const targets: FrameHintTarget[] = [];
+    const els: WeakRef<Element>[] = [];
+    const kinds: FrameHintTarget["kind"][] = [];
     const found = collectTargets(win, { linksOnly: false }).targets;
     const roots = containers(found);
     for (const t of found) {
@@ -127,7 +110,7 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
       els.push(new WeakRef(t.el));
       kinds.push(kind);
     }
-    this.#hints = { gen: /** @type {number} */ (gen), els, kinds };
+    this.#hints = { gen: gen as number, els, kinds };
     return { targets, ms: ChromeUtils.now() - t0 };
   }
 
@@ -135,21 +118,19 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
    * Presses target `id` of collection `gen`: a select opens its list, a text field takes focus,
    * anything else gets the pointer's events and a click, as the user's gesture (user-gesture.mjs),
    * for the label the user typed in chrome. Once, like a page's hint.
-   * @param {{ gen?: unknown, id?: unknown } | undefined} data
-   * @returns {boolean}
    */
-  #press(data) {
+  #press(data: { gen?: unknown; id?: unknown } | undefined): boolean {
     const { gen, id } = data ?? {};
     if (!isIndex(gen) || !isIndex(id) || gen !== this.#hints.gen) return false;
-    const el = this.#hints.els[/** @type {number} */ (id)]?.deref();
-    const kind = this.#hints.kinds[/** @type {number} */ (id)];
+    const el = this.#hints.els[id as number]?.deref();
+    const kind = this.#hints.kinds[id as number];
     this.#hints = NONE;
     const win = this.contentWindow;
     if (!win || !el?.isConnected || el.ownerDocument !== this.document) return false;
-    const html = /** @type {HTMLElement} */ (el);
+    const html = el as HTMLElement;
     if (el.localName === "select") {
       html.focus();
-      const select = /** @type {HTMLSelectElement} */ (el);
+      const select = el as HTMLSelectElement;
       if (select.disabled || select.matches(":disabled")) return true;
       try {
         asUserGesture(win, () => select.showPicker());
@@ -192,7 +173,7 @@ export class VimmaFrameHintsChild extends JSWindowActorChild {
    * status (Element::GetEventTargetParentForLinks), as VimmaChild does after a hint on a link: no
    * pointer is there to move off it.
    */
-  #leaveLink() {
+  #leaveLink(): void {
     try {
       this.docShell?.treeOwner
         ?.QueryInterface(Ci.nsIInterfaceRequestor)

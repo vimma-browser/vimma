@@ -16,7 +16,7 @@
 import { LOGIN_LIST_MAX_FRAMES } from "../core/logins.mjs";
 import { frameViewport } from "./hint-collect.mjs";
 
-const lazy = /** @type {Lazy<"LoginManagerChild">} */ ({});
+const lazy = {} as Lazy<"LoginManagerChild">;
 ChromeUtils.defineESModuleGetters(lazy, {
   LoginManagerChild: "resource://gre/modules/LoginManagerChild.sys.mjs",
 });
@@ -26,14 +26,12 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 /** At most this many inputs of a document are looked at, so a huge page cannot stall the key. */
 const MAX_INPUTS = 1000;
 
-/** @typedef {{ el: HTMLInputElement, kind: "username" | "password" }} LoginField */
+type LoginField = { el: HTMLInputElement; kind: "username" | "password" };
 
 /**
  * The focused element, through open and closed shadow roots.
- * @param {Document} doc
- * @returns {Element | null}
  */
-function deepActiveElement(doc) {
+function deepActiveElement(doc: Document): Element | null {
   let el = doc.activeElement;
   while (el?.openOrClosedShadowRoot?.activeElement) el = el.openOrClosedShadowRoot.activeElement;
   return el;
@@ -42,9 +40,8 @@ function deepActiveElement(doc) {
 /**
  * Whether the user can type into `el`: Firefox opens no list in a read-only field
  * (LoginManagerChild.sys.mjs, #onUsernameFocus).
- * @param {HTMLInputElement} el
  */
-function usable(el) {
+function usable(el: HTMLInputElement): boolean {
   return (
     el.isConnected &&
     !el.disabled &&
@@ -53,18 +50,18 @@ function usable(el) {
   );
 }
 
-/** @param {HTMLInputElement} el @returns {LoginField} */
-const fieldOf = (el) => ({ el, kind: el.hasBeenTypePassword ? "password" : "username" });
+const fieldOf = (el: HTMLInputElement): LoginField => ({
+  el,
+  kind: el.hasBeenTypePassword ? "password" : "username",
+});
 
 /**
  * The document's login field (behaviour 3): the focused field when Firefox's login manager
  * treats it as a login field; else the first visible username field of a login form, in
  * document order; else the first visible password field of a form without a visible username
  * field.
- * @param {Document} doc
- * @returns {LoginField | null}
  */
-export function findLoginField(doc) {
+export function findLoginField(doc: Document): LoginField | null {
   const win = doc.defaultView;
   // A sandboxed document has no saved logins (LoginFormState.getUserNameAndPasswordFields).
   if (!win || doc.nodePrincipal.isNullPrincipal) return null;
@@ -78,19 +75,17 @@ export function findLoginField(doc) {
   if (doc.hasFocus()) {
     const el = deepActiveElement(doc);
     if (el?.localName === "input" && el.namespaceURI === HTML_NS) {
-      const input = /** @type {HTMLInputElement} */ (el);
+      const input = el as HTMLInputElement;
       if (usable(input) && manager.isLoginManagerField(input)) return fieldOf(input);
     }
   }
   const state = manager.stateForDocument(doc);
-  /** @type {HTMLInputElement | null} */
-  let password = null;
+  let password: HTMLInputElement | null = null;
   let seen = 0;
   for (const el of doc.querySelectorAll("input")) {
     if (++seen > MAX_INPUTS) break;
     if (!usable(el)) continue;
-    /** @type {(HTMLInputElement | null)[]} */
-    let fields;
+    let fields: (HTMLInputElement | null)[];
     try {
       // [username, new password, current password] of the field's form, as Firefox's fill finds
       // them, or nulls for a field that is no login field.
@@ -108,10 +103,10 @@ export function findLoginField(doc) {
 /**
  * `Vimma:LoginField`'s reply: which kind of login field the document has, and whether it is the
  * focused element of a focused document; null for none. No side effect.
- * @param {Document} doc
- * @returns {{ kind: "username" | "password", focused: boolean } | null}
  */
-export function loginFieldReply(doc) {
+export function loginFieldReply(
+  doc: Document,
+): { kind: "username" | "password"; focused: boolean } | null {
   const found = findLoginField(doc);
   if (!found) return null;
   return { kind: found.kind, focused: doc.hasFocus() && deepActiveElement(doc) === found.el };
@@ -120,12 +115,15 @@ export function loginFieldReply(doc) {
 /**
  * `Vimma:LoginOpen`: finds the same field again, focuses it with `focus` (VimmaChild's, as `gi`
  * focuses a field) and opens Firefox's list for it.
- * @param {Document} doc
- * @param {(el: HTMLElement) => boolean} focus  whether the field took focus
- * @param {JSWindowActorChild["manager"]} frame  the frame's actors (its AutoComplete one)
- * @returns {boolean} whether the field has focus
+ * @param focus  whether the field took focus
+ * @param frame  the frame's actors (its AutoComplete one)
+ * @returns whether the field has focus
  */
-export function openLoginList(doc, focus, frame) {
+export function openLoginList(
+  doc: Document,
+  focus: (el: HTMLElement) => boolean,
+  frame: JSWindowActorChild["manager"],
+): boolean {
   const found = findLoginField(doc);
   if (!found || !focus(found.el)) return false;
   // showPopup() closes a list that is open (nsFormFillController::ShowPopup), so one the field
@@ -150,15 +148,18 @@ export function openLoginList(doc, focus, frame) {
   return true;
 }
 
-/** @typedef {{ x: number, y: number, width: number, height: number }} PlainRect */
+type PlainRect = { x: number; y: number; width: number; height: number };
 
 /**
  * A rectangle as four own numbers: a DOMRect's sides are on its prototype, so it would reach the
  * parent with none of them (core logins.ts, parseLoginListReply).
- * @param {{ x: number, y: number, width: number, height: number }} r
- * @returns {PlainRect}
  */
-const plain = (r) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+const plain = (r: { x: number; y: number; width: number; height: number }): PlainRect => ({
+  x: r.x,
+  y: r.y,
+  width: r.width,
+  height: r.height,
+});
 
 /**
  * `Vimma:LoginList`'s reply (docs/specs/keyboard-logins.md, behaviour 18, decision 24): with
@@ -166,27 +167,26 @@ const plain = (r) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
  * viewport rectangle of each frame of `frames` (browsing context ids) whose element is in this
  * document and drawn, all in this document's CSS pixels. Only frames the parent asked for, and
  * only rectangles. No side effect.
- * @param {Document} doc
- * @param {unknown} data  `{ field?: boolean, frames?: number[] }`, from the parent
- * @returns {{ field: PlainRect | null, frames: { id: number, rect: PlainRect }[] }}
+ * @param data  `{ field?: boolean, frames?: number[] }`, from the parent
  */
-export function loginListReply(doc, data) {
+export function loginListReply(
+  doc: Document,
+  data: unknown,
+): { field: PlainRect | null; frames: { id: number; rect: PlainRect }[] } {
   const win = doc.defaultView;
-  const want = /** @type {{ field?: unknown, frames?: unknown } | null | undefined} */ (data);
-  /** @type {PlainRect | null} */
-  let field = null;
+  const want = data as { field?: unknown; frames?: unknown } | null | undefined;
+  let field: PlainRect | null = null;
   if (want?.field === true && win && doc.hasFocus()) {
     const el = deepActiveElement(doc);
     // A text field of any kind a manager fills (a password field too); not a text area.
     if (el?.localName === "input" && el.namespaceURI === HTML_NS) {
-      const input = /** @type {HTMLInputElement} */ (el);
+      const input = el as HTMLInputElement;
       if (input.mozIsTextField(false) && usable(input)) {
         field = plain(input.getBoundingClientRect());
       }
     }
   }
-  /** @type {{ id: number, rect: PlainRect }[]} */
-  const frames = [];
+  const frames: { id: number; rect: PlainRect }[] = [];
   const ids = Array.isArray(want?.frames) ? want.frames : [];
   for (const id of ids.slice(0, LOGIN_LIST_MAX_FRAMES)) {
     if (!win || !Number.isSafeInteger(id)) continue;

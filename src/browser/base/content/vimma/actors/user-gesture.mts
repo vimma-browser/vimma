@@ -22,21 +22,17 @@
  * `fn` must be synchronous: the user-input state ends when it returns, so the rest of an async
  * function would run without it, and a promise left pending would hand the gesture's timing to
  * whatever settles it. A thenable result throws, after the state has ended.
- * @template T
- * @param {Window} win the target's own window (its frame's, not the top one)
- * @param {() => T} fn
- * @returns {T}
+ * @param win the target's own window (its frame's, not the top one)
  */
-export function asUserGesture(win, fn) {
+export function asUserGesture<T>(win: Window, fn: () => T): T {
   const input = win.windowUtils.setHandlingUserInput(true);
-  /** @type {T} */
-  let result;
+  let result: T;
   try {
     result = fn();
   } finally {
     input.destruct();
   }
-  if (typeof (/** @type {{ then?: unknown }} */ (result)?.then) === "function") {
+  if (typeof (result as { then?: unknown })?.then === "function") {
     throw new TypeError("asUserGesture: fn must be synchronous");
   }
   return result;

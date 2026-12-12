@@ -8,22 +8,27 @@
 // process: import this module only by its relative path, so that every importer shares the
 // marks with the one observer.
 
-/** @import { HintTarget } from "./VimmaActors.sys.mjs" */
+import type { HintTarget } from "./VimmaActors.sys.mjs";
 
 /**
  * The one submission a question allowed: `channel` is 0 until the child of the step names the
  * request it started (`Vimma:AgentSubmitting`), and nothing is let through before that; `from`
  * is the remote type of that child's process; `since` is the number of the last step sent before
  * the allowance opened, so that a late claim of an earlier call's step names nothing.
- * @typedef {{ method: string, where: string, channel: number, since: number, from?: string }}
- *   Allowed
  */
+export type Allowed = {
+  method: string;
+  where: string;
+  channel: number;
+  since: number;
+  from?: string;
+};
 
 /**
  * A submission the blocker cancelled, with the frame it was to load in, until it has ended there
  * (`stillEnding`).
- * @typedef {{ channel: nsIChannel, frame: CanonicalBrowsingContext }} Ending
  */
+type Ending = { channel: nsIChannel; frame: CanonicalBrowsingContext };
 
 /**
  * Agent tabs an agent just stepped in (docs/specs/mcp-forms.md F16; security.md M28), by their
@@ -32,44 +37,39 @@
  * query, and the channel id of the request the agent's step started, once its child names it),
  * the hosts of the submissions stopped since the step began, and the requests it stopped that may
  * not have ended yet (`stillEnding`).
- * @type {Map<number, { doc: number, allowed: Allowed | null, blocked: string[],
- *   ending: Ending[] }>}
  */
-const submitMarks = new Map();
-/** @type {typeof onRequest | null} */
-let submitObserver = null;
+const submitMarks = new Map<
+  number,
+  { doc: number; allowed: Allowed | null; blocked: string[]; ending: Ending[] }
+>();
+let submitObserver: typeof onRequest | null = null;
 
 /** The number of the agent's last click or submission sent to a child (`nextStep`). */
 let stepCount = 0;
 
 /**
  * A new allowance for `method` to `where`, which only a step sent after it can claim.
- * @param {string} method @param {string} where
- * @returns {Allowed}
  */
-export function newAllowed(method, where) {
+export function newAllowed(method: string, where: string): Allowed {
   return { method, where, channel: 0, since: stepCount };
 }
 /**
  * The agent's last click or submission sent to each frame's document, by its window global:
  * its element and its number, which the child says back if it skips it (issue #1028).
- * @type {WeakMap<WindowGlobalParent, { gen: number, id: number, step: number }>}
  */
-const sentSteps = new WeakMap();
+const sentSteps = new WeakMap<WindowGlobalParent, { gen: number; id: number; step: number }>();
 /**
  * The number of the last step each frame's document said it skipped (`Vimma:AgentSkipped`), by
  * its window global: once the page has gone, its child can no longer be asked how the step went
  * (issue #1028).
- * @type {WeakMap<WindowGlobalParent, number>}
  */
-const skippedSteps = new WeakMap();
+const skippedSteps = new WeakMap<WindowGlobalParent, number>();
 
 /**
  * A new number for the agent's click or submission on `target`, kept as that document's last
  * step: a skip said for an earlier one, however late, is not this one's.
- * @param {HintTarget} target
  */
-export function nextStep(target) {
+export function nextStep(target: HintTarget): number {
   const step = ++stepCount;
   sentSteps.set(target.wg, { gen: target.gen, id: target.id, step });
   return step;
@@ -79,9 +79,8 @@ export function nextStep(target) {
  * Whether the child of `target`'s document said it skipped the last step sent there, and that
  * step was on `target`. Read at the moment of asking: the message can arrive while the parent
  * waits on the child (agentClickOutcome).
- * @param {HintTarget} target
  */
-export function saidSkipped(target) {
+export function saidSkipped(target: HintTarget): boolean {
   const sent = sentSteps.get(target.wg);
   return (
     !!sent &&
@@ -91,8 +90,8 @@ export function saidSkipped(target) {
   );
 }
 
-/** A URI's destination as a submission is compared: scheme, host, port and path. @param {nsIURI} uri */
-export const whereOf = (uri) => `${uri.prePath}${uri.filePath}`;
+/** A URI's destination as a submission is compared: scheme, host, port and path. */
+export const whereOf = (uri: nsIURI): string => `${uri.prePath}${uri.filePath}`;
 
 /**
  * Every navigating form submission's request passes here, in the parent, whatever started it
@@ -108,14 +107,14 @@ export const whereOf = (uri) => `${uri.prePath}${uri.filePath}`;
  * that child's process (`triggeringRemoteType`, which the parent sets from the sender), so that a
  * form of a frame in another process, aimed at this one, is not it either. Checked as the parent
  * opens the request (issue #1484), before anything is sent.
- * @param {unknown} subject  an nsISupports
+ * @param subject  an nsISupports
  */
-function onRequest(subject) {
+function onRequest(subject: unknown): void {
   let channel;
   try {
     // QueryInterface gives the object as the interface asked or throws, as a subject without it
     // does: either way the catch below.
-    const qi = /** @type {{ QueryInterface(iid: unknown): nsIHttpChannel }} */ (subject);
+    const qi = subject as { QueryInterface(iid: unknown): nsIHttpChannel };
     channel = qi.QueryInterface(Ci.nsIHttpChannel);
   } catch {
     return;
@@ -147,7 +146,7 @@ function onRequest(subject) {
     return;
   }
   channel.cancel(Cr.NS_BINDING_ABORTED);
-  const frame = /** @type {CanonicalBrowsingContext | null} */ (info.browsingContext);
+  const frame = info.browsingContext as CanonicalBrowsingContext | null;
   if (frame) {
     // The latest of a frame alone: Firefox compares a form's load with its frame's current load
     // only (HTMLFormElement::IsSubmitting), which also keeps the list as short as the tab's frames.
@@ -163,14 +162,14 @@ function onRequest(subject) {
   if (host && mark.blocked.length < 16) mark.blocked.push(host);
 }
 
-/** The mark of the tab of `browser`, if any. @param {MozBrowser | null | undefined} browser */
-export function markOf(browser) {
+/** The mark of the tab of `browser`, if any. */
+export function markOf(browser: MozBrowser | null | undefined) {
   const id = browser?.browsingContext?.browserId;
   return id === undefined ? undefined : submitMarks.get(id);
 }
 
-/** @param {number} id  a browserId whose mark ends; the observer goes with the last mark */
-export function forgetMark(id) {
+/** @param id  a browserId whose mark ends; the observer goes with the last mark */
+export function forgetMark(id: number): void {
   submitMarks.delete(id);
   if (!submitMarks.size && submitObserver) {
     Services.obs.removeObserver(submitObserver, "http-on-opening-request");
@@ -181,11 +180,13 @@ export function forgetMark(id) {
 /**
  * Marks the tab of `top` at its document `doc` (AgentActors.agentMark, once every frame's
  * activation is consumed), allowing `allowed`, the one submission the question named, if any.
- * @param {CanonicalBrowsingContext} top
- * @param {number} doc  its top document's innerWindowId
- * @param {{ method: string, action: string } | null} allowed
+ * @param doc  its top document's innerWindowId
  */
-export function setMark(top, doc, allowed) {
+export function setMark(
+  top: CanonicalBrowsingContext,
+  doc: number,
+  allowed: { method: string; action: string } | null,
+): void {
   // Marks of tabs that closed or moved to another page are dropped here.
   for (const [id, mark] of submitMarks) {
     const other = BrowsingContext.getCurrentTopByBrowserId(id);
@@ -220,9 +221,8 @@ export function setMark(top, doc, allowed) {
  * the frame's own load stop, which its process reports to the parent's progress of the frame.
  * The progress said the load had started before the request was opened: the load group starts it
  * before the frame's process asks the parent to open the request, over the same IPC channel.
- * @param {Ending} e
  */
-const ending = (e) =>
+const ending = (e: Ending): boolean =>
   e.channel.isPending() || (!e.frame.isDiscarded && !!e.frame.webProgress?.isLoadingDocument);
 
 /**
@@ -233,10 +233,9 @@ const ending = (e) =>
  * parent clears only when the cancelled one has ended). What the parent sends the frame's process
  * after this is false reaches it after that clear: both go over the same IPC channel.
  * Another frame's are not waited for: they cannot hold back a submission in this one.
- * @param {number} id  a browserId
- * @param {CanonicalBrowsingContext} frame
+ * @param id  a browserId
  */
-export function stillEnding(id, frame) {
+export function stillEnding(id: number, frame: CanonicalBrowsingContext): boolean {
   const mark = submitMarks.get(id);
   if (!mark) return false;
   mark.ending = mark.ending.filter(ending);
@@ -248,11 +247,13 @@ export function stillEnding(id, frame) {
  * agentSubmitting, `Vimma:AgentSubmitting`): the allowed submission of its tab is that request
  * alone. Taken only for the last step sent to that document, and once: a later claim, or one
  * from another frame, changes nothing.
- * @param {CanonicalBrowsingContext | null | undefined} bc
- * @param {WindowGlobalParent | null} wg
- * @param {unknown} data  `{ step, channel }`
+ * @param data  `{ step, channel }`
  */
-export function noteSubmitting(bc, wg, data) {
+export function noteSubmitting(
+  bc: CanonicalBrowsingContext | null | undefined,
+  wg: WindowGlobalParent | null,
+  data: unknown,
+): void {
   const id = bc?.top?.browserId;
   const mark = id ? submitMarks.get(id) : undefined;
   if (!mark?.allowed || mark.allowed.channel || !wg) return;
@@ -270,11 +271,12 @@ export function noteSubmitting(bc, wg, data) {
 /**
  * The child of `wg` skipped a step (AgentActors.agentSkipped): the allowed submission of its tab
  * is withdrawn, and the step's number kept for that document when it is the last one sent there.
- * @param {CanonicalBrowsingContext | null | undefined} bc
- * @param {WindowGlobalParent | null} wg
- * @param {unknown} data
  */
-export function noteSkipped(bc, wg, data) {
+export function noteSkipped(
+  bc: CanonicalBrowsingContext | null | undefined,
+  wg: WindowGlobalParent | null,
+  data: unknown,
+): void {
   const id = bc?.top?.browserId;
   const mark = id ? submitMarks.get(id) : undefined;
   if (mark) mark.allowed = null;
