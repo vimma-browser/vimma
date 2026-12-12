@@ -36,7 +36,7 @@ let accService = Cc["@mozilla.org/accessibilityService;1"].getService(Ci.nsIAcce
 const service = () => /** @type {nsIAccessibilityService} */ (accService);
 
 /**
- * A <dialog> of Vimma's by id (help-overlay.mjs and picker.mjs make one), or null.
+ * A <dialog> of Vimma's by id (help-overlay.mts and picker.mjs make one), or null.
  * @param {string} id
  */
 const dialogById = (id) => /** @type {HTMLDialogElement | null} */ (document.getElementById(id));

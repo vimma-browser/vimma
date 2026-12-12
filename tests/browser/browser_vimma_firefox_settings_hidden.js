@@ -40,7 +40,7 @@ const HIDDEN_IN_SETTINGS = [
 /** Settings' Firefox Labs button, in the navigation of every pane: checked in the last one. */
 const LABS = "#category-experimental";
 
-/** The sheet theme-host.mjs gives Firefox's pages, which holds Vimma's hiding rules. */
+/** The sheet theme-host.mts gives Firefox's pages, which holds Vimma's hiding rules. */
 const PAGES_SHEET = "chrome://browser/skin/vimma/firefox-pages.css";
 
 /**

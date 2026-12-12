@@ -656,7 +656,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
     toolbar: "hidden",
     pdf_outline: "shown",
     // "auto" since 20 Nov 2026 (docs/specs/tab-line.md decision 3): a lone tab's window keeps
-    // its row, and a second tab shows the line. ui/tabline.mjs falls back to it too.
+    // its row, and a second tab shows the line. ui/tabline.mts falls back to it too.
     tabline: "auto",
     tabline_width: TABLINE_WIDTH.default,
     // Off: the line reacts to no press until asked (docs/specs/tab-line-mouse.md decision 1).

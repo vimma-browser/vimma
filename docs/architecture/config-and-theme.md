@@ -147,7 +147,7 @@ security.md §8.
 
 ## 4. The theme tokens
 
-`ui/theme-host.mjs` (`ThemeHost`) is also one module for the app. `vimma.js` calls
+`ui/theme-host.mts` (`ThemeHost`) is also one module for the app. `vimma.js` calls
 `ThemeHost.init` for each window before the host starts, and it loads the current token sheet as
 an author sheet (a `data:` URI) together with Vimma's sheets for Firefox's surfaces. The first
 window starts it: it observes the theme prefs and looks once for Omarchy (`lookForOmarchy`:

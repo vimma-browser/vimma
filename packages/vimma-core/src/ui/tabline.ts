@@ -4,7 +4,7 @@
 
 /**
  * The tab line (docs/specs/tab-line.md) as plain data: which tabs it lists, how they fit a width
- * in columns, and `gb`'s labels. The host renders it (ui/tabline.mjs); no HTML here.
+ * in columns, and `gb`'s labels. The host renders it (ui/tabline.mts); no HTML here.
  */
 import { hintLabelCase, hintLabels } from "../page/hints.ts";
 import { textWidth } from "../text/textwidth.ts";

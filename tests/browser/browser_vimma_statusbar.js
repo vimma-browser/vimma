@@ -38,14 +38,14 @@ function shownBar() {
 }
 
 /**
- * The bar's segments (statusbar.mjs makes each a <span>).
+ * The bar's segments (statusbar.mts makes each a <span>).
  * @param {Element} b
  */
 function segments(b) {
   return /** @type {NodeListOf<HTMLElement>} */ (b.querySelectorAll("[data-segment]"));
 }
 
-/** The help overlay (help-overlay.mjs makes a <dialog>), or null before its first opening. */
+/** The help overlay (help-overlay.mts makes a <dialog>), or null before its first opening. */
 function help() {
   return /** @type {HTMLDialogElement | null} */ ($("vimma-help"));
 }

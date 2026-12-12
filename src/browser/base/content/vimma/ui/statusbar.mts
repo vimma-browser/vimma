@@ -235,7 +235,7 @@ export class StatusBar {
     const doc = win.document;
     const anchor = doc.getElementById("browser");
     if (this.bar || !anchor) return;
-    // The theme tokens are ui/theme-host.mjs's sheet (spec m5-omarchy-theme), loaded by vimma.js.
+    // The theme tokens are ui/theme-host.mts's sheet (spec m5-omarchy-theme), loaded by vimma.js.
     if (!styled.has(win)) {
       win.windowUtils.loadSheetUsingURIString(STYLESHEET, win.windowUtils.AUTHOR_SHEET);
       styled.add(win);
