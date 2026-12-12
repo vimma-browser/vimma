@@ -49,11 +49,12 @@ uses:
   ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
   `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, the key, small-op, bookmark, PDF,
   private-swap and service-registry leaves of `host/`, its tab, page, find, prompt, update notice
-  and MCP switch modules and its workspace, pane, download, add-on, login, private window, bookmark
-  action and last-tab modules, all of `actors/` (the actor pair, its leaf modules, its page reading
-  modules and the agent's page work), the API tokens, recorder, request channel and index worker of
-  `services/`, and the agent command helpers and control socket server of `ctl/` are `.mts`; the
-  other modules are still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools under
+  and MCP switch modules, its workspace, pane, download, add-on, login, private window, bookmark
+  action and last-tab modules and its restart, tab search, live grep, agent line and chat modules,
+  all of `actors/` (the actor pair, its leaf modules, its page reading modules and the agent's page
+  work), the API tokens, recorder, request channel and index worker of `services/`, and the agent
+  command helpers and control socket server of `ctl/` are `.mts`; the other modules are still
+  `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools under
   `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no build
   step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
   Vitest loads; `tools/vimma-ctl` is Rust

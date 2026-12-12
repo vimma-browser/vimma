@@ -133,7 +133,7 @@ export const LoginGuard = {
 
   /** Tests only: how long a key that focused no field holds its tab; null restores the default. */
   _setWaitForTests(ms: number | null) {
-    // Automation only (Cu.isInAutomation, read as restart.mjs does): a release keeps its wait.
+    // Automation only (Cu.isInAutomation, read as restart.mts does): a release keeps its wait.
     const inAutomation =
       (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
     if (inAutomation) waitForTests = ms;

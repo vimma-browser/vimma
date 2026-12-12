@@ -6,7 +6,7 @@
 // scope box, a "Results" box and a "Live Grep" prompt box on the left, the best result at the
 // bottom next to the prompt, and a "Grep Preview" box on the right that CSS hides below 900
 // pixels. The dialog covers the page area, from wherever the toolbar leaves it to start. Keys
-// reach it only through VimmaHost; the session (host/grep.mjs) owns the state, this renders it.
+// reach it only through VimmaHost; the session (host/grep.mts) owns the state, this renders it.
 // Page text is untrusted: every row and preview line is built from text nodes and <mark>s.
 
 import { AGENT_GLYPH } from "../core/agent.mjs";

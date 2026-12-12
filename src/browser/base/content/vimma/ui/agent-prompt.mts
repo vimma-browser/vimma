@@ -4,7 +4,7 @@
 
 // The agent question line (docs/specs/vimma-mcp.md decision 13): one line at the window's foot,
 // in the command line's look (cmdline.css), an alertdialog named by its question. It never
-// takes focus (decision 14): host/agent-ui.mjs gives it the keys from VimmaHost's capture
+// takes focus (decision 14): host/agent-ui.mts gives it the keys from VimmaHost's capture
 // listener, and only once it is armed (security.dialog_enable_delay, as Firefox's own security
 // dialogs). Every value is set as text (security.md C1); the host of an open is a <b>, and a
 // checkpoint's `▲` and verb are in the warning colour (docs/specs/mcp-checkpoints.md C3).
