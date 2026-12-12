@@ -1,4 +1,4 @@
-## 13. Page modes (`host/VimmaParent.sys.mjs`, `host/VimmaHost.sys.mjs`, `host/edit-keys.mjs`)
+## 13. Page modes (`host/VimmaParent.sys.mjs`, `host/VimmaHost.sys.mjs`, `host/edit-keys.mts`)
 
 Whether a key is Vimma's or the page's depends on the tab's mode, which the content actor's focus
 reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md),
@@ -258,7 +258,7 @@ embed.
   so a letter typed in a password manager's menu never runs a Vimma action on the page behind
   it (spec [keyboard-logins](../specs/keyboard-logins.md), behaviour 9 and decision 8). The
   parent decides this from the focused browsing context's principal (an extension's, under a
-  top document that is not), each time it reads the tab's mode (`host/extension-frames.mjs`),
+  top document that is not), each time it reads the tab's mode (`host/extension-frames.mts`),
   and stores no mode, so a page (in an uncompromised content process, as K4) **cannot** claim
   the mode for a frame of its own or keep it after focus leaves the extension's frame. `Esc`
   **must** end it, returning the tab to normal mode and focus to the page, and K4's hold covers

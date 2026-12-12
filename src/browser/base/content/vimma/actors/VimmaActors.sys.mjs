@@ -419,7 +419,7 @@ export const VimmaActors = {
   async pickScrollArea(bc, wg, index) {
     if (bc.currentWindowGlobal !== wg) return null;
     // Bounded like the areas' query: the scroll keys after `gs` wait for this answer, so a
-    // frame that never gives one must not hold them (scroll-area-ops.mjs).
+    // frame that never gives one must not hold them (scroll-area-ops.mts).
     const ms = bc.parent
       ? Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT)
       : HINT_TOP_TIMEOUT_MS;

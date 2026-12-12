@@ -55,7 +55,7 @@
 }
 
 /* The find bar `/` and `?` open as a floating prompt in the pickers' style (picker.css;
- * host/find-bar.mjs; docs/specs/m1-find.md, "Since changed"): over the foot of the page instead
+ * host/find-bar.mts; docs/specs/m1-find.md, "Since changed"): over the foot of the page instead
  * of a row under it, so opening it never reflows the page, framed like a picker,
  * with only the field and its [2/5] count. Smartcase replaces the case checkbox, n and N the
  * arrows, Esc the close button. A bar Firefox opens itself (Find in Page) is Firefox's, with all of them. The layout holds in
@@ -82,7 +82,7 @@
   font-size: calc(13px * var(--vimma-font-scale, 1));
   /* Firefox slides a closed bar below the page (findbar.css), which here would be over the
    * status bar: a closed prompt is simply gone, and with its margin fixed nothing slides. Nor
-   * does it slide in: `/` marks a bar it creates as the prompt at once (host/find-bar.mjs,
+   * does it slide in: `/` marks a bar it creates as the prompt at once (host/find-bar.mts,
    * markPrompt), so it is never laid out as Firefox's hidden bar first. */
   &[hidden] {
     display: none !important;

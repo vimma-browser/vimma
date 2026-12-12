@@ -3751,7 +3751,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   `normal_mode` key, the page's own blur) does not end the wait, since the list stays drawn
   then; another top document holds it in abeyance, so the same document back from the
   back-forward cache is held again; it follows the tab across windows. The check
-  (`host/login-guard.mjs`) is made in `runAgentCommand`, which MCP agents (the control socket's
+  (`host/login-guard.mts`) is made in `runAgentCommand`, which MCP agents (the control socket's
   agent role) and Vimma's own agent both go through, before anything is asked; again right after
   a yes, so a question that was waiting when the key came is not withdrawn but runs nothing; and
   when the command ends, so a command running when the key came gets the refusal in place of its

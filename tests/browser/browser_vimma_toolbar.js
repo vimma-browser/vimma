@@ -1905,7 +1905,7 @@ add_task(async function overlays_give_focus_back_to_the_hidden_address_bar() {
     await escapeUrlbar();
   }
 
-  // A `:` line typed in the start page's address bar runs from the page (host/urlbar-commands.mjs
+  // A `:` line typed in the start page's address bar runs from the page (host/urlbar-commands.mts
   // puts focus there first, toolbar shown or hidden), so Esc on its error gives focus to the page.
   gURLBar.focus();
   await until(() => gURLBar.focused, "the address bar has focus");

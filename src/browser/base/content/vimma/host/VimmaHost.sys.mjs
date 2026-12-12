@@ -635,7 +635,7 @@ function onPagePress(e) {
 
 /**
  * When the parent last saw the user press the mouse on each tab's page, or send it a `Tab`: the
- * inputs that take focus out of a field and close a manager's list there (login-guard.mjs,
+ * inputs that take focus out of a field and close a manager's list there (login-guard.mts,
  * `leftByUser`). A page's own script cannot make either, though its focus moves while the user's
  * keys run count as the user's in the page's own report.
  * @type {WeakMap<MozBrowser, number>}
@@ -1839,7 +1839,7 @@ export const VimmaHost = {
   /**
    * The page mode keys get while `browser` has focus. A page without our actor (extension
    * pages, data:, blob:) stays in insert, as every page was before M1; so does a page while
-   * focus is in an extension's frame in it (keyboard-logins decision 8, extension-frames.mjs).
+   * focus is in an extension's frame in it (keyboard-logins decision 8, extension-frames.mts).
    * @param {MozBrowser} browser
    * @returns {PageMode}
    */
@@ -2568,7 +2568,7 @@ export const VimmaHost = {
   },
 
   /**
-   * Esc in insert mode while the tab's login guard is on (login-guard.mjs) or while focus is in
+   * Esc in insert mode while the tab's login guard is on (login-guard.mts) or while focus is in
    * an extension's frame (keyboard-logins behaviour 17, decision 23): the keydown goes on to the
    * page, so that a password manager closes the list it draws there on its own trusted Escape
    * keydown (KeePassXC-Browser 1.10.4.1, content/autocomplete.js, `keyDown`; Bitwarden

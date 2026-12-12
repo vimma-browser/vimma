@@ -117,7 +117,7 @@ export class UrlbarCommands {
     this.bar = null;
     this.wrapped = null;
     registerProvider();
-    // The field may not exist yet at window init (urlbar-queries.mjs): hook it at first focus.
+    // The field may not exist yet at window init (urlbar-queries.mts): hook it at first focus.
     this.onFocus = () => this.attach();
     win.addEventListener("focusin", this.onFocus, true);
     this.attach();
