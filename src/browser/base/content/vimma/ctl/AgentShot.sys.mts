@@ -29,9 +29,9 @@ import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { isEmbeddedExtensionFrame } from "../host/extension-frames.mjs";
 
-/** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
+import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -56,12 +56,16 @@ export const SHOT_REFUSALS = Object.freeze({
   failed: "Vimma could not take a screenshot of this page",
 });
 
+/** A screenshot, or why there is none. */
+type Shot =
+  | { mimeType: string; data: string; width: number; height: number; drawn: number }
+  | { refused: string };
+
 /**
  * A page screenshots are taken of: a web page, as for `vimma_elements` (F2). A tab moved into the
  * agent workspace may show a privileged about: page, the start page or a local file.
- * @param {nsIPrincipal | null | undefined} principal
  */
-const onTheWeb = (principal) =>
+const onTheWeb = (principal: nsIPrincipal | null | undefined) =>
   !!principal?.isContentPrincipal && (principal.schemeIs("http") || principal.schemeIs("https"));
 
 /**
@@ -69,26 +73,21 @@ const onTheWeb = (principal) =>
  * extension, hidden ones included. Read in the parent from each context's document principal; no
  * content process is asked. A sandboxed document of an extension has a null principal and is not
  * one: F21's check refuses it as a frame it cannot check.
- * @param {BrowsingContext | null | undefined} top  in the parent, so each is a canonical one
+ * @param top in the parent, so each is a canonical one
  */
-const extensionFrameIn = (top) =>
-  /** @type {CanonicalBrowsingContext[]} */ (top?.getAllBrowsingContextsInSubtree() ?? []).some(
-    (bc) => isEmbeddedExtensionFrame(bc),
+const extensionFrameIn = (top: BrowsingContext | null | undefined) =>
+  ((top?.getAllBrowsingContextsInSubtree() ?? []) as CanonicalBrowsingContext[]).some((bc) =>
+    isEmbeddedExtensionFrame(bc),
   );
 
 /** The built-in vimma hint colours (hints.css), for a theme that sets none. */
 const HINT_BG = "#ff4fb8";
 const HINT_FG = "#071011";
 
-/**
- * `promise`, or `fallback` after `ms`.
- * @template T
- * @param {Promise<T>} promise @param {number} ms @param {T} fallback
- */
-async function within(promise, ms, fallback) {
-  /** @type {number | undefined} */
-  let timer;
-  const late = new Promise((resolve) => {
+/** `promise`, or `fallback` after `ms`. */
+async function within<T>(promise: Promise<T>, ms: number, fallback: T) {
+  let timer: number | undefined;
+  const late: Promise<T> = new Promise((resolve) => {
     timer = lazy.setTimeout(resolve, ms, fallback);
   });
   try {
@@ -101,12 +100,13 @@ async function within(promise, ms, fallback) {
 /**
  * Draws each label as the user's hint mode does (hints.css): bold monospace capitals on the
  * theme's hint colour, at its element's top left corner.
- * @param {OffscreenCanvasRenderingContext2D} ctx
- * @param {{ label: string, x: number, y: number }[]} labels
- * @param {number} scale
- * @param {{ bg: string, fg: string }} colours
  */
-function drawLabels(ctx, labels, scale, colours) {
+function drawLabels(
+  ctx: OffscreenCanvasRenderingContext2D,
+  labels: { label: string; x: number; y: number }[],
+  scale: number,
+  colours: { bg: string; fg: string },
+) {
   const size = 11 * scale;
   const pad = 3 * scale;
   const height = Math.ceil(size * 1.4);
@@ -124,14 +124,11 @@ function drawLabels(ctx, labels, scale, colours) {
   }
 }
 
-/**
- * The theme's hint colours in `win`, as hints.css takes them.
- * @param {BrowserWindow} win
- */
-function hintColours(win) {
+/** The theme's hint colours in `win`, as hints.css takes them. */
+function hintColours(win: BrowserWindow) {
   const style = win.getComputedStyle(win.document.documentElement);
   /** A canvas keeps its last colour for one it cannot parse: the default instead. */
-  const colour = (/** @type {string} */ name, /** @type {string} */ fallback) => {
+  const colour = (name: string, fallback: string) => {
     const v = style.getPropertyValue(name).trim();
     return v && win.CSS.supports("color", v) ? v : fallback;
   };
@@ -142,15 +139,15 @@ function hintColours(win) {
  * The image in an encoding whose base64 is at most `max` characters (F19; issue #584): the
  * smallest of screenshotEncodings' `smallest` (a full image: PNG; the default one: PNG or
  * JPEG), else the first of its `then` that fits; null when none fits.
- * @param {OffscreenCanvas} canvas
- * @param {number} max @param {boolean} full
- * @returns {Promise<{ mimeType: string, data: string } | null>}
  */
-async function encode(canvas, max, full) {
+async function encode(
+  canvas: OffscreenCanvas,
+  max: number,
+  full: boolean,
+): Promise<{ mimeType: string; data: string } | null> {
   const { smallest, then } = screenshotEncodings(full);
-  const fits = (/** @type {Blob} */ blob) => 4 * Math.ceil(blob.size / 3) <= max;
-  /** @param {Blob} blob @param {string} type */
-  const encoded = async (blob, type) => {
+  const fits = (blob: Blob) => 4 * Math.ceil(blob.size / 3) <= max;
+  const encoded = async (blob: Blob, type: string) => {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     return { mimeType: type, data: bytes.toBase64() };
   };
@@ -172,29 +169,28 @@ async function encode(canvas, max, full) {
  * agent's keys, click or fill runs in, with how many: the two exclude each other, so the agent
  * cannot scroll or change a tab between the checks of its own screenshot (F21).
  */
-/** @type {WeakSet<MozBrowser>} */
-const capturing = new WeakSet();
-/** @type {WeakMap<MozBrowser, number>} */
-const acting = new WeakMap();
+const capturing: WeakSet<MozBrowser> = new WeakSet();
+const acting: WeakMap<MozBrowser, number> = new WeakMap();
 
 export const AgentShot = {
   /** Test-only: the longest base64 in place of AGENT_SCREENSHOT.base64. */
-  _base64Max: /** @type {number | null} */ (null),
+  _base64Max: null as number | null,
   /** Test-only: runs between the check and the drawing. */
-  _beforeDraw: /** @type {(() => unknown) | null} */ (null),
+  _beforeDraw: null as (() => unknown) | null,
 
   /**
    * A screenshot of `tab`'s viewport, in the background (F18-F21), with `labels` drawn on it;
    * or why there is none. At most AGENT_SCREENSHOT_SMALL.width pixels wide unless `full`
    * (issue #584).
-   * @param {BrowserWindow} win  the browser window that holds the tab
-   * @param {MozTabbrowserTab} tab
-   * @param {Map<string, HintTarget> | null} labels  the labels to draw, or none
-   * @param {boolean} [full]
-   * @returns {Promise<{ mimeType: string, data: string, width: number, height: number,
-   *   drawn: number } | { refused: string }>}
+   * @param win the browser window that holds the tab
+   * @param labels the labels to draw, or none
    */
-  async capture(win, tab, labels, full = false) {
+  async capture(
+    win: BrowserWindow,
+    tab: MozTabbrowserTab,
+    labels: Map<string, HintTarget> | null,
+    full: boolean = false,
+  ): Promise<Shot> {
     const browser = tab.linkedBrowser;
     if (!onTheWeb(browser.contentPrincipal)) return { refused: SHOT_REFUSALS.notWeb };
     if (acting.get(browser) || capturing.has(browser)) return { refused: SHOT_REFUSALS.acting };
@@ -209,20 +205,16 @@ export const AgentShot = {
   /**
    * Whether a screenshot of the tab of `browser` is being taken: the agent's keys, clicks and
    * fills there are then `in-use`.
-   * @param {MozBrowser} browser
    */
-  capturing(browser) {
+  capturing(browser: MozBrowser) {
     return capturing.has(browser);
   },
 
   /**
    * Runs an agent's keys, click or fill on the tab of `browser`; a screenshot of it meanwhile
    * is refused.
-   * @template T
-   * @param {MozBrowser} browser @param {() => Promise<T>} run
-   * @returns {Promise<T>}
    */
-  async acting(browser, run) {
+  async acting<T>(browser: MozBrowser, run: () => Promise<T>): Promise<T> {
     acting.set(browser, (acting.get(browser) ?? 0) + 1);
     try {
       return await run();
@@ -233,15 +225,13 @@ export const AgentShot = {
     }
   },
 
-  /**
-   * The drawing of `capture`, once the tab is held.
-   * @param {BrowserWindow} win @param {MozTabBrowser} browser
-   * @param {Map<string, HintTarget> | null} labels
-   * @param {boolean} full
-   * @returns {Promise<{ mimeType: string, data: string, width: number, height: number,
-   *   drawn: number } | { refused: string }>}
-   */
-  async draw(win, browser, labels, full) {
+  /** The drawing of `capture`, once the tab is held. */
+  async draw(
+    win: BrowserWindow,
+    browser: MozTabBrowser,
+    labels: Map<string, HintTarget> | null,
+    full: boolean,
+  ): Promise<Shot> {
     const web = () => onTheWeb(browser.contentPrincipal);
     // The <browser>'s box is the viewport's size in the chrome's CSS pixels; a hidden tab
     // panel keeps it (Firefox lays out background tabs). Reading it also flushes the chrome's

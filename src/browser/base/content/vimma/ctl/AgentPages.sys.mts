@@ -37,7 +37,7 @@ import { VimmaHost } from "../host/VimmaHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentDownloads } from "./AgentDownloads.sys.mjs";
 
-const lazy = /** @type {Lazy<"BrowserUtils" | "Integration" | "nsContentDispatchChooser">} */ ({});
+const lazy = {} as Lazy<"BrowserUtils" | "Integration" | "nsContentDispatchChooser">;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   Integration: "resource://gre/modules/Integration.sys.mjs",
@@ -78,27 +78,23 @@ const RESPONSE_TOPICS = [
 
 let initialised = false;
 
-/** @param {number | null | undefined} userContextId */
-function isAgentContainer(userContextId) {
+function isAgentContainer(userContextId: number | null | undefined) {
   const agent = WorkspaceStore.agent?.userContextId;
   if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
   // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
   return WorkspaceStore.isConversationContainer(userContextId);
 }
 
-/** @param {nsIPrincipal | null | undefined} principal */
-const isAgentPrincipal = (principal) =>
+const isAgentPrincipal = (principal: nsIPrincipal | null | undefined) =>
   !!principal && isAgentContainer(principal.originAttributes?.userContextId);
 
 /**
  * The prompt Firefox would show, unless the request comes from the agent container: then a
  * prompt that cancels the request at once (the page is told "denied").
- * @param {ContentPermissionIntegration} base
  */
-const permissionOverride = (base) => ({
+const permissionOverride = (base: ContentPermissionIntegration) => ({
   __proto__: base,
-  /** @param {string} type @param {nsIContentPermissionRequest} request */
-  createPermissionPrompt(type, request) {
+  createPermissionPrompt(type: string, request: nsIContentPermissionRequest) {
     if (isAgentPrincipal(request.principal) || isAgentPrincipal(request.topLevelPrincipal)) {
       return { prompt: () => request.cancel() };
     }
@@ -107,10 +103,10 @@ const permissionOverride = (base) => ({
 });
 
 /**
- * @param {CanonicalBrowsingContext} bc  a top-level content context
- * @returns {boolean} whether the flag was missing (and is set now)
+ * @param bc a top-level content context
+ * @returns whether the flag was missing (and is set now)
  */
-function sandbox(bc) {
+function sandbox(bc: CanonicalBrowsingContext): boolean {
   quarantine(bc);
   try {
     if ((bc.sandboxFlags & AGENT_SANDBOX) !== AGENT_SANDBOX) {
@@ -127,9 +123,8 @@ function sandbox(bc) {
  * The tab downloads into the quarantine folder (decision 31 b): nsExternalAppHandler puts its
  * `.part` file in a top browsing context's `downloadFolderOverride`. Not copied when the context
  * is replaced, so set at every attach.
- * @param {CanonicalBrowsingContext} bc
  */
-function quarantine(bc) {
+function quarantine(bc: CanonicalBrowsingContext) {
   try {
     const dir = AgentDownloads.overrideDir();
     if (bc.downloadFolderOverride !== dir) bc.downloadFolderOverride = dir;
@@ -141,22 +136,22 @@ function quarantine(bc) {
   AgentDownloads.checkForTab().then((ran) => ran && sweep());
 }
 
-/** @param {unknown} subject  a BrowsingContext, just attached */
-function onAttached(subject) {
+/** @param subject a BrowsingContext, just attached */
+function onAttached(subject: unknown) {
   // The topic's subject is the context (BrowsingContext::Attach notifies with it); in the parent
   // every context is canonical.
-  const bc = /** @type {CanonicalBrowsingContext | null} */ (subject);
+  const bc = subject as CanonicalBrowsingContext | null;
   if (!bc?.isContent || bc.parent) return;
   if (isAgentContainer(bc.originAttributes?.userContextId)) sandbox(bc);
 }
 
-/** @param {unknown} subject  an nsIHttpChannel with a response */
-function onResponse(subject) {
+/** @param subject an nsIHttpChannel with a response */
+function onResponse(subject: unknown) {
   let channel;
   try {
     // QueryInterface gives the object as the interface asked or throws, as a subject without it
     // does: either way the catch below.
-    const qi = /** @type {{ QueryInterface(iid: unknown): nsIHttpChannel }} */ (subject);
+    const qi = subject as { QueryInterface(iid: unknown): nsIHttpChannel };
     channel = qi.QueryInterface(Ci.nsIHttpChannel);
   } catch {
     return;
@@ -187,9 +182,9 @@ function onResponse(subject) {
  * runs in its site's own process; it loses only `crossOriginIsolated` (SharedArrayBuffer). A
  * page a service worker serves reaches no observer and keeps its policy, and loads all the same:
  * InterceptedHttpChannel ignores that error.
- * @param {nsIHttpChannel} channel  of a top-level document in the agent container
+ * @param channel of a top-level document in the agent container
  */
-function dropOpenerPolicy(channel) {
+function dropOpenerPolicy(channel: nsIHttpChannel) {
   try {
     if (channel.getResponseHeader("Cross-Origin-Opener-Policy") === "") return;
   } catch {
@@ -202,11 +197,12 @@ function dropOpenerPolicy(channel) {
   }
 }
 
-/**
- * A browser-scoped DENY for each WebRTC prompt on `uri`'s origin, in the agent tab `browserId`.
- * @param {nsIURI | null | undefined} uri @param {OriginAttributes} originAttributes @param {number} browserId
- */
-function denyFor(uri, originAttributes, browserId) {
+/** A browser-scoped DENY for each WebRTC prompt on `uri`'s origin, in the agent tab `browserId`. */
+function denyFor(
+  uri: nsIURI | null | undefined,
+  originAttributes: OriginAttributes,
+  browserId: number,
+) {
   if (!uri?.schemeIs("https") && !uri?.schemeIs("http")) return;
   const services = Services;
   const principal = services.scriptSecurityManager.createContentPrincipal(uri, originAttributes);
@@ -225,10 +221,10 @@ function denyFor(uri, originAttributes, browserId) {
  * A document's window global was created (security.md M10): whatever served it (the network,
  * a service worker, the cache, bfcache), a top-level agent document gets its WebRTC deny before
  * it can ask. Frames ask with the top-level principal (permission delegation).
- * @param {unknown} subject  the WindowGlobalParent (WindowGlobalParent::Init notifies with it)
+ * @param subject the WindowGlobalParent (WindowGlobalParent::Init notifies with it)
  */
-function onWindowGlobal(subject) {
-  const wgp = /** @type {WindowGlobalParent} */ (subject);
+function onWindowGlobal(subject: unknown) {
+  const wgp = subject as WindowGlobalParent;
   const bc = wgp?.browsingContext;
   if (!bc?.isContent || bc.parent || !bc.browserId) return;
   const principal = wgp.documentPrincipal;
@@ -258,8 +254,7 @@ function sweep() {
   }
 }
 
-/** @param {unknown} subject @param {string} topic */
-function observe(subject, topic) {
+function observe(subject: unknown, topic: string) {
   if (topic === "browsing-context-attached") onAttached(subject);
   else if (topic === "window-global-created") onWindowGlobal(subject);
   else if (topic === "vimma-mcp-changed") {
@@ -287,16 +282,12 @@ function wrapChooser() {
   const registrar = Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
   const factory = {
     QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
-    /** @param {nsIJSIID<unknown>} iid @returns {unknown} */
-    createInstance(iid) {
+    createInstance(iid: nsIJSIID<unknown>): unknown {
       const inner = AgentPages._chooserForTests ?? new lazy.nsContentDispatchChooser();
       const chooser = {
         QueryInterface: ChromeUtils.generateQI(["nsIContentDispatchChooser"]),
-        /**
-         * nsIContentDispatchChooser.handleURI's: handler, uri, principal, browsingContext, …
-         * @param {Parameters<ContentDispatchChooser["handleURI"]>} args
-         */
-        handleURI(...args) {
+        /** nsIContentDispatchChooser.handleURI's: handler, uri, principal, browsingContext, … */
+        handleURI(...args: Parameters<ContentDispatchChooser["handleURI"]>) {
           const [, uri, principal, bc] = args;
           const context = bc?.top?.originAttributes?.userContextId;
           if (isAgentContainer(context) || isAgentPrincipal(principal)) {
@@ -317,22 +308,19 @@ function wrapChooser() {
   );
 }
 
-/**
- * When each agent tab last showed the dropped-click notice (issue #1591).
- * @type {WeakMap<Element, number>}
- */
-const clickNoticeShown = new WeakMap();
+/** When each agent tab last showed the dropped-click notice (issue #1591). */
+const clickNoticeShown: WeakMap<Element, number> = new WeakMap();
 
 /**
  * Says in the tab's window that a dropped click opened nothing, and how to open the link, when the
  * tab is the one in view, at most once per tab every CLICK_NOTICE_MS (core/agent-pages.mjs): a page can script such clicks, and
  * must not fill the status bar. The text is fixed; the key comes from the user's keymap.
- * @param {CanonicalBrowsingContext | null | undefined} top  the tab's top browsing context
+ * @param top the tab's top browsing context
  */
-function tellDroppedClick(top) {
+function tellDroppedClick(top: CanonicalBrowsingContext | null | undefined) {
   const browser = top?.embedderElement;
   // topChromeWindow, not the browser's ownerGlobal, which Firefox renamed (documentGlobal).
-  const win = /** @type {BrowserWindow | null | undefined} */ (top?.topChromeWindow);
+  const win = top?.topChromeWindow as BrowserWindow | null | undefined;
   // Only for the tab in view: the user's activation outlasts a quick switch to another tab, and a
   // background tab's notice would cover what the shown one put in the status bar.
   if (!browser || !win || browser !== win.gBrowser?.selectedBrowser) return;
@@ -364,8 +352,7 @@ function guardModifiedClicks() {
   const proto = ClickHandlerParent.prototype;
   const original = proto.contentAreaClick;
   if (typeof original !== "function") throw new Error("no ClickHandlerParent.contentAreaClick");
-  /** @this {typeof proto} @param {ClickHandlerData} data */
-  proto.contentAreaClick = function (data) {
+  proto.contentAreaClick = function (this: typeof proto, data: ClickHandlerData) {
     const top = this.manager?.browsingContext?.top;
     if (
       isAgentContainer(top?.originAttributes?.userContextId) &&
@@ -383,9 +370,8 @@ function guardModifiedClicks() {
  * The top browsing context of the page a drag in `win` started in, null for a drag from the
  * window's interface or from outside the app. A drag a content process starts reaches the parent
  * with its page's window context (nsBaseDragSession::InvokeDragSessionWithRemoteImage).
- * @param {ChromeWindow} win
  */
-function dragSource(win) {
+function dragSource(win: ChromeWindow) {
   if (AgentPages._dragSourceForTests) return AgentPages._dragSourceForTests;
   // A drag that started in another window reads the same: the parent has one drag session
   // whatever widget is asked (nsBaseDragService::GetCurrentSession).
@@ -402,9 +388,8 @@ function dragSource(win) {
  * Per window, the <browser> of another workspace that the window's last drop, dragged from an
  * agent tab, landed on: its page hands the drop's links back (BrowserParent::RecvDropLinks) after
  * the drop event, and they load nothing. Every drop in the window replaces it.
- * @type {WeakMap<ChromeWindow, MozBrowser | null>}
  */
-const refusedDrop = new WeakMap();
+const refusedDrop: WeakMap<ChromeWindow, MozBrowser | null> = new WeakMap();
 
 /**
  * Dragged links (security.md M10, issue #1592): a drop on the tab strip, the new-tab or
@@ -417,18 +402,17 @@ const refusedDrop = new WeakMap();
  * drop on a content area (a <browser>) reaches its page, which may read it; on another
  * workspace's page, Firefox's own load of its links is refused. A non-remote <browser>'s page is
  * not a <browser> target here (its nodes are), so a drop on it is refused outright.
- * @param {DragEvent} event
  */
-function refuseAgentDrop(event) {
-  const target = /** @type {Element | null} */ (event.originalTarget);
-  const win = /** @type {ChromeWindow} */ (event.currentTarget);
+function refuseAgentDrop(event: DragEvent) {
+  const target = event.originalTarget as Element | null;
+  const win = event.currentTarget as ChromeWindow;
   const fromAgent = isAgentContainer(dragSource(win)?.originAttributes?.userContextId);
   if (target?.localName === "browser") {
     // A chrome listener cannot keep a drop from a remote <browser>'s page (EventStateManager
     // forwards it after dispatch), so the load the page hands back is refused instead
     // (guardContentDrops). Only another workspace's page: an agent tab's keeps its first link.
     if (event.type === "drop") {
-      const browser = /** @type {MozBrowser} */ (/** @type {unknown} */ (target));
+      const browser = target as unknown as MozBrowser;
       const own = isAgentContainer(browser.browsingContext?.originAttributes?.userContextId);
       refusedDrop.set(win, fromAgent && !own ? browser : null);
     }
@@ -451,14 +435,12 @@ function refuseAgentDrop(event) {
  * the tab and opens the others in new agent tabs, uncounted. The tab keeps the first, a load
  * the page could make itself. Each window has its own MozBrowser class (browser-custom-element.mjs
  * is loaded with global "current").
- * @param {BrowserWindow} win
  */
-function guardContentDrops(win) {
-  const proto = /** @type {MozBrowser} */ (win.customElements.get("browser")?.prototype);
+function guardContentDrops(win: BrowserWindow) {
+  const proto = win.customElements.get("browser")?.prototype as MozBrowser;
   const original = proto?.dropLinks;
   if (typeof original !== "function") throw new Error("no MozBrowser.dropLinks");
-  /** @this {MozBrowser} @param {string[]} links @param {nsIPrincipal} principal */
-  proto.dropLinks = function (links, principal) {
+  proto.dropLinks = function (this: MozBrowser, links: string[], principal: nsIPrincipal) {
     if (refusedDrop.get(win) === this) {
       console.warn("vimma: a link dragged from an agent tab loads nothing in another workspace");
       return false;
@@ -479,15 +461,11 @@ export const AgentPages = {
   /**
    * Test-only: the top browsing context a drag is taken to start in. Headless Firefox has no
    * drag service (nsDragService::GetInstance), so a browser test cannot start a drag session.
-   * @type {BrowsingContext | null}
    */
-  _dragSourceForTests: null,
+  _dragSourceForTests: null as BrowsingContext | null,
 
-  /**
-   * Test-only: the chooser agent-free loads go to, in place of Firefox's.
-   * @type {({ QueryInterface?: unknown } & ContentDispatchChooser) | null}
-   */
-  _chooserForTests: null,
+  /** Test-only: the chooser agent-free loads go to, in place of Firefox's. */
+  _chooserForTests: null as ({ QueryInterface?: unknown } & ContentDispatchChooser) | null,
 
   /** Once per app (vimma.js): the hooks stay for the session. */
   init() {
@@ -516,11 +494,10 @@ export const AgentPages = {
   /**
    * Once per browser window (vimma.js): dragged links from agent tabs (issue #1592). The
    * listeners go with the window.
-   * @param {BrowserWindow} win
    */
-  watchWindow(win) {
+  watchWindow(win: BrowserWindow) {
     for (const type of ["dragover", "drop"]) {
-      win.addEventListener(type, /** @type {EventListener} */ (refuseAgentDrop), true);
+      win.addEventListener(type, refuseAgentDrop as EventListener, true);
     }
     // MozBrowser is defined with the window's first tab, after this runs; no drop comes before
     // the window has started up.
