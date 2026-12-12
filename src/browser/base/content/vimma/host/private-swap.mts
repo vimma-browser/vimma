@@ -34,10 +34,10 @@ import { NativeSwap, startedUp } from "./native-swap.mjs";
 
 export { isBrowserWindow, startedUp } from "./native-swap.mjs";
 
-/** @import { Client, Command, Dialect, Pair, PairEvent, ShowOp } from "../core/hyprswap.mjs" */
-/** @import { PrivatePlacement } from "../core/config.mjs" */
+import type { Client, Command, Dialect, Pair, PairEvent, ShowOp } from "../core/hyprswap.mjs";
+import type { PrivatePlacement } from "../core/config.mjs";
 
-const lazy = /** @type {Lazy<"setTimeout" | "VimmaHost">} */ ({});
+const lazy = {} as Lazy<"setTimeout" | "VimmaHost">;
 ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   VimmaHost: "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -46,64 +46,54 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** What a failed swap says, once (decision 7). */
 export const SWAP_REFUSED = "private: the window manager refused the swap; showing it as a window";
 
-/** @type {PrivatePlacement} */
-let placement = "swap";
+let placement: PrivatePlacement = "swap";
 /** config.toml was read: until then nothing is sent, whatever it says. */
 let configured = false;
 /** GTK's activate for a window a batch just focused or parked comes late: it is the swap's. */
 const SETTLE_MS = 400;
 let settleUntil = 0;
 /** movewindowv2 events our own batches will cause, per window: not the user's moves. */
-/** @type {Map<string, number>} */
-const ownMoves = new Map();
+const ownMoves: Map<string, number> = new Map();
 /** Bumped when the pair is forgotten: swaps queued before that are dropped. */
 let epoch = 0;
 /** A swap failed: "window" placement until the next config reload (decision 7). */
 let failed = false;
-/**
- * @type {{ state: "unknown" } | { state: "pending", promise: Promise<boolean> }
- *   | { state: "ok", dialect: Dialect, version: string }
- *   | { state: "none", reason: string, retry: boolean }}
- */
-let wm = { state: "unknown" };
-/** Each kind of console line once a session (decisions 3 and 7). @type {Set<string>} */
-const logged = new Set();
+let wm:
+  | { state: "unknown" }
+  | { state: "pending"; promise: Promise<boolean> }
+  | { state: "ok"; dialect: Dialect; version: string }
+  | { state: "none"; reason: string; retry: boolean } = { state: "unknown" };
+/** Each kind of console line once a session (decisions 3 and 7). */
+const logged: Set<string> = new Set();
 /** Why the last switch was shown as a window although Hyprland was found, for about:vimma. */
-/** @type {string | null} */
-let skipped = null;
+let skipped: string | null = null;
 /** Tests: a fake Hyprland, so the headless and Wayland checks do not apply. */
 let forced = false;
 
-/** @type {WeakMap<BrowserWindow, string>} */
-const addresses = new WeakMap();
-/** @type {WeakMap<BrowserWindow, Promise<string | null>>} */
-let resolving = new WeakMap();
-/** The switches that wait on the naming in `resolving`. @type {WeakMap<BrowserWindow, Set<number>>} */
-let waiters = new WeakMap();
+const addresses: WeakMap<BrowserWindow, string> = new WeakMap();
+let resolving: WeakMap<BrowserWindow, Promise<string | null>> = new WeakMap();
+/** The switches that wait on the naming in `resolving`. */
+let waiters: WeakMap<BrowserWindow, Set<number>> = new WeakMap();
 /** Bumped by a reset: a naming begun before it ends without an address. */
 let naming = 0;
-/** @type {Map<string, WeakRef<BrowserWindow>>} */
-const byAddress = new Map();
-/** Pending nonce titles and who waits for them. @type {Map<string, (a: string | null) => void>} */
-const nonces = new Map();
+const byAddress: Map<string, WeakRef<BrowserWindow>> = new Map();
+/** Pending nonce titles and who waits for them. */
+const nonces: Map<string, (a: string | null) => void> = new Map();
 /** The last known record of each of our windows, for a window already gone (decision 7). */
-/** @type {Map<string, Client>} */
-const records = new Map();
-/** @type {Set<BrowserWindow>} every browser window seen, to resolve once swap applies */
-const windows = new Set();
-/** @type {{ close: () => void } | null} */
-let events = null;
+const records: Map<string, Client> = new Map();
+/** every browser window seen, to resolve once swap applies */
+const windows: Set<BrowserWindow> = new Set();
+let events: { close: () => void } | null = null;
 /** The listener was wanted after it opened: if it turns out dropped, listen again at once. */
 let relisten = false;
-/** @type {Pair} */
-let pair = null;
+let pair: Pair = null;
 /** Swaps run one after another. */
 let chain = Promise.resolve(true);
 /** A swap is running: activations meanwhile are the swap's own. */
 let running = 0;
 
-/** @param {string} text @param {string} [kind]  lines of one kind share their once */
-function logOnce(text, kind = text) {
+/** @param kind  lines of one kind share their once */
+function logOnce(text: string, kind: string = text) {
   if (logged.has(kind)) return;
   logged.add(kind);
   console.warn(`vimma: ${text}`);
@@ -126,9 +116,8 @@ let switches = 0;
  * Private windows a switch opened that no switch has swapped in yet: a dropped switch, or one
  * whose naming gave up, leaves its window here, so the next switch to it still swaps it in
  * rather than only focusing it.
- * @type {WeakSet<BrowserWindow>}
  */
-let unswapped = new WeakSet();
+let unswapped: WeakSet<BrowserWindow> = new WeakSet();
 
 /** What a switch says when Hyprland never named a Vimma window (decision 7). */
 const NOT_NAMED = "private: Hyprland did not name the Vimma window; showing it as a window";
@@ -145,14 +134,12 @@ function gate() {
 /**
  * Finds Hyprland and its dialect, once per session; a timeout is tried again at the next
  * switch (decision 3).
- * @returns {Promise<boolean>}
  */
-function detect() {
+function detect(): Promise<boolean> {
   if (wm.state === "ok") return Promise.resolve(true);
   if (wm.state === "pending") return wm.promise;
   if (wm.state === "none" && !wm.retry) return Promise.resolve(false);
-  /** @param {string} reason @param {boolean} retry */
-  const none = (reason, retry) => {
+  const none = (reason: string, retry: boolean) => {
     wm = { state: "none", reason, retry };
     if (reason !== "not on Hyprland" && reason !== "not on Wayland" && reason !== "headless") {
       logOnce(`private workspace shown as a window: ${reason}`, "detect");
@@ -201,8 +188,7 @@ function ensureEvents() {
   }
   relisten = false;
   try {
-    /** @type {{ close: () => void }} */
-    const mine = HyprIpc.listen(onLine, () => {
+    const mine: { close: () => void } = HyprIpc.listen(onLine, () => {
       // Our own close (placement "window", tests) has already let go of it.
       if (events !== mine) return;
       events = null;
@@ -221,8 +207,8 @@ function stopEvents() {
   old?.close();
 }
 
-/** @param {string} line  never logged: it can hold any window's title (decision 8) */
-function onLine(line) {
+/** @param line  never logged: it can hold any window's title (decision 8) */
+function onLine(line: string) {
   const ev = parseEvent(line, new Set(nonces.keys()));
   if (!ev) return;
   switch (ev.type) {
@@ -262,12 +248,10 @@ function onLine(line) {
 /**
  * The window's Hyprland address, learnt once: it carries a random title until Hyprland's event
  * names it, then its own title again (decision 5).
- * @param {BrowserWindow} win
- * @param {number} [by]  the switch that waits on it (0: none). Only a give-up that the latest
- *   switch waits on shortens later waits.
- * @returns {Promise<string | null>}
+ * @param by  the switch that waits on it (0: none). Only a give-up that the latest switch waits
+ *   on shortens later waits.
  */
-function addressOf(win, by = 0) {
+function addressOf(win: BrowserWindow, by: number = 0): Promise<string | null> {
   const known = addresses.get(win);
   if (known) return Promise.resolve(known);
   const running_ = resolving.get(win);
@@ -275,8 +259,7 @@ function addressOf(win, by = 0) {
     if (by) waiters.get(win)?.add(by);
     return running_;
   }
-  /** @type {Set<number>} */
-  const job = new Set(by ? [by] : []);
+  const job: Set<number> = new Set(by ? [by] : []);
   /** Whether a switch still in force waits on this naming. */
   const waited = () => job.has(switches);
   const promise = (async () => {
@@ -284,10 +267,9 @@ function addressOf(win, by = 0) {
     if (!(await startedUp(win)) || !(await detect()) || at !== naming) return null;
     ensureEvents();
     const nonce = nonceTitle(crypto.getRandomValues(new Uint8Array(16)));
-    /** @type {Promise<string | null>} */
-    const heard = new Promise((resolve) => nonces.set(nonce, resolve));
-    /** @param {number} ms @returns {Promise<null>} */
-    const after = (ms) => new Promise((resolve) => lazy.setTimeout(() => resolve(null), ms));
+    const heard: Promise<string | null> = new Promise((resolve) => nonces.set(nonce, resolve));
+    const after = (ms: number): Promise<null> =>
+      new Promise((resolve) => lazy.setTimeout(() => resolve(null), ms));
     // Held until Hyprland names the window: a page loading meanwhile would retitle it.
     const doc = win.document;
     doc.title = nonce;
@@ -357,8 +339,7 @@ function addressOf(win, by = 0) {
   return promise;
 }
 
-/** @returns {Promise<Client[] | null>} */
-async function clients() {
+async function clients(): Promise<Client[] | null> {
   try {
     const list = parseClients(await HyprIpc.request(QUERY_CLIENTS));
     for (const c of list) if (byAddress.has(c.address)) records.set(c.address, c);
@@ -370,11 +351,9 @@ async function clients() {
 
 /**
  * Sends `commands` as one batch, counting the moves it will cause as our own.
- * @param {Dialect} dialect
- * @param {Command[]} commands
- * @returns {Promise<boolean>} every command succeeded
+ * @returns every command succeeded
  */
-async function send(dialect, commands) {
+async function send(dialect: Dialect, commands: Command[]): Promise<boolean> {
   const batch = encodeBatch(dialect, commands);
   if (!batch) return false;
   for (const c of commands) {
@@ -401,12 +380,10 @@ function forget() {
  * workspace, else the active one), the pair is forgotten, and the window to show is focused.
  * A window is never left parked. A refusal by Hyprland itself also turns
  * the swap off until the next config reload, and says so once (decision 7).
- * @param {Dialect} dialect
- * @param {string} show  the window to show
- * @param {string} place
- * @param {boolean} refused  Hyprland refused a batch (not: a slot Vimma cannot swap into)
+ * @param show  the window to show
+ * @param refused  Hyprland refused a batch (not: a slot Vimma cannot swap into)
  */
-async function rescue(dialect, show, place, refused) {
+async function rescue(dialect: Dialect, show: string, place: string, refused: boolean) {
   forget();
   ownMoves.clear();
   if (refused) failed = true;
@@ -431,11 +408,9 @@ async function rescue(dialect, show, place, refused) {
 
 /**
  * Shows `op.show` in `op.place`'s slot.
- * @param {ShowOp} op
- * @param {{ cached?: boolean }} options  cached: the slot window is closing; its last record
- * @returns {Promise<boolean>}
+ * @param options  cached: the slot window is closing; its last record
  */
-async function showInPlace(op, { cached = false }) {
+async function showInPlace(op: ShowOp, { cached = false }: { cached?: boolean }): Promise<boolean> {
   if (wm.state !== "ok") return false;
   const { dialect } = wm;
   const list = cached ? null : await clients();
@@ -469,11 +444,9 @@ async function showInPlace(op, { cached = false }) {
 
 /**
  * Advances the pair and runs its swaps, in order.
- * @param {PairEvent} event
- * @param {{ cached?: boolean }} [options]
- * @returns {Promise<boolean>} whether every swap was done
+ * @returns whether every swap was done
  */
-function step(event, options = {}) {
+function step(event: PairEvent, options: { cached?: boolean } = {}): Promise<boolean> {
   if (Services.startup.shuttingDown) return Promise.resolve(false);
   const { state, ops } = pairStep(pair, event);
   if (pair && !state && (event.type === "moved" || event.type === "failed")) forget();
@@ -500,8 +473,7 @@ function step(event, options = {}) {
   return chain;
 }
 
-/** @param {BrowserWindow} win */
-function onActivated(win) {
+function onActivated(win: BrowserWindow) {
   const a = addresses.get(win);
   if (!a || running || Date.now() < settleUntil || parkedWindow(pair) !== a) return;
   step({ type: "activated", window: a });
@@ -510,24 +482,21 @@ function onActivated(win) {
 /**
  * A new tab in the parked normal window (a link from another app, decided question 2) brings
  * it back. Never the parked private window's: that would show private content in the slot.
- * @param {BrowserWindow} win
  */
-function onTabOpen(win) {
+function onTabOpen(win: BrowserWindow) {
   const a = addresses.get(win);
   if (!a || pair?.parked !== "normal" || pair.normal !== a) return;
   step({ type: "activated", window: a });
 }
 
-/** @param {BrowserWindow} win */
-function onUnload(win) {
+function onUnload(win: BrowserWindow) {
   windows.delete(win);
   const a = addresses.get(win);
   if (!a) return;
   step({ type: "closing", window: a }, { cached: true });
 }
 
-/** @param {BrowserWindow} win */
-function track(win) {
+function track(win: BrowserWindow) {
   if (!configured || placement !== "swap" || failed || win.closed) return;
   addressOf(win).then((a) => {
     if (a) clients();
@@ -538,9 +507,8 @@ const HyprSwap = {
   /**
    * Once per browser window (vimma.js): its address is learnt while swap placement applies,
    * and its close, activation and new tabs are watched (decision 7).
-   * @param {BrowserWindow} win
    */
-  init(win) {
+  init(win: BrowserWindow) {
     if (windows.has(win)) return;
     windows.add(win);
     win.addEventListener("unload", () => onUnload(win), { once: true });
@@ -550,11 +518,8 @@ const HyprSwap = {
     track(win);
   },
 
-  /**
-   * `[private] placement` from config.toml, live. A reload also lifts a failure's fallback.
-   * @param {PrivatePlacement} next
-   */
-  configure(next) {
+  /** `[private] placement` from config.toml, live. A reload also lifts a failure's fallback. */
+  configure(next: PrivatePlacement) {
     placement = next;
     configured = true;
     failed = false;
@@ -571,12 +536,11 @@ const HyprSwap = {
   /**
    * Going to private (private-ops enterPrivate): shows `priv` in `from`'s slot. False when the
    * swap does not apply, and the caller focuses `priv` as before.
-   * @param {BrowserWindow} from  a normal window
-   * @param {BrowserWindow} priv  the most recent private window
-   * @param {boolean} fresh  just opened by this switch
-   * @returns {boolean}
+   * @param from  a normal window
+   * @param priv  the most recent private window
+   * @param fresh  just opened by this switch
    */
-  enter(from, priv, fresh) {
+  enter(from: BrowserWindow, priv: BrowserWindow, fresh: boolean): boolean {
     if (!wanted()) return false;
     const mine = ++switches;
     if (fresh) unswapped.add(priv);
@@ -610,10 +574,8 @@ const HyprSwap = {
    * Going back to normal window `win` (private-ops showNormal): the parked window comes back in
    * the private one's slot, then `win` is focused if it is another one. False when nothing is
    * parked, and the caller focuses `win` as before.
-   * @param {BrowserWindow} win
-   * @returns {boolean}
    */
-  show(win) {
+  show(win: BrowserWindow): boolean {
     switches++;
     if (pair?.parked !== "normal") return false;
     const back = pair.normal;
@@ -626,9 +588,8 @@ const HyprSwap = {
   /**
    * Before the private workspace closes (ctrl+b shift+d): the parked normal window is shown in
    * its slot first, and the close waits for Hyprland's reply (decision 7).
-   * @returns {Promise<void>}
    */
-  async beforeClose() {
+  async beforeClose(): Promise<void> {
     if (pair?.parked !== "normal") return;
     await step({ type: "closing", window: pair.private });
   },
@@ -661,9 +622,11 @@ const HyprSwap = {
   /**
    * Tests only: forget Hyprland, the pair and every address, and talk to `sockets` (a fake)
    * from now on; undefined: back to the environment.
-   * @param {{ request: string, events: string } | null | undefined} sockets
    */
-  _resetForTests(sockets, { configured: read = true } = {}) {
+  _resetForTests(
+    sockets: { request: string; events: string } | null | undefined,
+    { configured: read = true } = {},
+  ) {
     stopEvents();
     HyprIpc._setSocketsForTests(sockets);
     forced = sockets !== undefined;
@@ -701,41 +664,37 @@ const HyprSwap = {
 
 /**
  * The backend switch (docs/specs/private-swap-macos.md, decision 3): the native swap on macOS
- * (native-swap.mjs), Hyprland's everywhere else. Both watch every window and read the config,
+ * (native-swap.mts), Hyprland's everywhere else. Both watch every window and read the config,
  * so a switch goes to whichever applies. Only HyprSwap's test hooks (`_` names) may be
  * inherited: every public member (init, configure, enter, show, beforeClose, status) is routed
  * here, and a new one must be too, or it would reach macOS through the prototype.
  * browser_vimma_private_swap_native.js fails on a public member that is not routed.
- * @type {typeof HyprSwap & { openFeatures(from: BrowserWindow): string | null }}
  */
-export const PrivateSwap = Object.create(HyprSwap, {
+export const PrivateSwap: typeof HyprSwap & {
+  openFeatures(from: BrowserWindow): string | null;
+} = Object.create(HyprSwap, {
   init: {
-    value(/** @type {BrowserWindow} */ win) {
+    value(win: BrowserWindow) {
       NativeSwap.init(win);
       HyprSwap.init(win);
     },
   },
   configure: {
-    value(/** @type {PrivatePlacement} */ next) {
+    value(next: PrivatePlacement) {
       NativeSwap.configure(next);
       HyprSwap.configure(next);
     },
   },
   // Where a new private window opens to take a window's place; null: as before.
   openFeatures: {
-    value: (/** @type {BrowserWindow} */ from) =>
-      NativeSwap.selected ? NativeSwap.openFeatures(from) : null,
+    value: (from: BrowserWindow) => (NativeSwap.selected ? NativeSwap.openFeatures(from) : null),
   },
   enter: {
-    value: (
-      /** @type {BrowserWindow} */ from,
-      /** @type {BrowserWindow} */ priv,
-      /** @type {boolean} */ fresh,
-    ) => (NativeSwap.selected ? NativeSwap : HyprSwap).enter(from, priv, fresh),
+    value: (from: BrowserWindow, priv: BrowserWindow, fresh: boolean) =>
+      (NativeSwap.selected ? NativeSwap : HyprSwap).enter(from, priv, fresh),
   },
   show: {
-    value: (/** @type {BrowserWindow} */ win) =>
-      (NativeSwap.selected ? NativeSwap : HyprSwap).show(win),
+    value: (win: BrowserWindow) => (NativeSwap.selected ? NativeSwap : HyprSwap).show(win),
   },
   beforeClose: {
     value: () => (NativeSwap.selected ? NativeSwap : HyprSwap).beforeClose(),

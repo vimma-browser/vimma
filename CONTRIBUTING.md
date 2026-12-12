@@ -453,13 +453,12 @@ the browser code" below):
 The modules Firefox loads from `src/browser/base/content/vimma/` are moving from `.mjs` with
 JSDoc to `.mts`, one slice per pull request (#2174,
 [ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
-`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, sixteen leaf modules of `host/`
-and all of `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its
+`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, twenty-two leaf modules of
+`host/` and all of `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its
 content-process leaf modules, its page reading modules and the agent's page work) are converted;
 every other module is still `.mjs` with JSDoc and is listed in
-`tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
-mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay JavaScript
-(ADR-028, decision 15).
+`tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the mochitests with their `head*.js` and
+`.sjs` files, and the default-pref files stay JavaScript (ADR-028, decision 15).
 
 Firefox still loads JavaScript. `npm run sync-browser` replaces the types of each
 `<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder

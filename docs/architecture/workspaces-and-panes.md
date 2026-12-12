@@ -237,9 +237,9 @@ moves in only after a question and never out, and Vimma keeps what it knows of i
 only; that the pages leave nothing on disk is Firefox's private browsing guarantee. Inside a
 private window `WindowWorkspaces` does not start, `WorkspaceStore` gives no container, and
 `WorkspaceRouter` routes nothing; `PaneView` works there as anywhere. On Hyprland,
-`host/private-swap.mjs` swaps the private window into the normal window's place over Hyprland's
+`host/private-swap.mts` swaps the private window into the normal window's place over Hyprland's
 IPC ([private-swap](../specs/private-swap.md), [ADR-017](../adr/017-window-manager-ipc.md)); on
-macOS `host/native-swap.mjs` does it with Firefox's own window calls
+macOS `host/native-swap.mts` does it with Firefox's own window calls
 ([private-swap-macos](../specs/private-swap-macos.md)). Tests:
 [browser_vimma_private_workspace.js](../../tests/browser/browser_vimma_private_workspace.js),
 for example `nothing_private_reaches_the_normal_profile`; the Hyprland swap against a fake

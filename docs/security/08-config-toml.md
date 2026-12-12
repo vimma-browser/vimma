@@ -101,7 +101,7 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   moves rules), and write nothing when the result would not parse or the file changed meanwhile.
   A file it cannot write is said so, with the lines to add by hand. It is reachable only from
   Vimma's own command line in a window with workspaces, never a private window, the agent role
-  or a page. The host reaches `ConfigHost.addRoute` only through `host/host-services.mjs`, which
+  or a page. The host reaches `ConfigHost.addRoute` only through `host/host-services.mts`, which
   `vimma.js` fills (§21, D4); asked before that, it writes nothing.
   [`appendRouteText quotes a workspace name as a TOML string`](../../packages/vimma-core/test/routes.test.ts),
   [`appendRouteText refuses what would not parse, and says why`](../../packages/vimma-core/test/routes.test.ts),

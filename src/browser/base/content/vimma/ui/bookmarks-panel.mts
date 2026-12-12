@@ -5,7 +5,7 @@
 // The bookmarks panel (spec: docs/specs/bookmarks.md): a box in the side panel's slot, built by
 // its helpers (side-panel.mts) and styled by side-panel.css, listing Places' bookmarks as a
 // tree. Keys reach it only through VimmaHost (`action`) in `panel` mode; the logic is core
-// bookmarks.ts, the Places calls host/bookmark-ops.mjs. Text only, at most RENDER_CAP rows.
+// bookmarks.ts, the Places calls host/bookmark-ops.mts. Text only, at most RENDER_CAP rows.
 
 import {
   RENDER_CAP,

@@ -73,9 +73,9 @@ type PaneTab = Parameters<PaneView["showTabs"]>[1];
  */
 type SplitTab = MozTabbrowserTab & PaneTab;
 
-/** A service of the host's registry (host/host-services.mjs ServiceName). */
+/** A service of the host's registry (host/host-services.mts ServiceName). */
 type HostServiceName = keyof Parameters<
-  (typeof import("../../src/browser/base/content/vimma/host/host-services.mjs"))["HostServices"]["provide"]
+  (typeof import("../../src/browser/base/content/vimma/host/host-services.mts"))["HostServices"]["provide"]
 >[0];
 
 /**

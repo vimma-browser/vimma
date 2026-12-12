@@ -1,4 +1,4 @@
-## 20. The PDF viewer (`actors/pdf-view.mts`, `host/pdf-ops.mjs`, `host/outline-ops.mjs`)
+## 20. The PDF viewer (`actors/pdf-view.mts`, `host/pdf-ops.mts`, `host/outline-ops.mjs`)
 
 Vimma drives Firefox's pdf.js viewer through its content actor: it reads the page, page count,
 page label and find count to show them in the status bar, chooses the PDF viewer's key
