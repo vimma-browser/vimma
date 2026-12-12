@@ -456,9 +456,10 @@ JSDoc to `.mts`, one slice per pull request (#2174,
 `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, sixteen leaf modules of `host/`, live
 grep's `actors/grep-matcher.mts` and `actors/grep-worker.mts`, the content-process leaf modules
 of `actors/` (hint collection, hover, text model, login field, submission marks, user gesture,
-the extension frames' hints actor and five small helpers) and its page reading modules
-(scrolling, copy mode, element focus, link URLs and the PDF viewer's adapter), and in `ui/` the
-bars and overlays (the status bar, tab line, toolbar, tab strip, theme, notices, hints, help, live
+the extension frames' hints actor and five small helpers), its page reading modules (scrolling,
+copy mode, element focus, link URLs and the PDF viewer's adapter) and the agent's page work
+(`agent-fields.mts`, `agent-page.mts` and `AgentActors.sys.mts`), and in `ui/` the bars and
+overlays (the status bar, tab line, toolbar, tab strip, theme, notices, hints, help, live
 grep's dialog and the bookmarks toolbar), the command line, the side panel, the pickers and the
 prompts are converted; every other module is still `.mjs` with JSDoc and is listed in
 `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the

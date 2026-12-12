@@ -4,7 +4,7 @@
 
 // Registers the Vimma JSWindowActor pair and sends it the host's commands (spec:
 // docs/specs/m1-actor-insert-scroll.md). The host talks to content only through here; the agent
-// commands of ctl/ send theirs through AgentActors.sys.mjs.
+// commands of ctl/ send theirs through AgentActors.sys.mts.
 
 import {
   HINT_AGENT_FRAMES_MS,

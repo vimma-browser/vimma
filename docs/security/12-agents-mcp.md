@@ -1,4 +1,4 @@
-## 12. Agents (MCP) (`host/AgentGate.sys.mjs`, `ctl/agent-commands.mjs`, `ctl/agent-tabs.mjs`, `actors/agent-page.mjs`)
+## 12. Agents (MCP) (`host/AgentGate.sys.mjs`, `ctl/agent-commands.mjs`, `ctl/agent-tabs.mjs`, `actors/agent-page.mts`)
 
 Lets AI agents (Claude Code, Codex, opencode, Copilot) use the MCP tools in one workspace,
 **agent**, through the control socket's `agent` role: list, read, open and close its tabs, and
@@ -19,13 +19,13 @@ question says so, mcp-checkpoints C6 and C7; what a submission shows; the cuts o
 neither the gate nor the tab model: `agent-commands.mjs` finds the tab, asks, re-checks, and
 passes them the tab.
 
-In each frame, the agent's page work is `actors/agent-page.mjs` (`AgentPage`): its listed
+In each frame, the agent's page work is `actors/agent-page.mts` (`AgentPage`): its listed
 elements (M25), its clicks, fills and submissions, run after the child's reply and checked again
 just before (M26 to M28), the wait for the page to settle, the in-place changes after a click
 (M26) and the console read (M30). The frame's child, `actors/VimmaChild.sys.mjs`, builds one and hands
 it the parent's `Vimma:Agent*` messages, and keeps what it shares with your hints: whether an
 element is still on the frame's page (M25) and the click itself, the same press your `f` sends
-(M26). `agent-page.mjs` is restricted too: `VimmaChild` is its one importer, so no other module
+(M26). `agent-page.mts` is restricted too: `VimmaChild` is its one importer, so no other module
 of the content process acts in a page for an agent. The press gives no user activation; your own
 hint gets it from `actors/user-gesture.mts`, which is restricted the same way, to `VimmaChild`,
 where only the handler of the parent's `Vimma:ActivateHint` calls it, and to the hints actor of
@@ -1334,7 +1334,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   the method and destination (scheme, host, port and path) it named, and the very request the
   step started; a redirect of a submission let through follows on. The step's child names that
   request to the parent by its channel id (`Vimma:AgentSubmitting`, from
-  `actors/agent-page.mjs`'s `#claimSubmission`), and the parent lets through only the request
+  `actors/agent-page.mts`'s `#claimSubmission`), and the parent lets through only the request
   with that id, triggered from that child's process, once. The child takes the first document
   load its frame starts from the step until the task queued just after it: Firefox runs a
   form's navigation in a task of its own, queued as the form is submitted, any other load of the
@@ -1984,7 +1984,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`low_memory_unloads_other_tabs_but_never_a_shown_pane_or_an_agents_tab`](../../tests/browser/browser_vimma_low_memory.js),
   [`the_mark_follows_the_split_the_agent_and_the_config`](../../tests/browser/browser_vimma_low_memory.js)
 - M67. An agent's hover (`agent-hover`, `vimma_hover`, [hover](../specs/hover.md) decisions 3 and 9) **must** be the `hover` op of `Vimma:AgentElement`, sent only from `agent-hover` after the
-  gate and handled by `AgentPage` (`actors/agent-page.mjs`), whose events the child dispatches
+  gate and handled by `AgentPage` (`actors/agent-page.mts`), whose events the child dispatches
   through `dispatchAsPage`, so the page sees every one untrusted, as an agent's click's mouse
   events (M26); **never** the user's `Vimma:Hover`, whose events are trusted, **never** input
   through `window.synthesizeMouseEvent`, `nsIDOMWindowUtils` or the widget, and **never**
@@ -3832,7 +3832,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   of the same connection on that site's page (its address without the query) and button text
   until the grant ends, for 50 sends as M28's (M28's allowance, method `script`). The click names
   the generation of the fills its question showed, and the frame's child
-  (`actors/agent-page.mjs`, which keeps the fields for its document only) **must** skip the press
+  (`actors/agent-page.mts`, which keeps the fields for its document only) **must** skip the press
   when a fill came after it, checked when the click arrives and just before the press; when it
   presses, the values shown count as sent.
   A no allows nothing. Not covered: a page that sends a field as it changes or loses focus,

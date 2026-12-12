@@ -560,7 +560,7 @@ addTidyTask(async function test_activate_under_a_grant_notice_log_and_rate() {
   await mcp(false);
 });
 
-// Issue #1109: the agent's page work lives in AgentPage (actors/agent-page.mjs), which the child
+// Issue #1109: the agent's page work lives in AgentPage (actors/agent-page.mts), which the child
 // builds with itself and three callbacks. Driven here with a stand-in actor: a listed element of
 // another generation is unknown, a click whose element is not as asked is refused, a click runs
 // after the reply through the child's press with the re-check (`still`, M26), a click whose
