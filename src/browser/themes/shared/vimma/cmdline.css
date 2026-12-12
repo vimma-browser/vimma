@@ -7,7 +7,7 @@
 
 /* A zero-height row in the chrome body's flex column, after #browser (before the status bar):
    the panel overlays the bottom of the content, so opening the line never reflows the page.
-   The tab rename prompt (ui/rename-prompt.mts), the agent question (ui/agent-prompt.mjs,
+   The tab rename prompt (ui/rename-prompt.mts), the agent question (ui/agent-prompt.mts,
    docs/specs/vimma-mcp.md) and the security update question (docs/specs/update-notices.md) are
    the same row. */
 #vimma-cmdline,
@@ -38,7 +38,7 @@
 }
 
 /* The notice (notice.css) sits above the status bar; while the line is open, above the line.
-   The same above a question at the window's foot (ui/agent-prompt.mjs), so that a notice never
+   The same above a question at the window's foot (ui/agent-prompt.mts), so that a notice never
    covers its key hint, such as `!` on a dangerous download (issue #1790), and above the prompt
    line (ui/rename-prompt.mts), whose y/N questions end at its right (issue #1813), and above
    `:mcp request` (ui/request-view.mts) and `:api token` (ui/api-token-field.mts), whose text and

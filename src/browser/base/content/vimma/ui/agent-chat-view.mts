@@ -4,10 +4,10 @@
 
 // The built-in agent's chat window, drawn (docs/specs/builtin-agent.md B19, Behaviour 27): the
 // box and its fields, built once, and each redraw of the header, the transcript, a list or the
-// key field from the window's state. The state stays on the AgentChatWindow (ui/agent-chat.mjs)
+// key field from the window's state. The state stays on the AgentChatWindow (ui/agent-chat.mts)
 // passed in, which is never imported here, so the two do not form a cycle. Every value is set
 // as text through `el` (security.md C1, M42); an agent's reply is drawn from core's Markdown
-// tree by ui/agent-chat-markdown.mjs, from fixed elements and text alone, so no HTML, image or
+// tree by ui/agent-chat-markdown.mts, from fixed elements and text alone, so no HTML, image or
 // link the model wrote becomes markup, a request or a link.
 
 import {

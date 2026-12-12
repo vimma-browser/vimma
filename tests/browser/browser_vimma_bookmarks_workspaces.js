@@ -50,7 +50,7 @@ const panel = () => /** @type {HTMLElement | null} */ (document.getElementById("
 /** The bookmarks panel, which a test reads while it is open. */
 const shownPanel = () => /** @type {HTMLElement} */ (panel());
 const isOpen = () => !!panel() && !shownPanel().hidden && BrowserTestUtils.isVisible(shownPanel());
-/** The panel's rows (bookmarks-panel.mjs makes each an <li>). */
+/** The panel's rows (bookmarks-panel.mts makes each an <li>). */
 const rows = () => [
   .../** @type {NodeListOf<HTMLElement> | never[]} */ (
     panel()?.querySelectorAll("[role=treeitem]") ?? []

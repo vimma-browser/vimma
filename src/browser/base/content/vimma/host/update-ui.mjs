@@ -6,7 +6,7 @@
 // it. The first time a version is offered, a message shows for a few seconds in the focused
 // window, once per version (vimma.update.announced). A security update also asks, once per
 // session and per version, `Show the update command? (y/N)` on a question line built as the
-// agent question's (ui/agent-prompt.mjs): it opens by itself only in a focused normal window,
+// agent question's (ui/agent-prompt.mts): it opens by itself only in a focused normal window,
 // out of fields, after 1,500 ms without a key and with nothing else open (core
 // mayOpenByItself); it never takes focus; VimmaHost hands it the keys from its capture listener,
 // and a key counts only once it is armed (security.dialog_enable_delay, as Firefox's security

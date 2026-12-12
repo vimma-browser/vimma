@@ -6,7 +6,7 @@
 // M40): the masked key field and what never lets it show the key, and asking for, storing,
 // clearing and deleting a hosted provider's key. A key typed here goes only to the AgentKeys
 // the host hands the window (`chat.services.keys`); it is never drawn, logged or kept. The state
-// stays on the AgentChatWindow (ui/agent-chat.mjs) passed in, which is never imported here, so
+// stays on the AgentChatWindow (ui/agent-chat.mts) passed in, which is never imported here, so
 // the two do not form a cycle.
 
 import { sameProvider } from "../core/agent-setup.mjs";
@@ -25,7 +25,7 @@ const NO_REVEAL_SHEET =
 const noReveal = new WeakSet<BrowserWindow>();
 
 /**
- * The masked key field (Behaviour 3), built once per window by agent-chat-view.mjs's `build`:
+ * The masked key field (Behaviour 3), built once per window by agent-chat-view.mts's `build`:
  * a password field that never reveals the key (M46).
  */
 export function keyField(win: BrowserWindow) {

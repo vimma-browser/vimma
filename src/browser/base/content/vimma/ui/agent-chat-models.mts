@@ -8,7 +8,7 @@
 // then the key through the window's own `askKey`), and a provider kept in config.toml. It reads
 // and writes the agent only through the services the host hands the window (`chat.services`),
 // never agent/, config/ or host/ (ADR-026), and asks for a key only through the window, never
-// agent-chat-key.mjs. The state stays on the AgentChatWindow (ui/agent-chat.mjs) passed in,
+// agent-chat-key.mts. The state stays on the AgentChatWindow (ui/agent-chat.mts) passed in,
 // which is never imported here, so the two do not form a cycle.
 
 import { needsKey, providerWhere, whereDataGoes } from "../core/agent-chat.mjs";

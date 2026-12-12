@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The side panel and the bookmarks panel (ui/side-panel.mts, ui/bookmarks-panel.mjs): the
+/* The side panel and the bookmarks panel (ui/side-panel.mts, ui/bookmarks-panel.mts): the
    pickers' look (picker.css), theme tokens when the status bar has loaded them, legible system
    colours otherwise. SidebarController.setPosition() writes an inline `order` on every child of
    #browser (browser-sidebar.js), so ours is !important to stay leftmost. */
@@ -293,7 +293,7 @@
   }
 }
 
-/* The PDF viewer's outline (ui/pdf-outline.mjs, docs/specs/pdf-mode.md decision 10): a tree like
+/* The PDF viewer's outline (ui/pdf-outline.mts, docs/specs/pdf-mode.md decision 10): a tree like
    the bookmarks panel's, each entry's page at the end, the filter's matches marked as in the
    pickers. Theme tokens only, so it follows the Vimma and Omarchy themes. */
 #vimma-outline {
@@ -350,7 +350,7 @@
   }
 }
 
-/* The built-in agent's chat window (ui/agent-chat.mjs, docs/specs/builtin-agent.md Behaviour
+/* The built-in agent's chat window (ui/agent-chat.mts, docs/specs/builtin-agent.md Behaviour
    11): wider than the tab list, in the command line's font. The model's lines sit indented
    under their label, so none starts at the edge where Vimma's own lines do (B19); the prompt
    slot is bordered, in the question line's look, between the transcript and the input. */
@@ -435,7 +435,7 @@
       var(--vimma-muted, color-mix(in srgb, CanvasText 25%, transparent));
   }
 
-  /* An agent's reply drawn from its Markdown (ui/agent-chat-markdown.mjs, Behaviour 13): blocks
+  /* An agent's reply drawn from its Markdown (ui/agent-chat-markdown.mts, Behaviour 13): blocks
      a line apart, code in a tinted box, a table as a grid in a box of its own that scrolls
      sideways only when its longest words cannot fit, so the transcript never does. */
   & .vimma-agent-chat-md > * + * {

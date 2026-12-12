@@ -8,9 +8,9 @@
 // transcript (core agent-chat.ts, from the loop's and the gate's events), the prompt slot (an
 // AgentPrompt that only host/agent-ui.mjs fills, with a question of the gate) and the input.
 // Every value is set as text (security.md C1): no Markdown, HTML, image or link the model wrote
-// becomes anything but characters; agent-chat-view.mjs builds and draws the box from this
-// window's state, through its one text-only `el`, agent-chat-key.mjs holds the API key entry and
-// its masked field (M46), and agent-chat-models.mjs the model setup (the models view, a pick,
+// becomes anything but characters; agent-chat-view.mts builds and draws the box from this
+// window's state, through its one text-only `el`, agent-chat-key.mts holds the API key entry and
+// its masked field (M46), and agent-chat-models.mts the model setup (the models view, a pick,
 // setup's providers and agent CLIs). Keys reach it from VimmaHost's capture listener while focus
 // is inside it; they are fixed, as a picker's are, because the window's key in the keymap comes
 // in its own pull request (B13). The host that builds it hands it the agent's services (the
@@ -1040,7 +1040,7 @@ export class AgentChatWindow {
     this.render();
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   loadModels() {
     loadModels(this);
   }
@@ -1067,69 +1067,69 @@ export class AgentChatWindow {
     this.render();
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   pick(opts?: { makeDefault?: boolean }) {
     return pick(this, opts);
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   askCliModel(cli: string, path: string, opts: { makeDefault: boolean }, value?: string) {
     askCliModel(this, cli, path, opts, value);
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   askOtherModel(base: AgentProviderConfig, opts: { makeDefault: boolean }, value?: string) {
     askOtherModel(this, base, opts, value);
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   usePicked(picked: AgentProviderConfig, opts: { makeDefault: boolean; addedCli?: boolean }) {
     usePicked(this, picked, opts);
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   findClis() {
     findClis(this);
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   remember(provider: AgentProviderConfig, opts?: { makeDefault?: boolean }) {
     return remember(this, provider, opts);
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   useProvider(provider: AgentProviderConfig) {
     return useProvider(this, provider);
   }
 
-  /** See agent-chat-models.mjs. */
+  /** See agent-chat-models.mts. */
   addProvider(kind: "anthropic" | "openai") {
     return addProvider(this, kind);
   }
 
   /**
-   * The masked key field for `provider` (Behaviour 3); agent-chat-key.mjs.
+   * The masked key field for `provider` (Behaviour 3); agent-chat-key.mts.
    */
   askKey(provider: AgentProviderConfig) {
     askKey(this, provider);
   }
 
-  /** See agent-chat-key.mjs. */
+  /** See agent-chat-key.mts. */
   cancelKey() {
     cancelKey(this);
   }
 
-  /** See agent-chat-key.mjs. */
+  /** See agent-chat-key.mts. */
   clearKey() {
     clearKey(this);
   }
 
-  /** See agent-chat-key.mjs. */
+  /** See agent-chat-key.mts. */
   storeKey() {
     return storeKey(this);
   }
 
-  /** See agent-chat-key.mjs. */
+  /** See agent-chat-key.mts. */
   deleteKey() {
     deleteKey(this);
   }
