@@ -5,7 +5,7 @@
 // AI agents and the agent workspace (docs/specs/vimma-mcp.md): `[mcp]` from config.toml,
 // the pref `vimma.mcp.enabled` that `:mcp on|off` sets, `:mcp off`'s hold for the session
 // (docs/specs/setup-v2.md decision 16), `:mcp forget` and `:mcp revoke`. The
-// control socket's agent role (ctl/VimmaControl.sys.mjs) runs while `state.enabled` is true and
+// control socket's agent role (ctl/VimmaControl.sys.mts) runs while `state.enabled` is true and
 // hears of every change through MCP_CHANGED_TOPIC.
 
 import {
@@ -22,7 +22,8 @@ import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { ControlHost } from "./control-ops.mjs";
 
-/** @import { AgentConfig, McpConfig } from "../core/config.mjs" */
+import type { AgentConfig, McpConfig } from "../core/config.mjs";
+import type { LogFilter } from "../core/agent-prompt.mjs";
 
 /** `:mcp on|off` (decision 3); `[mcp] enabled` in config.toml wins over it (decision 26). */
 export const MCP_ENABLED_PREF = "vimma.mcp.enabled";
@@ -31,16 +32,16 @@ export const MCP_CHANGED_TOPIC = "vimma-mcp-changed";
 /** Told when `[agent]` was (re)read: the built-in agent's `keep_days` may have to run. */
 export const AGENT_CONFIG_TOPIC = "vimma-agent-config";
 
-const lazy = /** @type {Lazy<"AgentGate">} */ ({});
+const lazy = {} as Lazy<"AgentGate">;
 // Lazily, at call time: AgentGate reads `[mcp]` from this module too.
 ChromeUtils.defineESModuleGetters(lazy, {
   AgentGate: "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 });
 
-/** @type {McpConfig | null} config.toml's `[mcp]`, once read; until then the defaults apply. */
-let config = null;
-/** @type {AgentConfig | null} config.toml's `[agent]` (docs/specs/builtin-agent.md), once read. */
-let agentConfig = null;
+/** config.toml's `[mcp]`, once read; until then the defaults apply. */
+let config: McpConfig | null = null;
+/** config.toml's `[agent]` (docs/specs/builtin-agent.md), once read. */
+let agentConfig: AgentConfig | null = null;
 /**
  * `:mcp off` this session (setup-v2 decision 16): in memory only, so that a restart clears it,
  * and never touched by `configure`, so that no read of config.toml clears it; `:mcp on` does.
@@ -50,19 +51,18 @@ let heldOff = false;
 let offs = 0;
 
 /**
- * @typedef {Readonly<{ offs: number, agent: string | null }>} McpConsentTicket  how many
- *   `:mcp off`s had run, and the agent workspace, when the setup's agents step was drawn
+ * How many `:mcp off`s had run, and the agent workspace, when the setup's agents step was drawn.
  */
+export type McpConsentTicket = Readonly<{ offs: number; agent: string | null }>;
 
-/** @param {unknown} e */
-const reason = (e) => /** @type {Error} */ (e).message;
+const reason = (e: unknown) => (e as Error).message;
 
 export const McpHost = {
   /**
    * `[mcp]` from config.toml (ConfigHost, at every read).
-   * @param {McpConfig | null} mcp  null: the defaults (tests)
+   * @param mcp  null: the defaults (tests)
    */
-  configure(mcp) {
+  configure(mcp: McpConfig | null) {
     config = mcp;
     Services.obs.notifyObservers(null, MCP_CHANGED_TOPIC);
   },
@@ -85,10 +85,8 @@ export const McpHost = {
    * Calls `fn` whenever `agentConnected` changes, and tells it nothing else: tab sleep marks the
    * agent workspace's tabs for Firefox's low-memory unloader meanwhile (docs/specs/tab-sleep.md
    * decision 21). Returns the call that stops it.
-   * @param {() => void} fn
-   * @returns {() => void}
    */
-  watchAgentConnected(fn) {
+  watchAgentConnected(fn: () => void): () => void {
     let was = this.agentConnected;
     const listener = () => {
       const now = this.agentConnected;
@@ -103,9 +101,9 @@ export const McpHost = {
   /**
    * `[agent]` from config.toml (ConfigHost, at every read): the built-in agent's providers and
    * limits.
-   * @param {AgentConfig | null} agent  null: the defaults (tests)
+   * @param agent  null: the defaults (tests)
    */
-  configureAgent(agent) {
+  configureAgent(agent: AgentConfig | null) {
     agentConfig = agent;
     Services.obs.notifyObservers(null, AGENT_CONFIG_TOPIC);
   },
@@ -118,9 +116,8 @@ export const McpHost = {
   /**
    * Whether agents may connect, and what decides it: `:mcp off` this session ("session"), else
    * `[mcp] enabled` when the file sets it, else the pref.
-   * @returns {{ enabled: boolean, from: "session" | "config" | "pref" }}
    */
-  get state() {
+  get state(): { enabled: boolean; from: "session" | "config" | "pref" } {
     return mcpState(switchState());
   },
 
@@ -144,19 +141,16 @@ export const McpHost = {
    * What `:mcp on`'s question remembers when it is asked, taken when the setup's agents step is
    * drawn: that step's `enter` on "on" is the consent a yes is (setup-v2 behaviour 28), and is
    * checked against it as the yes is (docs/security/12-agents-mcp.md M65).
-   * @returns {McpConsentTicket}
    */
-  consentTicket() {
+  consentTicket(): McpConsentTicket {
     return Object.freeze({ offs, agent: WorkspaceStore.agent?.id ?? null });
   },
 
   /**
    * Why a consent given on `ticket` may not turn agents on now, where `:mcp on`'s yes would be
    * refused too: no agent workspace, another one since, or an `:mcp off` since. Null when it may.
-   * @param {McpConsentTicket} ticket
-   * @returns {string | null}
    */
-  consentRefusal(ticket) {
+  consentRefusal(ticket: McpConsentTicket): string | null {
     const agent = WorkspaceStore.agent;
     if (!agent) return "there is no agent workspace (containers off?)";
     if (ticket.agent !== agent.id) return `"${agent.name}" changed since this step was drawn`;
@@ -170,10 +164,9 @@ export const McpHost = {
    * ends `:mcp off`'s hold, as `:mcp on`'s yes does, after the same checks. Refused here, after
    * the write (the workspace changed or went away meanwhile), it holds agents off as `:mcp off`
    * does, so that the file just written does not turn them on without a consent that counts.
-   * @param {McpConsentTicket} ticket
-   * @returns {string | null} why not, or null once agents may connect
+   * @returns why not, or null once agents may connect
    */
-  consentFromSetup(ticket) {
+  consentFromSetup(ticket: McpConsentTicket): string | null {
     const why = this.consentRefusal(ticket);
     if (why) {
       heldOff = true;
@@ -189,9 +182,8 @@ export const McpHost = {
   /**
    * The agent workspace as the agents step shows it: missing (containers off), or one Vimma
    * did not make, with its tabs, as `:mcp on`'s question names it (decision 8).
-   * @returns {{ missing?: boolean, adopted?: { name: string, tabs: number } | null }}
    */
-  setupAgent() {
+  setupAgent(): { missing?: boolean; adopted?: { name: string; tabs: number } | null } {
     const agent = WorkspaceStore.agent;
     if (!agent) return { missing: true };
     if (WorkspaceStore.agentIsOurs()) return { adopted: null };
@@ -206,19 +198,21 @@ export const McpHost = {
   /**
    * `:mcp [on|off|forget|revoke|log [<text>]|request]`: returns the notice's text, or null while a y/N
    * question, the log or the request is open.
-   * @param {string | undefined} text
-   * @param {(question: string, yes: () => void) => void} ask
-   * @param {(text: string) => void} say  the notice, after the answer
-   * @param {(filter: import("../core/agent-prompt.mjs").LogFilter | null) => void} [showLog]
-   *   opens `:mcp log`'s list (docs/specs/mcp-drive.md D14), with `:mcp log <text>`'s filter
-   *   (docs/specs/agent-apis.md behaviour 62)
-   * @param {(view: { title: string, body: string }, waits: () => boolean) => boolean}
-   *   [showRequest]  opens the view of the waiting question's text (docs/specs/agent-export.md
-   *   behaviour 7); it stays open only while `waits` holds
-   * @param {boolean} [isPrivate]  the command was typed in a private window
-   * @returns {string | null}
+   * @param say  the notice, after the answer
+   * @param showLog  opens `:mcp log`'s list (docs/specs/mcp-drive.md D14), with
+   *   `:mcp log <text>`'s filter (docs/specs/agent-apis.md behaviour 62)
+   * @param showRequest  opens the view of the waiting question's text
+   *   (docs/specs/agent-export.md behaviour 7); it stays open only while `waits` holds
+   * @param isPrivate  the command was typed in a private window
    */
-  run(text, ask, say, showLog, showRequest, isPrivate = false) {
+  run(
+    text: string | undefined,
+    ask: (question: string, yes: () => void) => void,
+    say: (text: string) => void,
+    showLog?: (filter: LogFilter | null) => void,
+    showRequest?: (view: { title: string; body: string }, waits: () => boolean) => boolean,
+    isPrivate = false,
+  ): string | null {
     const command = parseMcpCommand(text);
     const agent = WorkspaceStore.agent;
     const name = this.workspaceName;
@@ -327,11 +321,11 @@ function switchState() {
 /**
  * `:mcp forget` (decision 8): after a yes, the agent workspace's cookies and site data go; the
  * workspace and its tabs stay.
- * @param {(question: string, yes: () => void) => void} ask
- * @param {(text: string) => void} say
- * @returns {string | null}
  */
-function forget(ask, say) {
+function forget(
+  ask: (question: string, yes: () => void) => void,
+  say: (text: string) => void,
+): string | null {
   const agent = WorkspaceStore.agent;
   if (!agent) return "mcp: there is no agent workspace (containers off?)";
   const asked = { id: agent.id, userContextId: agent.userContextId };
@@ -349,14 +343,12 @@ function forget(ask, say) {
 /**
  * The agent workspace's open tabs, in every browser window, its conversations' included
  * (docs/specs/agent-chat-v2.md V22).
- * @param {string} id  the agent workspace's
+ * @param id  the agent workspace's
  */
-function countTabs(id) {
+function countTabs(id: string) {
   let n = 0;
   for (const w of Services.wm.getEnumerator("navigator:browser")) {
-    const tabs = /** @type {{ userContextId: number, closing?: boolean }[]} */ (
-      w.gBrowser?.tabs ?? []
-    );
+    const tabs = (w.gBrowser?.tabs ?? []) as { userContextId: number; closing?: boolean }[];
     n += tabs.filter(
       (t) => !t.closing && WorkspaceStore.workspaceOfContainer(t.userContextId)?.id === id,
     ).length;

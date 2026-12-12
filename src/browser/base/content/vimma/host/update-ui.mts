@@ -35,9 +35,10 @@ import { VimmaUpdates } from "../updates/VimmaUpdates.sys.mjs";
 import { WhatsNew } from "../updates/WhatsNew.sys.mjs";
 import { openOrSay } from "./tab-ops.mjs";
 
-/** @import { WindowState } from "./VimmaHost.sys.mjs" */
+import type { WindowState } from "./VimmaHost.sys.mjs";
+import type { AgentPrompt } from "../ui/agent-prompt.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "PrivateBrowsingUtils" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "PrivateBrowsingUtils" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -57,65 +58,70 @@ const POLL_AWAY_MS = 5000;
 /** Window events after which the line must arm again, as the agent question's. */
 const REARM_EVENTS = ["activate", "deactivate", "focus", "blur"];
 
-/**
- * What the host tells the update notices about one window.
- * @typedef {object} UpdateWindow
- * @property {import("../ui/agent-prompt.mjs").AgentPrompt} prompt  the question line
- * @property {() => boolean} inField  focus is in an editable field (insert mode)
- * @property {() => boolean} otherOpen  a picker, prompt, panel, the command line or the agent
- *   question is open
- * @property {() => boolean} pending  a key sequence is under way (after ctrl+b)
- * @property {(text: string) => boolean} notice  the message; false when it cannot show (full
- *   screen)
- * @property {(text: string) => void} hideNotice  hides the notice if it shows `text`: the
- *   question says what the message said
- * @property {() => boolean} agentWorkspace  the window shows the agent workspace, or may yet
- *   (its workspaces not built, a restore under way): the message after an update waits
- *   (whats-new decision 14)
- * @property {() => void} openSteps  what `:update` opens: about:vimma's Updates section
- * @property {(confirmed: boolean) => void} restart  `y` in the restart question: restarts at
- *   once when the question said everything a restart now loses (`confirmed`), else asks first as
- *   `:restart` does
- * @property {() => { privateTabs: boolean, tabsKept: boolean }} restartLoses  what a restart now
- *   loses: the private workspace's tabs, or every tab (core restartKeepsTabs)
- */
+/** What the host tells the update notices about one window. */
+interface UpdateWindow {
+  /** the question line */
+  prompt: AgentPrompt;
+  /** focus is in an editable field (insert mode) */
+  inField: () => boolean;
+  /** a picker, prompt, panel, the command line or the agent question is open */
+  otherOpen: () => boolean;
+  /** a key sequence is under way (after ctrl+b) */
+  pending: () => boolean;
+  /** the message; false when it cannot show (full screen) */
+  notice: (text: string) => boolean;
+  /** hides the notice if it shows `text`: the question says what the message said */
+  hideNotice: (text: string) => void;
+  /**
+   * the window shows the agent workspace, or may yet (its workspaces not built, a restore under
+   * way): the message after an update waits (whats-new decision 14)
+   */
+  agentWorkspace: () => boolean;
+  /** what `:update` opens: about:vimma's Updates section */
+  openSteps: () => void;
+  /**
+   * `y` in the restart question: restarts at once when the question said everything a restart
+   * now loses (`confirmed`), else asks first as `:restart` does
+   */
+  restart: (confirmed: boolean) => void;
+  /**
+   * what a restart now loses: the private workspace's tabs, or every tab (core restartKeepsTabs)
+   */
+  restartLoses: () => { privateTabs: boolean; tabsKept: boolean };
+}
 
-/** @type {Map<BrowserWindow, UpdateWindow>} */
-const windows = new Map();
-/** When each window last had a key, or came to the front. @type {WeakMap<BrowserWindow, number>} */
-const lastKey = new WeakMap();
-/** @type {WeakMap<BrowserWindow, (e: Event) => void>} */
-const rearmers = new WeakMap();
-/** The versions asked about in this session, answered either way. @type {string[]} */
-let asked = [];
-/** When each version's restart question was answered in this session.
- * @type {Record<string, number>} */
-let dismissed = {};
-/** The question on screen, and for the restart what it said is lost. @type {{ win: BrowserWindow,
- *   version: string, kind: "steps" | "restart",
- *   said?: { privateTabs: boolean, tabsKept: boolean } } | null} */
-let current = null;
+const windows: Map<BrowserWindow, UpdateWindow> = new Map();
+/** When each window last had a key, or came to the front. */
+const lastKey: WeakMap<BrowserWindow, number> = new WeakMap();
+const rearmers: WeakMap<BrowserWindow, (e: Event) => void> = new WeakMap();
+/** The versions asked about in this session, answered either way. */
+let asked: string[] = [];
+/** When each version's restart question was answered in this session. */
+let dismissed: Record<string, number> = {};
+/** The question on screen, and for the restart what it said is lost. */
+let current: {
+  win: BrowserWindow;
+  version: string;
+  kind: "steps" | "restart";
+  said?: { privateTabs: boolean; tabsKept: boolean };
+} | null = null;
 /** Looks again when an answered restart question is due once more. */
-let reask = /** @type {number | null} */ (null);
-let poll = /** @type {number | null} */ (null);
+let reask: number | null = null;
+let poll: number | null = null;
 /** The delay of the pending poll. */
 let pollMs = POLL_MS;
 let listening = false;
-/** @type {(() => boolean) | null} */
-let removeListener = null;
-/** @type {(() => void) | null} */
-let removeWhatsNewListener = null;
+let removeListener: (() => boolean) | null = null;
+let removeWhatsNewListener: (() => void) | null = null;
 
 const armMs = () => Services.prefs.getIntPref(ARMING_PREF, 1000);
 
-/** @param {BrowserWindow} win */
-const isFocused = (win) => Services.focus.activeWindow === win;
+const isFocused = (win: BrowserWindow) => Services.focus.activeWindow === win;
 
-/** @param {BrowserWindow} win */
-const isPrivate = (win) => lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+const isPrivate = (win: BrowserWindow) => lazy.PrivateBrowsingUtils.isWindowPrivate(win);
 
-/** @param {BrowserWindow} win */
-const isFullscreen = (win) => win.document.documentElement.hasAttribute("inDOMFullscreen");
+const isFullscreen = (win: BrowserWindow) =>
+  win.document.documentElement.hasAttribute("inDOMFullscreen");
 
 /** The focused browser window Vimma runs in, if any. */
 function focusedWindow() {
@@ -179,12 +185,15 @@ function whatsNew() {
 }
 
 /**
- * @param {BrowserWindow} win @param {string} version @param {"steps" | "restart"} kind
- * @param {string} question
- * @param {{ privateTabs: boolean, tabsKept: boolean }} [said]  what the restart question says
- *   is lost
+ * @param said  what the restart question says is lost
  */
-function open(win, version, kind, question, said) {
+function open(
+  win: BrowserWindow,
+  version: string,
+  kind: "steps" | "restart",
+  question: string,
+  said?: { privateTabs: boolean; tabsKept: boolean },
+) {
   const w = windows.get(win);
   if (!w) return false;
   const hint = kind === "restart" ? RESTART_HINT : QUESTION_HINT;
@@ -205,10 +214,8 @@ function close() {
 /**
  * Which question is due in a window of this kind: the steps of an urgent offer, or the restart
  * into an urgent update already installed; null for none.
- * @param {boolean} privateWindow
- * @returns {"steps" | "restart" | null}
  */
-function dueQuestion(privateWindow) {
+function dueQuestion(privateWindow: boolean): "steps" | "restart" | null {
   const { enabled, offer, installType, stage } = offerState();
   if (!installType) return null;
   const now = Date.now();
@@ -231,7 +238,7 @@ function ask() {
   // It waits for a focused normal window: never asked in a private one.
   const win = focusedWindow();
   if (!win || !dueQuestion(isPrivate(win))) return true;
-  const w = /** @type {UpdateWindow} */ (windows.get(win));
+  const w = windows.get(win) as UpdateWindow;
   const may = mayOpenByItself({
     focused: true,
     inField: w.inField(),
@@ -273,9 +280,8 @@ function sync() {
 /**
  * The window came to the front or left it: it counts as one being typed in (no question for
  * 1.5 s), and an open line arms again, so a key meant for another window never answers it.
- * @param {BrowserWindow} win @param {Event} e
  */
-function onWindowChange(win, e) {
+function onWindowChange(win: BrowserWindow, e: Event) {
   if ((e.type === "focus" || e.type === "blur") && e.target !== win) return;
   lastKey.set(win, Date.now());
   if (current?.win === win) windows.get(win)?.prompt.rearm(armMs());
@@ -286,11 +292,10 @@ function onWindowChange(win, e) {
 export const UpdateUi = {
   /**
    * A browser window and what the host knows about it (VimmaHost.init).
-   * @param {BrowserWindow} win @param {UpdateWindow} w
    */
-  register(win, w) {
+  register(win: BrowserWindow, w: UpdateWindow) {
     windows.set(win, w);
-    const rearm = (/** @type {Event} */ e) => onWindowChange(win, e);
+    const rearm = (e: Event) => onWindowChange(win, e);
     rearmers.set(win, rearm);
     for (const type of REARM_EVENTS) win.addEventListener(type, rearm, true);
     if (!listening) {
@@ -301,8 +306,8 @@ export const UpdateUi = {
     sync();
   },
 
-  /** @param {BrowserWindow} win  closing (VimmaHost.uninit) */
-  unregister(win) {
+  /** @param win  closing (VimmaHost.uninit) */
+  unregister(win: BrowserWindow) {
     const rearm = rearmers.get(win);
     if (rearm) for (const type of REARM_EVENTS) win.removeEventListener(type, rearm, true);
     const wasAsking = current?.win === win;
@@ -328,10 +333,9 @@ export const UpdateUi = {
    * Every keydown in `win`, before any binding: the open question's keys (consumed), or a
    * timestamp for the "no key for 1,500 ms" rule. Chords with ctrl, alt or meta go on to the
    * bindings. Nothing counts before the line is armed, and a held key never does.
-   * @param {BrowserWindow} win @param {KeyboardEvent} e
-   * @returns {boolean} whether the key was the question's
+   * @returns whether the key was the question's
    */
-  onKey(win, e) {
+  onKey(win: BrowserWindow, e: KeyboardEvent): boolean {
     lastKey.set(win, Date.now());
     if (!current || current.win !== win) return false;
     const w = windows.get(win);
@@ -382,9 +386,8 @@ export const UpdateUi = {
   /**
    * Focus moved in `win`: into a field, the line goes back to waiting, so what is typed there
    * is the field's.
-   * @param {BrowserWindow} win
    */
-  onFocusChange(win) {
+  onFocusChange(win: BrowserWindow) {
     if (current?.win !== win) return;
     if (windows.get(win)?.inField()) {
       close();
@@ -392,8 +395,8 @@ export const UpdateUi = {
     }
   },
 
-  /** Whether the question line is open in `win`. @param {BrowserWindow} win */
-  isOpen(win) {
+  /** Whether the question line is open in `win`. */
+  isOpen(win: BrowserWindow) {
     return current?.win === win && !!windows.get(win)?.prompt.isOpen;
   },
 
@@ -415,9 +418,8 @@ export const UpdateUi = {
 
   /**
    * Test-only: the restart question of `version` answered `ms` ago, as if a day had passed.
-   * @param {string} version @param {number} ms
    */
-  _answeredAgo(version, ms) {
+  _answeredAgo(version: string, ms: number) {
     dismissed[version] = Date.now() - ms;
   },
 };
@@ -425,14 +427,13 @@ export const UpdateUi = {
 /**
  * `:update` (docs/specs/m6a-updater.md): checks now and says the result; an update opens
  * about:vimma's Updates section, which shows the exact steps for this install.
- * @param {WindowState} s
  */
-export async function checkUpdates(s) {
+export async function checkUpdates(s: WindowState) {
   s.notice.show("checking for updates…");
   const r = await VimmaUpdates.check({ asked: true });
   switch (r.outcome) {
     case "offer": {
-      const offer = /** @type {NonNullable<typeof r.offer>} */ (r.offer);
+      const offer = r.offer as NonNullable<typeof r.offer>;
       // The AppImage replaces its own file (decision 19): say how far it got.
       const stage = VimmaUpdates.status().stage;
       if (stage === "staged") {

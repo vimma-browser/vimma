@@ -409,7 +409,7 @@ async function moveIntoPrivate(win, tab) {
 /**
  * The side panel's model in a private window (decision 6): its tabs, under the private
  * workspace's id and name, and the `ctrl+b (` / `ctrl+b )` targets as its neighbours.
- * @param {Workspaces} model  the window's tabs as one workspace (goto.mjs pickerWorkspaces)
+ * @param {Workspaces} model  the window's tabs as one workspace (goto.mts pickerWorkspaces)
  */
 export function privatePanel(model) {
   const [w] = model.workspaces;

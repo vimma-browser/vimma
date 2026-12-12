@@ -190,12 +190,12 @@ and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
 
 - `contentRunners(host, page)` holds the actions on the focused page: scrolls, history, reload,
   hints, insert, find, element focus, and the copy mode, page and PDF runners spread in from
-  `host/copy-mode.mts`, `host/page-ops.mjs` and `host/pdf-ops.mts`. `_run` hands one the focused
+  `host/copy-mode.mts`, `host/page-ops.mts` and `host/pdf-ops.mts`. `_run` hands one the focused
   `<browser>` when it has Vimma's actor (`_contentBrowser`), or for a few actions
   (`ON_SELECTED`) the selected tab's.
 - `hostRunners(host, page)` holds the actions on the window, each called with the window's state,
   the action and any command-line text: tabs, panes, workspaces, pickers, the side panel, help,
-  the command line and the rest, through the `host/*-ops.mjs` modules (`tab-ops.mjs`,
+  the command line and the rest, through the `host/*-ops.mjs` modules (`tab-ops.mts`,
   `pane-ops.mjs`, `workspace-ops.mjs` and others).
 
 The host is passed into both builders, never imported by `runners.mjs`, so that module and the

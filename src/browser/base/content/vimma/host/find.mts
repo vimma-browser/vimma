@@ -13,7 +13,7 @@ import { markPrompt, openPrompt, watchFindBars } from "./find-bar.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
 import { TabLine } from "../ui/tabline.mjs";
 
-/** @import { FindStatus } from "../core/find.mjs" */
+import type { FindStatus } from "../core/find.mjs";
 
 /** nsITypeAheadFind.FIND_NOTFOUND */
 const FIND_NOTFOUND = 1;
@@ -22,59 +22,73 @@ const ACCEPT_WAIT_MS = 1000;
 /** The longest `/` waits for the anchor on a page in the parent process (`start`). */
 const ANCHOR_WAIT_MS = 250;
 
-/**
- * @typedef {MozFinder} Finder
- * @typedef {MozTabBrowser} Browser
- * @typedef {MozFindbar} FindBar
- * @typedef {Tabbrowser} TabBrowser
- */
+type Browser = MozTabBrowser;
+type FindBar = MozFindbar;
+type TabBrowser = Tabbrowser;
 
-/**
- * @typedef {object} Session  a `/` or `?` being typed
- * @property {Browser} browser
- * @property {boolean} backward
- * @property {FindBar | null} findbar   null until the prompt opens: while Firefox creates the
- *   bar (one frame, on first use per tab) and, on a page in the parent process, the anchor is set
- * @property {string} buffer   keys typed before the find bar had focus
- * @property {"accept" | null} queued   Enter pressed before the find bar had focus
- * @property {string | null} accepting   Enter pressed: the query whose result we wait for
- * @property {number} timer   gives up waiting for that result
- * @property {Promise<{ x: number, y: number } | null>} mark   where the search started
- * @property {() => void} onClose
- */
+/** a `/` or `?` being typed */
+interface Session {
+  browser: Browser;
+  backward: boolean;
+  /**
+   * null until the prompt opens: while Firefox creates the bar (one frame, on first use per tab)
+   * and, on a page in the parent process, the anchor is set
+   */
+  findbar: FindBar | null;
+  /** keys typed before the find bar had focus */
+  buffer: string;
+  /** Enter pressed before the find bar had focus */
+  queued: "accept" | null;
+  /** Enter pressed: the query whose result we wait for */
+  accepting: string | null;
+  /** gives up waiting for that result */
+  timer: number;
+  /** where the search started */
+  mark: Promise<{ x: number; y: number } | null>;
+  onClose: () => void;
+}
 
-/** @typedef {FindStatus & { uri: string }} Entry */
+type Entry = FindStatus & { uri: string };
 
-/** @param {KeyboardEvent} e */
-const plain = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+const plain = (e: KeyboardEvent) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
 
 /** pdf.js takes the find bar's events itself (PdfJsParent); the finder does not reach it. */
-const isPdf = (/** @type {Browser} */ b) => b.documentContentType === "application/pdf";
+const isPdf = (b: Browser) => b.documentContentType === "application/pdf";
 
 export class Find {
+  declare win: BrowserWindow;
+  /** the host re-reads `status()` (the status bar) */
+  declare onChange: () => void;
+  declare session: Session | null;
+  /** Vim's last search pattern */
+  declare last: { query: string; backward: boolean } | null;
+  /** the status per tab */
+  declare entries: WeakMap<Browser, Entry>;
+  /** our finder result listener per tab */
+  declare listeners: WeakMap<Browser, FinderResultListener>;
+  /** tabs whose finder results we show */
+  declare active: WeakSet<Browser>;
+  declare suppressFocus: boolean;
+  declare onFindEvent: (e: Event) => void;
+  declare onMouseDown: (e: MouseEvent) => void;
+  declare stopFindBars: ReturnType<typeof watchFindBars>;
+
   /**
-   * @param {BrowserWindow} win
-   * @param {() => void} onChange  the host re-reads `status()` (the status bar)
+   * @param onChange  the host re-reads `status()` (the status bar)
    */
-  constructor(win, onChange) {
+  constructor(win: BrowserWindow, onChange: () => void) {
     this.win = win;
     this.onChange = onChange;
-    /** @type {Session | null} */
     this.session = null;
-    /** @type {{ query: string, backward: boolean } | null} Vim's last search pattern */
     this.last = null;
-    /** @type {WeakMap<Browser, Entry>} the status per tab */
     this.entries = new WeakMap();
-    /** @type {WeakMap<Browser, FinderResultListener>} our finder result listener per tab */
     this.listeners = new WeakMap();
-    /** @type {WeakSet<Browser>} tabs whose finder results we show */
     this.active = new WeakSet();
     this.suppressFocus = false;
-    this.onFindEvent = (/** @type {Event} */ e) =>
-      this.#onFindEvent(/** @type {CustomEvent} */ (e));
+    this.onFindEvent = (e: Event) => this.#onFindEvent(e as CustomEvent);
     win.addEventListener("find", this.onFindEvent, true);
     win.addEventListener("findagain", this.onFindEvent, true);
-    this.onMouseDown = (/** @type {MouseEvent} */ e) => this.#onMouseDown(e);
+    this.onMouseDown = (e: MouseEvent) => this.#onMouseDown(e);
     win.addEventListener("mousedown", this.onMouseDown, true);
     this.stopFindBars = watchFindBars(win);
   }
@@ -84,15 +98,14 @@ export class Find {
     this.win.removeEventListener("findagain", this.onFindEvent, true);
     this.win.removeEventListener("mousedown", this.onMouseDown, true);
     this.stopFindBars();
-    for (const b of /** @type {Browser[]} */ (this.#gBrowser().browsers ?? [])) {
+    for (const b of (this.#gBrowser().browsers ?? []) as Browser[]) {
       const l = this.listeners.get(b);
       if (l) b.finder.removeResultListener(l);
     }
     this.session = null;
   }
 
-  /** @returns {TabBrowser & { browsers?: Browser[] }} */
-  #gBrowser() {
+  #gBrowser(): TabBrowser & { browsers?: Browser[] } {
     return this.win.gBrowser;
   }
 
@@ -106,10 +119,8 @@ export class Find {
   /**
    * What the status bar shows for `browser`: the search being typed, else the last one in this
    * page, if any.
-   * @param {Browser} browser
-   * @returns {FindStatus | null}
    */
-  status(browser) {
+  status(browser: Browser): FindStatus | null {
     const s = this.session;
     const entry = this.entries.get(browser);
     if (s?.browser === browser) {
@@ -124,10 +135,8 @@ export class Find {
 
   /**
    * `/` or `?`: opens the find bar for the tab and remembers where the page was.
-   * @param {Browser} browser
-   * @param {boolean} backward
    */
-  start(browser, backward) {
+  start(browser: Browser, backward: boolean) {
     // A tab closed mid-find takes its find bar without a findbarclose event.
     if (this.session && !this.session.browser.isConnected) this.#closedElsewhere(this.session);
     if (this.session) {
@@ -143,8 +152,7 @@ export class Find {
     // result for the same text so that n and N keep it until theirs is in (#onResult); here it
     // would stay, as #finish asks for a count only when it has none.
     this.entries.delete(browser);
-    /** @type {Session} */
-    const session = {
+    const session: Session = {
       browser,
       backward,
       findbar: null,
@@ -202,11 +210,8 @@ export class Find {
    * (a click closes it, `#onMouseDown`): back into the field, its text selected, so the next keys replace it. The search keeps
    * where it started, for Esc; it takes the direction of the key, as Vim's `?` starts a backward
    * search.
-   * @param {Session} s
-   * @param {Browser} browser
-   * @param {boolean} backward
    */
-  #resume(s, browser, backward) {
+  #resume(s: Session, browser: Browser, backward: boolean) {
     if (s.browser !== browser || !s.findbar || s.accepting !== null) return;
     s.backward = backward;
     const field = s.findbar._findField;
@@ -230,9 +235,8 @@ export class Find {
   /**
    * Enter, Esc and the keys typed before the prompt opens. Returns whether the key
    * was ours (consumed).
-   * @param {KeyboardEvent} e
    */
-  onKeyDown(e) {
+  onKeyDown(e: KeyboardEvent) {
     const s = this.session;
     if (!s) return false;
     if (!s.findbar) {
@@ -294,23 +298,15 @@ export class Find {
   /**
    * The finished search's result, if the finder has given it: this query's, or a failed
    * shorter one it extends (the find bar does not search again until the text changes back).
-   * @param {Browser} browser
-   * @param {string} query
-   * @returns {Entry | null}
    */
-  #known(browser, query) {
+  #known(browser: Browser, query: string): Entry | null {
     const entry = this.entries.get(browser);
     if (!entry) return null;
     if (entry.query === query) return entry;
     return entry.notFound && entry.query && query.startsWith(entry.query) ? entry : null;
   }
 
-  /**
-   * @param {Session} s
-   * @param {string} query
-   * @param {boolean} notFound
-   */
-  #finish(s, query, notFound) {
+  #finish(s: Session, query: string, notFound: boolean) {
     if (this.session !== s || !s.findbar) return;
     this.win.clearTimeout(s.timer);
     this.session = null;
@@ -348,11 +344,9 @@ export class Find {
   /**
    * Closes the find bar back to where the search started: no match selected, the page
    * scrolled back (unless `scrollBack` is false), focus on the page as it was.
-   * @param {Session} s
-   * @param {boolean} [scrollBack]
    */
-  #close(s, scrollBack = true) {
-    const findbar = /** @type {FindBar} */ (s.findbar);
+  #close(s: Session, scrollBack = true) {
+    const findbar = s.findbar as FindBar;
     // Before close(): it forgets the frame that holds the match.
     s.browser.finder.removeSelection();
     // close() would focus the matched link.
@@ -368,9 +362,8 @@ export class Find {
 
   /**
    * Esc: close the find bar, unselect the match, scroll back to where the search started.
-   * @param {{ scrollBack?: boolean }} [options]
    */
-  cancel({ scrollBack = true } = {}) {
+  cancel({ scrollBack = true }: { scrollBack?: boolean } = {}) {
     const s = this.session;
     if (!s) return;
     this.win.clearTimeout(s.timer);
@@ -389,24 +382,21 @@ export class Find {
    * user has moved on (docs/specs/m1-find.md). The page stays where it is: the click acts on
    * what is on screen. Focusing the page here comes before the click's own default action, so
    * a click on a field (the address bar, a page's input) still focuses that field.
-   * @param {MouseEvent} e
    */
-  #onMouseDown(e) {
+  #onMouseDown(e: MouseEvent) {
     const s = this.session;
     if (!s?.findbar || s.findbar.hidden || s.accepting !== null) return;
     if (e.composedPath().includes(s.findbar)) return;
     // A press the tab line takes leaves the search as it is (docs/specs/tab-line-mouse.md 11).
-    if (TabLine.get(/** @type {BrowserWindow} */ (this.win))?.takes(e)) return;
+    if (TabLine.get(this.win as BrowserWindow)?.takes(e)) return;
     this.cancel({ scrollBack: false });
   }
 
   /**
    * `n` (`reverse` false) and `N`: the last search again, in its direction or against it.
    * Nothing when it found nothing in this page (no find bar popping up, as Firefox's F3 does).
-   * @param {Browser} browser
-   * @param {boolean} reverse
    */
-  again(browser, reverse) {
+  again(browser: Browser, reverse: boolean) {
     if (this.session) return;
     // Firefox's own find bar (ctrl+f) is open, or was the only search: its query, as Firefox's
     // ctrl+g and F3 ran (docs/specs/firefox-keys.md). Vimma's `/` closes the bar when it ends.
@@ -429,12 +419,7 @@ export class Find {
     this.#findAgain(browser, query, backward !== reverse);
   }
 
-  /**
-   * @param {Browser} browser
-   * @param {string} query
-   * @param {boolean} backward
-   */
-  #findAgain(browser, query, backward) {
+  #findAgain(browser: Browser, query: string, backward: boolean) {
     const gBrowser = this.#gBrowser();
     const tab = gBrowser.getTabForBrowser(browser);
     const findbar = tab && gBrowser.getCachedFindBar(tab);
@@ -454,11 +439,7 @@ export class Find {
     browser.finder.findAgain(query, backward, false, false);
   }
 
-  /**
-   * @param {Browser} browser
-   * @param {Session["mark"]} mark
-   */
-  async #restore(browser, mark) {
+  async #restore(browser: Browser, mark: Session["mark"]) {
     const at = await mark;
     if (at) VimmaActors.scrollTo(browser, at);
     // n after Esc searches from where the page is again. Not awaited, unlike `/`'s (#1307): on a
@@ -469,9 +450,8 @@ export class Find {
 
   /**
    * The find bar closed by other means (its close button, ctrl+f, a tab closing).
-   * @param {Session} session
    */
-  #closedElsewhere(session) {
+  #closedElsewhere(session: Session) {
     if (this.session !== session) return;
     this.session = null;
     this.onChange();
@@ -480,25 +460,26 @@ export class Find {
   /**
    * The find bar's own events: pdf.js gets smartcase (the bar sends it `caseSensitive: true`
    * in its "auto" mode, PdfJsParent forwards that as is).
-   * @param {CustomEvent} e
    */
-  #onFindEvent(e) {
-    const findbar = /** @type {FindBar} */ (e.target);
+  #onFindEvent(e: CustomEvent) {
+    const findbar = e.target as FindBar;
     const detail = e.detail;
     if (detail && findbar._typeAheadCaseSensitive === 2) {
       detail.caseSensitive = isCaseSensitive(String(detail.query ?? ""));
     }
   }
 
-  /** @param {Browser} browser */
-  #watch(browser) {
+  #watch(browser: Browser) {
     if (this.listeners.has(browser)) return;
     const listener = {
-      onFindResult: (/** @type {{ result: number, searchString: string }} */ data) =>
+      onFindResult: (data: { result: number; searchString: string }) =>
         this.#onResult(browser, data),
-      onMatchesCountResult: (
-        /** @type {{ searchString: string, current: number, total: number, limit: number }} */ r,
-      ) => this.#onCount(browser, r),
+      onMatchesCountResult: (r: {
+        searchString: string;
+        current: number;
+        total: number;
+        limit: number;
+      }) => this.#onCount(browser, r),
       onHighlightFinished() {},
       onCurrentSelection() {},
       shouldFocusContent: () => !this.suppressFocus,
@@ -507,17 +488,12 @@ export class Find {
     this.listeners.set(browser, listener);
   }
 
-  /** @param {Browser} browser */
-  #backward(browser) {
+  #backward(browser: Browser) {
     if (this.session?.browser === browser) return this.session.backward;
     return this.last?.backward ?? false;
   }
 
-  /**
-   * @param {Browser} browser
-   * @param {{ result: number, searchString: string }} data
-   */
-  #onResult(browser, data) {
+  #onResult(browser: Browser, data: { result: number; searchString: string }) {
     if (!this.active.has(browser)) return;
     const query = String(data.searchString ?? "");
     const notFound = data.result === FIND_NOTFOUND;
@@ -534,17 +510,16 @@ export class Find {
     const waiting = s?.browser === browser ? s.accepting : null;
     if (waiting !== null && (waiting === query || (notFound && waiting.startsWith(query)))) {
       // After the other listeners: the find bar reopens itself on a failure it is told of.
-      const session = /** @type {Session} */ (s);
+      const session = s as Session;
       Promise.resolve().then(() => this.#finish(session, waiting, notFound));
     }
     this.onChange();
   }
 
-  /**
-   * @param {Browser} browser
-   * @param {{ searchString: string, current: number, total: number, limit: number }} r
-   */
-  #onCount(browser, r) {
+  #onCount(
+    browser: Browser,
+    r: { searchString: string; current: number; total: number; limit: number },
+  ) {
     const query = String(r.searchString ?? "");
     const entry = this.entries.get(browser);
     // Only for the search the finder last answered; a count of 0 also comes for a count that
@@ -555,8 +530,7 @@ export class Find {
   }
 }
 
-/** @param {Event} e */
-function consume(e) {
+function consume(e: Event) {
   e.preventDefault();
   e.stopPropagation();
 }

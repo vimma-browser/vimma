@@ -10,16 +10,19 @@
 import { BLOCKED_URL_TEXT } from "./tab-ops.mjs";
 import { NOT_PDF, PdfOps } from "./pdf-ops.mjs";
 
-/** @import { Mode } from "../core/modes.mjs" */
-/** @import { WindowState } from "./VimmaHost.sys.mjs" */
+import type { Mode } from "../core/modes.mjs";
+import type { WindowState } from "./VimmaHost.sys.mjs";
+import type { PdfOutline } from "../core/pdfoutline.mjs";
 
-/**
- * What the outline needs from the host, which imports this module.
- * @typedef {object} OutlineHost
- * @property {(s: WindowState) => Mode} mode  the window's mode
- * @property {(s: WindowState) => MozTabBrowser | null} selectedBrowser  the selected tab's <browser>
- * @property {(s: WindowState) => boolean} surfaceOpen  one of Vimma's own surfaces holds the keys
- */
+/** What the outline needs from the host, which imports this module. */
+export interface OutlineHost {
+  /** the window's mode */
+  mode: (s: WindowState) => Mode;
+  /** the selected tab's <browser> */
+  selectedBrowser: (s: WindowState) => MozTabBrowser | null;
+  /** one of Vimma's own surfaces holds the keys */
+  surfaceOpen: (s: WindowState) => boolean;
+}
 
 /**
  * How long Tab waits for the viewer's outline. A reply after it, or after another key, opens
@@ -27,11 +30,8 @@ import { NOT_PDF, PdfOps } from "./pdf-ops.mjs";
  */
 export const OUTLINE_WAIT_MS = 2000;
 
-/**
- * Forgets the outline Tab asked for.
- * @param {WindowState} s
- */
-export function dropOutlineAsk(s) {
+/** Forgets the outline Tab asked for. */
+export function dropOutlineAsk(s: WindowState) {
   if (!s.outlineFor) return;
   s.win.clearTimeout(s.outlineFor.timer);
   s.outlineFor = null;
@@ -47,11 +47,9 @@ export const PDF_OUTLINE_PREF = "vimma.ui.pdf_outline.hidden";
 /**
  * Per tab, the document (PdfOps.documentKey) whose outline the host asked for to show beside it,
  * and the one whose outline the user closed: it stays hidden until the tab shows another.
- * @type {WeakMap<MozBrowser, string>}
  */
-const outlineAsked = new WeakMap();
-/** @type {WeakMap<MozBrowser, string>} */
-const outlineHidden = new WeakMap();
+const outlineAsked: WeakMap<MozBrowser, string> = new WeakMap();
+const outlineHidden: WeakMap<MozBrowser, string> = new WeakMap();
 
 /**
  * Shows the selected tab's PDF outline beside the document, without the keys (decision 19):
@@ -59,10 +57,8 @@ const outlineHidden = new WeakMap();
  * in normal mode and no other panel or Vimma surface is open. The outline is asked for once per
  * document (V8); its answer comes back here through the outline subscription. Called again when
  * focus moves, so a PDF opened from the address bar shows it once focus reaches the page.
- * @param {WindowState} s
- * @param {OutlineHost} host
  */
-export function showOutlineBeside(s, host) {
+export function showOutlineBeside(s: WindowState, host: OutlineHost) {
   if (Services.prefs.getBoolPref(PDF_OUTLINE_PREF, false)) return;
   const browser = s.win.gBrowser?.selectedBrowser;
   const key = browser && PdfOps.documentKey(browser);
@@ -84,10 +80,8 @@ export function showOutlineBeside(s, host) {
 /**
  * Tab in the PDF viewer: the outline read once per document (V8), then shown at once; the
  * other panels in the slot close (one at a time).
- * @param {WindowState} s
- * @param {OutlineHost} host
  */
-export function openOutline(s, host) {
+export function openOutline(s: WindowState, host: OutlineHost) {
   s.notice.hide();
   if (s.outline.isActive) {
     s.outline.hide();
@@ -113,11 +107,9 @@ export function openOutline(s, host) {
 }
 
 /**
- * @param {WindowState} s
- * @param {MozBrowser} browser
- * @param {import("../core/pdfoutline.mjs").PdfOutline | null} outline  null: malformed
+ * @param outline  null: malformed
  */
-export function showOutline(s, browser, outline) {
+export function showOutline(s: WindowState, browser: MozBrowser, outline: PdfOutline | null) {
   dropOutlineAsk(s);
   if (!outline?.entries.length) {
     s.notice.show(NO_OUTLINE);
@@ -133,11 +125,8 @@ export function showOutline(s, browser, outline) {
  * Enter on an outline entry (decision 10): the viewer follows a destination, a named action or
  * a layer change by the entry's index (V7); Vimma opens a URL entry under section 4 (http and
  * https only); an attachment is pdf.js's to open.
- * @param {WindowState} s
- * @param {MozBrowser} browser
- * @param {number} index
  */
-export function followOutline(s, browser, index) {
+export function followOutline(s: WindowState, browser: MozBrowser, index: number) {
   const entry = PdfOps.outline(browser)?.entries[index];
   if (!entry) return;
   if (entry.kind === "url") {
@@ -149,9 +138,8 @@ export function followOutline(s, browser, index) {
 /**
  * The user closed the outline of `browser`'s document: it stays hidden until the tab shows
  * another (decision 19).
- * @param {MozBrowser} browser
  */
-export function outlineClosed(browser) {
+export function outlineClosed(browser: MozBrowser) {
   const key = PdfOps.documentKey(browser);
   if (key) outlineHidden.set(browser, key);
 }

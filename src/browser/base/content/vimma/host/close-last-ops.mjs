@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // `[tabs] close_last` (docs/specs/close-last-tab.md): what a user close of a window's last tab
-// does. tab-ops.mjs asks `before` ahead of the close and runs what it returns once the tab has
+// does. tab-ops.mts asks `before` ahead of the close and runs what it returns once the tab has
 // closed; core closelast.ts holds the rules. Only the close keys' runners pass this rule, so a
 // page's window.close(), an agent's close, the tab context menu and Firefox's own ctrl+w keep
 // Firefox's behaviour (behaviour 12, decision 12).
@@ -41,7 +41,7 @@ import { workspacePickerItems } from "./workspace-ops.mjs";
  */
 
 /**
- * What tab-ops.mjs's removeTab runs around a user close: `before` is null when the tab is not
+ * What tab-ops.mts's removeTab runs around a user close: `before` is null when the tab is not
  * the window's last or the close goes on as Firefox's (a new tab); `keep` refuses the close;
  * `instead` runs in place of the close, and `after` once the tab has closed.
  * @typedef {{ before(tab: MozTabbrowserTab):
