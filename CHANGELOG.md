@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.32](https://github.com/vimma-browser/vimma/compare/v0.1.31...v0.1.32) (2026-12-12)
+## [Unreleased]
+
+## [0.1.32](https://github.com/vimma-browser/vimma/compare/v0.1.31...v0.1.32) · Firefox 162.0 (2026-12-12)
 
 
 ### Added
@@ -35,8 +37,6 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 * **tools:** run the macos artifact build's front end from inside the .app ([#2248](https://github.com/vimma-browser/vimma/issues/2248)) ([d4ee9a7](https://github.com/vimma-browser/vimma/commit/d4ee9a793175c1222ff01a6cd22b9bbdad4ba10e))
 * **ui:** mini windows keep firefox's own tab strip and toolbar ([#2270](https://github.com/vimma-browser/vimma/issues/2270)) ([de04672](https://github.com/vimma-browser/vimma/commit/de04672e03e6cde4fc44224fce6f54883d2304a8))
 * **upstream:** the tab-bar-visibility patch applies to firefox 162 and 163 ([#2265](https://github.com/vimma-browser/vimma/issues/2265)) ([4e122c6](https://github.com/vimma-browser/vimma/commit/4e122c62a1353c301219f9a1fbe50850466e80ac))
-
-## [Unreleased]
 
 ## [0.1.31](https://github.com/vimma-browser/vimma/compare/v0.1.30...v0.1.31) · Firefox 162.0 (2026-12-09)
 
