@@ -28,35 +28,32 @@ import {
 } from "./private-ops.mjs";
 import { workspacePickerItems } from "./workspace-ops.mjs";
 
-/** @import { CloseLast, CloseLastOutcome, CloseLastWindow } from "../core/closelast.mjs" */
-/** @import { WorkspaceItem } from "../core/picker.mjs" */
+import type { CloseLast, CloseLastOutcome, CloseLastWindow } from "../core/closelast.mjs";
+import type { WorkspaceItem } from "../core/picker.mjs";
 
-/**
- * The parts of a window's state the rule shows things with.
- * @typedef {object} LastTabUi
- * @property {BrowserWindow} win
- * @property {{ show(text: string): void }} notice
- * @property {{ ask(question: string, yes: () => void): unknown }} rename  a y/N question
- * @property {{ openLastTab(rows: WorkspaceItem[], choose: (id: string) => void): void }} wsPicker
- */
+/** The parts of a window's state the rule shows things with. */
+interface LastTabUi {
+  win: BrowserWindow;
+  notice: { show(text: string): void };
+  /** a y/N question */
+  rename: { ask(question: string, yes: () => void): unknown };
+  wsPicker: { openLastTab(rows: WorkspaceItem[], choose: (id: string) => void): void };
+}
 
 /**
  * What tab-ops.mts's removeTab runs around a user close: `before` is null when the tab is not
  * the window's last or the close goes on as Firefox's (a new tab); `keep` refuses the close;
  * `instead` runs in place of the close, and `after` once the tab has closed.
- * @typedef {{ before(tab: MozTabbrowserTab):
- *   { keep: true } | { instead(): void } | { after(): void } | null }} LastTabRule
  */
+export interface LastTabRule {
+  before(tab: MozTabbrowserTab): { keep: true } | { instead(): void } | { after(): void } | null;
+}
 
-/** @type {CloseLast} */
-let setting = CLOSE_LAST_DEFAULT;
+let setting: CloseLast = CLOSE_LAST_DEFAULT;
 
 export const CloseLastTab = {
-  /**
-   * `[tabs] close_last` of the config just read (behaviour 1: from the next close on).
-   * @param {CloseLast} value
-   */
-  configure(value) {
+  /** `[tabs] close_last` of the config just read (behaviour 1: from the next close on). */
+  configure(value: CloseLast) {
     setting = value;
   },
 
@@ -68,38 +65,30 @@ export const CloseLastTab = {
 /**
  * Firefox's own test (Tabbrowser `#isLastTabInWindow`): no other open tab is shown, so other
  * workspaces' hidden tabs do not count, and a pinned tab does.
- * @param {BrowserWindow} win
- * @param {MozTabbrowserTab} tab
  */
-function isLastTabInWindow(win, tab) {
+function isLastTabInWindow(win: BrowserWindow, tab: MozTabbrowserTab) {
   return !win.gBrowser.tabs.some((t) => t !== tab && !t.closing && !t.hidden);
 }
 
-/** @param {BrowserWindow} win */
-const openTabs = (win) => win.gBrowser.tabs.filter((t) => !t.closing).length;
+const openTabs = (win: BrowserWindow) => win.gBrowser.tabs.filter((t) => !t.closing).length;
 
 /**
  * Tabs of the private workspace's other browser windows. Its pop-ups (a sign-in) do not keep it
- * open: closing the private workspace closes them too (private-ops.mjs, closePrivate).
- * @param {BrowserWindow} win
+ * open: closing the private workspace closes them too (private-ops.mts, closePrivate).
  */
-const otherPrivateTabs = (win) =>
+const otherPrivateTabs = (win: BrowserWindow) =>
   privateWindows()
     .filter((w) => w !== win)
     .reduce((n, w) => n + openTabs(w), 0);
 
-/**
- * What else is open, read while the closing tab is still open.
- * @param {BrowserWindow} win
- * @returns {CloseLastWindow}
- */
-function windowFacts(win) {
+/** What else is open, read while the closing tab is still open. */
+function windowFacts(win: BrowserWindow): CloseLastWindow {
   const inPrivate = isPrivateWorkspace(win);
   const model = inPrivate ? null : WindowWorkspaces.get(win)?.model;
   const others = model?.workspaces.filter((w) => w.id !== model.active && w.tabs.length) ?? [];
   let lastNormalWindow = true;
   for (const w of Services.wm.getEnumerator("navigator:browser")) {
-    const other = /** @type {BrowserWindow} */ (w);
+    const other = w as BrowserWindow;
     if (other !== win && isBrowserWindow(other) && !isPrivateWorkspace(other)) {
       lastNormalWindow = false;
     }
@@ -119,9 +108,8 @@ function windowFacts(win) {
  * Firefox's quit, with a source other than the shortcut so that `browser.warnOnQuitShortcut`
  * asks nothing after Vimma's own question (decision 6); pages that ask before they are left and
  * downloads in progress can still stop it (behaviour 9).
- * @param {BrowserWindow} win
  */
-function quit(win) {
+function quit(win: BrowserWindow) {
   win.goQuitApplication({});
 }
 
@@ -129,9 +117,8 @@ function quit(win) {
  * The window close ctrl+shift+w runs (WindowIsClosing, browser.js), without its warning about
  * closing several tabs (decision 6): the window goes to the recently closed windows, and a page
  * that asks before it is left can keep it open (behaviour 9).
- * @param {BrowserWindow} win
  */
-function closeWindow(win) {
+function closeWindow(win: BrowserWindow) {
   if (!win.closeWindow(false) || !win.CanCloseWindow()) return;
   win.skipNextCanClose = true;
   win.close();
@@ -140,21 +127,23 @@ function closeWindow(win) {
 /**
  * The private workspace closes as `:private close` closes it, without its question: the tab
  * just closed was its only one (behaviour 11, decision 10).
- * @param {LastTabUi} ui
  */
-function closePrivateWorkspace(ui) {
+function closePrivateWorkspace(ui: LastTabUi) {
   const refused = closePrivate((_question, yes) => yes());
   if (refused) ui.notice.show(refused);
 }
 
 /**
  * Enter on a row of the `last tab closed` picker (behaviour 3).
- * @param {LastTabUi} ui
- * @param {Extract<CloseLastOutcome, { kind: "picker" }>} outcome
- * @param {MozTabbrowserTab} fresh  the new tab Firefox opened in the closed tab's place
- * @param {string} id  the row's
+ * @param fresh  the new tab Firefox opened in the closed tab's place
+ * @param id  the row's
  */
-function choose(ui, outcome, fresh, id) {
+function choose(
+  ui: LastTabUi,
+  outcome: Extract<CloseLastOutcome, { kind: "picker" }>,
+  fresh: MozTabbrowserTab,
+  id: string,
+) {
   const { win } = ui;
   if (id === CLOSE_LAST_QUIT_ID) {
     if (outcome.quitRow !== "quit Vimma") closeWindow(win);
@@ -183,11 +172,12 @@ function choose(ui, outcome, fresh, id) {
 /**
  * The picker's rows: the window's other workspaces with tabs, the private workspace in the last
  * normal window when it has tabs, and the row that quits or closes the window.
- * @param {BrowserWindow} win
- * @param {Extract<CloseLastOutcome, { kind: "picker" }>} outcome
- * @param {string | null} closedWorkspaceId
  */
-function pickerRows(win, outcome, closedWorkspaceId) {
+function pickerRows(
+  win: BrowserWindow,
+  outcome: Extract<CloseLastOutcome, { kind: "picker" }>,
+  closedWorkspaceId: string | null,
+) {
   const items = workspacePickerItems(win);
   const privateTabs = outcome.quitRow === "quit Vimma" ? privateTabCount() : 0;
   const privateRow = privateTabs
@@ -200,13 +190,8 @@ function pickerRows(win, outcome, closedWorkspaceId) {
   });
 }
 
-/**
- * Carries out an outcome once the tab has closed and Firefox's new tab is selected.
- * @param {LastTabUi} ui
- * @param {CloseLastOutcome} outcome
- * @param {string | null} closedWorkspaceId
- */
-function after(ui, outcome, closedWorkspaceId) {
+/** Carries out an outcome once the tab has closed and Firefox's new tab is selected. */
+function after(ui: LastTabUi, outcome: CloseLastOutcome, closedWorkspaceId: string | null) {
   const { win } = ui;
   switch (outcome.kind) {
     case "quit":
@@ -226,12 +211,8 @@ function after(ui, outcome, closedWorkspaceId) {
   }
 }
 
-/**
- * The rule for one window's user closes (behaviours 2 to 11).
- * @param {LastTabUi} ui
- * @returns {LastTabRule}
- */
-export function lastTabRule(ui) {
+/** The rule for one window's user closes (behaviours 2 to 11). */
+export function lastTabRule(ui: LastTabUi): LastTabRule {
   return {
     before(tab) {
       const { win } = ui;

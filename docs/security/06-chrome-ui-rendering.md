@@ -39,7 +39,7 @@ text that pages, add-ons and bookmarks choose.
   value reaches its command line. Opening a download or
   showing it in its folder hands a file to the OS too: chrome code **must** ask Firefox for it
   only through `DownloadsCommon.openDownload` and `Download.showContainingDirectory`, only from
-  `host/download-ops.mjs`, and only on a key the user pressed in the downloads picker (§21), so
+  `host/download-ops.mts`, and only on a key the user pressed in the downloads picker (§21), so
   Firefox's executable prompt and Vimma's agent-download rule (M12, the `launchDownload`
   override) are always on the way; it **never** calls `nsIFile.launch`, `nsIFile.reveal`,
   `DownloadUIHelper.loadFileIn`, `launchFile`, the external protocol service or

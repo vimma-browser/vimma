@@ -9,7 +9,7 @@
 // selected; the tree decides the geometry. The tree shown is the active workspace's; a switch
 // parks it under the workspace left and brings back the target's (`swap`, m3-workspaces 2b; M4
 // sub-spec 6), and a restore hands every workspace's tree back (`restore`). The pane keys
-// (host/pane-ops.mjs, sub-specs 3 and 5) call split / focus / close / zoom / swapPane / resize;
+// (host/pane-ops.mts, sub-specs 3 and 5) call split / focus / close / zoom / swapPane / resize;
 // nothing here binds a key. A split made outside Vimma (Firefox's own split-view commands, an
 // extension, a restored Firefox session) is adopted (`adopt`, sub-spec 6): DOM wins for those,
 // core wins for everything Vimma does.
