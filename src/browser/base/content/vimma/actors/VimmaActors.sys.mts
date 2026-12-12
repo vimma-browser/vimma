@@ -26,9 +26,11 @@ import { isEmbeddedExtensionFrame } from "./extension-frame.mjs";
 import { pressKeyLater } from "./enter-key.mjs";
 import { forgetMark } from "./submit-marks.mjs";
 
-/** @import { BlockReply } from "../core/hints.mjs" */
-/** @import { GrepAsk } from "./grep-page.mjs" */
-/** @import { BlockMessage } from "./block.mjs" */
+import type { BlockReply } from "../core/hints.mjs";
+import type { GrepAsk } from "./grep-page.mjs";
+import type { BlockMessage } from "./block.mjs";
+import type { BlockKind } from "../core/blocks.mjs";
+import type { AgentElementInfo } from "../core/agent-element.mjs";
 
 // System modules have no timer globals; Firefox's actors import them the same way.
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
@@ -37,41 +39,66 @@ const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
 
 const BASE = "chrome://browser/content/vimma/actors/";
 /** Cocoa's key bindings run in text fields (docs/specs/page-suggestions.md, Behaviour 3). */
-const MAC = /** @type {{ OS?: string }} */ (Services.appinfo).OS === "Darwin";
+const MAC = (Services.appinfo as { OS?: string }).OS === "Darwin";
 /** What the parent actor's URL must look like: a system module of host/ (ADR-026). */
 const PARENT_URI = /^chrome:\/\/browser\/content\/vimma\/host\/[\w-]+\.sys\.mjs$/;
 /** start/StartPage.sys.mjs START_PAGE_URL; a match pattern needs no import for one string. */
 const START_PAGE_MATCH = "chrome://browser/content/vimma/start/start.html";
 
-/** @typedef {"down" | "up" | "left" | "right" | "half_down" | "half_up" | "top" | "bottom"} ScrollKind */
+export type ScrollKind =
+  "down" | "up" | "left" | "right" | "half_down" | "half_up" | "top" | "bottom";
 
-/** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
-/**
- * A hint target in the parent: where to draw it and how to reach its element again.
- * @typedef {object} HintTarget
- * @property {Rect} rect  in the top frame's CSS pixels
- * @property {"link" | "input" | "click" | "block" | "hover"} kind
- * @property {string} [href]  links only
- * @property {string} [text]  an agent's links: what the link says (mcp-drive D12); the user's
- *   targets with `hint_filter = "text"`: what the target says, for the filter
- *   (docs/specs/hint-text-filter.md decision 6), never drawn, logged or sent on
- * @property {import("../core/blocks.mjs").BlockKind} [blockKind]  text blocks only
- * @property {Rect} [box]  text blocks only: the border box, for the outline
- * @property {import("../core/agent-element.mjs").AgentElementInfo} [info]  an agent's
- *   `vimma_elements` only: what the element is (docs/specs/mcp-forms.md F5)
- * @property {{ key: string, method: string, action: string }} [form]  an agent's
- *   `vimma_elements` only: the element's form; `key` tells forms of different frames apart
- * @property {true} [frameHints]  in an extension's frame embedded in the page: collected and
- *   pressed through the VimmaFrameHints actor (docs/specs/keyboard-logins.md, decision 9)
- * @property {number} gen  the collection it came from
- * @property {number} id  the element's index in its frame's collection
- * @property {CanonicalBrowsingContext} bc  its frame
- * @property {WindowGlobalParent} wg  the frame's document at collection time
- */
-/**
- * A frame and its document (WindowGlobalParent) when it was chosen: null when it had none.
- * @typedef {{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent | null }} FrameRef
- */
+export type Rect = { x: number; y: number; width: number; height: number };
+/** A hint target in the parent: where to draw it and how to reach its element again. */
+export interface HintTarget {
+  /** in the top frame's CSS pixels */
+  rect: Rect;
+  kind: "link" | "input" | "click" | "block" | "hover";
+  /** links only */
+  href?: string;
+  /**
+   * an agent's links: what the link says (mcp-drive D12); the user's targets with
+   * `hint_filter = "text"`: what the target says, for the filter
+   * (docs/specs/hint-text-filter.md decision 6), never drawn, logged or sent on
+   */
+  text?: string;
+  /** text blocks only */
+  blockKind?: BlockKind;
+  /** text blocks only: the border box, for the outline */
+  box?: Rect;
+  /** an agent's `vimma_elements` only: what the element is (docs/specs/mcp-forms.md F5) */
+  info?: AgentElementInfo;
+  /**
+   * an agent's `vimma_elements` only: the element's form; `key` tells forms of different frames
+   * apart
+   */
+  form?: { key: string; method: string; action: string };
+  /**
+   * in an extension's frame embedded in the page: collected and pressed through the
+   * VimmaFrameHints actor (docs/specs/keyboard-logins.md, decision 9)
+   */
+  frameHints?: true;
+  /** the collection it came from */
+  gen: number;
+  /** the element's index in its frame's collection */
+  id: number;
+  /** its frame */
+  bc: CanonicalBrowsingContext;
+  /** the frame's document at collection time */
+  wg: WindowGlobalParent;
+}
+/** A frame and its document (WindowGlobalParent) when it was chosen: null when it had none. */
+export type FrameRef = { bc: CanonicalBrowsingContext; wg: WindowGlobalParent | null };
+/** A scroll area of a page's frame, in the top frame's CSS pixels (scrollAreas). */
+export type ScrollArea = {
+  bc: CanonicalBrowsingContext;
+  wg: WindowGlobalParent;
+  frame: number;
+  index: number;
+  rect: Rect;
+  current: boolean;
+  chosen: boolean;
+};
 
 let registered = false;
 
@@ -80,31 +107,27 @@ let hintGen = 0;
 /**
  * The generation of each tab's last blur (Esc). Per tab, so a content process cannot count the
  * Esc presses of other tabs.
- * @type {WeakMap<MozBrowser, number>}
  */
-const blurGens = new WeakMap();
+const blurGens: WeakMap<MozBrowser, number> = new WeakMap();
 
 /**
  * The keydowns the parent let through to each document (WindowGlobalParent) since its last
  * blur (insert-focus behaviour 8), which that blur names so the frame can tell the keys it
  * handled before the blur was asked for from those it handled after.
- * @type {WeakMap<WindowGlobalParent, number>}
  */
-const keysSent = new WeakMap();
+const keysSent: WeakMap<WindowGlobalParent, number> = new WeakMap();
 /**
  * The live collection of each window, and of each agent tab (docs/specs/mcp-drive.md D12):
  * another window's `f` must not void a window's, and an agent's `f`, keyed by its tab's
  * <browser>, neither voids the user's hint mode in the same window nor is voided by it.
- * @type {WeakMap<Window | MozBrowser, number>}
  */
-const liveGen = new WeakMap();
+const liveGen: WeakMap<Window | MozBrowser, number> = new WeakMap();
 
 /**
  * Per browser, how its last collection's top frame ended (hintCollectReason), or "threw" when
  * its query rejected. Only read by tests, to say why a collection was empty (#605).
- * @type {WeakMap<MozBrowser, string>}
  */
-const lastReasons = new WeakMap();
+const lastReasons: WeakMap<MozBrowser, string> = new WeakMap();
 
 /** How long a subframe may take to answer (ms) before its targets are left out. */
 const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
@@ -113,12 +136,8 @@ const FRAME_TIMEOUT_DEFAULT = 150;
 /** The hints actor of an extension's frame in a page (docs/security/13-page-modes.md, K18). */
 const FRAME_HINTS = "VimmaFrameHints";
 
-/**
- * The VimmaFrameHints actor of a frame's current document, or null.
- * @param {CanonicalBrowsingContext} bc
- * @returns {JSWindowActorParent | null}
- */
-function frameHintsActorFor(bc) {
+/** The VimmaFrameHints actor of a frame's current document, or null. */
+function frameHintsActorFor(bc: CanonicalBrowsingContext): JSWindowActorParent | null {
   try {
     return bc.currentWindowGlobal?.getActor(FRAME_HINTS) ?? null;
   } catch {
@@ -139,21 +158,11 @@ const ReferrerInfo = Components.Constructor(
   "init",
 );
 
-/**
- * @param {Rect} r
- * @param {{ x: number, y: number }} by
- * @returns {Rect}
- */
-function offset(r, by) {
+function offset(r: Rect, by: { x: number; y: number }): Rect {
   return { x: r.x + by.x, y: r.y + by.y, width: r.width, height: r.height };
 }
 
-/**
- * @param {Rect} a
- * @param {Rect} b
- * @returns {Rect | null}
- */
-function intersect(a, b) {
+function intersect(a: Rect, b: Rect): Rect | null {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
   const right = Math.min(a.x + a.width, b.x + b.width);
@@ -164,22 +173,16 @@ function intersect(a, b) {
 /**
  * `browser` still has focus, and `frame` is still its focused frame: a key pressed later goes
  * where the user typed or nowhere.
- * @param {MozBrowser} browser
- * @param {CanonicalBrowsingContext} frame
  */
-function stillFocused(browser, frame) {
+function stillFocused(browser: MozBrowser, frame: CanonicalBrowsingContext) {
   return (
     Services.focus.focusedElement === browser &&
     Services.focus.focusedContentBrowsingContext === frame
   );
 }
 
-/**
- * The browser's focused frame when it is a subframe, then its top frame.
- * @param {MozBrowser} browser
- * @returns {CanonicalBrowsingContext[]}
- */
-function framesFor(browser) {
+/** The browser's focused frame when it is a subframe, then its top frame. */
+function framesFor(browser: MozBrowser): CanonicalBrowsingContext[] {
   const top = browser.browsingContext;
   if (!top) return [];
   const focused = Services.focus.focusedContentBrowsingContext;
@@ -192,12 +195,12 @@ let step = SCROLL_STEP_DEFAULT;
 export const VimmaActors = {
   /**
    * Registers the actor pair once per process; vimma.js calls this before VimmaHost.init.
-   * @param {string} parentURI  the parent actor's module, host/VimmaParent.sys.mjs: it lives in
+   * @param parentURI  the parent actor's module, host/VimmaParent.sys.mjs: it lives in
    *   host/, a higher layer that this folder does not name (ADR-026), so vimma.js passes it in
    * @throws {TypeError} unless `parentURI` is a host/ system module's chrome:// URL, before
    *   anything is registered, so a later call with the right one still registers the pair
    */
-  register(parentURI) {
+  register(parentURI: string) {
     // A wrong URL would register a parent that never loads: page reports dropped, no error.
     if (typeof parentURI !== "string" || !PARENT_URI.test(parentURI)) {
       throw new TypeError(
@@ -286,34 +289,31 @@ export const VimmaActors = {
     });
   },
 
-  /**
-   * Whether the browser's page has our actor (else the host keeps it in insert).
-   * @param {MozBrowser} browser
-   */
-  has(browser) {
+  /** Whether the browser's page has our actor (else the host keeps it in insert). */
+  has(browser: MozBrowser) {
     return !!actorFor(browser.browsingContext);
   },
 
   /**
    * The j/k/h/l step in CSS pixels, from config.toml's `[scroll] step`; it applies from the next
    * scroll in every tab. A value config.toml could not set keeps the default.
-   * @param {number} next
    */
-  setScrollStep(next) {
+  setScrollStep(next: number) {
     step = scrollStep(next);
   },
 
   /**
    * Scrolls the focused frame, or the top frame if the focused one has nothing to scroll.
-   * @param {MozBrowser} browser
-   * @param {ScrollKind} kind
-   * @param {number} [count]
-   * @param {{ instant?: boolean, top?: boolean }} [options]  `instant`: no smooth scroll;
-   *   `top`: the top frame's scroller only, whatever frame has focus (an agent's tab,
-   *   docs/specs/mcp-drive.md D8)
-   * @returns {Promise<boolean>} whether a frame had something to scroll
+   * @param options  `instant`: no smooth scroll; `top`: the top frame's scroller only, whatever
+   *   frame has focus (an agent's tab, docs/specs/mcp-drive.md D8)
+   * @returns whether a frame had something to scroll
    */
-  async scroll(browser, kind, count = 1, { instant = false, top = false } = {}) {
+  async scroll(
+    browser: MozBrowser,
+    kind: ScrollKind,
+    count = 1,
+    { instant = false, top = false }: { instant?: boolean; top?: boolean } = {},
+  ): Promise<boolean> {
     const frames = top ? [browser.browsingContext] : framesFor(browser);
     for (const bc of frames) {
       if (await actorFor(bc)?.sendQuery("Vimma:Scroll", { kind, count, instant, step }))
@@ -325,10 +325,8 @@ export const VimmaActors = {
   /**
    * The browsing context ids of the frames the scroll keys try, in order (framesFor): the
    * focused subframe, then the top frame.
-   * @param {MozBrowser} browser
-   * @returns {number[]}
    */
-  scrollFrameOrder(browser) {
+  scrollFrameOrder(browser: MozBrowser): number[] {
     return framesFor(browser).map((bc) => bc.id);
   },
 
@@ -338,39 +336,32 @@ export const VimmaActors = {
    * clips them by the frame rects their embedders report, as collectHints does. Replies are
    * from content processes: a malformed one, or one that comes too late, drops that frame.
    * `index` is the area's place in its frame's own list, for pickScrollArea.
-   * @param {MozBrowser} browser
-   * @returns {Promise<{ viewport: Rect | null, areas: { bc: CanonicalBrowsingContext,
-   *   wg: WindowGlobalParent, frame: number, index: number, rect: Rect, current: boolean,
-   *   chosen: boolean }[] }>}
    */
-  async scrollAreas(browser) {
-    /** @type {Rect | null} */
-    let viewport = null;
-    /** @type {{ bc: CanonicalBrowsingContext, wg: WindowGlobalParent, frame: number,
-     *   index: number, rect: Rect, current: boolean, chosen: boolean }[]} */
-    const out = [];
+  async scrollAreas(browser: MozBrowser): Promise<{ viewport: Rect | null; areas: ScrollArea[] }> {
+    let viewport: Rect | null = null;
+    const out: ScrollArea[] = [];
     const frameTimeout = Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT);
     /** Each frame at most once, whatever its embedder reports. */
     const visited = new Set();
     /**
-     * @param {CanonicalBrowsingContext} bc
-     * @param {Rect} clip  the frame's viewport in top-frame pixels, clipped by its ancestors
-     * @param {{ x: number, y: number }} origin  its viewport origin in top-frame pixels
-     * @param {number} depth
+     * @param clip  the frame's viewport in top-frame pixels, clipped by its ancestors
+     * @param origin  its viewport origin in top-frame pixels
      */
-    const visit = async (bc, clip, origin, depth) => {
+    const visit = async (
+      bc: CanonicalBrowsingContext,
+      clip: Rect,
+      origin: { x: number; y: number },
+      depth: number,
+    ) => {
       if (visited.has(bc.id)) return;
       visited.add(bc.id);
       const wg = bc.currentWindowGlobal;
       const actor = actorFor(bc);
       if (!wg || !actor) return;
-      /** @type {unknown} */
-      let raw;
-      /** @type {number | undefined} */
-      let timer;
+      let raw: unknown;
+      let timer: number | undefined;
       try {
-        /** @type {Promise<null>} */
-        const late = new Promise((resolve) => {
+        const late: Promise<null> = new Promise((resolve) => {
           timer = setTimeout(resolve, depth === 0 ? HINT_TOP_TIMEOUT_MS : frameTimeout, null);
         });
         raw = await Promise.race([actor.sendQuery("Vimma:ScrollAreas"), late]);
@@ -410,24 +401,23 @@ export const VimmaActors = {
   /**
    * Makes area `index` of the frame's document the one the scroll keys move, while the frame
    * still shows that document (docs/specs/scroll-area.md).
-   * @param {CanonicalBrowsingContext} bc
-   * @param {WindowGlobalParent} wg
-   * @param {number} index
-   * @returns {Promise<boolean | null>} whether an area is chosen there (false: the default
-   *   rule's own area), null when it did not happen
+   * @returns whether an area is chosen there (false: the default rule's own area), null when it
+   *   did not happen
    */
-  async pickScrollArea(bc, wg, index) {
+  async pickScrollArea(
+    bc: CanonicalBrowsingContext,
+    wg: WindowGlobalParent,
+    index: number,
+  ): Promise<boolean | null> {
     if (bc.currentWindowGlobal !== wg) return null;
     // Bounded like the areas' query: the scroll keys after `gs` wait for this answer, so a
     // frame that never gives one must not hold them (scroll-area-ops.mts).
     const ms = bc.parent
       ? Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT)
       : HINT_TOP_TIMEOUT_MS;
-    /** @type {number | undefined} */
-    let timer;
+    let timer: number | undefined;
     try {
-      /** @type {Promise<null>} */
-      const late = new Promise((resolve) => {
+      const late: Promise<null> = new Promise((resolve) => {
         timer = setTimeout(resolve, ms, null);
       });
       const query = actorFor(bc)?.sendQuery("Vimma:ScrollAreaPick", { index });
@@ -444,9 +434,8 @@ export const VimmaActors = {
    * Ends the scroll area choice held in the document `wg`, if it is still shown. Only that
    * document's existing actor hears of it: no other frame is messaged, and none gets an actor
    * for it.
-   * @param {WindowGlobalParent} wg
    */
-  clearScrollArea(wg) {
+  clearScrollArea(wg: WindowGlobalParent) {
     if (wg.browsingContext?.currentWindowGlobal !== wg) return;
     try {
       wg.getExistingActor(NAME)?.sendAsyncMessage("Vimma:ScrollAreaClear");
@@ -459,10 +448,8 @@ export const VimmaActors = {
    * Resolves once the page in `browser` has painted at the size it is sent after this question
    * (VimmaChild, #painted), or at once when it has no actor (docs/specs/private-swap-macos.md,
    * #773). Nothing comes back but the reply itself, and the caller bounds the wait.
-   * @param {MozBrowser} browser
-   * @returns {Promise<void>}
    */
-  async painted(browser) {
+  async painted(browser: MozBrowser): Promise<void> {
     try {
       await actorFor(browser.browsingContext)?.sendQuery("Vimma:Painted");
     } catch {
@@ -473,10 +460,8 @@ export const VimmaActors = {
   /**
    * How far the top frame is scrolled down, from 0 to 1 (docs/specs/mcp-drive.md D16). The
    * page's child answers, so the number is checked here.
-   * @param {MozBrowser} browser
-   * @returns {Promise<number>}
    */
-  async scrollFraction(browser) {
+  async scrollFraction(browser: MozBrowser): Promise<number> {
     try {
       const y = await actorFor(browser.browsingContext)?.sendQuery("Vimma:ScrollFraction");
       return typeof y === "number" && Number.isFinite(y) ? Math.min(1, Math.max(0, y)) : 0;
@@ -490,11 +475,10 @@ export const VimmaActors = {
    * in the focused frame, on its focused text field, if any. INSERT_ENTER (ctrl+j, ctrl+m) is
    * an Enter pressed here in the parent, which Firefox routes to the page's focused element as
    * it does a keyboard's.
-   * @param {MozBrowser} browser
-   * @param {string} command  one of core INSERT_EDIT_COMMANDS, or INSERT_ENTER
-   * @param {() => boolean} [still]  the caller's own check, made again just before an Enter
+   * @param command  one of core INSERT_EDIT_COMMANDS, or INSERT_ENTER
+   * @param still  the caller's own check, made again just before an Enter
    */
-  edit(browser, command, still = () => true) {
+  edit(browser: MozBrowser, command: string, still: () => boolean = () => true) {
     if (command === INSERT_ENTER) {
       // The frame focused now: a page that moves focus (into another frame) in the time before
       // the Enter gets none, rather than an Enter where the user did not type.
@@ -512,12 +496,15 @@ export const VimmaActors = {
    * focused frame whether its field's suggestion list is open, and if so presses ArrowDown or
    * ArrowUp there, from the parent, so the page gets a trusted key. The frame focused now: one
    * that loses focus before the press gets none.
-   * @param {MozBrowser} browser
-   * @param {string} actionId  page.suggestion_next or page.suggestion_prev
-   * @param {() => boolean} [still]  the caller's own check, made again just before the press
-   * @returns {Promise<boolean>} whether a list was open; false means the caller falls back
+   * @param actionId  page.suggestion_next or page.suggestion_prev
+   * @param still  the caller's own check, made again just before the press
+   * @returns whether a list was open; false means the caller falls back
    */
-  async suggestion(browser, actionId, still = () => true) {
+  async suggestion(
+    browser: MozBrowser,
+    actionId: string,
+    still: () => boolean = () => true,
+  ): Promise<boolean> {
     const frame = Services.focus.focusedContentBrowsingContext;
     const win = browser.ownerDocument?.defaultView;
     if (!win || !frame || frame.top !== browser.browsingContext) return false;
@@ -537,11 +524,8 @@ export const VimmaActors = {
   /**
    * The top frame's selected text, at most `max` characters, or null (an agent's read,
    * docs/specs/vimma-mcp.md decision 4).
-   * @param {MozBrowser} browser
-   * @param {number} max
-   * @returns {Promise<string | null>}
    */
-  async selection(browser, max) {
+  async selection(browser: MozBrowser, max: number): Promise<string | null> {
     try {
       const text = await actorFor(browser.browsingContext)?.sendQuery("Vimma:Selection", { max });
       return typeof text === "string" && text ? text : null;
@@ -553,9 +537,8 @@ export const VimmaActors = {
   /**
    * A keydown is on its way to `browser`'s focused frame: chrome left it alone, so Firefox
    * passes it to the page once chrome's handlers are done.
-   * @param {MozBrowser} browser
    */
-  keySent(browser) {
+  keySent(browser: MozBrowser) {
     const wg = framesFor(browser)[0]?.currentWindowGlobal;
     // A page of the parent process (the start page) has had the key already, in order with
     // the blur: no count, and its blur falls back to a plain one.
@@ -566,20 +549,17 @@ export const VimmaActors = {
    * Asks the focused frame to report its focused element again, as a focusin: the page focused
    * it while the hold of Esc set its report aside, and a key the user then pressed into the page
    * ended the hold (docs/specs/insert-focus.md, behaviour 13).
-   * @param {MozBrowser} browser
    */
-  reportFocus(browser) {
+  reportFocus(browser: MozBrowser) {
     actorFor(framesFor(browser)[0])?.sendAsyncMessage("Vimma:ReportFocus");
   },
 
   /**
    * Blurs the focused element of the focused frame (Esc in insert). Each blur has a new
    * generation, which the frame's later focus reports carry.
-   * @param {MozBrowser} browser
-   * @returns {{ windowId: number, gen: number } | null} the document the blur went to and its
-   *   generation
+   * @returns the document the blur went to and its generation
    */
-  blur(browser) {
+  blur(browser: MozBrowser): { windowId: number; gen: number } | null {
     const bc = framesFor(browser)[0];
     // An actor is its document's: a frame with one has a document.
     const wg = bc?.currentWindowGlobal;
@@ -593,18 +573,13 @@ export const VimmaActors = {
     return { windowId: wg.innerWindowId, gen };
   },
 
-  /**
-   * Test-only: the content-side time of the last collectHints, summed over frames, in ms.
-   * @type {number}
-   */
+  /** Test-only: the content-side time of the last collectHints, summed over frames, in ms. */
   _lastCollectMs: 0,
 
   /**
    * Test-only: why the last collectHints of this browser's top frame returned what it did.
-   * @param {MozBrowser} browser
-   * @returns {string}
    */
-  lastCollectReason(browser) {
+  lastCollectReason(browser: MozBrowser): string {
     return lastReasons.get(browser) ?? "never-collected";
   },
 
@@ -614,13 +589,10 @@ export const VimmaActors = {
    * other processes, so the parent merges them, offset by the frame rects their embedder
    * reported and clipped to them. Replies are from content processes and checked like any
    * other message: a malformed one drops that frame.
-   * @param {MozBrowser} browser
-   * @param {string} action "hint.follow", "hint.follow_new_tab" or "hint.follow_new_tab_fg"
+   * @param action "hint.follow", "hint.follow_new_tab" or "hint.follow_new_tab_fg"
    *   (links only) or "hint.element"
    *   (text blocks, docs/specs/element-focus.md)
-   * @param {{ agent?: boolean, elements?: boolean, hoverToo?: boolean,
-   *   extensionFrames?: ReadonlyMap<number, WindowGlobalParent>, filterTexts?: boolean }}
-   *   [options]  `filterTexts`: the user's hint session with text filtering
+   * @param options  `filterTexts`: the user's hint session with text filtering
    *   (docs/specs/hint-text-filter.md decision 6): each target with its text, but those of an
    *   extension's frame (decision 17); `agent`: an
    *   agent's `f` in its tab (docs/specs/mcp-drive.md D12): links only, each with its text, live
@@ -632,29 +604,34 @@ export const VimmaActors = {
    *   on a password manager's list (docs/specs/keyboard-logins.md, behaviour 18, decision 24):
    *   the targets of these extension frames only (by browsing context id), each while it shows
    *   the document that was checked, none of the page's
-   * @returns {Promise<HintTarget[]>}
    */
   async collectHints(
-    browser,
-    action,
+    browser: MozBrowser,
+    action: string,
     {
       agent = false,
       elements = false,
       hoverToo = false,
       extensionFrames,
       filterTexts = false,
+    }: {
+      agent?: boolean;
+      elements?: boolean;
+      hoverToo?: boolean;
+      extensionFrames?: ReadonlyMap<number, WindowGlobalParent>;
+      filterTexts?: boolean;
     } = {},
-  ) {
+  ): Promise<HintTarget[]> {
     const gen = ++hintGen;
     // A <browser>'s document has no view only once its window has closed, where liveGen.set
     // throws: the collection fails, as before the type said so.
-    const key = agent ? browser : /** @type {Window} */ (browser.ownerDocument.defaultView);
+    const key = agent ? browser : (browser.ownerDocument.defaultView as Window);
     liveGen.set(key, gen);
     const live = () => liveGen.get(key) === gen;
     const frameTimeout = Services.prefs.getIntPref(FRAME_TIMEOUT_PREF, FRAME_TIMEOUT_DEFAULT);
     const agentDeadline = Date.now() + HINT_AGENT_FRAMES_MS;
-    /** How long the frame at `depth` may take, from now. @param {number} depth */
-    const timeoutAt = (depth) => {
+    /** How long the frame at `depth` may take, from now. */
+    const timeoutAt = (depth: number) => {
       if (agent) return Math.max(0, agentDeadline - Date.now());
       return depth === 0 ? HINT_TOP_TIMEOUT_MS : frameTimeout;
     };
@@ -676,26 +653,24 @@ export const VimmaActors = {
     // agent's collection (M92), nor for an action that needs an address or a text, which never
     // leave that frame (keyboard-logins I9, G9).
     const frameHints = !agent && action === "hint.follow";
-    /** @type {HintTarget[]} */
-    const out = [];
+    const out: HintTarget[] = [];
     let ms = 0;
     /**
      * The targets of an extension's frame, through its own actor, checked whole by
      * parseFrameHintsReply; frames inside it get no labels (keyboard-logins G6).
-     * @param {CanonicalBrowsingContext} bc
-     * @param {WindowGlobalParent | null} wg
-     * @param {Rect} frame @param {{ x: number, y: number }} origin
      */
-    const visitExtensionFrame = async (bc, wg, frame, origin) => {
+    const visitExtensionFrame = async (
+      bc: CanonicalBrowsingContext,
+      wg: WindowGlobalParent | null,
+      frame: Rect,
+      origin: { x: number; y: number },
+    ) => {
       const actor = frameHintsActorFor(bc);
       if (!actor || !wg) return;
-      /** @type {number | undefined} */
-      let timer;
-      /** @type {unknown} */
-      let raw;
+      let timer: number | undefined;
+      let raw: unknown;
       try {
-        /** @type {Promise<null>} */
-        const late = new Promise((resolve) => {
+        const late: Promise<null> = new Promise((resolve) => {
           timer = setTimeout(resolve, frameTimeout, null);
         });
         raw = await Promise.race([actor.sendQuery("VimmaFrameHints:Collect", { gen }), late]);
@@ -715,19 +690,20 @@ export const VimmaActors = {
       }
     };
     /**
-     * @param {CanonicalBrowsingContext} bc
-     * @param {Rect} frame the frame's viewport in top-frame pixels, as clipped by its ancestors
-     * @param {{ x: number, y: number }} origin the frame's viewport origin in top-frame pixels
-     * @param {number} depth
+     * @param frame the frame's viewport in top-frame pixels, as clipped by its ancestors
+     * @param origin the frame's viewport origin in top-frame pixels
      */
-    const visit = async (bc, frame, origin, depth) => {
+    const visit = async (
+      bc: CanonicalBrowsingContext,
+      frame: Rect,
+      origin: { x: number; y: number },
+      depth: number,
+    ) => {
       if (visited.has(bc.id)) return;
       visited.add(bc.id);
       const wg = bc.currentWindowGlobal;
-      /** @type {unknown} */
-      let raw;
-      /** @type {number | undefined} */
-      let timer;
+      let raw: unknown;
+      let timer: number | undefined;
       const actor = actorFor(bc);
       const queried = !!actor;
       if (!actor && depth > 0 && frameHints && isEmbeddedExtensionFrame(bc)) {
@@ -740,8 +716,7 @@ export const VimmaActors = {
       }
       try {
         // A busy or hung frame (its process spinning) must not hold up the others' labels.
-        /** @type {Promise<null>} */
-        const late = new Promise((resolve) => {
+        const late: Promise<null> = new Promise((resolve) => {
           timer = setTimeout(resolve, timeoutAt(depth), null);
         });
         const query = actor?.sendQuery("Vimma:CollectHints", {
@@ -780,8 +755,7 @@ export const VimmaActors = {
         if (out.length >= MAX_HINTS) break;
         const rect = intersect(offset(t.rect, origin), frame);
         if (!rect) continue;
-        /** @type {HintTarget} */
-        const target = { gen, bc, wg, id: t.id, kind: t.kind, href: t.href, rect };
+        const target: HintTarget = { gen, bc, wg, id: t.id, kind: t.kind, href: t.href, rect };
         if (texts || filter) target.text = t.text ?? "";
         if (t.agent) {
           target.info = t.agent;
@@ -810,7 +784,7 @@ export const VimmaActors = {
     };
     // A browser without a frame loader has no context, and visit's first read throws on it: the
     // collection fails, as before the type said so.
-    const top = /** @type {CanonicalBrowsingContext} */ (browser.browsingContext);
+    const top = browser.browsingContext as CanonicalBrowsingContext;
     const all = { x: 0, y: 0, width: Infinity, height: Infinity };
     await visit(top, all, { x: 0, y: 0 }, 0);
     this._lastCollectMs = ms;
@@ -823,21 +797,20 @@ export const VimmaActors = {
    * its targets moved (VimmaChild `Vimma:HintsMoved`). The reply is from a content process:
    * only `false` keeps the labels, and a frame that gave no answer within HINT_TOP_TIMEOUT_MS,
    * went away or threw counts as moved, so the labels are collected again as before.
-   * @param {MozBrowser} browser
-   * @param {number} gen  the collection whose labels show
-   * @param {{ x: number, y: number, dx: number, dy: number, shift: boolean, other: boolean }}
-   *   wheel  its point in the page's CSS pixels, its deltas, whether shift was down, and
+   * @param gen  the collection whose labels show
+   * @param wheel  its point in the page's CSS pixels, its deltas, whether shift was down, and
    *   whether ctrl, alt or meta was (the child tells from these whether it can scroll)
-   * @returns {Promise<boolean>}
    */
-  async hintsMoved(browser, gen, wheel) {
+  async hintsMoved(
+    browser: MozBrowser,
+    gen: number,
+    wheel: { x: number; y: number; dx: number; dy: number; shift: boolean; other: boolean },
+  ): Promise<boolean> {
     const actor = actorFor(browser.browsingContext);
     if (!actor) return true;
-    /** @type {number | undefined} */
-    let timer;
+    let timer: number | undefined;
     try {
-      /** @type {Promise<true>} */
-      const late = new Promise((resolve) => {
+      const late: Promise<true> = new Promise((resolve) => {
         timer = setTimeout(resolve, HINT_TOP_TIMEOUT_MS, true);
       });
       const { x, y, dx, dy, shift, other } = wheel;
@@ -852,9 +825,8 @@ export const VimmaActors = {
 
   /**
    * Follows a target in its own frame: a click, or focus for a text field.
-   * @param {HintTarget} target
    */
-  activateHint(target) {
+  activateHint(target: HintTarget) {
     if (target.bc.currentWindowGlobal !== target.wg) return;
     // The user's own step through their hints: a submission it causes is theirs (mcp-forms F16).
     const id = target.bc.top?.browserId;
@@ -875,15 +847,12 @@ export const VimmaActors = {
    * on it and sends the pointer's events, trusted, as the user's. HoverOps then has the frames
    * around it lock their `<iframe>` chains (hoverEmbedders, decision 12). Resolves the
    * element's text for the status bar, or null when the frame did not hover it.
-   * @param {HintTarget} target
-   * @returns {Promise<{ text: string } | null>}
    */
-  async hover(target) {
+  async hover(target: HintTarget): Promise<{ text: string } | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return null;
     const actor = actorFor(target.bc);
     if (!actor) return null;
-    /** @type {unknown} */
-    let raw;
+    let raw: unknown;
     try {
       raw = await actor.sendQuery("Vimma:Hover", { op: "hover", gen: target.gen, id: target.id });
     } catch {
@@ -898,10 +867,8 @@ export const VimmaActors = {
   /**
    * Ends the hover the user's `gh` began in frame `bc` while it shows document `wg`, and the
    * locks of the frames around it. A frame showing another document by now has no hover of ours.
-   * @param {CanonicalBrowsingContext} bc
-   * @param {WindowGlobalParent} wg
    */
-  releaseHover(bc, wg) {
+  releaseHover(bc: CanonicalBrowsingContext, wg: WindowGlobalParent) {
     if (bc.currentWindowGlobal === wg) {
       actorFor(bc)
         ?.sendQuery("Vimma:Hover", { op: "release" })
@@ -913,10 +880,8 @@ export const VimmaActors = {
   /**
    * Has each frame around `bc` lock (or release) its `<iframe>` element's chain for the hover in
    * `bc` (docs/specs/hover.md decision 12).
-   * @param {CanonicalBrowsingContext} bc
-   * @param {"lock" | "release"} op
    */
-  hoverEmbedders(bc, op) {
+  hoverEmbedders(bc: CanonicalBrowsingContext, op: "lock" | "release") {
     for (let child = bc, parent = bc.parent; parent; child = parent, parent = parent.parent) {
       try {
         actorFor(parent)?.sendAsyncMessage("Vimma:HoverEmbedder", { op, frame: child.id });
@@ -934,12 +899,13 @@ export const VimmaActors = {
    * foreground tab is opened selected rather than selected afterwards: its TabOpen and TabSelect
    * in one task make it a new tab in a split, shown alone beside it, or in the focused pane with
    * `[panes] new_tab = "pane"` (decision 4; docs/specs/new-tab-in-split.md).
-   * @param {MozBrowser} browser
-   * @param {HintTarget} target
-   * @param {{ background: boolean }} options
-   * @returns {boolean} whether a tab was opened
+   * @returns whether a tab was opened
    */
-  openInNewTab(browser, target, { background }) {
+  openInNewTab(
+    browser: MozBrowser,
+    target: HintTarget,
+    { background }: { background: boolean },
+  ): boolean {
     const wg = target.bc.currentWindowGlobal;
     if (target.kind !== "link" || !target.href || wg !== target.wg) return false;
     const url = URL.parse(target.href);
@@ -955,11 +921,10 @@ export const VimmaActors = {
       return false;
     }
     // Its document's view: ownerGlobal reads undefined from this module.
-    /** @type {Window | null} */
-    const view = browser.ownerDocument.defaultView;
+    const view: Window | null = browser.ownerDocument.defaultView;
     // A tab's <browser> is in a browser window; once that has closed there is no view, and the
     // read of gBrowser below throws, as before the type said so.
-    const win = /** @type {BrowserWindow} */ (view);
+    const win = view as BrowserWindow;
     const tab = win.gBrowser.getTabForBrowser(browser);
     win.openLinkIn(url.href, "tab", {
       inBackground: background,
@@ -980,11 +945,9 @@ export const VimmaActors = {
    * agent's follow, docs/specs/mcp-drive.md D12). It sends no referrer: the child does not
    * report the page's referrer policy or the link's `rel`, and none is the strictest of them.
    * The caller checked the scheme, the document and checkLoadURIWithPrincipal.
-   * @param {MozBrowser} browser
-   * @param {HintTarget} target
-   * @param {nsIURI} uri  the target's href
+   * @param uri  the target's href
    */
-  loadLink(browser, target, uri) {
+  loadLink(browser: MozBrowser, target: HintTarget, uri: nsIURI) {
     const wg = target.wg;
     browser.loadURI(uri, {
       triggeringPrincipal: wg.documentPrincipal,
@@ -994,9 +957,8 @@ export const VimmaActors = {
 
   /**
    * Drops the window's collection in flight (Esc, tab switch): its reply is ignored.
-   * @param {Window} win
    */
-  cancelHints(win) {
+  cancelHints(win: Window) {
     liveGen.delete(win);
   },
 
@@ -1005,11 +967,12 @@ export const VimmaActors = {
    * document and still has it, else the first visible text field in the top frame. Only a frame
    * of this tab is asked, and only the document that reported the field (a frame that has since
    * loaded another page, perhaps from another site, is not).
-   * @param {MozBrowser} browser
-   * @param {{ frame: CanonicalBrowsingContext | null, windowId: number }} [last] the frame and
-   *   its document's inner window ID
+   * @param last the frame and its document's inner window ID
    */
-  async focusInput(browser, last) {
+  async focusInput(
+    browser: MozBrowser,
+    last?: { frame: CanonicalBrowsingContext | null; windowId: number },
+  ) {
     const top = browser.browsingContext;
     const frame = last?.frame;
     if (
@@ -1029,11 +992,9 @@ export const VimmaActors = {
 
   /**
    * Focuses the visible text field a count picks in the top frame (`gi`, `3gi`).
-   * @param {MozBrowser} browser
-   * @param {number} [count]
-   * @returns {Promise<boolean>} whether one took focus
+   * @returns whether one took focus
    */
-  async focusNthInput(browser, count) {
+  async focusNthInput(browser: MozBrowser, count?: number): Promise<boolean> {
     try {
       return !!(await actorFor(browser.browsingContext)?.sendQuery("Vimma:FocusInput", { count }));
     } catch {
@@ -1043,10 +1004,8 @@ export const VimmaActors = {
 
   /**
    * The top frame's scroll position (where `/` started, spec m1-find), or null.
-   * @param {MozBrowser} browser
-   * @returns {Promise<{ x: number, y: number } | null>}
    */
-  async scrollPosition(browser) {
+  async scrollPosition(browser: MozBrowser): Promise<{ x: number; y: number } | null> {
     try {
       return parseScrollPosition(
         await actorFor(browser.browsingContext)?.sendQuery("Vimma:ScrollPosition"),
@@ -1059,10 +1018,9 @@ export const VimmaActors = {
   /**
    * Makes the next find start where Vim's would (spec m1-find): at a selection still on screen,
    * else at the top of the viewport, not at the document's first match.
-   * @param {MozBrowser} browser
-   * @returns {Promise<void>}  resolves once the anchor is set (or could not be)
+   * @returns resolves once the anchor is set (or could not be)
    */
-  async findAnchor(browser) {
+  async findAnchor(browser: MozBrowser): Promise<void> {
     try {
       await actorFor(browser.browsingContext)?.sendQuery("Vimma:FindAnchor");
     } catch {
@@ -1075,9 +1033,8 @@ export const VimmaActors = {
    * may focus a text field it matches in again, even one whose focus an earlier step gave back
    * (VimmaChild #focusedByFind, #442). Sent before the step's own Finder messages, on the same
    * channel per frame, so each frame gets it first.
-   * @param {MozBrowser} browser
    */
-  findStep(browser) {
+  findStep(browser: MozBrowser) {
     for (const bc of browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? []) {
       actorFor(bc)?.sendAsyncMessage("Vimma:FindStep");
     }
@@ -1086,18 +1043,16 @@ export const VimmaActors = {
   /**
    * Tells the frame a find bar closed on that the close is through (VimmaChild #findClosed).
    * Sent after the find bar's close(), so the frame gets it after the finder's own messages.
-   * @param {CanonicalBrowsingContext | null} bc  the frame the finder sent its close to
+   * @param bc  the frame the finder sent its close to
    */
-  findClosed(bc) {
+  findClosed(bc: CanonicalBrowsingContext | null) {
     actorFor(bc)?.sendAsyncMessage("Vimma:FindClosed");
   },
 
   /**
    * Scrolls the top frame back to a position from `scrollPosition` (Esc in a find).
-   * @param {MozBrowser} browser
-   * @param {{ x: number, y: number }} at
    */
-  scrollTo(browser, at) {
+  scrollTo(browser: MozBrowser, at: { x: number; y: number }) {
     actorFor(browser.browsingContext)?.sendAsyncMessage("Vimma:ScrollTo", at);
   },
 
@@ -1106,16 +1061,14 @@ export const VimmaActors = {
    * contexts in tree order, skipping those under a hidden embedder, as
    * FinderParent.gatherBrowsingContexts does.
    * At most `max` frames; `cut` says some were left out.
-   * @param {MozBrowser} browser
-   * @param {number} max
-   * @returns {{ frames: CanonicalBrowsingContext[], cut: boolean }}
    */
-  grepFrames(browser, max) {
-    /** @type {CanonicalBrowsingContext[]} */
-    const out = [];
+  grepFrames(
+    browser: MozBrowser,
+    max: number,
+  ): { frames: CanonicalBrowsingContext[]; cut: boolean } {
+    const out: CanonicalBrowsingContext[] = [];
     let cut = false;
-    /** @param {CanonicalBrowsingContext | null} bc @param {number} depth */
-    const gather = (bc, depth) => {
+    const gather = (bc: CanonicalBrowsingContext | null, depth: number) => {
       if (!bc || bc.isUnderHiddenEmbedderElement || depth > MAX_FRAME_DEPTH) return;
       if (out.length >= max) {
         cut = true;
@@ -1133,20 +1086,18 @@ export const VimmaActors = {
    * `Vimma:GrepEnd`) to a frame's current document. The raw reply, unchecked: the caller
    * parses it (core grep.ts). Null when the frame has no actor, went away, or did not answer
    * within `ms`.
-   * @param {CanonicalBrowsingContext} bc
-   * @param {string} name
-   * @param {GrepAsk} data
-   * @param {number} ms
-   * @returns {Promise<unknown>}
    */
-  async grepAsk(bc, name, data, ms) {
-    /** @type {number | undefined} */
-    let timer;
+  async grepAsk(
+    bc: CanonicalBrowsingContext,
+    name: string,
+    data: GrepAsk,
+    ms: number,
+  ): Promise<unknown> {
+    let timer: number | undefined;
     try {
       const query = actorFor(bc)?.sendQuery(name, data);
       if (!query) return null;
-      /** @type {Promise<null>} */
-      const late = new Promise((resolve) => {
+      const late: Promise<null> = new Promise((resolve) => {
         timer = setTimeout(resolve, ms, null);
       });
       return await Promise.race([query, late]);
@@ -1162,13 +1113,15 @@ export const VimmaActors = {
    * for the collection `gen`. The reply is from a content process and checked (core
    * parseBlockReply): null for none, a malformed one, or a frame that since shows another
    * document.
-   * @param {FrameRef} frame  the frame and its document when the block was chosen
-   * @param {number} gen
-   * @param {string} op
-   * @param {Omit<BlockMessage, "op" | "gen">} [extra]  the op's own fields (`id`, `count`, `line`)
-   * @returns {Promise<BlockReply | null>}
+   * @param frame  the frame and its document when the block was chosen
+   * @param extra  the op's own fields (`id`, `count`, `line`)
    */
-  async block(frame, gen, op, extra = {}) {
+  async block(
+    frame: FrameRef,
+    gen: number,
+    op: string,
+    extra: Omit<BlockMessage, "op" | "gen"> = {},
+  ): Promise<BlockReply | null> {
     if (frame.bc.currentWindowGlobal !== frame.wg) return null;
     try {
       const raw = await actorFor(frame.bc)?.sendQuery("Vimma:Block", { ...extra, op, gen });
@@ -1181,11 +1134,8 @@ export const VimmaActors = {
   /**
    * A `Vimma:Block` op with no reply (`track`, `blur`) to a frame, if it still shows the same
    * document.
-   * @param {FrameRef} frame
-   * @param {number} gen
-   * @param {"track" | "blur"} op
    */
-  blockNotify(frame, gen, op) {
+  blockNotify(frame: FrameRef, gen: number, op: "track" | "blur") {
     if (frame.bc.currentWindowGlobal !== frame.wg) return;
     try {
       actorFor(frame.bc)?.sendAsyncMessage("Vimma:Block", { op, gen });
@@ -1196,14 +1146,12 @@ export const VimmaActors = {
 
   /**
    * A frame and the frames around it up to the top, each with its WindowGlobalParent now.
-   * @param {CanonicalBrowsingContext} bc
-   * @returns {FrameRef[]}  the frame first, the top last
+   * @returns the frame first, the top last
    */
-  frameChain(bc) {
-    /** @type {FrameRef[]} */
-    const out = [];
+  frameChain(bc: CanonicalBrowsingContext): FrameRef[] {
+    const out: FrameRef[] = [];
     for (
-      let c = /** @type {CanonicalBrowsingContext | null} */ (bc);
+      let c = bc as CanonicalBrowsingContext | null;
       c && out.length <= MAX_FRAME_DEPTH;
       c = c.parent
     ) {
@@ -1216,20 +1164,17 @@ export const VimmaActors = {
    * Where a box in the first frame of `chain` is in the top frame's CSS pixels, clipped to
    * every frame around it, as hint rects are: each frame's embedder is asked for its viewport.
    * Null when it shows in none of them, or a frame did not answer.
-   * @param {FrameRef[]} chain  from frameChain
-   * @param {number} gen
-   * @param {Rect} box
-   * @returns {Promise<Rect | null>}
+   * @param chain  from frameChain
    */
-  async blockBox(chain, gen, box) {
+  async blockBox(chain: FrameRef[], gen: number, box: Rect): Promise<Rect | null> {
     let origin = { x: 0, y: 0 };
-    let clip = /** @type {Rect | null} */ ({ x: 0, y: 0, width: Infinity, height: Infinity });
+    let clip = { x: 0, y: 0, width: Infinity, height: Infinity } as Rect | null;
     for (let i = chain.length - 1; i > 0; i--) {
-      const outer = /** @type {FrameRef} */ (chain[i]);
-      const inner = /** @type {FrameRef} */ (chain[i - 1]);
-      const reply = /** @type {{ rect: Rect } | null} */ (
-        await this.block(outer, gen, "frame", { id: inner.bc.id })
-      );
+      const outer = chain[i] as FrameRef;
+      const inner = chain[i - 1] as FrameRef;
+      const reply = (await this.block(outer, gen, "frame", { id: inner.bc.id })) as {
+        rect: Rect;
+      } | null;
       if (!reply || !clip) return null;
       const rect = offset(reply.rect, origin);
       clip = intersect(clip, rect);
@@ -1244,11 +1189,8 @@ export const VimmaActors = {
    * selection (`caret`) or from the focused link or the selection on screen (`focus`). The reply
    * is from a content process and is returned unchecked, for core linkYank; null when the frame
    * navigated or went away.
-   * @param {MozBrowser} browser
-   * @param {"caret" | "focus"} from
-   * @returns {Promise<unknown>}
    */
-  async linkUrls(browser, from) {
+  async linkUrls(browser: MozBrowser, from: "caret" | "focus"): Promise<unknown> {
     try {
       return await actorFor(framesFor(browser)[0])?.sendQuery("Vimma:LinkUrls", { from });
     } catch {
@@ -1260,19 +1202,18 @@ export const VimmaActors = {
    * Copy mode (m1-copy-mode) in the focused frame: `enter`, a motion (caret.mts), `toggle`,
    * a selection op, `yank`, `yank_lines` or `exit`. The reply is from a content process:
    * anything but the expected type counts as a failure (false, or "" for `yank`).
-   * @param {MozBrowser} browser
-   * @param {string} op
-   * @param {number} [count]
-   * @param {string} [char]  a find's character (`f x`)
-   * @returns {Promise<boolean | string>}
+   * @param char  a find's character (`f x`)
    */
-  async caret(browser, op, count, char) {
-    /** @type {{ op: string, count?: number, char?: string }} */
-    const data = { op };
+  async caret(
+    browser: MozBrowser,
+    op: string,
+    count?: number,
+    char?: string,
+  ): Promise<boolean | string> {
+    const data: { op: string; count?: number; char?: string } = { op };
     if (count !== undefined) data.count = count;
     if (char !== undefined) data.char = char;
-    /** @type {unknown} */
-    let reply;
+    let reply: unknown;
     try {
       reply = await actorFor(framesFor(browser)[0])?.sendQuery("Vimma:Caret", data);
     } catch {
