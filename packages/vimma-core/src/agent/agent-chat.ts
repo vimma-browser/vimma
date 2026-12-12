@@ -124,6 +124,9 @@ export function chatText(text: unknown) {
 const ANSWERS: Readonly<Record<string, string>> = Object.freeze({
   once: "asked → yes",
   grant: "asked → yes, granted",
+  // docs/specs/agent-task-sites.md T5: `y` on an open of a site new to the task, which also
+  // adds the site (its notice says so).
+  here: "asked → yes",
   deny: "denied",
   mute: "denied (muted)",
 });
