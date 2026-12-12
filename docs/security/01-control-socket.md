@@ -1,4 +1,4 @@
-## 1. Control socket (`ctl/VimmaControl.sys.mjs`)
+## 1. Control socket (`ctl/VimmaControl.sys.mts`)
 
 Lets `vimma-ctl` and scripts drive Vimma: send keys, read state, open a URL, reload the theme.
 Since protocol 2 it also lets AI agents use the agent workspace (the `agent` role, §12).

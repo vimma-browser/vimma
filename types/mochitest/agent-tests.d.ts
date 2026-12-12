@@ -32,7 +32,7 @@ type ReadPartInfo = import("../../src/browser/base/content/vimma/core/page-parts
 /** A tab of `agent-tabs`'s list. */
 type AgentListedTab = AgentCommandResults["agent-tabs"]["tabs"][number];
 
-/** A refusal in a response (ctl/VimmaControl.sys.mjs ProtocolError). */
+/** A refusal in a response (ctl/VimmaControl.sys.mts ProtocolError). */
 type ControlError =
   import("../../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").ProtocolError;
 /** A response as VimmaControl writes it (Connection.respond): its result, or the refusal. */
@@ -77,7 +77,7 @@ type ListedReply<C extends string> = Omit<ControlReply<C>, "result"> & {
   result: Extract<ControlResult<C>, { elements: string }>;
 };
 /**
- * A line the control server writes, parsed (ctl/VimmaControl.sys.mjs): a challenge, a welcome,
+ * A line the control server writes, parsed (ctl/VimmaControl.sys.mts): a challenge, a welcome,
  * or a response (which carries a refusal as its `error`). Which fields it has depends on `type`.
  */
 type ControlMessage = {

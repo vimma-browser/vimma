@@ -6,7 +6,6 @@
 src/browser/base/content/vimma/ctl/AgentAct.sys.mjs
 src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs
 src/browser/base/content/vimma/ctl/AgentDrive.sys.mjs
-src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs
 src/browser/base/content/vimma/ctl/agent-commands.mjs
 src/browser/base/content/vimma/host/AgentGate.sys.mjs
 src/browser/base/content/vimma/host/VimmaHost.sys.mjs
