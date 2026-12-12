@@ -1051,7 +1051,7 @@ add_task(async function grep_end_resets_the_frames_generation() {
   await actor.sendQuery("Vimma:GrepEnd", {});
 });
 
-// The child hands live grep's messages to its GrepPage (actors/grep-page.mjs), which reads only
+// The child hands live grep's messages to its GrepPage (actors/grep-page.mts), which reads only
 // the document and window of the actor it is given: driven here with a stand-in actor.
 add_task(async function the_grep_page_helper_searches_the_document_it_is_given() {
   await reset();

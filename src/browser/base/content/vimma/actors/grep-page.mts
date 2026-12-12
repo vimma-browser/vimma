@@ -24,47 +24,47 @@ const GREP_QUERY_MAX = GREP_CAPS.query;
 /** Text with something to find: a blank frame is answered without the worker. */
 const NOT_BLANK = /\S/;
 
-/**
- * @param {unknown} n
- * @returns {n is number}
- */
-const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isIndex = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
-/**
- * @typedef {object} GrepPageHooks  what the helper needs of the child's private parts
- * @property {() => Element | null} activeElement  the focused element, through shadow roots
- * @property {(el: Element) => boolean} editable  whether the element keeps the tab in insert
- * @property {() => nsISelectionController | null} selCon  the frame's selection controller
- */
+/** What the helper needs of the child's private parts. */
+interface GrepPageHooks {
+  /** The focused element, through shadow roots. */
+  activeElement: () => Element | null;
+  /** Whether the element keeps the tab in insert. */
+  editable: (el: Element) => boolean;
+  /** The frame's selection controller. */
+  selCon: () => nsISelectionController | null;
+}
 
 /**
  * A live grep message's data as the parent sends it (`Vimma:Grep`, `Vimma:GrepPreview`,
  * `Vimma:GrepJump`; `Vimma:GrepEnd` carries none).
- * @typedef {Parameters<GrepPage["search"]>[0] | Parameters<GrepPage["preview"]>[0]
- *   | Parameters<GrepPage["jump"]>[0] | Record<string, never>} GrepAsk
  */
+export type GrepAsk =
+  | Parameters<GrepPage["search"]>[0]
+  | Parameters<GrepPage["preview"]>[0]
+  | Parameters<GrepPage["jump"]>[0]
+  | Record<string, never>;
 
 export class GrepPage {
-  /** @type {JSWindowActorChild} */
-  #actor;
-  /** @type {GrepPageHooks} */
-  #hooks;
+  #actor: JSWindowActorChild;
+  #hooks: GrepPageHooks;
   /**
    * Live grep (docs/specs/live-grep.md decision 14): this document's text model while the
    * picker is open, marked stale by any change to the document until the next query rebuilds it.
-   * @type {{ model: ReturnType<typeof textOfDocument>, stale: boolean,
-   *   observer: MutationObserver | null }}
    */
-  #grep = { model: null, stale: true, observer: null };
+  #grep: {
+    model: ReturnType<typeof textOfDocument>;
+    stale: boolean;
+    observer: MutationObserver | null;
+  } = { model: null, stale: true, observer: null };
   /** This frame's key in the process's matcher, and the newest search generation it saw. */
   #matcher = { key: GrepMatcher.newKey(), gen: -1 };
 
   /**
-   * @param {JSWindowActorChild} actor  the VimmaChild: its document, window and browsing context
-   *   are read
-   * @param {GrepPageHooks} hooks
+   * @param actor  the VimmaChild: its document, window and browsing context are read
    */
-  constructor(actor, hooks) {
+  constructor(actor: JSWindowActorChild, hooks: GrepPageHooks) {
     this.#actor = actor;
     this.#hooks = hooks;
   }
@@ -100,20 +100,15 @@ export class GrepPage {
     GrepMatcher.drop(this.#matcher.key);
   }
 
-  /**
-   * @param {unknown} query
-   * @returns {query is string}
-   */
-  #isQuery(query) {
+  #isQuery(query: unknown): query is string {
     return typeof query === "string" && query.length > 0 && query.length <= GREP_QUERY_MAX;
   }
 
   /**
    * Live grep's query against this document (docs/specs/live-grep.md): its matches with their
    * line of context. The parent checks the reply (core parseGrepReply).
-   * @param {{ query: string, gen: number }} data
    */
-  async search(data) {
+  async search(data: { query: string; gen: number }) {
     if (!this.#isQuery(data?.query) || !isIndex(data.gen)) return null;
     // An older search that was queued behind a newer one is dropped unrun.
     if (data.gen < this.#matcher.gen) return null;
@@ -130,9 +125,8 @@ export class GrepPage {
 
   /**
    * The lines around a match of the last search, for the preview (decision 6).
-   * @param {{ start: number, end: number }} data
    */
-  preview(data) {
+  preview(data: { start: number; end: number }) {
     const model = this.#grep.model ?? this.#grepModel();
     if (!model || !isIndex(data?.start) || !isIndex(data?.end)) return null;
     const { start, end } = data;
@@ -144,10 +138,15 @@ export class GrepPage {
    * Selects a match and scrolls it to the middle as find does (decision 7). When the document
    * changed since the search, the query runs again and the match with the same ordinal and
    * text is taken, else the nearest one with the same text.
-   * @param {{ query: string, start: number, end: number, ordinal: number, text: string }} data
-   * @returns {Promise<boolean>} whether a match is selected
+   * @returns whether a match is selected
    */
-  async jump(data) {
+  async jump(data: {
+    query: string;
+    start: number;
+    end: number;
+    ordinal: number;
+    text: string;
+  }): Promise<boolean> {
     const win = this.#actor.contentWindow;
     if (!win || !this.#isQuery(data?.query) || typeof data.text !== "string") return false;
     if (!isIndex(data.start) || !isIndex(data.end) || !isIndex(data.ordinal)) return false;
@@ -160,10 +159,8 @@ export class GrepPage {
     if (!fresh || model.text.slice(start, end) !== data.text) {
       const result = await GrepMatcher.match(this.#matcher.key, model, data.query, true);
       if (!result || result === "timeout") return false;
-      /** @type {{ start: number, end: number, ordinal: number }[]} */
-      const all = result.matches.filter(
-        (/** @type {{ start: number, end: number }} */ m) =>
-          model.text.slice(m.start, m.end) === data.text,
+      const all: { start: number; end: number; ordinal: number }[] = result.matches.filter(
+        (m: { start: number; end: number }) => model.text.slice(m.start, m.end) === data.text,
       );
       const same = all.find((m) => m.ordinal === data.ordinal);
       const near = all.reduce(
@@ -171,7 +168,7 @@ export class GrepPage {
           !best || Math.abs(m.ordinal - data.ordinal) < Math.abs(best.ordinal - data.ordinal)
             ? m
             : best,
-        /** @type {(typeof all)[number] | null} */ (null),
+        null as (typeof all)[number] | null,
       );
       const pick = same ?? near;
       if (!pick) return false;
@@ -187,7 +184,7 @@ export class GrepPage {
     // Normal mode after the jump: a focused text field would keep the tab in insert.
     const active = this.#hooks.activeElement();
     if (active && active !== doc.body && this.#hooks.editable(active)) {
-      /** @type {HTMLElement} */ (active).blur();
+      (active as HTMLElement).blur();
     }
     if (this.#actor.browsingContext.parent) win.focus();
     const sel = win.getSelection();

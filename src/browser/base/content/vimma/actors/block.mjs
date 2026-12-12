@@ -51,7 +51,7 @@ const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0
 const VISIBLE = /\S/;
 
 /**
- * One element as core blocks.ts reads it (hint-collect.mjs's describe, without the viewport).
+ * One element as core blocks.ts reads it (hint-collect.mts's describe, without the viewport).
  * @param {Element} el
  * @param {Window} win
  * @param {{ display?: boolean, rendered?: boolean }} [read]  `display`: always read the

@@ -4,7 +4,7 @@
 
 /**
  * Copy mode's Vim text motions over a flat string (spec: docs/specs/m1-copy-mode.md,
- * § Settled). The actor flattens the text around the caret into one string (actors/text-model.mjs)
+ * § Settled). The actor flattens the text around the caret into one string (actors/text-model.mts)
  * with BLOCK between blocks and "\n" for a line break, asks here for a target, and maps it back
  * into the DOM. Positions are caret positions, between characters: 0 is before the first.
  *

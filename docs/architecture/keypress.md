@@ -75,7 +75,7 @@ order, and returns when one does:
 
 1. A key the page already had and Firefox sent back for chrome's shortcuts
    (`isReplyEventFromRemoteContent`), and an Enter or arrow key Vimma pressed itself
-   (`pressingKey`, `actors/enter-key.mjs`), are not looked at again.
+   (`pressingKey`, `actors/enter-key.mts`), are not looked at again.
 2. The agent question (`AgentUi.onKey`), the security update question (`UpdateUi.onKey`), an open
    permission prompt (`state.promptKeys`), and the built-in agent's window while no sequence is
    pending (`state.agentChat.onKey`).
@@ -214,7 +214,7 @@ which at worst flips that tab's mode, and checks every other reply. `VimmaActors
 one has nothing to scroll. `VimmaChild`'s `receiveMessage` hands it to the frame's `PageScroll`
 (`actors/page-scroll.mjs`), which scrolls its own document (in the PDF viewer's presentation mode
 the child turns pages instead), and answers whether anything moved. In the same way the child hands
-live grep's messages to its `GrepPage` (`actors/grep-page.mjs`) and an agent's `Vimma:Agent*`
+live grep's messages to its `GrepPage` (`actors/grep-page.mts`) and an agent's `Vimma:Agent*`
 messages to its `AgentPage` (`actors/agent-page.mjs`). `_run` does not wait
 for that answer: `_onKeyDown` calls `_emit` at once, and the window's listeners (the status bar
 among them) redraw from `VimmaHost.status`.

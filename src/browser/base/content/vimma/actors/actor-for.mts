@@ -11,10 +11,10 @@ export const NAME = "Vimma";
 /**
  * The actor of a frame's current document, or null when the document does not match
  * (moz-extension:, data:, blob:) or the frame is gone.
- * @param {CanonicalBrowsingContext | null | undefined} bc
- * @returns {JSWindowActorParent | null}
  */
-export function actorFor(bc) {
+export function actorFor(
+  bc: CanonicalBrowsingContext | null | undefined,
+): JSWindowActorParent | null {
   try {
     return bc?.currentWindowGlobal?.getActor(NAME) ?? null;
   } catch {
