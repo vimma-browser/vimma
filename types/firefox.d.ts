@@ -2916,7 +2916,7 @@ interface nsIReferrerInfo extends nsISupports {
 }
 // engine/netwerk/base/nsILoadInfo.idl, engine/netwerk/cookie/nsICookieJarSettings.idl and
 // engine/netwerk/protocol/http/nsIHttpChannel.idl: the cookie jar settings, the referrer and the
-// empty header a recorded call's channel is given (services/api-net.mjs).
+// empty header a recorded call's channel is given (services/api-net.mts).
 interface nsILoadInfo {
   cookieJarSettings: nsICookieJarSettings;
 }

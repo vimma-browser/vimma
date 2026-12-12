@@ -215,7 +215,7 @@ add_setup(async () => {
   });
   OSKeyStoreTestUtils.setup();
   registerCleanupFunction(() => OSKeyStoreTestUtils.cleanup());
-  // An agent API call sets the permissions of ApiNet's own origin (api-net.mjs) for the session.
+  // An agent API call sets the permissions of ApiNet's own origin (api-net.mts) for the session.
   registerCleanupFunction(() => {
     for (const p of Services.perms.all) {
       if (p.principal.origin.startsWith(REQUEST_ORIGIN)) Services.perms.removePermission(p);

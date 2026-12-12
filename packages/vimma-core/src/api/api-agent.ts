@@ -6,7 +6,7 @@
  * The pure part of the agent commands `agent-api-find` and `agent-api-call`
  * (docs/specs/agent-apis.md, behaviours 9 to 15 and 19, decisions 8 and 14): the services list,
  * a find's result, what the question and `:mcp log` show, and a call's result or tool error by
- * what the network answered (services/api-net.mjs). ctl/agent-commands.mjs asks the gate and
+ * what the network answered (services/api-net.mts). ctl/agent-commands.mjs asks the gate and
  * sends; nothing here reaches the network.
  *
  * Everything that came from the network, the description's summaries and signatures, a reply's
@@ -80,7 +80,7 @@ export type SignInState = {
 /** A write's body as its question shows it (writeFields). */
 export type WriteFields = { fields: { name: string; value: string }[]; more: number };
 
-/** What the network answered a call (services/api-net.mjs), as callResult reads it. */
+/** What the network answered a call (services/api-net.mts), as callResult reads it. */
 export type CallNet = {
   kind: string;
   status?: number;

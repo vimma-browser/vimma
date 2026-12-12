@@ -8,7 +8,7 @@
 // pages, and an anti-forgery header equal to its cookie (a double-submit token). Each case
 // names how the parent supplies the Origin and the Referer, so the probe records which of them
 // a recorded call can use. The controls show that the endpoint refuses each missing piece. No
-// product code: the channel is made here as api-net.mjs makes its own.
+// product code: the channel is made here as api-net.mts makes its own.
 
 "use strict";
 

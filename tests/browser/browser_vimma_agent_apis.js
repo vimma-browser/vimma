@@ -70,7 +70,7 @@ const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const SERVICE_BASE = DIR.replace(/\/$/, "");
 const SERVICE_ENTRY = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
 
-// The agent APIs' request principal keeps session-only denies (api-net.mjs); none outlives the
+// The agent APIs' request principal keeps session-only denies (api-net.mts); none outlives the
 // file, as the harness checks.
 registerCleanupFunction(async () => {
   for (const p of Services.perms.all) {

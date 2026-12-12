@@ -9,9 +9,9 @@ from what `vimma.js` hands its `init`). `Passwords.sys.mjs` sets Firefox's passw
 on page load from `[passwords]`: `ConfigHost` calls it after each read of `config.toml`, and it
 sets the last values again as the first window opens. `ApiHost.sys.mjs` holds the services
 agents may call, one file each in `apis/` beside `config.toml`, which `config/ConfigHost.sys.mts` reads and hands it, and
-downloads each service's OpenAPI description, which a worker (`api-index-worker.mjs`) converts
+downloads each service's OpenAPI description, which a worker (`api-index-worker.mts`) converts
 into an operation index it caches in the profile.
-`ApiRecorder.sys.mjs` records a site's own requests in the agent workspace as a recorded service's
+`ApiRecorder.sys.mts` records a site's own requests in the agent workspace as a recorded service's
 operations: `:api record` (`host/api-ops.mjs`) starts it, a DevTools NetworkObserver hands it the
 agent workspace's script-made JSON requests to the site, and it keeps their shapes as the seen
 list of a stopped recording, in memory only. It learns MCP's
