@@ -50,14 +50,14 @@ uses:
   `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, the key, small-op, bookmark, PDF,
   private-swap and service-registry leaves of `host/`, its tab, page, find, prompt, update notice
   and MCP switch modules, its workspace, pane, download, add-on, login, private window, bookmark
-  action and last-tab modules and its restart, tab search, live grep, agent line and chat modules,
-  all of `actors/` (the actor pair, its leaf modules, its page reading modules and the agent's page
-  work), every module of `services/` but its API host, and the agent command helpers, control
-  socket server and agent act, drive and download modules of `ctl/` are `.mts`; the other modules
-  are still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools under `tools/` are
-  moving to TypeScript that Node runs as it is, by erasing the types, with no build step
-  ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
-  Vitest loads; `tools/vimma-ctl` is Rust
+  action and last-tab modules, its restart, tab search, live grep, agent line and chat modules and
+  its runners, window state, API commands and parent actor, all of `actors/` (the actor pair, its
+  leaf modules, its page reading modules and the agent's page work), every module of `services/`
+  but its API host, and the agent command helpers, control socket server and agent act, drive and
+  download modules of `ctl/` are `.mts`; the other modules are still `.mjs` with JSDoc, and a new
+  module is `.mts`. The Node-side tools under `tools/` are moving to TypeScript that Node runs as it
+  is, by erasing the types, with no build step ([ADR-025](docs/adr/025-typescript-for-tools.md)),
+  and so are vimma-core's tests, which only Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
 There are two ways to build. A **full build** compiles all of Firefox (about 40 minutes) and is
@@ -89,7 +89,7 @@ after that, and always while MCP is off, its commands reach the host on the toke
   line, pickers, side panel, help overlay, agent prompt) is HTML and CSS in this process.
 - **Content processes.** Web pages run in sandboxed processes. Vimma reaches them only through
   one JSWindowActor pair: `VimmaChild` runs in every frame and reports focus changes, scrolls,
-  collects link hints, drives the caret, searches text; `VimmaParent` (`host/VimmaParent.sys.mjs`)
+  collects link hints, drives the caret, searches text; `VimmaParent` (`host/VimmaParent.sys.mts`)
   hands its reports to the host, and the host sends commands through `actors/VimmaActors.sys.mts`.
   An extension's frame embedded in a page gets no `VimmaChild`, only a second, smaller actor,
   `VimmaFrameHintsChild`, which answers the parent's two hint queries for the user's `f` with
@@ -135,9 +135,9 @@ after that, and always while MCP is off, its commands reach the host on the toke
    sequence ends with no action, such as an unknown key after `ctrl+b`) or "pass". A key that
    passes reaches Firefox and the page untouched.
 4. An action is a name from the closed list in `packages/vimma-core/src/keys/actions.ts`.
-   `host/runners.mjs` holds the action tables, which `VimmaHost.sys.mjs` dispatches to. A chrome
+   `host/runners.mts` holds the action tables, which `VimmaHost.sys.mjs` dispatches to. A chrome
    action runs in the browser window (tab, pane, workspace, picker and others, through the
-   `host/*-ops.mjs` modules); a page action goes to the focused page through the actor (scroll,
+   `host/*-ops.mts` modules); a page action goes to the focused page through the actor (scroll,
    hints, caret, find).
 5. The status bar, help overlay and pickers redraw from the same state. `ctrl+b ?` renders the
    binding table the dispatcher uses, so the help cannot drift from the keys.
@@ -169,7 +169,7 @@ have converted to `<name>.mts`; its `chrome://` URL still ends in `.mjs`.
 
 | Folder              | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vimma/host/`       | `VimmaHost.sys.mjs`: key capture, dispatch through vimma-core, modes and window state. `runners.mjs`: the action tables, what each action does. `window-state.mjs`: each window's widgets, built for `init`. The `*-ops.mjs` files apply one area's actions to Firefox (tabs, panes, workspaces, bookmarks, downloads, permissions, PDF, MCP). `AgentGate.sys.mjs`: the agent gate, which every agent command asks and whose questions the agent line shows. `VimmaParent.sys.mjs`: the parent side of the JSWindowActor pair, which hands page reports to the host and the PDF code. `hypr/HyprIpc.sys.mjs` talks to Hyprland's IPC sockets, checked against core's whitelist ([ADR-017](docs/adr/017-window-manager-ipc.md)). |
+| `vimma/host/`       | `VimmaHost.sys.mjs`: key capture, dispatch through vimma-core, modes and window state. `runners.mts`: the action tables, what each action does. `window-state.mts`: each window's widgets, built for `init`. The `*-ops.mts` files apply one area's actions to Firefox (tabs, panes, workspaces, bookmarks, downloads, permissions, PDF, MCP). `AgentGate.sys.mjs`: the agent gate, which every agent command asks and whose questions the agent line shows. `VimmaParent.sys.mts`: the parent side of the JSWindowActor pair, which hands page reports to the host and the PDF code. `hypr/HyprIpc.sys.mjs` talks to Hyprland's IPC sockets, checked against core's whitelist ([ADR-017](docs/adr/017-window-manager-ipc.md)). |
 | `vimma/actors/`     | The JSWindowActor pair's registration and child (`VimmaActors`, `VimmaChild`; the parent, `VimmaParent`, is in `host/`), the hints actor of an extension's frame (`VimmaFrameHintsChild`), the agent's requests to it (`AgentActors`, with the submission blocker in `submit-marks.mts`) and what runs in the page: hint collection, caret and text model, Enter key, the PDF viewer, live grep's matcher and its worker.                                                                                                                                                                                                                                                                                                       |
 | `vimma/ui/`         | Vimma's own UI in the browser window: status bar, command line, help overlay, hints overlay, pickers, side panel, bookmarks panel, prompts, notices, the agent chat window, the theme (`theme-host.mts`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `vimma/workspaces/` | Workspaces as Firefox containers: the app's workspace definitions and their file, each window's tab membership and hidden tabs, and the `[[routes]]` rules that send a URL to a workspace.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -303,7 +303,7 @@ both on every import form (`import`, `ChromeUtils.importESModule`, lazy getter m
 ```
 
 A lower layer reaches a higher one through an observer topic, a callback or an interface object
-passed in, as `host/runners.mjs` is passed the host. The commands of higher folders the host runs
+passed in, as `host/runners.mts` is passed the host. The commands of higher folders the host runs
 (`:route add`, `:siteunbind --save` and `:sitebind --delete`, `:agent give`, the agent line following the conversations, the downloads
 picker's agent mark) come from `host/host-services.mjs`, which `vimma.js` fills, once,
 before the first window's host starts; so do the agent CLIs, the API keys and `config.toml`'s

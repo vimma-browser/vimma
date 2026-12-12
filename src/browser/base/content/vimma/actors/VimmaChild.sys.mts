@@ -38,7 +38,7 @@ import type { BlockMessage } from "./block.mjs";
 import type { PdfOutlineMessage, PdfStateMessage } from "./pdf-view.mjs";
 
 /**
- * A message the parent (host/VimmaParent.sys.mjs) sends this child, by name, with its data as
+ * A message the parent (host/VimmaParent.sys.mts) sends this child, by name, with its data as
  * the parent sends it. Each handler still checks what it reads, as before: the types say what
  * is sent, not what has been checked.
  */

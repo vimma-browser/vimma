@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The recorder of recorded site APIs (docs/specs/recorded-apis.md). `:api record <name>`
-// (host/api-ops.mjs) checks the refusals of behaviour 1, asks the question of behaviour 2, then
+// (host/api-ops.mts) checks the refusals of behaviour 1, asks the question of behaviour 2, then
 // starts a recording of the current tab's site; an agent's `vimma_api_record`
 // (ctl/agent-commands.mjs) starts one on its tab after the user's `y` (behaviours 46 to 52).
 // Either is a DevTools NetworkObserver that keeps only the script-made requests of the agent
@@ -1429,7 +1429,7 @@ export const ApiRecorder = {
       );
     }
     changed(r.name);
-    // `:api record stop` asks the diff in its own window (host/api-ops.mjs); quit asks nothing.
+    // `:api record stop` asks the diff in its own window (host/api-ops.mts); quit asks nothing.
     // A stop that held no list asks nothing: an earlier list of the name is not this one's.
     if (reason !== "command" && reason !== "quit" && list) {
       try {

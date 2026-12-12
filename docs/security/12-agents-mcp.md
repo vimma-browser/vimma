@@ -3758,7 +3758,7 @@ each time` (RA8), `r` on such a proposal, which keeps the writes it leaves unlab
   result or error (a click or fill it made before the key stays made). It looks only at the
   agent workspace's tabs the connection may name (M2): any other tab id gets the command's own
   refusal, so an agent cannot learn when the user logs in in another workspace or window. Only
-  the user's key arms it, in `host/runners.mjs`: no agent command, MCP tool or page message can
+  the user's key arms it, in `host/runners.mts`: no agent command, MCP tool or page message can
   (M91). A page can end it early only right after the user's own press in it: a script that
   moves focus out of the fields within 0.5 s of the user placing the caret in the field ends it,
   and its list may stay drawn (not covered); showing another document only holds it in

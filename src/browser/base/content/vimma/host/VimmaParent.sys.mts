@@ -12,7 +12,7 @@ import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 
-/** @import { InsertTrigger } from "../core/editable.mjs" */
+import type { InsertTrigger } from "../core/editable.mjs";
 
 const TRIGGERS = new Set(["focusin", "recheck"]);
 const MESSAGES = new Set(["Vimma:Focus", "Vimma:MouseSelection", "Vimma:Click", "Vimma:UserInput"]);
@@ -23,15 +23,11 @@ const BLOCK_REPORTS = new Map([
   ["Vimma:BlockGone", "gone"],
 ]);
 
-/**
- * @param {unknown} trigger
- * @returns {trigger is InsertTrigger}
- */
-const isTrigger = (trigger) => typeof trigger === "string" && TRIGGERS.has(trigger);
+const isTrigger = (trigger: unknown): trigger is InsertTrigger =>
+  typeof trigger === "string" && TRIGGERS.has(trigger);
 
 export class VimmaParent extends JSWindowActorParent {
-  /** @param {{ name: string, data: unknown }} msg */
-  receiveMessage(msg) {
+  receiveMessage(msg: { name: string; data: unknown }) {
     if (msg.name === "Vimma:AgentSkipped") {
       // An agent's click or submit was skipped in this frame (docs/specs/mcp-forms.md F16;
       // security.md M28): the tab's allowed submission is withdrawn. From any frame of the tab,
@@ -56,7 +52,7 @@ export class VimmaParent extends JSWindowActorParent {
     // the host hears only the frames of its block, with the documents they had (ElementFocus).
     const report = BLOCK_REPORTS.get(msg.name);
     if (report) {
-      VimmaHost.onBlockReport(/** @type {"moved" | "gone"} */ (report), bc, wg, data.gen);
+      VimmaHost.onBlockReport(report as "moved" | "gone", bc, wg, data.gen);
       return undefined;
     }
     if (msg.name === "Vimma:HoverEnded") {
@@ -90,7 +86,7 @@ export class VimmaParent extends JSWindowActorParent {
       // nothing: the status bar reads the tab's mode again, from the parent's own records
       // (keyboard-logins decision 8). Sent from a frame that no longer has focus, so before the
       // focus check below; a forged one only redraws the status bar.
-      const browser = /** @type {MozTabBrowser | null} */ (bc.top.embedderElement);
+      const browser = bc.top.embedderElement as MozTabBrowser | null;
       if (browser) VimmaHost.onFrameFocus(browser);
       return undefined;
     }
@@ -105,7 +101,7 @@ export class VimmaParent extends JSWindowActorParent {
     if (!wg.isInProcess && bc !== focused) return undefined;
     // A top context's embedder in the parent is its <browser>; the actor is only in the
     // `browsers` message manager group (VimmaActors.init): a tab's.
-    const browser = /** @type {MozTabBrowser | null} */ (bc.top.embedderElement);
+    const browser = bc.top.embedderElement as MozTabBrowser | null;
     if (msg.name === "Vimma:MouseSelection") {
       // The user selected text with the mouse in the focused frame: copy mode takes it.
       if (browser) VimmaHost.onMouseSelection(browser);

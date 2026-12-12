@@ -6,9 +6,5 @@
 src/browser/base/content/vimma/ctl/agent-commands.mjs
 src/browser/base/content/vimma/host/AgentGate.sys.mjs
 src/browser/base/content/vimma/host/VimmaHost.sys.mjs
-src/browser/base/content/vimma/host/VimmaParent.sys.mjs
-src/browser/base/content/vimma/host/api-ops.mjs
-src/browser/base/content/vimma/host/runners.mjs
-src/browser/base/content/vimma/host/window-state.mjs
 src/browser/base/content/vimma/services/ApiHost.sys.mjs
 src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs

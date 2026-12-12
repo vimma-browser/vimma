@@ -202,11 +202,11 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ctl/agent-waits.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-waits.mts");
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs": typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mjs");
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mjs");
-  "chrome://browser/content/vimma/host/VimmaParent.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaParent.sys.mjs");
+  "chrome://browser/content/vimma/host/VimmaParent.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaParent.sys.mts");
   "chrome://browser/content/vimma/host/addon-ops.mjs": typeof import("../src/browser/base/content/vimma/host/addon-ops.mts");
   "chrome://browser/content/vimma/host/agent-chat-ops.mjs": typeof import("../src/browser/base/content/vimma/host/agent-chat-ops.mts");
   "chrome://browser/content/vimma/host/agent-ui.mjs": typeof import("../src/browser/base/content/vimma/host/agent-ui.mts");
-  "chrome://browser/content/vimma/host/api-ops.mjs": typeof import("../src/browser/base/content/vimma/host/api-ops.mjs");
+  "chrome://browser/content/vimma/host/api-ops.mjs": typeof import("../src/browser/base/content/vimma/host/api-ops.mts");
   "chrome://browser/content/vimma/host/bookmark-actions.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-actions.mts");
   "chrome://browser/content/vimma/host/bookmark-ops.mjs": typeof import("../src/browser/base/content/vimma/host/bookmark-ops.mts");
   "chrome://browser/content/vimma/host/browser-ops.mjs": typeof import("../src/browser/base/content/vimma/host/browser-ops.mts");
@@ -243,7 +243,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/prompt-keys.mjs": typeof import("../src/browser/base/content/vimma/host/prompt-keys.mts");
   "chrome://browser/content/vimma/host/restart.mjs": typeof import("../src/browser/base/content/vimma/host/restart.mts");
   "chrome://browser/content/vimma/host/route-ops.mjs": typeof import("../src/browser/base/content/vimma/host/route-ops.mts");
-  "chrome://browser/content/vimma/host/runners.mjs": typeof import("../src/browser/base/content/vimma/host/runners.mjs");
+  "chrome://browser/content/vimma/host/runners.mjs": typeof import("../src/browser/base/content/vimma/host/runners.mts");
   "chrome://browser/content/vimma/host/scroll-area-ops.mjs": typeof import("../src/browser/base/content/vimma/host/scroll-area-ops.mts");
   "chrome://browser/content/vimma/host/site-keys-ops.mjs": typeof import("../src/browser/base/content/vimma/host/site-keys-ops.mts");
   "chrome://browser/content/vimma/host/sleep-ops.mjs": typeof import("../src/browser/base/content/vimma/host/sleep-ops.mts");
@@ -254,7 +254,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/urlbar-commands.mjs": typeof import("../src/browser/base/content/vimma/host/urlbar-commands.mts");
   "chrome://browser/content/vimma/host/urlbar-queries.mjs": typeof import("../src/browser/base/content/vimma/host/urlbar-queries.mts");
   "chrome://browser/content/vimma/host/whats-new-ops.mjs": typeof import("../src/browser/base/content/vimma/host/whats-new-ops.mts");
-  "chrome://browser/content/vimma/host/window-state.mjs": typeof import("../src/browser/base/content/vimma/host/window-state.mjs");
+  "chrome://browser/content/vimma/host/window-state.mjs": typeof import("../src/browser/base/content/vimma/host/window-state.mts");
   "chrome://browser/content/vimma/host/workspace-ops.mjs": typeof import("../src/browser/base/content/vimma/host/workspace-ops.mts");
   "chrome://browser/content/vimma/omarchy/OmarchyHook.sys.mjs": typeof import("../src/browser/base/content/vimma/omarchy/OmarchyHook.sys.mts");
   "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mts");

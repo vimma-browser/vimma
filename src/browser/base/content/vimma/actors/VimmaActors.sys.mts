@@ -195,7 +195,7 @@ let step = SCROLL_STEP_DEFAULT;
 export const VimmaActors = {
   /**
    * Registers the actor pair once per process; vimma.js calls this before VimmaHost.init.
-   * @param parentURI  the parent actor's module, host/VimmaParent.sys.mjs: it lives in
+   * @param parentURI  the parent actor's module, host/VimmaParent.sys.mts: it lives in
    *   host/, a higher layer that this folder does not name (ADR-026), so vimma.js passes it in
    * @throws {TypeError} unless `parentURI` is a host/ system module's chrome:// URL, before
    *   anything is registered, so a later call with the right one still registers the pair

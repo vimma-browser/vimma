@@ -1,4 +1,4 @@
-## 13. Page modes (`host/VimmaParent.sys.mjs`, `host/VimmaHost.sys.mjs`, `host/edit-keys.mts`)
+## 13. Page modes (`host/VimmaParent.sys.mts`, `host/VimmaHost.sys.mjs`, `host/edit-keys.mts`)
 
 Whether a key is Vimma's or the page's depends on the tab's mode, which the content actor's focus
 reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md),
@@ -148,7 +148,7 @@ embed.
   leaves the keys to the page.
   [`j_scrolls_the_cookie_settings_list_not_the_page_behind`](../../tests/browser/browser_vimma_insert_scroll.js),
   [`j_scrolls_the_page_past_a_fixed_element_that_is_no_scrolling_layer`](../../tests/browser/browser_vimma_insert_scroll.js)
-- K9. A normal tab **must** have the actor's parent side (`host/VimmaParent.sys.mjs`), where
+- K9. A normal tab **must** have the actor's parent side (`host/VimmaParent.sys.mts`), where
   content-process messages enter the parent process: without it every page report would be
   dropped in silence. It loads from the URL `vimma.js` hands `VimmaActors.register`, which
   **must** refuse, before registering anything, a URL that is not a `host/` system module, and
