@@ -21,25 +21,28 @@ import {
 import { HostServices } from "./host-services.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
 
-/** @import { Keymap } from "../core/keymap.mjs" */
+import type { Keymap } from "../core/keymap.mjs";
 
 /** The keys `:siteunbind` gave until restart, by table: in memory only (decision 6). */
 export const TemporarySiteUnbinds = createTemporarySiteUnbinds();
 
-/**
- * What the commands need of the host.
- * @typedef {object} SiteKeysHost
- * @property {() => Keymap} baseKeymap  config.toml's keymap, without the keys until restart
- * @property {() => void} siteUnbindsChanged  compile TemporarySiteUnbinds into every window's keymap
- */
+/** What the commands need of the host. */
+interface SiteKeysHost {
+  /** config.toml's keymap, without the keys until restart */
+  baseKeymap: () => Keymap;
+  /** compile TemporarySiteUnbinds into every window's keymap */
+  siteUnbindsChanged: () => void;
+}
 
 /**
  * The selected tab's `[sites]` table, or why there is none (decision 5): about:, file:, data:
  * and other pages without a host have no site, and the PDF viewer keeps Vimma's keys.
- * @param {BrowserWindow} win @param {string} command @param {Keymap} base
- * @returns {{ table: string } | { refused: string }}
  */
-function selectedSite(win, command, base) {
+function selectedSite(
+  win: BrowserWindow,
+  command: string,
+  base: Keymap,
+): { table: string } | { refused: string } {
   const browser = win.gBrowser?.selectedBrowser;
   if (!browser) return { refused: `:${command}: no page is selected` };
   if (PdfOps.context(browser) === "pdf") {
@@ -55,13 +58,15 @@ function selectedSite(win, command, base) {
 
 /**
  * `:siteunbind [--save] [<key> …]` and `:sitebind [--delete] <key> …`.
- * @param {SiteKeysHost} host
- * @param {{ win: BrowserWindow, private: boolean }} state
- * @param {"siteunbind" | "sitebind"} command
- * @param {string | undefined} text
- * @param {(text: string, error?: boolean) => void} say  the notice, now or once written
+ * @param say  the notice, now or once written
  */
-export function runSiteKeys(host, state, command, text, say) {
+export function runSiteKeys(
+  host: SiteKeysHost,
+  state: { win: BrowserWindow; private: boolean },
+  command: "siteunbind" | "sitebind",
+  text: string | undefined,
+  say: (text: string, error?: boolean) => void,
+) {
   const base = host.baseKeymap();
   const parsed = parseSiteKeysCommand(command, text, base);
   if (parsed.kind === "refuse") return say(parsed.text, true);
@@ -105,8 +110,7 @@ export function runSiteKeys(host, state, command, text, say) {
         if (temp.remove(table, keys).length) host.siteUnbindsChanged();
         return say(unbindMessage(table, r.added, r.already, "saved"));
       },
-      (/** @type {unknown} */ e) =>
-        say(`:siteunbind --save: ${/** @type {Error} */ (e).message}`, true),
+      (e: unknown) => say(`:siteunbind --save: ${(e as Error).message}`, true),
     );
     return undefined;
   }
@@ -131,8 +135,7 @@ export function runSiteKeys(host, state, command, text, say) {
         bound.length === 0,
       );
     },
-    (/** @type {unknown} */ e) =>
-      say(`:sitebind --delete: ${/** @type {Error} */ (e).message}`, true),
+    (e: unknown) => say(`:sitebind --delete: ${(e as Error).message}`, true),
   );
   return undefined;
 }
@@ -140,10 +143,8 @@ export function runSiteKeys(host, state, command, text, say) {
 /**
  * `:sitebind`'s Tab completion (decision 9): `--delete`, then the selected site's keys, those
  * until restart first; nothing on a page without a site.
- * @param {BrowserWindow} win @param {Keymap} base
- * @returns {string[]}
  */
-export function siteBindCompletions(win, base) {
+export function siteBindCompletions(win: BrowserWindow, base: Keymap): string[] {
   const site = selectedSite(win, "sitebind", base);
   if ("refused" in site) return ["--delete"];
   const keys = [...TemporarySiteUnbinds.keys(site.table), ...base.siteKeys(site.table)];

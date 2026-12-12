@@ -14,18 +14,21 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { HostServices } from "./host-services.mjs";
 import { openUrl } from "./tab-ops.mjs";
 
-/** @import { Workspaces } from "../core/workspaces.mjs" */
+import type { Workspaces } from "../core/workspaces.mjs";
 
 export const ROUTE_USAGE = ":route, :route add [workspace], :route move";
 
 /**
  * `:route [add [workspace] | move]`.
- * @param {BrowserWindow} win
- * @param {string} text  the command's argument, "" without one
- * @param {(text: string) => void} say  the notice, for what is known only later
- * @returns {string | null} the notice to show now, or null
+ * @param text  the command's argument, "" without one
+ * @param say  the notice, for what is known only later
+ * @returns the notice to show now, or null
  */
-export function runRoute(win, text, say) {
+export function runRoute(
+  win: BrowserWindow,
+  text: string,
+  say: (text: string) => void,
+): string | null {
   const [verb = "", ...rest] = text.trim().split(/\s+/);
   const ww = WindowWorkspaces.get(win);
   const gBrowser = win.gBrowser;
@@ -43,12 +46,15 @@ export function runRoute(win, text, say) {
 }
 
 /**
- * @param {Workspaces} model  the window's workspaces
- * @param {MozTabbrowserTab} tab
- * @param {string} name  the workspace, "" for the current one
- * @param {(text: string) => void} say
+ * @param model  the window's workspaces
+ * @param name  the workspace, "" for the current one
  */
-function addRoute(model, tab, name, say) {
+function addRoute(
+  model: Workspaces,
+  tab: MozTabbrowserTab,
+  name: string,
+  say: (text: string) => void,
+) {
   const domain = routeDomainFor(tab.linkedBrowser.currentURI?.spec ?? "");
   if (!domain) return ":route add: only for http and https pages";
   const target = name ? findWorkspace(model, workspaceRefFor(model, name)) : null;
@@ -64,20 +70,22 @@ function addRoute(model, tab, name, say) {
   }
   // ConfigHost's, which vimma.js provides: config/ sits above the host (ADR-026).
   HostServices.addRoute({ domain, workspace }).then(
-    (/** @type {{ error: string } | { added: string }} */ r) =>
+    (r: { error: string } | { added: string }) =>
       say(
         "error" in r ? `:route add: ${r.error}` : `added: ${domain} → "${workspace}" (${r.added})`,
       ),
-    (/** @type {unknown} */ e) => say(`:route add: ${/** @type {Error} */ (e).message}`),
+    (e: unknown) => say(`:route add: ${(e as Error).message}`),
   );
   return null;
 }
 
 /**
- * @param {NonNullable<ReturnType<typeof WindowWorkspaces.get>>} ww  the window's workspaces
- * @param {MozTabbrowserTab} tab
+ * @param ww  the window's workspaces
  */
-function moveByRoute(ww, tab) {
+function moveByRoute(
+  ww: NonNullable<ReturnType<typeof WindowWorkspaces.get>>,
+  tab: MozTabbrowserTab,
+) {
   const hit = WorkspaceRouter.matchTab(tab);
   if (!hit) return ":route move: no rule matches this page";
   if (hit.workspace.userContextId === tab.userContextId) {

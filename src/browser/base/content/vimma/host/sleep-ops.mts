@@ -16,38 +16,36 @@ import {
 import { TabSleep } from "../services/TabSleep.sys.mjs";
 import { selectableTabs } from "./tab-ops.mjs";
 
-/** @import { Action } from "../core/dispatcher.mjs" */
-/** @import { SleepOutcome } from "../core/tabsleep.mjs" */
+import type { Action } from "../core/dispatcher.mjs";
+import type { SleepOutcome } from "../core/tabsleep.mjs";
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
-/** @typedef {MozTabbrowserTab} Tab */
+type Tab = MozTabbrowserTab;
 
-/** @param {BrowserWindow} win */
-const isPrivate = (win) => lazy.PrivateBrowsingUtils.isWindowPrivate(win);
+const isPrivate = (win: BrowserWindow) => lazy.PrivateBrowsingUtils.isWindowPrivate(win);
 
-/** `:sleep`'s report of `outcomes`. @param {readonly SleepOutcome[]} outcomes */
-const report = (outcomes) => sleepReport(outcomeReport(outcomes));
+/** `:sleep`'s report of `outcomes`. */
+const report = (outcomes: readonly SleepOutcome[]) => sleepReport(outcomeReport(outcomes));
 
 /**
  * `tab.sleep`: this workspace's tabs, `all` (every normal window's), or tab N by the number
  * `{N}gt` uses (`action.count`); `text` is N as typed, for "no tab N". Resolves to the notice.
- * @param {BrowserWindow} win
- * @param {Action} action
- * @param {string} [text]
- * @returns {Promise<string>}
  */
-export async function sleepCommand(win, action, text) {
+export async function sleepCommand(
+  win: BrowserWindow,
+  action: Action,
+  text?: string,
+): Promise<string> {
   if (isPrivate(win)) return PRIVATE_SLEEP_TEXT;
   if (text === "all") {
-    /** @type {{ win: BrowserWindow, tab: Tab }[]} */
-    const all = [];
+    const all: { win: BrowserWindow; tab: Tab }[] = [];
     for (const w of Services.wm.getEnumerator("navigator:browser")) {
       if (w.closed || !w.gBrowser || isPrivate(w)) continue;
-      for (const tab of /** @type {Tab[]} */ (w.gBrowser.tabs)) {
+      for (const tab of w.gBrowser.tabs as Tab[]) {
         if (!tab.closing) all.push({ win: w, tab });
       }
     }
@@ -71,11 +69,11 @@ export async function sleepCommand(win, action, text) {
 /**
  * The side panel's `z`: `rows`' tabs, each named as `:sleep N` names one (decision 14), said by
  * its row number. Resolves to the notice.
- * @param {BrowserWindow} win
- * @param {readonly { tab: Tab, number: number }[]} rows
- * @returns {Promise<string>}
  */
-export async function sleepRows(win, rows) {
+export async function sleepRows(
+  win: BrowserWindow,
+  rows: readonly { tab: Tab; number: number }[],
+): Promise<string> {
   if (isPrivate(win)) return PRIVATE_SLEEP_TEXT;
   const outcomes = await TabSleep.sleepTabs(
     rows.map(({ tab }) => ({ win, tab })),

@@ -19,10 +19,10 @@ import {
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { setSitePopups } from "./permission-ops.mjs";
 
-/** @import { PopupItem } from "../core/popups.mjs" */
-/** @import { AnyItem } from "../core/picker.mjs" */
+import type { PopupItem } from "../core/popups.mjs";
+import type { AnyItem } from "../core/picker.mjs";
 
-const lazy = /** @type {Lazy<"PopupAndRedirectBlockerObserver">} */ ({});
+const lazy = {} as Lazy<"PopupAndRedirectBlockerObserver">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PopupAndRedirectBlockerObserver: "resource:///modules/PopupAndRedirectBlockerObserver.sys.mjs",
 });
@@ -36,10 +36,16 @@ const SHOW_PREF = "privacy.popups.showBrowserMessage";
  * What the picker last listed, per window: the browser it read, its page's principal and
  * Firefox's own records, which a row's id indexes. The picker closes when the tab changes but not
  * when the page navigates, so a row runs only while the principal is the one listed.
- * @type {WeakMap<BrowserWindow, { browser: MozBrowser, principal: nsIPrincipal,
- *   popups: BlockedPopup[], redirect: BlockedRedirect | null }>}
  */
-const listed = new WeakMap();
+const listed: WeakMap<
+  BrowserWindow,
+  {
+    browser: MozBrowser;
+    principal: nsIPrincipal;
+    popups: BlockedPopup[];
+    redirect: BlockedRedirect | null;
+  }
+> = new WeakMap();
 
 /** The permission manager, which types/firefox.d.ts does not describe. */
 const perms = () => Services.perms;
@@ -51,25 +57,21 @@ const perms = () => Services.perms;
  */
 export const popupLocked = () => Services.prefs.prefIsLocked(LOCK_PREF);
 
-/** @param {BrowserWindow} win */
-const gBrowserOf = (win) => win.gBrowser;
+const gBrowserOf = (win: BrowserWindow) => win.gBrowser;
 
 /**
  * Whether the selected tab is in the agent workspace, whose pages get no permissions
  * (docs/security/12-agents-mcp.md M10).
- * @param {BrowserWindow} win
  */
-export function inAgentTab(win) {
+export function inAgentTab(win: BrowserWindow) {
   return WorkspaceStore.isAgentContainer(gBrowserOf(win)?.selectedTab?.userContextId);
 }
 
 /**
  * The site's own pop-up permission, if it has one. Read exactly: SitePermissions reports a site
  * without one as blocked, Firefox's default for pop-ups.
- * @param {MozBrowser} browser
- * @returns {"allow" | "block" | null}
  */
-function sitePermission(browser) {
+function sitePermission(browser: MozBrowser): "allow" | "block" | null {
   const principal = browser?.contentPrincipal;
   if (!principal?.isContentPrincipal) return null;
   const action = perms().testExactPermissionFromPrincipal(principal, "popup");
@@ -80,15 +82,14 @@ function sitePermission(browser) {
 /**
  * Allows the site's pop-ups without the bar, as the bar's allow does: the permission, then what
  * was blocked opens. The bar's own path (toggleAllowPopupsForSite) needs the bar to remove.
- * @param {MozBrowser} browser
  */
-function allowSite(browser) {
+function allowSite(browser: MozBrowser) {
   if (!setSitePopups(browser, "allow")) return;
   const blocker = browser.popupAndRedirectBlocker;
   blocker
     ?.unblockAllPopups()
     .then(() => blocker.unblockFirstRedirect())
-    .catch((/** @type {unknown} */ e) => console.error("vimma: pop-ups", e));
+    .catch((e: unknown) => console.error("vimma: pop-ups", e));
 }
 
 /**
@@ -96,9 +97,8 @@ function allowSite(browser) {
  * address's display host, else the address itself (about: pages). Firefox's menu means to
  * prefer the principal's but reads `browser.isContentPrincipal`, which a <browser> does not
  * have (PopupAndRedirectBlockerObserver.sys.mjs), so it always names the address; so does this.
- * @param {MozBrowser} browser
  */
-function siteOf(browser) {
+function siteOf(browser: MozBrowser) {
   const uri = browser.currentURI;
   try {
     return uri?.asciiHost ? uri.displayHost : (uri?.spec ?? "");
@@ -110,10 +110,8 @@ function siteOf(browser) {
 /**
  * The picker's rows for the selected page, read from its pop-up blocker. Empty when nothing is
  * blocked or the tab is the agent workspace's.
- * @param {BrowserWindow} win
- * @returns {Promise<PopupItem[]>}
  */
-export async function popupPickerItems(win) {
+export async function popupPickerItems(win: BrowserWindow): Promise<PopupItem[]> {
   listed.delete(win);
   if (inAgentTab(win)) return [];
   const browser = gBrowserOf(win)?.selectedBrowser;
@@ -140,11 +138,9 @@ export async function popupPickerItems(win) {
 
 /**
  * Why the picker does not open on this page, or null when it has rows to show.
- * @param {BrowserWindow} win
- * @param {readonly AnyItem[]} items  the rows popupPickerItems gave
- * @returns {string | null}
+ * @param items  the rows popupPickerItems gave
  */
-export function popupRefusal(win, items) {
+export function popupRefusal(win: BrowserWindow, items: readonly AnyItem[]): string | null {
   if (inAgentTab(win)) return AGENT_REFUSED;
   return items.length ? null : NOTHING_BLOCKED;
 }
@@ -154,10 +150,8 @@ export function popupRefusal(win, items) {
  * principal changed (a navigation under the open picker must not land Allow on another site) or
  * in the agent workspace. The observer's methods read only the event's window, so a stand-in
  * event runs them exactly as the bar's menu does.
- * @param {BrowserWindow} win
- * @param {string} id
  */
-export function runPopupRow(win, id) {
+export function runPopupRow(win: BrowserWindow, id: string) {
   const op = parsePopupId(id);
   const snapshot = listed.get(win);
   listed.delete(win);
@@ -206,10 +200,8 @@ export function runPopupRow(win, id) {
 /**
  * The selected browser's pop-up blocked bar, or null (each split pane has its own notification
  * box; the focused pane's browser is the selected one).
- * @param {BrowserWindow} win
- * @returns {MozNotificationMessage | null}
  */
-export function popupBar(win) {
+export function popupBar(win: BrowserWindow): MozNotificationMessage | null {
   const gBrowser = gBrowserOf(win);
   const box = gBrowser?.readNotificationBox?.(gBrowser.selectedBrowser);
   return box?.getNotificationWithValue(BAR) ?? null;
@@ -219,10 +211,8 @@ export function popupBar(win) {
  * The selected browser's notification bar the keys answer, or null: its pop-up blocked bar,
  * else the one shown last, on top of the others (the box's `currentNotification`), such as
  * a private window's "Site looks broken? Reload" (docs/specs/notification-bars.md).
- * @param {BrowserWindow} win
- * @returns {MozNotificationMessage | null}
  */
-export function pageBar(win) {
+export function pageBar(win: BrowserWindow): MozNotificationMessage | null {
   const gBrowser = gBrowserOf(win);
   const box = gBrowser?.readNotificationBox?.(gBrowser.selectedBrowser);
   const bar = box?.getNotificationWithValue(BAR) ?? box?.currentNotification ?? null;
@@ -231,9 +221,8 @@ export function pageBar(win) {
 
 /**
  * Whether `bar` is the pop-up blocked bar, with keys of its own (popupBarKey).
- * @param {MozNotificationMessage} bar
  */
-export const isPopupBar = (bar) => bar.getAttribute("value") === BAR;
+export const isPopupBar = (bar: MozNotificationMessage) => bar.getAttribute("value") === BAR;
 
 /**
  * Answers the selected page's bar as its own controls do. `allow` is the options menu's "Allow
@@ -241,16 +230,14 @@ export const isPopupBar = (bar) => bar.getAttribute("value") === BAR;
  * block in the site's permission, then closes the bar; it is written as the pickers' block rows
  * write it (setSitePopups), so `:popups` and `:site` can undo it. `close` is the bar's close
  * button: no permission changes, and Firefox does not show the bar again for this page.
- * @param {BrowserWindow} win
- * @param {"allow" | "block" | "close"} kind
  */
-export function answerPopupBar(win, kind) {
+export function answerPopupBar(win: BrowserWindow, kind: "allow" | "block" | "close") {
   const bar = popupBar(win);
   if (!bar || inAgentTab(win)) return;
   if (kind === "allow") {
     lazy.PopupAndRedirectBlockerObserver.toggleAllowPopupsForSite({
       originalTarget: { documentGlobal: win },
-    }).catch((/** @type {unknown} */ e) => console.error("vimma: pop-ups", e));
+    }).catch((e: unknown) => console.error("vimma: pop-ups", e));
     return;
   }
   if (kind === "block") setSitePopups(gBrowserOf(win).selectedBrowser, "block");
@@ -259,11 +246,9 @@ export function answerPopupBar(win, kind) {
 
 /**
  * The status bar's cue for the selected page: the bar's, or the way to undo a block.
- * @param {BrowserWindow} win
- * @param {string | null} hint  the bar's keys line once armed (PromptKeys.popupHint)
- * @returns {string | null}
+ * @param hint  the bar's keys line once armed (PromptKeys.popupHint)
  */
-export function popupStatus(win, hint) {
+export function popupStatus(win: BrowserWindow, hint: string | null): string | null {
   return popupCue({
     bar: !!popupBar(win),
     hint,
