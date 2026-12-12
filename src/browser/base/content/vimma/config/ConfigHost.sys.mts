@@ -282,7 +282,7 @@ function apply(next: ActiveConfig, text: string) {
   PrivateSwap.configure(config.private.placement);
   CloseLastTab.configure(config.tabs.closeLast);
   // A file with errors keeps the saved-password prefs in force even before any good read
-  // (Passwords.sys.mjs): the defaults would turn saving and fill on load back on.
+  // (Passwords.sys.mts): the defaults would turn saving and fill on load back on.
   Passwords.configure(fallback ? null : config.passwords);
   PanelNumbers.set(config.panel.numbers);
   VimmaActors.setScrollStep(config.scroll.step);

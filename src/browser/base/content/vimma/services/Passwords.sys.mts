@@ -5,7 +5,7 @@
 // `[passwords]` in config.toml (docs/specs/password-storage.md): Firefox's own password saving
 // and fill on page load, one pref each, and the login key's manager and fill command
 // (docs/specs/keyboard-logins.md), kept in memory. The prefs are set on the default branch
-// (decision 2), as `[tabs] sleep_on_low_memory` is (TabSleep.sys.mjs): nothing is written to the
+// (decision 2), as `[tabs] sleep_on_low_memory` is (TabSleep.sys.mts): nothing is written to the
 // signon prefs' user values, removing the key brings back Firefox's default, and a value set in
 // Settings or about:config is a user value that wins. LoginHelper adds an observer for the whole
 // `signon.` branch in its init (LoginHelper.sys.mjs:434), so the next form follows without a

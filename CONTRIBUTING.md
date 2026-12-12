@@ -456,9 +456,10 @@ JSDoc to `.mts`, one slice per pull request (#2174,
 `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, thirty-six modules of `host/` (its
 leaf modules and its tab, page, find, prompt, update notice and MCP switch modules) and all of
 `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its content-process leaf
-modules, its page reading modules and the agent's page work), the API tokens, recorder, request
-channel and index worker of `services/` (`ApiKeys.sys.mts`, `ApiRecorder.sys.mts`, `api-net.mts` and
-the ChromeWorker `api-index-worker.mts`), and the agent command helpers of `ctl/` (the tab model
+modules, its page reading modules and the agent's page work), every module of `services/` but
+`ApiHost.sys.mjs` (the process services, such as `AppLauncher.sys.mts`, `TabSleep.sys.mts` and
+`end-process.mts`, and the API tokens, recorder, request channel and index worker: `ApiKeys.sys.mts`,
+`ApiRecorder.sys.mts`, `api-net.mts` and the ChromeWorker `api-index-worker.mts`), and the agent command helpers of `ctl/` (the tab model
 `agent-tabs.mts`, the task sites `agent-sites.mts`, the refusals, waits and steps, and
 `AgentConsole.sys.mts`, `AgentShot.sys.mts` and `AgentPages.sys.mts`) are converted; every other
 module is still `.mjs` with JSDoc and is listed in `tools/test/browser-mjs-allowlist.txt`.
