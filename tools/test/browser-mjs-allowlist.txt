@@ -8,11 +8,6 @@ src/browser/base/content/vimma/actors/VimmaActors.sys.mjs
 src/browser/base/content/vimma/actors/VimmaChild.sys.mjs
 src/browser/base/content/vimma/actors/agent-fields.mjs
 src/browser/base/content/vimma/actors/agent-page.mjs
-src/browser/base/content/vimma/actors/block.mjs
-src/browser/base/content/vimma/actors/caret.mjs
-src/browser/base/content/vimma/actors/link-at.mjs
-src/browser/base/content/vimma/actors/page-scroll.mjs
-src/browser/base/content/vimma/actors/pdf-view.mjs
 src/browser/base/content/vimma/ctl/AgentAct.sys.mjs
 src/browser/base/content/vimma/ctl/AgentConsole.sys.mjs
 src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs

@@ -12,14 +12,14 @@ import { findChar, firstNonBlank, textMotion, wordObject } from "../core/motions
 import { textAround } from "./text-model.mjs";
 import { blockRangeAt, drawnBetween } from "./block.mjs";
 
-/** @import { FindKind } from "../core/motions.mjs" */
-/** @import { Point } from "./text-model.mjs" */
+import type { FindKind } from "../core/motions.mjs";
+import type { Point } from "./text-model.mjs";
 
-/**
- * Layout motions: [nsISelectionController method, forward].
- * @type {Readonly<Record<string, ["characterMove" | "lineMove" | "wordMove" | "intraLineMove" | "completeMove" | "paragraphMove", boolean]>>}
- */
-const MOVES = Object.freeze({
+type LayoutMethod =
+  "characterMove" | "lineMove" | "wordMove" | "intraLineMove" | "completeMove" | "paragraphMove";
+
+/** Layout motions: [nsISelectionController method, forward]. */
+const MOVES: Readonly<Record<string, [LayoutMethod, boolean]>> = Object.freeze({
   left: ["characterMove", false],
   right: ["characterMove", true],
   up: ["lineMove", false],
@@ -36,9 +36,8 @@ const MOVES = Object.freeze({
 /**
  * Text motions (core motions.ts): whether the target is right after a character (prefer the
  * end of the node before it) or right before one.
- * @type {Readonly<Record<string, boolean>>}
  */
-const TEXT_MOVES = Object.freeze({
+const TEXT_MOVES: Readonly<Record<string, boolean>> = Object.freeze({
   word_end: true,
   word_end_backward: true,
   bigword_end: true,
@@ -46,8 +45,7 @@ const TEXT_MOVES = Object.freeze({
   bigword_backward: false,
 });
 /** Find ops, with their Vim key. They need a `char`. */
-/** @type {Readonly<Record<string, FindKind>>} */
-const FINDS = Object.freeze({
+const FINDS: Readonly<Record<string, FindKind>> = Object.freeze({
   find_forward: "f",
   find_backward: "F",
   till_forward: "t",
@@ -81,14 +79,12 @@ const REACH_PER_COUNT = 64;
 /**
  * Whether `data` is a well-formed copy-mode message: a known op, a count that is a positive
  * safe integer when present, and for a find op (only) a `char` of one code point.
- * @param {unknown} data
- * @returns {data is { op: string, count?: number, char?: string }}
  */
-export function isCaretMessage(data) {
+export function isCaretMessage(
+  data: unknown,
+): data is { op: string; count?: number; char?: string } {
   if (!data || typeof data !== "object") return false;
-  const { op, count, char } = /** @type {{ op?: unknown, count?: unknown, char?: unknown }} */ (
-    data
-  );
+  const { op, count, char } = data as { op?: unknown; count?: unknown; char?: unknown };
   if (typeof op !== "string") return false;
   const known =
     Object.hasOwn(MOVES, op) || Object.hasOwn(TEXT_MOVES, op) || Object.hasOwn(FINDS, op);
@@ -96,16 +92,14 @@ export function isCaretMessage(data) {
   if (Object.hasOwn(FINDS, op)) {
     if (typeof char !== "string" || [...char].length !== 1) return false;
   } else if (char !== undefined) return false;
-  return count === undefined || (Number.isSafeInteger(count) && /** @type {number} */ (count) > 0);
+  return count === undefined || (Number.isSafeInteger(count) && (count as number) > 0);
 }
 
 /**
  * The first point of text inside the viewport, in document order: where the caret goes when
  * no selection is on screen.
- * @param {Window} win
- * @returns {{ node: Node, offset: number } | null}
  */
-function firstTextOnScreen(win) {
+function firstTextOnScreen(win: Window): { node: Node; offset: number } | null {
   const doc = win.document;
   if (!doc.body) return null;
   const walker = doc.createTreeWalker(doc.body, SHOW_TEXT);
@@ -126,33 +120,29 @@ function firstTextOnScreen(win) {
 
 /**
  * Whether the selection's first range is at least partly on screen (a collapsed one too).
- * @param {Selection} sel
- * @param {Window} win
  */
-function selectionOnScreen(sel, win) {
+function selectionOnScreen(sel: Selection, win: Window) {
   if (!sel.rangeCount) return false;
   const r = sel.getRangeAt(0).getBoundingClientRect();
   return r.height > 0 && r.bottom > 0 && r.top < win.innerHeight;
 }
 
-/** @param {Selection} sel */
-const focusOf = (sel) => /** @type {Point} */ ({ node: sel.focusNode, offset: sel.focusOffset });
-/** @param {Selection} sel */
-const anchorOf = (sel) => /** @type {Point} */ ({ node: sel.anchorNode, offset: sel.anchorOffset });
+const focusOf = (sel: Selection) => ({ node: sel.focusNode, offset: sel.focusOffset }) as Point;
+const anchorOf = (sel: Selection) => ({ node: sel.anchorNode, offset: sel.anchorOffset }) as Point;
 
 /**
  * Whether point `a` is after point `b` in the document.
- * @param {Document} doc
- * @param {Point} a
- * @param {Point} b
  */
-function isAfter(doc, a, b) {
+function isAfter(doc: Document, a: Point, b: Point) {
   const r = doc.createRange();
   r.setStart(b.node, b.offset);
   return r.comparePoint(a.node, a.offset) > 0;
 }
 
-/** @typedef {{ start: Point, end: Point }} Line */
+interface Line {
+  start: Point;
+  end: Point;
+}
 
 /** One frame's copy mode. */
 export class Caret {
@@ -163,20 +153,20 @@ export class Caret {
   /**
    * Line-wise selection (`V`): the anchor's line and the focus's line, whole. Null when the
    * selection is character-wise.
-   * @type {{ a: Line, f: Line } | null}
    */
-  linewise = null;
+  linewise: { a: Line; f: Line } | null = null;
 
   /**
    * Runs a checked message. Replies: `enter` and motions true when done, false when copy mode
    * is not on here (the page navigated since) or there is no text on screen; `yank` and
    * `yank_lines` the copied text, "" for none; the others true.
-   * @param {Window} win
-   * @param {nsISelectionController} selCon  the frame's
-   * @param {{ op: string, count?: number, char?: string }} msg
-   * @returns {boolean | string}
+   * @param selCon  the frame's
    */
-  run(win, selCon, { op, count = 1, char }) {
+  run(
+    win: Window,
+    selCon: nsISelectionController,
+    { op, count = 1, char }: { op: string; count?: number; char?: string },
+  ): boolean | string {
     const sel = win.getSelection();
     if (!sel) return false;
     switch (op) {
@@ -256,8 +246,8 @@ export class Caret {
           const after = TEXT_MOVES[op] === true;
           this.#textMove(win, sel, n, (text, at) => textMotion(text, at, op, n), after);
         } else {
-          const kind = /** @type {FindKind} */ (FINDS[op]);
-          const find = { kind, char: /** @type {string} */ (char) };
+          const kind = FINDS[op] as FindKind;
+          const find = { kind, char: char as string };
           this.#textMove(
             win,
             sel,
@@ -282,14 +272,9 @@ export class Caret {
    * reach the next paragraph instead of staying put. Firefox's paragraph edge is the edge of the
    * paragraph's text node, so from the last character drawn it moves only over the source's
    * white space after it: a move that passes no drawn text also counts as staying put.
-   * @param {Window} win
-   * @param {Selection} sel
-   * @param {nsISelectionController} selCon
-   * @param {string} op
-   * @param {number} n
    */
-  #layoutMove(win, sel, selCon, op, n) {
-    const [method, forward] = /** @type {(typeof MOVES)[string]} */ (MOVES[op]);
+  #layoutMove(win: Window, sel: Selection, selCon: nsISelectionController, op: string, n: number) {
+    const [method, forward] = MOVES[op] as (typeof MOVES)[string];
     for (let i = 0; i < n; i++) {
       const before = focusOf(sel);
       try {
@@ -307,15 +292,18 @@ export class Caret {
   /**
    * A text motion: `target` gets the text around the caret and the caret's index in it, and
    * returns where the caret goes (null: it stays).
-   * @param {Window} win
-   * @param {Selection} sel
-   * @param {number} n  the count, for how much text to look at
-   * @param {(text: string, at: number) => number | null} target
-   * @param {boolean} afterChar  the target follows a character (e, f): it ends that node
+   * @param n  the count, for how much text to look at
+   * @param afterChar  the target follows a character (e, f): it ends that node
    */
-  #textMove(win, sel, n, target, afterChar) {
+  #textMove(
+    win: Window,
+    sel: Selection,
+    n: number,
+    target: (text: string, at: number) => number | null,
+    afterChar: boolean,
+  ) {
     const reach = REACH + n * REACH_PER_COUNT;
-    const model = textAround(win, /** @type {Node} */ (sel.focusNode), sel.focusOffset, reach);
+    const model = textAround(win, sel.focusNode as Node, sel.focusOffset, reach);
     if (!model) return;
     const to = target(model.text, model.at);
     if (to === null || to === model.at) return;
@@ -328,12 +316,8 @@ export class Caret {
   /**
    * The visual line through `p`, by Firefox's line motions; the selection is left collapsed at
    * the line's end.
-   * @param {Selection} sel
-   * @param {nsISelectionController} selCon
-   * @param {Point} p
-   * @returns {Line}
    */
-  #lineOf(sel, selCon, p) {
+  #lineOf(sel: Selection, selCon: nsISelectionController, p: Point): Line {
     sel.collapse(p.node, p.offset);
     selCon.intraLineMove(false, false);
     const start = focusOf(sel);
@@ -343,11 +327,9 @@ export class Caret {
 
   /**
    * Sets the line-wise selection from the anchor line through the focus line.
-   * @param {Window} win
-   * @param {Selection} sel
    */
-  #applyLines(win, sel) {
-    const lw = /** @type {{ a: Line, f: Line }} */ (this.linewise);
+  #applyLines(win: Window, sel: Selection) {
+    const lw = this.linewise as { a: Line; f: Line };
     const down = !isAfter(win.document, lw.a.start, lw.f.start);
     const [base, extent] = down ? [lw.a.start, lw.f.end] : [lw.a.end, lw.f.start];
     sel.setBaseAndExtent(base.node, base.offset, extent.node, extent.offset);
@@ -355,12 +337,9 @@ export class Caret {
 
   /**
    * After a motion in a line-wise selection: the focus's whole line joins it.
-   * @param {Window} win
-   * @param {Selection} sel
-   * @param {nsISelectionController} selCon
    */
-  #snapLines(win, sel, selCon) {
-    const lw = /** @type {{ a: Line, f: Line }} */ (this.linewise);
+  #snapLines(win: Window, sel: Selection, selCon: nsISelectionController) {
+    const lw = this.linewise as { a: Line; f: Line };
     lw.f = this.#lineOf(sel, selCon, focusOf(sel));
     this.#applyLines(win, sel);
   }
@@ -368,15 +347,12 @@ export class Caret {
   /**
    * `V`: a line-wise selection over the lines of the caret or of the current selection; `V` in
    * one drops it, as `v` drops a character-wise one.
-   * @param {Window} win
-   * @param {Selection} sel
-   * @param {nsISelectionController} selCon
    */
-  #line(win, sel, selCon) {
+  #line(win: Window, sel: Selection, selCon: nsISelectionController) {
     if (this.linewise) {
       this.linewise = null;
       this.selecting = false;
-      sel.collapse(/** @type {Node} */ (sel.focusNode), sel.focusOffset);
+      sel.collapse(sel.focusNode as Node, sel.focusOffset);
       return;
     }
     const anchor = anchorOf(sel);
@@ -390,10 +366,8 @@ export class Caret {
 
   /**
    * `o`: the anchor becomes the focus, so motions move the other end.
-   * @param {Window} win
-   * @param {Selection} sel
    */
-  #swap(win, sel) {
+  #swap(win: Window, sel: Selection) {
     if (this.linewise) {
       const { a, f } = this.linewise;
       this.linewise = { a: f, f: a };
@@ -407,12 +381,9 @@ export class Caret {
 
   /**
    * `iw` / `aw`: selects the word at the caret (core wordObject), character-wise.
-   * @param {Window} win
-   * @param {Selection} sel
-   * @param {boolean} around
    */
-  #wordObject(win, sel, around) {
-    const model = textAround(win, /** @type {Node} */ (sel.focusNode), sel.focusOffset, REACH);
+  #wordObject(win: Window, sel: Selection, around: boolean) {
+    const model = textAround(win, sel.focusNode as Node, sel.focusOffset, REACH);
     const range = model && wordObject(model.text, model.at, around);
     if (!model || !range) return;
     const start = model.pointAt(range[0], false);
@@ -427,13 +398,10 @@ export class Caret {
    * `ip` / `ap` (element-focus decision 11): selects the text block around the caret as `v` from
    * element focus would, character-wise, anchor at its start; `ap` on a selection that already
    * holds that block takes its parent block instead.
-   * @param {Window} win
-   * @param {Selection} sel
-   * @param {boolean} around
    */
-  #blockObject(win, sel, around) {
+  #blockObject(win: Window, sel: Selection, around: boolean) {
     const selected = this.selecting && sel.rangeCount ? sel.getRangeAt(0) : null;
-    const range = blockRangeAt(/** @type {Node} */ (sel.focusNode), win, around, selected);
+    const range = blockRangeAt(sel.focusNode as Node, win, around, selected);
     if (!range) return;
     sel.setBaseAndExtent(
       range.startContainer,
@@ -448,10 +416,8 @@ export class Caret {
   /**
    * Leaves copy mode: the selection collapses to the caret (where a later `v` or `/` starts)
    * and the caret is hidden again.
-   * @param {Selection} sel
-   * @param {nsISelectionController} selCon
    */
-  exit(sel, selCon) {
+  exit(sel: Selection, selCon: nsISelectionController) {
     if (!this.on) return;
     this.on = false;
     this.selecting = false;

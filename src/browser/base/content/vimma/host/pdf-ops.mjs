@@ -282,7 +282,7 @@ export const PdfOps = {
     const wg = viewerGlobal(browser);
     if (!wg) return null;
     const sent = sentOps.get(wg) ?? 0;
-    // The tab's size in device pixels, as the viewer reports its own (pdf-view.mjs, #size):
+    // The tab's size in device pixels, as the viewer reports its own (pdf-view.mts, #size):
     // device pixels are the same on both sides at any desktop scale and full zoom.
     const ratio = browser.ownerDocument?.defaultView?.devicePixelRatio ?? 1;
     const box = browser.getBoundingClientRect();

@@ -19,8 +19,7 @@ import {
 } from "../core/blocks.mjs";
 import { frameViewport, parentOf } from "./hint-collect.mjs";
 
-/** @import { BlockDescriptor, BlockKind } from "../core/blocks.mjs" */
-/** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
+import type { BlockDescriptor, BlockKind } from "../core/blocks.mjs";
 
 /** A count above this is cut to it: each step walks the document. */
 const MAX_COUNT = 100;
@@ -32,42 +31,38 @@ const SHOW_TEXT = 0x4;
 const START_TO_START = 0;
 const END_TO_END = 2;
 /** Listeners the page cannot see or stop: Gecko's system event group. */
-const SYSTEM = /** @type {AddEventListenerOptions} */ ({ mozSystemGroup: true });
-const SYSTEM_CAPTURE = /** @type {AddEventListenerOptions} */ ({
+const SYSTEM = { mozSystemGroup: true } as AddEventListenerOptions;
+const SYSTEM_CAPTURE = {
   mozSystemGroup: true,
   capture: true,
-});
+} as AddEventListenerOptions;
 /** nsIDocumentEncoder flags: what Selection.toString skips, with LF line breaks. */
 const ENCODER_FLAGS =
   Ci.nsIDocumentEncoder.SkipInvisibleContent | Ci.nsIDocumentEncoder.OutputLFLineBreak;
 
-/**
- * @param {unknown} n
- * @returns {n is number}
- */
-const isIndex = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+const isIndex = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 /** A visible character. */
 const VISIBLE = /\S/;
 
 /**
  * One element as core blocks.ts reads it (hint-collect.mts's describe, without the viewport).
- * @param {Element} el
- * @param {Window} win
- * @param {{ display?: boolean, rendered?: boolean }} [read]  `display`: always read the
- *   computed display; `rendered`: say whether the page renders the element, as `onScreen`
- * @returns {BlockDescriptor}
+ * @param read  `display`: always read the computed display; `rendered`: say whether the page
+ *   renders the element, as `onScreen`
  */
-function describe(el, win, read = {}) {
+function describe(
+  el: Element,
+  win: Window,
+  read: { display?: boolean; rendered?: boolean } = {},
+): BlockDescriptor {
   const role = el.getAttribute("role")?.trim().split(/\s+/)[0]?.toLowerCase() || undefined;
-  /** @type {BlockDescriptor} */
-  const d = {
+  const d: BlockDescriptor = {
     parent: -1,
     tag: el.localName,
     role,
     hidden: el.hasAttribute("hidden"),
     ariaHidden: el.getAttribute("aria-hidden") === "true",
-    editable: /** @type {HTMLElement} */ (el).isContentEditable === true,
+    editable: (el as HTMLElement).isContentEditable === true,
     host: el.parentNode?.nodeType === 11,
     directText: hasDirectText(el),
   };
@@ -80,19 +75,17 @@ function describe(el, win, read = {}) {
   return d;
 }
 
-/** @param {Element} el */
-function hasDirectText(el) {
+function hasDirectText(el: Element) {
   for (let n = el.firstChild; n; n = n.nextSibling) {
-    if (n.nodeType === 3 && VISIBLE.test(/** @type {Text} */ (n).data)) return true;
+    if (n.nodeType === 3 && VISIBLE.test((n as Text).data)) return true;
   }
   return false;
 }
 
-/** @param {Element} el */
-function hasText(el) {
+function hasText(el: Element) {
   const walker = el.ownerDocument.createTreeWalker(el, SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (VISIBLE.test(/** @type {Text} */ (n).data)) return true;
+    if (VISIBLE.test((n as Text).data)) return true;
   }
   return false;
 }
@@ -100,14 +93,12 @@ function hasText(el) {
 /**
  * The element's children in the flat tree: a shadow host's shadow root's, a slot's assigned
  * elements, else its own. Open and closed shadow roots alike (the actor is privileged).
- * @param {Element} el
- * @returns {Iterable<Element>}
  */
-function flatChildren(el) {
+function flatChildren(el: Element): Iterable<Element> {
   const root = el.openOrClosedShadowRoot;
   if (root) return root.children;
   if (el.localName === "slot") {
-    const assigned = /** @type {HTMLSlotElement} */ (el).assignedElements();
+    const assigned = (el as HTMLSlotElement).assignedElements();
     if (assigned.length) return assigned;
   }
   return el.children;
@@ -115,17 +106,16 @@ function flatChildren(el) {
 
 /**
  * How many characters of text the element holds, its shadow trees included: what `+` compares.
- * @param {Element} el
  */
-function textLength(el) {
+function textLength(el: Element) {
   let n = 0;
   const stack = [el];
   while (stack.length) {
-    const e = /** @type {Element} */ (stack.pop());
+    const e = stack.pop() as Element;
     const root = e.openOrClosedShadowRoot;
     for (let c = (root ?? e).firstChild; c; c = c.nextSibling) {
-      if (c.nodeType === 3) n += /** @type {Text} */ (c).data.trim().length;
-      else if (c.nodeType === 1) stack.push(/** @type {Element} */ (c));
+      if (c.nodeType === 3) n += (c as Text).data.trim().length;
+      else if (c.nodeType === 1) stack.push(c as Element);
     }
   }
   return n;
@@ -133,13 +123,13 @@ function textLength(el) {
 
 /**
  * Descriptors for a list of elements in document order, ancestors first, with parent links.
- * @param {Element[]} elements
- * @param {(el: Element) => BlockDescriptor} read
- * @param {(el: Element) => Element | null} up
  */
-function descriptors(elements, read, up) {
-  /** @type {Map<Element, number>} */
-  const index = new Map();
+function descriptors(
+  elements: Element[],
+  read: (el: Element) => BlockDescriptor,
+  up: (el: Element) => Element | null,
+) {
+  const index = new Map<Element, number>();
   return elements.map((el, i) => {
     const d = read(el);
     const p = up(el);
@@ -152,47 +142,37 @@ function descriptors(elements, read, up) {
 /**
  * The flat tree under `root` in document order (each element before its children), with each
  * element's flat-tree parent.
- * @param {Element} root
  */
-function flatTree(root) {
-  /** @type {Element[]} */
-  const out = [];
-  /** @type {Map<Element, Element>} */
-  const parents = new Map();
-  /** @type {Element[]} */
-  const stack = [root];
+function flatTree(root: Element) {
+  const out: Element[] = [];
+  const parents = new Map<Element, Element>();
+  const stack: Element[] = [root];
   while (stack.length) {
-    const el = /** @type {Element} */ (stack.pop());
+    const el = stack.pop() as Element;
     out.push(el);
     const children = [...flatChildren(el)];
     for (let i = children.length - 1; i >= 0; i--) {
-      const c = /** @type {Element} */ (children[i]);
+      const c = children[i] as Element;
       parents.set(c, el);
       stack.push(c);
     }
   }
-  return { elements: out, parentOf: (/** @type {Element} */ el) => parents.get(el) ?? null };
+  return { elements: out, parentOf: (el: Element) => parents.get(el) ?? null };
 }
 
 /**
  * The block's kind, as its label said; an element `+` reached that is no block by itself
  * (a list, a section) is a "block".
- * @param {Element} el
- * @param {Window} win
- * @returns {BlockKind}
  */
-function kindOf(el, win) {
+function kindOf(el: Element, win: Window): BlockKind {
   return classifyBlock(describe(el, win)) ?? "block";
 }
 
 /**
  * Where white space in a text node's element is shown as typed: in `pre` and code blocks it is
  * part of the text, elsewhere it collapses and is not.
- * @param {Text} node
- * @param {Window} win
- * @returns {"collapse" | "breaks" | "preserve"}
  */
-function whiteSpace(node, win) {
+function whiteSpace(node: Text, win: Window): "collapse" | "breaks" | "preserve" {
   const parent = node.parentElement;
   const value = parent ? win.getComputedStyle(parent)?.whiteSpaceCollapse : "collapse";
   if (value === "preserve-breaks") return "breaks";
@@ -202,11 +182,12 @@ function whiteSpace(node, win) {
 /**
  * Whether any text between two points shows on the page: white space the page collapses (the
  * line breaks and indentation of a page's source around a paragraph's text) does not.
- * @param {{ node: Node, offset: number }} a
- * @param {{ node: Node, offset: number }} b
- * @param {Window} win
  */
-export function drawnBetween(a, b, win) {
+export function drawnBetween(
+  a: { node: Node; offset: number },
+  b: { node: Node; offset: number },
+  win: Window,
+) {
   const doc = a.node.ownerDocument;
   if (!doc) return false;
   const range = doc.createRange();
@@ -217,7 +198,7 @@ export function drawnBetween(a, b, win) {
   const root = range.commonAncestorContainer;
   const walker = doc.createTreeWalker(root, SHOW_TEXT);
   for (let n = root.nodeType === 3 ? root : walker.nextNode(); n; n = walker.nextNode()) {
-    const node = /** @type {Text} */ (n);
+    const node = n as Text;
     if (!range.intersectsNode(node)) continue;
     const start = node === range.startContainer ? range.startOffset : 0;
     const end = node === range.endContainer ? range.endOffset : node.data.length;
@@ -234,11 +215,8 @@ export function drawnBetween(a, b, win) {
  * Whether a text node is drawn and the page lets it be selected: a range that starts or ends
  * in a `user-select: none` part (a line-number gutter) would carry that part into the copy, as
  * the encoder serializes a boundary node whole.
- * @param {Text} node
- * @param {Element} block
- * @param {Window} win
  */
-function selectableText(node, block, win) {
+function selectableText(node: Text, block: Element, win: Window) {
   const range = node.ownerDocument.createRange();
   range.selectNodeContents(node);
   if (!range.getClientRects().length) return false;
@@ -255,17 +233,14 @@ function selectableText(node, block, win) {
  * not sit in it, and, where white space shows as typed, only the one newline that ends the
  * block. Its ends are in text the page lets be selected. `v` selects this range and `y`
  * serializes it, so both give the same text.
- * @param {Element} el
- * @param {Window} win
  */
-export function blockRange(el, win) {
+export function blockRange(el: Element, win: Window) {
   const doc = el.ownerDocument;
   const range = doc.createRange();
   range.selectNodeContents(el);
-  /** @type {Text[]} */
-  const texts = [];
+  const texts: Text[] = [];
   const walker = doc.createTreeWalker(el, SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(/** @type {Text} */ (n));
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n as Text);
   for (const node of texts) {
     if (!node.data || !selectableText(node, el, win)) continue;
     const ws = whiteSpace(node, win);
@@ -277,7 +252,7 @@ export function blockRange(el, win) {
   // Only the one newline that ends a preformatted block, however its text nodes are split.
   let newline = true;
   for (let i = texts.length - 1; i >= 0; i--) {
-    const node = /** @type {Text} */ (texts[i]);
+    const node = texts[i] as Text;
     if (!node.data || !selectableText(node, el, win)) continue;
     const ws = whiteSpace(node, win);
     let end = node.data.length;
@@ -286,7 +261,7 @@ export function blockRange(el, win) {
       newline = false;
     } else {
       const keep = ws === "breaks" ? /[^ \t]/ : VISIBLE;
-      while (end > 0 && !keep.test(/** @type {string} */ (node.data[end - 1]))) end--;
+      while (end > 0 && !keep.test(node.data[end - 1] as string)) end--;
     }
     if (end === 0) continue;
     if (range.comparePoint(node, end) < 0) break;
@@ -302,31 +277,29 @@ export function blockRange(el, win) {
  * are left out and code keeps its white space. A block the page marks unselectable as a whole
  * copies its rendered text anyway: the reader chose it with a key. `format` is the encoder's
  * type, so a Markdown flavour later is one argument (decision 10).
- * @param {Range} range
- * @param {Element} el  the block
- * @param {string} [format]
- * @returns {{ text: string, unselectable: boolean }}
+ * @param el  the block
  */
-export function blockText(range, el, format = "text/plain") {
+export function blockText(
+  range: Range,
+  el: Element,
+  format = "text/plain",
+): { text: string; unselectable: boolean } {
   const encoder = Cu.createDocumentEncoder(format);
   encoder.init(el.ownerDocument, format, ENCODER_FLAGS);
   encoder.setRange(range);
   const text = encoder.encodeToString();
   if (text) return { text, unselectable: false };
-  const shown = /** @type {HTMLElement} */ (el).innerText?.trim() ?? "";
+  const shown = (el as HTMLElement).innerText?.trim() ?? "";
   return { text: shown, unselectable: shown !== "" };
 }
 
 /**
  * `el` and its ancestors up to the root, stepping out of shadow roots, described for `+` and
  * `ip` / `ap`: root first, `el` last.
- * @param {Element} el
- * @param {Window} win
  */
-function ancestry(el, win) {
-  /** @type {Element[]} */
-  const chain = [];
-  for (let e = /** @type {Element | null} */ (el); e; e = parentOf(e)) chain.unshift(e);
+function ancestry(el: Element, win: Window) {
+  const chain: Element[] = [];
+  for (let e = el as Element | null; e; e = parentOf(e)) chain.unshift(e);
   const descs = descriptors(
     chain,
     (e) => {
@@ -343,24 +316,24 @@ function ancestry(el, win) {
  * `ip` / `ap` in copy mode (decision 11): the range `v` from element focus would select for the
  * block around `node`, the selection's focus; with `around`, grown to the parent block while
  * `selected` already holds all of it (core blockObject). Null where no block is around it.
- * @param {Node} node
- * @param {Window} win
- * @param {boolean} around
- * @param {Range | null} selected  the selection's range
- * @returns {Range | null}
+ * @param selected  the selection's range
  */
-export function blockRangeAt(node, win, around, selected) {
-  const el = node.nodeType === 1 ? /** @type {Element} */ (node) : parentOf(node);
+export function blockRangeAt(
+  node: Node,
+  win: Window,
+  around: boolean,
+  selected: Range | null,
+): Range | null {
+  const el = node.nodeType === 1 ? (node as Element) : parentOf(node);
   if (!el) return null;
   const { chain, descs } = ancestry(el, win);
-  /** @type {Map<number, Range>} */
-  const ranges = new Map();
-  const rangeOf = (/** @type {number} */ i) => {
+  const ranges = new Map<number, Range>();
+  const rangeOf = (i: number) => {
     let r = ranges.get(i);
-    if (!r) ranges.set(i, (r = blockRange(/** @type {Element} */ (chain[i]), win)));
+    if (!r) ranges.set(i, (r = blockRange(chain[i] as Element, win)));
     return r;
   };
-  const covers = (/** @type {number} */ i) => {
+  const covers = (i: number) => {
     if (!selected) return false;
     const r = rangeOf(i);
     try {
@@ -376,56 +349,51 @@ export function blockRangeAt(node, win, around, selected) {
   return block < 0 ? null : rangeOf(block);
 }
 
-/** @param {Element} el */
-function boxOf(el) {
+function boxOf(el: Element) {
   const b = el.getBoundingClientRect();
   return { x: b.x, y: b.y, width: b.width, height: b.height };
 }
 
-/** @param {Element} el */
-function onScreen(el) {
+function onScreen(el: Element) {
   const win = el.ownerDocument.defaultView;
   const b = el.getBoundingClientRect();
   return !!win && b.bottom > 0 && b.top < win.innerHeight && b.width > 0 && b.height > 0;
 }
 
-/**
- * A `Vimma:Block` message's data as the parent sends it; run checks each field it reads.
- * @typedef {{ op?: unknown, gen?: unknown, count?: unknown, id?: unknown, line?: unknown }}
- *   BlockMessage
- */
+/** A `Vimma:Block` message's data as the parent sends it; run checks each field it reads. */
+export interface BlockMessage {
+  op?: unknown;
+  gen?: unknown;
+  count?: unknown;
+  id?: unknown;
+  line?: unknown;
+}
 
-/**
- * The context VimmaChild gives an op.
- * @typedef {object} BlockContext
- * @property {(gen: number, id: number) => Element | null} take  a target of the last hint
- *   collection, by its generation and id; the collection is spent
- * @property {(line: boolean) => boolean} enterCopyMode  copy mode with the selection as it is,
- *   line-wise for `V`
- * @property {(name: "Vimma:BlockGone" | "Vimma:BlockMoved", data: { gen: number }) => void} send
- *   a message to the parent
- */
+/** The context VimmaChild gives an op. */
+export interface BlockContext {
+  /** A target of the last hint collection, by its generation and id; the collection is spent. */
+  take: (gen: number, id: number) => Element | null;
+  /** Copy mode with the selection as it is, line-wise for `V`. */
+  enterCopyMode: (line: boolean) => boolean;
+  /** A message to the parent. */
+  send: (name: "Vimma:BlockGone" | "Vimma:BlockMoved", data: { gen: number }) => void;
+}
 
 /** One frame's element focus. */
 export class BlockFocus {
   /**
    * The focused block of this frame and the generation it was chosen in; `trail`: the blocks
    * `+` came from, for `-`.
-   * @type {{ gen: number, el: WeakRef<Element>, trail: WeakRef<Element>[] } | null}
    */
-  #block = null;
-  /** @type {{ gen: number, win: Window, listener: (e: Event) => void, frame: number } | null} */
-  #track = null;
+  #block: { gen: number; el: WeakRef<Element>; trail: WeakRef<Element>[] } | null = null;
+  #track: { gen: number; win: Window; listener: (e: Event) => void; frame: number } | null = null;
 
   /**
    * Runs a `Vimma:Block` message; null for anything malformed, stale or not this frame's.
    * The replies are checked in the parent (core parseBlockReply); their type is the one
    * inferred from each op's.
-   * @param {Window} win
-   * @param {BlockMessage} data
-   * @param {BlockContext} ctx
    */
-  run(win, data, ctx) {
+  run(win: Window, data: BlockMessage, ctx: BlockContext) {
     const gen = data?.gen;
     const op = data?.op;
     if (!isIndex(gen) || typeof op !== "string") return null;
@@ -484,24 +452,15 @@ export class BlockFocus {
     return null;
   }
 
-  /**
-   * @param {Element} el
-   * @param {Window} win
-   */
-  #moved(el, win) {
+  #moved(el: Element, win: Window) {
     const { text } = blockText(blockRange(el, win), el);
     return { kind: kindOf(el, win), length: [...text].length, box: boxOf(el) };
   }
 
   /**
    * One step of `+`, `-`, `j` or `k` from `el`, or null where there is none.
-   * @param {string} op
-   * @param {Element} el
-   * @param {Window} win
-   * @param {WeakRef<Element>[]} trail
-   * @returns {Element | null}
    */
-  #step(op, el, win, trail) {
+  #step(op: string, el: Element, win: Window, trail: WeakRef<Element>[]): Element | null {
     if (op === "parent") {
       const { chain, descs } = ancestry(el, win);
       const up = parentBlock(descs, chain.length - 1);
@@ -529,7 +488,7 @@ export class BlockFocus {
       const found = to >= 0 ? elements[to] : undefined;
       if (!found) return null;
       if (found.checkVisibility({ visibilityProperty: true })) return found;
-      /** @type {BlockDescriptor} */ (descs[to]).onScreen = false;
+      (descs[to] as BlockDescriptor).onScreen = false;
     }
     return null;
   }
@@ -538,12 +497,8 @@ export class BlockFocus {
    * `v` / `V`: the block's text selected, anchor at its start and focus at its end, then copy
    * mode with that selection. In a frame, the frame takes focus first: copy mode lives in the
    * focused frame.
-   * @param {Element} el
-   * @param {Window} win
-   * @param {boolean} line
-   * @param {BlockContext} ctx
    */
-  #select(el, win, line, ctx) {
+  #select(el: Element, win: Window, line: boolean, ctx: BlockContext) {
     if (!onScreen(el)) el.scrollIntoView({ block: "nearest", behavior: "instant" });
     if (win !== win.top) win.focus();
     const range = blockRange(el, win);
@@ -562,10 +517,8 @@ export class BlockFocus {
 
   /**
    * The viewport of this document's subframe `id`, in this frame's CSS pixels.
-   * @param {Window} win
-   * @param {unknown} id
    */
-  #frameRect(win, id) {
+  #frameRect(win: Window, id: unknown) {
     if (!isIndex(id)) return null;
     const child = BrowsingContext.get(id);
     const el = child?.embedderElement;
@@ -577,15 +530,11 @@ export class BlockFocus {
   /**
    * Reports this window's scrolls and resizes, at most once per frame, while the block (or a
    * block in a subframe of it) is focused; and the page going away.
-   * @param {Window} win
-   * @param {number} gen
-   * @param {BlockContext} ctx
    */
-  #watch(win, gen, ctx) {
+  #watch(win: Window, gen: number, ctx: BlockContext) {
     if (this.#track?.gen === gen && this.#track.win === win) return;
     this.#unwatch();
-    /** @type {(e: Event) => void} */
-    const listener = (e) => {
+    const listener = (e: Event) => {
       const track = this.#track;
       if (!track || track.listener !== listener) return;
       if (e.type === "pagehide") {

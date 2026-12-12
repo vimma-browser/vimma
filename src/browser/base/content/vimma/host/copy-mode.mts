@@ -14,7 +14,7 @@ import { repeatFind } from "../core/motions.mjs";
 import type { Action } from "../core/dispatcher.mjs";
 import type { Find, FindKind } from "../core/motions.mjs";
 
-/** Action id → the frame's motion (actors/caret.mjs). */
+/** Action id → the frame's motion (actors/caret.mts). */
 const MOTIONS = Object.freeze({
   "caret.left": "left",
   "caret.right": "right",
