@@ -29,7 +29,9 @@ import {
   whereOf,
 } from "./submit-marks.mjs";
 
-/** @import { HintTarget } from "./VimmaActors.sys.mjs" */
+import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { SentFields } from "../core/agent-checkpoint.mjs";
+import type { HintTarget } from "./VimmaActors.sys.mjs";
 
 // System modules have no timer globals; Firefox's actors import them the same way.
 const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
@@ -40,9 +42,8 @@ const { clearTimeout, setTimeout } = ChromeUtils.importESModule(
  * Waits, until `until` (ms since the epoch) at most, for a submission the blocker cancelled in
  * `target`'s frame to have ended there (issue #1587): until then Firefox refuses another
  * submission of the same form, so the asked one, sent earlier, would silently do nothing.
- * @param {HintTarget} target @param {number} until
  */
-async function afterCancelledSubmissions(target, until) {
+async function afterCancelledSubmissions(target: HintTarget, until: number): Promise<void> {
   const id = target.bc.top?.browserId;
   while (id && stillEnding(id, target.bc) && Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -54,10 +55,8 @@ export const AgentActors = {
    * Whether the element of a target from an agent's `vimma_elements` is still in its document
    * (docs/specs/mcp-forms.md F4): false when its frame shows another document, the page removed
    * or replaced it, or the frame did not answer.
-   * @param {HintTarget} target
-   * @returns {Promise<boolean>}
    */
-  async agentElementAlive(target) {
+  async agentElementAlive(target: HintTarget): Promise<boolean> {
     if (target.bc.currentWindowGlobal !== target.wg) return false;
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -75,10 +74,9 @@ export const AgentActors = {
    * What the element of a target from an agent's `vimma_elements` is now, just before a click
    * (docs/specs/mcp-forms.md F4, F9, F10, F15), checked like any reply from a content process;
    * `{ alive: false }` when it is gone, its frame shows another document or did not answer.
-   * @param {HintTarget} target
-   * @returns {Promise<import("../core/agent-act.mjs").ActTarget | null>} null: a malformed reply
+   * @returns null: a malformed reply
    */
-  async agentInspect(target) {
+  async agentInspect(target: HintTarget): Promise<ActTarget | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return { alive: false };
     try {
       const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -98,14 +96,24 @@ export const AgentActors = {
    * user was asked about: a submit only when `submit`, to the method and destination it names,
    * and the same link. The child answers before it clicks, so a dialog the click opens never
    * holds the reply.
-   * @param {HintTarget} target
-   * @param {{ submit: { method: string, action: string } | null, href: string | null,
-   *   until: number, typed?: number }} asked  `until`: ms since the epoch; the child clicks
-   *   nothing later; `typed`: the generation of the document's typed fields the question showed
+   * @param asked  `until`: ms since the epoch; the child clicks nothing later; `typed`: the
+   *   generation of the document's typed fields the question showed
    *   (docs/specs/agent-typed-sends.md Y4)
-   * @returns {Promise<"ok" | "gone" | "changed">}
    */
-  async agentActivate(target, { submit, href, until, typed }) {
+  async agentActivate(
+    target: HintTarget,
+    {
+      submit,
+      href,
+      until,
+      typed,
+    }: {
+      submit: { method: string; action: string } | null;
+      href: string | null;
+      until: number;
+      typed?: number;
+    },
+  ): Promise<"ok" | "gone" | "changed"> {
     if (submit) await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
@@ -131,11 +139,9 @@ export const AgentActors = {
    * `Vimma:Hover`, so the child dispatches its events as the page's own. The child answers
    * before it hovers, as for a click; whether it hovered is the step's outcome
    * (agentClickOutcome).
-   * @param {HintTarget} target
-   * @param {{ until: number }} asked  ms since the epoch; the child hovers nothing later
-   * @returns {Promise<"ok" | "gone">}
+   * @param asked  `until`: ms since the epoch; the child hovers nothing later
    */
-  async agentHover(target, { until }) {
+  async agentHover(target: HintTarget, { until }: { until: number }): Promise<"ok" | "gone"> {
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -155,10 +161,9 @@ export const AgentActors = {
    * Ends an agent's hover in frame `bc` while it shows document `wg` (docs/specs/hover.md
    * decision 9): the child ends only an agent's hover, never the user's. A frame showing
    * another document by now holds no hover of the agent's.
-   * @param {CanonicalBrowsingContext} bc @param {WindowGlobalParent} wg
-   * @returns {Promise<boolean>} whether the frame held one
+   * @returns whether the frame held one
    */
-  async agentHoverRelease(bc, wg) {
+  async agentHoverRelease(bc: CanonicalBrowsingContext, wg: WindowGlobalParent): Promise<boolean> {
     if (bc.currentWindowGlobal !== wg) return false;
     try {
       const reply = await actorFor(bc)?.sendQuery("Vimma:AgentElement", { op: "hover-release" });
@@ -174,16 +179,16 @@ export const AgentActors = {
    * cancelled, but for `allowed`, the one the question named, once, during this call. The
    * user's activation from before the step is consumed in every frame first, so that only their
    * input after it counts as theirs.
-   * @param {MozBrowser} browser
-   * @param {{ method: string, action: string } | null} allowed
-   * @returns {Promise<boolean>} false when the page has no document to mark
+   * @returns false when the page has no document to mark
    */
-  async agentMark(browser, allowed) {
+  async agentMark(
+    browser: MozBrowser,
+    allowed: { method: string; action: string } | null,
+  ): Promise<boolean> {
     const top = browser.browsingContext;
     const doc = top?.currentWindowGlobal?.innerWindowId ?? 0;
     if (!top || !doc) return false;
-    /** @type {CanonicalBrowsingContext[]} */
-    let contexts;
+    let contexts: CanonicalBrowsingContext[];
     try {
       contexts = top.getAllBrowsingContextsInSubtree();
     } catch {
@@ -205,11 +210,9 @@ export const AgentActors = {
    * mcp-forms.md F15, F16): a fill marks the tab before its first field and allows the
    * submission only for its last step, so a page that submits the form while it is being
    * filled sends nothing in its place.
-   * @param {MozBrowser} browser
-   * @param {{ method: string, action: string }} allowed
-   * @returns {boolean} false when the tab has no mark of this page
+   * @returns false when the tab has no mark of this page
    */
-  agentAllow(browser, allowed) {
+  agentAllow(browser: MozBrowser, allowed: { method: string; action: string }): boolean {
     const mark = markOf(browser);
     const top = browser.browsingContext;
     if (!top || !mark || top.currentWindowGlobal?.innerWindowId !== mark.doc) return false;
@@ -228,11 +231,15 @@ export const AgentActors = {
    * of the step it names is kept for that document alone (agentClickOutcome), only when it is the
    * last step sent there: a frame that sends a forged one can only make its own click read as
    * skipped, as its outcome reply already could.
-   * @param {CanonicalBrowsingContext | null | undefined} bc  the frame that skipped it
-   * @param {WindowGlobalParent | null} wg  its window global, the sender's own
-   * @param {unknown} data  `{ gen, id, step }`: `step` is the number the parent sent it with
+   * @param bc  the frame that skipped it
+   * @param wg  its window global, the sender's own
+   * @param data  `{ gen, id, step }`: `step` is the number the parent sent it with
    */
-  agentSkipped(bc, wg, data) {
+  agentSkipped(
+    bc: CanonicalBrowsingContext | null | undefined,
+    wg: WindowGlobalParent | null,
+    data: unknown,
+  ): void {
     noteSkipped(bc, wg, data);
   },
 
@@ -240,11 +247,15 @@ export const AgentActors = {
    * The child names the request of the agent's submission it just started (VimmaParent,
    * `Vimma:AgentSubmitting`): the tab's allowed submission is that request alone (security.md
    * M28). A forged one from another frame of the tab is ignored, as it names no step sent there.
-   * @param {CanonicalBrowsingContext | null | undefined} bc  the frame that started it
-   * @param {WindowGlobalParent | null} wg  its window global, the sender's own
-   * @param {unknown} data  `{ step, channel }`: the step's number and the request's channel id
+   * @param bc  the frame that started it
+   * @param wg  its window global, the sender's own
+   * @param data  `{ step, channel }`: the step's number and the request's channel id
    */
-  agentSubmitting(bc, wg, data) {
+  agentSubmitting(
+    bc: CanonicalBrowsingContext | null | undefined,
+    wg: WindowGlobalParent | null,
+    data: unknown,
+  ): void {
     noteSubmitting(bc, wg, data);
   },
 
@@ -253,9 +264,8 @@ export const AgentActors = {
    * step that started no load within a second has none of its own to make, and a page that
    * keeps the call's wait going must not keep the allowance open with it. The mark and the
    * hosts of the submissions stopped stay for the call's result.
-   * @param {MozBrowser} browser
    */
-  agentWithdraw(browser) {
+  agentWithdraw(browser: MozBrowser): void {
     const mark = markOf(browser);
     if (mark) mark.allowed = null;
   },
@@ -263,10 +273,8 @@ export const AgentActors = {
   /**
    * The agent's call is over: the allowed submission is no longer allowed, and the hosts of the
    * submissions stopped since the mark are returned (the mark stays).
-   * @param {MozBrowser} browser
-   * @returns {string[]}
    */
-  agentSettle(browser) {
+  agentSettle(browser: MozBrowser): string[] {
     const mark = markOf(browser);
     if (!mark) return [];
     mark.allowed = null;
@@ -281,16 +289,14 @@ export const AgentActors = {
    * frame is asked in its own process: `shown` when one says so or fails; `unchecked` when a
    * frame has no actor (a data: or blob: document) or does not answer within `ms`, which refuses
    * too; else `clear`.
-   * @param {MozBrowser} browser
-   * @param {number} ms
-   * @returns {Promise<"shown" | "unchecked" | "clear">}
    */
-  async agentSensitiveShown(browser, ms) {
+  async agentSensitiveShown(
+    browser: MozBrowser,
+    ms: number,
+  ): Promise<"shown" | "unchecked" | "clear"> {
     const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
-    /** @type {number | undefined} */
-    let timer;
-    /** @type {Promise<"late">} */
-    const late = new Promise((resolve) => {
+    let timer: number | undefined;
+    const late: Promise<"late"> = new Promise((resolve) => {
       timer = setTimeout(resolve, ms, "late");
     });
     try {
@@ -323,20 +329,22 @@ export const AgentActors = {
    * The answer is the child's, which the caller checks entry by entry. A frame that has no actor
    * (a data: or blob: document), fails or does not answer within `ms` answers nothing; a frame
    * `skip` names is not asked and does not count.
-   * @param {MozBrowser} browser
-   * @param {number} ms
-   * @param {{ since: number, max: number, frames?: number,
-   *   skip?: (bc: BrowsingContext) => boolean }} ask
-   * @returns {Promise<{ entries: unknown[], omitted: number }[]>}
    */
-  async agentConsole(browser, ms, { since, max, frames: most = 100, skip }) {
+  async agentConsole(
+    browser: MozBrowser,
+    ms: number,
+    {
+      since,
+      max,
+      frames: most = 100,
+      skip,
+    }: { since: number; max: number; frames?: number; skip?: (bc: BrowsingContext) => boolean },
+  ): Promise<{ entries: unknown[]; omitted: number }[]> {
     const frames = (browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [])
       .filter((bc) => !skip?.(bc))
       .slice(0, most);
-    /** @type {number | undefined} */
-    let timer;
-    /** @type {Promise<null>} */
-    const late = new Promise((resolve) => {
+    let timer: number | undefined;
+    const late: Promise<null> = new Promise((resolve) => {
       timer = setTimeout(resolve, ms, null);
     });
     try {
@@ -372,10 +380,8 @@ export const AgentActors = {
    * it (the click loaded a page), unless its child said it skipped it: the child skips a step
    * whose page is hidden before it runs, and says so as the page is hidden, ahead of the next
    * document over the same IPC channel (issue #1028).
-   * @param {HintTarget} target
-   * @returns {Promise<"clicked" | "skipped" | "pending">}
    */
-  async agentClickOutcome(target) {
+  async agentClickOutcome(target: HintTarget): Promise<"clicked" | "skipped" | "pending"> {
     const gone = () => (saidSkipped(target) ? "skipped" : "clicked");
     if (target.bc.currentWindowGlobal !== target.wg) return gone();
     try {
@@ -394,10 +400,8 @@ export const AgentActors = {
   /**
    * Whether the frame of `target` has a load under way, as its own process sees it (issue #579):
    * a load its page's handlers started reaches the parent's progress a moment later.
-   * @param {HintTarget} target
-   * @returns {Promise<boolean>}
    */
-  async agentLoading(target) {
+  async agentLoading(target: HintTarget): Promise<boolean> {
     if (target.bc.currentWindowGlobal !== target.wg) return true; // it navigated already
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", { op: "loading" });
@@ -412,13 +416,21 @@ export const AgentActors = {
    * #579; docs/specs/mcp-forms.md F11): `ready`, from its DOMContentLoaded; `net`, until no
    * request the step started is open; then a quiet period, bounded (core AGENT_WAITS). The
    * answer is checked like any reply from a content process.
-   * @param {CanonicalBrowsingContext | null} bc  none (a browser without a frame loader): null
-   * @param {{ ready?: boolean, net?: boolean, quiet: number, still: number, max: number,
-   *   until: number }} ask  `until`: ms since the epoch, past which the child stops waiting
-   * @returns {Promise<{ settled: "quiet" | "busy", state: string } | null>} null: the frame
-   *   has no actor, its document went away, or the reply was malformed
+   * @param bc  none (a browser without a frame loader): null
+   * @param ask  `until`: ms since the epoch, past which the child stops waiting
+   * @returns null: the frame has no actor, its document went away, or the reply was malformed
    */
-  async agentQuiet(bc, ask) {
+  async agentQuiet(
+    bc: CanonicalBrowsingContext | null,
+    ask: {
+      ready?: boolean;
+      net?: boolean;
+      quiet: number;
+      still: number;
+      max: number;
+      until: number;
+    },
+  ): Promise<{ settled: "quiet" | "busy"; state: string } | null> {
     const actor = actorFor(bc);
     if (!actor) return null;
     try {
@@ -438,10 +450,8 @@ export const AgentActors = {
    * in core's fixed words (FRAME_CHANGES), checked like any reply from a content process; null
    * when the frame has another document, did not watch that click, or answered wrongly. The
    * title and the address are the parent's to compare (#1791): a frame naming them is malformed.
-   * @param {HintTarget} target
-   * @returns {Promise<string[] | null>}
    */
-  async agentChanges(target) {
+  async agentChanges(target: HintTarget): Promise<string[] | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return null;
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -461,10 +471,9 @@ export const AgentActors = {
    * What the field of a target from an agent's `vimma_elements` is now, for a fill with `value`
    * (docs/specs/mcp-forms.md F4, F6, F12, F13), checked like any reply from a content process;
    * `{ alive: false }` when it is gone, its frame shows another document or did not answer.
-   * @param {HintTarget} target @param {string | boolean} value
-   * @returns {Promise<import("../core/agent-act.mjs").FillTarget | null>} null: a malformed reply
+   * @returns null: a malformed reply
    */
-  async agentInspectFill(target, value) {
+  async agentInspectFill(target: HintTarget, value: string | boolean): Promise<FillTarget | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return { alive: false };
     try {
       const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -484,12 +493,20 @@ export const AgentActors = {
    * mcp-forms.md F12; security.md M27), once the child has seen it is still what the user was
    * asked about and not sensitive. The child answers before it sets the field, so a dialog the
    * page opens never holds the reply; `agentFillOutcome` says how it went.
-   * @param {HintTarget} target
-   * @param {{ value: string | boolean, expect: { field: string, type: string | null },
-   *   until: number }} asked  `until`: ms since the epoch; the child sets nothing later
-   * @returns {Promise<"ok" | "gone" | "changed">}
+   * @param asked  `until`: ms since the epoch; the child sets nothing later
    */
-  async agentFill(target, { value, expect, until }) {
+  async agentFill(
+    target: HintTarget,
+    {
+      value,
+      expect,
+      until,
+    }: {
+      value: string | boolean;
+      expect: { field: string; type: string | null };
+      until: number;
+    },
+  ): Promise<"ok" | "gone" | "changed"> {
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -510,10 +527,10 @@ export const AgentActors = {
    * How the agent's last fill of `target`'s field went (docs/specs/mcp-forms.md F12): still to
    * run, the field kept its value, the page put it back, or it was skipped because the field
    * changed. A frame that went away is `gone`.
-   * @param {HintTarget} target
-   * @returns {Promise<"pending" | "kept" | "reset" | "skipped" | "gone">}
    */
-  async agentFillOutcome(target) {
+  async agentFillOutcome(
+    target: HintTarget,
+  ): Promise<"pending" | "kept" | "reset" | "skipped" | "gone"> {
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
       const reply = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -533,11 +550,11 @@ export const AgentActors = {
    * Submits the form of `target`'s field with its default button (docs/specs/mcp-forms.md F15;
    * security.md M28), once the child has seen that it still goes to the method and destination
    * the question named; the child answers before it submits.
-   * @param {HintTarget} target
-   * @param {{ submit: { method: string, action: string }, until: number }} asked
-   * @returns {Promise<"ok" | "gone" | "changed">}
    */
-  async agentSubmit(target, { submit, until }) {
+  async agentSubmit(
+    target: HintTarget,
+    { submit, until }: { submit: { method: string; action: string }; until: number },
+  ): Promise<"ok" | "gone" | "changed"> {
     await afterCancelledSubmissions(target, until);
     if (target.bc.currentWindowGlobal !== target.wg) return "gone";
     try {
@@ -564,25 +581,22 @@ export const AgentActors = {
    * answer at `ms` is waited for that much longer before it counts, and its answer then counts
    * as any other; a frame that goes away at any time, or no frame to ask, counts as one, since
    * a doubt costs the recorder only a request left out, where it would cost the agent a question.
-   * @param {MozBrowser} browser
-   * @param {number} ms
-   * @param {{ lateMs?: number }} [options]
-   * @returns {Promise<boolean>}
    */
-  async agentCards(browser, ms, { lateMs = 0 } = {}) {
+  async agentCards(
+    browser: MozBrowser,
+    ms: number,
+    { lateMs = 0 }: { lateMs?: number } = {},
+  ): Promise<boolean> {
     const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
     const doubt = lateMs > 0;
-    /** @type {number[]} */
-    const timers = [];
-    const after = (/** @type {number} */ wait) =>
-      /** @type {Promise<"late">} */ (
-        new Promise((resolve) => {
-          timers.push(setTimeout(resolve, wait, "late"));
-        })
-      );
+    const timers: number[] = [];
+    const after = (wait: number) =>
+      new Promise((resolve) => {
+        timers.push(setTimeout(resolve, wait, "late"));
+      }) as Promise<"late">;
     const late = after(ms);
-    /** @type {Promise<"late"> | null} the second wait, from the first frame found late */
-    let later = null;
+    /** The second wait, from the first frame found late. */
+    let later: Promise<"late"> | null = null;
     try {
       const answers = await Promise.all(
         frames
@@ -614,15 +628,15 @@ export const AgentActors = {
    * recording compares (recorded-derive.ts storageStrings, each held here to storageEntryOk so
    * that a page's process cannot hand in more or other entries); with `keys`, the text of each of those entries
    * or null. Null when the page did not answer within `ms`, navigated, or answered malformed.
-   * @param {WindowGlobalParent} wg @param {string[] | undefined} keys @param {number} ms
-   * @returns {Promise<[string, string, string][] | Map<string, string> | null>}
    */
-  async agentStorage(wg, keys, ms) {
+  async agentStorage(
+    wg: WindowGlobalParent,
+    keys: string[] | undefined,
+    ms: number,
+  ): Promise<[string, string, string][] | Map<string, string> | null> {
     if (keys !== undefined && keys.length > MAX_STORAGE_KEYS) return null;
-    /** @type {number | undefined} */
-    let timer;
-    /** @type {Promise<"late">} */
-    const late = new Promise((resolve) => {
+    let timer: number | undefined;
+    const late: Promise<"late"> = new Promise((resolve) => {
       timer = setTimeout(resolve, ms, "late");
     });
     try {
@@ -635,20 +649,16 @@ export const AgentActors = {
         // Each entry checked as the tracker would take it, so that a page's process cannot make
         // the parent hold more, or longer, strings than a derived value can be.
         if (!Array.isArray(raw) || raw.length > MAX_STORAGE_ENTRIES) return null;
-        /** @type {[string, string, string][]} */
-        const out = [];
+        const out: [string, string, string][] = [];
         for (const e of raw) {
           if (!Array.isArray(e) || e.length !== 3 || !storageEntryOk(e[0], e[1], e[2])) return null;
-          out.push(/** @type {[string, string, string]} */ ([e[0], e[1], e[2]]));
+          out.push([e[0], e[1], e[2]] as [string, string, string]);
         }
         return out;
       }
-      /** @type {Map<string, string>} */
-      const out = new Map();
+      const out: Map<string, string> = new Map();
       for (const key of keys) {
-        const value = Object.hasOwn(raw, key)
-          ? /** @type {Record<string, unknown>} */ (raw)[key]
-          : null;
+        const value = Object.hasOwn(raw, key) ? (raw as Record<string, unknown>)[key] : null;
         if (typeof value === "string" && value.length <= MAX_STORAGE_ITEM_CHARS)
           out.set(key, value);
       }
@@ -664,16 +674,14 @@ export const AgentActors = {
    * The password and payment card fields any frame of `browser` shows, for the words of a show's
    * or a payment's question (docs/specs/agent-task-sites.md T7). A frame that fails or does not
    * answer within `ms` adds nothing: the words warn, and no step waits on them.
-   * @param {MozBrowser} browser
-   * @param {number} ms
-   * @returns {Promise<{ password: boolean, card: boolean }>}
    */
-  async agentSecretFields(browser, ms) {
+  async agentSecretFields(
+    browser: MozBrowser,
+    ms: number,
+  ): Promise<{ password: boolean; card: boolean }> {
     const frames = browser.browsingContext?.getAllBrowsingContextsInSubtree() ?? [];
-    /** @type {number | undefined} */
-    let timer;
-    /** @type {Promise<null>} */
-    const late = new Promise((resolve) => {
+    let timer: number | undefined;
+    const late: Promise<null> = new Promise((resolve) => {
       timer = setTimeout(resolve, ms, null);
     });
     try {
@@ -687,7 +695,7 @@ export const AgentActors = {
                 late,
               ]);
               return r && typeof r === "object"
-                ? /** @type {{ password?: unknown, card?: unknown }} */ (r)
+                ? (r as { password?: unknown; card?: unknown })
                 : null;
             } catch {
               return null; // the frame navigated or its process went away
@@ -707,11 +715,13 @@ export const AgentActors = {
    * What a payment's question needs of the control an agent's step presses (docs/specs/
    * mcp-checkpoints.md C6, C7): its words and the total the page states before it, checked like
    * any reply from a content process; null when it is gone or the reply is malformed.
-   * @param {HintTarget} target  an element of the agent's `vimma_elements`
-   * @param {"click" | "form"} by  `form`: its form's default button is pressed
-   * @returns {Promise<{ texts: string[], total?: string } | null>}
+   * @param target  an element of the agent's `vimma_elements`
+   * @param by  `form`: its form's default button is pressed
    */
-  async agentPayInfo(target, by) {
+  async agentPayInfo(
+    target: HintTarget,
+    by: "click" | "form",
+  ): Promise<{ texts: string[]; total?: string } | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return null;
     try {
       const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -731,14 +741,13 @@ export const AgentActors = {
    * lean-page-reading.md Design 3), checked like any reply from a content process (security.md
    * M7); null when the page did not answer within `ms`, failed or answered malformed. Asked of
    * `wg`, the document the read's text came from, so that no other document answers.
-   * @param {WindowGlobalParent} wg @param {number} ms
-   * @returns {Promise<ReturnType<typeof parseOutlineReply>>}
    */
-  async agentOutline(wg, ms) {
-    /** @type {number | undefined} */
-    let timer;
-    /** @type {Promise<"late">} */
-    const late = new Promise((resolve) => {
+  async agentOutline(
+    wg: WindowGlobalParent,
+    ms: number,
+  ): Promise<ReturnType<typeof parseOutlineReply>> {
+    let timer: number | undefined;
+    const late: Promise<"late"> = new Promise((resolve) => {
       timer = setTimeout(resolve, ms, "late");
     });
     try {
@@ -757,11 +766,11 @@ export const AgentActors = {
    * for a read whose own reply could not be cloned (AgentPage#text, issue #1830); null when
    * the page did not answer with a string. Capped and wrapped by the caller as the extractor's
    * text is (security.md M7).
-   * @param {WindowGlobalParent} wg
-   * @param {Parameters<PageExtractorParent["getText"]>[0]} options
-   * @returns {Promise<string | null>}
    */
-  async agentText(wg, options) {
+  async agentText(
+    wg: WindowGlobalParent,
+    options: Parameters<PageExtractorParent["getText"]>[0],
+  ): Promise<string | null> {
     try {
       const raw = await wg.getActor(NAME).sendQuery("Vimma:AgentText", options);
       return typeof raw === "string" ? raw : null;
@@ -773,10 +782,8 @@ export const AgentActors = {
   /**
    * The total the top page of `browser` states last (docs/specs/mcp-checkpoints.md C7), for a
    * key step, which presses no control; null when none, or the reply is malformed.
-   * @param {MozBrowser} browser
-   * @returns {Promise<string | null>}
    */
-  async agentPageTotal(browser) {
+  async agentPageTotal(browser: MozBrowser): Promise<string | null> {
     try {
       const raw = await actorFor(browser.browsingContext)?.sendQuery("Vimma:AgentTotal");
       return parsePayInfo({ texts: [], total: raw ?? undefined })?.total ?? null;
@@ -788,11 +795,9 @@ export const AgentActors = {
   /**
    * What the agent's fills left in the document of `target` (docs/specs/agent-typed-sends.md
    * Y1), checked like any reply from a content process; null when the frame does not say.
-   * @param {HintTarget} target
-   * @returns {Promise<(import("../core/agent-checkpoint.mjs").SentFields & { gen: number })
-   *   | null>}  `gen`: the generation of the document's typed fields, which the click names
+   * @returns `gen`: the generation of the document's typed fields, which the click names
    */
-  async agentTyped(target) {
+  async agentTyped(target: HintTarget): Promise<(SentFields & { gen: number }) | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return null;
     try {
       const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {
@@ -801,7 +806,7 @@ export const AgentActors = {
         id: target.id,
       });
       const fields = parseSentFields(raw);
-      const gen = /** @type {{ gen?: unknown }} */ (raw)?.gen;
+      const gen = (raw as { gen?: unknown })?.gen;
       if (!fields || typeof gen !== "number" || !Number.isSafeInteger(gen) || gen < 0) return null;
       return { ...fields, gen };
     } catch {
@@ -814,10 +819,12 @@ export const AgentActors = {
    * mcp-checkpoints.md Behaviour 4): the form's fields by name and value, no sensitive value,
    * hidden ones counted, but for `skip`, the fields of that frame's list the same call fills.
    * Checked like any reply from a content process; null when it is gone or malformed.
-   * @param {HintTarget} target @param {"click" | "form"} by @param {number[]} skip
-   * @returns {Promise<import("../core/agent-checkpoint.mjs").SentFields | null>}
    */
-  async agentSent(target, by, skip) {
+  async agentSent(
+    target: HintTarget,
+    by: "click" | "form",
+    skip: number[],
+  ): Promise<SentFields | null> {
     if (target.bc.currentWindowGlobal !== target.wg) return null;
     try {
       const raw = await actorFor(target.bc)?.sendQuery("Vimma:AgentElement", {

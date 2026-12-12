@@ -8,13 +8,13 @@ interface VimmaModules {
   "chrome://browser/content/vimma/about/AboutWhatsNew.sys.mjs": typeof import("../src/browser/base/content/vimma/about/AboutWhatsNew.sys.mts");
   "chrome://browser/content/vimma/about/about.mjs": typeof import("../src/browser/base/content/vimma/about/about.mts");
   "chrome://browser/content/vimma/about/whats-new.mjs": typeof import("../src/browser/base/content/vimma/about/whats-new.mts");
-  "chrome://browser/content/vimma/actors/AgentActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/AgentActors.sys.mjs");
+  "chrome://browser/content/vimma/actors/AgentActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/AgentActors.sys.mts");
   "chrome://browser/content/vimma/actors/VimmaActors.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs");
   "chrome://browser/content/vimma/actors/VimmaChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaChild.sys.mjs");
   "chrome://browser/content/vimma/actors/VimmaFrameHintsChild.sys.mjs": typeof import("../src/browser/base/content/vimma/actors/VimmaFrameHintsChild.sys.mts");
   "chrome://browser/content/vimma/actors/actor-for.mjs": typeof import("../src/browser/base/content/vimma/actors/actor-for.mts");
-  "chrome://browser/content/vimma/actors/agent-fields.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-fields.mjs");
-  "chrome://browser/content/vimma/actors/agent-page.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-page.mjs");
+  "chrome://browser/content/vimma/actors/agent-fields.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-fields.mts");
+  "chrome://browser/content/vimma/actors/agent-page.mjs": typeof import("../src/browser/base/content/vimma/actors/agent-page.mts");
   "chrome://browser/content/vimma/actors/block.mjs": typeof import("../src/browser/base/content/vimma/actors/block.mts");
   "chrome://browser/content/vimma/actors/caret.mjs": typeof import("../src/browser/base/content/vimma/actors/caret.mts");
   "chrome://browser/content/vimma/actors/enter-key.mjs": typeof import("../src/browser/base/content/vimma/actors/enter-key.mts");

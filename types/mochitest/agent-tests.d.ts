@@ -113,9 +113,9 @@ type AgentChatServices = ConstructorParameters<
   (typeof import("../../src/browser/base/content/vimma/ui/agent-chat.mjs"))["AgentChatWindow"]
 >[2];
 
-/** What a frame says of a field a fill would set (actors/agent-fields.mjs FillTargetRaw). */
+/** What a frame says of a field a fill would set (actors/agent-fields.mts FillTargetRaw). */
 type FillTargetRaw =
-  import("../../src/browser/base/content/vimma/actors/agent-fields.mjs").FillTargetRaw;
+  import("../../src/browser/base/content/vimma/actors/agent-fields.mts").FillTargetRaw;
 
 // engine/dom/chrome-webidl/WindowGlobalActors.webidl: the window global's inner window id.
 interface WindowGlobalChild {
