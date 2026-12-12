@@ -29,43 +29,39 @@ export const LOGIN_GUARD_WAIT_MS = 10_000;
  */
 const LEFT_GRACE_MS = 1000;
 
-/**
- * @typedef {object} Guard
- * @property {number} doc  the inner window ID of the tab's top document at the key
- * @property {number} at  when the key was pressed, in ChromeUtils.now() ms
- * @property {boolean} inserted  the tab has been in insert mode since the key
- * @property {number | null} until  when the wait ends, once the user left the fields
- */
+interface Guard {
+  /** The inner window ID of the tab's top document at the key. */
+  doc: number;
+  /** When the key was pressed, in ChromeUtils.now() ms. */
+  at: number;
+  /** The tab has been in insert mode since the key. */
+  inserted: boolean;
+  /** When the wait ends, once the user left the fields. */
+  until: number | null;
+}
 
 /**
  * By the tab's `permanentKey`, which a tab keeps when it moves to another window
  * (Tabbrowser's swapBrowsers), unlike its <browser>.
- * @type {WeakMap<object, Guard>}
  */
-const guards = new WeakMap();
+const guards: WeakMap<object, Guard> = new WeakMap();
 
-/** The last arming's number, for each tab. @type {WeakMap<object, number>} */
-const armedAt = new WeakMap();
+/** The last arming's number, for each tab. */
+const armedAt: WeakMap<object, number> = new WeakMap();
 
 /** How many times the user's key armed a wait, in any tab. */
 let armings = 0;
 
-/** @type {number | null} */
-let waitForTests = null;
+let waitForTests: number | null = null;
 
-/** @param {MozBrowser} browser */
-const keyOf = (browser) =>
-  /** @type {{ permanentKey?: object }} */ (/** @type {unknown} */ (browser)).permanentKey ??
-  browser;
+const keyOf = (browser: MozBrowser) =>
+  (browser as unknown as { permanentKey?: object }).permanentKey ?? browser;
 
-/** @param {MozBrowser} browser */
-const topDoc = (browser) => browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
+const topDoc = (browser: MozBrowser) =>
+  browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
 
-/**
- * `browser`'s wait while it is on, or null.
- * @param {MozBrowser} browser
- */
-function live(browser) {
+/** `browser`'s wait while it is on, or null. */
+function live(browser: MozBrowser) {
   const key = keyOf(browser);
   const g = guards.get(key);
   if (!g) return null;
@@ -81,17 +77,15 @@ function live(browser) {
 export const LoginGuard = {
   /**
    * The user pressed the login key on `browser`'s tab.
-   * @param {MozBrowser} browser
-   * @param {boolean} insert  the tab is in insert mode already (the caret in a field)
+   * @param insert the tab is in insert mode already (the caret in a field)
    */
-  arm(browser, insert) {
+  arm(browser: MozBrowser, insert: boolean) {
     const key = keyOf(browser);
     guards.set(key, { doc: topDoc(browser), at: ChromeUtils.now(), inserted: insert, until: null });
     armedAt.set(key, ++armings);
   },
 
-  /** @param {MozBrowser} browser */
-  isOn(browser) {
+  isOn(browser: MozBrowser) {
     return live(browser) !== null;
   },
 
@@ -103,20 +97,16 @@ export const LoginGuard = {
   /**
    * Whether the user's key armed `browser`'s wait after `armings()` gave `since`: a command
    * that began at `since` was running when the key came.
-   * @param {MozBrowser} browser
-   * @param {number} since
    */
-  armedSince(browser, since) {
+  armedSince(browser: MozBrowser, since: number) {
     return (armedAt.get(keyOf(browser)) ?? 0) > since;
   },
 
   /**
    * `browser`'s page mode changed: insert means a field took focus after the key, so the wait no
    * longer ends by LOGIN_GUARD_WAIT_MS.
-   * @param {MozBrowser} browser
-   * @param {string} mode
    */
-  modeChanged(browser, mode) {
+  modeChanged(browser: MozBrowser, mode: string) {
     if (mode === "insert") this.fieldFocused(browser);
   },
 
@@ -124,38 +114,29 @@ export const LoginGuard = {
    * A field of `browser`'s tab took focus after the key, also when an Esc took that focus away
    * again before insert (VimmaHost's `loginInsertLater`): the wait no longer ends by
    * LOGIN_GUARD_WAIT_MS, since a manager may have drawn its list on that focus.
-   * @param {MozBrowser} browser
    */
-  fieldFocused(browser) {
+  fieldFocused(browser: MozBrowser) {
     const g = live(browser);
     if (g) g.inserted = true;
   },
 
-  /**
-   * The user's click or Tab took focus out of the fields: the wait ends shortly.
-   * @param {MozBrowser} browser
-   */
-  leftByUser(browser) {
+  /** The user's click or Tab took focus out of the fields: the wait ends shortly. */
+  leftByUser(browser: MozBrowser) {
     const g = live(browser);
     if (g && g.until === null) g.until = ChromeUtils.now() + LEFT_GRACE_MS;
   },
 
-  /**
-   * An Esc reached the page, which a manager closes its list on (behaviour 17).
-   * @param {MozBrowser} browser
-   */
-  end(browser) {
+  /** An Esc reached the page, which a manager closes its list on (behaviour 17). */
+  end(browser: MozBrowser) {
     guards.delete(keyOf(browser));
   },
 
-  /**
-   * Tests only: how long a key that focused no field holds its tab; null restores the default.
-   * @param {number | null} ms
-   */
-  _setWaitForTests(ms) {
+  /** Tests only: how long a key that focused no field holds its tab; null restores the default. */
+  _setWaitForTests(ms: number | null) {
     // Automation only (Cu.isInAutomation, read as restart.mjs does): a release keeps its wait.
     const inAutomation =
-      /** @type {{ Cu?: { isInAutomation?: unknown } }} */ (globalThis).Cu?.isInAutomation === true;
+      (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
+
     if (inAutomation) waitForTests = ms;
   },
 };

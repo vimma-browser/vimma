@@ -18,13 +18,11 @@ import { findCountText } from "../core/find.mjs";
 const XUL = "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul";
 const PROMPT = "vimma-prompt";
 
-/**
- * @typedef {Element & {
- *   hidden: boolean,
- *   FIND_NORMAL: number,
- *   open(mode: number): boolean,
- * }} FindBar
- */
+type FindBar = Element & {
+  hidden: boolean;
+  FIND_NORMAL: number;
+  open(mode: number): boolean;
+};
 
 /** Find bars being opened by `openPrompt`, until their `hidden` change is seen. */
 const opening = new WeakSet();
@@ -34,34 +32,26 @@ const opening = new WeakSet();
  * exists: until the prompt opens (host/find.mjs, start) it is then `display: none`, not Firefox's
  * hidden bar below the page, whose margin transition would slide the prompt up from under the
  * status bar. A bar Firefox opens itself still loses it (decorate).
- * @param {FindBar} findbar
  */
-export function markPrompt(findbar) {
+export function markPrompt(findbar: FindBar) {
   findbar.setAttribute(PROMPT, "");
 }
 
-/**
- * Opens `findbar` as Vimma's prompt.
- * @param {FindBar} findbar
- */
-export function openPrompt(findbar) {
+/** Opens `findbar` as Vimma's prompt. */
+export function openPrompt(findbar: FindBar) {
   findbar.setAttribute(PROMPT, "");
   if (findbar.hidden) opening.add(findbar);
   findbar.open(findbar.FIND_NORMAL);
 }
 
-/**
- * Firefox's count label's Fluent arguments (findbar.js onMatchesCountResult), as a count.
- * @param {Element} label
- * @returns {{ current?: number, total?: number, limit?: number }}
- */
-function labelCount(label) {
-  if (/** @type {Partial<XULElement>} */ (label).hidden) return {};
+/** Firefox's count label's Fluent arguments (findbar.js onMatchesCountResult), as a count. */
+function labelCount(label: Element): { current?: number; total?: number; limit?: number } {
+  if ((label as Partial<XULElement>).hidden) return {};
   const attributes = label.ownerDocument.l10n?.getAttributes(label);
   if (!attributes) return {};
   const { id, args } = attributes;
   // Numbers, as findbar.js sets them.
-  const num = (/** @type {unknown} */ v) => (typeof v === "number" ? v : undefined);
+  const num = (v: unknown) => (typeof v === "number" ? v : undefined);
   if (id === "findbar-found-matches")
     return { current: num(args?.current), total: num(args?.total) };
   if (id === "findbar-found-matches-count-limit") return { total: -1, limit: num(args?.limit) };
@@ -71,15 +61,14 @@ function labelCount(label) {
 /**
  * Adds the `[2/5]` count after the bar's field, kept in step with Firefox's label, and drops
  * the prompt style when the bar is opened by anything but `openPrompt`.
- * @param {FindBar} findbar
  */
-function decorate(findbar) {
+function decorate(findbar: FindBar) {
   const label = findbar.querySelector(".found-matches");
   // Inside the field's wrapper: findbar.js's _updateFindUI hides the container's other
   // children in its minimal mode.
   const wrapper = findbar.querySelector(".findbar-textbox")?.parentElement;
   if (!label || !wrapper || wrapper.querySelector(".vimma-find-count")) return;
-  const doc = /** @type {Document} */ (findbar.ownerDocument);
+  const doc = findbar.ownerDocument as Document;
   const win = doc.defaultView;
   if (!win) return;
   const count = doc.createElementNS(XUL, "label");
@@ -105,13 +94,13 @@ function decorate(findbar) {
 
 /**
  * Decorates every find bar the window creates from now on (one per tab, on first use).
- * @param {BrowserWindow} win
- * @returns {() => void} stops
+ * @returns stops
  */
-export function watchFindBars(win) {
-  const onInit = (/** @type {Event} */ e) => {
+export function watchFindBars(win: BrowserWindow): () => void {
+  const onInit = (e: Event) => {
     // TabFindInitialized is dispatched on the tab (Tabbrowser.getFindBar).
-    const findbar = win.gBrowser.getCachedFindBar(/** @type {MozTabbrowserTab} */ (e.target));
+    const findbar = win.gBrowser.getCachedFindBar(e.target as MozTabbrowserTab);
+
     if (findbar) decorate(findbar);
   };
   win.addEventListener("TabFindInitialized", onInit, true);

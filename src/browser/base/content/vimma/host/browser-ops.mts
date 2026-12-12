@@ -8,7 +8,7 @@
 // is what GlobalKeyListener sends. Page commands act on the selected tab, which is the focused
 // pane's.
 
-/** @import { Action } from "../core/dispatcher.mjs" */
+import type { Action } from "../core/dispatcher.mjs";
 
 /** Action id → the `<command>` id Firefox's key runs. */
 export const BROWSER_COMMANDS = Object.freeze({
@@ -68,42 +68,31 @@ export const NO_DEVTOOLS = "Developer tools are off in this browser";
  * The fields of a value that came from outside the parent's own code (a content process's
  * message, an agent's call, a thrown value): an object's own and inherited properties, none for
  * anything else. Each is checked where it is read.
- * @param {unknown} value
- * @returns {{ readonly [name: string]: unknown }}
  */
-export function fieldsOf(value) {
+export function fieldsOf(value: unknown): { readonly [name: string]: unknown } {
   return value !== null && typeof value === "object"
-    ? /** @type {{ readonly [name: string]: unknown }} */ (value)
+    ? (value as { readonly [name: string]: unknown })
     : {};
 }
 
 /**
  * The XUL element `id` of `win`'s document (a `<command>`, a `<key>`), or null without one or
  * when it is not a XUL element: only those have doCommand (XULElement.webidl).
- * @param {BrowserWindow} win
- * @param {string} id
- * @returns {XULElement | null}
  */
-export function xulElementById(win, id) {
+export function xulElementById(win: BrowserWindow, id: string): XULElement | null {
   const el = win.document.getElementById(id);
   return el && isXulElement(el) ? el : null;
 }
 
-/**
- * @param {Element} el
- * @returns {el is XULElement}
- */
-const isXulElement = (el) =>
-  typeof (/** @type {Partial<XULElement>} */ (el).doCommand) === "function";
+const isXulElement = (el: Element): el is XULElement =>
+  typeof (el as Partial<XULElement>).doCommand === "function";
 
 /**
  * Runs the window's `<command>` `id` as Firefox's key would: nothing when it is disabled
  * (Reader View on a page that has none, Stop with nothing loading).
- * @param {BrowserWindow} win
- * @param {string} id
- * @returns {boolean} whether it ran
+ * @returns whether it ran
  */
-export function runCommand(win, id) {
+export function runCommand(win: BrowserWindow, id: string): boolean {
   const el = xulElementById(win, id);
   if (!el || el.getAttribute("disabled") === "true") return false;
   el.doCommand();
@@ -113,11 +102,9 @@ export function runCommand(win, id) {
 /**
  * Sends the `<key>` `id` the command event its listener runs on, as GlobalKeyListener does. The
  * key is usually one Vimma turned off (bound means off): it is on for this one dispatch.
- * @param {BrowserWindow} win
- * @param {string} id
- * @returns {boolean} false when the window has no such key
+ * @returns false when the window has no such key
  */
-export function runKey(win, id) {
+export function runKey(win: BrowserWindow, id: string): boolean {
   const el = xulElementById(win, id);
   if (!el) return false;
   const disabled = el.getAttribute("disabled");
@@ -133,9 +120,8 @@ export function runKey(win, id) {
 /**
  * Firefox's quit (ctrl+q): `goQuitApplication` with an event whose shortcut modifier is down,
  * so Firefox counts it as the shortcut and asks first (`browser.warnOnQuitShortcut`).
- * @param {BrowserWindow} win
  */
-export function quit(win) {
+export function quit(win: BrowserWindow) {
   win.goQuitApplication({ ctrlKey: true, metaKey: true });
 }
 
@@ -146,9 +132,8 @@ const caretPrompts = new WeakSet();
  * Firefox's F7. Its handler is the private Tabbrowser#toggleCaretBrowsing
  * (browser/components/tabbrowser/Tabbrowser.sys.mjs:9197, Firefox 157), which no command or key
  * reaches, so this repeats its steps: the shortcut pref, the same confirmation, then the toggle.
- * @param {BrowserWindow} win
  */
-export function toggleCaretBrowsing(win) {
+export function toggleCaretBrowsing(win: BrowserWindow) {
   const SHORTCUT = "accessibility.browsewithcaret_shortcut.enabled";
   const WARN = "accessibility.warn_on_browsewithcaret";
   const ON = "accessibility.browsewithcaret";
@@ -193,10 +178,8 @@ export function toggleCaretBrowsing(win) {
 /**
  * Firefox's ctrl+shift+pageup / pagedown: moves the selected tab past the next visible one
  * (another workspace's hidden tabs are skipped), as Tabbrowser's keydown handler does.
- * @param {BrowserWindow} win
- * @param {"left" | "right"} way
  */
-export function moveTab(win, way) {
+export function moveTab(win: BrowserWindow, way: "left" | "right") {
   const gBrowser = win.gBrowser;
   const metricsContext = gBrowser.TabMetrics.userTriggeredContext(
     gBrowser.TabMetrics.METRIC_SOURCE.KEYBOARD,
@@ -209,11 +192,9 @@ export function moveTab(win, way) {
  * `:firefox <id>` (docs/specs/firefox-keys.md decision 5): a `<key>` id runs as that key, even
  * one Vimma turned off; any other id runs as a `<command>`, which does nothing while Firefox has
  * it disabled (Stop with nothing loading), as Firefox's own key would.
- * @param {BrowserWindow} win
- * @param {string} id
- * @returns {boolean} false when the window has no element with that id
+ * @returns false when the window has no element with that id
  */
-export function runFirefoxById(win, id) {
+export function runFirefoxById(win: BrowserWindow, id: string): boolean {
   const el = win.document.getElementById(id);
   if (!el) return false;
   if (el.localName === "key") return runKey(win, id);
@@ -221,24 +202,22 @@ export function runFirefoxById(win, id) {
   return true;
 }
 
-/**
- * The ids `:firefox` completes: the window's commands and keys, once each, in document order.
- * @param {BrowserWindow} win
- * @returns {string[]}
- */
-export function firefoxIds(win) {
+/** The ids `:firefox` completes: the window's commands and keys, once each, in document order. */
+export function firefoxIds(win: BrowserWindow): string[] {
   const els = win.document.querySelectorAll("command[id], keyset key[id]");
   return [...new Set([...els].map((el) => el.id))];
 }
 
+type BrowserRunner = (s: { win: BrowserWindow }, a: Action, text?: string) => void;
+
 /**
  * The runners for the Browser and Developer tools actions, keyed by action id.
- * @param {(win: BrowserWindow, text: string) => void} say  shows a notice
- * @returns {Record<string, (s: { win: BrowserWindow }, a: Action, text?: string) => void>}
+ * @param say shows a notice
  */
-export function browserRunners(say) {
-  /** @type {Record<string, (s: { win: BrowserWindow }, a: Action, text?: string) => void>} */
-  const out = {};
+export function browserRunners(
+  say: (win: BrowserWindow, text: string) => void,
+): Record<string, BrowserRunner> {
+  const out: Record<string, BrowserRunner> = {};
   for (const [action, command] of Object.entries(BROWSER_COMMANDS)) {
     out[action] = (s) => void runCommand(s.win, command);
   }
@@ -263,10 +242,9 @@ export function browserRunners(say) {
  * the other workspaces' are hidden), as Firefox's openPreferences reuses one, and loads `url`
  * there when it names a pane; otherwise opens `url` in a new tab. A hash change on
  * about:preferences shows that pane (preferences.js listens for hashchange).
- * @param {BrowserWindow} win
- * @param {string} url  about:preferences or about:preferences#<pane>
+ * @param url about:preferences or about:preferences#<pane>
  */
-export function openSettings(win, url) {
+export function openSettings(win: BrowserWindow, url: string) {
   const w = win;
   const system = Services.scriptSecurityManager.getSystemPrincipal();
   const tab = w.gBrowser.visibleTabs.find((t) =>

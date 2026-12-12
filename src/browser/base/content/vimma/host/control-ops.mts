@@ -14,7 +14,7 @@ import {
   parseControlCommand,
 } from "../core/agent-prompt.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -27,7 +27,7 @@ export const CONTROL_ENABLED_PREF = "vimma.control.enabled";
  */
 export const CONTROL_UNTIL_PREF = "vimma.control.enabledUntilMs";
 
-let timer = /** @type {number | null} */ (null);
+let timer: number | null = null;
 let watching = false;
 
 /** The end time, read back: none, off (passed or not a valid one), or until when. */
@@ -93,14 +93,16 @@ export const ControlHost = {
 
   /**
    * `:control [on <minutes> | off]`: the notice's text, or null while its y/N is open.
-   * @param {string | undefined} text
-   * @param {(question: string, yes: () => void) => void} ask
-   * @param {(text: string) => void} say  after the answer
-   * @param {() => string | null} [agentWorkspace]  while MCP is on, the agent workspace's name,
-   *   which the question says full control reaches beyond (mcp-drive D22); null while it is off
-   * @returns {string | null}
+   * @param say after the answer
+   * @param agentWorkspace while MCP is on, the agent workspace's name, which the question says
+   *   full control reaches beyond (mcp-drive D22); null while it is off
    */
-  run(text, ask, say, agentWorkspace = () => null) {
+  run(
+    text: string | undefined,
+    ask: (question: string, yes: () => void) => void,
+    say: (text: string) => void,
+    agentWorkspace: () => string | null = () => null,
+  ): string | null {
     const command = parseControlCommand(text);
     switch (command.kind) {
       case "refuse":

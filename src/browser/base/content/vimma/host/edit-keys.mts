@@ -10,30 +10,21 @@
 import { INSERT_ENTER, isEditable } from "../core/editable.mjs";
 import { pressKeyLater } from "../actors/enter-key.mjs";
 
-/** @import { EditableDescriptor } from "../core/editable.mjs" */
+import type { EditableDescriptor } from "../core/editable.mjs";
 
-/**
- * The focused element of a chrome document, through shadow roots (the find bar's input).
- * @param {Document} doc
- * @returns {Element | null}
- */
-function deepActiveElement(doc) {
+/** The focused element of a chrome document, through shadow roots (the find bar's input). */
+function deepActiveElement(doc: Document): Element | null {
   let el = doc.activeElement;
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
   return el;
 }
 
-/**
- * The editable chrome element with focus, or null (a page, a button, the panel box).
- * @param {BrowserWindow} win
- * @returns {Element | null}
- */
-export function focusedChromeField(win) {
+/** The editable chrome element with focus, or null (a page, a button, the panel box). */
+export function focusedChromeField(win: BrowserWindow): Element | null {
   const el = deepActiveElement(win.document);
   if (!el || el.localName === "browser") return null;
-  const html = /** @type {HTMLInputElement} */ (el);
-  /** @type {EditableDescriptor} */
-  const d = { tagName: el.localName, disabled: el.matches(":disabled") };
+  const html = el as HTMLInputElement;
+  const d: EditableDescriptor = { tagName: el.localName, disabled: el.matches(":disabled") };
   if (el.localName === "input") d.type = html.type;
   if (el.localName === "input" || el.localName === "textarea") d.readOnly = html.readOnly;
   if (typeof html.isContentEditable === "boolean") d.isContentEditable = html.isContentEditable;
@@ -45,11 +36,10 @@ export function focusedChromeField(win) {
 /**
  * Runs an editor command on the focused chrome field, as its own key binding would; for
  * INSERT_ENTER, presses Enter there.
- * @param {BrowserWindow} win
- * @param {string} command  cmd_deleteWordBackward and the like, or INSERT_ENTER
- * @returns {boolean} whether a controller took it, or the Enter was queued
+ * @param command cmd_deleteWordBackward and the like, or INSERT_ENTER
+ * @returns whether a controller took it, or the Enter was queued
  */
-export function runChromeEdit(win, command) {
+export function runChromeEdit(win: BrowserWindow, command: string): boolean {
   if (command === INSERT_ENTER) {
     const field = focusedChromeField(win);
     pressKeyLater(win, "Enter", () => focusedChromeField(win) === field);

@@ -23,17 +23,21 @@
 import { dialogHint, dialogKey } from "../core/prompt-keys.mjs";
 import { chordFromEvent, formatKey } from "../core/keys.mjs";
 
-/**
- * @typedef {object} Kind  how one of Firefox's dialog documents is built
- * @property {string} dialog  the <dialog>'s selector
- * @property {string} parent  the selector of the element the line closes
- * @property {string} [indent]  the element whose inline margin the line takes
- * @property {string[]} [fields]  the containers of its text fields, hidden when unused
- * @property {boolean} [window]  a window of its own, not a SubDialog frame
- */
+/** How one of Firefox's dialog documents is built. */
+interface Kind {
+  /** The <dialog>'s selector. */
+  dialog: string;
+  /** The selector of the element the line closes. */
+  parent: string;
+  /** The element whose inline margin the line takes. */
+  indent?: string;
+  /** The containers of its text fields, hidden when unused. */
+  fields?: string[];
+  /** A window of its own, not a SubDialog frame. */
+  window?: boolean;
+}
 
-/** @type {Record<string, Kind>} */
-const KINDS = {
+const KINDS: Record<string, Kind> = {
   // commonDialog.js: the message in #dialogGrid, the fields in their own containers.
   "chrome://global/content/commonDialog.xhtml": {
     dialog: "#commonDialog",
@@ -66,37 +70,41 @@ const HINT_CLASS = "vimma-prompt-keys";
 const ARMED_ATTR = "armed";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
-/**
- * @typedef {object} Shown
- * @property {number} at  when the dialog was built, on ChromeUtils.now()'s clock
- * @property {number} keyAt  the last key typed in it
- * @property {number} timer  shows the line once the keys count
- * @property {HTMLElement} line
- * @property {MozDialog} dialog  the document's <dialog>
- * @property {Kind} kind
- */
+interface Shown {
+  /** When the dialog was built, on ChromeUtils.now()'s clock. */
+  at: number;
+  /** The last key typed in it. */
+  keyAt: number;
+  /** Shows the line once the keys count. */
+  timer: number;
+  line: HTMLElement;
+  /** The document's <dialog>. */
+  dialog: MozDialog;
+  kind: Kind;
+}
 
-/**
- * @param {MozDialogButton | undefined} button
- * @returns {button is MozDialogButton}
- */
-const shown = (button) => !!button && !button.hidden;
+const shown = (button: MozDialogButton | undefined): button is MozDialogButton =>
+  !!button && !button.hidden;
 
 export class DialogKeys {
-  /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {{ pending: () => boolean }} host
-   */
-  constructor(win, host) {
+  declare win: BrowserWindow;
+  declare host: { pending: () => boolean };
+  /** By the dialog's document. */
+  declare dialogs: WeakMap<Document, Shown>;
+  declare onFrame: (e: Event) => void;
+  declare onOpen: (e: Event) => void;
+  declare onWindow: (subject: unknown, topic: string) => void;
+
+  /** @param win a browser window */
+  constructor(win: BrowserWindow, host: { pending: () => boolean }) {
     this.win = win;
     this.host = host;
-    /** @type {WeakMap<Document, Shown>} by the dialog's document */
     this.dialogs = new WeakMap();
-    this.onFrame = (/** @type {Event} */ e) => this.frameLoaded(e);
-    this.onOpen = (/** @type {Event} */ e) => this.dialogShown(e);
+    this.onFrame = (e: Event) => this.frameLoaded(e);
+    this.onOpen = (e: Event) => this.dialogShown(e);
     // nsIWindowWatcher's notification: the subject is the window that opened.
-    this.onWindow = (/** @type {unknown} */ subject, /** @type {string} */ topic) => {
-      if (topic === "domwindowopened") this.windowOpened(/** @type {Window} */ (subject));
+    this.onWindow = (subject: unknown, topic: string) => {
+      if (topic === "domwindowopened") this.windowOpened(subject as Window);
     };
   }
 
@@ -119,9 +127,9 @@ export class DialogKeys {
    * A new window: one of ours when it is a dialog window opened over this browser window. Its
    * load listener is added during openWindow, before HelperAppDlg adds its own (initDialog), so
    * the line is in place before the dialog sizes itself to its content (postShowCallback).
-   * @param {Window} w  any window the window watcher reports
+   * @param w any window the window watcher reports
    */
-  windowOpened(w) {
+  windowOpened(w: Window) {
     w.addEventListener(
       "load",
       () => {
@@ -158,13 +166,11 @@ export class DialogKeys {
    * SubDialog has sized the frame and made it visible (SubDialog.sys.mjs, _onLoad, after
    * document.l10n.ready): the wait starts again here, so that it counts only time the dialog
    * was on screen.
-   * @param {Event} e
    */
-  dialogShown(e) {
+  dialogShown(e: Event) {
     // SubDialog's CustomEvent: its `detail` names the SubDialog, whose frame holds the document.
-    const detail =
-      /** @type {CustomEvent<{ dialog?: { _frame?: XULFrameElement | null } } | null>} */ (e)
-        .detail;
+    const detail = (e as CustomEvent<{ dialog?: { _frame?: XULFrameElement | null } } | null>)
+      .detail;
     const doc = detail?.dialog?._frame?.contentDocument;
     const state = doc && this.dialogs.get(doc);
     if (!state) return;
@@ -176,9 +182,8 @@ export class DialogKeys {
     return Math.max(0, Services.prefs.getIntPref(DELAY_PREF, DEFAULT_DELAY_MS));
   }
 
-  /** @param {Event} e */
-  frameLoaded(e) {
-    const frame = /** @type {Partial<XULFrameElement> | null} */ (e.target);
+  frameLoaded(e: Event) {
+    const frame = e.target as Partial<XULFrameElement> | null;
     // Only SubDialog's frames (TabDialogBox, gDialogBox), never another frame of the window
     // that happens to load one of these documents.
     if (!frame?.classList?.contains("dialogFrame")) return;
@@ -189,14 +194,12 @@ export class DialogKeys {
 
   /**
    * Adds the keys line to a dialog document and starts its wait.
-   * @param {Document} doc
-   * @param {Kind} kind
-   * @returns {boolean} whether the dialog is now one of ours
+   * @returns whether the dialog is now one of ours
    */
-  attach(doc, kind) {
+  attach(doc: Document, kind: Kind): boolean {
     const view = doc.defaultView;
     if (!view || this.dialogs.has(doc)) return false;
-    const dialog = /** @type {MozDialog | null} */ (doc.querySelector(kind.dialog));
+    const dialog = doc.querySelector(kind.dialog) as MozDialog | null;
     const parent = doc.querySelector(kind.parent);
     if (!dialog || !parent) return false;
     const line = doc.createElementNS(HTML_NS, "div");
@@ -218,8 +221,7 @@ export class DialogKeys {
     const body = kind.indent && doc.querySelector(kind.indent);
     if (body) line.style.marginInlineStart = view.getComputedStyle(body).marginInlineStart;
     const now = ChromeUtils.now();
-    /** @type {Shown} */
-    const state = { at: now, keyAt: now, timer: 0, line, dialog, kind };
+    const state: Shown = { at: now, keyAt: now, timer: 0, line, dialog, kind };
     this.label(doc, state);
     // The protocol questions label their buttons through Fluent, after the frame has loaded
     // and after document.l10n.ready: follow the buttons' labels rather than reading them once.
@@ -242,12 +244,8 @@ export class DialogKeys {
     return true;
   }
 
-  /**
-   * The line's text, from the dialog's own buttons as they are labelled now.
-   * @param {Document} doc
-   * @param {Shown} state
-   */
-  label(doc, state) {
+  /** The line's text, from the dialog's own buttons as they are labelled now. */
+  label(doc: Document, state: Shown) {
     const accept = state.dialog.getButton("accept");
     const cancel = state.dialog.getButton("cancel");
     state.line.textContent = dialogHint({
@@ -260,11 +258,10 @@ export class DialogKeys {
   /**
    * Hides the line of the dialog and shows it again once its keys count. It keeps its place
    * while hidden, so that the dialog does not change size under the reader.
-   * @param {Shown} state
    */
-  arm(state) {
+  arm(state: Shown) {
     this.win.clearTimeout(state.timer);
-    const set = (/** @type {boolean} */ armed) => {
+    const set = (armed: boolean) => {
       state.line.toggleAttribute(ARMED_ATTR, armed);
       state.line.style.visibility = armed ? "visible" : "hidden";
     };
@@ -277,47 +274,44 @@ export class DialogKeys {
     check();
   }
 
-  /**
-   * When the keys count: the delay from when the dialog was built or the last key in it.
-   * @param {Shown} state
-   */
-  armedAt(state) {
+  /** When the keys count: the delay from when the dialog was built or the last key in it. */
+  armedAt(state: Shown) {
     return Math.max(state.at, state.keyAt) + this.delay;
   }
 
-  /**
-   * The dialog document a key was typed in, or null when it is not one of ours.
-   * @param {KeyboardEvent} e
-   * @returns {Document | null}
-   */
-  dialogOf(e) {
+  /** The dialog document a key was typed in, or null when it is not one of ours. */
+  dialogOf(e: KeyboardEvent): Document | null {
     // An element's document, a window's, or the document itself.
-    const target = /** @type {(Partial<Node> & Partial<Window>) | null} */ (e.target);
+    const target = e.target as (Partial<Node> & Partial<Window>) | null;
     const doc = target?.ownerDocument ?? target?.document ?? target;
     // Keyed by its document: the <dialog> found in it is in it.
     // Only a document has no ownerDocument: `doc` is one whenever the target is a node or window.
-    const state = doc ? this.dialogs.get(/** @type {Document} */ (doc)) : undefined;
+    const state = doc ? this.dialogs.get(doc as Document) : undefined;
     return state ? state.dialog.ownerDocument : null;
   }
 
   /**
    * A keydown typed in one of the window's dialogs: y, n, or any other key, which starts the
    * wait again.
-   * @param {KeyboardEvent} e
-   * @param {Document} doc
-   * @param {string} key  formatKey's notation
-   * @param {boolean} [pending]  a key sequence is under way in the browser window
-   * @returns {boolean} whether it was the dialog's key (consumed)
+   * @param key formatKey's notation
+   * @param pending a key sequence is under way in the browser window
+   * @returns whether it was the dialog's key (consumed)
    */
-  onKey(e, doc, key, pending = this.host.pending()) {
-    const state = /** @type {Shown} */ (this.dialogs.get(doc));
+  onKey(
+    e: KeyboardEvent,
+    doc: Document,
+    key: string,
+    pending: boolean = this.host.pending(),
+  ): boolean {
+    const state = this.dialogs.get(doc) as Shown;
     const now = ChromeUtils.now();
     const armed = now >= this.armedAt(state);
     state.keyAt = now;
     this.arm(state);
     const accept = state.dialog.getButton("accept");
     const cancel = state.dialog.getButton("cancel");
-    const focused = /** @type {Partial<HTMLInputElement> | null} */ (doc.activeElement);
+    const focused = doc.activeElement as Partial<HTMLInputElement> | null;
+
     const result = dialogKey(key, {
       // Firefox keeps the main button disabled until its window has had focus for a while
       // (PromptUtils.sys.mjs, EnableDelayHelper), or until an application is picked

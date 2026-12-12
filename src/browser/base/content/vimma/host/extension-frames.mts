@@ -22,12 +22,10 @@ export { isEmbeddedExtensionFrame };
  * sandboxed document's precursor principal, has an add-on policy, or its address is
  * `moz-extension:`, for it or any frame above it. Read in the parent from the browsing contexts,
  * as isEmbeddedExtensionFrame; an agent's console read leaves such frames out (security.md M30).
- * @param {BrowsingContext | null | undefined} bc
- * @returns {boolean}
  */
-export function inExtensionFrame(bc) {
+export function inExtensionFrame(bc: BrowsingContext | null | undefined): boolean {
   for (let c = bc; c; c = c.parent) {
-    const global = /** @type {CanonicalBrowsingContext} */ (c).currentWindowGlobal;
+    const global = (c as CanonicalBrowsingContext).currentWindowGlobal;
     const principal = global?.documentPrincipal;
     if (principal?.addonPolicy || principal?.precursorPrincipal?.addonPolicy) return true;
     if (global?.documentURI?.schemeIs("moz-extension")) return true;
@@ -38,10 +36,8 @@ export function inExtensionFrame(bc) {
 /**
  * The focused frame of `browser`'s tab when it is one
  * (Services.focus.focusedContentBrowsingContext), else null.
- * @param {MozBrowser} browser
- * @returns {CanonicalBrowsingContext | null}
  */
-export function focusedExtensionFrame(browser) {
+export function focusedExtensionFrame(browser: MozBrowser): CanonicalBrowsingContext | null {
   const top = browser.browsingContext;
   const frame = Services.focus.focusedContentBrowsingContext;
   return top && frame?.top === top && isEmbeddedExtensionFrame(frame) ? frame : null;
@@ -52,11 +48,9 @@ export function focusedExtensionFrame(browser) {
  * the frame is in, which gives focus to that frame's document (nsFocusManager::ClearFocus on an
  * ancestor of the focused frame). A plain Vimma:Blur, with no generation: the keys typed in the
  * frame were never that document's.
- * @param {CanonicalBrowsingContext} frame
  */
-export function leaveExtensionFrame(frame) {
-  /** @param {BrowsingContext | null} c */
-  const up = (c) => /** @type {CanonicalBrowsingContext | null} */ (c?.parent ?? null);
+export function leaveExtensionFrame(frame: CanonicalBrowsingContext) {
+  const up = (c: BrowsingContext | null) => (c?.parent ?? null) as CanonicalBrowsingContext | null;
   let bc = up(frame);
   while (bc && !actorFor(bc)) bc = up(bc);
   actorFor(bc)?.sendAsyncMessage("Vimma:Blur", {});
@@ -68,16 +62,14 @@ const SETTLE_FRAMES = 30;
 /**
  * Tabs still looking for focus in an extension's frame (afterFrameFocus): the refreshes left.
  * One look per tab at a time, so a page that blurs its window over and over starts no more.
- * @type {WeakMap<MozBrowser, number>}
  */
-const looking = new WeakMap();
+const looking: WeakMap<MozBrowser, number> = new WeakMap();
 
 /**
  * Tabs whose status bar was last drawn for focus in an extension's frame: a focus report from a
  * frame with Vimma's actor draws it again (leftExtensionFrame), and no other report does.
- * @type {WeakSet<MozBrowser>}
  */
-const shown = new WeakSet();
+const shown: WeakSet<MozBrowser> = new WeakSet();
 
 /**
  * A page's window lost focus (VimmaParent's Vimma:FrameFocus), perhaps to an extension's frame:
@@ -85,10 +77,8 @@ const shown = new WeakSet();
  * into it. The parent's focus manager hears of the new frame through messages of its own, which
  * under load can come after the page's, so it is looked at again on the window's next
  * refreshes, for about half a second at most; a focus that went anywhere else calls nothing.
- * @param {MozBrowser} browser
- * @param {() => void} show
  */
-export function afterFrameFocus(browser, show) {
+export function afterFrameFocus(browser: MozBrowser, show: () => void) {
   const running = looking.has(browser);
   looking.set(browser, SETTLE_FRAMES);
   if (running) return;
@@ -114,9 +104,8 @@ export function afterFrameFocus(browser, show) {
 /**
  * Focus is reported in a frame of `browser`'s tab with Vimma's actor: whether the status bar was
  * last drawn for an extension's frame, and so must read the mode again.
- * @param {MozBrowser} browser
  */
-export function leftExtensionFrame(browser) {
+export function leftExtensionFrame(browser: MozBrowser) {
   return shown.delete(browser);
 }
 
@@ -124,24 +113,17 @@ export function leftExtensionFrame(browser) {
  * The document (inner window ID) of the extension frame each tab's user made theirs with a key
  * or a press: while focus is in it, it stays theirs for an agent (mcp-drive D13), also while the
  * user only reads it, as a page field the user typed in does (VimmaHost's userInsertDoc).
- * @type {WeakMap<MozBrowser, number>}
  */
-const userFrames = new WeakMap();
+const userFrames: WeakMap<MozBrowser, number> = new WeakMap();
 
-/**
- * The user's input went to `browser`'s tab: the extension frame focus is in, if any, is theirs.
- * @param {MozBrowser} browser
- */
-export function markUserFrame(browser) {
+/** The user's input went to `browser`'s tab: the extension frame focus is in, if any, is theirs. */
+export function markUserFrame(browser: MozBrowser) {
   const id = focusedExtensionFrame(browser)?.currentWindowGlobal?.innerWindowId;
   if (id) userFrames.set(browser, id);
 }
 
-/**
- * Whether focus is in an extension frame of `browser`'s tab that the user made theirs.
- * @param {MozBrowser} browser
- */
-export function isUserFrame(browser) {
+/** Whether focus is in an extension frame of `browser`'s tab that the user made theirs. */
+export function isUserFrame(browser: MozBrowser) {
   const id = focusedExtensionFrame(browser)?.currentWindowGlobal?.innerWindowId;
   return !!id && userFrames.get(browser) === id;
 }
