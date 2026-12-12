@@ -135,7 +135,3 @@ src/browser/base/content/vimma/ui/tabstrip.mjs
 src/browser/base/content/vimma/ui/theme-host.mjs
 src/browser/base/content/vimma/ui/toolbar.mjs
 src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs
-src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mjs
-src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mjs
-src/browser/base/content/vimma/workspaces/WorkspaceStore.sys.mjs
-src/browser/base/content/vimma/workspaces/tab-labels.mjs

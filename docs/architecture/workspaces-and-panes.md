@@ -70,13 +70,13 @@ Tests: [workspaces.test.ts](../../packages/vimma-core/test/workspaces.test.ts),
 
 ## The mirror: one per app, one per window
 
-- `workspaces/WorkspaceStore.sys.mjs`, one per app, owns the definitions and their containers. A
+- `workspaces/WorkspaceStore.sys.mts`, one per app, owns the definitions and their containers. A
   workspace is a Firefox container (a `userContextId`), so its cookies and site data are its
   own. `init` loads `<profile>/vimma-workspaces.json` through Firefox's `JSONFile`, reconciles it
   with `[workspaces]` (`reconcileDefinitions`), and creates or updates the containers
   `planContainers` asks for. With the pref `privacy.userContext.enabled` off, workspaces are
   disabled and the status bar says so (`CONTAINERS_OFF_ALERT`).
-- `workspaces/WindowWorkspaces.sys.mjs`, one per window (`VimmaHost.init` starts it), holds the
+- `workspaces/WindowWorkspaces.sys.mts`, one per window (`VimmaHost.init` starts it), holds the
   window's model and keeps it in step with Firefox's tab events (`TabOpen`, `TabClose`,
   `TabSelect`, `TabPinned`, `TabUnpinned`). Only the active workspace's tabs are visible: the
   others are hidden with `gBrowser.hideTab`. A new tab joins the workspace that owns its
@@ -209,7 +209,7 @@ profile.
 
 ## Routing: which workspace a new tab opens in
 
-`workspaces/WorkspaceRouter.sys.mjs` applies `config.toml`'s `[[routes]]` rules (core
+`workspaces/WorkspaceRouter.sys.mts` applies `config.toml`'s `[[routes]]` rules (core
 `routes.ts`, `matchRoute`), which `ConfigHost` hands it with `setRoutes`; it keeps a copy in a
 pref, so a cold start routes before `config.toml` is read. It routes only links from outside the
 browser (workspace-routing, decision 9): what you open inside Vimma stays in the active

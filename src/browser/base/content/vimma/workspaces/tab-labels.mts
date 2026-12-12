@@ -16,42 +16,33 @@ export const TAB_LABEL_KEY = "vimma.tabLabel";
 /** Dispatched (bubbling) on a tab whose label changed; the window's workspaces save then. */
 export const LABEL_EVENT = "VimmaTabLabelChanged";
 
-/**
- * @typedef {{
- *   getCustomTabValue(tab: Element, key: string): string,
- *   setCustomTabValue(tab: Element, key: string, value: string): void,
- *   deleteCustomTabValue(tab: Element, key: string): void,
- * }} SessionStoreApi
- */
+interface SessionStoreApi {
+  getCustomTabValue(tab: Element, key: string): string;
+  setCustomTabValue(tab: Element, key: string, value: string): void;
+  deleteCustomTabValue(tab: Element, key: string): void;
+}
 
-/** @returns {SessionStoreApi} */
-function sessionStore() {
+function sessionStore(): SessionStoreApi {
   return ChromeUtils.importESModule(
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   ).SessionStore;
 }
 
-/**
- * The tab's rename, or null.
- * @param {Element} tab
- * @returns {string | null}
- */
-export function getTabLabel(tab) {
+/** The tab's rename, or null. */
+export function getTabLabel(tab: Element): string | null {
   return sessionStore().getCustomTabValue(tab, TAB_LABEL_KEY) || null;
 }
 
 /**
  * Sets the tab's label from what the user typed, normalised (core normalizeTabLabel: bidi and
  * format characters stripped, whitespace collapsed); a name that normalises to "" clears it.
- * @param {Element} tab
- * @param {string} text
- * @returns {string | null} the label now in effect
+ * @returns the label now in effect
  */
-export function setTabLabel(tab, text) {
+export function setTabLabel(tab: Element, text: string): string | null {
   const label = normalizeTabLabel(text);
   if (label) sessionStore().setCustomTabValue(tab, TAB_LABEL_KEY, label);
   else sessionStore().deleteCustomTabValue(tab, TAB_LABEL_KEY);
-  const event = /** @type {Document} */ (tab.ownerDocument).createEvent("Events");
+  const event = (tab.ownerDocument as Document).createEvent("Events");
   event.initEvent(LABEL_EVENT, true, false);
   tab.dispatchEvent(event);
   return label || null;

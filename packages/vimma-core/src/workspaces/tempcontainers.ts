@@ -8,7 +8,7 @@
  * closes. Pure rules only (decision 11): the map from container to workspace, the refusals,
  * which recorded containers may be deleted, the startup cleanup plan, and the markers' text and
  * numbers (decision 16). The host owns ContextualIdentityService, the tabs and the file
- * (workspaces/WorkspaceStore.sys.mjs).
+ * (workspaces/WorkspaceStore.sys.mts).
  */
 
 import type { Identity } from "./workspacedefs.ts";

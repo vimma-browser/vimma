@@ -1,4 +1,4 @@
-## 3. Workspace deletion and containers (`workspaces/WorkspaceStore.sys.mjs`)
+## 3. Workspace deletion and containers (`workspaces/WorkspaceStore.sys.mts`)
 
 Closing a runtime workspace deletes its container and that container's cookies and site data.
 Spec: [m3-workspaces](../specs/m3-workspaces.md). A temporary container is deleted with its data
