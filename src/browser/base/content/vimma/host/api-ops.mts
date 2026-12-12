@@ -60,37 +60,51 @@ import { saveToDownloads } from "../services/SavedFile.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { openUrl } from "./tab-ops.mjs";
 
+import type { ApiTokenField, TokenTarget } from "../ui/api-token-field.mjs";
+import type { ApiItem, ApiKeyRow, PickState } from "../core/api-list.mjs";
+import type { RecorderHost } from "../services/ApiRecorder.sys.mjs";
+import type { PreparedReplace } from "../services/ApiHost.sys.mjs";
+
 /**
  * `:api set <name> shared_sign_in on|off` (docs/specs/recorded-apis.md behaviour 42): `on` asks
  * nothing, because the user typed it; either way the notice says what the line now means for
  * every conversation and the command that changes it.
- * @param {string} name @param {boolean} on
- * @returns {Promise<{ text: string, error: boolean }>}
  */
-async function setSharedSignIn(name, on) {
+async function setSharedSignIn(
+  name: string,
+  on: boolean,
+): Promise<{ text: string; error: boolean }> {
   const r = await ApiHost.setSharedSignIn(name, on);
   if ("error" in r) return { text: r.error, error: true };
   return { text: sharedSignInNotice(name, r.site, on), error: false };
 }
 
-/** @import { ApiTokenField } from "../ui/api-token-field.mjs" */
-/** @import { PickState } from "../core/api-list.mjs" */
-/** @import { RecorderHost } from "../services/ApiRecorder.sys.mjs" */
 /**
  * What `:api` uses of its window: the masked token field, the list, the y/N question line, and
  * the same line with answers of its own (`:api add`'s t, k and n).
- * @typedef {{ field?: ApiTokenField, openList?: () => void,
- *   openLog?: (service: string) => void,
- *   ask?: (question: string, yes: () => void, no?: () => void,
- *     options?: { settleMs?: number }) => boolean,
- *   choose?: (question: string, choices: Record<string, () => void>,
- *     options?: { settleMs?: number, exact?: boolean }) => boolean,
- *   clear?: () => void }} ApiUi  `clear` hides the notice, so that one about the download does
- *   not stand over the question it led to
- * @typedef {(text: string, options?: { error?: boolean, ms?: number }) => void} Say  the notice
  */
+interface ApiUi {
+  field?: ApiTokenField;
+  openList?: () => void;
+  openLog?: (service: string) => void;
+  ask?: (
+    question: string,
+    yes: () => void,
+    no?: () => void,
+    options?: { settleMs?: number },
+  ) => boolean;
+  choose?: (
+    question: string,
+    choices: Record<string, () => void>,
+    options?: { settleMs?: number; exact?: boolean },
+  ) => boolean;
+  /** hides the notice, so that one about the download does not stand over the question it led to */
+  clear?: () => void;
+}
+/** the notice */
+type Say = (text: string, options?: { error?: boolean; ms?: number }) => void;
 
-const lazy = /** @type {Lazy<"PrivateBrowsingUtils">} */ ({});
+const lazy = {} as Lazy<"PrivateBrowsingUtils">;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
@@ -111,9 +125,8 @@ const OUTCOME_MS = 5000;
 /**
  * The rows of `:api list` (decision 60), then the stored tokens that no service uses
  * (behaviour 64).
- * @returns {Promise<import("../core/api-list.mjs").ApiItem[]>}
  */
-export async function apiListRows() {
+export async function apiListRows(): Promise<ApiItem[]> {
   const [rows, unused] = await Promise.all([ApiHost.list(), ApiHost.unusedTokens()]);
   return [...apiItems(rows, ApiHost.today()), ...tokenItems(unused)];
 }
@@ -122,12 +135,14 @@ export async function apiListRows() {
  * `d` on a token without a service (behaviour 64): asks y/N with its name, origin and date, and
  * forgets it on `y`, since a forgotten token cannot be restored as a removed file can. Nothing is
  * decrypted before the answer.
- * @param {string} name
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiUi["ask"]} ask
- * @param {() => void} [after]  runs once the question is answered or refused, either way
+ * @param after  runs once the question is answered or refused, either way
  */
-export async function askForgetUnused(name, say, ask, after = () => {}) {
+export async function askForgetUnused(
+  name: string,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  ask: ApiUi["ask"],
+  after: () => void = () => {},
+) {
   const shown = shownName(name);
   const token = (await ApiHost.unusedTokens()).find((t) => t.name === name);
   if (!token) {
@@ -161,11 +176,8 @@ export async function askForgetUnused(name, say, ask, after = () => {}) {
   }
 }
 
-/**
- * The view of the list's row `id` (behaviour 60, decision 53), or null when it is gone.
- * @param {string} id
- */
-export async function apiView(id) {
+/** The view of the list's row `id` (behaviour 60, decision 53), or null when it is gone. */
+export async function apiView(id: string) {
   const data = await ApiHost.view(id);
   return data && serviceView(data, ApiHost.today());
 }
@@ -175,10 +187,9 @@ export async function apiView(id) {
  * nothing marked, or of the kept recorded service whose row it is (decision 63), its operations
  * marked; or why it does not open: only a stopped recording's seen list that no file has, and a
  * kept recorded service, are picked from.
- * @param {string} id  the list's row id
- * @returns {Promise<{ state: PickState } | { error: string }>}
+ * @param id  the list's row id
  */
-export async function apiPick(id) {
+export async function apiPick(id: string): Promise<{ state: PickState } | { error: string }> {
   const stem = id.startsWith(SEEN_ID) ? null : serviceStem(id);
   if (stem && id === serviceFileName(stem)) {
     const kept = await ApiHost.keptPick(stem);
@@ -211,12 +222,14 @@ export async function apiPick(id) {
 /**
  * Enter in the picker of a kept recorded service (recorded-apis decisions 63 and 65): the marks kept at
  * once, with no purpose prompt and no question, then `done`, which shows the service's view again.
- * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
- * @param {PickState} pick  the picker as it was, opened on a kept service
- * @param {{ say: Say, done: () => void }} ui
- * @returns {Promise<void>}
+ * @param keep  the marked ids and labels
+ * @param pick  the picker as it was, opened on a kept service
  */
-export async function keepRepicked(keep, pick, ui) {
+export async function keepRepicked(
+  keep: { name: string; only: string[]; readOps: string[] },
+  pick: PickState,
+  ui: { say: Say; done: () => void },
+): Promise<void> {
   if (!pick.kept) return;
   try {
     const r = await ApiHost.keepRepicked(keep, pick.description, pick.kept);
@@ -234,15 +247,29 @@ export async function keepRepicked(keep, pick, ui) {
  * the keep with no question, since marking the operations was the choice. An empty purpose keeps
  * with the site and the day it was recorded, which the placeholder names. A purpose the keep
  * refuses is asked for again with the text typed; Esc goes back to the picker with its marks.
- * @param {{ name: string, only: string[], readOps: string[] }} keep  the marked ids and labels
- * @param {PickState} pick  the picker as it was
- * @param {{ say: Say, prompt: (options: { label: string, value?: string,
- *   placeholder?: string, submit: (text: string) => void, escape?: () => void,
- *   dropHeld?: boolean, above?: string }) => boolean,
- *   back: () => void }} ui  `back`: the picker again, as it was
- * @param {string} [value]  the purpose typed before, when it is asked for again
+ * @param keep  the marked ids and labels
+ * @param pick  the picker as it was
+ * @param ui  `back`: the picker again, as it was
+ * @param value  the purpose typed before, when it is asked for again
  */
-export function askKeepPicked(keep, pick, ui, value = "") {
+export function askKeepPicked(
+  keep: { name: string; only: string[]; readOps: string[] },
+  pick: PickState,
+  ui: {
+    say: Say;
+    prompt: (options: {
+      label: string;
+      value?: string;
+      placeholder?: string;
+      submit: (text: string) => void;
+      escape?: () => void;
+      dropHeld?: boolean;
+      above?: string;
+    }) => boolean;
+    back: () => void;
+  },
+  value: string = "",
+) {
   const fallback = pickDefaultPurpose(pick);
   ui.prompt({
     label: pickKeepLabel(pick),
@@ -280,9 +307,8 @@ export function askKeepPicked(keep, pick, ui, value = "") {
  * blank `:api ` lists them all within the command line's 20 candidates before any service
  * exists; then each service's name after those that take one, and the removed ones after `restore`.
  * `record` also with MCP off, since its refusal names `:mcp on`.
- * @returns {string[]}
  */
-export function apiCompletions() {
+export function apiCompletions(): string[] {
   const names = ApiHost.rows.flatMap((r) => {
     const stem = serviceStem(r.fileName);
     return stem && /^[a-z][a-z0-9-]{0,31}$/.test(stem) ? [stem] : [];
@@ -343,13 +369,15 @@ export function apiCompletions() {
 /**
  * Asks to remove the service file `fileName` (decision 59), naming the files moved aside, and
  * removes it on `y`. Shared by `:api remove` and `d` in the list.
- * @param {string} fileName
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiUi["ask"]} ask
- * @param {() => void} [after]  runs once the question is answered, either way
- * @returns {{ text: string, error: boolean, ms: number } | null} a refusal to show now, or null
+ * @param after  runs once the question is answered, either way
+ * @returns a refusal to show now, or null
  */
-export function askRemove(fileName, say, ask, after = () => {}) {
+export function askRemove(
+  fileName: string,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  ask: ApiUi["ask"],
+  after: () => void = () => {},
+): { text: string; error: boolean; ms: number } | null {
   const plan = ApiHost.removal(fileName);
   const stem = shownName(serviceStem(fileName) ?? fileName);
   if (!plan) return { text: `${stem}: no such service file in apis/`, error: true, ms: OUTCOME_MS };
@@ -401,13 +429,14 @@ export function askRemove(fileName, say, ask, after = () => {}) {
  * `:api remove <name>` and `d` on a recording that was not kept (docs/specs/recorded-apis.md
  * behaviour 14, decision 67): asks y/N, since a forget cannot be undone as a removed file's move
  * aside can, and forgets it on `y` unless a new recording of the name replaced it meanwhile.
- * @param {string} name
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiUi["ask"]} ask
- * @param {() => void} [after]  runs once the question is answered or refused, either way
- * @returns {{ text: string, error: boolean, ms: number } | null}
+ * @param after  runs once the question is answered or refused, either way
  */
-export function askForgetRecording(name, say, ask, after = () => {}) {
+export function askForgetRecording(
+  name: string,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  ask: ApiUi["ask"],
+  after: () => void = () => {},
+): { text: string; error: boolean; ms: number } | null {
   const seen = ApiRecorder.seen(name);
   if (!seen || !ApiHost.hasSeen(name)) {
     return { text: `${name}: no recording waits under that name`, error: true, ms: OUTCOME_MS };
@@ -450,9 +479,8 @@ export function askForgetRecording(name, say, ask, after = () => {}) {
  * The description address `:api add` takes from `win`'s selected tab (behaviour 77): the tab's
  * own address and the content type its document was loaded with, both as the browser holds
  * them, so that nothing the page says or shows chooses the address.
- * @param {BrowserWindow} win
  */
-function tabSpec(win) {
+function tabSpec(win: BrowserWindow) {
   const tab = win.gBrowser?.selectedTab;
   const browser = tab?.linkedBrowser;
   return tabAddSpec({
@@ -465,15 +493,21 @@ function tabSpec(win) {
 /**
  * `:api add` (behaviours 33 and 54, decisions 29 and 47): the description downloaded and checked
  * first, every refusal said before any question; then the question with `t`, `k` and `n`.
- * @param {string} spec @param {string | null} name  as typed, the address maybe the tab's
- * @param {string | null} base  as typed
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiUi["choose"]} choose @param {ApiUi["clear"]} clear
- * @param {boolean} fromTab  whether the address is the selected tab's (behaviour 77)
+ * @param name  as typed, the address maybe the tab's
+ * @param base  as typed
+ * @param fromTab  whether the address is the selected tab's (behaviour 77)
  */
-function askAdd(spec, name, base, say, choose, clear, fromTab) {
-  /** @param {{ text: string, error: boolean }} said */
-  const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
+function askAdd(
+  spec: string,
+  name: string | null,
+  base: string | null,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  choose: ApiUi["choose"],
+  clear: ApiUi["clear"],
+  fromTab: boolean,
+) {
+  const tell = (said: { text: string; error: boolean }) =>
+    say(said.text, { error: said.error, ms: OUTCOME_MS });
   say("api add: downloading the description…");
   ApiHost.prepareAdd(spec, name, { fromTab, base }).then(
     (prepared) => {
@@ -513,14 +547,17 @@ function askAdd(spec, name, base, say, choose, clear, fromTab) {
 /**
  * Opens the masked token field for `name` (behaviour 5): `store` gets the token and its expiry
  * date once the field has closed.
- * @param {string} name @param {{ extra?: true }} command
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiTokenField | undefined} field
- * @param {{ target: import("../ui/api-token-field.mjs").TokenTarget,
- *   store: (token: string, expires: string | null) => void }} what
- * @returns {{ text: string, error: boolean, ms: number } | null}
  */
-function openTokenField(name, command, say, field, { target, store }) {
+function openTokenField(
+  name: string,
+  command: { extra?: true },
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  field: ApiTokenField | undefined,
+  {
+    target,
+    store,
+  }: { target: TokenTarget; store: (token: string, expires: string | null) => void },
+): { text: string; error: boolean; ms: number } | null {
   if (!field) {
     return { text: `api ${name}: no token field in this window`, error: true, ms: OUTCOME_MS };
   }
@@ -561,13 +598,14 @@ function openTokenField(name, command, say, field, { target, store }) {
  * `:api confirm <name>` (behaviour 43, decision 38): `base` and `spec` whole, the purpose and the
  * operations in the question line, `y` removes the `proposed` line. On a kept service without
  * it, the operations added under `only` are recorded as seen, with no question (behaviour 56).
- * @param {string} name
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiUi["ask"]} ask
  */
-function askConfirm(name, say, ask) {
-  /** @param {{ text: string, error: boolean }} said */
-  const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
+function askConfirm(
+  name: string,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  ask: ApiUi["ask"],
+) {
+  const tell = (said: { text: string; error: boolean }) =>
+    say(said.text, { error: said.error, ms: OUTCOME_MS });
   ApiHost.confirmPlan(name).then(
     (plan) => {
       if ("error" in plan) {
@@ -608,14 +646,16 @@ function askConfirm(name, say, ask) {
  * `:api set <name> base <address>` (behaviour 57, decision 50): both addresses whole in the
  * question line, and, when the origin moves for a service with a token, that the token stays
  * bound to the old one; `y` writes the line only while the file still reads as it was asked.
- * @param {string} name @param {string} base  as checkBase wrote it
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {NonNullable<ApiUi["ask"]>} ask
- * @returns {{ text: string, error: boolean, ms: number } | null}
+ * @param base  as checkBase wrote it
  */
-function askBase(name, base, say, ask) {
-  /** @param {{ text: string, error: boolean }} said */
-  const tell = (said) => say(said.text, { error: said.error, ms: OUTCOME_MS });
+function askBase(
+  name: string,
+  base: string,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  ask: NonNullable<ApiUi["ask"]>,
+): { text: string; error: boolean; ms: number } | null {
+  const tell = (said: { text: string; error: boolean }) =>
+    say(said.text, { error: said.error, ms: OUTCOME_MS });
   const plan = ApiHost.basePlan(name, base);
   if ("error" in plan) return { text: plan.error, error: true, ms: OUTCOME_MS };
   const { service } = plan;
@@ -647,12 +687,13 @@ function askBase(name, base, say, ask) {
  * then the notice that says what a recording keeps, answered with `y` or `n`. Without a name the
  * check names it, and the question shows that name. `y` checks again, since the tab or the state
  * may have changed while the question waited, and starts only on the site asked about.
- * @param {BrowserWindow} win @param {string | null} given
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiUi["choose"]} choose
- * @returns {{ text: string, error: boolean, ms: number } | null}
  */
-function askRecord(win, given, say, choose) {
+function askRecord(
+  win: BrowserWindow,
+  given: string | null,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  choose: ApiUi["choose"],
+): { text: string; error: boolean; ms: number } | null {
   const checked = ApiRecorder.check(win, given);
   if ("error" in checked)
     return { text: `api record: ${checked.error}`, error: true, ms: OUTCOME_MS };
@@ -660,8 +701,7 @@ function askRecord(win, given, say, choose) {
   if (!choose) {
     return { text: "api record: no question line in this window", error: true, ms: OUTCOME_MS };
   }
-  /** @param {string} text @param {boolean} error */
-  const tell = (text, error) => say(text, { error, ms: OUTCOME_MS });
+  const tell = (text: string, error: boolean) => say(text, { error, ms: OUTCOME_MS });
   const no = () => tell(`${name}: not recorded`, false);
   const asked = choose(
     recordQuestion(checked.site, name, checked.keptAs ?? null),
@@ -696,19 +736,19 @@ function askRecord(win, given, say, choose) {
   return null;
 }
 
-/** @typedef {(text: string, options?: { error?: boolean, ms?: number }) => void} SayFn */
-/**
- * @typedef {(question: string, choices: Record<string, () => void>,
- *   options: { settleMs: number, exact: boolean }) => boolean} ChooseFn
- */
+type SayFn = (text: string, options?: { error?: boolean; ms?: number }) => void;
+type ChooseFn = (
+  question: string,
+  choices: Record<string, () => void>,
+  options: { settleMs: number; exact: boolean },
+) => boolean;
 
 /**
  * The diff of a new recording of a kept recorded service against its kept description
  * (recorded-apis behaviour 30, RA13), or null when `name` is no kept recorded service or
  * nothing can be asked; a refusal is said.
- * @param {string} name @param {SayFn} say
  */
-async function replacePlan(name, say) {
+async function replacePlan(name: string, say: SayFn) {
   const plan = await ApiHost.replacePlan(name);
   if (plan && "error" in plan) {
     say(plan.error, { error: true, ms: OUTCOME_MS });
@@ -721,16 +761,12 @@ async function replacePlan(name, say) {
  * The question of `plan`: `y` replaces the kept description (ApiHost replaceRecorded), `n`, Esc
  * or the question closed unanswered keeps it. `y` counts only as typed, and not within the
  * arming delay, so that a key meant for the page does not replace a description.
- * @param {import("../services/ApiHost.sys.mjs").PreparedReplace} plan
- * @param {SayFn} say @param {ChooseFn} choose
  */
-function askPlan(plan, say, choose) {
+function askPlan(plan: PreparedReplace, say: SayFn, choose: ChooseFn) {
   const { name } = plan;
-  /** @param {string} text @param {boolean} error */
-  const tell = (text, error) => say(text, { error, ms: OUTCOME_MS });
+  const tell = (text: string, error: boolean) => say(text, { error, ms: OUTCOME_MS });
   let answered = false;
-  /** @param {() => void} fn */
-  const once = (fn) => () => {
+  const once = (fn: () => void) => () => {
     if (answered) return;
     answered = true;
     fn();
@@ -765,10 +801,8 @@ function askPlan(plan, say, choose) {
 /**
  * `:api record stop` of a kept recorded service (recorded-apis behaviour 30): the diff's
  * question in the window the command was typed in.
- * @param {string} name @param {SayFn} say @param {ChooseFn} choose
- * @returns {Promise<void>}
  */
-export async function askReplace(name, say, choose) {
+export async function askReplace(name: string, say: SayFn, choose: ChooseFn): Promise<void> {
   const plan = await replacePlan(name, say);
   if (plan) askPlan(plan, say, choose);
 }
@@ -777,13 +811,9 @@ export async function askReplace(name, say, choose) {
  * Runs `fn` with the most recent window once its prompt line and command line are closed and
  * no page field has the keys: at once, or at its first state change that leaves it so; `fn`
  * runs in the same turn as that check, so nothing can take the keys between the two.
- * @param {RecorderHost} host
- * @param {(win: BrowserWindow) => void} fn
  */
-function whenFree(host, fn) {
-  const win = /** @type {BrowserWindow | null} */ (
-    Services.wm.getMostRecentWindow("navigator:browser")
-  );
+function whenFree(host: RecorderHost, fn: (win: BrowserWindow) => void) {
+  const win = Services.wm.getMostRecentWindow("navigator:browser") as BrowserWindow | null;
   if (!win) return;
   if (!host.promptBusy(win)) {
     fn(win);
@@ -804,13 +834,10 @@ function whenFree(host, fn) {
  * and asked in the most recent window once no field of it has the keys, so that it does not
  * open under keys typed into a page; not at all when a newer recording of the name took its
  * place meanwhile.
- * @param {string} name @param {RecorderHost} host
  */
-export function askReplaceLater(name, host) {
-  const recent = () =>
-    /** @type {BrowserWindow | null} */ (Services.wm.getMostRecentWindow("navigator:browser"));
-  /** @type {SayFn} */
-  const sayRecent = (text, options) => {
+export function askReplaceLater(name: string, host: RecorderHost) {
+  const recent = () => Services.wm.getMostRecentWindow("navigator:browser") as BrowserWindow | null;
+  const sayRecent: SayFn = (text, options) => {
     const win = recent();
     if (win) host.say(win, text, { ms: options?.ms });
   };
@@ -833,11 +860,11 @@ export function askReplaceLater(name, host) {
 /**
  * `:api record stop` (recorded-apis behaviour 4): ends the recording and says what it saw; for
  * a kept recorded service, the diff's question follows (behaviour 30).
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @param {ApiUi["choose"]} choose
- * @returns {{ text: string, error: boolean, ms: number }}
  */
-function stopRecording(say, choose) {
+function stopRecording(
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  choose: ApiUi["choose"],
+): { text: string; error: boolean; ms: number } {
   const running = ApiRecorder.running;
   const caps = ApiRecorder.caps;
   if (!running || !caps)
@@ -873,18 +900,20 @@ function stopRecording(say, choose) {
  * token <name> [--forget] | remove <name> | restore <name> | rename <name> <new name>]`.
  * Every notice it gives stays OUTCOME_MS: a refusal says what to do, and the default 1.5 s went
  * before a sentence could be read.
- * @param {BrowserWindow} win
- * @param {string} text  the command's argument, "" without one
- * @param {(text: string, options?: { error?: boolean, ms?: number }) => void} say  the notice,
- *   for what is known only after the download or the store
- * @param {ApiUi | ApiTokenField} [ui]  the window's token field, list and question line (a field
- *   alone, as tests hand it)
- * @returns {{ text: string, error: boolean, ms: number } | null} the notice to show now, or null
+ * @param text  the command's argument, "" without one
+ * @param say  the notice, for what is known only after the download or the store
+ * @param ui  the window's token field, list and question line (a field alone, as tests hand it)
+ * @returns the notice to show now, or null
  */
-export function runApi(win, text, say, ui = {}) {
-  const { field, openList, openLog, ask, choose, clear } = /** @type {ApiUi} */ (
-    ui && "open" in ui ? { field: /** @type {ApiTokenField} */ (ui) } : ui
-  );
+export function runApi(
+  win: BrowserWindow,
+  text: string,
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void,
+  ui: ApiUi | ApiTokenField = {},
+): { text: string; error: boolean; ms: number } | null {
+  const { field, openList, openLog, ask, choose, clear } = (
+    ui && "open" in ui ? { field: ui as ApiTokenField } : ui
+  ) as ApiUi;
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     return { text: "no APIs for agents in a private window", error: true, ms: OUTCOME_MS };
   }
@@ -921,7 +950,7 @@ export function runApi(win, text, say, ui = {}) {
   }
   if (command.kind === "refresh" && command.name === null) return refreshAll(say);
   // Every kind left names its service: only `refresh` may name none, and that returned above.
-  const name = /** @type {string} */ (command.name);
+  const name = command.name as string;
   if (command.kind === "log") {
     // Behaviour 62: any service's name, since the log keeps the rows of one removed or dropped.
     if (!openLog) return { text: "api log: no log in this window", error: true, ms: OUTCOME_MS };
@@ -1049,7 +1078,7 @@ export function runApi(win, text, say, ui = {}) {
     ApiHost.forgetToken(name).then(
       (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
       (e) => {
-        console.error("vimma: :api token --forget failed", /** @type {Thrown} */ (e)?.name);
+        console.error("vimma: :api token --forget failed", (e as Thrown)?.name);
         say("api: the token could not be removed", { error: true, ms: OUTCOME_MS });
       },
     );
@@ -1091,7 +1120,7 @@ export function runApi(win, text, say, ui = {}) {
         }).then(
           (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
           (e) => {
-            console.error("vimma: :api token failed", /** @type {Thrown} */ (e)?.name);
+            console.error("vimma: :api token failed", (e as Thrown)?.name);
             say(`api ${name}: the token could not be stored`, { error: true, ms: OUTCOME_MS });
           },
         );
@@ -1103,11 +1132,8 @@ export function runApi(win, text, say, ui = {}) {
   return null;
 }
 
-/**
- * `:api refresh <name>`'s download and its notice (behaviour 65).
- * @param {string} name @param {Say} say
- */
-function refreshOne(name, say) {
+/** `:api refresh <name>`'s download and its notice (behaviour 65). */
+function refreshOne(name: string, say: Say) {
   return ApiHost.refresh(name).then(
     (said) => say(said.text, { error: said.error, ms: OUTCOME_MS }),
     (e) => {
@@ -1125,10 +1151,9 @@ function refreshOne(name, say) {
  * service's description as an OpenAPI document in the download folder, a new file each time,
  * listed as the user's own download. Nothing is asked, since the user typed it, and nothing
  * reaches the agent gate, `:mcp log` or a model: no agent command or tool leads here.
- * @param {string} name
- * @returns {Promise<{ text: string, error: boolean }>} the notice
+ * @returns the notice
  */
-async function exportApi(name) {
+async function exportApi(name: string): Promise<{ text: string; error: boolean }> {
   const source = await ApiHost.exportSource(name);
   if ("error" in source) return { text: `api export: ${source.error}`, error: true };
   const plan = exportPlan(name, source.description);
@@ -1146,7 +1171,7 @@ async function exportApi(name) {
   } catch (e) {
     console.error("vimma: :api export could not write its file", e);
     return {
-      text: `api export: the file could not be written: ${/** @type {Thrown} */ (e)?.message ?? e}`,
+      text: `api export: the file could not be written: ${(e as Thrown)?.message ?? e}`,
       error: true,
     };
   }
@@ -1157,10 +1182,8 @@ async function exportApi(name) {
  * that is off downloads nothing, behaviour 58), one after the other, so that a folder of large
  * descriptions is not downloaded and converted all at once; each ends in its own notice, which
  * `:messages` keeps.
- * @param {Say} say
- * @returns {{ text: string, error: boolean, ms: number } | null}
  */
-function refreshAll(say) {
+function refreshAll(say: Say): { text: string; error: boolean; ms: number } | null {
   const names = ApiHost.services.filter((s) => s.enabled).map((s) => s.name);
   if (!names.length) {
     return { text: "api: no service to refresh (:api lists them)", error: true, ms: OUTCOME_MS };
@@ -1175,10 +1198,9 @@ function refreshAll(say) {
 /**
  * A row of the list as behaviour 61's keys need it, read from the folder and the tries as they
  * are now, or null when it is gone.
- * @param {string} id  the row's ApiItem.apiId
- * @returns {import("../core/api-list.mjs").ApiKeyRow | null}
+ * @param id  the row's ApiItem.apiId
  */
-function keyRow(id) {
+function keyRow(id: string): ApiKeyRow | null {
   if (id.startsWith(SEEN_ID) && !id.endsWith(".toml")) {
     const name = id.slice(SEEN_ID.length);
     if (!ApiHost.hasSeen(name)) return null;
@@ -1203,22 +1225,24 @@ function keyRow(id) {
   };
 }
 
-/** @param {string} text */
-function copy(text) {
+function copy(text: string) {
   Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
 }
 
-/**
- * What the keys of `:api`'s list use of its window (behaviour 61).
- * @typedef {object} ApiKeyUi
- * @property {(text: string, options?: { error?: boolean, ms?: number }) => void} say
- * @property {() => void} close  closes the list, for a field, a question, a tab or the log
- * @property {() => void} [reopen]  opens the list again, read again
- * @property {() => void} [reread]  reads the open list, or its view, again
- * @property {(service: string) => void} [openLog]  `:mcp log` for one service
- * @property {ApiTokenField} [field]
- * @property {ApiUi["ask"]} [ask]
- */
+/** What the keys of `:api`'s list use of its window (behaviour 61). */
+interface ApiKeyUi {
+  say: (text: string, options?: { error?: boolean; ms?: number }) => void;
+  /** closes the list, for a field, a question, a tab or the log */
+  close: () => void;
+  /** opens the list again, read again */
+  reopen?: () => void;
+  /** reads the open list, or its view, again */
+  reread?: () => void;
+  /** `:mcp log` for one service */
+  openLog?: (service: string) => void;
+  field?: ApiTokenField;
+  ask?: ApiUi["ask"];
+}
 
 /**
  * A key of behaviour 61 on the list's row `id`, or on the service its view shows (decision 53):
@@ -1226,12 +1250,10 @@ function copy(text) {
  * notice. A key that does not apply says why and leaves the list open. The token field and the
  * question line take the keys, so `t` and `c` close the list first; `c` opens it again once
  * answered, as `d` does, and a command that refused at once opens it again too.
- * @param {BrowserWindow} win @param {string} key  as formatKey writes it @param {string} id
- * @param {ApiKeyUi} ui
+ * @param key  as formatKey writes it
  */
-export function runApiRowKey(win, key, id, ui) {
-  /** @param {string} text @param {boolean} [error] */
-  const tell = (text, error = false) => ui.say(text, { error, ms: OUTCOME_MS });
+export function runApiRowKey(win: BrowserWindow, key: string, id: string, ui: ApiKeyUi) {
+  const tell = (text: string, error: boolean = false) => ui.say(text, { error, ms: OUTCOME_MS });
   // As runApi: the services belong to the agent workspace, which a private window has not.
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
     tell("no APIs for agents in a private window", true);
@@ -1276,8 +1298,7 @@ export function runApiRowKey(win, key, id, ui) {
   }
   const closes = !!plan.closes;
   if (closes) ui.close();
-  /** @type {ApiKeyUi["say"]} */
-  const said = (text, options) => {
+  const said: ApiKeyUi["say"] = (text, options) => {
     ui.say(text, options);
     if (closes) {
       if (key === "c") ui.reopen?.();
@@ -1287,8 +1308,8 @@ export function runApiRowKey(win, key, id, ui) {
   // such as the list's `y`, must not answer it, so it waits Firefox's dialog delay first, as
   // `:api add`'s question does (security review).
   const settleMs = Services.prefs.getIntPref(ARMING_PREF, 1000);
-  /** @type {ApiUi["ask"]} */
-  const ask = ui.ask && ((question, yes, no) => ui.ask?.(question, yes, no, { settleMs }) ?? false);
+  const ask: ApiUi["ask"] =
+    ui.ask && ((question, yes, no) => ui.ask?.(question, yes, no, { settleMs }) ?? false);
   const now = runApi(win, plan.command, said, { field: ui.field, ...(ask ? { ask } : {}) });
   if (now) {
     ui.say(now.text, { error: now.error, ms: now.ms });

@@ -6,7 +6,7 @@
 // chat), each wired to the host through callbacks. VimmaHost.init builds the state here, then
 // adds the listeners and registrations whose order matters. Every picker or prompt added later
 // lands in this literal, so it lives apart from key dispatch. It never imports
-// VimmaHost.sys.mjs: the host is an argument, as in runners.mjs, and what it needs from the host
+// VimmaHost.sys.mjs: the host is an argument, as in runners.mts, and what it needs from the host
 // is `WindowHost` and `WindowStateEnv` below. The `:mcp log` picker reads the agent gate, so
 // `init` builds it and hands it in: only the modules tools/layering's RESTRICTED lists import
 // the gate.
@@ -127,44 +127,56 @@ import {
   showOutlineBeside,
 } from "./outline-ops.mjs";
 
-/** @import { Keymap } from "../core/keymap.mjs" */
-/** @import { OutlineHost } from "./outline-ops.mjs" */
-/** @import { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs" */
-/** @import { McpLogPicker } from "../ui/picker.mjs" */
+import type { Keymap } from "../core/keymap.mjs";
+import type { OutlineHost } from "./outline-ops.mjs";
+import type { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs";
+import type { McpLogPicker } from "../ui/picker.mjs";
 
-/**
- * What the widgets' callbacks call on the host.
- * @typedef {Pick<typeof VimmaHost, "_onKeyDown" | "_onKeyDownAfter" | "_onKeyPress"
- *   | "_onKeyPressAfter" | "_cancelPending" | "_cancelHints" | "_hintsScrolled" | "_runCommand"
- *   | "_emit" | "_mode" | "baseKeymap">} WindowHost
- */
+/** What the widgets' callbacks call on the host. */
+type WindowHost = Pick<
+  typeof VimmaHost,
+  | "_onKeyDown"
+  | "_onKeyDownAfter"
+  | "_onKeyPress"
+  | "_onKeyPressAfter"
+  | "_cancelPending"
+  | "_cancelHints"
+  | "_hintsScrolled"
+  | "_runCommand"
+  | "_emit"
+  | "_mode"
+  | "baseKeymap"
+>;
 
 /**
  * The host's module state the widgets reach: VimmaHost.sys.mjs keeps it, and this module does
  * not import that file.
- * @typedef {object} WindowStateEnv
- * @property {ReadonlySet<string>} runnable  the action ids the host runs (the help's dimmed rows)
- * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
- * @property {(browser: MozBrowser | null | undefined) => WindowState | undefined} stateOfBrowser
- * @property {OutlineHost} outline  what the PDF outline needs from the host
- * @property {McpLogPicker} mcpLog  `:mcp log`, built in `init` beside its gate import
  */
+interface WindowStateEnv {
+  /** the action ids the host runs (the help's dimmed rows) */
+  runnable: ReadonlySet<string>;
+  setBrowserMode: (browser: MozBrowser, mode: PageMode) => void;
+  stateOfBrowser: (browser: MozBrowser | null | undefined) => WindowState | undefined;
+  /** what the PDF outline needs from the host */
+  outline: OutlineHost;
+  /** `:mcp log`, built in `init` beside its gate import */
+  mcpLog: McpLogPicker;
+}
 
 /**
  * A new window's state: its widgets, built and wired, with the slots `init` fills afterwards
  * (Firefox's keys, the tab strip, the toolbar, the status bar) still null.
- * @param {WindowHost} host
- * @param {BrowserWindow} win
- * @param {Keymap} keymap
- * @param {WindowStateEnv} env
- * @returns {WindowState}
  */
-export function newWindowState(host, win, keymap, env) {
-  /** @type {Map<string, BrowserWindow>} the window of each tab tab search listed (tab-search.mjs) */
-  let tabWindows = new Map();
+export function newWindowState(
+  host: WindowHost,
+  win: BrowserWindow,
+  keymap: Keymap,
+  env: WindowStateEnv,
+): WindowState {
+  /** the window of each tab tab search listed (tab-search.mts) */
+  let tabWindows = new Map<string, BrowserWindow>();
   const hintOverlay = new HintOverlay(win);
-  /** @type {WindowState} */
-  const state = {
+  const state: WindowState = {
     win,
     keymap,
     onKeyDown: (e) => host._onKeyDown(win, state, e),
@@ -211,9 +223,8 @@ export function newWindowState(host, win, keymap, env) {
     // time `dialogopen` comes, so the element focused before the current one is kept as well.
     focusNow: null,
     focusBefore: null,
-    /** @param {FocusEvent} e */
-    onFocusIn: (e) => {
-      const el = /** @type {Element | null} */ (e.target);
+    onFocusIn: (e: FocusEvent) => {
+      const el = e.target as Element | null;
       if (!el || el === state.focusNow) return;
       state.focusBefore = state.focusNow;
       state.focusNow = el;
@@ -247,13 +258,11 @@ export function newWindowState(host, win, keymap, env) {
     // its `close`, after the dialog's frame has unloaded (gDialogBox.open): the focus is looked
     // at only then. A window dialog opening as soon as one closes (a caller asking again straight
     // after the answer) inherits the first's opener until it closes.
-    /** @param {Event} e */
-    onDialogClose: (e) => {
+    onDialogClose: (e: Event) => {
       const opener = state.dialogOpener;
       state.dialogOpener = null;
-      const modal = /** @type {HTMLDialogElement | null | undefined} */ (
-        /** @type {Element | null} */ (e.target)?.closest?.("dialog")
-      );
+      const modal = (e.target as Element | null)?.closest?.("dialog") as
+        HTMLDialogElement | null | undefined;
       const doc = win.document;
       const check = () => {
         if (modal?.open) {
@@ -369,8 +378,7 @@ export function newWindowState(host, win, keymap, env) {
         if (refused) state.notice.show(refused);
       },
       move: (id) => {
-        const ask = (/** @type {string} */ q, /** @type {() => void} */ yes) =>
-          state.rename.ask(q, yes);
+        const ask = (q: string, yes: () => void) => state.rename.ask(q, yes);
         const said = pickerMove(win, id, ask, (text) => state.notice.show(text));
         if (said !== undefined) {
           if (said) state.notice.show(said);
@@ -386,11 +394,10 @@ export function newWindowState(host, win, keymap, env) {
       },
       // `m` on a side-panel row: that tab, which may be in the background (and lazy).
       moveRow: (tab, id) => {
-        const ask = (/** @type {string} */ q, /** @type {() => void} */ yes) =>
-          state.rename.ask(q, yes);
-        const say = (/** @type {string} */ text) => state.notice.show(text);
+        const ask = (q: string, yes: () => void) => state.rename.ask(q, yes);
+        const say = (text: string) => state.notice.show(text);
         // The picker types its rows' tabs as elements: each is a tab of this window's strip.
-        const row = /** @type {MozTabbrowserTab} */ (tab);
+        const row = tab as MozTabbrowserTab;
         const said = pickerMove(win, id, ask, say, row);
         const refused = said === undefined ? moveTabFromPicker(win, id, ask, say, row) : said;
         if (refused) state.notice.show(refused);
@@ -455,7 +462,7 @@ export function newWindowState(host, win, keymap, env) {
     // docs/specs/bookmark-open.md: Enter opens the row as the panel's Enter does, or in a new tab.
     bookmarkPicker: new BookmarkPicker(win, {
       select: (id) => {
-        const say = (/** @type {string} */ t) => state.notice.show(t, { error: true });
+        const say = (t: string) => state.notice.show(t, { error: true });
         const picker = state.bookmarkPicker;
         openUserBookmark({ ...bookmarkContext(state), say }, id, picker.where, {
           from: "command",
@@ -687,8 +694,7 @@ export function newWindowState(host, win, keymap, env) {
         if (tab) closeTabById(win, tab, lastTabRule(state));
       },
       sleep: (rows) => {
-        /** @type {{ tab: MozTabbrowserTab, number: number }[]} */
-        const named = [];
+        const named: { tab: MozTabbrowserTab; number: number }[] = [];
         for (const { id, number } of rows) {
           const tab = tabById(win, id);
           if (tab) named.push({ tab, number });
@@ -706,9 +712,7 @@ export function newWindowState(host, win, keymap, env) {
       select: (tabId) => {
         const tab = tabById(win, tabId);
         if (!tab) return;
-        /** @type {{ gBrowser: { selectedTab: Element } }} */ (
-          /** @type {unknown} */ (win)
-        ).gBrowser.selectedTab = tab;
+        (win as unknown as { gBrowser: { selectedTab: Element } }).gBrowser.selectedTab = tab;
       },
       say: (text) => state.notice.show(text),
       together: (tabIds, focus, alone) => showTabs(win, tabIds, focus, alone),

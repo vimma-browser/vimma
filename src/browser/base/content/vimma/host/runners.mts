@@ -5,7 +5,7 @@
 // What each action does (docs/specs/m0-key-capture.md, docs/specs/m1-cmdline.md): the host's
 // RUNNERS, which act on the window, and CONTENT_RUNNERS, which act on the focused page.
 // VimmaHost.sys.mjs builds both tables from here and dispatches to them. The host is passed in,
-// never imported, so this module and the *-ops.mjs modules it reaches load without a cycle;
+// never imported, so this module and the *-ops.mts modules it reaches load without a cycle;
 // every runner calls the host only when it runs.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
@@ -94,43 +94,54 @@ import {
   workspaceRef,
 } from "./workspace-ops.mjs";
 
-/** @import { Action } from "../core/dispatcher.mjs" */
-/** @import { ElementFocus } from "./element-focus.mjs" */
-/** @import { Find } from "./find.mjs" */
-/** @import { LoginInsert } from "./login-ops.mjs" */
-/** @import { OutlineHost } from "./outline-ops.mjs" */
-/** @import { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs" */
+import type { Action } from "../core/dispatcher.mjs";
+import type { ElementFocus } from "./element-focus.mjs";
+import type { Find } from "./find.mjs";
+import type { LoginInsert } from "./login-ops.mjs";
+import type { OutlineHost } from "./outline-ops.mjs";
+import type { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs";
+import type { ScrollKind } from "../actors/VimmaActors.sys.mjs";
 
-/** @typedef {typeof VimmaHost} Host */
-/** @typedef {(state: WindowState, action: Action, text?: string) => void} Runner */
+type Host = typeof VimmaHost;
+type Runner = (state: WindowState, action: Action, text?: string) => void;
 
-/**
- * The host's module state the runners reach, through functions the host passes in.
- * @typedef {object} HostState
- * @property {(win: BrowserWindow) => WindowState | undefined} stateOf  a window's state
- * @property {(browser: MozBrowser) => PageMode | undefined} browserMode  absent: normal
- * @property {(browser: MozBrowser, mode: PageMode) => void} setBrowserMode
- * @property {(browser: MozBrowser) => void} blurPage  Esc: focus out of the page, held in normal
- * @property {(browser: MozBrowser) => void} insertByKey  `i`: explicit insert, ordered against a
- *   normal-mode Esc pressed before it (insert-focus behaviour 11)
- * @property {(browser: MozBrowser) => () => void} explicitInsertLater  `gi`: enters it once a field
- *   took focus, unless Esc came first
- * @property {(browser: MozBrowser) => LoginInsert} loginInsertLater  the login key's: the same,
- *   and an Esc after the key takes the field's focus away again (insert-focus decision 38)
- * @property {(browser: MozBrowser) => { frame: CanonicalBrowsingContext, windowId: number } | undefined} lastFieldFrame
- *   the frame whose text field last took focus
- * @property {(browser: MozBrowser) => ElementFocus | null} elementOf  while in ELEMENT mode
- * @property {(browser: MozBrowser) => Find | undefined} findOf  the window's find state
- * @property {(browser: MozBrowser, text: string) => void} noticeFor  the owning window's notice
- * @property {OutlineHost} outline  what the PDF outline needs from the host
- */
+/** The host's module state the runners reach, through functions the host passes in. */
+export interface HostState {
+  /** a window's state */
+  stateOf: (win: BrowserWindow) => WindowState | undefined;
+  /** absent: normal */
+  browserMode: (browser: MozBrowser) => PageMode | undefined;
+  setBrowserMode: (browser: MozBrowser, mode: PageMode) => void;
+  /** Esc: focus out of the page, held in normal */
+  blurPage: (browser: MozBrowser) => void;
+  /**
+   * `i`: explicit insert, ordered against a normal-mode Esc pressed before it (insert-focus
+   * behaviour 11)
+   */
+  insertByKey: (browser: MozBrowser) => void;
+  /** `gi`: enters it once a field took focus, unless Esc came first */
+  explicitInsertLater: (browser: MozBrowser) => () => void;
+  /**
+   * the login key's: the same, and an Esc after the key takes the field's focus away again
+   * (insert-focus decision 38)
+   */
+  loginInsertLater: (browser: MozBrowser) => LoginInsert;
+  /** the frame whose text field last took focus */
+  lastFieldFrame: (
+    browser: MozBrowser,
+  ) => { frame: CanonicalBrowsingContext; windowId: number } | undefined;
+  /** while in ELEMENT mode */
+  elementOf: (browser: MozBrowser) => ElementFocus | null;
+  /** the window's find state */
+  findOf: (browser: MozBrowser) => Find | undefined;
+  /** the owning window's notice */
+  noticeFor: (browser: MozBrowser, text: string) => void;
+  /** what the PDF outline needs from the host */
+  outline: OutlineHost;
+}
 
-/**
- * `:api <text>` in this window, its outcome on the notice line (docs/specs/agent-apis.md).
- * @param {WindowState} s
- * @param {string} text
- */
-function api(s, text) {
+/** `:api <text>` in this window, its outcome on the notice line (docs/specs/agent-apis.md). */
+function api(s: WindowState, text: string) {
   s.notice.hide();
   const said = runApi(s.win, text, (line, options) => s.notice.show(line, options), {
     field: s.apiToken,
@@ -152,10 +163,8 @@ export const CONFIG_EDIT_TOPIC = "vimma-config-edit";
  * `workspace.switch`: by number (`:workspace 2`) or name (`:workspace work`), `#` the previous
  * workspace as Vim's `:b#` (unless a workspace is named `#`); a key bound to switch_workspace
  * asks on the command line.
- * @param {WindowState} s
- * @param {string} [text]
  */
-function switchWorkspace(s, text) {
+function switchWorkspace(s: WindowState, text?: string) {
   if (!text) {
     s.cmdline.open("workspace ");
     return;
@@ -172,28 +181,28 @@ function switchWorkspace(s, text) {
   const ww = WindowWorkspaces.get(s.win);
   const alternate = text === "#" && !ww?.model?.workspaces.some((w) => w.name === "#");
   // null is success, not "no model": `?? NO_WORKSPACES` would show it after every switch.
-  /** @type {string | null} */
-  let refused = NO_WORKSPACES;
+  let refused: string | null = NO_WORKSPACES;
   if (ww) refused = alternate ? ww.last() : ww.switchTo(workspaceRef(text, ww.model));
   if (refused) s.notice.show(refused);
 }
 
 /**
- * A workspace operation (workspace-ops.mjs) that takes the rest of a command line; without one
+ * A workspace operation (workspace-ops.mts) that takes the rest of a command line; without one
  * (its key) it asks on the command line, starting with `prompt`.
- * @param {(win: BrowserWindow, text: string, say: (text: string) => void) => string | null} op
- *   `say`: the notice, for what the operation says once it is done
- * @param {(win: BrowserWindow) => string} prompt
- * @param {(s: WindowState) => void} emit  the host's redraw
- * @returns {(state: WindowState, action: Action, text?: string) => void}
+ * @param op  `say`: the notice, for what the operation says once it is done
+ * @param emit  the host's redraw
  */
-function workspaceRunner(op, prompt, emit) {
+function workspaceRunner(
+  op: (win: BrowserWindow, text: string, say: (text: string) => void) => string | null,
+  prompt: (win: BrowserWindow) => string,
+  emit: (s: WindowState) => void,
+): (state: WindowState, action: Action, text?: string) => void {
   return (s, _a, text) => {
     if (!text) {
       s.cmdline.open(prompt(s.win));
       return;
     }
-    const said = op(s.win, text, (/** @type {string} */ t) => s.notice.show(t));
+    const said = op(s.win, text, (t: string) => s.notice.show(t));
     if (said) s.notice.show(said);
     emit(s);
   };
@@ -202,12 +211,14 @@ function workspaceRunner(op, prompt, emit) {
 /**
  * `workspace.move_tab` in a normal window: `:wsmove name`, or its key asks. A move into the agent
  * workspace asks y/N first (docs/specs/vimma-mcp.md, decision 11).
- * @param {WindowState} s
- * @param {Action} a
- * @param {string | undefined} text
- * @param {(s: WindowState) => void} emit  the host's redraw
+ * @param emit  the host's redraw
  */
-const moveTab = (s, a, text, emit) =>
+const moveTab = (
+  s: WindowState,
+  a: Action,
+  text: string | undefined,
+  emit: (s: WindowState) => void,
+) =>
   workspaceRunner(
     (win, t) =>
       moveTabToWorkspace(
@@ -222,10 +233,8 @@ const moveTab = (s, a, text, emit) =>
 
 /**
  * A workspace step (ctrl+b ) / ctrl+b (, ]w / [w, ctrl+^); shows its refusal, if any.
- * @param {"next" | "previous" | "last"} step
- * @returns {(state: WindowState) => void}
  */
-function workspaceStep(step) {
+function workspaceStep(step: "next" | "previous" | "last"): (state: WindowState) => void {
   return (s) => {
     // docs/specs/private-workspace.md decision 5: from private, ) and ( go to the first and
     // last normal workspace, ctrl+^ back to the one left; in a normal window private is never
@@ -244,42 +253,29 @@ function workspaceStep(step) {
 /**
  * The open panel `j`, `k`, `Enter`, `Esc` and digits go to: the bookmarks panel's, else the
  * side panel's (only one is open at a time).
- * @param {WindowState} s
- * @param {Action} a
  */
-function panelAction(s, a) {
+function panelAction(s: WindowState, a: Action) {
   if (s.bookmarks.isOpen) s.bookmarks.action(a);
   else s.panel.action(a);
 }
 
-/**
- * An `[modal.index]` action, for the outline panel when it is open.
- * @param {WindowState} s
- * @param {Action} a
- */
-function outlineAction(s, a) {
+/** An `[modal.index]` action, for the outline panel when it is open. */
+function outlineAction(s: WindowState, a: Action) {
   s.outline.action(a);
 }
 
 /**
  * The bookmarks panel's own keys (`[modal.panel]` h, l, t, s, S, a, A, r, m, d, y, /); nothing
  * while it is closed (the side panel shares the mode).
- * @param {WindowState} s
- * @param {Action} a
  */
-function bookmarksAction(s, a) {
+function bookmarksAction(s: WindowState, a: Action) {
   if (s.bookmarks.isOpen) s.bookmarks.action(a);
 }
 
-/**
- * `:bookmarkopen [title]` and `:bookmarktab [title]` (docs/specs/bookmark-open.md).
- * @param {WindowState} s
- * @param {string | undefined} text
- * @param {"current" | "tab"} where
- */
-function openByTitle(s, text, where) {
+/** `:bookmarkopen [title]` and `:bookmarktab [title]` (docs/specs/bookmark-open.md). */
+function openByTitle(s: WindowState, text: string | undefined, where: "current" | "tab") {
   s.notice.hide();
-  const say = (/** @type {string} */ t) => s.notice.show(t, { error: true });
+  const say = (t: string) => s.notice.show(t, { error: true });
   openBookmarkByTitle({ ...bookmarkContext(s), say }, text, where, (items, query, page) => {
     // Read while the bookmarks loaded: another picker, the help or a prompt opened since keeps
     // the keys, so this one stays shut rather than show over it.
@@ -297,11 +293,8 @@ function openByTitle(s, text, where) {
  * openLocation: select the URL bar's text, open its results as a click would). The URL bar is
  * the selected tab's, so in a split the focused pane's. An open side or bookmarks panel closes
  * first, and copy mode ends, so neither is waiting when focus comes back to the page.
- * @param {WindowState} s
- * @param {Host} host
- * @param {HostState} page
  */
-function focusUrlbar(s, host, page) {
+function focusUrlbar(s: WindowState, host: Host, page: HostState) {
   s.panel.close();
   s.bookmarks.close();
   const browser = host._contentBrowser(s);
@@ -318,68 +311,54 @@ function focusUrlbar(s, host, page) {
  * consumed and shows "<action>: not implemented yet", so `ctrl+b <key>` never leaks the second key to the page and is never silent
  * (m2-tab-keys). Unbound keys always pass (m1-actor-insert-scroll, Settled). `text` is a
  * command's free-text argument (`:open example.com`, m1-cmdline); keys never carry one.
- * @param {Host} host
- * @param {HostState} page
- * @returns {Readonly<Record<string, Runner>>}
  */
-export function hostRunners(host, page) {
-  /** @param {WindowState} s */
-  const emit = (s) => host._emit(s);
+export function hostRunners(host: Host, page: HostState): Readonly<Record<string, Runner>> {
+  const emit = (s: WindowState) => host._emit(s);
   const layout = layoutRunner(emit);
   return Object.freeze({
     // The overlay is the one list of bindings on screen: a toast from an earlier key gives way.
-    "help.show": (/** @type {WindowState} */ s) => {
+    "help.show": (s: WindowState) => {
       s.notice.hide();
       s.help.toggle();
     },
-    "help.close": (/** @type {WindowState} */ s) => s.help.close(),
+    "help.close": (s: WindowState) => s.help.close(),
     // `:messages` (issue #1686): the toast gives way to the list it is in.
-    "notice.messages": (/** @type {WindowState} */ s) => {
+    "notice.messages": (s: WindowState) => {
       s.notice.hide();
       s.messages.open();
     },
     // Run from a key, they wait for the page (`_runAfterPage`); from anywhere else (the `:` line)
     // there is no chord to fall back to.
-    "page.suggestion_next": (/** @type {WindowState} */ s, a) =>
-      host._suggest(s, a, null, host._mode(s)),
-    "page.suggestion_prev": (/** @type {WindowState} */ s, a) =>
-      host._suggest(s, a, null, host._mode(s)),
-    "help.filter": (/** @type {WindowState} */ s) => s.help.focusFilter(),
-    "hint.cancel": (/** @type {WindowState} */ s) => host._cancelHints(s),
-    "tab.new": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) =>
+    "page.suggestion_next": (s: WindowState, a) => host._suggest(s, a, null, host._mode(s)),
+    "page.suggestion_prev": (s: WindowState, a) => host._suggest(s, a, null, host._mode(s)),
+    "help.filter": (s: WindowState) => s.help.focusFilter(),
+    "hint.cancel": (s: WindowState) => host._cancelHints(s),
+    "tab.new": (s: WindowState, _a, text: string | undefined) =>
       text ? openOrSay(s, text, "tab") : newTab(s.win),
     // `:tab N` passes N as typed: a typed command that does nothing reads as a typo, so it says
     // there is no such tab; `{N}gt` stays silent, as in Vim (m1-cmdline, issue #1302).
-    "tab.next": (
-      /** @type {WindowState} */ s,
-      /** @type {Action} */ a,
-      /** @type {string | undefined} */ text,
-    ) => {
+    "tab.next": (s: WindowState, a: Action, text: string | undefined) => {
       if (selectTab(s.win, a) || !text) return;
       // Only a number past the last tab is "no tab N"; anything else that selected nothing (no
       // tabs at all) is not the user's typo.
       const length = selectableTabs(s.win).length;
       if (length > 0 && (a.count ?? 0) > length) s.notice.show(noTabText(text, length));
     },
-    "tab.previous": (/** @type {WindowState} */ s, /** @type {Action} */ a) => selectTab(s.win, a),
-    "tab.goto": (/** @type {WindowState} */ s, /** @type {Action} */ a) => selectTab(s.win, a),
+    "tab.previous": (s: WindowState, a: Action) => selectTab(s.win, a),
+    "tab.goto": (s: WindowState, a: Action) => selectTab(s.win, a),
     // Firefox's alt+9: the workspace's last visible tab (docs/specs/firefox-keys.md).
-    "tab.goto_last": (/** @type {WindowState} */ s, /** @type {Action} */ a) => selectTab(s.win, a),
+    "tab.goto_last": (s: WindowState, a: Action) => selectTab(s.win, a),
     // The window's last tab follows `[tabs] close_last` (docs/specs/close-last-tab.md).
-    "tab.close": (/** @type {WindowState} */ s) => closeTab(s.win, lastTabRule(s)),
+    "tab.close": (s: WindowState) => closeTab(s.win, lastTabRule(s)),
     // `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-13); the notice says what it did.
-    "tab.sleep": (
-      /** @type {WindowState} */ s,
-      /** @type {Action} */ a,
-      /** @type {string | undefined} */ text,
-    ) => {
+    "tab.sleep": (s: WindowState, a: Action, text: string | undefined) => {
       sleepCommand(s.win, a, text).then(
         (said) => s.notice.show(said),
         (e) => console.error("vimma: :sleep", e),
       );
     },
     // The focused pane; the last pane closes the tab (`:q`, prefix+x; m4-split-panes).
-    "pane.close": (/** @type {WindowState} */ s, /** @type {Action} */ a) =>
+    "pane.close": (s: WindowState, a: Action) =>
       paneRunner((win, action) => closePane(win, action, lastTabRule(s)), emit)(s, a),
     "pane.split_vertical": paneRunner(splitPane, emit),
     "pane.split_horizontal": paneRunner(splitPane, emit),
@@ -399,7 +378,7 @@ export function hostRunners(host, page) {
     "pane.resize_taller": paneRunner(resizePane, emit),
     "pane.resize_shorter": paneRunner(resizePane, emit),
     // docs/specs/multiple-splits.md behaviours 7 and 8.
-    "pane.split_picker": (/** @type {WindowState} */ s) => {
+    "pane.split_picker": (s: WindowState) => {
       s.notice.hide();
       const rows = splitPickerRows(s.win);
       if ("refused" in rows) s.notice.show(rows.refused);
@@ -418,10 +397,10 @@ export function hostRunners(host, page) {
     "pane.layout_tiled": layout,
     "pane.layout_dwindle": layout,
     // A key bound to select_layout asks for the name on the command line.
-    "pane.select_layout": (/** @type {WindowState} */ s, /** @type {Action} */ a, text) =>
+    "pane.select_layout": (s: WindowState, a: Action, text) =>
       text ? layout(s, a, text) : s.cmdline.open("layout "),
     // Resize mode (ADR-014): modal, window-wide, while the window shows two panes or more.
-    "pane.resize_mode": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
+    "pane.resize_mode": (s: WindowState, a: Action) => {
       if (!hasPanes(s.win)) {
         s.notice.show(`${describeAction(a)}: only one pane`);
         return;
@@ -429,35 +408,34 @@ export function hostRunners(host, page) {
       s.notice.hide();
       s.resize = true;
     },
-    "pane.resize_exit": (/** @type {WindowState} */ s) => {
+    "pane.resize_exit": (s: WindowState) => {
       s.resize = false;
     },
     // Without text (a key bound to open_url) it asks for the URL on the command line.
-    "page.open": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) =>
+    "page.open": (s: WindowState, _a, text: string | undefined) =>
       text ? openOrSay(s, text, "current") : s.cmdline.open("open "),
-    "urlbar.focus": (/** @type {WindowState} */ s) => focusUrlbar(s, host, page),
-    "command.open": (/** @type {WindowState} */ s) => s.cmdline.open(),
-    "command.cancel": (/** @type {WindowState} */ s) => s.cmdline.close(),
+    "urlbar.focus": (s: WindowState) => focusUrlbar(s, host, page),
+    "command.open": (s: WindowState) => s.cmdline.open(),
+    "command.cancel": (s: WindowState) => s.cmdline.close(),
     // Tab search (docs/specs/tab-search.md); `:tabsearch text` opens it with the text typed.
-    "goto.picker": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
+    "goto.picker": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       s.picker.open({ query: text ?? "" });
     },
     // docs/specs/live-grep.md: the key opens it empty, `:grep text` with that query.
-    "grep.open": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
+    "grep.open": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       s.grep.open(text);
     },
-    "grep.resume": (/** @type {WindowState} */ s) => {
+    "grep.resume": (s: WindowState) => {
       s.notice.hide();
       s.grep.resume();
     },
-    "grep.next": (/** @type {WindowState} */ s) => void s.grep.step(1),
-    "grep.previous": (/** @type {WindowState} */ s) => void s.grep.step(-1),
-    "tab.rename": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) =>
-      renameTab(s, text, emit),
+    "grep.next": (s: WindowState) => void s.grep.step(1),
+    "grep.previous": (s: WindowState) => void s.grep.step(-1),
+    "tab.rename": (s: WindowState, _a, text: string | undefined) => renameTab(s, text, emit),
     // m3-workspaces 5: prefix+w (and `:workspace` without a name).
-    "workspace.picker": (/** @type {WindowState} */ s) => {
+    "workspace.picker": (s: WindowState) => {
       s.notice.hide();
       // The private workspace lists the normal ones too (private-workspace decision 5).
       if (WindowWorkspaces.get(s.win)?.model || isPrivateWorkspace(s.win)) s.wsPicker.open();
@@ -468,29 +446,21 @@ export function hostRunners(host, page) {
     "workspace.previous": workspaceStep("previous"),
     // Vim's ctrl+^ (alternate buffer), tmux's last session: the window's previous workspace.
     "workspace.last": workspaceStep("last"),
-    "workspace.switch": (
-      /** @type {WindowState} */ s,
-      _a,
-      /** @type {string | undefined} */ text,
-    ) => switchWorkspace(s, text),
-    // m3-workspaces 4a/4b: new, rename, close (asks y/N), move the tab (workspace-ops.mjs).
+    "workspace.switch": (s: WindowState, _a, text: string | undefined) => switchWorkspace(s, text),
+    // m3-workspaces 4a/4b: new, rename, close (asks y/N), move the tab (workspace-ops.mts).
     "workspace.new": workspaceRunner(newWorkspace, () => "wsnew ", emit),
     "workspace.rename": workspaceRunner(
       renameWorkspace,
       (win) => `wsrename ${activeWorkspaceName(win) ?? ""}`,
       emit,
     ),
-    "workspace.move_tab": (/** @type {WindowState} */ s, /** @type {Action} */ a, text) => {
+    "workspace.move_tab": (s: WindowState, a: Action, text) => {
       // private-workspace decision 5: a private tab never leaves the private workspace.
       if (isPrivateWorkspace(s.win)) s.notice.show(MOVE_OUT_REFUSED);
       else moveTab(s, a, text, emit);
     },
     // docs/specs/private-workspace.md: toggles; `:private close` closes it after y/N.
-    "workspace.private": (
-      /** @type {WindowState} */ s,
-      _a,
-      /** @type {string | undefined} */ text,
-    ) => {
+    "workspace.private": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const command = parsePrivateCommand(text);
       const said =
@@ -502,11 +472,7 @@ export function hostRunners(host, page) {
       if (said) s.notice.show(said);
     },
     // docs/specs/temporary-containers.md: `:tmp [text]`, a tab in a new temporary container.
-    "workspace.temporary_tab": (
-      /** @type {WindowState} */ s,
-      _a,
-      /** @type {string | undefined} */ text,
-    ) => {
+    "workspace.temporary_tab": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const said = openTemporaryTab(s.win, text ?? "");
       // A split's refusal at `[panes] max_splits` stays until the next key, as :vsplit's does.
@@ -515,20 +481,12 @@ export function hostRunners(host, page) {
       emit(s);
     },
     // workspace-routing: `:route` lists the rules (about:vimma); `add [workspace]`, `move`.
-    "workspace.route": (
-      /** @type {WindowState} */ s,
-      _a,
-      /** @type {string | undefined} */ text,
-    ) => {
+    "workspace.route": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const said = runRoute(s.win, text ?? "", (t) => s.notice.show(t));
       if (said) s.notice.show(said);
     },
-    "workspace.close": (
-      /** @type {WindowState} */ s,
-      _a,
-      /** @type {string | undefined} */ text,
-    ) => {
+    "workspace.close": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       // In private, ctrl+b shift+d and `:wd` close the private workspace (decision 3).
       if (!text && isPrivateWorkspace(s.win)) {
@@ -546,7 +504,7 @@ export function hostRunners(host, page) {
       if (refused) s.notice.show(refused);
     },
     // m3-workspaces 6: the side panel; its own keys run in `panel` mode while it is open.
-    "sidebar.toggle": (/** @type {WindowState} */ s) => {
+    "sidebar.toggle": (s: WindowState) => {
       s.notice.hide();
       if (s.panel.isOpen) s.panel.close();
       else {
@@ -556,15 +514,14 @@ export function hostRunners(host, page) {
         if (!s.panel.open()) s.notice.show(NO_WORKSPACES);
       }
     },
-    "toolbar.toggle": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) =>
+    "toolbar.toggle": (s: WindowState, _a, text: string | undefined) =>
       setToolbar(s, parseToolbarCommand(text)),
-    "toolbar.show": (/** @type {WindowState} */ s) => setToolbar(s, { kind: "show" }),
+    "toolbar.show": (s: WindowState) => setToolbar(s, { kind: "show" }),
     // docs/specs/tab-line.md: gb's labels, or with a count that tab; `:tabline` in every window.
-    "tabline.hint": (/** @type {WindowState} */ s, /** @type {Action} */ a) =>
-      host._tabLineHint(s, a),
-    "tabline.toggle": (/** @type {WindowState} */ s) =>
+    "tabline.hint": (s: WindowState, a: Action) => host._tabLineHint(s, a),
+    "tabline.toggle": (s: WindowState) =>
       s.notice.show(TabLine.toggle(s.win) ? "tab line shown" : "tab line hidden"),
-    "toolbar.hide": (/** @type {WindowState} */ s) => setToolbar(s, { kind: "hide" }),
+    "toolbar.hide": (s: WindowState) => setToolbar(s, { kind: "hide" }),
     "panel.down": panelAction,
     "panel.up": panelAction,
     "panel.first": panelAction,
@@ -576,7 +533,7 @@ export function hostRunners(host, page) {
     "panel.close": panelAction,
     // key-handling-batch § 4: x in the side panel; nothing in the bookmarks panel (d deletes
     // there).
-    "panel.close_tab": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
+    "panel.close_tab": (s: WindowState, a: Action) => {
       if (!s.bookmarks.isOpen) s.panel.action(a);
     },
     // docs/specs/close-active-tab.md decision 2: the tab the window shows, the panel kept open.
@@ -584,69 +541,62 @@ export function hostRunners(host, page) {
     // mode) it is tab.close (decision 3).
     // The shown tab is named by its row: a pinned tab has none, and the model's active row is
     // then another tab (pinned tabs are in no workspace), which must not close.
-    "panel.close_active_tab": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
+    "panel.close_active_tab": (s: WindowState, a: Action) => {
       if (!s.panel.isOpen) return closeTab(s.win, lastTabRule(s));
       const shown = s.win.gBrowser.selectedTab;
       const row = s.panel.state?.rows.find((r) => tabById(s.win, r.tabId) === shown);
       s.panel.action({ ...a, shown: row?.tabId ?? null });
     },
     // m4-side-panel-multiselect: marks in the side panel; nothing in the bookmarks panel.
-    "panel.mark": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
+    "panel.mark": (s: WindowState, a: Action) => {
       if (!s.bookmarks.isOpen) s.panel.action(a);
     },
-    "panel.visual": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
+    "panel.visual": (s: WindowState, a: Action) => {
       if (!s.bookmarks.isOpen) s.panel.action(a);
     },
     // tab-sleep Behaviour 12: `z` in the side panel; nothing in the bookmarks panel.
-    "panel.sleep": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
+    "panel.sleep": (s: WindowState, a: Action) => {
       if (!s.bookmarks.isOpen) s.panel.action(a);
     },
     // `m`: the bookmarks panel's move to a folder, or the side panel's move to a workspace.
     "panel.move": panelAction,
     // Firefox's ctrl+shift+t, in every mode (docs/specs/firefox-keys.md decision 7).
-    "tab.restore": (/** @type {WindowState} */ s) => restoreTab(s.win),
+    "tab.restore": (s: WindowState) => restoreTab(s.win),
     // docs/specs/firefox-keys.md decision 4: the Browser and Developer tools actions, each what
     // Firefox's key ran (browser-ops.mts).
     ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text)),
     // ctrl+shift+b and `:bookmarkstoolbar [show|hide|newtab]` (bookmarks-toolbar-hidden decision
     // 5): Firefox's own toggle, or a known state, with a notice.
-    "browser.bookmarks_toolbar": (
-      /** @type {WindowState} */ s,
-      /** @type {Action} */ _a,
-      /** @type {string | undefined} */ text,
-    ) => setBookmarksToolbar(s, parseBookmarksToolbarCommand(text)),
+    "browser.bookmarks_toolbar": (s: WindowState, _a: Action, text: string | undefined) =>
+      setBookmarksToolbar(s, parseBookmarksToolbarCommand(text)),
     // A `:` binding in config.toml (docs/specs/firefox-keys.md decision 5): its line, as typed.
-    "cmdline.run": (/** @type {WindowState} */ s, /** @type {Action} */ a) => {
+    "cmdline.run": (s: WindowState, a: Action) => {
       const result = parseCommandLine(a.line ?? "");
       if (result.kind === "run") host._runCommand(s, result);
       else if (result.kind === "error") s.notice.show(result.error.message, { error: true });
     },
     // `:restart`: asks first when tabs would be lost (private ones, or all of them).
-    "app.restart": (/** @type {WindowState} */ s) => {
+    "app.restart": (s: WindowState) => {
       s.notice.hide();
       restartAsking(s).catch((e) => {
         console.error("vimma: :restart failed", e);
         s.notice.show(`restart failed: ${e?.message ?? e}`, { error: true });
       });
     },
-    "app.update_check": (/** @type {WindowState} */ s) => {
+    "app.update_check": (s: WindowState) => {
       checkUpdates(s).catch((e) => {
         console.error("vimma: :update failed", e);
         s.notice.show(`update check failed: ${e?.message ?? e}`, { error: true });
       });
     },
     // `:whatsnew` (docs/specs/whats-new.md behaviour 4), behind its feature pref.
-    "app.whats_new": (/** @type {WindowState} */ s) => {
+    "app.whats_new": (s: WindowState) => {
       s.notice.hide();
       const said = openWhatsNew(s);
       if (said) s.notice.show(said, { error: true });
     },
     // docs/specs/bookmarks.md: the bookmarks panel, in the side panel's slot and mode.
-    "bookmarks.toggle": (
-      /** @type {WindowState} */ s,
-      _a,
-      /** @type {string | undefined} */ text,
-    ) => {
+    "bookmarks.toggle": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const word = text?.trim() ?? "";
       if (word) {
@@ -668,9 +618,8 @@ export function hostRunners(host, page) {
         // An export's notice says what it wrote and left out, or what `!` replaces: it stays
         // until the next key, since the file's tab opens over it.
         done.then(
-          (/** @type {string} */ said) => s.notice.show(said, { untilKey: word !== "forget" }),
-          (/** @type {Thrown} */ e) =>
-            s.notice.show(`:bookmarks ${word}: ${e?.message ?? e}`, { error: true }),
+          (said: string) => s.notice.show(said, { untilKey: word !== "forget" }),
+          (e: Thrown) => s.notice.show(`:bookmarks ${word}: ${e?.message ?? e}`, { error: true }),
         );
         return;
       }
@@ -682,20 +631,17 @@ export function hostRunners(host, page) {
         s.bookmarks.open();
       }
     },
-    "bookmark.add": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
+    "bookmark.add": (s: WindowState, _a, text: string | undefined) => {
       quickAdd(bookmarkContext(s), text).catch((e) => {
         console.error("vimma: bookmark failed", e);
         s.notice.show(`bookmark: ${e?.message ?? e}`, { error: true });
       });
     },
     // docs/specs/bookmark-open.md: by title; several matches or none typed open the picker.
-    "bookmark.open": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) =>
+    "bookmark.open": (s: WindowState, _a, text: string | undefined) =>
       openByTitle(s, text, "current"),
-    "bookmark.open_tab": (
-      /** @type {WindowState} */ s,
-      _a,
-      /** @type {string | undefined} */ text,
-    ) => openByTitle(s, text, "tab"),
+    "bookmark.open_tab": (s: WindowState, _a, text: string | undefined) =>
+      openByTitle(s, text, "tab"),
     "bookmarks.collapse": bookmarksAction,
     "bookmarks.expand": bookmarksAction,
     "bookmarks.open_tab": bookmarksAction,
@@ -710,7 +656,7 @@ export function hostRunners(host, page) {
     "bookmarks.filter": bookmarksAction,
     // docs/specs/pdf-mode.md decision 10: Tab in the PDF viewer, the outline in the side panel's
     // slot; its keys run in `index` mode while it is open.
-    "pdf.outline": (/** @type {WindowState} */ s) => openOutline(s, page.outline),
+    "pdf.outline": (s: WindowState) => openOutline(s, page.outline),
     "index.down": outlineAction,
     "index.up": outlineAction,
     "index.expand": outlineAction,
@@ -727,51 +673,51 @@ export function hostRunners(host, page) {
     "index.close": outlineAction,
     "index.filter": outlineAction,
     // docs/specs/addon-manager.md: prefix+e / :addons, and :addon <name> (without one it asks).
-    "addons.picker": (/** @type {WindowState} */ s) => {
+    "addons.picker": (s: WindowState) => {
       s.notice.hide();
       s.addonPicker.open();
     },
     // docs/specs/site-permissions.md: `:site`, the selected page's permissions (security.md §19).
-    "site.permissions": (/** @type {WindowState} */ s) => {
+    "site.permissions": (s: WindowState) => {
       s.notice.hide();
       const opened = openSitePermissions(s.win);
       if ("refused" in opened) s.notice.show(opened.refused, { error: true });
       else s.permissionPicker.openWithTitle(opened.title);
     },
     // docs/specs/popup-blocked.md: :popups (no default key), the pop-up blocked bar's options.
-    "popups.picker": (/** @type {WindowState} */ s) => {
+    "popups.picker": (s: WindowState) => {
       s.notice.hide();
       s.popups.open();
     },
     // docs/specs/downloads.md: prefix+d / :downloads.
-    "downloads.picker": (/** @type {WindowState} */ s) => {
+    "downloads.picker": (s: WindowState) => {
       s.notice.hide();
       // The segment's `done`, `failed` and `blocked` have been seen once the picker opens.
       s.downloads.clearEnd();
       s.downloadPicker.open();
     },
     // docs/specs/site-unbind-command.md: the selected tab's site gets keys, or gives them back.
-    "site.unbind": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
+    "site.unbind": (s: WindowState, _a, t: string | undefined) => {
       s.notice.hide();
       runSiteKeys(host, s, "siteunbind", t, (text, error) => s.notice.show(text, { error }));
     },
-    "site.bind": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
+    "site.bind": (s: WindowState, _a, t: string | undefined) => {
       s.notice.hide();
       runSiteKeys(host, s, "sitebind", t, (text, error) => s.notice.show(text, { error }));
     },
     // `:settings [pane]` (m1-cmdline, Since changed): an unknown pane is refused as a notice.
-    "browser.settings": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
+    "browser.settings": (s: WindowState, _a, t: string | undefined) => {
       const settings = parseSettingsCommand(t);
       if (settings.kind === "refuse") s.notice.show(settings.text, { error: true });
       else openSettings(s.win, settings.url);
     },
-    "addons.popup": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
+    "addons.popup": (s: WindowState, _a, text: string | undefined) => {
       if (!text) s.cmdline.open("addon ");
       else sayAddon(s, openAddonByName(s.win, text));
     },
     // docs/specs/keyboard-logins.md: the login key, the command picker and the keys of
     // [addons.keys].
-    "login.fill": (/** @type {WindowState} */ s) => {
+    "login.fill": (s: WindowState) => {
       s.notice.hide();
       // From the key on, whichever store fills, the tab's agent commands wait (behaviour 16): the
       // user's key alone arms it, before a manager can draw its list in the page.
@@ -796,25 +742,23 @@ export function hostRunners(host, page) {
         }),
       );
     },
-    "addons.commands": (/** @type {WindowState} */ s) => {
+    "addons.commands": (s: WindowState) => {
       s.notice.hide();
       sayAddon(s, openAddonCommands(s));
     },
-    "addons.run": (/** @type {WindowState} */ s, /** @type {Action} */ a) =>
-      sayAddon(s, runAddonKey(s, a.addon)),
+    "addons.run": (s: WindowState, a: Action) => sayAddon(s, runAddonKey(s, a.addon)),
     // `:source` (m5-config-load): ConfigHost reads config.toml now instead of at the next poll;
     // `:source <path>` passes the path as typed, which ConfigHost expands.
     // The window goes along, for ConfigHost's word that the file was read.
-    "config.reload": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) =>
+    "config.reload": (s: WindowState, _a, text: string | undefined) =>
       Services.obs.notifyObservers(s.win, CONFIG_RELOAD_TOPIC, text ?? ""),
     // `:setup` (first-run-setup decision 14): the setup page in a new tab, at the welcome screen.
-    "setup.open": (/** @type {WindowState} */ s) => openOrSay(s, "about:vimma-setup", "tab"),
+    "setup.open": (s: WindowState) => openOrSay(s, "about:vimma-setup", "tab"),
     // `:config`: ConfigHost opens config.toml in a tab of this window (creating it if missing).
-    "config.edit": (/** @type {WindowState} */ s) =>
-      Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
+    "config.edit": (s: WindowState) => Services.obs.notifyObservers(s.win, CONFIG_EDIT_TOPIC),
     // `:mcp [on|off|forget|log [<text>]|request]` (docs/specs/vimma-mcp.md): agents and the agent
     // workspace; `request` shows the waiting question's text whole (agent-export behaviour 7).
-    "mcp.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ text) => {
+    "mcp.command": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
       const said = McpHost.run(
         text,
@@ -834,15 +778,13 @@ export function hostRunners(host, page) {
     // log <name>]`
     // (docs/specs/agent-apis.md behaviours 5, 26, 32 to 34, 75 and 77, decisions 59 and 60), behind
     // its feature pref.
-    "api.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) =>
-      api(s, t ?? ""),
+    "api.command": (s: WindowState, _a, t: string | undefined) => api(s, t ?? ""),
     // The api_record action (docs/specs/recorded-apis.md), for a key bound in config.toml: what
     // `:api record` does.
-    "api.record": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) =>
-      api(s, `record ${t ?? ""}`.trim()),
+    "api.record": (s: WindowState, _a, t: string | undefined) => api(s, `record ${t ?? ""}`.trim()),
     // `:agent [word]` and prefix+i (docs/specs/builtin-agent.md Behaviour 14, B13): the built-in
     // agent's window, in the side panel's slot, one panel at a time.
-    "agent.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
+    "agent.command": (s: WindowState, _a, t: string | undefined) => {
       s.notice.hide();
       s.panel.close();
       s.bookmarks.close();
@@ -851,12 +793,12 @@ export function hostRunners(host, page) {
     },
     // prefix+shift+a (docs/specs/vimma-mcp.md decision 14): the waiting agent question, or with
     // none, revoke the grants after y/N.
-    "mcp.answer": (/** @type {WindowState} */ s) => {
+    "mcp.answer": (s: WindowState) => {
       s.notice.hide();
       AgentUi.answer(s.win);
     },
     // `:control [on <minutes>|off]` (decision 29 D): full control for a while.
-    "control.command": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
+    "control.command": (s: WindowState, _a, t: string | undefined) => {
       s.notice.hide();
       const said = ControlHost.run(
         t,
@@ -867,20 +809,15 @@ export function hostRunners(host, page) {
       if (said) s.notice.show(said);
     },
     // `:theme [dark|light|system]` (docs/specs/theme-appearance.md): the built-in palette.
-    "theme.appearance": (/** @type {WindowState} */ s, _a, /** @type {string | undefined} */ t) => {
+    "theme.appearance": (s: WindowState, _a, t: string | undefined) => {
       const said = ThemeHost.setAppearance(s.win, t);
       s.notice.show(said.text, { error: said.error });
     },
   });
 }
 
-/**
- * A scroll key, once a `gs` typed before it has chosen its area (docs/specs/scroll-area.md).
- * @param {MozBrowser} browser
- * @param {import("../actors/VimmaActors.sys.mjs").ScrollKind} kind
- * @param {number} [count]
- */
-function scrollAfterArea(browser, kind, count) {
+/** A scroll key, once a `gs` typed before it has chosen its area (docs/specs/scroll-area.md). */
+function scrollAfterArea(browser: MozBrowser, kind: ScrollKind, count?: number) {
   // At once when no gs runs: a later key's message (f's collection after d) must not overtake it.
   const wait = ScrollAreaOps.pending(browser);
   return wait
@@ -893,11 +830,11 @@ function scrollAfterArea(browser, kind, count) {
  * with our actor has focus; elsewhere (the URL bar) they count as not runnable, so Esc there
  * still reaches Firefox. Every runnable id is a key of RUNNERS or CONTENT_RUNNERS; whether one
  * runs right now is `VimmaHost._runnable(state, id)`.
- * @param {Host} host
- * @param {HostState} page
- * @returns {Readonly<Record<string, (browser: MozTabBrowser, action: Action) => void>>}
  */
-export function contentRunners(host, page) {
+export function contentRunners(
+  host: Host,
+  page: HostState,
+): Readonly<Record<string, (browser: MozTabBrowser, action: Action) => void>> {
   return Object.freeze({
     "scroll.down": (b, a) => scrollAfterArea(b, "down", a.count),
     "scroll.up": (b, a) => scrollAfterArea(b, "up", a.count),
