@@ -13,25 +13,28 @@ import { describeOutcome } from "../core/report.mjs";
 import { formatKey } from "../core/keys.mjs";
 import { isFilterKey } from "../core/hints.mjs";
 
-/** @import { Chord } from "../core/keys.mjs" */
-/** @import { DispatchResult } from "../core/dispatcher.mjs" */
+import type { Chord } from "../core/keys.mjs";
+import type { DispatchResult } from "../core/dispatcher.mjs";
 
 export const KEY_LOG_SIZE = 20;
 
-/** @typedef {{ key: string, mode: string, outcome: string }} KeyEvent */
+export type KeyEvent = { key: string; mode: string; outcome: string };
 
-/** @type {KeyEvent[]} oldest first */
-const events = [];
+/** Oldest first. */
+const events: KeyEvent[] = [];
 
 export const KeyLog = {
   /**
-   * @param {string} mode  the mode the key was dispatched in
-   * @param {Chord} chord
-   * @param {DispatchResult} result
-   * @param {{ filtering?: boolean }} [options]  `filtering`: a hint session with text filtering,
-   *   whose filter keys are kept as "·"
+   * @param mode the mode the key was dispatched in
+   * @param options `filtering`: a hint session with text filtering, whose filter keys are kept
+   *   as "·"
    */
-  record(mode, chord, result, { filtering = false } = {}) {
+  record(
+    mode: string,
+    chord: Chord,
+    result: DispatchResult,
+    { filtering = false }: { filtering?: boolean } = {},
+  ) {
     const typed =
       ((mode === "insert" || mode === "command") &&
         !chord.ctrl &&
@@ -46,15 +49,14 @@ export const KeyLog = {
   /**
    * Something the host did on its own that explains what keys did next (the toolbar shown
    * again because the address bar could not be revealed, docs/specs/toolbar-toggle.md 13).
-   * @param {string} text
    */
-  note(text) {
+  note(text: string) {
     events.push({ key: "—", mode: "host", outcome: text });
     if (events.length > KEY_LOG_SIZE) events.shift();
   },
 
-  /** @returns {KeyEvent[]} the last KEY_LOG_SIZE events, oldest first */
-  entries() {
+  /** @returns the last KEY_LOG_SIZE events, oldest first */
+  entries(): KeyEvent[] {
     return events.map((e) => ({ ...e }));
   },
 };

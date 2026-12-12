@@ -15,16 +15,21 @@
  * notification of its start was missed.
  */
 export class UrlbarQueries {
-  /** @param {BrowserWindow} win */
-  constructor(win) {
+  declare win: BrowserWindow;
+  /** The address bar, once found. */
+  declare bar: UrlbarInput | null;
+  /** The controller listened to (one per field). */
+  declare controller: UrlbarInput["controller"] | null;
+  /** The id of the query under way (LATE: one begun before listening). */
+  declare running: unknown;
+  declare listener: UrlbarQueryListener;
+  declare onFocus: () => void;
+
+  constructor(win: BrowserWindow) {
     this.win = win;
-    /** @type {UrlbarInput | null} the address bar, once found */
     this.bar = null;
-    /** @type {UrlbarInput["controller"] | null} the controller listened to (one per field) */
     this.controller = null;
-    /** @type {unknown} the id of the query under way (LATE: one begun before listening) */
     this.running = null;
-    /** @type {UrlbarQueryListener} */
     this.listener = {
       onQueryStarted: (context) => {
         this.running = context.id;
@@ -42,7 +47,7 @@ export class UrlbarQueries {
   /** Listens to the field's controller, once it exists. */
   attach() {
     if (this.controller) return;
-    this.bar ??= /** @type {UrlbarInput | null} */ (this.win.document.getElementById("urlbar"));
+    this.bar ??= this.win.document.getElementById("urlbar") as UrlbarInput | null;
     const controller = this.bar?.controller;
     if (!this.bar || !controller) return;
     controller.addListener(this.listener);
@@ -55,8 +60,7 @@ export class UrlbarQueries {
     this.bar.lastQueryContextPromise.then(done, done);
   }
 
-  /** @param {unknown} id */
-  ended(id) {
+  ended(id: unknown) {
     if (id === this.running) this.running = null;
   }
 
@@ -65,9 +69,8 @@ export class UrlbarQueries {
    * draws are those of the text last searched (`lastSearchString` is set as the query starts,
    * before the controller hears of it: a query held back for the search engines has not
    * started yet).
-   * @returns {{ settled: boolean } | null}
    */
-  drawn() {
+  drawn(): { settled: boolean } | null {
     this.attach();
     const bar = this.bar;
     if (!bar?.view.isOpen) return null;

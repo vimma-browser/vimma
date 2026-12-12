@@ -5,7 +5,7 @@
 // Whose frame a browsing context is (docs/specs/keyboard-logins.md, decisions 8 and 9;
 // docs/security/13-page-modes.md, K17 and K18), read in the parent from the context's document
 // principal and never from a report of a page's. Here in actors/ so that the hint collection
-// (VimmaActors) can ask it as well as the host (host/extension-frames.mjs re-exports it), since
+// (VimmaActors) can ask it as well as the host (host/extension-frames.mts re-exports it), since
 // actors/ may not import host/ (ADR-026).
 
 const isExtensions = (bc: CanonicalBrowsingContext | null | undefined): boolean =>

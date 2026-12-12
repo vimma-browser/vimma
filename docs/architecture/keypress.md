@@ -127,11 +127,11 @@ Tests: [dispatcher.test.ts](../../packages/vimma-core/test/dispatcher.test.ts), 
 ## 3. The host acts on the answer
 
 `_dispatch` first logs the key and its result for `about:vimma` (`KeyLog.record` in
-`host/key-log.mjs`): never in a private window, and a plain key typed in insert or command mode
+`host/key-log.mts`): never in a private window, and a plain key typed in insert or command mode
 is kept only as `·`. Then it handles each kind:
 
 - **`pass`.** The key goes on to Firefox and the page. Before that, `_editKey` looks for a
-  text-field command for an unbound chord (`ctrl+w`, `ctrl+u`, `ctrl+h`, `host/edit-keys.mjs`): in a
+  text-field command for an unbound chord (`ctrl+w`, `ctrl+u`, `ctrl+h`, `host/edit-keys.mts`): in a
   chrome field it runs at once and the key is consumed; in a page's field, in insert mode, the key
   goes on and the command runs after the page had it, unless the page took the key
   (`_onKeyDownAfter`). Otherwise, in the modal modes (`help`, `hint`, `resize`, `panel`, `index`)
@@ -190,7 +190,7 @@ and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
 
 - `contentRunners(host, page)` holds the actions on the focused page: scrolls, history, reload,
   hints, insert, find, element focus, and the copy mode, page and PDF runners spread in from
-  `host/copy-mode.mjs`, `host/page-ops.mjs` and `host/pdf-ops.mjs`. `_run` hands one the focused
+  `host/copy-mode.mts`, `host/page-ops.mjs` and `host/pdf-ops.mjs`. `_run` hands one the focused
   `<browser>` when it has Vimma's actor (`_contentBrowser`), or for a few actions
   (`ON_SELECTED`) the selected tab's.
 - `hostRunners(host, page)` holds the actions on the window, each called with the window's state,

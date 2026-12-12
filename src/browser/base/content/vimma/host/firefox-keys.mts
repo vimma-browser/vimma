@@ -20,7 +20,7 @@ import {
   xulKeyChord,
 } from "../core/firefox-keys.mjs";
 
-/** @import { FirefoxKeySetting } from "../core/config.mjs" */
+import type { FirefoxKeySetting } from "../core/config.mjs";
 
 /** Firefox's own keyset: a window without it (not a browser window) is left alone. */
 const KEYSET_ID = "mainKeyset";
@@ -33,39 +33,45 @@ const MENU_MARK = "vimma-key";
 /** The menu bar, where DevTools and others add menu items with keys after startup. */
 const MENUBAR_ID = "main-menubar";
 
-const lazy = /** @type {Lazy<"AppConstants">} */ ({});
+const lazy = {} as Lazy<"AppConstants">;
 ChromeUtils.defineESModuleGetters(lazy, {
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
 });
 
-/** @type {FirefoxKeySetting} */
-export const DEFAULT_FIREFOX_KEYS = Object.freeze({
-  disable: /** @type {"all"} */ ("all"),
+export const DEFAULT_FIREFOX_KEYS: FirefoxKeySetting = Object.freeze({
+  disable: "all" as "all",
   enable: [],
 });
 
-/**
- * One `<key>` as about:vimma lists it.
- * @typedef {{ chord: string, id: string, command: string }} FirefoxKeyRow
- * @typedef {{ chord: string, id: string, label: string }} FirefoxOnRow
- */
+/** One `<key>` as about:vimma lists it. */
+type FirefoxKeyRow = { chord: string; id: string; command: string };
+type FirefoxOnRow = { chord: string; id: string; label: string };
 
 export class FirefoxKeys {
+  declare win: BrowserWindow;
+  declare setting: FirefoxKeySetting;
+  /** Chords Vimma binds: their Firefox keys are off. */
+  declare bound: ReadonlySet<string>;
+  /** Chords of the setting that no key has. */
+  declare unmatched: string[];
+  declare observer: MutationObserver | null;
+  /** Set by destroy(): a late DOMContentLoaded must not start it again. */
+  declare destroyed: boolean;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {FirefoxKeySetting} setting
-   * @param {ReadonlySet<string>} [bound]  the chords Vimma binds (core boundChords)
+   * @param win a browser window
+   * @param bound the chords Vimma binds (core boundChords)
    */
-  constructor(win, setting, bound = new Set()) {
+  constructor(
+    win: BrowserWindow,
+    setting: FirefoxKeySetting,
+    bound: ReadonlySet<string> = new Set(),
+  ) {
     this.win = win;
     this.setting = setting;
-    /** @type {ReadonlySet<string>} chords Vimma binds: their Firefox keys are off */
     this.bound = bound;
-    /** @type {string[]} chords of the setting that no key has */
     this.unmatched = [];
-    /** @type {MutationObserver | null} */
     this.observer = null;
-    /** Set by destroy(): a late DOMContentLoaded must not start it again. */
     this.destroyed = false;
   }
 
@@ -80,7 +86,7 @@ export class FirefoxKeys {
 
   /** Every keyset of the window: DevTools and others add theirs after startup. */
   keysets() {
-    return /** @type {Element[]} */ ([...this.win.document.querySelectorAll("keyset")]);
+    return [...this.win.document.querySelectorAll("keyset")] as Element[];
   }
 
   /**
@@ -95,17 +101,13 @@ export class FirefoxKeys {
     const keyset = this.keyset;
     if (!keyset || this.observer || this.destroyed) return;
     this.apply();
-    const { MutationObserver } = /** @type {typeof globalThis} */ (
-      /** @type {unknown} */ (this.win)
-    );
+    const { MutationObserver } = this.win as unknown as typeof globalThis;
     const observer = new MutationObserver((records) => {
       // A keyset added (DevTools hook their keys in late) or re-inserted: watch it too.
       const keysetMoved = records.some(
         (r) =>
           r.type === "childList" &&
-          [...r.addedNodes, ...r.removedNodes].some(
-            (n) => /** @type {Element} */ (n).localName === "keyset",
-          ),
+          [...r.addedNodes, ...r.removedNodes].some((n) => (n as Element).localName === "keyset"),
       );
       if (keysetMoved) this.watch(observer);
       // Our own writes come back as records too; apply() writes only what differs, so this ends.
@@ -125,11 +127,8 @@ export class FirefoxKeys {
     this.watch(observer);
   }
 
-  /**
-   * Watches every keyset's keys, and where keysets are added (the body, the root element).
-   * @param {MutationObserver} observer
-   */
-  watch(observer) {
+  /** Watches every keyset's keys, and where keysets are added (the body, the root element). */
+  watch(observer: MutationObserver) {
     const doc = this.win.document;
     for (const parent of [doc.body, doc.documentElement]) {
       if (parent) observer.observe(parent, { childList: true });
@@ -160,11 +159,8 @@ export class FirefoxKeys {
     return this.mac ? this.win.document.getElementById(MENUBAR_ID) : null;
   }
 
-  /**
-   * @param {FirefoxKeySetting} setting
-   * @param {ReadonlySet<string>} [bound]  absent keeps the current one
-   */
-  set(setting, bound) {
+  /** @param bound absent keeps the current one */
+  set(setting: FirefoxKeySetting, bound?: ReadonlySet<string>) {
     this.setting = setting;
     if (bound) this.bound = bound;
     this.apply();
@@ -172,13 +168,14 @@ export class FirefoxKeys {
 
   /** Every `<key>` of the window's keysets with its chord, as the plan reads them. */
   keys() {
-    const els = /** @type {Element[]} */ (
+    const els =
       // Add-on shortcuts are the add-on's, set in about:addons; ExtensionShortcuts.sys.mjs gives
       // each add-on a keyset with the id ext-keyset-id-<add-on id>.
-      this.keyset
-        ? [...this.win.document.querySelectorAll('keyset:not([id^="ext-keyset-id-"]) key')]
-        : []
-    );
+      (
+        this.keyset
+          ? [...this.win.document.querySelectorAll('keyset:not([id^="ext-keyset-id-"]) key')]
+          : []
+      ) as Element[];
     return els.map((el) => ({
       el,
       chord: xulKeyChord(
@@ -223,9 +220,9 @@ export class FirefoxKeys {
    * macOS: takes the `key` off every menu item that names a key in `off`, remembered in
    * MENU_MARK, and gives it back to the others (core planMenuKeys). nsMenuItemX observes the
    * attribute and clears or sets the native key equivalent; the item still runs from a click.
-   * @param {ReadonlySet<string>} off  ids of the `<key>` elements we turned off
+   * @param off ids of the `<key>` elements we turned off
    */
-  applyMenus(off) {
+  applyMenus(off: ReadonlySet<string>) {
     const items = [
       ...this.win.document.querySelectorAll(`menuitem[key], menuitem[${MENU_MARK}]`),
     ].map((el) => ({ el, key: el.getAttribute("key"), stripped: el.getAttribute(MENU_MARK) }));
@@ -241,14 +238,13 @@ export class FirefoxKeys {
    * What about:vimma and the help overlay show: the keys `[firefox] enable` keeps on, each with
    * what it does (the inventory's words, else its command); the keys off, in keyset order; and
    * the chords of the setting that match none.
-   * @returns {{ on: FirefoxOnRow[], off: FirefoxKeyRow[], unmatched: string[] }}
    */
-  status() {
+  status(): { on: FirefoxOnRow[]; off: FirefoxKeyRow[]; unmatched: string[] } {
     const keys = this.keys();
     const off = keys
       .filter((k) => k.el.hasAttribute(MARK))
       .map((k) => ({
-        chord: /** @type {string} */ (k.chord),
+        chord: k.chord as string,
         id: k.el.id,
         command: k.el.getAttribute("command") ?? "",
       }));
@@ -256,7 +252,7 @@ export class FirefoxKeys {
     const on = keys
       .filter((k) => k.chord && enabled.has(k.chord) && !k.firefoxOff && !k.internal)
       .map((k) => {
-        const chord = /** @type {string} */ (k.chord);
+        const chord = k.chord as string;
         const row = firefoxShortcuts({ mac: this.mac }).find(
           (r) => r.chord === chord && r.id === k.el.id,
         );
@@ -269,9 +265,9 @@ export class FirefoxKeys {
   /**
    * Whether `chord` runs a Firefox shortcut now (not one we turned off), so a text-field key
    * on the same chord gives way to it.
-   * @param {string} chord canonical
+   * @param chord canonical
    */
-  fires(chord) {
+  fires(chord: string) {
     return this.keys().some(
       (k) => k.chord === chord && !k.internal && k.el.getAttribute("disabled") !== "true",
     );
@@ -295,12 +291,11 @@ export class FirefoxKeys {
  * Whether a menu bar mutation can change which menu items name a key: a `key` set or removed,
  * or a menu item with one added. Menus that fill on opening (History, Bookmarks) add many items
  * without keys, and those need no apply().
- * @param {MutationRecord} r
  */
-function isMenuKeyRecord(r) {
+function isMenuKeyRecord(r: MutationRecord) {
   if (r.type === "attributes") return true;
   return [...r.addedNodes].some((n) => {
-    const el = /** @type {Element} */ (n);
+    const el = n as Element;
     return el.nodeType === 1 && (el.hasAttribute("key") || !!el.querySelector("menuitem[key]"));
   });
 }

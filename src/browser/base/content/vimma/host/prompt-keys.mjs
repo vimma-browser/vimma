@@ -51,10 +51,10 @@
 // Firefox's passkey and security key prompts (WebAuthn, docs/specs/webauthn-prompts.md) are
 // doorhangers too, but make Cancel their main button: `n` presses the button Esc runs and `y` the
 // other one (core doorhangerButtons), and with several passkeys the line names the list Firefox
-// keeps on the first passkey's button. The PIN entry is a tab dialog (dialog-keys.mjs).
+// keeps on the first passkey's button. The PIN entry is a tab dialog (dialog-keys.mts).
 //
 // Firefox's dialogs over a tab or the window ("Leave page?", a page's confirm) take the same keys
-// with the same guards (docs/specs/firefox-dialogs.md, host/dialog-keys.mjs); a key typed in one
+// with the same guards (docs/specs/firefox-dialogs.md, host/dialog-keys.mts); a key typed in one
 // is the dialog's alone.
 
 import {

@@ -210,7 +210,7 @@ group("Page", [
 ]);
 
 // docs/specs/firefox-keys.md decision 3: Firefox's own features on Firefox's keys, each running
-// what Firefox's key ran (host/browser-ops.mjs).
+// what Firefox's key ran (host/browser-ops.mts).
 group("Browser", [
   ["new_window", "window.new", "New window"],
   ["close_window", "window.close", "Close the window"],

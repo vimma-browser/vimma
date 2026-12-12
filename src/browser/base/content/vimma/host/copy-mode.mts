@@ -11,8 +11,8 @@ import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import { linkYank } from "../core/link-urls.mjs";
 import { repeatFind } from "../core/motions.mjs";
 
-/** @import { Action } from "../core/dispatcher.mjs" */
-/** @import { Find, FindKind } from "../core/motions.mjs" */
+import type { Action } from "../core/dispatcher.mjs";
+import type { Find, FindKind } from "../core/motions.mjs";
 
 /** Action id → the frame's motion (actors/caret.mts). */
 const MOTIONS = Object.freeze({
@@ -43,15 +43,13 @@ const MOTIONS = Object.freeze({
 });
 
 /** Find actions (`f x`) → their Vim kind; the frame's op is FIND_OPS[kind]. */
-/** @type {Readonly<Record<string, FindKind>>} */
-const FINDS = Object.freeze({
+const FINDS: Readonly<Record<string, FindKind>> = Object.freeze({
   "caret.find_forward": "f",
   "caret.find_backward": "F",
   "caret.till_forward": "t",
   "caret.till_backward": "T",
 });
-/** @type {Readonly<Record<FindKind, string>>} */
-const FIND_OPS = Object.freeze({
+const FIND_OPS: Readonly<Record<FindKind, string>> = Object.freeze({
   f: "find_forward",
   F: "find_backward",
   t: "till_forward",
@@ -63,32 +61,27 @@ export const NO_TEXT = "copy mode: no text on screen";
 /** Shown after `y` with nothing selected. */
 export const NOTHING_TO_YANK = "nothing to yank";
 
-/**
- * @param {string} text
- * @returns {string}
- */
-export function yankedText(text) {
+export function yankedText(text: string): string {
   const n = [...text].length;
   return `yanked ${n} ${n === 1 ? "char" : "chars"}`;
 }
 
-/**
- * The last `gy` asked of each tab: a reply that comes after a newer one was asked is dropped.
- * @type {WeakMap<MozBrowser, number>}
- */
-const linkTurns = new WeakMap();
+/** The last `gy` asked of each tab: a reply that comes after a newer one was asked is dropped. */
+const linkTurns: WeakMap<MozBrowser, number> = new WeakMap();
 
 /**
  * `gy` in copy mode or normal mode (docs/specs/copy-link-url.md): the URL of the link at the
  * caret or in the selection, or of the focused link, to the clipboard as plain text. Copy mode
  * ends when something was copied and stays otherwise (decision 12). A reply that comes after
  * another `gy`, or after the tab left or entered copy mode, changes nothing.
- * @param {MozBrowser} b
- * @param {(browser: MozBrowser) => string | undefined} modeOf  the tab's page mode now
- * @param {(browser: MozBrowser, mode: "normal" | "visual") => void} setMode
- * @param {(browser: MozBrowser, text: string) => void} notify
+ * @param modeOf the tab's page mode now
  */
-export async function yankLink(b, modeOf, setMode, notify) {
+export async function yankLink(
+  b: MozBrowser,
+  modeOf: (browser: MozBrowser) => string | undefined,
+  setMode: (browser: MozBrowser, mode: "normal" | "visual") => void,
+  notify: (browser: MozBrowser, text: string) => void,
+) {
   const mode = modeOf(b);
   const visual = mode === "visual";
   const turn = (linkTurns.get(b) ?? 0) + 1;
@@ -111,29 +104,25 @@ export async function yankLink(b, modeOf, setMode, notify) {
 /**
  * The runners, given how the host sets a tab's page mode and shows a notice in its window.
  * The mode changes before the frame is asked, so the next key is already dispatched in it.
- * @param {(browser: MozBrowser, mode: "normal" | "visual") => void} setMode
- * @param {(browser: MozBrowser, text: string) => void} notify
- * @returns {Record<string, (browser: MozBrowser, action: Action) => void>}
  */
-export function copyModeRunners(setMode, notify) {
+export function copyModeRunners(
+  setMode: (browser: MozBrowser, mode: "normal" | "visual") => void,
+  notify: (browser: MozBrowser, text: string) => void,
+): Record<string, (browser: MozBrowser, action: Action) => void> {
   /** Copy mode is over in the frame (no text, or it navigated): back to normal, told why. */
-  const leave = (/** @type {MozBrowser} */ b, /** @type {string | null} */ why) => {
+  const leave = (b: MozBrowser, why: string | null) => {
     setMode(b, "normal");
     if (why) notify(b, why);
   };
-  /**
-   * The last f, F, t or T, for `;` and `,` (Vim's is global too).
-   * @type {Find | null}
-   */
-  let lastFind = null;
+  /** The last f, F, t or T, for `;` and `,` (Vim's is global too). */
+  let lastFind: Find | null = null;
   /** Runs a find in the focused frame. */
-  const find = async (/** @type {MozBrowser} */ b, /** @type {Find | null} */ f, count = 1) => {
+  const find = async (b: MozBrowser, f: Find | null, count = 1) => {
     if (!f) return;
     const op = FIND_OPS[f.kind];
     if (!(await VimmaActors.caret(b, op, count === 1 ? undefined : count, f.char))) leave(b, null);
   };
-  /** @type {(b: MozBrowser, op: "yank" | "yank_lines") => Promise<void>} */
-  const yank = async (b, op) => {
+  const yank: (b: MozBrowser, op: "yank" | "yank_lines") => Promise<void> = async (b, op) => {
     setMode(b, "normal");
     const text = await VimmaActors.caret(b, op);
     if (typeof text !== "string" || !text) {
@@ -143,8 +132,7 @@ export function copyModeRunners(setMode, notify) {
     Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text);
     notify(b, yankedText(text));
   };
-  /** @type {Record<string, (browser: MozBrowser, action: Action) => void>} */
-  const runners = {
+  const runners: Record<string, (browser: MozBrowser, action: Action) => void> = {
     "mode.visual": async (b) => {
       setMode(b, "visual");
       if (!(await VimmaActors.caret(b, "enter"))) leave(b, NO_TEXT);
