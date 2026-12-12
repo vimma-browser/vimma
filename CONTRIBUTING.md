@@ -460,7 +460,7 @@ tokens, recorder, request channel and index worker of `services/` (`ApiKeys.sys.
 `ApiRecorder.sys.mts`, `api-net.mts` and the ChromeWorker `api-index-worker.mts`), and the agent
 command helpers of `ctl/` (the tab model `agent-tabs.mts`, the task sites `agent-sites.mts`, the
 refusals, waits and steps, and `AgentConsole.sys.mts`, `AgentShot.sys.mts` and
-`AgentPages.sys.mts`) are converted;
+`AgentPages.sys.mts`) and its control socket server `VimmaControl.sys.mts` are converted;
 every other module is still `.mjs` with JSDoc and is listed in
 `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the mochitests with their `head*.js` and
 `.sjs` files, and the default-pref files stay JavaScript (ADR-028, decision 15).

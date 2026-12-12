@@ -119,7 +119,7 @@ export default [
         ...globals.browser,
         ChromeUtils: "readonly",
         Services: "readonly",
-        // XPCOM and file I/O, for system modules (ctl/VimmaControl.sys.mjs)
+        // XPCOM and file I/O, for system modules (ctl/VimmaControl.sys.mts)
         Cc: "readonly",
         Ci: "readonly",
         Cr: "readonly",
