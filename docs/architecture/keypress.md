@@ -242,7 +242,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
 
 ## Other ways in
 
-- **The `:` command line.** `:` is `command.open`, whose runner opens `ui/cmdline.mjs`; while it
+- **The `:` command line.** `:` is `command.open`, whose runner opens `ui/cmdline.mts`; while it
   is open `_mode` says `command` and its input takes the typed keys. Enter calls
   `CommandLine.submit`, which parses the line with core `parseCommandLine`
   (`packages/vimma-core/src/keys/cmdline.ts`) into an action and its text, shows a parse error in

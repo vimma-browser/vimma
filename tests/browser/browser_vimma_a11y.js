@@ -36,7 +36,7 @@ let accService = Cc["@mozilla.org/accessibilityService;1"].getService(Ci.nsIAcce
 const service = () => /** @type {nsIAccessibilityService} */ (accService);
 
 /**
- * A <dialog> of Vimma's by id (help-overlay.mts and picker.mjs make one), or null.
+ * A <dialog> of Vimma's by id (help-overlay.mts and picker.mts make one), or null.
  * @param {string} id
  */
 const dialogById = (id) => /** @type {HTMLDialogElement | null} */ (document.getElementById(id));
@@ -510,7 +510,7 @@ add_task(async function bookmarks_panel_is_a_tree_with_levels_and_expanded_state
 add_task(async function command_line_is_a_combobox_with_completions_and_an_alert() {
   const tab = await openPage();
   EventUtils.synthesizeKey(":", { shiftKey: true });
-  // cmdline.mjs makes an <input>; without it the wait below times out, as before.
+  // cmdline.mts makes an <input>; without it the wait below times out, as before.
   const input = found(
     /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-cmdline-input")),
   );
