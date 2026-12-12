@@ -13,7 +13,7 @@ gate
 **Entry points:** `VimmaControl.init(window)`, `AgentPages.init()` and `AgentConsole.init()`,
 called by `vimma.js`; `runAgentCommand`, which the built-in agent calls too;
 `AgentDownloads.isAgentDownload`, which `vimma.js` hands the host through
-`host/host-services.mjs` for the downloads picker.
+`host/host-services.mts` for the downloads picker.
 
 **May import (layer 4, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/`, the layer 1 and
 2 folders, and `host/` (the gate among them). Not `config/` (same layer) or above, with no

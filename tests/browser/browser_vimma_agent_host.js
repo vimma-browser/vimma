@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Spec: docs/specs/builtin-agent.md (Behaviour 17, B17, Behaviour 35). The host's side of the
-// built-in agent, which it reaches through host/host-services.mjs (ADR-026, issue #936):
+// built-in agent, which it reaches through host/host-services.mts (ADR-026, issue #936):
 // `:agent give` on a tab already in the agent workspace hands it over without a question, and
 // never takes it from another conversation; every window's status bar hears of each change to
 // the conversations, until the window closes. The chat window (ui/agent-chat.mts) takes the

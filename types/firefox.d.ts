@@ -373,7 +373,7 @@ declare const Components: {
   isSuccessCode(code: number): boolean;
   /** An exception with an XPCOM result, which a listener throws to fail with that result. */
   Exception(message?: string, result?: number): Error;
-  // The calling script's frame (xpccomponents.idl, nsIStackFrame): host/host-services.mjs checks
+  // The calling script's frame (xpccomponents.idl, nsIStackFrame): host/host-services.mts checks
   // that only vimma.js provides the host's services.
   readonly stack: {
     readonly filename: string;

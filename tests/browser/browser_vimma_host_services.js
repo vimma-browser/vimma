@@ -4,7 +4,7 @@
 
 // ADR-026 decision 4, issue #936: the host runs a few commands of higher folders (the built-in
 // agent's conversations, the agent-download test, `:route add`'s write to config.toml) through
-// host/host-services.mjs, which vimma.js fills before the first window's host starts, and hands
+// host/host-services.mts, which vimma.js fills before the first window's host starts, and hands
 // the agent chat window it builds the rest of what that window uses (the agent CLIs, the API
 // keys, config.toml's refusal and setup's write to it). Only vimma.js may fill it, once per
 // service, and nothing swaps a service afterwards; a service asked for before it is provided

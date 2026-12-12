@@ -67,7 +67,7 @@ referring pages are chosen by the sites the files came from.
   `data:` or `file:` address a page chose as its referrer, and **must** open it in the
   download's own container (the window's non-agent one for a history entry), **never** the agent
   workspace's, even with that workspace on screen: the full referrer may carry a token. The
-  picker asks M11's test through `host/host-services.mjs`, because `ctl/` sits above the host
+  picker asks M11's test through `host/host-services.mts`, because `ctl/` sits above the host
   (ADR-026): `vimma.js` provides it there before the first window's host starts, and once it is
   provided nothing can replace it, because the registry is frozen and refuses a second value. Its
   check that the caller is `vimma.js` only catches mistakes: code that already runs with the

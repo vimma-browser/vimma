@@ -5,7 +5,7 @@
 // What the bookmark keys do (docs/specs/bookmarks.md): `ctrl+b a` / `:bookmark`, the
 // bookmarks panel's effects (open, add, rename, move, delete, copy) and `:bookmarkopen` /
 // `:bookmarktab` (docs/specs/bookmark-open.md), over the rename prompt, the notice, the split
-// code and bookmark-ops.mjs (Places).
+// code and bookmark-ops.mts (Places).
 
 import { bookmarkOpenItems, bookmarkOpenTarget } from "../core/bookmark-open.mjs";
 import {

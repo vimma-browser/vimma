@@ -8,7 +8,7 @@ keyring; `AgentStore.sys.mts` stores conversations encrypted in the profile;
 file in Firefox's download folder.
 
 **Entry points:** `AgentChat` (created, listed and stopped by the chat window and the agent
-line, which reach it through `host/host-services.mjs`, where `vimma.js` puts it); `AgentCli`
+line, which reach it through `host/host-services.mts`, where `vimma.js` puts it); `AgentCli`
 and `AgentKeys` (setup's CLIs and the API keys in the chat window, which the host hands it from
 the same registry; the keys only as `hint`, `set` and `delete`); `AgentCli.init()`, called by
 `vimma.js`.

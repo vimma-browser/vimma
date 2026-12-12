@@ -15,7 +15,7 @@
 // after one existed, pauses both directions (D9) until it reads again or `:bookmarks forget`
 // (Behaviour 19); a run that deletes many bookmarks, or takes over a folder that has bookmarks
 // the file lacks, asks first, and a yes approves those removals and no more (D14, Behaviour 18).
-// Vimma's own bookmark keys in mirrored folders (host/bookmark-ops.mjs, setMirroredFolders) edit
+// Vimma's own bookmark keys in mirrored folders (host/bookmark-ops.mts, setMirroredFolders) edit
 // the file first and Places after it (Behaviour 10, D18) under `[bookmarks] write_back = "all"`
 // or "vimma", and refuse under "none" or in a private window (Behaviour 11, 12). A table whose
 // folder already has bookmarks takes them into the file (D7). A bookmark put back three times in

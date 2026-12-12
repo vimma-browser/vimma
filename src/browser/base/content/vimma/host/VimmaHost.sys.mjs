@@ -290,13 +290,13 @@ const isRemoteBrowserTarget = (target) =>
  *   `index` mode (docs/specs/pdf-mode.md decision 10)
  * @property {{ browser: MozBrowser, timer: number } | null} outlineFor  the outline Tab asked for,
  *   until it comes, another key is pressed, the tab changes or OUTLINE_WAIT_MS pass
- * @property {() => void} stopOutline  ends the PDF outline subscription (pdf-ops.mjs)
+ * @property {() => void} stopOutline  ends the PDF outline subscription (pdf-ops.mts)
  * @property {AgentChatWindow} agentChat  `:agent`, the built-in agent's window in the side
  *   panel's slot; its keys are its own while focus is in it (docs/specs/builtin-agent.md)
  * @property {() => void} onAgentChat  the built-in agent's conversations changed: the status
  *   bar redraws
  * @property {Find} find  `/`, `?`, `n`, `N` over Firefox's find bar (m1-find)
- * @property {() => void} stopPdf  ends the PDF state subscription (pdf-ops.mjs)
+ * @property {() => void} stopPdf  ends the PDF state subscription (pdf-ops.mts)
  * @property {() => void} stopPanes  ends the pane watch that ends resize mode (PaneView.mts)
  * @property {boolean} private  a private window: its keys are not logged (private-workspace)
  * @property {boolean} resize  in resize mode (`prefix+r`, m4-split-panes sub-spec 5, ADR-014)

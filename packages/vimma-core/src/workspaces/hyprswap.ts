@@ -6,8 +6,8 @@
  * The private workspace swapped in place on Hyprland (docs/specs/private-swap.md, ADR-017).
  * Pure: finding the sockets, the closed command set in both of Hyprland's dispatch dialects,
  * the reply and event parsers, the plan for "show X in Y's place", and Hyprland's events for the
- * pair (privatepair.ts). The host does the I/O (host/hypr/HyprIpc.sys.mjs,
- * host/private-swap.mjs).
+ * pair (privatepair.ts). The host does the I/O (host/hypr/HyprIpc.sys.mts,
+ * host/private-swap.mts).
  *
  * With a Lua config, Hyprland runs `dispatch X` as Lua in the compositor, so a command is code.
  * The encoder takes no free text: only window addresses, workspace ids, a workspace name from a

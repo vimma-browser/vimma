@@ -12,7 +12,7 @@ renders what it is given and reports through the callbacks it is passed; it does
 into the host. The agent chat window (`agent-chat.mts`) is passed the agent's services by the
 host that builds it (`AgentChatServices`: the conversations, the agent CLIs, the API keys,
 `config.toml`'s refusal and setup's write to it, the `[agent]` providers); it imports nothing
-from `agent/`, `config/` or `host/`, and not `host/host-services.mjs` either. Its box is built
+from `agent/`, `config/` or `host/`, and not `host/host-services.mts` either. Its box is built
 and drawn by `agent-chat-view.mts`, its API key entry and masked key field (security.md M46)
 are `agent-chat-key.mts`, and its model setup (the models view, a pick, setup's providers and
 agent CLIs) is `agent-chat-models.mts`, which asks for a key only through the window; all three
