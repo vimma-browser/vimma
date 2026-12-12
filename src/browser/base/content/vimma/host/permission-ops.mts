@@ -9,7 +9,7 @@
 // Page Info's rules for what is locked; only a pop-up block, which SitePermissions cannot store,
 // goes to the permission manager (writePermission). It is the only Vimma code that changes a
 // site permission (tools/security chrome-source test): the pop-up blocked bar and `:popups`
-// (host/popup-ops.mjs) change the pop-up permission through setSitePopups here, so a block from
+// (host/popup-ops.mts) change the pop-up permission through setSitePopups here, so a block from
 // either is the block `:site` shows. Both refuse in the agent workspace.
 
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";

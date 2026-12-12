@@ -4,7 +4,7 @@
 
 // How an update reaches the user without a modal window (docs/specs/update-notices.md): when a
 // check is due, the one-time message for a new version, the once-per-session question for a
-// security update, and the restart question once one is installed (m6a-updater Behaviour 6). Pure rules; the host (updates/VimmaUpdates.sys.mjs, host/update-ui.mjs)
+// security update, and the restart question once one is installed (m6a-updater Behaviour 6). Pure rules; the host (updates/VimmaUpdates.sys.mjs, host/update-ui.mts)
 // brings the clock, the prefs and the windows.
 
 import { FLATPAK_UPDATE_COMMAND } from "./updates.ts";

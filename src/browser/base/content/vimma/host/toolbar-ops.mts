@@ -11,16 +11,14 @@ import { BookmarksToolbar } from "../ui/bookmarks-toolbar.mjs";
 import { Toolbar } from "../ui/toolbar.mjs";
 import { BROWSER_KEYS, runKey } from "./browser-ops.mjs";
 
-/** @import { parseBookmarksToolbarCommand, parseToolbarCommand } from "../core/cmdline.mjs" */
-/** @import { WindowState } from "./VimmaHost.sys.mjs" */
+import type { parseBookmarksToolbarCommand, parseToolbarCommand } from "../core/cmdline.mjs";
+import type { WindowState } from "./VimmaHost.sys.mjs";
 
 /**
  * `ctrl+b u`, `:toolbar [show|hide]` (docs/specs/toolbar-toggle.md decisions 1, 2): one state
  * for every window (the pref); the notice says which, through the polite live region.
- * @param {WindowState} s
- * @param {ReturnType<typeof parseToolbarCommand>} command
  */
-export function setToolbar(s, command) {
+export function setToolbar(s: WindowState, command: ReturnType<typeof parseToolbarCommand>) {
   s.notice.hide();
   if (command.kind === "refuse") {
     s.notice.show(command.text, { error: true });
@@ -36,10 +34,11 @@ export function setToolbar(s, command) {
  * window. Without a word, Firefox's own toggle (its ctrl+shift+b handler, between "always" and
  * "never"); a word sets that state. The notice says which, and "until restart" while
  * config.toml sets the key (decision 4).
- * @param {WindowState} s
- * @param {ReturnType<typeof parseBookmarksToolbarCommand>} command
  */
-export function setBookmarksToolbar(s, command) {
+export function setBookmarksToolbar(
+  s: WindowState,
+  command: ReturnType<typeof parseBookmarksToolbarCommand>,
+) {
   s.notice.hide();
   if (command.kind === "refuse") {
     s.notice.show(command.text, { error: true });

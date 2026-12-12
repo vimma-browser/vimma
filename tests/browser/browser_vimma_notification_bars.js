@@ -39,7 +39,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const box = () => gBrowser.getNotificationBox(gBrowser.selectedBrowser);
 const bar = () => box().getNotificationWithValue(VALUE);
-/** The keys line inside the bar, the permission prompt's (host/prompt-keys.mjs). */
+/** The keys line inside the bar, the permission prompt's (host/prompt-keys.mts). */
 const line = () => bar()?.querySelector(".vimma-prompt-keys") ?? null;
 /** The line says `text` and shows: armed, and visible. @param {string} text */
 const lineShows = (text) =>

@@ -46,16 +46,16 @@ uses:
   TypeScript the same way, slice by slice: a module written as `<path>/<name>.mts` is erased by
   `npm run sync-browser` into the git-ignored `erased/<path>/<name>.mjs`, which `jar.mn` packages
   under the URL the module always had, so no import changes
-  ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`,
-  `about/`, `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, the key, small-op,
-  bookmark, PDF, private-swap and service-registry leaves of `host/`, all of `actors/` (the
-  actor pair, its leaf modules, its page reading modules and the agent's page work), the API
-  tokens, recorder, request channel and index worker of `services/` and the agent command
-  helpers of `ctl/` are `.mts`;
-  the other modules are still `.mjs` with JSDoc, and a new module is `.mts`. The Node-side tools
-  under `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no
-  build step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests,
-  which only Vitest loads; `tools/vimma-ctl` is Rust
+  ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
+  `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, the key, small-op, bookmark, PDF,
+  private-swap and service-registry leaves of `host/` and its tab, page, find, prompt, update notice
+  and MCP switch modules, all of `actors/` (the actor pair, its leaf modules, its page reading
+  modules and the agent's page work), the API tokens, recorder, request channel and index worker of
+  `services/` and the agent command helpers of `ctl/` are `.mts`; the other modules are still `.mjs`
+  with JSDoc, and a new module is `.mts`. The Node-side tools under `tools/` are moving to
+  TypeScript that Node runs as it is, by erasing the types, with no build step
+  ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
+  Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
 There are two ways to build. A **full build** compiles all of Firefox (about 40 minutes) and is

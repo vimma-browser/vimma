@@ -70,7 +70,7 @@ import { chordFromEvent, formatKey } from "../core/keys.mjs";
 import { DialogKeys } from "./dialog-keys.mjs";
 import { answerPopupBar, inAgentTab, isPopupBar, pageBar, popupLocked } from "./popup-ops.mjs";
 
-/** @import { Chord } from "../core/keys.mjs" */
+import type { Chord } from "../core/keys.mjs";
 
 const DELAY_PREF = "security.notification_enable_delay";
 const DEFAULT_DELAY_MS = 500;
@@ -86,76 +86,90 @@ const ARMED_ATTR = "armed";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 const EVENTS = ["popupshowing", "popupshown", "popuppositioned", "popuphidden", "activate"];
 
-/**
- * What the keys need from VimmaHost.
- * @typedef {object} PromptKeysHost
- * @property {() => boolean} inField  focus is in an editable field (insert mode)
- * @property {() => boolean} otherOpen  a picker, prompt, panel or the command line of Vimma's
- * @property {() => boolean} pending  a key sequence is under way (after ctrl+b)
- * @property {() => boolean} unreached  focus is in a tab's page Vimma does not reach (an
- *   extension's own page), which stays in insert mode and takes every key
- * @property {() => boolean} modeKeys  the mode types its own letters (hint, copy, element mode);
- *   `otherOpen` covers it too, this only words the keys line
- * @property {() => void} changed  the pop-up blocked bar's keys line changed: redraw the status bar
- */
+/** What the keys need from VimmaHost. */
+interface PromptKeysHost {
+  /** focus is in an editable field (insert mode) */
+  inField: () => boolean;
+  /** a picker, prompt, panel or the command line of Vimma's */
+  otherOpen: () => boolean;
+  /** a key sequence is under way (after ctrl+b) */
+  pending: () => boolean;
+  /**
+   * focus is in a tab's page Vimma does not reach (an extension's own page), which stays in
+   * insert mode and takes every key
+   */
+  unreached: () => boolean;
+  /**
+   * the mode types its own letters (hint, copy, element mode); `otherOpen` covers it too, this
+   * only words the keys line
+   */
+  modeKeys: () => boolean;
+  /** the pop-up blocked bar's keys line changed: redraw the status bar */
+  changed: () => void;
+}
 
 /**
  * `node` and the nodes around it, out through each shadow root to its host.
- * @param {Node | null} node  an element, possibly in a shadow root
- * @returns {Node[]}
+ * @param node  an element, possibly in a shadow root
  */
-function hostChain(node) {
-  /** @type {Node[]} */
-  const chain = [];
+function hostChain(node: Node | null): Node[] {
+  const chain: Node[] = [];
   for (let el = node; el; el = el.parentNode ?? hostOf(el)) chain.push(el);
   return chain;
 }
 
-/** @param {Node} node  a shadow root's host, else null */
-const hostOf = (node) => /** @type {Partial<ShadowRoot>} */ (node).host ?? null;
+/** @param node  a shadow root's host, else null */
+const hostOf = (node: Node) => (node as Partial<ShadowRoot>).host ?? null;
 
-/**
- * A prompt (a <popupnotification>) of the panels the keys answer.
- * @param {Element | null | undefined} el
- * @returns {el is MozPopupNotification}
- */
-const isPrompt = (el) => el?.localName === "popupnotification";
+/** A prompt (a <popupnotification>) of the panels the keys answer. */
+const isPrompt = (el: Element | null | undefined): el is MozPopupNotification =>
+  el?.localName === "popupnotification";
 
 /**
  * The notification a prompt shows: PopupNotifications' in the doorhanger, whose `timeShown` is
  * null until it shows; AppMenuNotifications' in the notice panel (panelUI.js), null once gone.
- * @param {MozPopupNotification} n
- * @returns {{ readonly timeShown?: unknown } | null}
  */
-const notificationOf = (n) =>
-  /** @type {{ readonly notification?: { readonly timeShown?: unknown } | null }} */ (n)
-    .notification ?? null;
+const notificationOf = (n: MozPopupNotification): { readonly timeShown?: unknown } | null =>
+  (n as { readonly notification?: { readonly timeShown?: unknown } | null }).notification ?? null;
 
 export class PromptKeys {
+  declare win: BrowserWindow;
+  declare host: PromptKeysHost;
+  /** the last key while it was open, on ChromeUtils.now()'s clock as `timeShown` is */
+  declare lastKeyAt: number;
+  /** when the add-on notice last showed or the window was activated, its `timeShown` */
+  declare noticeShownAt: number;
+  /** the AppMenuNotifications notice `noticeShownAt` was stamped for */
+  declare noticeSeen: { readonly timeShown?: unknown } | null;
+  /** watches the notice panel's content change in place */
+  declare noticeChanged: MutationObserver | null;
+  declare armTimer: number;
+  /** the bar last seen, and when it was first seen */
+  declare barSeen: { bar: MozNotificationMessage; at: number } | null;
+  /** the last key in the window, on ChromeUtils.now()'s clock */
+  declare barKeyAt: number;
+  declare barTimer: number;
+  /** watches the seen bar's box for its removal */
+  declare barGone: MutationObserver | null;
+  declare onPopup: (e: Event) => void;
+  declare dialogKeys: DialogKeys;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {PromptKeysHost} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(win: BrowserWindow, host: PromptKeysHost) {
     this.win = win;
     this.host = host;
-    /** the last key while it was open, on ChromeUtils.now()'s clock as `timeShown` is */
     this.lastKeyAt = 0;
-    /** when the add-on notice last showed or the window was activated, its `timeShown` */
     this.noticeShownAt = Infinity;
-    /** the AppMenuNotifications notice `noticeShownAt` was stamped for */
     this.noticeSeen = null;
-    /** @type {MutationObserver | null} watches the notice panel's content change in place */
     this.noticeChanged = null;
     this.armTimer = 0;
-    /** @type {{ bar: MozNotificationMessage, at: number } | null} the bar last seen, and when it was first seen */
     this.barSeen = null;
-    /** the last key in the window, on ChromeUtils.now()'s clock */
     this.barKeyAt = 0;
     this.barTimer = 0;
-    /** @type {MutationObserver | null} watches the seen bar's box for its removal */
     this.barGone = null;
-    this.onPopup = (/** @type {Event} */ e) => this.popup(e);
+    this.onPopup = (e: Event) => this.popup(e);
     this.dialogKeys = new DialogKeys(win, host);
   }
 
@@ -189,13 +203,9 @@ export class PromptKeys {
 
   /**
    * The add-on notice while the app menu's notice panel is in `state`, or null.
-   * @param {string} state
-   * @returns {MozPopupNotification | null}
    */
-  noticeIn(state) {
-    const panel = /** @type {XULPopupElement | null} */ (
-      this.win.document.getElementById(NOTICE_PANEL_ID)
-    );
+  noticeIn(state: string): MozPopupNotification | null {
+    const panel = this.win.document.getElementById(NOTICE_PANEL_ID) as XULPopupElement | null;
     if (panel?.state !== state) return null;
     for (const n of panel.children) {
       if (isPrompt(n) && !n.hidden && n.getAttribute("popupid") === NOTICE_ID) return n;
@@ -203,33 +213,26 @@ export class PromptKeys {
     return null;
   }
 
-  /** @param {MozPopupNotification} n */
-  isNotice(n) {
+  isNotice(n: MozPopupNotification) {
     return n.getAttribute("popupid") === NOTICE_ID && n.parentElement?.id === NOTICE_PANEL_ID;
   }
 
   /**
    * The checkbox `p` toggles in `n` while it shows: the add-on notice's pin, else null.
-   * @param {MozPopupNotification} n
-   * @returns {XULElement | null}
    */
-  toggleOf(n) {
+  toggleOf(n: MozPopupNotification): XULElement | null {
     if (!this.isNotice(n)) return null;
     // A XUL <checkbox> (panelUI.inc.xhtml).
-    const box = /** @type {XULElement | null} */ (n.querySelector(`#${PIN_ID}`));
+    const box = n.querySelector(`#${PIN_ID}`) as XULElement | null;
     return box && !box.hidden ? box : null;
   }
 
   /**
    * The topmost prompt, the one Firefox's own Esc answers (PopupNotifications), while the panel
    * is in `state`.
-   * @param {string} state
-   * @returns {MozPopupNotification | null}
    */
-  topmost(state) {
-    const panel = /** @type {XULPopupElement | null} */ (
-      this.win.document.getElementById(PANEL_ID)
-    );
+  topmost(state: string): MozPopupNotification | null {
+    const panel = this.win.document.getElementById(PANEL_ID) as XULPopupElement | null;
     if (panel?.state !== state) return null;
     const n = panel.firstElementChild;
     return isPrompt(n) ? n : null;
@@ -238,16 +241,14 @@ export class PromptKeys {
   /**
    * When `n` is armed, on ChromeUtils.now()'s clock: Firefox's delay from when it last showed
    * the prompt, and ours from the last key. Infinity while Firefox has not stamped it.
-   * @param {MozPopupNotification} n
    */
-  armedAt(n) {
+  armedAt(n: MozPopupNotification) {
     const shown = this.isNotice(n) ? this.noticeShownAt : notificationOf(n)?.timeShown;
     if (typeof shown !== "number") return Infinity;
     return Math.max(shown, this.lastKeyAt) + this.delay;
   }
 
-  /** @param {Event} e */
-  popup(e) {
+  popup(e: Event) {
     if (e.type === "activate") {
       // Firefox restarts its delay for an open prompt when the window is activated; the add-on
       // notice's clock does the same.
@@ -256,7 +257,7 @@ export class PromptKeys {
       if (n) this.arm(n);
       return;
     }
-    const id = /** @type {Element} */ (e.target).id;
+    const id = (e.target as Element).id;
     if (id === NOTICE_PANEL_ID) {
       this.noticePopup(e);
       return;
@@ -293,10 +294,9 @@ export class PromptKeys {
 
   /**
    * The app menu's notice panel: the add-on notice's keys line and its own clock.
-   * @param {Event} e
    */
-  noticePopup(e) {
-    const panel = /** @type {Element} */ (e.target);
+  noticePopup(e: Event) {
+    const panel = e.target as Element;
     if (e.type === "popupshowing") {
       const n = this.noticeIn("showing");
       if (n) this.hintFor(n);
@@ -327,9 +327,8 @@ export class PromptKeys {
    * the panel is open), and shows the pin checkbox only once the add-on's toolbar button exists,
    * which may be after the notice opens (browser-addons.js, BrowserActionWidgetObserver). Either
    * changes what a key does, so the wait starts again and the keys line follows.
-   * @param {Element} panel
    */
-  watchNotices(panel) {
+  watchNotices(panel: Element) {
     if (this.noticeChanged) return;
     const observer = new this.win.MutationObserver(() => {
       if (!this.noticeIn("open") && this.noticeSeen === null) return;
@@ -342,20 +341,17 @@ export class PromptKeys {
 
   /**
    * The buttons `y` and `n` press in `n` (core doorhangerButtons), and the buttons themselves.
-   * @param {MozPopupNotification} n
    */
-  buttonsOf(n) {
-    const options = /** @type {{ options?: { escAction?: string } }} */ (notificationOf(n) ?? {})
-      .options;
+  buttonsOf(n: MozPopupNotification) {
+    const options = ((notificationOf(n) ?? {}) as { options?: { escAction?: string } }).options;
     const which = doorhangerButtons({
       popupid: n.getAttribute("popupid") ?? "",
       escAction: options?.escAction,
       secondary: !n.hasAttribute("secondarybuttonhidden"),
     });
-    /** @param {"main" | "secondary" | null} b */
-    const el = (b) => (b === "main" ? n.button : b === "secondary" ? n.secondaryButton : null);
-    /** @param {"main" | "secondary" | null} b */
-    const label = (b) =>
+    const el = (b: "main" | "secondary" | null) =>
+      b === "main" ? n.button : b === "secondary" ? n.secondaryButton : null;
+    const label = (b: "main" | "secondary" | null) =>
       b === "main"
         ? // The add-on notice keeps Firefox's default label on the button itself (OK).
           n.getAttribute("buttonlabel") || n.button?.getAttribute("label") || ""
@@ -376,10 +372,8 @@ export class PromptKeys {
   /**
    * The keys line in `n`, made and labelled after its buttons if need be; hidden while it is
    * made.
-   * @param {MozPopupNotification} n
-   * @returns {Element}
    */
-  hintFor(n) {
+  hintFor(n: MozPopupNotification): Element {
     let hint = n.querySelector(`.${HINT_CLASS}`);
     if (!hint) {
       hint = this.win.document.createElementNS(HTML_NS, "div");
@@ -410,9 +404,8 @@ export class PromptKeys {
   /**
    * Where focus is, as `doorhangerKey` needs it: in a field (insert mode), inside the prompt `n`,
    * and in one of the prompt's own text fields.
-   * @param {MozPopupNotification} n
    */
-  focusIn(n) {
+  focusIn(n: MozPopupNotification) {
     const focused = this.win.document.commandDispatcher?.focusedElement ?? null;
     // A prompt opened with `autofocus` (the add-on install prompt, ExtensionsUI) focuses the
     // panel itself and no element in it, so no field has focus; PopupNotifications sets
@@ -422,7 +415,7 @@ export class PromptKeys {
     // The password prompt's fields keep their <input> in a shadow root.
     let inner = focused;
     while (inner?.shadowRoot?.activeElement) inner = inner.shadowRoot.activeElement;
-    const field = /** @type {Partial<HTMLInputElement> | null} */ (inner);
+    const field = inner as Partial<HTMLInputElement> | null;
     const editable =
       !!field &&
       (field.mozIsTextField?.(false) || field.localName === "textarea" || field.isContentEditable);
@@ -448,9 +441,8 @@ export class PromptKeys {
 
   /**
    * Hides the keys line of `n` and shows it again once the prompt is armed.
-   * @param {MozPopupNotification} n
    */
-  arm(n) {
+  arm(n: MozPopupNotification) {
     this.win.clearTimeout(this.armTimer);
     const hint = this.hintFor(n);
     const check = () => {
@@ -469,9 +461,8 @@ export class PromptKeys {
   /**
    * The selected page's bar the keys answer (pageBar), stamped with when it was first seen; null
    * while a permission prompt is open, whose keys come first.
-   * @returns {MozNotificationMessage | null}
    */
-  bar() {
+  bar(): MozNotificationMessage | null {
     const bar = this.current ? null : pageBar(this.win);
     if (this.barSeen?.bar !== bar) {
       this.barSeen = bar ? { bar, at: ChromeUtils.now() } : null;
@@ -484,9 +475,8 @@ export class PromptKeys {
    * Redraws the status bar when the bar leaves its box. Its close button, the options menu and
    * a navigation remove it without an event Vimma hears: Firefox's own eventCallback is the only
    * hook (notificationbox.js, _removeNotificationElement).
-   * @param {MozNotificationMessage | null} bar
    */
-  watchBar(bar) {
+  watchBar(bar: MozNotificationMessage | null) {
     this.barGone?.disconnect();
     this.barGone = null;
     const box = bar?.parentNode;
@@ -512,9 +502,8 @@ export class PromptKeys {
    * ends). The line in the bar follows: armed with the same text, hidden while the keys wait,
    * and gone in the agent workspace, where no key answers the bar. Another bar has the line
    * alone.
-   * @returns {string | null}
    */
-  popupHint() {
+  popupHint(): string | null {
     const bar = this.bar();
     if (!bar) {
       // An open permission prompt takes the keys first: the bar's line must not offer them.
@@ -548,11 +537,8 @@ export class PromptKeys {
    * The keys line in the bar, made beside its buttons if need be. The bar's
    * buttons live in its light DOM, in the `actions` slot's container (notificationbox.js,
    * NotificationMessage.connectedCallback); null until the bar has made it.
-   * @param {MozNotificationMessage} bar
-   * @param {string} text
-   * @returns {Element | null}
    */
-  barHintFor(bar, text) {
+  barHintFor(bar: MozNotificationMessage, text: string): Element | null {
     const box = bar.buttonContainer;
     if (!box) return null;
     let hint = box.querySelector(`.${HINT_CLASS}`);
@@ -569,11 +555,9 @@ export class PromptKeys {
 
   /**
    * A keydown while no prompt is open: the pop-up bar's y, n or Esc, another bar's Tab or Esc.
-   * @param {KeyboardEvent} e
-   * @param {Chord} chord
-   * @returns {boolean} whether it was the bar's key (consumed)
+   * @returns whether it was the bar's key (consumed)
    */
-  onBarKey(e, chord) {
+  onBarKey(e: KeyboardEvent, chord: Chord): boolean {
     const now = ChromeUtils.now();
     const bar = this.bar();
     const armed = !!bar && now >= this.barArmedAt();
@@ -606,9 +590,8 @@ export class PromptKeys {
 
   /**
    * Whether focus is on `bar`: one of its buttons, or its close button in its shadow root.
-   * @param {MozNotificationMessage} bar
    */
-  inBar(bar) {
+  inBar(bar: MozNotificationMessage) {
     return hostChain(this.win.document.activeElement).includes(bar);
   }
 
@@ -617,28 +600,27 @@ export class PromptKeys {
    * close button, or on a button Firefox's clickjacking delay disabled again). Its buttons carry
    * the class `notification-button` (notificationbox.js, NotificationMessage.setButtons); a
    * focused one is the active element itself, or the host of the button that has focus.
-   * @param {MozNotificationMessage} bar
-   * @returns {HTMLButtonElement | null}
    */
-  focusedBarButton(bar) {
+  focusedBarButton(bar: MozNotificationMessage): HTMLButtonElement | null {
     const chain = hostChain(this.win.document.activeElement);
     const button = [...(bar.buttonContainer?.children ?? [])].find(
       (b) => b.classList.contains("notification-button") && chain.includes(b),
     );
-    const enabled = button && !(/** @type {HTMLButtonElement} */ (button).disabled);
-    return enabled ? /** @type {HTMLButtonElement} */ (button) : null;
+    const enabled = button && !(button as HTMLButtonElement).disabled;
+    return enabled ? (button as HTMLButtonElement) : null;
   }
 
   /**
    * A keydown while a bar other than the pop-up blocked bar shows: Tab, Esc, or Enter on one of
    * its buttons.
-   * @param {KeyboardEvent} e
-   * @param {Chord} chord
-   * @param {MozNotificationMessage} bar
-   * @param {boolean} armed
-   * @returns {boolean} whether it was the bar's key (consumed)
+   * @returns whether it was the bar's key (consumed)
    */
-  onOtherBarKey(e, chord, bar, armed) {
+  onOtherBarKey(
+    e: KeyboardEvent,
+    chord: Chord,
+    bar: MozNotificationMessage,
+    armed: boolean,
+  ): boolean {
     const pressed = this.focusedBarButton(bar);
     const first = firstBarButton(bar);
     const result = barKey(formatKey(chord), {
@@ -676,10 +658,9 @@ export class PromptKeys {
 
   /**
    * A keydown in the window, before any binding.
-   * @param {KeyboardEvent} e
-   * @returns {boolean} whether it was the prompt's or the bar's key (consumed)
+   * @returns whether it was the prompt's or the bar's key (consumed)
    */
-  onKey(e) {
+  onKey(e: KeyboardEvent): boolean {
     const chord = chordFromEvent(e);
     if (!chord) return false; // a bare modifier
     const dialog = this.dialogKeys.dialogOf(e);
@@ -726,10 +707,9 @@ export class PromptKeys {
 /**
  * Whether the list on the prompt's secondary button (popupnotification.js, `menupopup`: the
  * other passkeys) is open or opening.
- * @param {MozPopupNotification} n
  */
-function listOpen(n) {
-  const state = /** @type {{ menupopup?: XULPopupElement }} */ (n).menupopup?.state;
+function listOpen(n: MozPopupNotification) {
+  const state = (n as { menupopup?: XULPopupElement }).menupopup?.state;
   return state === "open" || state === "showing";
 }
 
@@ -739,11 +719,8 @@ function listOpen(n) {
  * `<moz-button>`s from 162, each with the class `notification-button`. Both take focus (a
  * moz-button hands it to the button in its shadow root) and have `disabled`, which Firefox's
  * clickjacking delay sets.
- * @param {MozNotificationMessage} bar
- * @returns {HTMLButtonElement | null}
  */
-function firstBarButton(bar) {
-  return /** @type {HTMLButtonElement | null} */ (
-    bar.buttonContainer?.querySelector(".notification-button") ?? null
-  );
+function firstBarButton(bar: MozNotificationMessage): HTMLButtonElement | null {
+  return (bar.buttonContainer?.querySelector(".notification-button") ??
+    null) as HTMLButtonElement | null;
 }

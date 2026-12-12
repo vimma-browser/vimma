@@ -8,7 +8,7 @@ session's decision whether to say once that Vimma is a new version, and the note
 carries (`whats-new.json`), for that message, `:whatsnew` and its page.
 
 **Entry points:** `VimmaUpdates`, started by `vimma.js`; the host shows its notices
-(`host/update-ui.mjs`).
+(`host/update-ui.mts`).
 
 **May import (layer 1, [ADR-026](../../../../../../docs/adr/026-module-layering.md)):** `core/` only.
 

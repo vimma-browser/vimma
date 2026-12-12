@@ -39,7 +39,7 @@ which Firefox's site information panel shows already, and stores nothing of its 
   bar writes it), because SitePermissions drops a block that equals the pop-up default; it can
   only take pop-ups away. Only a state Firefox offers for the permission is set, and a
   permission set by policy or decided by a locked pref is read only. The pop-up blocked bar's
-  `n` and `:popups`' allow, block and reset rows (`host/popup-ops.mjs`) write only through this
+  `n` and `:popups`' allow, block and reset rows (`host/popup-ops.mts`) write only through this
   file's `setSitePopups`, which refuses an agent workspace page and a locked pop-up pref, so a
   block from any of them is the same stored block.
   [`changes a site permission only from the site permissions picker`](../../tools/security/test/chrome-source.test.ts),

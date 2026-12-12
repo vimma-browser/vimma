@@ -14,36 +14,32 @@ import { getTabLabel } from "../workspaces/tab-labels.mjs";
 import { selectableTabs } from "./tab-ops.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 
-/** @import { PickerItem } from "../core/picker.mjs" */
-/** @import { Workspaces } from "../core/workspaces.mjs" */
+import type { PickerItem } from "../core/picker.mjs";
+import type { Workspaces } from "../core/workspaces.mjs";
 
-/** @typedef {MozTabbrowserTab} Tab */
+type Tab = MozTabbrowserTab;
 
 /**
  * The ids of a window without workspaces. One set for every window: tab search lists several
  * windows' tabs together, so an id must not repeat across them.
- * @type {ReturnType<typeof tabIds<Tab>>}
  */
-const windowTabIds = tabIds();
+const windowTabIds: ReturnType<typeof tabIds<Tab>> = tabIds();
 
-/** @param {BrowserWindow} win */
-const gBrowserOf = (win) => win.gBrowser;
+const gBrowserOf = (win: BrowserWindow) => win.gBrowser;
 
 /**
  * The workspace model the picker lists: the window's workspaces (m3-workspaces 2b), every
  * workspace's tabs in the window's tab order; selecting one in another workspace switches to it
  * (WindowWorkspaces' TabSelect). A window without workspaces (a private window, a popup, or
  * every window when containers are off) lists its visible tabs.
- * @param {BrowserWindow} win
- * @returns {Workspaces}
  */
-export function pickerWorkspaces(win) {
+export function pickerWorkspaces(win: BrowserWindow): Workspaces {
   const ww = WindowWorkspaces.get(win);
   const model = ww?.model;
   if (ww && model) {
     const order = new Map(gBrowserOf(win).tabs.map((t, i) => [ww.idOf(t), i]));
-    const at = (/** @type {string} */ id) => order.get(id) ?? Infinity;
-    const panel = (/** @type {string} */ id) => ww.tabOf(id)?.linkedPanel || id;
+    const at = (id: string) => order.get(id) ?? Infinity;
+    const panel = (id: string) => ww.tabOf(id)?.linkedPanel || id;
     return {
       ...model,
       workspaces: model.workspaces.map((w) => ({
@@ -69,18 +65,12 @@ export function pickerWorkspaces(win) {
 /**
  * The selected tab's id, as the picker's rows name it: its panel, the same in a window with
  * workspaces or without, since the selected tab is loaded.
- * @param {BrowserWindow} win
  */
-export function selectedTabId(win) {
+export function selectedTabId(win: BrowserWindow) {
   return windowTabIds.idOf(gBrowserOf(win).selectedTab);
 }
 
-/**
- * @param {BrowserWindow} win
- * @param {string} tabId
- * @returns {Tab | undefined}
- */
-export function tabById(win, tabId) {
+export function tabById(win: BrowserWindow, tabId: string): Tab | undefined {
   const tab = windowTabIds.find(gBrowserOf(win).tabs, tabId);
   if (tab) return tab;
   return WindowWorkspaces.get(win)?.tabOf(tabId) ?? undefined;
@@ -90,19 +80,23 @@ export function tabById(win, tabId) {
  * Every tab the picker lists, with its title, URL, rename and audio and pinned state. Nothing
  * here loads a lazy tab: its browser answers title and URL from SessionStore (tab-search,
  * decision 9).
- * @param {BrowserWindow} win
- * @param {{ agentId?: string | null, window?: number, name?: string }} [options]  `name`: the
- *   workspace name of a window without workspaces (the private workspace)
- * @returns {PickerItem[]}
+ * @param options  `name`: the workspace name of a window without workspaces (the private
+ *   workspace)
  */
-export function gotoItems(win, { agentId = null, window, name } = {}) {
+export function gotoItems(
+  win: BrowserWindow,
+  {
+    agentId = null,
+    window,
+    name,
+  }: { agentId?: string | null; window?: number; name?: string } = {},
+): PickerItem[] {
   const base = pickerWorkspaces(win);
   const model =
     name === undefined
       ? base
       : { ...base, workspaces: base.workspaces.map((w) => (w.name ? w : { ...w, name })) };
-  /** @type {Record<string, string>} */
-  const labels = {};
+  const labels: Record<string, string> = {};
   for (const id of model.workspaces.flatMap((w) => w.tabs)) {
     const tab = tabById(win, id);
     const label = tab && getTabLabel(tab);

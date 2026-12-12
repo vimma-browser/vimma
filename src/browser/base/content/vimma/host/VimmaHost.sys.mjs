@@ -352,7 +352,7 @@ function keysHeld(s) {
 }
 
 /**
- * What the PDF outline (outline-ops.mjs) needs from the host.
+ * What the PDF outline (outline-ops.mts) needs from the host.
  * @type {OutlineHost}
  */
 const OUTLINE_HOST = {

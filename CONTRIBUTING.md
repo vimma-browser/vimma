@@ -453,17 +453,17 @@ the browser code" below):
 The modules Firefox loads from `src/browser/base/content/vimma/` are moving from `.mjs` with
 JSDoc to `.mts`, one slice per pull request (#2174,
 [ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
-`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, twenty-two leaf modules of
-`host/` and all of `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its
-content-process leaf modules, its page reading modules and the agent's page work), the API
-tokens, recorder, request channel and index worker of `services/` (`ApiKeys.sys.mts`,
-`ApiRecorder.sys.mts`, `api-net.mts` and the ChromeWorker `api-index-worker.mts`), and the agent
-command helpers of `ctl/` (the tab model `agent-tabs.mts`, the task sites `agent-sites.mts`, the
-refusals, waits and steps, and `AgentConsole.sys.mts`, `AgentShot.sys.mts` and
-`AgentPages.sys.mts`) are converted;
-every other module is still `.mjs` with JSDoc and is listed in
-`tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the mochitests with their `head*.js` and
-`.sjs` files, and the default-pref files stay JavaScript (ADR-028, decision 15).
+`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, thirty-six modules of `host/` (its
+leaf modules and its tab, page, find, prompt, update notice and MCP switch modules) and all of
+`actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its content-process leaf
+modules, its page reading modules and the agent's page work), the API tokens, recorder, request
+channel and index worker of `services/` (`ApiKeys.sys.mts`, `ApiRecorder.sys.mts`, `api-net.mts` and
+the ChromeWorker `api-index-worker.mts`), and the agent command helpers of `ctl/` (the tab model
+`agent-tabs.mts`, the task sites `agent-sites.mts`, the refusals, waits and steps, and
+`AgentConsole.sys.mts`, `AgentShot.sys.mts` and `AgentPages.sys.mts`) are converted; every other
+module is still `.mjs` with JSDoc and is listed in `tools/test/browser-mjs-allowlist.txt`.
+`vimma.js`, the mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay
+JavaScript (ADR-028, decision 15).
 
 Firefox still loads JavaScript. `npm run sync-browser` replaces the types of each
 `<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder

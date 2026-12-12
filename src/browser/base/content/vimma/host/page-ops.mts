@@ -11,7 +11,7 @@ import { classifyClipboard, pageUrl, urlRoot, urlUp } from "../core/pageurl.mjs"
 import { browserWindowOf, openUrl } from "./tab-ops.mjs";
 import { PdfOps } from "./pdf-ops.mjs";
 
-/** @import { Action } from "../core/dispatcher.mjs" */
+import type { Action } from "../core/dispatcher.mjs";
 
 /** `gu` / `gU` with nothing above the page. */
 export const AT_TOP = "already at the top";
@@ -22,10 +22,8 @@ export const EMPTY_CLIPBOARD = "the clipboard is empty";
 
 /**
  * The system clipboard's plain text, "" without any. Read in the parent: the page never sees it.
- * @param {Window} win
- * @returns {string}
  */
-export function readClipboard(win) {
+export function readClipboard(win: Window): string {
   try {
     const trans = Cc["@mozilla.org/widget/transferable;1"].createInstance(Ci.nsITransferable);
     const shell = win.docShell;
@@ -34,8 +32,7 @@ export function readClipboard(win) {
     trans.addDataFlavor("text/plain");
     Services.clipboard.getData(trans, Services.clipboard.kGlobalClipboard);
     // An nsISupportsString (engine/xpcom/ds/nsISupportsPrimitives.idl) once there is text.
-    /** @type {{ value?: nsISupports }} */
-    const data = {};
+    const data: { value?: nsISupports } = {};
     trans.getTransferData("text/plain", data);
     return data.value?.QueryInterface(Ci.nsISupportsString).data ?? "";
   } catch {
@@ -45,23 +42,21 @@ export function readClipboard(win) {
 
 /**
  * Loads `url` in `browser` as a link on its page would (the page's principal triggers it).
- * @param {MozBrowser} browser
- * @param {string} url
  */
-function load(browser, url) {
+function load(browser: MozBrowser, url: string) {
   browser.loadURI(Services.io.newURI(url), { triggeringPrincipal: browser.contentPrincipal });
 }
 
 /**
  * The runners, given how the host enters explicit insert in a tab once a field took focus, unless
  * the user pressed Esc meanwhile, and shows a notice in its window.
- * @param {(browser: MozBrowser) => () => void} insertLater
- * @param {(browser: MozBrowser, text: string) => void} notify
- * @returns {Record<string, (browser: MozBrowser, action: Action) => void>}
  */
-export function pageRunners(insertLater, notify) {
+export function pageRunners(
+  insertLater: (browser: MozBrowser) => () => void,
+  notify: (browser: MozBrowser, text: string) => void,
+): Record<string, (browser: MozBrowser, action: Action) => void> {
   /** `p` / `P`: the clipboard as a URL or a search, through `:open`'s path; never a script. */
-  const openClipboard = (/** @type {MozBrowser} */ b, /** @type {"current" | "tab"} */ where) => {
+  const openClipboard = (b: MozBrowser, where: "current" | "tab") => {
     const win = browserWindowOf(b);
     if (!win) return undefined;
     const what = classifyClipboard(readClipboard(win));
@@ -73,7 +68,7 @@ export function pageRunners(insertLater, notify) {
     return undefined;
   };
   /** `gu` / `gU`. */
-  const goTo = (/** @type {MozBrowser} */ b, /** @type {string | null} */ url) => {
+  const goTo = (b: MozBrowser, url: string | null) => {
     if (url) load(b, url);
     else notify(b, AT_TOP);
   };
@@ -105,10 +100,9 @@ export function pageRunners(insertLater, notify) {
  * entry (`5H` on the third page lands on the first). One step goes through goBack/goForward,
  * which skip entries the user never interacted with, like the toolbar buttons; in the PDF viewer
  * a step to another jump inside the PDF goes there directly (PdfOps.jumpIndex).
- * @param {MozBrowser} browser
- * @param {number} delta  negative goes back
+ * @param delta  negative goes back
  */
-export function goHistory(browser, delta) {
+export function goHistory(browser: MozBrowser, delta: number) {
   const jump = PdfOps.jumpIndex(browser, delta);
   if (jump !== null) return browser.gotoIndex(jump);
   if (delta === -1) return browser.goBack();
