@@ -1,7 +1,7 @@
 # `vimma/ctl/`
 
 The control socket (`VimmaControl.sys.mts`, protocols 1 and 2) and the agent commands
-(`agent-commands.mjs` and the `Agent*.sys.mjs` modules), which ask the agent gate,
+(`agent-commands.mjs` and the `Agent*.sys.mts` modules), which ask the agent gate,
 `host/AgentGate.sys.mjs`, before they act. `agent-tabs.mts` holds which tabs an agent reaches
 and the check after the yes, `agent-errors.mts` the refusals, `agent-waits.mts` the load waits
 and the raise of a tab's process, `agent-steps.mts` which key step acts first, whether it may

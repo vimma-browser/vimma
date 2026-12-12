@@ -6,7 +6,7 @@
  * `vimma_keys`'s keys (docs/specs/mcp-drive.md, D9-D12, D15; security.md M16, M20, M21): the text
  * an agent sends, parsed by a dispatcher of its own over Vimma's default keymap, never the user's,
  * and kept only when every action id is on a fixed whitelist. Nothing here reaches a page: the
- * browser runs each step as a Vimma action on the agent tab (ctl/AgentDrive.sys.mjs). Also the
+ * browser runs each step as a Vimma action on the agent tab (ctl/AgentDrive.sys.mts). Also the
  * link list `f` returns: its labels and its lines.
  */
 

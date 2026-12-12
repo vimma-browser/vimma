@@ -259,7 +259,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
   [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js).
 - **Agents.** An agent's `vimma_keys` takes a different path: `ctl/agent-commands.mjs` calls core
   `parseAgentKeys` (`agent-keys.ts`), which parses the keys with a dispatcher of its own over the
-  default keymap, never the user's, and keeps only whitelisted actions; `ctl/AgentDrive.sys.mjs`
+  default keymap, never the user's, and keeps only whitelisted actions; `ctl/AgentDrive.sys.mts`
   then runs each step on the agent tab through `VimmaActors`, `AgentActors` and the tab's own
   `<browser>` (history steps go through its session history, `gu` and `gU` load a URL), not
   through the runner tables or the user's mode

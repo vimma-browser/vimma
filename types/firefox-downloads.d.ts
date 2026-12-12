@@ -1,4 +1,4 @@
-// The Firefox modules the agent's downloads (ctl/AgentDownloads.sys.mjs) and the agent pages'
+// The Firefox modules the agent's downloads (ctl/AgentDownloads.sys.mts) and the agent pages'
 // hooks (ctl/AgentPages.sys.mts) read lazily, with the members Vimma uses: LazyModules in
 // types/firefox.d.ts points at them. Their downloads are FirefoxDownload (types/firefox.d.ts).
 
@@ -86,7 +86,7 @@ interface SubprocessInputPipe {
 }
 
 // engine/js/src/ctypes (js-ctypes, through resource://gre/modules/ctypes.sys.mjs): the types
-// Vimma declares statx(2), lstat(2) and readlink(2) with (ctl/AgentDownloads.sys.mjs). A
+// Vimma declares statx(2), lstat(2) and readlink(2) with (ctl/AgentDownloads.sys.mts). A
 // CType<T, I> converts its C value to T in JS (integers of 32 bits or fewer to a number, the
 // 64-bit and size types to a CInt64 object), and takes an I as a function's argument.
 interface CType<T, I = T> {

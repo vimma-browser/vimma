@@ -19,7 +19,7 @@ through `ctl/agent-commands.mjs` (`runAgentCommand`), under the same rules as an
 `AgentChat.sys.mts` also calls `host/AgentGate.sys.mjs` directly: sending a task with `Enter`
 in the chat window grants that conversation's connection until the task ends, and it labels
 the connection; it uses `ctl/VimmaControl.sys.mts` for the connection itself. `AgentCli.sys.mts`
-uses `ctl/VimmaControl.sys.mts` and `ctl/AgentDownloads.sys.mjs` for the CLIs it starts.
+uses `ctl/VimmaControl.sys.mts` and `ctl/AgentDownloads.sys.mts` for the CLIs it starts.
 
 **Security:**
 [docs/security/12-agents-mcp-built-in-agent.md](../../../../../../docs/security/12-agents-mcp-built-in-agent.md)
