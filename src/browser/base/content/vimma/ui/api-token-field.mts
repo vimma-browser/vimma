@@ -38,57 +38,76 @@ const NO_REVEAL_SHEET =
  * `note`: a line of its own above the input (what followed the name on the command line was not
  * used; what storing the token does). `line` 0: a tried service, which has no file. `basic`: the
  * field takes a user name and password as `user name:password` (agent-apis behaviour 53).
- * @typedef {{ name: string, origin: string, file: string, line: number, proposed: boolean,
- *   note?: string, basic?: boolean }} TokenTarget
  */
+export type TokenTarget = {
+  name: string;
+  origin: string;
+  file: string;
+  line: number;
+  proposed: boolean;
+  note?: string;
+  basic?: boolean;
+};
 /**
  * The field's checks: the token's (why it would be refused, never repeating it), and the date
  * line's (the date to keep, null when none was typed, or why it is refused).
- * @typedef {{ token?: (text: string) => string | null,
- *   date?: (text: string) => { expires: string | null } | { error: string } }} FieldChecks
  */
+type FieldChecks = {
+  token?: (text: string) => string | null;
+  date?: (text: string) => { expires: string | null } | { error: string };
+};
 /** What the date line takes, typed or pasted: anything else is refused before it shows. */
 const DATE_CHARS = /^[0-9-]*$/;
 const DATE_CHARS_ERROR =
   "the expiry date takes digits and - only (YYYY-MM-DD); what was typed there was not used";
 
 export class ApiTokenField {
+  declare win: BrowserWindow;
+  declare changed: () => void;
+  declare el: HTMLElement | null;
+  declare input: HTMLInputElement | null;
+  declare info: HTMLElement | null;
+  declare warn: HTMLElement | null;
+  /** the input's prompt, which names what it takes */
+  declare prompt: HTMLElement | null;
+  /** Enter, while open */
+  declare store: ((token: string, expires: string | null) => void) | null;
+  /** while open */
+  declare checks: FieldChecks;
+  /** The token, between its Enter and the date's, never in an input meanwhile. */
+  declare held: string;
+  /** said in place of the token's input once it is taken */
+  declare tokenTaken: HTMLElement | null;
+  declare dateRow: HTMLElement | null;
+  declare dateInput: HTMLInputElement | null;
+  /** why a token or a date was refused */
+  declare error: HTMLElement | null;
+  /** a focus move closed it with something typed, while open */
+  declare lost: (() => void) | null;
+  /** focused before open */
+  declare opener: Element | null;
+  declare resizeObserver: ResizeObserver | null;
+
   /**
-   * @param {BrowserWindow} win
-   * @param {{ changed?: () => void }} [callbacks]  changed: after it opens or closes
+   * @param callbacks  changed: after it opens or closes
    */
-  constructor(win, { changed = () => {} } = {}) {
+  constructor(win: BrowserWindow, { changed = () => {} }: { changed?: () => void } = {}) {
     this.win = win;
     this.changed = changed;
-    /** @type {HTMLElement | null} */
     this.el = null;
-    /** @type {HTMLInputElement | null} */
     this.input = null;
-    /** @type {HTMLElement | null} */
     this.info = null;
-    /** @type {HTMLElement | null} */
     this.warn = null;
-    /** @type {HTMLElement | null} the input's prompt, which names what it takes */
     this.prompt = null;
-    /** @type {((token: string, expires: string | null) => void) | null} Enter, while open */
     this.store = null;
-    /** @type {FieldChecks} while open */
     this.checks = {};
-    /** The token, between its Enter and the date's, never in an input meanwhile. */
     this.held = "";
-    /** @type {HTMLElement | null} said in place of the token's input once it is taken */
     this.tokenTaken = null;
-    /** @type {HTMLElement | null} */
     this.dateRow = null;
-    /** @type {HTMLInputElement | null} */
     this.dateInput = null;
-    /** @type {HTMLElement | null} why a token or a date was refused */
     this.error = null;
-    /** @type {(() => void) | null} a focus move closed it with something typed, while open */
     this.lost = null;
-    /** @type {Element | null} focused before open */
     this.opener = null;
-    /** @type {ResizeObserver | null} */
     this.resizeObserver = null;
   }
 
@@ -101,19 +120,21 @@ export class ApiTokenField {
    * that line hands the token and the date the date check took to `store` once the field has closed
    * and emptied. `lost` is called when focus moving elsewhere closed it with something typed, so
    * that the user is told nothing was stored.
-   * @param {TokenTarget} target
-   * @param {(token: string, expires: string | null) => void} store
-   * @param {() => void} [lost]
-   * @param {FieldChecks} [checks]  without a date check, the token's Enter stores it with no date
-   * @returns {boolean} whether it opened (not over a page in DOM fullscreen)
+   * @param checks  without a date check, the token's Enter stores it with no date
+   * @returns whether it opened (not over a page in DOM fullscreen)
    */
-  open(target, store, lost, checks = {}) {
+  open(
+    target: TokenTarget,
+    store: (token: string, expires: string | null) => void,
+    lost?: () => void,
+    checks: FieldChecks = {},
+  ): boolean {
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     if (!this.input) this.build();
     if (!this.isOpen) this.opener = Services.focus.focusedElement;
     // A new input each time: an old one's undo history could bring back the last token typed.
     const input = this.newInput();
-    /** @type {HTMLInputElement} */ (this.input).replaceWith(input);
+    (this.input as HTMLInputElement).replaceWith(input);
     this.input = input;
     this.store = store;
     this.lost = lost ?? null;
@@ -123,10 +144,10 @@ export class ApiTokenField {
     // A try has no file (line 0): its place is said in words (agent-apis behaviour 45).
     const where = target.line ? `${target.file}:${target.line}` : target.file;
     const what = target.basic ? "user name:password" : "token";
-    /** @type {HTMLElement} */ (this.prompt).textContent = `${what}: `;
-    /** @type {HTMLElement} */ (this.info).textContent =
+    (this.prompt as HTMLElement).textContent = `${what}: `;
+    (this.info as HTMLElement).textContent =
       `${what} for ${target.name} · sent only to ${target.origin} · ${where} · Enter takes it, Esc cancels`;
-    const warn = /** @type {HTMLElement} */ (this.warn);
+    const warn = this.warn as HTMLElement;
     // agent-apis behaviour 25, decision 22: a look-alike host is caught here or not at all.
     const lines = [
       target.proposed
@@ -138,12 +159,12 @@ export class ApiTokenField {
     warn.hidden = !lines.length;
     const label = `${target.basic ? "User name and password, as user name:password," : "Token"} for ${target.name}, sent only to ${target.origin}`;
     input.setAttribute("aria-label", label);
-    /** @type {HTMLInputElement} */ (this.dateInput).setAttribute(
+    (this.dateInput as HTMLInputElement).setAttribute(
       "aria-label",
       `Expiry date of the token for ${target.name}, as YYYY-MM-DD; Enter with none skips it`,
     );
-    /** @type {HTMLElement} */ (this.el).setAttribute("aria-label", label);
-    /** @type {HTMLElement} */ (this.el).hidden = false;
+    (this.el as HTMLElement).setAttribute("aria-label", label);
+    (this.el as HTMLElement).hidden = false;
     this.win.document.documentElement.setAttribute(OPEN_ATTR, "true");
     input.focus();
     this.changed();
@@ -152,11 +173,10 @@ export class ApiTokenField {
 
   /**
    * Hides and empties the field; focus goes back where it was.
-   * @param {{ restoreFocus?: boolean }} [options]
    */
-  close({ restoreFocus = true } = {}) {
+  close({ restoreFocus = true }: { restoreFocus?: boolean } = {}) {
     if (!this.isOpen) return;
-    const input = /** @type {HTMLInputElement} */ (this.input);
+    const input = this.input as HTMLInputElement;
     input.value = "";
     this.held = "";
     this.store = null;
@@ -165,13 +185,13 @@ export class ApiTokenField {
     this.showDateLine(false);
     const opener = this.opener;
     this.opener = null;
-    /** @type {HTMLElement} */ (this.el).hidden = true;
+    (this.el as HTMLElement).hidden = true;
     this.win.document.documentElement.removeAttribute(OPEN_ATTR);
     if (restoreFocus) {
-      if (opener?.isConnected) /** @type {HTMLElement} */ (opener).focus();
+      if (opener?.isConnected) (opener as HTMLElement).focus();
       else
-        /** @type {{ gBrowser?: { selectedBrowser: HTMLElement } }} */ (
-          /** @type {unknown} */ (this.win)
+        (
+          this.win as unknown as { gBrowser?: { selectedBrowser: HTMLElement } }
         ).gBrowser?.selectedBrowser.focus();
     }
     this.changed();
@@ -191,23 +211,17 @@ export class ApiTokenField {
   /**
    * The date line shown, with the token's input said taken, or hidden and emptied with the
    * token's input back.
-   * @private
-   * @param {boolean} shown
    */
-  showDateLine(shown) {
-    const date = /** @type {HTMLInputElement} */ (this.dateInput);
+  private showDateLine(shown: boolean) {
+    const date = this.dateInput as HTMLInputElement;
     if (!shown) date.value = "";
-    /** @type {HTMLElement} */ (this.dateRow).hidden = !shown;
+    (this.dateRow as HTMLElement).hidden = !shown;
     this.say("");
-    /** @type {HTMLInputElement} */ (this.input).hidden = shown;
-    /** @type {HTMLElement} */ (this.tokenTaken).hidden = !shown;
+    (this.input as HTMLInputElement).hidden = shown;
+    (this.tokenTaken as HTMLElement).hidden = !shown;
   }
 
-  /**
-   * @private
-   * @param {KeyboardEvent} e
-   */
-  onKeyDown(e) {
+  private onKeyDown(e: KeyboardEvent) {
     if (e.isComposing) return;
     if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey) {
       if (e.target === this.dateInput) this.takeDate();
@@ -223,11 +237,9 @@ export class ApiTokenField {
 
   /**
    * A refusal on the field's own line, or none with "".
-   * @private
-   * @param {string} text
    */
-  say(text) {
-    const error = /** @type {HTMLElement} */ (this.error);
+  private say(text: string) {
+    const error = this.error as HTMLElement;
     error.textContent = text;
     error.hidden = !text;
   }
@@ -236,10 +248,9 @@ export class ApiTokenField {
    * Enter on the token: out of its input at once; a token that would be refused stays on its
    * line with the reason, before any date is asked; then the date line, or, without a date check,
    * stored as before.
-   * @private
    */
-  takeToken() {
-    const input = /** @type {HTMLInputElement} */ (this.input);
+  private takeToken() {
+    const input = this.input as HTMLInputElement;
     const token = input.value;
     // Out of the field at once: it holds the token only while it is typed.
     input.value = "";
@@ -251,7 +262,7 @@ export class ApiTokenField {
     if (this.checks.date) {
       this.held = token;
       this.showDateLine(true);
-      /** @type {HTMLInputElement} */ (this.dateInput).focus();
+      (this.dateInput as HTMLInputElement).focus();
       return;
     }
     this.finish(token, null);
@@ -260,10 +271,9 @@ export class ApiTokenField {
   /**
    * Enter on the date line: a refused date is said on the field's own line, which stays open with
    * the token held, so one mistyped digit does not mean typing the token again.
-   * @private
    */
-  takeDate() {
-    const date = /** @type {HTMLInputElement} */ (this.dateInput);
+  private takeDate() {
+    const date = this.dateInput as HTMLInputElement;
     const checked = this.checks.date?.(date.value) ?? { expires: null };
     if ("error" in checked) {
       this.say(checked.error);
@@ -275,11 +285,7 @@ export class ApiTokenField {
     this.finish(token, checked.expires);
   }
 
-  /**
-   * @private
-   * @param {string} token @param {string | null} expires
-   */
-  finish(token, expires) {
+  private finish(token: string, expires: string | null) {
     const store = this.store;
     // The token goes to `store` even if closing throws (an opener gone mid-focus): a store
     // skipped there would leave the user with nothing stored and nothing said.
@@ -293,9 +299,8 @@ export class ApiTokenField {
   /**
    * Focus moving elsewhere in the window cancels, and empties the field; the window losing focus
    * keeps it.
-   * @private
    */
-  onFocusOut() {
+  private onFocusOut() {
     this.win.setTimeout(() => {
       const doc = this.win.document;
       const active = doc.activeElement;
@@ -308,11 +313,7 @@ export class ApiTokenField {
     }, 0);
   }
 
-  /**
-   * @private
-   * @returns {HTMLInputElement}
-   */
-  build() {
+  private build(): HTMLInputElement {
     const doc = this.win.document;
     loadCmdlineSheet(this.win);
     try {
@@ -324,9 +325,8 @@ export class ApiTokenField {
       // The eye button would then show but do nothing: the listeners below still cancel it.
       console.error("vimma: the token field's sheet did not load", e);
     }
-    /** @param {string} tag @param {string} [className] */
-    const el = (tag, className) => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className?: string) => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       if (className) node.className = className;
       return node;
     };
@@ -354,7 +354,7 @@ export class ApiTokenField {
     const datePrompt = el("span", "vimma-cmdline-prompt");
     datePrompt.textContent = "expires (YYYY-MM-DD, Enter skips): ";
     datePrompt.setAttribute("aria-hidden", "true");
-    const date = /** @type {HTMLInputElement} */ (doc.createElementNS(HTML_NS, "input"));
+    const date = doc.createElementNS(HTML_NS, "input") as HTMLInputElement;
     date.id = API_TOKEN_DATE_ID;
     date.type = "text";
     date.spellcheck = false;
@@ -389,9 +389,8 @@ export class ApiTokenField {
     else if (browser) browser.after(container);
     else doc.body.append(container);
     // The panel's height as its lines wrap, for the notice above it (as ui/cmdline.mjs).
-    const Observer = /** @type {BrowserWindow & { ResizeObserver: typeof ResizeObserver }} */ (
-      this.win
-    ).ResizeObserver;
+    const Observer = (this.win as BrowserWindow & { ResizeObserver: typeof ResizeObserver })
+      .ResizeObserver;
     this.resizeObserver = new Observer(() => {
       if (!this.isOpen) return;
       const height = Math.ceil(panel.getBoundingClientRect().height);
@@ -412,13 +411,9 @@ export class ApiTokenField {
 
   /**
    * An empty password input with its listeners.
-   * @private
-   * @returns {HTMLInputElement}
    */
-  newInput() {
-    const input = /** @type {HTMLInputElement} */ (
-      this.win.document.createElementNS(HTML_NS, "input")
-    );
+  private newInput(): HTMLInputElement {
+    const input = this.win.document.createElementNS(HTML_NS, "input") as HTMLInputElement;
     input.id = API_TOKEN_INPUT_ID;
     input.type = "password";
     input.spellcheck = false;

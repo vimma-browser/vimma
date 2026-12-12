@@ -27,22 +27,29 @@ import { accessibleName, countText, rowRange, sectionHeading } from "../core/tab
 import { LAST_TAB_TITLE } from "../core/closelast.mjs";
 import { temporaryCountText } from "../core/tempcontainers.mjs";
 
-/** @import { AnyItem, AddonOp, PickerItem, PickerState, WorkspaceItem } from "../core/picker.mjs" */
-/** @import { AddonItem } from "../core/addons.mjs" */
-/** @import { CommandItem } from "../core/addon-commands.mjs" */
-/** @import { LogItem } from "../core/picker.mjs" */
-/** @import { PermissionItem, PermissionOp } from "../core/sitepermissions.mjs" */
-/** @import { PopupItem } from "../core/popups.mjs" */
-/** @import { DownloadItem } from "../core/downloads.mjs" */
-/** @import { SplitItem } from "../core/splits.mjs" */
-/** @import { BookmarkItem } from "../core/bookmark-open.mjs" */
+import type {
+  AnyItem,
+  AddonOp,
+  Match,
+  PickerItem,
+  PickerState,
+  WorkspaceItem,
+} from "../core/picker.mjs";
+import type { AddonItem } from "../core/addons.mjs";
+import type { CommandItem } from "../core/addon-commands.mjs";
+import type { LogItem } from "../core/picker.mjs";
+import type { PermissionItem, PermissionOp } from "../core/sitepermissions.mjs";
+import type { PopupItem } from "../core/popups.mjs";
+import type { DownloadItem } from "../core/downloads.mjs";
+import type { SplitItem } from "../core/splits.mjs";
+import type { BookmarkItem } from "../core/bookmark-open.mjs";
+import type { ApiItem, PickState, ViewLine } from "../core/api-list.mjs";
+import type { LogFilter } from "../core/agent-prompt.mjs";
 /**
- * @typedef {{ title: string, lines: import("../core/api-list.mjs").ViewLine[], hint: string,
- *   pick?: true, kept?: true }} ApiView  `hint`: the keys that act in the view; `pick`: a seen
- *   list's or a kept recorded service's, from which PICK_KEY opens the picker of its
- *   operations; `kept`: the kept service's
+ * `hint`: the keys that act in the view; `pick`: a seen list's or a kept recorded service's, from
+ * which PICK_KEY opens the picker of its operations; `kept`: the kept service's
  */
-/** @import { PickState } from "../core/api-list.mjs" */
+type ApiView = { title: string; lines: ViewLine[]; hint: string; pick?: true; kept?: true };
 
 export const PICKER_ID = "vimma-picker";
 export const WORKSPACE_PICKER_ID = "vimma-workspace-picker";
@@ -58,85 +65,96 @@ export const BOOKMARK_PICKER_ID = "vimma-bookmark-picker";
 export const API_LIST_ID = "vimma-api-list";
 const STYLESHEET = "chrome://browser/skin/vimma/picker.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-/** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
-const styled = new WeakSet();
+/** windows our stylesheet is loaded into */
+const styled: WeakSet<BrowserWindow> = new WeakSet();
 
-/**
- * @typedef {object} PickerHost
- * @property {() => AnyItem[]} items  what to list, in order
- * @property {() => string | null} activeId  selected when the picker opens
- * @property {(id: string) => void} select  Enter on a row; the picker has closed already
- * @property {(id: string) => void} [reopen]  Enter on a recently closed row; closed already
- * @property {(id: string) => void} [move]  `m` on a workspace row; the picker has closed already
- * @property {(op: AddonOp, id: string) => void} [addon]  an add-on key; the picker stays open
- * @property {(op: PermissionOp, id: string) => void} [permission]  a site permission key; the
- *   picker stays open
- * @property {(key: string, id: string) => void} [download]  a key on a download row, Enter
- *   included; the picker stays open unless the host closes it
- * @property {(key: string, id: string) => void} [api]  a key on a service file's row of
- *   `:api list`; the picker stays open unless the host closes it
- */
+interface PickerHost {
+  /** what to list, in order */
+  items: () => AnyItem[];
+  /** selected when the picker opens */
+  activeId: () => string | null;
+  /** Enter on a row; the picker has closed already */
+  select: (id: string) => void;
+  /** Enter on a recently closed row; closed already */
+  reopen?: (id: string) => void;
+  /** `m` on a workspace row; the picker has closed already */
+  move?: (id: string) => void;
+  /** an add-on key; the picker stays open */
+  addon?: (op: AddonOp, id: string) => void;
+  /** a site permission key; the picker stays open */
+  permission?: (op: PermissionOp, id: string) => void;
+  /** a key on a download row, Enter included; the picker stays open unless the host closes it */
+  download?: (key: string, id: string) => void;
+  /** a key on a service file's row of `:api list`; the picker stays open unless the host closes it */
+  api?: (key: string, id: string) => void;
+}
 
 /**
  * A look's row callbacks. Each is given rows of its own picker's kind only (the host's items), so
  * they are method signatures: a look may take the narrower item it gets (PickerItem, AddonItem…).
- * @typedef {{
- *   cells(item: AnyItem): [index: string, right: string],
- *   heading(item: AnyItem, count: number): string,
- *   rowClass(item: AnyItem): string,
- *   swatch(item: AnyItem): string,
- * }} LookRows
  */
+type LookRows = {
+  cells(item: AnyItem): [index: string, right: string];
+  heading(item: AnyItem, count: number): string;
+  rowClass(item: AnyItem): string;
+  swatch(item: AnyItem): string;
+};
 
 /**
  * What one kind of picker shows: its dialog id, heading, hint, and a row's cells after the index.
- * @typedef {object} PickerLook
- * @property {string} id
- * @property {string} title
- * @property {string} listLabel
- * @property {string} hint
- * @property {LookRows["cells"]} cells
- * @property {string} [empty]  the list's one row when there are no items
- * @property {LookRows["heading"]} [heading]  a section's heading, for a picker
- *   listed in sections (core sectionOf) other than tab search
- * @property {LookRows["rowClass"]} [rowClass]  a class for a row
- * @property {LookRows["swatch"]} [swatch]  a colour shown before the row's index (a CSS
- *   value), as `--vimma-picker-swatch`
- * @property {boolean} [tabs]  tab search (docs/specs/tab-search.md): typing from the first
- *   key, section headings, a muted cell for workspace, window and markers, host highlights,
- *   accessible names and a live count
- * @property {boolean} [typeFirst]  typing from the first key, Esc closes, and only the rows
- *   around the selection in the DOM, as tab search, for a list that can be long (bookmarks)
- * @property {(item: AnyItem) => string | undefined} [rowHint]  the hint while `item` is
- *   selected, for a picker whose keys depend on the row (`:api`, recorded-apis decision 71)
  */
+interface PickerLook {
+  id: string;
+  title: string;
+  listLabel: string;
+  hint: string;
+  cells: LookRows["cells"];
+  /** the list's one row when there are no items */
+  empty?: string;
+  /** a section's heading, for a picker listed in sections (core sectionOf) other than tab search */
+  heading?: LookRows["heading"];
+  /** a class for a row */
+  rowClass?: LookRows["rowClass"];
+  /** a colour shown before the row's index (a CSS value), as `--vimma-picker-swatch` */
+  swatch?: LookRows["swatch"];
+  /**
+   * tab search (docs/specs/tab-search.md): typing from the first key, section headings, a muted
+   * cell for workspace, window and markers, host highlights, accessible names and a live count
+   */
+  tabs?: boolean;
+  /**
+   * typing from the first key, Esc closes, and only the rows around the selection in the DOM, as
+   * tab search, for a list that can be long (bookmarks)
+   */
+  typeFirst?: boolean;
+  /**
+   * the hint while `item` is selected, for a picker whose keys depend on the row (`:api`,
+   * recorded-apis decision 71)
+   */
+  rowHint?: (item: AnyItem) => string | undefined;
+}
 
-/** @type {PickerLook} */
-const GOTO = {
+const GOTO: PickerLook = {
   id: PICKER_ID,
   title: "Tabs",
   listLabel: "Tabs",
   hint: "type to search · ctrl+j/k move · Tab section · Enter go · Esc close",
-  cells: (/** @type {PickerItem} */ item) => [
+  cells: (item: PickerItem) => [
     item.closed ? "" : String(item.tabIndex),
     item.closedWindow ? closedWindowText(item.tabCount ?? 0) : hostOf(item.url),
   ],
   tabs: true,
 };
 
-/** @param {number} n */
-function closedWindowText(n) {
+function closedWindowText(n: number) {
   return `${n} ${n === 1 ? "tab" : "tabs"}`;
 }
 
 /**
  * Tab search's muted cell: workspace (`◇` for the agent's), window, markers (decision 4).
- * @param {PickerItem} item
- * @returns {{ text: string, className: string }[]}
  */
-function metaParts(item) {
-  /** @type {{ text: string, className: string }[]} */
-  const parts = [];
+function metaParts(item: PickerItem): { text: string; className: string }[] {
+  const parts: { text: string; className: string }[] = [];
   if (item.agent) parts.push({ text: AGENT_GLYPH, className: "vimma-picker-agent" });
   if (item.workspaceName) parts.push({ text: item.workspaceName, className: "" });
   if (item.window) parts.push({ text: `w${item.window}`, className: "" });
@@ -152,13 +170,12 @@ function metaParts(item) {
   return parts;
 }
 
-/** @type {PickerLook} */
-const WORKSPACES = {
+const WORKSPACES: PickerLook = {
   id: WORKSPACE_PICKER_ID,
   title: "Workspaces",
   listLabel: "Workspaces",
   hint: "j/k move · / search · Enter switch · m move tab here · Esc close",
-  cells: (/** @type {WorkspaceItem & { countText?: string }} */ item) => {
+  cells: (item: WorkspaceItem & { countText?: string }) => {
     // The private workspace's row: its count only, `new` while closed (private-workspace 5).
     if (item.countText !== undefined) {
       return ["", `${item.countText}${item.active ? " · current" : ""}`];
@@ -175,13 +192,13 @@ const WORKSPACES = {
 /** The hint of the picker opened after the window's last tab closed (close-last-tab, 3). */
 const LAST_TAB_HINT = "j/k move · / search · Enter go · Esc keep the new tab";
 
-/** @type {PickerLook} docs/specs/addon-manager.md */
-const ADDONS = {
+/** docs/specs/addon-manager.md */
+const ADDONS: PickerLook = {
   id: ADDON_PICKER_ID,
   title: "Add-ons",
   listLabel: "Add-ons",
   hint: "Enter popup · o options · x on/off · d remove · u update · P private · / search",
-  cells: (/** @type {AddonItem} */ item) => [item.enabled ? "●" : "○", addonRowText(item)],
+  cells: (item: AddonItem) => [item.enabled ? "●" : "○", addonRowText(item)],
   empty: "No add-ons installed. Get them at addons.mozilla.org.",
 };
 
@@ -198,15 +215,14 @@ const COMMAND_ADDON_WIDTH = 24;
  * docs/specs/keyboard-logins.md behaviour 11: every command of the enabled add-ons, its
  * description (or name) as the title, then its add-on and shortcut, with the Vimma action that
  * has the shortcut's chord.
- * @type {PickerLook}
  */
-const COMMANDS = {
+const COMMANDS: PickerLook = {
   id: COMMAND_PICKER_ID,
   title: "Add-on commands",
   listLabel: "Commands of the enabled add-ons",
   hint: "j/k move · / search · Enter run · Esc close",
   // The name is cut first, so that a long one never hides the mark of a taken shortcut.
-  cells: (/** @type {CommandItem} */ item) => [
+  cells: (item: CommandItem) => [
     "",
     [truncate(item.addon, COMMAND_ADDON_WIDTH, "end"), commandRowText(item)]
       .filter(Boolean)
@@ -215,121 +231,116 @@ const COMMANDS = {
   empty: "No enabled add-on declares a command.",
 };
 
-/** @type {PickerLook} docs/specs/site-permissions.md */
-const PERMISSIONS = {
+/** docs/specs/site-permissions.md */
+const PERMISSIONS: PickerLook = {
   id: PERMISSION_PICKER_ID,
   title: "Site permissions",
   listLabel: "Site permissions",
   hint: "a allow · b block · r reset · Enter next · / search · Esc close",
-  cells: (/** @type {PermissionItem} */ item) => [item.set ? "●" : "", item.detail],
+  cells: (item: PermissionItem) => [item.set ? "●" : "", item.detail],
 };
 
-/** @type {PickerLook} docs/specs/downloads.md: newest first, `active` then `recent`. */
-const DOWNLOADS = {
+/** docs/specs/downloads.md: newest first, `active` then `recent`. */
+const DOWNLOADS: PickerLook = {
   id: DOWNLOAD_PICKER_ID,
   title: "Downloads",
   listLabel: "Downloads, newest first",
   hint: "o open · O app · s folder · p pause · c cancel · r retry · d remove · D delete · ! allow · y link · Y path · u page · L all · / search",
-  cells: (/** @type {DownloadItem} */ item) => [
+  cells: (item: DownloadItem) => [
     item.state,
     [item.detail, item.host, item.ended, item.workspace].filter(Boolean).join(" · "),
   ],
   empty: "No downloads yet.",
-  heading: (/** @type {DownloadItem} */ item, count) =>
+  heading: (item: DownloadItem, count) =>
     `${item.section === "active" ? "Active" : "Recent"} · ${count}`,
   // A failed or blocked download's state word is in the error colour, as on the status bar.
-  rowClass: (/** @type {DownloadItem} */ item) =>
+  rowClass: (item: DownloadItem) =>
     item.state === "failed" || item.state === "blocked" ? "vimma-picker-problem" : "",
 };
 
-/** @type {PickerLook} `:mcp log` (docs/specs/mcp-drive.md D14): newest first, read only. */
-export const MCP_LOG = {
+/** `:mcp log` (docs/specs/mcp-drive.md D14): newest first, read only. */
+export const MCP_LOG: PickerLook = {
   id: MCP_LOG_ID,
   title: "Agent calls",
   listLabel: "Agent calls, newest first",
   hint: "j/k move · / search · Esc close",
-  cells: (/** @type {LogItem} */ item) => [item.time, item.outcome],
+  cells: (item: LogItem) => [item.time, item.outcome],
   empty: "No agent calls since :mcp on.",
 };
 
-/** @type {PickerLook} `:messages` (issue #1686): the window's last notices, newest first. */
-export const MESSAGES = {
+/** `:messages` (issue #1686): the window's last notices, newest first. */
+export const MESSAGES: PickerLook = {
   id: MESSAGES_ID,
   title: "Messages",
   listLabel: "Notices, newest first",
   hint: "j/k move · / search · Esc close",
-  cells: (/** @type {LogItem} */ item) => [item.time, item.outcome],
+  cells: (item: LogItem) => [item.time, item.outcome],
   empty: "No notices in this window yet.",
-  rowClass: (/** @type {LogItem} */ item) => (item.outcome ? "vimma-picker-problem" : ""),
+  rowClass: (item: LogItem) => (item.outcome ? "vimma-picker-problem" : ""),
 };
 
 /**
  * `:api` and `:api list` (docs/specs/agent-apis.md decision 60): the service files of apis/, by
  * name, one line each; a file with an error in the error colour. Its keys follow the downloads
  * picker: j/k move, `/` searches, letters act (behaviour 61).
- * @type {PickerLook}
  */
-const APIS = {
+const APIS: PickerLook = {
   id: API_LIST_ID,
   title: "APIs for agents",
   listLabel: "Service files in apis/ and tried services, by name",
   // recorded-apis decision 71: the keys that act on the selected row, from its item.
   hint: API_LIST_HINT,
   rowHint: (item) => ("kind" in item && item.kind === "api" ? item.hint : undefined),
-  cells: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) => [item.state, item.detail],
+  cells: (item: ApiItem) => [item.state, item.detail],
   empty: "No APIs added. An agent can propose one, or add <name>.toml to the apis folder.",
   // Behaviour 64: the stored tokens that no service uses, after the services, under a heading.
-  heading: (/** @type {import("../core/api-list.mjs").ApiItem} */ item, count) =>
+  heading: (item: ApiItem, count) =>
     item.section === "tokens" ? `Tokens without a service · ${count}` : "",
-  rowClass: (/** @type {import("../core/api-list.mjs").ApiItem} */ item) =>
-    item.state === "error" ? "vimma-picker-problem" : "",
+  rowClass: (item: ApiItem) => (item.state === "error" ? "vimma-picker-problem" : ""),
 };
 
-/** @type {PickerLook} docs/specs/popup-blocked.md: the pop-up blocked bar's options. */
-const POPUPS = {
+/** docs/specs/popup-blocked.md: the pop-up blocked bar's options. */
+const POPUPS: PickerLook = {
   id: POPUP_PICKER_ID,
   title: "Blocked pop-ups",
   listLabel: "Blocked pop-ups on this page",
   hint: "j/k move · / search · Enter run · Esc close",
-  cells: (/** @type {PopupItem} */ item) => ["", item.detail],
+  cells: (item: PopupItem) => ["", item.detail],
 };
 
 /**
  * docs/specs/bookmark-open.md decision 4: every bookmark, its folders and host on the right (a
  * bookmarklet says so instead of showing its script).
- * @type {PickerLook}
  */
-const BOOKMARKS = {
+const BOOKMARKS: PickerLook = {
   id: BOOKMARK_PICKER_ID,
   title: "Bookmarks",
   listLabel: "Bookmarks",
   hint: "type to search · ctrl+j/k move · Enter open · Esc close",
-  cells: (/** @type {BookmarkItem} */ item) => ["", item.detail],
+  cells: (item: BookmarkItem) => ["", item.detail],
   typeFirst: true,
 };
 
 /**
  * docs/specs/multiple-splits.md decision 12: the workspace's splits, each with its colour, its
  * label, the panes' titles and its pane count; a digit shows that split.
- * @type {PickerLook}
  */
-const SPLITS = {
+const SPLITS: PickerLook = {
   id: SPLIT_PICKER_ID,
   title: "Splits",
   listLabel: "Splits in this workspace",
   hint: "1-9 or Enter show · j/k move · / search · Esc close",
-  cells: (/** @type {SplitItem} */ item) => [
+  cells: (item: SplitItem) => [
     item.label,
     `${item.paneCount} panes${item.active ? " · shown" : ""}`,
   ],
-  swatch: (/** @type {SplitItem} */ item) => `var(--vimma-split-${item.number})`,
+  swatch: (item: SplitItem) => `var(--vimma-split-${item.number})`,
 };
 
 /**
  * The host of a URL, or the URL itself when it has none (about:, data:).
- * @param {string} url
  */
-function hostOf(url) {
+function hostOf(url: string) {
   try {
     return new URL(url).host || url;
   } catch {
@@ -338,28 +349,33 @@ function hostOf(url) {
 }
 
 export class GotoPicker {
+  declare win: BrowserWindow;
+  declare host: PickerHost;
+  declare look: PickerLook;
+  declare dialog: HTMLDialogElement | null;
+  declare query: HTMLElement | null;
+  declare list: HTMLElement | null;
+  declare state: PickerState | null;
+  /** focused before open; close() falls back if it is gone */
+  declare opener: Element | null;
+  /** tab search's live count */
+  declare count: HTMLElement | null;
+  /** the query the live count was last said for */
+  declare counted: string | null;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {PickerHost} host
-   * @param {PickerLook} [look]
+   * @param win  a browser window
    */
-  constructor(win, host, look = GOTO) {
+  constructor(win: BrowserWindow, host: PickerHost, look: PickerLook = GOTO) {
     this.win = win;
     this.host = host;
     this.look = look;
-    /** @type {HTMLDialogElement | null} */
     this.dialog = null;
-    /** @type {HTMLElement | null} */
     this.query = null;
-    /** @type {HTMLElement | null} */
     this.list = null;
-    /** @type {PickerState | null} */
     this.state = null;
-    /** @type {Element | null} focused before open; close() falls back if it is gone */
     this.opener = null;
-    /** @type {HTMLElement | null} tab search's live count */
     this.count = null;
-    /** @type {string | null} the query the live count was last said for */
     this.counted = null;
   }
 
@@ -368,9 +384,9 @@ export class GotoPicker {
   }
 
   /**
-   * @param {{ query?: string }} [options]  tab search's query already typed (`:tabsearch text`)
+   * @param options  tab search's query already typed (`:tabsearch text`)
    */
-  open({ query = "" } = {}) {
+  open({ query = "" }: { query?: string } = {}) {
     if (this.isOpen) return;
     this.opener = Services.focus.focusedElement;
     const dialog = this.dialog ?? this.build();
@@ -383,14 +399,13 @@ export class GotoPicker {
     dialog.showModal();
     // The list, not the dialog: aria-activedescendant names the active row only while the
     // element carrying it has focus (m7-a11y).
-    /** @type {HTMLElement} */ (this.list).focus();
+    (this.list as HTMLElement).focus();
   }
 
   /**
    * One key, as formatKey writes it.
-   * @param {string} key
    */
-  key(key) {
+  key(key: string) {
     if (!this.state) return;
     const { state, effect } = pickerKey(this.state, key);
     if (state !== this.state) {
@@ -420,9 +435,8 @@ export class GotoPicker {
 
   /**
    * New rows while open (an add-on toggled); the selected row stays selected if it survives.
-   * @param {AnyItem[]} items
    */
-  setItems(items) {
+  setItems(items: AnyItem[]) {
     if (!this.state) return;
     this.state = setPickerItems(this.state, items);
     this.render();
@@ -431,17 +445,16 @@ export class GotoPicker {
   /**
    * As HelpOverlay.close: focus returns where it was, or to the selected browser when the tab
    * changed underneath or that element is gone.
-   * @param {{ tabChanged?: boolean }} [options]
    */
-  close({ tabChanged = false } = {}) {
+  close({ tabChanged = false }: { tabChanged?: boolean } = {}) {
     if (!this.isOpen) return;
-    /** @type {HTMLDialogElement} */ (this.dialog).close();
+    (this.dialog as HTMLDialogElement).close();
     this.state = null;
     const opener = this.opener;
     this.opener = null;
     if (tabChanged || !opener?.isConnected) {
-      /** @type {{ gBrowser?: { selectedBrowser: HTMLElement } }} */ (
-        /** @type {unknown} */ (this.win)
+      (
+        this.win as unknown as { gBrowser?: { selectedBrowser: HTMLElement } }
       ).gBrowser?.selectedBrowser.focus();
     } else {
       // close() gave focus back to the opener directly, which the hidden address bar refuses.
@@ -451,27 +464,25 @@ export class GotoPicker {
 
   /**
    * What `m` on a workspace row runs, taken before close() resets the picker.
-   * @returns {(id: string) => void}
    */
-  moving() {
+  moving(): (id: string) => void {
     return (id) => this.host.move?.(id);
   }
 
   /**
    * What Enter on a row runs, taken before close() resets the picker.
-   * @returns {(id: string) => void}
    */
-  selecting() {
+  selecting(): (id: string) => void {
     return (id) => this.host.select(id);
   }
 
-  /** The items to open with. @returns {AnyItem[]} */
-  openingItems() {
+  /** The items to open with. */
+  openingItems(): AnyItem[] {
     return this.host.items();
   }
 
-  /** The item selected at first. @returns {string | null} */
-  openingId() {
+  /** The item selected at first. */
+  openingId(): string | null {
     return this.host.activeId();
   }
 
@@ -482,36 +493,27 @@ export class GotoPicker {
     this.dialog = this.query = this.list = this.count = null;
   }
 
-  /** @private */
-  render() {
-    const state = /** @type {PickerState} */ (this.state);
+  private render() {
+    const state = this.state as PickerState;
     const doc = this.win.document;
-    const query = /** @type {HTMLElement} */ (this.query);
+    const query = this.query as HTMLElement;
     const searching = state.mode === "search" || state.query !== "";
     query.textContent = searching ? `/${state.query}` : "";
     query.hidden = !searching;
     // Tab search is always typing: its hint stays (it names the keys that move).
     const typing = !!(this.look.tabs || this.look.typeFirst);
-    /** @type {HTMLElement} */ (query.nextElementSibling).hidden = searching && !typing;
+    (query.nextElementSibling as HTMLElement).hidden = searching && !typing;
 
-    /**
-     * @param {string} tag
-     * @param {string} className
-     * @param {string} [text]
-     */
-    const el = (tag, className, text = "") => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className: string, text = "") => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       node.className = className;
       node.textContent = text;
       return node;
     };
     /**
      * `text` with `ranges` marked, into `node`.
-     * @param {HTMLElement} node
-     * @param {string} text
-     * @param {[number, number][]} ranges
      */
-    const marked = (node, text, ranges) => {
+    const marked = (node: HTMLElement, text: string, ranges: [number, number][]) => {
       let at = 0;
       for (const [start, end] of ranges) {
         node.append(text.slice(at, start));
@@ -521,7 +523,7 @@ export class GotoPicker {
       node.append(text.slice(at));
       return node;
     };
-    const list = /** @type {HTMLElement} */ (this.list);
+    const list = this.list as HTMLElement;
     const tabs = !!this.look.tabs;
     const { start, end } = typing
       ? rowRange(state.matches.length, state.selected)
@@ -529,38 +531,30 @@ export class GotoPicker {
     // Section headings in the grouped view (blank query): not options, so j/k and screen readers
     // skip them; each option's name carries its section instead (tab-search decision 11).
     const grouped = (tabs || !!this.look.heading) && !state.query.trim();
-    /** @type {Map<string, number>} */
-    const sizes = new Map();
+    const sizes: Map<string, number> = new Map();
     if (grouped) {
       for (const m of state.matches) {
         const key = sectionOf(m.item);
         sizes.set(key, (sizes.get(key) ?? 0) + 1);
       }
     }
-    /** @type {HTMLElement[]} */
-    const nodes = [];
-    /** @param {string} text */
-    const more = (text) => {
+    const nodes: HTMLElement[] = [];
+    const more = (text: string) => {
       const li = el("li", "vimma-picker-more", text);
       li.setAttribute("role", "none");
       nodes.push(li);
     };
     if (start > 0) more(`… ${start} more above`);
     // rowRange keeps start within the matches, so with start > 0 the row above it exists.
-    let section =
-      start > 0
-        ? sectionOf(
-            /** @type {import("../core/picker.mjs").Match} */ (state.matches[start - 1]).item,
-          )
-        : null;
+    let section = start > 0 ? sectionOf((state.matches[start - 1] as Match).item) : null;
     for (let i = start; i < end; i++) {
-      const m = /** @type {import("../core/picker.mjs").Match} */ (state.matches[i]);
+      const m = state.matches[i] as Match;
       if (grouped && sectionOf(m.item) !== section) {
         section = sectionOf(m.item);
         const count = sizes.get(section) ?? 0;
         const text = this.look.heading
           ? this.look.heading(m.item, count)
-          : sectionHeading(/** @type {PickerItem} */ (m.item), count);
+          : sectionHeading(m.item as PickerItem, count);
         // An empty heading is none: `:api`'s services have none above them (agent-apis 64).
         if (text) {
           const heading = el("li", "vimma-picker-heading", text);
@@ -591,7 +585,7 @@ export class GotoPicker {
       const [index, right] = this.look.cells(m.item);
       row.append(el("span", "vimma-picker-index", index), title);
       if (tabs) {
-        const item = /** @type {PickerItem} */ (m.item);
+        const item = m.item as PickerItem;
         row.setAttribute("aria-label", accessibleName(item));
         const meta = el("span", "vimma-picker-meta");
         for (const part of metaParts(item)) {
@@ -602,7 +596,7 @@ export class GotoPicker {
         const host = el("span", "vimma-picker-host");
         const at = item.url.indexOf(right);
         const ranges = (m.highlights.url ?? [])
-          .map(([a, b]) => /** @type {[number, number]} */ ([a - at, b - at]))
+          .map(([a, b]) => [a - at, b - at] as [number, number])
           .filter(([a, b]) => at >= 0 && a >= 0 && b <= right.length);
         row.append(meta, marked(host, right, ranges));
       } else {
@@ -628,7 +622,7 @@ export class GotoPicker {
       list.removeAttribute("aria-describedby");
     }
     if (this.look.rowHint) {
-      const hint = /** @type {HTMLElement} */ (query.nextElementSibling);
+      const hint = query.nextElementSibling as HTMLElement;
       const m = state.matches[state.selected];
       hint.textContent = (m && this.look.rowHint(m.item)) ?? this.look.hint;
     }
@@ -643,20 +637,15 @@ export class GotoPicker {
     }
   }
 
-  /**
-   * @private
-   * @returns {HTMLDialogElement}
-   */
-  build() {
+  private build(): HTMLDialogElement {
     const doc = this.win.document;
     if (!styled.has(this.win)) {
       this.win.windowUtils.loadSheetUsingURIString(STYLESHEET, this.win.windowUtils.AUTHOR_SHEET);
       styled.add(this.win);
     }
-    /** @param {string} tag */
-    const el = (tag) => /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string) => doc.createElementNS(HTML_NS, tag) as HTMLElement;
 
-    const dialog = /** @type {HTMLDialogElement} */ (el("dialog"));
+    const dialog = el("dialog") as HTMLDialogElement;
     dialog.id = this.look.id;
     dialog.className = "vimma-picker";
     dialog.tabIndex = -1;
@@ -699,28 +688,29 @@ export class GotoPicker {
  * `openFor` (`m` on a side-panel row): Enter or `m` moves that row's tab instead.
  */
 export class WorkspacePicker extends GotoPicker {
+  /** the side-panel row's tab while opened for one */
+  declare row: Element | null;
+  /** Its rows and Enter while opened after the window's last tab closed. */
+  declare lastTab: { rows: WorkspaceItem[]; choose: (id: string) => void } | null;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {PickerHost & { moveRow?: (tab: Element, id: string) => void }} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(
+    win: BrowserWindow,
+    host: PickerHost & { moveRow?: (tab: Element, id: string) => void },
+  ) {
     super(win, host, WORKSPACES);
-    /** @type {Element | null} the side-panel row's tab while opened for one */
     this.row = null;
-    /**
-     * Its rows and Enter while opened after the window's last tab closed.
-     * @type {{ rows: WorkspaceItem[], choose: (id: string) => void } | null}
-     */
     this.lastTab = null;
   }
 
   /**
    * `[tabs] close_last = "picker"` (docs/specs/close-last-tab.md, behaviour 3): the window's last
    * tab has closed; `rows` are where to go on, the first one selected. Esc leaves the new tab.
-   * @param {WorkspaceItem[]} rows
-   * @param {(id: string) => void} choose  Enter on a row; the picker has closed already
+   * @param choose  Enter on a row; the picker has closed already
    */
-  openLastTab(rows, choose) {
+  openLastTab(rows: WorkspaceItem[], choose: (id: string) => void) {
     if (this.isOpen) this.close();
     this.lastTab = { rows, choose };
     this.open();
@@ -735,16 +725,15 @@ export class WorkspacePicker extends GotoPicker {
     return this.lastTab ? null : super.openingId();
   }
 
-  /** @returns {(id: string) => void} */
-  selecting() {
+  selecting(): (id: string) => void {
     return this.lastTab?.choose ?? super.selecting();
   }
 
   /**
-   * @param {Element} tab  the tab to move
-   * @param {string} title  its title, for the heading
+   * @param tab  the tab to move
+   * @param title  its title, for the heading
    */
-  openFor(tab, title) {
+  openFor(tab: Element, title: string) {
     if (this.isOpen) return;
     this.open();
     this.row = tab;
@@ -753,24 +742,21 @@ export class WorkspacePicker extends GotoPicker {
 
   /**
    * Opened for a row, Enter and `m` both mean "move it here": Enter must not switch workspace.
-   * @param {string} key
    */
-  key(key) {
+  key(key: string) {
     // After the last tab closed, `m` has no tab to move but the new one (behaviour 3).
     if (this.lastTab && key === "m") return;
     super.key(this.row && key === "enter" ? "m" : key);
   }
 
-  /** @returns {(id: string) => void} */
-  moving() {
+  moving(): (id: string) => void {
     const row = this.row;
     if (!row) return super.moving();
-    const host = /** @type {{ moveRow?: (tab: Element, id: string) => void }} */ (this.host);
+    const host = this.host as { moveRow?: (tab: Element, id: string) => void };
     return (id) => host.moveRow?.(row, id);
   }
 
-  /** @param {{ tabChanged?: boolean }} [options] */
-  close(options) {
+  close(options?: { tabChanged?: boolean }) {
     if (this.row || this.lastTab) {
       this.row = null;
       this.lastTab = null;
@@ -779,11 +765,7 @@ export class WorkspacePicker extends GotoPicker {
     super.close(options);
   }
 
-  /**
-   * @param {string} title
-   * @param {string} hint
-   */
-  #heading(title, hint) {
+  #heading(title: string, hint: string) {
     const h1 = this.dialog?.querySelector("h1");
     const hintEl = this.dialog?.querySelector(".vimma-picker-hint");
     if (h1) h1.textContent = title;
@@ -797,36 +779,45 @@ export class WorkspacePicker extends GotoPicker {
  * answers asynchronously, so `load` fetches the rows first and `items` hands them over.
  */
 export class AddonPicker extends GotoPicker {
+  declare load: () => Promise<AnyItem[]>;
+  declare refuse: (rows: AnyItem[]) => string | null;
+  declare notice: (text: string) => void;
+  declare hint: (() => string | null) | null;
+  declare setRows: (next: AnyItem[]) => void;
+  /** while the rows load for open() */
+  declare opening: Promise<void> | null;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {Omit<PickerHost, "items" | "activeId"> & { load: () => Promise<AnyItem[]>,
-   *   refuse?: (rows: AnyItem[]) => string | null, notice?: (text: string) => void,
-   *   hint?: () => string | null }} host
-   *   refuse: why the loaded rows do not open the picker, said through `notice` instead; hint:
-   *   the hint line, read at each open (null: the look's)
-   * @param {PickerLook} [look]
+   * @param win  a browser window
+   * @param host  refuse: why the loaded rows do not open the picker, said through `notice`
+   *   instead; hint: the hint line, read at each open (null: the look's)
    */
-  constructor(win, host, look = ADDONS) {
-    /** @type {AnyItem[]} */
-    let rows = [];
+  constructor(
+    win: BrowserWindow,
+    host: Omit<PickerHost, "items" | "activeId"> & {
+      load: () => Promise<AnyItem[]>;
+      refuse?: (rows: AnyItem[]) => string | null;
+      notice?: (text: string) => void;
+      hint?: () => string | null;
+    },
+    look: PickerLook = ADDONS,
+  ) {
+    let rows: AnyItem[] = [];
     super(win, { ...host, items: () => rows, activeId: () => null }, look);
     this.load = host.load;
     this.refuse = host.refuse ?? (() => null);
     this.notice = host.notice ?? (() => {});
     this.hint = host.hint ?? null;
-    /** @param {AnyItem[]} next */
-    this.setRows = (next) => {
+    this.setRows = (next: AnyItem[]) => {
       rows = next;
     };
-    /** @type {Promise<void> | null} while the rows load for open() */
     this.opening = null;
   }
 
   /**
    * Opens once the rows are in. Resolves when it is open (or did not open).
-   * @returns {Promise<void>}
    */
-  openAsync() {
+  openAsync(): Promise<void> {
     if (this.isOpen) return Promise.resolve();
     this.opening ??= this.load()
       .then((rows) => {
@@ -852,9 +843,8 @@ export class AddonPicker extends GotoPicker {
 
   /**
    * Reloads the rows while open (after `x`, `shift+p`, `u`).
-   * @returns {Promise<void>}
    */
-  async refresh() {
+  async refresh(): Promise<void> {
     const rows = await this.load();
     this.setRows(rows);
     if (this.isOpen) this.setItems(rows);
@@ -867,25 +857,23 @@ export class AddonPicker extends GotoPicker {
  * so that `c` can keep the add-on picker open while they load; Enter runs the row's command.
  */
 export class CommandPicker extends GotoPicker {
+  declare setRows: (next: AnyItem[]) => void;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {Omit<PickerHost, "items" | "activeId">} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
-    /** @type {AnyItem[]} */
-    let rows = [];
+  constructor(win: BrowserWindow, host: Omit<PickerHost, "items" | "activeId">) {
+    let rows: AnyItem[] = [];
     super(win, { ...host, items: () => rows, activeId: () => null }, COMMANDS);
-    /** @param {AnyItem[]} next */
-    this.setRows = (next) => {
+    this.setRows = (next: AnyItem[]) => {
       rows = next;
     };
   }
 
   /**
    * Opens with these rows; open already, it keeps its own.
-   * @param {AnyItem[]} rows
    */
-  openWith(rows) {
+  openWith(rows: AnyItem[]) {
     if (this.isOpen) return;
     this.setRows(rows);
     this.open();
@@ -898,15 +886,13 @@ export class CommandPicker extends GotoPicker {
  */
 export class PermissionPicker extends GotoPicker {
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {PickerHost} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(win: BrowserWindow, host: PickerHost) {
     super(win, host, PERMISSIONS);
   }
 
-  /** @param {string} title */
-  openWithTitle(title) {
+  openWithTitle(title: string) {
     this.open();
     const h1 = this.dialog?.querySelector("h1");
     if (h1) h1.textContent = title;
@@ -920,10 +906,9 @@ export class PermissionPicker extends GotoPicker {
  */
 export class PopupPicker extends AddonPicker {
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {ConstructorParameters<typeof AddonPicker>[1]} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(win: BrowserWindow, host: ConstructorParameters<typeof AddonPicker>[1]) {
     super(win, host, POPUPS);
   }
 }
@@ -934,26 +919,28 @@ export class PopupPicker extends AddonPicker {
  * listening.
  */
 export class DownloadPicker extends AddonPicker {
+  declare closed: () => void;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {ConstructorParameters<typeof AddonPicker>[1] & { closed?: () => void }} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(
+    win: BrowserWindow,
+    host: ConstructorParameters<typeof AddonPicker>[1] & { closed?: () => void },
+  ) {
     super(win, host, DOWNLOADS);
     this.closed = host.closed ?? (() => {});
   }
 
   /**
    * New rows while open: progress, a new download, a state change.
-   * @param {AnyItem[]} rows
    */
-  update(rows) {
+  update(rows: AnyItem[]) {
     this.setRows(rows);
     if (this.isOpen) this.setItems(rows);
   }
 
-  /** @param {{ tabChanged?: boolean }} [options] */
-  close(options) {
+  close(options?: { tabChanged?: boolean }) {
     const open = this.isOpen;
     super.close(options);
     if (open) this.closed();
@@ -971,63 +958,80 @@ const VIEW_STEP_PX = 24;
  * view, and `Esc` or `q` there returns to the view (docs/specs/recorded-apis.md behaviour 20).
  */
 export class ApiListPicker extends AddonPicker {
+  declare viewOf: (id: string) => Promise<ApiView | null>;
+  declare pickOf: (id: string) => Promise<{ state: PickState } | { error: string }>;
+  declare keepPicked: (
+    id: string,
+    keep: { name: string; only: string[]; readOps: string[] },
+    state: PickState,
+  ) => void;
+  /** Whether the view shown is a seen list's, from which `p` opens the picker. */
+  declare viewPick: boolean;
+  /** the picker shown in place of the view */
+  declare picking: PickState | null;
+  declare pick: ApiRecordPick | null;
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {ConstructorParameters<typeof AddonPicker>[1] & {
-   *   view?: (id: string) => Promise<ApiView | null>,
-   *   pick?: (id: string) => Promise<{ state: PickState } | { error: string }>,
-   *   keep?: (id: string, keep: { name: string, only: string[], readOps: string[] },
-   *     state: PickState) => void }} host  view: the row's view, read when it is opened, null
-   *   when its service is gone; pick: the picker of a seen list's row, nothing marked; keep:
-   *   Enter in the picker, with what is marked and the picker as it was
+   * The picker's last key while it is held down: VimmaHost passes the key without its
+   * event, so a key up says that the next press is a fresh one (decision 65).
    */
-  constructor(win, host) {
+  declare heldKey: string | null;
+  /** the row whose view is shown in place of the list */
+  declare viewing: string | null;
+  /** Bumped by each view asked for and by close, so that a view read late is not shown. */
+  declare viewAsks: number;
+  declare viewList: HTMLElement | null;
+  /** the row openAt selects as the list opens */
+  declare selectOnOpen: string | null;
+
+  /**
+   * @param win  a browser window
+   * @param host  view: the row's view, read when it is opened, null when its service is gone;
+   *   pick: the picker of a seen list's row, nothing marked; keep: Enter in the picker, with
+   *   what is marked and the picker as it was
+   */
+  constructor(
+    win: BrowserWindow,
+    host: ConstructorParameters<typeof AddonPicker>[1] & {
+      view?: (id: string) => Promise<ApiView | null>;
+      pick?: (id: string) => Promise<{ state: PickState } | { error: string }>;
+      keep?: (
+        id: string,
+        keep: { name: string; only: string[]; readOps: string[] },
+        state: PickState,
+      ) => void;
+    },
+  ) {
     super(win, host, APIS);
     this.viewOf = host.view ?? (async () => null);
     this.pickOf = host.pick ?? (async () => ({ error: "no picker here" }));
     this.keepPicked = host.keep ?? (() => {});
-    /** Whether the view shown is a seen list's, from which `p` opens the picker. */
     this.viewPick = false;
-    /** @type {PickState | null} the picker shown in place of the view */
     this.picking = null;
-    /** @type {ApiRecordPick | null} */
     this.pick = null;
-    /**
-     * The picker's last key while it is held down: VimmaHost passes the key without its
-     * event, so a key up says that the next press is a fresh one (decision 65).
-     * @type {string | null}
-     */
     this.heldKey = null;
     win.addEventListener("keyup", () => (this.heldKey = null), true);
-    /** @type {string | null} the row whose view is shown in place of the list */
     this.viewing = null;
-    /** Bumped by each view asked for and by close, so that a view read late is not shown. */
     this.viewAsks = 0;
-    /** @type {HTMLElement | null} */
     this.viewList = null;
-    /** @type {string | null} the row openAt selects as the list opens */
     this.selectOnOpen = null;
   }
 
   /**
    * Opens the list with row `id` selected, as it was before a key closed it for a question
    * (behaviour 61); the first row when that row is gone.
-   * @param {string} id
    */
-  openAt(id) {
+  openAt(id: string) {
     this.selectOnOpen = id;
     this.open();
   }
 
-  /** @returns {string | null} */
-  openingId() {
+  openingId(): string | null {
     const id = this.selectOnOpen;
     this.selectOnOpen = null;
     return id;
   }
 
-  /** @param {string} key */
-  key(key) {
+  key(key: string) {
     if (this.picking !== null && this.viewing !== null) {
       const repeat = this.heldKey === key;
       this.heldKey = key;
@@ -1068,11 +1072,9 @@ export class ApiListPicker extends AddonPicker {
    * One key in the picker of a seen list (core pickKey): a move, a mark or a label is drawn, a
    * notice is said, Enter hands the marks to the host for the purpose prompt, and Esc or `q`
    * shows the view again.
-   * @private
-   * @param {string} id @param {PickState} state @param {string} key
-   * @param {boolean} repeat  the key is held, not pressed afresh
+   * @param repeat  the key is held, not pressed afresh
    */
-  pickKey(id, state, key, repeat) {
+  private pickKey(id: string, state: PickState, key: string, repeat: boolean) {
     const r = pickKey(state, key, { repeat });
     if (!r) return;
     if ("back" in r) {
@@ -1091,9 +1093,8 @@ export class ApiListPicker extends AddonPicker {
   /**
    * Shows the picker of the seen list of row `id` in place of its view, nothing marked, or says
    * why it does not open.
-   * @param {string} id
    */
-  async openPick(id) {
+  async openPick(id: string) {
     const asked = ++this.viewAsks;
     const r = await this.pickOf(id);
     if (asked !== this.viewAsks || !this.isOpen) return;
@@ -1109,9 +1110,8 @@ export class ApiListPicker extends AddonPicker {
   /**
    * Opens the list with the picker `state` of row `id` shown, as it was before Enter closed it for
    * the purpose prompt; nothing marked when a new recording replaced its seen list meanwhile.
-   * @param {string} id @param {PickState} state
    */
-  async openPickWith(id, state) {
+  async openPickWith(id: string, state: PickState) {
     await this.openAsync();
     if (!this.isOpen) return;
     this.viewing = id;
@@ -1131,19 +1131,15 @@ export class ApiListPicker extends AddonPicker {
     this.showPick(id, same ? kept : r.state);
   }
 
-  /**
-   * @private
-   * @param {string} id @param {PickState} state
-   */
-  showPick(id, state) {
-    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
+  private showPick(id: string, state: PickState) {
+    const dialog = this.dialog as HTMLDialogElement;
     this.pick ??= new ApiRecordPick(this.win, dialog);
     this.viewing = id;
     this.picking = state;
-    const query = /** @type {HTMLElement} */ (this.query);
+    const query = this.query as HTMLElement;
     query.hidden = true;
-    /** @type {HTMLElement} */ (query.nextElementSibling).hidden = false;
-    /** @type {HTMLElement} */ (this.list).hidden = true;
+    (query.nextElementSibling as HTMLElement).hidden = false;
+    (this.list as HTMLElement).hidden = true;
     if (this.viewList) {
       this.viewList.hidden = true;
       this.viewList.replaceChildren();
@@ -1151,17 +1147,15 @@ export class ApiListPicker extends AddonPicker {
     this.heading(this.pick.show(state), PICK_HINT);
   }
 
-  /** @private */
-  hidePick() {
+  private hidePick() {
     this.picking = null;
     this.pick?.hide();
   }
 
   /**
    * Reads the rows again, and the view when one is shown, after a key that changed the service.
-   * @returns {Promise<void>}
    */
-  async reread() {
+  async reread(): Promise<void> {
     if (!this.isOpen) return;
     if (this.viewing === null) {
       await this.refresh();
@@ -1183,9 +1177,8 @@ export class ApiListPicker extends AddonPicker {
   /**
    * Reads row `id`'s view and shows it in place of the list, unless the list closed or another
    * view was asked for meanwhile. A row whose service is gone reads the list again.
-   * @param {string} id
    */
-  async openView(id) {
+  async openView(id: string) {
     this.hidePick();
     const asked = ++this.viewAsks;
     const view = await this.viewOf(id);
@@ -1198,16 +1191,11 @@ export class ApiListPicker extends AddonPicker {
     this.showView(id, view);
   }
 
-  /**
-   * @private
-   * @param {string} id @param {ApiView} view
-   */
-  showView(id, view) {
-    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
+  private showView(id: string, view: ApiView) {
+    const dialog = this.dialog as HTMLDialogElement;
     const doc = this.win.document;
-    /** @param {string} tag @param {string} className @param {string} [text] */
-    const el = (tag, className, text = "") => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className: string, text = "") => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       node.className = className;
       node.textContent = text;
       return node;
@@ -1237,10 +1225,10 @@ export class ApiListPicker extends AddonPicker {
     this.viewPick = !!view.pick;
     this.heading(view.title, view.hint);
     // A search's query line is the list's, and hides the hint while it shows.
-    const query = /** @type {HTMLElement} */ (this.query);
+    const query = this.query as HTMLElement;
     query.hidden = true;
-    /** @type {HTMLElement} */ (query.nextElementSibling).hidden = false;
-    /** @type {HTMLElement} */ (this.list).hidden = true;
+    (query.nextElementSibling as HTMLElement).hidden = false;
+    (this.list as HTMLElement).hidden = true;
     lines.hidden = false;
     lines.scrollTop = 0;
     lines.focus();
@@ -1259,7 +1247,7 @@ export class ApiListPicker extends AddonPicker {
       this.viewList.hidden = true;
       this.viewList.replaceChildren();
     }
-    const list = /** @type {HTMLElement} */ (this.list);
+    const list = this.list as HTMLElement;
     list.hidden = false;
     // Drawn again from the list's own state: its query, the hint, the selected row.
     if (this.state) this.setItems([...this.state.items]);
@@ -1272,11 +1260,7 @@ export class ApiListPicker extends AddonPicker {
     this.pick = null;
   }
 
-  /**
-   * @private
-   * @param {string} title @param {string} hint
-   */
-  heading(title, hint) {
+  private heading(title: string, hint: string) {
     const h1 = this.dialog?.querySelector("h1");
     if (h1) h1.textContent = title;
     this.dialog?.setAttribute("aria-label", title);
@@ -1284,8 +1268,7 @@ export class ApiListPicker extends AddonPicker {
     if (shown) shown.textContent = hint;
   }
 
-  /** @param {{ tabChanged?: boolean }} [options] */
-  close(options) {
+  close(options?: { tabChanged?: boolean }) {
     this.viewAsks++;
     this.showList();
     super.close(options);
@@ -1298,27 +1281,27 @@ export class ApiListPicker extends AddonPicker {
  * heading and the empty row say the filter, so that a short list is not taken for the whole log.
  */
 export class McpLogPicker extends GotoPicker {
+  declare setFilter: (next: LogFilter | null) => void;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {Omit<PickerHost, "items"> & {
-   *   items: (filter: import("../core/agent-prompt.mjs").LogFilter | null) => AnyItem[] }} host
-   *   items: the log's rows under the filter, newest first
+   * @param win  a browser window
+   * @param host  items: the log's rows under the filter, newest first
    */
-  constructor(win, host) {
-    /** @type {import("../core/agent-prompt.mjs").LogFilter | null} */
-    let filter = null;
+  constructor(
+    win: BrowserWindow,
+    host: Omit<PickerHost, "items"> & { items: (filter: LogFilter | null) => AnyItem[] },
+  ) {
+    let filter: LogFilter | null = null;
     super(win, { ...host, items: () => host.items(filter) }, MCP_LOG);
-    /** @param {import("../core/agent-prompt.mjs").LogFilter | null} next */
-    this.setFilter = (next) => {
+    this.setFilter = (next: LogFilter | null) => {
       filter = next;
     };
   }
 
   /**
    * Opens the log, the rows of `filter` only when one is given.
-   * @param {import("../core/agent-prompt.mjs").LogFilter | null} [filter]
    */
-  openWith(filter = null) {
+  openWith(filter: LogFilter | null = null) {
     if (this.isOpen) return;
     this.setFilter(filter);
     const what = !filter
@@ -1343,10 +1326,9 @@ export class McpLogPicker extends GotoPicker {
  */
 export class SplitPicker extends GotoPicker {
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {PickerHost} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
+  constructor(win: BrowserWindow, host: PickerHost) {
     super(win, host, SPLITS);
   }
 }
@@ -1356,41 +1338,42 @@ export class SplitPicker extends GotoPicker {
  * and opens it with them and the typed text as its query; `where` is where Enter opens the row.
  */
 export class BookmarkPicker extends GotoPicker {
+  declare setRows: (next: AnyItem[]) => void;
+  declare where: "current" | "tab";
+  declare rows: BookmarkItem[];
+  /** the page the picker was opened on */
+  declare page: { browser: MozBrowser; uri: string } | null;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {Omit<PickerHost, "items" | "activeId">} host
+   * @param win  a browser window
    */
-  constructor(win, host) {
-    /** @type {AnyItem[]} */
-    let rows = [];
+  constructor(win: BrowserWindow, host: Omit<PickerHost, "items" | "activeId">) {
+    let rows: AnyItem[] = [];
     super(win, { ...host, items: () => rows, activeId: () => null }, BOOKMARKS);
-    /** @param {AnyItem[]} next */
-    this.setRows = (next) => {
+    this.setRows = (next: AnyItem[]) => {
       rows = next;
     };
-    /** @type {"current" | "tab"} */
     this.where = "current";
-    /** @type {BookmarkItem[]} */
     this.rows = [];
-    /** @type {{ browser: MozBrowser, uri: string } | null} the page the picker was opened on */
     this.page = null;
   }
 
   /**
    * The row listed under `id`, for the host's check that it did not change (decision 6).
-   * @param {string} id
    */
-  row(id) {
+  row(id: string) {
     return this.rows.find((r) => r.bookmarkId === id);
   }
 
   /**
-   * @param {BookmarkItem[]} items
-   * @param {string} query
-   * @param {"current" | "tab"} where
-   * @param {{ browser: MozBrowser, uri: string }} page  where a bookmarklet must still run
+   * @param page  where a bookmarklet must still run
    */
-  openWith(items, query, where, page) {
+  openWith(
+    items: BookmarkItem[],
+    query: string,
+    where: "current" | "tab",
+    page: { browser: MozBrowser; uri: string },
+  ) {
     if (this.isOpen) return;
     this.setRows(items);
     this.rows = items;
