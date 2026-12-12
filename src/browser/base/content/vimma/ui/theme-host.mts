@@ -18,7 +18,9 @@
 
 import { DEFAULT_THEME_NAME, themeStylesheet } from "../core/theme.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+import type { ResolvedConfig } from "../core/config.mjs";
+
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -66,23 +68,23 @@ const PATH_PREF = "vimma.theme.omarchyPath";
 const POLL_PREF = "vimma.theme.pollMs";
 /** What `:theme` sets when config.toml has no `[theme] appearance` (theme-appearance B4). */
 const APPEARANCE_PREF = "vimma.theme.appearance";
-/** @type {readonly string[]} */
-const APPEARANCE_WORDS = ["system", "dark", "light"];
+const APPEARANCE_WORDS: readonly string[] = ["system", "dark", "light"];
 const DEFAULT_PATH = "~/.local/state/omarchy/current/theme";
 const DEFAULT_POLL_MS = 2000;
 /** Notified after new tokens reach the windows, and when a theme file is rejected. */
 const CHANGED_TOPIC = "vimma-theme-changed";
 const ERROR_TOPIC = "vimma-theme-error";
-/** @import { ResolvedConfig } from "../core/config.mjs" */
 
-/**
- * config.toml's `[theme]` (core's resolved form); the defaults until ConfigHost has read it.
- * @type {ResolvedConfig["theme"]}
- */
-let configTheme = { source: "omarchy", name: DEFAULT_THEME_NAME, font: "monospace", colors: {} };
+/** config.toml's `[theme]` (core's resolved form); the defaults until ConfigHost has read it. */
+let configTheme: ResolvedConfig["theme"] = {
+  source: "omarchy",
+  name: DEFAULT_THEME_NAME,
+  font: "monospace",
+  colors: {},
+};
 
-/** @param {string | null} omarchy  colors.toml text; null: the built-in theme */
-function cssFor(omarchy, lightMode = false) {
+/** @param omarchy  colors.toml text; null: the built-in theme */
+function cssFor(omarchy: string | null, lightMode = false) {
   const source = omarchy === null ? "file" : "omarchy";
   return themeStylesheet({
     theme: { ...configTheme, source, appearance: appearance().value },
@@ -104,19 +106,16 @@ function builtinCss() {
   return r.css;
 }
 
-/** @param {string} css */
-const sheetUri = (css) => `data:text/css;charset=utf-8,${encodeURIComponent(css)}`;
+const sheetUri = (css: string) => `data:text/css;charset=utf-8,${encodeURIComponent(css)}`;
 
 /** The user's home directory: where Omarchy is looked for and `~` resolves to. */
 const systemHome = () => Services.dirsvc.get("Home", Ci.nsIFile).path;
 /** The HOME the last detection looked in (tests pass a temporary one); null before one. */
-/** @type {string | null} */
-let home = null;
+let home: string | null = null;
 /** Omarchy found under `home` (theme-appearance A1); null while not looked for yet. */
-/** @type {boolean | null} */
-let omarchyInstalled = null;
-/** @type {Promise<boolean> | null} the detection in force */
-let detection = null;
+let omarchyInstalled: boolean | null = null;
+/** the detection in force */
+let detection: Promise<boolean> | null = null;
 
 /** The theme directory from the pref, `~` resolved against the home directory. */
 function themeDir() {
@@ -129,9 +128,9 @@ function themeDir() {
  * Omarchy is installed when its install (`~/.local/share/omarchy`, a symlink to
  * /usr/share/omarchy on a packaged Omarchy 4) or its state (`~/.local/state/omarchy`, where
  * omarchy-theme-set keeps the current theme) exists. IOUtils.exists follows symlinks.
- * @param {string} dir  the HOME to look in
+ * @param dir  the HOME to look in
  */
-async function lookForOmarchy(dir) {
+async function lookForOmarchy(dir: string) {
   for (const sub of [".local/share/omarchy", ".local/state/omarchy"]) {
     if (await IOUtils.exists(PathUtils.join(dir, ...sub.split("/")))) return true;
   }
@@ -153,9 +152,8 @@ const followsOmarchy = () =>
 /**
  * The built-in palette's appearance and where it comes from: config.toml wins, then the pref
  * `:theme` sets, then "system".
- * @returns {{ value: string, from: "config" | "pref" | "default" }}
  */
-function appearance() {
+function appearance(): { value: string; from: "config" | "pref" | "default" } {
   if (configTheme.appearance !== undefined)
     return { value: configTheme.appearance, from: "config" };
   const pref = Services.prefs.getStringPref(APPEARANCE_PREF, "");
@@ -166,25 +164,25 @@ function appearance() {
 }
 
 /** IOUtils rejects with a DOMException named NotFoundError for a missing file. */
-const notFound = (/** @type {unknown} */ e) => /** @type {Thrown} */ (e)?.name === "NotFoundError";
+const notFound = (e: unknown) => (e as Thrown)?.name === "NotFoundError";
 
-/** @type {string[]} the applied theme's warnings (contrast), for about:vimma */
-let warnings = [];
+/** the applied theme's warnings (contrast), for about:vimma */
+let warnings: string[] = [];
 let css = builtinCss();
-/** @type {Map<BrowserWindow, string>} each window's token sheet (a data: URI of `css`) */
-const windows = new Map();
+/** each window's token sheet (a data: URI of `css`) */
+const windows: Map<BrowserWindow, string> = new Map();
 /**
- * @type {Map<Document, string>} the token sheet of each document in Firefox's sidebar (spec
- * firefox-sidebar-theme), by document: the sidebar's window object outlives its documents
+ * the token sheet of each document in Firefox's sidebar (spec firefox-sidebar-theme), by
+ * document: the sidebar's window object outlives its documents
  */
-const pages = new Map();
-/** The documents that have firefox-empty-states.css. @type {WeakSet<Document>} */
-const emptyStateDocs = new WeakSet();
+const pages: Map<Document, string> = new Map();
+/** The documents that have firefox-empty-states.css. */
+const emptyStateDocs: WeakSet<Document> = new WeakSet();
 /** Sidebar documents are found by this topic (onDocumentInserted) while a window is themed. */
 const DOCUMENT_TOPIC = "document-element-inserted";
 let observingDocuments = false;
-/** @type {Set<WeakRef<HTMLStyleElement>>} start pages' token <style> elements */
-const styles = new Set();
+/** start pages' token <style> elements */
+const styles: Set<WeakRef<HTMLStyleElement>> = new Set();
 /** What the theme file looked like at the last check; "" forces a read. */
 let signature = "";
 /** An Omarchy theme was applied since the source or path last changed. */
@@ -192,12 +190,9 @@ let loaded = false;
 /** Bumped by recheck: a check started before it applies nothing. */
 let generation = 0;
 /** The last rejected colors.toml as one line (about:vimma), null once one applies. */
-/** @type {string | null} */
-let lastError = null;
-/** @type {Promise<void> | null} */
-let running = null;
-/** @type {number | null} */
-let timer = null;
+let lastError: string | null = null;
+let running: Promise<void> | null = null;
+let timer: number | null = null;
 /** A window is themed: the prefs are observed, and the poll may run. */
 let started = false;
 
@@ -212,8 +207,8 @@ let started = false;
 const PREVIEW_RULES = `
 *|*::-moz-page-sequence { background: var(--vimma-bg) !important; }
 :root { scrollbar-color: var(--vimma-muted) var(--vimma-bg) !important; }`;
-/** @type {nsIURI | null} the registered print preview sheet */
-let previewSheet = null;
+/** the registered print preview sheet */
+let previewSheet: nsIURI | null = null;
 
 function registerPreviewSheet() {
   const service = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
@@ -230,8 +225,7 @@ function registerPreviewSheet() {
   previewSheet = next;
 }
 
-/** @param {string} next */
-function apply(next) {
+function apply(next: string) {
   if (next === css) return;
   css = next;
   for (const [win, old] of windows) {
@@ -267,10 +261,9 @@ function apply(next) {
  * new current/theme directory or symlink) changes it too. The stat alone misses a swap between
  * two themes of the same size and mtime (#1432): Linux reports no creation time
  * (nsLocalFileUnix.cpp's GetCreationTimeImpl), and the path is the same symlink before and after.
- * @param {string} dir
- * @returns {Promise<string | null>} null: no colors.toml
+ * @returns null: no colors.toml
  */
-async function stat(dir) {
+async function stat(dir: string): Promise<string | null> {
   try {
     const file = PathUtils.join(dir, "colors.toml");
     const info = await IOUtils.stat(file);
@@ -384,10 +377,8 @@ function recheck() {
 
 /**
  * Looks for Omarchy under `dir` and checks the theme again with the answer.
- * @param {string} dir
- * @returns {Promise<boolean>}
  */
-function detect(dir) {
+function detect(dir: string): Promise<boolean> {
   const looking = lookForOmarchy(dir).then((found) => {
     // A later detection (tests) wins over one still looking.
     if (detection !== looking) return found;
@@ -400,12 +391,7 @@ function detect(dir) {
   return looking;
 }
 
-/**
- * @param {unknown} _subject
- * @param {string} _topic
- * @param {string} pref
- */
-function onPref(_subject, _topic, pref) {
+function onPref(_subject: unknown, _topic: string, pref: string) {
   if (pref === POLL_PREF) {
     if (timer !== null) startTimer();
     return;
@@ -516,17 +502,16 @@ const WIZARD_RULES = `
  * The import wizard is built when Settings first opens its dialog, and asks for its state
  * (MigrationWizard:RequestState, bubbling from the wizard) before the dialog is shown, so its
  * shadow root gets WIZARD_RULES then, once.
- * @param {Document} doc  one of Firefox's pages, once parsed
+ * @param doc  one of Firefox's pages, once parsed
  */
-function colourWizards(doc) {
+function colourWizards(doc: Document) {
   const win = doc.defaultView;
   if (!win) return;
-  /** @type {WeakSet<ShadowRoot>} */
-  const done = new WeakSet();
+  const done: WeakSet<ShadowRoot> = new WeakSet();
   win.addEventListener(
     "MigrationWizard:RequestState",
-    (/** @type {Event} */ event) => {
-      const wizard = /** @type {Element} */ (event.target);
+    (event: Event) => {
+      const wizard = event.target as Element;
       const root = wizard?.localName === "migration-wizard" ? wizard.shadowRoot : null;
       if (!root || done.has(root)) return;
       done.add(root);
@@ -538,8 +523,8 @@ function colourWizards(doc) {
   );
 }
 
-/** @param {Document} doc  a prompt in a window of its own, once parsed */
-function colourDialogButtons(doc) {
+/** @param doc  a prompt in a window of its own, once parsed */
+function colourDialogButtons(doc: Document) {
   const win = doc.defaultView;
   const root = doc.querySelector("dialog")?.shadowRoot;
   // Over a tab the frame marks the document [subdialog] only after it loads (SubDialog.sys.mjs),
@@ -550,8 +535,8 @@ function colourDialogButtons(doc) {
   root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
 }
 
-/** @param {Document} doc  a sidebar document or one of Firefox's pages, once parsed */
-function colourTrees(doc) {
+/** @param doc  a sidebar document or one of Firefox's pages, once parsed */
+function colourTrees(doc: Document) {
   const win = doc.defaultView;
   if (!win) return;
   for (const tree of doc.querySelectorAll("tree")) {
@@ -567,11 +552,12 @@ function colourTrees(doc) {
  * A chrome document the window's sheets do not reach, and whose CSP refuses a data: <style>: it
  * gets the tokens, focus.css and `sheet` as author sheets, which its CSP does not apply to, is
  * kept in `pages` to follow theme changes, and is handed to `parsed` once it is parsed.
- * @param {Document | null | undefined} doc
- * @param {string} sheet
- * @param {(doc: Document) => void} parsed
  */
-function attachPage(doc, sheet, parsed) {
+function attachPage(
+  doc: Document | null | undefined,
+  sheet: string,
+  parsed: (doc: Document) => void,
+) {
   const win = doc?.defaultView;
   if (!doc || !win || pages.has(doc) || doc.documentURI === "about:blank") return;
   const uri = sheetUri(css);
@@ -594,9 +580,8 @@ function attachPage(doc, sheet, parsed) {
  * sidebar-history's shadow root, which neither an author sheet nor an adopted sheet reaches
  * before Lit renders it: firefox-sidebar-promo.css is an agent sheet, which applies inside the
  * document's shadow trees, and sets only the promo's tokens.
- * @param {Document | null | undefined} doc
  */
-function attachSidebarPage(doc) {
+function attachSidebarPage(doc: Document | null | undefined) {
   attachPage(doc, SIDEBAR_PAGE_SHEET, (parsed) => {
     colourTrees(parsed);
     if (!parsed.nodePrincipal?.isSystemPrincipal) return;
@@ -611,20 +596,15 @@ function attachSidebarPage(doc) {
  * frame of a themed window or page (a prompt over a tab, the print settings, Settings' dialogs),
  * or a prompt in a window of its own while a window is themed. Only system-principal documents,
  * so no web page is ever touched.
- * @param {Document} doc
  */
-function isFirefoxPage(doc) {
+function isFirefoxPage(doc: Document) {
   if (!doc.nodePrincipal?.isSystemPrincipal) return false;
   // BrowsingContext.webidl: the element the document's frame is in, null for a top window.
-  /** @type {Element | null | undefined} */
-  const frame = doc.defaultView?.browsingContext?.embedderElement;
+  const frame: Element | null | undefined = doc.defaultView?.browsingContext?.embedderElement;
   if (!frame) return doc.documentURI === COMMON_DIALOG && windows.size > 0;
   const owner = frame.ownerDocument;
   // A document without a window (defaultView null) is in no themed window.
-  if (
-    !(/** @type {ReadonlyMap<Window | null, string>} */ (windows).has(owner.defaultView)) &&
-    !pages.has(owner)
-  )
+  if (!(windows as ReadonlyMap<Window | null, string>).has(owner.defaultView) && !pages.has(owner))
     return false;
   if (frame.classList?.contains("dialogFrame")) return true;
   const name = /^about:([a-z-]+)/i.exec(doc.documentURI ?? "")?.[1]?.toLowerCase();
@@ -640,9 +620,8 @@ function isFirefoxPage(doc) {
  * documents that take the theme's font (decision 8), also get firefox-settings-controls.css as an
  * agent sheet, for the controls in shadow roots that firefox-pages.css does not reach; not the
  * other pages, whose text keeps Firefox's font.
- * @param {Document} doc
  */
-function attachFirefoxPage(doc) {
+function attachFirefoxPage(doc: Document) {
   attachPage(doc, PAGES_SHEET, (parsed) => {
     parsed.documentElement?.toggleAttribute(
       "vimma-startpage",
@@ -671,10 +650,9 @@ function attachFirefoxPage(doc) {
  * sheets apply inside its shadow trees. Only these parent-process system-principal documents, so
  * no web page can tell Vimma by it. Whether or not a window is themed: the pictures are always
  * empty.
- * @param {Document | null | undefined} doc  none for a sidebar without a document yet
- * @param {boolean} inSidebar
+ * @param doc  none for a sidebar without a document yet
  */
-function hideEmptyStatePictures(doc, inSidebar) {
+function hideEmptyStatePictures(doc: Document | null | undefined, inSidebar: boolean) {
   const win = doc?.defaultView;
   if (!doc || !win || emptyStateDocs.has(doc)) return;
   if (!doc.nodePrincipal?.isSystemPrincipal) return;
@@ -688,16 +666,15 @@ function hideEmptyStatePictures(doc, inSidebar) {
  * The sidebar documents' events do not reach the window, so this observer, not a listener on
  * <browser id="sidebar">, is how they are found: the panel's own document (not a frame inside it)
  * in a window this module themes.
- * @param {unknown} subject
  */
-function onDocumentInserted(subject) {
-  const doc = /** @type {Document} */ (subject);
+function onDocumentInserted(subject: unknown) {
+  const doc = subject as Document;
   const frame = doc.defaultView?.browsingContext?.embedderElement;
   if (frame) hideEmptyStatePictures(doc, frame.id === "sidebar");
   if (frame?.id === "sidebar") {
     const owner = frame.ownerDocument.defaultView;
     // A lookup: a window this module does not theme is simply not in the map.
-    if (owner && /** @type {Map<Window, string>} */ (windows).has(owner)) attachSidebarPage(doc);
+    if (owner && (windows as Map<Window, string>).has(owner)) attachSidebarPage(doc);
     return;
   }
   if (isFirefoxPage(doc)) attachFirefoxPage(doc);
@@ -712,9 +689,8 @@ export const ThemeHost = {
    * firefox-chrome.css, to its find bar, menu bar and menus. Every document the sidebar's browser
    * loads gets the tokens too (spec firefox-sidebar-theme), and so do Firefox's own pages and
    * dialogs (spec firefox-surfaces-theme).
-   * @param {BrowserWindow} win
    */
-  init(win) {
+  init(win: BrowserWindow) {
     if (windows.has(win)) return;
     const uri = sheetUri(css);
     win.windowUtils.loadSheetUsingURIString(uri, win.windowUtils.AUTHOR_SHEET);
@@ -738,7 +714,7 @@ export const ThemeHost = {
     }
     // A panel already open (restored with the window) has missed its document's insertion.
     // browser-box.inc.xhtml: a XUL <browser>.
-    const panel = /** @type {XULFrameElement | null} */ (win.document.getElementById("sidebar"))
+    const panel = (win.document.getElementById("sidebar") as XULFrameElement | null)
       ?.contentDocument;
     attachSidebarPage(panel);
     hideEmptyStatePictures(panel, true);
@@ -747,10 +723,9 @@ export const ThemeHost = {
 
   /**
    * A start page's tokens: a <style> in its head, rewritten on every theme change.
-   * @param {Document} doc
    */
-  attachDocument(doc) {
-    const style = /** @type {HTMLStyleElement} */ (doc.createElement("style"));
+  attachDocument(doc: Document) {
+    const style = doc.createElement("style") as HTMLStyleElement;
     style.textContent = css;
     doc.head.append(style);
     styles.add(new WeakRef(style));
@@ -760,9 +735,8 @@ export const ThemeHost = {
    * config.toml's `[theme]` (m5-config-load): `source` "file" stops following Omarchy; `name` is
    * the built-in palette shown without one; `font` and `colors` overlay either source. Unchanged
    * settings cost nothing.
-   * @param {ResolvedConfig["theme"]} theme
    */
-  setConfig(theme) {
+  setConfig(theme: ResolvedConfig["theme"]) {
     const next = {
       source: theme.source,
       name: theme.name ?? DEFAULT_THEME_NAME,
@@ -806,9 +780,8 @@ export const ThemeHost = {
    * The control socket's `reload-theme` (Omarchy's theme-set hook): check the theme now rather
    * than at the next poll, and read colors.toml even if its stat looks unchanged. Same rules as
    * a poll (the configured path only, strict validation); settles once the windows show it.
-   * @returns {Promise<{ changed: boolean }>}
    */
-  async reload() {
+  async reload(): Promise<{ changed: boolean }> {
     const before = css;
     // A check that stat'ed before the hook ran may skip the new file: let it finish first.
     while (running) await running;
@@ -819,10 +792,9 @@ export const ThemeHost = {
 
   /**
    * Looks for Omarchy again, under `dir` (tests: a temporary HOME; startup does this once).
-   * @param {string} dir
-   * @returns {Promise<boolean>} found
+   * @returns found
    */
-  detectOmarchy(dir) {
+  detectOmarchy(dir: string): Promise<boolean> {
     return detect(dir);
   },
 
@@ -834,9 +806,8 @@ export const ThemeHost = {
   /**
    * Whether the theme follows Omarchy (the start page leaves out the `:theme` tip then), once
    * Omarchy has been looked for.
-   * @returns {Promise<boolean>}
    */
-  async followsOmarchy() {
+  async followsOmarchy(): Promise<boolean> {
     await this.omarchyDetected;
     return followsOmarchy();
   },
@@ -846,9 +817,8 @@ export const ThemeHost = {
    * offers the Omarchy theme only then, setup-v2 behaviour 21): Omarchy installed or a theme
    * directory set by hand, and not turned off by the pref, as followsOmarchy decides. It does
    * not look for colors.toml: without one the built-in palette shows, as with followsOmarchy.
-   * @returns {Promise<boolean>}
    */
-  async omarchyFound() {
+  async omarchyFound(): Promise<boolean> {
     await this.omarchyDetected;
     return (
       Services.prefs.getStringPref(SOURCE_PREF, "omarchy") !== "builtin" &&
@@ -859,11 +829,9 @@ export const ThemeHost = {
   /**
    * `:theme [dark|light|system]` (theme-appearance B3-B5): the built-in palette's appearance,
    * kept in a pref unless config.toml sets it; without a word the other of what `win` shows.
-   * @param {BrowserWindow} win
-   * @param {string} [text]
-   * @returns {{ text: string, error?: boolean }}  the notice
+   * @returns the notice
    */
-  setAppearance(win, text) {
+  setAppearance(win: BrowserWindow, text?: string): { text: string; error?: boolean } {
     const word = (text ?? "").trim().toLowerCase();
     if (word && !APPEARANCE_WORDS.includes(word)) {
       return { text: `theme: ${JSON.stringify(word)} is not dark, light or system`, error: true };

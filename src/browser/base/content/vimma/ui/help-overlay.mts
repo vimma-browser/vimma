@@ -9,56 +9,70 @@
 import { focusOpener } from "./toolbar.mjs";
 import { bindingTable, filterBindings, keyLegend } from "../core/help.mjs";
 
-/** @import { Keymap } from "../core/keymap.mjs" */
-/** @import { BindingRow } from "../core/help.mjs" */
+import type { Keymap } from "../core/keymap.mjs";
+import type { BindingRow } from "../core/help.mjs";
 
 export const HELP_OVERLAY_ID = "vimma-help";
 const STYLESHEET = "chrome://browser/skin/vimma/help-overlay.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-/** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
-const styled = new WeakSet();
+/** windows our stylesheet is loaded into */
+const styled: WeakSet<BrowserWindow> = new WeakSet();
 
 export class HelpOverlay {
+  declare win: BrowserWindow;
+  declare keymap: Keymap;
+  declare firefoxOn: () => readonly { chord: string; id: string; label: string }[];
+  declare hidden: () => readonly string[];
+  /** the Firefox rows the dialog was built with, to rebuild when they change */
+  declare firefoxBuilt: string;
+  declare rows: BindingRow[];
+  /** What prefix and leader stand for in the rows: `prefix = ctrl+b · leader = space`. */
+  declare legend: string;
+  declare runnable: ReadonlySet<string> | undefined;
+  declare dialog: HTMLDialogElement | null;
+  declare input: HTMLInputElement | null;
+  /** the line a filter that matches no row shows */
+  declare empty: HTMLElement | null;
+  /** focused before open; close() falls back if it is gone */
+  declare opener: Element | null;
+
   /**
-   * @param {BrowserWindow} win  a browser window
-   * @param {Keymap} keymap  the keymap the dispatcher uses, so help cannot drift from behaviour
-   * @param {ReadonlySet<string>} [runnable]  action ids the host runs (VimmaHost's RUNNABLE);
+   * @param win  a browser window
+   * @param keymap  the keymap the dispatcher uses, so help cannot drift from behaviour
+   * @param runnable  action ids the host runs (VimmaHost's RUNNABLE);
    *   the others are dimmed, under a legend (core's isRunnable).
    *   Without it every row counts as runnable and there is no legend.
-   * @param {() => readonly { chord: string, id: string, label: string }[]} [firefoxOn]  the
-   *   Firefox keys `[firefox] enable` keeps on, read at each open: Firefox adds keys late
-   *   (DevTools), so the list can change without a new keymap
-   * @param {() => readonly string[]} [hidden]  action names not listed now: an unfinished
-   *   feature's, while its pref is off (CONTRIBUTING.md, "Unfinished features")
+   * @param firefoxOn  the Firefox keys `[firefox] enable` keeps on, read at each open: Firefox
+   *   adds keys late (DevTools), so the list can change without a new keymap
+   * @param hidden  action names not listed now: an unfinished feature's, while its pref is off
+   *   (CONTRIBUTING.md, "Unfinished features")
    */
-  constructor(win, keymap, runnable, firefoxOn = () => [], hidden = () => []) {
+  constructor(
+    win: BrowserWindow,
+    keymap: Keymap,
+    runnable?: ReadonlySet<string>,
+    firefoxOn: () => readonly { chord: string; id: string; label: string }[] = () => [],
+    hidden: () => readonly string[] = () => [],
+  ) {
     this.win = win;
     this.keymap = keymap;
     this.firefoxOn = firefoxOn;
     this.hidden = hidden;
-    /** @type {string} the Firefox rows the dialog was built with, to rebuild when they change */
     this.firefoxBuilt = "";
-    /** @type {BindingRow[]} */
     this.rows = bindingTable(keymap, { runnable });
-    /** What prefix and leader stand for in the rows: `prefix = ctrl+b · leader = space`. */
     this.legend = keyLegend(keymap);
     this.runnable = runnable;
-    /** @type {HTMLDialogElement | null} */
     this.dialog = null;
-    /** @type {HTMLInputElement | null} */
     this.input = null;
-    /** @type {HTMLElement | null} the line a filter that matches no row shows */
     this.empty = null;
-    /** @type {Element | null} focused before open; close() falls back if it is gone */
     this.opener = null;
   }
 
   /**
    * A new keymap (config.toml reloaded, m5-config-load): the rows are rebuilt from it; an open
    * overlay closes, so it never lists bindings that no longer apply.
-   * @param {Keymap} keymap
    */
-  setKeymap(keymap) {
+  setKeymap(keymap: Keymap) {
     this.destroy(); // the dialog is built from the rows once; the next open builds it anew
     this.keymap = keymap;
     this.firefoxBuilt = ""; // open() adds the Firefox rows again
@@ -89,7 +103,7 @@ export class HelpOverlay {
       this.rows = bindingTable(this.keymap, { runnable: this.runnable, firefox });
     }
     const dialog = this.dialog ?? this.build();
-    /** @type {HTMLInputElement} */ (this.input).value = "";
+    (this.input as HTMLInputElement).value = "";
     this.applyFilter();
     dialog.showModal();
     dialog.scrollTop = 0;
@@ -101,16 +115,15 @@ export class HelpOverlay {
    * HTMLDialogElement.close() returns focus to where it was before showModal(). When the tab
    * changed underneath (`tabChanged`) or that element is gone, focus the selected browser
    * instead of a dying one or nothing.
-   * @param {{ tabChanged?: boolean }} [options]
    */
-  close({ tabChanged = false } = {}) {
+  close({ tabChanged = false }: { tabChanged?: boolean } = {}) {
     if (!this.isOpen) return;
-    /** @type {HTMLDialogElement} */ (this.dialog).close();
+    (this.dialog as HTMLDialogElement).close();
     const opener = this.opener;
     this.opener = null;
     if (tabChanged || !opener?.isConnected) {
-      /** @type {{ gBrowser?: { selectedBrowser: HTMLElement } }} */ (
-        /** @type {unknown} */ (this.win)
+      (
+        this.win as unknown as { gBrowser?: { selectedBrowser: HTMLElement } }
       ).gBrowser?.selectedBrowser.focus();
     } else {
       // close() gave focus back to the opener directly, which the hidden address bar refuses.
@@ -131,10 +144,9 @@ export class HelpOverlay {
     this.input?.focus();
   }
 
-  /** @private */
-  applyFilter() {
-    const dialog = /** @type {HTMLDialogElement} */ (this.dialog);
-    const query = /** @type {HTMLInputElement} */ (this.input).value;
+  private applyFilter() {
+    const dialog = this.dialog as HTMLDialogElement;
+    const query = (this.input as HTMLInputElement).value;
     const hidden = this.hidden();
     const shown = new Set(
       filterBindings(this.rows, query)
@@ -144,26 +156,22 @@ export class HelpOverlay {
     for (const section of dialog.querySelectorAll("section")) {
       let any = false;
       for (const row of section.querySelectorAll("[data-action]")) {
-        const visible = shown.has(/** @type {HTMLElement} */ (row).dataset.action ?? "");
-        /** @type {HTMLElement} */ (row).hidden = !visible;
+        const visible = shown.has((row as HTMLElement).dataset.action ?? "");
+        (row as HTMLElement).hidden = !visible;
         any ||= visible;
       }
-      /** @type {HTMLElement} */ (section).hidden = !any;
+      (section as HTMLElement).hidden = !any;
     }
     // An empty box reads as broken. Commands with no key are listed nowhere here, so the line
     // points at the command line's completion, where they are.
-    const empty = /** @type {HTMLElement} */ (this.empty);
+    const empty = this.empty as HTMLElement;
     empty.hidden = shown.size > 0;
     empty.textContent = empty.hidden
       ? ""
       : `No binding matches "${query.trim()}" · commands: Esc, then : and Tab`;
   }
 
-  /**
-   * @private
-   * @returns {HTMLDialogElement}
-   */
-  build() {
+  private build(): HTMLDialogElement {
     const doc = this.win.document;
     if (!styled.has(this.win)) {
       // Loading the same sheet twice throws NS_ERROR_ILLEGAL_VALUE (re-init, a second overlay).
@@ -171,19 +179,14 @@ export class HelpOverlay {
       styled.add(this.win);
     }
 
-    /**
-     * @param {string} tag
-     * @param {string} [className]
-     * @param {string} [text]
-     */
-    const el = (tag, className, text) => {
-      const node = /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string, className?: string, text?: string) => {
+      const node = doc.createElementNS(HTML_NS, tag) as HTMLElement;
       if (className) node.className = className;
       if (text !== undefined) node.textContent = text;
       return node;
     };
 
-    const dialog = /** @type {HTMLDialogElement} */ (el("dialog"));
+    const dialog = el("dialog") as HTMLDialogElement;
     dialog.id = HELP_OVERLAY_ID;
     dialog.tabIndex = -1;
     dialog.setAttribute("aria-label", "Key bindings");
@@ -192,7 +195,7 @@ export class HelpOverlay {
 
     const header = el("header");
     header.append(el("h1", "", "Key bindings"));
-    const input = /** @type {HTMLInputElement} */ (el("input"));
+    const input = el("input") as HTMLInputElement;
     input.type = "search";
     input.placeholder = "/ to filter, Esc to close";
     input.setAttribute("aria-label", "Filter bindings");
@@ -208,8 +211,7 @@ export class HelpOverlay {
     empty.hidden = true;
     dialog.append(empty);
 
-    /** @type {HTMLElement | null} */
-    let section = null;
+    let section: HTMLElement | null = null;
     let group = "";
     for (const r of this.rows) {
       if (!section || r.group !== group) {

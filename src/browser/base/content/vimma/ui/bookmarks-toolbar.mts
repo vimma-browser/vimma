@@ -17,9 +17,9 @@ import {
   visibilityFor,
 } from "../core/bookmarks-toolbar.mjs";
 
-/** @import { BookmarksToolbarSetting } from "../core/bookmarks-toolbar.mjs" */
+import type { BookmarksToolbarSetting } from "../core/bookmarks-toolbar.mjs";
 
-const lazy = /** @type {Lazy<"CustomizableUI">} */ ({});
+const lazy = {} as Lazy<"CustomizableUI">;
 ChromeUtils.defineESModuleGetters(lazy, {
   CustomizableUI: "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
 });
@@ -31,10 +31,10 @@ export const MIGRATED_PREF = "vimma.ui.bookmarksToolbar.migrated";
 export const TOOLBAR_NOTICED_PREF = "vimma.ui.bookmarksToolbar.toolbarNoticed";
 const TOOLBAR_ID = "PersonalToolbar";
 
-/** @type {BookmarksToolbarSetting | null} `[ui] bookmarks_toolbar` in force; null when unset */
-let configured = null;
-/** @type {BookmarksToolbarSetting | null | undefined} the value last applied; undefined: none */
-let applied;
+/** `[ui] bookmarks_toolbar` in force; null when unset */
+let configured: BookmarksToolbarSetting | null = null;
+/** the value last applied; undefined: none */
+let applied: BookmarksToolbarSetting | null | undefined;
 
 export const BookmarksToolbar = {
   /** The pref's value: "always", "never" or "newtab". */
@@ -47,11 +47,8 @@ export const BookmarksToolbar = {
     return configured;
   },
 
-  /**
-   * Shows or hides it in every window, and keeps that for later windows and restarts.
-   * @param {BookmarksToolbarSetting} setting
-   */
-  set(setting) {
+  /** Shows or hides it in every window, and keeps that for later windows and restarts. */
+  set(setting: BookmarksToolbarSetting) {
     const value = visibilityFor(setting);
     // The pref first: with no window open, setToolbarVisibility persists nothing.
     Services.prefs.setStringPref(VISIBILITY_PREF, value);
@@ -62,10 +59,9 @@ export const BookmarksToolbar = {
    * Each config ConfigHost applies (decision 4): the first one runs the upgrade check; the key
    * is applied when it changed from the last config's, so a `:bookmarkstoolbar` lasts until a
    * restart or an edit of that line. Left out, the pref stays as it is.
-   * @param {BookmarksToolbarSetting | null} setting
-   * @param {(text: string) => void} say  the polite notice
+   * @param say  the polite notice
    */
-  configure(setting, say) {
+  configure(setting: BookmarksToolbarSetting | null, say: (text: string) => void) {
     if (applied === undefined) this.migrate(setting, say);
     configured = setting;
     if (setting === applied) return;
@@ -76,10 +72,9 @@ export const BookmarksToolbar = {
   /**
    * Decision 7: a profile that showed the toolbar before it was hidden by default has it
    * hidden once, with a notice; the pref records that this ran.
-   * @param {BookmarksToolbarSetting | null} setting  `[ui] bookmarks_toolbar`
-   * @param {(text: string) => void} say
+   * @param setting  `[ui] bookmarks_toolbar`
    */
-  migrate(setting, say) {
+  migrate(setting: BookmarksToolbarSetting | null, say: (text: string) => void) {
     const migrated = Services.prefs.getBoolPref(MIGRATED_PREF, false);
     const userValue = Services.prefs.prefHasUserValue(VISIBILITY_PREF)
       ? Services.prefs.getStringPref(VISIBILITY_PREF)
@@ -94,12 +89,15 @@ export const BookmarksToolbar = {
    * Decision 8, changed for issue #1399: config.toml shows it, but the hidden default toolbar
    * hides it too, as it does after an upgrade from the shown default. Said once; the pref
    * records it once it was shown, so a later start or edit says nothing.
-   * @param {BookmarksToolbarSetting | null} setting  `[ui] bookmarks_toolbar`
-   * @param {{ toolbarSet: boolean, toolbarHidden: boolean }} toolbar  config.toml has a
-   *   `[ui] toolbar` line; Firefox's toolbar is hidden now
-   * @param {(text: string) => boolean} say  whether the notice showed
+   * @param setting  `[ui] bookmarks_toolbar`
+   * @param toolbar  config.toml has a `[ui] toolbar` line; Firefox's toolbar is hidden now
+   * @param say  whether the notice showed
    */
-  noticeHiddenToolbar(setting, { toolbarSet, toolbarHidden }, say) {
+  noticeHiddenToolbar(
+    setting: BookmarksToolbarSetting | null,
+    { toolbarSet, toolbarHidden }: { toolbarSet: boolean; toolbarHidden: boolean },
+    say: (text: string) => boolean,
+  ) {
     const noticed = Services.prefs.getBoolPref(TOOLBAR_NOTICED_PREF, false);
     if (!needsToolbarNotice({ noticed, configured: setting, toolbarSet, toolbarHidden })) return;
     if (say(TOOLBAR_NOTICE)) Services.prefs.setBoolPref(TOOLBAR_NOTICED_PREF, true);

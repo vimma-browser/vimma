@@ -16,36 +16,41 @@
 
 import { NOTICE_BASE_MS, noticeDuration, rememberNotice } from "../core/notice.mjs";
 
-/** @import { NoticeEntry } from "../core/notice.mjs" */
+import type { NoticeEntry } from "../core/notice.mjs";
 
 export const NOTICE_ID = "vimma-notice";
 export const NOTICE_LIVE_ID = "vimma-notice-live";
 export const NOTICE_ALERT_ID = "vimma-notice-alert";
 const STYLESHEET = "chrome://browser/skin/vimma/notice.css";
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-/** @type {WeakSet<BrowserWindow>} windows our stylesheet is loaded into */
-const styled = new WeakSet();
+/** windows our stylesheet is loaded into */
+const styled: WeakSet<BrowserWindow> = new WeakSet();
 
 /** `[ui] notice_ms` from config.toml, for every window; ConfigHost sets it. */
-export const NoticeConfig = { base: /** @type {number} */ (NOTICE_BASE_MS.default) };
+export const NoticeConfig = { base: NOTICE_BASE_MS.default as number };
 
 export class Notice {
-  /** @param {BrowserWindow} win  a browser window */
-  constructor(win) {
+  declare win: BrowserWindow;
+  declare el: HTMLElement | null;
+  declare polite: HTMLElement | null;
+  declare alert: HTMLElement | null;
+  declare timer: number | null;
+  /** Shown until the next key (`untilKey`) rather than for a time. */
+  declare untilKey: boolean;
+  /** How long the last notice was given, in ms (core noticeDuration). */
+  declare ms: number;
+  /** the window's last notices, oldest first, for `:messages` */
+  declare history: NoticeEntry[];
+
+  /** @param win  a browser window */
+  constructor(win: BrowserWindow) {
     this.win = win;
-    /** @type {HTMLElement | null} */
     this.el = null;
-    /** @type {HTMLElement | null} */
     this.polite = null;
-    /** @type {HTMLElement | null} */
     this.alert = null;
-    /** @type {number | null} */
     this.timer = null;
-    /** Shown until the next key (`untilKey`) rather than for a time. */
     this.untilKey = false;
-    /** How long the last notice was given, in ms (core noticeDuration). */
     this.ms = 0;
-    /** @type {NoticeEntry[]} the window's last notices, oldest first, for `:messages` */
     this.history = [];
   }
 
@@ -54,15 +59,20 @@ export class Notice {
    * it, and Firefox's own chrome is hidden there too (`inDOMFullscreen` on the root, set by
    * browser-fullScreenAndPointerLock.js).
    * It goes into `:messages` either way: one that was not shown is the one to read there.
-   * @param {string} text
-   * @param {{ error?: boolean, ms?: number, untilKey?: boolean }} [options]  error: something was
-   *   refused or failed; said assertively, and it stays at least 6 s. ms: how long it stays when
-   *   that is longer than its reading time (core noticeDuration). untilKey: it stays until the
-   *   host sees the next key (`keyPressed`) instead, for a refusal that says what to do
-   *   (docs/specs/multiple-splits.md, 4)
-   * @returns {boolean} whether it is shown
+   * @param options  error: something was refused or failed; said assertively, and it stays at
+   *   least 6 s. ms: how long it stays when that is longer than its reading time (core
+   *   noticeDuration). untilKey: it stays until the host sees the next key (`keyPressed`)
+   *   instead, for a refusal that says what to do (docs/specs/multiple-splits.md, 4)
+   * @returns whether it is shown
    */
-  show(text, { error = false, ms, untilKey = false } = {}) {
+  show(
+    text: string,
+    {
+      error = false,
+      ms,
+      untilKey = false,
+    }: { error?: boolean; ms?: number; untilKey?: boolean } = {},
+  ): boolean {
     this.history = rememberNotice(this.history, { text, error, at: Date.now() });
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     const fresh = !this.el;
@@ -103,29 +113,20 @@ export class Notice {
     this.el = this.polite = this.alert = null;
   }
 
-  /**
-   * @param {string} text
-   * @param {boolean} error
-   */
-  #say(text, error) {
+  #say(text: string, error: boolean) {
     if (!this.polite || !this.alert) return; // destroyed in between
     const [speak, quiet] = error ? [this.alert, this.polite] : [this.polite, this.alert];
     quiet.textContent = "";
     speak.textContent = text;
   }
 
-  /**
-   * @private
-   * @returns {HTMLElement}
-   */
-  build() {
+  private build(): HTMLElement {
     if (!styled.has(this.win)) {
       this.win.windowUtils.loadSheetUsingURIString(STYLESHEET, this.win.windowUtils.AUTHOR_SHEET);
       styled.add(this.win);
     }
     const doc = this.win.document;
-    /** @param {string} tag */
-    const el = (tag) => /** @type {HTMLElement} */ (doc.createElementNS(HTML_NS, tag));
+    const el = (tag: string) => doc.createElementNS(HTML_NS, tag) as HTMLElement;
     const toast = el("div");
     toast.id = NOTICE_ID;
     toast.popover = "manual";
