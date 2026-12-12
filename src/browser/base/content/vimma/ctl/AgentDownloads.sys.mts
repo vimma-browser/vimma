@@ -54,13 +54,12 @@ import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { AgentGate } from "../host/AgentGate.sys.mjs";
 import { endProcess } from "../services/end-process.mjs";
 import { keepInHistory } from "../services/SavedFile.sys.mjs";
-
-/** @import { Refusal, Danger } from "../core/agent-downloads.mjs" */
-/** @import { GateWhat } from "../host/AgentGate.sys.mjs" */
+import type { Refusal, Danger } from "../core/agent-downloads.mjs";
+import type { GateWhat } from "../host/AgentGate.sys.mjs";
 
 // Typed in types/firefox.d.ts, which names the modules: tools/security/test/chrome-source.test.ts
 // pins every mention of the process module in this file.
-const lazy = /** @type {AgentDownloadsLazy} */ ({});
+const lazy = {} as AgentDownloadsLazy;
 ChromeUtils.defineESModuleGetters(lazy, {
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   Downloads: "resource://gre/modules/Downloads.sys.mjs",
@@ -75,9 +74,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   nsUnknownContentTypeDialog: "resource://gre/modules/HelperAppDlg.sys.mjs",
 });
 
-const DEFAULT_DIR = /** @type {string} */ (DEFAULT_CONFIG.mcp?.download_dir);
-const DEFAULT_MAX_MB = /** @type {number} */ (DEFAULT_CONFIG.mcp?.download_max_mb);
-const DEFAULT_MAX_AGE_DAYS = /** @type {number} */ (DEFAULT_CONFIG.mcp?.clamav_max_age_days);
+const DEFAULT_DIR = DEFAULT_CONFIG.mcp?.download_dir as string;
+const DEFAULT_MAX_MB = DEFAULT_CONFIG.mcp?.download_max_mb as number;
+const DEFAULT_MAX_AGE_DAYS = DEFAULT_CONFIG.mcp?.clamav_max_age_days as number;
 /** How often a part file is measured while its question waits (the cap, decision 31 f). */
 const WATCH_MS = 250;
 /** The longest ClamAV may take on one file before it counts as an error. */
@@ -96,39 +95,37 @@ const CLAMD_CONF = "/etc/clamav/clamd.conf";
 /** How long after agent-open a download counts as that open's (security.md M11). */
 const OPENER_MS = 60_000;
 
-/**
- * @typedef {{ conn: string | number | null, name: string, what: Record<string, unknown>,
- *   allowedKind: string | null, scan: "none" | "clean" | "stale" | "partial" | "error",
- *   refused: boolean }} Tracked
- */
+type Tracked = {
+  conn: string | number | null;
+  name: string;
+  what: Record<string, unknown>;
+  allowedKind: string | null;
+  scan: "none" | "clean" | "stale" | "partial" | "error";
+  refused: boolean;
+};
 
 /** The agent downloads let through the question, until they are done. */
-/** @type {WeakMap<FirefoxDownload, Tracked>} */
-const tracked = new WeakMap();
+const tracked: WeakMap<FirefoxDownload, Tracked> = new WeakMap();
 /**
  * The load an agent connection started in a tab (agent-open): a download is that connection's
  * only when it is that load (its URL, before redirects), soon after; once, and never after the
  * tab showed a page (security.md M11).
- * @type {WeakMap<Element, { conn: string | number, url: string, at: number }>}
  */
-const openers = new WeakMap();
+const openers: WeakMap<Element, { conn: string | number; url: string; at: number }> = new WeakMap();
 /** Content-Length by quarantine path, from the helper-app launcher (it knows it first). */
-/** @type {Map<string, number>} */
-const lengths = new Map();
+const lengths: Map<string, number> = new Map();
 let initialised = false;
 /**
  * The quarantine folder's check (decision 31 b; security.md M12): made,
  * mode 0700 after a chmod (which fails on a folder that is not the user's), or why not.
- * @type {{ dir: string, problem: string | null } | null}
  */
-let folder = null;
-/** @type {Promise<boolean> | null} checkForTab's check while it runs: one for many tabs. */
-let tabCheck = null;
+let folder: { dir: string; problem: string | null } | null = null;
+/** checkForTab's check while it runs: one for many tabs. */
+let tabCheck: Promise<boolean> | null = null;
 
 const services = Services;
 
-/** @param {number | null | undefined} userContextId */
-function isAgentContainer(userContextId) {
+function isAgentContainer(userContextId: number | null | undefined) {
   const agent = WorkspaceStore.agent?.userContextId;
   if (typeof agent === "number" && agent > 0 && userContextId === agent) return true;
   // A conversation's container is the agent workspace's too (docs/specs/agent-chat-v2.md V22).
@@ -138,7 +135,7 @@ function isAgentContainer(userContextId) {
 const home = () => services.dirsvc.get("Home", Ci.nsIFile).path;
 
 /** The system's downloads folder as last looked up (systemDownloads), or null. */
-let downloadsFolder = /** @type {string | null} */ (null);
+let downloadsFolder = null as string | null;
 
 /**
  * The system's downloads folder, as Firefox's own downloads find it
@@ -146,9 +143,8 @@ let downloadsFolder = /** @type {string | null} */ (null);
  * on Linux, else the localized `Downloads` in home. Looked up again only at a check of the
  * folder (`fresh`): every lookup of `DfltDwnld` reads user-dirs.dirs and makes a missing XDG
  * folder (xpcom/io/SpecialSystemDirectory.cpp), and every download's classification needs it.
- * @param {boolean} [fresh]
  */
-function systemDownloads(fresh = false) {
+function systemDownloads(fresh: boolean = false) {
   if (downloadsFolder && !fresh) return downloadsFolder;
   let path;
   try {
@@ -183,8 +179,8 @@ function quarantineDir() {
 /** Where an agent tab's bytes go while the quarantine folder is not usable: the profile's. */
 const refusedDir = () => PathUtils.join(PathUtils.profileDir, "vimma-agent-refused");
 
-/** Why `dir` is not a quarantine, from its place alone (no disk), or null. @param {string} dir */
-function placeProblem(dir) {
+/** Why `dir` is not a quarantine, from its place alone (no disk), or null. */
+function placeProblem(dir: string) {
   const fixed = quarantineProblem(dir, home());
   if (fixed) return fixed;
   const downloads = [systemDownloads()];
@@ -217,9 +213,8 @@ const NOT_READ = "config.toml has not been read yet, or has errors";
  * chmod 0700: a folder of another user fails the chmod, and the mode is read back. It fails
  * closed: any error is a problem. Before config.toml has been read nothing is made: the default
  * would be made for a user whose file names another folder (#1984).
- * @returns {Promise<string | null>}
  */
-async function checkFolder() {
+async function checkFolder(): Promise<string | null> {
   systemDownloads(true);
   const dir = quarantineDir();
   let problem = McpHost.config ? placeProblem(dir) : NOT_READ;
@@ -235,7 +230,7 @@ async function checkFolder() {
         problem = "it is not private (mode 0700)";
       }
     } catch (e) {
-      problem = `it cannot be made (${/** @type {Error} */ (e).message})`;
+      problem = `it cannot be made (${(e as Error).message})`;
     }
   }
   folder = { dir, problem };
@@ -255,7 +250,7 @@ const capMb = () => McpHost.config?.downloadMaxMb ?? DEFAULT_MAX_MB;
 const capBytes = () => capMb() * 1_000_000;
 
 /** Firefox's own executable list (nsIApplicationReputationService.isExecutable). */
-function isExecutable(/** @type {string} */ name) {
+function isExecutable(name: string) {
   try {
     return Cc["@mozilla.org/reputationservice/application-reputation-service;1"]
       .getService(Ci.nsIApplicationReputationService)
@@ -267,9 +262,8 @@ function isExecutable(/** @type {string} */ name) {
 
 /**
  * Whether a path is in the quarantine folder or the refusal folder.
- * @param {string | null} [path] @returns {path is string}
  */
-const inOurFolders = (path) =>
+const inOurFolders = (path?: string | null): path is string =>
   !!path && [quarantineDir(), refusedDir()].includes(PathUtils.parent(path) ?? "");
 
 /** The source of a `vimma_save` file (listSaved): one no page can start a download from. */
@@ -280,11 +274,12 @@ const SAVE_SOURCE = "urn:uuid:";
  * its tab's container, a `vimma_save` file by its source, or being written to the quarantine
  * (or refusal) folder. A history entry keeps no container, and the folder can change, so a
  * save is also known by its source, which a history entry keeps.
- * @param {{ source: { url?: string, userContextId?: number, browsingContextId?: number },
- *   target: { path?: string, partFilePath?: string | null } }} download  the members of a
- *   FirefoxDownload it reads; a history entry's path may be unset
+ * @param download the members of a FirefoxDownload it reads; a history entry's path may be unset
  */
-function isAgentDownload(download) {
+function isAgentDownload(download: {
+  source: { url?: string; userContextId?: number; browsingContextId?: number };
+  target: { path?: string; partFilePath?: string | null };
+}) {
   if (download?.source?.url?.startsWith(SAVE_SOURCE)) return true;
   if (isAgentContainer(download?.source?.userContextId)) return true;
   try {
@@ -297,15 +292,14 @@ function isAgentDownload(download) {
   return inOurFolders(download?.target?.path) || inOurFolders(download?.target?.partFilePath);
 }
 
-/** @param {FirefoxDownload} download  the download's name, as saved */
-const nameOf = (download) => PathUtils.filename(download.target.path);
+/** The download's name, as saved. */
+const nameOf = (download: FirefoxDownload) => PathUtils.filename(download.target.path);
 
 /**
  * The agent connection a download belongs to: the one whose agent-open started this very load
  * (its URL before redirects, within OPENER_MS), if still connected. Used once.
- * @param {FirefoxDownload} download
  */
-function connOf(download) {
+function connOf(download: FirefoxDownload) {
   try {
     const bc = BrowsingContext.get(download.source.browsingContextId ?? 0);
     const browser = bc?.top?.embedderElement;
@@ -322,9 +316,9 @@ function connOf(download) {
 
 /**
  * What is known of a download's size before its body: -1 when unknown.
- * @param {FirefoxDownload} download @param {boolean} [take]  forget the launcher's length once read
+ * @param take forget the launcher's length once read
  */
-function knownSize(download, take = true) {
+function knownSize(download: FirefoxDownload, take: boolean = true) {
   const saver = download.saver;
   const fromLauncher = lengths.get(download.target.path);
   if (take) lengths.delete(download.target.path);
@@ -339,8 +333,8 @@ function knownSize(download, take = true) {
   return -1;
 }
 
-/** The part file's size now, or 0. @param {FirefoxDownload} download */
-async function partSize(download) {
+/** The part file's size now, or 0. */
+async function partSize(download: FirefoxDownload) {
   const path = download.target.partFilePath ?? download.target.path;
   try {
     return (await IOUtils.stat(path)).size ?? 0;
@@ -350,18 +344,17 @@ async function partSize(download) {
 }
 
 /** Never launch, never "open with", never shown in Firefox's viewer (decision 31 c). */
-function neutralise(/** @type {FirefoxDownload} */ download) {
+function neutralise(download: FirefoxDownload) {
   download.launchWhenSucceeded = false;
   download.launcherPath = null;
   download.launcherId = null;
   download.handleInternally = false;
 }
 
-/** @param {string} text */
-const notice = (text) => AgentGate.notify(text);
+const notice = (text: string) => AgentGate.notify(text);
 
-/** Whether `path` is an empty file, as Firefox's own placeholder test. @param {string} path */
-const isEmpty = (path) =>
+/** Whether `path` is an empty file, as Firefox's own placeholder test. */
+const isEmpty = (path: string) =>
   IOUtils.stat(path).then(
     (st) => st.size === 0,
     () => false,
@@ -370,9 +363,8 @@ const isEmpty = (path) =>
 /**
  * A refused download: its channel stopped, its part and placeholder deleted, and taken off the
  * downloads list (the notice says why, not Firefox's "blocked by parental controls").
- * @param {FirefoxDownload} download
  */
-async function discard(download) {
+async function discard(download: FirefoxDownload) {
   for (let i = 0; i < 400 && !download.stopped; i++) {
     await new Promise((r) => lazy.setTimeout(r, 25));
   }
@@ -401,20 +393,16 @@ async function discard(download) {
 /**
  * The question, before the saver runs (DownloadCore's Download.start awaits this hook):
  * true refuses the download.
- * @param {FirefoxDownload} download
- * @returns {Promise<boolean>}
  */
-async function admit(download) {
+async function admit(download: FirefoxDownload): Promise<boolean> {
   neutralise(download);
   const name = nameOf(download);
-  /** @param {Refusal} why */
-  const refuse = (why) => {
+  const refuse = (why: Refusal) => {
     notice(downloadRefusedNotice(name, why));
     discard(download);
     return true;
   };
-  /** @type {URL | null} */
-  let url = null;
+  let url: URL | null = null;
   try {
     url = new URL(download.source.url);
   } catch {
@@ -451,8 +439,7 @@ async function admit(download) {
   };
   const conn = connOf(download);
   // The cap while the question waits (decision 31 f): the bytes keep coming meanwhile.
-  /** @type {(() => void) | null} */
-  let withdraw = null;
+  let withdraw: (() => void) | null = null;
   let capped = false;
   const watch = lazy.setInterval(async () => {
     if ((await partSize(download)) > capBytes() && withdraw) {
@@ -460,7 +447,7 @@ async function admit(download) {
       withdraw();
     }
   }, WATCH_MS);
-  const options = { always: !!danger, onCancel: (/** @type {() => void} */ c) => (withdraw = c) };
+  const options = { always: !!danger, onCancel: (c: () => void) => (withdraw = c) };
   let outcome;
   try {
     outcome =
@@ -496,9 +483,8 @@ async function admit(download) {
  * placeholder Firefox made at its name are deleted before the verdict returns, so nothing of it
  * is left once the download has stopped. Firefox itself keeps the placeholder (its
  * shouldKeepBlockedData is true for Firefox's app ID and takes no download to answer per file).
- * @param {FirefoxDownload} download @param {Refusal} why
  */
-async function block(download, why) {
+async function block(download: FirefoxDownload, why: Refusal) {
   const t = tracked.get(download);
   if (t) t.refused = true;
   const { partFilePath, path } = download.target;
@@ -518,9 +504,8 @@ async function block(download, why) {
 
 /**
  * What the finished file is (decision 31 d): its first bytes, and a zip's names.
- * @param {string} path @returns {Promise<Danger | null>}
  */
-async function contentDanger(path) {
+async function contentDanger(path: string): Promise<Danger | null> {
   const size = (await IOUtils.stat(path)).size ?? 0;
   const head = await IOUtils.read(path, { maxBytes: Math.min(size, HEAD_BYTES) });
   const byBytes = dangerousContent(head);
@@ -540,9 +525,8 @@ async function contentDanger(path) {
 
 /**
  * Whether a file is owned by someone else: a no-op chmod fails on another's.
- * @param {string} path
  */
-async function ownedByAnother(path) {
+async function ownedByAnother(path: string) {
   try {
     const { permissions } = await IOUtils.stat(path);
     await IOUtils.setPermissions(path, permissions, false);
@@ -556,11 +540,13 @@ async function ownedByAnother(path) {
  * The first of `paths` that is a regular file (and executable, when asked) another user (root)
  * owns, that the user cannot write, in a folder the user cannot write: a scanner or config
  * the user's own processes cannot replace. Never one found on PATH. Null when there is none.
- * @param {readonly string[]} paths @param {boolean} trusted  test-only: skip the ownership
- *   and write checks @param {boolean} [executable]
- * @returns {Promise<string | null>}
+ * @param trusted test-only: skip the ownership and write checks
  */
-async function findSystemFile(paths, trusted, executable = true) {
+async function findSystemFile(
+  paths: readonly string[],
+  trusted: boolean,
+  executable: boolean = true,
+): Promise<string | null> {
   for (const path of paths) {
     try {
       const file = new lazy.FileUtils.File(path);
@@ -583,6 +569,9 @@ function findClam() {
   return findSystemFile(hook?.paths ?? CLAM_PATHS, !!hook?.trusted);
 }
 
+/** A file's type, owner and permission bits (socketOwner). */
+type FileOwner = { isSocket: boolean; isLink: boolean; uid: number; mode: number };
+
 /** lstat's symbol in libSystem by architecture (XPCOMABI's first part): on x86_64 the plain
  * `lstat` takes the old 32-bit-inode struct; on arm64 there is only the 64-bit-inode one. */
 const LSTAT = { aarch64: "lstat", x86_64: "lstat$INODE64" };
@@ -593,10 +582,8 @@ const LSTAT = { aarch64: "lstat", x86_64: "lstat$INODE64" };
  * no-op chmod of `ownedByAnother` proves only "not the user's", not "root or clamav". Linux
  * uses statx(2), macOS lstat(2); any other system gives null, so clamd is not used there. A
  * symlink is not followed, so it never counts as a socket.
- * @param {string} path
- * @returns {{ isSocket: boolean, isLink: boolean, uid: number, mode: number } | null}
  */
-function socketOwner(path) {
+function socketOwner(path: string): FileOwner | null {
   const os = Services.appinfo.OS;
   if (os === "Linux") return statxOwner(path);
   if (os === "Darwin") return lstatOwner(path);
@@ -607,13 +594,10 @@ function socketOwner(path) {
  * statx(2) from glibc. statx is used, not stat, because struct statx has one layout on every
  * architecture (linux/include/uapi/linux/stat.h), where struct stat differs between x86_64 and
  * aarch64.
- * @param {string} path
- * @returns {{ isSocket: boolean, isLink: boolean, uid: number, mode: number } | null}
  */
-function statxOwner(path) {
+function statxOwner(path: string): FileOwner | null {
   const ctypes = lazy.ctypes;
-  /** @type {CLibrary | undefined} */
-  let libc;
+  let libc: CLibrary | undefined;
   try {
     libc = ctypes.open("libc.so.6");
     const Statx = new ctypes.StructType("statx", [
@@ -666,18 +650,15 @@ function statxOwner(path) {
  * st_dev (int32), st_mode (uint16), st_nlink (uint16), st_ino (uint64), st_uid (uint32),
  * st_gid (uint32), then fields this does not read. An architecture not in LSTAT, or a struct
  * of another size, gives null.
- * @param {string} path
- * @returns {{ isSocket: boolean, isLink: boolean, uid: number, mode: number } | null}
  */
-function lstatOwner(path) {
+function lstatOwner(path: string): FileOwner | null {
   const ctypes = lazy.ctypes;
-  /** @type {CLibrary | undefined} */
-  let libc;
+  let libc: CLibrary | undefined;
   try {
     // XPCOMABI throws when it is not known.
     const arch = Services.appinfo.XPCOMABI.split("-")[0] ?? "";
     if (!Object.hasOwn(LSTAT, arch)) return null;
-    const symbol = LSTAT[/** @type {keyof typeof LSTAT} */ (arch)];
+    const symbol = LSTAT[arch as keyof typeof LSTAT];
     // An absolute path: for a bare name dyld also searches the working directory, so a
     // libSystem.B.dylib planted where Vimma starts would run. This one is in the shared cache.
     libc = ctypes.open("/usr/lib/libSystem.B.dylib");
@@ -714,15 +695,12 @@ function lstatOwner(path) {
  * `path` is not a link or cannot be read. nsIFile's `target` follows every link of a chain to its
  * end, which hides the links between, and an agent CLI's checks judge each link on the way
  * (docs/specs/builtin-agent-cli.md C4). Linux and macOS only, as `socketOwner` is.
- * @param {string} path
- * @returns {string | null}
  */
-function readLink(path) {
+function readLink(path: string): string | null {
   const os = Services.appinfo.OS;
   if (os !== "Linux" && os !== "Darwin") return null;
   const ctypes = lazy.ctypes;
-  /** @type {CLibrary | undefined} */
-  let libc;
+  let libc: CLibrary | undefined;
   try {
     // An absolute path on macOS, as in lstatOwner: dyld searches the working directory too.
     libc = ctypes.open(os === "Linux" ? "libc.so.6" : "/usr/lib/libSystem.B.dylib");
@@ -743,7 +721,7 @@ function readLink(path) {
     const bytes = new Uint8Array(n);
     const view = ctypes.cast(buf, ctypes.uint8_t.array(size));
     // Within its length: js-ctypes throws past it.
-    for (let i = 0; i < n; i++) bytes[i] = /** @type {number} */ (view[i]);
+    for (let i = 0; i < n; i++) bytes[i] = view[i] as number;
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch (e) {
     console.error("vimma: readlink failed", e);
@@ -756,9 +734,8 @@ function readLink(path) {
 /**
  * clamdscan, when clamd can be used (decision 45): a system clamdscan, a system clamd.conf
  * that `clamdConfig` accepts, and its socket owned by root or clamav. Null otherwise.
- * @returns {Promise<{ path: string, conf: string } | null>}
  */
-async function findClamd() {
+async function findClamd(): Promise<{ path: string; conf: string } | null> {
   const hook = AgentDownloads._clamForTests;
   if (hook && !hook.clamd) return null;
   const trusted = !!hook?.trusted;
@@ -775,24 +752,25 @@ async function findClamd() {
   return { path, conf };
 }
 
-/**
- * @typedef {{ kind: "clean" } | { kind: "infected", signature: string }
- *   | { kind: "partial", reason: string } | { kind: "error", why: string }} ClamAnswer
- */
+type ClamAnswer =
+  | { kind: "clean" }
+  | { kind: "infected"; signature: string }
+  | { kind: "partial"; reason: string }
+  | { kind: "error"; why: string };
 
 /**
  * Run one of the scanners with arguments from `clamArguments`, `clamdArguments` or
  * `clamVersionArguments` (the only process Vimma starts, C2), its output read to the end
  * (stdout kept, stderr drained), within the time limit.
- * @param {string} program  from findClam or findClamd @param {string[]} args
- * @returns {Promise<{ exitCode: number, stdout: string } | "late" | null>}  null when it
- *   could not run
+ * @param program from findClam or findClamd
+ * @returns null when it could not run
  */
-async function runProgram(program, args) {
-  /** @type {ChildProcess | null} */
-  let started = null;
-  /** @type {number | undefined} */
-  let timer;
+async function runProgram(
+  program: string,
+  args: string[],
+): Promise<{ exitCode: number; stdout: string } | "late" | null> {
+  let started: ChildProcess | null = null;
+  let timer: number | undefined;
   try {
     const proc = await lazy.Subprocess.call({ command: program, arguments: args, stderr: "pipe" });
     started = proc;
@@ -813,8 +791,7 @@ async function runProgram(program, args) {
       return { exitCode, stdout };
     })();
     // Past the limit it is ended and not waited for: a child it left may hold the pipes open.
-    /** @type {Promise<null>} */
-    const late = new Promise((resolve) => {
+    const late: Promise<null> = new Promise((resolve) => {
       timer = lazy.setTimeout(() => resolve(null), ms);
     });
     run.catch(() => {});
@@ -832,9 +809,9 @@ async function runProgram(program, args) {
 
 /**
  * Why a scanner's definitions are too old to call a scan clean (decisions 43-44), or null.
- * @param {string} program @param {string[]} args  from clamVersionArguments
+ * @param args from clamVersionArguments
  */
-async function definitionsProblem(program, args) {
+async function definitionsProblem(program: string, args: string[]) {
   const run = await runProgram(program, args);
   const date = run && run !== "late" && run.exitCode === 0 ? clamDefinitionsDate(run.stdout) : null;
   const maxDays = McpHost.config?.clamavMaxAgeDays ?? DEFAULT_MAX_AGE_DAYS;
@@ -843,12 +820,10 @@ async function definitionsProblem(program, args) {
 
 /**
  * A scan's answer, from a run of `runProgram`.
- * @param {{ exitCode: number, stdout: string } | "late" | null} run
- * @returns {ClamAnswer}
  */
-function answer(run) {
+function answer(run: { exitCode: number; stdout: string } | "late" | null): ClamAnswer {
   if (run === "late") return { kind: "error", why: "ClamAV took too long" };
-  const verdict = run ? clamVerdict(run) : { kind: /** @type {const} */ ("error") };
+  const verdict = run ? clamVerdict(run) : { kind: "error" as const };
   return verdict.kind === "error" ? { kind: "error", why: "ClamAV failed" } : verdict;
 }
 
@@ -856,10 +831,8 @@ function answer(run) {
  * Scan `path`: with clamd when it can be used and its definitions are current, else with
  * clamscan (decision 45: any clamd failure, stale or undated definitions included, ends in a
  * full clamscan). Null when there is no scanner.
- * @param {string} path
- * @returns {Promise<{ verdict: ClamAnswer, stale: string | null } | null>}
  */
-async function scan(path) {
+async function scan(path: string): Promise<{ verdict: ClamAnswer; stale: string | null } | null> {
   const clamd = await findClamd();
   if (clamd && !(await definitionsProblem(clamd.path, clamVersionArguments(clamd.conf)))) {
     const verdict = answer(await runProgram(clamd.path, clamdArguments(clamd.conf, path)));
@@ -874,10 +847,9 @@ async function scan(path) {
 /**
  * The finished `.part`, before it gets its name (_checkReputationAndMove): the bytes, a second
  * question if they are dangerous and the first was not a `!`, then ClamAV.
- * @param {FirefoxDownload} download @param {DownloadIntegrationBase} base
  */
-async function check(download, base) {
-  const t = /** @type {Tracked} */ (tracked.get(download));
+async function check(download: FirefoxDownload, base: DownloadIntegrationBase) {
+  const t = tracked.get(download) as Tracked;
   const before = await base.shouldBlockForReputationCheck(download);
   if (before?.shouldBlock) return before;
   const path = download.target.partFilePath ?? download.target.path;
@@ -889,17 +861,17 @@ async function check(download, base) {
   if (size > capBytes()) return block(download, { kind: "cap", mb: capMb() });
   const danger = await contentDanger(path).catch((e) => {
     console.error("vimma: agent download check failed", e);
-    return { kind: /** @type {const} */ ("archive"), text: "a file Vimma could not read" };
+    return { kind: "archive" as const, text: "a file Vimma could not read" };
   });
   /**
    * Ask again, as the same agent (or the page), always: no grant covers it.
-   * @param {GateWhat} more  what this question adds to the download's
+   * @param more what this question adds to the download's
    */
-  const askAgain = (more) => {
+  const askAgain = (more: GateWhat) => {
     const what = { ...t.what, size, ...more };
     const options = { always: true };
     return AgentGate.isConnected(t.conn)
-      ? AgentGate.request(/** @type {string | number} */ (t.conn), DOWNLOAD_TOOL, what, options)
+      ? AgentGate.request(t.conn as string | number, DOWNLOAD_TOOL, what, options)
       : AgentGate.askPage(DOWNLOAD_TOOL, what, options);
   };
   // A `!` for one kind of danger is not one for another (security.md M13).
@@ -938,8 +910,7 @@ async function check(download, base) {
 
 /** Over the cap while it streams (decision 31 f): cancelled, its part removed. */
 const capView = {
-  /** @param {FirefoxDownload} download */
-  onDownloadChanged(download) {
+  onDownloadChanged(download: FirefoxDownload) {
     const t = tracked.get(download);
     if (!t || t.refused || download.stopped) return;
     if (download.currentBytes > capBytes() || download.totalBytes > capBytes()) {
@@ -950,11 +921,9 @@ const capView = {
   },
 };
 
-/** @param {DownloadIntegrationBase} base */
-const downloadOverride = (base) => ({
+const downloadOverride = (base: DownloadIntegrationBase) => ({
   __proto__: base,
-  /** @param {FirefoxDownload} download */
-  shouldBlockForParentalControls(download) {
+  shouldBlockForParentalControls(download: FirefoxDownload) {
     if (!isAgentDownload(download)) return base.shouldBlockForParentalControls(download);
     return admit(download).catch((e) => {
       console.error("vimma: agent download refused", e);
@@ -962,16 +931,14 @@ const downloadOverride = (base) => ({
       return true;
     });
   },
-  /** @param {FirefoxDownload} download */
-  shouldBlockForReputationCheck(download) {
+  shouldBlockForReputationCheck(download: FirefoxDownload) {
     if (!tracked.has(download)) return base.shouldBlockForReputationCheck(download);
     return check(download, base).catch((e) => {
       console.error("vimma: agent download check failed", e);
       return block(download, { kind: "danger", text: "a file Vimma could not check" });
     });
   },
-  /** @param {FirefoxDownload} download */
-  async downloadDone(download) {
+  async downloadDone(download: FirefoxDownload) {
     if (!isAgentDownload(download)) return base.downloadDone(download);
     // No exec bit, no one else (decision 31 c); and no desktop "recent files" entry.
     await IOUtils.setPermissions(download.target.path, 0o600);
@@ -986,8 +953,7 @@ const downloadOverride = (base) => ({
     );
     return undefined;
   },
-  /** @param {FirefoxDownload} download @param {unknown} options */
-  launchDownload(download, options) {
+  launchDownload(download: FirefoxDownload, options: unknown) {
     const dir = quarantineDir();
     if (isAgentDownload(download)) {
       notice(`agent downloads are never opened by Vimma: they are in ${displayDir(dir, home())}`);
@@ -1006,9 +972,8 @@ const DIALOG_CID = Components.ID("{6b1a3f3c-6c1e-4d73-9a4f-5f5a1e2b9c41}");
 
 /**
  * Whether a helper-app launcher's download comes from an agent tab.
- * @param {nsIHelperAppLauncher} launcher
  */
-function fromAgentTab(launcher) {
+function fromAgentTab(launcher: nsIHelperAppLauncher) {
   try {
     const bc = BrowsingContext.get(launcher.browsingContextId);
     return isAgentContainer(bc?.top?.originAttributes?.userContextId);
@@ -1020,9 +985,8 @@ function fromAgentTab(launcher) {
 /**
  * An agent tab's download is saved into the quarantine under its suggested name, without a
  * dialog (no "open with").
- * @param {nsIHelperAppLauncher} launcher @param {string} name @param {string} ext
  */
-async function saveToQuarantine(launcher, name, ext) {
+async function saveToQuarantine(launcher: nsIHelperAppLauncher, name: string, ext: string) {
   try {
     // Not usable: into the refusal folder, where the question refuses it.
     const dir = (await checkFolder()) ? refusedDir() : quarantineDir();
@@ -1050,20 +1014,21 @@ function wrapDialog() {
   const registrar = Components.manager.QueryInterface(Ci.nsIComponentRegistrar);
   const factory = {
     QueryInterface: ChromeUtils.generateQI(["nsIFactory"]),
-    /** @param {nsIJSIID<unknown>} iid @returns {unknown} */
-    createInstance(iid) {
+    createInstance(iid: nsIJSIID<unknown>): unknown {
       const inner = new lazy.nsUnknownContentTypeDialog();
       const dialog = {
         QueryInterface: ChromeUtils.generateQI(["nsIHelperAppLauncherDialog"]),
-        /** @param {nsIHelperAppLauncher} launcher @param {unknown} context @param {number} reason */
-        show(launcher, context, reason) {
+        show(launcher: nsIHelperAppLauncher, context: unknown, reason: number) {
           if (!fromAgentTab(launcher)) return inner.show(launcher, context, reason);
           return launcher.promptForSaveDestination();
         },
-        /** @param {nsIHelperAppLauncher} launcher @param {unknown} context @param {string} name
-         *  @param {string} ext
-         *  @param {boolean} force */
-        promptForSaveToFileAsync(launcher, context, name, ext, force) {
+        promptForSaveToFileAsync(
+          launcher: nsIHelperAppLauncher,
+          context: unknown,
+          name: string,
+          ext: string,
+          force: boolean,
+        ) {
           if (!fromAgentTab(launcher)) {
             return inner.promptForSaveToFileAsync(launcher, context, name, ext, force);
           }
@@ -1083,9 +1048,8 @@ function wrapDialog() {
  * so no saver runs and none of the integration hooks above see it. Its path is in the
  * quarantine and its source a urn:uuid, so isAgentDownload marks it and launchDownload refuses to
  * open it, in history after a restart too, whose entry keeps both.
- * @param {string} path @param {number} bytes @param {string} type
  */
-async function listSaved(path, bytes, type) {
+async function listSaved(path: string, bytes: number, type: string) {
   const download = await lazy.Downloads.createDownload({
     // An inert source: "go to the download's page" or "copy its link" in any list must not
     // open or hand on the file's own address (the review of agent-export Delivery 2). A urn:uuid
@@ -1114,12 +1078,14 @@ const savePart = () => `.vimma-save-${Services.uuid.generateUUID().toString().sl
  * `.part` (a dangerous file is refused and deleted, never allowed by a key), then moved to the
  * first free name of `prices.csv`, `prices (1).csv`, … without replacing a file, and listed as
  * a finished agent download. Throws, with the file deleted, on any refusal.
- * @param {{ name: string, text: string, bytes: number, type: string }} file  as checked
- * @param {{ dir: string, ask: (more: GateWhat) => Promise<{ allow: boolean }> }} where
- *   `dir`: the folder the question named; `ask`: the question again with `more`, under no grant
- * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
+ * @param file as checked
+ * @param where `dir`: the folder the question named; `ask`: the question again with `more`,
+ *   under no grant
  */
-async function writeSave(file, { dir, ask }) {
+async function writeSave(
+  file: { name: string; text: string; bytes: number; type: string },
+  { dir, ask }: { dir: string; ask: (more: GateWhat) => Promise<{ allow: boolean }> },
+): Promise<{ saved: string; scan: Tracked["scan"] }> {
   try {
     return await writeChecked(file, dir, ask);
   } catch (e) {
@@ -1133,13 +1099,13 @@ async function writeSave(file, { dir, ask }) {
 
 /**
  * writeSave's steps; any error but a SaveRefused is the disk's.
- * @param {{ name: string, text: string, bytes: number, type: string }} file @param {string} dir
- * @param {(more: GateWhat) => Promise<{ allow: boolean }>} ask
- * @returns {Promise<{ saved: string, scan: Tracked["scan"] }>}
  */
-async function writeChecked(file, dir, ask) {
-  /** @param {string} why */
-  const refuse = (why) => {
+async function writeChecked(
+  file: { name: string; text: string; bytes: number; type: string },
+  dir: string,
+  ask: (more: GateWhat) => Promise<{ allow: boolean }>,
+): Promise<{ saved: string; scan: Tracked["scan"] }> {
+  const refuse = (why: string) => {
     throw new SaveRefused(why);
   };
   const problem = await checkFolder();
@@ -1155,8 +1121,7 @@ async function writeChecked(file, dir, ask) {
     if (((await IOUtils.stat(part)).permissions & 0o777) !== 0o600) refuse("its mode is not 0600");
     const danger = await contentDanger(part);
     if (danger) refuse(`${danger.text}, not allowed`);
-    /** @type {Tracked["scan"]} */
-    let scanState = "none";
+    let scanState: Tracked["scan"] = "none";
     const scanned = await scan(part);
     if (scanned) {
       const { verdict, stale } = scanned;
@@ -1183,8 +1148,7 @@ async function writeChecked(file, dir, ask) {
       try {
         await IOUtils.write(target, bytes, { mode: "create" });
       } catch (e) {
-        if (/** @type {{ name?: unknown } | null} */ (e)?.name === "NoModificationAllowedError")
-          continue;
+        if ((e as { name?: unknown } | null)?.name === "NoModificationAllowedError") continue;
         // Any other error came after the exclusive open made the file, so it is ours: a part
         // written under the real name is not left behind.
         await IOUtils.remove(target, { ignoreAbsent: true }).catch(() => {});
@@ -1215,10 +1179,12 @@ export const AgentDownloads = {
    * Test-only: the clamscan candidates in place of CLAM_PATHS; `clamd`, clamdscan's in place
    * of CLAMD_PATHS and the config in place of CLAMD_CONF (no clamd without it); `trusted` skips
    * the ownership and write checks and the socket's (a test's fakes are the user's own).
-   * @type {{ paths: string[], trusted?: boolean,
-   *   clamd?: { paths: string[], conf: string } } | null}
    */
-  _clamForTests: null,
+  _clamForTests: null as {
+    paths: string[];
+    trusted?: boolean;
+    clamd?: { paths: string[]; conf: string };
+  } | null,
 
   /**
    * Test-only: forgets the folder's last check and the system downloads folder, so that a test
@@ -1229,8 +1195,8 @@ export const AgentDownloads = {
     downloadsFolder = null;
   },
 
-  /** Test-only: `socketOwner`. @param {string} path */
-  _socketOwnerForTests(path) {
+  /** Test-only: `socketOwner`. */
+  _socketOwnerForTests(path: string) {
     const s = socketOwner(path);
     return s && { isSocket: s.isSocket, uid: s.uid };
   },
@@ -1240,10 +1206,8 @@ export const AgentDownloads = {
    * symlinks not followed, or null when they cannot be read: an agent CLI's program and every
    * folder above it must be the user's or root's (docs/specs/builtin-agent-cli.md C4), and this
    * is the one place Vimma reads an owner (security.md C2).
-   * @param {string} path
-   * @returns {{ uid: number, mode: number, isLink: boolean } | null}
    */
-  ownerAndMode(path) {
+  ownerAndMode(path: string): { uid: number; mode: number; isLink: boolean } | null {
     const s = socketOwner(path);
     return s ? { uid: s.uid, mode: s.mode, isLink: s.isLink } : null;
   },
@@ -1285,9 +1249,8 @@ export const AgentDownloads = {
   /**
    * The folder a `vimma_save` writes to, checked now (M12): its path, how a question shows it,
    * and why it cannot be used, or null.
-   * @returns {Promise<{ dir: string, shown: string, problem: string | null }>}
    */
-  async saveFolder() {
+  async saveFolder(): Promise<{ dir: string; shown: string; problem: string | null }> {
     const problem = await checkFolder();
     const dir = quarantineDir();
     return { dir, shown: displayDir(dir, home()), problem };
@@ -1297,9 +1260,8 @@ export const AgentDownloads = {
    * The name a save of `name` would get now in `dir`: the first of `prices.csv`,
    * `prices (1).csv`, … not in use. The question shows it; the write takes the first free one
    * again, so a file made meanwhile is still never replaced.
-   * @param {string} dir @param {string} name
    */
-  async freeSaveName(dir, name) {
+  async freeSaveName(dir: string, name: string) {
     for (let n = 0; n < 10_000; n++) {
       const candidate = saveCandidate(name, n);
       if (!(await IOUtils.exists(PathUtils.join(dir, candidate)))) return candidate;
@@ -1317,9 +1279,8 @@ export const AgentDownloads = {
    * on (#1984). A user who never turns agents on gets no folder; a tab of the agent workspace
    * (checkForTab) and an agent download or save check it first all the same (admit,
    * saveToQuarantine, saveFolder).
-   * @returns {Promise<void>}
    */
-  async ensureQuarantine() {
+  async ensureQuarantine(): Promise<void> {
     if (!McpHost.config || !McpHost.state.enabled) return;
     await checkFolder().catch((e) => console.error("vimma: quarantine", e));
   },
@@ -1330,9 +1291,8 @@ export const AgentDownloads = {
    * download goes into it, even one opened without the dialog. True when a check ran and the
    * tabs' folders should be set again. With agents off, this is what makes the folder: an agent
    * tab is the first agent use.
-   * @returns {Promise<boolean>}
    */
-  checkForTab() {
+  checkForTab(): Promise<boolean> {
     if (!McpHost.config || folder?.dir === quarantineDir()) return Promise.resolve(false);
     tabCheck ??= checkFolder()
       .then(() => folder?.dir === quarantineDir())
@@ -1349,17 +1309,13 @@ export const AgentDownloads = {
   /**
    * An agent connection started loading `url` in this tab (agent-open): a download of that load,
    * soon after, is that connection's, and its grant covers it.
-   * @param {Element} browser @param {string | number} conn @param {string} url
    */
-  openedBy(browser, conn, url) {
+  openedBy(browser: Element, conn: string | number, url: string) {
     openers.set(browser, { conn, url, at: Date.now() });
   },
 
-  /**
-   * The tab showed a page: what it downloads from now on is the page's (security.md M11).
-   * @param {Element} browser
-   */
-  committed(browser) {
+  /** The tab showed a page: what it downloads from now on is the page's (security.md M11). */
+  committed(browser: Element) {
     openers.delete(browser);
   },
 };

@@ -5,7 +5,7 @@
 /**
  * Downloads from the agent workspace, pure (docs/specs/vimma-mcp.md, decision 31, sub-PR 2c):
  * what is dangerous (d) by name, type, first bytes and the names inside a zip; ClamAV's answer
- * (g); the quarantine folder (b); the notices (a, g). The browser's ctl/AgentDownloads.sys.mjs
+ * (g); the quarantine folder (b); the notices (a, g). The browser's ctl/AgentDownloads.sys.mts
  * reads the bytes and runs the checks; every byte here is the page's choice, so nothing here
  * throws on any input, and the zip lister only reads the central directory, never extracts.
  */

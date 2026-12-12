@@ -8,7 +8,7 @@
 // that Vimma can tell a string from a number and neutralise a formula), the checks of that text
 // before anything is asked (behaviour 9, decision 15), and the words of the question's values
 // and of the tool's result. The browser's part (the folder, the question, the write, the M13
-// checks) is in ctl/agent-commands.mjs and ctl/AgentDownloads.sys.mjs.
+// checks) is in ctl/agent-commands.mjs and ctl/AgentDownloads.sys.mts.
 
 import { formatBytes } from "./agent-downloads.ts";
 

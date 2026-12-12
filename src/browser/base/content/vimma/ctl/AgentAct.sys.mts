@@ -48,10 +48,11 @@ import { wrapUntrusted } from "../core/agent.mjs";
 import { NOT_LOADED, errorPageText, loadErrorOf } from "../core/load-errors.mjs";
 import { AgentActors } from "../actors/AgentActors.sys.mjs";
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
+import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
+import type { ActTarget, FillTarget } from "../core/agent-act.mjs";
+import type { SentFields } from "../core/agent-checkpoint.mjs";
 
-/** @import { HintTarget } from "../actors/VimmaActors.sys.mjs" */
-
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -76,44 +77,35 @@ const ANSWER_MS = 500;
 /** A dialog's text in the result, in code points (F11). */
 const DIALOG_TEXT_MAX = 200;
 /** The page dialogs a result names, by the prompt service's type (F11). */
-const DIALOGS = /** @type {Record<string, string>} */ ({
+const DIALOGS = {
   alert: "alert",
   alertCheck: "alert",
   confirm: "confirm",
   confirmCheck: "confirm",
   confirmEx: "confirm",
   prompt: "prompt",
-});
+} as Record<string, string>;
 
 /**
  * `v`'s property `key`, or undefined when `v` is no object or has none: a dialog's subject is
  * commonDialog.xhtml's window (CommonDialog.sys.mjs notifies with its `ui.prompt`), whose
  * `Dialog` holds the prompt's arguments, read as the page gave them.
- * @param {unknown} v @param {string} key
- * @returns {unknown}
  */
-const fieldOf = (v, key) =>
-  typeof v === "object" && v !== null ? /** @type {unknown} */ (Reflect.get(v, key)) : undefined;
+const fieldOf = (v: unknown, key: string): unknown =>
+  typeof v === "object" && v !== null ? (Reflect.get(v, key) as unknown) : undefined;
 
-/** @param {number} ms */
-const sleep = (ms) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => lazy.setTimeout(resolve, ms));
 
-/**
- * `promise`, or `fallback` after `ms`.
- * @template T
- * @param {Promise<T>} promise @param {T} fallback @param {number} ms
- * @returns {Promise<T>}
- */
-const bounded = (promise, fallback, ms) => Promise.race([promise, sleep(ms).then(() => fallback)]);
+/** `promise`, or `fallback` after `ms`. */
+const bounded = <T,>(promise: Promise<T>, fallback: T, ms: number): Promise<T> =>
+  Promise.race([promise, sleep(ms).then(() => fallback)]);
 
 /**
  * Resolves at the first of: a progress event of `browser`'s page (a load starting, committing
  * or stopping, a location change), `ms` passing, or `wake` resolving; so a wait reacts to a
  * load at once without asking the tab every few milliseconds.
- * @param {MozTabBrowser} browser @param {number} ms @param {Promise<unknown>} [wake]
- * @returns {Promise<void>}
  */
-function nextEvent(browser, ms, wake) {
+function nextEvent(browser: MozTabBrowser, ms: number, wake?: Promise<unknown>): Promise<void> {
   // documentGlobal, not ownerGlobal: Firefox renamed it, and the old name reads undefined.
   const tabs = browser.documentGlobal?.gBrowser;
   return new Promise((resolve) => {
@@ -128,8 +120,8 @@ function nextEvent(browser, ms, wake) {
       resolve();
     };
     const listener = {
-      onStateChange: (/** @type {MozBrowser} */ b) => b === browser && done(),
-      onLocationChange: (/** @type {MozBrowser} */ b) => b === browser && done(),
+      onStateChange: (b: MozBrowser) => b === browser && done(),
+      onLocationChange: (b: MozBrowser) => b === browser && done(),
     };
     timer = lazy.setTimeout(done, Math.max(0, ms));
     try {
@@ -143,9 +135,8 @@ function nextEvent(browser, ms, wake) {
 
 /**
  * A URI's site, its registrable domain (eTLD+1, mcp-drive D18); its host when it has none.
- * @param {nsIURI | null | undefined} uri
  */
-function uriSite(uri) {
+function uriSite(uri: nsIURI | null | undefined) {
   try {
     return Services.eTLD.getBaseDomain(uri);
   } catch {
@@ -153,8 +144,8 @@ function uriSite(uri) {
   }
 }
 
-/** A URI's host, or "" for one without a host. @param {nsIURI | null | undefined} uri */
-function uriHost(uri) {
+/** A URI's host, or "" for one without a host. */
+function uriHost(uri: nsIURI | null | undefined) {
   try {
     return String(uri?.host ?? "");
   } catch {
@@ -166,10 +157,9 @@ function uriHost(uri) {
  * The host of a frame of another site than the tab's page, or "" when there is no frame, it is of
  * the same site, or either has no host (about:blank and about:srcdoc frames take their parent's
  * origin; data: and blob: frames name none), so that the tab's host is named as before.
- * @param {WindowGlobalParent | null | undefined} wg the frame's document, or none
- * @param {nsIURI | null} tabUri
+ * @param wg the frame's document, or none
  */
-function otherSiteHost(wg, tabUri) {
+function otherSiteHost(wg: WindowGlobalParent | null | undefined, tabUri: nsIURI | null) {
   try {
     const frameUri = wg?.documentURI;
     const host = uriHost(frameUri);
@@ -183,12 +173,10 @@ function otherSiteHost(wg, tabUri) {
 /**
  * Where a link a click would follow goes, against the tab's page (F10): another site, or not a
  * web page at all. `javascript:` runs in the page and loads nothing, so it counts as neither.
- * @param {MozTabBrowser} browser @param {string | undefined} href
  */
-function linkWhere(browser, href) {
+function linkWhere(browser: MozTabBrowser, href: string | undefined) {
   if (href === undefined) return { crossSite: false, otherScheme: false };
-  /** @type {nsIURI} */
-  let uri;
+  let uri: nsIURI;
   try {
     uri = Services.io.newURI(href);
   } catch {
@@ -208,15 +196,12 @@ function linkWhere(browser, href) {
  * (`linkWhere`), so that the list tells the agent which links `vimma_activate` refuses. The host
  * is the ASCII one, so that a name spelled in look-alike letters reads as what it is; the scheme
  * is the parsed URL's, never words of the page's href.
- * @param {MozTabBrowser} browser @param {string | undefined} href
- * @returns {string | undefined}
  */
-function linkSite(browser, href) {
+function linkSite(browser: MozTabBrowser, href: string | undefined): string | undefined {
   if (href === undefined) return undefined;
   const { crossSite, otherScheme } = linkWhere(browser, href);
   if (!crossSite && !otherScheme) return undefined;
-  /** @type {nsIURI} */
-  let uri;
+  let uri: nsIURI;
   try {
     uri = Services.io.newURI(href);
   } catch {
@@ -229,30 +214,28 @@ function linkSite(browser, href) {
 /**
  * Each tab's running click, so that two calls on one tab never share its mark: the next waits
  * for the last to settle (F16).
- * @type {WeakMap<MozBrowser, Promise<unknown>>}
  */
-const running = new WeakMap();
+const running: WeakMap<MozBrowser, Promise<unknown>> = new WeakMap();
 
-/** @param {MozBrowser} browser  the top document's id */
-const docOf = (browser) => browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
+/** The top document's id. */
+const docOf = (browser: MozBrowser) =>
+  browser.browsingContext?.currentWindowGlobal?.innerWindowId ?? 0;
 
-/** @param {unknown} s  well-formed, so the reply is one line vimma-ctl's parser takes */
-const wf = (s) => String(s ?? "").toWellFormed();
+/** @param s well-formed, so the reply is one line vimma-ctl's parser takes */
+const wf = (s: unknown) => String(s ?? "").toWellFormed();
 
 /**
  * A web page (mcp-drive D12): a tab moved into the agent workspace may show a file, about: or
  * the start page, which is not the agent's to act on.
- * @param {nsIPrincipal | null | undefined} principal
  */
-const onTheWeb = (principal) =>
+const onTheWeb = (principal: nsIPrincipal | null | undefined) =>
   !!principal?.isContentPrincipal && (principal.schemeIs("http") || principal.schemeIs("https"));
 
 /**
  * A document's site, from its principal (mcp-drive D18): a srcdoc or about:blank frame inherits
  * its parent's, which its URI does not say. Empty when it has none.
- * @param {nsIPrincipal | null | undefined} principal
  */
-function siteOf(principal) {
+function siteOf(principal: nsIPrincipal | null | undefined) {
   try {
     return String(principal?.baseDomain || principal?.host || "");
   } catch {
@@ -260,8 +243,8 @@ function siteOf(principal) {
   }
 }
 
-/** @param {nsIPrincipal | null | undefined} principal  its host, or "" */
-function hostOf(principal) {
+/** The principal's host, or "". */
+function hostOf(principal: nsIPrincipal | null | undefined) {
   try {
     return String(principal?.asciiHost ?? "");
   } catch {
@@ -269,32 +252,55 @@ function hostOf(principal) {
   }
 }
 
-/**
- * @typedef {{ refused: string, filled: number, changed?: boolean, navigated?: boolean,
- *   blocked?: string }
- *   | { filled: number, reset?: string[], navigated: boolean, loading: boolean,
- *   dialog?: { type: string, text: string }, blocked?: string, stopped?: "in-use" }} FillResult
- */
+type FillResult =
+  | { refused: string; filled: number; changed?: boolean; navigated?: boolean; blocked?: string }
+  | {
+      filled: number;
+      reset?: string[];
+      navigated: boolean;
+      loading: boolean;
+      dialog?: { type: string; text: string };
+      blocked?: string;
+      stopped?: "in-use";
+    };
 
-/** @param {MozBrowser} browser  its top document and URL now */
-const pageOf = (browser) => ({ doc: docOf(browser), url: String(browser.currentURI?.spec ?? "") });
+/** A field `fill` sets: its label, element, value, and what the question showed of it. */
+type FillStep = {
+  label: string;
+  target: HintTarget;
+  value: string | boolean;
+  expect: { field: string; type: string | null };
+};
+type FillAsked = {
+  submit: {
+    by: "click" | "form";
+    target: HintTarget;
+    submit: { method: string; action: string };
+  } | null;
+  inUse: () => boolean;
+  still: () => boolean;
+};
 
-/** @param {MozBrowser} browser  its top document's title now, as the tab and the result show it */
-const titleOf = (browser) => String(browser.contentTitle ?? "");
+/** The browser's top document and URL now. */
+const pageOf = (browser: MozBrowser) => ({
+  doc: docOf(browser),
+  url: String(browser.currentURI?.spec ?? ""),
+});
+
+/** The browser's top document's title now, as the tab and the result show it. */
+const titleOf = (browser: MozBrowser) => String(browser.contentTitle ?? "");
 
 /**
  * Watches for a tab-modal dialog the page of `browser` opens (F11): the first one's type and
  * text, inside the untrusted-content delimiters.
- * @param {MozTabBrowser} browser
  */
-function watchDialogs(browser) {
+function watchDialogs(browser: MozTabBrowser) {
   const top = browser.browsingContext;
-  const seen = {
-    /** @type {{ type: string, text: string } | null} */
+  const seen: { dialog: { type: string; text: string } | null; stop: () => void } = {
     dialog: null,
     stop: () => Services.obs.removeObserver(observer, "common-dialog-loaded"),
   };
-  const observer = (/** @type {unknown} */ subject) => {
+  const observer = (subject: unknown) => {
     try {
       const args = fieldOf(fieldOf(subject, "Dialog"), "args") ?? fieldOf(subject, "args");
       const owner = fieldOf(args, "owningBrowsingContext");
@@ -314,11 +320,14 @@ function watchDialogs(browser) {
 /**
  * The page after an agent's step: whether a new document loaded and is still loading, the
  * dialog it opened, the first submission Vimma stopped, and why the wait stopped early.
- * @param {MozTabBrowser} browser @param {{ doc: number }} before
- * @param {{ type: string, text: string } | null} dialog @param {string[]} blocked
- * @param {"in-use" | undefined} stopped
  */
-function afterStep(browser, before, dialog, blocked, stopped) {
+function afterStep(
+  browser: MozTabBrowser,
+  before: { doc: number },
+  dialog: { type: string; text: string } | null,
+  blocked: string[],
+  stopped: "in-use" | undefined,
+) {
   return {
     navigated: docOf(browser) !== before.doc,
     loading: !!browser.webProgress?.isLoadingDocument,
@@ -333,9 +342,9 @@ export const AgentAct = {
    * Asks the top document of `browser` whether it is ready (AgentActors.agentQuiet with
    * `ready`), bounded in the parent as well: a page that busy-loops holds its own process, and
    * with it the child's limits, but never the call past `until`.
-   * @param {MozTabBrowser} browser @param {number} until  ms since the epoch
+   * @param until ms since the epoch
    */
-  askReady(browser, until) {
+  askReady(browser: MozTabBrowser, until: number) {
     return bounded(
       AgentActors.agentQuiet(browser.browsingContext, {
         ready: true,
@@ -355,19 +364,21 @@ export const AgentAct = {
    * not changed for a moment since (AGENT_WAITS.readyQuiet, at most readyBusy). A page that
    * says it is complete while the tab still loads is the one before a load on its way, so the
    * wait goes on to the next. Never past `until`.
-   * @param {MozTabBrowser} browser
-   * @param {(wg: WindowGlobalParent) => boolean} accept  whether the top document is the page
-   *   waited for
-   * @param {number} until  ms since the epoch
-   * @returns {Promise<boolean>} whether it was ready in time
+   * @param accept whether the top document is the page waited for
+   * @param until ms since the epoch
+   * @returns whether it was ready in time
    */
-  async ready(browser, accept, until) {
-    /** @type {WindowGlobalParent | null} the document last asked whether it is ready */
-    let asked = null;
-    /** @type {WindowGlobalParent | null} the document that answered it is ready */
-    let readyDoc = null;
-    /** @type {Promise<unknown> | undefined} the pending answer, which wakes the wait once */
-    let wake;
+  async ready(
+    browser: MozTabBrowser,
+    accept: (wg: WindowGlobalParent) => boolean,
+    until: number,
+  ): Promise<boolean> {
+    /** the document last asked whether it is ready */
+    let asked: WindowGlobalParent | null = null;
+    /** the document that answered it is ready */
+    let readyDoc: WindowGlobalParent | null = null;
+    /** the pending answer, which wakes the wait once */
+    let wake: Promise<unknown> | undefined;
     for (;;) {
       const wg = browser.browsingContext?.currentWindowGlobal;
       if (wg && accept(wg)) {
@@ -395,17 +406,29 @@ export const AgentAct = {
    * question shows when it may (C7): the tab's page shows a payment card field in any frame, or
    * the control the step presses has a pay phrase in its text, accessible name, title or value.
    * Nothing on the page changes.
-   * @param {MozTabBrowser} browser
-   * @param {{ target?: HintTarget | null, by?: "click" | "form", text?: string,
-   *   keys?: string, frame?: WindowGlobalParent | null }} step  `target`: the element of the agent's `vimma_elements`
-   *   it presses (`form`: through its form's default button); `text`: what the control says, as
-   *   the parent knows it (a link of `f`'s list); `keys`: a key step's keys, shown when there is
-   *   no text; `frame`: the WindowGlobalParent of a link of `f`'s list, which has no `target`
-   * @returns {Promise<{ text: string, site: string, top?: string, total?: string,
-   *   keys?: string } | null>}  `site`: the host of the control's frame; `top`: the tab's host,
-   *   when that frame is of another site
+   * @param step `target`: the element of the agent's `vimma_elements` it presses (`form`:
+   *   through its form's default button); `text`: what the control says, as the parent knows it
+   *   (a link of `f`'s list); `keys`: a key step's keys, shown when there is no text; `frame`:
+   *   the WindowGlobalParent of a link of `f`'s list, which has no `target`
+   * @returns `site`: the host of the control's frame; `top`: the tab's host, when that frame is
+   *   of another site
    */
-  async payment(browser, { target = null, by = "click", text = "", keys = "", frame = null }) {
+  async payment(
+    browser: MozTabBrowser,
+    {
+      target = null,
+      by = "click",
+      text = "",
+      keys = "",
+      frame = null,
+    }: {
+      target?: HintTarget | null;
+      by?: "click" | "form";
+      text?: string;
+      keys?: string;
+      frame?: WindowGlobalParent | null;
+    },
+  ): Promise<{ text: string; site: string; top?: string; total?: string; keys?: string } | null> {
     const [cards, info] = await Promise.all([
       AgentActors.agentCards(browser, COLLECT_TIMEOUT_MS),
       target
@@ -441,9 +464,8 @@ export const AgentAct = {
    * What the agent's fills left in the document of `target`, for the question of a click a
    * script may send them from (docs/specs/agent-typed-sends.md Y1, Y2), or null when the page
    * did not say in time.
-   * @param {HintTarget} target
    */
-  async typed(target) {
+  async typed(target: HintTarget) {
     const typed = await bounded(AgentActors.agentTyped(target), null, COLLECT_TIMEOUT_MS);
     if (!typed) return null;
     return {
@@ -459,9 +481,8 @@ export const AgentAct = {
   /**
    * The password and payment card fields `browser`'s page shows, for a show's or a payment's
    * question (docs/specs/agent-task-sites.md T7).
-   * @param {MozBrowser} browser
    */
-  secretFields(browser) {
+  secretFields(browser: MozBrowser) {
     return AgentActors.agentSecretFields(browser, COLLECT_TIMEOUT_MS);
   },
 
@@ -469,10 +490,12 @@ export const AgentAct = {
    * What a submission by the control `target` presses sends, for its question (docs/specs/
    * mcp-checkpoints.md Behaviour 4), or null when the page did not say in time; `skip`: the
    * fields the same call fills, which its question shows with their new values.
-   * @param {HintTarget} target @param {"click" | "form"} by @param {HintTarget[]} [skip]
-   * @returns {Promise<import("../core/agent-checkpoint.mjs").SentFields | null>}
    */
-  async sent(target, by, skip = []) {
+  async sent(
+    target: HintTarget,
+    by: "click" | "form",
+    skip: HintTarget[] = [],
+  ): Promise<SentFields | null> {
     const ids = skip.filter((t) => t.bc === target.bc && t.gen === target.gen).map((t) => t.id);
     const sent = await bounded(AgentActors.agentSent(target, by, ids), null, COLLECT_TIMEOUT_MS);
     if (!sent) return null;
@@ -489,10 +512,12 @@ export const AgentAct = {
   /**
    * The element a label names, as it is now, if an agent may click it (F4, F9, F10; security.md
    * M29): what the question shows, or why it is refused. Nothing on the page changes.
-   * @param {MozTabBrowser} browser @param {HintTarget} target @param {string} label
-   * @returns {Promise<{ element: import("../core/agent-act.mjs").ActTarget } | { refused: string }>}
    */
-  async clickable(browser, target, label) {
+  async clickable(
+    browser: MozTabBrowser,
+    target: HintTarget,
+    label: string,
+  ): Promise<{ element: ActTarget } | { refused: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
       return { refused: "elements are clicked only on http and https pages" };
     }
@@ -520,10 +545,11 @@ export const AgentAct = {
    * element listed; nothing else about it is refused, since a hover does none of what makes
    * clicking a field, a file input, a disabled control or a link to another site dangerous.
    * What the question shows. Nothing on the page changes.
-   * @param {MozTabBrowser} browser @param {HintTarget} target
-   * @returns {Promise<{ element: { kind: string, text: string } } | { refused: string }>}
    */
-  async hoverable(browser, target) {
+  async hoverable(
+    browser: MozTabBrowser,
+    target: HintTarget,
+  ): Promise<{ element: { kind: string; text: string } } | { refused: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
       return { refused: "elements are hovered only on http and https pages" };
     }
@@ -547,16 +573,30 @@ export const AgentAct = {
    * `clickable` said it may be and the user allowed it, then waits for a page the click started
    * (up to 20 s), a dialog it opened, or the user starting to use the tab; when none came, what
    * changed in place (`changed`).
-   * @param {MozTabBrowser} browser @param {HintTarget} target
-   * @param {{ submit: { method: string, action: string } | null, href: string | null,
-   *   inUse: () => boolean, hover?: boolean, still?: () => boolean }} asked  `submit`: the
-   *   submission the question named; `hover`: hover the element instead (docs/specs/hover.md
-   *   decision 9); `still`: whether it may still run
-   * @returns {Promise<{ refused: string, blocked?: string } | { navigated: boolean,
-   *   loading: boolean, dialog?: { type: string, text: string }, blocked?: string,
-   *   stopped?: "in-use", changed?: string[] }>}
+   * @param asked `submit`: the submission the question named; `hover`: hover the element
+   *   instead (docs/specs/hover.md decision 9); `still`: whether it may still run
    */
-  activate(browser, target, asked) {
+  activate(
+    browser: MozTabBrowser,
+    target: HintTarget,
+    asked: {
+      submit: { method: string; action: string } | null;
+      href: string | null;
+      inUse: () => boolean;
+      hover?: boolean;
+      still?: () => boolean;
+    },
+  ): Promise<
+    | { refused: string; blocked?: string }
+    | {
+        navigated: boolean;
+        loading: boolean;
+        dialog?: { type: string; text: string };
+        blocked?: string;
+        stopped?: "in-use";
+        changed?: string[];
+      }
+  > {
     const last = running.get(browser) ?? Promise.resolve();
     const run = last.then(() => this.activateNow(browser, target, asked));
     running.set(
@@ -568,22 +608,40 @@ export const AgentAct = {
 
   /**
    * `activate`, once no other click runs on the tab.
-   * @param {MozTabBrowser} browser @param {HintTarget} target
-   * @param {{ submit: { method: string, action: string } | null, href: string | null,
-   *   inUse: () => boolean, hover?: boolean, still?: () => boolean, typed?: number }} asked
-   *   `typed`: the generation of the document's typed fields the question showed
-   *   (docs/specs/agent-typed-sends.md Y4); `hover`: an
-   *   agent's hover of the element (docs/specs/hover.md decision 9) in place of the click, waited
-   *   for and reported the same way; `still`: whether it may still run, checked just before
-   * @returns {Promise<{ refused: string, blocked?: string } | { navigated: boolean,
-   *   loading: boolean, dialog?: { type: string, text: string }, blocked?: string,
-   *   stopped?: "in-use", changed?: string[] }>}
+   * @param asked `typed`: the generation of the document's typed fields the question showed
+   *   (docs/specs/agent-typed-sends.md Y4); `hover`: an agent's hover of the element
+   *   (docs/specs/hover.md decision 9) in place of the click, waited for and reported the same
+   *   way; `still`: whether it may still run, checked just before
    */
   async activateNow(
-    browser,
-    target,
-    { submit, href, inUse, hover = false, still = () => true, typed },
-  ) {
+    browser: MozTabBrowser,
+    target: HintTarget,
+    {
+      submit,
+      href,
+      inUse,
+      hover = false,
+      still = () => true,
+      typed,
+    }: {
+      submit: { method: string; action: string } | null;
+      href: string | null;
+      inUse: () => boolean;
+      hover?: boolean;
+      still?: () => boolean;
+      typed?: number;
+    },
+  ): Promise<
+    | { refused: string; blocked?: string }
+    | {
+        navigated: boolean;
+        loading: boolean;
+        dialog?: { type: string; text: string };
+        blocked?: string;
+        stopped?: "in-use";
+        changed?: string[];
+      }
+  > {
     const before = { ...pageOf(browser), title: titleOf(browser) };
     // A hover is marked too, with no submission allowed: one its handlers try is stopped (M67).
     const marked = await bounded(AgentActors.agentMark(browser, submit), false, COLLECT_TIMEOUT_MS);
@@ -648,36 +706,37 @@ export const AgentAct = {
    * wait at once (`skipped`): the page changed the element as it was pressed, and the
    * allowance must close before the page can put it back and submit by itself. An address
    * changed in place (history.pushState, a fragment) waits a tick for a load, then settles too.
-   * @param {MozTabBrowser} browser @param {{ doc: number, url: string }} before
-   * @param {{ dialog: { type: string, text: string } | null }} dialogs
-   * @param {() => boolean} inUse
-   * @param {HintTarget | null} [step]  the element the child clicks or submits after its reply;
-   *   null when the step had run before its reply
-   * @returns {Promise<"in-use" | "skipped" | undefined>}
+   * @param step the element the child clicks or submits after its reply; null when the step had
+   *   run before its reply
    */
-  async waitForPage(browser, before, dialogs, inUse, step = null) {
+  async waitForPage(
+    browser: MozTabBrowser,
+    before: { doc: number; url: string },
+    dialogs: { dialog: { type: string; text: string } | null },
+    inUse: () => boolean,
+    step: HintTarget | null = null,
+  ): Promise<"in-use" | "skipped" | undefined> {
     const start = Date.now();
     const deadline = start + LOAD_TIMEOUT_MS;
     let started = false;
     /** When the step ran in the page's process (0: not yet). */
     let ranAt = step ? 0 : start;
     let withdrawn = false;
-    /** @type {Promise<unknown> | null} the step's frame settling, once asked */
-    let settling = null;
+    /** the step's frame settling, once asked */
+    let settling: Promise<unknown> | null = null;
     let settled = false;
-    /** @type {WindowGlobalParent | null} the new document last asked whether it is ready */
-    let asked = null;
+    /** the new document last asked whether it is ready */
+    let asked: WindowGlobalParent | null = null;
     let ready = false;
     /** When the address was first seen changed in place with no load (0: not seen). */
     let inPlaceAt = 0;
-    /** @type {Promise<unknown> | undefined} what wakes the wait besides the tab's progress */
-    let wake;
+    /** what wakes the wait besides the tab's progress */
+    let wake: Promise<unknown> | undefined;
     /**
      * `p` wakes the wait once, when it settles: a promise that has settled already would wake
      * every turn in a microtask and starve the event loop the load needs.
-     * @param {Promise<unknown>} p
      */
-    const arm = (p) => {
+    const arm = (p: Promise<unknown>) => {
       const w = p.then(() => {
         if (wake === w) wake = undefined;
       });
@@ -776,9 +835,8 @@ export const AgentAct = {
    * Resolves once the frame of the step's element (the tab's top frame when there is none) has
    * settled (core AGENT_WAITS: quiet, still, busy). A frame that cannot say, having no actor or
    * no longer its document, is given the time a page that changed nothing would be.
-   * @param {MozTabBrowser} browser @param {HintTarget | null} step @param {number} until
    */
-  async settle(browser, step, until) {
+  async settle(browser: MozTabBrowser, step: HintTarget | null, until: number) {
     const from = Date.now();
     const bc = step && step.bc.currentWindowGlobal === step.wg ? step.bc : browser.browsingContext;
     // Bounded here too: the child's own limits hold only while its page lets its process run.
@@ -804,12 +862,13 @@ export const AgentAct = {
    * document's title and address are compared here (#1791): the result shows both, so a click
    * that changed only one of them must not read as one that did nothing. Null when a page or a
    * dialog of the browser came instead, or the frame cannot say.
-   * @param {MozTabBrowser} browser @param {{ doc: number, url: string, title: string }} before
-   * @param {{ dialog: { type: string, text: string } | null }} dialogs
-   * @param {HintTarget} target
-   * @returns {Promise<string[] | null>}
    */
-  async changesAfter(browser, before, dialogs, target) {
+  async changesAfter(
+    browser: MozTabBrowser,
+    before: { doc: number; url: string; title: string },
+    dialogs: { dialog: { type: string; text: string } | null },
+    target: HintTarget,
+  ): Promise<string[] | null> {
     // A URL the page's script changed (history.pushState) loads nothing: its changes count.
     const moved = docOf(browser) !== before.doc;
     if (dialogs.dialog || moved || browser.webProgress?.isLoadingDocument) return null;
@@ -829,12 +888,13 @@ export const AgentAct = {
    * The field a label names, as it is now, if an agent may fill it with `value` (F4, F6, F13;
    * security.md M27): what the question shows (its name and how it is set), or why it is
    * refused. Nothing on the page changes.
-   * @param {MozTabBrowser} browser @param {HintTarget} target @param {string} label
-   * @param {string | boolean} value
-   * @returns {Promise<{ field: import("../core/agent-act.mjs").FillTarget, name: string }
-   *   | { refused: string }>}
    */
-  async fillable(browser, target, label, value) {
+  async fillable(
+    browser: MozTabBrowser,
+    target: HintTarget,
+    label: string,
+    value: string | boolean,
+  ): Promise<{ field: FillTarget; name: string } | { refused: string }> {
     if (!onTheWeb(target.wg?.documentPrincipal) || !onTheWeb(browser.contentPrincipal)) {
       return { refused: "fields are filled only on http and https pages" };
     }
@@ -863,15 +923,8 @@ export const AgentAct = {
    * submission (`form`). Before each field the tab must still be the agent's (`still`) and not
    * in use; a field that changed since the question stops the call. Then waits as after a click
    * when it submitted or a field's handler started a load; otherwise it returns at once.
-   * @param {MozTabBrowser} browser
-   * @param {{ label: string, target: HintTarget, value: string | boolean,
-   *   expect: { field: string, type: string | null } }[]} steps
-   * @param {{ submit: { by: "click" | "form", target: HintTarget,
-   *   submit: { method: string, action: string } } | null, inUse: () => boolean,
-   *   still: () => boolean }} asked
-   * @returns {Promise<FillResult>}
    */
-  fill(browser, steps, asked) {
+  fill(browser: MozTabBrowser, steps: FillStep[], asked: FillAsked): Promise<FillResult> {
     const last = running.get(browser) ?? Promise.resolve();
     const run = last.then(() => this.fillNow(browser, steps, asked));
     running.set(
@@ -883,28 +936,21 @@ export const AgentAct = {
 
   /**
    * `fill`, once no other step runs on the tab.
-   * @param {MozTabBrowser} browser
-   * @param {{ label: string, target: HintTarget, value: string | boolean,
-   *   expect: { field: string, type: string | null } }[]} steps
-   * @param {{ submit: { by: "click" | "form", target: HintTarget,
-   *   submit: { method: string, action: string } } | null, inUse: () => boolean,
-   *   still: () => boolean }} asked
-   * @returns {Promise<FillResult>}
    */
-  async fillNow(browser, steps, { submit, inUse, still }) {
+  async fillNow(
+    browser: MozTabBrowser,
+    steps: FillStep[],
+    { submit, inUse, still }: FillAsked,
+  ): Promise<FillResult> {
     const before = pageOf(browser);
     // No submission is allowed while the fields are set: only the last step's (F15, F16).
     const marked = await bounded(AgentActors.agentMark(browser, null), false, COLLECT_TIMEOUT_MS);
     if (!marked) return { refused: "the page did not answer in time", filled: 0 };
     const dialogs = watchDialogs(browser);
     let filled = 0;
-    /** @type {string[]} */
-    const reset = [];
-    /**
-     * The call stops at `label`: what happened, and how far it got.
-     * @param {string} why @param {string} [label]
-     */
-    const stop = (why, label) => {
+    const reset: string[] = [];
+    /** The call stops at `label`: what happened, and how far it got. */
+    const stop = (why: string, label?: string) => {
       const blocked = AgentActors.agentSettle(browser);
       const n = `${filled} of ${steps.length} field${steps.length === 1 ? " was" : "s were"}`;
       return {
@@ -916,10 +962,9 @@ export const AgentAct = {
       };
     };
     try {
-      /** @type {"in-use" | undefined} */
-      let stopped;
-      /** @type {HintTarget | null} the submit the child runs after its reply */
-      let sent = null;
+      let stopped: "in-use" | undefined;
+      /** the submit the child runs after its reply */
+      let sent: HintTarget | null = null;
       for (const step of steps) {
         if (dialogs.dialog) break;
         if (inUse()) {
@@ -1020,9 +1065,8 @@ export const AgentAct = {
    * top window global's, which is the document's from its creation, where the browser's own copy
    * comes with a later location change, after a wait that wakes on the load's end has looked.
    * The browser's is read when there is no window global or it has no document URI yet.
-   * @param {MozBrowser} browser
    */
-  loadError(browser) {
+  loadError(browser: MozBrowser) {
     const wg = browser.browsingContext?.currentWindowGlobal;
     return loadErrorOf(String((wg?.documentURI ?? browser.documentURI)?.spec ?? ""));
   },
@@ -1036,13 +1080,31 @@ export const AgentAct = {
    * the next list. Labels are counted over the whole page, so a filter or a left-out line never
    * changes another element's label; only the elements the list gave can be clicked by theirs.
    * Without `hrefs`, links are listed without their hrefs (lean-page-reading Design 12).
-   * @param {MozTabbrowserTab} tab
-   * @param {{ query?: string, kinds?: string[], hrefs?: boolean,
-   *   seen?: (site: string) => Set<string> | undefined }} [options]
-   * @returns {Promise<{ elements: string, dropped: number, repeated: string[], site: string,
-   *   lines: string[], labels: Map<string, HintTarget> } | { refused: string }>}
    */
-  async elements(tab, { query, kinds, hrefs = true, seen } = {}) {
+  async elements(
+    tab: MozTabbrowserTab,
+    {
+      query,
+      kinds,
+      hrefs = true,
+      seen,
+    }: {
+      query?: string;
+      kinds?: string[];
+      hrefs?: boolean;
+      seen?: (site: string) => Set<string> | undefined;
+    } = {},
+  ): Promise<
+    | {
+        elements: string;
+        dropped: number;
+        repeated: string[];
+        site: string;
+        lines: string[];
+        labels: Map<string, HintTarget>;
+      }
+    | { refused: string }
+  > {
     const browser = tab.linkedBrowser;
     // Firefox's error page, named as such (issue #643): "not an http page" sent models back to
     // the same open.
@@ -1062,7 +1124,7 @@ export const AgentAct = {
       late,
     ]);
     if (!collected) return { refused: "the page did not answer in time" };
-    const targets = /** @type {HintTarget[]} */ (collected).filter((t) => t.info);
+    const targets = (collected as HintTarget[]).filter((t) => t.info);
     const top = browser.browsingContext?.currentWindowGlobal;
     const site = siteOf(top?.documentPrincipal);
     // An element in a frame of another site says so (F5): its text is that site's.
@@ -1072,7 +1134,7 @@ export const AgentAct = {
       return {
         rect: hint.rect,
         href: hint.href,
-        info: /** @type {NonNullable<HintTarget["info"]>} */ (hint.info),
+        info: hint.info as NonNullable<HintTarget["info"]>,
         form: hint.form,
         ...(frame ? { frame } : {}),
         hint,

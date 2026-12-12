@@ -187,10 +187,10 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/whats-new.mjs": typeof import("../src/browser/base/content/vimma/core/whats-new.mjs");
   "chrome://browser/content/vimma/core/workspacedefs.mjs": typeof import("../src/browser/base/content/vimma/core/workspacedefs.mjs");
   "chrome://browser/content/vimma/core/workspaces.mjs": typeof import("../src/browser/base/content/vimma/core/workspaces.mjs");
-  "chrome://browser/content/vimma/ctl/AgentAct.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentAct.sys.mjs");
+  "chrome://browser/content/vimma/ctl/AgentAct.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentAct.sys.mts");
   "chrome://browser/content/vimma/ctl/AgentConsole.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentConsole.sys.mts");
-  "chrome://browser/content/vimma/ctl/AgentDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs");
-  "chrome://browser/content/vimma/ctl/AgentDrive.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentDrive.sys.mjs");
+  "chrome://browser/content/vimma/ctl/AgentDownloads.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mts");
+  "chrome://browser/content/vimma/ctl/AgentDrive.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentDrive.sys.mts");
   "chrome://browser/content/vimma/ctl/AgentPages.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentPages.sys.mts");
   "chrome://browser/content/vimma/ctl/AgentShot.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentShot.sys.mts");
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mts");

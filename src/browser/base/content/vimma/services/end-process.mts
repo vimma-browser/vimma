@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // How Vimma ends a process it started: an agent CLI (agent/AgentCli.sys.mts), and a ClamAV
-// scanner when its run ends (ctl/AgentDownloads.sys.mjs). It only signals a ChildProcess its
+// scanner when its run ends (ctl/AgentDownloads.sys.mts). It only signals a ChildProcess its
 // caller holds, through that process's worker, and starts nothing.
 
 type LazyName = "setTimeout";

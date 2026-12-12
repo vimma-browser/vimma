@@ -465,10 +465,12 @@ modules, its page reading modules and the agent's page work), every module of `s
 `ApiKeys.sys.mts`, `ApiRecorder.sys.mts`, `api-net.mts` and the ChromeWorker
 `api-index-worker.mts`), and the agent command helpers of `ctl/` (the tab model `agent-tabs.mts`,
 the task sites `agent-sites.mts`, the refusals, waits and steps, and
-`AgentConsole.sys.mts`, `AgentShot.sys.mts` and `AgentPages.sys.mts`) and the control socket server
-`VimmaControl.sys.mts` are converted; every other module is still `.mjs` with JSDoc and is listed in
-`tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the mochitests with their `head*.js` and `.sjs`
-files, and the default-pref files stay JavaScript (ADR-028, decision 15).
+`AgentConsole.sys.mts`, `AgentShot.sys.mts` and `AgentPages.sys.mts`), the control socket server
+`VimmaControl.sys.mts`, and the agent's clicks and fills `AgentAct.sys.mts`, key steps
+`AgentDrive.sys.mts` and downloads `AgentDownloads.sys.mts` are converted; every other module is
+still `.mjs` with JSDoc and is listed in `tools/test/browser-mjs-allowlist.txt`. `vimma.js`, the
+mochitests with their `head*.js` and `.sjs` files, and the default-pref files stay JavaScript
+(ADR-028, decision 15).
 
 Firefox still loads JavaScript. `npm run sync-browser` replaces the types of each
 `<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder
