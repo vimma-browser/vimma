@@ -1,4 +1,4 @@
-## 19. Site permissions (`host/permission-ops.mjs`)
+## 19. Site permissions (`host/permission-ops.mts`)
 
 `:site` (or `:permissions`) opens a picker over the selected tab's site permissions, where `a`,
 `b`, `r` and `Enter` allow, block, reset or step a permission for that site. It changes what a
@@ -30,7 +30,7 @@ which Firefox's site information panel shows already, and stores nothing of its 
   [`one row per permission, by Firefox's label, with its real state`](../../packages/vimma-core/test/sitepermissions.test.ts)
 - SP4. A change **must** go through Firefox's own code paths: one
   `SitePermissions.setForPrincipal` or `SitePermissions.removeFromPrincipal` call, the calls
-  Page Info makes, and only in `host/permission-ops.mjs`; no other Vimma code changes a site
+  Page Info makes, and only in `host/permission-ops.mts`; no other Vimma code changes a site
   permission, except `ctl/AgentPages.sys.mjs`'s browser-scoped DENY for camera, microphone,
   screen and speaker on each agent tab (M10): one `Services.perms.addFromPrincipalForBrowser`
   call that only denies and never allows. The test pins every permission-manager writer,

@@ -16,18 +16,18 @@
  * in a shadow tree.
  */
 export class OpenMenus {
-  /** @param {Window} win */
-  constructor(win) {
+  declare win: Window;
+  declare popups: Set<XULPopupElement>;
+
+  constructor(win: Window) {
     this.win = win;
-    /** @type {Set<XULPopupElement>} */
     this.popups = new Set();
     win.addEventListener("popupshowing", this, true);
   }
 
-  /** @param {Event} e */
-  handleEvent(e) {
+  handleEvent(e: Event) {
     // A popup in a shadow tree reaches the window retargeted to its host.
-    const popup = /** @type {XULPopupElement} */ (e.originalTarget);
+    const popup = e.originalTarget as XULPopupElement;
     if (popup.localName === "menupopup") this.popups.add(popup);
   }
 

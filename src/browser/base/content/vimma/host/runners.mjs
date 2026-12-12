@@ -606,7 +606,7 @@ export function hostRunners(host, page) {
     // Firefox's ctrl+shift+t, in every mode (docs/specs/firefox-keys.md decision 7).
     "tab.restore": (/** @type {WindowState} */ s) => restoreTab(s.win),
     // docs/specs/firefox-keys.md decision 4: the Browser and Developer tools actions, each what
-    // Firefox's key ran (browser-ops.mjs).
+    // Firefox's key ran (browser-ops.mts).
     ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text)),
     // ctrl+shift+b and `:bookmarkstoolbar [show|hide|newtab]` (bookmarks-toolbar-hidden decision
     // 5): Firefox's own toggle, or a known state, with a notice.
