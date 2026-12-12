@@ -425,9 +425,10 @@ export class AgentChatWindow {
 
   /**
    * Opens the window on the last conversation shown, else a new one with the default provider.
-   * @param opts  `then`: run once it is open, which waits for the stored conversations the first time;
-   *   `ifMoved`: run instead of `then` when focus moved elsewhere during that wait, since the
-   *   window then opens without taking focus; `focus`: false opens it so (that wait's own use)
+   * @param opts  `then`: run once it is open, which waits for the stored conversations the
+   *   first time; `ifMoved`: run instead of `then` when focus moved elsewhere during that wait,
+   *   since the window then opens without taking focus; `focus`: false opens it so (that wait's
+   *   own use)
    * @returns whether it opened
    */
   open({
