@@ -942,12 +942,13 @@ describe("history: edges", () => {
 
 // docs/specs/cmdline-arrow-completion.md (#1222).
 describe("Up / Down: the completion list or history", () => {
-  const at = (line: string, shown: number, selected: number | null = null, browsing = false) => ({
-    line,
-    shown,
-    selected,
-    browsing,
-  });
+  const at = (
+    line: string,
+    shown: number,
+    selected: number | null = null,
+    browsing = false,
+    atTyped = false,
+  ) => ({ line, shown, selected, browsing, atTyped });
 
   test("an empty line browses history, both ways", () => {
     expect(cmdlineArrow(at("", 0), 1)).toEqual({ kind: "history" });
@@ -973,9 +974,9 @@ describe("Up / Down: the completion list or history", () => {
     expect(cmdlineArrow(at("tabnew", 3, null, true), -1)).toEqual({ kind: "history" });
   });
 
-  test("in the list, Down moves on and wraps from the last to the first, as Tab", () => {
+  test("in the list, Down moves on, and from the last leaves it for the typed text", () => {
     expect(cmdlineArrow(at("move_tab_right", 4, 0), 1)).toEqual({ kind: "select", index: 1 });
-    expect(cmdlineArrow(at("x", 4, 3), 1)).toEqual({ kind: "select", index: 0 });
+    expect(cmdlineArrow(at("x", 4, 3), 1)).toEqual({ kind: "leave" });
   });
 
   test("in the list, Up moves back, and from the first leaves it for the typed text", () => {
@@ -994,9 +995,26 @@ describe("Up / Down: the completion list or history", () => {
     expect(cmdlineArrow(at("x", 0, 0), -1)).toEqual({ kind: "history" });
   });
 
-  test("a one-row list: Down stays on it, Up leaves", () => {
-    expect(cmdlineArrow(at("tabnew", 1, 0), 1)).toEqual({ kind: "select", index: 0 });
+  test("a one-row list: Down and Up both leave it", () => {
+    expect(cmdlineArrow(at("tabnew", 1, 0), 1)).toEqual({ kind: "leave" });
     expect(cmdlineArrow(at("tabnew", 1, 0), -1)).toEqual({ kind: "leave" });
+  });
+
+  // #2355: the typed text is one stop of the cycle, as in Vim's wildmenu, so one key too many
+  // at either end is undone by the other key.
+  test("back on the typed text after leaving the list, Down goes to the first, Up to the last", () => {
+    expect(cmdlineArrow(at("bookmar", 4, null, false, true), 1)).toEqual({
+      kind: "select",
+      index: 0,
+    });
+    expect(cmdlineArrow(at("bookmar", 4, null, false, true), -1)).toEqual({
+      kind: "select",
+      index: 3,
+    });
+  });
+
+  test("the typed text stop with a list that has emptied browses history", () => {
+    expect(cmdlineArrow(at("x", 0, null, false, true), -1)).toEqual({ kind: "history" });
   });
 });
 
