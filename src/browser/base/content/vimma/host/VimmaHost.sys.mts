@@ -837,7 +837,7 @@ function findOf(browser: MozBrowser): Find | undefined {
 }
 
 /**
- * The page and window state the runners (runners.mjs) reach.
+ * The page and window state the runners (runners.mts) reach.
  */
 const HOST_STATE: HostState = {
   stateOf: (win) => states.get(win),
@@ -1861,7 +1861,7 @@ export const VimmaHost = {
    * USER_INPUT_RECENT_MS would.
    */
   _forgetUserInputTimeForTests(browser: MozBrowser) {
-    // Automation only (Cu.isInAutomation, read as restart.mjs does): a release never forgets
+    // Automation only (Cu.isInAutomation, read as restart.mts does): a release never forgets
     // the user's input early.
     const inAutomation =
       (globalThis as { Cu?: { isInAutomation?: unknown } }).Cu?.isInAutomation === true;
@@ -1940,7 +1940,7 @@ export const VimmaHost = {
     if (state.outline.isActive) return "index";
     if (state.panel.isOpen || state.bookmarks.isOpen) return "panel";
     // Only while the window shows two panes: the flag itself is cleared where the panes go
-    // (window-state.mjs stopPanes), never here, so reading the mode changes nothing (S9).
+    // (window-state.mts stopPanes), never here, so reading the mode changes nothing (S9).
     if (state.resize && hasPanes(state.win)) return "resize";
     // gb's labels (docs/specs/tab-line.md decision 12): the badge, and the questions stand back.
     if (state.tabLabels) return "hint";
@@ -3294,7 +3294,7 @@ export const VimmaHost = {
 };
 
 /**
- * What the host can execute (runners.mjs): chrome actions, run with the window's state, and
+ * What the host can execute (runners.mts): chrome actions, run with the window's state, and
  * actions on the focused page, run with its <browser>. Built after VimmaHost, which the runners
  * call only when they run.
  */

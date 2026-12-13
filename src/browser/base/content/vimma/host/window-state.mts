@@ -6,7 +6,7 @@
 // chat), each wired to the host through callbacks. VimmaHost.init builds the state here, then
 // adds the listeners and registrations whose order matters. Every picker or prompt added later
 // lands in this literal, so it lives apart from key dispatch. It never imports
-// VimmaHost.sys.mjs: the host is an argument, as in runners.mts, and what it needs from the host
+// VimmaHost.sys.mts: the host is an argument, as in runners.mts, and what it needs from the host
 // is `WindowHost` and `WindowStateEnv` below. The `:mcp log` picker reads the agent gate, so
 // `init` builds it and hands it in: only the modules tools/layering's RESTRICTED lists import
 // the gate.
@@ -149,7 +149,7 @@ type WindowHost = Pick<
 >;
 
 /**
- * The host's module state the widgets reach: VimmaHost.sys.mjs keeps it, and this module does
+ * The host's module state the widgets reach: VimmaHost.sys.mts keeps it, and this module does
  * not import that file.
  */
 interface WindowStateEnv {

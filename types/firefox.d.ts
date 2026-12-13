@@ -894,7 +894,7 @@ interface LazyModules {
   McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mts").McpHost;
   ThemeHost: typeof import("../src/browser/base/content/vimma/ui/theme-host.mjs").ThemeHost;
   VimmaControl: typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mjs").VimmaControl;
-  VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mjs").VimmaHost;
+  VimmaHost: typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts").VimmaHost;
   VimmaActors: typeof import("../src/browser/base/content/vimma/actors/VimmaActors.sys.mjs").VimmaActors;
   WorkspaceRouter: typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts").WorkspaceRouter;
 }

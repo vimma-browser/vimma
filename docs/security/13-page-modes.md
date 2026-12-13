@@ -1,4 +1,4 @@
-## 13. Page modes (`host/VimmaParent.sys.mts`, `host/VimmaHost.sys.mjs`, `host/edit-keys.mts`)
+## 13. Page modes (`host/VimmaParent.sys.mts`, `host/VimmaHost.sys.mts`, `host/edit-keys.mts`)
 
 Whether a key is Vimma's or the page's depends on the tab's mode, which the content actor's focus
 reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md),

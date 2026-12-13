@@ -25,7 +25,7 @@ let pressing = false;
 export const pressingKey = (): boolean => pressing;
 
 // Escape: the second Esc of the login wait, once Firefox's own list of the field took the first
-// (host/VimmaHost.sys.mjs, `_escapeReplied`; docs/security/13-page-modes.md K19).
+// (host/VimmaHost.sys.mts, `_escapeReplied`; docs/security/13-page-modes.md K19).
 const KEY_CODES = Object.freeze({ Enter: 13, ArrowUp: 38, ArrowDown: 40, Escape: 27 });
 
 /**

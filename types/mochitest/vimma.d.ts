@@ -130,7 +130,7 @@ type FirefoxOffer = UpdateDescription & {
 };
 
 type VimmaHostApi =
-  (typeof import("../../src/browser/base/content/vimma/host/VimmaHost.sys.mjs"))["VimmaHost"];
+  (typeof import("../../src/browser/base/content/vimma/host/VimmaHost.sys.mts"))["VimmaHost"];
 /** The hint mode of a window, while it is on (VimmaHost._hints). */
 type HostHints = NonNullable<ReturnType<VimmaHostApi["_hints"]>>;
 /** One label of it and the element it stands for. */
@@ -150,7 +150,7 @@ type UrlbarResultGroup =
   import("../../src/browser/base/content/vimma/search/UrlbarRows.sys.mjs").ResultGroup;
 
 /**
- * A window's state (VimmaHost.sys.mjs WindowState). VimmaHost._state(win) is undefined for a
+ * A window's state (VimmaHost.sys.mts WindowState). VimmaHost._state(win) is undefined for a
  * window VimmaHost has not started; a test whose window it started casts the lookup to this.
  */
 type HostState = NonNullable<ReturnType<VimmaHostApi["_state"]>>;

@@ -151,7 +151,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   protocol validator, agent gate logic, state tree (pure).
 - `src/browser/base/content/vimma/` (`.mts`, but for the `.mjs` modules with JSDoc listed in
   `tools/test/browser-mjs-allowlist.txt`; `erased/` is sync-browser's git-ignored output):
-  - `host/`: `VimmaHost.sys.mjs` (key capture, applies actions to `gBrowser`), `*-ops.mts` and
+  - `host/`: `VimmaHost.sys.mts` (key capture, applies actions to `gBrowser`), `*-ops.mts` and
     `AgentGate.sys.mjs` (the agent gate).
   - `actors/`: JSWindowActor parent/child (focus, scroll, hints, caret, page reads).
   - `ui/`: status bar, help overlay, command line, side panel, pickers, prompts, agent line.
@@ -192,7 +192,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
 
 - One item (a pull request or an issue) per session or agent, each in its own worktree. At most
   three run at once, on items that touch different files: two changes to a shared host file
-  (`VimmaHost.sys.mjs`, `index.ts`) or to the keymap run one after the other.
+  (`VimmaHost.sys.mts`, `index.ts`) or to the keymap run one after the other.
 - Finish before starting: clear the open pull requests (`gh pr list`) before opening new ones, and
   an agent that finishes one sub-PR does not start the next.
 - Start a fresh session after a merge, before a review, after three failed attempts at the same
