@@ -606,6 +606,42 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     expect(pickerKey(one, "tab").state).toBe(one);
   });
 
+  // `[tabs] search_closed` (docs/specs/tab-search.md, decision 3's later change): with a query,
+  // "last" lists every matching open tab before any matching closed one, by score within each.
+  test("closedLast lists matching open tabs before closed ones; without it they rank by score", () => {
+    const exact = { ...(closed as object), tabId: "closed:8", title: "Radio", display: "Radio" };
+    const mixed = [...tabs, exact as PickerItem, closed];
+    const ranked = filterItems(mixed, "radio").map((m) => tabIdOf(m.item));
+    expect(ranked).toEqual(["t3", "closed:8"]);
+    const r = filterItems(mixed, "o").map((m) => tabIdOf(m.item));
+    const last = filterItems(mixed, "o", { closedLast: true }).map((m) => tabIdOf(m.item));
+    // The ranked order puts a closed row above an open one; closedLast never does.
+    expect(r.indexOf("closed:7")).toBeLessThan(r.indexOf("t1"));
+    const firstClosed = last.findIndex((id) => id?.startsWith("closed:"));
+    expect(last.slice(firstClosed).every((id) => id?.startsWith("closed:"))).toBe(true);
+    expect(last.slice(0, firstClosed)).toEqual(r.filter((id) => !id?.startsWith("closed:")));
+    expect(last.slice(firstClosed)).toEqual(r.filter((id) => id?.startsWith("closed:")));
+    // A blank query keeps the sections' order either way.
+    const blank = filterItems(mixed, "", { closedLast: true }).map((m) => tabIdOf(m.item));
+    expect(blank).toEqual(mixed.map((i) => i.tabId));
+  });
+
+  test("the picker keeps closedLast through typing and new items", () => {
+    const old = { ...(closed as object), tabId: "closed:9", title: "Docs", display: "Docs" };
+    const withOld = [old as PickerItem, ...tabs];
+    const s = openPicker(withOld, { typeFirst: true, closedLast: true });
+    expect(s.closedLast).toBe(true);
+    const typed = press(s, ["d", "o", "c", "s"]).state;
+    expect(typed.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
+    const again = setPickerItems(typed, [...withOld]);
+    expect(again.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
+    const plain = openPicker(withOld, { typeFirst: true, query: "docs" });
+    expect("closedLast" in plain).toBe(false);
+    expect(plain.matches.map((m) => tabIdOf(m.item))[0]).toBe("closed:9");
+    const opened = openPicker(withOld, { typeFirst: true, query: "docs", closedLast: true });
+    expect(opened.matches.map((m) => tabIdOf(m.item)).at(-1)).toBe("closed:9");
+  });
+
   test("openPicker can start type-first with a query already typed (:tabsearch text)", () => {
     const s = openPicker(list, { activeId: "t1", typeFirst: true, query: "radio" });
     expect(s.mode).toBe("search");

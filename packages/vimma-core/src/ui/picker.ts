@@ -118,6 +118,8 @@ export type PickerState = {
   selected: number;
   /** tab search: always typing, Esc closes (tab-search decision 2) */
   typeFirst?: boolean;
+  /** tab search's `[tabs] search_closed = "last"`: a query's closed matches after the open ones */
+  closedLast?: boolean;
 };
 /**
  * `select`: Enter on an item (a tab, workspace or add-on id); `move`: `m` on a workspace, the
@@ -470,18 +472,25 @@ export function matchItem(item: AnyItem, query: string): Match | null {
 }
 
 const agentRank = (m: Match) => ("agent" in m.item && m.item.agent ? 1 : 0);
+const closedRank = (m: Match) => ("closed" in m.item && m.item.closed ? 1 : 0);
 
 /**
  * Matches sorted by score, ties in input order except that an agent workspace's row never
  * ranks above a user's (docs/specs/tab-search.md, decision 6); a blank query lists every item
- * in order.
+ * in order. `closedLast` puts every recently closed match after the open ones, each group still
+ * by score (`[tabs] search_closed = "last"`, decision 3).
  */
-export function filterItems(items: readonly AnyItem[], query: string): Match[] {
+export function filterItems(
+  items: readonly AnyItem[],
+  query: string,
+  { closedLast = false }: { closedLast?: boolean } = {},
+): Match[] {
   if (!query.trim()) return items.map((item) => ({ item, score: 0, highlights: {} }));
+  const group = closedLast ? closedRank : () => 0;
   return items
     .map((item) => matchItem(item, query))
     .filter((m) => m !== null)
-    .sort((a, b) => b.score - a.score || agentRank(a) - agentRank(b));
+    .sort((a, b) => group(a) - group(b) || b.score - a.score || agentRank(a) - agentRank(b));
 }
 
 /** The marker words of a tab (docs/specs/tab-search.md, decision 4). */
@@ -611,7 +620,8 @@ function update(s: PickerState, changes: Partial<PickerState>): PickerState {
 
 /**
  * @param options the item selected at first (`itemId`); `typeFirst` is tab search's mode: typing
- *   from the first key, with `query` already typed (docs/specs/tab-search.md, decision 2)
+ *   from the first key, with `query` already typed (docs/specs/tab-search.md, decision 2);
+ *   `closedLast` lists a query's closed matches after the open ones (filterItems)
  */
 export function openPicker(
   items: readonly AnyItem[],
@@ -619,9 +629,10 @@ export function openPicker(
     activeId = null,
     typeFirst = false,
     query = "",
-  }: { activeId?: string | null; typeFirst?: boolean; query?: string } = {},
+    closedLast = false,
+  }: { activeId?: string | null; typeFirst?: boolean; query?: string; closedLast?: boolean } = {},
 ): PickerState {
-  const matches = filterItems(items, query);
+  const matches = filterItems(items, query, { closedLast });
   const at = query.trim() ? 0 : matches.findIndex((m) => itemId(m.item) === activeId);
   const mode = typeFirst ? "search" : "browse";
   return Object.freeze({
@@ -631,6 +642,7 @@ export function openPicker(
     matches,
     selected: Math.max(0, at),
     ...(typeFirst ? { typeFirst } : {}),
+    ...(closedLast ? { closedLast } : {}),
   });
 }
 
@@ -644,7 +656,7 @@ export function pickerSelection(state: PickerState): Match | undefined {
 export function setPickerItems(state: PickerState, items: readonly AnyItem[]): PickerState {
   const current = pickerSelection(state);
   const id = current && itemId(current.item);
-  const matches = filterItems(items, state.query);
+  const matches = filterItems(items, state.query, { closedLast: !!state.closedLast });
   const at = matches.findIndex((m) => itemId(m.item) === id);
   const selected = at >= 0 ? at : Math.max(0, Math.min(state.selected, matches.length - 1));
   return update(state, { items, matches, selected });
@@ -657,7 +669,8 @@ function select(s: PickerState, to: number) {
 
 function setQuery(s: PickerState, query: string) {
   if (query === s.query) return s;
-  return update(s, { query, matches: filterItems(s.items, query), selected: 0 });
+  const matches = filterItems(s.items, query, { closedLast: !!s.closedLast });
+  return update(s, { query, matches, selected: 0 });
 }
 
 /**

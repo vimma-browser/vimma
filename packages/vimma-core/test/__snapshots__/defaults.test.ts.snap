@@ -448,6 +448,7 @@ tab = true    # false drops the status bar's tab number and title while the tab 
 sleep_after = 120             # minutes unseen before a tab sleeps (5–10080); 0: never
 sleep_on_low_memory = true    # false: Firefox never unloads tabs when memory runs low
 close_last = "picker"         # closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"
+search_closed = "last"        # closed tabs in tab search: "last" (after open), "ranked" or "off"
 
 # save and fill_on_load are Firefox's own saved passwords (about:logins); a change made in
 # Settings wins over them. manager and fill_command are for the login key (gl, ctrl+b s).

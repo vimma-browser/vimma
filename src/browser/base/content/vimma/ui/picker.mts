@@ -77,6 +77,8 @@ interface PickerHost {
   select: (id: string) => void;
   /** Enter on a recently closed row; closed already */
   reopen?: (id: string) => void;
+  /** tab search's `[tabs] search_closed = "last"`: a query's closed matches after the open ones */
+  closedLast?: () => boolean;
   /** `m` on a workspace row; the picker has closed already */
   move?: (id: string) => void;
   /** an add-on key; the picker stays open */
@@ -394,6 +396,7 @@ export class GotoPicker {
     this.state = openPicker(this.openingItems(), {
       activeId: this.openingId(),
       ...(this.look.tabs || this.look.typeFirst ? { typeFirst: true, query } : {}),
+      ...(this.host.closedLast?.() ? { closedLast: true } : {}),
     });
     this.render();
     dialog.showModal();

@@ -173,6 +173,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/tablabels.mjs": typeof import("../src/browser/base/content/vimma/core/tablabels.mjs");
   "chrome://browser/content/vimma/core/tabline.mjs": typeof import("../src/browser/base/content/vimma/core/tabline.mjs");
   "chrome://browser/content/vimma/core/tabs.mjs": typeof import("../src/browser/base/content/vimma/core/tabs.mjs");
+  "chrome://browser/content/vimma/core/tabsearch-closed.mjs": typeof import("../src/browser/base/content/vimma/core/tabsearch-closed.mjs");
   "chrome://browser/content/vimma/core/tabsearch.mjs": typeof import("../src/browser/base/content/vimma/core/tabsearch.mjs");
   "chrome://browser/content/vimma/core/tabsleep.mjs": typeof import("../src/browser/base/content/vimma/core/tabsleep.mjs");
   "chrome://browser/content/vimma/core/task-sites.mjs": typeof import("../src/browser/base/content/vimma/core/task-sites.mjs");

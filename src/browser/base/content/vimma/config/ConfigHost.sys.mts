@@ -61,6 +61,7 @@ import { openUrl } from "../host/tab-ops.mjs";
 import { McpHost } from "../host/mcp-ops.mjs";
 import { PrivateSwap } from "../host/private-swap.mjs";
 import { CloseLastTab } from "../host/close-last-ops.mjs";
+import { TabSearch } from "../host/tab-search.mjs";
 import { SearchHost } from "../search/SearchHost.sys.mjs";
 import { ApiHost } from "../services/ApiHost.sys.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
@@ -281,6 +282,7 @@ function apply(next: ActiveConfig, text: string) {
   ThemeHost.setConfig(config.theme);
   PrivateSwap.configure(config.private.placement);
   CloseLastTab.configure(config.tabs.closeLast);
+  TabSearch.configure(config.tabs.searchClosed);
   // A file with errors keeps the saved-password prefs in force even before any good read
   // (Passwords.sys.mts): the defaults would turn saving and fill on load back on.
   Passwords.configure(fallback ? null : config.passwords);
