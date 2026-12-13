@@ -6932,10 +6932,11 @@ typed.
 With nothing typed, the list is in sections, each under a heading such as `work · 12`: this
 window's workspaces, the current one first; then each other window's, most recently used first
 (`personal · 40 · w2`); then `Recently closed`, newest first, up to 25 tabs and 5 windows (as
-many as Firefox keeps). With a query, the best matches come first from every section. Each row
-shows the tab's number in its workspace (the one `ctrl+b 1..9` uses), its title or rename, then
-in muted text its workspace, its window (`w2`, other windows only) and its markers, and the
-site:
+many as Firefox keeps). With a query, the matching open tabs come first, best match first, then
+the matching recently closed tabs and windows, so by default a tab you have open is never pushed
+down by one you closed. Each row shows the tab's number in its workspace (the one `ctrl+b 1..9` uses),
+its title or rename, then in muted text its workspace, its window (`w2`, other windows only) and
+its markers, and the site:
 
 | Marker          | Means                                                                 |
 | --------------- | --------------------------------------------------------------------- |
@@ -6950,6 +6951,19 @@ in a normal window lists no private tab, and in the private workspace it lists o
 tabs. Tabs that have not loaded since a restart are listed by their saved title and stay
 unloaded. Tab search only finds tabs; to close, move or reorder them, use the
 [side panel](#side-panel) (`ctrl+b b`).
+
+Recently closed tabs are listed after the open ones by default. To rank them together with the
+open tabs by match, or to leave them out of tab search altogether, set `search_closed` in
+`config.toml`:
+
+```toml
+[tabs]
+search_closed = "last"  # default: with a query, matching open tabs first, then closed ones
+# search_closed = "ranked"  # open and closed tabs ranked together, best match first
+# search_closed = "off"     # no recently closed tabs or windows in tab search
+```
+
+Bookmarks are not in tab search; `:bookmarkopen` lists them in a picker of its own.
 
 `ctrl+b shift+t` opens a one-line prompt at the foot of the window with the tab's current name.
 Type a name and press `Enter`; `Esc` cancels. An empty name removes the rename, so the page title

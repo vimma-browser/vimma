@@ -80,7 +80,7 @@ import {
 } from "./bookmark-actions.mjs";
 import { bookmarkletsSetting, loadTree, observeBookmarks } from "./bookmark-ops.mjs";
 import { pickerWorkspaces, selectedTabId, tabById } from "./goto.mjs";
-import { goToTab, reopenClosed, tabSearchList } from "./tab-search.mjs";
+import { TabSearch, goToTab, reopenClosed, tabSearchList } from "./tab-search.mjs";
 import { GrepSession } from "./grep.mjs";
 import { closeTabById, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
@@ -364,6 +364,7 @@ export function newWindowState(
       activeId: () => selectedTabId(win),
       select: (tabId) => goToTab(win, tabWindows.get(tabId), tabId),
       reopen: (id) => reopenClosed(win, id),
+      closedLast: () => TabSearch.closedLast,
     }),
     // The private workspace is the last row (docs/specs/private-workspace.md decision 5).
     wsPicker: new WorkspacePicker(win, {

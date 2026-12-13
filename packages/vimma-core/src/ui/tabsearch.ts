@@ -12,8 +12,11 @@ import { markerWords, sectionOf } from "./picker.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
 
 import type { PickerItem } from "./picker.ts";
+import type { TabSearchClosed } from "./tabsearch-closed.ts";
 
 export { sectionOf };
+export { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "./tabsearch-closed.ts";
+export type { TabSearchClosed } from "./tabsearch-closed.ts";
 
 /** Closed tabs listed, as Firefox's `browser.sessionstore.max_tabs_undo` (decision 3). */
 export const CLOSED_TAB_CAP = 25;
@@ -46,6 +49,8 @@ export type TabSearchInput = {
   closedTabs: ClosedTab[];
   /** never a private one (Firefox keeps none) */
   closedWindows: ClosedWindow[];
+  /** `[tabs] search_closed`; "off" lists no closed tab or window */
+  searchClosed?: TabSearchClosed;
 };
 
 export function closedTabItem(c: ClosedTab): PickerItem {
@@ -102,12 +107,14 @@ export function newestClosedFirst(
  * Everything tab search lists, in order (decision 3): this window's tabs, the other windows',
  * then "Recently closed": closed tabs newest first, then closed windows. A normal window never
  * lists a private tab, open or closed, and a private window lists private ones only (decision 5).
+ * `search_closed = "off"` leaves the closed ones out.
  */
 export function tabSearchItems(input: TabSearchInput): PickerItem[] {
   const same = input.windows.filter((w) => w.private === input.private);
   const open = same.flatMap((w, i) =>
     i === 0 ? w.items : w.items.map((item) => Object.freeze({ ...item, window: i + 1 })),
   );
+  if (input.searchClosed === "off") return open;
   const tabs = input.closedTabs
     .filter((c) => c.private === input.private)
     .sort(newestClosedFirst)

@@ -20,6 +20,7 @@ import {
 import { INSERT_SITE_MODES } from "../keys/editable.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.ts";
+import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
@@ -79,6 +80,7 @@ import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
 
 import type { Keymap } from "../keys/keymap.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
+import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { TabLineSetting, UserConfig } from "./defaults.ts";
 import type { Path, TomlEdit } from "./toml.ts";
 import type { ThemeConfig } from "./theme.ts";
@@ -199,9 +201,15 @@ export type ResolvedConfig = {
    * `[tabs]`: `sleepAfter` is `sleep_after`, minutes a tab stays loaded unseen, 0 never;
    * `sleepOnLowMemory` is `sleep_on_low_memory`, whether Firefox's low-memory unloader runs
    * (docs/specs/tab-sleep.md); `closeLast` is `close_last`, what closing a window's last tab
-   * does (docs/specs/close-last-tab.md)
+   * does (docs/specs/close-last-tab.md); `searchClosed` is `search_closed`, where tab search
+   * lists recently closed tabs (docs/specs/tab-search.md, decision 3)
    */
-  tabs: { sleepAfter: number; sleepOnLowMemory: boolean; closeLast: CloseLast };
+  tabs: {
+    sleepAfter: number;
+    sleepOnLowMemory: boolean;
+    closeLast: CloseLast;
+    searchClosed: TabSearchClosed;
+  };
   /**
    * `[passwords]`: `save` is Firefox's `signon.rememberSignons`, `fillOnLoad` its
    * `signon.autofillForms` (docs/specs/password-storage.md); `manager` the password manager the
@@ -375,8 +383,11 @@ export const PANES_NEW_TAB_MODES = Object.freeze(["alone", "pane"]);
 export const MAIN_SIZE_MIN = 20;
 export const MAIN_SIZE_MAX = 80;
 const SITE_KEYS = ["insert", "unbind", "sleep"];
-/** `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md). */
-const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last"];
+/**
+ * `[tabs]` (docs/specs/tab-sleep.md, decision 11; docs/specs/close-last-tab.md;
+ * docs/specs/tab-search.md, decision 3).
+ */
+const TABS_KEYS = ["sleep_after", "sleep_on_low_memory", "close_last", "search_closed"];
 /**
  * `[passwords]` (docs/specs/password-storage.md, decision 9; `manager` and `fill_command`,
  * docs/specs/keyboard-logins.md behaviours 2 and 7).
@@ -1008,6 +1019,11 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
             'must be "picker", "new_tab", "ask", "quit" or "keep"',
             closest(v, CLOSE_LAST_VALUES),
           );
+        }
+      } else if (key === "search_closed") {
+        if (typeof v !== "string") typeError(path, v, "a string");
+        else if (!TAB_SEARCH_CLOSED_VALUES.includes(v as TabSearchClosed)) {
+          fail(path, 'must be "last", "ranked" or "off"', closest(v, TAB_SEARCH_CLOSED_VALUES));
         }
       } else if (key !== "sleep_after") unknownKey(path, key, TABS_KEYS);
       else if (typeof v !== "bigint") typeError(path, v, "an integer");
@@ -1701,6 +1717,7 @@ export function mergeWithDefaults(
       sleepAfter: user.tabs?.sleep_after ?? SLEEP_AFTER.default,
       sleepOnLowMemory: user.tabs?.sleep_on_low_memory ?? true,
       closeLast: user.tabs?.close_last ?? CLOSE_LAST_DEFAULT,
+      searchClosed: user.tabs?.search_closed ?? TAB_SEARCH_CLOSED_DEFAULT,
     },
     // Firefox's defaults (decisions 6 and 8).
     passwords: {

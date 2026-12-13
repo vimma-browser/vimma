@@ -310,11 +310,21 @@ one).
       SessionStore calls Firefox View already relies on. Closed tabs without closed windows were
       rejected because a closed window would then have no keyboard path besides
       `restore_window`, which reopens only the last one; leaving both out would keep
-      `ctrl+shift+t` as the only way back and leave behaviour 2 unsolved.
+      `ctrl+shift+t` as the only way back and leave behaviour 2 unsolved. (Since changed:
+      `[tabs] search_closed` sets how closed tabs take part: `"last"`, the default, lists them
+      after the open ones when a query is typed, `"ranked"` mixes them by score as below, and
+      `"off"` lists none, with no "Recently closed" section. Open tabs are what tab search is
+      mostly for, and live grep already lists its closed results after the open tabs'
+      ([#2333](https://github.com/vimma-browser/vimma/issues/2333)).)
 
    A section starts with a heading row (`role=presentation`, not an option), so moving skips
    it: `work · 12`, `personal · 40 · w2`, `Recently closed · 9`. With a query, matches are ranked
    across sections by score, and each row still shows its workspace, window and `closed` tag.
+   (Since changed: by default a query lists every matching open tab before any matching closed
+   tab or window, each group ranked by score, because open tabs are tab search's main job and
+   live grep orders its results the same way; `[tabs] search_closed = "ranked"` keeps the
+   ranking across sections, and `"off"` leaves closed tabs out; see the note under "Recently
+   closed" above.)
 
 4. **A row** reads: index (the tab's number in its workspace, blank for a closed tab), the
    display label with highlights, then a muted cell: workspace name, window (`w2`, other windows

@@ -26,6 +26,9 @@ const { SessionStore } = ChromeUtils.importESModule(
 const { BrowserWindowTracker } = ChromeUtils.importESModule(
   "resource:///modules/BrowserWindowTracker.sys.mjs",
 );
+const { TabSearch } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/tab-search.mjs",
+);
 const { TabStateFlusher } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs",
 );
@@ -577,4 +580,69 @@ add_task(async function agent_tabs_are_marked_and_last_and_a_closed_one_reopens_
   gBrowser.removeTab(back);
   gBrowser.removeTab(robot);
   forgetClosed();
+});
+
+// `[tabs] search_closed` (docs/specs/tab-search.md, decision 3): with a query, "last" (the
+// default) lists every matching open tab before a matching closed one, even one that matches
+// better; "ranked" mixes them by score; "off" lists no closed tab at all.
+add_task(async function search_closed_puts_closed_matches_last_ranks_them_or_leaves_them_out() {
+  forgetClosed();
+  const before = TabSearch.setting;
+  Assert.equal(before, "last", 'the default is "last"');
+  const open = await openTitled("Kettle descaling guide");
+  const gone = await openTitled("Kettle");
+  await TabStateFlusher.flush(gone.linkedBrowser);
+  BrowserTestUtils.removeTab(gone);
+  await until(
+    () => SessionStore.getClosedTabDataForWindow(window).some((t) => t.title === "Kettle"),
+    "closed",
+  );
+  /** The rows tab search lists for "kettle", by title, with the setting given. */
+  const rowsFor = async (/** @type {"last" | "ranked" | "off"} */ value) => {
+    TabSearch.configure(value);
+    await focusPage();
+    prefix("g");
+    await until(isOpen, "open");
+    const blank = headings();
+    type("kettle");
+    await until(() => options().length > 0, "kettle matches");
+    const rows = options().map((r) => [titleOf(r), r.dataset.id.startsWith("closed")]);
+    EventUtils.synthesizeKey("KEY_Escape");
+    await until(() => !isOpen(), "closed again");
+    return { blank, rows };
+  };
+  try {
+    const last = await rowsFor("last");
+    Assert.deepEqual(
+      last.rows,
+      [
+        ["Kettle descaling guide", false],
+        ["Kettle", true],
+      ],
+      '"last": the open tab first, though the closed one matches its whole title',
+    );
+    const ranked = await rowsFor("ranked");
+    Assert.deepEqual(
+      ranked.rows,
+      [
+        ["Kettle", true],
+        ["Kettle descaling guide", false],
+      ],
+      '"ranked": the better match first, closed or not',
+    );
+    const off = await rowsFor("off");
+    Assert.deepEqual(off.rows, [["Kettle descaling guide", false]], '"off": no closed row');
+    Assert.ok(
+      !off.blank.some((h) => h?.startsWith("Recently closed")),
+      '"off": no Recently closed section either',
+    );
+    Assert.ok(
+      last.blank.some((h) => h?.startsWith("Recently closed")),
+      "which the default lists with nothing typed",
+    );
+  } finally {
+    TabSearch.configure(before);
+    gBrowser.removeTab(open);
+    forgetClosed();
+  }
 });

@@ -15,11 +15,13 @@ import { DEFAULT_THEME_NAME, FONT_SIZE_DEFAULT } from "./theme.ts";
 import { SCROLL_STEP_DEFAULT, SCROLL_STEP_MAX, SCROLL_STEP_MIN } from "../page/scroll.ts";
 import { SLEEP_AFTER } from "../workspaces/tabsleep.ts";
 import { CLOSE_LAST_DEFAULT } from "../workspaces/closelast.ts";
+import { TAB_SEARCH_CLOSED_DEFAULT } from "../ui/tabsearch-closed.ts";
 import { API_RATE, LOAD_RATE, OPEN_RATE } from "../agent/agent.ts";
 import { SAVE_MAX_CHARS } from "../agent/agent-save.ts";
 import { NOTICE_BASE_MS } from "../ui/notice.ts";
 import type { InsertSiteMode } from "../keys/editable.ts";
 import type { CloseLast } from "../workspaces/closelast.ts";
+import type { TabSearchClosed } from "../ui/tabsearch-closed.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
 
 export type TabLineSetting = "off" | "always" | "auto";
@@ -58,9 +60,15 @@ export type UserConfig = {
   /**
    * minutes a tab stays loaded unseen, and whether Firefox unloads tabs when memory runs low
    * (docs/specs/tab-sleep.md); what closing a window's last tab does
-   * (docs/specs/close-last-tab.md)
+   * (docs/specs/close-last-tab.md); where tab search lists recently closed tabs
+   * (docs/specs/tab-search.md, decision 3)
    */
-  tabs?: { sleep_after?: number; sleep_on_low_memory?: boolean; close_last?: CloseLast };
+  tabs?: {
+    sleep_after?: number;
+    sleep_on_low_memory?: boolean;
+    close_last?: CloseLast;
+    search_closed?: TabSearchClosed;
+  };
   /** `[[routes]]` (workspace-routing) */
   routes?: Record<string, string>[];
   /** where links from other programs that no rule matches open (docs/specs/app-routes.md) */
@@ -1146,6 +1154,11 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
             "close_last",
             CLOSE_LAST_DEFAULT,
             'closing the last tab: "picker", "new_tab", "ask", "quit" or "keep"',
+          ),
+          set(
+            "search_closed",
+            TAB_SEARCH_CLOSED_DEFAULT,
+            'closed tabs in tab search: "last" (after open), "ranked" or "off"',
           ),
         ]),
       ],

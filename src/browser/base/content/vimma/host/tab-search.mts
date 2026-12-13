@@ -8,19 +8,37 @@
 // tabsearch.ts orders, filters and caps them. Nothing here loads a tab or fetches anything.
 
 import { PRIVATE_NAME } from "../core/privatews.mjs";
-import { tabSearchItems } from "../core/tabsearch.mjs";
+import { TAB_SEARCH_CLOSED_DEFAULT, tabSearchItems } from "../core/tabsearch.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
 import { gotoItems, tabById } from "./goto.mjs";
 import { isPrivateBrowsing, isPrivateWorkspace } from "./private-ops.mjs";
 
 import type { PickerItem } from "../core/picker.mjs";
-import type { ClosedTab, ClosedWindow } from "../core/tabsearch.mjs";
+import type { ClosedTab, ClosedWindow, TabSearchClosed } from "../core/tabsearch.mjs";
 
 const lazy = {} as Lazy<"BrowserWindowTracker" | "SessionStore">;
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 });
+
+let setting: TabSearchClosed = TAB_SEARCH_CLOSED_DEFAULT;
+
+export const TabSearch = {
+  /** `[tabs] search_closed` of the config just read, from the next time tab search opens. */
+  configure(value: TabSearchClosed) {
+    setting = value;
+  },
+
+  get setting() {
+    return setting;
+  },
+
+  /** A query lists the closed matches after the open ones ("last"). */
+  get closedLast() {
+    return setting === "last";
+  },
+};
 
 const isBrowserWindow = (w: EarlyBrowserWindow) =>
   !w.closed && w.toolbar?.visible !== false && !!w.gBrowser;
@@ -101,6 +119,7 @@ export function tabSearchList(win: BrowserWindow): {
     windows: listed,
     closedTabs: closedTabs(isPrivateBrowsing(win)),
     closedWindows: inPrivate ? [] : closedWindows(),
+    searchClosed: setting,
   });
   return { items, windowOf };
 }
