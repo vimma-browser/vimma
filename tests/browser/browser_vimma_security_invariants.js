@@ -305,7 +305,8 @@ add_task(async function only_the_users_hints_give_user_activation() {
   );
   const host = await read("host/VimmaHost.sys.mjs");
   Assert.equal([...host.matchAll(/VimmaActors\.activateHint\(/g)].length, 1, "one caller");
-  const hintKey = host.indexOf("  _hintKey(state, chord) {");
+  // The packaged host is erased from TypeScript: its parameter types are blanked to spaces.
+  const hintKey = host.search(/\n {2}_hintKey\(state *, chord *\) \{/);
   const callAt = host.indexOf("VimmaActors.activateHint(");
   Assert.ok(
     hintKey > -1 && callAt > hintKey && callAt < host.indexOf("\n  },\n", hintKey),
