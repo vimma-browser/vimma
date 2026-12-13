@@ -4,7 +4,7 @@
 
 // What each action does (docs/specs/m0-key-capture.md, docs/specs/m1-cmdline.md): the host's
 // RUNNERS, which act on the window, and CONTENT_RUNNERS, which act on the focused page.
-// VimmaHost.sys.mjs builds both tables from here and dispatches to them. The host is passed in,
+// VimmaHost.sys.mts builds both tables from here and dispatches to them. The host is passed in,
 // never imported, so this module and the *-ops.mts modules it reaches load without a cycle;
 // every runner calls the host only when it runs.
 

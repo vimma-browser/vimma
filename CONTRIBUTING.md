@@ -526,8 +526,8 @@ types to syntax and nothing else), with `Part of #2174` and these differences:
 - A slice follows the order and the sizes of ADR-028, decisions 13 and 14: one conversion pull
   request is open at a time, it holds at most about 4,000 lines and only files that no open pull
   request touches, it is opened and merged within a day, and the security-sensitive folders come
-  last. `services/ApiHost.sys.mjs`, `ctl/agent-commands.mjs` and `host/VimmaHost.sys.mjs` each
-  convert alone, right after a release is tagged.
+  last. `services/ApiHost.sys.mjs` and `ctl/agent-commands.mjs` each convert alone, right after a
+  release is tagged, as `host/VimmaHost.sys.mts` did.
 - Rename with `git mv x.mjs x.mts`. In the same pull request, change each module's `jar.mn`
   source to `erased/<path>/<name>.mjs`, take the module off
   `tools/test/browser-mjs-allowlist.txt`, and run `npm run gen-vimma-modules`. No importer

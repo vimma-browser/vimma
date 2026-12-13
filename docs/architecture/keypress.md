@@ -186,7 +186,7 @@ and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
 ## 5. The runner
 
 `_run` refuses an id outside `RUNNABLE` with a notice, then looks in two tables that
-`host/runners.mts` builds and `VimmaHost.sys.mjs` exports as `RUNNERS` and `CONTENT_RUNNERS`:
+`host/runners.mts` builds and `VimmaHost.sys.mts` exports as `RUNNERS` and `CONTENT_RUNNERS`:
 
 - `contentRunners(host, page)` holds the actions on the focused page: scrolls, history, reload,
   hints, insert, find, element focus, and the copy mode, page and PDF runners spread in from

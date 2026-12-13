@@ -629,7 +629,7 @@ export function chromeHints() {
     });
 }
 
-/** Vimma's find status for the selected tab (host/VimmaHost.sys.mjs, status().find). */
+/** Vimma's find status for the selected tab (host/VimmaHost.sys.mts, status().find). */
 export function chromeFindStatus() {
   const { VimmaHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",

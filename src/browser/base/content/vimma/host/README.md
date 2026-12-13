@@ -1,6 +1,6 @@
 # `vimma/host/`
 
-The orchestrator of each browser window: key capture and dispatch in `VimmaHost.sys.mjs`, the
+The orchestrator of each browser window: key capture and dispatch in `VimmaHost.sys.mts`, the
 action tables in `runners.mts`, one area's actions per `*-ops.mts` module
 ([ARCHITECTURE.md](../../../../../../ARCHITECTURE.md#module-map)). `key-log.mts` keeps the last
 key events the host dispatched, which `about:vimma` shows. `window-state.mts` builds a window's
