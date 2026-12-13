@@ -920,24 +920,28 @@ export interface ArrowState {
   selected: number | null;
   /** an Up has recalled a history line, with no edit since */
   browsing: boolean;
+  /** an arrow has left the list for the typed text, with no edit since: a stop of the cycle */
+  atTyped: boolean;
 }
 
 /**
  * Up / Down on the command line (docs/specs/cmdline-arrow-completion.md, #1222): whether the
  * key walks history or the completion list. Down with typed text and a list selects its first
- * row, as Tab; in the list Down moves on (wrapping, as Tab) and Up back, and Up on the first row
- * leaves the list for the typed text. Otherwise history: an empty line, a line with no matches,
+ * row, as Tab; in the list Down moves on and Up back. Down on the last row and Up on the first
+ * leave the list for the typed text, and from there Down goes to the first row and Up to the
+ * last, as Vim's wildmenu cycles (#2355). Otherwise history: an empty line, a line with no matches,
  * Up before the list is entered (Vim's prefix search), and Down while a recalled line is shown.
  * @param direction  Down 1, Up -1
  */
 export function cmdlineArrow(
-  { line, shown, selected, browsing }: ArrowState,
+  { line, shown, selected, browsing, atTyped }: ArrowState,
   direction: 1 | -1,
 ): { kind: "history" } | { kind: "select"; index: number } | { kind: "leave" } {
   if (selected !== null && shown > 0) {
-    if (direction > 0) return { kind: "select", index: (selected + 1) % shown };
-    return selected === 0 ? { kind: "leave" } : { kind: "select", index: selected - 1 };
+    const index = selected + direction;
+    return index < 0 || index >= shown ? { kind: "leave" } : { kind: "select", index };
   }
+  if (atTyped && shown > 0) return { kind: "select", index: direction > 0 ? 0 : shown - 1 };
   const typed = line.replace(/^[\s:]*/, "") !== "";
   if (direction > 0 && typed && shown > 0 && !browsing) return { kind: "select", index: 0 };
   return { kind: "history" };

@@ -30,7 +30,8 @@ const selectedValue = () =>
   )?.dataset.value ?? null;
 
 /** @param {string} key */
-const press = (key) => EventUtils.synthesizeKey(key);
+/** @param {string} key @param {object} [mods] */
+const press = (key, mods = {}) => EventUtils.synthesizeKey(key, mods);
 
 /** A page in normal mode that records its keys. */
 async function openPage() {
@@ -79,19 +80,28 @@ add_task(async function down_enters_the_list_and_arrows_move_in_it() {
   Assert.equal(selectedValue(), null, "and leaves the list");
   Assert.equal(options().length, expected.length, "which still shows the matches");
 
+  const last = expected[expected.length - 1];
   press("KEY_ArrowUp");
+  Assert.equal(input().value, last, "Up from the typed text goes on to the last match");
   press("KEY_ArrowDown");
+  Assert.equal(input().value, "mvt", "Down on the last match goes back to the typed text");
+  Assert.equal(selectedValue(), null, "with no row selected");
   press("KEY_ArrowDown");
-  Assert.equal(
-    input().value,
-    expected[1],
-    "Up from the typed text finds no history; Down enters the list again",
-  );
+  Assert.equal(input().value, expected[0], "Down from the typed text enters the list again");
 
-  for (let i = 2; i < expected.length; i++) press("KEY_ArrowDown");
-  Assert.equal(input().value, expected[expected.length - 1], "Down reaches the last match");
+  for (let i = 1; i < expected.length; i++) press("KEY_ArrowDown");
+  Assert.equal(input().value, last, "Down reaches the last match");
   press("KEY_ArrowDown");
-  Assert.equal(input().value, expected[0], "and wraps to the first, as Tab");
+  Assert.equal(input().value, "mvt", "one Down too many is the typed text (#2355)");
+  press("KEY_ArrowUp");
+  Assert.equal(input().value, last, "and Up undoes it");
+  Assert.equal(selectedValue(), last, "the list marks the last match again");
+
+  press("KEY_ArrowDown");
+  press("KEY_Tab", { shiftKey: true });
+  Assert.equal(input().value, last, "shift+Tab from the typed text is the last match too");
+  press("KEY_Tab");
+  Assert.equal(input().value, expected[0], "and Tab still wraps from the last to the first");
 
   press("KEY_Escape");
   Assert.ok(!isOpen(), "Esc closes the line");

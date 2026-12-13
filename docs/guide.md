@@ -7305,8 +7305,8 @@ type reaches the page, and `ctrl+b` sequences still work.
 - **Completion.** A list of matching commands and actions, with what each does, follows what you
   type. `Tab` puts the next match on the line, `shift+Tab` the previous; both wrap around.
   `Down` does the same once you have typed something: it selects the first match, then `Down` /
-  `Up` move through the list, and `Up` on the first match goes back to what you typed. Typing more
-  narrows the list. Matching also takes letters in order (`scd` finds `scroll_down`).
+  `Up` move through the list. Past either end the arrows go back to what you typed, and one more
+  `Up` or `Down` goes on to the last or the first match, as in Vim. Typing more narrows the list. Matching also takes letters in order (`scd` finds `scroll_down`).
 - **History.** `Up` / `Down` walk the lines you ran before, newest first. With text typed, `Up`
   recalls only lines that start with it, as in Vim, and `Down` then walks back towards your text.
   On an empty line, or when nothing matches, `Down` stays in history. History lasts until Vimma

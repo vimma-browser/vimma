@@ -92,8 +92,8 @@ export class CommandLine {
   /** focused before open; close() returns focus there */
   declare opener: Element | null;
   /**
-   * While Tab or Up / Down cycle the list; `typed` is the line before, which Up on the first
-   * row puts back.
+   * While Tab or Up / Down cycle the list; `typed` is the line before, which an arrow past
+   * either end puts back, with `index` -1 until the next key.
    */
   declare cycle: { candidates: Candidate[]; index: number; typed: string } | null;
   declare store: HistoryStore;
@@ -231,8 +231,9 @@ export class CommandLine {
           {
             line: input.value,
             shown,
-            selected: this.cycle?.index ?? null,
+            selected: this.cycle && this.cycle.index >= 0 ? this.cycle.index : null,
             browsing: this.cursor.index !== null,
+            atTyped: this.cycle?.index === -1,
           },
           direction,
         );
@@ -241,9 +242,10 @@ export class CommandLine {
           break;
         }
         if (move.kind === "leave") {
-          input.value = (this.cycle as NonNullable<CommandLine["cycle"]>).typed;
-          this.cycle = null;
-          this.refreshList();
+          const cycle = this.cycle as NonNullable<CommandLine["cycle"]>;
+          input.value = cycle.typed;
+          cycle.index = -1;
+          this.renderList(cycle.candidates);
           break;
         }
         const step = direction < 0 ? historyPrevious : historyNext;
@@ -371,7 +373,8 @@ export class CommandLine {
       this.renderList(candidates);
     } else {
       const n = this.cycle.candidates.length;
-      this.cycle.index = (this.cycle.index + direction + n) % n;
+      const { index } = this.cycle;
+      this.cycle.index = index < 0 ? (direction > 0 ? 0 : n - 1) : (index + direction + n) % n;
     }
     const { candidates, index } = this.cycle;
     input.value = (candidates[index] as Candidate).value;
