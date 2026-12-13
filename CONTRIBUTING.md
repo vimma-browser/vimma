@@ -459,11 +459,10 @@ pane, download, add-on, login, private window, bookmark action and last-tab modu
 tab search, live grep, agent line and chat modules, and its runner, window state, API command and
 parent actor modules) and all of
 `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its content-process leaf
-modules, its page reading modules and the agent's page work), every module of `services/` but
-`ApiHost.sys.mjs` (the process services, such as `AppLauncher.sys.mts`, `TabSleep.sys.mts` and
-`end-process.mts`, and the API tokens, recorder, request channel and index worker:
-`ApiKeys.sys.mts`, `ApiRecorder.sys.mts`, `api-net.mts` and the ChromeWorker
-`api-index-worker.mts`), and the agent command helpers of `ctl/` (the tab model `agent-tabs.mts`,
+modules, its page reading modules and the agent's page work), all of `services/` (the process services, such as
+`AppLauncher.sys.mts`, `TabSleep.sys.mts` and `end-process.mts`, the API tokens, recorder,
+request channel and index worker: `ApiKeys.sys.mts`, `ApiRecorder.sys.mts`, `api-net.mts` and
+the ChromeWorker `api-index-worker.mts`, and the API host `ApiHost.sys.mts`), and the agent command helpers of `ctl/` (the tab model `agent-tabs.mts`,
 the task sites `agent-sites.mts`, the refusals, waits and steps, and
 `AgentConsole.sys.mts`, `AgentShot.sys.mts` and `AgentPages.sys.mts`), the control socket server
 `VimmaControl.sys.mts`, and the agent's clicks and fills `AgentAct.sys.mts`, key steps
@@ -526,8 +525,8 @@ types to syntax and nothing else), with `Part of #2174` and these differences:
 - A slice follows the order and the sizes of ADR-028, decisions 13 and 14: one conversion pull
   request is open at a time, it holds at most about 4,000 lines and only files that no open pull
   request touches, it is opened and merged within a day, and the security-sensitive folders come
-  last. `services/ApiHost.sys.mjs` and `ctl/agent-commands.mjs` each convert alone, right after a
-  release is tagged, as `host/VimmaHost.sys.mts` did.
+  last. `ctl/agent-commands.mjs` converts alone, right after a release is tagged, as
+  `host/VimmaHost.sys.mts` and `services/ApiHost.sys.mts` did.
 - Rename with `git mv x.mjs x.mts`. In the same pull request, change each module's `jar.mn`
   source to `erased/<path>/<name>.mjs`, take the module off
   `tools/test/browser-mjs-allowlist.txt`, and run `npm run gen-vimma-modules`. No importer

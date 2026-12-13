@@ -5,7 +5,7 @@
 /**
  * The drift signals of a recorded operation (docs/specs/recorded-apis.md behaviour 29): what in a
  * call's reply says the site no longer answers as it did when it was recorded. Signals only:
- * whether one marks the operation stale at once is the caller's policy (services/ApiHost.sys.mjs).
+ * whether one marks the operation stale at once is the caller's policy (services/ApiHost.sys.mts).
  * A detail is made of the recorded shape and the status alone, never of the reply's text. The
  * shape's names (field names, the GraphQL name, the operation id in staleError) came from the
  * site too, held to readDescription's patterns, so the caller treats these texts as it treats any

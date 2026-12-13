@@ -5,7 +5,7 @@
 /**
  * The daily caps of a recorded service and the age warning of its description
  * (docs/specs/recorded-apis.md behaviours 31, 33 and 35). Pure: the caller passes the time and
- * the cap in force, and services/ApiHost.sys.mjs holds the one instance, since a service's count
+ * the cap in force, and services/ApiHost.sys.mts holds the one instance, since a service's count
  * holds across connections, and keeps its text in the profile, since it holds across restarts.
  */
 
