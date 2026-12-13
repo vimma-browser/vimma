@@ -6933,8 +6933,8 @@ With nothing typed, the list is in sections, each under a heading such as `work 
 window's workspaces, the current one first; then each other window's, most recently used first
 (`personal · 40 · w2`); then `Recently closed`, newest first, up to 25 tabs and 5 windows (as
 many as Firefox keeps). With a query, the matching open tabs come first, best match first, then
-the matching recently closed tabs and windows, so a tab you have open is never pushed down by
-one you closed. Each row shows the tab's number in its workspace (the one `ctrl+b 1..9` uses),
+the matching recently closed tabs and windows, so by default a tab you have open is never pushed
+down by one you closed. Each row shows the tab's number in its workspace (the one `ctrl+b 1..9` uses),
 its title or rename, then in muted text its workspace, its window (`w2`, other windows only) and
 its markers, and the site:
 
@@ -6963,7 +6963,7 @@ search_closed = "last"  # default: with a query, matching open tabs first, then 
 # search_closed = "off"     # no recently closed tabs or windows in tab search
 ```
 
-To open a bookmark, use `:bookmarkopen`, which lists your bookmarks the same way.
+Bookmarks are not in tab search; `:bookmarkopen` lists them in a picker of its own.
 
 `ctrl+b shift+t` opens a one-line prompt at the foot of the window with the tab's current name.
 Type a name and press `Enter`; `Esc` cancels. An empty name removes the rename, so the page title

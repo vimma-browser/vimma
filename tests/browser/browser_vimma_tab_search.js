@@ -587,7 +587,8 @@ add_task(async function agent_tabs_are_marked_and_last_and_a_closed_one_reopens_
 // better; "ranked" mixes them by score; "off" lists no closed tab at all.
 add_task(async function search_closed_puts_closed_matches_last_ranks_them_or_leaves_them_out() {
   forgetClosed();
-  Assert.equal(TabSearch.setting, "last", 'the default is "last"');
+  const before = TabSearch.setting;
+  Assert.equal(before, "last", 'the default is "last"');
   const open = await openTitled("Kettle descaling guide");
   const gone = await openTitled("Kettle");
   await TabStateFlusher.flush(gone.linkedBrowser);
@@ -640,7 +641,7 @@ add_task(async function search_closed_puts_closed_matches_last_ranks_them_or_lea
       "which the default lists with nothing typed",
     );
   } finally {
-    TabSearch.configure("last");
+    TabSearch.configure(before);
     gBrowser.removeTab(open);
     forgetClosed();
   }

@@ -323,7 +323,8 @@ one).
    (Since changed: by default a query lists every matching open tab before any matching closed
    tab or window, each group ranked by score, because open tabs are tab search's main job and
    live grep orders its results the same way; `[tabs] search_closed = "ranked"` keeps the
-   ranking across sections, and `"off"` leaves closed tabs out. Decision 3.3's note.)
+   ranking across sections, and `"off"` leaves closed tabs out; see the note under "Recently
+   closed" above.)
 
 4. **A row** reads: index (the tab's number in its workspace, blank for a closed tab), the
    display label with highlights, then a muted cell: workspace name, window (`w2`, other windows

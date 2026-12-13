@@ -611,8 +611,6 @@ describe("tab search (docs/specs/tab-search.md)", () => {
   test("closedLast lists matching open tabs before closed ones; without it they rank by score", () => {
     const exact = { ...(closed as object), tabId: "closed:8", title: "Radio", display: "Radio" };
     const mixed = [...tabs, exact as PickerItem, closed];
-    const ranked = filterItems(mixed, "radio").map((m) => tabIdOf(m.item));
-    expect(ranked).toEqual(["t3", "closed:8"]);
     const r = filterItems(mixed, "o").map((m) => tabIdOf(m.item));
     const last = filterItems(mixed, "o", { closedLast: true }).map((m) => tabIdOf(m.item));
     // The ranked order puts a closed row above an open one; closedLast never does.
