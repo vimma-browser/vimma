@@ -7,7 +7,7 @@ tab of its own (`ViewedDownloads.sys.mts`), and tabs put to sleep after a time u
 (`TabSleep.sys.mts`, which learns the config, the agent connections and the panes on screen
 from what `vimma.js` hands its `init`). `Passwords.sys.mts` sets Firefox's password saving and fill
 on page load from `[passwords]`: `ConfigHost` calls it after each read of `config.toml`, and it
-sets the last values again as the first window opens. `ApiHost.sys.mjs` holds the services
+sets the last values again as the first window opens. `ApiHost.sys.mts` holds the services
 agents may call, one file each in `apis/` beside `config.toml`, which `config/ConfigHost.sys.mts` reads and hands it, and
 downloads each service's OpenAPI description, which a worker (`api-index-worker.mts`) converts
 into an operation index it caches in the profile.

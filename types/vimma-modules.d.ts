@@ -259,7 +259,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/omarchy/OmarchyHook.sys.mjs": typeof import("../src/browser/base/content/vimma/omarchy/OmarchyHook.sys.mts");
   "chrome://browser/content/vimma/search/SearchHost.sys.mjs": typeof import("../src/browser/base/content/vimma/search/SearchHost.sys.mts");
   "chrome://browser/content/vimma/search/UrlbarRows.sys.mjs": typeof import("../src/browser/base/content/vimma/search/UrlbarRows.sys.mts");
-  "chrome://browser/content/vimma/services/ApiHost.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mjs");
+  "chrome://browser/content/vimma/services/ApiHost.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiHost.sys.mts");
   "chrome://browser/content/vimma/services/ApiKeys.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiKeys.sys.mts");
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs": typeof import("../src/browser/base/content/vimma/services/ApiRecorder.sys.mts");
   "chrome://browser/content/vimma/services/AppLauncher.sys.mjs": typeof import("../src/browser/base/content/vimma/services/AppLauncher.sys.mts");

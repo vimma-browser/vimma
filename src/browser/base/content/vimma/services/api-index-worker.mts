@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // A service's description, converted off the main thread (docs/specs/agent-apis.md decision 9):
-// parsing a 14 MB description would freeze every window. ApiHost.sys.mjs downloads or reads the
+// parsing a 14 MB description would freeze every window. ApiHost.sys.mts downloads or reads the
 // description and hands over its bytes; this worker only decodes, parses and converts them, and
 // posts back the compiled index, never the description. It makes no request and reads no file,
 // so whatever a message holds, the most it can cause is an index or an error. One job per

@@ -5,7 +5,7 @@
 /**
  * The pure part of the agent APIs' host (docs/specs/agent-apis.md, behaviours 1 and 26,
  * decisions 4, 9 and 18): `:api`'s words, where a service's description is read from, and the
- * compiled index as it is cached in the profile. `services/ApiHost.sys.mjs` does the I/O.
+ * compiled index as it is cached in the profile. `services/ApiHost.sys.mts` does the I/O.
  *
  * The cache holds the index, never the description (decision 9), keyed by the spec address and
  * the converter's version, so a new converter or a moved description builds it again. An entry

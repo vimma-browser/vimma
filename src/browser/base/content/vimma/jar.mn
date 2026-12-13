@@ -105,7 +105,7 @@ browser.jar:
         content/browser/vimma/services/ViewedDownloads.sys.mjs (erased/services/ViewedDownloads.sys.mjs)
         content/browser/vimma/services/TabSleep.sys.mjs (erased/services/TabSleep.sys.mjs)
         content/browser/vimma/services/Passwords.sys.mjs (erased/services/Passwords.sys.mjs)
-        content/browser/vimma/services/ApiHost.sys.mjs (services/ApiHost.sys.mjs)
+        content/browser/vimma/services/ApiHost.sys.mjs (erased/services/ApiHost.sys.mjs)
         content/browser/vimma/services/ApiKeys.sys.mjs (erased/services/ApiKeys.sys.mjs)
         content/browser/vimma/services/ApiRecorder.sys.mjs (erased/services/ApiRecorder.sys.mjs)
         content/browser/vimma/services/SavedFile.sys.mjs (erased/services/SavedFile.sys.mjs)
