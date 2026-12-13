@@ -225,7 +225,7 @@ type CallOutcome = ({ net: string; result: CallResult } | { net: string; error: 
 };
 /**
  * what agent-commands does for each page after the first
-(docs/specs/agent-export.md behaviour 20)
+ * (docs/specs/agent-export.md behaviour 20)
  */
 interface SaveFollow {
   /** counts the page as a read against the rates, or says why it may not be sent */

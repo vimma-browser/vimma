@@ -459,11 +459,12 @@ pane, download, add-on, login, private window, bookmark action and last-tab modu
 tab search, live grep, agent line and chat modules, and its runner, window state, API command and
 parent actor modules) and all of
 `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its content-process leaf
-modules, its page reading modules and the agent's page work), all of `services/` (the process services, such as
-`AppLauncher.sys.mts`, `TabSleep.sys.mts` and `end-process.mts`, the API tokens, recorder,
-request channel and index worker: `ApiKeys.sys.mts`, `ApiRecorder.sys.mts`, `api-net.mts` and
-the ChromeWorker `api-index-worker.mts`, and the API host `ApiHost.sys.mts`), and the agent command helpers of `ctl/` (the tab model `agent-tabs.mts`,
-the task sites `agent-sites.mts`, the refusals, waits and steps, and
+modules, its page reading modules and the agent's page work), all of `services/` (the process
+services, such as `AppLauncher.sys.mts`, `TabSleep.sys.mts` and `end-process.mts`, the API
+tokens, recorder, request channel and index worker: `ApiKeys.sys.mts`, `ApiRecorder.sys.mts`,
+`api-net.mts` and the ChromeWorker `api-index-worker.mts`, and the API host `ApiHost.sys.mts`),
+and the agent command helpers of `ctl/` (the tab model `agent-tabs.mts`, the task sites
+`agent-sites.mts`, the refusals, waits and steps, and
 `AgentConsole.sys.mts`, `AgentShot.sys.mts` and `AgentPages.sys.mts`), the control socket server
 `VimmaControl.sys.mts`, and the agent's clicks and fills `AgentAct.sys.mts`, key steps
 `AgentDrive.sys.mts` and downloads `AgentDownloads.sys.mts` are converted; every other module is
