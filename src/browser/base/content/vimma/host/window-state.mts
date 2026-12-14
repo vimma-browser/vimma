@@ -106,7 +106,6 @@ import {
 } from "./private-ops.mjs";
 import { AgentUi } from "./agent-ui.mjs";
 import { UpdateUi } from "./update-ui.mjs";
-import { whatsNewHiddenIds, whatsNewHiddenNames } from "./whats-new-ops.mjs";
 import {
   addonNames,
   addonOp,
@@ -298,14 +297,7 @@ export function newWindowState(
       else settle();
     },
     dispatcher: createDispatcher(keymap),
-    // docs/specs/whats-new.md: no whats_new row while its feature is off.
-    help: new HelpOverlay(
-      win,
-      keymap,
-      env.runnable,
-      () => state.firefoxKeys?.status().on ?? [],
-      whatsNewHiddenNames,
-    ),
+    help: new HelpOverlay(win, keymap, env.runnable, () => state.firefoxKeys?.status().on ?? []),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
       run: (result) => host._runCommand(state, result),
@@ -321,8 +313,6 @@ export function newWindowState(
         bookmarksfile: HostServices.bookmarksFileWords(),
         api: apiCompletions(),
       }),
-      // docs/specs/whats-new.md: no `:whatsnew` while its feature is off.
-      hidden: whatsNewHiddenIds,
     }),
     tabStrip: null,
     toolbar: null,

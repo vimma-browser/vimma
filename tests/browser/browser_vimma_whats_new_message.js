@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/whats-new.md, Delivery 4: the message after an update and
-// `[updates] whats_new`, behind vimma.feature.whatsNew. Each task is a first start: the prefs say
-// which version the profile saw, the test's running version and notes stand in for the build's,
-// and _resetForTests starts the session again, as a restart does.
+// Spec: docs/specs/whats-new.md, Delivery 4 and 5: the message after an update and
+// `[updates] whats_new`, behind vimma.feature.whatsNew, which is off by default. Each task is a
+// first start: the prefs say which version the profile saw, the test's running version and notes
+// stand in for the build's, and _resetForTests starts the session again, as a restart does.
 
 "use strict";
 
@@ -131,15 +131,36 @@ add_task(async function setup() {
   });
 });
 
-add_task(async function with_the_feature_off_nothing_shows_or_is_recorded() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, false]] });
+add_task(async function by_default_no_message_shows_or_is_recorded() {
+  // The default prefs: vimma.feature.whatsNew, which holds back only the message, is off.
+  await SpecialPowers.pushPrefEnv({ clear: [[FEATURE]] });
+  Assert.equal(Services.prefs.getBoolPref(FEATURE), false, "the message is off by default");
   await startWith({ seen: "0.2.7" });
-  await noMessage("no message");
+  await noMessage("no message after an update");
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.2.7", "the seen version is left alone");
+  await startWith({ seen: null });
+  await noMessage("no message for a profile from before the feature");
+  Assert.ok(!Services.prefs.prefHasUserValue(SEEN), "and nothing recorded");
   await startWith({ newProfile: true });
   await noMessage("no message for a new profile");
   Assert.ok(!Services.prefs.prefHasUserValue(SEEN), "and nothing recorded");
+
+  // `:whatsnew` works with the message off, and records the notes as seen (behaviour 1), so that
+  // turning the message on later does not tell of releases already read: read at 0.3.0, the
+  // update to 0.3.1 counts one release, not the two since 0.2.7.
+  await startWith({ running: "0.3.0", seen: "0.2.7" });
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
+  runCommand("whatsnew");
+  BrowserTestUtils.removeTab(await opened);
+  Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.0", "the page recorded the running one");
   await SpecialPowers.popPrefEnv();
+  await startWith({ running: "0.3.1", seen: Services.prefs.getStringPref(SEEN) });
+  await until(() => shown().includes(":whatsnew"), "turned on later, the message shows");
+  Assert.equal(
+    shown(),
+    "Vimma 0.3.1 · :whatsnew shows what changed",
+    "only the release after the one the page showed",
+  );
 });
 
 add_task(async function after_an_update_one_message_names_the_version_and_the_count() {

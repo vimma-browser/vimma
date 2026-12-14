@@ -589,7 +589,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
         s.notice.show(`update check failed: ${e?.message ?? e}`, { error: true });
       });
     },
-    // `:whatsnew` (docs/specs/whats-new.md behaviour 4), behind its feature pref.
+    // `:whatsnew` (docs/specs/whats-new.md behaviour 4).
     "app.whats_new": (s: WindowState) => {
       s.notice.hide();
       const said = openWhatsNew(s);

@@ -5,8 +5,8 @@ patch count, the control socket and MCP state, and a redacted bug report.
 `AboutVimma.sys.mts` registers the page and gathers its data; `about.mts` and `about.html` are
 the page. The last key events come from `host/key-log.mts`, which the host writes.
 
-`about:vimma-whatsnew`, the release notes the build carries: `AboutWhatsNew.sys.mts` registers it
-while `vimma.feature.whatsNew` is on, and `whats-new.mts` with `whats-new.html` is the page, which
+`about:vimma-whatsnew`, the release notes the build carries: `AboutWhatsNew.sys.mts` registers it,
+and `whats-new.mts` with `whats-new.html` is the page, which
 reads `updates/WhatsNew.sys.mts` and sets every line as text.
 
 **Entry points:** `AboutVimma.register()` and `AboutWhatsNew.init()`, called by `vimma.js`.

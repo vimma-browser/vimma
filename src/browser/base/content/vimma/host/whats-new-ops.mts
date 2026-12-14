@@ -17,14 +17,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
-/** Hidden while the feature is off: the action id for the command line, its name for the help. */
-export const WHATS_NEW_IDS: readonly string[] = Object.freeze(["app.whats_new"]);
-export const WHATS_NEW_NAMES: readonly string[] = Object.freeze(["whats_new"]);
-
-/** The ids to hide now: none while the feature is on (CONTRIBUTING.md, "Unfinished features"). */
-export const whatsNewHiddenIds = (): readonly string[] => (WhatsNew.on ? [] : WHATS_NEW_IDS);
-export const whatsNewHiddenNames = (): readonly string[] => (WhatsNew.on ? [] : WHATS_NEW_NAMES);
-
 /** Whether the window shows the agent workspace. */
 function inAgentWorkspace(win: BrowserWindow): boolean {
   const agent = WorkspaceStore.agent;
@@ -70,8 +62,6 @@ function leaveAgentWorkspace(win: BrowserWindow): string | null {
  * @returns the notice's text, or null
  */
 export function openWhatsNew(s: WindowState): string | null {
-  // A key bound to whats_new reaches here while the command does not exist.
-  if (!WhatsNew.on) return 'not a command: "whatsnew"';
   const win = s.win;
   if (inAgentWorkspace(win)) {
     const refused = leaveAgentWorkspace(win);
