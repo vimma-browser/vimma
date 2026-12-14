@@ -186,7 +186,7 @@ export function batchSummary(
     let v: unknown;
     try {
       v = JSON.parse(r.body);
-    } catch {
+    } catch /* Stryker disable next-line BlockStatement: v stays undefined, refused below */ {
       return null;
     }
     if (!v || typeof v !== "object" || Array.isArray(v)) return null;
@@ -267,6 +267,7 @@ export function batchSummary(
     (r, k) =>
       differs.reduce(
         (u, name, i) =>
+          // Stryker disable next-line OptionalChaining: args has an entry for each request
           u.replace(marker(i), () => encodeURIComponent(String(argText(args[k]?.[name])))),
         url,
       ) === r.url,
@@ -328,6 +329,7 @@ export function batchWhat(
   const items = requests.map((r) => {
     const w = callWhat(r);
     // buildBatch admits writes only, whose what holds their fields.
+    // Stryker disable next-line ObjectLiteral,ArrayDeclaration: never used, for that reason
     const write = "write" in w ? w.write : { fields: [], more: 0 };
     return { method: w.method, url: w.url, host: w.host, service: w.service, write };
   });

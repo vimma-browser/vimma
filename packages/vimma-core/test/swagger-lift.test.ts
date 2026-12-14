@@ -990,6 +990,28 @@ describe("references and versions behave as for 3.x", () => {
     expect(buildIndex(JSON.parse(text)).schemes).toEqual([{ kind: "basic", name: "" }]);
   });
 
+  test("each key the lift sets is an ordinary property, as a parsed description's are", () => {
+    // The lift sets keys with defineProperty, so that a `__proto__` key is an own key; its
+    // defaults would leave each key read-only and fixed for whatever reads the description next.
+    const doc = liftSwagger(SWAGGER);
+    const seen = new Set<object>();
+    const walk = (v: unknown, at: string) => {
+      if (v === null || typeof v !== "object" || seen.has(v)) return;
+      seen.add(v);
+      for (const key of Object.keys(v)) {
+        const d = Object.getOwnPropertyDescriptor(v, key)!;
+        expect([d.writable, d.enumerable, d.configurable], `${at}.${key}`).toEqual([
+          true,
+          true,
+          true,
+        ]);
+        walk((v as Record<string, unknown>)[key], `${at}.${key}`);
+      }
+    };
+    walk(doc, "");
+    expect(seen.size).toBeGreaterThan(20);
+  });
+
   test("only Swagger 2.0 is lifted: another version, or both version keys, is refused", () => {
     const refusal = (doc: unknown) => {
       try {
