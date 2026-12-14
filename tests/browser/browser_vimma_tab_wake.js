@@ -304,3 +304,52 @@ add_task(async function wake_all_asks_before_loading_more_than_20_tabs() {
   await until(() => tabs.every(awake), "every tab loads");
   closeOpened();
 });
+
+// Typed in the agent workspace, `:wake` wakes its tabs: the user is there.
+add_task(async function wake_typed_in_the_agent_workspace_wakes_its_tabs() {
+  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+  const first = await background(`${PAGE}?in-agent-1`, { userContextId: agent.userContextId });
+  const second = await background(`${PAGE}?in-agent-2`, { userContextId: agent.userContextId });
+  await until(() => first.hidden && second.hidden, "the agent workspace's tabs are hidden");
+  await sleep([first, second]);
+  const home = ww().model?.active;
+  ww().switchTo({ id: agent.id });
+  try {
+    await until(() => !first.hidden, "the agent workspace is shown");
+    // The switch selects, and so loads, one of them.
+    const agentTab = gBrowser.selectedTab === first ? second : first;
+    Assert.ok(asleep(agentTab), "the other is still asleep");
+    await run("wake", "1 tab waking");
+    await until(() => awake(agentTab), "the agent workspace's tab loads");
+  } finally {
+    if (home) ww().switchTo({ id: home });
+    // The agent workspace opened its own first tab too.
+    for (const t of gBrowser.tabs.filter((x) => WorkspaceStore.isAgentContainer(x.userContextId))) {
+      BrowserTestUtils.removeTab(t);
+    }
+  }
+  opened.splice(0);
+});
+
+add_task(async function a_tab_closed_while_queued_or_named_twice_does_not_hold_the_queue() {
+  const shown = await background(`${PAGE}?q-shown`);
+  await BrowserTestUtils.switchTab(gBrowser, shown);
+  /** @type {Tab[]} */
+  const tabs = [];
+  for (let i = 0; i < 6; i++) tabs.push(await background(`${PAGE}?q-${i}`));
+  await sleep(tabs);
+  await run("wake", "6 tabs waking");
+  // The last waits its turn behind three loading.
+  const gone = /** @type {Tab} */ (tabs.pop());
+  gBrowser.removeTab(gone);
+  await until(() => tabs.every(awake), "the others all load");
+
+  const again = await background(`${PAGE}?q-again`);
+  await sleep([again]);
+  const n = numberOf(again);
+  await run(`wake ${n}`, `Tab ${n} waking`);
+  // Typed again before its restore has started: it is not queued a second time.
+  await run("wake", "no tabs asleep");
+  await until(() => awake(again), "it loads once");
+  closeOpened();
+});

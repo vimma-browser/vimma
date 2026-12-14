@@ -91,6 +91,11 @@ const marked: WeakSet<object> = new WeakSet();
 /** The tabs `:wake` has still to load, oldest first, and how many are loading now. */
 const wakeQueue: { win: BrowserWindow; tab: Tab }[] = [];
 let waking = 0;
+/**
+ * The tabs loading now: a tab keeps `pending` until its restore starts, and must not be queued
+ * or discarded again meanwhile.
+ */
+const loadingNow: WeakSet<Tab> = new WeakSet();
 
 /**
  * How long one woken tab holds its place in the queue at most: a page that never finishes
@@ -101,13 +106,17 @@ const WAKE_WAIT_MS = 30_000;
 /**
  * Loads sleeping `tab` as selecting it would, restored from its session (its history, scroll
  * position and form text) rather than loaded again by URL: its browser inserted and reloaded in
- * the same tick. SessionStore restores the history as the browser is inserted, and takes the
- * reload's start as the restore's (SessionStore.sys.mjs, #restoreHistory, onStartRequest). A
- * reload once that restore is set up, as Firefox's lazy browser waits for (`SSTabRestoring`,
+ * the same tick. Inserting it makes SessionStore restore the history and ask the content process
+ * to set the restore up; SessionStore listens for the reload once that reply is back, which on
+ * one IPC channel is before the reload is reported, and its onHistoryReload restores the tab
+ * with its form text and scroll position (SessionStore.sys.mjs, #restoreHistory). A reload once
+ * that restore is set up, as Firefox's lazy browser waits for (`SSTabRestoring`,
  * Tabbrowser.sys.mjs, #createLazyBrowser), loads the page in its new process without
  * SessionStore: the scroll position and form text are lost and the tab stays pending. So a
- * browser given but not restored (a split's lazy pane, split/PaneView.mts) goes back to lazy
- * first. Resolves once the restore is done, the tab closed, or WAKE_WAIT_MS passed.
+ * browser given but not restored (a split's lazy pane) goes back to lazy first; PaneView may
+ * give a pane on screen its browser again in the same tick (split/PaneView.mts, #wake), which is
+ * the same insert followed by the reload. Resolves once the restore is done, the tab closed, or
+ * WAKE_WAIT_MS passed.
  */
 function wakeOne(win: BrowserWindow, tab: Tab): Promise<void> {
   return new Promise((resolve) => {
@@ -115,15 +124,17 @@ function wakeOne(win: BrowserWindow, tab: Tab): Promise<void> {
       tab.removeEventListener("SSTabRestored", done);
       tab.removeEventListener("TabClose", done);
       lazy.clearTimeout(timer);
+      loadingNow.delete(tab);
       resolve();
     };
+    loadingNow.add(tab);
     tab.addEventListener("SSTabRestored", done);
     tab.addEventListener("TabClose", done);
     const timer = lazy.setTimeout(done, WAKE_WAIT_MS);
     try {
-      if (tab.linkedPanel) win.gBrowser.discardBrowser(tab, false);
-      if (tab.linkedPanel) return done();
-      win.gBrowser.insertBrowser(tab);
+      // Refused: selected meanwhile, or a dialog over it; either way not this queue's to load.
+      if (tab.linkedPanel && !win.gBrowser.discardBrowser(tab, false)) return done();
+      if (!tab.linkedPanel) win.gBrowser.insertBrowser(tab);
       tab.linkedBrowser.reload();
     } catch (e) {
       console.error("vimma: wake", e);
@@ -137,7 +148,9 @@ function pumpWake() {
   while (waking < WAKE_AT_ONCE && wakeQueue.length) {
     const { win, tab } = wakeQueue.shift() as { win: BrowserWindow; tab: Tab };
     // Closed, or selected (and so loaded) meanwhile.
-    if (win.closed || tab.closing || !tab.parentNode || !tabAsleep(tab)) continue;
+    if (win.closed || tab.closing || !tab.parentNode || !tabAsleep(tab) || loadingNow.has(tab)) {
+      continue;
+    }
     waking++;
     void wakeOne(win, tab).then(() => {
       waking--;
@@ -404,24 +417,28 @@ export const TabSleep = {
    * leaves those asleep.
    */
   isAgentTab(tab: Tab): boolean {
-    if (!deps) throw new Error("TabSleep has not started");
-    return isAgentTab(deps, tab);
+    // Before vimma.js starts TabSleep, no tab is known not to be the agent's.
+    return !deps || isAgentTab(deps, tab);
   },
 
   /**
    * `:wake` and its forms (issue #2357): `tabs` load in the background, WAKE_AT_ONCE at a time,
    * none selected. Each counts as seen now, so it sleeps again after `sleep_after` unless it is
-   * looked at. Tabs awake already, or awake by their turn, are passed over.
+   * looked at. Tabs awake already, waking already, or awake by their turn, are passed over.
+   * Returns how many it took, for the notice.
    * @param tabs  each with the window it is in
    */
-  wakeTabs(tabs: readonly { win: BrowserWindow; tab: Tab }[]) {
+  wakeTabs(tabs: readonly { win: BrowserWindow; tab: Tab }[]): number {
     const now = Date.now();
+    let taken = 0;
     for (const { win, tab } of tabs) {
-      if (!tabAsleep(tab) || wakeQueue.some((q) => q.tab === tab)) continue;
+      if (!tabAsleep(tab) || loadingNow.has(tab) || wakeQueue.some((q) => q.tab === tab)) continue;
       seenOnScreen.set(tab, now);
       wakeQueue.push({ win, tab });
+      taken++;
     }
     pumpWake();
+    return taken;
   },
 
   /**

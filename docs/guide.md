@@ -7090,14 +7090,14 @@ does: `3` and the key is `:sleep 3`.
 **Waking tabs yourself.** To have sleeping tabs loaded before you need them, after a restart or
 before going offline, without leaving the tab you are on:
 
-| Command     | What it does                                                                                                      |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `:wake`     | Loads this workspace's sleeping tabs in the background and says how many: `12 tabs waking`.                       |
-| `:wake all` | The same for every workspace of every window, except the agent workspace and private windows. Asks above 20 tabs. |
-| `:wake N`   | Loads tab N (the number `alt+N` and `{N}gt` use): `Tab 3 waking`, or `Tab 3 is awake` when it was loaded already. |
+| Command     | What it does                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `:wake`     | Loads this workspace's sleeping tabs in the background and says how many: `12 tabs waking`.                                     |
+| `:wake all` | The same for every workspace of every window, except the agent workspace and private windows. Asks `Load N tabs? y/N` above 20. |
+| `:wake N`   | Loads tab N (the number `alt+N` and `{N}gt` use): `Tab 3 waking`, or `Tab 3 is awake` when it was loaded already.               |
 
-No tab is selected. Each tab comes back as selecting it would bring it, with its history, scroll
-position and form text, and they load three at a time. Above 20 tabs `:wake all` asks
+No tab is selected. Each tab loads as it would if you selected it, with its history, scroll
+position and form text, three at a time. Above 20 tabs `:wake all` asks
 `Load 87 tabs? y/N` first; this workspace's own tabs load without a question. Typed in the
 [agent workspace](#agent-workspace), `:wake` loads its tabs, since you are there. A woken tab
 counts as seen when it wakes, so it sleeps again after `sleep_after` unless you look at it; to

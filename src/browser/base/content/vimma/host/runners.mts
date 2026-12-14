@@ -368,14 +368,19 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       );
     },
     // `:wake [all|N]` (issue #2357); `:wake all` asks on the prompt line above 20 tabs.
-    "tab.wake": (s: WindowState, a: Action, text: string | undefined) =>
-      wakeCommand(
-        s.win,
-        a,
-        text,
-        (question, yes) => s.rename.ask(question, yes),
-        (said) => s.notice.show(said),
-      ),
+    "tab.wake": (s: WindowState, a: Action, text: string | undefined) => {
+      try {
+        wakeCommand(
+          s.win,
+          a,
+          text,
+          (question, yes) => s.rename.ask(question, yes),
+          (said) => s.notice.show(said),
+        );
+      } catch (e) {
+        console.error("vimma: :wake", e);
+      }
+    },
     // The focused pane; the last pane closes the tab (`:q`, prefix+x; m4-split-panes).
     "pane.close": (s: WindowState, a: Action) =>
       paneRunner((win, action) => closePane(win, action, lastTabRule(s)), emit)(s, a),

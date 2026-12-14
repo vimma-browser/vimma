@@ -87,6 +87,21 @@ export async function sleepRows(
   return namedSleepText(rows.map(({ number }, i) => ({ number, reason: outcomes[i] ?? null })));
 }
 
+/** The sleeping tabs `:wake all` loads: every normal window's, but the agent workspace's. */
+function everySleepingTab(): { win: BrowserWindow; tab: Tab }[] {
+  const all: { win: BrowserWindow; tab: Tab }[] = [];
+  for (const w of Services.wm.getEnumerator("navigator:browser")) {
+    if (w.closed || !w.gBrowser) continue;
+    const priv = isPrivate(w);
+    for (const tab of w.gBrowser.tabs as Tab[]) {
+      if (tab.closing) continue;
+      const facts = { asleep: tabAsleep(tab), agent: TabSleep.isAgentTab(tab), private: priv };
+      if (wakes(facts, true)) all.push({ win: w, tab });
+    }
+  }
+  return all;
+}
+
 /**
  * `tab.wake`: this workspace's sleeping tabs, `all` (every normal window's, but the agent
  * workspace's), or tab N by the number `{N}gt` uses (`action.count`); `text` is N as typed, for
@@ -101,21 +116,9 @@ export function wakeCommand(
   say: (text: string) => void,
 ): void {
   if (text === "all") {
-    const all: { win: BrowserWindow; tab: Tab }[] = [];
-    for (const w of Services.wm.getEnumerator("navigator:browser")) {
-      if (w.closed || !w.gBrowser) continue;
-      const priv = isPrivate(w);
-      for (const tab of w.gBrowser.tabs as Tab[]) {
-        if (tab.closing) continue;
-        const facts = { asleep: tabAsleep(tab), agent: TabSleep.isAgentTab(tab), private: priv };
-        if (wakes(facts, true)) all.push({ win: w, tab });
-      }
-    }
-    const go = () => {
-      TabSleep.wakeTabs(all);
-      say(wakeReport(all.length));
-    };
-    const question = wakeAllQuestion(all.length);
+    const question = wakeAllQuestion(everySleepingTab().length);
+    // Gathered again at the answer: tabs may have woken, closed or opened while it asked.
+    const go = () => say(wakeReport(TabSleep.wakeTabs(everySleepingTab())));
     if (question) ask(question, go);
     else go();
     return;
@@ -129,6 +132,5 @@ export function wakeCommand(
     return say(namedWakeText(action.count, sleeping));
   }
   const sleeping = tabs.filter((tab) => tabAsleep(tab)).map((tab) => ({ win, tab }));
-  TabSleep.wakeTabs(sleeping);
-  say(wakeReport(sleeping.length));
+  say(wakeReport(TabSleep.wakeTabs(sleeping)));
 }
