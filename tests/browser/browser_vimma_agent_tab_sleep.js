@@ -57,6 +57,17 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
+/**
+ * Waits until `tab` has loaded PAGE as the check sees it: until the tab is no longer busy, which
+ * comes with the load's network stop, after the page's load event that `browserLoaded` hears
+ * (Tabbrowser's TabProgressListener). The check passes over a busy tab (tabsleep.ts, "loading").
+ * @param {MozTabbrowserTab} tab
+ */
+async function loaded(tab) {
+  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
+  await until(() => !tab.hasAttribute("busy"), "the tab has stopped loading");
+}
+
 /** A tab in the agent workspace, loaded, hidden while the window shows another workspace. */
 async function openAgentTab() {
   const tab = gBrowser.addTab(PAGE, {
@@ -64,7 +75,7 @@ async function openAgentTab() {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   opened.push(tab);
-  await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
+  await loaded(tab);
   await until(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
@@ -92,7 +103,7 @@ add_task(async function agent_tabs_stay_loaded_while_an_agent_is_connected_and_s
   const tab = await openAgentTab();
   const user = /** @type {MozTabbrowserTab} */ (BrowserTestUtils.addTab(gBrowser, PAGE));
   opened.push(user);
-  await BrowserTestUtils.browserLoaded(user.linkedBrowser, false, PAGE);
+  await loaded(user);
   const c = await agentClient();
   const id = idOf(tab);
   firstId = id;
@@ -148,7 +159,7 @@ add_task(async function a_conversations_tab_stays_loaded_while_an_agent_is_conne
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
     });
     opened.push(tab);
-    await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
+    await loaded(tab);
     await until(() => tab.hidden, "the conversation's tab is hidden in the agent workspace");
     const id = idOf(tab);
     AgentGate.connect("builtin:tab-sleep-test", { client: "built-in · test" });
