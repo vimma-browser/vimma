@@ -8,17 +8,25 @@
 // own low-memory unloader from `[tabs] sleep_on_low_memory` and keeps it off the tabs the check
 // protects that it does not know about (decision 21).
 
-import { SLEEP_CHECK_MS, planSleep } from "../core/tabsleep.mjs";
+import { SLEEP_CHECK_MS, WAKE_AT_ONCE, planSleep } from "../core/tabsleep.mjs";
 
 import type { SleepMode, SleepOutcome, SleepTab } from "../core/tabsleep.mjs";
 
-type LazyName = "PrivateBrowsingUtils" | "webrtcUI" | "setInterval" | "clearInterval";
+type LazyName =
+  | "PrivateBrowsingUtils"
+  | "webrtcUI"
+  | "setInterval"
+  | "clearInterval"
+  | "setTimeout"
+  | "clearTimeout";
 const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
   setInterval: "resource://gre/modules/Timer.sys.mjs",
   clearInterval: "resource://gre/modules/Timer.sys.mjs",
+  setTimeout: "resource://gre/modules/Timer.sys.mjs",
+  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
 /** How often the check runs, in ms; tests shorten it (decision 20). */
@@ -79,6 +87,64 @@ const seenOnScreen: WeakMap<Tab, number> = new WeakMap();
  * (Tabbrowser.sys.mjs, swapBrowsersAndCloseOther), and keeps the key through a discard.
  */
 const marked: WeakSet<object> = new WeakSet();
+
+/** The tabs `:wake` has still to load, oldest first, and how many are loading now. */
+const wakeQueue: { win: BrowserWindow; tab: Tab }[] = [];
+let waking = 0;
+
+/**
+ * How long one woken tab holds its place in the queue at most: a page that never finishes
+ * loading must not keep the rest asleep.
+ */
+const WAKE_WAIT_MS = 30_000;
+
+/**
+ * Loads sleeping `tab` as selecting it would, restored from its session (its history, scroll
+ * position and form text) rather than loaded again by URL: its browser inserted and reloaded in
+ * the same tick. SessionStore restores the history as the browser is inserted, and takes the
+ * reload's start as the restore's (SessionStore.sys.mjs, #restoreHistory, onStartRequest). A
+ * reload once that restore is set up, as Firefox's lazy browser waits for (`SSTabRestoring`,
+ * Tabbrowser.sys.mjs, #createLazyBrowser), loads the page in its new process without
+ * SessionStore: the scroll position and form text are lost and the tab stays pending. So a
+ * browser given but not restored (a split's lazy pane, split/PaneView.mts) goes back to lazy
+ * first. Resolves once the restore is done, the tab closed, or WAKE_WAIT_MS passed.
+ */
+function wakeOne(win: BrowserWindow, tab: Tab): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      tab.removeEventListener("SSTabRestored", done);
+      tab.removeEventListener("TabClose", done);
+      lazy.clearTimeout(timer);
+      resolve();
+    };
+    tab.addEventListener("SSTabRestored", done);
+    tab.addEventListener("TabClose", done);
+    const timer = lazy.setTimeout(done, WAKE_WAIT_MS);
+    try {
+      if (tab.linkedPanel) win.gBrowser.discardBrowser(tab, false);
+      if (tab.linkedPanel) return done();
+      win.gBrowser.insertBrowser(tab);
+      tab.linkedBrowser.reload();
+    } catch (e) {
+      console.error("vimma: wake", e);
+      done();
+    }
+  });
+}
+
+/** Starts the queue's next tabs while fewer than WAKE_AT_ONCE load. */
+function pumpWake() {
+  while (waking < WAKE_AT_ONCE && wakeQueue.length) {
+    const { win, tab } = wakeQueue.shift() as { win: BrowserWindow; tab: Tab };
+    // Closed, or selected (and so loaded) meanwhile.
+    if (win.closed || tab.closing || !tab.parentNode || !tabAsleep(tab)) continue;
+    waking++;
+    void wakeOne(win, tab).then(() => {
+      waking--;
+      pumpWake();
+    });
+  }
+}
 
 /** Whether `[tabs] sleep_on_low_memory` asks for Firefox's low-memory unloader (decision 21). */
 function configUnloads() {
@@ -331,6 +397,31 @@ export const TabSleep = {
       if ((await discard(win, tab, d)) === null) slept.push(tab);
     }
     return slept;
+  },
+
+  /**
+   * Whether `tab` is in the agent workspace, one of its conversations' included: `:wake all`
+   * leaves those asleep.
+   */
+  isAgentTab(tab: Tab): boolean {
+    if (!deps) throw new Error("TabSleep has not started");
+    return isAgentTab(deps, tab);
+  },
+
+  /**
+   * `:wake` and its forms (issue #2357): `tabs` load in the background, WAKE_AT_ONCE at a time,
+   * none selected. Each counts as seen now, so it sleeps again after `sleep_after` unless it is
+   * looked at. Tabs awake already, or awake by their turn, are passed over.
+   * @param tabs  each with the window it is in
+   */
+  wakeTabs(tabs: readonly { win: BrowserWindow; tab: Tab }[]) {
+    const now = Date.now();
+    for (const { win, tab } of tabs) {
+      if (!tabAsleep(tab) || wakeQueue.some((q) => q.tab === tab)) continue;
+      seenOnScreen.set(tab, now);
+      wakeQueue.push({ win, tab });
+    }
+    pumpWake();
   },
 
   /**

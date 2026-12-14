@@ -1060,6 +1060,9 @@ support-files = [
 
 ["browser_vimma_tab_sleep_command.js"]
 
+["browser_vimma_tab_wake.js"]
+support-files = ["file_vimma_insert_scroll.html"]
+
 ["browser_vimma_temporary_containers.js"]
 
 ["browser_vimma_agent_tab_sleep.js"]

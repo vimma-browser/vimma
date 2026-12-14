@@ -3,17 +3,22 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Tabs put to sleep by hand (docs/specs/tab-sleep.md Behaviour 9-13): `:sleep`, `:sleep all`,
-// `:sleep N` and the side panel's `z`. TabSleep applies the rules; this module picks the tabs
-// and words the outcome for the notice.
+// `:sleep N` and the side panel's `z`; and woken by hand with `:wake` and its forms (issue
+// #2357). TabSleep applies the rules; this module picks the tabs and words the outcome for the
+// notice.
 
 import { noTabText } from "../core/cmdline.mjs";
 import {
   PRIVATE_SLEEP_TEXT,
   namedSleepText,
+  namedWakeText,
   outcomeReport,
   sleepReport,
+  wakeAllQuestion,
+  wakeReport,
+  wakes,
 } from "../core/tabsleep.mjs";
-import { TabSleep } from "../services/TabSleep.sys.mjs";
+import { TabSleep, tabAsleep } from "../services/TabSleep.sys.mjs";
 import { selectableTabs } from "./tab-ops.mjs";
 
 import type { Action } from "../core/dispatcher.mjs";
@@ -80,4 +85,50 @@ export async function sleepRows(
     "named",
   );
   return namedSleepText(rows.map(({ number }, i) => ({ number, reason: outcomes[i] ?? null })));
+}
+
+/**
+ * `tab.wake`: this workspace's sleeping tabs, `all` (every normal window's, but the agent
+ * workspace's), or tab N by the number `{N}gt` uses (`action.count`); `text` is N as typed, for
+ * "no tab N". None is selected. `:wake all` asks first above WAKE_ASK_ABOVE tabs; `say` takes
+ * the notice once there is one.
+ */
+export function wakeCommand(
+  win: BrowserWindow,
+  action: Action,
+  text: string | undefined,
+  ask: (question: string, yes: () => void) => void,
+  say: (text: string) => void,
+): void {
+  if (text === "all") {
+    const all: { win: BrowserWindow; tab: Tab }[] = [];
+    for (const w of Services.wm.getEnumerator("navigator:browser")) {
+      if (w.closed || !w.gBrowser) continue;
+      const priv = isPrivate(w);
+      for (const tab of w.gBrowser.tabs as Tab[]) {
+        if (tab.closing) continue;
+        const facts = { asleep: tabAsleep(tab), agent: TabSleep.isAgentTab(tab), private: priv };
+        if (wakes(facts, true)) all.push({ win: w, tab });
+      }
+    }
+    const go = () => {
+      TabSleep.wakeTabs(all);
+      say(wakeReport(all.length));
+    };
+    const question = wakeAllQuestion(all.length);
+    if (question) ask(question, go);
+    else go();
+    return;
+  }
+  const tabs = selectableTabs(win);
+  if (action.count) {
+    const tab = tabs[action.count - 1];
+    if (!tab) return say(noTabText(text ?? String(action.count), tabs.length));
+    const sleeping = tabAsleep(tab);
+    if (sleeping) TabSleep.wakeTabs([{ win, tab }]);
+    return say(namedWakeText(action.count, sleeping));
+  }
+  const sleeping = tabs.filter((tab) => tabAsleep(tab)).map((tab) => ({ win, tab }));
+  TabSleep.wakeTabs(sleeping);
+  say(wakeReport(sleeping.length));
 }

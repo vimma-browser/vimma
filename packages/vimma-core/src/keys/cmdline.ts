@@ -177,6 +177,13 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "tab.sleep",
     "Put this workspace's tabs to sleep (all: every one; N: tab N)",
   ),
+  // Issue #2357: `:sleep`'s counterpart, with its forms.
+  cmd(
+    "wake",
+    "optional",
+    "tab.wake",
+    "Load this workspace's sleeping tabs (all: every one; N: tab N)",
+  ),
   cmd("ls", "none", "goto.picker", "Tab search: every tab, every window, recently closed"),
   // docs/specs/tab-search.md decision 2: the same picker, the text as its query.
   cmd("tabsearch", "optional", "goto.picker", "Tab search, with the text as its query", {
@@ -417,21 +424,19 @@ function tabmoveCommand(text: string): CommandResult {
   return runResult("tabmove", { id: "tab.move_to" }, text || undefined);
 }
 
-/** What `:sleep` says to an argument it does not take. */
-const SLEEP_REFUSAL = ":sleep takes all or a tab number (1, 2, …)";
-
 /**
- * `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-11): the workspace's tabs, every
- * workspace's with `all`, or tab N as `{N}gt` numbers it, which goes along as typed for the
- * host's "no tab N".
+ * `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-11) and `:wake [all|N]` (issue #2357):
+ * the workspace's tabs, every workspace's with `all`, or tab N as `{N}gt` numbers it, which goes
+ * along as typed for the host's "no tab N".
+ * @param name  the command, sleep or wake
  * @param text  the argument, trimmed
  */
-function sleepCommand(text: string): CommandResult {
-  if (!text) return runResult("sleep", { id: "tab.sleep" });
-  if (text.toLowerCase() === "all") return runResult("sleep", { id: "tab.sleep" }, "all");
-  if (/^[1-9]\d{0,5}$/.test(text))
-    return runResult("sleep", { id: "tab.sleep", count: Number(text) }, text);
-  return fail("invalid-argument", SLEEP_REFUSAL);
+function scopeCommand(name: "sleep" | "wake", text: string): CommandResult {
+  const id = `tab.${name}`;
+  if (!text) return runResult(name, { id });
+  if (text.toLowerCase() === "all") return runResult(name, { id }, "all");
+  if (/^[1-9]\d{0,5}$/.test(text)) return runResult(name, { id, count: Number(text) }, text);
+  return fail("invalid-argument", `:${name} takes all or a tab number (1, 2, …)`);
 }
 
 /**
@@ -608,7 +613,7 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
     return fail("missing-argument", `:${command.name} needs an argument`);
   }
   if (command.name === "tab") return tabCommand(raw);
-  if (command.name === "sleep") return sleepCommand(raw);
+  if (command.name === "sleep" || command.name === "wake") return scopeCommand(command.name, raw);
   if (command.name === "tabmove") return tabmoveCommand(raw);
   const id = text && command.textAction ? command.textAction : command.action;
   return runResult(command.name, { id }, command.text ?? (command.raw ? raw : text));
@@ -706,6 +711,7 @@ const ARGUMENT_KINDS: Readonly<
   tabnew: { names: "search", kind: "search engine" },
   layout: { names: "layout", kind: "layout", fixed: LAYOUTS },
   sleep: { names: "sleep", kind: "every workspace", fixed: ["all"] },
+  wake: { names: "wake", kind: "every workspace", fixed: ["all"] },
   private: { names: "private", kind: "private workspace", fixed: ["close"] },
   // docs/specs/temporary-containers.md behaviour 2: a split with a temporary pane.
   tmp: { names: "tmp", kind: "temporary pane", fixed: TEMPORARY_SPLIT_WORDS },

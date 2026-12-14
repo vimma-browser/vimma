@@ -40,6 +40,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Move the tab to place N (:tabmove N; $, +N, -N; a count: N)        | `move_tab_to`     | —                                                 |
 | Reopen the last closed tab                                         | `restore_tab`     | `ctrl+shift+t`                                    |
 | Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)  | `sleep_tabs`      | —                                                 |
+| Load this workspace's sleeping tabs (:wake; :wake all, :wake N)    | `wake_tabs`       | —                                                 |
 | Go to the tab showing a URL, else open it (:drop pattern [url])    | `drop_tab`        | —                                                 |
 | Jump to a tab by its label in the tab line (with a count: tab N)   | `tabline_hint`    | `gb`                                              |
 | Show / hide the tab line                                           | `toggle_tabline`  | —                                                 |

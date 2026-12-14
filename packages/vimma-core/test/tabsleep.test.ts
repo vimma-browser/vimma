@@ -6,6 +6,12 @@ import {
   planSleep,
   SLEEP_CHECK_MS,
   sleepReport,
+  WAKE_ASK_ABOVE,
+  WAKE_AT_ONCE,
+  namedWakeText,
+  wakeAllQuestion,
+  wakeReport,
+  wakes,
 } from "../src/workspaces/tabsleep.ts";
 
 import type { SleepTab } from "../src/workspaces/tabsleep.ts";
@@ -283,5 +289,43 @@ describe("sleep messages", () => {
 
   test("a private window's :sleep says private tabs do not sleep", () => {
     expect(PRIVATE_SLEEP_TEXT).toBe("Private tabs do not sleep");
+  });
+});
+
+// Issue #2357: `:wake`, `:wake N` and `:wake all`, the counterpart of `:sleep`.
+describe(":wake", () => {
+  test("its notices are :sleep's: how many tabs wake, or that none is asleep", () => {
+    expect(wakeReport(12)).toBe("12 tabs waking");
+    expect(wakeReport(1)).toBe("1 tab waking");
+    expect(wakeReport(0)).toBe("no tabs asleep");
+  });
+
+  test(":wake N says the tab wakes, or that it is awake", () => {
+    expect(namedWakeText(3, true)).toBe("Tab 3 waking");
+    expect(namedWakeText(3, false)).toBe("Tab 3 is awake");
+  });
+
+  test(":wake all asks first only above 20 tabs", () => {
+    expect(WAKE_ASK_ABOVE).toBe(20);
+    expect(wakeAllQuestion(20)).toBeNull();
+    expect(wakeAllQuestion(0)).toBeNull();
+    expect(wakeAllQuestion(21)).toBe("Load 21 tabs? y/N");
+    expect(wakeAllQuestion(87)).toBe("Load 87 tabs? y/N");
+  });
+
+  test("tabs load three at a time, as Firefox restores them after a restart", () => {
+    expect(WAKE_AT_ONCE).toBe(3);
+  });
+
+  test("a sleeping tab wakes; :wake all leaves out the agent workspace's and private ones", () => {
+    const t = { asleep: true, agent: false, private: false };
+    expect(wakes(t, false)).toBe(true);
+    expect(wakes(t, true)).toBe(true);
+    expect(wakes({ ...t, asleep: false }, false)).toBe(false);
+    expect(wakes({ ...t, asleep: false }, true)).toBe(false);
+    // Typed in the agent workspace, `:wake` wakes its tabs: the user is there.
+    expect(wakes({ ...t, agent: true }, false)).toBe(true);
+    expect(wakes({ ...t, agent: true }, true)).toBe(false);
+    expect(wakes({ ...t, private: true }, true)).toBe(false);
   });
 });

@@ -220,6 +220,7 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
     const r = errorOf(":w");
     expect(r.code).toBe("ambiguous-command");
     expect([...r.suggestions].sort()).toEqual([
+      "wake",
       "whatsnew",
       "workspace",
       "workspaces",
@@ -1177,6 +1178,48 @@ describe(":sleep, :sleep all and :sleep N", () => {
 
   test(":sleep completes all", () => {
     expect(completeCommandLine("sleep a").candidates.map((c) => c.value)).toEqual(["sleep all"]);
+  });
+});
+
+// Issue #2357: `:wake`, the counterpart of `:sleep`, with the same forms.
+describe(":wake, :wake all and :wake N", () => {
+  const wakeRun = (action: object, text?: string) => ({
+    kind: "run",
+    command: "wake",
+    action,
+    ...(text !== undefined ? { text } : {}),
+  });
+
+  test(":wake, :wake all and :wake N parse to tab.wake with their scope", () => {
+    expect(parseCommandLine(":wake")).toEqual(wakeRun({ id: "tab.wake" }));
+    expect(parseCommandLine(":wake all")).toEqual(wakeRun({ id: "tab.wake" }, "all"));
+    expect(parseCommandLine(":wake ALL")).toEqual(wakeRun({ id: "tab.wake" }, "all"));
+    expect(parseCommandLine(":wake 4")).toEqual(wakeRun({ id: "tab.wake", count: 4 }, "4"));
+    expect(parseCommandLine(":wake 12")).toEqual(wakeRun({ id: "tab.wake", count: 12 }, "12"));
+    expect(parseCommandLine(":wak")).toEqual(wakeRun({ id: "tab.wake" }));
+  });
+
+  test("wake_tabs, the action's name, runs it too, in the Tabs group", () => {
+    expect(parseCommandLine(":wake_tabs")).toEqual(run("wake_tabs", "tab.wake"));
+    expect(getAction("wake_tabs")).toMatchObject({ id: "tab.wake", group: "Tabs" });
+  });
+
+  test(":wake with any other argument is an error that names the forms", () => {
+    for (const line of [":wake 0", ":wake x", ":wake all 2", ":wake 1 2", ":wake -1"]) {
+      expect(errorOf(line)).toEqual({
+        code: "invalid-argument",
+        message: ":wake takes all or a tab number (1, 2, …)",
+        suggestions: [],
+      });
+    }
+  });
+
+  test(":wake completes all", () => {
+    expect(completeCommandLine("wake a").candidates.map((c) => c.value)).toEqual(["wake all"]);
+  });
+
+  test("the abbreviations of the workspace commands stay theirs", () => {
+    expect(parseCommandLine(":wa")).toMatchObject({ action: { id: "workspace.new" } });
   });
 });
 

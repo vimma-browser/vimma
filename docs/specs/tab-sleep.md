@@ -81,6 +81,18 @@ it was last selected, or at the last check that found it on screen, whichever is
 8. Listing tabs never wakes them: the tab line, the side panel, tab search, `vimma-ctl state`
    and `:ls` show a sleeping tab without loading it.
 
+   (Since changed: `:wake` loads the current workspace's sleeping tabs in the background,
+   `:wake N` tab N, and `:wake all` every workspace's in every normal window, the agent
+   workspace's and private windows' left out, so that a command typed elsewhere never starts
+   pages under the agent's logins. No tab is selected. Each tab is restored from its session
+   history as selecting it would restore it, three at a time, Firefox's own limit for restoring
+   tabs. Waking counts as seen, so the tab sleeps again `sleep_after` minutes later unless it is
+   looked at, which keeps one rule for sleep; `[sites."<host>"] sleep = false` is what keeps a
+   site loaded. `:wake all` asks `Load N tabs? y/N` above 20 tabs, because a slip across every
+   workspace can fill memory. The action is `tab.wake` (config name `wake_tabs`), with no
+   default key and a count as `sleep_tabs` takes. Issue
+   [#2357](https://github.com/vimma-browser/vimma/issues/2357).)
+
 ### By hand
 
 9. `:sleep` puts to sleep the current workspace's tabs that behaviour 2 allows, regardless of
