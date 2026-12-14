@@ -45,12 +45,13 @@ message after each of several releases a week is noise (decision 16).
 
 ## Behaviour
 
-The message (behaviour 3) and what a start decides and records (behaviours 2, 6, 8 and 10) hold
+The message (behaviour 3) and what a start decides and records (behaviours 2, 6 to 8 and 10) hold
 only while `vimma.feature.whatsNew` is `true`. While it is `false`, a start shows no message and
-writes no pref; `:whatsnew` and its page (behaviours 4 and 5) are there either way, and the
-command records the seen version as behaviour 1 says (decision 16). `[updates] whats_new` is
-accepted in `config.toml` but does nothing, because `[updates]` refuses a key it does not know
-(it may be a misspelt `check`), so a file that sets it must load whether the flag is on or off.
+writes no pref; `:whatsnew` and its page (behaviours 4 and 5) are there either way, and the command
+records the seen version as behaviour 1 says (decision 16). The parts of behaviours 8 and 10 about
+the page hold either way. `[updates] whats_new` is accepted in `config.toml` but does nothing,
+because `[updates]` refuses a key it does not know (it may be a misspelt `check`), so a file that
+sets it must load whether the flag is on or off.
 "Version" means Vimma's version (`AppConstants.MOZ_APP_VERSION_DISPLAY`, `0.1.31`), never the
 Firefox version.
 
@@ -322,7 +323,7 @@ Firefox version.
     back only the message after an update, because the release cadence that keeps the message
     off (decision 13) does not apply to a page the user opens on purpose, and 0.1.32's release
     notes listed the command while it was hidden. The pref keeps its name and its meaning for
-    the message, because a user who set it to `true` to try the feature keeps everything that
+    the message, because a user who set it to `true` to try the feature keeps everything it
     gave them, every `vimma.feature.*` pref still defaults to `false`
     (`tools/test/feature-prefs.test.ts`), and the pull request that turns the message on still
     removes one pref (decision 1). While the pref is off, a start decides nothing and writes no

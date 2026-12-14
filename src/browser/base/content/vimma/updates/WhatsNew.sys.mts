@@ -4,8 +4,8 @@
 
 // What's new after an update (docs/specs/whats-new.md): the seen version and the bundled notes, for
 // `:whatsnew` (host/whats-new-ops.mjs), its page (about/whats-new.mjs) and the message after an
-// update (host/update-ui.mts), which alone waits for its feature pref (decision 13). The rules are core's (core/whats-new.mjs,
-// decision 6); this brings the prefs, the setting and the build's files. The notes come from the
+// update (host/update-ui.mts), which alone waits for its feature pref (decisions 13 and 16). The
+// rules are core's (core/whats-new.mjs, decision 6); this brings the prefs, the setting and the build's files. The notes come from the
 // build (tools/whats-new), never from the network (decision 3).
 
 import { FEATURE_PREF, SEEN_PREF, whatsNewPage, whatsNewStart } from "../core/whats-new.mjs";
@@ -128,7 +128,7 @@ async function readNotes(): Promise<BundledNotes | null> {
 export const WhatsNew = {
   /**
    * Whether the message after an update may show: only its feature pref holds it back, while
-   * `:whatsnew` and its page are always there (decision 13). Read at each call, so that turning
+   * `:whatsnew` and its page are always there (decision 16). Read at each call, so that turning
    * the pref on or off applies at once.
    */
   get messageOn(): boolean {

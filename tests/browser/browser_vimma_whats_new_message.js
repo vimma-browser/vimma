@@ -146,15 +146,21 @@ add_task(async function by_default_no_message_shows_or_is_recorded() {
   Assert.ok(!Services.prefs.prefHasUserValue(SEEN), "and nothing recorded");
 
   // `:whatsnew` works with the message off, and records the notes as seen (behaviour 1), so that
-  // turning the message on later does not tell of releases already read.
-  await startWith({ seen: "0.2.7" });
+  // turning the message on later does not tell of releases already read: read at 0.3.0, the
+  // update to 0.3.1 counts one release, not the two since 0.2.7.
+  await startWith({ running: "0.3.0", seen: "0.2.7" });
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
   runCommand("whatsnew");
   BrowserTestUtils.removeTab(await opened);
-  Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "the page recorded the running one");
+  Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.0", "the page recorded the running one");
   await SpecialPowers.popPrefEnv();
-  await startWith({ seen: Services.prefs.getStringPref(SEEN) });
-  await noMessage("turned on later, the message does not replay what the page showed");
+  await startWith({ running: "0.3.1", seen: Services.prefs.getStringPref(SEEN) });
+  await until(() => shown().includes(":whatsnew"), "turned on later, the message shows");
+  Assert.equal(
+    shown(),
+    "Vimma 0.3.1 · :whatsnew shows what changed",
+    "only the release after the one the page showed",
+  );
 });
 
 add_task(async function after_an_update_one_message_names_the_version_and_the_count() {
