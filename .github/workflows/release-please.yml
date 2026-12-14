@@ -38,7 +38,7 @@ jobs:
       id: ${{ steps.release.outputs.id }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         with:
           # GITHUB_TOKEN PRs trigger no workflows; an optional fine-grained token (Contents +
           # Pull requests + Issues: read/write, this repo only) makes CI run on the release PR.
