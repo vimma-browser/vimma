@@ -8,7 +8,7 @@
 // (docs/specs/builtin-agent.md B17). A conversation of the built-in agent has a container of its
 // own inside the agent workspace; MCP connections share the workspace's own (agent-chat-v2
 // Behaviours 36-41, V22-V23). Also the check after the user's yes that the tab and URL are still the ones asked about
-// (decision 19). Nothing here asks the user: agent-commands.mjs asks through AgentGate first and
+// (decision 19). Nothing here asks the user: agent-commands.mts asks through AgentGate first and
 // calls these before and after. It is its one importer (RESTRICTED in tools/layering/layers.ts).
 
 import { isBuiltinConn } from "../core/agent.mjs";

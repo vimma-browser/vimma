@@ -9,7 +9,7 @@
 //
 // Two switches, two roles (vimma-mcp decision 3): `vimma.control.enabled` serves `full` (v1's
 // commands: keys, state, open, theme), `[mcp] enabled` / `:mcp on` serves `agent` (the agent
-// commands only, confined to the agent workspace and confirmed, ctl/agent-commands.mjs). Either
+// commands only, confined to the agent workspace and confirmed, ctl/agent-commands.mts). Either
 // starts the server; it stops when both are off. A connection's role is fixed by its hello, and
 // every command is checked against it.
 //
@@ -103,7 +103,7 @@ const DRAIN_MS = 1000;
 
 /**
  * A refusal: `retryAfter` (milliseconds) only on a used-up rate's busy denial, to a client new
- * enough to read it (ctl/agent-commands.mjs rateDenied).
+ * enough to read it (ctl/agent-commands.mts rateDenied).
  */
 export type ProtocolError = { code: string; message: string; reason?: string; retryAfter?: number };
 type Role = "agent" | "full";

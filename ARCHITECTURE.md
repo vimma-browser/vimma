@@ -47,9 +47,9 @@ uses:
   `<path>/<name>.mts` is erased by `npm run sync-browser` into the git-ignored
   `erased/<path>/<name>.mjs`, which `jar.mn` packages under the URL the module always had, so no
   import changes ([ADR-028](docs/adr/028-browser-typescript-erased.md)). The Node-side tools under
-  `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no build step ([ADR-025](docs/adr/025-typescript-for-tools.md)),
-  and so are vimma-core's tests, which only Vitest loads; `tools/vimma-ctl` is Rust
-  ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
+  `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no build
+  step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
+  Vitest loads; `tools/vimma-ctl` is Rust ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
 There are two ways to build. A **full build** compiles all of Firefox (about 40 minutes) and is
 what releases, the nightly and macOS ship. An **artifact build** puts Vimma's front end on top of

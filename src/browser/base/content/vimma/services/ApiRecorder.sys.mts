@@ -5,7 +5,7 @@
 // The recorder of recorded site APIs (docs/specs/recorded-apis.md). `:api record <name>`
 // (host/api-ops.mts) checks the refusals of behaviour 1, asks the question of behaviour 2, then
 // starts a recording of the current tab's site; an agent's `vimma_api_record`
-// (ctl/agent-commands.mjs) starts one on its tab after the user's `y` (behaviours 46 to 52).
+// (ctl/agent-commands.mts) starts one on its tab after the user's `y` (behaviours 46 to 52).
 // Either is a DevTools NetworkObserver that keeps only the script-made requests of the agent
 // containers, the agent workspace's own and each conversation's own (decision 36), whose top-level
 // page and address are on the site (behaviour 7), and hands each one, with its reply, to
@@ -991,7 +991,7 @@ function minuteMs() {
  * The listeners that stop `r` (behaviour 4): its tab closing, the agent workspace closed or
  * removed, quit, MCP turned off, and its time cap; their removals go to `r.undo`.
  * An agent's recording does not stop with a tab, since an agent closes tabs as it works
- * (behaviour 51, decision 31): its agent's task or connection ends it (ctl/agent-commands.mjs).
+ * (behaviour 51, decision 31): its agent's task or connection ends it (ctl/agent-commands.mts).
  */
 function watch(r: Recording) {
   // Into the recording's own list as each is added, so that a throw leaves them removable.

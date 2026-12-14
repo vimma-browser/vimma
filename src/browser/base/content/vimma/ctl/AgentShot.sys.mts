@@ -12,7 +12,7 @@
 // theme's hint colours. The image is a PNG, or a JPEG when the PNG's base64 does not fit the
 // reply line. Only an http or https page is captured, and the check of secret fields runs
 // again after the drawing; meanwhile the agent's own keys, clicks and fills on that tab are
-// `in-use`, and while one of them runs a screenshot is refused. agent-commands.mjs asked first
+// `in-use`, and while one of them runs a screenshot is refused. agent-commands.mts asked first
 // and checks the tab again afterwards. While a frame of an extension is in the page, drawn or
 // hidden, nothing is drawn either (keyboard-logins behaviour 15, decision 21; security.md M92):
 // Firefox paints such a frame into the image of the page that embeds it, and a password
