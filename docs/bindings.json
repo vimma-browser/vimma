@@ -330,6 +330,11 @@
           "keys": []
         },
         {
+          "name": "wake_tabs",
+          "description": "Load this workspace's sleeping tabs (:wake; :wake all, :wake N)",
+          "keys": []
+        },
+        {
           "name": "drop_tab",
           "description": "Go to the tab showing a URL, else open it (:drop pattern [url])",
           "keys": []

@@ -71,7 +71,7 @@ import { restartAsking } from "./restart.mjs";
 import { runRoute } from "./route-ops.mjs";
 import { runApi } from "./api-ops.mjs";
 import { runSiteKeys } from "./site-keys-ops.mjs";
-import { sleepCommand } from "./sleep-ops.mjs";
+import { sleepCommand, wakeCommand } from "./sleep-ops.mjs";
 import {
   closeTab,
   moveTabTo,
@@ -366,6 +366,20 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
         (said) => s.notice.show(said),
         (e) => console.error("vimma: :sleep", e),
       );
+    },
+    // `:wake [all|N]` (issue #2357); `:wake all` asks on the prompt line above 20 tabs.
+    "tab.wake": (s: WindowState, a: Action, text: string | undefined) => {
+      try {
+        wakeCommand(
+          s.win,
+          a,
+          text,
+          (question, yes) => s.rename.ask(question, yes),
+          (said) => s.notice.show(said),
+        );
+      } catch (e) {
+        console.error("vimma: :wake", e);
+      }
     },
     // The focused pane; the last pane closes the tab (`:q`, prefix+x; m4-split-panes).
     "pane.close": (s: WindowState, a: Action) =>

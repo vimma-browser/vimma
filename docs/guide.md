@@ -69,7 +69,7 @@ What works today. Each line links to the section that explains it.
   page and keeps its place, history and scroll position; selecting it loads it again. Tabs on
   screen, playing sound or sharing a camera stay loaded, and `[tabs] sleep_after` sets the time.
   `:sleep` puts this workspace's other tabs to sleep at once, and `z` in the side panel the
-  highlighted or marked ones.
+  highlighted or marked ones; `:wake` loads them again in the background.
 - **[Downloads](#downloads):** `ctrl+b d` lists them with live progress. One key opens a file,
   shows it in its folder, pauses, retries, removes or deletes it, or allows a blocked one
   through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
@@ -7087,6 +7087,23 @@ bind one in `[keys]` of `config.toml`, and change `z` under `[modal.panel]`, as 
 prefix and the leader can be remapped. A key bound to `sleep_tabs` takes a count as `{N}gt`
 does: `3` and the key is `:sleep 3`.
 
+**Waking tabs yourself.** To have sleeping tabs loaded before you need them, after a restart or
+before going offline, without leaving the tab you are on:
+
+| Command     | What it does                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `:wake`     | Loads this workspace's sleeping tabs in the background and says how many: `12 tabs waking`.                                     |
+| `:wake all` | The same for every workspace of every window, except the agent workspace and private windows. Asks `Load N tabs? y/N` above 20. |
+| `:wake N`   | Loads tab N (the number `alt+N` and `{N}gt` use): `Tab 3 waking`, or `Tab 3 is awake` when it was loaded already.               |
+
+No tab is selected. Each tab loads as it would if you selected it, with its history, scroll
+position and form text, three at a time. Above 20 tabs `:wake all` asks
+`Load 87 tabs? y/N` first; this workspace's own tabs load without a question. Typed in the
+[agent workspace](#agent-workspace), `:wake` loads its tabs, since you are there. A woken tab
+counts as seen when it wakes, so it sleeps again after `sleep_after` unless you look at it; to
+keep a site loaded, set `sleep = false` under its `[sites."<host>"]`. The action is
+`wake_tabs`, with no key of its own; a key bound to it takes a count as `sleep_tabs` does.
+
 ## Add-ons
 
 Add-ons work as in Firefox. Install them from [addons.mozilla.org](https://addons.mozilla.org)
@@ -7423,6 +7440,7 @@ give the rest.
 | `:tab N`, `:tabnext N`, `:tab $`                                       | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                                                                                         |
 | `:tabmove N`, `:tabmove $`, `:tabmove +N`/`-N`                         | Moves the tab to place N of this workspace; `$` (or alone) last, `+N`/`-N` along.                                                                                                                                 |
 | `:sleep`, `:sleep all`, `:sleep N`                                     | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                                                                                       |
+| `:wake`, `:wake all`, `:wake N`                                        | Loads this workspace's [sleeping tabs](#sleeping-tabs), every workspace's, or tab N, in the background.                                                                                                           |
 | `:tabsearch [text]`, `:ts`, `:b`                                       | Opens tab search with the text already typed.                                                                                                                                                                     |
 | `:grep text`, `:grep`                                                  | Opens [live grep](#live-grep) with that text; alone, with the last query.                                                                                                                                         |
 | `:vsplit`/`:vs`, `:split`/`:sp`                                        | Splits the pane right / down, as `ctrl+b v` / `ctrl+b -`.                                                                                                                                                         |
