@@ -123,8 +123,11 @@ link targets for hints, which chrome must treat as untrusted.
   a follow stay refused as in U1, U4, U5, M6 and M18, whatever the level; the setting is read
   only by the bookmarks panel (and `:bookmarkopen` / `:bookmarktab`, whose text is only compared
   with stored titles and never loaded; an untitled bookmark is reached only through the picker)
-  and `agent-bookmarklet`. Only a stored bookmark's URL,
+  and `agent-bookmarklet`. `:drop <title>` also compares its text only with stored titles, and
+  refuses a bookmarklet at every level without reading the setting. Only a stored bookmark's URL,
   unchanged, ever runs.
+  [`drop_refuses_a_bookmarklet`](../../tests/browser/browser_vimma_drop_bookmarks.js),
+  [`an exact bookmark title gives its URL, a shared one picks, a partial one is refused, a bookmarklet is refused`](../../packages/vimma-core/test/drop.test.ts),
   [`typed_and_keyword_bookmarklets_refuse_at_every_level`](../../tests/browser/browser_vimma_bookmarklets.js),
   [`typed_text_never_opens_or_runs`](../../tests/browser/browser_vimma_bookmark_open.js),
   [`the typed text is only compared with titles: a URL or script typed matches nothing`](../../packages/vimma-core/test/bookmark-open.test.ts),
