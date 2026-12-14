@@ -66,7 +66,7 @@ export const CloseLastTab = {
  * Firefox's own test (Tabbrowser `#isLastTabInWindow`): no other open tab is shown, so other
  * workspaces' hidden tabs do not count, and a pinned tab does.
  */
-function isLastTabInWindow(win: BrowserWindow, tab: MozTabbrowserTab) {
+export function isLastTabInWindow(win: BrowserWindow, tab: MozTabbrowserTab) {
   return !win.gBrowser.tabs.some((t) => t !== tab && !t.closing && !t.hidden);
 }
 

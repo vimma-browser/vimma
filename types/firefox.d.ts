@@ -1141,6 +1141,8 @@ interface MozBrowser extends Element {
    */
   readonly securityUI: { readonly state: number; readonly isSecureContext: boolean } | null;
   readonly isRemoteBrowser: boolean;
+  /** The page has a beforeunload handler (browser-custom-element.mjs, `get hasBeforeUnload`). */
+  readonly hasBeforeUnload: boolean;
   /** Its context's (browser-custom-element.mjs); undefined without a context, null without one. */
   readonly webProgress: nsIWebProgress | null | undefined;
   readonly browserId: number;

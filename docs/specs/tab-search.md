@@ -80,6 +80,9 @@ Keys and commands (decisions 2 and 7):
 No default key and no config key is added. `keys.goto_picker` stays configurable as every
 action is (firefox-keys).
 
+(Since changed: `ctrl+x` in the picker closes the selected open tab, and the list stays open;
+decision 7.)
+
 ## Research
 
 ### Chromium and Brave Tab Search
@@ -357,6 +360,20 @@ one).
    `shift+tab` jump to the next / previous section with or without a query, because neither
    types a character. These are the picker's own keys, not keymap bindings (as before,
    m2-picker-rename "Keys"); the hint line lists them.
+   (Since changed: `ctrl+x` closes the selected open tab without going to it
+   ([#2332](https://github.com/vimma-browser/vimma/issues/2332)), because finding a tab to close
+   and then switching to it only to close it was the step users wanted gone. A control chord
+   types no character, so the type-first list keeps every letter and needs no mode switch, the
+   cost this decision named; closing is the only change taken back, and moving, forgetting and
+   reordering stay with the side panel. The list stays open with its query and the selection
+   moves to the next row, as `x x x` does in the side panel, so several tabs close in a row.
+   `ctrl+w` was rejected because it deletes a word of the query in every picker, and `ctrl+d`
+   because live grep scrolls its preview with it. A pinned tab is refused with the side panel's
+   message, and on a recently closed row the key does nothing, because forgetting a closed tab
+   is a different request. Only a listed tab closes, so the private line and the windows tab
+   search reads (decision 5) bound it too; the window that holds the tab applies its own
+   `[tabs] close_last`. The key is the picker's own, not remappable in `config.toml`, as the
+   other picker keys are.)
 8. **`Enter` on another window's tab** focuses that window (`win.focus()`), selects the tab
    (WindowWorkspaces' `TabSelect` path switches its workspace if needed, as before) and closes
    the picker in this window. On another workspace in this window it behaves as before. A row

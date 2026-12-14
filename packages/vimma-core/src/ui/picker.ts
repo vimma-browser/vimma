@@ -13,6 +13,7 @@ import { DOWNLOAD_PICKER_KEYS, downloadSearchText } from "./downloads.ts";
 import { API_LIST_KEYS } from "../api/api-list.ts";
 import { deleteWordBackward } from "../text/strings.ts";
 import { displayLabel } from "../workspaces/tablabels.ts";
+import { PINNED_TEXT } from "./sidepanel.ts";
 import { graphemes } from "../text/textwidth.ts";
 
 import type { TabLabels } from "../workspaces/tablabels.ts";
@@ -128,11 +129,13 @@ export type PickerState = {
  * `permission`: a key on a site permission row (docs/specs/site-permissions.md); `download`: a key
  * on a download row, Enter included, which the host reads with core downloadKey
  * (docs/specs/downloads.md); `api`: a key on a service file's row of `:api list`
- * (docs/specs/agent-apis.md decision 60).
+ * (docs/specs/agent-apis.md decision 60); `closeTab`: `ctrl+x` on an open tab's row in tab search,
+ * which stays open; `refuse`: what the host says instead (a pinned tab).
  */
 export type PickerEffect =
   | null
-  | { type: "select" | "move" | "reopen"; id: string }
+  | { type: "select" | "move" | "reopen" | "closeTab"; id: string }
+  | { type: "refuse"; text: string }
   | { type: "close" }
   | { type: "addon"; op: AddonOp; id: string }
   | { type: "permission"; op: PermissionOp; id: string }
@@ -715,6 +718,30 @@ function tabSection(s: PickerState, dir: 1 | -1) {
   return s;
 }
 
+/**
+ * `ctrl+x` in tab search (docs/specs/tab-search.md decision 7, since changed): closes the
+ * selected open tab, and the selection moves to the next open tab's row (the one before, at the
+ * end), as `x` does in the side panel, so the refresh after the close keeps it there. A pinned tab is
+ * refused with the side panel's text; a recently closed row and other pickers' rows do nothing.
+ */
+function closeSelected(s: PickerState) {
+  const m = pickerSelection(s);
+  if (!m || "kind" in m.item || m.item.closed) return { state: s, effect: null };
+  if (m.item.pinned) return { state: s, effect: { type: "refuse" as const, text: PINNED_TEXT } };
+  // The next open tab's row, else the one before: a closed row would end a run of ctrl+x.
+  const open = (i: number) => {
+    const item = s.matches[i]?.item;
+    return !!item && !("kind" in item) && !item.closed;
+  };
+  let next = s.selected + 1;
+  while (next < s.matches.length && !open(next)) next++;
+  if (next >= s.matches.length) {
+    next = s.selected - 1;
+    while (next > 0 && !open(next)) next--;
+  }
+  return { state: select(s, next), effect: { type: "closeTab" as const, id: m.item.tabId } };
+}
+
 const TYPED: Record<string, string> = { space: " ", minus: "-", plus: "+" };
 
 /**
@@ -766,6 +793,10 @@ export function pickerKey(
       return done(tabSection(state, 1));
     case "shift+tab":
       return done(tabSection(state, -1));
+    // Not ctrl+w, which deletes a word of the query below, nor ctrl+d, which live grep's
+    // preview scrolls with: ctrl+x types nothing and edits nothing (tab-search decision 7).
+    case "ctrl+x":
+      return closeSelected(state);
   }
   if (state.mode === "browse") {
     switch (key) {

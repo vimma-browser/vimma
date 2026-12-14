@@ -34,6 +34,9 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.org/";
+const LEAVE =
+  getRootDirectory(gTestPath).replace("chrome://mochitests/content", "https://example.com") +
+  "file_vimma_leave_page.html";
 const PICKER_ID = "vimma-picker";
 
 /** @type {string[]} */
@@ -254,14 +257,174 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   // Issue #1990: the hint names the chords that move.
   Assert.equal(
     shown().querySelector(".vimma-picker-hint")?.textContent,
-    "type to search · ctrl+j/k move · Tab section · Enter go · Esc close",
-    "the hint names ctrl+j/k",
+    "type to search · ctrl+j/k move · Tab section · Enter go · ctrl+x close tab · Esc close",
+    "the hint names ctrl+j/k and ctrl+x",
   );
   Assert.equal(gBrowser.selectedTab, current, "nothing reached Firefox or the page");
   EventUtils.synthesizeKey("KEY_Escape");
   await until(() => !isOpen(), "Esc closes it");
   gBrowser.removeTab(first);
   gBrowser.removeTab(second);
+  forgetClosed();
+});
+
+/** @param {Window} [win] */
+const noticeText = (win = window) => win.document.getElementById("vimma-notice")?.textContent ?? "";
+
+/** The row of `tab`, selected; ctrl+x on it. @param {MozTabbrowserTab} tab @param {Window} [win] */
+function closeRow(tab, win = window) {
+  selectRow(/** @type {PickerRow} */ (rowFor(tab.linkedPanel, win)), win);
+  EventUtils.synthesizeKey("x", { ctrlKey: true }, win);
+}
+
+// Issue #2332 (decision 7, since changed): ctrl+x closes the selected open tab without going
+// there, the list stays open with its query, and the selection moves to the next row.
+add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open() {
+  forgetClosed();
+  const alpha = await openTitled("Xray alpha");
+  const bravo = await openTitled("Xray bravo");
+  const charlie = await openTitled("Xray charlie");
+  const delta = await openTitled("Xray delta", {
+    userContextId: /** @type {ContainedWorkspace} */ (def("tsother")).userContextId,
+  });
+  gBrowser.selectedTab = alpha;
+  await focusPage();
+  const workspace = ww().model.active;
+  prefix("g");
+  await until(isOpen, "tab search is open");
+  type("xray");
+  const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
+  const bravoRow = /** @type {PickerRow} */ (rowFor(bravo.linkedPanel));
+  selectRow(bravoRow);
+  const ids = options().map((r) => r.dataset.id);
+  const next = ids[ids.indexOf(bravoRow.dataset.id) + 1];
+  EventUtils.synthesizeKey("x", { ctrlKey: true });
+  await until(() => !bravo.isConnected, "ctrl+x closes the selected tab");
+  await until(
+    () => options().some((r) => r.dataset.id.startsWith("closed:") && titleOf(r) === "Xray bravo"),
+    "the list shows it as recently closed",
+  );
+  Assert.ok(isOpen(), "the list stays open");
+  Assert.equal(query.textContent, "/xray", "with its query: the chord typed nothing");
+  Assert.equal(selected()?.dataset.id, next, "the next row is selected");
+  Assert.equal(gBrowser.selectedTab, alpha, "the current tab stays current");
+
+  // Another workspace's tab closes from here, and that workspace does not become current.
+  closeRow(delta);
+  await until(() => !delta.isConnected, "ctrl+x closes another workspace's tab");
+  Assert.ok(isOpen(), "the list stays open");
+  Assert.equal(ww().model.active, workspace, "the current workspace stays current");
+  Assert.equal(gBrowser.selectedTab, alpha, "and so does its tab");
+
+  // The current tab: Firefox selects another under the list, which stays open.
+  closeRow(alpha);
+  await until(() => !alpha.isConnected, "ctrl+x closes the current tab");
+  Assert.notEqual(gBrowser.selectedTab, alpha, "another tab is current");
+  Assert.ok(isOpen(), "the list stays open");
+  Assert.equal(query.textContent, "/xray", "with its query");
+
+  // A recently closed row: nothing happens.
+  const closed = /** @type {PickerRow} */ (
+    options().find((r) => r.dataset.id.startsWith("closed:"))
+  );
+  selectRow(closed);
+  const count = SessionStore.getClosedTabCount();
+  const rows = options().length;
+  EventUtils.synthesizeKey("x", { ctrlKey: true });
+  Assert.ok(isOpen(), "the list stays open on a closed row");
+  Assert.equal(selected()?.dataset.id, closed.dataset.id, "the selection stays");
+  Assert.equal(options().length, rows, "no row goes");
+  Assert.equal(SessionStore.getClosedTabCount(), count, "nothing is reopened or forgotten");
+  Assert.ok(charlie.isConnected, "no open tab closes");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => !isOpen(), "Esc closes it");
+  gBrowser.removeTab(charlie);
+  forgetClosed();
+});
+
+// A page that asks before it leaves: Firefox selects its tab for the question, so the list
+// closes first and the question is not left under it; "stay" keeps the tab.
+add_task(async function ctrl_x_on_a_page_that_asks_closes_the_list_for_the_question() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["dom.require_user_interaction_for_beforeunload", false]],
+  });
+  const here = await openTitled("Quebec here");
+  const leave = await openTitled("vimma leave page", { url: LEAVE });
+  gBrowser.selectedTab = here;
+  await focusPage();
+  prefix("g");
+  await until(isOpen, "tab search is open");
+  type("vimma leave");
+  selectRow(/** @type {PickerRow} */ (rowFor(leave.linkedPanel)));
+  const shown = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
+  // Firefox asks in a nested event loop: the key is pressed on its own turn.
+  setTimeout(() => EventUtils.synthesizeKey("x", { ctrlKey: true }), 0);
+  const w = await shown;
+  Assert.ok(!isOpen(), "the list closed before the question");
+  Assert.equal(gBrowser.selectedTab, leave, "Firefox shows the page that asks");
+  // "Stay on page" is the question's cancel button.
+  w.document.getElementById("commonDialog").getButton("cancel").click();
+  await until(() => w.closed || !w.document?.documentElement, "stay on the page");
+  Assert.ok(leave.isConnected && !leave.closing, "stay keeps the tab");
+  await SpecialPowers.popPrefEnv();
+
+  // The list's own close leaves it open, but a tab selected afterwards still closes it.
+  const gone = await openTitled("Quebec gone");
+  gBrowser.selectedTab = here;
+  await focusPage();
+  prefix("g");
+  await until(isOpen, "tab search is open again");
+  type("quebec");
+  closeRow(gone);
+  await until(() => !gone.isConnected, "ctrl+x closes the background tab");
+  Assert.ok(isOpen(), "the list stays open");
+  gBrowser.selectedTab = leave;
+  await until(() => !isOpen(), "a tab selected afterwards closes the list, as before");
+  gBrowser.removeTab(leave, { skipPermitUnload: true });
+  gBrowser.removeTab(here);
+  forgetClosed();
+});
+
+add_task(async function ctrl_x_closes_another_windows_tab_and_refuses_a_pinned_one() {
+  forgetClosed();
+  const win2 = await BrowserTestUtils.openNewBrowserWindow();
+  const far = await openTitled("Yankee far", { win: win2 });
+  await focusPage();
+  prefix("g");
+  await until(isOpen, "tab search is open in window 1");
+  type("yankee");
+  closeRow(far);
+  await until(() => !far.isConnected, "ctrl+x closes window 2's tab");
+  Assert.ok(isOpen(), "window 1's list stays open");
+  Assert.equal(Services.focus.activeWindow, window, "window 2 does not come to the front");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => !isOpen(), "closed");
+  await BrowserTestUtils.closeWindow(win2);
+
+  // A private window keeps pinned tabs (they belong to no workspace); ctrl+x refuses one with the
+  // side panel's words, and closes the unpinned one beside it.
+  const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
+  const pinned = await openTitled("Zulu pinned", { win: priv });
+  const loose = await openTitled("Zulu loose", { win: priv });
+  priv.gBrowser.pinTab(pinned);
+  await SimpleTest.promiseFocus(priv.gBrowser.selectedBrowser);
+  prefix("g", {}, priv);
+  await until(() => isOpen(priv), "tab search is open in the private window");
+  type("zulu", priv);
+  closeRow(pinned, priv);
+  await until(
+    () => noticeText(priv) === "pinned tab: unpin it to close it",
+    "a pinned tab is refused, saying why",
+  );
+  Assert.ok(pinned.isConnected, "the pinned tab stays");
+  Assert.ok(isOpen(priv), "the list stays open");
+  closeRow(loose, priv);
+  await until(() => !loose.isConnected, "ctrl+x closes the unpinned tab");
+  Assert.ok(isOpen(priv), "the list stays open");
+  EventUtils.synthesizeKey("KEY_Escape", {}, priv);
+  await until(() => !isOpen(priv), "closed");
+  await BrowserTestUtils.closeWindow(priv);
+  await SimpleTest.promiseFocus(window);
   forgetClosed();
 });
 
