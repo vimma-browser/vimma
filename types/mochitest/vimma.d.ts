@@ -38,7 +38,7 @@ type LiveWorkspaces = Omit<WindowWorkspacesImpl, "model" | "status"> & {
 };
 
 /**
- * A question's `what` as a test reads it: plain data that ctl/agent-commands.mjs builds for each
+ * A question's `what` as a test reads it: plain data that ctl/agent-commands.mts builds for each
  * tool, which AgentGate types as `object` and core/agent-prompt.mjs (the question line) reads as
  * this same Record. No field is typed until the product types `what` (issue #959).
  */

@@ -42,21 +42,12 @@ uses:
   source is TypeScript: sync-core replaces each `.ts` module's types with spaces and
   writes the result as `core/<name>.mjs`, so lines and columns in the browser match the source,
   and it checks on every run that only types were blanked
-  ([ADR-027](docs/adr/027-core-typescript-erased.md)). The browser modules are moving to
-  TypeScript the same way, slice by slice: a module written as `<path>/<name>.mts` is erased by
-  `npm run sync-browser` into the git-ignored `erased/<path>/<name>.mjs`, which `jar.mn` packages
-  under the URL the module always had, so no import changes
-  ([ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
-  `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, the key, small-op, bookmark, PDF,
-  private-swap and service-registry leaves of `host/`, its tab, page, find, prompt, update notice
-  and MCP switch modules, its workspace, pane, download, add-on, login, private window, bookmark
-  action and last-tab modules, its restart, tab search, live grep, agent line and chat modules and
-  its runners, window state, API commands and parent actor, all of `actors/` (the actor pair, its
-  leaf modules, its page reading modules and the agent's page work), every module of `services/`
-  but its API host, and the agent command helpers, control socket server and agent act, drive and
-  download modules of `ctl/` are `.mts`; the other modules are still `.mjs` with JSDoc, and a new
-  module is `.mts`. The Node-side tools under `tools/` are moving to TypeScript that Node runs as it
-  is, by erasing the types, with no build step ([ADR-025](docs/adr/025-typescript-for-tools.md)),
+  ([ADR-027](docs/adr/027-core-typescript-erased.md)). The browser modules moved to TypeScript
+  the same way, slice by slice, and every one is now `.mts`, as a new one is: a module written as
+  `<path>/<name>.mts` is erased by `npm run sync-browser` into the git-ignored
+  `erased/<path>/<name>.mjs`, which `jar.mn` packages under the URL the module always had, so no
+  import changes ([ADR-028](docs/adr/028-browser-typescript-erased.md)). The Node-side tools under
+  `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no build step ([ADR-025](docs/adr/025-typescript-for-tools.md)),
   and so are vimma-core's tests, which only Vitest loads; `tools/vimma-ctl` is Rust
   ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
