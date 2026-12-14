@@ -29,7 +29,7 @@ keys and be typed by name. A workflow that takes three commands today then takes
   (`packages/vimma-core/src/keys/cmdline.ts:510-515`), so `:tabnew a | b` opens a search for
   `a | b`.
 - The commands are a fixed table (`cmdline.ts:100-271`) plus every action name
-  (`cmdline.ts:525-532`). `config.toml` cannot define a command, so a sequence a user wants on
+  (`cmdline.ts:525-532`). `config.toml` cannot define a command, so a sequence needed on
   two keys, or in two modes, is written out twice.
 
 ## Behaviour
