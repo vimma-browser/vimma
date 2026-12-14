@@ -182,12 +182,16 @@ export function moveTabTo(win: BrowserWindow, action: Action, text?: string): st
   if (first < 0) return "";
   const target = tabMoveTarget(move, first, last, tabs.length);
   const number = () => selectableTabs(win).indexOf(selected) + 1;
-  if (!target) return `tab is tab ${number()} already`;
+  const was = number();
+  if (!target) return `tab is tab ${was} already`;
   const at = tabs[target.index] as MozTabbrowserTab;
-  const next = at.splitview ?? at;
+  // Beside another tab group, not into it, as ctrl+shift+pageup steps around a group.
+  const next = at.group && at.group !== selected.group ? at.group : (at.splitview ?? at);
   if (target.after) gBrowser.moveTabAfter(block, next);
   else gBrowser.moveTabBefore(block, next);
-  return `tab moved to ${number()}`;
+  // Firefox keeps pinned and unpinned tabs apart, so a move across that line does nothing.
+  const now = number();
+  return now === was ? `tab is tab ${now} already` : `tab moved to ${now}`;
 }
 
 /**

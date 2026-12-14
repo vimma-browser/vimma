@@ -97,6 +97,9 @@ function noticeText() {
  * @param {string} said
  */
 async function run(line, said) {
+  // The last command's notice may still show the same text; this command's must show anew.
+  const notice = document.getElementById(NOTICE_ID);
+  if (notice?.matches(":popover-open")) notice.hidePopover();
   await selectPage(gBrowser.selectedTab);
   EventUtils.synthesizeKey(":", { shiftKey: true });
   const input = /** @type {HTMLInputElement} */ (document.getElementById(INPUT_ID));
@@ -166,6 +169,17 @@ add_task(async function a_split_moves_as_one_block() {
   Assert.deepEqual(shown(), ["start", "t1", "t4", "t2", "t3"], "$ puts the block last");
   Assert.ok(tabs[1].splitview && tabs[2].splitview === tabs[1].splitview, "the split is whole");
   tabs[1].splitview.unsplitTabs();
+});
+
+// Firefox's tab groups (on by default, browser.tabs.groups.enabled).
+add_task(async function a_tab_group_is_stepped_around_not_joined() {
+  const tabs = await fresh(4);
+  const group = gBrowser.addTabGroup([tabs[1], tabs[2]], { insertBefore: tabs[1] });
+  await selectPage(tabs[0]);
+  await run("tabmove 3", "tab moved to 4");
+  Assert.deepEqual(shown(), ["start", "t2", "t3", "t1", "t4"], "t1 lands after the group");
+  Assert.equal(tabs[0].group, null, "and stays out of it");
+  group.ungroupTabs();
 });
 
 add_task(async function another_workspaces_hidden_tabs_are_skipped() {

@@ -7391,7 +7391,8 @@ type reaches the page, and `ctrl+b` sequences still work.
   `:tabmove $`, or `:tabmove` alone, moves it last; `:tabmove +2` two places right and
   `:tabmove -1` one left. A number past the last tab moves it last, and `0` means first, as in
   Vim. A notice says where it ended up (`tab moved to 3`); a tab in a split takes its split
-  along, and other workspaces' tabs are not counted. The one difference from Vim: Vim's
+  along, and other workspaces' tabs are not counted. A place inside another split or a
+  Firefox tab group puts the tab beside it, not into it. The one difference from Vim: Vim's
   `:tabmove 2` puts the tab after tab 2, Vimma's makes it tab 2. `move_tab_to` has no default
   key; bound to one in `config.toml`, a count picks the place: `3` and the key is `:tabmove 3`.
 - An argument is the rest of the line, as typed. Quotes are removed only when one pair wraps all
