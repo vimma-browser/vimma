@@ -1703,6 +1703,7 @@ async function recordedSend(
               }
               return paceHeld.by?.message ?? null;
             },
+            opened: () => batchOpened(service),
           }),
     });
   } catch (e) {
@@ -2212,6 +2213,18 @@ async function batchTurn(
   // Entries of services idle for longer than the pace go, so the map holds only busy ones.
   for (const [k, t] of batchLast) if (t + BATCH_PACE_MS < now) batchLast.delete(k);
   return true;
+}
+
+/**
+ * The request whose turn batchTurn took has opened its channel: the service's second counts from
+ * now. The steps between the turn and the open wait for nothing, but a garbage collection or a
+ * busy runner can hold the main thread there (987 ms between two writes on the macOS job), and
+ * the second would otherwise start before the request went out.
+ * @param {{ name: string, origin: string }} service
+ */
+function batchOpened(service) {
+  const key = batchKey(service);
+  batchLast.set(key, Math.max(batchLast.get(key) ?? -Infinity, ChromeUtils.now()));
 }
 
 /** A batch's item after the agent withdrew the call or went away. */
@@ -2861,6 +2874,7 @@ async function sendBatch(
           if (gone()) return WITHDRAWN;
           return apiRates.paused(conn, service, Date.now())?.message ?? null;
         },
+        opened: () => batchOpened(service),
       });
       // agent-chat-v2 Behaviour 21: a conversation's record has a line for each write of the
       // batch that reached the network, as for a single write.

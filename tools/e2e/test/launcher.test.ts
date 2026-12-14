@@ -870,7 +870,10 @@ describe("launch and teardown (fake browser)", () => {
     expect(execFileSync(join(sys, "python3"), ["-c", "print(6 * 7)"], { encoding: "utf8" })).toBe(
       "42\n",
     );
-  });
+    // It starts the fake browser (node) and the system's python3, which on macOS is the Command
+    // Line Tools' xcrun shim: 5.7 s on the hosted runner against vitest's 5 s default. It
+    // measures no speed.
+  }, 30_000);
 
   // C6 refuses a run folder with an ancestor others can write: the profile under /tmp will not
   // do, and under Xvfb the caller's XDG_RUNTIME_DIR is not passed through.
