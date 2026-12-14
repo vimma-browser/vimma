@@ -71,7 +71,15 @@ async function openLogin() {
 add_setup(async function () {
   await IOUtils.makeDirectory(dir);
   await SpecialPowers.pushPrefEnv({
-    set: [["vimma.config.path", configFile]],
+    set: [
+      ["vimma.config.path", configFile],
+      // Firefox's password manager handles a form only after a paint that follows the event, and
+      // waits for the next paint again for an event that comes after the first paint
+      // (LoginManagerChild #handleEventOnceReady): on a static page none may come, and the
+      // FormProcessed wait never ended (the macOS job, signon.debug's log). This test pref, which
+      // Firefox keeps for its own tests, waits for the document's readiness and visibility only.
+      ["signon.testOnlyNotWaitForPaint", true],
+    ],
     // The test profile turns saving off as a user value (testing/profiles/unittest-required/
     // user.js); a user's profile has neither.
     clear: [[SAVE], [FILL], [LAST_SAVE], [LAST_FILL]],
