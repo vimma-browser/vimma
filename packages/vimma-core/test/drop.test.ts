@@ -195,6 +195,12 @@ describe("the text (Behaviour 10, 11, 14; decisions 14, 20)", () => {
       message: dropNotUrlText("calendar"),
     });
     expect(parseDrop(`Mail javascript:alert(1)`)).toEqual({ kind: "refused" });
+    // A title is never loaded, so one that starts like a refused scheme is still a title.
+    expect(parseDrop(`"Data: weekly"`)).toEqual({
+      kind: "title",
+      title: "Data: weekly",
+      open: null,
+    });
   });
 
   test("only http, https, file, about and moz-extension URLs open, never a search", () => {

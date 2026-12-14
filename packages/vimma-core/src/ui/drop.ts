@@ -60,7 +60,9 @@ export function parseDrop(text: string): DropParse {
   const args = dropSplit(text);
   if (!args.length) return { kind: "error", message: ":drop needs an argument" };
   if (args.length > 2) return { kind: "error", message: DROP_TOO_MANY };
-  if (args.some((arg) => refusedScheme(arg))) return { kind: "refused" };
+  // A title is never loaded, so only text that reads as a URL can be a refused one: a bookmark
+  // titled `Data: weekly` stays reachable.
+  if (args.some((arg) => isUrlText(arg) && refusedScheme(arg))) return { kind: "refused" };
   const first = args[0]!;
   const open = args[1] ?? null;
   if (open !== null && !isUrlText(open)) return { kind: "error", message: dropNotUrlText(open) };

@@ -165,6 +165,56 @@ add_task(async function drop_with_a_shared_title_opens_the_bookmark_picker() {
   tidy();
 });
 
+// bookmark-open decision 6: the row is read again on Enter, and one that changed is refused.
+add_task(async function drop_refuses_a_picked_bookmark_that_changed() {
+  const here = await start();
+  await runIn("drop twin", here);
+  await until(pickerOpen, "the picker opens");
+  const bm = /** @type {{ guid: string }} */ (
+    await PlacesUtils.bookmarks.fetch({ url: "https://example.com/twin-a" })
+  );
+  await PlacesUtils.bookmarks.update({ guid: bm.guid, url: "https://example.com/twin-c" });
+  const other = /** @type {{ guid: string }} */ (
+    await PlacesUtils.bookmarks.fetch({ url: "https://example.org/twin-b" })
+  );
+  await PlacesUtils.bookmarks.update({ guid: other.guid, url: "https://example.org/twin-d" });
+  clearNotice();
+  const opens = countOpens();
+  EventUtils.synthesizeKey("KEY_Enter");
+  await until(
+    () => noticeText() === "bookmark: it changed since it was listed: pick it again",
+    "Enter on a changed bookmark is refused",
+  );
+  opens.stop();
+  Assert.equal(opens.count, 0, "nothing opens");
+  Assert.equal(gBrowser.selectedTab, here, "the tab stays");
+  await PlacesUtils.bookmarks.update({ guid: bm.guid, url: "https://example.com/twin-a" });
+  await PlacesUtils.bookmarks.update({ guid: other.guid, url: "https://example.org/twin-b" });
+  tidy();
+});
+
+// The picker `:drop` used opens bookmarks again for `:bookmarkopen`: Enter loads the row here.
+add_task(async function bookmarkopen_after_drop_still_opens_in_this_tab() {
+  const here = await start();
+  await inMain("https://example.com/twin-a?x");
+  gBrowser.selectedTab = here;
+  await runIn("drop twin", here);
+  await until(pickerOpen, "the drop picker opens");
+  EventUtils.synthesizeKey("KEY_Escape");
+  await until(() => !pickerOpen(), "Esc closes it");
+  await runIn("bookmarkopen twin", here);
+  await until(pickerOpen, "the bookmarkopen picker opens");
+  const chosen = selectedRow()?.textContent ?? "";
+  const url = chosen.includes("example.org")
+    ? "https://example.org/twin-b"
+    : "https://example.com/twin-a";
+  const loaded = BrowserTestUtils.browserLoaded(here.linkedBrowser, false, url);
+  EventUtils.synthesizeKey("KEY_Enter");
+  await loaded;
+  Assert.equal(gBrowser.selectedTab, here, "the row opened in this tab, not dropped to another");
+  tidy();
+});
+
 add_task(async function drop_refuses_a_bookmarklet() {
   const here = await start();
   await saysAndOpensNothing("drop dark", here, BOOKMARKLET);

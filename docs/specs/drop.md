@@ -2,7 +2,7 @@
 
 Status: implemented · Area: `packages/vimma-core/src/` (`ui/drop.ts` new, `keys/actions.ts`,
 `keys/cmdline.ts`); `src/browser/base/content/vimma/host/` (`drop-ops.mts` new, `runners.mts`,
-`bookmark-actions.mts` for the bookmark step) and `workspaces/WorkspaceRouter.sys.mts` (the
+`ui/picker.mts` and core `ui/bookmark-open.ts` for the bookmark step) and `workspaces/WorkspaceRouter.sys.mts` (the
 route a miss follows); `docs/guide.md`, the generated bindings docs · Upstream patches: none ·
 ADR: none. No new dependency.
 
@@ -454,7 +454,8 @@ bookmarklet is refused` (9, 10);
   - `drop_with_a_glob_and_no_match_opens_nothing` (8);
   - `drop_never_searches_for_text` (10);
   - `a_key_bound_to_drop_in_config_goes_to_the_tab` (11);
-  - second step: `drop_by_bookmark_title_goes_to_its_tab_or_opens_it`,
+  - second step, in `tests/browser/browser_vimma_drop_bookmarks.js`:
+    `drop_by_bookmark_title_goes_to_its_tab_or_opens_it`,
     `drop_with_a_shared_title_opens_the_bookmark_picker`, `drop_refuses_a_bookmarklet`,
     `drop_by_bookmark_title_ignores_the_query_and_fragment` (9).
 - `tests/browser/browser_vimma_tab_search.js` stays green unchanged (12).

@@ -120,6 +120,8 @@ async function dropByTitle(s: WindowState, title: string, open: string | null) {
     s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
   if (busy) return;
   const picker = s.bookmarkPicker;
+  // `choose` replaces the picker's own Enter, so its `where` and `page` (where a bookmark would
+  // open or a bookmarklet run) are never used: `:drop` neither opens in place nor runs script.
   picker.openWith(items, target.query, "tab", page, (id) => {
     const listed = picker.row(id)?.listed;
     dropToPicked(s, id, listed, open).catch((e) => {
