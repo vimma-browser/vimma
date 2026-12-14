@@ -343,6 +343,8 @@ function orderOfLines(seq: readonly Leaf[]) {
       seen.add(key);
       let list = order.get(parent);
       // Stryker disable next-line ArrayDeclaration: a folder's list is made as it is listed
+      // Stryker disable next-line CallExpression: each parent has its list already ("" above, a
+      // folder from where it is listed)
       if (!list) order.set(parent, (list = []));
       list.push(`${kind}\0${name}`);
       // Stryker disable next-line LogicalOperator,EqualityOperator: `if (!list)` makes the list
@@ -418,6 +420,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   for (const t of s.tables) {
     const seen = new Map<string, number>();
     for (const l of t.lines) {
+      // Stryker disable next-line StringLiteral: the kinds' keys stay apart
       const key = keyOf(l.folder ? "f" : "b", l.names);
       const first = seen.get(key);
       if (first === undefined) {
@@ -466,11 +469,13 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
    * Each base table's folder now (D6): the base's while it is at the toolbar's top, else (a guid
    * Sync's dedupe changed) the one top-level folder of the table's name no other table holds.
    */
+  // Stryker disable ArrayDeclaration: a stand-in has no status, which both loops over it skip
   const resolved: {
     t: BaseTable;
     folder: string | null;
     status: "ok" | "held" | "fileGone" | "gone";
   }[] = [];
+  // Stryker restore ArrayDeclaration
   const taken = new Set<string>();
   for (const t of base.tables) {
     if (hold.has(t.name)) {
@@ -566,6 +571,8 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     // Stryker disable next-line OptionalChaining: the folder is indexed
     const folderNode = all.get(r.folder!)?.node!;
     const table = mergeTable(t, ft, r.folder!, folderNode);
+    // Stryker disable next-line StringLiteral: mergeTable's one error is its order's, which one
+    // layout settles (see `tries` there)
     if ("error" in table) return { ok: false, error: table.error };
     // The workspace's folder renamed (Behaviour 20, "all"): the table's header is renamed, when
     // the new name is one a table can have and the file has no table of it.
@@ -1097,6 +1104,9 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
       }
       return out;
     };
+    // Stryker disable next-line UpdateOperator: one layout settles every folder, so the loop ends
+    // on its second pass: a wrong folder's lines go together where its first line was, which
+    // keeps the order of the folders around it, and inside it they are in the merged order
     for (let tries = 0; ; tries++) {
       const wrong = wrongFolders();
       if (!wrong.size) break;

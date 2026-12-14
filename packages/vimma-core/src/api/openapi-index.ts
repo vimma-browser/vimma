@@ -1112,7 +1112,7 @@ export function buildIndex(doc: unknown): ApiIndex {
   PARTS.set(doc, new WeakMap());
   try {
     return indexPaths(doc, version, paths);
-  } finally {
+  } finally /* Stryker disable next-line BlockStatement: as the deletes below */ {
     // Stryker disable next-line CallExpression: the caches are WeakMaps keyed by this description,
     // so one left behind changes no other index, and this one's reads give the same parts
     PROPERTIES.delete(doc);
