@@ -264,9 +264,10 @@ describe("picker state machine", () => {
     expect(pickerKey(none, "enter")).toEqual({ state: none, effect: null });
     expect(pickerKey(none, "down").state).toBe(none);
     expect(pickerKey(s, "x").state).toBe(s);
-    expect(pickerKey(s, "ctrl+x").state).toBe(s);
+    // ctrl+x closes a tab (issue #2332); ctrl+e is a chord no picker reads.
+    expect(pickerKey(s, "ctrl+e").state).toBe(s);
     const searching = press(s, ["/"]).state;
-    expect(pickerKey(searching, "ctrl+x").state).toBe(searching);
+    expect(pickerKey(searching, "ctrl+e").state).toBe(searching);
     expect(pickerKey(searching, "backspace").state).toBe(searching);
     expect(pickerKey(searching, "f5").state).toBe(searching);
   });
@@ -556,6 +557,46 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     for (const key of ["x", "u", "m", "d"]) {
       expect(pickerKey(s, key), key).toEqual({ state: s, effect: null });
     }
+  });
+
+  test("ctrl+x closes the selected open tab and selects the next row (issue #2332)", () => {
+    const s = openPicker(list, { activeId: "t1", typeFirst: true });
+    const { state, effect } = pickerKey(s, "ctrl+x");
+    expect(effect).toEqual({ type: "closeTab", id: "t1" });
+    // The list stays as it is until the host lists the rows again; the selection has moved on,
+    // so the refresh keeps it on the row after the closed one, as `x x x` in the side panel.
+    expect(state.query).toBe("");
+    expect(state.matches).toBe(s.matches);
+    expect(selectedTab(state)).toBe("t2");
+    const after = setPickerItems(
+      state,
+      list.filter((i) => tabIdOf(i) !== "t1"),
+    );
+    expect(selectedTab(after)).toBe("t2");
+    // The last row: the one before it is selected.
+    const last = openPicker(tabs, { activeId: "a1", typeFirst: true });
+    expect(pickerKey(last, "ctrl+x").effect).toEqual({ type: "closeTab", id: "a1" });
+    expect(selectedTab(pickerKey(last, "ctrl+x").state)).toBe("t2");
+    // A query stays typed; the chord types nothing.
+    const typed = press(s, ["d", "o", "c"]).state;
+    const closing = pickerKey(typed, "ctrl+x");
+    expect(closing.effect).toEqual({ type: "closeTab", id: selectedTab(typed) });
+    expect(closing.state.query).toBe("doc");
+  });
+
+  test("ctrl+x refuses a pinned tab and does nothing on a closed row (issue #2332)", () => {
+    const pinned = openPicker(list, { activeId: "t4", typeFirst: true });
+    expect(pickerKey(pinned, "ctrl+x")).toEqual({
+      state: pinned,
+      effect: { type: "refuse", text: "pinned tab: unpin it to close it" },
+    });
+    const gone = openPicker(list, { activeId: "closed:7", typeFirst: true });
+    expect(pickerKey(gone, "ctrl+x")).toEqual({ state: gone, effect: null });
+    const empty = openPicker([], { typeFirst: true });
+    expect(pickerKey(empty, "ctrl+x")).toEqual({ state: empty, effect: null });
+    // Other pickers' rows are not tabs: the chord does nothing there.
+    const ws = openPicker(workspaceItems(model));
+    expect(pickerKey(ws, "ctrl+x")).toEqual({ state: ws, effect: null });
   });
 
   test("type-first: every letter types, Esc closes, ctrl+n/p and arrows move", () => {

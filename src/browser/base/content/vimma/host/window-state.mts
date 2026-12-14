@@ -80,7 +80,14 @@ import {
 } from "./bookmark-actions.mjs";
 import { bookmarkletsSetting, loadTree, observeBookmarks } from "./bookmark-ops.mjs";
 import { pickerWorkspaces, selectedTabId, tabById } from "./goto.mjs";
-import { TabSearch, goToTab, reopenClosed, tabSearchList } from "./tab-search.mjs";
+import {
+  TabSearch,
+  closeListedTab,
+  goToTab,
+  reopenClosed,
+  tabSearchList,
+  watchClosed,
+} from "./tab-search.mjs";
 import { GrepSession } from "./grep.mjs";
 import { closeTabById, selectableTabs } from "./tab-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
@@ -174,6 +181,11 @@ export function newWindowState(
 ): WindowState {
   /** the window of each tab tab search listed (tab-search.mts) */
   let tabWindows = new Map<string, BrowserWindow>();
+  /**
+   * this window's tab that `ctrl+x` in tab search is closing: the tab Firefox selects in its place
+   * leaves tab search open
+   */
+  let searchClosing: MozTabbrowserTab | null = null;
   const hintOverlay = new HintOverlay(win);
   const state: WindowState = {
     win,
@@ -196,7 +208,10 @@ export function newWindowState(
       HoverOps.onTabSelect(win);
       state.help.close({ tabChanged: true });
       state.cmdline.close({ tabChanged: true });
-      state.picker.close({ tabChanged: true });
+      // Firefox selects the next tab while the closed one is still in the window: as it starts
+      // closing, or after its animation (Tabbrowser `#beginRemoveTab`, `_endRemoveTab`).
+      if (searchClosing?.isConnected) state.picker.relist();
+      else state.picker.close({ tabChanged: true });
       state.wsPicker.close({ tabChanged: true });
       state.addonPicker.close({ tabChanged: true });
       state.commandPicker.close({ tabChanged: true });
@@ -354,6 +369,21 @@ export function newWindowState(
       activeId: () => selectedTabId(win),
       select: (tabId) => goToTab(win, tabWindows.get(tabId), tabId),
       reopen: (id) => reopenClosed(win, id),
+      closeTab: (tabId, listed) => {
+        const refused = closeListedTab(win, tabWindows.get(tabId), tabId, {
+          // A user close in that window, by its own rule (docs/specs/close-last-tab.md 11).
+          rule: (w) => {
+            const s = env.stateOfBrowser(w.gBrowser.selectedBrowser);
+            return s ? lastTabRule(s) : null;
+          },
+          closeList: () => state.picker.close(),
+          closing: (tab) => (searchClosing = tab),
+          listed,
+        });
+        if (refused) state.notice.show(refused);
+      },
+      refused: (text) => state.notice.show(text),
+      watch: watchClosed,
       closedLast: () => TabSearch.closedLast,
     }),
     // The private workspace is the last row (docs/specs/private-workspace.md decision 5).

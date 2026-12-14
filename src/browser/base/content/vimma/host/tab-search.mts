@@ -6,15 +6,20 @@
 // and Enter on a row. Collects every browser window on the same side of the private line
 // (decision 5), most recent first, and SessionStore's recently closed tabs and windows; core
 // tabsearch.ts orders, filters and caps them. Nothing here loads a tab or fetches anything.
+// `ctrl+x` closes a listed open tab (decision 7, since changed).
 
 import { PRIVATE_NAME } from "../core/privatews.mjs";
+import { PINNED_TEXT } from "../core/sidepanel.mjs";
 import { TAB_SEARCH_CLOSED_DEFAULT, tabSearchItems } from "../core/tabsearch.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
+import { isLastTabInWindow } from "./close-last-ops.mjs";
 import { gotoItems, tabById } from "./goto.mjs";
+import { closeTabById } from "./tab-ops.mjs";
 import { isPrivateBrowsing, isPrivateWorkspace } from "./private-ops.mjs";
 
 import type { PickerItem } from "../core/picker.mjs";
 import type { ClosedTab, ClosedWindow, TabSearchClosed } from "../core/tabsearch.mjs";
+import type { LastTabRule } from "./close-last-ops.mjs";
 
 const lazy = {} as Lazy<"BrowserWindowTracker" | "SessionStore">;
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -136,6 +141,67 @@ export function goToTab(win: BrowserWindow, target: BrowserWindow | undefined, t
   if (!tab) return;
   if (into !== win) into.focus();
   into.gBrowser.selectedTab = tab;
+}
+
+/**
+ * `ctrl+x` on an open tab's row (decision 7, since changed): closes that tab in the window that
+ * holds it, as the side panel's `x` does there, so that window's `[tabs] close_last`, the page's
+ * leave question and the recently closed list apply, and nothing is selected first. Only a row
+ * the list showed is closed: `target` is the window tab search listed it in (absent for any other
+ * id), so the private line and the windows tab search reads hold here too.
+ * @param win  the window searching
+ * @param target  the row's window
+ * @param options  `rule`: a window's close_last rule; `closeList`: tab search closes, for a close
+ *   whose rule needs this window's screen (its last shown tab); `closing`: this window's tab,
+ *   before it closes (null: it stayed); `listed`: the rows are listed again, once the tab has closed
+ * @returns what to say instead (a pinned tab), or undefined
+ */
+export function closeListedTab(
+  win: BrowserWindow,
+  target: BrowserWindow | undefined,
+  tabId: string,
+  {
+    rule,
+    closeList,
+    closing,
+    listed,
+  }: {
+    rule: (win: BrowserWindow) => LastTabRule | null;
+    closeList: () => void;
+    closing: (tab: MozTabbrowserTab | null) => void;
+    listed: () => void;
+  },
+): string | undefined {
+  if (!target || target.closed) return undefined;
+  const tab = tabById(target, tabId);
+  if (!tab || tab.closing) return undefined;
+  if (tab.pinned) return PINNED_TEXT;
+  // The window's last shown tab: its close_last rule may open the workspace picker, ask, or close
+  // the window, all of which need the list gone.
+  if (target === win) {
+    if (isLastTabInWindow(win, tab)) closeList();
+    else closing(tab);
+  }
+  // TabClose comes as the tab starts closing; the rows are read after the workspaces hear it.
+  tab.addEventListener("TabClose", () => win.setTimeout(listed, 0), { once: true });
+  closeTabById(target, tab, rule(target));
+  // The page's leave question answered "stay": the tab is still open, and nothing is closing.
+  if (!tab.closing) closing(null);
+  return undefined;
+}
+
+const CLOSED_CHANGED = "sessionstore-closed-objects-changed";
+
+/**
+ * While tab search is open: `changed` runs when SessionStore's recently closed tabs or windows
+ * change. A tab closed with `ctrl+x` joins them only once its final state has come back from the
+ * content process, after TabClose (SessionStore `onTabClose`, `onFinalTabStateUpdateComplete`).
+ * @returns what stops it
+ */
+export function watchClosed(changed: () => void): () => void {
+  const observer = () => changed();
+  Services.obs.addObserver(observer, CLOSED_CHANGED);
+  return () => Services.obs.removeObserver(observer, CLOSED_CHANGED);
 }
 
 /**

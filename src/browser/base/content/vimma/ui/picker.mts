@@ -77,6 +77,18 @@ interface PickerHost {
   select: (id: string) => void;
   /** Enter on a recently closed row; closed already */
   reopen?: (id: string) => void;
+  /**
+   * `ctrl+x` on an open tab's row (tab search); the picker stays open unless the host closes it,
+   * and `listed` lists the rows again once the tab has closed
+   */
+  closeTab?: (id: string, listed: () => void) => void;
+  /** what a refused key says (`ctrl+x` on a pinned tab) */
+  refused?: (text: string) => void;
+  /**
+   * while open: `changed` runs when the rows change outside the picker (tab search: the recently
+   * closed list); returns what stops it
+   */
+  watch?: (changed: () => void) => () => void;
   /** tab search's `[tabs] search_closed = "last"`: a query's closed matches after the open ones */
   closedLast?: () => boolean;
   /** `m` on a workspace row; the picker has closed already */
@@ -140,7 +152,7 @@ const GOTO: PickerLook = {
   id: PICKER_ID,
   title: "Tabs",
   listLabel: "Tabs",
-  hint: "type to search · ctrl+j/k move · Tab section · Enter go · Esc close",
+  hint: "type to search · ctrl+j/k move · Tab section · Enter go · ctrl+x close tab · Esc close",
   cells: (item: PickerItem) => [
     item.closed ? "" : String(item.tabIndex),
     item.closedWindow ? closedWindowText(item.tabCount ?? 0) : hostOf(item.url),
@@ -364,6 +376,8 @@ export class GotoPicker {
   declare count: HTMLElement | null;
   /** the query the live count was last said for */
   declare counted: string | null;
+  /** stops the host's watch (PickerHost.watch) while open */
+  declare unwatch: (() => void) | null;
 
   /**
    * @param win  a browser window
@@ -379,6 +393,7 @@ export class GotoPicker {
     this.opener = null;
     this.count = null;
     this.counted = null;
+    this.unwatch = null;
   }
 
   get isOpen() {
@@ -400,6 +415,7 @@ export class GotoPicker {
     });
     this.render();
     dialog.showModal();
+    this.unwatch = this.host.watch?.(() => this.relist()) ?? null;
     // The list, not the dialog: aria-activedescendant names the active row only while the
     // element carrying it has focus (m7-a11y).
     (this.list as HTMLElement).focus();
@@ -425,6 +441,8 @@ export class GotoPicker {
       this.close();
       this.host.reopen?.(effect.id);
     }
+    if (effect?.type === "closeTab") this.host.closeTab?.(effect.id, () => this.relist());
+    if (effect?.type === "refuse") this.host.refused?.(effect.text);
     if (effect?.type === "move") {
       const moving = this.moving();
       this.close();
@@ -443,6 +461,11 @@ export class GotoPicker {
     if (!this.state) return;
     this.state = setPickerItems(this.state, items);
     this.render();
+  }
+
+  /** The host's rows again, while open (a tab closed from the list). */
+  relist() {
+    if (this.isOpen) this.setItems(this.host.items());
   }
 
   /**
@@ -654,6 +677,11 @@ export class GotoPicker {
     dialog.tabIndex = -1;
     dialog.setAttribute("aria-label", this.look.title);
     dialog.setAttribute("aria-modal", "true");
+    // However the dialog closes, the host's watch ends with it.
+    dialog.addEventListener("close", () => {
+      this.unwatch?.();
+      this.unwatch = null;
+    });
     const header = el("header");
     const h1 = el("h1");
     h1.textContent = this.look.title;

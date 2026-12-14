@@ -43,7 +43,7 @@ What works today. Each line links to the section that explains it.
 
 - **Tabs** ([keys](#keys)): after the prefix, `c` opens one, and `n`/`p` and `1..9` move
   between them. [Tab search and tab rename](#tab-search-and-tab-rename) find a tab in any
-  workspace and give it a name of your own.
+  workspace, close it from the list (`ctrl+x`), and give it a name of your own.
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, swap, resize),
   in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
@@ -6926,6 +6926,9 @@ while open, so nothing reaches the page.
 - `Enter` goes to the selected tab: its window comes to the front and its workspace becomes
   current. On a recently closed tab it reopens it, with its history, in its workspace, and
   goes there; on a closed window it reopens the window.
+- `ctrl+x` closes the selected tab without going to it. The list stays open with what you typed,
+  and the next row is selected, so `ctrl+x` again closes that one. A pinned tab is not closed
+  (unpin it first), and on a recently closed row the key does nothing.
 - `Esc` closes it and focus returns to the page.
 
 `:tabsearch text` (`:ts`, or `:b text` as Vim's buffer command) opens it with the text already
@@ -6951,8 +6954,9 @@ its markers, and the site:
 A private window and the normal ones never see each other's tabs, open or closed: tab search
 in a normal window lists no private tab, and in the private workspace it lists only private
 tabs. Tabs that have not loaded since a restart are listed by their saved title and stay
-unloaded. Tab search only finds tabs; to close, move or reorder them, use the
-[side panel](#side-panel) (`ctrl+b b`).
+unloaded. Tab search finds tabs and closes them (`ctrl+x`); to move or reorder them, use the
+[side panel](#side-panel) (`ctrl+b b`). The keys inside tab search are fixed; the key that
+opens it can be remapped in `config.toml` (`goto_picker`).
 
 Recently closed tabs are listed after the open ones by default. To rank them together with the
 open tabs by match, or to leave them out of tab search altogether, set `search_closed` in
