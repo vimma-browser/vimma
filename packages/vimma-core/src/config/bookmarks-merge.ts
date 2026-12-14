@@ -418,6 +418,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   for (const t of s.tables) {
     const seen = new Map<string, number>();
     for (const l of t.lines) {
+      // Stryker disable next-line StringLiteral: the kinds' keys stay apart
       const key = keyOf(l.folder ? "f" : "b", l.names);
       const first = seen.get(key);
       if (first === undefined) {
@@ -466,11 +467,13 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
    * Each base table's folder now (D6): the base's while it is at the toolbar's top, else (a guid
    * Sync's dedupe changed) the one top-level folder of the table's name no other table holds.
    */
+  // Stryker disable ArrayDeclaration: a stand-in has no status, which both loops over it skip
   const resolved: {
     t: BaseTable;
     folder: string | null;
     status: "ok" | "held" | "fileGone" | "gone";
   }[] = [];
+  // Stryker restore ArrayDeclaration
   const taken = new Set<string>();
   for (const t of base.tables) {
     if (hold.has(t.name)) {
