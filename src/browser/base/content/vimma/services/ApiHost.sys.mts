@@ -4574,7 +4574,8 @@ export const ApiHost = {
    *   every other wait, so that the second it counts starts when the request goes out; it answers
    *   why nothing is to be sent after all, or null; given `last`, the recorded call's second name
    *   lookup, it runs it after its wait and before its turn, and answers false when that refused
-   *   the name)
+   *   the name; `opened`: called once the request's channel has opened, where the pace's second
+   *   starts)
    * @returns `retryIn`: a 429's or a 403's named wait of at most a minute, after which a batch
    *   sends the request once more (behaviour 51); `net`: what the network answered (NetResult's
    *   kind), or `no-token`, `off` and `paused` when nothing was sent; `pause`: the pause the reply
@@ -4598,6 +4599,7 @@ export const ApiHost = {
       saveAs,
       follow,
       pace,
+      opened,
       recorded,
     }: {
       asked: ApiService;
@@ -4611,6 +4613,7 @@ export const ApiHost = {
       saveAs?: string;
       follow?: SaveFollow;
       pace?: (last?: () => Promise<boolean>) => Promise<string | null | false>;
+      opened?: () => void;
       recorded?: RecordedCallOptions;
     },
   ): Promise<CallOutcome> {
@@ -4816,6 +4819,7 @@ export const ApiHost = {
           maxBytes: ApiHost.limits.replyBytes ?? MAX_REPLY_BYTES,
           timeoutMs: ApiHost.limits.callTimeoutMs ?? CALL_TIMEOUT_MS,
           userContextId,
+          opened,
           // recorded-apis behaviour 24, I9: the site's page as origin and referrer, which hold no
           // value of the user's.
           ...(recorded

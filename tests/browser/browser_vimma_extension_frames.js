@@ -31,6 +31,8 @@ const { parseFrameHintsReply } = ChromeUtils.importESModule(
 
 const OTHER_ORIGIN = FRAME_PAGE.replace("https://example.com/", "https://example.org/");
 
+const FRAME_TIMEOUT_PREF = "vimma.hints.frameTimeoutMs";
+
 /** Vimma's j step, in CSS pixels. */
 const STEP = 60;
 
@@ -40,7 +42,16 @@ const STEP = 60;
  *   => Promise<void>} fn  `activated`: the id of the menu's next activated element
  */
 async function withFramedPage(fn) {
-  await SpecialPowers.pushPrefEnv({ set: [["general.smoothScroll", false]] });
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["general.smoothScroll", false],
+      // A frame's hints that come after vimma.hints.frameTimeoutMs (150 ms) are left out, and the
+      // add-on's frame is a new document in the extension process for each task: on a busy
+      // runner its first answer can take longer (0 of 4 labels on the macOS job). These tasks
+      // check what the frame's answer holds, not the deadline, which browser_vimma_hints.js does.
+      [FRAME_TIMEOUT_PREF, 5000],
+    ],
+  });
   const ext = await installFrameAddon();
   try {
     await BrowserTestUtils.withNewTab(FRAME_PAGE, async (browser) => {
