@@ -32,6 +32,8 @@ const pickerRows = () => [
     picker()?.querySelectorAll(".vimma-picker-row") ?? []
   ),
 ];
+const rowTitle = (/** @type {Element | null | undefined} */ row) =>
+  row?.querySelector(".vimma-picker-title")?.textContent ?? "";
 const pickerQuery = () => picker()?.querySelector(".vimma-picker-query")?.textContent ?? "";
 const selectedRow = () => picker()?.querySelector(".vimma-picker-row[aria-selected=true]");
 
@@ -146,8 +148,8 @@ add_task(async function drop_with_a_shared_title_opens_the_bookmark_picker() {
   await until(pickerOpen, "the bookmark picker opens");
   Assert.equal(pickerQuery(), "/TWIN", "with the title as its query");
   Assert.equal(pickerRows().length, 2, "both bookmarks titled twin");
-  const chosen = selectedRow()?.textContent ?? "";
-  const want = chosen.includes("example.org") ? b : a;
+  // "twin" (lower case) is the example.org bookmark, "Twin" the example.com one.
+  const want = rowTitle(selectedRow()) === "twin" ? b : a;
   const opens = countOpens();
   EventUtils.synthesizeKey("KEY_Enter");
   await until(() => !pickerOpen(), "Enter closes the picker");
@@ -204,10 +206,10 @@ add_task(async function bookmarkopen_after_drop_still_opens_in_this_tab() {
   await until(() => !pickerOpen(), "Esc closes it");
   await runIn("bookmarkopen twin", here);
   await until(pickerOpen, "the bookmarkopen picker opens");
-  const chosen = selectedRow()?.textContent ?? "";
-  const url = chosen.includes("example.org")
-    ? "https://example.org/twin-b"
-    : "https://example.com/twin-a";
+  const url =
+    rowTitle(selectedRow()) === "twin"
+      ? "https://example.org/twin-b"
+      : "https://example.com/twin-a";
   const loaded = BrowserTestUtils.browserLoaded(here.linkedBrowser, false, url);
   EventUtils.synthesizeKey("KEY_Enter");
   await loaded;
