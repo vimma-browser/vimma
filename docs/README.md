@@ -64,6 +64,7 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [m0-core-dispatcher](specs/m0-core-dispatcher.md), [m1-core-logic](specs/m1-core-logic.md),
   [key-handling-batch](specs/key-handling-batch.md), [firefox-keys](specs/firefox-keys.md),
   [m0-help-overlay](specs/m0-help-overlay.md), [m1-cmdline](specs/m1-cmdline.md),
+  [command-chains](specs/command-chains.md),
   [m2-statusbar-whichkey](specs/m2-statusbar-whichkey.md), [site-unbind](specs/site-unbind.md),
   [site-unbind-command](specs/site-unbind-command.md).
 - **The page:** [m1-actor-insert-scroll](specs/m1-actor-insert-scroll.md),
