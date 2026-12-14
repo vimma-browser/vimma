@@ -325,6 +325,11 @@
           "keys": []
         },
         {
+          "name": "drop_tab",
+          "description": "Go to the tab showing a URL, else open it (:drop pattern [url])",
+          "keys": []
+        },
+        {
           "name": "tabline_hint",
           "description": "Jump to a tab by its label in the tab line (with a count: tab N)",
           "keys": [

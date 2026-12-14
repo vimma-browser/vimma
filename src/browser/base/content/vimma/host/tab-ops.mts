@@ -162,15 +162,27 @@ export function selectTab(win: BrowserWindow, action: Action): boolean {
  * the default search engine; spec m1-cmdline, Settled). Every Vimma open that loads with the
  * system principal comes through here, so `refusedScheme` (`p`'s check) refuses `javascript:`
  * and `data:` first: Gecko lets a system-principal load put a `data:` page top-level (issue #98).
+ * @param options  `userContextId`: the container of the workspace a route names for `:drop`'s
+ *   miss (docs/specs/drop.md, decision 18), else the active workspace's; `fixup: false`: `text`
+ *   is a URL already fixed up without keyword lookup, so it is loaded as it is (decision 14)
  * @returns false when refused (a `javascript:` or `data:` URL); nothing is loaded
  */
-export function openUrl(win: BrowserWindow, text: string, where: "current" | "tab"): boolean {
+export function openUrl(
+  win: BrowserWindow,
+  text: string,
+  where: "current" | "tab",
+  { userContextId, fixup = true }: { userContextId?: number; fixup?: boolean } = {},
+): boolean {
   if (refusedScheme(text)) return false;
   (
     win as unknown as {
       openTrustedLinkIn: (url: string, where: string, params: OpenLinkParams) => void;
     }
-  ).openTrustedLinkIn(text, where, { allowThirdPartyFixup: true, inBackground: false });
+  ).openTrustedLinkIn(text, where, {
+    allowThirdPartyFixup: fixup,
+    inBackground: false,
+    ...(userContextId === undefined ? {} : { userContextId }),
+  });
   return true;
 }
 
