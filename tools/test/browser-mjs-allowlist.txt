@@ -4,5 +4,4 @@
 # and fails on a tracked .mjs module there that is not listed, and on a listed one that is gone.
 # core/ and erased/ hold the copies sync-core and sync-browser write, and are not listed.
 src/browser/base/content/vimma/ctl/agent-commands.mjs
-src/browser/base/content/vimma/host/AgentGate.sys.mjs
 src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs

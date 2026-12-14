@@ -42,7 +42,7 @@ const { AgentDownloads } = ChromeUtils.importESModule(
 const { McpHost, MCP_ENABLED_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/mcp-ops.mjs",
 );
-/** The agent gate's question timeout in milliseconds, for tests (host/AgentGate.sys.mjs). */
+/** The agent gate's question timeout in milliseconds, for tests (host/AgentGate.sys.mts). */
 const ASK_TIMEOUT_PREF = "vimma.mcp.askTimeoutMs";
 const { REQUEST_ORIGIN } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/api-net.mjs",
