@@ -310,6 +310,11 @@
           ]
         },
         {
+          "name": "move_tab_to",
+          "description": "Move the tab to place N (:tabmove N; $, +N, -N; a count: N)",
+          "keys": []
+        },
+        {
           "name": "restore_tab",
           "description": "Reopen the last closed tab",
           "keys": [

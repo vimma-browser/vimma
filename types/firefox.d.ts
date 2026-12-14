@@ -1324,8 +1324,14 @@ interface Tabbrowser {
    * Moves `tab` next to `target`, past `target`'s split view unless `tab` is itself in a split
    * view, in which case it lands right next to `target` (Tabbrowser.sys.mjs `#moveTabNextTo`).
    */
-  moveTabBefore(tab: MozTabbrowserTab, target: MozTabbrowserTab): void;
-  moveTabAfter(tab: MozTabbrowserTab, target: MozTabbrowserTab): void;
+  moveTabBefore(
+    tab: MozTabbrowserTab | MozTabSplitViewWrapper,
+    target: MozTabbrowserTab | MozTabSplitViewWrapper,
+  ): void;
+  moveTabAfter(
+    tab: MozTabbrowserTab | MozTabSplitViewWrapper,
+    target: MozTabbrowserTab | MozTabSplitViewWrapper,
+  ): void;
   // engine/browser/components/tabbrowser/TabMetrics.sys.mjs
   readonly TabMetrics: {
     readonly METRIC_SOURCE: { readonly KEYBOARD: string };

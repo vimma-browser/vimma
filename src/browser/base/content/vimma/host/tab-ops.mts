@@ -7,7 +7,8 @@
 // current workspace's (and pinned tabs, which every workspace shows).
 
 import { refusedScheme } from "../core/pageurl.mjs";
-import { tabTarget } from "../core/tabs.mjs";
+import { parseTabMove, TABMOVE_REFUSAL } from "../core/cmdline.mjs";
+import { tabMoveTarget, tabTarget } from "../core/tabs.mjs";
 import { PaneViews } from "../split/PaneView.mjs";
 import { getTabLabel, setTabLabel } from "../workspaces/tab-labels.mjs";
 import { xulElementById } from "./browser-ops.mjs";
@@ -154,6 +155,39 @@ export function selectTab(win: BrowserWindow, action: Action): boolean {
   const tab = index === null ? undefined : tabs[index];
   if (tab && tab !== gBrowser.selectedTab) gBrowser.selectedTab = tab;
   return !!tab;
+}
+
+/**
+ * `:tabmove` (issue #2356), or a key bound to move_tab_to: `text` as typed, else the key's
+ * count as tab N, else last. Counts only the workspace's tabs, so another workspace's hidden
+ * ones are stepped over, as ctrl+shift+pageup does; a tab in a split takes the split along, as
+ * Firefox's moveTabTo moves the split's wrapper.
+ * @returns the notice: where the tab is now, or the refusal
+ */
+export function moveTabTo(win: BrowserWindow, action: Action, text?: string): string {
+  const gBrowser = gBrowserOf(win);
+  const move =
+    text !== undefined
+      ? parseTabMove(text)
+      : action.count !== undefined
+        ? { to: action.count }
+        : { last: true as const };
+  if (!move) return TABMOVE_REFUSAL;
+  const selected = gBrowser.selectedTab;
+  const block = selected.splitview ?? selected;
+  const tabs = selectableTabs(win);
+  const members = selected.splitview ? selected.splitview.tabs : [selected];
+  const first = tabs.indexOf(members[0] as MozTabbrowserTab);
+  const last = tabs.indexOf(members.at(-1) as MozTabbrowserTab);
+  if (first < 0) return "";
+  const target = tabMoveTarget(move, first, last, tabs.length);
+  const number = () => selectableTabs(win).indexOf(selected) + 1;
+  if (!target) return `tab is tab ${number()} already`;
+  const at = tabs[target.index] as MozTabbrowserTab;
+  const next = at.splitview ?? at;
+  if (target.after) gBrowser.moveTabAfter(block, next);
+  else gBrowser.moveTabBefore(block, next);
+  return `tab moved to ${number()}`;
 }
 
 /**

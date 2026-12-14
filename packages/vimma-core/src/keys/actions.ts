@@ -72,6 +72,8 @@ group("Tabs", [
   ["select_last_tab", "tab.goto_last", "Jump to the last tab in this workspace"],
   ["move_tab_left", "tab.move_left", "Move the tab left"],
   ["move_tab_right", "tab.move_right", "Move the tab right"],
+  // Issue #2356: no default key; with a count, `3<key>` is `:tabmove 3`.
+  ["move_tab_to", "tab.move_to", "Move the tab to place N (:tabmove N; $, +N, -N; a count: N)"],
   ["restore_tab", "tab.restore", "Reopen the last closed tab"],
   // docs/specs/tab-sleep.md decision 15: no default key; `:sleep` and `z` in the side panel.
   ["sleep_tabs", "tab.sleep", "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)"],

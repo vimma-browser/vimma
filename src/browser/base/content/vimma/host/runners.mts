@@ -74,6 +74,7 @@ import { runSiteKeys } from "./site-keys-ops.mjs";
 import { sleepCommand } from "./sleep-ops.mjs";
 import {
   closeTab,
+  moveTabTo,
   newTab,
   openOrSay,
   renameTab,
@@ -354,6 +355,11 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "tab.goto_last": (s: WindowState, a: Action) => selectTab(s.win, a),
     // The window's last tab follows `[tabs] close_last` (docs/specs/close-last-tab.md).
     "tab.close": (s: WindowState) => closeTab(s.win, lastTabRule(s)),
+    // `:tabmove [N|+N|-N|$]` (issue #2356); the notice says where the tab ended up.
+    "tab.move_to": (s: WindowState, a: Action, text: string | undefined) => {
+      const said = moveTabTo(s.win, a, text);
+      if (said) s.notice.show(said);
+    },
     // `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-13); the notice says what it did.
     "tab.sleep": (s: WindowState, a: Action, text: string | undefined) => {
       sleepCommand(s.win, a, text).then(
