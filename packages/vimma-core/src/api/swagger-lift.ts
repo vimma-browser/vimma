@@ -156,9 +156,15 @@ class Copier {
     const start = this.made(node, stack);
     for (let next = stack.pop(); next; next = stack.pop()) {
       const { from, to } = next;
+      // made() queues an array's copy as an array and an object's as an object.
+      // Stryker disable next-line LogicalOperator: from and to are both arrays or neither
       if (Array.isArray(from) && Array.isArray(to)) {
         for (const v of from) to.push(this.made(v, stack));
-      } else if (!Array.isArray(from) && !Array.isArray(to)) {
+      } else if (
+        // Stryker disable next-line LogicalOperator: from and to are both arrays or neither
+        !Array.isArray(from) &&
+        !Array.isArray(to)
+      ) {
         for (const key of Object.keys(from)) {
           const v = from[key];
           put(to, key, key === "$ref" && typeof v === "string" ? liftRef(v) : this.made(v, stack));
@@ -234,6 +240,7 @@ function splitParameters(
   raw: unknown,
 ): { params: unknown[]; bodies: Record<string, unknown>[] } {
   const params: unknown[] = [];
+  // Stryker disable next-line ArrayDeclaration: requestBody skips a string, which has no in or name
   const bodies: Record<string, unknown>[] = [];
   if (!Array.isArray(raw)) return { params, bodies };
   for (const entry of raw) {
