@@ -720,16 +720,25 @@ function tabSection(s: PickerState, dir: 1 | -1) {
 
 /**
  * `ctrl+x` in tab search (docs/specs/tab-search.md decision 7, since changed): closes the
- * selected open tab, and the selection moves to the next row (the one before, at the end), as
- * `x` does in the side panel, so the refresh after the close keeps it there. A pinned tab is
+ * selected open tab, and the selection moves to the next open tab's row (the one before, at the
+ * end), as `x` does in the side panel, so the refresh after the close keeps it there. A pinned tab is
  * refused with the side panel's text; a recently closed row and other pickers' rows do nothing.
  */
 function closeSelected(s: PickerState) {
   const m = pickerSelection(s);
   if (!m || "kind" in m.item || m.item.closed) return { state: s, effect: null };
   if (m.item.pinned) return { state: s, effect: { type: "refuse" as const, text: PINNED_TEXT } };
-  const last = s.matches.length - 1;
-  const next = s.selected < last ? s.selected + 1 : Math.max(0, s.selected - 1);
+  // The next open tab's row, else the one before: a closed row would end a run of ctrl+x.
+  const open = (i: number) => {
+    const item = s.matches[i]?.item;
+    return !!item && !("kind" in item) && !item.closed;
+  };
+  let next = s.selected + 1;
+  while (next < s.matches.length && !open(next)) next++;
+  if (next >= s.matches.length) {
+    next = s.selected - 1;
+    while (next > 0 && !open(next)) next--;
+  }
   return { state: select(s, next), effect: { type: "closeTab" as const, id: m.item.tabId } };
 }
 

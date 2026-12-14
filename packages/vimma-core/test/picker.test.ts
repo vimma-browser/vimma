@@ -584,6 +584,16 @@ describe("tab search (docs/specs/tab-search.md)", () => {
     expect(closing.state.query).toBe("doc");
   });
 
+  test("ctrl+x skips recently closed rows when it moves the selection (issue #2332)", () => {
+    // "docs": t2 and a1 open, then the closed "Old docs" (closed last by default).
+    const s = press(openPicker(list, { typeFirst: true, closedLast: true }), ["d", "o", "c", "s"]);
+    expect(s.state.matches.map((m) => tabIdOf(m.item))).toEqual(["t2", "a1", "closed:7"]);
+    const onAgent = press(s.state, ["ctrl+n"]).state;
+    const closing = pickerKey(onAgent, "ctrl+x");
+    expect(closing.effect).toEqual({ type: "closeTab", id: "a1" });
+    expect(selectedTab(closing.state)).toBe("t2");
+  });
+
   test("ctrl+x refuses a pinned tab and does nothing on a closed row (issue #2332)", () => {
     const pinned = openPicker(list, { activeId: "t4", typeFirst: true });
     expect(pickerKey(pinned, "ctrl+x")).toEqual({

@@ -6926,9 +6926,12 @@ while open, so nothing reaches the page.
 - `Enter` goes to the selected tab: its window comes to the front and its workspace becomes
   current. On a recently closed tab it reopens it, with its history, in its workspace, and
   goes there; on a closed window it reopens the window.
-- `ctrl+x` closes the selected tab without going to it. The list stays open with what you typed,
-  and the next row is selected, so `ctrl+x` again closes that one. A pinned tab is not closed
-  (unpin it first), and on a recently closed row the key does nothing.
+- `ctrl+x` closes the selected tab without going to it, in any workspace or window. The list
+  stays open with what you typed, and the next open tab is selected, so `ctrl+x` again closes
+  that one. A pinned tab is not closed (unpin it first), and on a recently closed row the key
+  does nothing. The list closes first when the page asks before it leaves, or when the tab is
+  the last one its window shows: that window comes to the front and `[tabs] close_last` decides
+  what happens next, as for any close.
 - `Esc` closes it and focus returns to the page.
 
 `:tabsearch text` (`:ts`, or `:b text` as Vim's buffer command) opens it with the text already

@@ -182,7 +182,7 @@ export function newWindowState(
   /** the window of each tab tab search listed (tab-search.mts) */
   let tabWindows = new Map<string, BrowserWindow>();
   /**
-   * this window's tab that `ctrl+x` in tab search is closing: the tab Firefox selects in its place
+   * this window's tab while `ctrl+x` in tab search closes it: the tab Firefox selects in its place
    * leaves tab search open
    */
   let searchClosing: MozTabbrowserTab | null = null;
@@ -208,9 +208,7 @@ export function newWindowState(
       HoverOps.onTabSelect(win);
       state.help.close({ tabChanged: true });
       state.cmdline.close({ tabChanged: true });
-      // Firefox selects the next tab while the closed one is still in the window: as it starts
-      // closing, or after its animation (Tabbrowser `#beginRemoveTab`, `_endRemoveTab`).
-      if (searchClosing?.isConnected) state.picker.relist();
+      if (searchClosing) state.picker.relist();
       else state.picker.close({ tabChanged: true });
       state.wsPicker.close({ tabChanged: true });
       state.addonPicker.close({ tabChanged: true });
@@ -377,7 +375,7 @@ export function newWindowState(
             return s ? lastTabRule(s) : null;
           },
           closeList: () => state.picker.close(),
-          closing: (tab) => (searchClosing = tab),
+          holding: (tab) => (searchClosing = tab),
           listed,
         });
         if (refused) state.notice.show(refused);

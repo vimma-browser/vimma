@@ -152,8 +152,8 @@ export function goToTab(win: BrowserWindow, target: BrowserWindow | undefined, t
  * @param win  the window searching
  * @param target  the row's window
  * @param options  `rule`: a window's close_last rule; `closeList`: tab search closes, for a close
- *   whose rule needs this window's screen (its last shown tab); `closing`: this window's tab,
- *   before it closes (null: it stayed); `listed`: the rows are listed again, once the tab has closed
+ *   that needs the screen; `holding`: this window's tab while Firefox closes it (null after);
+ *   `listed`: the rows are listed again, once the tab has closed
  * @returns what to say instead (a pinned tab), or undefined
  */
 export function closeListedTab(
@@ -163,12 +163,12 @@ export function closeListedTab(
   {
     rule,
     closeList,
-    closing,
+    holding,
     listed,
   }: {
     rule: (win: BrowserWindow) => LastTabRule | null;
     closeList: () => void;
-    closing: (tab: MozTabbrowserTab | null) => void;
+    holding: (tab: MozTabbrowserTab | null) => void;
     listed: () => void;
   },
 ): string | undefined {
@@ -176,17 +176,28 @@ export function closeListedTab(
   const tab = tabById(target, tabId);
   if (!tab || tab.closing) return undefined;
   if (tab.pinned) return PINNED_TEXT;
-  // The window's last shown tab: its close_last rule may open the workspace picker, ask, or close
-  // the window, all of which need the list gone.
-  if (target === win) {
-    if (isLastTabInWindow(win, tab)) closeList();
-    else closing(tab);
-  }
+  // A window's last shown tab: its close_last rule may open the workspace picker, ask, or close
+  // the window, so the list goes and that window comes to the front, as Enter brings it.
+  const last = isLastTabInWindow(target, tab);
+  // A page that may ask before it leaves: Firefox selects its tab for the question
+  // (Tabbrowser `#beginRemoveTab`, `DOMWillOpenModalDialog`), which the modal list would cover.
+  const browser = tab.linkedBrowser;
+  const asks = !!tab.linkedPanel && (!browser.isRemoteBrowser || browser.hasBeforeUnload);
+  if (last || (asks && target === win)) closeList();
+  if (last && target !== win) target.focus();
   // TabClose comes as the tab starts closing; the rows are read after the workspaces hear it.
-  tab.addEventListener("TabClose", () => win.setTimeout(listed, 0), { once: true });
-  closeTabById(target, tab, rule(target));
-  // The page's leave question answered "stay": the tab is still open, and nothing is closing.
-  if (!tab.closing) closing(null);
+  const relist = () => win.setTimeout(listed, 0);
+  tab.addEventListener("TabClose", relist, { once: true });
+  // Firefox selects the next tab while closing this one (Tabbrowser `#beginRemoveTab`), within
+  // this call; that TabSelect is the list's own and leaves it open.
+  if (target === win) holding(tab);
+  try {
+    closeTabById(target, tab, rule(target));
+  } finally {
+    holding(null);
+  }
+  // The page's leave question answered "stay": the tab is still open.
+  if (!tab.closing) tab.removeEventListener("TabClose", relist);
   return undefined;
 }
 

@@ -474,6 +474,9 @@ export class GotoPicker {
    */
   close({ tabChanged = false }: { tabChanged?: boolean } = {}) {
     if (!this.isOpen) return;
+    // At once: the dialog's close event is a queued task, which a closing window may never run.
+    this.unwatch?.();
+    this.unwatch = null;
     (this.dialog as HTMLDialogElement).close();
     this.state = null;
     const opener = this.opener;
