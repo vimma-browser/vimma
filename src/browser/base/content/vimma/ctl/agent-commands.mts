@@ -2220,9 +2220,8 @@ async function batchTurn(
  * now. The steps between the turn and the open wait for nothing, but a garbage collection or a
  * busy runner can hold the main thread there (987 ms between two writes on the macOS job), and
  * the second would otherwise start before the request went out.
- * @param {{ name: string, origin: string }} service
  */
-function batchOpened(service) {
+function batchOpened(service: { name: string; origin: string }) {
   const key = batchKey(service);
   batchLast.set(key, Math.max(batchLast.get(key) ?? -Infinity, ChromeUtils.now()));
 }
