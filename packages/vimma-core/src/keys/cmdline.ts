@@ -13,6 +13,7 @@ import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
 
 import type { Action } from "./dispatcher.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
+import type { TabMove } from "../workspaces/tabs.ts";
 
 export interface CommandDef {
   name: string;
@@ -111,6 +112,13 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     aliases: ["tabnext"],
     exact: true,
   }),
+  // Issue #2356: Vim's `:tabmove`; `:tabm` reaches it, as nothing else starts so.
+  cmd(
+    "tabmove",
+    "optional",
+    "tab.move_to",
+    "Move the tab to place N of this workspace ($, +N, -N)",
+  ),
   // docs/specs/drop.md: Vim's `:drop`; two arguments, so the quotes are its own to read.
   cmd("drop", "required", "tab.drop", "Go to the tab showing a URL, or open it (pattern [url])", {
     raw: true,
@@ -382,6 +390,33 @@ function tabCommand(text: string): CommandResult {
   return fail("invalid-argument", TAB_REFUSAL);
 }
 
+/** What `:tabmove` says to an argument it does not take. */
+export const TABMOVE_REFUSAL = ":tabmove takes a tab number (1, 2, …), +N, -N or $";
+
+/**
+ * `:tabmove`'s argument (issue #2356), or null for one it does not take: nothing and `$` move
+ * the tab last, a number to that place (`0` the first, as in Vim), `+N` and `-N` along.
+ * @param text  the argument, trimmed
+ */
+export function parseTabMove(text: string): TabMove | null {
+  if (!text || text === "$") return { last: true };
+  // Six digits at most, as `:tab N`.
+  const m = /^([+-]?)(\d{1,6})$/.exec(text);
+  if (!m) return null;
+  const n = Number(m[2]);
+  if (!m[1]) return { to: n };
+  return { by: m[1] === "-" ? -n : n };
+}
+
+/**
+ * `:tabmove [N|+N|-N|$]`: the text goes along as typed, for the host to read with parseTabMove.
+ * @param text  the argument, trimmed
+ */
+function tabmoveCommand(text: string): CommandResult {
+  if (!parseTabMove(text)) return fail("invalid-argument", TABMOVE_REFUSAL);
+  return runResult("tabmove", { id: "tab.move_to" }, text || undefined);
+}
+
 /** What `:sleep` says to an argument it does not take. */
 const SLEEP_REFUSAL = ":sleep takes all or a tab number (1, 2, …)";
 
@@ -574,6 +609,7 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
   }
   if (command.name === "tab") return tabCommand(raw);
   if (command.name === "sleep") return sleepCommand(raw);
+  if (command.name === "tabmove") return tabmoveCommand(raw);
   const id = text && command.textAction ? command.textAction : command.action;
   return runResult(command.name, { id }, command.text ?? (command.raw ? raw : text));
 }

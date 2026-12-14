@@ -1234,6 +1234,8 @@ interface MozTabbrowserTab extends Element {
   readonly muted: boolean;
   readonly muteReason: string | null | undefined;
   readonly splitview: MozTabSplitViewWrapper | null;
+  /** Its Firefox tab group (engine/browser/components/tabbrowser/content/tabgroup.js). */
+  readonly group: MozTabbrowserTabGroup | null;
   /** The tab it was opened from, null when none (Tabbrowser addTab's `openerTab`); undefined
    * for a tab addTab did not make, as the window's first. */
   readonly openerTab: MozTabbrowserTab | null | undefined;
@@ -1274,6 +1276,11 @@ interface AsyncTabSwitcher {
 interface MozTabpanels extends XULElement {
   /** Hides the panels of a split whose tabs are not shown; they keep their split-view class. */
   suspendSplitViewPanels(tabs: MozTabbrowserTab[]): void;
+}
+
+// engine/browser/components/tabbrowser/content/tabgroup.js
+interface MozTabbrowserTabGroup extends Element {
+  readonly tabs: MozTabbrowserTab[];
 }
 
 // engine/browser/components/tabbrowser/content/tabsplitview.mjs
@@ -1326,8 +1333,14 @@ interface Tabbrowser {
    * Moves `tab` next to `target`, past `target`'s split view unless `tab` is itself in a split
    * view, in which case it lands right next to `target` (Tabbrowser.sys.mjs `#moveTabNextTo`).
    */
-  moveTabBefore(tab: MozTabbrowserTab, target: MozTabbrowserTab): void;
-  moveTabAfter(tab: MozTabbrowserTab, target: MozTabbrowserTab): void;
+  moveTabBefore(
+    tab: MozTabbrowserTab | MozTabSplitViewWrapper,
+    target: MozTabbrowserTab | MozTabSplitViewWrapper | MozTabbrowserTabGroup,
+  ): void;
+  moveTabAfter(
+    tab: MozTabbrowserTab | MozTabSplitViewWrapper,
+    target: MozTabbrowserTab | MozTabSplitViewWrapper | MozTabbrowserTabGroup,
+  ): void;
   // engine/browser/components/tabbrowser/TabMetrics.sys.mjs
   readonly TabMetrics: {
     readonly METRIC_SOURCE: { readonly KEYBOARD: string };

@@ -263,6 +263,10 @@ interface Tabbrowser {
     tabs: MozTabbrowserTab[],
     options?: { id?: number | null; insertBefore?: MozTabbrowserTab | null; trigger?: string },
   ): MozTabSplitViewWrapper;
+  addTabGroup(
+    tabs: MozTabbrowserTab[],
+    options?: { insertBefore?: MozTabbrowserTab | null },
+  ): MozTabbrowserTabGroup & { ungroupTabs(): void };
   duplicateTab(
     tab: MozTabbrowserTab,
     restoreTabImmediately?: boolean,

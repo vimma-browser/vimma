@@ -37,6 +37,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Jump to the last tab in this workspace                             | `select_last_tab` | `alt+9`                                           |
 | Move the tab left                                                  | `move_tab_left`   | `ctrl+shift+pageup`                               |
 | Move the tab right                                                 | `move_tab_right`  | `ctrl+shift+pagedown`                             |
+| Move the tab to place N (:tabmove N; $, +N, -N; a count: N)        | `move_tab_to`     | —                                                 |
 | Reopen the last closed tab                                         | `restore_tab`     | `ctrl+shift+t`                                    |
 | Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)  | `sleep_tabs`      | —                                                 |
 | Go to the tab showing a URL, else open it (:drop pattern [url])    | `drop_tab`        | —                                                 |
