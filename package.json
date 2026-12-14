@@ -57,7 +57,7 @@
     "@eslint/js": "^10.0.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "@zen-browser/surfer": "1.14.9",
     "ajv": "^8.20.0",
@@ -67,7 +67,7 @@
     "espree": "^11.2.0",
     "fast-check": "^4.11.0",
     "globals": "^17.15.0",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.6.0",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2",
     "vitest": "^5.0.3"
