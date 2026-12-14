@@ -26,6 +26,8 @@ export interface CommandDef {
   text?: string;
   /** its name and aliases run only typed in full, never abbreviated */
   exact?: boolean;
+  /** its text as typed, quotes kept: the command splits it into arguments itself */
+  raw?: boolean;
   description: string;
 }
 export interface CommandError {
@@ -73,6 +75,7 @@ interface CommandExtra {
   textAction?: string;
   text?: string;
   exact?: boolean;
+  raw?: boolean;
 }
 
 const cmd = (
@@ -80,7 +83,7 @@ const cmd = (
   argument: CommandDef["argument"],
   action: string,
   description: string,
-  { aliases = [], textAction, text, exact }: CommandExtra = {},
+  { aliases = [], textAction, text, exact, raw }: CommandExtra = {},
 ): CommandDef =>
   Object.freeze({
     name,
@@ -90,6 +93,7 @@ const cmd = (
     ...(textAction ? { textAction } : {}),
     ...(text ? { text } : {}),
     ...(exact ? { exact } : {}),
+    ...(raw ? { raw } : {}),
     description,
   });
 
@@ -106,6 +110,10 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("tab", "optional", "tab.next", "Go to tab N of this workspace, $ the last (alone: next)", {
     aliases: ["tabnext"],
     exact: true,
+  }),
+  // docs/specs/drop.md: Vim's `:drop`; two arguments, so the quotes are its own to read.
+  cmd("drop", "required", "tab.drop", "Go to the tab showing a URL, or open it (pattern [url])", {
+    raw: true,
   }),
   cmd("q", "none", "pane.close", "Close pane (the last one closes the tab)", {
     aliases: ["quit"],
@@ -567,7 +575,7 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
   if (command.name === "tab") return tabCommand(raw);
   if (command.name === "sleep") return sleepCommand(raw);
   const id = text && command.textAction ? command.textAction : command.action;
-  return runResult(command.name, { id }, command.text ?? text);
+  return runResult(command.name, { id }, command.text ?? (command.raw ? raw : text));
 }
 
 const unexpected = (name: string, hint = "") =>

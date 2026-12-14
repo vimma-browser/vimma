@@ -248,6 +248,12 @@ support-files = [
 ["browser_vimma_tab_search.js"]
 support-files = ["file_vimma_leave_page.html"]
 
+["browser_vimma_drop.js"]
+support-files = ["head_vimma_drop.js"]
+
+["browser_vimma_drop_windows.js"]
+support-files = ["head_vimma_drop.js"]
+
 ["browser_vimma_live_grep.js"]
 support-files = ["file_vimma_grep.html", "head_vimma_grep.js"]
 

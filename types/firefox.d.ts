@@ -1229,6 +1229,8 @@ interface MozTabbrowserTab extends Element {
   readonly pictureinpicture: boolean;
   /** When it was last selected, in ms; the selected tab of each window says now. */
   readonly lastAccessed: number;
+  /** When the tab was last selected in a window that was itself active (tab.mjs). */
+  readonly lastSeenActive: number;
   readonly muted: boolean;
   readonly muteReason: string | null | undefined;
   readonly splitview: MozTabSplitViewWrapper | null;

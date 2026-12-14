@@ -1,6 +1,6 @@
 # Spec: drop
 
-Status: accepted · Area: `packages/vimma-core/src/` (`ui/drop.ts` new, `keys/actions.ts`,
+Status: accepted, delivery 1 built (URLs and globs); bookmark titles to come · Area: `packages/vimma-core/src/` (`ui/drop.ts` new, `keys/actions.ts`,
 `keys/cmdline.ts`); `src/browser/base/content/vimma/host/` (`drop-ops.mts` new, `runners.mts`,
 `bookmark-actions.mts` for the bookmark step) and `workspaces/WorkspaceRouter.sys.mts` (the
 route a miss follows); `docs/guide.md`, the generated bindings docs · Upstream patches: none ·

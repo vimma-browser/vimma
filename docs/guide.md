@@ -44,6 +44,8 @@ What works today. Each line links to the section that explains it.
 - **Tabs** ([keys](#keys)): after the prefix, `c` opens one, and `n`/`p` and `1..9` move
   between them. [Tab search and tab rename](#tab-search-and-tab-rename) find a tab in any
   workspace, close it from the list (`ctrl+x`), and give it a name of your own.
+  [`:drop`](#a-key-for-a-site) bound to a key goes to the tab that shows a site, wherever it is,
+  or opens it.
 - **Split panes:** up to 8, also after the prefix (`v`, `-`, `h/j/k/l`, `z` zoom, swap, resize),
   in tiling
   [layouts](#layouts) (`enter` dwindle, `space` cycles tmux's presets). A workspace keeps
@@ -6273,6 +6275,9 @@ in the background, it waits there and the status bar says `opened in "work"`.
 address you type in the address bar or with `:open` / `:tabnew`, a bookmark, history, the start
 page, `p` / `P`, and a new window (`ctrl+n`). Opening a site from a workspace is your choice of
 workspace, so a rule never takes you out of it, and the status bar does not suggest moving it.
+The one exception is [`:drop`](#a-key-for-a-site): a key bound to a site is pressed from
+anywhere, so the tab it opens when none shows the site follows the rules, as a link from another
+program does, except that `app` rules and `default_workspace` do not apply.
 `:route move` moves any tab to the workspace its rule names when you ask (it loses its
 back/forward history, as any move does). A link a page opens (a click, middle-click, `gF` hints,
 `target=_blank`, a pop-up) stays in that page's workspace too, because a page could otherwise
@@ -6982,6 +6987,49 @@ it survives a restart (with Firefox's "Open previous windows and tabs") and undo
 Invisible and direction-changing characters are removed, runs of spaces become one, and a name
 is cut at 100 characters.
 
+### A key for a site
+
+`:drop <url>` goes to the tab that already shows a site, or opens the site in a new tab when no
+tab shows it. Bound to a key, it makes a site a fixed destination: one key lands on your
+calendar, mail or issue tracker wherever its tab is, without a second copy of the page. The name
+is Vim's `:drop`, which is little known even among Vim users: go to where a file is already open,
+else open it.
+
+```toml
+[modal.normal]
+"<leader>c" = ":drop calendar.google.com"
+"<leader>m" = ":drop mail.google.com"
+"<leader>p" = ":drop github.com/*/*/pull github.com/pulls"
+```
+
+- **What matches.** A tab matches when it is on the same host and its path starts with the
+  one you wrote, ending at a `/`, `?` or `#`: `calendar.google.com` finds the calendar on
+  `/calendar/u/0/r/week`, and `github.com/vimma-browser` finds `github.com/vimma-browser/vimma`
+  but not `github.com/vimma-browser-fork`. `http`, `https` and a leading `www.` do not count;
+  `google.com` does not match `calendar.google.com`.
+- **`*`** stands for one or more characters other than `/`, `?` and `#`: `*.google.com` is any
+  subdomain of `google.com` (but not `www.google.com`, which counts as `google.com`), and `facebook.com/*/messages` any single path segment before
+  `/messages`. A pattern with `*` that no tab matches says
+  `drop: no tab matches "*.google.com"` and opens nothing, unless you give a second argument.
+- **A second argument** is the URL to open when no tab matches:
+  `:drop facebook.com/*/messages facebook.com/messages`.
+- **Which tab.** The tab is selected as it is, never reloaded. A match in the workspace you are
+  in wins, then one in another workspace of this window (which becomes the current workspace),
+  then one in another window (which comes to the front); among those, the one you used last.
+  Pressed on a tab that matches, it steps to the next match, so a key for
+  `github.com/*/*/pull` walks your open pull requests; with one match nothing happens.
+- **What opens.** A miss opens a new tab in front, as `:tabnew` does, in the workspace a
+  [`[[routes]]` rule](#routing-which-workspace-a-link-opens-in) names for it, else in the
+  workspace you are in.
+- **What it never does.** Text that is not a URL (`:drop calendar`) says so and is never sent to
+  a search engine; `javascript:` and `data:` URLs are refused. Tabs of the
+  [agent workspace](#agent-workspace) never match, so an agent cannot decide where your key
+  lands. A normal window never goes to a private tab, and in the private workspace `:drop`
+  finds and opens only private tabs.
+
+`:drop` is for addresses you know in advance; [tab search](#tab-search-and-tab-rename)
+(`ctrl+b g`, `:b`) stays the way to find a tab by a few letters of its title or address.
+
 ## Sleeping tabs
 
 Tabs you have not looked at for two hours go to sleep: Firefox unloads the page, which frees its
@@ -7347,7 +7395,7 @@ type reaches the page, and `ctrl+b` sequences still work.
   titles; type a title's letters to narrow it. `:tab` and `:tabnext` run only typed in full, so
   `:tabn` stays `:tabnew`.
 - An argument is the rest of the line, as typed. Quotes are removed only when one pair wraps all
-  of it: `:tabrename "my  tab"`.
+  of it: `:tabrename "my  tab"`. `:drop` takes up to two arguments, each a word or text in quotes.
 
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.
@@ -7356,6 +7404,7 @@ give the rest.
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `:open text`                                                           | As the address bar would: `example.com` a web address, `@gh words` that alias's engine, a bookmark keyword its bookmark, other words a search.                                                                    |
 | `:tabnew`, `:tabnew text`                                              | Opens a new tab; with text, opens it there (as `:open`).                                                                                                                                                          |
+| `:drop pattern [url]`, `:dr`                                           | Goes to the tab showing the site, in any workspace or window, or opens it ([A key for a site](#a-key-for-a-site)).                                                                                                |
 | `:q`, `:quit`                                                          | Closes the pane, as `ctrl+b x`; with one pane the tab, as `x`: a pinned tab is kept and the next one selected; the window's last tab follows `[tabs] close_last` ([Closing the last tab](#closing-the-last-tab)). |
 | `:map`, `:help`, `:h`                                                  | Shows every binding (the `ctrl+b ?` overlay).                                                                                                                                                                     |
 | `:messages`, `:mes`                                                    | Lists the window's last 50 notices, newest first, with their time; errors say so.                                                                                                                                 |

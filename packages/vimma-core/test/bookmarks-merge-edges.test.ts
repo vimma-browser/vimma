@@ -1604,3 +1604,43 @@ describe("bookmarks.toml merge: what each pass over Places tells apart", () => {
     expect([r.text, r.keep]).toEqual([null, ["nouri000001"]]);
   });
 });
+
+describe("bookmarks.toml merge: what the mutation run of #1693 found no test noticing", () => {
+  test("a deduped folder retitled to the title it shares keeps its lines; none is removed", () => {
+    // The file's "x (2)/" is Places' second folder "x". Sync's dedupe changes its guid: by title
+    // it is no gone folder's, but Places names it "x (2)" beside the first, the path the base has,
+    // so its own line stays with its comment.
+    const file = [
+      "[bookmarks.work]",
+      '"x/a" = "https://a.example/"',
+      '"x (2)/" = ""  # the second x',
+      '"x (2)/b" = "https://b.example/"',
+      "",
+    ].join("\n");
+    const { base, tree } = agreed(file);
+    const changed = edit(tree, (_t, find) => {
+      const second = find("work", "x (2)");
+      second.guid = "dedupeF0001";
+      second.title = "x";
+    });
+    const r = ok(merge({ text: file, base, places: changed }));
+    expect([r.text, r.removing, r.conflicts, r.renamed]).toEqual([null, [], [], []]);
+    expect(r.base.tables[0]?.entries.find((e) => e.path.join("/") === "x (2)")?.guid).toBe(
+      "dedupeF0001",
+    );
+  });
+
+  test("a Places change to a line whose value spans lines fails the merge, which writes nothing", () => {
+    // The line editor rewrites one-line values only, so the merge refuses with its reason.
+    const file = '[bookmarks.work]\n"a" = """\nhttps://a.example/"""\n"b" = "https://b.example/"\n';
+    const { base, tree } = agreed(file);
+    expect(ok(merge({ text: file, base, places: tree })).text).toBeNull();
+    const changed = edit(tree, (_t, find) => {
+      find("work", "a").uri = "https://c.example/";
+    });
+    expect(merge({ text: file, base, places: changed })).toEqual({
+      ok: false,
+      error: "bookmarks.toml: line 2: not a one-line value",
+    });
+  });
+});
