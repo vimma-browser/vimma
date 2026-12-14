@@ -11,7 +11,7 @@ bar's queries for the control socket's `state.urlbar`; `urlbar-commands.mts` run
 typed in the start page's address bar as a command line instead of a search. `VimmaParent.sys.mts` is the parent
 side of the JSWindowActor pair `actors/` registers: it checks the page reports (focus, clicks,
 mouse selections, text blocks, the PDF viewer's state and outline) and hands them to the host
-and `pdf-ops.mts`. `AgentGate.sys.mjs` is the agent gate: every agent command of `ctl/` and
+and `pdf-ops.mts`. `AgentGate.sys.mts` is the agent gate: every agent command of `ctl/` and
 the built-in agent asks it, and it holds the questions the agent line (`agent-ui.mts`) shows,
 the grants and `:mcp log` (`mcp-ops.mts`), beside `[mcp]` and full control's state.
 `host-services.mts` holds the
@@ -38,7 +38,7 @@ folder comes through `host-services.mts`.
 
 **Security:** `VimmaParent.sys.mts` is where content-process messages enter the parent; what it
 takes from a page is checked as [docs/security/](../../../../../../docs/security/README.md) sections 13
-and 20 say. `AgentGate.sys.mjs` decides what an agent may do and asks you (section 12): a change
+and 20 say. `AgentGate.sys.mts` decides what an agent may do and asks you (section 12): a change
 to it gets a separate security review, as one to `ctl/` does. Only the modules `RESTRICTED` lists
 in `tools/layering/layers.ts` may import it (three here, three in `ctl/`, `agent/AgentChat.sys.mts`),
 and `npm run layering` fails on any other module or page that loads it or names its file,

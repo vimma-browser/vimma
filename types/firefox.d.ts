@@ -888,7 +888,7 @@ interface LazyModules {
   AgentChat: typeof import("../src/browser/base/content/vimma/agent/AgentChat.sys.mts").AgentChat;
   AgentCli: typeof import("../src/browser/base/content/vimma/agent/AgentCli.sys.mts").AgentCli;
   AgentDownloads: typeof import("../src/browser/base/content/vimma/ctl/AgentDownloads.sys.mjs").AgentDownloads;
-  AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mjs").AgentGate;
+  AgentGate: typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mts").AgentGate;
   AgentKeys: typeof import("../src/browser/base/content/vimma/agent/AgentKeys.sys.mts").AgentKeys;
   ConfigHost: typeof import("../src/browser/base/content/vimma/config/ConfigHost.sys.mts").ConfigHost;
   McpHost: typeof import("../src/browser/base/content/vimma/host/mcp-ops.mts").McpHost;

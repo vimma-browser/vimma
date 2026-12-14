@@ -6,7 +6,7 @@ browser.jar:
         content/browser/vimma/vimma.js                    (vimma.js)
         content/browser/vimma/host/VimmaHost.sys.mjs      (erased/host/VimmaHost.sys.mjs)
         content/browser/vimma/ctl/VimmaControl.sys.mjs    (erased/ctl/VimmaControl.sys.mjs)
-        content/browser/vimma/host/AgentGate.sys.mjs      (host/AgentGate.sys.mjs)
+        content/browser/vimma/host/AgentGate.sys.mjs      (erased/host/AgentGate.sys.mjs)
         content/browser/vimma/ctl/agent-commands.mjs      (ctl/agent-commands.mjs)
         content/browser/vimma/ctl/agent-errors.mjs        (erased/ctl/agent-errors.mjs)
         content/browser/vimma/ctl/agent-tabs.mjs          (erased/ctl/agent-tabs.mjs)
