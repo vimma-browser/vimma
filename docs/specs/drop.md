@@ -1,9 +1,10 @@
 # Spec: drop
 
-Status: draft · Area: `packages/vimma-core/src/` (`ui/drop.ts` new, `keys/actions.ts`,
+Status: accepted · Area: `packages/vimma-core/src/` (`ui/drop.ts` new, `keys/actions.ts`,
 `keys/cmdline.ts`); `src/browser/base/content/vimma/host/` (`drop-ops.mts` new, `runners.mts`,
-`bookmark-actions.mts` for the bookmark step); `docs/guide.md`, the generated bindings docs ·
-Upstream patches: none · ADR: none. No new dependency.
+`bookmark-actions.mts` for the bookmark step) and `workspaces/WorkspaceRouter.sys.mts` (the
+route a miss follows); `docs/guide.md`, the generated bindings docs · Upstream patches: none ·
+ADR: none. No new dependency.
 
 Issue: [#2272](https://github.com/vimma-browser/vimma/issues/2272)
 
@@ -21,8 +22,9 @@ version `main` builds (`surfer.json`).
 `:drop <url>` goes to the tab that already shows a site, or opens the site in a new tab when no
 tab shows it. Bound to a key in `config.toml`, it makes a site a fixed destination: one key always
 lands on the calendar, the mail or the issue tracker, wherever its tab is, without a second copy
-of the page. The address may hold `*` to match part of a host or a path, and, as a second step,
-the command takes a bookmark's title in place of an address.
+of the page. The address may hold `*` to match part of a host or a path, a second press steps
+through the other tabs that match, and, as a second step, the command takes a bookmark's title in
+place of an address.
 
 ## Problem
 
@@ -43,7 +45,8 @@ offers no command for it, and what it has compares whole URLs (Research), so a c
    workspace, and the tab is selected. The tab is not reloaded and does not navigate; a sleeping
    tab loads as it does when selected in any other way.
 2. With no matching tab, and a pattern without `*`, the pattern is opened as a URL in a new tab
-   of the window the command ran in, in front, as `:tabnew <url>` opens it.
+   of the window the command ran in, in front, as `:tabnew <url>` opens it, in the active
+   workspace unless a `[[routes]]` rule names another (Behaviour 13).
 3. A pattern without `*` matches a tab whose address has the same host and whose path starts
    with the pattern's path. The scheme (`http`, `https`) and a leading `www.` are ignored on both
    sides. So `calendar.google.com` matches `https://calendar.google.com/calendar/u/0/r/week`,
@@ -56,19 +59,27 @@ offers no command for it, and what it has compares whole URLs (Research), so a c
 5. The tabs looked through are the open tabs of every workspace of every normal window, except
    the agent workspace's. Run in a window of the private workspace, the command looks through the
    private workspace's tabs only, and opens there. A normal window's `:drop` never goes to a
-   private tab.
-6. When several tabs match, a tab in the window the command ran in wins over a tab in another
-   window, and among those the most recently used tab wins. When the selected tab is itself a
-   match, nothing happens.
+   private tab. Run in the agent workspace, the command behaves as in any other workspace: its
+   own tabs do not match, a match takes the user to that tab's workspace, and a miss opens a new
+   tab.
+6. When several tabs match and the selected tab is not one of them, a tab in the active
+   workspace wins over a tab in another workspace of the same window, which wins over a tab in
+   another window; among those the most recently used tab wins. When the selected tab is itself
+   a match, the command goes to the next match in a fixed order (windows from the oldest to the
+   youngest, each window's workspaces in their listed order, each workspace's tabs in tab
+   order), and from the last match to the first. With one match, which is then the selected
+   tab, nothing happens.
 7. `javascript:` and `data:` URLs are refused with the message `:open` and `:tabnew` show for
    them, and nothing opens.
-8. A pattern with `*` that no tab matches opens nothing and says
-   `drop: no tab matches "<pattern>"`.
+8. A pattern with `*` that no tab matches, given without a second argument (Behaviour 14),
+   opens nothing and says `drop: no tab matches "<pattern>"`.
 9. Bookmarks (second delivery step). Text that is not a URL is taken as a bookmark's title. When
    exactly one bookmark has that title, ignoring case and outer spaces, the command behaves as
-   if the bookmark's URL had been typed. When several bookmarks share the title, the bookmark
-   picker opens with the title as its query, and `Enter` there does the same with the chosen
-   bookmark. A bookmarklet is refused: `drop: a bookmarklet has no tab: :bookmarkopen runs it`.
+   if the bookmark's URL had been typed, except that a tab is compared with the bookmark's host
+   and path only, without its query and fragment; a miss opens the bookmark's full URL. When
+   several bookmarks share the title, the bookmark picker opens with the title as its query, and
+   `Enter` there does the same with the chosen bookmark. A bookmarklet is refused:
+   `drop: a bookmarklet has no tab: :bookmarkopen runs it`.
 10. Text that is neither a URL nor a bookmark's exact title says
     `drop: "<text>" is not a URL or a bookmark's title`. It is never sent to a search engine.
 11. The action is `drop_tab` (id `tab.drop`) and has no default key. A key is bound to a
@@ -77,6 +88,17 @@ offers no command for it, and what it has compares whole URLs (Research), so a c
     (`":drop 'Team calendar'"`). `:drop` without text says what the command line says for every
     command that needs an argument.
 12. `:tabsearch`, `:ts`, `:b` and `ctrl+b g` are unchanged.
+13. The tab a miss opens follows `[[routes]]`: when a rule matches its URL, the tab opens in the
+    rule's workspace and that workspace becomes the active one; when none does, it opens in the
+    active workspace. A rule that names the agent workspace is passed over. In a window of the
+    private workspace no rule applies, and no rule opens a tab there.
+14. `:drop <pattern> <url>` takes a second argument, the URL a miss opens in place of the
+    pattern: `:drop facebook.com/*/messages facebook.com/messages` goes to a tab on any
+    `facebook.com/<segment>/messages` page, or opens `facebook.com/messages`. It is allowed after
+    any pattern, with or without `*`. An argument is a run of characters without a space, or text
+    in one pair of quotes; a second argument that is not a URL gets Behaviour 10's message, and
+    a third argument says `drop: takes a pattern and at most one URL to open`. Both are reported
+    before any tab is looked for.
 
 ## Research
 
@@ -147,7 +169,19 @@ inBackground: false })` after `refusedScheme` (`packages/vimma-core/src/page/pag
   from other programs. `:open`, `:tabnew`, bookmarks and the address bar open in the active
   workspace, and `WorkspaceRouter.routeLinkIn` returns the container it is given
   (`workspaces/WorkspaceRouter.sys.mts:398-405`). A URL opened by `:drop` through the same path
-  is therefore not routed today (Open questions, 2).
+  would therefore not be routed; decision 18 routes it. A link from another program is matched
+  by `WorkspaceRouter.match(url, apps, { external: true })` (`:277-291`), which passes over a
+  rule naming the agent workspace, and no rule applies in a private window (`unroutable`,
+  `:162-164`).
+- **The order of windows and tabs.** `BrowserWindowTracker.orderedWindows` is most recently used
+  first, so it changes whenever another window is focused.
+  `Services.wm.getEnumerator("navigator:browser")` lists windows "from the oldest window to the
+  youngest" (`xpfe/appshell/nsIWindowMediator.idl:37-38`), which does not. Within a window,
+  `pickerWorkspaces` (`host/goto.mts:36-48`) gives the workspaces in their listed order, each
+  with its tabs in tab-strip order.
+- **A command's argument.** A command that takes text gets the rest of the line, with one pair
+  of quotes removed only when it wraps all of it (`unwrap`,
+  `packages/vimma-core/src/keys/cmdline.ts:446-457`); no command takes two arguments today.
 - **Route patterns.** A rule's `domain` matches the host and its subdomains, `*.host` only the
   subdomains (`packages/vimma-core/src/config/routes.ts:94-110`, `:239-246`); a rule's `url` is
   a prefix that must end on a boundary, so `/app` is not `/apples` (`urlHit`, `:252-256`).
@@ -167,8 +201,9 @@ inBackground: false })` after `refusedScheme` (`packages/vimma-core/src/page/pag
 
 A pure core module, `packages/vimma-core/src/ui/drop.ts`, parses the text into a pattern, tells a
 URL from a title, and picks the winning tab from a list of candidates (URL, window rank,
-`lastAccessed`, selected). The host module `host/drop-ops.mts` gathers the candidates, goes to the
-winner with tab search's `goToTab`, or opens the URL with `openUrl`.
+workspace rank, `lastAccessed`, selected, place in the fixed order). The host module
+`host/drop-ops.mts` gathers the candidates, goes to the winner with tab search's `goToTab`, or
+opens the URL with `openUrl`.
 
 1. **The command is `:drop`, after Vim's.** Vim's `:drop` and `:tab drop` are the same idea, go
    to where the file is already shown or else open it, so a Vim user's habit carries over and the
@@ -195,7 +230,7 @@ winner with tab search's `goToTab`, or opens the URL with `openUrl`.
    every other typed open and cannot drift from them. Always a new tab, also when the selected
    tab is blank, because that is what `:tabnew` does; `switchToTabHavingURI` reuses an empty
    selected tab, and following it would make `:drop` differ from `:tabnew` in one case only.
-   What `[[routes]]` do to this open is Open questions, 2.
+   The one difference from `:tabnew` is the workspace the tab opens in (decision 18).
 6. **The default match is the host and a path prefix.** Both sides are reduced to
    `host[:port]/path?query#fragment`: the scheme is dropped for `http` and `https`, the host is
    lower-cased, a leading `www.` and a trailing dot are removed, and a default port is left out.
@@ -224,7 +259,8 @@ winner with tab search's `goToTab`, or opens the URL with `openUrl`.
 9. **This window first, then the other normal windows.** The order is tab search's: the window
    the command ran in, then `BrowserWindowTracker.orderedWindows`. A match in this window wins
    over any match in another, because bringing another window forward is the larger jump, and it
-   is also what `switchToTabHavingURI` does. Going to the tab is tab search's `goToTab`, so a tab
+   is also what `switchToTabHavingURI` does. Within this window the active workspace comes first
+   (decision 19). Going to the tab is tab search's `goToTab`, so a tab
    in another workspace switches the workspace and a tab in another window raises that window in
    exactly the way `Enter` in tab search does. Limiting the command to the current workspace was
    rejected, because a destination key that opens a second calendar when the first is one
@@ -238,17 +274,18 @@ winner with tab search's `goToTab`, or opens the URL with `openUrl`.
     because an agent can open any site in its workspace: if such a tab could match, an agent
     could decide where the user's destination key lands, and the user would arrive on a page
     signed in to nothing, in the workspace agents read. Tab search may list them because there
-    the user reads the `◇ agent` mark before choosing; a bound key shows no row to read.
-12. **Among several matches, the most recently used.** Within the winning window the tab with
-    the greatest `lastAccessed` wins, because the tab used last is the likeliest to be the one
-    meant, and the order needs no state of Vimma's own. Since the selected tab has the greatest
-    value, a selected tab that matches wins and nothing happens. Rejected: the first in tab
+    the user reads the `◇ agent` mark before choosing; a bound key shows no row to read. This
+    holds inside the agent workspace too (decision 22).
+12. **Among several matches, the most recently used.** Within the winning tier (decision 19)
+    the tab with the greatest `lastAccessed` wins, because the tab used last is the likeliest to
+    be the one meant, and the order needs no state of Vimma's own. This picks the tab only when
+    the selected tab is not a match; when it is, decision 17 applies. Rejected: the first in tab
     order, which is `switchToTabHavingURI`'s rule, because it would prefer an old forgotten tab
     over the one in use.
-13. **A glob with no match opens nothing.** `*.google.com` names no address to open, so the
-    command says `drop: no tab matches "<pattern>"`, because guessing an address from a pattern
-    (cutting at the `*`) would open pages the user did not name. Whether a second argument may
-    name the address to open is Open questions, 4.
+13. **A glob alone with no match opens nothing.** `*.google.com` names no address to open, so
+    without a second argument (decision 20) the command says `drop: no tab matches "<pattern>"`,
+    because guessing an address from a pattern (cutting at the `*`) would open pages the user
+    did not name.
 14. **Text is a URL only when it reads as one, and is never searched for.** One word with a
     scheme or a dot between characters is a URL, the test `p` already uses for clipboard text
     (`looksLikeUrl`, `packages/vimma-core/src/page/pageurl.ts:165`); anything else is a title
@@ -264,12 +301,87 @@ winner with tab search's `goToTab`, or opens the URL with `openUrl`.
     `:drop` is for fixed destinations and a typo in a binding should say so, not open a list. A
     bookmarklet is refused, because it is a script to run on a page, not a page to go to, and
     `:bookmarkopen` already runs it under `[bookmarks] bookmarklets`. How much of the bookmark's
-    URL is compared is Open questions, 5.
+    URL is compared is decision 21.
 16. **Tab search stays the way to find a tab.** `:tabsearch`, `:b` and `ctrl+b g` keep their
     fuzzy matching and their list, and gain nothing from this spec, because finding a tab whose
     address is not known in advance needs a list to read, while `:drop` is for an address fixed
     in a binding and shows no list. Rejected: making `:b <text>` go straight to a single match,
     because its result would depend on which tabs happen to be open.
+17. **A press on a tab that matches goes to the next match.** When the selected tab is a match,
+    the command selects the match after it in a fixed ring and wraps from the last to the first,
+    so that a pattern such as `github.com/*/*/pull` walks the open pull requests with one key.
+    With one match, the common case, the ring has one tab and nothing happens, so a single
+    destination's key stays safe to press twice. The ring's order is: windows from the oldest to
+    the youngest (`Services.wm.getEnumerator`), in each window the workspaces in their listed
+    order, in each workspace the tabs in tab order (`pickerWorkspaces`). It must not be the
+    order of decisions 9, 12 and 19, because every step changes what that order is built from:
+    recency would make the key alternate between the two newest matches, and "this window first"
+    or "the active workspace first" would start the ring again from each window or workspace
+    the key lands in, so some matches would never be reached. The ring holds the same candidates
+    as the first press (decisions 8, 10 and 11). Rejected: doing nothing on a tab that matches,
+    because with several matches it leaves a dead key and no way to reach the rest from the
+    binding.
+18. **The tab a miss opens follows `[[routes]]`.** `host/drop-ops.mts` asks `WorkspaceRouter`
+    for the rule that matches the URL about to open, as a link from another program is matched
+    but with no program named, and opens the tab in that rule's workspace, which becomes the
+    active one as for any selected tab; without a matching rule the tab opens in the active
+    workspace. `:drop` is the one typed open that is routed, which workspace-routing decision
+    9's reason allows: opening a site from inside a workspace is a choice of workspace, and a
+    destination bound once and pressed anywhere makes no such choice. A hit already takes the
+    user to another workspace, so a miss that lands in the workspace the user's own rule names
+    is the same promise kept; unrouted, the calendar key pressed in `personal` would open the
+    calendar signed in to the wrong account although a rule says it belongs in `work`. The
+    limits are those of a link from another program, so that no new routing case exists: a rule
+    naming the agent workspace is passed over (`match` with `external`), because the agent's
+    container holds none of the user's logins and agents read it; and the private workspace is
+    never routed into or out of (`unroutable`), because a rule must not move a private open to
+    a normal window or the reverse. A rule with an `app` condition does not match, because no
+    program sent the URL, and `[routing] default_workspace` does not apply, because it says
+    where other programs' links land and a command has an active workspace to fall back on. The
+    URL routed is the one a miss opens: the pattern, the second argument (decision 20) or the
+    bookmark's URL (decision 15). Rejected: opening in the active workspace as `:tabnew` does,
+    because it needs the user to be in the right workspace before pressing a key whose purpose
+    is not to care where they are.
+19. **The active workspace's match wins, then this window's, then another window's.** The
+    first press picks from three tiers: the active workspace of the window the command ran in,
+    that window's other workspaces, then the other windows (decision 9); within a tier the most
+    recently used (decision 12). Reason: the workspace is the account, so the same site is
+    often open in two workspaces (a work and a personal calendar), and the calendar key pressed
+    in `work` must land on the work calendar when one is open there, not on whichever was looked
+    at last. A window of the private workspace has no workspaces, so its tiers are this window
+    and the other private windows. Rejected: this window's most recently used match whatever
+    its workspace, because the result would depend on what was last looked at.
+20. **A second argument names the URL a miss opens.** `:drop <pattern> <url>` matches tabs with
+    the first argument and opens the second when none matches, because the address is then
+    stated, not guessed, and one-argument commands behave as before. It is accepted after any
+    pattern, not only a glob, because a rule that depended on whether the first argument holds
+    a `*` would be a special case to explain, and a plain pattern gains from it too (match
+    `calendar.google.com`, open its week view). The second argument is a URL by decision 14's
+    test and is opened by decision 5's path, so it is never a pattern, a title or a search, and
+    `javascript:` and `data:` are refused. The text is split into arguments by core `drop.ts`:
+    an argument is a run without a space or text in one pair of quotes, so a title with a space
+    is quoted, as Behaviour 11's example is. Reason: two arguments need a boundary, the command
+    line hands a command its text whole (Research), and a URL or pattern never holds a space.
+    Both arguments are checked before any tab is looked for, and a third is an error, so that a
+    mistake in a binding shows on the first press and not only on the day no tab matches.
+    Rejected: opening the pattern up to its first `*`, because `*.google.com` has nothing
+    before the `*` and `facebook.com/*/messages` would open a page the user did not name.
+21. **A bookmark is compared by its host and path.** In the second step, the pattern a
+    bookmark's title stands for is its URL without the query and the fragment, and the URL a
+    miss opens is the whole one, because a title names a site to return to, and the query and
+    fragment are where a single-page app keeps its current view: compared whole,
+    `https://mail.google.com/mail/u/0/#inbox` would not match the mail tab on `#label/work`, and
+    a second mail tab would open. A typed pattern still compares a query or fragment it names
+    (decision 6), because there the user wrote it. Rejected: the whole URL, as if typed.
+22. **In the agent workspace the command behaves as everywhere.** No rule is added for it: its
+    tabs never match (decision 11), a hit leaves for the user's tab, and a miss opens a new tab
+    by decisions 5 and 18, in the agent workspace unless a rule names another. Reason: the
+    user's destinations are in their own workspaces, so a hit that leaves the agent workspace is
+    the useful outcome, and a miss repeated on each press is no worse than `:tabnew` there.
+    Rejected: matching the agent workspace's own tabs when run inside it, as the private
+    workspace matches its own, because an agent's tab could then win over the user's signed-in
+    one; and refusing the command there, because it would be a special case with nothing to
+    protect.
 
 ## Security and privacy
 
@@ -288,6 +400,11 @@ winner with tab search's `goToTab`, or opens the URL with `openUrl`.
   (decision 10); its messages quote only the text the user typed, never a tab's title or URL.
 - **Nothing leaves the browser on a typo.** Text that is not a URL is never sent to a search
   engine (decision 14).
+- **A route cannot send a miss where a typed open may not go.** The routed open (decision 18)
+  uses the rules as a link from another program does: a rule naming the agent workspace is
+  passed over, so no rule puts a page the user opens, with any token in its URL, in the
+  container agents read, and a window of the private workspace neither follows a rule nor
+  receives a tab by one. The rules are the user's own `config.toml`.
 - **A `:` binding is the user's own file.** A binding that opens a site when pressed is the same
   trust as a binding to `:tabnew`.
 
@@ -303,8 +420,13 @@ Written first and seen to fail.
   - `*.host excludes the bare host` (4);
   - `a pattern with a query or fragment compares it` and `another scheme is compared whole`
     (decision 6);
-  - `this window's match wins over another window's, then the most recently used` (6);
-  - `a selected tab that matches wins` (6);
+  - `the active workspace's match wins, then this window's, then another window's, then the
+most recently used` (6);
+  - `a selected match goes to the next match in the fixed order and wraps` and `a single
+selected match stays` (6);
+  - `the text splits into a pattern and a URL to open, quotes kept together, a third argument
+refused` and `a second argument that is not a URL is refused before any match` (14);
+  - `a bookmark's pattern drops its query and fragment, and its miss opens the whole URL` (9);
   - `agent and private candidates are never chosen from a normal window` (5);
   - `text with a scheme or a dot is a URL, anything else is a title` (9, 10);
   - `a glob that matches nothing is refused with its text` (8);
@@ -317,8 +439,15 @@ bookmarklet is refused` (9, 10);
   - `drop_opens_a_new_tab_in_front_when_no_tab_matches` (2);
   - `drop_switches_workspace_for_a_tab_in_another_workspace` (1, 5);
   - `drop_raises_another_window_only_when_this_one_has_no_match` (1, 6);
-  - `drop_prefers_the_most_recently_used_match` and `drop_on_a_matching_tab_does_nothing` (6);
-  - `drop_never_goes_to_an_agent_tab` (5);
+  - `drop_prefers_the_active_workspace_then_the_most_recently_used_match`,
+    `drop_on_a_matching_tab_goes_to_the_next_match_and_wraps` and
+    `drop_on_the_only_matching_tab_does_nothing` (6);
+  - `drop_never_goes_to_an_agent_tab` and `drop_in_the_agent_workspace_leaves_for_the_users_tab`
+    (5);
+  - `drop_miss_opens_in_the_workspace_a_route_names`,
+    `drop_miss_passes_over_a_route_to_the_agent_workspace` and
+    `drop_in_the_private_workspace_follows_no_route` (13);
+  - `drop_with_a_second_argument_opens_it_when_no_tab_matches` (14);
   - `drop_from_a_normal_window_never_goes_to_a_private_tab` and
     `drop_in_the_private_workspace_stays_there` (5);
   - `drop_refuses_javascript_and_data_urls` (7);
@@ -326,15 +455,20 @@ bookmarklet is refused` (9, 10);
   - `drop_never_searches_for_text` (10);
   - `a_key_bound_to_drop_in_config_goes_to_the_tab` (11);
   - second step: `drop_by_bookmark_title_goes_to_its_tab_or_opens_it`,
-    `drop_with_a_shared_title_opens_the_bookmark_picker`, `drop_refuses_a_bookmarklet` (9).
+    `drop_with_a_shared_title_opens_the_bookmark_picker`, `drop_refuses_a_bookmarklet`,
+    `drop_by_bookmark_title_ignores_the_query_and_fragment` (9).
 - `tests/browser/browser_vimma_tab_search.js` stays green unchanged (12).
 
 ## Docs and changelog
 
 - `docs/guide.md`: a short section under the tab commands, "A key for a site", with one line on
   the name (Vim's `:drop`: go to where it is already open, else open it), the matching rule, `*`,
-  and a `config.toml` example; "Features at a glance" gains a line. The command table lists
-  `:drop`. The second step adds the bookmark title.
+  the second argument, the second press, and a `config.toml` example; "Features at a glance"
+  gains a line. The command table lists `:drop`. The guide's section on `[[routes]]` says that a
+  tab `:drop` opens follows the rules. The second step adds the bookmark title.
+- `docs/specs/workspace-routing.md` is implemented and frozen: the first pull request adds a
+  `(Since changed: …)` note at its decision 9, naming `:drop`'s miss as a routed open and this
+  spec's decision 18.
 - `docs/bindings.md`, `docs/bindings.json`, `docs/config.md`, `defaults.toml` and the help
   snapshot: the action `drop_tab` (`npm run gen-docs`).
 - `docs/security/04-opening-urls-from-untrusted-text.md`: `:drop` beside `:open` and `:tabnew`
@@ -347,73 +481,14 @@ bookmarklet is refused` (9, 10);
 Two pull requests, each complete without the other, so neither needs a feature flag. Each is a
 keymap change (a new action), so they land one at a time.
 
-1. **`:drop` for URLs and globs.** Core `ui/drop.ts`, the action and the command, `host/drop-ops.mts`,
-   the guide, the bindings docs and the security rules. Behaviour 1 to 8 and 10 to 12, with
-   Behaviour 10's message for any text that is not a URL.
-2. **Bookmark titles.** Decision 15 and Behaviour 9: the exact-title lookup, the picker for a
-   shared title, the bookmarklet refusal, the guide.
+1. **`:drop` for URLs and globs.** Core `ui/drop.ts`, the action and the command,
+   `host/drop-ops.mts`, the route a miss follows (`WorkspaceRouter`), the guide, the bindings
+   docs and the security rules. Behaviour 1 to 8 and 10 to 14 (decisions 1 to 14, 16 to 20 and 22), with Behaviour
+   10's message for any text that is not a URL.
+2. **Bookmark titles.** Decisions 15 and 21 and Behaviour 9: the exact-title lookup, the
+   comparison by host and path, the picker for a shared title, the bookmarklet refusal, the
+   guide.
 
 ## Open questions
 
-1. **Does a second press step through the other matches?** With several matching tabs, a press
-   on a tab that already matches does nothing (decision 12).
-   - (a) Nothing happens, as specified. The key is idempotent: pressed twice by mistake, it
-     leaves the user where they are. The other matches are reached with tab search.
-   - (b) When the selected tab matches, go to the next match, in a fixed order (this window's
-     tabs in tab search's order, then the other windows'), wrapping at the end. A pattern such as
-     `github.com/*/*/pull` then walks the open pull requests with one key. The order must be
-     fixed and not most-recently-used, because each visit changes the recency order and the key
-     would only alternate between the two newest matches.
-   - Recommendation: (b). With one match, the common case, it is the same as (a); with several,
-     (a) leaves a dead key and no way to reach the rest from the binding.
-2. **Do `[[routes]]` apply to the tab a miss opens?** Since workspace-routing decision 9, rules
-   route only links from other programs; `:tabnew` opens in the active workspace whatever the
-   rules say, and `:drop` through the same path does too (Research).
-   - (a) As `:tabnew`: the new tab opens in the active workspace. Consistent with every other
-     typed open, and no new code. But a destination key pressed in `personal` with no calendar
-     tab open opens the calendar in `personal`'s container, signed in to the wrong account or to
-     none, although a rule says `calendar.google.com` belongs in `work`.
-   - (b) A miss follows `[[routes]]`: when a rule matches the URL, the tab opens in that rule's
-     workspace and the workspace becomes active, as a link from another program does; without a
-     matching rule, the active workspace. A rule naming the agent workspace stays inert, and the
-     private workspace is never routed into or out of. This makes `:drop` the one typed open that
-     is routed, which decision 9's reason allows: that reason is that opening a site from inside
-     a workspace is a choice of workspace, and a destination bound once and pressed anywhere
-     makes no such choice.
-   - Recommendation: (b), because a hit already takes the user to another workspace, so a miss
-     that lands in the workspace the user's own rule names is the same promise kept.
-3. **Does a match in the active workspace win over a more recently used match elsewhere?** The
-   same site is often open in two workspaces under two accounts (a work and a personal calendar).
-   - (a) As specified: this window's most recently used match, whatever its workspace.
-   - (b) Three tiers: the active workspace, then this window's other workspaces, then other
-     windows; most recently used within a tier.
-   - Recommendation: (b), because the workspace is the account: pressing the calendar key in
-     `work` should land on the work calendar when one is open there, and under (a) it lands on
-     whichever calendar was looked at last.
-4. **May a glob name what to open when nothing matches?** `*.google.com` cannot be opened
-   (decision 13).
-   - (a) No: a glob with no match only reports it.
-   - (b) An optional second argument is the URL to open on a miss:
-     `:drop facebook.com/*/messages facebook.com/messages`.
-   - (c) Open the pattern up to its first `*`. `facebook.com/*/messages` would open
-     `facebook.com/`; `*.google.com` has nothing before the `*`.
-   - Recommendation: (b), with (a)'s message when the second argument is absent, because the
-     address is then stated, not guessed, and one-argument patterns behave as specified.
-5. **How much of a bookmark's URL is compared (second step)?** A bookmark holds a full URL, often
-   with a query or a fragment (`https://mail.google.com/mail/u/0/#inbox`). Compared whole by
-   decision 6, a mail tab on `#label/work` does not match and a second mail tab opens.
-   - (a) The whole URL, as if it had been typed.
-   - (b) The bookmark's host and path, without its query and fragment; the URL opened on a miss
-     stays the full one.
-   - Recommendation: (b), because a title names a site to return to, and the query and fragment
-     are where a single-page app keeps its current view.
-6. **What does `:drop` do when run inside the agent workspace?** Agent tabs never match
-   (decision 11), so inside the agent workspace a miss opens a new tab there on every press, and
-   a hit leaves for the user's own tab.
-   - (a) As specified, the same everywhere.
-   - (b) Inside the agent workspace, its own tabs match too (and only they open there), as the
-     private workspace matches its own.
-   - (c) Refuse there: `drop: not in the agent workspace`.
-   - Recommendation: (a), because the user's destinations are in their own workspaces, a hit
-     that leaves the agent workspace is the useful outcome, and the repeated miss is no worse
-     than `:tabnew` there. (b) would let an agent's tab win over the user's signed-in one.
+None. The answers are decisions 17 to 22.
