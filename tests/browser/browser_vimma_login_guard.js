@@ -315,6 +315,12 @@ add_setup(async function () {
     set: [
       ["signon.rememberSignons", true],
       ["signon.autofillForms", false],
+      // Firefox's password manager handles a form only after a paint that follows the event, and
+      // waits for the next paint again for an event that comes after the first paint
+      // (LoginManagerChild #handleEventOnceReady): on a static page none may come, and the
+      // FormProcessed wait never ended (the macOS job, signon.debug's log). This test pref, which
+      // Firefox keeps for its own tests, waits for the document's readiness and visibility only.
+      ["signon.testOnlyNotWaitForPaint", true],
     ],
   });
   await saveLogin("https://example.com", "ada@example.com", "s1");

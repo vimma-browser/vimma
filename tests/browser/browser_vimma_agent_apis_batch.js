@@ -312,6 +312,44 @@ add_task(async function a_late_turn_still_leaves_a_second_before_the_next() {
   });
 });
 
+// Decision 44's second counts from the channel's open, not from the turn taken just before it:
+// the main thread held between the two (a garbage collection, a busy runner; 987 ms between two
+// writes on the macOS job) must not shorten the gap to the next request. The first channel's
+// open is held here for 100 ms, in the observer the open notifies.
+add_task(async function a_channel_held_at_its_open_still_leaves_a_second_before_the_next() {
+  await withApis(ENTRY, async () => {
+    const c = await agentClient();
+    /** @type {number[]} */
+    const at = [];
+    /** @param {nsISupports} subject */
+    const opening = (subject) => {
+      if (!subject.QueryInterface(Ci.nsIChannel).URI.spec.startsWith(`${SERVICE}?n=`)) return;
+      if (at.length === 0) {
+        const until = ChromeUtils.now() + 100;
+        while (ChromeUtils.now() < until) {
+          // Busy on purpose: the open itself is what is held.
+        }
+      }
+      at.push(ChromeUtils.now());
+    };
+    Services.obs.addObserver(opening, "http-on-opening-request");
+    try {
+      const id = c.request("agent-api-call", batch([1], [2]));
+      AgentGate.answer((await question()).id, { kind: "once" });
+      Assert.equal((await c.response(id)).result?.complete, true);
+    } finally {
+      Services.obs.removeObserver(opening, "http-on-opening-request");
+    }
+    Assert.equal(at.length, 2);
+    Assert.greaterOrEqual(
+      /** @type {number} */ (at[1]) - /** @type {number} */ (at[0]),
+      1000,
+      "request 2 a whole second after request 1's channel opened",
+    );
+    c.close();
+  });
+});
+
 add_task(async function mcp_request_shows_every_body_of_the_batch() {
   await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 0]] });
   const view = () =>

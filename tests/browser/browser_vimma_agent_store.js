@@ -730,6 +730,9 @@ addTidyTask(async function test_a_write_out_when_its_task_stops_joins_that_tasks
       (await storedLines(c.id)).includes(sentForm),
       "the stopped task's line stays on disk while it finishes and the next task runs",
     );
+    // The hold is the model server's, set once the later task's request reaches it: released
+    // before that, nothing would be released and the task would wait for ever.
+    await until(() => held.size === 1, "the later task's model is thinking");
     for (const release of held.values()) release();
     held.clear();
     const line = `POST example.com${new URL(API_SERVICE).pathname} → 200`;

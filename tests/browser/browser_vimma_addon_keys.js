@@ -159,7 +159,14 @@ add_task(async function a_command_the_add_on_no_longer_declares_runs_nothing_and
 // An [addons.keys] key is a Vimma key, which the page never sees, so it would not end the hold
 // of an earlier Esc (insert-focus behaviour 6, K4): a menu the command then draws and focuses in
 // the page would stay in normal mode, and the user's next letters would run Vimma's actions.
-add_task(async function a_menu_the_command_focuses_after_esc_is_insert_mode() {
+/**
+ * An add-on whose command `show` focuses the search field of a menu it draws in the page, in a
+ * frame of its own (keys-menu@vimma.test, bound to ctrl+alt+9), and the fixture page with that
+ * menu, focused in normal mode.
+ */
+async function withKeysMenu(
+  /** @type {(tab: MozTabbrowserTab, ext: ExtensionWrapper) => Promise<void>} */ fn,
+) {
   const MENU = "keys-menu@vimma.test";
   const ext = ExtensionTestUtils.loadExtension({
     useAddonManager: "permanent",
@@ -216,13 +223,17 @@ add_task(async function a_menu_the_command_focuses_after_esc_is_insert_mode() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, page);
   await menuReady;
   await focusContent(tab.linkedBrowser);
-  EventUtils.synthesizeKey("KEY_Escape");
-  // Esc's blur, and its hold, come once the page has answered the key.
-  await SpecialPowers.spawn(tab.linkedBrowser, [], () => {});
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  Assert.equal(VimmaHost._browserMode(tab.linkedBrowser), "normal", "Esc: normal mode, held");
-  const ran = ext.awaitMessage("command:show");
-  EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
+  await fn(tab, ext);
+  BrowserTestUtils.removeTab(tab);
+  await ext.unload();
+  unloaded = true;
+}
+
+/**
+ * After the user's ctrl+alt+9, the menu's field has focus in insert mode, and a letter reaches it.
+ * @param {MozTabbrowserTab} tab @param {ExtensionWrapper} ext @param {Promise<unknown>} ran
+ */
+async function menuTakesTheKeys(tab, ext, ran) {
   await ran;
   await TestUtils.waitForCondition(
     () => Services.focus.focusedContentBrowsingContext?.currentURI?.spec.endsWith("/menu.html"),
@@ -241,7 +252,36 @@ add_task(async function a_menu_the_command_focuses_after_esc_is_insert_mode() {
   const typed = ext.awaitMessage("typed");
   EventUtils.synthesizeKey("x");
   Assert.equal(await typed, "x", "a letter reaches the menu and closes no tab");
-  BrowserTestUtils.removeTab(tab);
-  await ext.unload();
-  unloaded = true;
+}
+
+add_task(async function a_menu_the_command_focuses_after_esc_is_insert_mode() {
+  await withKeysMenu(async (tab, ext) => {
+    EventUtils.synthesizeKey("KEY_Escape");
+    // Esc's blur, and its hold, come once the page has answered the key.
+    await SpecialPowers.spawn(tab.linkedBrowser, [], () => {});
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    Assert.equal(VimmaHost._browserMode(tab.linkedBrowser), "normal", "Esc: normal mode, held");
+    const ran = ext.awaitMessage("command:show");
+    EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
+    await menuTakesTheKeys(tab, ext, ran);
+  });
+});
+
+// The add-on's key pressed before the page has answered Esc (a busy page, a slow runner): Esc's
+// late answer must not hold the tab in normal mode against the menu the later key opened, as a
+// late answer leaves the insert of `i` pressed after Esc alone (insert-focus behaviour 11).
+add_task(async function a_menu_the_command_focuses_before_the_page_answered_esc_is_insert_mode() {
+  await withKeysMenu(async (tab, ext) => {
+    const busy = SpecialPowers.spawn(tab.linkedBrowser, [], () => {
+      const end = Date.now() + 500;
+      while (Date.now() < end) {
+        // Busy on purpose: the page answers Esc only after the add-on's key ran.
+      }
+    });
+    EventUtils.synthesizeKey("KEY_Escape");
+    const ran = ext.awaitMessage("command:show");
+    EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
+    await busy;
+    await menuTakesTheKeys(tab, ext, ran);
+  });
 });

@@ -66,6 +66,13 @@ export async function runAddonKey(
   target: AddonTarget | undefined,
 ): Promise<string | null> {
   if (!target) return null;
+  // Counted at the key, before anything awaits, as `i` is (VimmaHost.onAddonKey).
+  const browser = s.win.gBrowser?.selectedBrowser;
+  if (browser) {
+    ChromeUtils.importESModule(
+      "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+    ).VimmaHost.onAddonKey(browser);
+  }
   return runAddonTarget(s.win, target);
 }
 
