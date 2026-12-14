@@ -199,6 +199,7 @@ function placeName(op: RecordedOperation, place: DerivedParam["in"], key: string
   if (op.kind !== "rest") return null;
   if (place === "path") {
     const segment = op.path.split("/").slice(1)[Number(key)];
+    // Stryker disable next-line StringLiteral: no placeholder matches either text
     const m = /^\{(p\d+)\}$/.exec(segment ?? "");
     return m ? m[1]! : null;
   }
@@ -496,6 +497,7 @@ export class DerivedTracker {
     const { fromStorage } = this.#sourcesOf(operations, idOf);
     const values: string[] = [];
     for (const [op, parts] of this.#stored) {
+      // Stryker disable next-line StringLiteral: no operation has either id
       const derived = fromStorage.get(idOf.get(op) ?? "");
       for (const [part, sent] of parts) if (derived?.has(part)) values.push(...sent);
     }
@@ -774,7 +776,7 @@ function valueOf(
     }
     try {
       return fieldOf(JSON.parse(text), from.field);
-    } catch {
+    } catch /* Stryker disable next-line BlockStatement: it falls through to the reply lookup, which finds nothing for a storage source */ {
       return undefined;
     }
   }
@@ -917,7 +919,7 @@ export function withoutDerivedFields(
   let reply: unknown;
   try {
     reply = JSON.parse(text);
-  } catch {
+  } catch /* Stryker disable next-line BlockStatement: reply stays undefined, refused below */ {
     return null;
   }
   if (!isRecord(reply)) return null;

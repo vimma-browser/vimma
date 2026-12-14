@@ -78,8 +78,12 @@ function charCount(s: string) {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
+    // Both callers refuse a lone surrogate first, so a low one follows each high one and nothing
+    // else; past the end charCodeAt gives NaN, which is no low surrogate.
+    // Stryker disable next-line LogicalOperator,ArithmeticOperator: only a high surrogate has a low one after it
     if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
       const d = s.charCodeAt(i + 1);
+      // Stryker disable next-line LogicalOperator: in valid text a high surrogate's next unit is a low one
       if (d >= 0xdc00 && d <= 0xdfff) i++;
     }
     n++;
