@@ -1,6 +1,6 @@
 # `vimma/updates/`
 
-Vimma's update check and the AppImage's self-update (`VimmaUpdates.sys.mjs`): it fetches the
+Vimma's update check and the AppImage's self-update (`VimmaUpdates.sys.mts`): it fetches the
 signed manifest from `updates.vimma.dev`, checks it against the pinned keys in vimma-core, and
 says when a newer version is out. `WhatsNew.sys.mts` keeps what the release notes after an update
 need: the feature pref that holds back the message, the seen version as the session found it,

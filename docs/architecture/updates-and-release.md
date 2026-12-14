@@ -167,7 +167,7 @@ Two copies of the same trust anchor ship in every build, both made from
   Until the offline recovery key exists, only the primary is pinned and the secondary slot repeats
   it.
 
-## 5. The client's check: `updates/VimmaUpdates.sys.mjs`
+## 5. The client's check: `updates/VimmaUpdates.sys.mts`
 
 `vimma.js` calls `VimmaUpdates.init` once per process. It loads the last result, checks 5 s after
 the first window's delayed startup when a check is due, and asks every hour whether one is due

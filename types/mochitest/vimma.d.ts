@@ -54,7 +54,7 @@ type AgentConfig = NonNullable<Parameters<McpHostApi["configureAgent"]>[0]>;
 type AgentProviderConfig = AgentConfig["providers"][number];
 
 type VimmaUpdatesApi =
-  (typeof import("../../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs"))["VimmaUpdates"];
+  (typeof import("../../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mts"))["VimmaUpdates"];
 /** Firefox's updater as VimmaUpdates uses it, which a test fakes (VimmaUpdates._setFirefox). */
 type FirefoxUpdater = NonNullable<Parameters<VimmaUpdatesApi["_setFirefox"]>[0]>;
 /** How far Firefox got with a build (core/update-notices.mjs Stage). */
