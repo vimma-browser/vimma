@@ -3,7 +3,7 @@
 // from a module under src/, so they follow the product's own JSDoc; the Firefox members at the
 // end are the engine's, each with the file that defines it.
 
-/** What AgentGate's listeners hear (AgentGate.addListener; host/AgentGate.sys.mjs GateEvent). */
+/** What AgentGate's listeners hear (AgentGate.addListener; host/AgentGate.sys.mts GateEvent). */
 type GateEvent = NonNullable<Parameters<Parameters<AgentGateApi["addListener"]>[0]>[0]>;
 /** A gate event about one question: asked, answered or timed out. */
 type GateQuestionEvent = Extract<GateEvent, { question: unknown }>;

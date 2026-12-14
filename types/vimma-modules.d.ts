@@ -202,7 +202,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ctl/agent-steps.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-steps.mts");
   "chrome://browser/content/vimma/ctl/agent-tabs.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-tabs.mts");
   "chrome://browser/content/vimma/ctl/agent-waits.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-waits.mts");
-  "chrome://browser/content/vimma/host/AgentGate.sys.mjs": typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mjs");
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs": typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mts");
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts");
   "chrome://browser/content/vimma/host/VimmaParent.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaParent.sys.mts");
   "chrome://browser/content/vimma/host/addon-ops.mjs": typeof import("../src/browser/base/content/vimma/host/addon-ops.mts");

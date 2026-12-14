@@ -461,7 +461,7 @@ add_task(async function the_parent_actors_url_is_checked_before_it_is_registered
   Assert.ok(true, "the real URL passes the check");
 });
 
-// security.md section 12: every agent command asks the agent gate (host/AgentGate.sys.mjs), and
+// security.md section 12: every agent command asks the agent gate (host/AgentGate.sys.mts), and
 // the agent line shows its questions. The control commands (ctl/), the agent line and :mcp
 // (host/) must load one and the same gate: a second copy under another URL would hold questions
 // that no line shows, and every call would wait out its timeout instead of reaching the user. So

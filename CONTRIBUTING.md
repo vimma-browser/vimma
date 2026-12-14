@@ -453,11 +453,11 @@ the browser code" below):
 The modules Firefox loads from `src/browser/base/content/vimma/` are moving from `.mjs` with
 JSDoc to `.mts`, one slice per pull request (#2174,
 [ADR-028](docs/adr/028-browser-typescript-erased.md)). `start/`, `search/`, `omarchy/`, `about/`,
-`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, fifty-three modules of `host/` (its
-leaf modules, its tab, page, find, prompt, update notice and MCP switch modules, its workspace,
-pane, download, add-on, login, private window, bookmark action and last-tab modules, its restart,
-tab search, live grep, agent line and chat modules, and its runner, window state, API command and
-parent actor modules) and all of
+`split/`, `setup/`, `agent/`, `workspaces/`, `config/`, `ui/`, all of `host/` (its leaf modules,
+its tab, page, find, prompt, update notice and MCP switch modules, its workspace, pane, download,
+add-on, login, private window, bookmark action and last-tab modules, its restart, tab search, live
+grep, agent line and chat modules, its runner, window state, API command and parent actor modules,
+and the agent gate `AgentGate.sys.mts`) and all of
 `actors/` (the actor pair `VimmaActors.sys.mts` and `VimmaChild.sys.mts`, its content-process leaf
 modules, its page reading modules and the agent's page work), all of `services/` (the process
 services, such as `AppLauncher.sys.mts`, `TabSleep.sys.mts` and `end-process.mts`, the API
@@ -553,7 +553,7 @@ types to syntax and nothing else), with `Part of #2174` and these differences:
 - A rename can raise again a code-scanning alert that was dismissed on the `.mjs` file, as the
   alert on live grep's worker was when it converted. List such alerts in the pull request; only
   the maintainer dismisses an alert.
-- A slice of `ctl/`, `actors/`, `services/`, `updates/` or `host/AgentGate.sys.mjs` gets a
+- A slice of `ctl/`, `actors/`, `services/`, `updates/` or `host/AgentGate.sys.mts` gets a
   security review by a session that did not write it, and `updates/` an update rehearsal as well
   ([runbook](docs/runbook/ci-update-keys-and-update-host.md)). Every other slice gets a reviewer
   who runs the same-program check again and reads the diff of types (ADR-028, decision 16).
