@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { describeAction, notImplementedText } from "../src/keys/actions.ts";
-import { tabIds, tabTarget } from "../src/workspaces/tabs.ts";
+import { tabIds, tabMoveTarget, tabTarget } from "../src/workspaces/tabs.ts";
 
 // Spec: docs/specs/m2-tab-keys.md
 
@@ -42,6 +42,36 @@ describe("tabTarget", () => {
     expect(tabTarget({ id: "tab.next" }, -1, 3)).toBeNull();
     expect(tabTarget({ id: "tab.goto" }, 0, 3)).toBeNull();
     expect(tabTarget({ id: "tab.close" }, 0, 3)).toBeNull();
+  });
+});
+
+// Issue #2356: `:tabmove`. The moving tab, or its split, spans first..last of the tabs.
+describe("tabMoveTarget", () => {
+  test("tab N goes before tab N when it lies left, after it when it lies right", () => {
+    expect(tabMoveTarget({ to: 1 }, 2, 2, 5)).toEqual({ index: 0, after: false });
+    expect(tabMoveTarget({ to: 4 }, 1, 1, 5)).toEqual({ index: 3, after: true });
+  });
+
+  test("0 is the first tab, a number past the last the last, $ the last", () => {
+    expect(tabMoveTarget({ to: 0 }, 2, 2, 5)).toEqual({ index: 0, after: false });
+    expect(tabMoveTarget({ to: 9 }, 2, 2, 5)).toEqual({ index: 4, after: true });
+    expect(tabMoveTarget({ last: true }, 0, 0, 5)).toEqual({ index: 4, after: true });
+  });
+
+  test("+N and -N count from the block's far edge, and stop at the ends", () => {
+    expect(tabMoveTarget({ by: 1 }, 1, 2, 5)).toEqual({ index: 3, after: true });
+    expect(tabMoveTarget({ by: -1 }, 1, 2, 5)).toEqual({ index: 0, after: false });
+    expect(tabMoveTarget({ by: 7 }, 1, 1, 5)).toEqual({ index: 4, after: true });
+    expect(tabMoveTarget({ by: -7 }, 3, 3, 5)).toEqual({ index: 0, after: false });
+  });
+
+  test("a target inside the block, or no tabs, moves nothing", () => {
+    expect(tabMoveTarget({ to: 3 }, 2, 2, 5)).toBeNull();
+    expect(tabMoveTarget({ to: 3 }, 1, 2, 5)).toBeNull();
+    expect(tabMoveTarget({ last: true }, 3, 4, 5)).toBeNull();
+    expect(tabMoveTarget({ by: 1 }, 4, 4, 5)).toBeNull();
+    expect(tabMoveTarget({ by: 0 }, 2, 2, 5)).toBeNull();
+    expect(tabMoveTarget({ to: 1 }, 0, 0, 0)).toBeNull();
   });
 });
 

@@ -28,9 +28,21 @@ import {
   treeErrors,
 } from "../layering.ts";
 import { EXCEPTIONS, RESTRICTED } from "../layers.ts";
+import { stripTypes } from "../../sync-core.ts";
 
 const V = "chrome://browser/content/vimma/";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+
+/**
+ * The agent gate's program as `npm run layering` reads it (treeErrors): its TypeScript source,
+ * `host/AgentGate.sys.mts`, with the types erased.
+ */
+function gateProgram(gate: string): string {
+  const file = gate.replace(/\.mjs$/, ".mts");
+  const text = readFileSync(join(ROOT, "src/browser/base/content/vimma", file), "utf8");
+  return stripTypes(text, file, undefined, "layering");
+}
+
 const WIDEN =
   "widening this allow-list is a change to tools/layering/ that needs a fresh security review (ADR-026)";
 const REVIEW =
@@ -901,10 +913,7 @@ describe("restrictedErrors: a listed importer may not hand the module on", () =>
   };
   /** The gate's getters, read from the module itself: a holder may read one. */
   const data = () => ({
-    [gate]: getterNames(
-      readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8"),
-      gate,
-    ),
+    [gate]: getterNames(gateProgram(gate), gate),
   });
   /** The errors for host/VimmaHost.sys.mjs with this source, its own import included. */
   function handedOn(source: string): string[] {
@@ -1064,7 +1073,7 @@ describe("getterNames: the getters a restricted module's exported objects offer"
 
   test("the agent gate's four getters", () => {
     const gate = "host/AgentGate.sys.mjs";
-    const source = readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8");
+    const source = gateProgram(gate);
     expect([...getterNames(source, gate)].sort()).toEqual([
       "connections",
       "log",
@@ -1631,10 +1640,7 @@ describe("treeErrors: a browser module written in TypeScript", () => {
 function allErrors(source: string, file: string): string[] {
   const gate = "host/AgentGate.sys.mjs";
   const data = {
-    [gate]: getterNames(
-      readFileSync(join(ROOT, "src/browser/base/content/vimma", gate), "utf8"),
-      gate,
-    ),
+    [gate]: getterNames(gateProgram(gate), gate),
   };
   const s = scanModule(source, file);
   return [

@@ -1,4 +1,4 @@
-## 16. Update check (`updates/VimmaUpdates.sys.mjs`, `update-publish.yml`, the MAR in `release.yml` and `nightly.yml`, the release announcement)
+## 16. Update check (`updates/VimmaUpdates.sys.mts`, `update-publish.yml`, the MAR in `release.yml` and `nightly.yml`, the release announcement)
 
 Spec: [m6a-updater](../specs/m6a-updater.md) (delivery 1) and [update-notices](../specs/update-notices.md).
 Vimma fetches one signed manifest from `updates.vimma.dev` every 12 hours, at startup when a check

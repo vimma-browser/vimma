@@ -98,6 +98,12 @@ export interface NetRequest {
    * again after it returns
    */
   ready?: (lookAgain: () => Promise<boolean>) => Promise<boolean>;
+  /**
+   * called once the channel has opened, right after `asyncOpen` returns: a pace of one request a
+   * second counts its second from here, since time the main thread spends between `ready` and
+   * this point (a garbage collection, `http-on-opening-request` observers) is part of the open
+   */
+  opened?: () => void;
 }
 
 export interface Session {
@@ -364,6 +370,7 @@ function open(
     contentType = null,
     maxBytes,
     userContextId = 0,
+    opened,
   }: NetRequest,
   carried: Session | null,
   timeoutMs: number,
@@ -548,7 +555,9 @@ function open(
       lazy.clearTimeout(timer);
       unwatch();
       resolve({ kind: "error", unsent: true });
+      return;
     }
+    opened?.();
   });
 }
 

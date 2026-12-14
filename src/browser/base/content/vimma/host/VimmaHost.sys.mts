@@ -544,8 +544,9 @@ function countEscape(browser: MozBrowser) {
 }
 
 /**
- * How many times the user pressed `i`, `gi` or the login key in each tab, counted at the key: Esc pressed in
- * normal mode leaves alone the insert of such a key pressed after it (`_blurAfterPage`).
+ * How many times the user pressed `i`, `gi`, the login key or an add-on's key (onAddonKey) in
+ * each tab, counted at the key: Esc pressed in normal mode leaves alone the insert and focus of
+ * such a key pressed after it (`_blurAfterPage`).
  */
 const insertKeys: WeakMap<MozBrowser, number> = new WeakMap();
 
@@ -1831,6 +1832,16 @@ export const VimmaHost = {
   onUserClick(browser: MozBrowser) {
     endHold(browser);
     noteUserInput(browser);
+  },
+
+  /**
+   * The user pressed a key of `[addons.keys]` on `browser`'s tab (addon-ops.mts, runAddonKey),
+   * counted at the key as `i` is: the late blur of an Esc pressed before it, which a busy page
+   * answers after the add-on ran, leaves alone what the add-on focuses (_blurAfterPage;
+   * insert-focus behaviour 11). An Esc pressed after the key still blurs it.
+   */
+  onAddonKey(browser: MozBrowser) {
+    countInsertKey(browser);
   },
 
   /**

@@ -1,4 +1,4 @@
-## 12. Agents (MCP) (`host/AgentGate.sys.mjs`, `ctl/agent-commands.mjs`, `ctl/agent-tabs.mts`, `actors/agent-page.mts`)
+## 12. Agents (MCP) (`host/AgentGate.sys.mts`, `ctl/agent-commands.mjs`, `ctl/agent-tabs.mts`, `actors/agent-page.mts`)
 
 Lets AI agents (Claude Code, Codex, opencode, Copilot) use the MCP tools in one workspace,
 **agent**, through the control socket's `agent` role: list, read, open and close its tabs, and

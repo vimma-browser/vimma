@@ -221,3 +221,41 @@ export function outcomeReport(outcomes: readonly SleepOutcome[]): {
   }
   return { slept, keep };
 }
+
+/**
+ * Above this many tabs, `:wake all` asks first (issue #2357): a slip across every workspace can
+ * fill memory, while a workspace's own tabs are what the user is looking at.
+ */
+export const WAKE_ASK_ABOVE = 20;
+
+/**
+ * How many tabs `:wake` loads at once: Firefox's own limit for restoring tabs after a restart
+ * (MAX_CONCURRENT_TAB_RESTORES, SessionStore.sys.mjs), so that a hundred tabs do not start
+ * together.
+ */
+export const WAKE_AT_ONCE = 3;
+
+/**
+ * Whether `:wake` loads a tab: one asleep, and for `:wake all` (`all`) not the agent
+ * workspace's, whose pages run under the agent's logins, nor a private window's.
+ */
+export function wakes(
+  t: { asleep: boolean; agent: boolean; private: boolean },
+  all: boolean,
+): boolean {
+  return t.asleep && !(all && (t.agent || t.private));
+}
+
+/** `:wake`'s and `:wake all`'s notice: how many tabs wake, in `:sleep`'s words. */
+export function wakeReport(count: number): string {
+  if (!count) return "no tabs asleep";
+  return `${count} ${count === 1 ? "tab" : "tabs"} waking`;
+}
+
+/** `:wake N`'s notice: tab N wakes, or it is awake. */
+export const namedWakeText = (n: number, asleep: boolean) =>
+  asleep ? `Tab ${n} waking` : `Tab ${n} is awake`;
+
+/** `:wake all`'s question before loading `count` tabs, or null when it loads without one. */
+export const wakeAllQuestion = (count: number) =>
+  count > WAKE_ASK_ABOVE ? `Load ${count} tabs? y/N` : null;

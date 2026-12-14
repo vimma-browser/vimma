@@ -202,7 +202,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ctl/agent-steps.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-steps.mts");
   "chrome://browser/content/vimma/ctl/agent-tabs.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-tabs.mts");
   "chrome://browser/content/vimma/ctl/agent-waits.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-waits.mts");
-  "chrome://browser/content/vimma/host/AgentGate.sys.mjs": typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mjs");
+  "chrome://browser/content/vimma/host/AgentGate.sys.mjs": typeof import("../src/browser/base/content/vimma/host/AgentGate.sys.mts");
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaHost.sys.mts");
   "chrome://browser/content/vimma/host/VimmaParent.sys.mjs": typeof import("../src/browser/base/content/vimma/host/VimmaParent.sys.mts");
   "chrome://browser/content/vimma/host/addon-ops.mjs": typeof import("../src/browser/base/content/vimma/host/addon-ops.mts");
@@ -307,7 +307,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/tabstrip.mjs": typeof import("../src/browser/base/content/vimma/ui/tabstrip.mts");
   "chrome://browser/content/vimma/ui/theme-host.mjs": typeof import("../src/browser/base/content/vimma/ui/theme-host.mts");
   "chrome://browser/content/vimma/ui/toolbar.mjs": typeof import("../src/browser/base/content/vimma/ui/toolbar.mts");
-  "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs");
+  "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mts");
   "chrome://browser/content/vimma/updates/WhatsNew.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/WhatsNew.sys.mts");
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mts");
   "chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts");

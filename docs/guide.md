@@ -69,7 +69,7 @@ What works today. Each line links to the section that explains it.
   page and keeps its place, history and scroll position; selecting it loads it again. Tabs on
   screen, playing sound or sharing a camera stay loaded, and `[tabs] sleep_after` sets the time.
   `:sleep` puts this workspace's other tabs to sleep at once, and `z` in the side panel the
-  highlighted or marked ones.
+  highlighted or marked ones; `:wake` loads them again in the background.
 - **[Downloads](#downloads):** `ctrl+b d` lists them with live progress. One key opens a file,
   shows it in its folder, pauses, retries, removes or deletes it, or allows a blocked one
   through Firefox's own warning. The status bar shows `↓ 42%` while they run and `↓ done`,
@@ -1975,7 +1975,7 @@ keys. A `[panel]` after a key means it works only in that mode.
 | `ctrl+b c`, `ctrl+t`, `t`                                                               | Opens a new tab (the start page, address bar focused).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `ctrl+b shift+c`                                                                        | Opens a new window. `ctrl+n` does not ([Firefox's keys are Vimma bindings](#firefoxs-keys-are-vimma-bindings)).                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ctrl+b n` / `ctrl+b p`, `ctrl+tab` / `ctrl+shift+tab`, `ctrl+pagedown` / `ctrl+pageup` | Next / previous tab, wrapping around at the ends. Hidden tabs are skipped. `gt` / `gT` in normal mode; `3gt` goes to tab 3, and `12gt` to tab 12.                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `ctrl+b 1..9`, `alt+1..8`, `alt+9`                                                      | Tab 1 to 9, counting visible tabs (pinned tabs first); Firefox's `alt+9` is the last tab. On macOS Firefox's `cmd+1..8` and `cmd+9` instead. With fewer tabs than N, nothing happens. Tab 10 and above: `{N}gt` or `:tab N`. `ctrl+shift+pageup` / `ctrl+shift+pagedown` move the tab left / right among them.                                                                                                                                                                                                                                                           |
+| `ctrl+b 1..9`, `alt+1..8`, `alt+9`                                                      | Tab 1 to 9, counting visible tabs (pinned tabs first); Firefox's `alt+9` is the last tab. On macOS Firefox's `cmd+1..8` and `cmd+9` instead. With fewer tabs than N, nothing happens. Tab 10 and above: `{N}gt` or `:tab N`. `ctrl+shift+pageup` / `ctrl+shift+pagedown` move the tab left / right among them, and `:tabmove N` makes it tab N.                                                                                                                                                                                                                          |
 | `:`                                                                                     | Normal mode: opens the command line at the bottom of the window ([below](#the-command-line)). In a text field `:` is typed.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ctrl+b g`, `ctrl+shift+a`, `b`                                                         | Opens tab search over the page, ready to type (`b` in normal mode; `ctrl+shift+a` is Firefox's tab search key): every tab of every workspace and window, and the recently closed ones ([below](#tab-search-and-tab-rename)).                                                                                                                                                                                                                                                                                                                                             |
 | `ctrl+b f g`                                                                            | Opens [live grep](#live-grep): search the text of the workspace's tabs as you type. `]q` / `[q` in normal mode step through its results afterwards.                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -7097,6 +7097,23 @@ bind one in `[keys]` of `config.toml`, and change `z` under `[modal.panel]`, as 
 prefix and the leader can be remapped. A key bound to `sleep_tabs` takes a count as `{N}gt`
 does: `3` and the key is `:sleep 3`.
 
+**Waking tabs yourself.** To have sleeping tabs loaded before you need them, after a restart or
+before going offline, without leaving the tab you are on:
+
+| Command     | What it does                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `:wake`     | Loads this workspace's sleeping tabs in the background and says how many: `12 tabs waking`.                                     |
+| `:wake all` | The same for every workspace of every window, except the agent workspace and private windows. Asks `Load N tabs? y/N` above 20. |
+| `:wake N`   | Loads tab N (the number `alt+N` and `{N}gt` use): `Tab 3 waking`, or `Tab 3 is awake` when it was loaded already.               |
+
+No tab is selected. Each tab loads as it would if you selected it, with its history, scroll
+position and form text, three at a time. Above 20 tabs `:wake all` asks
+`Load 87 tabs? y/N` first; this workspace's own tabs load without a question. Typed in the
+[agent workspace](#agent-workspace), `:wake` loads its tabs, since you are there. A woken tab
+counts as seen when it wakes, so it sleeps again after `sleep_after` unless you look at it; to
+keep a site loaded, set `sleep = false` under its `[sites."<host>"]`. The action is
+`wake_tabs`, with no key of its own; a key bound to it takes a count as `sleep_tabs` does.
+
 ## Add-ons
 
 Add-ons work as in Firefox. Install them from [addons.mozilla.org](https://addons.mozilla.org)
@@ -7404,6 +7421,15 @@ type reaches the page, and `ctrl+b` sequences still work.
   `no tab 20 (this workspace has 15)`. `Tab` after `:tab ` lists the tabs by number with their
   titles; type a title's letters to narrow it. `:tab` and `:tabnext` run only typed in full, so
   `:tabn` stays `:tabnew`.
+- `:tabmove N` (`:tabm N`) moves this tab so that it becomes tab N of this workspace, the number
+  `{N}gt`, `:tab N` and `alt+N` use, so a tab you keep at a fixed place keeps its key.
+  `:tabmove $`, or `:tabmove` alone, moves it last; `:tabmove +2` two places right and
+  `:tabmove -1` one left. A number past the last tab moves it last, and `0` means first, as in
+  Vim. A notice says where it ended up (`tab moved to 3`); a tab in a split takes its split
+  along, and other workspaces' tabs are not counted. A place inside another split or a
+  Firefox tab group puts the tab beside it, not into it. The one difference from Vim: Vim's
+  `:tabmove 2` puts the tab after tab 2, Vimma's makes it tab 2. `move_tab_to` has no default
+  key; bound to one in `config.toml`, a count picks the place: `3` and the key is `:tabmove 3`.
 - An argument is the rest of the line, as typed. Quotes are removed only when one pair wraps all
   of it: `:tabrename "my  tab"`. `:drop` takes up to two arguments, each a word or text in quotes.
 
@@ -7422,7 +7448,9 @@ give the rest.
 | `:tabrename [name]`                                                    | Renames the tab; without a name, opens the rename prompt.                                                                                                                                                         |
 | `:ls`                                                                  | Opens [tab search](#tab-search-and-tab-rename).                                                                                                                                                                   |
 | `:tab N`, `:tabnext N`, `:tab $`                                       | Goes to tab N of this workspace, as `{N}gt`; `$` the last, alone the next. Typed in full.                                                                                                                         |
+| `:tabmove N`, `:tabmove $`, `:tabmove +N`/`-N`                         | Moves the tab to place N of this workspace; `$` (or alone) last, `+N`/`-N` along.                                                                                                                                 |
 | `:sleep`, `:sleep all`, `:sleep N`                                     | Puts this workspace's tabs, every workspace's, or tab N to [sleep](#sleeping-tabs) at once.                                                                                                                       |
+| `:wake`, `:wake all`, `:wake N`                                        | Loads this workspace's [sleeping tabs](#sleeping-tabs), every workspace's, or tab N, in the background.                                                                                                           |
 | `:tabsearch [text]`, `:ts`, `:b`                                       | Opens tab search with the text already typed.                                                                                                                                                                     |
 | `:grep text`, `:grep`                                                  | Opens [live grep](#live-grep) with that text; alone, with the last query.                                                                                                                                         |
 | `:vsplit`/`:vs`, `:split`/`:sp`                                        | Splits the pane right / down, as `ctrl+b v` / `ctrl+b -`.                                                                                                                                                         |

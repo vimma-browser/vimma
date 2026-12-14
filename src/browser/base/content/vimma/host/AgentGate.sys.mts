@@ -45,9 +45,9 @@ import { siteKey } from "../core/task-sites.mjs";
 import { McpHost } from "./mcp-ops.mjs";
 import { fieldsOf } from "./browser-ops.mjs";
 
-/** @import { Answer, ConnId, Resolution } from "../core/agent.mjs" */
+import type { Answer, ConnId, LogOutcome, Resolution } from "../core/agent.mjs";
 
-const lazy = /** @type {Lazy<"clearTimeout" | "setTimeout">} */ ({});
+const lazy = {} as Lazy<"clearTimeout" | "setTimeout">;
 ChromeUtils.defineESModuleGetters(lazy, {
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -58,53 +58,80 @@ const ASK_TIMEOUT_PREF = "vimma.mcp.askTimeoutMs";
 const DEFAULT_ASK_TIMEOUT_S = 50;
 const DEFAULT_GRANT = { grantMinutes: 0, grantMaxMinutes: 480 };
 
-/**
- * What a call touches, for its question, its notices and the log: plain data, shown as text.
- * @typedef {Readonly<Record<string, unknown>>} GateWhat
- */
+/** What a call touches, for its question, its notices and the log: plain data, shown as text. */
+export type GateWhat = Readonly<Record<string, unknown>>;
 
 /**
- * @typedef {{ allow: true, grant?: { until: number }, choice?: "try" | "keep" | "reads",
- *   answered?: true }
- *   | { allow: false, reason: "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled" }}
- *   Outcome  `choice`: `t` or `k` on a proposal's question (docs/specs/agent-apis.md behaviour
- *   30), or `r` on a recorded one that offers it (docs/specs/recorded-apis.md behaviour 68); `answered`: the user answered this request's own question yes, so its site joins the
- *   task's sites (docs/specs/agent-task-sites.md T3)
- * @typedef {{ client: string, version?: string, via?: string, since: number }} AgentLabel
- * @typedef {{ id: number, conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
- *   asked: number, deadline: number | null }} Question  `deadline`: null for a conversation's
- *   checkpoint, which waits until it is answered (agent-chat-v2 V1)
- * @typedef {{ kind: "asked", question: Question }
- *   | { kind: "answered", question: Question, answer: string,
- *       length: { minutes: number, capped: boolean } | null, released?: number,
- *       choice?: "try" | "keep" | "reads" }
- *   | { kind: "timeout", question: Question }
- *   | { kind: "ran", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
- *       until: number }
- *   | { kind: "notice", text: string, hold?: boolean }
- *   | { kind: "wrote", conn: ConnId, method: string, url: string, status: number | null,
- *       sent: boolean, under?: { key: string, path: string } }
- *   | { kind: "allowed", conn: ConnId, tool: string, what: GateWhat, label: AgentLabel,
- *       text: string }}
- *   GateEvent  what listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent
- *   download's, decision 31); `wrote`: how an API write a conversation allowed ended, for its
- *   stored record (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its
- *   `status` null when no reply came, `under` the standing allowance that covered it (its key and
- *   the operation's path, agent-chat-v2 V32); `allowed`: an API write a standing allowance covered, run
- *   without a question, with its notice's text (docs/specs/agent-apis.md behaviour 42)
+ * `choice`: `t` or `k` on a proposal's question (docs/specs/agent-apis.md behaviour 30), or `r`
+ * on a recorded one that offers it (docs/specs/recorded-apis.md behaviour 68); `answered`: the
+ * user answered this request's own question yes, so its site joins the task's sites
+ * (docs/specs/agent-task-sites.md T3)
  */
+export type Outcome =
+  | { allow: true; grant?: { until: number }; choice?: "try" | "keep" | "reads"; answered?: true }
+  | { allow: false; reason: "user" | "timeout" | "busy" | "muted" | "ignored" | "cancelled" };
+export type AgentLabel = { client: string; version?: string; via?: string; since: number };
+/**
+ * `deadline`: null for a conversation's checkpoint, which waits until it is answered
+ * (agent-chat-v2 V1)
+ */
+export type Question = {
+  id: number;
+  conn: ConnId;
+  tool: string;
+  what: GateWhat;
+  label: AgentLabel;
+  asked: number;
+  deadline: number | null;
+};
+/**
+ * What listeners hear, for the notices (decisions 16, 20, 23; `notice`: an agent download's,
+ * decision 31); `wrote`: how an API write a conversation allowed ended, for its stored record
+ * (agent-chat-v2 Behaviour 21): `sent` when it reached the network, its `status` null when no
+ * reply came, `under` the standing allowance that covered it (its key and the operation's path,
+ * agent-chat-v2 V32); `allowed`: an API write a standing allowance covered, run without a
+ * question, with its notice's text (docs/specs/agent-apis.md behaviour 42)
+ */
+export type GateEvent =
+  | { kind: "asked"; question: Question }
+  | {
+      kind: "answered";
+      question: Question;
+      answer: string;
+      length: { minutes: number; capped: boolean } | null;
+      released?: number;
+      choice?: "try" | "keep" | "reads";
+    }
+  | { kind: "timeout"; question: Question }
+  | { kind: "ran"; conn: ConnId; tool: string; what: GateWhat; label: AgentLabel; until: number }
+  | { kind: "notice"; text: string; hold?: boolean }
+  | {
+      kind: "wrote";
+      conn: ConnId;
+      method: string;
+      url: string;
+      status: number | null;
+      sent: boolean;
+      under?: { key: string; path: string };
+    }
+  | {
+      kind: "allowed";
+      conn: ConnId;
+      tool: string;
+      what: GateWhat;
+      label: AgentLabel;
+      text: string;
+    };
 
 const queue = new AgentQueue();
 /** Agent connections after their hello: what the question and `:mcp` call them. */
-/** @type {Map<ConnId, AgentLabel>} */
-const labels = new Map();
+const labels: Map<ConnId, AgentLabel> = new Map();
 /** Waiting requests: what is asked, and how to answer the agent. */
-/** @type {Map<number, Question & { resolve: (o: Outcome) => void, timer: number | null }>} */
-const pending = new Map();
-/** @type {Set<(event?: GateEvent) => void>} */
-const listeners = new Set();
-/** When an allowed request last ran (the status bar's `◇ agent ·`). @type {number | null} */
-let ranAt = null;
+const pending: Map<number, Question & { resolve: (o: Outcome) => void; timer: number | null }> =
+  new Map();
+const listeners: Set<(event?: GateEvent) => void> = new Set();
+/** When an allowed request last ran (the status bar's `◇ agent ·`). */
+let ranAt: number | null = null;
 /** The queue's key for full-control questions (decision 29 C); never an agent connection. */
 const FULL_CONN = "full";
 /**
@@ -119,21 +146,21 @@ const log = new AgentLog();
  * the pay question, by countKey: an MCP agent's for as long as its connection, or its
  * `vimma-ctl mcp` session, lasts, through the ends of its grants, and a conversation's for its
  * task.
- * @type {Map<string, Map<string, number>>}
  */
-const coveredWrites = new Map();
+const coveredWrites: Map<string, Map<string, number>> = new Map();
 /** Each connection's `vimma-ctl mcp` session, whose grant a reconnect gets back (S3). */
 const sessions = new Map();
 
 /**
  * Where a connection's covered writes are counted: by its session when it has one, since a
  * reconnect of that session is the same agent, which gets its grant back (mcp-session-grants
- * S3). @param {ConnId} conn
+ * S3).
  */
-const countKey = (conn) => (sessions.has(conn) ? `session:${sessions.get(conn)}` : `conn:${conn}`);
+const countKey = (conn: ConnId) =>
+  sessions.has(conn) ? `session:${sessions.get(conn)}` : `conn:${conn}`;
 
-/** A host's site, as the count and the pay question compare them. @param {unknown} host */
-function siteOfHost(host) {
+/** A host's site, as the count and the pay question compare them. */
+function siteOfHost(host: unknown) {
   let h = String(host ?? "").toLowerCase();
   // An IPv6 literal, bracketed with its port or bare, is its own site.
   const bracketed = /^\[([^\]]*)\](?::\d+)?$/.exec(h);
@@ -156,10 +183,8 @@ function siteOfHost(host) {
  * `hosts` (a payment frame's and its tab's, which differ for a payment provider's frame):
  * those on them, or, when none ran there, all of them with the site they ran on (`on`, or how
  * many sites), so that a checkout on another site still shows them.
- * @param {ConnId} conn @param {unknown[]} hosts
- * @returns {{ n: number, on?: string }}
  */
-function coveredOn(conn, hosts) {
+function coveredOn(conn: ConnId, hosts: unknown[]): { n: number; on?: string } {
   const c = coveredWrites.get(countKey(conn));
   if (!c) return { n: 0 };
   const sites = new Set(hosts.map(siteOfHost).filter(Boolean));
@@ -175,11 +200,10 @@ function coveredOn(conn, hosts) {
 /**
  * One call into the log: who, what it touched as its question showed it, and the outcome.
  * Full control's questions are not an agent's calls (it has `:control` and its own notices).
- * @param {ConnId} conn @param {string} tool @param {unknown} what  the question's `what`
- * @param {import("../core/agent.mjs").LogOutcome} outcome
- * @param {string} [why]  what stopped a call that ran (`stopped`)
+ * @param what  the question's `what`
+ * @param why  what stopped a call that ran (`stopped`)
  */
-function record(conn, tool, what, outcome, why) {
+function record(conn: ConnId, tool: string, what: unknown, outcome: LogOutcome, why?: string) {
   if (conn === FULL_CONN) return;
   const w = fieldsOf(what);
   const detail =
@@ -209,14 +233,12 @@ function record(conn, tool, what, outcome, why) {
 }
 
 /** Connections that are not an agent's: no grant, and not listed. */
-/** @type {Set<ConnId>} */
-const NOT_AGENTS = new Set([FULL_CONN, PAGE_CONN]);
+const NOT_AGENTS: Set<ConnId> = new Set([FULL_CONN, PAGE_CONN]);
 
 /**
  * Withdraw question `id` unanswered: its connection went away.
- * @param {number} id
  */
-function cancel(id) {
+function cancel(id: number) {
   const p = pending.get(id);
   if (!p || !queue.cancel(id)) return;
   pending.delete(id);
@@ -229,13 +251,11 @@ function cancel(id) {
 /**
  * Tell every listener. Never throws: it runs after the gate changed (a call logged as run, a
  * question queued with its timer), so a throw here would leave the gate half-updated (#1027).
- * @param {GateEvent} [event]
  */
-function changed(event) {
+function changed(event?: GateEvent) {
   // One frozen copy for every listener: none can change what the next one hears (M62). The
   // gate's own copies inside it (a request's `what`, a label) are passed through as they are.
-  /** @type {Readonly<GateEvent> | undefined} */
-  let told;
+  let told: Readonly<GateEvent> | undefined;
   try {
     told = event === undefined ? undefined : frozenCopy(event);
   } catch (e) {
@@ -255,10 +275,8 @@ function changed(event) {
 
 /**
  * Question `id` as it was asked: its `what` and `label` are the gate's frozen copies (M62).
- * @param {number} id
- * @returns {Readonly<Question> | null}
  */
-const questionOf = (id) => {
+const questionOf = (id: number): Readonly<Question> | null => {
   const p = pending.get(id);
   if (!p) return null;
   const { conn, tool, what, label, asked, deadline } = p;
@@ -267,9 +285,8 @@ const questionOf = (id) => {
 
 /**
  * Question `id` is denied as `timeout` after `ms`.
- * @param {number} id @param {number} ms
  */
-function expireAfter(id, ms) {
+function expireAfter(id: number, ms: number) {
   return lazy.setTimeout(() => {
     const question = questionOf(id);
     settle(queue.expire(id, Date.now()).resolved);
@@ -285,19 +302,24 @@ function askTimeoutMs() {
 
 /**
  * Answer the agents of the requests `resolved` names.
- * @param {readonly Resolution[]} resolved
- * @param {{ until: number }} [grant]
- * @param {number} [answered]  the question the user answered: the others a grant released ran
- *   under it unseen, so each is logged as a call under a grant, and the grant's notice counts
- *   them (mcp-grants behaviour 1)
- * @param {boolean} [here]  the answer was `a` on a form checkpoint, whose allowance released the
- *   others, which ran under the grant unseen (docs/specs/mcp-consequence.md K5)
- * @param {"try" | "keep" | "reads"} [choice]  `t` or `k` on the answered proposal (agent-apis
- *   behaviour 30), or `r` (recorded-apis behaviour 68)
- * @param {boolean} [more]  the answer was `m` on an API write's question (agent-apis behaviour 50)
- * @returns {number} how many waiting calls the grant released
+ * @param answered  the question the user answered: the others a grant released ran under it
+ *   unseen, so each is logged as a call under a grant, and the grant's notice counts them
+ *   (mcp-grants behaviour 1)
+ * @param here  the answer was `a` on a form checkpoint, whose allowance released the others,
+ *   which ran under the grant unseen (docs/specs/mcp-consequence.md K5)
+ * @param choice  `t` or `k` on the answered proposal (agent-apis behaviour 30), or `r`
+ *   (recorded-apis behaviour 68)
+ * @param more  the answer was `m` on an API write's question (agent-apis behaviour 50)
+ * @returns how many waiting calls the grant released
  */
-function settle(resolved, grant, answered, here = false, choice = undefined, more = false) {
+function settle(
+  resolved: readonly Resolution[],
+  grant?: { until: number },
+  answered?: number,
+  here: boolean = false,
+  choice: "try" | "keep" | "reads" | undefined = undefined,
+  more: boolean = false,
+): number {
   let released = 0;
   for (const r of resolved) {
     const p = pending.get(r.id);
@@ -334,9 +356,9 @@ function settle(resolved, grant, answered, here = false, choice = undefined, mor
             allow: true,
             ...(grant ? { grant: { until: grant.until } } : {}),
             ...(choice && r.id === answered ? { choice } : {}),
-            ...(r.id === answered ? { answered: /** @type {true} */ (true) } : {}),
+            ...(r.id === answered ? { answered: true as true } : {}),
           }
-        : /** @type {Outcome} */ ({ allow: false, reason: r.reason }),
+        : ({ allow: false, reason: r.reason } as Outcome),
     );
   }
   return released;
@@ -345,12 +367,15 @@ function settle(resolved, grant, answered, here = false, choice = undefined, mor
 export const AgentGate = {
   /**
    * An agent connection said hello: it may ask from now on.
-   * @param {ConnId} conn
-   * @param {{ client: string, version?: string, via?: string }} label  self-reported: labels only
-   * @param {string} [session]  its `vimma-ctl mcp` process's id, which gets back the grant of
-   *   that process's dropped link (docs/specs/mcp-session-grants.md S3)
+   * @param label  self-reported: labels only
+   * @param session  its `vimma-ctl mcp` process's id, which gets back the grant of that
+   *   process's dropped link (docs/specs/mcp-session-grants.md S3)
    */
-  connect(conn, label, session) {
+  connect(
+    conn: ConnId,
+    label: { client: string; version?: string; via?: string },
+    session?: string,
+  ) {
     // Copied first: a label that cannot be copied throws before the queue knows the connection.
     const kept = frozenCopy({ ...label, since: Date.now() });
     queue.connect(conn, { ...(session ? { session } : {}), now: Date.now() });
@@ -364,9 +389,8 @@ export const AgentGate = {
   /**
    * The connection closed: its waiting requests go unanswered and its grant ends (decision 22),
    * unless the same session reconnects in time (mcp-session-grants S3).
-   * @param {ConnId} conn
    */
-  disconnect(conn) {
+  disconnect(conn: ConnId) {
     const had = labels.delete(conn);
     // A session's count waits for its reconnect, as its grant does; a later grant replaces it.
     if (!sessions.delete(conn)) coveredWrites.delete(countKey(conn));
@@ -385,37 +409,48 @@ export const AgentGate = {
    * An agent request: resolves once it may run (a yes, or its connection's grant)
    * or is denied (no, timeout, busy, muted). The caller checks again, when it runs, that what
    * was asked about is still so (decision 19).
-   * @param {ConnId} conn
-   * @param {string} tool  the MCP tool (core AGENT_TOOLS)
-   * @param {GateWhat} asked  what it touches, for the question: plain data, shown as text. The gate
-   *   keeps a frozen copy taken now (M62): the question, the answer's checks and the log use it,
+   * @param tool  the MCP tool (core AGENT_TOOLS)
+   * @param asked  what it touches, for the question: plain data, shown as text. The gate keeps a
+   *   frozen copy taken now (M62): the question, the answer's checks and the log use it,
    *   whatever the caller does to its object afterwards
-   * @param {{ always?: boolean, covered?: true | string, grants?: boolean,
-   *   onCancel?: (cancel: () => void) => void }} [options]
-   *   `always`: ask even under a grant (a dangerous download, decision 31 d); `covered`: a form
-   *   the connection's grant runs all the same, `true` for a harmless one or the allowance key
-   *   that `a` makes (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always` and an
-   *   allowance key, `a` makes the grant when there is none and adds the allowance (a token
-   *   service's read, docs/specs/agent-apis.md behaviour 16); `onCancel` is given a way to
-   *   withdraw the question unanswered
-   * @returns {Promise<Outcome>}
+   * @param options  `always`: ask even under a grant (a dangerous download, decision 31 d);
+   *   `covered`: a form the connection's grant runs all the same, `true` for a harmless one or
+   *   the allowance key that `a` makes (docs/specs/mcp-consequence.md K1, K5); `grants`: with
+   *   `always` and an allowance key, `a` makes the grant when there is none and adds the
+   *   allowance (a token service's read, docs/specs/agent-apis.md behaviour 16); `onCancel` is
+   *   given a way to withdraw the question unanswered
    */
-  request(conn, tool, asked, { always = false, covered, grants = false, onCancel } = {}) {
+  request(
+    conn: ConnId,
+    tool: string,
+    asked: GateWhat,
+    {
+      always = false,
+      covered,
+      grants = false,
+      onCancel,
+    }: {
+      always?: boolean;
+      covered?: true | string;
+      grants?: boolean;
+      onCancel?: (cancel: () => void) => void;
+    } = {},
+  ): Promise<Outcome> {
     const label = labels.get(conn);
     if (!label) return Promise.resolve({ allow: false, reason: "busy" });
     // recorded-apis decision 50: a pay question says how many writes a standing allowance ran
     // under this grant, on its site or else on the site named: Vimma's count, never one the
     // caller's data held.
-    const fields = /** @type {Record<string, unknown>} */ (asked);
+    const fields = asked as Record<string, unknown>;
     const pay = fields?.pay;
     let shown = asked;
     if (pay && typeof pay === "object") {
-      const rest = { .../** @type {Record<string, unknown>} */ (pay) };
+      const rest = { ...(pay as Record<string, unknown>) };
       delete rest.underM;
       delete rest.underMOn;
       const { n, on } = coveredOn(conn, [rest.site, rest.top]);
       const count = n ? { underM: n, ...(on ? { underMOn: on } : {}) } : {};
-      shown = /** @type {GateWhat} */ ({ ...fields, pay: { ...rest, ...count } });
+      shown = { ...fields, pay: { ...rest, ...count } } as GateWhat;
     }
     const what = frozenCopy(shown);
     const now = Date.now();
@@ -458,36 +493,35 @@ export const AgentGate = {
         cancel(id);
         return;
       }
-      changed({ kind: "asked", question: /** @type {Question} */ (questionOf(id)) });
+      changed({ kind: "asked", question: questionOf(id) as Question });
     });
   },
 
   /**
    * A download no agent connection asked for (decision 31): asks as "a page in the agent
    * workspace", with no grant.
-   * @param {string} tool @param {GateWhat} what
-   * @param {{ always?: boolean, onCancel?: (cancel: () => void) => void }} [options]
-   * @returns {Promise<Outcome>}
    */
-  askPage(tool, what, options) {
+  askPage(
+    tool: string,
+    what: GateWhat,
+    options?: { always?: boolean; onCancel?: (cancel: () => void) => void },
+  ): Promise<Outcome> {
     if (!labels.has(PAGE_CONN)) this.connect(PAGE_CONN, { client: PAGE_CLIENT });
     return this.request(PAGE_CONN, tool, what, options);
   },
 
   /**
    * Whether `conn` is an agent connection after its hello, still open.
-   * @param {ConnId | null | undefined} conn
    */
-  isConnected(conn) {
+  isConnected(conn: ConnId | null | undefined) {
     return conn !== null && conn !== undefined && !NOT_AGENTS.has(conn) && labels.has(conn);
   },
 
   /**
    * A notice for the window that asks (an agent download's, decision 31).
-   * @param {string} text
-   * @param {{ hold?: boolean }} [options]  hold: until no question waits (spec ship-vimma-ctl)
+   * @param options  hold: until no question waits (spec ship-vimma-ctl)
    */
-  notify(text, options) {
+  notify(text: string, options?: { hold?: boolean }) {
     // Copied here: a value that cannot be copied throws to this caller, before anyone is told.
     changed(frozenCopy({ kind: "notice", text, ...options }));
   },
@@ -497,13 +531,11 @@ export const AgentGate = {
    * 29 C): resolves once the user answered
    * yes, or with the denial (no, `x`, timeout, a full queue). Nothing is remembered: the next
    * connection asks again.
-   * @param {string | null} code  the code the client printed on its terminal, shown in the
-   *   question so the user answers for the client they ran (security.md S13)
-   * @param {(cancel: () => void) => void} [onCancel]  given a way to withdraw the question
-   *   (the connection closed while it waited)
-   * @returns {Promise<Outcome>}
+   * @param code  the code the client printed on its terminal, shown in the question so the user
+   *   answers for the client they ran (security.md S13)
+   * @param onCancel  given a way to withdraw the question (the connection closed while it waited)
    */
-  askFull(code, onCancel) {
+  askFull(code: string | null, onCancel?: (cancel: () => void) => void): Promise<Outcome> {
     // One connection key for every full-control question: one waits at a time, and three noes
     // in a row mute them all for a minute (decision 18), so a token holder cannot flood.
     if (!labels.has(FULL_CONN)) this.connect(FULL_CONN, { client: "vimma-ctl" });
@@ -517,15 +549,16 @@ export const AgentGate = {
   /**
    * The user's answer to question `id` (the prompt line): `once`, `deny`, `mute`
    * (`x`), or `grant` for `minutes` (capped at `[mcp] grant_max_minutes`).
-   * @param {number} id
-   * @param {Answer | { kind: "grant", minutes: number | null } | { kind: "here" }
-   *   | { kind: "more" }} answer  `choice` on `once`: `t` or `k`, which only a proposal's
-   *   question takes (agent-apis behaviour 30); `more`: `m` on an API write's question that
-   *   offers a standing allowance (agent-apis behaviour 50), which the gate fills in from what
-   *   the question showed
-   * @returns {{ minutes: number, capped: boolean } | null} the grant's length, for a grant
+   * @param answer  `choice` on `once`: `t` or `k`, which only a proposal's question takes
+   *   (agent-apis behaviour 30); `more`: `m` on an API write's question that offers a standing
+   *   allowance (agent-apis behaviour 50), which the gate fills in from what the question showed
+   * @returns the grant's length, for a grant
    */
-  answer(id, answer) {
+  answer(
+    id: number,
+    answer:
+      Answer | { kind: "grant"; minutes: number | null } | { kind: "here" } | { kind: "more" },
+  ): { minutes: number; capped: boolean } | null {
     const question = questionOf(id);
     let length = null;
     const choice = answer.kind === "once" ? answer.choice : undefined;
@@ -561,8 +594,7 @@ export const AgentGate = {
     ) {
       return null;
     }
-    /** @type {Answer} */
-    let final = choice ? { kind: "once" } : /** @type {Answer} */ (answer);
+    let final: Answer = choice ? { kind: "once" } : (answer as Answer);
     // Full control, a page's download, a show (mcp-drive D4) and a bookmarklet (bookmarklets
     // B14) are one yes or no: no grant covers them, and `x` is a plain no.
     if (
@@ -624,7 +656,7 @@ export const AgentGate = {
     }
     if (final.kind === "grant") {
       length = grantLength(
-        /** @type {{ minutes: number | null }} */ (answer).minutes,
+        (answer as { minutes: number | null }).minutes,
         McpHost.config ?? DEFAULT_GRANT,
       );
       final = { kind: "grant", minutes: length.minutes };
@@ -660,10 +692,9 @@ export const AgentGate = {
    * A built-in conversation's task was sent with `Enter` (docs/specs/builtin-agent.md B18): the
    * user's own key press in Vimma's window grants that conversation's connection for its
    * lifetime, with no question. Only AgentChat calls it, for its own connections.
-   * @param {ConnId} conn
-   * @returns {boolean} false for a connection that is not open
+   * @returns false for a connection that is not open
    */
-  grantConnection(conn) {
+  grantConnection(conn: ConnId): boolean {
     if (!isBuiltinConn(conn) || !labels.has(conn)) return false;
     const made = queue.grantConnection(conn);
     if (made) changed();
@@ -672,9 +703,8 @@ export const AgentGate = {
 
   /**
    * Whether `conn`'s grant in force holds `site` among its task's sites (agent-task-sites T4).
-   * @param {ConnId} conn @param {string} site
    */
-  hasTaskSite(conn, site) {
+  hasTaskSite(conn: ConnId, site: string) {
     return queue.allows(conn, siteKey(site), Date.now());
   },
 
@@ -682,9 +712,8 @@ export const AgentGate = {
    * A built-in conversation's task starts or ends (docs/specs/agent-chat-v2.md V1): while it
    * runs, its checkpoints wait without a time limit; at its end those still waiting (a
    * download's) get the ask timeout from now. Only AgentChat calls it, for its own connections.
-   * @param {ConnId} conn @param {boolean} running
    */
-  task(conn, running) {
+  task(conn: ConnId, running: boolean) {
     if (!isBuiltinConn(conn)) return;
     // recorded-apis decision 50: a conversation's pay question counts its own task's writes.
     if (running) coveredWrites.delete(countKey(conn));
@@ -705,9 +734,8 @@ export const AgentGate = {
    * The number of the task a built-in conversation runs or ran last (0 before its first), so
    * that a question that ended unanswered is not asked again in that task
    * (docs/specs/recorded-apis.md behaviour 41).
-   * @param {ConnId} conn
    */
-  taskNumber(conn) {
+  taskNumber(conn: ConnId) {
     return queue.taskNumber(conn);
   },
 
@@ -715,18 +743,16 @@ export const AgentGate = {
    * Withdraw every question `conn` waits on, unanswered, its connection staying open: a stop of
    * a conversation (builtin-agent Behaviour 16), whose downloads ask after the step that
    * started them and so are not among its running calls (agent-chat-v2 Behaviour 2).
-   * @param {ConnId} conn
    */
-  withdraw(conn) {
+  withdraw(conn: ConnId) {
     for (const p of [...pending.values()]) if (p.conn === conn) cancel(p.id);
   },
 
   /**
    * End one connection's grant (`ctrl+Enter`, a task's end: builtin-agent B18).
-   * @param {ConnId} conn
-   * @returns {boolean} whether it had one
+   * @returns whether it had one
    */
-  endGrant(conn) {
+  endGrant(conn: ConnId): boolean {
     const ended = queue.endGrant(conn);
     if (ended) changed();
     return ended;
@@ -735,9 +761,8 @@ export const AgentGate = {
   /**
    * Ends every connection's allowance for a service the user removed (docs/specs/agent-apis.md
    * decision 59).
-   * @param {string} name
    */
-  endApiAllowances(name) {
+  endApiAllowances(name: string) {
     if (queue.endApiAllowances(name)) changed();
   },
 
@@ -745,10 +770,11 @@ export const AgentGate = {
    * One write a standing allowance covers (docs/specs/agent-apis.md behaviours 41 and 42), or
    * null when none does: `conn`'s grant ended, it holds none under `key`, or its 10 are spent.
    * The caller has checked the write's shape and its service's file and token first.
-   * @param {ConnId} conn @param {string} key
-   * @returns {{ used: number, of: number, data: unknown, gen: number } | null}
    */
-  takeWrite(conn, key) {
+  takeWrite(
+    conn: ConnId,
+    key: string,
+  ): { used: number; of: number; data: unknown; gen: number } | null {
     // recorded-apis decision 50: while a pay question of this connection waits, its writes ask,
     // so that none is added to what the question counts before the user answers it.
     if (this.payWaiting(conn)) return null;
@@ -759,11 +785,11 @@ export const AgentGate = {
 
   /**
    * Whether a pay question of `conn` waits (recorded-apis decision 50): its covered writes are
-   * held until it is answered. @param {ConnId} conn
+   * held until it is answered.
    */
-  payWaiting(conn) {
+  payWaiting(conn: ConnId) {
     for (const p of pending.values()) {
-      const pay = /** @type {Record<string, unknown> | undefined} */ (p.what)?.pay;
+      const pay = (p.what as Record<string, unknown> | undefined)?.pay;
       if (p.conn === conn && pay && typeof pay === "object") return true;
     }
     return false;
@@ -773,19 +799,20 @@ export const AgentGate = {
    * Whether a write takeWrite covered is still covered when its turn comes, after the pace's wait
    * (docs/specs/recorded-apis.md behaviours 28 and 39): the same allowance, the grant in force,
    * the connection not muted.
-   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
+   * @param gen  takeWrite's `gen`
    */
-  holdsWrite(conn, key, gen) {
+  holdsWrite(conn: ConnId, key: string, gen: number) {
     return queue.holdsWrite(conn, key, gen, Date.now());
   },
 
   /**
    * A covered write runs (behaviour 42): its `:mcp log` row says which of the allowance's writes
    * it is, and the notice, the chat's transcript line and the status bar's count are told.
-   * @param {ConnId} conn @param {string} tool @param {GateWhat} asked  as its question would show
-   * @param {string} why  `writes of <operation>, 3 of 10` @param {string} text  the notice
+   * @param asked  as its question would show
+   * @param why  `writes of <operation>, 3 of 10`
+   * @param text  the notice
    */
-  allowed(conn, tool, asked, why, text) {
+  allowed(conn: ConnId, tool: string, asked: GateWhat, why: string, text: string) {
     const what = frozenCopy(asked);
     record(conn, tool, what, "allowance", why);
     ranAt = Date.now();
@@ -796,9 +823,8 @@ export const AgentGate = {
   /**
    * A covered write is let go to the network (recorded-apis decision 50): counted by its host's
    * site for the pay question.
-   * @param {ConnId} conn @param {string} host
    */
-  coveredSent(conn, host) {
+  coveredSent(conn: ConnId, host: string) {
     const site = siteOfHost(host);
     if (!site) return;
     const c = coveredWrites.get(countKey(conn)) ?? new Map();
@@ -808,9 +834,9 @@ export const AgentGate = {
 
   /**
    * A covered write coveredSent counted turned out not to be sent (refused at its last checks,
-   * or its channel never opened): its count is taken back. @param {ConnId} conn @param {string} host
+   * or its channel never opened): its count is taken back.
    */
-  coveredUnsent(conn, host) {
+  coveredUnsent(conn: ConnId, host: string) {
     const c = coveredWrites.get(countKey(conn));
     const site = siteOfHost(host);
     const n = c?.get(site) ?? 0;
@@ -819,42 +845,38 @@ export const AgentGate = {
 
   /**
    * Gives back the count of a covered write a pause stopped before it was sent (behaviour 50).
-   * @param {ConnId} conn @param {string} key @param {number} gen  takeWrite's `gen`
+   * @param gen  takeWrite's `gen`
    */
-  returnWrite(conn, key, gen) {
+  returnWrite(conn: ConnId, key: string, gen: number) {
     if (queue.returnWrite(conn, key, gen)) changed();
   },
 
   /**
    * Ends `conn`'s write allowance under `key`: a covered write failed (behaviour 41).
-   * @param {ConnId} conn @param {string} key
    */
-  endWrite(conn, key) {
+  endWrite(conn: ConnId, key: string) {
     if (queue.endWrite(conn, key)) changed();
   },
 
   /**
    * Ends every connection's write allowances for the service `name`: its file changed or went,
    * or its token was entered again or forgotten (behaviour 41).
-   * @param {string} name
    */
-  endWriteAllowances(name) {
+  endWriteAllowances(name: string) {
     if (queue.endWriteAllowances(name)) changed();
   },
 
   /**
    * The standing write allowances in force, for the status bar and `:mcp` (behaviour 42): frozen.
-   * @returns {readonly { conn: ConnId, key: string, left: number, data: unknown }[]}
    */
-  writeAllowances() {
+  writeAllowances(): readonly { conn: ConnId; key: string; left: number; data: unknown }[] {
     return Object.freeze(queue.writeAllowances(Date.now()).map((a) => Object.freeze(a)));
   },
 
   /**
    * A connection's new name (a conversation titled by its first message, Behaviour 19, 31).
-   * @param {ConnId} conn @param {string} client
    */
-  relabel(conn, client) {
+  relabel(conn: ConnId, client: string) {
     const label = labels.get(conn);
     if (!label) return;
     labels.set(conn, frozenCopy({ ...label, client }));
@@ -863,9 +885,9 @@ export const AgentGate = {
 
   /**
    * End every grant (`:mcp revoke`, decision 22).
-   * @returns {number} how many ended
+   * @returns how many ended
    */
-  revoke() {
+  revoke(): number {
     const n = queue.revoke(Date.now());
     if (n) changed();
     return n;
@@ -874,9 +896,8 @@ export const AgentGate = {
   /**
    * The waiting questions, those with a deadline first, each kind oldest first: the one to ask
    * now is the first (agent-chat-v2 V2).
-   * @returns {readonly Readonly<Question>[]}
    */
-  get waiting() {
+  get waiting(): readonly Readonly<Question>[] {
     return Object.freeze(
       queue.waiting.flatMap((r) => {
         const q = questionOf(r.id);
@@ -888,9 +909,8 @@ export const AgentGate = {
   /**
    * A notice for a step of a call that runs under a grant (mcp-drive D14: a follow names the
    * host it loaded), shown like the call's own.
-   * @param {ConnId} conn @param {string} tool @param {GateWhat} what @param {number} until
    */
-  announce(conn, tool, what, until) {
+  announce(conn: ConnId, tool: string, what: GateWhat, until: number) {
     // Copied here: a value that cannot be copied throws to this caller, before anyone is told.
     const kept = frozenCopy(what);
     const label = labels.get(conn);
@@ -906,12 +926,25 @@ export const AgentGate = {
    * which AgentChat turns into the record line of the task that asked it. It comes after the
    * call, since the question's answer does not say how the write went. Only a conversation
    * keeps a record, so no other connection's writes are told.
-   * @param {ConnId} conn
-   * @param {{ method: string, url: string, status: number | null, sent: boolean,
-   *   under?: { key: string, path: string } }} write  `under`: the standing allowance that
-   *   covered it, whose writes are one line of the record (agent-chat-v2 V32)
+   * @param write  `under`: the standing allowance that covered it, whose writes are one line of
+   *   the record (agent-chat-v2 V32)
    */
-  wrote(conn, { method, url, status, sent, under }) {
+  wrote(
+    conn: ConnId,
+    {
+      method,
+      url,
+      status,
+      sent,
+      under,
+    }: {
+      method: string;
+      url: string;
+      status: number | null;
+      sent: boolean;
+      under?: { key: string; path: string };
+    },
+  ) {
     if (!isBuiltinConn(conn)) return;
     const covered =
       under && typeof under.key === "string" && typeof under.path === "string"
@@ -928,10 +961,8 @@ export const AgentGate = {
   /**
    * A call's outcome decided outside the gate, for `:mcp log` (mcp-drive D14, M23): denied
    * before or after the question (`busy`, `in-use`, `changed`), or stopped while it ran.
-   * @param {ConnId} conn @param {string} tool @param {GateWhat} what
-   * @param {import("../core/agent.mjs").LogOutcome} outcome @param {string} [why]
    */
-  note(conn, tool, what, outcome, why) {
+  note(conn: ConnId, tool: string, what: GateWhat, outcome: LogOutcome, why?: string) {
     record(conn, tool, what, outcome, why);
   },
 
@@ -974,15 +1005,13 @@ export const AgentGate = {
   },
 
   /**
-   * @param {(event?: GateEvent) => void} listener  told after any change: a question, an
-   *   answer, a grant, a call under a grant
+   * @param listener  told after any change: a question, an answer, a grant, a call under a grant
    */
-  addListener(listener) {
+  addListener(listener: (event?: GateEvent) => void) {
     listeners.add(listener);
   },
 
-  /** @param {(event?: GateEvent) => void} listener */
-  removeListener(listener) {
+  removeListener(listener: (event?: GateEvent) => void) {
     listeners.delete(listener);
   },
 };

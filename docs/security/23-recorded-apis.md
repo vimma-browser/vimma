@@ -442,7 +442,10 @@ to RA8 and RA12 hold as they are written.
   open
   ([`the_channel_opens_with_no_wait_after_readys_last_step`](../../tests/browser/browser_vimma_api_record_net.js)).
   When another request took the turn during that lookup, the wait and the lookup run again
-  before the turn is taken.
+  before the turn is taken. The second is then counted again from the moment the channel has
+  opened, so that the main thread held between the turn and the open (a garbage collection, a
+  busy machine) cannot bring the next request closer than a second either
+  ([`a_channel_held_at_its_open_still_leaves_a_second_before_the_next`](../../tests/browser/browser_vimma_agent_apis_batch.js)).
 - RA11. A stale operation **must** be refused before anything is sent. An operation becomes stale when a
   call's reply has another status class than the recorded one, is not JSON (an HTML page or a
   challenge) with the recorded status class, lacks a top-level field the shape holds (counted

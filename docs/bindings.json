@@ -310,6 +310,11 @@
           ]
         },
         {
+          "name": "move_tab_to",
+          "description": "Move the tab to place N (:tabmove N; $, +N, -N; a count: N)",
+          "keys": []
+        },
+        {
           "name": "restore_tab",
           "description": "Reopen the last closed tab",
           "keys": [
@@ -322,6 +327,11 @@
         {
           "name": "sleep_tabs",
           "description": "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)",
+          "keys": []
+        },
+        {
+          "name": "wake_tabs",
+          "description": "Load this workspace's sleeping tabs (:wake; :wake all, :wake N)",
           "keys": []
         },
         {

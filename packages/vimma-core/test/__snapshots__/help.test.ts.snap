@@ -25,8 +25,10 @@ Tabs
   select_last_tab           alt+9                                                Jump to the last tab in this workspace
   move_tab_left             ctrl+shift+pageup                                    Move the tab left
   move_tab_right            ctrl+shift+pagedown                                  Move the tab right
+  move_tab_to               (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab               ctrl+shift+t                                         Reopen the last closed tab
   sleep_tabs                (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
+  wake_tabs                 (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
   drop_tab                  (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
   tabline_hint              gb                                                   Jump to a tab by its label in the tab line (with a count: tab N)
   toggle_tabline            (unbound)                                            Show / hide the tab line
@@ -375,8 +377,10 @@ Tabs
   select_last_tab           meta+9                                               Jump to the last tab in this workspace
   move_tab_left             ctrl+shift+pageup                                    Move the tab left
   move_tab_right            ctrl+shift+pagedown                                  Move the tab right
+  move_tab_to               (unbound)                                            Move the tab to place N (:tabmove N; $, +N, -N; a count: N)
   restore_tab               ctrl+shift+t                                         Reopen the last closed tab
   sleep_tabs                (unbound)                                            Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)
+  wake_tabs                 (unbound)                                            Load this workspace's sleeping tabs (:wake; :wake all, :wake N)
   drop_tab                  (unbound)                                            Go to the tab showing a URL, else open it (:drop pattern [url])
   tabline_hint              gb                                                   Jump to a tab by its label in the tab line (with a count: tab N)
   toggle_tabline            (unbound)                                            Show / hide the tab line

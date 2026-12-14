@@ -14,6 +14,7 @@ import {
   parseSettingsCommand,
   cmdlineArrow,
   noTabText,
+  parseTabMove,
 } from "../src/keys/cmdline.ts";
 import { ACTIONS, getAction } from "../src/keys/actions.ts";
 import type { History } from "../src/keys/cmdline.ts";
@@ -219,6 +220,7 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
     const r = errorOf(":w");
     expect(r.code).toBe("ambiguous-command");
     expect([...r.suggestions].sort()).toEqual([
+      "wake",
       "whatsnew",
       "workspace",
       "workspaces",
@@ -294,16 +296,17 @@ describe("completeCommandLine", () => {
 
   test("tab → tab itself, then the other tab commands, then actions", () => {
     const v = values(":tab");
-    expect(v.slice(0, 6)).toEqual([
+    expect(v.slice(0, 7)).toEqual([
       "tab",
       "tabnew",
       "tabrename",
       "tabnext",
+      "tabmove",
       "tabsearch",
       "tabline",
     ]);
     expect(completeCommandLine(":tab").word).toBe("tab");
-    expect(completeCommandLine(":tab").candidates[6]?.kind).toBe("action");
+    expect(completeCommandLine(":tab").candidates[7]?.kind).toBe("action");
   });
 
   test("a command and an action of one word that run the same action show once (#1414)", () => {
@@ -753,8 +756,8 @@ describe("parseCommandLine: messages and edges", () => {
   test("an ambiguous abbreviation lists its commands", () => {
     expect(errorOf("ta")).toEqual({
       code: "ambiguous-command",
-      message: 'ambiguous command "ta": tabnew, tabrename, tabsearch, tabline',
-      suggestions: ["tabnew", "tabrename", "tabsearch", "tabline"],
+      message: 'ambiguous command "ta": tabnew, tabrename, tabmove, tabsearch, tabline',
+      suggestions: ["tabnew", "tabrename", "tabmove", "tabsearch", "tabline"],
     });
   });
 
@@ -1175,6 +1178,98 @@ describe(":sleep, :sleep all and :sleep N", () => {
 
   test(":sleep completes all", () => {
     expect(completeCommandLine("sleep a").candidates.map((c) => c.value)).toEqual(["sleep all"]);
+  });
+});
+
+// Issue #2357: `:wake`, the counterpart of `:sleep`, with the same forms.
+describe(":wake, :wake all and :wake N", () => {
+  const wakeRun = (action: object, text?: string) => ({
+    kind: "run",
+    command: "wake",
+    action,
+    ...(text !== undefined ? { text } : {}),
+  });
+
+  test(":wake, :wake all and :wake N parse to tab.wake with their scope", () => {
+    expect(parseCommandLine(":wake")).toEqual(wakeRun({ id: "tab.wake" }));
+    expect(parseCommandLine(":wake all")).toEqual(wakeRun({ id: "tab.wake" }, "all"));
+    expect(parseCommandLine(":wake ALL")).toEqual(wakeRun({ id: "tab.wake" }, "all"));
+    expect(parseCommandLine(":wake 4")).toEqual(wakeRun({ id: "tab.wake", count: 4 }, "4"));
+    expect(parseCommandLine(":wake 12")).toEqual(wakeRun({ id: "tab.wake", count: 12 }, "12"));
+    expect(parseCommandLine(":wak")).toEqual(wakeRun({ id: "tab.wake" }));
+  });
+
+  test("wake_tabs, the action's name, runs it too, in the Tabs group", () => {
+    expect(parseCommandLine(":wake_tabs")).toEqual(run("wake_tabs", "tab.wake"));
+    expect(getAction("wake_tabs")).toMatchObject({ id: "tab.wake", group: "Tabs" });
+  });
+
+  test(":wake with any other argument is an error that names the forms", () => {
+    for (const line of [":wake 0", ":wake x", ":wake all 2", ":wake 1 2", ":wake -1"]) {
+      expect(errorOf(line)).toEqual({
+        code: "invalid-argument",
+        message: ":wake takes all or a tab number (1, 2, …)",
+        suggestions: [],
+      });
+    }
+  });
+
+  test(":wake completes all", () => {
+    expect(completeCommandLine("wake a").candidates.map((c) => c.value)).toEqual(["wake all"]);
+  });
+
+  test("the abbreviations of the workspace commands stay theirs", () => {
+    expect(parseCommandLine(":wa")).toMatchObject({ action: { id: "workspace.new" } });
+  });
+});
+
+// Issue #2356: Vim's `:tabmove`, numbered as `{N}gt` numbers the tabs.
+describe(":tabmove", () => {
+  const moveRun = (text?: string) => ({
+    kind: "run",
+    command: "tabmove",
+    action: { id: "tab.move_to" },
+    ...(text !== undefined ? { text } : {}),
+  });
+
+  test("a number, 0, $, +N, -N and nothing parse to tab.move_to with the text as typed", () => {
+    expect(parseCommandLine(":tabmove")).toEqual(moveRun());
+    for (const text of ["3", "0", "12", "$", "+2", "-1", "+0"]) {
+      expect(parseCommandLine(`:tabmove ${text}`)).toEqual(moveRun(text));
+    }
+    expect(parseCommandLine(":tabm 3")).toEqual(moveRun("3"));
+  });
+
+  test("move_tab_to, the action's name, runs it too, in the Tabs group", () => {
+    expect(parseCommandLine(":move_tab_to")).toEqual(run("move_tab_to", "tab.move_to"));
+    expect(getAction("move_tab_to")).toMatchObject({ id: "tab.move_to", group: "Tabs" });
+  });
+
+  test("anything else is an error that names the forms", () => {
+    for (const line of [
+      ":tabmove x",
+      ":tabmove 1 2",
+      ":tabmove +",
+      ":tabmove 2.5",
+      ":tabmove $1",
+    ]) {
+      expect(errorOf(line)).toEqual({
+        code: "invalid-argument",
+        message: ":tabmove takes a tab number (1, 2, …), +N, -N or $",
+        suggestions: [],
+      });
+    }
+  });
+
+  test("parseTabMove reads each form", () => {
+    expect(parseTabMove("")).toEqual({ last: true });
+    expect(parseTabMove("$")).toEqual({ last: true });
+    expect(parseTabMove("3")).toEqual({ to: 3 });
+    expect(parseTabMove("0")).toEqual({ to: 0 });
+    expect(parseTabMove("+2")).toEqual({ by: 2 });
+    expect(parseTabMove("-1")).toEqual({ by: -1 });
+    expect(parseTabMove("x")).toBeNull();
+    expect(parseTabMove("1234567")).toBeNull();
   });
 });
 
