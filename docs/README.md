@@ -77,7 +77,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [webauthn-prompts](specs/webauthn-prompts.md).
 - **Tabs, panes and the side panel:** [m2-core-logic](specs/m2-core-logic.md),
   [m2-tab-keys](specs/m2-tab-keys.md), [m2-picker-rename](specs/m2-picker-rename.md),
-  [tab-search](specs/tab-search.md), [m0-tabstrip-hidden](specs/m0-tabstrip-hidden.md),
+  [tab-search](specs/tab-search.md), [drop](specs/drop.md),
+  [m0-tabstrip-hidden](specs/m0-tabstrip-hidden.md),
   [m3-m4-core-prep](specs/m3-m4-core-prep.md), [m3-m4-core-models](specs/m3-m4-core-models.md),
   [m4-split-panes](specs/m4-split-panes.md), [multiple-splits](specs/multiple-splits.md),
   [split-from-lone-tab](specs/split-from-lone-tab.md),
