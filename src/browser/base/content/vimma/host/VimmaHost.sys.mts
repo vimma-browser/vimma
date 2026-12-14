@@ -544,7 +544,7 @@ function countEscape(browser: MozBrowser) {
 }
 
 /**
- * How many times the user pressed `i`, `gi`, the login key or an add-on's key (onAddonRun) in
+ * How many times the user pressed `i`, `gi`, the login key or an add-on's key (onAddonKey) in
  * each tab, counted at the key: Esc pressed in normal mode leaves alone the insert and focus of
  * such a key pressed after it (`_blurAfterPage`).
  */
