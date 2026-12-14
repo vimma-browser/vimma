@@ -170,7 +170,7 @@ add_task(async function drop_prefers_the_active_workspace_then_the_most_recently
 
   ww().switchTo({ id: home.id });
   gBrowser.selectedTab = start;
-  older.updateLastAccessed(now + 5000);
+  older.updateLastAccessed(Date.now() + 60000);
   await runIn("drop example.com", start);
   await until(() => gBrowser.selectedTab === older, "now the other one, used later");
   tidy();
@@ -342,6 +342,16 @@ add_task(async function drop_never_searches_for_text() {
     "drop example.com calendar",
     start,
     `drop: "calendar" is not a URL or a bookmark's title`,
+  );
+  await saysAndOpensNothing(
+    `drop "Team calendar v2.0"`,
+    start,
+    `drop: "Team calendar v2.0" is not a URL or a bookmark's title`,
+  );
+  await saysAndOpensNothing(
+    "drop Team:calendar",
+    start,
+    `drop: "Team:calendar" is not a URL or a bookmark's title`,
   );
   await saysAndOpensNothing(
     "drop a.example b.example c.example",

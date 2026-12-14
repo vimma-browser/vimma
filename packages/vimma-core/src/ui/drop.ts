@@ -48,8 +48,11 @@ export function parseDrop(text: string): DropParse {
   if (args.length > 2) return { kind: "error", message: DROP_TOO_MANY };
   for (const arg of args) {
     if (refusedScheme(arg)) return { kind: "refused" };
-    // Decision 14: never a search, so a typo in a binding sends nothing to a search engine.
-    if (!looksLikeUrl(arg)) return { kind: "error", message: dropNotUrlText(arg) };
+    // Decision 14: one word that reads as a URL, never a search, so a typo in a binding sends
+    // nothing to a search engine. Quoted text with a space is a title (delivery 2), not a URL.
+    if (/\s/.test(arg) || !looksLikeUrl(arg)) {
+      return { kind: "error", message: dropNotUrlText(arg) };
+    }
   }
   const pattern = args[0]!;
   const glob = pattern.includes("*");
@@ -60,15 +63,30 @@ const HTTP = /^(https?):\/\//i;
 /** A scheme, but not a host's port (`localhost:3000`), which `looksLikeUrl` also accepts. */
 const OTHER_SCHEME = /^([a-z][a-z0-9+.-]*):(?!\d)/i;
 
-/** A host without `*` as the URL parser writes it (`bücher.example` → `xn--bcher-kva.example`). */
+/** A `*` while the URL parser writes a host: an ASCII label it keeps as it is. */
+const STAR = "zzdropstarzz";
+
+/**
+ * A host as the URL parser writes it (`bücher.example` → `xn--bcher-kva.example`), each `*`
+ * kept (`*.bücher.example` → `*.xn--bcher-kva.example`).
+ */
 function asciiHost(host: string) {
-  if (host.includes("*") || /^[\x21-\x7e]*$/.test(host)) return host;
+  if (/^[\x21-\x7e]*$/.test(host)) return host;
   try {
-    return new URL(`http://${host}/`).hostname;
+    return new URL(`http://${host.replaceAll("*", STAR)}/`).hostname.replaceAll(STAR, "*");
   } catch {
     return host;
   }
 }
+
+/**
+ * A path, query and fragment percent-encoded as a tab's address has them (`/wiki/Bücher` →
+ * `/wiki/B%C3%BCcher`): controls, space, `"`, `<`, `>`, `` ` `` and anything not ASCII. An
+ * existing `%XX` and a `*` stay as typed.
+ */
+const encodeTail = (tail: string) =>
+  // eslint-disable-next-line no-control-regex -- control characters are what the URL parser encodes
+  tail.replace(/[\u0000-\u0020"<>`\u007f-\u{10ffff}]/gu, (c) => encodeURIComponent(c));
 
 /**
  * What a pattern and a tab's address are compared as (decision 6): `host[:port]/path?query#hash`
@@ -91,9 +109,12 @@ export function dropAddress(url: string): string {
   const port = /:\d*$/.exec(authority)?.[0] ?? "";
   let host = authority.slice(0, authority.length - port.length).replace(/\.$/, "");
   if (host.startsWith("www.") && host.length > 4) host = host.slice(4);
-  const https = http?.[1]!.toLowerCase() === "https";
-  const defaultPort = port === ":" || port === (https ? ":443" : ":80");
-  return `${asciiHost(host)}${defaultPort ? "" : port}${tail}`;
+  const scheme = http?.[1]!.toLowerCase();
+  // Without a scheme, either default port is the address with no port, as `http` and `https`
+  // are one to the comparison.
+  const defaults = scheme === "https" ? [":443"] : scheme === "http" ? [":80"] : [":80", ":443"];
+  const defaultPort = port === ":" || defaults.includes(port);
+  return `${asciiHost(host)}${defaultPort ? "" : port}${encodeTail(tail)}`;
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -108,6 +129,16 @@ export function dropMatches(pattern: string, url: string): boolean {
   const body = p.split("*").map(escape).join("[^/?#]+");
   const boundary = p.endsWith("/") ? "" : "(?=$|[/?#])";
   return new RegExp(`^${body}${boundary}`).test(dropAddress(url));
+}
+
+/** The schemes a miss may open once URL fixup has read the text: never one it would hand to
+ * another program or turn into a search (decision 14). */
+const OPENABLE = new Set(["http", "https", "file", "about", "moz-extension"]);
+
+/** Whether the URL fixup made of a miss's text, without keyword lookup, may be opened. */
+export function dropOpenable(spec: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(spec)?.[1]!.toLowerCase();
+  return !!scheme && OPENABLE.has(scheme) && !refusedScheme(spec);
 }
 
 export interface DropCandidate {

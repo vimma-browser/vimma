@@ -7,6 +7,7 @@ import {
   dropAddress,
   dropMatches,
   dropMissText,
+  dropOpenable,
   dropNotUrlText,
   dropSplit,
   parseDrop,
@@ -55,6 +56,13 @@ describe("matching (Behaviour 3, 4; decisions 6, 7)", () => {
     expect(dropMatches("example.com", "https://user:pw@example.com/")).toBe(true);
     expect(dropMatches("bücher.example", "https://xn--bcher-kva.example/")).toBe(true);
     expect(dropMatches("localhost:3000/app", "http://localhost:3000/app/x")).toBe(true);
+    expect(dropMatches("*.bücher.example", "https://a.xn--bcher-kva.example/")).toBe(true);
+    expect(
+      dropMatches("de.wikipedia.org/wiki/Bücher", "https://de.wikipedia.org/wiki/B%C3%BCcher"),
+    ).toBe(true);
+    expect(dropMatches("example.com/a%20b", "https://example.com/a%20b/c")).toBe(true);
+    expect(dropMatches("example.com:443", "https://example.com/")).toBe(true);
+    expect(dropMatches("https://example.com:80", "https://example.com/")).toBe(false);
   });
 
   test("a host does not match its subdomains", () => {
@@ -159,6 +167,25 @@ describe("the text (Behaviour 10, 11, 14; decisions 14, 20)", () => {
       message: 'drop: "Team calendar" is not a URL or a bookmark\'s title',
     });
     expect(parseDrop("*")).toEqual({ kind: "error", message: dropNotUrlText("*") });
+    // Quoted text with a space is never a URL, however many dots it has.
+    expect(parseDrop(`"Team calendar v2.0"`)).toEqual({
+      kind: "error",
+      message: dropNotUrlText("Team calendar v2.0"),
+    });
+    expect(parseDrop(`a.com "b.com c"`)).toEqual({
+      kind: "error",
+      message: dropNotUrlText("b.com c"),
+    });
+  });
+
+  test("only http, https, file, about and moz-extension URLs open, never a search", () => {
+    for (const ok of ["http://calendar.gogle/", "https://a.b/", "file:///tmp/x", "about:addons"]) {
+      expect(dropOpenable(ok), ok).toBe(true);
+    }
+    expect(dropOpenable("moz-extension://abc/page.html")).toBe(true);
+    for (const no of ["team:calendar", "mailto:a@b.c", "javascript:alert(1)", "data:,x", ""]) {
+      expect(dropOpenable(no), no).toBe(false);
+    }
   });
 
   test("javascript: and data: patterns are refused", () => {

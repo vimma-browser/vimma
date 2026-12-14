@@ -7,7 +7,13 @@
 // open rows of every window on this side of the private line, goes to the winner as Enter in
 // tab search does, or opens the URL through `:tabnew`'s path in the workspace a route names.
 
-import { dropMissText, parseDrop, pickDropTab } from "../core/drop.mjs";
+import {
+  dropMissText,
+  dropNotUrlText,
+  dropOpenable,
+  parseDrop,
+  pickDropTab,
+} from "../core/drop.mjs";
 import { PRIVATE_NAME } from "../core/privatews.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -51,8 +57,10 @@ function candidates(win: BrowserWindow) {
         id,
         url: item.url,
         tier: w !== win ? 2 : item.workspaceId === active ? 0 : 1,
-        lastAccessed: tab.lastAccessed ?? 0,
-        ring: index * 1e6 + item.workspaceIndex * 1e4 + item.tabIndex,
+        // Another window's selected tab reads `lastAccessed` as now; when it was last seen is
+        // what tells two windows apart (decision 12).
+        lastAccessed: (w === win ? tab.lastAccessed : tab.lastSeenActive) ?? 0,
+        ring: index * 1e12 + item.workspaceIndex * 1e6 + item.tabIndex,
         ...(agent ? { agent } : {}),
         ...(priv ? { private: true } : {}),
       });
@@ -90,8 +98,28 @@ export function dropTab(s: WindowState, text: string) {
     s.notice.show(dropMissText(parsed.pattern), { error: true });
     return;
   }
-  const userContextId = WorkspaceRouter.dropContainer(parsed.open, win);
-  if (!openUrl(win, parsed.open, "tab", userContextId === null ? {} : { userContextId })) {
-    s.notice.show(BLOCKED_URL_TEXT, { error: true });
+  const url = fixedUp(parsed.open);
+  if (url === null) {
+    s.notice.show(dropNotUrlText(parsed.open), { error: true });
+    return;
+  }
+  const userContextId = WorkspaceRouter.dropContainer(url, win);
+  const options = { fixup: false, ...(userContextId === null ? {} : { userContextId }) };
+  if (!openUrl(win, url, "tab", options)) s.notice.show(BLOCKED_URL_TEXT, { error: true });
+}
+
+/**
+ * What a miss opens: the text read by URL fixup without keyword lookup (`example.com` →
+ * `http://example.com/`), so that no text ever becomes a search (decision 14), as `:tabnew`'s
+ * fixup with keyword lookup would make of `notes.txt` or `team:calendar`; null when it reads as
+ * no URL Vimma opens.
+ */
+function fixedUp(text: string): string | null {
+  try {
+    const spec = Services.uriFixup.getFixupURIInfo(text, Ci.nsIURIFixup.FIXUP_FLAG_NONE)
+      .preferredURI?.spec;
+    return spec && dropOpenable(spec) ? spec : null;
+  } catch {
+    return null;
   }
 }

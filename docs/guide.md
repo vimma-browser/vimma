@@ -7000,11 +7000,11 @@ else open it.
   but not `github.com/vimma-browser-fork`. `http`, `https` and a leading `www.` do not count;
   `google.com` does not match `calendar.google.com`.
 - **`*`** stands for one or more characters other than `/`, `?` and `#`: `*.google.com` is any
-  subdomain of `google.com`, and `facebook.com/*/messages` any single path segment before
+  subdomain of `google.com` (but not `www.google.com`, which counts as `google.com`), and `facebook.com/*/messages` any single path segment before
   `/messages`. A pattern with `*` that no tab matches says
   `drop: no tab matches "*.google.com"` and opens nothing, unless you give a second argument.
 - **A second argument** is the URL to open when no tab matches:
-  `:drop facebook.com/*/messages facebook.com/messages`. Quote an argument that holds a space.
+  `:drop facebook.com/*/messages facebook.com/messages`.
 - **Which tab.** The tab is selected as it is, never reloaded. A match in the workspace you are
   in wins, then one in another workspace of this window (which becomes the current workspace),
   then one in another window (which comes to the front); among those, the one you used last.
@@ -7387,7 +7387,7 @@ type reaches the page, and `ctrl+b` sequences still work.
   titles; type a title's letters to narrow it. `:tab` and `:tabnext` run only typed in full, so
   `:tabn` stays `:tabnew`.
 - An argument is the rest of the line, as typed. Quotes are removed only when one pair wraps all
-  of it: `:tabrename "my  tab"`. `:drop` takes two arguments, each a word or text in quotes.
+  of it: `:tabrename "my  tab"`. `:drop` takes up to two arguments, each a word or text in quotes.
 
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.
