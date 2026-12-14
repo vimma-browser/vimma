@@ -307,7 +307,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ui/tabstrip.mjs": typeof import("../src/browser/base/content/vimma/ui/tabstrip.mts");
   "chrome://browser/content/vimma/ui/theme-host.mjs": typeof import("../src/browser/base/content/vimma/ui/theme-host.mts");
   "chrome://browser/content/vimma/ui/toolbar.mjs": typeof import("../src/browser/base/content/vimma/ui/toolbar.mts");
-  "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mjs");
+  "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/VimmaUpdates.sys.mts");
   "chrome://browser/content/vimma/updates/WhatsNew.sys.mjs": typeof import("../src/browser/base/content/vimma/updates/WhatsNew.sys.mts");
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WindowWorkspaces.sys.mts");
   "chrome://browser/content/vimma/workspaces/WorkspaceRouter.sys.mjs": typeof import("../src/browser/base/content/vimma/workspaces/WorkspaceRouter.sys.mts");

@@ -54,16 +54,24 @@ import { checkDue } from "../core/update-notices.mjs";
 // The control socket's `state.update` names the same outcomes (m6a-updater, decision 41).
 import { UPDATE_OUTCOMES as OUTCOMES } from "../core/control.mjs";
 
-/**
- * @import { InstallType, Offer, PinnedKey, Repositories, UpdateNotice } from "../core/updates.mjs"
- */
-/** @import { Stage } from "../core/update-notices.mjs" */
+import type {
+  InstallType,
+  Offer,
+  PinnedKey,
+  Repositories,
+  UpdateNotice,
+} from "../core/updates.mjs";
+import type { Stage } from "../core/update-notices.mjs";
 
-/**
- * @typedef {"AppConstants" | "clearInterval" | "clearTimeout" | "NetUtil" | "setInterval"
- *   | "setTimeout" | "UpdateUtils"} LazyName
- */
-const lazy = /** @type {Lazy<LazyName>} */ ({});
+type LazyName =
+  | "AppConstants"
+  | "clearInterval"
+  | "clearTimeout"
+  | "NetUtil"
+  | "setInterval"
+  | "setTimeout"
+  | "UpdateUtils";
+const lazy = {} as Lazy<LazyName>;
 ChromeUtils.defineESModuleGetters(lazy, {
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
@@ -128,22 +136,26 @@ const MAX_MAR_URLS = 8;
  * `never`: no check yet; `current`: up to date; `offer`: a newer build exists; `unreachable`:
  * the host did not answer usably; `refused`: a manifest failed verification; `off`: checks are
  * off; `source`: a source build, which never checks.
- * @typedef {"never" | "current" | "offer" | "unreachable" | "refused" | "off" | "source"} Outcome
  */
-/**
- * @typedef {object} UpdateState
- * @property {number | null} checkedAt    ms since the epoch, of the last attempt
- * @property {number | null} okAt         of the last check that got a verified answer
- * @property {Outcome} outcome
- * @property {string | null} reason      why it was unreachable or refused
- * @property {Offer | null} offer
- * @property {string | null} serial      of the last manifest accepted
- * @property {{ id: string, slot: string } | null} key  that signed it
- * @property {number} refusals           refused manifests in a row
- */
+export type Outcome = "never" | "current" | "offer" | "unreachable" | "refused" | "off" | "source";
+export type UpdateState = {
+  /** ms since the epoch, of the last attempt */
+  checkedAt: number | null;
+  /** of the last check that got a verified answer */
+  okAt: number | null;
+  outcome: Outcome;
+  /** why it was unreachable or refused */
+  reason: string | null;
+  offer: Offer | null;
+  /** of the last manifest accepted */
+  serial: string | null;
+  /** that signed it */
+  key: { id: string; slot: string } | null;
+  /** refused manifests in a row */
+  refusals: number;
+};
 
-/** @returns {UpdateState} */
-const fresh = () => ({
+const fresh = (): UpdateState => ({
   checkedAt: null,
   okAt: null,
   outcome: "never",
@@ -154,72 +166,70 @@ const fresh = () => ({
   refusals: 0,
 });
 
-/** @type {UpdateState} */
-let state = fresh();
+let state: UpdateState = fresh();
 /**
  * config.toml's `[updates] check` cannot be read (decision 31) and only the defaults stand in for
  * the file: no check but `:update` until it can be.
  */
 let held = false;
 /** `[updates] check` of the config in force; null before config.toml is read. */
-let configCheck = /** @type {boolean | null} */ (null);
-/** @type {Promise<UpdateState> | null} */
-let running = null;
+let configCheck = null as boolean | null;
+let running: Promise<UpdateState> | null = null;
 /** The install type once installInfo has run; until then no notice can be due anyway. */
-let knownType = /** @type {InstallType | null} */ (null);
-/** The install, once known. @type {Install | null} */
-let knownWhere = null;
-/**
- * @typedef {object} Install
- * @property {InstallType} type
- * @property {string} installDir  the GRE directory
- * @property {string | null} appImage  `$APPIMAGE`
- * @property {string | null} appDir  `$APPDIR`
- * @property {string | null} marker  the `is-packaged-app` file's text
- * @property {boolean} forced  a test set the install type
- */
-/** @type {Promise<Install> | null} */
-let install = null;
+let knownType = null as InstallType | null;
+/** The install, once known. */
+let knownWhere: Install | null = null;
+export type Install = {
+  type: InstallType;
+  /** the GRE directory */
+  installDir: string;
+  /** `$APPIMAGE` */
+  appImage: string | null;
+  /** `$APPDIR` */
+  appDir: string | null;
+  /** the `is-packaged-app` file's text */
+  marker: string | null;
+  /** a test set the install type */
+  forced: boolean;
+};
+let install: Promise<Install> | null = null;
 /**
  * The AppImage's own replacement (decision 19), for this process only: after a restart the new
  * build runs and the offer is gone. `reason` says why the last attempt failed.
- * @type {{ stage: Stage, buildId: string | null, reason: string | null }}
  */
-let replacement = { stage: "none", buildId: null, reason: null };
+let replacement: { stage: Stage; buildId: string | null; reason: string | null } = {
+  stage: "none",
+  buildId: null,
+  reason: null,
+};
 /**
  * The build ID of the offer the last check in this process verified. Only such an offer is
  * installed: one restored from the pref `vimma.update.last`, which anyone can edit, waits for a
  * check (docs/security/16-update-check.md UP10).
  */
-let verifiedBuildId = /** @type {string | null} */ (null);
+let verifiedBuildId = null as string | null;
 /** The build ID the replacement under way is for. */
-let replacingFor = /** @type {string | null} */ (null);
+let replacingFor = null as string | null;
 /** The replacement under way, and the promise that resolves once its stage is known. */
-let replacing = /** @type {Promise<void> | null} */ (null);
-let replacingDecided = /** @type {Promise<void>} */ (Promise.resolve());
-/** @type {Set<() => void>} */
-const listeners = new Set();
+let replacing = null as Promise<void> | null;
+let replacingDecided = Promise.resolve() as Promise<void>;
+const listeners: Set<() => void> = new Set();
 let started = false;
-/** @type {number | null} */
-let firstTimer = null;
-/** @type {((subject: unknown, topic: string) => void) | null} */
-let firstWindow = null;
-/** @type {number | null} */
-let pollTimer = null;
+let firstTimer: number | null = null;
+let firstWindow: ((subject: unknown, topic: string) => void) | null = null;
+let pollTimer: number | null = null;
 /** Firefox's updater as this module uses it; a test replaces it (automation only). */
-let firefoxForTest = /** @type {FirefoxUpdater | null} */ (null);
+let firefoxForTest = null as FirefoxUpdater | null;
 /** The check `:update` started through Firefox's updater: it runs while checks are held. */
 let askedCheck = false;
 /**
  * The verified offer's MAR URL and the URLs its download was redirected to: requests to them from
  * chrome with no browsing context go without cookies (decision 1).
- * @type {Set<string>}
  */
-let marUrls = new Set();
+let marUrls: Set<string> = new Set();
 /** When this session's `updates: off` notice started (decision 38), and its end's redraw. */
-let offSince = /** @type {number | null} */ (null);
-/** @type {number | null} */
-let offTimer = null;
+let offSince = null as number | null;
+let offTimer: number | null = null;
 
 function inAutomation() {
   return Cu.isInAutomation === true;
@@ -249,8 +259,8 @@ function offFrom() {
   return held ? "config-errors" : configCheck === false ? "config" : "pref";
 }
 
-/** @param {{ asked?: boolean }} [options]  asked: the user typed `:update` */
-function enabled({ asked = false } = {}) {
+/** @param options  asked: the user typed `:update` */
+function enabled({ asked = false }: { asked?: boolean } = {}) {
   return updatesEnabled({
     pref: Services.prefs.getBoolPref(ENABLED_PREF, true),
     config: configCheck === null ? null : { check: configCheck },
@@ -272,14 +282,13 @@ function installInfo() {
   return install;
 }
 
-/** @returns {Promise<Install>} */
-async function detectInstall() {
+async function detectInstall(): Promise<Install> {
   const gre = Services.dirsvc.get("GreD", Ci.nsIFile).path;
   const appImage = Services.env.get("APPIMAGE") || null;
   const appDir = Services.env.get("APPDIR") || null;
   const forced = inAutomation() ? Services.prefs.getStringPref(TEST_TYPE_PREF, "") : "";
   if (forced) {
-    const type = /** @type {InstallType} */ (forced);
+    const type = forced as InstallType;
     return { type, installDir: gre, appImage, appDir, marker: null, forced: true };
   }
   // A build run from its objdir has no omni.ja: the chrome files are loose links into the
@@ -300,14 +309,11 @@ async function detectInstall() {
  * Which package repositories are set up (spec package-repositories, decision 18), for a `.deb`
  * or `.rpm` only: whether each fixed file exists, never what it holds. Read at each look, so a
  * repository set up while Vimma runs counts at the next `:update`.
- * @param {InstallType} type
- * @returns {Promise<Repositories>}
  */
-async function repositories(type) {
+async function repositories(type: InstallType): Promise<Repositories> {
   if (type !== "deb" && type !== "rpm") return {};
   const root = testRepoRoot();
-  /** @param {string} path */
-  const exists = (path) => IOUtils.exists(`${root}${path}`).catch(() => false);
+  const exists = (path: string) => IOUtils.exists(`${root}${path}`).catch(() => false);
   const [apt, dnf, zypper] = await Promise.all([
     exists(REPOSITORY_FILES.apt),
     exists(REPOSITORY_FILES.dnf),
@@ -319,19 +325,15 @@ async function repositories(type) {
 /**
  * Whether the pacman package runs on Omarchy (#1550): whether OMARCHY_UPDATE_FILE exists, never
  * what it holds. Read at each look, like the repository files, and under the same test root.
- * @param {InstallType} type
- * @returns {Promise<boolean>}
  */
-async function onOmarchy(type) {
+async function onOmarchy(type: InstallType): Promise<boolean> {
   if (type !== "pacman") return false;
   const root = testRepoRoot();
   return IOUtils.exists(`${root}${OMARCHY_UPDATE_FILE}`).catch(() => false);
 }
 
-/** @returns {PinnedKey[]} */
-function pinnedKeys() {
-  /** @type {PinnedKey[]} */
-  const keys = [...UPDATE_KEYS];
+function pinnedKeys(): PinnedKey[] {
+  const keys: PinnedKey[] = [...UPDATE_KEYS];
   if (inAutomation()) {
     try {
       keys.push(...JSON.parse(Services.prefs.getStringPref(TEST_KEYS_PREF, "[]")));
@@ -353,9 +355,8 @@ function channel() {
 /**
  * The manifest URL from the pref, with only %BUILD_TARGET% and %CHANNEL% filled in; any other
  * placeholder, or a scheme other than https (http on a test host in automation), is refused.
- * @returns {string}
  */
-function manifestUrl() {
+function manifestUrl(): string {
   const template = Services.prefs.getStringPref(URL_PREF, "");
   const url = template.replace(/%(\w+)%/g, (whole, name) => {
     if (!ALLOWED_PLACEHOLDERS.has(name)) {
@@ -370,33 +371,38 @@ function manifestUrl() {
   return url;
 }
 
-/**
- * Firefox's updater, as far as this module uses it.
- * @typedef {object} FirefoxUpdater
- * @property {boolean} usable  built in (MOZ_UPDATER) and not turned off (a policy, tests)
- * @property {boolean} canApply  Vimma can write the install directory (Behaviour 2)
- * @property {(buildId: string) => Stage} stage  how far it got with that build
- * @property {boolean} busy  a download is under way or an update is in place: Firefox checks no
- *   further until it is applied
- * @property {(asked: boolean) => Promise<unknown>} check  checks now, and downloads what it
- *   offers as Firefox's own background check does; `asked`: `:update`, which runs while checks
- *   are held
- */
+/** Firefox's updater, as far as this module uses it. */
+export type FirefoxUpdater = {
+  /** built in (MOZ_UPDATER) and not turned off (a policy, tests) */
+  usable: boolean;
+  /** Vimma can write the install directory (Behaviour 2) */
+  canApply: boolean;
+  /** how far it got with that build */
+  stage: (buildId: string) => Stage;
+  /**
+   * a download is under way or an update is in place: Firefox checks no further until it is
+   * applied
+   */
+  busy: boolean;
+  /**
+   * checks now, and downloads what it offers as Firefox's own background check does; `asked`:
+   * `:update`, which runs while checks are held
+   */
+  check: (asked: boolean) => Promise<unknown>;
+};
 
 /**
  * One of Firefox's updater's classes, which only a build with MOZ_UPDATER has: callers check
  * `has` in firefox() first.
- * @param {"service" | "manager" | "checker"} name
  */
-function updaterClass(name) {
-  const contract = /** @type {const} */ (`@mozilla.org/updates/update-${name};1`);
+function updaterClass(name: "service" | "manager" | "checker") {
+  const contract = `@mozilla.org/updates/update-${name};1` as const;
   const found = Cc[contract];
   if (!found) throw new Error(`${contract} is missing: a build without MOZ_UPDATER`);
   return found;
 }
 
-/** @returns {FirefoxUpdater} */
-function firefox() {
+function firefox(): FirefoxUpdater {
   if (firefoxForTest && inAutomation()) return firefoxForTest;
   const has = !!lazy.AppConstants.MOZ_UPDATER && "@mozilla.org/updates/update-service;1" in Cc;
   const aus = () => updaterClass("service").getService(Ci.nsIApplicationUpdateService);
@@ -468,7 +474,7 @@ function runningVersion() {
  * The running build is newer than or equal to `offer` (it was installed since), or is the Vimma
  * version it offers: as judgeManifest, a build never offers its own version (#563).
  */
-function alreadyHave(/** @type {Offer} */ offer) {
+function alreadyHave(offer: Offer) {
   if (offer.displayVersion === runningVersion()) return true;
   const order = Services.vc.compare(offer.appVersion, Services.appinfo.version);
   return order < 0 || (order === 0 && BigInt(offer.buildId) <= BigInt(Services.appinfo.appBuildID));
@@ -512,9 +518,8 @@ function load() {
 
 /**
  * Ends a check: logs what went wrong, keeps the result, tells the status bars.
- * @param {Partial<UpdateState>} next
  */
-function finish(next) {
+function finish(next: Partial<UpdateState>) {
   const now = Date.now();
   const answered = next.outcome === "current" || next.outcome === "offer";
   state = { ...state, ...next, checkedAt: now, okAt: answered ? now : state.okAt };
@@ -532,19 +537,15 @@ const TOO_LARGE = "manifest: the response is larger than 256 KiB";
  * The response body as text, or null past MAX_RESPONSE_BYTES (decision 32). The cap counts the
  * bytes fetch hands over, which are already decompressed, so a gzip or brotli bomb stops there
  * too; the rest is never read.
- * @param {Response} response
- * @param {AbortController} abort
- * @returns {Promise<string | null>}
  */
-async function readCapped(response, abort) {
+async function readCapped(response: Response, abort: AbortController): Promise<string | null> {
   const length = Number(response.headers.get("Content-Length") ?? "0");
   if (length > MAX_RESPONSE_BYTES) {
     abort.abort();
     return null;
   }
-  const reader = /** @type {ReadableStream<Uint8Array>} */ (response.body).getReader();
-  /** @type {Uint8Array[]} */
-  const chunks = [];
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -566,13 +567,12 @@ async function readCapped(response, abort) {
   return new TextDecoder().decode(bytes);
 }
 
-/** @param {boolean} asked  a check typed in person (`:update`) */
-async function runCheck(asked) {
+/** @param asked  a check typed in person (`:update`) */
+async function runCheck(asked: boolean) {
   const where = await installInfo();
   if (!enabled({ asked })) return finish({ outcome: "off", reason: null, offer: null });
   if (where.type === "source") return finish({ outcome: "source", reason: null, offer: null });
-  /** @type {string} */
-  let text;
+  let text: string;
   // AbortSignal.timeout needs a window; a system module has none.
   const abort = new AbortController();
   const timer = lazy.setTimeout(() => abort.abort(), FETCH_TIMEOUT_MS);
@@ -602,7 +602,7 @@ async function runCheck(asked) {
     if (body === null) return refuse(TOO_LARGE);
     text = body;
   } catch (e) {
-    const why = /** @type {Thrown} */ (e)?.message ?? String(e);
+    const why = (e as Thrown)?.message ?? String(e);
     return finish({ outcome: "unreachable", reason: `the update host did not answer: ${why}` });
   } finally {
     lazy.clearTimeout(timer);
@@ -610,17 +610,15 @@ async function runCheck(asked) {
   return judge(text);
 }
 
-/** @param {string} reason */
-function refuse(reason) {
+function refuse(reason: string) {
   return finish({ outcome: "refused", reason, offer: null, refusals: state.refusals + 1 });
 }
 
 /**
  * Rules 1 to 4 (spec §4) on a manifest's text, for Vimma's own fetch and for Firefox's checker
  * alike; the result is kept and shown.
- * @param {string} text
  */
-async function judge(text) {
+async function judge(text: string) {
   const verified = await verifyManifest(text, pinnedKeys(), crypto.subtle);
   if (!verified.ok) return refuse(verified.reason);
   const parsed = parseManifest(verified.body);
@@ -664,9 +662,9 @@ async function judge(text) {
  * `:update` on a tarball that Firefox's updater updates: Firefox's own check, through the hook,
  * which keeps the result as Vimma's own check does. While a download is under way or an update
  * is in place, Firefox checks no further until it is applied, and neither does this.
- * @param {boolean} asked  a check typed in person (`:update`)
+ * @param asked  a check typed in person (`:update`)
  */
-async function firefoxCheck(asked) {
+async function firefoxCheck(asked: boolean) {
   if (!enabled({ asked })) return finish({ outcome: "off", reason: null, offer: null });
   const updater = firefox();
   if (updater.busy) {
@@ -682,8 +680,8 @@ async function firefoxCheck(asked) {
   return state;
 }
 
-/** @param {boolean} asked  a check typed in person (`:update`) */
-async function checkNow(asked) {
+/** @param asked  a check typed in person (`:update`) */
+async function checkNow(asked: boolean) {
   const where = await installInfo();
   return where.type === "tarball" && firefox().usable ? firefoxCheck(asked) : runCheck(asked);
 }
@@ -693,12 +691,11 @@ async function checkNow(asked) {
  * Only requests from chrome with no browsing context (Firefox's downloader) and only to a URL
  * the verified offer named, or a redirect from one, are touched; a page's own request to the
  * same URL is left as it is.
- * @param {unknown} subject  an http-on-* topic's, which is always an nsIHttpChannel
- * @param {string} topic
+ * @param subject  an http-on-* topic's, which is always an nsIHttpChannel
  */
-function onMarRequest(subject, topic) {
+function onMarRequest(subject: unknown, topic: string) {
   if (!marUrls.size) return;
-  const channel = /** @type {nsISupports} */ (subject).QueryInterface(Ci.nsIHttpChannel);
+  const channel = (subject as nsISupports).QueryInterface(Ci.nsIHttpChannel);
   if (!marUrls.has(channel.URI.spec)) return;
   const info = channel.loadInfo;
   if (!info.loadingPrincipal?.isSystemPrincipal || info.browsingContextID) return;
@@ -723,9 +720,8 @@ function onMarRequest(subject, topic) {
 /**
  * Firefox's updater did something with an update: the status bars show it, and a finished
  * download needs no more anonymous URLs (decision 1).
- * @param {unknown} _subject @param {string} topic
  */
-function onUpdaterTopic(_subject, topic) {
+function onUpdaterTopic(_subject: unknown, topic: string) {
   if (topic === "update-downloaded" || topic === "update-staged") marUrls = new Set();
   notify();
 }
@@ -734,9 +730,8 @@ function onUpdaterTopic(_subject, topic) {
  * The file's SHA-512 as lower-case hex. It is read in pieces (IOUtils reads off the main thread;
  * each piece is hashed on it), so an AppImage (about 110 MB) is never held in memory whole and
  * no single step blocks a window for long.
- * @param {string} path
  */
-async function sha512File(path) {
+async function sha512File(path: string) {
   const hash = Cc["@mozilla.org/security/hash;1"].createInstance(Ci.nsICryptoHash);
   hash.init(Ci.nsICryptoHash.SHA512);
   for (let offset = 0; ;) {
@@ -757,9 +752,8 @@ async function sha512File(path) {
  * Downloads `url` into `part`, which the caller created empty, anonymously, stopping past `size`
  * bytes or after STALL_MS without data. Every write is synced, so the file is on disk before
  * the rename makes it the AppImage.
- * @param {string} url @param {string} part @param {number} size
  */
-async function download(url, part, size) {
+async function download(url: string, part: string, size: number) {
   const abort = new AbortController();
   const started = Date.now();
   let complete = false;
@@ -768,8 +762,7 @@ async function download(url, part, size) {
     lazy.clearTimeout(stall);
     stall = lazy.setTimeout(() => abort.abort(), STALL_MS);
   };
-  /** @param {Uint8Array} bytes */
-  const write = (bytes) => IOUtils.write(part, bytes, { mode: "append", flush: true });
+  const write = (bytes: Uint8Array) => IOUtils.write(part, bytes, { mode: "append", flush: true });
   try {
     const response = await fetch(url, {
       credentials: "omit",
@@ -787,9 +780,8 @@ async function download(url, part, size) {
     if (length !== null && !response.headers.get("Content-Encoding") && Number(length) !== size) {
       throw new Error(`the download is ${length} bytes, the signed manifest says ${size}`);
     }
-    const reader = /** @type {ReadableStream<Uint8Array>} */ (response.body).getReader();
-    /** @type {Uint8Array[]} */
-    let pending = [];
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+    let pending: Uint8Array[] = [];
     let buffered = 0;
     let total = 0;
     const flush = async () => {
@@ -830,8 +822,7 @@ async function download(url, part, size) {
   }
 }
 
-/** @param {Partial<typeof replacement>} next */
-function setReplacement(next) {
+function setReplacement(next: Partial<typeof replacement>) {
   replacement = { ...replacement, ...next };
   if (replacement.reason) console.warn(`vimma: AppImage update: ${replacement.reason}`);
   notify();
@@ -842,9 +833,9 @@ function setReplacement(next) {
  * checked against the signed size and SHA-512, mode 0755, then renamed over the file. Anything
  * that fails leaves the AppImage as it was, removes the part file, and falls back to the steps
  * `:update` shows; the next check tries again.
- * @param {() => void} decided  called once the stage is known (pending, or done without a download)
+ * @param decided  called once the stage is known (pending, or done without a download)
  */
-async function replaceAppImage(decided) {
+async function replaceAppImage(decided: () => void) {
   const where = await installInfo();
   const offer = state.offer;
   if (where.type !== "appimage" || !offer || !enabled()) return;
@@ -882,7 +873,7 @@ async function replaceAppImage(decided) {
       return;
     }
   } catch (e) {
-    const why = /** @type {Thrown} */ (e)?.message ?? String(e);
+    const why = (e as Thrown)?.message ?? String(e);
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -891,18 +882,17 @@ async function replaceAppImage(decided) {
     return;
   }
   await removeLeftovers(plan.target);
-  /** @type {string} */
-  let part;
+  let part: string;
   try {
     // A name no other file has (createUniqueFile adds a number), created by this process alone:
     // a second Vimma running the same AppImage downloads into a file of its own.
     part = await IOUtils.createUniqueFile(
-      /** @type {string} */ (PathUtils.parent(plan.target)),
+      PathUtils.parent(plan.target) as string,
       PathUtils.filename(plan.part),
       0o600,
     );
   } catch (e) {
-    const why = /** @type {Thrown} */ (e)?.message ?? String(e);
+    const why = (e as Thrown)?.message ?? String(e);
     setReplacement({
       stage: "none",
       buildId: offer.buildId,
@@ -927,7 +917,7 @@ async function replaceAppImage(decided) {
     ours = false;
     setReplacement({ stage: "staged", buildId: offer.buildId, reason: null });
   } catch (e) {
-    const why = /** @type {Thrown} */ (e)?.message ?? String(e);
+    const why = (e as Thrown)?.message ?? String(e);
     setReplacement({ stage: "none", buildId: offer.buildId, reason: why });
   } finally {
     if (ours) await IOUtils.remove(part).catch(() => {});
@@ -937,10 +927,9 @@ async function replaceAppImage(decided) {
 /**
  * Removes part files next to `target` that a killed run left (older than STALE_PART_MS), so
  * they do not pile up at about 110 MB each.
- * @param {string} target
  */
-async function removeLeftovers(target) {
-  const dir = /** @type {string} */ (PathUtils.parent(target));
+async function removeLeftovers(target: string) {
+  const dir = PathUtils.parent(target) as string;
   const children = await IOUtils.getChildren(dir).catch(() => []);
   for (const path of children) {
     if (!/^\.vimma-update-\d+(?:-\d+)?\.AppImage(?:-\d+)?\.part$/.test(PathUtils.filename(path)))
@@ -956,9 +945,8 @@ async function removeLeftovers(target) {
  * How far the AppImage got with the offer shown now. An AppImage offer it has not tried yet
  * counts as pending, so the one-time message waits for the outcome instead of showing a
  * command the replacement is about to make unnecessary.
- * @returns {Stage}
  */
-function stage() {
+function stage(): Stage {
   const offer = state.offer;
   if (!offer) return "none";
   // Firefox's update service can throw (late in shutdown, a broken install). The status bar,
@@ -978,9 +966,9 @@ function stage() {
 
 /**
  * Starts the AppImage's replacement when one is due, one at a time.
- * @returns {Promise<void>} resolves once the stage is known, before any download ends
+ * @returns resolves once the stage is known, before any download ends
  */
-function maybeReplace() {
+function maybeReplace(): Promise<void> {
   if (knownType !== "appimage" || !state.offer) return Promise.resolve();
   // A newer offer arrived during an older one's download: its turn comes when that one ends.
   if (replacing && replacingFor !== state.offer.buildId) {
@@ -989,8 +977,7 @@ function maybeReplace() {
   }
   if (!replacing) {
     replacingFor = state.offer.buildId;
-    /** @type {() => void} */
-    let decided = () => {};
+    let decided: () => void = () => {};
     replacingDecided = new Promise((resolve) => {
       decided = resolve;
     });
@@ -1068,9 +1055,8 @@ export const VimmaUpdates = {
 
   /**
    * `[updates]` of the config in force (ConfigHost, through core updatesCheckAfterRead).
-   * @param {{ check: boolean, held?: boolean }} updates
    */
-  configure(updates) {
+  configure(updates: { check: boolean; held?: boolean }) {
     const heldNow = updates.held === true;
     if (configCheck === updates.check && held === heldNow) return;
     configCheck = updates.check;
@@ -1084,11 +1070,10 @@ export const VimmaUpdates = {
 
   /**
    * Checks now (`:update`, the timer), one check at a time.
-   * @param {{ asked?: boolean }} [options]  asked: `:update`, which runs while checks are held
-   *   for an unreadable config.toml (decision 31); the AppImage's own replacement still waits
-   * @returns {Promise<UpdateState>}
+   * @param options  asked: `:update`, which runs while checks are held for an unreadable
+   *   config.toml (decision 31); the AppImage's own replacement still waits
    */
-  check({ asked = false } = {}) {
+  check({ asked = false }: { asked?: boolean } = {}): Promise<UpdateState> {
     running ??= checkNow(asked)
       .then(async (result) => {
         await maybeReplace();
@@ -1104,9 +1089,8 @@ export const VimmaUpdates = {
    * UpdateService-sys-mjs.patch, as Firefox's checker starts a check: false ends it as not
    * allowed, before any request, while checks are off (or held, unless `:update` asked) and on a
    * build run from its objdir (decision 28), as it ends one an enterprise policy forbids.
-   * @returns {boolean}
    */
-  allowCheck() {
+  allowCheck(): boolean {
     // Until the install type and config.toml are known, an objdir build or a `check = false`
     // could not be told apart: no request yet (Firefox's timer asks again). `:update` waits for
     // both before it checks.
@@ -1131,9 +1115,9 @@ export const VimmaUpdates = {
    * uncompressed and stops past MAX_RESPONSE_BYTES (decision 32). XMLHttpRequest counts its
    * progress in the bytes it received, so the body is not decoded: a compressed answer then
    * fails the signature instead of growing in memory.
-   * @param {XMLHttpRequest} request  opened, not sent
+   * @param request  opened, not sent
    */
-  beforeCheck(request) {
+  beforeCheck(request: XMLHttpRequest) {
     // open() made the channel; a request without one fails the check.
     if (!request.channel) throw new Error("the update check's request is not open");
     const channel = request.channel.QueryInterface(Ci.nsIHttpChannel);
@@ -1165,10 +1149,9 @@ export const VimmaUpdates = {
    * UpdateService-sys-mjs.patch, before Firefox parses the answer: the rules of Vimma's own
    * check (rules 1 to 4). Throws on any failure, so Firefox's check fails as for a malformed
    * file; true when a newer build is offered, false when none is (Firefox then offers nothing).
-   * @param {XMLHttpRequest} request  loaded
-   * @returns {Promise<boolean>}
+   * @param request  loaded
    */
-  async verify(request) {
+  async verify(request: XMLHttpRequest): Promise<boolean> {
     if (request.status !== 200) {
       const reason =
         request.status === 404
@@ -1179,7 +1162,7 @@ export const VimmaUpdates = {
     }
     const text = request.responseText;
     const result = text.length > MAX_RESPONSE_BYTES ? refuse(TOO_LARGE) : await judge(text);
-    if (result.outcome === "refused") throw new Error(/** @type {string} */ (result.reason));
+    if (result.outcome === "refused") throw new Error(result.reason as string);
     return result.outcome === "offer";
   },
 
@@ -1189,16 +1172,14 @@ export const VimmaUpdates = {
    * apart from one another instance holds (core updaterBlock, #2232). Write access is tested
    * only when Firefox reports another instance (the lock failed, or another instance of this
    * install runs): with the lock free, Firefox's own check goes on as before.
-   * @param {nsIApplicationUpdateService} aus
-   * @returns {"unwritable" | "other-instance" | null}
    */
-  updaterBlock(aus) {
+  updaterBlock(aus: nsIApplicationUpdateService): "unwritable" | "other-instance" | null {
     const otherInstance = aus.isOtherInstanceHandlingUpdates;
     return updaterBlock({ otherInstance, writable: !otherInstance || aus.canUsuallyApplyUpdates });
   },
 
-  /** The status bar's update segment (core updateNotice), or null. @returns {UpdateNotice | null} */
-  notice() {
+  /** The status bar's update segment (core updateNotice), or null. */
+  notice(): UpdateNotice | null {
     if (!knownType) return null;
     const on = enabled();
     const off = offNotice({
@@ -1275,9 +1256,8 @@ export const VimmaUpdates = {
   /**
    * `$APPIMAGE` when this Vimma is the AppImage it names, else null: what `:restart` starts
    * again (core ownAppImage, the replacement's own rule).
-   * @returns {Promise<string | null>}
    */
-  async ownAppImage() {
+  async ownAppImage(): Promise<string | null> {
     await installInfo();
     return this.ownAppImageNow;
   },
@@ -1316,8 +1296,8 @@ export const VimmaUpdates = {
     };
   },
 
-  /** @param {() => void} fn  called after every check and configure */
-  addListener(fn) {
+  /** @param fn  called after every check and configure */
+  addListener(fn: () => void) {
     listeners.add(fn);
     return () => listeners.delete(fn);
   },
@@ -1335,9 +1315,8 @@ export const VimmaUpdates = {
 
   /**
    * Test-only (automation): Firefox's updater as this module sees it, or null for the real one.
-   * @param {FirefoxUpdater | null} fake
    */
-  _setFirefox(fake) {
+  _setFirefox(fake: FirefoxUpdater | null) {
     firefoxForTest = fake;
     notify();
   },
