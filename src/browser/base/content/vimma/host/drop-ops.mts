@@ -2,12 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// `:drop <pattern> [url]` (docs/specs/drop.md): go to the tab that already shows a site, or open
-// it in a new tab. Core drop.ts checks the text and picks the tab; this gathers tab search's
-// open rows of every window on this side of the private line, goes to the winner as Enter in
-// tab search does, or opens the URL through `:tabnew`'s path in the workspace a route names.
+// `:drop <pattern> [url]` and `:drop <bookmark title> [url]` (docs/specs/drop.md): go to the tab
+// that already shows a site, or open it in a new tab. Core drop.ts checks the text, finds the
+// bookmark a title names and picks the tab; this gathers tab search's open rows of every window
+// on this side of the private line, goes to the winner as Enter in tab search does, or opens the
+// URL through `:tabnew`'s path in the workspace a route names.
 
+import { bookmarkOpenItems } from "../core/bookmark-open.mjs";
 import {
+  dropBookmark,
+  dropBookmarkTarget,
   dropMissText,
   dropNotUrlText,
   dropOpenable,
@@ -17,12 +21,14 @@ import {
 import { PRIVATE_NAME } from "../core/privatews.mjs";
 import { WorkspaceRouter } from "../workspaces/WorkspaceRouter.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
+import { pageSeen } from "./bookmark-actions.mjs";
+import { fetchBookmark, loadAllBookmarks } from "./bookmark-ops.mjs";
 import { gotoItems, pickerWorkspaces, tabById } from "./goto.mjs";
 import { isPrivateWorkspace } from "./private-ops.mjs";
 import { BLOCKED_URL_TEXT, openUrl } from "./tab-ops.mjs";
 import { goToTab } from "./tab-search.mjs";
 
-import type { DropCandidate } from "../core/drop.mjs";
+import type { DropBookmark, DropCandidate } from "../core/drop.mjs";
 import type { WindowState } from "./VimmaHost.sys.mjs";
 
 const isBrowserWindow = (w: BrowserWindow) =>
@@ -72,7 +78,8 @@ function candidates(win: BrowserWindow) {
 /**
  * `tab.drop` with its text: a match is selected and left as it is (decision 4); a miss opens
  * the URL in a new tab in front (decision 5), in the workspace a `[[routes]]` rule names for it
- * (decision 18). Errors are said before any tab is looked for (decision 20).
+ * (decision 18). Errors are said before any tab is looked for (decision 20). Text that is not a
+ * URL is a bookmark's title (decision 15), looked up in Places first.
  */
 export function dropTab(s: WindowState, text: string) {
   const parsed = parseDrop(text);
@@ -84,23 +91,100 @@ export function dropTab(s: WindowState, text: string) {
     s.notice.show(parsed.message, { error: true });
     return;
   }
+  if (parsed.kind === "title") {
+    dropByTitle(s, parsed.title, parsed.open).catch((e) => {
+      console.error("vimma: drop could not read the bookmarks", e);
+      s.notice.show(`drop: ${e?.message ?? e}`, { error: true });
+    });
+    return;
+  }
+  goOrOpen(s, parsed.pattern, parsed.open);
+}
+
+/**
+ * A title (Behaviour 9, 10): every bookmark is read afresh; one titled exactly `title` is gone to
+ * by its host and path (decision 21), several open the bookmark picker with the title as its
+ * query, where Enter drops to the chosen one; none, or a part of a title, is an error.
+ */
+async function dropByTitle(s: WindowState, title: string, open: string | null) {
+  const page = pageSeen(s.win);
+  const items = bookmarkOpenItems(await loadAllBookmarks());
+  const target = dropBookmarkTarget(items, title, open);
+  if (target.kind !== "pick") {
+    goToBookmark(s, target);
+    return;
+  }
+  // Read while the bookmarks loaded: another picker, the help or a prompt opened since keeps
+  // the keys, so this one stays shut rather than show over it (as `:bookmarkopen`'s).
+  const busy =
+    s.cmdline.isOpen || s.rename.isOpen || !!s.win.document.querySelector("dialog[open]");
+  if (busy) return;
+  const picker = s.bookmarkPicker;
+  picker.openWith(items, target.query, "tab", page, (id) => {
+    const listed = picker.row(id)?.listed;
+    dropToPicked(s, id, listed, open).catch((e) => {
+      console.error("vimma: drop could not read the bookmark", e);
+      s.notice.show(`drop: ${e?.message ?? e}`, { error: true });
+    });
+  });
+}
+
+/**
+ * Enter in the picker of a shared title: the bookmark read again by its guid, refused if it
+ * changed since it was listed (bookmark-open decision 6), then gone to as a single title is.
+ */
+async function dropToPicked(
+  s: WindowState,
+  guid: string,
+  listed: string | undefined,
+  open: string | null,
+) {
+  const bm = await fetchBookmark(guid);
+  if (!bm) {
+    s.notice.show("bookmark: it is no longer there", { error: true });
+    return;
+  }
+  if (listed !== undefined && bm.url !== listed) {
+    s.notice.show("bookmark: it changed since it was listed: pick it again", { error: true });
+    return;
+  }
+  goToBookmark(s, dropBookmark(bm.url, open));
+}
+
+/** A bookmark's target: its tab, its whole URL on a miss, or why not (a bookmarklet never runs). */
+function goToBookmark(s: WindowState, target: DropBookmark) {
+  if (target.kind === "refused") s.notice.show(BLOCKED_URL_TEXT, { error: true });
+  else if (target.kind === "error") s.notice.show(target.message, { error: true });
+  else goOrOpen(s, target.pattern, target.open, { literal: true });
+}
+
+/**
+ * Goes to the tab `pattern` picks, or opens `open` when none matches; `literal`: the pattern is
+ * a bookmark's address, whose `*` is no wildcard.
+ */
+function goOrOpen(
+  s: WindowState,
+  pattern: string,
+  open: string | null,
+  { literal = false }: { literal?: boolean } = {},
+) {
   const win = s.win;
   const { list, where, inPrivate } = candidates(win);
   const selected = [...where].find(([, v]) => v.tab === win.gBrowser.selectedTab)?.[0] ?? null;
-  const pick = pickDropTab(parsed.pattern, list, { selected, private: inPrivate });
+  const pick = pickDropTab(pattern, list, { selected, private: inPrivate, literal });
   if (pick.kind === "stay") return;
   if (pick.kind === "go") {
     const to = where.get(pick.id)!;
     goToTab(win, to.win, to.tabId);
     return;
   }
-  if (parsed.open === null) {
-    s.notice.show(dropMissText(parsed.pattern), { error: true });
+  if (open === null) {
+    s.notice.show(dropMissText(pattern), { error: true });
     return;
   }
-  const url = fixedUp(parsed.open);
+  const url = fixedUp(open);
   if (url === null) {
-    s.notice.show(dropNotUrlText(parsed.open), { error: true });
+    s.notice.show(dropNotUrlText(open), { error: true });
     return;
   }
   const userContextId = WorkspaceRouter.dropContainer(url, win);

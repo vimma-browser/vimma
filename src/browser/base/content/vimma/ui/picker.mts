@@ -1377,6 +1377,8 @@ export class BookmarkPicker extends GotoPicker {
   declare rows: BookmarkItem[];
   /** the page the picker was opened on */
   declare page: { browser: MozBrowser; uri: string } | null;
+  /** what Enter does with the row's guid in place of opening it: `:drop`'s (drop.md) */
+  declare choose: ((id: string) => void) | null;
 
   /**
    * @param win  a browser window
@@ -1390,6 +1392,12 @@ export class BookmarkPicker extends GotoPicker {
     this.where = "current";
     this.rows = [];
     this.page = null;
+    this.choose = null;
+  }
+
+  /** Enter's action, `choose` when the opener gave one. */
+  selecting(): (id: string) => void {
+    return this.choose ?? super.selecting();
   }
 
   /**
@@ -1401,18 +1409,21 @@ export class BookmarkPicker extends GotoPicker {
 
   /**
    * @param page  where a bookmarklet must still run
+   * @param choose  what Enter does with the row's guid, in place of opening it
    */
   openWith(
     items: BookmarkItem[],
     query: string,
     where: "current" | "tab",
     page: { browser: MozBrowser; uri: string },
+    choose: ((id: string) => void) | null = null,
   ) {
     if (this.isOpen) return;
     this.setRows(items);
     this.rows = items;
     this.where = where;
     this.page = page;
+    this.choose = choose;
     this.open({ query });
   }
 }

@@ -3,16 +3,23 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 /**
- * `:drop <pattern> [url]` (docs/specs/drop.md): go to the tab that already shows a site, or open
- * it. This module splits the text into its arguments, tells a URL from anything else, matches a
- * tab's address against a pattern, and picks the tab to go to; host/drop-ops.mts gathers the
- * tabs and goes or opens.
+ * `:drop <pattern> [url]` and `:drop <bookmark title> [url]` (docs/specs/drop.md): go to the tab
+ * that already shows a site, or open it. This module splits the text into its arguments, tells a
+ * URL from a title, finds the bookmark a title names, matches a tab's address against a pattern,
+ * and picks the tab to go to; host/drop-ops.mts gathers the tabs and bookmarks and goes or opens.
  */
 import { looksLikeUrl, refusedScheme } from "../page/pageurl.ts";
+import { bookmarksTitled } from "./bookmark-open.ts";
+import { bookmarkKind, bookmarkletDecision } from "./bookmarks.ts";
+
+import type { BookmarkItem } from "./bookmark-open.ts";
 
 export const DROP_TOO_MANY = "drop: takes a pattern and at most one URL to open";
 
-/** Behaviour 10: also the message for a title until bookmark titles come (delivery 2). */
+/** Behaviour 9: a bookmarklet is a script to run, not a page with a tab (decision 15). */
+export const DROP_BOOKMARKLET = "drop: a bookmarklet has no tab: :bookmarkopen runs it";
+
+/** Behaviour 10: text that is neither a URL nor exactly one bookmark's title. */
 export const dropNotUrlText = (text: string) =>
   `drop: "${text}" is not a URL or a bookmark's title`;
 
@@ -22,6 +29,8 @@ export const dropMissText = (pattern: string) => `drop: no tab matches "${patter
 export type DropParse =
   /** `open`: the URL a miss opens, null for a glob without a second argument (decision 13) */
   | { kind: "ok"; pattern: string; glob: boolean; open: string | null }
+  /** a bookmark's title (decision 15); `open`: the second argument, null without one */
+  | { kind: "title"; title: string; open: string | null }
   /** a `javascript:` or `data:` URL: the host says what `:open` says for one */
   | { kind: "refused" }
   | { kind: "error"; message: string };
@@ -38,25 +47,77 @@ export function dropSplit(text: string): string[] {
   return args;
 }
 
+/** Decision 14: one word that reads as a URL. Quoted text with a space is never one. */
+const isUrlText = (arg: string) => !/\s/.test(arg) && looksLikeUrl(arg);
+
 /**
  * The command's text checked as a whole before any tab is looked for (decision 20): too many
- * arguments, then the pattern, then the URL to open.
+ * arguments, then a refused scheme, then the URL to open, which must read as a URL (never a
+ * search, so a typo in a binding sends nothing to a search engine); a first argument that does
+ * not read as one is a bookmark's title (decision 15).
  */
 export function parseDrop(text: string): DropParse {
   const args = dropSplit(text);
   if (!args.length) return { kind: "error", message: ":drop needs an argument" };
   if (args.length > 2) return { kind: "error", message: DROP_TOO_MANY };
-  for (const arg of args) {
-    if (refusedScheme(arg)) return { kind: "refused" };
-    // Decision 14: one word that reads as a URL, never a search, so a typo in a binding sends
-    // nothing to a search engine. Quoted text with a space is a title (delivery 2), not a URL.
-    if (/\s/.test(arg) || !looksLikeUrl(arg)) {
-      return { kind: "error", message: dropNotUrlText(arg) };
-    }
+  if (args.some((arg) => refusedScheme(arg))) return { kind: "refused" };
+  const first = args[0]!;
+  const open = args[1] ?? null;
+  if (open !== null && !isUrlText(open)) return { kind: "error", message: dropNotUrlText(open) };
+  if (!isUrlText(first)) return { kind: "title", title: first, open };
+  const glob = first.includes("*");
+  return { kind: "ok", pattern: first, glob, open: open ?? (glob ? null : first) };
+}
+
+export type DropBookmark =
+  /** compare tabs with `pattern` taken literally, and open `open` on a miss */
+  | { kind: "ok"; pattern: string; open: string }
+  | { kind: "refused" }
+  | { kind: "error"; message: string };
+
+/**
+ * A stored bookmark's URL as `:drop`'s target (decision 21): tabs are compared with its host and
+ * path, without the query and the fragment, and a miss opens the whole URL, or the second
+ * argument when there is one. A bookmarklet is refused, never run (decision 15), and so is a
+ * bookmark of a scheme no bookmark opens from Vimma, with the bookmarks panel's words.
+ */
+export function dropBookmark(url: string, open: string | null): DropBookmark {
+  const kind = bookmarkKind(url);
+  if (kind === "bookmarklet") return { kind: "error", message: DROP_BOOKMARKLET };
+  if (refusedScheme(url)) return { kind: "refused" };
+  if (kind === "refused") {
+    // With bookmarklets off and a new tab as the place, the decision can only refuse: it never
+    // says run.
+    const d = bookmarkletDecision({ url, setting: "none", by: "user", where: "tab" });
+    return { kind: "error", message: `drop: ${d.kind === "refuse" ? d.text : url}` };
   }
-  const pattern = args[0]!;
-  const glob = pattern.includes("*");
-  return { kind: "ok", pattern, glob, open: args[1] ?? (glob ? null : pattern) };
+  const page = url.trim();
+  return { kind: "ok", pattern: page.replace(/[?#][\s\S]*$/, ""), open: open ?? page };
+}
+
+export type DropTitleTarget =
+  | (DropBookmark & { kind: "ok"; id: string })
+  | Exclude<DropBookmark, { kind: "ok" }>
+  /** several bookmarks share the title: the bookmark picker with it as the query */
+  | { kind: "pick"; query: string };
+
+/**
+ * What a title does (Behaviour 9, 10): exactly one bookmark with it, ignoring case and outer
+ * spaces as `:bookmarkopen` does, is gone to by dropBookmark; several open the picker; none,
+ * a part of a title included, is an error, because a binding's typo should say so rather than
+ * open a list (decision 15).
+ */
+export function dropBookmarkTarget(
+  items: readonly BookmarkItem[],
+  title: string,
+  open: string | null,
+): DropTitleTarget {
+  const exact = bookmarksTitled(items, title);
+  if (exact.length > 1) return { kind: "pick", query: title.trim() };
+  const one = exact[0];
+  if (!one) return { kind: "error", message: dropNotUrlText(title) };
+  const target = dropBookmark(one.listed, open);
+  return target.kind === "ok" ? { ...target, id: one.bookmarkId } : target;
 }
 
 const HTTP = /^(https?):\/\//i;
@@ -124,9 +185,14 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * before `/`, `?` or `#`, as a route's `url` does), each `*` standing for one or more characters
  * other than `/`, `?` and `#`.
  */
-export function dropMatches(pattern: string, url: string): boolean {
+export function dropMatches(
+  pattern: string,
+  url: string,
+  { literal = false }: { literal?: boolean } = {},
+): boolean {
   const p = dropAddress(pattern);
-  const body = p.split("*").map(escape).join("[^/?#]+");
+  // A bookmark's URL (decision 21) has no wildcard: a `*` in it is a character of the address.
+  const body = literal ? escape(p) : p.split("*").map(escape).join("[^/?#]+");
   const boundary = p.endsWith("/") ? "" : "(?=$|[/?#])";
   return new RegExp(`^${body}${boundary}`).test(dropAddress(url));
 }
@@ -166,14 +232,19 @@ export type DropPick = { kind: "go"; id: string } | { kind: "stay" } | { kind: "
  * then the most recently used, wins; when it is, the next match in the fixed order, wrapping, or
  * nothing with one match.
  * @param selected  the id of the selected tab of the window the command ran in
+ * @param literal  the pattern is a bookmark's address, with no wildcard (decision 21)
  */
 export function pickDropTab(
   pattern: string,
   candidates: readonly DropCandidate[],
-  { selected, private: inPrivate = false }: { selected: string | null; private?: boolean },
+  {
+    selected,
+    private: inPrivate = false,
+    literal = false,
+  }: { selected: string | null; private?: boolean; literal?: boolean },
 ): DropPick {
   const matches = candidates.filter(
-    (c) => !c.agent && !!c.private === inPrivate && dropMatches(pattern, c.url),
+    (c) => !c.agent && !!c.private === inPrivate && dropMatches(pattern, c.url, { literal }),
   );
   if (!matches.length) return { kind: "miss" };
   const ring = [...matches].sort((a, b) => a.ring - b.ring);
