@@ -363,7 +363,10 @@ WindowWorkspaces: TabOpen/TabSelect (switch or notice), location changes (hint)
    overrode it took them out of the workspace they were working in. Rules still send other
    programs' links to the right workspace, which is what `app` and `domain` rules are for. Opens
    a page starts stay in the opener's container (decision 3), and `:route move` stays the way to
-   move a tab to the workspace a rule names.
+   move a tab to the workspace a rule names. (Since changed: the tab `:drop` opens when no tab
+   matches is routed, as a link from another program with no program named, so a rule naming
+   the agent workspace is passed over, `app` rules and `default_workspace` do not apply, and a
+   private window is not routed; [drop](drop.md), decision 18.)
    - **Where:** `WorkspaceRouter.routeLinkIn` returns the container it is given and routes
      nothing; `firstTab` routes only a window whose single URL came from a command line (the
      cold start's `nsIArray`, or `fromExternal`) and leaves every other window to the workspace

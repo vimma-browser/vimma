@@ -32,6 +32,7 @@ import { AgentUi } from "./agent-ui.mjs";
 import { bookmarkContext, openBookmarkByTitle, quickAdd } from "./bookmark-actions.mjs";
 import { browserRunners, openSettings, xulElementById } from "./browser-ops.mjs";
 import { lastTabRule } from "./close-last-ops.mjs";
+import { dropTab } from "./drop-ops.mjs";
 import { ControlHost } from "./control-ops.mjs";
 import { HostServices } from "./host-services.mjs";
 import { copyModeRunners, yankLink } from "./copy-mode.mjs";
@@ -335,6 +336,9 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "hint.cancel": (s: WindowState) => host._cancelHints(s),
     "tab.new": (s: WindowState, _a, text: string | undefined) =>
       text ? openOrSay(s, text, "tab") : newTab(s.win),
+    // docs/specs/drop.md: the key alone asks for the pattern, as `:open`'s does for a URL.
+    "tab.drop": (s: WindowState, _a, text: string | undefined) =>
+      text ? dropTab(s, text) : s.cmdline.open("drop "),
     // `:tab N` passes N as typed: a typed command that does nothing reads as a typo, so it says
     // there is no such tab; `{N}gt` stays silent, as in Vim (m1-cmdline, issue #1302).
     "tab.next": (s: WindowState, a: Action, text: string | undefined) => {

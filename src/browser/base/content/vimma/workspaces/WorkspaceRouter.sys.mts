@@ -352,6 +352,19 @@ export const WorkspaceRouter = {
     return this.match(url, names, { external: true });
   },
 
+  /**
+   * `:drop`'s miss (docs/specs/drop.md, decision 18): the container of the workspace a rule names
+   * for `url`, matched as a link from another program with no program named, so a rule naming
+   * the agent workspace is passed over and an `app` rule does not match. Null when no rule does
+   * (the tab opens in the active workspace), and in a window no rule routes into or out of (a
+   * private window, a popup). `[routing] default_workspace` does not apply: a command has an
+   * active workspace to fall back on.
+   */
+  dropContainer(url: string, win: Window | null): number | null {
+    if (unroutable(win)) return null;
+    return notAgent(this.match(fixup(url), [], { external: true })?.workspace.userContextId);
+  },
+
   /** The most recent link from another program: its names and what it matched, or null. */
   get lastLink() {
     return lastLink;

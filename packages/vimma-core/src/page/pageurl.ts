@@ -160,9 +160,10 @@ export function classifyClipboard(raw: string): ClipboardOpen {
 
 /**
  * One word that a browser would load: it has a scheme (`https:`, `about:`, `localhost:3000`),
- * or a dot between characters (`example.com`, `bücher.example/path`).
+ * or a dot between characters (`example.com`, `bücher.example/path`). `:drop` takes the same
+ * test (docs/specs/drop.md, decision 14).
  */
-function looksLikeUrl(word: string) {
+export function looksLikeUrl(word: string) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(word)) return true;
   // Stryker disable next-line StringLiteral: split always gives at least one part
   const host = word.split(/[/?#]/, 1)[0] ?? "";

@@ -75,6 +75,8 @@ group("Tabs", [
   ["restore_tab", "tab.restore", "Reopen the last closed tab"],
   // docs/specs/tab-sleep.md decision 15: no default key; `:sleep` and `z` in the side panel.
   ["sleep_tabs", "tab.sleep", "Put this workspace's tabs to sleep (:sleep; :sleep all, :sleep N)"],
+  // docs/specs/drop.md decision 3: no default key; a `:drop <url>` binding names the site.
+  ["drop_tab", "tab.drop", "Go to the tab showing a URL, else open it (:drop pattern [url])"],
   // docs/specs/tab-line.md: the tab line's labels, and the line itself.
   [
     "tabline_hint",

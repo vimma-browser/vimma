@@ -957,6 +957,36 @@ declare class Client {
   close(): void;
 }
 
+// tests/browser/head_vimma_drop.js
+
+declare const DropTest: {
+  WorkspaceStore: any;
+  until: (cond: () => unknown, msg: string) => Promise<unknown>;
+  def: (name: string) => ContainedWorkspace;
+  ww: (win?: BrowserWindow) => LiveWorkspaces;
+  activeName: (win?: BrowserWindow) => any;
+  noticeText: (win?: Window) => string;
+  clearNotice: (win?: Window) => void;
+  openAt: (
+    url: string,
+    {
+      win,
+      userContextId,
+    }?: {
+      win?: BrowserWindow;
+      userContextId?: number;
+    },
+  ) => Promise<MozTabbrowserTab>;
+  focusTab: (tab: MozTabbrowserTab) => Promise<void>;
+  runIn: (line: string, tab: MozTabbrowserTab) => Promise<void>;
+  nextTab: (win?: BrowserWindow) => Promise<MozTabbrowserTab>;
+  countOpens: () => {
+    readonly count: number;
+    stop(): void;
+  };
+  loadedUrl: (tab: MozTabbrowserTab) => Promise<string>;
+};
+
 // tests/browser/head_vimma_extension_frames.js
 
 declare const FRAME_ADDON_ID = "frames@vimma.test";

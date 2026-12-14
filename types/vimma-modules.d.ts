@@ -103,6 +103,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/defaults.mjs": typeof import("../src/browser/base/content/vimma/core/defaults.mjs");
   "chrome://browser/content/vimma/core/dispatcher.mjs": typeof import("../src/browser/base/content/vimma/core/dispatcher.mjs");
   "chrome://browser/content/vimma/core/downloads.mjs": typeof import("../src/browser/base/content/vimma/core/downloads.mjs");
+  "chrome://browser/content/vimma/core/drop.mjs": typeof import("../src/browser/base/content/vimma/core/drop.mjs");
   "chrome://browser/content/vimma/core/editable.mjs": typeof import("../src/browser/base/content/vimma/core/editable.mjs");
   "chrome://browser/content/vimma/core/escape.mjs": typeof import("../src/browser/base/content/vimma/core/escape.mjs");
   "chrome://browser/content/vimma/core/find.mjs": typeof import("../src/browser/base/content/vimma/core/find.mjs");
@@ -216,6 +217,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/copy-mode.mjs": typeof import("../src/browser/base/content/vimma/host/copy-mode.mts");
   "chrome://browser/content/vimma/host/dialog-keys.mjs": typeof import("../src/browser/base/content/vimma/host/dialog-keys.mts");
   "chrome://browser/content/vimma/host/download-ops.mjs": typeof import("../src/browser/base/content/vimma/host/download-ops.mts");
+  "chrome://browser/content/vimma/host/drop-ops.mjs": typeof import("../src/browser/base/content/vimma/host/drop-ops.mts");
   "chrome://browser/content/vimma/host/edit-keys.mjs": typeof import("../src/browser/base/content/vimma/host/edit-keys.mts");
   "chrome://browser/content/vimma/host/element-focus.mjs": typeof import("../src/browser/base/content/vimma/host/element-focus.mts");
   "chrome://browser/content/vimma/host/extension-frames.mjs": typeof import("../src/browser/base/content/vimma/host/extension-frames.mts");

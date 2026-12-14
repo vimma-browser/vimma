@@ -31,7 +31,7 @@ link targets for hints, which chrome must treat as untrusted.
   [`data_bookmarks_refuse_at_every_level`](../../tests/browser/browser_vimma_bookmarklets.js),
   [`a bookmarklet at %s, by the %s, %s → %j`](../../packages/vimma-core/test/bookmarklets.test.ts),
   [`data: and other schemes refuse at every level, for anyone, anywhere`](../../packages/vimma-core/test/bookmarklets.test.ts)
-- U4. `:open` and `:tabnew` **never** open `javascript:` or `data:` URLs, however disguised (case,
+- U4. `:open`, `:tabnew` and `:drop` **never** open `javascript:` or `data:` URLs, however disguised (case,
   tabs, newlines, leading controls, `view-source:`)
   ([#98](https://github.com/vimma-browser/vimma/issues/98)). No length cap applies to text typed there.
   A search alias or bookmark keyword at the start resolves as the URL bar resolves it
@@ -45,7 +45,13 @@ link targets for hints, which chrome must treat as untrusted.
   [`bookmark_keywords_work_and_refused_ones_never_run`](../../tests/browser/browser_vimma_search.js),
   [`a_keyword_page_never_inherits_the_current_page`](../../tests/browser/browser_vimma_search.js),
   [`a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed`](../../tests/browser/browser_vimma_search.js)
-- U5. Every Vimma open of text with the system principal (`p`, `P`, `:open`, `:tabnew`) **must**
+  `:drop` checks both its arguments before it looks for a tab, opens only text that reads as a
+  URL (a scheme, or a dot in the host), and resolves no keyword or alias, so its text never
+  becomes a search ([drop](../specs/drop.md), decision 14).
+  [`drop_refuses_javascript_and_data_urls`](../../tests/browser/browser_vimma_drop.js),
+  [`drop_never_searches_for_text`](../../tests/browser/browser_vimma_drop.js),
+  [`javascript: and data: patterns are refused`](../../packages/vimma-core/test/drop.test.ts)
+- U5. Every Vimma open of text with the system principal (`p`, `P`, `:open`, `:tabnew`, `:drop`) **must**
   refuse those schemes through one shared check (`refusedScheme`, `core/pageurl.mjs`); bookmarks
   and the socket's `open` go further and allow only http, https, file and about.
   [`refuses %j as %s`](../../packages/vimma-core/test/pageurl.test.ts),
