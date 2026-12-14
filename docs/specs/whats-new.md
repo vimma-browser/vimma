@@ -1,8 +1,9 @@
 # Spec: whats-new
 
-Status: accepted (Delivery 1 to 4 built: the rule in `whats-new.ts`, the pref, the notes
-bundled by `tools/whats-new/`, the page with `:whatsnew`, and the message with
-`[updates] whats_new`) · Area:
+Status: accepted (Delivery 1 to 5 built: the rule in `whats-new.ts`, the pref, the notes
+bundled by `tools/whats-new/`, the page with `:whatsnew`, the message with
+`[updates] whats_new`, and `:whatsnew` on by default; Delivery 6, the message on by default,
+waits for decision 13) · Area:
 `packages/vimma-core/src/updates/whats-new.ts` (new),
 `tools/whats-new/` (new, the build step that bundles the notes), `tools/release/changelog.ts`,
 `src/browser/base/content/vimma/updates/`, `host/update-ui.mts`, the `about:vimma-whatsnew` page
@@ -22,9 +23,9 @@ Engine paths are relative to `engine/` and were checked against Firefox 162.0
 After an update, Vimma says once that it is a new version and where its notes are, and
 `:whatsnew` shows what changed in every release since the one the profile last ran. The notes
 are part of the build, so reading them needs no network. One line of `config.toml` turns the
-message off. The feature is built behind `vimma.feature.whatsNew`, which stays `false` until
-releases come at most once a week, because a message after each of several releases a week is
-noise.
+message off. `:whatsnew` and its page are on by default. The message is held back by
+`vimma.feature.whatsNew`, which stays `false` until releases come at most once a week, because a
+message after each of several releases a week is noise (decision 16).
 
 ## Problem
 
@@ -44,8 +45,10 @@ noise.
 
 ## Behaviour
 
-Every behaviour below holds only while `vimma.feature.whatsNew` is `true`. While it is `false`,
-none of it shows: no message, no command, no page and no pref written. `[updates] whats_new` is
+The message (behaviour 3) and what a start decides and records (behaviours 2, 6, 8 and 10) hold
+only while `vimma.feature.whatsNew` is `true`. While it is `false`, a start shows no message and
+writes no pref; `:whatsnew` and its page (behaviours 4 and 5) are there either way, and the
+command records the seen version as behaviour 1 says (decision 16). `[updates] whats_new` is
 accepted in `config.toml` but does nothing, because `[updates]` refuses a key it does not know
 (it may be a misspelt `check`), so a file that sets it must load whether the flag is on or off.
 "Version" means Vimma's version (`AppConstants.MOZ_APP_VERSION_DISPLAY`, `0.1.31`), never the
@@ -195,7 +198,8 @@ Firefox version.
    that `main` stays releasable while the feature is built. Unlike other feature prefs, it is
    not removed by the pull request that finishes the feature, because what holds the feature
    back is the release cadence and not missing code; the pull request that turns it on removes
-   it (decision 13 is the condition).
+   it (decision 13 is the condition). Since Delivery 5 the pref holds back only the message
+   (decision 16).
 2. **A seen version in the profile, compared with the running version.** The trigger is
    `MOZ_APP_VERSION_DISPLAY` against the pref `vimma.whatsnew.seen`, because that is the one
    signal every install type gives (Research, "How Vimma updates"). Rejected: Firefox's
@@ -274,7 +278,7 @@ Firefox version.
     version and the link; highlights written for this page, because they are one more text
     to write, check and keep in step for every release. Such highlights can replace the lists
     later without changing the trigger.
-13. **The flag is turned on after four quiet weeks.** `vimma.feature.whatsNew` is turned on
+13. **The message is turned on after four quiet weeks.** `vimma.feature.whatsNew` is turned on
     when, for four weeks in a row, at most one release a week was published, not counting
     security releases (checked with `gh release list`), because the reason it is off is the
     number of releases, so the condition measures that, and four weeks show that the cadence
@@ -313,6 +317,25 @@ Firefox version.
     application, leaves the signal off and the milestone unsaved, and an existing profile that
     was always started that way is told nothing rather than a new one being told.
 
+16. **`:whatsnew` is on before the message.** `:whatsnew`, its completion, its help row and
+    `about:vimma-whatsnew` are there with the default prefs, and `vimma.feature.whatsNew` holds
+    back only the message after an update, because the release cadence that keeps the message
+    off (decision 13) does not apply to a page the user opens on purpose, and 0.1.32's release
+    notes listed the command while it was hidden. The pref keeps its name and its meaning for
+    the message, because a user who set it to `true` to try the feature keeps everything that
+    gave them, every `vimma.feature.*` pref still defaults to `false`
+    (`tools/test/feature-prefs.test.ts`), and the pull request that turns the message on still
+    removes one pref (decision 1). While the pref is off, a start decides nothing and writes no
+    seen version; only `:whatsnew` records one (behaviour 1), so that when the message is turned
+    on, a profile that never opened the page is told once as behaviour 10 says (decision 15),
+    and one that did is told about the releases since it last looked and no earlier ones.
+    Rejected: a new `vimma.feature.whatsNewNotice` for the message with
+    `vimma.feature.whatsNew` defaulting to `true`, because a user who had set the old pref to
+    `true` would lose the message, and a feature pref would default to `true`; recording the
+    running version at each start while the message is off, because no existing profile would
+    then hear of the notes when the message is turned on, and the page's first group would
+    leave out releases the user never read.
+
 ## Security and privacy
 
 - **No request.** The trigger reads two local values and the notes are in the build. Nothing is
@@ -350,7 +373,10 @@ Written first and seen to fail.
   version and the security mark, and fails on a changelog it cannot parse.
 - **Mochitest (`tests/browser/browser_vimma_whats_new.js`, and
   `browser_vimma_whats_new_message.js` for the message and `[updates] whats_new`):** with the
-  pref off, no message, no `:whatsnew` and no pref written; with it on and an older seen version, the message shows
+  default prefs, `:whatsn` completes to `whatsnew`, the help overlay and `about:vimma` list the
+  action, the command opens the page, and a start shows no message and writes no pref; with the
+  pref off, `:whatsnew` records the seen version and turning the message on replays nothing it
+  showed; with it on and an older seen version, the message shows
   once and not after a restart of the module; `:whatsnew` opens the page, selects it when
   open, and sets the seen version; the page renders a line holding `<script>` as text; no
   message in a private window; with the agent workspace active the message waits, and
@@ -364,23 +390,27 @@ Written first and seen to fail.
 
 ## Docs and changelog
 
-- `docs/guide.md`: a part of "Updates" on the message, `:whatsnew` and the setting; the
-  command in the command table; "Features at a glance" when the flag is turned on.
+- `docs/guide.md`: a part of "Updates" on `:whatsnew`, the command in the command table and a
+  line in "Features at a glance" when the command is turned on (Delivery 5); the message and
+  the setting when the message is turned on (Delivery 6).
 - `docs/config.md` and `defaults.toml` (generated): the `[updates]` key.
 - `docs/limits.md`: a Markdown link in a line shows as its text; 20 releases.
-- `CHANGELOG.md`: nothing while the flag is off; one hand-written line when it is turned on.
+- `CHANGELOG.md`: nothing while the feature is built; one hand-written line when the command is
+  turned on, and one when the message is.
 
 ## Delivery
 
-Each sub-PR is behind `vimma.feature.whatsNew` and independently mergeable.
+Sub-PRs 1 to 4 land behind `vimma.feature.whatsNew`; each sub-PR is independently mergeable.
 
 1. The pure rule in vimma-core and the pref, with its Vitest tests.
 2. The build step and the bundled JSON, with its tests and the `jar.mn` line.
 3. The page and `:whatsnew`, with the mochitest and screenshots.
 4. The message, the `config.toml` key and the generated config docs.
-5. Turning it on, once the condition of decision 13 holds: the pref and its reads go, and
-   the guide, limits and changelog line land.
+5. `:whatsnew` and its page on by default, the pref left to hold back the message
+   (decision 16), with the guide, limits and changelog line.
+6. The message on, once the condition of decision 13 holds: the pref and its reads go, and
+   the guide's part on the message and the setting, and a changelog line, land.
 
 ## Open questions
 
-None. The questions this spec raised are answered in Design, decisions 9 to 15.
+None. The questions this spec raised are answered in Design, decisions 9 to 16.

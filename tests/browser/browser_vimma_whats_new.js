@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/whats-new.md, Delivery 3: `:whatsnew` and about:vimma-whatsnew, behind
-// vimma.feature.whatsNew. The notes and the running version are the test's own, so that the page
-// does not change with every release.
+// Spec: docs/specs/whats-new.md, Delivery 3 and 5: `:whatsnew` and about:vimma-whatsnew, on with
+// the default prefs; vimma.feature.whatsNew holds back only the message after an update
+// (browser_vimma_whats_new_message.js). The notes and the running version are the test's own, so
+// that the page does not change with every release.
 
 "use strict";
 
@@ -103,17 +104,12 @@ async function pageOf(tab) {
 const headings = (doc) => [...doc.querySelectorAll("main h2")].map((h) => h.textContent?.trim());
 
 /**
- * The feature on, with this install type (behaviour 8: a source build lists its unreleased
- * lines); VimmaUpdates caches the type it found, so it looks again.
+ * This install type (behaviour 8: a source build lists its unreleased lines); VimmaUpdates caches
+ * the type it found, so it looks again.
  * @param {string} installType
  */
-async function featureOn(installType = "source") {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [FEATURE, true],
-      ["vimma.update.installType", installType],
-    ],
-  });
+async function installType(installType = "source") {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.update.installType", installType]] });
   VimmaUpdates._reset();
 }
 
@@ -155,34 +151,43 @@ add_task(async function setup() {
   });
 });
 
-add_task(async function with_the_feature_off_nothing_of_it_shows() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, false]] });
-  Services.prefs.setStringPref(SEEN, "0.2.7");
-  const count = gBrowser.tabs.length;
-  runCommand("whatsnew");
-  const error = /** @type {HTMLElement | null} */ (document.querySelector(".vimma-cmdline-error"));
-  await until(() => error && !error.hidden, "the command line says why");
-  Assert.stringContains(error?.textContent ?? "", 'not a command: "whatsnew"', "no :whatsnew");
+add_task(async function with_the_default_prefs_the_command_and_the_page_are_there() {
+  Assert.ok(!Services.prefs.prefHasUserValue(FEATURE), "the test runs with the default prefs");
+  Assert.equal(
+    Services.prefs.getDefaultBranch("").getBoolPref(FEATURE),
+    false,
+    "the message after an update stays off by default",
+  );
+  Assert.ok(Cc[CONTRACT], "about:vimma-whatsnew exists");
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString("whatsn");
+  const names = () =>
+    [...document.querySelectorAll("#vimma-cmdline [role=option] .vimma-cmdline-name")].map(
+      (n) => n.textContent,
+    );
+  await until(() => names().includes("whatsnew"), "`:whatsn` completes to whatsnew");
   EventUtils.synthesizeKey("KEY_Escape");
-  Assert.equal(gBrowser.tabs.length, count, "no tab opened");
-  Assert.equal(Services.prefs.getStringPref(SEEN), "0.2.7", "the seen version is left alone");
-  Assert.ok(!Cc[CONTRACT], "about:vimma-whatsnew does not exist");
-  Assert.ok(!(await helpShowsWhatsNew()), "ctrl+b ? lists no whats_new row");
+  Assert.ok(await helpShowsWhatsNew(), "ctrl+b ? lists the whats_new row");
   const data = await AboutVimma.collect(window);
   Assert.ok(
-    !data.bindings.some((b) => b.name === "whats_new"),
-    "about:vimma lists no whats_new action",
+    data.bindings.some((b) => b.name === "whats_new"),
+    "about:vimma lists the whats_new action",
   );
+  const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
+  runCommand("whatsnew");
+  const doc = await pageOf(await opened);
+  Assert.deepEqual(
+    [...doc.querySelectorAll("main h3 a")].map((a) => a.textContent),
+    ["0.3.1", "0.3.0", "0.2.7"],
+    "the page lists the release notes",
+  );
+  Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "behaviour 1: the notes were seen");
   await tidy();
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
-  // Set before the feature is on: turning it on lets the session read the seen version, as a
-  // start does, for the message after an update (Delivery 4).
   Services.prefs.setStringPref(SEEN, "0.2.7");
-  await featureOn();
-  Assert.ok(await helpShowsWhatsNew(), "ctrl+b ? lists whats_new while the feature is on");
+  await installType();
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
   runCommand("whatsnew");
   const tab = await opened;
@@ -259,7 +264,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
 });
 
 add_task(async function a_profile_from_before_the_feature_sees_the_running_release_first() {
-  await featureOn("tarball");
+  await installType("tarball");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
   runCommand("whatsnew");
   const doc = await pageOf(await opened);
@@ -273,8 +278,7 @@ add_task(async function a_profile_from_before_the_feature_sees_the_running_relea
 });
 
 add_task(async function web_content_and_agents_cannot_open_the_page() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
-  Assert.ok(Cc[CONTRACT], "the page exists while the feature is on");
+  Assert.ok(Cc[CONTRACT], "the page exists with the default prefs");
   const web = Services.scriptSecurityManager.createContentPrincipal(
     Services.io.newURI("https://example.com/"),
     {},
@@ -296,11 +300,9 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
     args: { url: PAGE },
   });
   Assert.deepEqual(open.errors, ["url scheme must be http or https"], "an agent cannot open it");
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_came_from() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
   const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
   const home = /** @type {ContainedWorkspace} */ (
@@ -328,12 +330,10 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
     });
     await tidy();
     await WorkspaceStore.deleteWorkspace(home.id, { confirmed: true });
-    await SpecialPowers.popPrefEnv();
   }
 });
 
 add_task(async function a_private_window_shows_no_seen_version_and_records_none() {
-  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   Services.prefs.setStringPref(SEEN, "0.2.7");
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   try {
@@ -351,6 +351,5 @@ add_task(async function a_private_window_shows_no_seen_version_and_records_none(
   } finally {
     await BrowserTestUtils.closeWindow(priv);
     await tidy();
-    await SpecialPowers.popPrefEnv();
   }
 });

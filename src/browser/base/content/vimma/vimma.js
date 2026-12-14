@@ -52,7 +52,7 @@
   );
   AboutVimma.register();
 
-  // about:vimma-whatsnew, which exists while vimma.feature.whatsNew is on (docs/specs/whats-new.md).
+  // about:vimma-whatsnew, the release notes `:whatsnew` opens (docs/specs/whats-new.md).
   const { AboutWhatsNew } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/about/AboutWhatsNew.sys.mjs",
   );

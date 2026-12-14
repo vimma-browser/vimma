@@ -107,6 +107,8 @@ What works today. Each line links to the section that explains it.
   - A short message announces each new version once. A security release asks once per session
     whether to show the update command and, once it is in place, whether to restart; `:restart`
     restarts into it.
+  - [`:whatsnew`](#updates) shows what changed in the newest releases, from notes built into
+    Vimma, with the ones since you last looked first.
 
 **Agents and scripts**
 
@@ -7389,6 +7391,7 @@ give the rest.
 | `:sitebind [--delete] key …`                                           | Gives the keys back to Vimma on this site; `--delete` also removes them from `config.toml` ([Keys a site keeps](#keys-a-site-keeps)).                                                                             |
 | `:bug`                                                                 | Opens `about:vimma` and copies its redacted report to the clipboard, for a bug report.                                                                                                                            |
 | `:update`                                                              | Checks for a newer Vimma now; when there is one, opens `about:vimma`'s Updates section with the exact commands ([Updates](#updates)).                                                                             |
+| `:whatsnew`                                                            | Opens the release notes of the newest releases, those since you last looked first ([Updates](#updates)).                                                                                                          |
 | `:restart`                                                             | Restarts Vimma; tabs come back, and an installed update applies. Asks first while private tabs are open ([Updates](#updates)).                                                                                    |
 
 A command whose action has no implementation says so for a moment, as its keys do.
@@ -7676,6 +7679,18 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
 - **`:update`** checks at once. When a newer version exists it opens `about:vimma` at its
   Updates section, with the exact commands for how you installed Vimma; otherwise it says
   `Vimma 0.1.0 is up to date`, or why the check failed.
+- **`:whatsnew`** opens `about:vimma-whatsnew`, the notes of the newest 20 releases, in a tab of
+  the current workspace, or selects that tab when it is open. The notes are part of Vimma, so
+  reading them sends no request and works offline. The releases since you last opened the page
+  come first, under one heading such as `Since 0.1.31` (the first time, the running release
+  comes first, under `This version`). Each release shows its date, the Firefox version it is
+  built on, the changes written for users, then its `Added`, `Changed` and `Fixed` lists, and
+  says on its heading when it fixes security issues. `j`, `k` and the other scroll keys move the
+  page, link hints follow its links to the project's releases and issues on GitHub, and the key
+  that closes a tab closes it. Run in the agent workspace, it opens the page in the workspace
+  you came from; in a private window the page groups nothing and records nothing. A short
+  message after an update that points to `:whatsnew` comes later, once releases come at most
+  once a week.
 - **The commands, by install:** each download fails on an HTTP error and goes over https only,
   and is checked against the SHA-512 the signed file gives for it (`sha512sum -c`) before
   anything is installed or replaced, so a file changed on the release page stops the command.
