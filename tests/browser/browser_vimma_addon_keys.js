@@ -164,7 +164,9 @@ add_task(async function a_command_the_add_on_no_longer_declares_runs_nothing_and
  * frame of its own (keys-menu@vimma.test, bound to ctrl+alt+9), and the fixture page with that
  * menu, focused in normal mode.
  */
-async function withKeysMenu(/** @type {(tab: MozTabbrowserTab, ext: any) => Promise<void>} */ fn) {
+async function withKeysMenu(
+  /** @type {(tab: MozTabbrowserTab, ext: ExtensionWrapper) => Promise<void>} */ fn,
+) {
   const MENU = "keys-menu@vimma.test";
   const ext = ExtensionTestUtils.loadExtension({
     useAddonManager: "permanent",
@@ -229,7 +231,7 @@ async function withKeysMenu(/** @type {(tab: MozTabbrowserTab, ext: any) => Prom
 
 /**
  * After the user's ctrl+alt+9, the menu's field has focus in insert mode, and a letter reaches it.
- * @param {MozTabbrowserTab} tab @param {any} ext @param {Promise<unknown>} ran
+ * @param {MozTabbrowserTab} tab @param {ExtensionWrapper} ext @param {Promise<unknown>} ran
  */
 async function menuTakesTheKeys(tab, ext, ran) {
   await ran;
