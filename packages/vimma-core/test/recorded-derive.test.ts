@@ -94,7 +94,7 @@ describe("RecordingShapes finds where a derived value comes from", () => {
 
   test("a header that echoes a cookie without a name, like any other cookie", () => {
     // Firefox writes a cookie without a name as its value alone (CookieCommons.cpp,
-    // ComposeCookieString); `=v` is one too, by RFC 6265bis's reading.
+    // ComposeCookieString); a part `=v` is read as one too, with the value after the `=`.
     for (const [a, b] of [
       [TOKEN, OTHER],
       [`=${TOKEN}`, `=${OTHER}`],
@@ -106,6 +106,19 @@ describe("RecordingShapes finds where a derived value comes from", () => {
       );
       expect(derivedOf(shapes), a).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "" } }]);
     }
+  });
+
+  test("a named cookie of the same value is named before the one without a name", () => {
+    // Firefox drops a cookie without a name once network.cookie.valueless_cookie is on again.
+    const shapes = record(add([["X-XSRF-TOKEN", TOKEN]], `${TOKEN}; XSRF-TOKEN=${TOKEN}`));
+    expect(derivedOf(shapes)).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } }]);
+  });
+
+  test("a name of a no-break space is not the cookie without a name", () => {
+    // Firefox trims only spaces and tabs around a name (CookieParser.cpp), so the jar holds
+    // this cookie under its own name, which is no token.
+    const shapes = record(add([["X-XSRF-TOKEN", TOKEN]], `sid=abc; \u00a0=${TOKEN}`));
+    expect(derivedOf(shapes)).toEqual([]);
   });
 
   test("a header that echoes a string field of an earlier reply of a read", () => {

@@ -4048,15 +4048,18 @@ kept as shop (:api record shop records it again)`, because a second service of o
 76. **A cookie without a name is a source like any other.** Firefox refuses a cookie whose
     name is empty by default (`network.cookie.valueless_cookie`, CookieValidation.cpp
     `CheckName`); with that pref off it keeps one (`Set-Cookie: =v`) and sends it as its value
-    alone (`v`, CookieCommons.cpp `ComposeCookieString`), and RFC 6265bis reads `=v` in a
-    Cookie header as one too. A header or parameter that equalled such a cookie in every
+    alone (`v`, CookieCommons.cpp `ComposeCookieString`); a part `=v` of a Cookie header is
+    read as one too, with the value after the `=`. A header or parameter that equalled such a cookie in every
     request is described as `{ "cookie": "" }`, worded `cookie without a name` (behaviour 27,
     and `:api export`'s `The value of the cookie without a name.`), and read at call time from
     the jar's cookie named `""` under RA12's rules for any cookie: the call's container, its
     host and path, never an HttpOnly one. It is allowed because nothing sets it apart from a
     named cookie: a page's script reads and copies it as it does any other, and Firefox always
     writes a named cookie as `name=value`, so a part without `=` is that cookie and no other is
-    matched in its place. An empty part (`a=b;; v`) is no cookie. Rejected: refusing it as a
+    matched in its place. Only spaces and tabs are trimmed around a name, as Firefox's parser
+    trims, so a name of other white space is not read as `""`. An empty part (`a=b;; v`) is no
+    cookie. A named cookie of the same value is named first, because Firefox drops a cookie
+    without a name once the pref is on again. Rejected: refusing it as a
     name that is not a token, because which cookies may be sources rests on what a page's
     script can copy into a request, and it can copy this one.
 
