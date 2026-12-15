@@ -356,6 +356,22 @@ describe("the document", () => {
     ]);
   });
 
+  test("a cookie without a name is named as one", () => {
+    const doc = exported((d) => {
+      op(d, POST).derived = [{ header: "X-CSRF-Token", from: { cookie: "" } }];
+    });
+    expect(doc.paths["/api/basket/items"].post.parameters).toEqual([
+      {
+        name: "X-CSRF-Token",
+        in: "header",
+        required: true,
+        schema: { type: "string" },
+        description: "The value of the cookie without a name.",
+        "x-vimma-derived": { cookie: "" },
+      },
+    ]);
+  });
+
   test("a derived header the script-set names lack is still a parameter, once", () => {
     const doc = exported((d) => {
       op(d, POST).headers = ["x-csrf-token", "X-Other"];

@@ -470,6 +470,20 @@ describe("parameters", () => {
     expect(params([{ name: "session", in: "cookie", required: true }])?.params).toEqual([]);
   });
 
+  test("a required cookie parameter whose name is not printable and short drops the operation", () => {
+    // The rule of a path or query parameter's name (1 to 64 of letters, digits and `_.-[]$@:~`),
+    // although Vimma never sends a cookie parameter itself: an operation that needs a value under
+    // a name no line can show is not offered, whatever the value's place.
+    for (const name of ["bad name", "a".repeat(65), "", "ä", 5, undefined]) {
+      expect(params([{ name, in: "cookie", required: true }]), String(name)).toBeNull();
+      // Optional, it is only left out.
+      expect(params([{ name, in: "cookie" }])?.params, String(name)).toEqual([]);
+    }
+    for (const name of ["a".repeat(64), "sid", "a.b-c[0]$@:~"]) {
+      expect(params([{ name, in: "cookie", required: true }])?.params, name).toEqual([]);
+    }
+  });
+
   test("a query parameter named Idempotency-Key is not the header", () => {
     expect(params([{ name: "Idempotency-Key", in: "query" }])).not.toHaveProperty("idempotencyKey");
     expect(params([{ name: 5, in: "header" }, "x"])).not.toHaveProperty("idempotencyKey");

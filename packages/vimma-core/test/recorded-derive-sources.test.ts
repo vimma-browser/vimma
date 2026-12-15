@@ -183,8 +183,8 @@ describe("a header's cookie", () => {
     expect(fromCookie(`x="${TOKEN}"`)).toEqual([{ header: "X-Token", from: { cookie: "x" } }]);
   });
 
-  test("a part without a name and a value is no cookie", () => {
-    expect(fromCookie(TOKEN)).toBeUndefined();
+  test("a part without `=` is the cookie without a name (decision 76)", () => {
+    expect(fromCookie(TOKEN)).toEqual([{ header: "X-Token", from: { cookie: "" } }]);
   });
 
   test("the first of a name wins", () => {

@@ -2418,6 +2418,15 @@ What the runs show:
     operations, because Vimma cannot tell what a sentence claims, and a match on words would
     flag honest proposals and miss others, while the `(writes, asked)` list and the words
     `reads only, no token` already say what the service may do in Vimma's words.
+65. **A required cookie parameter whose name is not printable and short drops its operation.**
+    A cookie parameter is never listed, since the agent sets no cookie and a published
+    service's request carries none, but its name is held to the rule of a path or
+    query parameter's (1 to 64 letters, digits and `_.-[]$@:~`): an optional one that breaks
+    it is left out, and a required one leaves the operation out of the index, as a required
+    path or query parameter does. The rule is the same for every place, because an operation
+    that needs a value under a name no line can show is not one Vimma offers, whatever the
+    place. Rejected: skipping cookie parameters before their name is read, because the rule
+    would then hold for every place but one.
 
 ### A service entry made by an agent
 

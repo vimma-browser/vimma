@@ -41,8 +41,11 @@ export const MAX_DERIVED_CHARS = 4096;
  * space, so that no line break can start another header (as apis-file's header values).
  */
 const VALUE = new RegExp(`^[\\x21-\\x7e]{${MIN_DERIVED_CHARS},${MAX_DERIVED_CHARS}}$`);
-/** A cookie's name, an RFC 6265 token (recorded-description.ts's COOKIE_NAME). */
-const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{1,128}$/;
+/**
+ * A cookie's name, an RFC 6265 token or "" for a cookie without one, which is a source like any
+ * other (recorded-description.ts's COOKIE_NAME).
+ */
+const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{0,128}$/;
 /** One name of a field path (recorded-description.ts's PATH_PART). */
 const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /** The levels of a field path (DerivedValue). */
@@ -94,18 +97,26 @@ export const MAX_STORAGE_ITEM_CHARS = 64 * 1024;
 const isRecord = (value: unknown) =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** `text` without the spaces and tabs around it. */
+const blankTrim = (text: string) => text.replace(/^[ \t]+|[ \t]+$/g, "");
+
 /**
  * The cookies of a Cookie header's text, name to value; the first of a name wins, as a server
- * reading the header from the left does.
+ * reading the header from the left does. A cookie without a name is "": Firefox writes one as its
+ * value alone (CookieCommons.cpp, ComposeCookieString; it keeps one only with the pref
+ * network.cookie.valueless_cookie off), and a part `=v` is read as one, with the value after `=`.
+ * Only spaces and tabs are trimmed, as Firefox's parser trims a name (CookieParser.cpp), so that
+ * a name of other white space is never read as "".
  */
 function cookiesOf(text: string): Map<string, string> {
   const out: Map<string, string> = new Map();
   for (const pair of text.split(";")) {
     if (out.size >= MAX_COOKIES) break;
+    // An empty part (`a=b;; v`) is no cookie, and must not hide a later cookie without a name.
+    if (blankTrim(pair) === "") continue;
     const at = pair.indexOf("=");
-    if (at < 0) continue;
-    const name = pair.slice(0, at).trim();
-    let value = pair.slice(at + 1).trim();
+    const name = at < 0 ? "" : blankTrim(pair.slice(0, at));
+    let value = blankTrim(pair.slice(at + 1));
     if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
       value = value.slice(1, -1);
     }
@@ -590,12 +601,18 @@ export class DerivedTracker {
     param: boolean,
   ): DerivedParam["from"] | null {
     const sorted = [...candidates].sort();
+    // A named cookie comes before the one without a name, which Firefox drops once
+    // network.cookie.valueless_cookie is on again.
+    let nameless = false;
     for (const c of sorted) {
       const [kind, name] = c.split(SEP);
       if (kind !== "c") continue;
       const cookie = name!;
-      if (this.#cookieName(cookie)) return { cookie };
+      if (!this.#cookieName(cookie)) continue;
+      if (cookie !== "") return { cookie };
+      nameless = true;
     }
+    if (nameless) return { cookie: "" };
     // A page storage entry needs no call either (behaviour 71); never a header's source, since a
     // header taken from page storage is often a bearer credential.
     // Stryker disable next-line ArrayDeclaration: its one string is not of kind "s"
@@ -660,12 +677,14 @@ export class DerivedTracker {
 }
 
 /**
- * Behaviour 27's wording of a derived value's source: `cookie XSRF-TOKEN`, or
+ * Behaviour 27's wording of a derived value's source: `cookie XSRF-TOKEN` (`cookie without a
+ * name` for a cookie named ""), or
  * `field csrfToken of get-session`; behaviour 71's `field id of page storage sessions.grs on
  * www.shop.example`, or `page storage visitor on www.shop.example` for a whole entry.
  */
 const sourceText = (from: DerivedParam["from"]) => {
-  if ("cookie" in from) return `cookie ${from.cookie}`;
+  if ("cookie" in from)
+    return from.cookie === "" ? "cookie without a name" : `cookie ${from.cookie}`;
   if ("storage" in from) {
     const entry = `page storage ${from.storage} on ${from.host}`;
     return from.field === undefined ? entry : `field ${from.field} of ${entry}`;

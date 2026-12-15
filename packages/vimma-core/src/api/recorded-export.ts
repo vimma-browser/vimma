@@ -172,7 +172,7 @@ function headerParameter(name: string, derived: DerivedValue | undefined) {
     [
       "description",
       "cookie" in from
-        ? `The value of the cookie ${from.cookie}.`
+        ? `The value of the cookie ${from.cookie === "" ? "without a name" : from.cookie}.`
         : `The value of the field ${from.field} in the reply of ${from.operation}.`,
     ],
     [

@@ -532,13 +532,17 @@ to RA8 and RA12 hold as they are written.
   operation that carried it, its value equalled a cookie of that request or a string field of
   an earlier 2xx reply of another callable read of the site (on any of its hosts), whose shape
   already names that field, outside arrays and within three levels. Only a value of 8 to 4,096
-  printable characters without a space is matched. A cookie or field name that reads as data,
-  by the rule of RA5, is never named, and a read whose own value comes from another read is no
-  source, so a call fetches one read and never a chain. The values compared stay in the parent
+  printable characters without a space is matched. A cookie without a name (which Firefox keeps
+  only with `network.cookie.valueless_cookie` off, and sends as its value alone) is named `""`
+  and held to the same rules as any other cookie, here and at call time (recorded-apis
+  decision 76); an empty part of a Cookie header is no cookie. A cookie or field name that
+  reads as data, by the rule of RA5, is never named, and a read whose own value comes from
+  another read is no source, so a call fetches one read and never a chain. The values compared stay in the parent
   process's memory, bounded, only for operations the recording holds, until the recording's
   seen list is cleared.
   Tests (the description's half):
   [`a header that echoes a cookie of the same request`](../../packages/vimma-core/test/recorded-derive.test.ts),
+  [`a header that echoes a cookie without a name, like any other cookie`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a header that echoes a string field of an earlier reply of a read`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a header that matched once and not again is not derived`](../../packages/vimma-core/test/recorded-derive.test.ts),
   [`a field whose name reads as data is never named`](../../packages/vimma-core/test/recorded-derive.test.ts),
