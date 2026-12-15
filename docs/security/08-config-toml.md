@@ -780,15 +780,20 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   typed in full runs; only a name of the file's typed in full may take a built-in abbreviation's
   place. Each value is parsed whole when the file
   loads, under F14's rules, and a step that names one of the file's names is an error, so a name
-  **never** runs another: one name runs at most 16 commands, and a line of 16 steps at most 256. A name takes no argument. The names travel with the keymap they were loaded
-  with, so a file that fails keeps the names last loaded with the rest of that config, and
-  no page, agent tool or control command defines or reaches them; F1's writers do not write
+  **never** runs another, and a line or binding **must not** run more than 16 commands in all,
+  each name counted as its steps, so one key starts at most 16 commands. A name takes no
+  argument. The names travel with the keymap they were loaded with, so a file that fails keeps
+  the names last loaded with the rest of that config, and a clash that a later Vimma brings
+  fails the file as any F2 error does. No page, agent tool or agent-role control command defines
+  or reaches them; the full role's `send-keys` types into the command line as the user does,
+  within what `:control on` grants ([01-control-socket](01-control-socket.md)); F1's writers do not write
   `[commands]`, and `vimma_keys` reads Vimma's default keymap, which has none (F14).
   [`a name equal to a command, an alias or an action name is a config error naming the clash`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a name with an upper-case letter, a leading digit or 33 characters is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a built-in abbreviation wins over a user command's prefix`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a user command that names a user command is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a user command's bad step is a config error at its key`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a line runs at most 16 commands, counting each named command's steps`](../../packages/vimma-core/test/named-commands.test.ts),
   [`without the table the name is not a command, and a reload replaces the names`](../../packages/vimma-core/test/named-commands.test.ts),
   [`vimma_keys refuses a key bound to a named command, and never reads [commands]`](../../packages/vimma-core/test/named-commands.test.ts),
   [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.js).

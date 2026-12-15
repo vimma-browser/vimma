@@ -116,6 +116,27 @@ describe("a named command runs its chain", () => {
   });
 });
 
+describe("the 16-command limit", () => {
+  test("a line runs at most 16 commands, counting each named command's steps", () => {
+    const sixteen = Array.from({ length: 16 }, () => "tabline").join(" | ");
+    const big = { big: sixteen, two: "tabline | wsnext" };
+    expect(steps("big", { commands: big })).toHaveLength(16);
+    expect(chainError("big | tabline", { commands: big })).toMatchObject({
+      code: "chain-too-long",
+      message: "a chain runs at most 16 commands; this one has 17 with its named ones",
+    });
+    const eight = Array.from({ length: 8 }, () => "two").join(" | ");
+    expect(steps(eight, { commands: big })).toHaveLength(16);
+    expect(chainError(`${eight} | two`, { commands: big }).code).toBe("chain-too-long");
+    // A binding of too many is refused when config.toml loads.
+    expect(
+      errors(`[commands]\nbig = "${sixteen}"\n\n[modal.normal]\n"<C-p>" = ":big | tabline"\n`),
+    ).toEqual([
+      'modal.normal."<C-p>": a chain runs at most 16 commands; this one has 17 with its named ones',
+    ]);
+  });
+});
+
 describe("[commands] in config.toml", () => {
   test("is a top-level table, empty by default, and in the :config template", () => {
     expect(TOP_KEYS).toContain("commands");

@@ -114,7 +114,9 @@ Step 2, named commands (decision 17):
 17. A user command takes no argument: `:browse x` is the error `:browse takes no argument`.
 18. A user command's value is checked when the config loads, as a `:` binding's line is
     (behaviours 3 to 5). A step of it that names a user command **must** be a config error, so a
-    user command never runs another one.
+    user command never runs another one. A line or binding that uses user commands counts each
+    one as its steps against behaviour 5's limit, so one key or line still runs at most 16
+    commands (decision 4).
 19. Tab completes a user command's name, with its definition as the description. The overlay
     lists a key bound to `:browse` in "Commands", as any `:` binding.
 

@@ -801,6 +801,15 @@ function chainOf(line: string, options: ParseOptions, nested: boolean): ChainRes
     }
     steps.push(r);
   }
+  // Named commands count by their steps, so one line or key never runs more than CHAIN_LIMIT
+  // commands, however many names it holds (decision 4). Hidden commands are left out at run time
+  // only, so a binding checked at load may still meet a gone command then, as before.
+  if (steps.length > CHAIN_LIMIT) {
+    return chainFail(
+      "chain-too-long",
+      `a chain runs at most ${CHAIN_LIMIT} commands; this one has ${steps.length} with its named ones`,
+    );
+  }
   return Object.freeze({ kind: "run", steps: Object.freeze(steps) });
 }
 
