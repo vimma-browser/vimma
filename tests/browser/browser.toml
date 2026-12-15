@@ -54,6 +54,7 @@ support-files = [
   "file_vimma_hints_overlink.html",
   "file_vimma_hints_clipped.html",
   "file_vimma_hints_delegated.html",
+  "file_vimma_hints_table_rows.html",
   "file_vimma_consent.html",
 ]
 
