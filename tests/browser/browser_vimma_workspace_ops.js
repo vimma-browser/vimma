@@ -10,7 +10,8 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText
+   -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -34,7 +35,6 @@ const { ContextualIdentityService } = ChromeUtils.importESModule(
 
 const PAGE = "https://example.com/";
 const START = "chrome://browser/content/vimma/start/start.html";
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 const CMDLINE_INPUT_ID = "vimma-cmdline-input";
 
@@ -64,11 +64,6 @@ registerCleanupFunction(async () => {
     BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** ctrl+b, then `key`. @param {string} key @param {KeyEventOptions} [mods] */
 function prefix(key, mods = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
@@ -80,42 +75,27 @@ async function focusPage() {
   // A new workspace's home tab may still be swapping its initial about:blank for the start
   // page; a spawn into it then fails on a busy runner. Wait until it has loaded.
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
 }
 
 /** Waits for the selected tab (a new workspace's home tab) to show the start page. */
 function startPageLoaded() {
   const browser = gBrowser.selectedBrowser;
-  return until(
+  return waitUntil(
     () => browser.currentURI.spec === START && browser.contentDocument?.readyState === "complete",
     "the start page has loaded",
   );
 }
 
-/** `:line` Enter, from the selected page in normal mode. */
-/** @param {string} line */
-async function runCommand(line) {
-  await focusPage();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
-/** The prompt's question, without the space before the input. */
-const promptText = () =>
-  (
-    document.getElementById(PROMPT_ID)?.querySelector(".vimma-cmdline-prompt")?.textContent ?? ""
-  ).trim();
 
 /**
  * Waits for a tab of container `ucid` to have loaded `url`, and returns it.
  * @param {number} ucid @param {string} url
  */
 async function reopened(ucid, url) {
-  await until(
+  await waitUntil(
     () => tabsOf(ucid).some((t) => t.linkedBrowser.currentURI.spec === url),
     `${url} reopens in container ${ucid}`,
   );
@@ -156,8 +136,8 @@ function setCookie(/** @type {number} */ userContextId) {
 
 /** :wsnew `name`, waiting for the window to show it. @param {string} name */
 async function create(name) {
-  await runCommand(`wsnew ${name}`);
-  await until(() => def(name) && active() === def(name).id, `created and switched to ${name}`);
+  await runCommandLine(`wsnew ${name}`);
+  await waitUntil(() => def(name) && active() === def(name).id, `created and switched to ${name}`);
   await startPageLoaded();
   return def(name);
 }
@@ -169,8 +149,8 @@ add_task(async function the_last_workspace_cannot_be_closed() {
     ["main", "agent"],
     "only main (and the agent workspace) to begin with",
   );
-  await runCommand("wsdelete");
-  await until(() => /last workspace/.test(noticeText()), "the notice says why");
+  await runCommandLine("wsdelete");
+  await waitUntil(() => /last workspace/.test(shownNoticeText()), "the notice says why");
   Assert.ok(!promptOpen(), "nothing to confirm");
   Assert.ok(main(), "main stays");
 });
@@ -179,16 +159,16 @@ add_task(async function new_workspace_appears_in_cycling_the_bar_and_the_snapsho
   await focusPage();
   prefix("N", { shiftKey: true });
   const input = /** @type {HTMLInputElement | null} */ (document.getElementById(CMDLINE_INPUT_ID));
-  await until(() => input?.value === "wsnew ", "prefix+shift+n asks on the command line");
+  await waitUntil(() => input?.value === "wsnew ", "prefix+shift+n asks on the command line");
   EventUtils.sendString("shop");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => def("shop") && active() === def("shop").id, "shop is created and shown");
+  await waitUntil(() => def("shop") && active() === def("shop").id, "shop is created and shown");
   await startPageLoaded();
   const shop = def("shop");
   Assert.equal(shop.source, "runtime", "a runtime workspace");
   Assert.ok(identity(shop.userContextId), "with a container of its own");
-  await until(() => wsSegment() === "● 2:shop", "the bar shows it");
-  await until(
+  await waitUntil(() => wsSegment() === "● 2:shop", "the bar shows it");
+  await waitUntil(
     () => snapshot().workspaces?.some((/** @type {WorkspaceState} */ w) => w.id === shop.id),
     "the window's snapshot has it",
   );
@@ -196,13 +176,13 @@ add_task(async function new_workspace_appears_in_cycling_the_bar_and_the_snapsho
 
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(")", { shiftKey: true });
-  await until(() => active() === main().id, "ctrl+b ) wraps to main");
+  await waitUntil(() => active() === main().id, "ctrl+b ) wraps to main");
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(")", { shiftKey: true });
-  await until(() => active() === shop.id, "and ctrl+b ) comes back to shop");
+  await waitUntil(() => active() === shop.id, "and ctrl+b ) comes back to shop");
 
-  await runCommand("wsnew shop");
-  await until(() => /exists/.test(noticeText()), "a taken name is refused");
+  await runCommandLine("wsnew shop");
+  await waitUntil(() => /exists/.test(shownNoticeText()), "a taken name is refused");
   Assert.equal(
     WorkspaceStore.definitions.workspaces.filter(
       (/** @type {WorkspaceDefinition} */ w) => w.name === "shop",
@@ -212,11 +192,11 @@ add_task(async function new_workspace_appears_in_cycling_the_bar_and_the_snapsho
   );
 
   // A number is a place (`:wsmove 2`), so a name cannot be one.
-  await runCommand("wsnew 2");
-  await until(() => /digits/.test(noticeText()), "a name of digits only is refused");
+  await runCommandLine("wsnew 2");
+  await waitUntil(() => /digits/.test(shownNoticeText()), "a name of digits only is refused");
   Assert.ok(!def("2"), "no workspace named 2");
-  await runCommand("wsrename 7");
-  await until(() => /digits/.test(noticeText()), "and so is a rename to one");
+  await runCommandLine("wsrename 7");
+  await waitUntil(() => /digits/.test(shownNoticeText()), "and so is a rename to one");
   Assert.ok(def("shop"), "shop keeps its name");
 });
 
@@ -226,14 +206,14 @@ add_task(async function rename_shows_in_the_bar_and_renames_the_container() {
   await focusPage();
   prefix("W", { shiftKey: true });
   const input = /** @type {HTMLInputElement | null} */ (document.getElementById(CMDLINE_INPUT_ID));
-  await until(() => input?.value === "wsrename shop", "prefix+shift+w offers the name to edit");
+  await waitUntil(() => input?.value === "wsrename shop", "prefix+shift+w offers the name to edit");
   EventUtils.synthesizeKey("KEY_Escape");
   const chip = /** @type {HTMLElement} */ (document.getElementById("userContext-icons"));
   const chipLabel = () => document.getElementById("userContext-label")?.textContent;
   Assert.equal(chipLabel(), "shop", "the address bar's container label names the container");
 
-  await runCommand("wsrename market");
-  await until(() => wsSegment() === "● 2:market", "the bar shows the new name");
+  await runCommandLine("wsrename market");
+  await waitUntil(() => wsSegment() === "● 2:market", "the bar shows the new name");
   Assert.equal(def("market")?.id, shop.id, "same workspace, new name");
   Assert.equal(identity(shop.userContextId)?.name, "market", "the container is renamed too");
   // Issue #1272: Firefox restyles the container's tabs on a rename, not the address bar's label
@@ -241,7 +221,7 @@ add_task(async function rename_shows_in_the_bar_and_renames_the_container() {
   Assert.equal(chipLabel(), "market", "the address bar's container label follows at once");
   Assert.equal(chip.getAttribute("tooltiptext"), "market", "and its tooltip");
   Assert.ok(!chip.hidden, "the label stays shown");
-  await until(
+  await waitUntil(
     () =>
       snapshot().workspaces?.find((/** @type {WorkspaceState} */ w) => w.id === shop.id)?.name ===
       "market",
@@ -260,27 +240,27 @@ add_task(async function closing_asks_n_keeps_y_deletes_the_container_and_its_coo
 
   await focusPage();
   prefix("D", { shiftKey: true });
-  await until(promptOpen, "prefix+shift+d asks");
+  await waitUntil(promptOpen, "prefix+shift+d asks");
   Assert.equal(
-    promptText(),
+    shownPromptText(),
     'Close "market" (2 tabs) and delete its cookies and site data? y/N',
     "the question says what goes",
   );
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n closes the prompt");
+  await waitUntil(() => !promptOpen(), "n closes the prompt");
   Assert.ok(def("market"), "n keeps the workspace");
   Assert.equal(tabsOf(market.userContextId).length, 2, "and its tabs");
   for (const key of ["KEY_Escape", "KEY_Enter"]) {
-    await runCommand("wsdelete");
-    await until(promptOpen, `asked again, to answer ${key}`);
+    await runCommandLine("wsdelete");
+    await waitUntil(promptOpen, `asked again, to answer ${key}`);
     EventUtils.synthesizeKey(key);
-    await until(() => !promptOpen(), `${key} closes the prompt`);
+    await waitUntil(() => !promptOpen(), `${key} closes the prompt`);
     Assert.ok(def("market"), `${key} answers no`);
     Assert.equal(tabsOf(market.userContextId).length, 2, `${key} closes no tab`);
   }
 
-  await runCommand("wsdelete");
-  await until(promptOpen, ":wsdelete asks too");
+  await runCommandLine("wsdelete");
+  await waitUntil(promptOpen, ":wsdelete asks too");
   /** @type {string[]} every origin-attributes clear while deleting */
   const clears = [];
   const record = (
@@ -303,8 +283,8 @@ add_task(async function closing_asks_n_keeps_y_deletes_the_container_and_its_coo
     "only market's container is cleared",
   );
   Assert.equal(cookieCount(0), 1, "the default container's cookie stays");
-  await until(() => !def("market"), "y deletes the workspace");
-  await until(() => cookieCount(market.userContextId) === 0, "its cookie is gone");
+  await waitUntil(() => !def("market"), "y deletes the workspace");
+  await waitUntil(() => cookieCount(market.userContextId) === 0, "its cookie is gone");
   Assert.ok(!identity(market.userContextId), "and its container");
   Assert.equal(tabsOf(market.userContextId).length, 0, "and its tabs");
   Assert.equal(cookieCount(main().userContextId), 1, "main's cookie stays");
@@ -320,7 +300,7 @@ add_task(async function closing_a_config_workspace_closes_its_tabs_only() {
   await WorkspaceStore.setConfig([
     { name: "job", color: "red", icon: "briefcase", autofill: true },
   ]);
-  await until(
+  await waitUntil(
     () =>
       def("job") &&
       ww().model.workspaces.some((/** @type {WorkspaceState} */ w) => w.id === def("job").id),
@@ -330,25 +310,31 @@ add_task(async function closing_a_config_workspace_closes_its_tabs_only() {
   ww().switchTo({ id: job.id });
   await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?job`);
 
-  await runCommand("wsrename work");
-  await until(() => /config\.toml/.test(noticeText()), "a config workspace is renamed there");
+  await runCommandLine("wsrename work");
+  await waitUntil(
+    () => /config\.toml/.test(shownNoticeText()),
+    "a config workspace is renamed there",
+  );
   Assert.equal(def("job")?.id, job.id, "the name stays");
 
-  await runCommand("wsdelete");
-  await until(promptOpen, "it asks");
+  await runCommandLine("wsdelete");
+  await waitUntil(promptOpen, "it asks");
   Assert.equal(
-    promptText(),
+    shownPromptText(),
     'Close the 2 tabs of "job"? It stays, as it is in config.toml. y/N',
     "the question says the workspace stays",
   );
   EventUtils.synthesizeKey("y");
-  await until(() => tabsOf(job.userContextId).length === 0, "its tabs close");
+  await waitUntil(() => tabsOf(job.userContextId).length === 0, "its tabs close");
   Assert.ok(def("job"), "the workspace stays");
   Assert.ok(identity(job.userContextId), "and its container");
   Assert.equal(active(), main().id, "the window shows main");
 
-  await runCommand("wsdelete job");
-  await until(() => /no tabs/.test(noticeText()), "with no tabs there is nothing to close");
+  await runCommandLine("wsdelete job");
+  await waitUntil(
+    () => /no tabs/.test(shownNoticeText()),
+    "with no tabs there is nothing to close",
+  );
   Assert.ok(!promptOpen(), "and nothing to ask");
 
   // The answer acts on what was asked: a config reload in between makes job a runtime
@@ -356,15 +342,15 @@ add_task(async function closing_a_config_workspace_closes_its_tabs_only() {
   const tab = BrowserTestUtils.addTab(gBrowser, `${PAGE}?job2`, {
     userContextId: job.userContextId,
   });
-  await until(() => tabsOf(job.userContextId).length === 1, "job has a tab again");
+  await waitUntil(() => tabsOf(job.userContextId).length === 1, "job has a tab again");
   setCookie(job.userContextId);
-  await runCommand("wsdelete job");
-  await until(promptOpen, "asked to close job's tab");
-  Assert.stringContains(promptText(), "config.toml", "a config workspace's question");
+  await runCommandLine("wsdelete job");
+  await waitUntil(promptOpen, "asked to close job's tab");
+  Assert.stringContains(shownPromptText(), "config.toml", "a config workspace's question");
   await WorkspaceStore.setConfig([]);
-  await until(() => def("job")?.source === "runtime", "job left config.toml meanwhile");
+  await waitUntil(() => def("job")?.source === "runtime", "job left config.toml meanwhile");
   EventUtils.synthesizeKey("y");
-  await until(() => /changed/.test(noticeText()), "the answer is refused: job changed");
+  await waitUntil(() => /changed/.test(shownNoticeText()), "the answer is refused: job changed");
   Assert.ok(def("job"), "job stays");
   Assert.ok(identity(job.userContextId), "with its container");
   Assert.equal(cookieCount(job.userContextId), 1, "and its cookie");
@@ -379,11 +365,11 @@ add_task(async function a_container_no_longer_ours_is_kept_and_the_notice_says_s
   setCookie(odd.userContextId);
   // Renamed in Firefox's Settings: the container is no longer recognisably the workspace's.
   ContextualIdentityService.update(odd.userContextId, "someone else", "circle", "blue");
-  await runCommand("wsdelete");
-  await until(promptOpen, "it asks");
+  await runCommandLine("wsdelete");
+  await waitUntil(promptOpen, "it asks");
   EventUtils.synthesizeKey("y");
-  await until(() => !def("odd"), "the workspace goes");
-  await until(() => /kept/.test(noticeText()), "the notice says the data was kept");
+  await waitUntil(() => !def("odd"), "the workspace goes");
+  await waitUntil(() => /kept/.test(shownNoticeText()), "the notice says the data was kept");
   Assert.ok(identity(odd.userContextId), "the container stays");
   Assert.equal(cookieCount(odd.userContextId), 1, "with its cookie");
   if (tab.isConnected) BrowserTestUtils.removeTab(tab);
@@ -403,8 +389,8 @@ add_task(async function moving_a_tab_reopens_it_in_the_target_container() {
   const oldId = ww().idOf(tab);
   const at = tab.index;
 
-  await runCommand("wsmove beta");
-  await until(() => !tab.isConnected, "the original tab closes");
+  await runCommandLine("wsmove beta");
+  await waitUntil(() => !tab.isConnected, "the original tab closes");
   const moved = await reopened(b.userContextId, `${PAGE}?moved`);
   Assert.ok(moved, "the URL reopens in beta's container");
   Assert.equal(getTabLabel(moved), "my label", "the label is kept");
@@ -425,13 +411,16 @@ add_task(async function moving_a_tab_reopens_it_in_the_target_container() {
   Assert.ok(inB.includes(ww().idOf(moved)), "beta has it");
   Assert.equal(active(), a.id, "the window stays in alpha");
   Assert.ok(moved.hidden, "the moved tab is hidden with beta");
-  await until(
+  await waitUntil(
     () => SessionStore.getCustomTabValue(moved, TAB_WORKSPACE_KEY) === b.id,
     "its saved workspace is beta",
   );
 
-  await runCommand("wsmove nowhere");
-  await until(() => /no workspace "nowhere"/.test(noticeText()), "an unknown target is refused");
+  await runCommandLine("wsmove nowhere");
+  await waitUntil(
+    () => /no workspace "nowhere"/.test(shownNoticeText()),
+    "an unknown target is refused",
+  );
 });
 
 add_task(async function moving_a_workspaces_last_tab_opens_its_home_tab() {
@@ -448,8 +437,8 @@ add_task(async function moving_a_workspaces_last_tab_opens_its_home_tab() {
   BrowserTestUtils.startLoadingURIString(only.linkedBrowser, `${PAGE}?last`);
   await BrowserTestUtils.browserLoaded(only.linkedBrowser);
 
-  await runCommand("wsmove beta");
-  await until(() => !only.isConnected, "the tab moves");
+  await runCommandLine("wsmove beta");
+  await waitUntil(() => !only.isConnected, "the tab moves");
   await reopened(b.userContextId, `${PAGE}?last`);
   Assert.equal(active(), g.id, "the window stays in gamma");
   const left = /** @type {WorkspaceState} */ (
@@ -469,7 +458,7 @@ add_task(async function a_split_member_leaves_its_split_before_it_moves() {
   const view = /** @type {PaneView} */ (PaneViews.get(window));
   Assert.ok(view.split("vertical").ok, "a split");
   const right = gBrowser.selectedTab;
-  await until(() => right.splitview && left.splitview, "laid out on Firefox's split view");
+  await waitUntil(() => right.splitview && left.splitview, "laid out on Firefox's split view");
   BrowserTestUtils.startLoadingURIString(right.linkedBrowser, `${PAGE}?right`);
   await BrowserTestUtils.browserLoaded(right.linkedBrowser);
   const number =
@@ -495,11 +484,11 @@ add_task(async function a_split_member_leaves_its_split_before_it_moves() {
   Assert.ok(view.panes, "the split stays");
   Assert.ok(right.splitview && right.isConnected, "with the tab in it");
 
-  await runCommand(`wsmove ${number}`);
-  await until(() => !right.isConnected, "the split member moves");
+  await runCommandLine(`wsmove ${number}`);
+  await waitUntil(() => !right.isConnected, "the split member moves");
   // Read again after the close: the Assert.ok above narrowed it to set.
   Assert.equal(/** @type {Panes | null} */ (view.panes), null, "the split is gone: one pane left");
-  await until(() => !left.splitview, "and so is Firefox's wrapper");
+  await waitUntil(() => !left.splitview, "and so is Firefox's wrapper");
   const moved = await reopened(b.userContextId, `${PAGE}?right`);
   Assert.ok(moved, "it reopens in beta, by number");
   Assert.ok(!moved.splitview, "outside any split");

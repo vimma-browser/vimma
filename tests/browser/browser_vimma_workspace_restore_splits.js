@@ -9,6 +9,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -107,16 +109,11 @@ function browserState() {
   return JSON.parse(SessionStore.getBrowserState());
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 async function openWindow() {
   const win = await BrowserTestUtils.openNewBrowserWindow();
   windows.push(win);
   await workspaces(win).ready;
-  await until(() => !!workspaces(win).model, "the new window has its workspaces");
+  await waitUntil(() => !!workspaces(win).model, "the new window has its workspaces");
   return win;
 }
 
@@ -181,7 +178,7 @@ add_task(async function a_hidden_workspaces_split_stays_lazy_and_keeps_its_scrol
   Assert.ok(view(w1).split("vertical", { tab: e2 }).ok, "E is split");
   const uuids = [e1, e2].map((t) => SessionStore.getCustomTabValue(t, TAB_KEY));
   ww1.switchTo({ id: F.id });
-  await until(() => ww1.model.active === F.id, "F is shown");
+  await waitUntil(() => ww1.model.active === F.id, "F is shown");
   const first = await saved(w1, LONG);
   Assert.equal(first.tab.scroll?.scroll, "0,1200", "the long page is saved scrolled");
   Assert.equal(first.tab.formdata?.id?.text, "kept", "with its typed text");
@@ -191,7 +188,7 @@ add_task(async function a_hidden_workspaces_split_stays_lazy_and_keeps_its_scrol
   const w2 = await openWindow();
   await restoreInto(w2, first.winState);
   const ww2 = live(w2);
-  await until(() => ww2.model.active === F.id, "F is shown after the restore");
+  await waitUntil(() => ww2.model.active === F.id, "F is shown after the restore");
   const byUuid = (/** @type {BrowserWindow} */ win, /** @type {string} */ u) =>
     /** @type {MozTabbrowserTab} */ (
       win.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === u)
@@ -212,9 +209,9 @@ add_task(async function a_hidden_workspaces_split_stays_lazy_and_keeps_its_scrol
   const w3 = await openWindow();
   await restoreInto(w3, second.winState);
   const ww3 = live(w3);
-  await until(() => ww3.model.active === F.id, "F is shown after the second restore");
+  await waitUntil(() => ww3.model.active === F.id, "F is shown after the second restore");
   ww3.switchTo({ id: E.id });
-  await until(() => ww3.model.active === E.id, "E is shown");
+  await waitUntil(() => ww3.model.active === E.id, "E is shown");
   const [s1, s2] = uuids.map((u) => byUuid(w3, u));
   const panes = view(w3).panes;
   Assert.deepEqual(
@@ -222,7 +219,7 @@ add_task(async function a_hidden_workspaces_split_stays_lazy_and_keeps_its_scrol
     [s1?.linkedPanel ?? "", s2?.linkedPanel ?? ""],
     "E's split comes back when E is shown",
   );
-  await until(() => !s1.hasAttribute("pending"), "the long page restores");
+  await waitUntil(() => !s1.hasAttribute("pending"), "the long page restores");
   const read = () =>
     SpecialPowers.spawn(s1.linkedBrowser, [], () => ({
       y: content.scrollY,
@@ -257,7 +254,7 @@ add_task(async function a_hidden_split_that_loses_a_tab_before_its_visit_keeps_t
   /** Opens `names` in `ws` and splits them into one row, left to right. */
   const splitIn = async (/** @type {ContainedWorkspace} */ ws, /** @type {string[]} */ names) => {
     ww1.switchTo({ id: ws.id });
-    await until(() => ww1.model.active === ws.id, `${ws.name} is shown`);
+    await waitUntil(() => ww1.model.active === ws.id, `${ws.name} is shown`);
     const first = await openIn(w1, `${PAGE}?${names[0]}`);
     uuids.set(names[0], SessionStore.getCustomTabValue(first, TAB_KEY));
     for (const name of names.slice(1)) {
@@ -272,14 +269,14 @@ add_task(async function a_hidden_split_that_loses_a_tab_before_its_visit_keeps_t
   await splitIn(G, ["g1", "g2", "g3"]);
   await splitIn(K, ["k1", "k2"]);
   ww1.switchTo({ id: H.id });
-  await until(() => ww1.model.active === H.id, "H is shown");
+  await waitUntil(() => ww1.model.active === H.id, "H is shown");
   const first = await saved(w1, `${PAGE}?g1`);
   await BrowserTestUtils.closeWindow(w1);
 
   const w2 = await openWindow();
   await restoreInto(w2, first.winState);
   const ww2 = live(w2);
-  await until(() => ww2.model.active === H.id, "H is shown after the restore");
+  await waitUntil(() => ww2.model.active === H.id, "H is shown after the restore");
   const byName = (/** @type {BrowserWindow} */ win, /** @type {string} */ name) =>
     /** @type {MozTabbrowserTab} */ (
       win.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === uuids.get(name))
@@ -296,7 +293,7 @@ add_task(async function a_hidden_split_that_loses_a_tab_before_its_visit_keeps_t
   Assert.ok(!g2.linkedPanel && !k2.linkedPanel, "the hidden splits' tabs are lazy");
   BrowserTestUtils.removeTab(g2);
   BrowserTestUtils.removeTab(k2);
-  await until(
+  await waitUntil(
     () => !workspaceIn(ww2.model, G.id).tabs.includes(uuids.get("g2")),
     "the closed tab leaves G",
   );
@@ -311,7 +308,7 @@ add_task(async function a_hidden_split_that_loses_a_tab_before_its_visit_keeps_t
   Assert.deepEqual(splitsIn(G.id), [2], "the save has G's split with its two panes left");
   Assert.deepEqual(splitsIn(K.id), [], "and no split in K");
   ww2.switchTo({ id: G.id });
-  await until(() => ww2.model.active === G.id, "G is shown");
+  await waitUntil(() => ww2.model.active === G.id, "G is shown");
   const panes = view(w2).panes;
   Assert.deepEqual(
     panes ? leaves(panes).map((l) => l.tab) : [],
@@ -329,7 +326,7 @@ add_task(async function a_restored_split_is_in_reading_order() {
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: E.id });
-  await until(() => ww1.model.active === E.id, "E is shown");
+  await waitUntil(() => ww1.model.active === E.id, "E is shown");
   const e1 = await openIn(w1, `${PAGE}?e1`);
   /** @type {SplitTab[]} */
   const rest = [];
@@ -366,13 +363,13 @@ add_task(async function a_restored_split_is_in_reading_order() {
   ])) {
     const w = await openWindow();
     await restoreInto(w, state);
-    await until(() => live(w).model.active === E.id, `${what}: E is shown`);
+    await waitUntil(() => live(w).model.active === E.id, `${what}: E is shown`);
     const byUuid = (/** @type {string} */ u) =>
       /** @type {MozTabbrowserTab} */ (
         w.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === u)
       );
     const tabs = order.map(byUuid);
-    await until(() => {
+    await waitUntil(() => {
       const panes = view(w).panes;
       return !!panes && leaves(panes).length === 3;
     }, `${what}: E's split is back`);
@@ -382,7 +379,7 @@ add_task(async function a_restored_split_is_in_reading_order() {
       tabs.map((t) => t.linkedPanel ?? ""),
       `${what}: the panes are e1 | e3 | e2`,
     );
-    await until(
+    await waitUntil(
       () =>
         tabs.every((t, i) => w.gBrowser.tabs.indexOf(t) === w.gBrowser.tabs.indexOf(tabs[0]) + i),
       `${what}: the block is e1 e3 e2 in the strip`,
