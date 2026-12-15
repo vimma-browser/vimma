@@ -227,7 +227,10 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   added. The guide warns, in its first paragraph,
   that every URL in a mirrored folder, Sync's included, goes into the file and every commit of
   it. A merge whose edit does not read back as merged, or a write that fails, writes nothing and
-  pauses until the file changes, keeping Places' change; when both sides changed one bookmark
+  pauses until the file changes, keeping Places' change; so does a file saved during the merge
+  with a name the reader refuses (a control, bidirectional or invisible character, or a name over
+  4,096 characters), refused up front at its line whether or not the merge edits the file, because such a name could share the merge's path
+  key with another path and be rewritten as it (#2371); when both sides changed one bookmark
   the file wins; a removal on one side and a change on the other keeps the item. A Places item
   is taken for a base item whose guid Sync's dedupe replaced only when no table of the base
   holds its guid and the base guid is gone from Places, so a bookmark moved from another table, or a
@@ -298,6 +301,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_sync_removal_of_many_asks_and_n_puts_them_back`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_url_the_file_cannot_hold_stays_in_places_only`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_private_window_change_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
+  [`a name the reader refuses fails the merge at its line, also when nothing is edited`](../../packages/vimma-core/test/bookmarks-merge-edges.test.ts),
+  [`a_name_the_reader_refuses_fails_the_write_and_is_left_as_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_private_window_change_during_an_apply_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_private_rename_of_the_bookmark_an_apply_renames_is_not_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),
   [`a_normal_rename_of_the_bookmark_an_apply_renames_is_written`](../../tests/browser/browser_vimma_bookmarks_file_outside.js),

@@ -210,6 +210,21 @@ export function tableNameProblem(name: string): string | null {
   return null;
 }
 
+/**
+ * Why the reader refuses a line's names (its folders and its own name), or null. The bookmarks
+ * merge refuses the same names up front (bookmarks-merge.ts), since its path keys hold only names
+ * that pass.
+ */
+export function bookmarkNamesProblem(names: readonly string[]): string | null {
+  if (names.some((s) => s.length > MAX_BOOKMARK_TITLE)) {
+    return `a name longer than ${MAX_BOOKMARK_TITLE} characters`;
+  }
+  if (names.some((s) => hasControl(s) || HIDDEN.test(s))) {
+    return "a name with a control or bidirectional character";
+  }
+  return null;
+}
+
 /** A path key: the kind, then the names, joined by a character no checked name holds. */
 const keyOf = (kind: string, names: readonly string[]) => `${kind}\u0000${names.join("\u0000")}`;
 
@@ -258,12 +273,9 @@ function readTable(
       errors.push({ line, message: "empty path" });
       continue;
     }
-    if (segments.some((s) => s.length > MAX_BOOKMARK_TITLE)) {
-      errors.push({ line, message: `a name longer than ${MAX_BOOKMARK_TITLE} characters` });
-      continue;
-    }
-    if (segments.some((s) => hasControl(s) || HIDDEN.test(s))) {
-      errors.push({ line, message: "a name with a control or bidirectional character" });
+    const badName = bookmarkNamesProblem(segments);
+    if (badName) {
+      errors.push({ line, message: badName });
       continue;
     }
     let url: string | null = null;

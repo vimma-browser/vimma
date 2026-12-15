@@ -23,6 +23,7 @@
 import {
   BOOKMARKS_FILE,
   MAX_BOOKMARK_DEPTH,
+  bookmarkNamesProblem,
   echo,
   lineUrl,
   readBookmarks,
@@ -414,10 +415,15 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
   const s = scanBookmarkLines(text);
   if ("error" in s) return { ok: false, error: `${source}: ${s.error}` };
   // A path named twice ("a/x" and "a/ x") has no layout of lines that gives the merged order, so
-  // the file is refused with the reader's own error, at the same line.
+  // the file is refused with the reader's own error, at the same line. A name the reader refuses
+  // (a control, bidirectional or hidden character, or one over 4,096 characters) is refused the same way, whether or not the
+  // merge edits the file: the path keys below join names with U+0000, so "a\u0000b" and the
+  // folders a/b would share a key and the line would be rewritten as a/b.
   for (const t of s.tables) {
     const seen = new Map<string, number>();
     for (const l of t.lines) {
+      const badName = bookmarkNamesProblem(l.names);
+      if (badName) return { ok: false, error: `${source}:${l.line}: ${badName}` };
       // Stryker disable next-line StringLiteral: the kinds' keys stay apart
       const key = keyOf(l.folder ? "f" : "b", l.names);
       const first = seen.get(key);
