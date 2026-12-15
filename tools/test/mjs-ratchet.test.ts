@@ -3,28 +3,22 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// ADR-025 decision 1: new Node code under tools/ is TypeScript, and the .mjs files there move to
-// .ts area by area (#946). mjs-allowlist.txt lists the .mjs files still waiting: a new .mjs, .js
-// or .cjs file fails here, and so does a listed file that is gone, so each move takes its files
-// off the list. Outside the rule: the hooks of tools/claude-plugin and the guards workflows run
-// from the base branch (BASE_GUARDS), which stay .mjs (decision 7), and a script a browser page
-// loads, which is a .js file in a fixtures/ folder. The plugin's tests are inside the rule: only
-// Vitest runs them, on the engines' Node. So are vimma-core's tests (#1114), and since ADR-027 its
-// modules too (#1246): sync-core erases a .ts module's types on the way to Firefox, so a new core
-// module is .ts and the listed ones move folder by folder. The vendored TOML parser stays .mjs,
-// because it is third-party text kept unchanged (ADR-027, decision 1).
+// ADR-025 decision 1: Node code under tools/ is TypeScript. Its .mjs files moved to .ts area by
+// area (#946), and so did vimma-core's tests (#1114) and, since ADR-027, its modules (#1246):
+// sync-core erases a .ts module's types on the way to Firefox. With every one moved, a .mjs, .js
+// or .cjs file there fails here. Outside the rule: the hooks of tools/claude-plugin and the guards
+// workflows run from the base branch (BASE_GUARDS), which stay .mjs (decision 7), a script a
+// browser page loads, which is a .js file in a fixtures/ folder, and the vendored TOML parser,
+// third-party text kept unchanged (ADR-027, decision 1). The plugin's tests are inside the rule:
+// only Vitest runs them, on the engines' Node.
 //
-// ADR-028: the browser modules under src/browser/base/content/vimma/ move to .mts the same way
-// (#2174). browser-mjs-allowlist.txt lists the .mjs modules still waiting there, apart from core's
-// list so that the two waves never edit one file: a new browser .mjs module fails, and so does a
-// listed one that is gone. core/ and erased/ are copies that sync-core and sync-browser write.
+// ADR-028: the browser modules under src/browser/base/content/vimma/ moved to .mts the same way
+// (#2174), so a .mjs module there fails too. core/ and erased/ are copies that sync-core and
+// sync-browser write.
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const LIST = new URL("mjs-allowlist.txt", import.meta.url);
-const BROWSER_LIST = new URL("browser-mjs-allowlist.txt", import.meta.url);
 /** The browser modules' folder. */
 const VIMMA = "src/browser/base/content/vimma/";
 /** vimma-core's tests: Vitest alone loads them. */
@@ -32,14 +26,6 @@ const CORE_TESTS = "packages/vimma-core/test/";
 /** vimma-core's modules, which sync-core erases for Firefox (ADR-027); vendor/ is outside. */
 const CORE_SRC = "packages/vimma-core/src/";
 const CORE_VENDOR = "packages/vimma-core/src/vendor/";
-
-/** The listed paths: one per line, `#` starts a comment line. */
-function readAllowlist(text: string): string[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"));
-}
 
 /**
  * The guards ci.yml, e2e.yml and key-guard.yml run from the base branch on the runner's own Node,
@@ -78,15 +64,9 @@ function hookErrors(tracked: string[]): string[] {
     .map((p) => `${p} ${NOT_MJS}`);
 }
 
-/** What breaks the ratchet: Node JavaScript under tools/ off the list, a listed file gone. */
-function ratchetErrors(tracked: string[], listed: string[]): string[] {
-  const mjs = tracked.filter(nodeJavaScript);
-  return [
-    ...mjs.filter((p) => !listed.includes(p)).map((p) => `${p} is new: write it as .ts (ADR-025)`),
-    ...listed
-      .filter((p) => !mjs.includes(p))
-      .map((p) => `${p} is listed but not tracked: take it off tools/test/mjs-allowlist.txt`),
-  ];
+/** What breaks the rule: Node JavaScript under tools/ or in vimma-core. */
+function ratchetErrors(tracked: string[]): string[] {
+  return tracked.filter(nodeJavaScript).map((p) => `${p} is new: write it as .ts (ADR-025)`);
 }
 
 /** Whether a tracked path is a browser module the rule covers: .mjs outside core/ and erased/. */
@@ -96,58 +76,45 @@ function browserModule(p: string): boolean {
   return !rest.startsWith("core/") && !rest.startsWith("erased/");
 }
 
-/** What breaks the browser ratchet: a .mjs module off the list, a listed module gone. */
-function browserRatchetErrors(tracked: string[], listed: string[]): string[] {
-  const mjs = tracked.filter(browserModule);
-  return [
-    ...mjs.filter((p) => !listed.includes(p)).map((p) => `${p} is new: write it as .mts (ADR-028)`),
-    ...listed
-      .filter((p) => !mjs.includes(p))
-      .map(
-        (p) => `${p} is listed but not tracked: take it off tools/test/browser-mjs-allowlist.txt`,
-      ),
-  ];
+/** What breaks the browser rule: a .mjs module outside core/ and erased/. */
+function browserRatchetErrors(tracked: string[]): string[] {
+  return tracked.filter(browserModule).map((p) => `${p} is new: write it as .mts (ADR-028)`);
 }
 
-describe("the browser .mjs modules left (ADR-028, #2174)", () => {
-  it("a browser .mjs module is on the allowlist or fails", () => {
+describe("browser modules are .mts (ADR-028, #2174)", () => {
+  it("fails on a browser .mjs module outside core/ and erased/", () => {
     const V = VIMMA;
     const tracked = [
-      `${V}host/old.mjs`,
       `${V}host/new.mjs`,
+      `${V}actors/Foo.sys.mjs`,
       `${V}start/start.mts`,
       `${V}vimma.js`,
       `${V}core/keys.mjs`,
       `${V}erased/start/start.mjs`,
       "src/browser/branding/vimma/pref/x.mjs",
     ];
-    expect(browserRatchetErrors(tracked, [`${V}host/old.mjs`, `${V}start/start.mjs`])).toEqual([
+    expect(browserRatchetErrors(tracked)).toEqual([
       `${V}host/new.mjs is new: write it as .mts (ADR-028)`,
-      `${V}start/start.mjs is listed but not tracked: take it off tools/test/browser-mjs-allowlist.txt`,
+      `${V}actors/Foo.sys.mjs is new: write it as .mts (ADR-028)`,
     ]);
   });
 
-  it("lists exactly the browser .mjs modules git tracks, sorted", () => {
+  it("finds no browser .mjs module that git tracks", () => {
     const tracked = execFileSync("git", ["ls-files", "-z", "--", VIMMA], {
       cwd: ROOT,
       encoding: "utf8",
     })
       .split("\0")
       .filter(Boolean);
-    const listed = readAllowlist(readFileSync(BROWSER_LIST, "utf8"));
-    expect(browserRatchetErrors(tracked, listed)).toEqual([]);
-    expect(listed).toEqual([...listed].sort());
+    expect(tracked.some((p) => p.endsWith(".mts"))).toBe(true);
+    expect(browserRatchetErrors(tracked)).toEqual([]);
   });
 });
 
-describe("the .mjs files left under tools/ and in vimma-core (ADR-025, ADR-027, #946, #1114, #1246)", () => {
-  it("fails on a new .mjs file and on a listed file that is gone", () => {
-    const listed = ["tools/a/old.mjs", "tools/a/moved.mjs"];
-    const tracked = ["tools/a/old.mjs", "tools/a/moved.ts", "tools/b/new.mjs", "src/x.mjs"];
-    expect(ratchetErrors(tracked, listed)).toEqual([
-      "tools/b/new.mjs is new: write it as .ts (ADR-025)",
-      "tools/a/moved.mjs is listed but not tracked: take it off tools/test/mjs-allowlist.txt",
-    ]);
+describe("Node code under tools/ and vimma-core are .ts (ADR-025, ADR-027, #946, #1114, #1246)", () => {
+  it("fails on a .mjs file under tools/, but not on a .ts one or one outside", () => {
+    const tracked = ["tools/a/moved.ts", "tools/b/new.mjs", "src/x.mjs"];
+    expect(ratchetErrors(tracked)).toEqual(["tools/b/new.mjs is new: write it as .ts (ADR-025)"]);
   });
 
   it("sees new .js and .cjs Node files too, but not a script a page loads from fixtures/", () => {
@@ -158,7 +125,7 @@ describe("the .mjs files left under tools/ and in vimma-core (ADR-025, ADR-027, 
       "tools/e2e/test/fixtures/page/app.js",
       "tools/b/fixtures/node-helper.mjs",
     ];
-    expect(ratchetErrors(tracked, [])).toEqual([
+    expect(ratchetErrors(tracked)).toEqual([
       "tools/b/new.js is new: write it as .ts (ADR-025)",
       "tools/b/new.cjs is new: write it as .ts (ADR-025)",
       "tools/b/fixtures/node-helper.mjs is new: write it as .ts (ADR-025)",
@@ -166,11 +133,11 @@ describe("the .mjs files left under tools/ and in vimma-core (ADR-025, ADR-027, 
   });
 
   it("leaves tools/claude-plugin's hooks out: they stay .mjs (decision 7)", () => {
-    expect(ratchetErrors(["tools/claude-plugin/hooks/guard.mjs"], [])).toEqual([]);
+    expect(ratchetErrors(["tools/claude-plugin/hooks/guard.mjs"])).toEqual([]);
   });
 
   it("sees the plugin's tests: only Vitest runs them, on the engines' Node", () => {
-    expect(ratchetErrors(["tools/claude-plugin/test/plugin.test.mjs"], [])).toEqual([
+    expect(ratchetErrors(["tools/claude-plugin/test/plugin.test.mjs"])).toEqual([
       "tools/claude-plugin/test/plugin.test.mjs is new: write it as .ts (ADR-025)",
     ]);
   });
@@ -203,16 +170,13 @@ describe("the .mjs files left under tools/ and in vimma-core (ADR-025, ADR-027, 
 
   it("sees vimma-core's tests: only Vitest runs them, on the engines' Node", () => {
     expect(
-      ratchetErrors(
-        [
-          "packages/vimma-core/test/keys.test.mjs",
-          "packages/vimma-core/test/fuzz/harness.mjs",
-          "packages/vimma-core/test/keys.test.ts",
-          "packages/vimma-core/bench/cases.mjs",
-          "packages/other/test/x.test.mjs",
-        ],
-        [],
-      ),
+      ratchetErrors([
+        "packages/vimma-core/test/keys.test.mjs",
+        "packages/vimma-core/test/fuzz/harness.mjs",
+        "packages/vimma-core/test/keys.test.ts",
+        "packages/vimma-core/bench/cases.mjs",
+        "packages/other/test/x.test.mjs",
+      ]),
     ).toEqual([
       "packages/vimma-core/test/keys.test.mjs is new: write it as .ts (ADR-025)",
       "packages/vimma-core/test/fuzz/harness.mjs is new: write it as .ts (ADR-025)",
@@ -221,45 +185,35 @@ describe("the .mjs files left under tools/ and in vimma-core (ADR-025, ADR-027, 
 
   it("sees vimma-core's modules, but not the vendored TOML parser (ADR-027, #1246)", () => {
     expect(
-      ratchetErrors(
-        [
-          "packages/vimma-core/src/keys/keys.mjs",
-          "packages/vimma-core/src/panes/panes.mjs",
-          "packages/vimma-core/src/panes/new.js",
-          "packages/vimma-core/src/panes/layouts.ts",
-          "packages/vimma-core/src/vendor/smol-toml/smol-toml.mjs",
-        ],
-        ["packages/vimma-core/src/keys/keys.mjs"],
-      ),
+      ratchetErrors([
+        "packages/vimma-core/src/keys/keys.mjs",
+        "packages/vimma-core/src/panes/panes.mjs",
+        "packages/vimma-core/src/panes/new.js",
+        "packages/vimma-core/src/panes/layouts.ts",
+        "packages/vimma-core/src/vendor/smol-toml/smol-toml.mjs",
+      ]),
     ).toEqual([
+      "packages/vimma-core/src/keys/keys.mjs is new: write it as .ts (ADR-025)",
       "packages/vimma-core/src/panes/panes.mjs is new: write it as .ts (ADR-025)",
       "packages/vimma-core/src/panes/new.js is new: write it as .ts (ADR-025)",
     ]);
   });
 
   it("leaves the base-branch guards out: they stay .mjs (decision 7)", () => {
-    expect(ratchetErrors(BASE_GUARDS, [])).toEqual([]);
-    expect(ratchetErrors(["tools/ci/tree-covered.mjs"], [])).toEqual([
+    expect(ratchetErrors(BASE_GUARDS)).toEqual([]);
+    expect(ratchetErrors(["tools/ci/tree-covered.mjs"])).toEqual([
       "tools/ci/tree-covered.mjs is new: write it as .ts (ADR-025)",
     ]);
   });
 
-  it("reads one path per line and skips comments and blank lines", () => {
-    expect(readAllowlist("# why\n\ntools/a/x.mjs\n  tools/b/y.mjs  \n")).toEqual([
-      "tools/a/x.mjs",
-      "tools/b/y.mjs",
-    ]);
-  });
-
-  it("lists exactly the .mjs files git tracks under tools/ and in vimma-core, sorted", () => {
+  it("finds no .mjs, .js or .cjs file the rule covers that git tracks", () => {
     const tracked = execFileSync("git", ["ls-files", "-z", "--", "tools", CORE_TESTS, CORE_SRC], {
       cwd: ROOT,
       encoding: "utf8",
     })
       .split("\0")
       .filter(Boolean);
-    const listed = readAllowlist(readFileSync(LIST, "utf8"));
-    expect(ratchetErrors(tracked, listed)).toEqual([]);
-    expect(listed).toEqual([...listed].sort());
+    expect(tracked.some((p) => p.endsWith(".ts"))).toBe(true);
+    expect(ratchetErrors(tracked)).toEqual([]);
   });
 });

@@ -1,8 +1,8 @@
 # Spec: browser-typescript
 
-Status: accepted (Delivery steps 2 and 3 built: `tools/sync-browser.ts`, the `erased/` folder, the packaging rule and the stale-build message; every tool reads a browser `.mts` module, Semgrep in a second pass; step 4, the pilot: six modules converted and the ratchet with its allowlist of 148; step 5, the contributor docs in `CONTRIBUTING.md`, the contributor instructions, `ARCHITECTURE.md`, the runbook and `docs/specs/README.md`; step 6 built: `omarchy/`, `about/`, `split/`, `setup/`, `agent/`, `workspaces/`, `config/`, all of `host/` (its keys, small ops, bookmarks, PDF, private swap and service registry, then its tabs, pages, find, prompts, update notices and MCP switch, then its workspaces, panes, downloads, add-ons, logins, private windows, bookmark actions and last-tab rule, then its restart, tab search, live grep, agent line and chat ops, then its runners, window state, API commands and parent actor, then the window host `VimmaHost.sys`, then the agent gate `AgentGate.sys`), `ui/` and all of `actors/` (its twelve leaf modules, five page reading modules, three agent page modules and the actor pair), all of `services/` (the eight process services, then the API tokens, recorder, request channel and index worker, then the API host `ApiHost.sys`), and eight agent command helpers of `ctl/` (tab model, task sites, refusals, waits, steps, console, screenshot and agent pages), the control socket server `VimmaControl.sys`, and the agent's clicks and fills, key steps and downloads (`AgentAct.sys`, `AgentDrive.sys`, `AgentDownloads.sys`), and the update check `VimmaUpdates.sys`, then the agent commands `agent-commands` converted, no module left on the allowlist; step 7 to come) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
+Status: implemented (Delivery 1 to 7; every browser module is `.mts`, and the allowlist and the same-program check went in the last step) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
 becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-browser.ts`,
-`tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check),
+`tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check, since removed),
 `package.json` scripts, `tsconfig.json`, `eslint.config.mjs`, `tools/gen-vimma-modules.ts`,
 `tools/layering/` (the packaging rule), `tools/security/test/chrome-source.test.ts`,
 `tools/test/user-activation.test.ts`, `.gitignore`, `docs/security/12-agents-mcp.md`,
@@ -73,8 +73,12 @@ Requirements on the sync step and the checks. `<vimma>` is `src/browser/base/con
    `erased/`.
 8. A test **must** fail on a `.mjs` module under `<vimma>` that is not on the allowlist of
    modules still to convert, and on a listed one that is gone, so that the list only shrinks.
+   (Since changed: with every module converted the allowlist is gone, and the test fails on any
+   `.mjs` module under `<vimma>` outside `core/` and `erased/`.)
 9. The same-program check **must** fail when a converted module, erased, does not parse to the
    program of its `.mjs` at the base commit, ignoring positions and comments.
+   (Since changed: the check, `tools/core-ts.ts`, was removed with the allowlist once the last
+   module had converted, because only conversions used it.)
 10. With no `.mts` file in the tree, the step **must** leave the tree that Firefox packages
     byte-identical to the one before it existed.
 

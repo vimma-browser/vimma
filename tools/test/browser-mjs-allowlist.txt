@@ -1,6 +1,0 @@
-# The browser modules under src/browser/base/content/vimma/ that have not moved to .mts yet
-# (ADR-028, docs/specs/browser-typescript.md, #2174). Every one has moved, so the list is empty and
-# a new browser module is .mts. tools/test/mjs-ratchet.test.ts reads this file and fails on a
-# tracked .mjs module there that is not listed, and on a listed one that is gone. core/ and erased/
-# hold the copies sync-core and sync-browser write, and are not listed. The file goes in the last
-# step of the conversion (the spec's Delivery 7), with what only the conversion used.

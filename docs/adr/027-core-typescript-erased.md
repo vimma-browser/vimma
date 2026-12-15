@@ -224,3 +224,6 @@ another is named:
   it to the browser modules. The import fixer and the now empty `tools/test/mjs-allowlist.txt`
   go with the browser conversion's allowlist in its last step, because the browser pilot edits
   `tools/core-ts.ts` and the ratchet test, and removing them first would conflict with it.)
+  (Since changed: that last step removed `tools/core-ts.ts`, the same-program check and the
+  import fixer together, and `tools/test/mjs-allowlist.txt`, #2174; the ratchet test fails on
+  any core `.mjs` module outside `vendor/`.)
