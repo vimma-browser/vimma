@@ -315,6 +315,7 @@ export function newWindowState(
     cmdline: new CommandLine(win, {
       run: (result) => void host._runChain(state, result.steps),
       changed: () => host._emit(state),
+      commands: () => state.keymap.userCommands(),
       args: () => ({
         addon: addonNames(),
         firefox: firefoxIds(win),

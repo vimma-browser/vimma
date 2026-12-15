@@ -41,6 +41,8 @@ export type UserConfig = {
    * `<id>/<command>` (docs/specs/keyboard-logins.md behaviour 12)
    */
   addons?: { keys?: Record<string, string | string[]> };
+  /** `[commands]`: a name for a command line (docs/specs/command-chains.md behaviour 13) */
+  commands?: Record<string, string>;
   /** ignored: older files carry it (spec m5-core-config-and-theme) */
   schema?: unknown;
   workspaces?: Record<string, WorkspaceInput>;
@@ -639,6 +641,7 @@ export const DEFAULT_CONFIG: Readonly<UserConfig> = Object.freeze<UserConfig>({
   keys,
   modal,
   unbind: {},
+  commands: {},
   workspaces: {},
   theme,
   panes: {
@@ -897,6 +900,18 @@ export function configTables({ brief = false }: { brief?: boolean } = {}): {
           set("normal", [], "default bindings removed in normal mode; one such line per mode"),
         ]),
       ],
+    },
+    {
+      // docs/specs/command-chains.md behaviours 13 to 19. None by default.
+      name: "commands",
+      lines: annotate([
+        say(
+          "Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain.",
+        ),
+        say("A name is lower-case letters, digits and _, not one of Vimma's commands or actions."),
+        example("[commands]"),
+        example('browse = "wsnext | tabrename WS-Browse | tabline"', "up to 16 commands"),
+      ]),
     },
     {
       name: "firefox",

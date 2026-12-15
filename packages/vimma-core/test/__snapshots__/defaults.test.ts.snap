@@ -384,6 +384,11 @@ insert_editing = true       # in text fields ctrl+w, ctrl+u, ctrl+h delete; ctrl
 [unbind]
 normal = []    # default bindings removed in normal mode; one such line per mode
 
+# Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain.
+# A name is lower-case letters, digits and _, not one of Vimma's commands or actions.
+# [commands]
+# browse = "wsnext | tabrename WS-Browse | tabline"  # up to 16 commands
+
 [firefox]
 disable = "all"    # Firefox's own shortcuts that are off: "all", or a list of keys
 enable = []        # Firefox's shortcuts given back as Firefox runs them, such as ["ctrl+j"]

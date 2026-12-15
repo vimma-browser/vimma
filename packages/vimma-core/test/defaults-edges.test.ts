@@ -21,6 +21,7 @@ describe("configTables", () => {
       "keys",
       "modal",
       "unbind",
+      "commands",
       "firefox",
       "workspaces",
       "theme",

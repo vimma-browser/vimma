@@ -1,6 +1,6 @@
 # Spec: command chains
 
-Status: accepted (step 1 built: the `|` separator; step 2, `[commands]`, to come) · Area: `packages/vimma-core/src/` (`keys/cmdline.ts`, `keys/keymap.ts`,
+Status: implemented · Area: `packages/vimma-core/src/` (`keys/cmdline.ts`, `keys/keymap.ts`,
 `config/config.ts` and `config/defaults.ts` for `[commands]`, `ui/help.ts`);
 `src/browser/base/content/vimma/` (`host/runners.mts`, `host/VimmaHost.sys.mts`,
 `ui/cmdline.mts`); `docs/guide.md`, `docs/security/08-config-toml.md`, the generated config docs
@@ -106,7 +106,11 @@ Step 2, named commands (decision 17):
 15. A name equal to a built-in command, one of its aliases or an action name **must** be a
     config error at its key that says what it clashes with.
 16. A built-in command and its abbreviations win over an abbreviation of a user command:
-    `:br` runs `:browse` only when no built-in command starts with `br`.
+    `:br` runs `:browse` only when no built-in command starts with `br`. A user command's name
+    typed in full is that command even where it also abbreviates a built-in one (a name `bo`
+    and `:bo`, otherwise `:bookmark`), because names resolve right after the built-in command
+    word (decision 17), and a name written in full for a line means that line; the built-in command keeps
+    its full name and aliases.
 17. A user command takes no argument: `:browse x` is the error `:browse takes no argument`.
 18. A user command's value is checked when the config loads, as a `:` binding's line is
     (behaviours 3 to 5). A step of it that names a user command **must** be a config error, so a

@@ -771,3 +771,24 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a_step_that_asks_a_question_ends_the_chain_and_no_later_step_runs`](../../tests/browser/browser_vimma_command_chains.js),
   [`a_chain_does_not_answer_a_question`](../../tests/browser/browser_vimma_command_chains.js),
   [`a_failed_step_ends_the_chain_and_the_notice_names_it`](../../tests/browser/browser_vimma_command_chains.js).
+- F15. `[commands]` names a command line (spec: [command-chains](../specs/command-chains.md),
+  behaviours 13 to 19). A name **must** be 1 to 32 characters, a lower-case letter followed by
+  lower-case letters, digits and `_`, and **must not** be one of Vimma's commands, their aliases
+  or an action's name, hidden ones included; either is an error at its key (F2). A built-in
+  command's name or alias resolves before any name of the file's, and its abbreviations before
+  any abbreviation of the file's names, so the file **never** changes what a built-in command
+  typed in full runs; only a name of the file's typed in full may take a built-in abbreviation's
+  place. Each value is parsed whole when the file
+  loads, under F14's rules, and a step that names one of the file's names is an error, so a name
+  **never** runs another: one name runs at most 16 commands, and a line of 16 steps at most 256. A name takes no argument. The names travel with the keymap they were loaded
+  with, so a file that fails keeps the names last loaded with the rest of that config, and
+  no page, agent tool or control command defines or reaches them; F1's writers do not write
+  `[commands]`, and `vimma_keys` reads Vimma's default keymap, which has none (F14).
+  [`a name equal to a command, an alias or an action name is a config error naming the clash`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a name with an upper-case letter, a leading digit or 33 characters is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a built-in abbreviation wins over a user command's prefix`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a user command that names a user command is a config error`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a user command's bad step is a config error at its key`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`without the table the name is not a command, and a reload replaces the names`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`vimma_keys refuses a key bound to a named command, and never reads [commands]`](../../packages/vimma-core/test/named-commands.test.ts),
+  [`a_clashing_or_nested_name_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.js).

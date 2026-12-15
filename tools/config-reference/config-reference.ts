@@ -12,9 +12,10 @@ import { configTables } from "../../packages/vimma-core/src/index.ts";
 const GROUPS: { heading: string; tables: string[]; more: [string, string][] }[] = [
   {
     heading: "Keys and modes",
-    tables: ["keys", "modal", "unbind", "firefox", "addons.keys", "sites"],
+    tables: ["keys", "modal", "unbind", "commands", "firefox", "addons.keys", "sites"],
     more: [
       ["Every key is yours", "guide.md#every-key-is-yours"],
+      ["Named commands", "guide.md#named-commands"],
       ["Default bindings", "bindings.md"],
       ["Normal and insert mode", "guide.md#normal-and-insert-mode"],
       ["Link hints", "guide.md#link-hints"],

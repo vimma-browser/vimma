@@ -606,7 +606,11 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     // one command or a chain (docs/specs/command-chains.md). The count is not read (behaviour 9).
     "cmdline.run": (s: WindowState, a: Action) => {
       // Parsed again as the typed line is, so a feature whose pref is off has no command here.
-      const result = parseChain(a.line ?? "", { hidden: s.cmdline.hidden() });
+      // `[commands]` come with the keymap the binding came from (command-chains decision 17).
+      const result = parseChain(a.line ?? "", {
+        hidden: s.cmdline.hidden(),
+        commands: s.keymap.userCommands(),
+      });
       if (result.kind === "run") void host._runChain(s, result.steps);
       else if (result.kind === "error") s.notice.show(result.error.message, { error: true });
     },

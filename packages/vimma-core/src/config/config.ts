@@ -23,6 +23,7 @@ import { CLOSE_LAST_DEFAULT, CLOSE_LAST_VALUES } from "../workspaces/closelast.t
 import { TAB_SEARCH_CLOSED_DEFAULT, TAB_SEARCH_CLOSED_VALUES } from "../ui/tabsearch-closed.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../page/hints.ts";
 import { KeymapError, compileKeymap } from "../keys/keymap.ts";
+import { USER_COMMAND_NAME, userCommandClash } from "../keys/cmdline.ts";
 import { MODES, isKeymapTable } from "../keys/modes.ts";
 import { PANES_MAX_DEFAULT, PANES_MAX_LIMIT } from "../panes/panes.ts";
 import { MAX_SPLITS_DEFAULT, MAX_SPLITS_LIMIT } from "../panes/splits.ts";
@@ -131,6 +132,8 @@ export type ResolvedConfig = {
   /** as written; compileKeymap merges */
   modal: Record<string, unknown>;
   unbind: Record<string, string[]>;
+  /** `[commands]` as written; the keymap carries them to the host (userCommands) */
+  commands: Record<string, string>;
   /** file order = workspace order */
   workspaces: Workspace[];
   theme: ThemeConfig;
@@ -335,6 +338,7 @@ export const TOP_KEYS = [
   "keys",
   "modal",
   "unbind",
+  "commands",
   "workspaces",
   "theme",
   "panes",
@@ -356,7 +360,16 @@ export const TOP_KEYS = [
   "passwords",
   "addons",
 ];
-const KEYMAP_SECTIONS = new Set(["keys", "modal", "unbind", "firefox", "sites", "addons"]);
+// `[commands]` too: a binding may run one of its names, so a bad name makes the keymap wait.
+const KEYMAP_SECTIONS = new Set([
+  "keys",
+  "modal",
+  "unbind",
+  "commands",
+  "firefox",
+  "sites",
+  "addons",
+]);
 /**
  * `[addons]`: only `[addons.keys]`, whose entries compileKeymap checks
  * (docs/specs/keyboard-logins.md behaviour 12).
@@ -793,6 +806,21 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
           fail(at, e.message);
         }
       });
+    }
+  }
+
+  // docs/specs/command-chains.md behaviours 14 and 15; compileKeymap parses each line.
+  if (isTable(raw.commands)) {
+    for (const [name, v] of Object.entries(raw.commands)) {
+      const path = ["commands", name];
+      const clash = USER_COMMAND_NAME.test(name) ? userCommandClash(name) : undefined;
+      if (!USER_COMMAND_NAME.test(name)) {
+        fail(
+          path,
+          "a command's name is 1 to 32 lower-case letters, digits and _, starting with a letter",
+        );
+      } else if (clash) fail(path, `"${name}" is ${clash}; pick another name`);
+      else if (typeof v !== "string") typeError(path, v, "a command line");
     }
   }
 
@@ -1651,6 +1679,7 @@ export function mergeWithDefaults(
     keys: user.keys ?? {},
     modal: user.modal ?? {},
     unbind: user.unbind ?? {},
+    commands: user.commands ?? {},
     workspaces: (workspaceOrder ?? Object.keys(user.workspaces ?? {})).map((name) => {
       const w = (user.workspaces as NonNullable<UserConfig["workspaces"]>)[name] ?? {};
       const color = w.color ?? WORKSPACE_DEFAULTS.color;
@@ -1816,6 +1845,7 @@ export function parseConfig(
           keys: user.keys,
           modal: user.modal,
           unbind: user.unbind,
+          commands: user.commands,
           firefox: user.firefox,
           sites: user.sites,
           addons: user.addons,
