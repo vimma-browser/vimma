@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, vimmaStateOf -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 const { WorkspaceStore, WorkspaceStoreImpl } = ChromeUtils.importESModule(
@@ -53,7 +53,6 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
 );
 
 const SITE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 
 const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
 const mainDef = () =>
@@ -62,7 +61,6 @@ const mainDef = () =>
       (/** @type {WorkspaceDefinition} */ w) => w.name === "main",
     )
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /** @type {string[]} */
 const files = [];
@@ -81,21 +79,6 @@ add_setup(async () => {
   });
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
-/** `:line` Enter, from the selected page in normal mode. @param {string} line */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** A loaded tab of the main workspace, selected. */
 async function workspaceTab(url = SITE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
@@ -106,8 +89,8 @@ async function workspaceTab(url = SITE) {
 /** Runs `:tmp [text]` and returns the new temporary tab once it has loaded `url`. */
 async function tmp(text = "", url = "") {
   const before = gBrowser.selectedTab;
-  await runCommand(text ? `tmp ${text}` : "tmp");
-  await until(() => gBrowser.selectedTab !== before, ":tmp selected a new tab");
+  await runCommandLine(text ? `tmp ${text}` : "tmp");
+  await waitUntil(() => gBrowser.selectedTab !== before, ":tmp selected a new tab");
   const tab = gBrowser.selectedTab;
   if (url) await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   return tab;
@@ -212,7 +195,7 @@ add_task(async function a_popup_from_a_temporary_tab_shares_its_container() {
   await new Promise((r) => setTimeout(r, 500));
   Assert.ok(CIS.getPublicIdentityFromId(ucid), "the pop-up keeps the container");
   await BrowserTestUtils.closeWindow(popup);
-  await until(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
+  await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
   BrowserTestUtils.removeTab(home);
 });
 
@@ -240,7 +223,7 @@ add_task(async function a_window_closed_with_its_temporary_tab_leaves_nothing_to
     );
     BrowserTestUtils.removeTab(tab);
     await BrowserTestUtils.closeWindow(popup);
-    await until(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
+    await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
     await updated;
     await TestUtils.waitForTick();
     Assert.deepEqual(
@@ -299,7 +282,7 @@ add_task(async function a_window_closed_with_a_temporary_and_another_tab_keeps_n
     try {
       BrowserTestUtils.removeTab(tab);
       await BrowserTestUtils.closeWindow(popup);
-      await until(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
+      await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "closing the pop-up deletes it");
       await slowUpdated;
       await TestUtils.waitForTick();
     } finally {
@@ -386,7 +369,7 @@ add_task(async function a_visit_in_a_temporary_tab_or_its_popup_is_not_in_histor
   // A workspace visit made after them is recorded; the temporary visits came first and are not.
   BrowserTestUtils.startLoadingURIString(home.linkedBrowser, url(SITE, "home"));
   await BrowserTestUtils.browserLoaded(home.linkedBrowser, false, url(SITE, "home"));
-  await until(() => visited(url(SITE, "home")), "the workspace tab's visit is in history");
+  await waitUntil(() => visited(url(SITE, "home")), "the workspace tab's visit is in history");
   for (const what of ["tab", "next", "child", "lone", "popup"]) {
     const site = what === "tab" ? SITE : OTHER;
     Assert.ok(!(await visited(url(site, what))), `no ${what} visit in history`);
@@ -410,7 +393,7 @@ add_task(async function a_tab_restored_into_a_deleted_container_keeps_no_history
   const restored = BrowserTestUtils.addTab(gBrowser, `${SITE}?purged`, { userContextId });
   Assert.ok(WorkspaceStore.keepsNoHistory(userContextId), "a deleted container keeps no history");
   Assert.ok(!keepsHistory(restored.linkedBrowser), "nor does a tab restored into it");
-  await until(() => !restored.isConnected, "and is closed");
+  await waitUntil(() => !restored.isConnected, "and is closed");
   BrowserTestUtils.removeTab(home);
 });
 
@@ -421,7 +404,7 @@ add_task(async function closing_the_last_temporary_tab_removes_the_container_and
   await pageCookie(tab, "throwaway");
   Assert.equal(cookieCount(ucid), 1, "the temporary container has a cookie");
   BrowserTestUtils.removeTab(tab);
-  await until(() => !CIS.getPublicIdentityFromId(ucid), "the container is deleted");
+  await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "the container is deleted");
   Assert.equal(cookieCount(ucid), 0, "with its cookies");
   Assert.ok(!WorkspaceStore.isTemporaryContainer(ucid), "and no longer recorded");
   // Late session updates from the closed tab must not put it back in the closed-tab list.
@@ -445,7 +428,7 @@ add_task(async function a_new_tab_from_a_temporary_tab_takes_the_workspace_conta
 
   gBrowser.selectedTab = tab;
   opened = BrowserTestUtils.waitForNewTab(gBrowser, `${SITE}?new`);
-  await runCommand(`tabnew ${SITE}?new`);
+  await runCommandLine(`tabnew ${SITE}?new`);
   fresh = await opened;
   Assert.equal(fresh.userContextId, main, ":tabnew opens in the workspace's container");
   BrowserTestUtils.removeTab(fresh);
@@ -474,8 +457,8 @@ const paneTabs = () => {
  */
 async function tmpSplit(word, home) {
   gBrowser.selectedTab = home;
-  await runCommand(`tmp ${word}`);
-  await until(() => paneTabs().length === 2, `:tmp ${word} made a split`);
+  await runCommandLine(`tmp ${word}`);
+  await waitUntil(() => paneTabs().length === 2, `:tmp ${word} made a split`);
   return /** @type {MozTabbrowserTab} */ (gBrowser.selectedTab);
 }
 
@@ -483,8 +466,8 @@ async function tmpSplit(word, home) {
 async function closeTemporaryPane(/** @type {MozTabbrowserTab} */ tab) {
   const ucid = tab.userContextId;
   BrowserTestUtils.removeTab(tab);
-  await until(() => paneTabs().length === 0, "back to one pane");
-  await until(() => !CIS.getPublicIdentityFromId(ucid), "its container is deleted");
+  await waitUntil(() => paneTabs().length === 0, "back to one pane");
+  await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "its container is deleted");
 }
 
 add_task(async function tmp_vsplit_puts_a_temporary_pane_beside_a_workspace_pane() {
@@ -562,9 +545,9 @@ add_task(async function tmp_vsplit_on_a_lone_tab_starts_a_new_split_with_a_tempo
   const a = /** @type {SplitTab} */ (await workspaceTab());
   const b = /** @type {SplitTab} */ (await workspaceTab());
   Assert.ok(view().showTabs([a, b], a).ok, "S1: a | b");
-  await until(() => view().splits.shown === 1, "S1 shows");
+  await waitUntil(() => view().splits.shown === 1, "S1 shows");
   const lone = await workspaceTab();
-  await until(() => view().hidden, "the third tab shows alone, S1 hidden");
+  await waitUntil(() => view().hidden, "the third tab shows alone, S1 hidden");
   const tab = await tmpSplit("vsplit", lone);
   Assert.equal(view().splits.shown, 2, "the lone tab and the new pane are a new split");
   Assert.deepEqual(paneTabs(), [lone, tab], "the new pane is right of the lone tab");
@@ -574,9 +557,9 @@ add_task(async function tmp_vsplit_on_a_lone_tab_starts_a_new_split_with_a_tempo
 
   const ucid = tab.userContextId;
   BrowserTestUtils.removeTab(tab);
-  await until(() => !CIS.getPublicIdentityFromId(ucid), "its container is deleted");
+  await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "its container is deleted");
   for (const t of [lone, b, a]) BrowserTestUtils.removeTab(t);
-  await until(() => !view().panes, "no split left");
+  await waitUntil(() => !view().panes, "no split left");
 });
 
 add_task(async function a_temporary_tab_cannot_move_workspace() {
@@ -584,10 +567,13 @@ add_task(async function a_temporary_tab_cannot_move_workspace() {
   const other = WorkspaceStore.newWorkspace("tmp-target");
   try {
     const tab = await tmp(SITE, SITE);
-    await runCommand("wsmove tmp-target");
-    await until(() => noticeText().includes("stays in its workspace"), "the move is refused");
+    await runCommandLine("wsmove tmp-target");
+    await waitUntil(
+      () => shownNoticeText().includes("stays in its workspace"),
+      "the move is refused",
+    );
     Assert.equal(
-      noticeText(),
+      shownNoticeText(),
       "a temporary tab stays in its workspace: open it again with :tmp there",
       "with the spec's text",
     );
@@ -625,7 +611,7 @@ add_task(async function prefix_t_opens_a_temporary_tab() {
   const home = await workspaceTab();
   await focusContent(home.linkedBrowser);
   prefix("t");
-  await until(() => gBrowser.selectedTab !== home, "ctrl+b t selected a new tab");
+  await waitUntil(() => gBrowser.selectedTab !== home, "ctrl+b t selected a new tab");
   const tab = gBrowser.selectedTab;
   Assert.ok(WorkspaceStore.isTemporaryContainer(tab.userContextId), "in a temporary container");
   Assert.ok(ww().isTemporary(tab), "a temporary tab of the window");
@@ -633,13 +619,13 @@ add_task(async function prefix_t_opens_a_temporary_tab() {
   Assert.ok(w?.tabs.includes(ww().idOf(tab)), "in the workspace it was opened in");
   const ucid = tab.userContextId;
   BrowserTestUtils.removeTab(tab);
-  await until(() => !CIS.getPublicIdentityFromId(ucid), "closing it deletes its container");
+  await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "closing it deletes its container");
   BrowserTestUtils.removeTab(home);
 });
 
 /** In the open workspace picker, down to its last row: the private workspace's. */
 async function toPrivateRow() {
-  await until(() => pickerOpen() && pickerRowCount() > 1, "the workspace picker is open");
+  await waitUntil(() => pickerOpen() && pickerRowCount() > 1, "the workspace picker is open");
   for (let i = 0; i < pickerRowCount(); i++) EventUtils.synthesizeKey("j");
 }
 
@@ -649,9 +635,12 @@ async function toPrivateRow() {
  * @param {MozTabbrowserTab} tab
  */
 async function refusedIntoPrivate(tab) {
-  await until(() => noticeText().includes("stays in its workspace"), "the move is refused");
+  await waitUntil(
+    () => shownNoticeText().includes("stays in its workspace"),
+    "the move is refused",
+  );
   Assert.equal(
-    noticeText(),
+    shownNoticeText(),
     "a temporary tab stays in its workspace: open it again with :tmp there",
     "with the spec's text",
   );
@@ -668,7 +657,7 @@ add_task(async function a_temporary_tab_cannot_move_into_the_private_workspace()
   try {
     const tab = await tmp(SITE, SITE);
     // An earlier task's refusal may still show.
-    document.getElementById(NOTICE_ID)?.replaceChildren();
+    vimmaStateOf(window).notice.hide();
     await focusContent(tab.linkedBrowser);
     // The workspace picker's m on the private row.
     prefix("w");
@@ -676,13 +665,13 @@ add_task(async function a_temporary_tab_cannot_move_into_the_private_workspace()
     EventUtils.synthesizeKey("m");
     await refusedIntoPrivate(tab);
     if (pickerOpen()) EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !pickerOpen(), "the picker closed");
+    await waitUntil(() => !pickerOpen(), "the picker closed");
 
     // The side panel's m on the tab's row, then the private row.
-    document.getElementById(NOTICE_ID)?.replaceChildren();
+    vimmaStateOf(window).notice.hide();
     await focusContent(tab.linkedBrowser);
     prefix("b");
-    await until(panelOpen, "the side panel is open");
+    await waitUntil(panelOpen, "the side panel is open");
     EventUtils.synthesizeKey("m");
     await toPrivateRow();
     EventUtils.synthesizeKey("KEY_Enter");
@@ -725,7 +714,10 @@ add_task(async function markers_number_temporary_tabs_in_the_bar_line_panel_and_
     const a = await tmp(SITE, SITE);
     const b = await tmp(SITE, SITE);
 
-    await until(() => segment("temporary")?.textContent?.startsWith("◇ tmp2"), "the bar: ◇ tmp2");
+    await waitUntil(
+      () => segment("temporary")?.textContent?.startsWith("◇ tmp2"),
+      "the bar: ◇ tmp2",
+    );
     const seg = /** @type {HTMLElement} */ (segment("temporary"));
     Assert.equal(seg.style.color, "var(--vimma-text-bright-green)", "in its own colour");
     Assert.equal(
@@ -733,13 +725,19 @@ add_task(async function markers_number_temporary_tabs_in_the_bar_line_panel_and_
       "temporary container tmp2",
       "read in words",
     );
-    await until(() => lineMarker(a) === "tmp1" && lineMarker(b) === "tmp2", "the line: tmp1, tmp2");
+    await waitUntil(
+      () => lineMarker(a) === "tmp1" && lineMarker(b) === "tmp2",
+      "the line: tmp1, tmp2",
+    );
     Assert.equal(lineMarker(home), undefined, "no marker on a workspace tab");
 
     await focusContent(b.linkedBrowser);
     prefix("b");
-    await until(panelOpen, "the side panel is open");
-    await until(() => panelMarker(a) === "tmp1" && panelMarker(b) === "tmp2", "the panel: tmp1/2");
+    await waitUntil(panelOpen, "the side panel is open");
+    await waitUntil(
+      () => panelMarker(a) === "tmp1" && panelMarker(b) === "tmp2",
+      "the panel: tmp1/2",
+    );
     Assert.equal(panelMarker(home), undefined, "no marker on a workspace tab's row");
     Assert.equal(
       document
@@ -750,26 +748,26 @@ add_task(async function markers_number_temporary_tabs_in_the_bar_line_panel_and_
       "the row reads the marker as the tab line does",
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !panelOpen(), "the side panel closed");
+    await waitUntil(() => !panelOpen(), "the side panel closed");
 
     await focusContent(b.linkedBrowser);
     prefix("w");
-    await until(() => pickerOpen() && pickerRowCount() > 0, "the workspace picker is open");
+    await waitUntil(() => pickerOpen() && pickerRowCount() > 0, "the workspace picker is open");
     Assert.ok(
       pickerRowTexts().some((t) => t.includes("main") && t.includes(", 2 temporary")),
       `main's row counts 2 temporary: ${JSON.stringify(pickerRowTexts())}`,
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !pickerOpen(), "the picker closed");
+    await waitUntil(() => !pickerOpen(), "the picker closed");
 
     gBrowser.selectedTab = home;
-    await until(() => !segment("temporary"), "no temporary segment on a workspace tab");
+    await waitUntil(() => !segment("temporary"), "no temporary segment on a workspace tab");
 
     // A closed container's number is free again; an open one's stays with it.
     BrowserTestUtils.removeTab(a);
     gBrowser.selectedTab = b;
     const c = await tmp(SITE, SITE);
-    await until(
+    await waitUntil(
       () => lineMarker(c) === "tmp1" && lineMarker(b) === "tmp2",
       "tmp1 again, tmp2 kept",
     );
@@ -807,8 +805,8 @@ add_task(async function tmp_is_refused_in_the_agent_workspace() {
     Assert.equal(gBrowser.tabs.length, count, "no tab opened");
     await focusContent(gBrowser.selectedBrowser);
     prefix("t");
-    await until(
-      () => noticeText().includes("no temporary containers in the agent workspace"),
+    await waitUntil(
+      () => shownNoticeText().includes("no temporary containers in the agent workspace"),
       "ctrl+b t is refused with the same text",
     );
     Assert.equal(gBrowser.tabs.length, count, "and opens no tab");
@@ -956,9 +954,9 @@ add_task(async function a_temporary_tab_restored_into_a_deleted_container_is_clo
   await BrowserTestUtils.browserLoaded(restored.linkedBrowser);
   setCookie(userContextId);
   WorkspaceStore.cleanTemporary([{ userContextId, name }]);
-  await until(() => !restored.isConnected, "the restored tab is closed");
+  await waitUntil(() => !restored.isConnected, "the restored tab is closed");
   Assert.ok(!CIS.getPublicIdentityFromId(userContextId), "its container is gone");
-  await until(() => cookieCount(userContextId) === 0, "and what it stored meanwhile");
+  await waitUntil(() => cookieCount(userContextId) === 0, "and what it stored meanwhile");
   await new Promise((r) => setTimeout(r, 500));
   Assert.deepEqual(closedOf(userContextId), [], "it is not in the recently closed tabs");
   Assert.equal(tabsOf(userContextId).length, 0, "no tab of it is left");

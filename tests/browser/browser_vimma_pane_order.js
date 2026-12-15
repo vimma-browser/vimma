@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -41,11 +41,6 @@ const windows = [];
  * @param {BrowserWindow} [win]
  */
 const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
 
 /**
  * A loaded background tab; a loaded tab has its panel.
@@ -122,7 +117,7 @@ function recordMoves(win = window) {
 async function pressOnPage(/** @type {[string, KeyEventOptions?][]} */ ...keys) {
   const tab = gBrowser.selectedTab;
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   for (const [key, mods] of keys) EventUtils.synthesizeKey(key, mods ?? {});
 }
 
@@ -133,7 +128,7 @@ async function pressOnPage(/** @type {[string, KeyEventOptions?][]} */ ...keys) 
 async function walk(...keys) {
   const from = gBrowser.selectedTab;
   await pressOnPage(...keys);
-  await until(() => gBrowser.selectedTab !== from, "another tab is selected");
+  await waitUntil(() => gBrowser.selectedTab !== from, "another tab is selected");
   return gBrowser.selectedTab;
 }
 
@@ -268,7 +263,7 @@ add_task(async function closing_a_pane_keeps_the_others_in_order() {
   Assert.ok(view().split("vertical", { tab: d }).ok, "a | d | b");
   assertOrdered("three panes again");
   gBrowser.removeTab(d);
-  await until(() => reading().length === 2, "d's pane closes with its tab");
+  await waitUntil(() => reading().length === 2, "d's pane closes with its tab");
   assertOrdered("after closing d's tab");
   Assert.deepEqual(names(block(a)), ["a", "b"], "a and b keep their order");
   await reset();
@@ -290,7 +285,7 @@ add_task(async function a_tab_that_joins_takes_its_panes_place() {
   view().newTab = "pane";
   try {
     const e = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?e`);
-    await until(() => names(reading()).join() === "a,e,b", "e shows in d's place");
+    await waitUntil(() => names(reading()).join() === "a,e,b", "e shows in d's place");
     assertOrdered("after e replaced d");
     Assert.equal(gBrowser.tabs.indexOf(d), gBrowser.tabs.indexOf(b) + 1, "d sits after the block");
     Assert.equal(gBrowser.selectedTab, e, "e is selected");
@@ -319,7 +314,7 @@ add_task(async function a_tab_that_leaves_sits_right_after_the_block() {
     );
     Assert.equal(gBrowser.tabs.indexOf(after), gBrowser.tabs.indexOf(out) + 1, "then the rest");
     gBrowser.selectedTab = out;
-    await until(() => gBrowser.selectedTab === out && view().hidden, `${leaving} shows alone`);
+    await waitUntil(() => gBrowser.selectedTab === out && view().hidden, `${leaving} shows alone`);
     Assert.equal(await walk(["g"], ["T", { shiftKey: true }]), last, "gT shows the split again");
     await reset();
   }
@@ -347,7 +342,7 @@ add_task(async function each_split_keeps_its_own_order() {
   const y = await page("y");
   const z = await page("z");
   await BrowserTestUtils.switchTab(gBrowser, x);
-  await until(() => view().hidden, "x shows alone, a | b waits");
+  await waitUntil(() => view().hidden, "x shows alone, a | b waits");
   Assert.ok(view().split("vertical", { tab: y }).ok, "a second split, x | y");
   const moves = recordMoves();
   view().focus("left");
@@ -363,7 +358,7 @@ add_task(async function each_split_keeps_its_own_order() {
   );
   Assert.deepEqual(names(block(a)), ["a", "b"], "the first split keeps its own order");
   await BrowserTestUtils.switchTab(gBrowser, a);
-  await until(() => names(reading()).join() === "a,b", "the first split shows again");
+  await waitUntil(() => names(reading()).join() === "a,b", "the first split shows again");
   assertOrdered("the first split");
   await reset();
 });
@@ -382,14 +377,14 @@ add_task(async function a_parked_split_is_ordered_when_its_workspace_shows() {
   windows.push(win);
   const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
   await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).ready;
-  await until(() => !!ww().model, "the new window has its workspaces");
+  await waitUntil(() => !!ww().model, "the new window has its workspaces");
   ww().switchTo({ id: A.id });
-  await until(() => win.gBrowser.selectedTab.userContextId === A.userContextId, "A shows");
+  await waitUntil(() => win.gBrowser.selectedTab.userContextId === A.userContextId, "A shows");
   const { a, b, c } = await aCb(win);
   assertOrdered("A's split", win);
 
   ww().switchTo({ id: B.id });
-  await until(() => ww().model.active === B.id, "B shows; A's split is parked");
+  await waitUntil(() => ww().model.active === B.id, "B shows; A's split is parked");
   const moves = recordMoves(win);
   const b0 = win.gBrowser.selectedTab;
   const b1 = await page("b1", win);
@@ -410,8 +405,8 @@ add_task(async function a_parked_split_is_ordered_when_its_workspace_shows() {
   Assert.deepEqual(names(block(a)), ["a", "b", "c"], "A's parked block is a b c");
   moves.stop();
   ww().switchTo({ id: A.id });
-  await until(() => ww().model.active === A.id, "A shows again");
-  await until(() => names(block(a)).join() === "a,c,b", "A's block is in reading order");
+  await waitUntil(() => ww().model.active === A.id, "A shows again");
+  await waitUntil(() => names(block(a)).join() === "a,c,b", "A's block is in reading order");
   assertOrdered("A's split, shown again", win);
   await BrowserTestUtils.closeWindow(win);
 });
@@ -436,7 +431,7 @@ add_task(async function an_adopted_split_is_already_in_order() {
   const z = await page("z");
   await BrowserTestUtils.switchTab(gBrowser, x);
   gBrowser.addTabSplitView([x, y, z], { insertBefore: x });
-  await until(() => reading().length === 3, "the split is adopted");
+  await waitUntil(() => reading().length === 3, "the split is adopted");
   Assert.deepEqual(names(reading()), ["x", "y", "z"], "a row in its strip order");
   assertOrdered("the adopted split");
   const moves = recordMoves();
@@ -452,7 +447,10 @@ add_task(async function moving_the_tab_moves_the_whole_block() {
   const y = await page("y");
   Assert.equal(gBrowser.selectedTab, c, "on c, the middle pane");
   await pressOnPage(["VK_PAGE_DOWN", { ctrlKey: true, shiftKey: true }]);
-  await until(() => gBrowser.tabs.indexOf(y) < gBrowser.tabs.indexOf(a), "the block moved right");
+  await waitUntil(
+    () => gBrowser.tabs.indexOf(y) < gBrowser.tabs.indexOf(a),
+    "the block moved right",
+  );
   Assert.deepEqual(names(block(a)), ["a", "c", "b"], "its order inside did not change");
   assertOrdered("after the move");
   Assert.equal(gBrowser.tabs.indexOf(y) + 1, gBrowser.tabs.indexOf(a), "y now sits before it");

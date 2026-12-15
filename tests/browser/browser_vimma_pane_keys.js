@@ -11,7 +11,7 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, waitUntil -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -77,7 +77,7 @@ function prefix(key, mods = {}) {
 async function split(key) {
   prefix(key);
   const tab = gBrowser.selectedTab;
-  await until(
+  await waitUntil(
     () =>
       tab.linkedBrowser.currentURI.spec === START &&
       tab.linkedBrowser.contentDocument?.readyState === "complete",
@@ -114,14 +114,6 @@ function segText(id) {
   );
 }
 
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(undefined))));
 }
@@ -134,7 +126,7 @@ async function openPage(name) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${name}`);
   await recordPageKeys(tab.linkedBrowser);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -166,7 +158,7 @@ async function assertFocused(tab, what) {
     Assert.equal(gURLBar.value, "", `${what}: the URL bar is empty on the new-tab page`);
   }
   const n = paneTabs().indexOf(tab) + 1;
-  await until(
+  await waitUntil(
     () => segText("pane") === `pane ${n}/${paneCount()}`,
     `${what}: the status bar says pane ${n}/${paneCount()}`,
   );
@@ -194,7 +186,7 @@ add_task(async function v_and_minus_split_and_hjkl_move_focus_by_geometry_with_m
   Assert.equal(paneCount(), 2, "ctrl+b v splits right: two panes");
   Assert.notEqual(b, a, "the new pane shows a new tab, selected");
   Assert.equal(focusedTab(), b, "and has focus");
-  await until(() => gURLBar.focused, "the new tab's URL bar is focused, as for ctrl+b c");
+  await waitUntil(() => gURLBar.focused, "the new tab's URL bar is focused, as for ctrl+b c");
   const c = await split("-");
   Assert.equal(paneCount(), 3, "ctrl+b - splits down: three panes");
   Assert.deepEqual(
@@ -257,7 +249,7 @@ add_task(async function z_keeps_an_in_process_zoomed_away_pane_asleep_with_no_ta
   const b = await split("v");
   prefix("h");
   await assertFocused(a, "back on a");
-  await until(() => !gBrowser._switcher, "ctrl+b h's tab switcher is gone");
+  await waitUntil(() => !gBrowser._switcher, "ctrl+b h's tab switcher is gone");
   prefix("z");
   await nextFrame();
   await TestUtils.waitForTick();
@@ -301,12 +293,12 @@ add_task(async function x_on_a_panes_tab_keeps_the_split_on_screen() {
   const d = await openPage("d");
   Assert.ok(view().showTabs([a, b, c], c).ok, "a | b | c, c focused, d alone to the right");
   await focusContent(c.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "c's page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "c's page is in normal mode");
 
   let closing = BrowserTestUtils.waitForTabClosing(c);
   EventUtils.synthesizeKey("x");
   await closing;
-  await until(() => paneCount() === 2, "the split shrinks to two panes");
+  await waitUntil(() => paneCount() === 2, "the split shrinks to two panes");
   Assert.ok(!view().hidden, "the split stays on screen");
   Assert.deepEqual(paneTabs(), [a, b], "a and b remain");
   Assert.equal(gBrowser.selectedTab, b, "the absorbing pane's tab is selected, not d");
@@ -316,9 +308,9 @@ add_task(async function x_on_a_panes_tab_keeps_the_split_on_screen() {
   closing = BrowserTestUtils.waitForTabClosing(b);
   EventUtils.synthesizeKey("x");
   await closing;
-  await until(() => !view().panes, "the last two panes: the split ends");
+  await waitUntil(() => !view().panes, "the last two panes: the split ends");
   Assert.equal(gBrowser.selectedTab, a, "the pane left shows its tab, not d");
-  await until(() => !a.splitview, "a leaves the split's wrapper");
+  await waitUntil(() => !a.splitview, "a leaves the split's wrapper");
   Assert.ok(d.isConnected && !d.closing, "d stays open");
   await reset();
 });
@@ -383,13 +375,13 @@ add_task(async function ctrl_w_family_moves_focus_and_zooms_in_normal_mode_with_
   const b = await split("v");
   prefix("h");
   await assertFocused(a, "back on a");
-  await until(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
   ctrlW("l");
   await assertFocused(b, "ctrl+w l");
   // b is the new-tab page; back to a with ctrl+b, which works whatever the page.
   prefix("h");
   await assertFocused(a, "ctrl+b h");
-  await until(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
   ctrlW("o");
   Assert.equal(panes().zoom, panes().focus, "ctrl+w o zooms");
   ctrlW("o");

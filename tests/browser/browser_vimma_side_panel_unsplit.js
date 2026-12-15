@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, waitUntil -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -108,14 +108,6 @@ function notice() {
   return n && n.matches(":popover-open") ? n.textContent : null;
 }
 
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
@@ -189,7 +181,7 @@ async function page(name) {
     content.scrollTo(0, 1234);
     content.wrappedJSObject.vimmaMarker = n;
   });
-  await until(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
+  await waitUntil(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
   byName.set(name, t);
   return t;
 }
@@ -244,10 +236,10 @@ function prefix(key, win = window, modifiers = {}) {
 
 async function openPanel() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
   prefix("b");
-  await until(() => isOpen(), "ctrl+b b opens the side panel");
+  await waitUntil(() => isOpen(), "ctrl+b b opens the side panel");
 }
 
 /**
@@ -260,7 +252,7 @@ async function goTo(name) {
   for (let i = 0; i < 20 && rows().indexOf(selected()) !== at; i++) {
     EventUtils.synthesizeKey(rows().indexOf(selected()) < at ? "j" : "k", {});
   }
-  await until(() => titleOf(selected()) === name, `the highlight is on ${name}`);
+  await waitUntil(() => titleOf(selected()) === name, `the highlight is on ${name}`);
 }
 
 /**
@@ -272,14 +264,14 @@ async function toggle(...names) {
     await goTo(n);
     const was = markedTitles().includes(n);
     EventUtils.synthesizeKey(" ", {});
-    await until(() => markedTitles().includes(n) !== was, `${n} is ${was ? "un" : ""}marked`);
+    await waitUntil(() => markedTitles().includes(n) !== was, `${n} is ${was ? "un" : ""}marked`);
     Assert.equal(titleOf(selected()), n, `the highlight stays on ${n}`);
   }
 }
 
 async function enter() {
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await until(() => !isOpen(), "Enter closes the panel");
+  await waitUntil(() => !isOpen(), "Enter closes the panel");
 }
 
 /**
@@ -290,7 +282,7 @@ async function enter() {
 async function split(names, focus = names[0]) {
   const result = view().showTabs(names.map(tab), tab(focus));
   Assert.ok(result.ok, `split ${names.join(", ")}`);
-  await until(() => gBrowser.selectedTab === tab(focus), `${focus}'s pane is selected`);
+  await waitUntil(() => gBrowser.selectedTab === tab(focus), `${focus}'s pane is selected`);
   await nextFrame();
 }
 
@@ -340,7 +332,7 @@ add_task(async function without_a_split_nothing_is_marked_and_esc_closes_once() 
   Assert.ok(!rows().some((r) => r.hasAttribute("aria-checked")), "no checked state");
   Assert.equal(count().textContent, "", "no count");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "one Esc closes the panel");
+  await waitUntil(() => !isOpen(), "one Esc closes the panel");
 });
 
 add_task(async function a_split_opens_with_its_panes_marked_and_one_esc_closes() {
@@ -362,7 +354,7 @@ add_task(async function a_split_opens_with_its_panes_marked_and_one_esc_closes()
   }
   Assert.equal(gutterOf("b"), "●", "a pane's row shows ●");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "with the marks unchanged one Esc closes the panel");
+  await waitUntil(() => !isOpen(), "with the marks unchanged one Esc closes the panel");
   Assert.equal(shape(), "x[a,y[b,c]]", "the split is unchanged");
 });
 
@@ -370,7 +362,7 @@ add_task(async function enter_on_unchanged_marks_goes_to_the_highlighted_row() {
   await openPanel();
   await goTo("b");
   await enter();
-  await until(() => focusedName() === "b", "b's pane has focus");
+  await waitUntil(() => focusedName() === "b", "b's pane has focus");
   Assert.equal(shape(), "x[a,y[b,c]]", "the split is unchanged");
   await reset();
 });
@@ -392,7 +384,7 @@ add_task(async function unmarking_a_pane_keeps_the_others_shape_and_the_tab_afte
   await goTo("d");
   await enter();
 
-  await until(() => shape() === shape(want), `the rest keep their shape: ${shape(want)}`);
+  await waitUntil(() => shape() === shape(want), `the rest keep their shape: ${shape(want)}`);
   Assert.deepEqual(ratios(panes().root), ratios(want.root), "and their sizes");
   // The dwindle default stores no preset (browser_vimma_side_panel_marks.js checks it), so both
   // are undefined here and this checks that the unmark stores none. strictEqual: a null layout
@@ -416,7 +408,7 @@ add_task(async function esc_puts_changed_marks_back_then_closes() {
   await toggle("a", "e");
   Assert.equal(count().textContent, "split: 3 → 3");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => count().textContent === "split: 3 panes", "Esc puts the marks back");
+  await waitUntil(() => count().textContent === "split: 3 panes", "Esc puts the marks back");
   Assert.deepEqual(
     [...markedTitles()].sort(),
     ["a", "b", "d"],
@@ -424,7 +416,7 @@ add_task(async function esc_puts_changed_marks_back_then_closes() {
   );
   Assert.ok(isOpen(), "the panel stays open");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "a second Esc closes it");
+  await waitUntil(() => !isOpen(), "a second Esc closes it");
   Assert.equal(shape(), was, "the split is unchanged");
 });
 
@@ -437,7 +429,7 @@ add_task(async function marking_a_tab_adds_it_and_the_set_is_arranged_afresh() {
   await goTo("d");
   await enter();
   const want = `x[${p},y[${q},x[${r},${s}]]]`;
-  await until(() => shape() === want, `a dwindle of four, in row order: ${want}`);
+  await waitUntil(() => shape() === want, `a dwindle of four, in row order: ${want}`);
   Assert.equal(focusedName(), "d", "the highlighted row (d) has focus");
   await assertNotReloaded(all, kept, "add one");
 });
@@ -448,14 +440,14 @@ add_task(async function past_max_is_refused_and_nothing_changes() {
   await openPanel();
   await toggle("e");
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await until(() => notice() !== null, "a notice");
+  await waitUntil(() => notice() !== null, "a notice");
   Assert.equal(notice(), "Show together: at most 4 panes", "naming the limit");
   Assert.ok(isOpen(), "the panel stays open");
   Assert.equal(markedTitles().length, 5, "with its marks");
   Assert.equal(shape(), was, "the panes are unchanged");
   EventUtils.synthesizeKey("KEY_Escape", {});
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "Esc Esc closes");
+  await waitUntil(() => !isOpen(), "Esc Esc closes");
   await reset();
 });
 
@@ -466,7 +458,7 @@ add_task(async function remove_one_and_add_another_in_one_enter() {
   Assert.equal(count().textContent, "split: 3 → 3");
   const [p, q, r] = markedTitles();
   await enter();
-  await until(() => shape() === `x[${p},y[${q},${r}]]`, "b, c and e as a dwindle");
+  await waitUntil(() => shape() === `x[${p},y[${q},${r}]]`, "b, c and e as a dwindle");
   Assert.equal(focusedName(), "e", "the highlighted row (e, the last) has focus");
   Assert.ok(!tab("a").splitview && tab("a").isConnected, "a left and stays open");
   await reset();
@@ -479,9 +471,9 @@ add_task(async function unmarking_down_to_one_ends_the_split() {
   Assert.equal(count().textContent, "split: 3 → 1 (unsplit)");
   await goTo("b");
   await enter();
-  await until(() => !view().panes, "no split");
+  await waitUntil(() => !view().panes, "no split");
   Assert.equal(gBrowser.selectedTab, tab("b"), "b is shown alone");
-  await until(() => document.activeElement === tab("b").linkedBrowser, "its page has focus");
+  await waitUntil(() => document.activeElement === tab("b").linkedBrowser, "its page has focus");
   for (const n of ["a", "c"]) {
     Assert.ok(tab(n).isConnected && !tab(n).splitview, `${n} is open and out of the split`);
   }
@@ -495,7 +487,7 @@ add_task(async function unmarking_every_pane_shows_the_highlighted_tab_alone() {
   Assert.equal(count().textContent, "split: 2 → 0 (unsplit)");
   await goTo("e");
   await enter();
-  await until(() => !view().panes, "no split");
+  await waitUntil(() => !view().panes, "no split");
   Assert.equal(gBrowser.selectedTab, tab("e"), "e, the highlighted row, is shown alone");
   await reset();
 });
@@ -515,13 +507,13 @@ add_task(async function the_users_flow_space_on_c_enter_on_c_shows_c_alone() {
   await toggle("c");
   await goTo("c");
   await enter();
-  await until(() => gBrowser.selectedTab === tab("c"), "c is selected");
+  await waitUntil(() => gBrowser.selectedTab === tab("c"), "c is selected");
   Assert.ok(hiddenView(), "a and b stay a view, hidden");
   Assert.equal(shape(), shape(want), "the view is a | b");
   Assert.deepEqual(ratios(panes().root), ratios(want.root), "at their sizes");
   Assert.ok(!tab("c").splitview, "c is out of the split, alone");
-  await until(() => document.activeElement === tab("c").linkedBrowser, "c's page has focus");
-  await until(() => segText("pane") === "split 2 hidden", "the status bar says so");
+  await waitUntil(() => document.activeElement === tab("c").linkedBrowser, "c's page has focus");
+  await waitUntil(() => segText("pane") === "split 2 hidden", "the status bar says so");
   for (const n of ["a", "b"]) {
     // A pane's tab has its panel; a missing one throws on `.classList`, as before.
     const panel = /** @type {Element} */ (document.getElementById(tab(n).linkedPanel));
@@ -544,7 +536,7 @@ add_task(async function the_users_flow_space_on_c_enter_on_c_shows_c_alone() {
   // there start a new split.
   Assert.deepEqual([...markedTitles()], [], "and nothing marked on the lone tab");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "one Esc closes the panel");
+  await waitUntil(() => !isOpen(), "one Esc closes the panel");
 });
 
 add_task(async function picking_a_tab_of_the_hidden_view_brings_it_back_whole() {
@@ -552,10 +544,10 @@ add_task(async function picking_a_tab_of_the_hidden_view_brings_it_back_whole() 
   await openPanel();
   await goTo("b");
   await enter();
-  await until(() => !hiddenView(), "the view shows again");
+  await waitUntil(() => !hiddenView(), "the view shows again");
   Assert.equal(focusedName(), "b", "focused on b's pane");
   Assert.deepEqual(ratios(panes().root), before, "at its sizes");
-  await until(() => segText("pane") === "pane 2/2", "the status bar is back to pane 2/2");
+  await waitUntil(() => segText("pane") === "pane 2/2", "the status bar is back to pane 2/2");
 });
 
 add_task(async function every_route_to_an_outside_tab_shows_it_alone() {
@@ -563,7 +555,7 @@ add_task(async function every_route_to_an_outside_tab_shows_it_alone() {
   await openPanel();
   await goTo("d");
   await enter();
-  await until(() => gBrowser.selectedTab === tab("d") && hiddenView(), "Enter: d alone");
+  await waitUntil(() => gBrowser.selectedTab === tab("d") && hiddenView(), "Enter: d alone");
   gBrowser.selectedTab = tab("a");
   Assert.ok(!hiddenView(), "a brings the view back");
 
@@ -573,20 +565,20 @@ add_task(async function every_route_to_an_outside_tab_shows_it_alone() {
   const next = /** @type {SplitTab} */ (order[order.indexOf(gBrowser.selectedTab) + 1]);
   await focusContent(gBrowser.selectedBrowser);
   prefix("n");
-  await until(() => gBrowser.selectedTab === next, "ctrl+b n moves on");
+  await waitUntil(() => gBrowser.selectedTab === next, "ctrl+b n moves on");
   Assert.equal(hiddenView(), !Panes.paneOfTab(panes(), next.linkedPanel), "per its tab");
 
   // The goto picker.
   gBrowser.selectedTab = tab("a");
   await focusContent(gBrowser.selectedBrowser);
   prefix("g");
-  await until(
+  await waitUntil(
     () => /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"))?.open,
     "the picker opens",
   );
   EventUtils.synthesizeKey("e"); // it opens typing (docs/specs/tab-search.md)
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => gBrowser.selectedTab === tab("e"), "the picker selects e");
+  await waitUntil(() => gBrowser.selectedTab === tab("e"), "the picker selects e");
   Assert.ok(hiddenView(), "e alone, the view hidden");
   Assert.deepEqual(
     Panes.leaves(panes()).map((l) => nameOf(tabOf(l.tab))),
@@ -606,7 +598,7 @@ add_task(async function another_workspace_in_the_panel_shows_its_own_split() {
   registerCleanupFunction(() => !win.closed && BrowserTestUtils.closeWindow(win));
   const ww = workspaces(win);
   await ww.ready;
-  await until(() => !!ww.model, "the new window has its workspaces");
+  await waitUntil(() => !!ww.model, "the new window has its workspaces");
   /** The active workspace's id, read once the model is built (above). */
   const active = () => live(win).model.active;
   /** @param {string} q */
@@ -620,9 +612,9 @@ add_task(async function another_workspace_in_the_panel_shows_its_own_split() {
   const x = await add("x");
   Assert.ok(view(win).split("vertical", { tab: x }).ok, "the first workspace: start | x");
   ww.switchTo({ id: w.id });
-  await until(() => active() === w.id, "the second workspace");
+  await waitUntil(() => active() === w.id, "the second workspace");
   const inW = () => win.gBrowser.selectedTab.userContextId === Number(w.userContextId);
-  await until(inW, "its start tab is selected");
+  await waitUntil(inW, "its start tab is selected");
   const y = await add("y");
   await add("z");
   Assert.ok(view(win).split("vertical", { tab: y }).ok, "the second workspace: start | y");
@@ -630,12 +622,12 @@ add_task(async function another_workspace_in_the_panel_shows_its_own_split() {
   await SimpleTest.promiseFocus(win);
   win.gBrowser.selectedBrowser.focus();
   prefix("b", win);
-  await until(() => isOpen(win), "the panel opens");
-  await until(() => count(win).textContent === "split: 2 panes", "on the second's split");
+  await waitUntil(() => isOpen(win), "the panel opens");
+  await waitUntil(() => count(win).textContent === "split: 2 panes", "on the second's split");
   Assert.equal(markedTitles(win).length, 2, "its two panes are marked");
   prefix("(", win, { shiftKey: true });
-  await until(() => active() === first, "ctrl+b ( lists the first workspace");
-  await until(() => count(win).textContent === "split: 2 panes", "with its own split");
+  await waitUntil(() => active() === first, "ctrl+b ( lists the first workspace");
+  await waitUntil(() => count(win).textContent === "split: 2 panes", "with its own split");
   Assert.equal(markedTitles(win).length, 2, "and its two panes marked");
   Assert.equal(
     rows(win).length,
@@ -666,7 +658,7 @@ async function followWithSwitch(name, newTab) {
   await focusContent(tab("a").linkedBrowser);
   EventUtils.synthesizeKey("g", {});
   EventUtils.synthesizeKey("F", { shiftKey: true });
-  await until(() => VimmaHost._hints(window)?.hints.length, "gF labels the links");
+  await waitUntil(() => VimmaHost._hints(window)?.hints.length, "gF labels the links");
   // The hints are up (above), and one is on the link; a missing one throws, as before.
   const hints = /** @type {HostHints} */ (VimmaHost._hints(window)).hints;
   const { label } = /** @type {HostHint} */ (hints.find((h) => h.target.href === target));
@@ -676,7 +668,7 @@ async function followWithSwitch(name, newTab) {
   // A loaded tab has its panel.
   const followed = /** @type {SplitTab} */ (await opened);
   byName.set(name, followed);
-  await until(() => gBrowser.selectedTab === followed, "the new tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === followed, "the new tab is selected");
   return followed;
 }
 
@@ -684,7 +676,7 @@ async function followWithSwitch(name, newTab) {
 // shows alone right after the split, which waits hidden as it was; the hinted tab stays open.
 add_task(async function a_switching_follow_in_a_split_shows_alone_beside_it() {
   const followed = await followWithSwitch("beside", "alone");
-  await until(() => hiddenView(), "the split waits hidden");
+  await waitUntil(() => hiddenView(), "the split waits hidden");
   Assert.ok(shape() === "x[a,b]" || shape() === "y[a,b]", `the split keeps its panes (${shape()})`);
   Assert.equal(focusedName(), "a", "and its focused pane");
   Assert.ok(!followed.splitview, "the new tab joined no split");
@@ -694,7 +686,7 @@ add_task(async function a_switching_follow_in_a_split_shows_alone_beside_it() {
     "the new tab sits right after the split's tabs",
   );
   gBrowser.selectedTab = tab("b");
-  await until(() => !hiddenView(), "a split tab brings the split back");
+  await waitUntil(() => !hiddenView(), "a split tab brings the split back");
   await reset();
   gBrowser.removeTab(followed);
 });
@@ -704,7 +696,7 @@ add_task(async function a_switching_follow_in_a_split_shows_alone_beside_it() {
 // and the hinted tab stays open.
 add_task(async function a_switching_follow_with_new_tab_pane_takes_the_focused_pane() {
   const followed = await followWithSwitch("followed", "pane");
-  await until(
+  await waitUntil(
     () => shape() === "x[followed,b]" || shape() === "y[followed,b]",
     "it takes a's pane",
   );
@@ -735,14 +727,14 @@ add_task(async function a_reopened_tab_keeps_its_place_during_a_split() {
   await TabStateFlusher.flush(closing.linkedBrowser);
   const slot = opened.indexOf(closing);
   BrowserTestUtils.removeTab(closing);
-  await until(() => !closing.parentNode, "a is closed");
+  await waitUntil(() => !closing.parentNode, "a is closed");
   await split(["b", "c"], "b");
   const restored = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "SSTabRestored");
   const reopened = /** @type {SplitTab} */ (SessionStore.undoCloseTab(window, 0));
   byName.set("a", reopened);
   opened[slot] = reopened;
   await restored;
-  await until(() => gBrowser.selectedTab === reopened, "the reopened tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === reopened, "the reopened tab is selected");
   Assert.equal(gBrowser.tabs.indexOf(reopened), index, "it is back at its own index");
   Assert.ok(hiddenView(), "it shows alone, the split waits hidden");
   Assert.equal(shape(), "x[b,c]", "with its panes");
@@ -759,7 +751,7 @@ add_task(async function a_closed_alone_tab_is_refused_and_nothing_changes() {
   const goneId = gone.linkedPanel;
   gBrowser.removeTab(gone);
   byName.delete("gone");
-  await until(() => !gone.parentNode, "the alone tab is closed");
+  await waitUntil(() => !gone.parentNode, "the alone tab is closed");
   const before = shape();
   const refused = PaneOps.showTabs(
     window,

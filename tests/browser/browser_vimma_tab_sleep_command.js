@@ -8,6 +8,7 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice -- from head.js */
 /* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 // A second window, a private one and a second workspace: past the default on a busy runner.
 requestLongerTimeout(2);
@@ -33,16 +34,8 @@ const OTHER_WS = "sleepother";
 
 /** @typedef {MozTabbrowserTab} Tab */
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 /** @param {Tab} t */
 const asleep = (t) => !t.linkedPanel || t.hasAttribute("pending");
-
-/** The notice's text, "" without one. @param {BrowserWindow} [win] */
-const notice = (win = window) => win.document.getElementById("vimma-notice")?.textContent ?? "";
 
 /** @param {BrowserWindow} [win] */
 const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
@@ -65,22 +58,20 @@ async function background(name, { win = window, userContextId } = {}) {
   await SpecialPowers.spawn(t.linkedBrowser, [name], (title) => {
     content.document.title = title;
   });
-  await until(() => t.label === name && !t.hasAttribute("busy"), `${name} is loaded and titled`);
+  await waitUntil(
+    () => t.label === name && !t.hasAttribute("busy"),
+    `${name} is loaded and titled`,
+  );
   return t;
 }
 
 /**
- * `:line` Enter, typed in `win`, then the notice it leaves, which must be `says`.
+ * `:line` run in `win`, then the notice it shows, which must be `says`.
  * @param {string} line @param {string} says @param {BrowserWindow} [win]
  */
 async function run(line, says, win = window) {
-  await SimpleTest.promiseFocus(win);
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  await until(() => VimmaHost.status(win).mode === "command", "the : line is open");
-  EventUtils.sendString(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-  await until(() => notice(win) === says, `:${line} says "${says}"`).catch(() => {});
-  Assert.equal(notice(win), says, `:${line} says what it did`);
+  await runCommandLine(line, win);
+  await waitForNotice(says, win);
 }
 
 /** @param {Tab} t */
@@ -124,12 +115,15 @@ add_task(async function sleep_puts_the_workspaces_other_tabs_to_sleep_and_report
   if (!WorkspaceStore.definitions.workspaces.some((w) => w.name === OTHER_WS)) {
     WorkspaceStore.newWorkspace(OTHER_WS);
   }
-  await until(() => ww().model?.workspaces.some((w) => w.name === OTHER_WS), "a second workspace");
+  await waitUntil(
+    () => ww().model?.workspaces.some((w) => w.name === OTHER_WS),
+    "a second workspace",
+  );
   const def = WorkspaceStore.definitions.workspaces.find((w) => w.name === OTHER_WS);
   const elsewhere = await background("elsewhere", {
     userContextId: /** @type {{ userContextId: number }} */ (def).userContextId,
   });
-  await until(() => elsewhere.hidden, "the other workspace's tab is hidden");
+  await waitUntil(() => elsewhere.hidden, "the other workspace's tab is hidden");
 
   // Every other tab is the shown one or not a web page (the about: pages, the window's first).
   const awake = gBrowser.visibleTabs.length - 2;
@@ -151,7 +145,10 @@ add_task(async function sleep_all_reaches_every_workspace_of_every_window() {
   if (!WorkspaceStore.definitions.workspaces.some((w) => w.name === OTHER_WS)) {
     WorkspaceStore.newWorkspace(OTHER_WS);
   }
-  await until(() => ww().model?.workspaces.some((w) => w.name === OTHER_WS), "a second workspace");
+  await waitUntil(
+    () => ww().model?.workspaces.some((w) => w.name === OTHER_WS),
+    "a second workspace",
+  );
   const def = WorkspaceStore.definitions.workspaces.find((w) => w.name === OTHER_WS);
   const elsewhere = await background("all-elsewhere", {
     userContextId: /** @type {{ userContextId: number }} */ (def).userContextId,
@@ -164,10 +161,10 @@ add_task(async function sleep_all_reaches_every_workspace_of_every_window() {
 
   await SimpleTest.promiseFocus(window);
   EventUtils.synthesizeKey(":", { shiftKey: true });
-  await until(() => VimmaHost.status(window).mode === "command", "the : line is open");
+  await waitUntil(() => VimmaHost.status(window).mode === "command", "the : line is open");
   EventUtils.sendString("sleep all");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => /^\d+ tabs asleep/.test(notice()), ":sleep all reports");
+  await waitUntil(() => /^\d+ tabs asleep/.test(shownNoticeText()), ":sleep all reports");
   Assert.ok(asleep(here), "this workspace's background tab sleeps");
   Assert.ok(asleep(elsewhere), "another workspace's tab sleeps");
   Assert.ok(asleep(there), "another window's background tab sleeps");
@@ -218,19 +215,22 @@ add_task(async function panel_sleep_sleeps_the_highlighted_or_the_marked_tabs() 
     while (at() !== want) {
       const from = at();
       EventUtils.synthesizeKey(from < want ? "j" : "k");
-      await until(() => at() !== from, "the highlight moved");
+      await waitUntil(() => at() !== from, "the highlight moved");
     }
   };
 
   Assert.ok(panel.open(), "the side panel opens");
-  await until(() => VimmaHost.status(window).mode === "panel", "panel mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "panel", "panel mode");
   await highlight(a);
   const number = rowOf(a)?.number;
   EventUtils.synthesizeKey("z");
-  await until(() => notice() === `Tab ${number} asleep`, "z says the tab is asleep, by its row");
+  await waitUntil(
+    () => shownNoticeText() === `Tab ${number} asleep`,
+    "z says the tab is asleep, by its row",
+  );
   Assert.ok(asleep(a), "z puts the highlighted tab to sleep");
   Assert.ok(panel.isOpen, "the panel stays open");
-  await until(() => rowOf(a)?.asleep, "its row is drawn asleep");
+  await waitUntil(() => rowOf(a)?.asleep, "its row is drawn asleep");
   Assert.equal(
     panel.state?.rows[panel.state.selected]?.display,
     a.label,
@@ -244,8 +244,8 @@ add_task(async function panel_sleep_sleeps_the_highlighted_or_the_marked_tabs() 
   await highlight(c);
   EventUtils.synthesizeKey(" ");
   EventUtils.synthesizeKey("z");
-  await until(
-    () => notice() === "2 tabs asleep; 1 stays awake: on screen",
+  await waitUntil(
+    () => shownNoticeText() === "2 tabs asleep; 1 stays awake: on screen",
     "z on marks reports them as :sleep does",
   );
   Assert.ok(asleep(b) && asleep(c), "the marked background tabs sleep");
@@ -262,7 +262,7 @@ add_task(async function sleep_keeps_the_shown_splits_panes_awake() {
   const other = await background("pane-other");
   const panel = /** @type {HostState} */ (VimmaHost._state(window)).panel;
   Assert.ok(panel.open(), "the side panel opens");
-  await until(() => VimmaHost.status(window).mode === "panel", "panel mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "panel", "panel mode");
   const rows = () => panel.state?.rows ?? [];
   for (const t of [left, right]) {
     const at = rows().findIndex((r) => r.display === t.label);
@@ -270,11 +270,11 @@ add_task(async function sleep_keeps_the_shown_splits_panes_awake() {
     EventUtils.synthesizeKey("g");
     if (at > 0) EventUtils.synthesizeKey(`${at}`);
     if (at > 0) EventUtils.synthesizeKey("j");
-    await until(() => panel.state?.selected === at, `the highlight on ${t.label}`);
+    await waitUntil(() => panel.state?.selected === at, `the highlight on ${t.label}`);
     EventUtils.synthesizeKey(" ");
   }
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await waitUntil(
     () => PaneViews.get(window)?.shownTabs.length === 2,
     "the two marked tabs are the split on screen",
   );
@@ -282,7 +282,7 @@ add_task(async function sleep_keeps_the_shown_splits_panes_awake() {
   Assert.ok(!asleep(left) && !asleep(right), "both panes stay loaded");
   Assert.ok(asleep(other), "the tab off screen sleeps");
   closeOpened();
-  await until(() => !PaneViews.get(window)?.shownTabs.length, "the split is gone");
+  await waitUntil(() => !PaneViews.get(window)?.shownTabs.length, "the split is gone");
 });
 
 // tab-sleep decision 24: a tab that closes, or that something else puts to sleep, while its

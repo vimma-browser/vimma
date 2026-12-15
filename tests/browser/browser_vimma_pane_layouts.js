@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent, contextOf, windowGlobalOf, historyOf -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, historyOf, waitUntil -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -42,14 +42,6 @@ const TOLERANCE = 1;
 const created = [];
 /** @type {Window[]} */
 const windows = [];
-
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
 
 /** @param {Window} [win] */
 function nextFrame(win = window) {
@@ -220,7 +212,7 @@ async function setWindowSize(win = window) {
     win.resizeTo(WIDTH, HEIGHT);
     await resized;
   }
-  await until(
+  await waitUntil(
     () => win.outerWidth === WIDTH && win.outerHeight === HEIGHT,
     "the window has its test size",
   );
@@ -302,7 +294,7 @@ async function assertNotReloaded(tabs, before, what) {
  */
 async function nextLayout(want, win = window) {
   prefix(" ", win);
-  await until(() => notice(win) === `layout: ${want}`, `the notice says layout: ${want}`);
+  await waitUntil(() => notice(win) === `layout: ${want}`, `the notice says layout: ${want}`);
   Assert.equal(panes(win).layout, want, `the tree remembers ${want}`);
 }
 
@@ -333,10 +325,10 @@ registerCleanupFunction(async () => {
 async function newPane() {
   const before = gBrowser.selectedTab;
   prefix("KEY_Enter");
-  await until(() => gBrowser.selectedTab !== before, "a new pane is focused");
+  await waitUntil(() => gBrowser.selectedTab !== before, "a new pane is focused");
   const tab = /** @type {SplitTab} */ (gBrowser.selectedTab);
   opened.push(tab);
-  await until(
+  await waitUntil(
     () =>
       tab.linkedBrowser.currentURI.spec === START &&
       tab.linkedBrowser.contentDocument?.readyState === "complete",
@@ -373,7 +365,7 @@ add_task(async function ctrl_b_enter_splits_along_the_longer_side_up_to_the_max(
 
   const tabs = gBrowser.tabs.length;
   prefix("KEY_Enter");
-  await until(() => notice() !== null, "a fifth pane is refused with a notice");
+  await waitUntil(() => notice() !== null, "a fifth pane is refused with a notice");
   Assert.equal(notice(), "New pane, along the longer side: at most 4 panes", "saying why");
   Assert.equal(gBrowser.tabs.length, tabs, "and opens no tab");
   Assert.equal(shape(), "x[a,y[b,x[c,d]]]", "the tree is unchanged");
@@ -425,7 +417,7 @@ async function cycle(tabs, want) {
     Assert.equal(shape(), tree, `${name}: the tree`);
     Assert.equal(focusedLabel(), nameOf(last(tabs)), `${name}: focus stays on its pane`);
     Assert.equal(gBrowser.selectedTab, last(tabs), `${name}: whose tab is selected`);
-    await until(
+    await waitUntil(
       () => document.activeElement === last(tabs).linkedBrowser,
       `${name}: and its page has keyboard focus`,
     );
@@ -495,9 +487,9 @@ add_task(async function resize_mode_works_after_a_main_preset() {
   const main = () => /** @type {PaneSplit} */ (panes().root).ratios[0];
   Assert.less(Math.abs(main() - 0.6), 1e-9, "the main pane is 60 %");
   prefix("r");
-  await until(() => VimmaHost.status(window).mode === "resize", "resize mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "resize", "resize mode");
   EventUtils.synthesizeKey("l");
-  await until(() => Math.abs(main() - 0.65) < 1e-9, "l widens the main pane to 65 %");
+  await waitUntil(() => Math.abs(main() - 0.65) < 1e-9, "l widens the main pane to 65 %");
   EventUtils.synthesizeKey("KEY_Escape");
   await assertRects("resized main-vertical");
   Assert.equal(panes().layout, "main-vertical", "the preset name stays for cycling");
@@ -509,11 +501,11 @@ add_task(async function layout_command_picks_a_preset_by_name() {
   await setWindowSize();
   const tabs = await panesOf(["a", "b", "c", "d"]);
   await focusContent(last(tabs).linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString("layout tiled");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => panes().layout === "tiled", ":layout tiled applies it");
+  await waitUntil(() => panes().layout === "tiled", ":layout tiled applies it");
   Assert.equal(shape(), "y[x[a,b],x[c,d]]", "a 2×2 grid");
   await assertRects(":layout tiled");
   await reset();
@@ -535,7 +527,7 @@ async function openWindow() {
   // VimmaHost starts every new browser window's workspaces.
   const workspaces = () => /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win));
   await workspaces().ready;
-  await until(() => !!workspaces().model, "the new window has its workspaces");
+  await waitUntil(() => !!workspaces().model, "the new window has its workspaces");
   await setWindowSize(win);
   return win;
 }
@@ -552,7 +544,7 @@ const live = (win) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
  */
 async function switchTo(win, ws) {
   live(win).switchTo({ id: ws.id });
-  await until(() => live(win).model.active === ws.id, `${ws.name} shows`);
+  await waitUntil(() => live(win).model.active === ws.id, `${ws.name} shows`);
 }
 
 /**
@@ -583,7 +575,7 @@ add_task(async function a_workspace_keeps_its_preset_across_a_switch() {
   const tabs = await arrangedA(win, A, B);
   Assert.equal(view(win).panes, null, "B has one pane");
   prefix(" ", win);
-  await until(() => notice(win) === "Next layout: only one pane", "nothing to arrange in B");
+  await waitUntil(() => notice(win) === "Next layout: only one pane", "nothing to arrange in B");
 
   await switchTo(win, A);
   Assert.equal(shape(win), "y[c,x[a,b]]", "A's arrangement is back");
@@ -619,7 +611,10 @@ add_task(async function a_session_restore_brings_back_the_preset() {
   SessionStore.setWindowState(w2, JSON.stringify({ windows: [winState] }), true);
   await restored;
   await TestUtils.waitForTick();
-  await until(() => view(w2).panes?.layout === "main-horizontal", "the preset name is restored");
+  await waitUntil(
+    () => view(w2).panes?.layout === "main-horizontal",
+    "the preset name is restored",
+  );
   Assert.equal(shape(w2), "y[c,x[a,b]]", "with A's arrangement");
   await nextLayout("tiled", w2);
   await BrowserTestUtils.closeWindow(w2);

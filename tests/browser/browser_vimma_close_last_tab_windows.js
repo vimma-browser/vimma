@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText, shownPromptText -- from head.js */
+
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -25,7 +27,6 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
 
 const PAGE = "https://example.com/";
 const PICKER_ID = "vimma-workspace-picker";
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 
 /** @type {number} quits asked for, each cancelled */
@@ -54,12 +55,8 @@ const rowNames = (/** @type {BrowserWindow} */ win = window) =>
   [...(picker(win)?.querySelectorAll("[role=option] .vimma-picker-title") ?? [])].map(
     (r) => r.textContent,
   );
-const noticeText = (/** @type {BrowserWindow} */ win = window) =>
-  byId(win, NOTICE_ID)?.textContent ?? "";
 const promptOpen = (/** @type {BrowserWindow} */ win = window) =>
   byId(win, PROMPT_ID)?.hidden === false;
-const promptText = (/** @type {BrowserWindow} */ win = window) =>
-  (byId(win, PROMPT_ID)?.querySelector(".vimma-cmdline-prompt")?.textContent ?? "").trim();
 
 function privateWindows() {
   return [...Services.wm.getEnumerator("navigator:browser")].filter(
@@ -87,11 +84,6 @@ registerCleanupFunction(async () => {
     BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 const settle = () => new Promise((r) => setTimeout(r, 300));
 
 /**
@@ -112,7 +104,7 @@ async function onlyTab(win, query) {
  */
 async function focusContent(browser) {
   await SimpleTest.promiseFocus(browser);
-  await until(
+  await waitUntil(
     () => browser.ownerDocument.activeElement === browser,
     "focus is in the content browser",
   );
@@ -128,7 +120,7 @@ async function focusContent(browser) {
  */
 async function focusNewTab(win) {
   const browser = win.gBrowser.selectedBrowser;
-  await until(
+  await waitUntil(
     () =>
       browser.currentURI?.spec === win.BROWSER_NEW_TAB_URL &&
       !browser.webProgress?.isLoadingDocument,
@@ -145,7 +137,7 @@ async function focusNewTab(win) {
  */
 async function pageIn(win, id, query) {
   ww(win).switchTo({ id });
-  await until(
+  await waitUntil(
     () =>
       ww(win).model.active === id &&
       !!ww(win)
@@ -158,7 +150,7 @@ async function pageIn(win, id, query) {
   BrowserTestUtils.startLoadingURIString(browser, `${PAGE}?${query}`);
   await loaded;
   ww(win).switchTo({ id: def("main").id });
-  await until(() => ww(win).model.active === def("main").id, "main is shown again");
+  await waitUntil(() => ww(win).model.active === def("main").id, "main is shown again");
 }
 
 /** @param {MozTabbrowserTab} tab */
@@ -181,13 +173,13 @@ async function openPrivate() {
 /** `x` in `win`, waiting for `tab` to close. @param {BrowserWindow} win @param {MozTabbrowserTab} tab */
 async function pressX(win, tab) {
   EventUtils.synthesizeKey("x", {}, win);
-  await until(() => isClosed(tab), "x closes the last tab");
+  await waitUntil(() => isClosed(tab), "x closes the last tab");
 }
 
 add_task(async function setup() {
   await ww().ready;
   if (!def("other")) WorkspaceStore.newWorkspace("other");
-  await until(() => !!def("other"), "a second workspace");
+  await waitUntil(() => !!def("other"), "a second workspace");
 });
 
 // Behaviours 4 and 8: in a window that is not the last normal one, "picker" with nothing else
@@ -213,7 +205,7 @@ add_task(async function picker_in_another_window_offers_close_this_window() {
   await pageIn(win, def("other").id, "other-in-win2");
   const tab = await onlyTab(win, "win2-main");
   await pressX(win, tab);
-  await until(() => pickerOpen(win), "the picker opens in win2");
+  await waitUntil(() => pickerOpen(win), "the picker opens in win2");
   Assert.deepEqual(rowNames(win), ["other", "close this window"], "the window's rows");
   const gone = BrowserTestUtils.domWindowClosed(win);
   EventUtils.synthesizeKey("j", {}, win);
@@ -230,7 +222,7 @@ add_task(async function picker_in_another_window_offers_close_this_window() {
   await ww(back).ready;
   const otherTabs = () =>
     ww(back).model?.workspaces.find((w) => w.id === def("other").id)?.tabs.length ?? 0;
-  await until(() => otherTabs() === 1, "the other workspace's tab is back");
+  await waitUntil(() => otherTabs() === 1, "the other workspace's tab is back");
   Assert.ok(
     back.gBrowser.tabs.some((t) => t.hidden),
     "hidden, in its workspace, as when the window closed",
@@ -246,9 +238,9 @@ add_task(async function ask_in_another_window_asks_close_this_window() {
   await pageIn(win, def("other").id, "ask-other");
   const tab = await onlyTab(win, "ask-win2");
   await pressX(win, tab);
-  await until(() => promptOpen(win), "it asks");
+  await waitUntil(() => promptOpen(win), "it asks");
   Assert.equal(
-    promptText(win),
+    shownPromptText(win),
     "close this window? 1 tab in 1 other workspace goes to the recently closed windows y/N",
   );
   EventUtils.synthesizeKey("n", {}, win);
@@ -259,7 +251,7 @@ add_task(async function ask_in_another_window_asks_close_this_window() {
   const fresh = await focusNewTab(win);
   const gone = BrowserTestUtils.domWindowClosed(win);
   await pressX(win, fresh);
-  await until(() => promptOpen(win), "it asks again");
+  await waitUntil(() => promptOpen(win), "it asks again");
   EventUtils.synthesizeKey("y", {}, win);
   await gone;
   Assert.equal(quits, 0, "y closes the window, not Vimma");
@@ -274,13 +266,16 @@ add_task(async function new_tab_and_keep_leave_both_windows_open() {
     const tab = await onlyTab(win, `stay-${value}`);
     EventUtils.synthesizeKey("x", {}, win);
     if (value === "new_tab") {
-      await until(() => isClosed(tab), "new_tab: the tab closes");
-      await until(
+      await waitUntil(() => isClosed(tab), "new_tab: the tab closes");
+      await waitUntil(
         () => win.gBrowser.tabs.length === 1 && !isClosed(win.gBrowser.tabs[0]),
         "a new tab",
       );
     } else {
-      await until(() => noticeText(win) === "last tab: not closed", "keep: the notice says so");
+      await waitUntil(
+        () => shownNoticeText(win) === "last tab: not closed",
+        "keep: the notice says so",
+      );
       Assert.ok(!isClosed(tab), "keep: the tab stays");
     }
     Assert.ok(!win.closed, `${value}: the window stays`);
@@ -300,7 +295,10 @@ add_task(async function a_stopped_window_close_keeps_the_new_tab_and_popups_clos
   win.CanCloseWindow = () => false;
   const tab = await onlyTab(win, "stopped");
   await pressX(win, tab);
-  await until(() => win.gBrowser.tabs.length === 1 && !isClosed(win.gBrowser.tabs[0]), "new tab");
+  await waitUntil(
+    () => win.gBrowser.tabs.length === 1 && !isClosed(win.gBrowser.tabs[0]),
+    "new tab",
+  );
   await settle();
   Assert.ok(!win.closed, "the stopped close keeps the window");
   Assert.equal(quits, 0, "nothing quit");
@@ -334,29 +332,32 @@ add_task(async function private_tabs_are_asked_about_and_the_private_row_switche
   const priv = await openPrivate();
   const tab = await onlyTab(window, "with-private");
   await pressX(window, tab);
-  await until(() => pickerOpen(), "the picker opens: the private tab is the window's other tab");
+  await waitUntil(
+    () => pickerOpen(),
+    "the picker opens: the private tab is the window's other tab",
+  );
   Assert.deepEqual(rowNames(), ["◆ private", "quit Vimma"], "the private row, then quit");
   EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => promptOpen(), "quit Vimma asks first");
-  Assert.equal(promptText(), "quit Vimma? 1 private tab is discarded y/N");
+  await waitUntil(() => promptOpen(), "quit Vimma asks first");
+  Assert.equal(shownPromptText(), "quit Vimma? 1 private tab is discarded y/N");
   EventUtils.synthesizeKey("y");
-  await until(() => quits === 1, "y quits");
+  await waitUntil(() => quits === 1, "y quits");
   quits = 0;
 
   const fresh = await focusNewTab(window);
   await pressX(window, fresh);
-  await until(() => pickerOpen(), "the picker again");
+  await waitUntil(() => pickerOpen(), "the picker again");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => Services.focus.activeWindow === priv, "Enter on private goes there");
+  await waitUntil(() => Services.focus.activeWindow === priv, "Enter on private goes there");
   Assert.equal(gBrowser.visibleTabs.length, 1, "the normal window keeps the new tab");
 
   CloseLastTab.configure("quit");
   await SimpleTest.promiseFocus(window);
   const again = await focusNewTab(window);
   await pressX(window, again);
-  await until(() => promptOpen(), '"quit" asks when private tabs are open');
-  Assert.equal(promptText(), "quit Vimma? 1 private tab is discarded y/N");
+  await waitUntil(() => promptOpen(), '"quit" asks when private tabs are open');
+  Assert.equal(shownPromptText(), "quit Vimma? 1 private tab is discarded y/N");
   EventUtils.synthesizeKey("n");
   await settle();
   Assert.equal(quits, 0, "n does not quit");
@@ -386,7 +387,10 @@ add_task(async function the_private_workspaces_last_tab_closes_it_not_vimma() {
   let priv = await openPrivate();
   const kept = priv.gBrowser.selectedTab;
   EventUtils.synthesizeKey("x", {}, priv);
-  await until(() => noticeText(priv) === "last tab: not closed", '"keep" refuses in private too');
+  await waitUntil(
+    () => shownNoticeText(priv) === "last tab: not closed",
+    '"keep" refuses in private too',
+  );
   Assert.ok(!isClosed(kept), "the private page stays");
   await BrowserTestUtils.closeWindow(priv);
 
@@ -398,7 +402,7 @@ add_task(async function the_private_workspaces_last_tab_closes_it_not_vimma() {
     priv.addEventListener("TabOpen", () => opened++);
     EventUtils.synthesizeKey("x", {}, priv);
     await gone;
-    await until(() => privateWindows().length === 0, `${value}: the private workspace closes`);
+    await waitUntil(() => privateWindows().length === 0, `${value}: the private workspace closes`);
     Assert.equal(opened, 0, `${value}: no new tab opens in the closing private window`);
     Assert.equal(quits, 0, `${value}: Vimma does not quit`);
     Assert.ok(!promptOpen(), `${value}: without a question`);

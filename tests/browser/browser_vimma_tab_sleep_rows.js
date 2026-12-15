@@ -8,6 +8,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 const { VimmaHost } = ChromeUtils.importESModule(
@@ -21,11 +22,6 @@ const TABLINE = "vimma.ui.tabline";
 const PAGE = "https://example.com/";
 
 /** @typedef {MozTabbrowserTab} Tab */
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
 
 const panel = () => /** @type {HostState} */ (VimmaHost._state(window)).panel;
 const line = () => /** @type {HTMLElement} */ (document.getElementById("vimma-tabline"));
@@ -75,7 +71,7 @@ async function background(title) {
   await SpecialPowers.spawn(t.linkedBrowser, [title], (name) => {
     content.document.title = name;
   });
-  await until(() => t.label === title && !t.hasAttribute("busy"), "the tab has its title");
+  await waitUntil(() => t.label === title && !t.hasAttribute("busy"), "the tab has its title");
   return t;
 }
 
@@ -101,7 +97,7 @@ add_task(async function a_sleeping_tab_is_muted_and_described_asleep_until_it_wa
   Assert.ok(panel().open(), "the side panel opens");
   // Both lists drawn with the page's own title, so that the sizes compared below are the same
   // text's (the title the page sets lands after its load).
-  await until(
+  await waitUntil(
     () =>
       entry(numberOf(b))?.querySelector(".vimma-tabline-name")?.textContent === "bravo" &&
       row(b)?.querySelector(".vimma-panel-title")?.textContent === "bravo",
@@ -116,7 +112,7 @@ add_task(async function a_sleeping_tab_is_muted_and_described_asleep_until_it_wa
   Assert.notEqual(awake.name, dimColour(), "an awake tab's name is not muted");
 
   await sleep(b);
-  await until(
+  await waitUntil(
     () =>
       entry(numberOf(b))?.hasAttribute("asleep") &&
       row(b)?.hasAttribute("asleep") &&
@@ -140,7 +136,7 @@ add_task(async function a_sleeping_tab_is_muted_and_described_asleep_until_it_wa
   Assert.ok(!b.linkedPanel, "drawing the rows did not wake the tab");
 
   await BrowserTestUtils.switchTab(gBrowser, b);
-  await until(
+  await waitUntil(
     () =>
       !entry(numberOf(b))?.hasAttribute("asleep") &&
       !row(b)?.hasAttribute("asleep") &&
@@ -158,9 +154,9 @@ add_task(async function with_no_pref_set_a_sleeping_tab_is_marked() {
   const t = await background("charlie");
   await sleep(t);
   Assert.ok(panel().open(), "the side panel opens");
-  await until(() => entry(numberOf(t)) && row(t), "both lists show the tab");
-  await until(() => entry(numberOf(t))?.hasAttribute("asleep"), "the tab line marks it");
-  await until(() => row(t)?.hasAttribute("asleep"), "and so does the side panel");
+  await waitUntil(() => entry(numberOf(t)) && row(t), "both lists show the tab");
+  await waitUntil(() => entry(numberOf(t))?.hasAttribute("asleep"), "the tab line marks it");
+  await waitUntil(() => row(t)?.hasAttribute("asleep"), "and so does the side panel");
   panel().close();
   gBrowser.removeTab(t);
 });

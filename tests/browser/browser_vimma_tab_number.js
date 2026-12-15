@@ -7,15 +7,13 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, runCommandLine, shownNoticeText -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
 
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
-const INPUT_ID = "vimma-cmdline-input";
 /** Enough tabs that tab 10 and above exist, as in issue #1302. */
 const TABS = 15;
 
@@ -47,29 +45,15 @@ async function openFifteen() {
   return tabs;
 }
 
-/** `:line` typed key by key, then Enter. @param {string} line */
-function runCommand(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  const input = /** @type {HTMLInputElement} */ (document.getElementById(INPUT_ID));
-  Assert.ok(input && !input.closest("[hidden]"), "the command line is open");
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
-function noticeText() {
-  const n = document.getElementById(NOTICE_ID);
-  return n && n.matches(":popover-open") && BrowserTestUtils.isVisible(n) ? n.textContent : "";
-}
-
 add_task(async function tab_n_goes_to_tab_twelve() {
   const tabs = await openFifteen();
   await selectPage(tabs[1]);
-  runCommand("tab 12");
+  await runCommandLine("tab 12");
   await TestUtils.waitForCondition(() => gBrowser.selectedTab === tabs[11], ":tab 12");
   Assert.equal(gBrowser.visibleTabs.indexOf(gBrowser.selectedTab), 11, ":tab 12 selects tab 12");
 
   await selectPage(tabs[2]);
-  runCommand("tabnext 14");
+  await runCommandLine("tabnext 14");
   await TestUtils.waitForCondition(() => gBrowser.selectedTab === tabs[13], ":tabnext 14");
 });
 
@@ -88,22 +72,22 @@ add_task(async function count_gt_past_the_last_tab_stays_silent() {
   // Nothing to wait for: a notice, if any, is shown in the same task as the key.
   await new Promise((resolve) => setTimeout(resolve, 500));
   Assert.equal(gBrowser.selectedTab, tabs[2], "20gt with 15 tabs stays on the tab");
-  Assert.equal(noticeText(), "", "and says nothing, as Vim");
+  Assert.equal(shownNoticeText(), "", "and says nothing, as Vim");
 });
 
 add_task(async function tab_dollar_goes_to_the_last_tab() {
   const tabs = await openFifteen();
   await selectPage(tabs[3]);
-  runCommand("tab $");
+  await runCommandLine("tab $");
   await TestUtils.waitForCondition(() => gBrowser.selectedTab === tabs[TABS - 1], ":tab $");
 });
 
 add_task(async function out_of_range_says_how_many_tabs_there_are() {
   const tabs = await openFifteen();
   await selectPage(tabs[4]);
-  runCommand("tab 20");
-  await TestUtils.waitForCondition(() => noticeText() !== "", "a notice for :tab 20");
-  Assert.equal(noticeText(), "no tab 20 (this workspace has 15)", "names the tab count");
+  await runCommandLine("tab 20");
+  await TestUtils.waitForCondition(() => shownNoticeText() !== "", "a notice for :tab 20");
+  Assert.equal(shownNoticeText(), "no tab 20 (this workspace has 15)", "names the tab count");
   Assert.equal(gBrowser.selectedTab, tabs[4], "and stays on the tab it was on");
 });
 

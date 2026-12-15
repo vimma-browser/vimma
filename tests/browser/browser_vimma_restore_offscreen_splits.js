@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global unloadTab -- from head.js */
+/* global unloadTab, waitUntil -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 // Six tasks, most with two restarts: past the default timeout on a busy runner.
 requestLongerTimeout(2);
@@ -109,16 +109,11 @@ function browserState() {
   return JSON.parse(SessionStore.getBrowserState());
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 async function openWindow() {
   const win = await BrowserTestUtils.openNewBrowserWindow();
   windows.push(win);
   await workspaces(win).ready;
-  await until(() => !!workspaces(win).model, "the new window has its workspaces");
+  await waitUntil(() => !!workspaces(win).model, "the new window has its workspaces");
   return win;
 }
 
@@ -171,7 +166,7 @@ add_task(async function a_split_not_on_screen_stays_lazy_and_keeps_its_scroll() 
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: M.id });
-  await until(() => ww1.model.active === M.id, "M is shown");
+  await waitUntil(() => ww1.model.active === M.id, "M is shown");
   const m1 = /** @type {SplitTab} */ (await openIn(w1, LONG));
   await SpecialPowers.spawn(m1.linkedBrowser, [], () => {
     const field = /** @type {HTMLInputElement} */ (content.document.getElementById("text"));
@@ -190,9 +185,9 @@ add_task(async function a_split_not_on_screen_stays_lazy_and_keeps_its_scroll() 
   // S1: the long page and m2; then S2 on the lone m3: S1 is no longer on screen.
   Assert.ok(view(w1).showTabs([m1, m2], m1).ok, "S1: m1 | m2");
   w1.gBrowser.selectedTab = m3;
-  await until(() => view(w1).hidden, "m3 shows alone, S1 kept");
+  await waitUntil(() => view(w1).hidden, "m3 shows alone, S1 kept");
   Assert.ok(view(w1).showTabs([m3, m4], m3).ok, "S2: m3 | m4");
-  await until(() => view(w1).splits.splits.length === 2, "M has two splits");
+  await waitUntil(() => view(w1).splits.splits.length === 2, "M has two splits");
   Assert.equal(view(w1).splits.shown, 2, "S2 is on screen");
   const uuids = [m1, m2, m3, m4].map((t) => SessionStore.getCustomTabValue(t, TAB_KEY));
   const first = await saved(w1, LONG);
@@ -208,8 +203,8 @@ add_task(async function a_split_not_on_screen_stays_lazy_and_keeps_its_scroll() 
   const w2 = await openWindow();
   await restoreInto(w2, first.winState);
   const ww2 = live(w2);
-  await until(() => ww2.model.active === M.id, "M is shown after the restore");
-  await until(() => view(w2).splits.shown === 2, "S2 is on screen");
+  await waitUntil(() => ww2.model.active === M.id, "M is shown after the restore");
+  await waitUntil(() => view(w2).splits.shown === 2, "S2 is on screen");
   const [r1, r2] = uuids.map((u) => byUuid(w2, u));
   Assert.ok(r1 && r2, "S1's tabs come back");
   Assert.ok(!r1.linkedPanel && !r2.linkedPanel, "S1's tabs stay lazy");
@@ -242,18 +237,18 @@ add_task(async function a_split_not_on_screen_stays_lazy_and_keeps_its_scroll() 
   const w3 = await openWindow();
   await restoreInto(w3, second.winState);
   const ww3 = live(w3);
-  await until(() => ww3.model.active === M.id, "M is shown after the second restore");
-  await until(() => view(w3).splits.shown === 2, "S2 is on screen again");
+  await waitUntil(() => ww3.model.active === M.id, "M is shown after the second restore");
+  await waitUntil(() => view(w3).splits.shown === 2, "S2 is on screen again");
   const [s1, s2] = uuids.map((u) => byUuid(w3, u));
   w3.gBrowser.selectedTab = s1;
-  await until(() => view(w3).splits.shown === 1, "selecting the long page shows S1");
+  await waitUntil(() => view(w3).splits.shown === 1, "selecting the long page shows S1");
   const panes = view(w3).panes;
   Assert.deepEqual(
     panes ? leaves(panes).map((l) => l.tab) : [],
     [s1?.linkedPanel ?? "", s2?.linkedPanel ?? ""],
     "S1 comes back whole",
   );
-  await until(() => !s1.hasAttribute("pending"), "the long page restores");
+  await waitUntil(() => !s1.hasAttribute("pending"), "the long page restores");
   const read = () =>
     SpecialPowers.spawn(s1.linkedBrowser, [], () => ({
       y: content.scrollY,
@@ -305,9 +300,9 @@ async function pages(win, names) {
 async function twoSplits(win, first, second) {
   Assert.ok(view(win).showTabs(first, first[0]).ok, "S1 is made");
   win.gBrowser.selectedTab = second[0];
-  await until(() => view(win).hidden, "S2's first tab shows alone, S1 kept");
+  await waitUntil(() => view(win).hidden, "S2's first tab shows alone, S1 kept");
   Assert.ok(view(win).showTabs(second, second[0]).ok, "S2 is made");
-  await until(() => view(win).splits.splits.length === 2, "two splits");
+  await waitUntil(() => view(win).splits.splits.length === 2, "two splits");
   Assert.equal(view(win).splits.shown, 2, "S2 is on screen");
 }
 
@@ -364,12 +359,12 @@ add_task(async function a_hidden_workspaces_other_split_survives_when_its_shown_
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: P.id });
-  await until(() => ww1.model.active === P.id, "P is shown");
+  await waitUntil(() => ww1.model.active === P.id, "P is shown");
   const { tabs, uuids } = await pages(w1, ["pa", "pb", "pc", "pd"]);
   const t = (/** @type {string} */ n) => /** @type {SplitTab} */ (tabs.get(n));
   await twoSplits(w1, [t("pa"), t("pb")], [t("pc"), t("pd")]);
   ww1.switchTo({ id: Q.id });
-  await until(() => ww1.model.active === Q.id, "Q is shown");
+  await waitUntil(() => ww1.model.active === Q.id, "Q is shown");
   const first = await saved(w1, `${PAGE}?pa`);
   Assert.equal(savedSplits(first.winState, P.id, uuids), "S1:pa,pb S2:pc,pd", "P's two splits");
   await BrowserTestUtils.closeWindow(w1);
@@ -377,18 +372,18 @@ add_task(async function a_hidden_workspaces_other_split_survives_when_its_shown_
   const w2 = await openWindow();
   await restoreInto(w2, first.winState);
   const ww2 = live(w2);
-  await until(() => ww2.model.active === Q.id, "Q is shown after the restore");
+  await waitUntil(() => ww2.model.active === Q.id, "Q is shown after the restore");
   const byUuid = (/** @type {string} */ name) =>
     /** @type {MozTabbrowserTab} */ (
       w2.gBrowser.tabs.find((x) => SessionStore.getCustomTabValue(x, TAB_KEY) === uuids.get(name))
     );
   BrowserTestUtils.removeTab(byUuid("pc"));
-  await until(
+  await waitUntil(
     () => !workspaceIn(ww2.model, P.id).tabs.includes(/** @type {string} */ (uuids.get("pc"))),
     "the closed tab leaves P",
   );
   ww2.switchTo({ id: P.id });
-  await until(() => ww2.model.active === P.id, "P is shown");
+  await waitUntil(() => ww2.model.active === P.id, "P is shown");
   await TestUtils.waitForTick();
   Assert.equal(namedSplits(w2, uuids), "S1:pa,pb", "P keeps S1, S2 ended");
   const second = await saved(w2, `${PAGE}?pa`);
@@ -404,7 +399,7 @@ add_task(async function an_off_screen_splits_lazy_tabs_close_leave_and_unload_by
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: N.id });
-  await until(() => ww1.model.active === N.id, "N is shown");
+  await waitUntil(() => ww1.model.active === N.id, "N is shown");
   const { tabs, uuids } = await pages(w1, ["na", "nb", "nc", "nf", "nd", "ne"]);
   const t = (/** @type {string} */ n) => /** @type {SplitTab} */ (tabs.get(n));
   await twoSplits(w1, [t("na"), t("nb"), t("nc"), t("nf")], [t("nd"), t("ne")]);
@@ -414,8 +409,8 @@ add_task(async function an_off_screen_splits_lazy_tabs_close_leave_and_unload_by
   const w2 = await openWindow();
   await restoreInto(w2, first.winState);
   const ww2 = live(w2);
-  await until(() => ww2.model.active === N.id, "N is shown after the restore");
-  await until(() => view(w2).splits.shown === 2, "S2 is on screen");
+  await waitUntil(() => ww2.model.active === N.id, "N is shown after the restore");
+  await waitUntil(() => view(w2).splits.shown === 2, "S2 is on screen");
   const r = (/** @type {string} */ name) =>
     /** @type {SplitTab} */ (
       w2.gBrowser.tabs.find((x) => SessionStore.getCustomTabValue(x, TAB_KEY) === uuids.get(name))
@@ -433,7 +428,7 @@ add_task(async function an_off_screen_splits_lazy_tabs_close_leave_and_unload_by
   Assert.equal(namedSplits(w2, uuids), "S1:na,nb,nc,nf S2:nd,ne", "and both splits");
 
   BrowserTestUtils.removeTab(r("nf"));
-  await until(() => namedSplits(w2, uuids) === "S1:na,nb,nc S2:nd,ne", "closing nf shrinks S1");
+  await waitUntil(() => namedSplits(w2, uuids) === "S1:na,nb,nc S2:nd,ne", "closing nf shrinks S1");
   view(w2).release(r("nc"));
   Assert.equal(namedSplits(w2, uuids), "S1:na,nb S2:nd,ne", "nc leaves S1");
   Assert.ok(!r("na").linkedPanel && !r("nb").linkedPanel, "S1's tabs are still lazy");
@@ -441,13 +436,13 @@ add_task(async function an_off_screen_splits_lazy_tabs_close_leave_and_unload_by
   // Shown once, S1's tabs have panels; unloading one while S1 is off screen names it by its
   // uuid again, so S1 keeps it.
   w2.gBrowser.selectedTab = r("na");
-  await until(() => view(w2).splits.shown === 1, "selecting na shows S1");
-  await until(() => !r("na").hasAttribute("pending"), "na restores");
+  await waitUntil(() => view(w2).splits.shown === 1, "selecting na shows S1");
+  await waitUntil(() => !r("na").hasAttribute("pending"), "na restores");
   // Unloaded while SessionStore still restores it, the tab can get its browser back from that
   // restore ("Given tab is not restoring"), whatever its split does.
-  await until(() => !SessionStore.isTabRestoring(r("na")), "na has restored");
+  await waitUntil(() => !SessionStore.isTabRestoring(r("na")), "na has restored");
   w2.gBrowser.selectedTab = r("nd");
-  await until(() => view(w2).splits.shown === 2, "selecting nd shows S2");
+  await waitUntil(() => view(w2).splits.shown === 2, "selecting nd shows S2");
   Assert.ok(await unloadTab(r("na")), "na is unloaded");
   Assert.ok(!r("na").linkedPanel, "na has no panel");
   Assert.equal(namedSplits(w2, uuids), "S1:na,nb S2:nd,ne", "S1 still has na");
@@ -498,7 +493,7 @@ async function scrollAndType(tab) {
  * @param {SplitTab} tab
  */
 async function restoredLongPage(tab) {
-  await until(() => !tab.hasAttribute("pending"), "the long page restores");
+  await waitUntil(() => !tab.hasAttribute("pending"), "the long page restores");
   const read = () =>
     SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
       y: content.scrollY,
@@ -528,7 +523,7 @@ add_task(async function a_split_made_current_off_screen_stays_lazy_across_restar
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: K.id });
-  await until(() => ww1.model.active === K.id, "K is shown");
+  await waitUntil(() => ww1.model.active === K.id, "K is shown");
   const k1 = /** @type {SplitTab} */ (await openIn(w1, LONG));
   await scrollAndType(k1);
   const { tabs, uuids } = await pages(w1, ["k2", "k3", "k4"]);
@@ -543,8 +538,8 @@ add_task(async function a_split_made_current_off_screen_stays_lazy_across_restar
   const w2 = await openWindow();
   await restoreInto(w2, first.winState);
   const ww2 = live(w2);
-  await until(() => ww2.model.active === K.id, "K is shown after the restore");
-  await until(() => view(w2).splits.shown === 2, "S2 is on screen");
+  await waitUntil(() => ww2.model.active === K.id, "K is shown after the restore");
+  await waitUntil(() => view(w2).splits.shown === 2, "S2 is on screen");
   const r = (/** @type {BrowserWindow} */ win, /** @type {string} */ name) =>
     /** @type {SplitTab} */ (
       win.gBrowser.tabs.find((x) => SessionStore.getCustomTabValue(x, TAB_KEY) === uuids.get(name))
@@ -553,8 +548,8 @@ add_task(async function a_split_made_current_off_screen_stays_lazy_across_restar
   w2.gBrowser.selectedTab = r(w2, "k3");
   const settled = reconciled(w2);
   BrowserTestUtils.removeTab(r(w2, "k4"));
-  await until(() => view(w2).splits.splits.length === 1, "S2 ends with k4");
-  await until(() => view(w2).hidden, "S1 is current, kept hidden while k3 shows alone");
+  await waitUntil(() => view(w2).splits.splits.length === 1, "S2 ends with k4");
+  await waitUntil(() => view(w2).hidden, "S1 is current, kept hidden while k3 shows alone");
   await settled;
   Assert.equal(namedSplits(w2, uuids), "S1:k1,k2", "S1 is the split left");
   Assert.ok(
@@ -572,8 +567,8 @@ add_task(async function a_split_made_current_off_screen_stays_lazy_across_restar
   const w3 = await openWindow();
   await restoreInto(w3, second.winState);
   const ww3 = live(w3);
-  await until(() => ww3.model.active === K.id, "K is shown after the second restore");
-  await until(() => view(w3).hidden, "S1 is a hidden view, k3 shows alone");
+  await waitUntil(() => ww3.model.active === K.id, "K is shown after the second restore");
+  await waitUntil(() => view(w3).hidden, "S1 is a hidden view, k3 shows alone");
   await TestUtils.waitForTick();
   Assert.equal(namedSplits(w3, uuids), "S1:k1,k2", "S1 comes back");
   Assert.ok(
@@ -591,7 +586,7 @@ add_task(async function a_split_made_current_off_screen_stays_lazy_across_restar
 
   // Picking the long page shows S1 whole, at the saved position, with the text.
   w3.gBrowser.selectedTab = r(w3, "k1");
-  await until(() => view(w3).splits.shown === 1 && !view(w3).hidden, "picking k1 shows S1");
+  await waitUntil(() => view(w3).splits.shown === 1 && !view(w3).hidden, "picking k1 shows S1");
   const panes = view(w3).panes;
   Assert.deepEqual(
     panes ? leaves(panes).map((l) => l.tab) : [],
@@ -614,13 +609,13 @@ add_task(async function unloading_a_pane_of_the_current_split_keeps_it_unloaded(
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: U.id });
-  await until(() => ww1.model.active === U.id, "U is shown");
+  await waitUntil(() => ww1.model.active === U.id, "U is shown");
   const { tabs, uuids } = await pages(w1, ["ua", "ub", "uc"]);
   const t = (/** @type {string} */ n) => /** @type {SplitTab} */ (tabs.get(n));
   Assert.ok(view(w1).showTabs([t("ua"), t("ub")], t("ua")).ok, "S1: ua | ub");
-  await until(() => t("ua").selected && !view(w1).hidden, "S1 shows");
+  await waitUntil(() => t("ua").selected && !view(w1).hidden, "S1 shows");
   await w1.gBrowser.explicitUnloadTabs([t("ub")]);
-  await until(() => !t("ub").linkedPanel, "ub is unloaded");
+  await waitUntil(() => !t("ub").linkedPanel, "ub is unloaded");
   Assert.ok(view(w1).hidden, "a tab outside S1 shows, S1 is kept hidden");
   await TestUtils.waitForTick();
   await TestUtils.waitForTick();
@@ -632,7 +627,7 @@ add_task(async function unloading_a_pane_of_the_current_split_keeps_it_unloaded(
   );
 
   w1.gBrowser.selectedTab = t("ua");
-  await until(() => !view(w1).hidden, "selecting ua shows S1");
+  await waitUntil(() => !view(w1).hidden, "selecting ua shows S1");
   Assert.ok(t("ub").linkedPanel, "ub gets its browser as S1 shows");
   Assert.deepEqual(
     leaves(/** @type {Panes} */ (view(w1).panes)).map((l) => l.tab),
@@ -650,7 +645,7 @@ add_task(async function a_tab_loaded_before_the_view_started_keeps_its_split_whe
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: V.id });
-  await until(() => ww1.model.active === V.id, "V is shown");
+  await waitUntil(() => ww1.model.active === V.id, "V is shown");
   const { tabs, uuids } = await pages(w1, ["va", "vb", "vc", "vd"]);
   const t = (/** @type {string} */ n) => /** @type {SplitTab} */ (tabs.get(n));
   await twoSplits(w1, [t("va"), t("vb")], [t("vc"), t("vd")]);
@@ -686,13 +681,16 @@ add_task(async function pinning_an_unloaded_tab_of_a_hidden_split_takes_it_out()
     const ww1 = live(w1);
     workspaces(w1).unpinsPinnedTabs = !keepPinned;
     ww1.switchTo({ id: Z.id });
-    await until(() => ww1.model.active === Z.id, "Z is shown");
+    await waitUntil(() => ww1.model.active === Z.id, "Z is shown");
     const { tabs, uuids } = await pages(w1, ["za", "zb", "zc", "zd"]);
     const t = (/** @type {string} */ n) => /** @type {SplitTab} */ (tabs.get(n));
     Assert.ok(view(w1).showTabs([t("za"), t("zb"), t("zc")], t("za")).ok, "S1: za | zb | zc");
-    await until(() => t("za").selected && !view(w1).hidden, "S1 shows");
+    await waitUntil(() => t("za").selected && !view(w1).hidden, "S1 shows");
     await w1.gBrowser.explicitUnloadTabs([t("zb")]);
-    await until(() => !t("zb").linkedPanel && view(w1).hidden, "zb is unloaded, S1 kept hidden");
+    await waitUntil(
+      () => !t("zb").linkedPanel && view(w1).hidden,
+      "zb is unloaded, S1 kept hidden",
+    );
     Assert.equal(
       leaves(/** @type {Panes} */ (view(w1).panes))[1]?.tab,
       uuids.get("zb") ?? "",
@@ -706,7 +704,7 @@ add_task(async function pinning_an_unloaded_tab_of_a_hidden_split_takes_it_out()
       return panes ? leaves(panes).length : 0;
     };
     w1.gBrowser.pinTab(t("zb"));
-    await until(() => paneCount() === 2, `pinned (kept: ${keepPinned}), zb leaves S1`);
+    await waitUntil(() => paneCount() === 2, `pinned (kept: ${keepPinned}), zb leaves S1`);
     for (let i = 0; i < 5; i++) await new Promise((r) => w1.setTimeout(r, 0));
     const before = rounds;
     for (let i = 0; i < 20; i++) await new Promise((r) => w1.setTimeout(r, 0));
