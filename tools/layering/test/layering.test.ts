@@ -779,6 +779,8 @@ describe("restrictedErrors", () => {
     expect(Object.keys(RESTRICTED)).toEqual([
       "host/AgentGate.sys.mjs",
       "ctl/agent-tabs.mjs",
+      "ctl/agent-api-commands.mjs",
+      "ctl/agent-page-commands.mjs",
       "actors/agent-page.mjs",
       "actors/user-gesture.mjs",
       "actors/page-events.mjs",

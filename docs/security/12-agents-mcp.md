@@ -9,8 +9,10 @@ the tools the specs below add. Spec:
 login wait (M93), and asks the gate through its `ask`. The handlers are in
 `ctl/agent-page-commands.mts` (tabs, reads, keys, elements, clicks, fills, hovers, screenshots,
 console) and `ctl/agent-api-commands.mts` (API finds, calls, batches, proposals, recordings and
-saves); `agent-commands.mts` imports both and lends them `ask` and the state both share when it
-loads, so neither imports it back. `ctl/agent-tabs.mts` decides which tabs an agent reaches
+saves); `agent-commands.mts` imports both and, when it loads, lends them `ask` and its helpers
+once, so neither imports it back; each keeps the per-connection state only it uses, which
+`agent-commands.mts` clears when a connection ends. Both are restricted to that one importer, so
+no other module runs a handler without its checks or lends a question that never asks. `ctl/agent-tabs.mts` decides which tabs an agent reaches
 (`isAgentTab`, `findAgentTab`, tab ownership; M2) and checks after the yes that the tab and URL
 are still those asked about (`stillAsAsked`; M8). `agent-tabs.mts` and `ctl/agent-errors.mts`
 (the refusals) never import the gate: they are called before and after the question, never in

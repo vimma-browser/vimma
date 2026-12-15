@@ -87,6 +87,22 @@ export const RESTRICTED: Record<string, Restricted> = {
       "a new caller of the agent tab model needs a security review (docs/security/12-agents-mcp.md section 12, M2 and M8)",
   },
   /**
+   * The agent commands' handlers and the borrowed question (#2398): each module hands out its
+   * handlers (apiCommands, pageCommands) and takes `ask` once (lendApiCommands, lendPageCommands). Only agent-commands.mjs, which checks the hello,
+   * the arguments and the login wait before a handler runs (runAgentCommand), may import them;
+   * another caller could skip those checks or lend a question that never asks.
+   */
+  "ctl/agent-api-commands.mjs": {
+    importers: ["ctl/agent-commands.mjs"],
+    review:
+      "a new caller of the agent's API commands needs a security review (docs/security/12-agents-mcp.md section 12)",
+  },
+  "ctl/agent-page-commands.mjs": {
+    importers: ["ctl/agent-commands.mjs"],
+    review:
+      "a new caller of the agent's page commands needs a security review (docs/security/12-agents-mcp.md section 12)",
+  },
+  /**
    * The agent's reach into a page (docs/security/12-agents-mcp.md M25 to M28): its clicks, fills
    * and submissions, each run after the child's reply and checked again just before. Only
    * VimmaChild, which hands it the parent's `Vimma:Agent*` messages, builds one; another module

@@ -122,8 +122,11 @@ let currentCtl: ApiLent["currentCtl"];
 let granted: ApiLent["granted"];
 let rateDenied: ApiLent["rateDenied"];
 
-/** Called once, by agent-commands.mts. */
+let borrowed = false;
+/** Called once, by agent-commands.mts; a second call would replace the question, so it throws. */
 export function lendApiCommands(lent: ApiLent) {
+  if (borrowed) throw new Error("lendApiCommands was called again");
+  borrowed = true;
   ({ ask, askAddress, currentCtl, granted, rateDenied } = lent);
 }
 
@@ -2369,7 +2372,7 @@ async function sendBatch(
   return batchResult(items);
 }
 
-export const COMMANDS = {
+const COMMANDS = {
   /**
    * The services of apis/, a service's operations, or one operation's signature
    * (docs/specs/agent-apis.md behaviours 9, 10, 15 and 20). Asked as every agent command is, and
@@ -2983,3 +2986,6 @@ export const COMMANDS = {
     };
   },
 };
+
+/** The API commands' handlers, for agent-commands.mts alone (tools/layering/layers.ts). */
+export const apiCommands = () => COMMANDS;

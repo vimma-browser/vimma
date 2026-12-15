@@ -118,8 +118,11 @@ let isTaskSite: PageLent["isTaskSite"];
 let rateDenied: PageLent["rateDenied"];
 let AgentTabOwners: PageLent["AgentTabOwners"];
 
-/** Called once, by agent-commands.mts. */
+let borrowed = false;
+/** Called once, by agent-commands.mts; a second call would replace the question, so it throws. */
 export function lendPageCommands(lent: PageLent) {
+  if (borrowed) throw new Error("lendPageCommands was called again");
+  borrowed = true;
   ({ ask, askAddress, granted, isTaskSite, rateDenied, AgentTabOwners } = lent);
 }
 
@@ -449,7 +452,7 @@ async function loadedPage(win: Win, tab: Tab, url: string, userContextId: number
   return wg;
 }
 
-export const COMMANDS = {
+const COMMANDS = {
   async "agent-tabs"(
     conn: ConnId,
     state: AgentConn,
@@ -1880,3 +1883,6 @@ export const COMMANDS = {
     return { closed: true };
   },
 };
+
+/** The page commands' handlers, for agent-commands.mts alone (tools/layering/layers.ts). */
+export const pageCommands = () => COMMANDS;

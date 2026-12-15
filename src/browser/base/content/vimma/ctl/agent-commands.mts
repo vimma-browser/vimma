@@ -7,14 +7,14 @@
 // Vimma's own page keys in one, show one to the user, and list, click, hover and fill its
 // elements; the API commands (agent-api-commands.mts) find, call, propose and record a service's
 // operations and save a reply. This module runs every command (runAgentCommand): it checks the
-// hello and the arguments, holds the login wait, and keeps the connection's state and what both
-// halves share, above all `ask`, which they borrow (lendApiCommands, lendPageCommands). What an
-// agent can reach is decided in the browser, when each command runs (decision 7): a tab of the
-// agent workspace **and** of its container, in a normal window (private windows have no
-// workspaces and are never enumerated); agent-tabs.mts holds that test. Every command but hello
-// and ping asks through AgentGate first, through `ask` here (decision 12), and after the yes the
-// tab and URL must still be the ones asked about, or nothing happens (decision 19, agent-tabs.mts's
-// stillAsAsked, called by each page command).
+// hello and the arguments, holds the login wait, clears a connection's state when it ends, and
+// keeps what both halves share, above all `ask`, which they borrow (lendApiCommands,
+// lendPageCommands). What an agent can reach is decided in the browser, when each command runs
+// (decision 7): a tab of the agent workspace **and** of its container, in a normal window
+// (private windows have no workspaces and are never enumerated); agent-tabs.mts holds that test.
+// Every command but hello and ping asks through AgentGate first, through `ask` here (decision
+// 12), and after the yes the tab and URL must still be the ones asked about, or nothing happens
+// (decision 19, agent-tabs.mts's stillAsAsked, called by each page command).
 
 import { AGENT_TOOLS, isBuiltinConn, mcpClientName } from "../core/agent.mjs";
 import { siteServices } from "../core/api-agent.mjs";
@@ -54,7 +54,8 @@ import type { GateWhat } from "../host/AgentGate.sys.mjs";
 import type { AgentArgs, AgentCommand } from "../core/control.mjs";
 import type { AgentWorkspace, Tab, Win } from "./agent-tabs.mjs";
 import {
-  COMMANDS as API_COMMANDS,
+  apiCommands,
+  endRecordingOf as endApiRecording,
   apiRates,
   idempotency,
   lendApiCommands,
@@ -63,12 +64,12 @@ import {
   proposedHere,
   recordAsks,
   recordStarts,
+  recordToolsOf as apiRecordTools,
   saveCounts,
   saves,
   signInTasks,
 } from "./agent-api-commands.mjs";
 import {
-  COMMANDS as PAGE_COMMANDS,
   actCalls,
   consoleCalls,
   elementCalls,
@@ -77,12 +78,21 @@ import {
   listedSites,
   loads,
   opens,
+  pageCommands,
   shotCalls,
   showCalls,
 } from "./agent-page-commands.mjs";
 
 export { AgentError };
-export { endRecordingOf, recordToolsOf } from "./agent-api-commands.mjs";
+
+/** Ends the recording `conn` started (agent-api-commands.mts): AgentChat's way to it. */
+export function endRecordingOf(conn: ConnId, reason: "task-ended" | "agent-gone") {
+  return endApiRecording(conn, reason);
+}
+/** The recording tools `conn` may use (agent-api-commands.mts): AgentChat's way to them. */
+export function recordToolsOf(conn: ConnId) {
+  return apiRecordTools(conn);
+}
 
 type LazyName = "AppConstants" | "clearTimeout" | "setTimeout";
 const lazy = {} as Lazy<LazyName>;
@@ -284,7 +294,7 @@ function raiseNamedTab(conn: ConnId, id: unknown) {
 const ctlNoticed = new Set();
 
 const COMMANDS = {
-  ...API_COMMANDS,
+  ...apiCommands(),
 
   /** The connection's first command (decision 4): labels for the question. Neither is proof. */
   "agent-hello"(
@@ -334,7 +344,7 @@ const COMMANDS = {
     cancel();
     return { cancelled: true };
   },
-  ...PAGE_COMMANDS,
+  ...pageCommands(),
 };
 
 /**
