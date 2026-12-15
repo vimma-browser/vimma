@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<!-- Fixture for browser_vimma_hints.js: targets with no box of their own in a hit test (#2392).
+   - A flyout menu drawn as a table, as some design systems draw theirs: a focusable `table`
+   - with `role=menu`, a header row, and entries that are `a[href][role=menuitem]` elements laid
+   - out as `display: table-row` (built by script, as a framework puts them, since the HTML parser
+   - moves an `a` out of a `tbody`). A table row with a click listener, a link with
+   - `display: contents`, and a plain link. A table-row link inside a hidden row group and one
+   - scrolled out of its box get no label. Each target counts its clicks in `data-clicks`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>vimma hints table rows</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 8px;
+        font: 14px/1.4 sans-serif;
+      }
+      #menu {
+        border-collapse: collapse;
+        width: 220px;
+        box-shadow: 0 2px 8px #0004;
+      }
+      .entry {
+        display: table-row;
+        color: inherit;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .cell {
+        display: table-cell;
+        padding: 6px 10px;
+      }
+      #scroller {
+        height: 30px;
+        width: 220px;
+        overflow: hidden;
+        margin-top: 12px;
+      }
+      #scroller table {
+        margin-top: 60px;
+      }
+    </style>
+  </head>
+  <body>
+    <table id="menu" role="menu" tabindex="0">
+      <tbody id="menu-body" role="presentation">
+        <tr role="separator">
+          <td colspan="2">Code</td>
+        </tr>
+      </tbody>
+    </table>
+    <table style="margin-top: 12px; width: 220px">
+      <tbody>
+        <tr id="click-row" onclick="this.dataset.clicks = +(this.dataset.clicks || 0) + 1">
+          <td>a row that opens on click</td>
+          <td>3</td>
+        </tr>
+      </tbody>
+      <tbody style="visibility: hidden">
+        <tr>
+          <td id="hidden-cell"></td>
+        </tr>
+      </tbody>
+    </table>
+    <div id="scroller">
+      <table>
+        <tbody id="scrolled-body"></tbody>
+      </table>
+    </div>
+    <p>
+      <a id="contents-link" href="#contents" style="display: contents"
+        ><span>contents link</span></a
+      >
+      <a id="plain" href="#plain">plain link</a>
+    </p>
+    <script>
+      /** A `display: table-row` link with two cells, as the flyout's entries are. */
+      function entry(id, text) {
+        const a = document.createElement("a");
+        a.id = id;
+        a.className = "entry";
+        a.href = "#" + id;
+        a.setAttribute("role", "menuitem");
+        a.tabIndex = -1;
+        a.addEventListener("click", () => (a.dataset.clicks = +(a.dataset.clicks || 0) + 1));
+        for (const t of ["", text]) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.textContent = t;
+          a.append(cell);
+        }
+        return a;
+      }
+      const body = document.getElementById("menu-body");
+      for (const [id, text] of [
+        ["files", "Files"],
+        ["commits", "Commits"],
+        ["branches", "Branches"],
+      ]) {
+        body.append(entry(id, text));
+      }
+      const hidden = document.getElementById("hidden-cell").parentElement.parentElement;
+      hidden.append(entry("hidden-entry", "Hidden"));
+      document.getElementById("scrolled-body").append(entry("scrolled-entry", "Scrolled away"));
+    </script>
+  </body>
+</html>

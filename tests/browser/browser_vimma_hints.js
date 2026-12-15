@@ -1142,3 +1142,66 @@ add_task(async function many_delegated_rows_stay_within_budget() {
     Assert.less(times[2], 1000, "collection under 1000 ms");
   });
 });
+
+/** Targets of file_vimma_hints_table_rows.html with no box of their own in a hit test. */
+const TABLE_ROW_TARGETS = ["files", "commits", "branches", "click-row", "contents-link", "plain"];
+
+/**
+ * The label whose target is the element with this id: its rect is the element's own box (the
+ * first child's for `display: contents`), not a container's around it.
+ * @param {XULBrowserElement} browser
+ * @param {HostHints} hints
+ * @param {string} id
+ */
+async function ownLabel(browser, hints, id) {
+  const box = await SpecialPowers.spawn(browser, [id], (i) => {
+    const el = /** @type {HTMLElement} */ (content.document.getElementById(i));
+    const r = (el.getClientRects()[0] ?? el.firstElementChild?.getClientRects()[0]) || null;
+    return r && { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  if (!box) return undefined;
+  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 1;
+  return hints.hints.find(
+    ({ target: { rect } }) =>
+      near(rect.x, box.x) &&
+      near(rect.y, box.y) &&
+      near(rect.width, box.width) &&
+      near(rect.height, box.height),
+  )?.label;
+}
+
+// #2392: a flyout menu whose entries are links laid out as table rows (Azure DevOps). A table row
+// adds nothing of its own to a hit test (nsTableRowFrame::BuildDisplayList builds only its
+// cells), nor does an element with `display: contents`, so the viewport's hit test held their
+// cells and never the links. Each entry gets a label, the menu that holds them gets none, and
+// what is hidden or scrolled out of its box gets none either.
+add_task(async function links_drawn_as_table_rows_get_labels() {
+  await withPage(DIR + "file_vimma_hints_table_rows.html", async (browser) => {
+    const hints = await startHints();
+    for (const id of TABLE_ROW_TARGETS) {
+      Assert.ok(await ownLabel(browser, hints, id), `${id} has a label of its own`);
+    }
+    Assert.equal(hints.hints.length, TABLE_ROW_TARGETS.length, "one label per target, no other");
+    EventUtils.synthesizeKey("KEY_Escape");
+    await waitForMode(browser, "normal");
+
+    for (const id of ["commits", "click-row"]) {
+      const label = await ownLabel(browser, await startHints(), id);
+      Assert.ok(label, `${id} has a label of its own`);
+      type(/** @type {string} */ (label));
+      await TestUtils.waitForCondition(
+        () =>
+          SpecialPowers.spawn(
+            browser,
+            [id],
+            (i) => content.document.getElementById(i)?.dataset.clicks === "1",
+          ),
+        `${id} got a click`,
+      );
+    }
+    await TestUtils.waitForCondition(
+      () => SpecialPowers.spawn(browser, [], () => content.location.hash === "#commits"),
+      "the table-row link was followed",
+    );
+  });
+});

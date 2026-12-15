@@ -197,6 +197,15 @@ export function parentOf(node: Node): Element | null {
   return (p as ShadowRoot).host ?? null;
 }
 
+/** Display types whose element a hit test never reports, only the boxes it holds. */
+const NO_HIT_BOX = new Set([
+  "table-row",
+  "table-row-group",
+  "table-header-group",
+  "table-footer-group",
+  "contents",
+]);
+
 /**
  * Every element with a box in the viewport that takes pointer events: one hit test over the
  * whole viewport (`nodesFromRect`, as `elementsFromPoint` but for an area). For event delivery
@@ -238,6 +247,18 @@ function onScreenElements(win: Window, vw: number, vh: number): Set<Element> {
         }
         queue.push([child, inClip]);
       }
+    }
+  }
+  // A table row or row group puts nothing of its own in a hit test, only its cells do
+  // (nsTableRowFrame::BuildDisplayList, layout/tables/nsTableRowFrame.cpp), and an element with
+  // `display: contents` has no box: the test found what they hold and never them (#2392: a
+  // flyout menu whose entries are links laid out as table rows). So such an ancestor of what it
+  // found is added; each ancestor's style is read once.
+  const read = new Set<Element>();
+  for (const el of [...out]) {
+    for (let p = parentOf(el); p && !out.has(p) && !read.has(p); p = parentOf(p)) {
+      read.add(p);
+      if (NO_HIT_BOX.has(win.getComputedStyle(p)?.display ?? "")) out.add(p);
     }
   }
   return out;
@@ -473,7 +494,7 @@ export function collectTargets(
     }
   }
   if (inferred.size) {
-    for (const el of declared) {
+    for (const el of [...declared, ...strong]) {
       if (!el.matches(ENTRIES)) continue;
       for (let p = parentOf(el); p; p = parentOf(p)) inferred.delete(p);
     }
