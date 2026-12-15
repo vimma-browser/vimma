@@ -575,11 +575,8 @@ function paramsOf(root: unknown, itemParams: unknown, opParams: unknown, templat
       const p = deref(root, raw);
       if (!isObj(p)) continue;
       const place = own(p, "in");
-      if (place !== "path" && place !== "query" && place !== "header" && place !== "cookie") {
-        continue;
-      }
       // The agent sets no header (decision 8): header parameters are Vimma's (requiredHeaders).
-      if (place === "header") continue;
+      if (place !== "path" && place !== "query" && place !== "cookie") continue;
       const name = own(p, "name");
       const required = place === "path" || own(p, "required") === true;
       if (!short(name, MAX_NAME, PARAM_NAME)) {

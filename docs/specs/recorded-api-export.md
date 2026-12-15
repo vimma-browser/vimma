@@ -165,7 +165,9 @@ changed: recorded-apis' last pull request removed the pref, so the export is in 
     ```
 
     A value that comes from a cookie reads `The value of the cookie XSRF-TOKEN.` and carries
-    `{ "cookie": "XSRF-TOKEN" }`. The source operation may be one the document leaves out (a
+    `{ "cookie": "XSRF-TOKEN" }`. (Since changed: a cookie without a name reads
+    `The value of the cookie without a name.` and carries `{ "cookie": "" }`; recorded-apis
+    decision 76.) The source operation may be one the document leaves out (a
     GraphQL read, behaviour 14); its id still names it. A description names one source for a
     header: its reader refuses a header derived twice, in any case, since the source a call
     and an export take would otherwise follow the order of the list. A derived

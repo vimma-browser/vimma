@@ -41,8 +41,11 @@ export const MAX_DERIVED_CHARS = 4096;
  * space, so that no line break can start another header (as apis-file's header values).
  */
 const VALUE = new RegExp(`^[\\x21-\\x7e]{${MIN_DERIVED_CHARS},${MAX_DERIVED_CHARS}}$`);
-/** A cookie's name, an RFC 6265 token (recorded-description.ts's COOKIE_NAME). */
-const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{1,128}$/;
+/**
+ * A cookie's name, an RFC 6265 token or "" for a cookie without one, which is a source like any
+ * other (recorded-description.ts's COOKIE_NAME).
+ */
+const COOKIE_NAME = /^[!#$%&'*+\-.^`|~\w]{0,128}$/;
 /** One name of a field path (recorded-description.ts's PATH_PART). */
 const PATH_PART = /^[A-Za-z_$][\w$-]{0,63}$/;
 /** The levels of a field path (DerivedValue). */
@@ -96,15 +99,18 @@ const isRecord = (value: unknown) =>
 
 /**
  * The cookies of a Cookie header's text, name to value; the first of a name wins, as a server
- * reading the header from the left does.
+ * reading the header from the left does. A cookie without a name is "": Firefox writes one as its
+ * value alone (CookieCommons.cpp, ComposeCookieString; it keeps one only with the pref
+ * network.cookie.valueless_cookie off), and `=v` is one by RFC 6265bis's reading.
  */
 function cookiesOf(text: string): Map<string, string> {
   const out: Map<string, string> = new Map();
   for (const pair of text.split(";")) {
     if (out.size >= MAX_COOKIES) break;
+    // An empty part (`a=b;; v`) is no cookie, and must not hide a later cookie without a name.
+    if (pair.trim() === "") continue;
     const at = pair.indexOf("=");
-    if (at < 0) continue;
-    const name = pair.slice(0, at).trim();
+    const name = at < 0 ? "" : pair.slice(0, at).trim();
     let value = pair.slice(at + 1).trim();
     if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
       value = value.slice(1, -1);
@@ -660,12 +666,14 @@ export class DerivedTracker {
 }
 
 /**
- * Behaviour 27's wording of a derived value's source: `cookie XSRF-TOKEN`, or
+ * Behaviour 27's wording of a derived value's source: `cookie XSRF-TOKEN` (`cookie without a
+ * name` for a cookie named ""), or
  * `field csrfToken of get-session`; behaviour 71's `field id of page storage sessions.grs on
  * www.shop.example`, or `page storage visitor on www.shop.example` for a whole entry.
  */
 const sourceText = (from: DerivedParam["from"]) => {
-  if ("cookie" in from) return `cookie ${from.cookie}`;
+  if ("cookie" in from)
+    return from.cookie === "" ? "cookie without a name" : `cookie ${from.cookie}`;
   if ("storage" in from) {
     const entry = `page storage ${from.storage} on ${from.host}`;
     return from.field === undefined ? entry : `field ${from.field} of ${entry}`;

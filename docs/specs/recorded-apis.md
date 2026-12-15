@@ -568,7 +568,8 @@ time`, in the words of behaviour 17's.) (Since changed: a widening of a kept rec
     value is left out of the reply the agent gets, so that the value reaches no agent on
     either route. Drift (behaviour 29) is read from the reply as the site sent it, before
     the field is left out. (Since changed: a query parameter, a path parameter and a
-    top-level body field may be derived in the same way; behaviour 63.)
+    top-level body field may be derived in the same way; behaviour 63. Since changed again: a
+    cookie without a name is a source too, worded `cookie without a name`; decision 76.)
 28. Recorded calls run at the pace of a person: writes, the writes an allowance covers
     (behaviour 40) and batches at the batch pace of
     agent-apis behaviour 51 (one request a second), reads at the rates agent-apis
@@ -4043,6 +4044,21 @@ kept as shop (:api record shop records it again)`, because a second service of o
     question still shows every value before it is written (decision 40). Rejected: refusing
     `type` and other names that select a result's kind, because such a list is a guess that
     would also drop editions a shop needs.
+
+76. **A cookie without a name is a source like any other.** Firefox refuses a cookie whose
+    name is empty by default (`network.cookie.valueless_cookie`, CookieValidation.cpp
+    `CheckName`); with that pref off it keeps one (`Set-Cookie: =v`) and sends it as its value
+    alone (`v`, CookieCommons.cpp `ComposeCookieString`), and RFC 6265bis reads `=v` in a
+    Cookie header as one too. A header or parameter that equalled such a cookie in every
+    request is described as `{ "cookie": "" }`, worded `cookie without a name` (behaviour 27,
+    and `:api export`'s `The value of the cookie without a name.`), and read at call time from
+    the jar's cookie named `""` under RA12's rules for any cookie: the call's container, its
+    host and path, never an HttpOnly one. It is allowed because nothing sets it apart from a
+    named cookie: a page's script reads and copies it as it does any other, and Firefox always
+    writes a named cookie as `name=value`, so a part without `=` is that cookie and no other is
+    matched in its place. An empty part (`a=b;; v`) is no cookie. Rejected: refusing it as a
+    name that is not a token, because which cookies may be sources rests on what a page's
+    script can copy into a request, and it can copy this one.
 
 ## Security and privacy
 

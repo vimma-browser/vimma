@@ -153,7 +153,8 @@ function derivedOf(
       if (/^(?:authorization|cookie|cookie2|host|origin|referer)$/i.test(header)) unusable();
       const keys = Object.keys(from).sort().join(",");
       if (keys === "cookie") {
-        if (!isHeaderName(from.cookie)) unusable();
+        // A cookie without a name is named "" (behaviour 27).
+        if (from.cookie !== "" && !isHeaderName(from.cookie)) unusable();
         return Object.freeze({ header, from: Object.freeze({ cookie: from.cookie }) });
       }
       if (keys !== "field,operation") return unusable();

@@ -92,6 +92,22 @@ describe("RecordingShapes finds where a derived value comes from", () => {
     expect(derivedOf(shapes)).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } }]);
   });
 
+  test("a header that echoes a cookie without a name, like any other cookie", () => {
+    // Firefox writes a cookie without a name as its value alone (CookieCommons.cpp,
+    // ComposeCookieString); `=v` is one too, by RFC 6265bis's reading.
+    for (const [a, b] of [
+      [TOKEN, OTHER],
+      [`=${TOKEN}`, `=${OTHER}`],
+      [`;; ${TOKEN}`, `${OTHER};`],
+    ]) {
+      const shapes = record(
+        add([["X-XSRF-TOKEN", TOKEN]], `sid=abc; ${a}`),
+        add([["X-XSRF-TOKEN", OTHER]], `${b}; sid=abc`),
+      );
+      expect(derivedOf(shapes), a).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "" } }]);
+    }
+  });
+
   test("a header that echoes a string field of an earlier reply of a read", () => {
     const shapes = record(session(), add([["X-CSRF-Token", TOKEN]]));
     expect(derivedOf(shapes)).toEqual([
@@ -419,6 +435,16 @@ describe("derivedHeaders", () => {
     expect(derivedHeaders([], { cookies: new Map(), replies: new Map() })).toEqual([]);
   });
 
+  test("a cookie without a name is read from the jar like any other", () => {
+    const nameless: DerivedValue[] = [{ header: "X-XSRF-TOKEN", from: { cookie: "" } }];
+    expect(derivedHeaders(nameless, { cookies: new Map([["", OTHER]]), replies })).toEqual([
+      ["X-XSRF-TOKEN", OTHER],
+    ]);
+    expect(derivedHeaders(nameless, { cookies, replies })).toEqual({
+      missing: "cookie without a name",
+    });
+  });
+
   test("a cookie the jar does not hold is missing", () => {
     expect(derivedHeaders(derived, { cookies: new Map(), replies })).toEqual({
       missing: "cookie XSRF-TOKEN",
@@ -464,6 +490,9 @@ describe("derivedText and derivedReads", () => {
     expect(derivedText({ header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } })).toBe(
       "X-XSRF-TOKEN: cookie XSRF-TOKEN",
     );
+    expect(derivedText({ header: "X-XSRF-TOKEN", from: { cookie: "" } })).toBe(
+      "X-XSRF-TOKEN: cookie without a name",
+    );
     expect(
       derivedText({
         header: "X-CSRF-Token",
@@ -504,6 +533,7 @@ describe("sentCookies: the cookies a jar sends to an address (RA12)", () => {
     expect(sentCookies([jar({ path: "/api/basket/items" })], URL_).size).toBe(1);
     const sub = "https://api.shop.example/graphql";
     expect(sentCookies([jar({ domain: true })], sub).get("XSRF-TOKEN")).toBe(TOKEN);
+    expect(sentCookies([jar({ name: "" })], URL_)).toEqual(new Map([["", TOKEN]]));
   });
 
   test("never one of another host or path, nor an HttpOnly one", () => {
