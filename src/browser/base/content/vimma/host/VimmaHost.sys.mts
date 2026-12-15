@@ -2816,7 +2816,8 @@ export const VimmaHost = {
       const errors = state.notice.errors;
       const done = this._runCommand(state, step);
       // `:open` and `:tabnew` with text look it up before they open the page: the next step acts
-      // on the page once it is opened (not loaded), never on the tab before it.
+      // on the page once it is opened (not loaded), never on the tab before it. A tab the user
+      // selects meanwhile, or an error notice from elsewhere, counts as typing would.
       if (OPENS_PAGE.has(step.action.id) && done instanceof Promise) await done.catch(() => {});
       // A step that closed the window (`:q` on its last tab) leaves nothing to run in.
       if (state.win.closed) return;
@@ -3354,14 +3355,14 @@ export const VimmaHost = {
   },
 };
 
+/** The actions whose runner returns a promise a chain waits for (`_runChain`). */
+const OPENS_PAGE: ReadonlySet<string> = new Set(["tab.new", "page.open"]);
+
 /**
  * What the host can execute (runners.mts): chrome actions, run with the window's state, and
  * actions on the focused page, run with its <browser>. Built after VimmaHost, which the runners
  * call only when they run.
  */
-/** The actions whose runner returns a promise a chain waits for (`_runChain`). */
-const OPENS_PAGE: ReadonlySet<string> = new Set(["tab.new", "page.open"]);
-
 export const RUNNERS: Readonly<
   Record<string, (state: WindowState, action: Action, text?: string) => unknown>
 > = hostRunners(VimmaHost, HOST_STATE);

@@ -751,8 +751,8 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   step marked in the command table as one that may ask after it returns (`:restart`,
   `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`, `:drop` with a title, `:addon`,
   `:addoncommands`, `:login`, `:api`, `:agent`, `:firefox`), a step that starts hints, a find,
-  printing or saving the page, and a step that fails each end the chain, so no step runs behind an open question
-  (decisions 9, 14 to 16). `vimma_keys` keeps refusing every key bound to a command line,
+  printing or saving the page, and a step that fails each end the chain, so no step runs
+  behind an open question (decisions 9, 14 to 16). `vimma_keys` keeps refusing every key bound to a command line,
   chained or not: it reads Vimma's default keymap, never the user's, and refuses
   `cmdline.run` and `command.open` (M16 and M17 in
   [12-agents-mcp](12-agents-mcp.md); spec [mcp-drive](../specs/mcp-drive.md) D9).
