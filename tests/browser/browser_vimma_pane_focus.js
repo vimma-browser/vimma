@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* global focusContent, recordPageKeys -- from head.js */
+/* global focusContent, recordPageKeys, waitUntil -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -47,14 +47,6 @@ function segText(id) {
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
   );
-}
-
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
 }
 
 /** Lets any late TabSelect or reconcile land before events are counted. */
@@ -99,7 +91,7 @@ async function threePanes() {
     await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
       content.document.title = t;
     });
-    await until(() => tab.linkedBrowser.contentTitle === title, `title ${title}`);
+    await waitUntil(() => tab.linkedBrowser.contentTitle === title, `title ${title}`);
     tabs.push(/** @type {SplitTab} */ (tab));
   }
   const [a, b, c] = tabs;
@@ -113,7 +105,7 @@ async function threePanes() {
   await settle();
   Assert.equal(focusedTab(), a, "sanity: Alpha's pane has focus");
   Assert.equal(gBrowser.selectedTab, a, "sanity: and its tab is selected");
-  await until(() => segText("pane") === "pane 1/3", "sanity: the status bar says pane 1/3");
+  await waitUntil(() => segText("pane") === "pane 1/3", "sanity: the status bar says pane 1/3");
   return tabs;
 }
 
@@ -128,7 +120,10 @@ async function assertFocused(tab, n, what) {
   Assert.equal(panes().mru[0], panes().focus, `${what}: it heads the MRU`);
   Assert.equal(gBrowser.selectedTab, tab, `${what}: its tab is selected`);
   Assert.equal(gURLBar.untrimmedValue, tab.linkedBrowser.currentURI.spec, `${what}: URL bar`);
-  await until(() => segText("pane") === `pane ${n}/3`, `${what}: the status bar says pane ${n}/3`);
+  await waitUntil(
+    () => segText("pane") === `pane ${n}/3`,
+    `${what}: the status bar says pane ${n}/3`,
+  );
 }
 
 async function reset() {
@@ -149,7 +144,7 @@ add_task(async function a_click_in_pane_3_focuses_it_in_core_firefox_and_the_bar
   const [, , c] = await threePanes();
   const selects = countSelects();
   await EventUtils.synthesizeMouseAtCenter(c.linkedBrowser, {});
-  await until(() => gBrowser.selectedTab === c, "the click selects Charlie's tab");
+  await waitUntil(() => gBrowser.selectedTab === c, "the click selects Charlie's tab");
   await settle();
   await assertFocused(c, 3, "click in pane 3");
   Assert.equal(document.activeElement, c.linkedBrowser, "its page has focus");
@@ -162,13 +157,13 @@ add_task(async function the_picker_selecting_pane_2s_tab_focuses_pane_2() {
   const [, b] = await threePanes();
   const selects = countSelects();
   prefix("g");
-  await until(
+  await waitUntil(
     () => /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"))?.open,
     "the picker opens",
   );
   for (const ch of "bravo") EventUtils.synthesizeKey(ch); // typing at once (tab-search)
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => gBrowser.selectedTab === b, "Enter selects Bravo's tab");
+  await waitUntil(() => gBrowser.selectedTab === b, "Enter selects Bravo's tab");
   await settle();
   await assertFocused(b, 2, "picker to pane 2");
   selects.stop();
@@ -210,7 +205,7 @@ add_task(async function keyboard_moves_focus_the_page_not_a_url_bar_it_last_had(
   prefix("l");
   await assertFocused(b, 2, "ctrl+b l");
   gURLBar.focus();
-  await until(() => gURLBar.focused, "sanity: Bravo's URL bar has focus");
+  await waitUntil(() => gURLBar.focused, "sanity: Bravo's URL bar has focus");
   const selects = countSelects();
   prefix("h");
   await assertFocused(a, 1, "ctrl+b h");

@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, waitForNotice -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -24,8 +24,6 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
-const INPUT_ID = "vimma-cmdline-input";
 const mac = { mac: Services.appinfo.OS === "Darwin" };
 
 /** @type {string[]} */
@@ -41,11 +39,6 @@ registerCleanupFunction(async () => {
   for (const id of created) await WorkspaceStore.deleteWorkspace(id, { confirmed: true });
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
 
 /**
  * Names for messages: each tab's URL query, "start" for a page without one.
@@ -83,12 +76,7 @@ async function fresh(n) {
 async function selectPage(tab) {
   if (gBrowser.selectedTab !== tab) await BrowserTestUtils.switchTab(gBrowser, tab);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
-}
-
-function noticeText() {
-  const n = document.getElementById(NOTICE_ID);
-  return n && n.matches(":popover-open") && BrowserTestUtils.isVisible(n) ? n.textContent : "";
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
 }
 
 /**
@@ -97,16 +85,9 @@ function noticeText() {
  * @param {string} said
  */
 async function run(line, said) {
-  // The last command's notice may still show the same text; this command's must show anew.
-  const notice = document.getElementById(NOTICE_ID);
-  if (notice?.matches(":popover-open")) notice.hidePopover();
-  await selectPage(gBrowser.selectedTab);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  const input = /** @type {HTMLInputElement} */ (document.getElementById(INPUT_ID));
-  Assert.ok(input && !input.closest("[hidden]"), "the command line is open");
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText() === said, `:${line} says "${said}" (shows "${noticeText()}")`);
+  // runCommandLine hides a notice still showing, so this command's must show anew.
+  await runCommandLine(line);
+  await waitForNotice(said);
 }
 
 add_task(async function a_number_makes_the_tab_that_tab() {
@@ -147,7 +128,7 @@ add_task(async function relative_moves_and_refusals() {
   EventUtils.sendString("tabmove x");
   EventUtils.synthesizeKey("KEY_Enter");
   const error = () => document.querySelector("#vimma-cmdline .vimma-cmdline-error")?.textContent;
-  await until(
+  await waitUntil(
     () => error() === ":tabmove takes a tab number (1, 2, …), +N, -N or $",
     "the command line names the forms it takes",
   );
@@ -159,7 +140,7 @@ add_task(async function a_split_moves_as_one_block() {
   const tabs = await fresh(4);
   await BrowserTestUtils.switchTab(gBrowser, tabs[1]);
   gBrowser.addTabSplitView([tabs[1], tabs[2]], { insertBefore: tabs[1] });
-  await until(() => !!tabs[1].splitview && tabs[2].splitview === tabs[1].splitview, "t2 | t3");
+  await waitUntil(() => !!tabs[1].splitview && tabs[2].splitview === tabs[1].splitview, "t2 | t3");
   await selectPage(tabs[1]);
   await run("tabmove 1", "tab moved to 1");
   Assert.deepEqual(shown(), ["t2", "t3", "start", "t1", "t4"], "the split moved first, whole");
@@ -194,7 +175,7 @@ add_task(async function another_workspaces_hidden_tabs_are_skipped() {
   }
   const t3 = BrowserTestUtils.addTab(gBrowser, `${PAGE}?t3`);
   await BrowserTestUtils.browserLoaded(t3.linkedBrowser);
-  await until(() => gBrowser.tabs.filter((t) => t.hidden).length === 2, "h1 and h2 are hidden");
+  await waitUntil(() => gBrowser.tabs.filter((t) => t.hidden).length === 2, "h1 and h2 are hidden");
   Assert.deepEqual(shown(), ["start", "t1", "t2", "t3"], "sanity: this workspace's tabs");
   Assert.ok(ww().model, "sanity: the window has workspaces");
 
@@ -215,9 +196,9 @@ add_task(async function a_bound_key_takes_a_count() {
   const tabs = await fresh(4);
   await selectPage(tabs[3]);
   for (const key of ["2", "KEY_F8"]) EventUtils.synthesizeKey(key);
-  await until(() => noticeText() === "tab moved to 2", "2 F8 moves the tab to 2");
+  await waitUntil(() => shownNoticeText() === "tab moved to 2", "2 F8 moves the tab to 2");
   Assert.deepEqual(shown(), ["start", "t4", "t1", "t2", "t3"], "2<key> is :tabmove 2");
   await selectPage(tabs[3]);
   EventUtils.synthesizeKey("KEY_F8");
-  await until(() => shown().at(-1) === "t4", "the key without a count moves it last");
+  await waitUntil(() => shown().at(-1) === "t4", "the key without a count moves it last");
 });

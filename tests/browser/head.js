@@ -15,7 +15,8 @@
 
 /* exported focusContent, recordPageKeys, pageKeys, waitForPageKey, bindUnbuiltPrefixKey,
    useShippedSupportBase, openSettingsPane, contextOf, windowGlobalOf, historyOf, webProgressOf,
-   contentPrincipalOf, unloadTab */
+   contentPrincipalOf, unloadTab, vimmaStateOf, waitUntil, waitForMode, runCommandLine,
+   shownNoticeText, waitForNotice, shownPromptText */
 
 "use strict";
 
@@ -217,6 +218,127 @@ async function unloadTab(tab) {
   const tabbrowser = /** @type {BrowserWindow} */ (tab.ownerDocument.defaultView).gBrowser;
   await tabbrowser.prepareDiscardBrowser(tab);
   return tabbrowser.discardBrowser(tab, true);
+}
+
+// Shared waits and readers (#2395). Test files used to define these one by one, in variants
+// that differed in ways a reader does not see: a 5 s or a 15 s wait, a `:` sent before the page
+// had focus, a notice read while hidden. Each one here has one meaning; a file that needs another
+// keeps its own helper. Their names are not the files' own (`until`, `runCommand`, `noticeText`,
+// `promptText`): head.js and the test file load into one scope, where a file's `const until`
+// after a `function until` here is a redeclaration, a SyntaxError that stops the file.
+
+/** The window's Vimma state, as the host keeps it. @param {BrowserWindow} win */
+function vimmaStateOf(win) {
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  const state = VimmaHost._state(win);
+  if (!state) throw new Error("Vimma has no state for this window");
+  return state;
+}
+
+/**
+ * Resolves once `cond` is true, checking every 50 ms for up to 20 s, longer than nearly every
+ * local copy waited (5 to 15 s, #2395): a wait that holds is as fast as before, and on a loaded
+ * runner a slow step still gets there. A wait that never holds fails the test with `msg`.
+ * @param {() => unknown} cond
+ * @param {string} msg
+ */
+function waitUntil(cond, msg) {
+  return TestUtils.waitForCondition(cond, msg, 50, 400);
+}
+
+/**
+ * Resolves once the page in `browser` is in `mode` ("normal", "insert", …), as the host keeps
+ * the mode of each page.
+ * @param {MozBrowser} browser
+ * @param {string} mode
+ */
+function waitForMode(browser, mode) {
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  return waitUntil(() => VimmaHost._browserMode(browser) === mode, `the page is in ${mode} mode`);
+}
+
+/**
+ * Runs `:line` as a user does from the selected page of `win`: once the page has loaded and has
+ * focus and the window is in normal mode, `:` opens the command line, and the line is typed into
+ * it and run with Enter. A notice still showing is hidden first, so that waitForNotice sees only
+ * what the command says.
+ * @param {string} line
+ * @param {BrowserWindow} [win]
+ */
+async function runCommandLine(line, win = window) {
+  const { VimmaHost } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
+  );
+  const tab = win.gBrowser.selectedTab;
+  const browser = tab.linkedBrowser;
+  await waitUntil(
+    () => !tab.hasAttribute("pending") && !browser.webProgress?.isLoadingDocument,
+    "the selected page has loaded",
+  );
+  // focusContent checks focus against the test's own window, so another window gets the same
+  // checks here.
+  if (win === window) await focusContent(browser);
+  else {
+    await SimpleTest.promiseFocus(browser);
+    await waitUntil(() => win.document.activeElement === browser, "focus is in the browser");
+    await TestUtils.waitForCondition(
+      () => SpecialPowers.spawn(browser, [], () => content.document.hasFocus()),
+      "the page has focus",
+    );
+  }
+  const state = vimmaStateOf(win);
+  await waitUntil(() => VimmaHost._mode(state) === "normal", `normal mode, to run :${line}`);
+  state.notice.hide();
+  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
+  await waitUntil(
+    () => VimmaHost._mode(state) === "command",
+    `the command line opens for :${line}`,
+  );
+  EventUtils.sendString(line, win);
+  EventUtils.synthesizeKey("KEY_Enter", {}, win);
+}
+
+/**
+ * The text of the status bar's notice while it is shown, and "" while it is hidden: a hidden
+ * notice keeps its last text, which a check must not read as said again.
+ * @param {BrowserWindow} [win]
+ */
+function shownNoticeText(win = window) {
+  const el = win.document.getElementById("vimma-notice");
+  return el?.matches(":popover-open") ? (el.textContent ?? "") : "";
+}
+
+/**
+ * Resolves with the notice's text once a shown notice is `want`, or matches it when it is a
+ * RegExp; fails naming what it waited for and what the notice said.
+ * @param {string | RegExp} want
+ * @param {BrowserWindow} [win]
+ * @returns {Promise<string>}
+ */
+async function waitForNotice(want, win = window) {
+  const holds = () => {
+    const text = shownNoticeText(win);
+    return typeof want === "string" ? text === want : want.test(text);
+  };
+  await waitUntil(holds, `the notice says ${want}`).catch(() => {
+    throw new Error(`the notice did not say ${want}; it says "${shownNoticeText(win)}"`);
+  });
+  return shownNoticeText(win);
+}
+
+/**
+ * The question of the prompt (rename, add, a y/N) while it is open, trimmed, and "" while it is
+ * closed.
+ * @param {BrowserWindow} [win]
+ */
+function shownPromptText(win = window) {
+  const el = win.document.getElementById("vimma-rename");
+  if (!el || el.hidden) return "";
+  return (el.querySelector(".vimma-cmdline-prompt")?.textContent ?? "").trim();
 }
 
 // Diagnostic for #1762: the harness fails a file when vsync is still on 5 s after its cleanups,

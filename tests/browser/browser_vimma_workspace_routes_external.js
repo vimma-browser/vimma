@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -47,8 +47,6 @@ const activeName = (win = window) =>
   /** @type {WorkspaceState} */ (
     ww(win).model.workspaces.find((w) => w.id === ww(win).model.active)
   ).name;
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
 /**
  * Forgets the last notice's text (a hidden notice keeps it), so a check sees only new ones.
  * @param {Window} [win]
@@ -57,9 +55,6 @@ const clearNotice = (win = window) => {
   const el = win.document.getElementById(NOTICE_ID);
   if (el) el.textContent = "";
 };
-
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
 
 /**
  * Resolves with the next tab opened in `win`.
@@ -114,19 +109,6 @@ add_task(async function setup() {
   route([{ domain: "example.com", workspace: "rt-work" }]);
 });
 
-/**
- * `:line` Enter, from the selected page in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** Closes every tab but the first, back to main. */
 function tidy() {
   ww().switchTo({ id: known("main").id });
@@ -178,7 +160,7 @@ add_task(async function an_external_link_routes_by_the_app_that_opened_it() {
   const { tab: fromApp, cmdLine } = await remote(["-vimma-from", "TestApp", `${WORK}?app`]);
   Assert.equal(cmdLine.findFlag("vimma-from", false), -1, "the flag is consumed");
   Assert.equal(fromApp.userContextId, home.userContextId, "the app rule wins: rt-home");
-  await until(() => activeName() === "rt-home", "a foreground external open switches");
+  await waitUntil(() => activeName() === "rt-home", "a foreground external open switches");
   Assert.deepEqual(WorkspaceRouter.apps, [], "the app hint ends with the command line");
 
   // Without the flag (a terminal's `vimma <url>`): the domain rule.
@@ -206,10 +188,13 @@ add_task(async function a_background_external_link_goes_there_and_says_so() {
     clearNotice();
     const { tab } = await remote([`${WORK}?background`]);
     Assert.equal(tab.userContextId, work.userContextId, "the link is in rt-work's container");
-    await until(() => tab.hidden, "hidden: it is not in the workspace shown");
+    await waitUntil(() => tab.hidden, "hidden: it is not in the workspace shown");
     Assert.equal(activeName(), "rt-home", "a background open never switches");
     Assert.equal(gBrowser.selectedTab, page, "the page stays selected");
-    await until(() => noticeText() === 'opened in "rt-work"', "the notice says where it went");
+    await waitUntil(
+      () => shownNoticeText() === 'opened in "rt-work"',
+      "the notice says where it went",
+    );
   } finally {
     await SpecialPowers.popPrefEnv();
     tidy();
@@ -386,13 +371,13 @@ const SIGNIN = [
 
 /**
  * Every text the status bar notice of `win` shows from now on, until `stop()`.
- * @param {Window} [win]
+ * @param {BrowserWindow} [win]
  */
 function recordNotices(win = window) {
   /** @type {string[]} */
   const seen = [];
   const take = () => {
-    const text = noticeText(win);
+    const text = shownNoticeText(win);
     if (text && seen.at(-1) !== text) seen.push(text);
   };
   const observer = new win.MutationObserver(take);
@@ -429,8 +414,8 @@ async function signInTab() {
   ww().switchTo({ id: known("main").id });
   const { tab } = await remote(["-vimma-from", "testapp", `${WORK}?signin`]);
   Assert.equal(tab.userContextId, home.userContextId, "the app rule places it in rt-home");
-  await until(() => gBrowser.selectedTab === tab, "the tab is shown");
-  await until(
+  await waitUntil(() => gBrowser.selectedTab === tab, "the tab is shown");
+  await waitUntil(
     () =>
       tab.linkedBrowser.currentURI.spec === `${WORK}?signin` &&
       !tab.linkedBrowser.webProgress?.isLoadingDocument,
@@ -446,8 +431,8 @@ add_task(async function an_app_routed_tab_is_not_hinted_back_by_a_domain_rule() 
     await navigate(tab, `${WORK}?signin-step-2`);
     // Leaving the host is the page's own navigation: the hint describes it as before.
     await navigate(tab, `${ELSEWHERE}?left`);
-    await until(
-      () => noticeText() === 'example.org goes to "rt-work" (route 3): :route move',
+    await waitUntil(
+      () => shownNoticeText() === 'example.org goes to "rt-work" (route 3): :route move',
       "a host the app rule did not place it on is hinted",
     );
     Assert.deepEqual(
@@ -467,9 +452,9 @@ add_task(async function route_move_keeps_an_app_routed_tab_until_it_leaves_the_h
   try {
     const tab = await signInTab();
     clearNotice();
-    await runCommand("route move");
-    await until(
-      () => noticeText() === ':route move: already in "rt-home"',
+    await runCommandLine("route move");
+    await waitUntil(
+      () => shownNoticeText() === ':route move: already in "rt-home"',
       ":route move matches with the tab's names while it is on the sign-in host",
     );
     Assert.ok(tab.isConnected, "the tab stays");
@@ -484,9 +469,9 @@ add_task(async function route_move_keeps_an_app_routed_tab_until_it_leaves_the_h
       (/** @type {Event} */ e) =>
         /** @type {MozTabbrowserTab} */ (e.target).userContextId === work.userContextId,
     );
-    await runCommand("route move");
+    await runCommandLine("route move");
     await moved;
-    await until(() => !tab.isConnected, "after it leaves, the domain rule's: moved to rt-work");
+    await waitUntil(() => !tab.isConnected, "after it leaves, the domain rule's: moved to rt-work");
   } finally {
     route([{ domain: "example.com", workspace: "rt-work" }]);
     tidy();
@@ -501,7 +486,7 @@ add_task(async function a_cold_start_app_routed_first_tab_is_not_hinted_back() {
   try {
     const tab = cold.gBrowser.selectedTab;
     Assert.equal(tab.userContextId, home.userContextId, "the app rule places the first tab");
-    await until(
+    await waitUntil(
       () => WorkspaceRouter.matchTab(tab)?.workspace.name === "rt-home",
       "the first tab keeps the cold start's names on its host",
     );
@@ -538,7 +523,7 @@ function section(doc, id) {
 /** Opens about:vimma in a new tab and waits for it to render. */
 async function openAboutVimma() {
   const about = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma");
-  await until(
+  await waitUntil(
     () => about.linkedBrowser.contentDocument?.documentElement?.dataset.ready === "true",
     "about:vimma rendered",
   );

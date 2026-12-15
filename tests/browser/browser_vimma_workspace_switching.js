@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -58,11 +58,6 @@ registerCleanupFunction(async () => {
   Assert.ok(!gBrowser.tabs[0].hidden, "the window's last tab is visible again");
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** @param {string} id statusSegments id */
 function segText(id) {
   return (
@@ -97,18 +92,10 @@ function prefix(key, mods = {}) {
   EventUtils.synthesizeKey(key, mods);
 }
 
-/** `:line` Enter, from the selected page in normal mode. @param {string} line */
-async function runCommand(line) {
-  await focusContent(gBrowser.selectedBrowser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** Waits for `win`'s selected tab to show the start page, and returns it. */
 async function startTab() {
   const tab = gBrowser.selectedTab;
-  await until(
+  await waitUntil(
     () =>
       tab.linkedBrowser.currentURI.spec === START &&
       tab.linkedBrowser.contentDocument?.readyState === "complete",
@@ -129,7 +116,7 @@ function openPage(url = PAGE) {
 async function press(key, to) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey(key, { shiftKey: true });
-  await until(() => active() === to.id, `ctrl+b ${key} switched to ${to.name}`);
+  await waitUntil(() => active() === to.id, `ctrl+b ${key} switched to ${to.name}`);
 }
 
 /**
@@ -154,7 +141,7 @@ async function setup(/** @type {string} */ a, /** @type {string} */ b) {
 add_task(async function prefix_parens_show_one_workspace_and_restore_its_tab() {
   const first = gBrowser.selectedTab;
   Assert.equal(active(), main().id, "the window starts in main");
-  await until(() => segText("workspace") === wsLabel(main()), "the bar shows main");
+  await waitUntil(() => segText("workspace") === wsLabel(main()), "the bar shows main");
   const { A, B, aTabs } = await setup("sw-a", "sw-b");
   Assert.ok(first.hidden, "main's tab is hidden while A shows");
   for (const t of aTabs) {
@@ -169,13 +156,13 @@ add_task(async function prefix_parens_show_one_workspace_and_restore_its_tab() {
   for (const t of aTabs) Assert.ok(t.hidden, "A's tabs hide");
   Assert.ok(!b0.hidden, "B's tab shows");
   Assert.deepEqual(gBrowser.visibleTabs, [b0], "only B's tabs are visible");
-  await until(() => segText("workspace") === wsLabel(B), "the bar shows B");
+  await waitUntil(() => segText("workspace") === wsLabel(B), "the bar shows B");
 
   await press("(", A);
   Assert.equal(gBrowser.selectedTab, aTabs[1], "ctrl+b ( back to A restores A's selected tab");
   Assert.deepEqual(gBrowser.visibleTabs, aTabs, "A's tabs show, in order");
   Assert.ok(b0.hidden, "B's tab hides");
-  await until(() => segText("workspace") === wsLabel(A), "the bar shows A");
+  await waitUntil(() => segText("workspace") === wsLabel(A), "the bar shows A");
 
   await press("(", main());
   Assert.equal(gBrowser.selectedTab, first, "main's tab comes back");
@@ -224,11 +211,11 @@ add_task(async function a_switch_that_worked_shows_no_notice() {
   await press("(", main());
   Assert.ok(!noticeShown(), `ctrl+b ( shows no notice (got "${notice()?.textContent}")`);
 
-  await runCommand("workspace sw-a");
-  await until(() => active() === def("sw-a").id, ":workspace sw-a");
+  await runCommandLine("workspace sw-a");
+  await waitUntil(() => active() === def("sw-a").id, ":workspace sw-a");
   Assert.ok(!noticeShown(), `:workspace shows no notice (got "${notice()?.textContent}")`);
-  await runCommand("workspace main");
-  await until(() => active() === main().id, ":workspace main");
+  await runCommandLine("workspace main");
+  await waitUntil(() => active() === main().id, ":workspace main");
   Assert.ok(!noticeShown(), "nor going back");
 
   BrowserTestUtils.removeTab(start);
@@ -287,7 +274,7 @@ add_task(async function a_split_hides_as_a_whole_and_comes_back_laid_out() {
   Assert.ok(!left.hidden && !right.hidden, "the split comes back");
   Assert.equal(gBrowser.selectedTab, right, "on its focused pane");
   Assert.equal(leaves(/** @type {Panes} */ (view.panes)).length, 2, "with A's two panes");
-  await until(() => {
+  await waitUntil(() => {
     // Both tabs are loaded, so each has its panel.
     const l = /** @type {Element} */ (
       document.getElementById(/** @type {string} */ (left.linkedPanel))
@@ -299,7 +286,7 @@ add_task(async function a_split_hides_as_a_whole_and_comes_back_laid_out() {
   }, "laid out side by side");
 
   prefix("x");
-  await until(() => !view.panes, "back to one pane");
+  await waitUntil(() => !view.panes, "back to one pane");
   for (const t of [left, right, b0]) BrowserTestUtils.removeTab(t);
   for (const t of gBrowser.tabs.filter((t) => workspaceOf(t) === A.id)) {
     BrowserTestUtils.removeTab(t);
@@ -314,9 +301,9 @@ add_task(async function a_tab_pinned_outside_vimma_is_unpinned_with_a_notice() {
   const tab = await openPage(`${PAGE}?pinned`);
   const home = workspaceOf(tab);
   gBrowser.pinTab(tab);
-  await until(() => !tab.pinned, "the tab is unpinned again");
+  await waitUntil(() => !tab.pinned, "the tab is unpinned again");
   Assert.equal(workspaceOf(tab), home, "it stays in its workspace");
-  await until(
+  await waitUntil(
     () => document.getElementById(NOTICE_ID)?.textContent.startsWith("unpinned "),
     "a notice says it was unpinned",
   );
@@ -348,7 +335,7 @@ add_task(async function the_goto_picker_lists_every_workspace_and_switches() {
 
   prefix("g");
   const picker = /** @type {HTMLDialogElement} */ (document.getElementById(PICKER_ID));
-  await until(() => picker?.open, "the picker opens");
+  await waitUntil(() => picker?.open, "the picker opens");
   // Recently closed tabs are listed too, after them (docs/specs/tab-search.md).
   const rows = [...picker.querySelectorAll("[role=option]")].filter(
     (r) =>
@@ -362,14 +349,14 @@ add_task(async function the_goto_picker_lists_every_workspace_and_switches() {
   // It opens typing (docs/specs/tab-search.md, decision 2).
   for (const ch of "only-in-b") EventUtils.synthesizeKey(ch);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => active() === B.id, "selecting B's tab switches to B");
+  await waitUntil(() => active() === B.id, "selecting B's tab switches to B");
   Assert.equal(gBrowser.selectedTab, bTab, "on that tab");
   Assert.ok(a0.hidden, "A's tab hides");
-  await until(() => segText("workspace") === wsLabel(B), "the bar shows B");
+  await waitUntil(() => segText("workspace") === wsLabel(B), "the bar shows B");
 
   BrowserTestUtils.removeTab(a0);
   BrowserTestUtils.removeTab(bTab);
-  await until(() => !gBrowser.selectedTab.hidden, "a tab is selected");
+  await waitUntil(() => !gBrowser.selectedTab.hidden, "a tab is selected");
   ww().switchTo({ id: main().id });
 });
 
@@ -399,8 +386,8 @@ add_task(async function new_tabs_join_the_active_workspace_and_other_containers_
 add_task(async function colon_workspace_switches_by_name_or_number() {
   const B = def("sw-b");
   const A = def("sw-a");
-  await runCommand("workspace sw-b");
-  await until(() => active() === B.id, ":workspace sw-b switches to B");
+  await runCommandLine("workspace sw-b");
+  await waitUntil(() => active() === B.id, ":workspace sw-b switches to B");
   const b0 = await startTab();
   Assert.deepEqual(gBrowser.visibleTabs, [b0], "showing B");
 
@@ -408,19 +395,19 @@ add_task(async function colon_workspace_switches_by_name_or_number() {
     WorkspaceStore.definitions.workspaces.findIndex(
       (/** @type {WorkspaceDefinition} */ d) => d.id === A.id,
     ) + 1;
-  await runCommand(`workspace ${index}`);
-  await until(() => active() === A.id, `:workspace ${index} switches to A by number`);
+  await runCommandLine(`workspace ${index}`);
+  await waitUntil(() => active() === A.id, `:workspace ${index} switches to A by number`);
   const a0 = await startTab();
 
-  await runCommand("workspace no-such-ws");
+  await runCommandLine("workspace no-such-ws");
   const notice = /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID));
-  await until(() => notice?.matches(":popover-open"), "an unknown name shows a notice");
+  await waitUntil(() => notice?.matches(":popover-open"), "an unknown name shows a notice");
   Assert.equal(notice.textContent, 'no workspace "no-such-ws"', "saying so");
   Assert.equal(active(), A.id, "and nothing switches");
   notice.hidePopover();
 
-  await runCommand("workspace main");
-  await until(() => active() === main().id, ":workspace main");
+  await runCommandLine("workspace main");
+  await waitUntil(() => active() === main().id, ":workspace main");
   BrowserTestUtils.removeTab(a0);
   BrowserTestUtils.removeTab(b0);
 });

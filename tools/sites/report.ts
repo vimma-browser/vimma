@@ -2,7 +2,7 @@
 // Markdown (also the workflow's job summary) and a self-contained HTML page whose screenshots
 // sit next to it. Pure. Site titles and reasons come from live pages, so both escape them.
 import { CHECKS, summarize } from "./results.ts";
-import type { CheckResult, Run, SiteResult } from "./results.ts";
+import type { Run, SiteResult } from "./results.ts";
 
 const SYMBOL = { pass: "✓", fail: "✗", skip: "–", info: "i" } as const;
 const LEGEND = "✓ pass · ✗ fail · – skipped · i info";

@@ -751,15 +751,15 @@ export class WorkspacePicker extends GotoPicker {
     this.#heading(LAST_TAB_TITLE, LAST_TAB_HINT);
   }
 
-  openingItems() {
+  override openingItems() {
     return this.lastTab?.rows ?? super.openingItems();
   }
 
-  openingId() {
+  override openingId() {
     return this.lastTab ? null : super.openingId();
   }
 
-  selecting(): (id: string) => void {
+  override selecting(): (id: string) => void {
     return this.lastTab?.choose ?? super.selecting();
   }
 
@@ -777,20 +777,20 @@ export class WorkspacePicker extends GotoPicker {
   /**
    * Opened for a row, Enter and `m` both mean "move it here": Enter must not switch workspace.
    */
-  key(key: string) {
+  override key(key: string) {
     // After the last tab closed, `m` has no tab to move but the new one (behaviour 3).
     if (this.lastTab && key === "m") return;
     super.key(this.row && key === "enter" ? "m" : key);
   }
 
-  moving(): (id: string) => void {
+  override moving(): (id: string) => void {
     const row = this.row;
     if (!row) return super.moving();
     const host = this.host as { moveRow?: (tab: Element, id: string) => void };
     return (id) => host.moveRow?.(row, id);
   }
 
-  close(options?: { tabChanged?: boolean }) {
+  override close(options?: { tabChanged?: boolean }) {
     if (this.row || this.lastTab) {
       this.row = null;
       this.lastTab = null;
@@ -871,7 +871,7 @@ export class AddonPicker extends GotoPicker {
     return this.opening;
   }
 
-  open() {
+  override open() {
     this.openAsync().catch((e) => console.error("vimma: add-on picker", e));
   }
 
@@ -974,7 +974,7 @@ export class DownloadPicker extends AddonPicker {
     if (this.isOpen) this.setItems(rows);
   }
 
-  close(options?: { tabChanged?: boolean }) {
+  override close(options?: { tabChanged?: boolean }) {
     const open = this.isOpen;
     super.close(options);
     if (open) this.closed();
@@ -1059,13 +1059,13 @@ export class ApiListPicker extends AddonPicker {
     this.open();
   }
 
-  openingId(): string | null {
+  override openingId(): string | null {
     const id = this.selectOnOpen;
     this.selectOnOpen = null;
     return id;
   }
 
-  key(key: string) {
+  override key(key: string) {
     if (this.picking !== null && this.viewing !== null) {
       const repeat = this.heldKey === key;
       this.heldKey = key;
@@ -1288,7 +1288,7 @@ export class ApiListPicker extends AddonPicker {
     list.focus();
   }
 
-  destroy() {
+  override destroy() {
     super.destroy();
     this.viewList = null;
     this.pick = null;
@@ -1302,7 +1302,7 @@ export class ApiListPicker extends AddonPicker {
     if (shown) shown.textContent = hint;
   }
 
-  close(options?: { tabChanged?: boolean }) {
+  override close(options?: { tabChanged?: boolean }) {
     this.viewAsks++;
     this.showList();
     super.close(options);
@@ -1396,7 +1396,7 @@ export class BookmarkPicker extends GotoPicker {
   }
 
   /** Enter's action, `choose` when the opener gave one. */
-  selecting(): (id: string) => void {
+  override selecting(): (id: string) => void {
     return this.choose ?? super.selecting();
   }
 

@@ -133,6 +133,5 @@ export const ControlHost = {
         return null;
       }
     }
-    return null;
   },
 };

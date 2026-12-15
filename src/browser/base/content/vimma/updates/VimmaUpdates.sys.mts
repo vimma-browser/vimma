@@ -358,7 +358,7 @@ function channel() {
  */
 function manifestUrl(): string {
   const template = Services.prefs.getStringPref(URL_PREF, "");
-  const url = template.replace(/%(\w+)%/g, (whole, name) => {
+  const url = template.replace(/%(\w+)%/g, (_whole, name) => {
     if (!ALLOWED_PLACEHOLDERS.has(name)) {
       throw new Error(`${URL_PREF} may not use %${name}%`);
     }

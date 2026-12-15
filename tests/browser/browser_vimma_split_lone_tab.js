@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -42,14 +42,6 @@ const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
 function notice(win = window) {
   const n = win.document.getElementById(NOTICE_ID);
   return n && n.matches(":popover-open") ? n.textContent : null;
-}
-
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
 }
 
 /** @param {Window} [win] */
@@ -119,7 +111,7 @@ async function page(name, win = window) {
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
     content.document.title = n;
   });
-  await until(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
+  await waitUntil(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
   byName.set(name, t);
   opened.push(t);
   return t;
@@ -140,7 +132,7 @@ function prefix(key) {
  */
 async function showAlone(t) {
   gBrowser.selectedTab = t;
-  await until(() => view().hidden, `${nameOf(t)} shows alone, the splits hidden`);
+  await waitUntil(() => view().hidden, `${nameOf(t)} shows alone, the splits hidden`);
   await nextFrame();
   await focusContent(t.linkedBrowser);
 }
@@ -153,13 +145,13 @@ async function showAlone(t) {
 async function newSplitBy(split, number) {
   const before = new Set(gBrowser.tabs);
   split();
-  await until(() => view().splits.shown === number, `S${number} shows`);
+  await waitUntil(() => view().splits.shown === number, `S${number} shows`);
   // A tab a split opened, loaded into a pane: it has its panel.
   const fresh = /** @type {SplitTab | undefined} */ (gBrowser.tabs.find((t) => !before.has(t)));
   Assert.ok(fresh, "a new tab opened");
   opened.push(/** @type {SplitTab} */ (fresh));
   Assert.equal(focusedTabOf(number), fresh, "the new pane has focus");
-  await until(() => gBrowser.selectedTab === fresh, "and its tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === fresh, "and its tab is selected");
   Assert.equal(notice(), null, "nothing is refused");
   return fresh;
 }
@@ -167,7 +159,7 @@ async function newSplitBy(split, number) {
 registerCleanupFunction(async () => {
   view().maxSplits = 9;
   for (const t of opened.splice(0)) if (!t.closing && t.parentNode) gBrowser.removeTab(t);
-  await until(() => !view().panes, "no split left");
+  await waitUntil(() => !view().panes, "no split left");
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
   Services.prefs.clearUserPref("sidebar.verticalTabs.dragToPinPromo.dismissed");
 });
@@ -176,7 +168,7 @@ add_task(async function setup_pages_and_a_split() {
   await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(window)).ready;
   for (const n of ["a", "b", "c", "d", "e", "f"]) await page(n);
   Assert.ok(view().showTabs([tab("a"), tab("b")], tab("a")).ok, "S1: a | b");
-  await until(() => splitsOf().shown === 1, "S1 shows");
+  await waitUntil(() => splitsOf().shown === 1, "S1 shows");
 });
 
 add_task(async function ctrl_b_v_on_a_lone_tab_starts_a_new_split() {
@@ -190,11 +182,11 @@ add_task(async function ctrl_b_v_on_a_lone_tab_starts_a_new_split() {
 
   // ]s steps from S2 to S1, the hidden split, wrapping.
   gBrowser.selectedTab = tab("c");
-  await until(() => splitsOf().shown === 2, "picking c keeps S2");
+  await waitUntil(() => splitsOf().shown === 2, "picking c keeps S2");
   await focusContent(tab("c").linkedBrowser);
   EventUtils.synthesizeKey("]", {});
   EventUtils.synthesizeKey("s", {});
-  await until(() => splitsOf().shown === 1, "]s shows S1 again");
+  await waitUntil(() => splitsOf().shown === 1, "]s shows S1 again");
   Assert.equal(splitsOf().all, "S1:x[a,b] S2:x[c,new]", "both are kept");
 });
 
@@ -227,7 +219,7 @@ add_task(async function at_max_splits_the_key_is_refused_until_the_next_key() {
   const want = "new split: at most 5 splits in a workspace";
   for (const key of ["v", "-", "KEY_Enter"]) {
     prefix(key);
-    await until(() => notice() === want, `ctrl+b ${key} is refused, naming the limit`);
+    await waitUntil(() => notice() === want, `ctrl+b ${key} is refused, naming the limit`);
   }
   // Until the next key, not for a time: an error's own time (6 s since #1686) would outlast
   // any wait short enough for a test, so the notice says how it is held.
@@ -239,7 +231,7 @@ add_task(async function at_max_splits_the_key_is_refused_until_the_next_key() {
   Assert.ok(view().hidden, "and g still shows alone");
   Assert.equal(gBrowser.selectedTab, g, "selected");
   EventUtils.synthesizeKey("j", {});
-  await until(() => notice() === null, "the next key hides it");
+  await waitUntil(() => notice() === null, "the next key hides it");
   view().maxSplits = 9;
 });
 
@@ -252,12 +244,12 @@ add_task(async function the_private_workspace_starts_a_new_split_the_same_way() 
   const [a, b, lone] = tabs;
   Assert.ok(pview.showTabs([a, b], a).ok, "private S1: pa | pb");
   priv.gBrowser.selectedTab = lone;
-  await until(() => pview.hidden, "plone shows alone");
+  await waitUntil(() => pview.hidden, "plone shows alone");
   const normal = splitsOf().all;
 
   const before = new Set(priv.gBrowser.tabs);
   Assert.deepEqual(pview.split("vertical"), { ok: true }, "ctrl+b v's split is not refused");
-  await until(() => pview.splits.shown === 2, "private S2 shows");
+  await waitUntil(() => pview.splits.shown === 2, "private S2 shows");
   const fresh = priv.gBrowser.tabs.find((t) => !before.has(t));
   Assert.ok(fresh, "a new tab opened in the private window");
   Assert.ok(
@@ -281,9 +273,9 @@ add_task(async function a_split_started_from_a_key_survives_a_session_restore() 
   const [x, y, lone] = pages;
   Assert.ok(view(win).showTabs([x, y], x).ok, "S1: rx | ry");
   win.gBrowser.selectedTab = lone;
-  await until(() => view(win).hidden, "rlone shows alone");
+  await waitUntil(() => view(win).hidden, "rlone shows alone");
   Assert.deepEqual(view(win).split("vertical"), { ok: true }, "S2 from the lone tab");
-  await until(() => view(win).splits.shown === 2, "S2 shows");
+  await waitUntil(() => view(win).splits.shown === 2, "S2 shows");
   Assert.equal(splitsOf(win).all, "S1:x[rx,ry] S2:x[rlone,new]", "before the restore");
 
   const uuid = (/** @type {MozTabbrowserTab} */ t) =>
@@ -315,7 +307,7 @@ add_task(async function a_split_started_from_a_key_survives_a_session_restore() 
     if (ids.has(uuid(t)))
       byName.set(/** @type {string} */ (ids.get(uuid(t))), /** @type {SplitTab} */ (t));
   }
-  await until(() => view(w2).splits.splits.length === 2, "both splits are restored");
+  await waitUntil(() => view(w2).splits.splits.length === 2, "both splits are restored");
   Assert.equal(splitsOf(w2).all, "S1:x[rx,ry] S2:x[rlone,new]", "with their numbers and tabs");
   Assert.equal(splitsOf(w2).shown, 2, "and S2 shown");
   // S1 is not on screen: its tabs stay lazy until it shows (issue #1318).

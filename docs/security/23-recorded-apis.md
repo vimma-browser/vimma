@@ -500,7 +500,12 @@ to RA8 and RA12 hold as they are written.
   [`a site's message with a token-like run across its cut is withheld`](../../packages/vimma-core/test/api-agent-edges.test.ts));
   a back-off marks nothing. The marks are kept in
   `<profile>/vimma/api-recorded-stale.json`, ids only, with a hash of the description they were
-  made under, so that they hold across restarts and a new recording clears them. The mark is
+  made under, so that they hold across restarts and a new recording clears them; `ApiHost`
+  holds them and each operation's run in one `StaleMarks` of
+  `packages/vimma-core/src/api/stale-marks.ts`
+  ([`a mark under another description replaces the older description's marks`](../../packages/vimma-core/test/stale-marks.test.ts),
+  [`an entry that is not a service's name, or has no description or ids, is skipped`](../../packages/vimma-core/test/stale-marks.test.ts),
+  [`a mark ends the run of its operation and of no other`](../../packages/vimma-core/test/stale-marks.test.ts)). The mark is
   read before anything is asked and again right before the read is sent:
   [`not JSON of the recorded class and an unknown persisted query: at once`](../../packages/vimma-core/test/recorded-drift.test.ts),
   [`a missing field or a reply of another kind counts towards the three in a row`](../../packages/vimma-core/test/recorded-drift.test.ts),
@@ -602,7 +607,9 @@ to RA8 and RA12 hold as they are written.
   it saw only on your `y` to the diff shown at the stop (operations new and changed, by id, and
   a count of those it did not see); `n` keeps the old description. An operation the new
   recording did not see stays in the description, in `only` and in `read_ops` as it was, with
-  its stale mark, because a recording that did not see it says nothing about it (decision 62);
+  its stale mark, because a recording that did not see it says nothing about it (decision 62;
+  [`what the new recording did not see keeps its mark under the new description`](../../packages/vimma-core/test/stale-marks.test.ts),
+  [`marks made under a description older than the one replaced go`](../../packages/vimma-core/test/stale-marks.test.ts));
   an id of `only` that the kept description does not hold is listed and removed from `only`, and a new
   recording **never** adds an operation to `only` (behaviour 30, decision 14). The description
   a `y` writes holds at most the cap of one description, and goes without a cookie only when

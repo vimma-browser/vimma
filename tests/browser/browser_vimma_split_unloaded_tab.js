@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent, unloadTab -- from head.js */
+/* global focusContent, unloadTab, waitUntil -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 // Eight tasks of two splits each, one with a restore: past the default timeout on a busy runner.
 requestLongerTimeout(2);
@@ -59,11 +59,6 @@ const view = (win = window) => /** @type {PaneView} */ (PaneViews.get(win));
  */
 const live = (win) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(win));
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 /** @param {BrowserWindow} [win] */
 function nextFrame(win = window) {
   return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
@@ -104,7 +99,7 @@ async function page(name, win = window) {
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
     content.document.title = n;
   });
-  await until(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
+  await waitUntil(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
   return t;
 }
 
@@ -155,11 +150,11 @@ async function twoSplits(win = window) {
   const d = await page("d", win);
   await BrowserTestUtils.switchTab(win.gBrowser, a);
   Assert.ok(view(win).showTabs([a, long], a).ok, "S1: a | long");
-  await until(() => view(win).splits.shown === 1, "S1 shows");
+  await waitUntil(() => view(win).splits.shown === 1, "S1 shows");
   await BrowserTestUtils.switchTab(win.gBrowser, c);
-  await until(() => view(win).hidden, "c shows alone, S1 kept");
+  await waitUntil(() => view(win).hidden, "c shows alone, S1 kept");
   Assert.ok(view(win).showTabs([c, d], c).ok, "S2: c | d");
-  await until(() => view(win).splits.shown === 2, "S2 shows");
+  await waitUntil(() => view(win).splits.shown === 2, "S2 shows");
   await nextFrame(win);
   return { a, long, c, d };
 }
@@ -207,18 +202,21 @@ async function reconcilesOver(win, ms) {
  */
 async function assertS1Shows({ a, long, c }, tab) {
   const win = /** @type {BrowserWindow} */ (winOf(tab));
-  await until(() => win.gBrowser.selectedTab === tab, "the unloaded tab is selected");
-  await until(() => view(win).splits.shown === 1, "its split shows");
+  await waitUntil(() => win.gBrowser.selectedTab === tab, "the unloaded tab is selected");
+  await waitUntil(() => view(win).splits.shown === 1, "its split shows");
   Assert.deepEqual(shownTabs(win), [a, long], "whole");
   Assert.ok(!view(win).hidden, "on screen, not as a hidden view");
   Assert.equal(win.gBrowser.selectedTab, tab, "focus on its pane");
-  await until(() => laidOut(a) && laidOut(long), "both panes are laid out");
-  await until(
+  await waitUntil(() => laidOut(a) && laidOut(long), "both panes are laid out");
+  await waitUntil(
     () => a.linkedBrowser.docShellIsActive && long.linkedBrowser.docShellIsActive,
     "both pages are live",
   );
   Assert.ok(!laidOut(c), "S2 is off screen");
-  await until(() => !a.hasAttribute("pending") && !long.hasAttribute("pending"), "both restore");
+  await waitUntil(
+    () => !a.hasAttribute("pending") && !long.hasAttribute("pending"),
+    "both restore",
+  );
   await TestUtils.waitForCondition(
     () => readLong(long).then((r) => r?.y === 1200 && r.text === "kept"),
     "the long page is at 1200 with its typed text",
@@ -234,17 +232,17 @@ async function assertS1Shows({ a, long, c }, tab) {
  */
 async function unload(t) {
   // A tab SessionStore is still restoring is not unloaded, or is woken again at once (#1342).
-  await until(() => !SessionStore.isTabRestoring(t), "the tab has restored");
+  await waitUntil(() => !SessionStore.isTabRestoring(t), "the tab has restored");
   Assert.ok(await unloadTab(t), "Firefox unloads the tab");
-  await until(() => !t.linkedPanel, "the tab is unloaded");
+  await waitUntil(() => !t.linkedPanel, "the tab is unloaded");
 }
 
 /** Focuses the selected page in normal mode, so keys go to Vimma. */
 async function focusPage() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
 }
 
 /** @param {string} keys */
@@ -280,7 +278,7 @@ add_task(async function unload_tab_then_tab_n_shows_its_split() {
   const tabs = await twoSplits();
   // The tab context menu's Unload Tab.
   await gBrowser.explicitUnloadTabs([tabs.a]);
-  await until(() => !tabs.a.linkedPanel, "a is unloaded");
+  await waitUntil(() => !tabs.a.linkedPanel, "a is unloaded");
   await focusPage();
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString(`tab ${numberOf(tabs.a)}`);
@@ -321,7 +319,7 @@ add_task(async function side_panel_enter_on_an_unloaded_tab_shows_its_split() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("b");
   const panel = () => /** @type {HTMLElement | null} */ (document.getElementById(PANEL_ID));
-  await until(() => panel() && !panel()?.hidden, "ctrl+b b opens the side panel");
+  await waitUntil(() => panel() && !panel()?.hidden, "ctrl+b b opens the side panel");
   const rows = () => [
     .../** @type {NodeListOf<HTMLElement>} */ (
       /** @type {HTMLElement} */ (panel()).querySelectorAll("[role=option]")
@@ -333,9 +331,9 @@ add_task(async function side_panel_enter_on_an_unloaded_tab_shows_its_split() {
   Assert.greaterOrEqual(at, 0, "the panel lists a");
   const highlighted = () => rows().findIndex((r) => r.getAttribute("aria-selected") === "true");
   for (let i = 0; i < 30 && highlighted() !== at; i++) type(highlighted() < at ? "j" : "k");
-  await until(() => highlighted() === at, "the highlight is on a");
+  await waitUntil(() => highlighted() === at, "the highlight is on a");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => panel()?.hidden !== false, "Enter closes the panel");
+  await waitUntil(() => panel()?.hidden !== false, "Enter closes the panel");
   await assertS1Shows(tabs, tabs.a);
   closeOpened();
 });
@@ -345,7 +343,7 @@ async function openWindow() {
   const win = await BrowserTestUtils.openNewBrowserWindow();
   windows.push(win);
   await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).ready;
-  await until(() => !!live(win).model, "the new window has its workspaces");
+  await waitUntil(() => !!live(win).model, "the new window has its workspaces");
   return win;
 }
 
@@ -358,7 +356,7 @@ add_task(async function after_a_restore_an_unloaded_tab_of_the_hidden_split_show
   created.push(M.id);
   const w1 = await openWindow();
   live(w1).switchTo({ id: M.id });
-  await until(() => live(w1).model.active === M.id, "M is shown");
+  await waitUntil(() => live(w1).model.active === M.id, "M is shown");
   const before = await twoSplits(w1);
   const uuids = [before.a, before.long, before.c].map((t) =>
     SessionStore.getCustomTabValue(t, TAB_KEY),
@@ -376,8 +374,8 @@ add_task(async function after_a_restore_an_unloaded_tab_of_the_hidden_split_show
   SessionStore.setWindowState(w2, JSON.stringify({ windows: [winState] }), true);
   await restored;
   await TestUtils.waitForTick();
-  await until(() => live(w2).model.active === M.id, "M is shown after the restore");
-  await until(() => view(w2).splits.shown === 2, "S2 is on screen");
+  await waitUntil(() => live(w2).model.active === M.id, "M is shown after the restore");
+  await waitUntil(() => view(w2).splits.shown === 2, "S2 is on screen");
   const [a, long, c] = uuids.map(
     (u) =>
       /** @type {SplitTab} */ (
@@ -386,8 +384,8 @@ add_task(async function after_a_restore_an_unloaded_tab_of_the_hidden_split_show
   );
   Assert.ok(!a.linkedPanel && !long.linkedPanel, "S1 comes back lazy");
   w2.gBrowser.selectedTab = long;
-  await until(() => view(w2).splits.shown === 1, "selecting the long page shows S1");
-  await until(
+  await waitUntil(() => view(w2).splits.shown === 1, "selecting the long page shows S1");
+  await waitUntil(
     () =>
       [a, long].every(
         (t) =>
@@ -399,7 +397,7 @@ add_task(async function after_a_restore_an_unloaded_tab_of_the_hidden_split_show
   );
   await nextFrame(w2);
   w2.gBrowser.selectedTab = c;
-  await until(() => view(w2).splits.shown === 2, "S2 shows again");
+  await waitUntil(() => view(w2).splits.shown === 2, "S2 shows again");
   await nextFrame(w2);
   await unload(a);
   w2.gBrowser.selectedTab = a;

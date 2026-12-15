@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global E10SUtils -- a browser window global */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
@@ -106,16 +108,11 @@ function browserState() {
   return JSON.parse(SessionStore.getBrowserState());
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 async function openWindow() {
   const win = await BrowserTestUtils.openNewBrowserWindow();
   windows.push(win);
   await workspaces(win).ready;
-  await until(() => !!workspaces(win).model, "the new window has its workspaces");
+  await waitUntil(() => !!workspaces(win).model, "the new window has its workspaces");
   return win;
 }
 
@@ -177,14 +174,14 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
 
   // B: the start tab and a page, side by side; B active, the right pane focused.
   ww1.switchTo({ id: B.id });
-  await until(() => w1.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
+  await waitUntil(() => w1.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
   // The selected tab and a loaded one: both have their panels.
   const b0 = /** @type {SplitTab} */ (w1.gBrowser.selectedTab);
   const b1 = /** @type {SplitTab} */ (BrowserTestUtils.addTab(w1.gBrowser, `${PAGE}?b1`));
   await BrowserTestUtils.browserLoaded(b1.linkedBrowser);
   const view1 = view(w1);
   Assert.ok(view1.split("vertical", { tab: b1 }).ok, "B is split");
-  await until(() => rect(w1, b0).width > 100 && rect(w1, b1).width > 100, "B is laid out");
+  await waitUntil(() => rect(w1, b0).width > 100 && rect(w1, b1).width > 100, "B is laid out");
   const before = { b0: rect(w1, b0), b1: rect(w1, b1) };
   Assert.equal(w1.gBrowser.selectedTab, b1, "the right pane is focused");
   Assert.equal(workspaceOf(w1, a1), A.id, "the long page is in A");
@@ -249,7 +246,7 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
     [rb0.linkedPanel, rb1.linkedPanel],
     "B's pane tree comes back",
   );
-  await until(() => {
+  await waitUntil(() => {
     const now = { b0: rect(w2, rb0), b1: rect(w2, rb1) };
     return /** @type {("b0" | "b1")[]} */ (["b0", "b1"]).every((k) =>
       /** @type {("left" | "top" | "width" | "height")[]} */ ([
@@ -263,8 +260,8 @@ add_task(async function gate_2_workspaces_tabs_panes_labels_and_scroll_come_back
 
   Assert.ok(r1.hasAttribute("pending"), "the hidden long page is lazy");
   w2.gBrowser.selectedTab = r1;
-  await until(() => ww2.model.active === A.id, "selecting it switches to A");
-  await until(() => !r1.hasAttribute("pending"), "it restores");
+  await waitUntil(() => ww2.model.active === A.id, "selecting it switches to A");
+  await waitUntil(() => !r1.hasAttribute("pending"), "it restores");
   const scrollY = () => SpecialPowers.spawn(r1.linkedBrowser, [], () => content.scrollY);
   await TestUtils.waitForCondition(async () => (await scrollY()) === 1200, "scroll restores");
   Assert.equal(await scrollY(), 1200, "scrollY is 1200 again");
@@ -284,15 +281,15 @@ add_task(async function keys_reach_vimma_while_a_restored_start_page_pane_loads(
   const w1 = await openWindow();
   const ww1 = live(w1);
   ww1.switchTo({ id: D.id });
-  await until(() => w1.gBrowser.selectedTab.userContextId === D.userContextId, "D's start tab");
+  await waitUntil(() => w1.gBrowser.selectedTab.userContextId === D.userContextId, "D's start tab");
   const d1 = await openIn(w1, `${PAGE}?d1`);
   Assert.ok(view(w1).split("vertical").ok, "D is split, a new start page on the right");
-  await until(() => w1.gBrowser.selectedTab !== d1, "the new pane is focused");
+  await waitUntil(() => w1.gBrowser.selectedTab !== d1, "the new pane is focused");
   const d2 = w1.gBrowser.selectedTab;
-  await until(() => d2.linkedBrowser.currentURI.spec === START, "it shows the start page");
+  await waitUntil(() => d2.linkedBrowser.currentURI.spec === START, "it shows the start page");
   const d2Uuid = SessionStore.getCustomTabValue(d2, TAB_KEY);
   ww1.switchTo({ id: C.id });
-  await until(() => ww1.model.active === C.id, "C is shown");
+  await waitUntil(() => ww1.model.active === C.id, "C is shown");
   await TabStateFlusher.flushWindow(w1);
   await TestUtils.waitForTick();
   const state = browserState();
@@ -305,7 +302,7 @@ add_task(async function keys_reach_vimma_while_a_restored_start_page_pane_loads(
   const w2 = await openWindow();
   await restoreInto(w2, winState);
   const ww2 = live(w2);
-  await until(() => ww2.model.active === C.id, "C is shown after the restore");
+  await waitUntil(() => ww2.model.active === C.id, "C is shown after the restore");
   // D was split when the window was saved; its tabs stay lazy until D is shown (issue #1305).
   const page = /** @type {MozTabbrowserTab} */ (
     w2.gBrowser.tabs.find((t) => SessionStore.getCustomTabValue(t, TAB_KEY) === d2Uuid)
@@ -342,7 +339,7 @@ add_task(async function keys_reach_vimma_while_a_restored_start_page_pane_loads(
   w2.removeEventListener("keydown", onKey, true);
   Assert.greater(pressed, 0, "keys were typed while the start page was loading");
   Assert.equal(lost, 0, "none of them was lost");
-  await until(
+  await waitUntil(
     () => Services.focus.focusedWindow === page.linkedBrowser.contentWindow,
     "the start page has focus once it has restored",
   );
@@ -399,7 +396,7 @@ add_task(async function keys_reach_vimma_while_a_new_start_page_loads() {
   Assert.greater(pressed, 0, "keys were typed while the start page was loading");
   Assert.ok(back, "and right after switching back to it");
   Assert.equal(lost, 0, "none of them was lost");
-  await until(
+  await waitUntil(
     () => Services.focus.focusedWindow === page.linkedBrowser.contentWindow,
     "the start page has focus once it has loaded",
   );
@@ -479,7 +476,7 @@ async function wholeWindowRestore() {
   });
   await BrowserTestUtils.browserLoaded(foreign.linkedBrowser);
   w1.gBrowser.selectedTab = a1;
-  await until(
+  await waitUntil(
     () => workspaceIn(ww1.model, A.id).activeTab === ww1.idOf(a1),
     "A's selected tab is its first page",
   );
@@ -487,7 +484,7 @@ async function wholeWindowRestore() {
 
   // B: its start tab and a page, side by side; B active.
   ww1.switchTo({ id: B.id });
-  await until(() => w1.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
+  await waitUntil(() => w1.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
   // The selected tab and a loaded one: both have their panels.
   const b0 = /** @type {SplitTab} */ (w1.gBrowser.selectedTab);
   const b1 = /** @type {SplitTab} */ (BrowserTestUtils.addTab(w1.gBrowser, `${PAGE}?sb-b1`));
@@ -567,7 +564,10 @@ add_task(async function a_failed_reconcile_keeps_the_windows_tabs() {
   // A tab of the model's workspace A, which is open.
   win.gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (ww.tabOf(before[0]));
   win.gBrowser.selectedTab = stray;
-  await until(() => workspaceOf(win, stray) === A.id, "the selected stray tab joins its workspace");
+  await waitUntil(
+    () => workspaceOf(win, stray) === A.id,
+    "the selected stray tab joins its workspace",
+  );
   await BrowserTestUtils.closeWindow(win);
 });
 

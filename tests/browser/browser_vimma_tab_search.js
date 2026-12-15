@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -89,11 +89,6 @@ const ww = (win = window) => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get
 const def = (/** @type {string} */ name) =>
   WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** Every recently closed tab and window: each task starts from an empty "Recently closed". */
 function forgetClosed() {
   for (const win of BrowserWindowTracker.orderedWindows) {
@@ -129,7 +124,7 @@ async function openTitled(title, { win = window, userContextId, url } = {}) {
   await SpecialPowers.spawn(browser, [title], (t) => {
     content.document.title = t;
   });
-  await until(() => tab.label === title, `the tab is titled ${title}`);
+  await waitUntil(() => tab.label === title, `the tab is titled ${title}`);
   return tab;
 }
 
@@ -160,7 +155,7 @@ add_task(async function setup() {
   await ww().ready;
   forgetClosed();
   if (!def("tsother")) created.push(WorkspaceStore.newWorkspace("tsother").id);
-  await until(() => ww().model.workspaces.some((w) => w.name === "tsother"), "tsother exists");
+  await waitUntil(() => ww().model.workspaces.some((w) => w.name === "tsother"), "tsother exists");
 });
 
 add_task(async function the_current_workspace_comes_first_under_headings() {
@@ -170,7 +165,7 @@ add_task(async function the_current_workspace_comes_first_under_headings() {
   });
   await focusPage();
   prefix("g");
-  await until(isOpen, "ctrl+b g opens tab search");
+  await waitUntil(isOpen, "ctrl+b g opens tab search");
   Assert.equal(shown().getAttribute("aria-label"), "Tabs", "its heading is Tabs");
   const current = /** @type {WorkspaceState} */ (
     ww().model.workspaces.find((w) => w.id === ww().model.active)
@@ -207,7 +202,7 @@ add_task(async function it_opens_typing_and_esc_closes_at_once() {
   const docs = await openTitled("Docs page");
   await focusPage();
   prefix("g");
-  await until(isOpen, "ctrl+b g opens tab search");
+  await waitUntil(isOpen, "ctrl+b g opens tab search");
   const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
   Assert.equal(query.textContent, "/", "typing at once: the prompt is shown");
   type("jira");
@@ -219,18 +214,18 @@ add_task(async function it_opens_typing_and_esc_closes_at_once() {
   Assert.equal(query.textContent, "/jirxum", "x, u and m type too: no key manages tabs here");
   Assert.ok(jira.isConnected, "x closed nothing");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "one Esc closes it");
+  await waitUntil(() => !isOpen(), "one Esc closes it");
   Assert.equal(VimmaHost.status(window).mode, "normal", "back in normal mode");
 
   await focusPage();
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString("tabsearch jira");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(isOpen, ":tabsearch opens it");
+  await waitUntil(isOpen, ":tabsearch opens it");
   Assert.equal(query.textContent, "/jira", "with its text as the query");
   Assert.equal(titleOf(/** @type {PickerRow} */ (selected())), "Jira 412", "the match is selected");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "Enter closes it");
+  await waitUntil(() => !isOpen(), "Enter closes it");
   Assert.equal(gBrowser.selectedTab, jira, "and goes to the tab");
   gBrowser.removeTab(jira);
   gBrowser.removeTab(docs);
@@ -243,7 +238,7 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   await focusPage();
   const current = gBrowser.selectedTab;
   prefix("g");
-  await until(isOpen, "ctrl+b g opens tab search");
+  await waitUntil(isOpen, "ctrl+b g opens tab search");
   type("kilo");
   const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
   const top = /** @type {PickerRow} */ (selected()).dataset.id;
@@ -262,14 +257,11 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   );
   Assert.equal(gBrowser.selectedTab, current, "nothing reached Firefox or the page");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
   gBrowser.removeTab(first);
   gBrowser.removeTab(second);
   forgetClosed();
 });
-
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById("vimma-notice")?.textContent ?? "";
 
 /** The row of `tab`, selected; ctrl+x on it. @param {MozTabbrowserTab} tab @param {Window} [win] */
 function closeRow(tab, win = window) {
@@ -291,7 +283,7 @@ add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open()
   await focusPage();
   const workspace = ww().model.active;
   prefix("g");
-  await until(isOpen, "tab search is open");
+  await waitUntil(isOpen, "tab search is open");
   type("xray");
   const query = /** @type {Element} */ (shown().querySelector(".vimma-picker-query"));
   const bravoRow = /** @type {PickerRow} */ (rowFor(bravo.linkedPanel));
@@ -299,8 +291,8 @@ add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open()
   const ids = options().map((r) => r.dataset.id);
   const next = ids[ids.indexOf(bravoRow.dataset.id) + 1];
   EventUtils.synthesizeKey("x", { ctrlKey: true });
-  await until(() => !bravo.isConnected, "ctrl+x closes the selected tab");
-  await until(
+  await waitUntil(() => !bravo.isConnected, "ctrl+x closes the selected tab");
+  await waitUntil(
     () => options().some((r) => r.dataset.id.startsWith("closed:") && titleOf(r) === "Xray bravo"),
     "the list shows it as recently closed",
   );
@@ -311,14 +303,14 @@ add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open()
 
   // Another workspace's tab closes from here, and that workspace does not become current.
   closeRow(delta);
-  await until(() => !delta.isConnected, "ctrl+x closes another workspace's tab");
+  await waitUntil(() => !delta.isConnected, "ctrl+x closes another workspace's tab");
   Assert.ok(isOpen(), "the list stays open");
   Assert.equal(ww().model.active, workspace, "the current workspace stays current");
   Assert.equal(gBrowser.selectedTab, alpha, "and so does its tab");
 
   // The current tab: Firefox selects another under the list, which stays open.
   closeRow(alpha);
-  await until(() => !alpha.isConnected, "ctrl+x closes the current tab");
+  await waitUntil(() => !alpha.isConnected, "ctrl+x closes the current tab");
   Assert.notEqual(gBrowser.selectedTab, alpha, "another tab is current");
   Assert.ok(isOpen(), "the list stays open");
   Assert.equal(query.textContent, "/xray", "with its query");
@@ -337,7 +329,7 @@ add_task(async function ctrl_x_closes_the_selected_tab_and_the_list_stays_open()
   Assert.equal(SessionStore.getClosedTabCount(), count, "nothing is reopened or forgotten");
   Assert.ok(charlie.isConnected, "no open tab closes");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
   gBrowser.removeTab(charlie);
   forgetClosed();
 });
@@ -353,7 +345,7 @@ add_task(async function ctrl_x_on_a_page_that_asks_closes_the_list_for_the_quest
   gBrowser.selectedTab = here;
   await focusPage();
   prefix("g");
-  await until(isOpen, "tab search is open");
+  await waitUntil(isOpen, "tab search is open");
   type("vimma leave");
   selectRow(/** @type {PickerRow} */ (rowFor(leave.linkedPanel)));
   const shown = TestUtils.topicObserved("common-dialog-loaded").then(([w]) => w);
@@ -364,7 +356,7 @@ add_task(async function ctrl_x_on_a_page_that_asks_closes_the_list_for_the_quest
   Assert.equal(gBrowser.selectedTab, leave, "Firefox shows the page that asks");
   // "Stay on page" is the question's cancel button.
   w.document.getElementById("commonDialog").getButton("cancel").click();
-  await until(() => w.closed || !w.document?.documentElement, "stay on the page");
+  await waitUntil(() => w.closed || !w.document?.documentElement, "stay on the page");
   Assert.ok(leave.isConnected && !leave.closing, "stay keeps the tab");
   await SpecialPowers.popPrefEnv();
 
@@ -373,13 +365,13 @@ add_task(async function ctrl_x_on_a_page_that_asks_closes_the_list_for_the_quest
   gBrowser.selectedTab = here;
   await focusPage();
   prefix("g");
-  await until(isOpen, "tab search is open again");
+  await waitUntil(isOpen, "tab search is open again");
   type("quebec");
   closeRow(gone);
-  await until(() => !gone.isConnected, "ctrl+x closes the background tab");
+  await waitUntil(() => !gone.isConnected, "ctrl+x closes the background tab");
   Assert.ok(isOpen(), "the list stays open");
   gBrowser.selectedTab = leave;
-  await until(() => !isOpen(), "a tab selected afterwards closes the list, as before");
+  await waitUntil(() => !isOpen(), "a tab selected afterwards closes the list, as before");
   gBrowser.removeTab(leave, { skipPermitUnload: true });
   gBrowser.removeTab(here);
   forgetClosed();
@@ -391,14 +383,14 @@ add_task(async function ctrl_x_closes_another_windows_tab_and_refuses_a_pinned_o
   const far = await openTitled("Yankee far", { win: win2 });
   await focusPage();
   prefix("g");
-  await until(isOpen, "tab search is open in window 1");
+  await waitUntil(isOpen, "tab search is open in window 1");
   type("yankee");
   closeRow(far);
-  await until(() => !far.isConnected, "ctrl+x closes window 2's tab");
+  await waitUntil(() => !far.isConnected, "ctrl+x closes window 2's tab");
   Assert.ok(isOpen(), "window 1's list stays open");
   Assert.equal(Services.focus.activeWindow, window, "window 2 does not come to the front");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   await BrowserTestUtils.closeWindow(win2);
 
   // A private window keeps pinned tabs (they belong to no workspace); ctrl+x refuses one with the
@@ -409,20 +401,20 @@ add_task(async function ctrl_x_closes_another_windows_tab_and_refuses_a_pinned_o
   priv.gBrowser.pinTab(pinned);
   await SimpleTest.promiseFocus(priv.gBrowser.selectedBrowser);
   prefix("g", {}, priv);
-  await until(() => isOpen(priv), "tab search is open in the private window");
+  await waitUntil(() => isOpen(priv), "tab search is open in the private window");
   type("zulu", priv);
   closeRow(pinned, priv);
-  await until(
-    () => noticeText(priv) === "pinned tab: unpin it to close it",
+  await waitUntil(
+    () => shownNoticeText(priv) === "pinned tab: unpin it to close it",
     "a pinned tab is refused, saying why",
   );
   Assert.ok(pinned.isConnected, "the pinned tab stays");
   Assert.ok(isOpen(priv), "the list stays open");
   closeRow(loose, priv);
-  await until(() => !loose.isConnected, "ctrl+x closes the unpinned tab");
+  await waitUntil(() => !loose.isConnected, "ctrl+x closes the unpinned tab");
   Assert.ok(isOpen(priv), "the list stays open");
   EventUtils.synthesizeKey("KEY_Escape", {}, priv);
-  await until(() => !isOpen(priv), "closed");
+  await waitUntil(() => !isOpen(priv), "closed");
   await BrowserTestUtils.closeWindow(priv);
   await SimpleTest.promiseFocus(window);
   forgetClosed();
@@ -433,7 +425,7 @@ add_task(async function another_windows_tab_is_listed_as_w2_and_enter_goes_there
   const far = await openTitled("Far away tab", { win: win2 });
   await focusPage();
   prefix("g");
-  await until(isOpen, "tab search is open in window 1");
+  await waitUntil(isOpen, "tab search is open in window 1");
   const row = rowFor(far.linkedPanel);
   Assert.ok(row, "window 2's tab is listed in window 1");
   Assert.stringContains(metaOf(row), "w2", "marked w2");
@@ -448,7 +440,7 @@ add_task(async function another_windows_tab_is_listed_as_w2_and_enter_goes_there
   );
   selectRow(row);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => Services.focus.activeWindow === win2, "window 2 comes to the front");
+  await waitUntil(() => Services.focus.activeWindow === win2, "window 2 comes to the front");
   Assert.equal(win2.gBrowser.selectedTab, far, "with that tab selected");
   Assert.ok(!isOpen(), "window 1's tab search closed");
   await BrowserTestUtils.closeWindow(win2);
@@ -467,14 +459,14 @@ add_task(async function a_closed_tab_reopens_with_enter_in_its_container_with_it
   await SpecialPowers.spawn(second.linkedBrowser, [], () => {
     content.document.title = "Closed second";
   });
-  await until(() => second.label === "Closed second", "titled again");
+  await waitUntil(() => second.label === "Closed second", "titled again");
   const third = await openTitled("Closed third");
   for (const tab of [first, second, third]) BrowserTestUtils.removeTab(tab);
-  await until(() => SessionStore.getClosedTabCount() >= 3, "three closed tabs");
+  await waitUntil(() => SessionStore.getClosedTabCount() >= 3, "three closed tabs");
 
   await focusPage();
   prefix("g");
-  await until(isOpen, "open");
+  await waitUntil(isOpen, "open");
   Assert.ok(
     headings().some((h) => h.startsWith("Recently closed · ")),
     "a Recently closed section",
@@ -505,15 +497,15 @@ add_task(async function a_closed_tab_reopens_with_enter_in_its_container_with_it
     "and named so",
   );
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => gBrowser.selectedTab.label === "Closed second", "Enter reopens it, there");
+  await waitUntil(() => gBrowser.selectedTab.label === "Closed second", "Enter reopens it, there");
   Assert.ok(!isOpen(), "the list closes");
   const reopened = gBrowser.selectedTab;
   Assert.equal(reopened.userContextId, container, "in its workspace's container");
-  await until(
+  await waitUntil(
     () => ww().model.active === /** @type {WorkspaceDefinition} */ (def("tsother")).id,
     "whose workspace is now current",
   );
-  await until(
+  await waitUntil(
     () => reopened.linkedBrowser.browsingContext?.sessionHistory?.count === 2,
     "with its back/forward history",
   );
@@ -527,11 +519,11 @@ add_task(async function a_closed_window_is_one_row_and_enter_reopens_it() {
   const win2 = await BrowserTestUtils.openNewBrowserWindow();
   await openTitled("Window two tab", { win: win2 });
   await BrowserTestUtils.closeWindow(win2);
-  await until(() => SessionStore.getClosedWindowCount() === 1, "one closed window");
+  await waitUntil(() => SessionStore.getClosedWindowCount() === 1, "one closed window");
   await SimpleTest.promiseFocus(window);
   await focusPage();
   prefix("g");
-  await until(isOpen, "open");
+  await waitUntil(isOpen, "open");
   const row = options().find((r) => r.dataset.id.startsWith("closedwin:"));
   Assert.ok(row, "the closed window is listed");
   Assert.stringContains(metaOf(row), "closed window", "as a closed window");
@@ -539,7 +531,7 @@ add_task(async function a_closed_window_is_one_row_and_enter_reopens_it() {
   const opened = BrowserTestUtils.waitForNewWindow();
   EventUtils.synthesizeKey("KEY_Enter");
   const back = await opened;
-  await until(
+  await waitUntil(
     () => back.gBrowser.tabs.some((t) => t.label === "Window two tab"),
     "Enter reopens the window with its tab",
   );
@@ -557,7 +549,7 @@ add_task(async function a_lazy_tab_is_listed_and_stays_unloaded() {
   Assert.ok(!lazy.linkedPanel, "sanity: the tab is lazy");
   await focusPage();
   prefix("g");
-  await until(isOpen, "open");
+  await waitUntil(isOpen, "open");
   const row = options().find((r) => titleOf(r) === "Lazy one");
   Assert.ok(row, "the lazy tab is listed with its title");
   Assert.stringContains(row.textContent, "example.org", "and its host");
@@ -578,11 +570,11 @@ add_task(async function unloaded_private_tabs_are_listed_apart_and_enter_selects
   priv.gBrowser.selectedTab = tabs[0];
   // Firefox's "Unload Tab" (tab context menu): the browser goes lazy, its panel is gone.
   await priv.gBrowser.explicitUnloadTabs([tabs[1], tabs[2]]);
-  await until(() => !tabs[1].linkedPanel && !tabs[2].linkedPanel, "two tabs unloaded");
+  await waitUntil(() => !tabs[1].linkedPanel && !tabs[2].linkedPanel, "two tabs unloaded");
   // focusContent checks this window's focus; the private window is another.
   await SimpleTest.promiseFocus(priv.gBrowser.selectedBrowser);
   prefix("g", {}, priv);
-  await until(() => isOpen(priv), "open");
+  await waitUntil(() => isOpen(priv), "open");
   const listed = options(priv).filter((r) => titles.includes(titleOf(r)));
   Assert.deepEqual(listed.map(titleOf), titles, "each tab is listed with its own title");
   Assert.deepEqual(
@@ -594,7 +586,7 @@ add_task(async function unloaded_private_tabs_are_listed_apart_and_enter_selects
   Assert.equal(new Set(ids).size, ids.length, "every row has an id of its own");
   selectRow(listed[2], priv);
   EventUtils.synthesizeKey("KEY_Enter", {}, priv);
-  await until(() => priv.gBrowser.selectedTab === tabs[2], "Enter selects the third tab");
+  await waitUntil(() => priv.gBrowser.selectedTab === tabs[2], "Enter selects the third tab");
   Assert.ok(!tabs[1].linkedPanel, "the second stays unloaded");
   await BrowserTestUtils.closeWindow(priv);
   await SimpleTest.promiseFocus(window);
@@ -619,13 +611,13 @@ add_task(async function two_private_windows_list_their_unloaded_tabs_apart() {
   // Firefox's "Unload Tab" (tab context menu): the browser goes lazy, its panel is gone.
   await first.gBrowser.explicitUnloadTabs([firstTabs[0], firstTabs[1]]);
   await second.gBrowser.explicitUnloadTabs([secondTabs[1], secondTabs[2]]);
-  await until(
+  await waitUntil(
     () => [firstTabs[0], firstTabs[1], secondTabs[1], secondTabs[2]].every((t) => !t.linkedPanel),
     "two tabs unloaded in each window",
   );
   await SimpleTest.promiseFocus(first.gBrowser.selectedBrowser);
   prefix("g", {}, first);
-  await until(() => isOpen(first), "open");
+  await waitUntil(() => isOpen(first), "open");
   const all = [...firstTitles, ...secondTitles];
   const listed = options(first).filter((r) => all.includes(titleOf(r)));
   Assert.deepEqual(listed.map(titleOf).sort(), [...all].sort(), "each tab is listed once");
@@ -643,7 +635,7 @@ add_task(async function two_private_windows_list_their_unloaded_tabs_apart() {
   );
   selectRow(/** @type {PickerRow} */ (listed.find((r) => titleOf(r) === "Second three")), first);
   EventUtils.synthesizeKey("KEY_Enter", {}, first);
-  await until(
+  await waitUntil(
     () => second.gBrowser.selectedTab === secondTabs[2],
     "Enter selects the other window's third tab",
   );
@@ -661,7 +653,7 @@ add_task(async function tab_search_opens_on_the_selected_tab() {
   gBrowser.selectedTab = here;
   await focusPage();
   prefix("g");
-  await until(isOpen, "open");
+  await waitUntil(isOpen, "open");
   Assert.equal(
     titleOf(/** @type {PickerRow} */ (selected())),
     "Selected here",
@@ -673,7 +665,7 @@ add_task(async function tab_search_opens_on_the_selected_tab() {
     "which is not merely the first row",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   gBrowser.removeTab(after);
   gBrowser.removeTab(here);
   forgetClosed();
@@ -686,7 +678,7 @@ add_task(async function audio_and_mute_are_marked_and_searchable() {
   quiet.toggleMuteAudio();
   await focusPage();
   prefix("g");
-  await until(isOpen, "open");
+  await waitUntil(isOpen, "open");
   Assert.stringContains(
     metaOf(/** @type {PickerRow} */ (rowFor(loud.linkedPanel))),
     "♪",
@@ -721,13 +713,13 @@ add_task(async function agent_tabs_are_marked_and_last_and_a_closed_one_reopens_
   // Flushed, the close is recorded with its title; an earlier test's closed tab cannot stand in.
   await TabStateFlusher.flush(gone.linkedBrowser);
   BrowserTestUtils.removeTab(gone);
-  await until(
+  await waitUntil(
     () => SessionStore.getClosedTabDataForWindow(window).some((t) => t.title === "Robot closed"),
     "closed",
   );
   await focusPage();
   prefix("g");
-  await until(isOpen, "open");
+  await waitUntil(isOpen, "open");
   const robotRow = /** @type {PickerRow} */ (rowFor(robot.linkedPanel));
   Assert.stringContains(metaOf(robotRow), `◇ ${agent.name}`, "the agent's tab is marked ◇");
   const windowRows = options().filter((r) => !r.dataset.id.startsWith("closed"));
@@ -736,7 +728,7 @@ add_task(async function agent_tabs_are_marked_and_last_and_a_closed_one_reopens_
   Assert.stringContains(metaOf(closedRow), "◇", "a closed agent tab is marked too");
   selectRow(closedRow);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => gBrowser.selectedTab.label === "Robot closed", "Enter reopens it");
+  await waitUntil(() => gBrowser.selectedTab.label === "Robot closed", "Enter reopens it");
   Assert.equal(gBrowser.selectedTab.userContextId, agent.userContextId, "in the agent container");
   const back = gBrowser.selectedTab;
   ww().switchTo({ id: /** @type {WorkspaceDefinition} */ (def("main")).id });
@@ -756,7 +748,7 @@ add_task(async function search_closed_puts_closed_matches_last_ranks_them_or_lea
   const gone = await openTitled("Kettle");
   await TabStateFlusher.flush(gone.linkedBrowser);
   BrowserTestUtils.removeTab(gone);
-  await until(
+  await waitUntil(
     () => SessionStore.getClosedTabDataForWindow(window).some((t) => t.title === "Kettle"),
     "closed",
   );
@@ -765,13 +757,13 @@ add_task(async function search_closed_puts_closed_matches_last_ranks_them_or_lea
     TabSearch.configure(value);
     await focusPage();
     prefix("g");
-    await until(isOpen, "open");
+    await waitUntil(isOpen, "open");
     const blank = headings();
     type("kettle");
-    await until(() => options().length > 0, "kettle matches");
+    await waitUntil(() => options().length > 0, "kettle matches");
     const rows = options().map((r) => [titleOf(r), r.dataset.id.startsWith("closed")]);
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !isOpen(), "closed again");
+    await waitUntil(() => !isOpen(), "closed again");
     return { blank, rows };
   };
   try {

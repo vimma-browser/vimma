@@ -14,7 +14,7 @@
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 requestLongerTimeout(4);
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -40,11 +40,6 @@ const TOOLBAR_PREF = "vimma.ui.toolbar.hidden";
 const PAGE = "https://example.com/";
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-tabline-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 /** @param {Window} [win] */
 const line = (win = window) =>
@@ -78,7 +73,6 @@ const mode = (win = window) => VimmaHost.status(win).mode;
 const segText = (id) =>
   document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
     ?.textContent ?? null;
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 const liveText = () =>
   document.getElementById("vimma-statusbar")?.querySelector(".vimma-sb-live")?.textContent ?? "";
 /**
@@ -100,7 +94,7 @@ async function openPage(title, win = window) {
   await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
     content.document.title = t;
   });
-  await until(() => tab.linkedBrowser.contentTitle === title, "the page has its title");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === title, "the page has its title");
   return tab;
 }
 
@@ -117,22 +111,14 @@ function closeOthers(win = window) {
 /** @param {BrowserWindow} [win] */
 async function focusPage(win = window) {
   const browser = win.gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
-  await until(() => mode(win) === "normal", "normal mode");
+  await waitUntil(() => mode(win) === "normal", "normal mode");
 }
 
 /** @param {string} keys */
 function type(keys) {
   for (const k of keys) EventUtils.synthesizeKey(k);
-}
-
-/** @param {string} text */
-async function runCommand(text) {
-  await focusPage();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(text);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 // The value config.toml's [ui] tabline gave the pref when the file started: the file reloads the
@@ -165,15 +151,18 @@ add_task(async function always_draws_the_workspace_tabs() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "always"]] });
   await openPage("mail");
   await openPage("vimma pulls");
-  await until(drawn, "always: drawn");
-  await until(() => entries().length === panelRows().length, "every tab of the workspace");
+  await waitUntil(drawn, "always: drawn");
+  await waitUntil(() => entries().length === panelRows().length, "every tab of the workspace");
   Assert.deepEqual(
     numbers(),
     panelRows().map((r) => r.number),
     "numbered as the side panel numbers them",
   );
   // The title arrives after the tab: drawn on the frame after it (TabAttrModified).
-  await until(() => names().slice(-2).join("|") === "mail|vimma pulls", "in tab order, by title");
+  await waitUntil(
+    () => names().slice(-2).join("|") === "mail|vimma pulls",
+    "in tab order, by title",
+  );
   Assert.equal(current()?.dataset.number, String(panelRows().length), "the current tab marked");
   const cur = /** @type {HTMLElement} */ (current());
   Assert.notEqual(
@@ -194,19 +183,19 @@ add_task(async function always_draws_the_workspace_tabs() {
 add_task(async function line_sits_above_the_address_bar() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "always"]] });
   await openPage("a");
-  await until(drawn, "drawn");
+  await waitUntil(drawn, "drawn");
   const navBar = /** @type {Element} */ (document.getElementById("nav-bar"));
   const browser = /** @type {Element} */ (document.getElementById("browser"));
   // The toolbar is hidden by default (toolbar-toggle decision 3): ctrl+b u shows it first.
   Services.prefs.setBoolPref(TOOLBAR_PREF, false);
-  await until(() => navBar.checkVisibility({ visibilityProperty: true }), "ctrl+b u shows it");
+  await waitUntil(() => navBar.checkVisibility({ visibilityProperty: true }), "ctrl+b u shows it");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const top = rect(line()).top;
   Assert.lessOrEqual(rect(line()).bottom, rect(navBar).top + 0.5, "above the address bar");
   Assert.lessOrEqual(rect(navBar).bottom, rect(browser).top + 0.5, "the page under both");
 
   Services.prefs.setBoolPref(TOOLBAR_PREF, true);
-  await until(() => !navBar.checkVisibility({ visibilityProperty: true }), "ctrl+b u hides it");
+  await waitUntil(() => !navBar.checkVisibility({ visibilityProperty: true }), "ctrl+b u hides it");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   Assert.ok(drawn(), "the line stays");
   Assert.equal(rect(line()).top, top, "where it was");
@@ -217,7 +206,7 @@ add_task(async function line_sits_above_the_address_bar() {
   );
   // Behaviour 3: the address bar revealed by focus (ctrl+l, I) shows under the line, not over it.
   gURLBar.focus();
-  await until(() => navBar.checkVisibility({ visibilityProperty: true }), "focus reveals it");
+  await waitUntil(() => navBar.checkVisibility({ visibilityProperty: true }), "focus reveals it");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   Assert.ok(drawn(), "the line stays drawn");
   Assert.equal(rect(line()).top, top, "the line stays where it was");
@@ -227,9 +216,9 @@ add_task(async function line_sits_above_the_address_bar() {
     "the revealed address bar starts right under the line",
   );
   await focusPage();
-  await until(() => !navBar.checkVisibility({ visibilityProperty: true }), "hidden again");
+  await waitUntil(() => !navBar.checkVisibility({ visibilityProperty: true }), "hidden again");
   Services.prefs.setBoolPref(TOOLBAR_PREF, false);
-  await until(() => navBar.checkVisibility({ visibilityProperty: true }), "shown again");
+  await waitUntil(() => navBar.checkVisibility({ visibilityProperty: true }), "shown again");
   Assert.equal(rect(line()).top, top, "and the line never moved");
   Services.prefs.clearUserPref(TOOLBAR_PREF);
   await SpecialPowers.popPrefEnv();
@@ -239,13 +228,13 @@ add_task(async function line_sits_above_the_address_bar() {
 add_task(async function auto_needs_two_tabs() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "auto"]] });
   closeOthers();
-  await until(() => panelRows().length === 1, "one tab");
+  await waitUntil(() => panelRows().length === 1, "one tab");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   Assert.ok(!drawn(), "auto with one tab: not drawn");
   const tab = await openPage("second");
-  await until(drawn, "a second tab draws it");
+  await waitUntil(drawn, "a second tab draws it");
   BrowserTestUtils.removeTab(tab);
-  await until(() => !drawn(), "closing it hides it again");
+  await waitUntil(() => !drawn(), "closing it hides it again");
   await SpecialPowers.popPrefEnv();
 });
 
@@ -259,13 +248,13 @@ add_task(async function the_default_is_auto() {
   Assert.equal(ConfigHost.config?.ui.tabline, "auto", "no config.toml: [ui] tabline is auto");
   Services.prefs.clearUserPref(PREF);
   closeOthers();
-  await until(() => panelRows().length === 1, "one tab");
+  await waitUntil(() => panelRows().length === 1, "one tab");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   Assert.ok(!drawn(), "a fresh profile with one tab: not drawn");
   const tab = await openPage("second");
-  await until(drawn, "a fresh profile with two tabs: drawn");
+  await waitUntil(drawn, "a fresh profile with two tabs: drawn");
   BrowserTestUtils.removeTab(tab);
-  await until(() => !drawn(), "back to one tab: hidden again");
+  await waitUntil(() => !drawn(), "back to one tab: hidden again");
   await SpecialPowers.popPrefEnv();
   await ConfigHost.reload();
 });
@@ -282,24 +271,24 @@ add_task(async function config_reload_applies() {
     IOUtils.writeUTF8(configFile, `${text}\n${"#".repeat(++n)}\n`);
   await openPage("a long title for the cut");
   await write(`[ui]\ntabline = "always"\ntabline_width = 6`);
-  await until(() => ConfigHost.config?.ui.tabline === "always", "the poll reads the file");
-  await until(drawn, "[ui] tabline draws it");
-  await until(() => names().at(-1) === "a lon…", "cut to tabline_width");
+  await waitUntil(() => ConfigHost.config?.ui.tabline === "always", "the poll reads the file");
+  await waitUntil(drawn, "[ui] tabline draws it");
+  await waitUntil(() => names().at(-1) === "a lon…", "cut to tabline_width");
   Assert.ok(segText("tab"), "the status bar keeps its tab by default");
 
   await write(`[ui]\ntabline = "always"\ntabline_width = 6\n[statusbar]\ntab = false`);
-  await until(() => segText("tab") === null, "[statusbar] tab = false drops it");
+  await waitUntil(() => segText("tab") === null, "[statusbar] tab = false drops it");
   Assert.equal(segText("title"), null, "and the title");
   Assert.ok(segText("url"), "never the URL");
 
   await write(`[ui]\ntabline = "off"\n[statusbar]\ntab = false`);
-  await until(() => !drawn(), "off hides it");
-  await until(() => segText("tab") !== null, "with no line, the status bar has its tab again");
+  await waitUntil(() => !drawn(), "off hides it");
+  await waitUntil(() => segText("tab") !== null, "with no line, the status bar has its tab again");
 
   await IOUtils.remove(configFile);
   await SpecialPowers.popPrefEnv();
   await ConfigHost.reload();
-  await until(() => ConfigHost.config?.ui.tabline === "auto", "no config: the defaults");
+  await waitUntil(() => ConfigHost.config?.ui.tabline === "auto", "no config: the defaults");
   closeOthers();
 });
 
@@ -307,12 +296,12 @@ add_task(async function tabline_command_toggles() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "always"]] });
   await openPage("one");
   const other = await BrowserTestUtils.openNewBrowserWindow();
-  await until(() => drawn() && drawn(other), "drawn in both windows");
+  await waitUntil(() => drawn() && drawn(other), "drawn in both windows");
   await SimpleTest.promiseFocus(window);
-  await runCommand("tabline");
-  await until(() => !drawn() && !drawn(other), ":tabline hides it in every window");
-  await runCommand("tabline");
-  await until(() => drawn() && drawn(other), "and shows it again");
+  await runCommandLine("tabline");
+  await waitUntil(() => !drawn() && !drawn(other), ":tabline hides it in every window");
+  await runCommandLine("tabline");
+  await waitUntil(() => drawn() && drawn(other), "and shows it again");
   await BrowserTestUtils.closeWindow(other);
   await SpecialPowers.popPrefEnv();
   closeOthers();
@@ -323,10 +312,10 @@ add_task(async function gb_labels_and_jumps() {
   const first = gBrowser.selectedTab;
   await openPage("two");
   await openPage("three");
-  await until(drawn, "drawn");
+  await waitUntil(drawn, "drawn");
   await focusPage();
   type("gb");
-  await until(() => labels().length === entries().length, "a label on every tab");
+  await waitUntil(() => labels().length === entries().length, "a label on every tab");
   Assert.deepEqual(
     labels().map((l) => l.dataset.label),
     [...DEFAULT_HINT_CHARS].slice(0, entries().length),
@@ -335,10 +324,10 @@ add_task(async function gb_labels_and_jumps() {
   Assert.equal(mode(), "hint", "HINT meanwhile");
   // Shift (or Caps Lock) types the same letter, as for link hints.
   EventUtils.synthesizeKey(DEFAULT_HINT_CHARS[0].toUpperCase(), { shiftKey: true });
-  await until(() => gBrowser.selectedTab === first, "a label goes to its tab");
-  await until(() => !labels().length, "the labels go");
-  await until(() => liveText().includes("tab 1 of 3"), "a screen reader hears the new place");
-  await until(() => mode() !== "hint", "and HINT ends");
+  await waitUntil(() => gBrowser.selectedTab === first, "a label goes to its tab");
+  await waitUntil(() => !labels().length, "the labels go");
+  await waitUntil(() => liveText().includes("tab 1 of 3"), "a screen reader hears the new place");
+  await waitUntil(() => mode() !== "hint", "and HINT ends");
   await SpecialPowers.popPrefEnv();
   closeOthers();
 });
@@ -348,22 +337,22 @@ add_task(async function gb_cancels_on_another_key() {
   await openPage("two");
   const tabs = gBrowser.tabs.length;
   const selected = gBrowser.selectedTab;
-  await until(drawn, "drawn");
+  await waitUntil(drawn, "drawn");
   await focusPage();
   type("gb");
-  await until(() => labels().length > 0, "labels");
+  await waitUntil(() => labels().length > 0, "labels");
   type("x");
-  await until(() => !labels().length, "x cancels");
+  await waitUntil(() => !labels().length, "x cancels");
   Assert.equal(gBrowser.tabs.length, tabs, "and closes no tab");
   Assert.equal(gBrowser.selectedTab, selected, "nor switches");
   type("gb");
-  await until(() => labels().length > 0, "labels again");
+  await waitUntil(() => labels().length > 0, "labels again");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !labels().length, "Esc cancels");
+  await waitUntil(() => !labels().length, "Esc cancels");
   type("gb");
-  await until(() => labels().length > 0, "labels again");
+  await waitUntil(() => labels().length > 0, "labels again");
   EventUtils.synthesizeKey("KEY_Backspace");
-  await until(() => !labels().length, "Backspace with nothing typed cancels");
+  await waitUntil(() => !labels().length, "Backspace with nothing typed cancels");
   await SpecialPowers.popPrefEnv();
   closeOthers();
 });
@@ -375,12 +364,12 @@ add_task(async function count_gb_jumps() {
   await openPage("four");
   await focusPage();
   type("2gb");
-  await until(() => gBrowser.selectedTab === gBrowser.visibleTabs[1], "2gb goes to tab 2");
+  await waitUntil(() => gBrowser.selectedTab === gBrowser.visibleTabs[1], "2gb goes to tab 2");
   Assert.equal(labels().length, 0, "with no labels");
   await focusPage();
   type("9gb");
-  await until(
-    () => noticeText() === "no tab 9: this workspace has 4 tabs",
+  await waitUntil(
+    () => shownNoticeText() === "no tab 9: this workspace has 4 tabs",
     "past the last tab: a notice says how many there are",
   );
   Assert.equal(gBrowser.selectedTab, gBrowser.visibleTabs[1], "and nothing moves");
@@ -394,9 +383,9 @@ add_task(async function gb_with_the_line_off() {
   await focusPage();
   Assert.ok(!drawn(), "off");
   type("gb");
-  await until(() => drawn() && labels().length === 2, "gb shows the line with its labels");
+  await waitUntil(() => drawn() && labels().length === 2, "gb shows the line with its labels");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !drawn(), "and it goes with them");
+  await waitUntil(() => !drawn(), "and it goes with them");
   await SpecialPowers.popPrefEnv();
   closeOthers();
 });
@@ -418,15 +407,14 @@ async function fillTo(n) {
     const tab = BrowserTestUtils.addTab(gBrowser, url, { skipAnimation: true });
     added.push({ browser: tab.linkedBrowser, url });
   }
-  await until(() => panelRows().length === n, `${n} tabs`);
-  await until(
+  await waitUntil(() => panelRows().length === n, `${n} tabs`);
+  await waitUntil(
     () =>
       added.every(
         ({ browser, url }) =>
           browser.browsingContext?.currentWindowGlobal?.documentURI?.spec === url,
       ),
     `each of the ${n} tabs has its page's document`,
-    400,
   );
 }
 
@@ -446,7 +434,7 @@ for (const n of [30, 120]) {
       "each new tab has its own page's document, not the initial about:blank",
     );
     gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs[14]);
-    await until(() => current()?.dataset.number === "15", `${n}: the current tab is in view`);
+    await waitUntil(() => current()?.dataset.number === "15", `${n}: the current tab is in view`);
     Assert.equal(hidden("before") + entries().length + hidden("after"), n, "the counts add up");
     Assert.greater(hidden("before"), 0, "tabs hidden before it");
     Assert.greater(hidden("after"), 0, "and after it");
@@ -456,7 +444,7 @@ for (const n of [30, 120]) {
       "two-digit numbers drawn whole, in order",
     );
     gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs[n - 1]);
-    await until(() => current()?.dataset.number === String(n), "the last tab in view");
+    await waitUntil(() => current()?.dataset.number === String(n), "the last tab in view");
     Assert.equal(hidden("after"), 0, "nothing after it");
     Assert.equal(hidden("before"), n - entries().length, "the rest before it");
     Assert.lessOrEqual(
@@ -469,12 +457,12 @@ for (const n of [30, 120]) {
     gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.visibleTabs[0]);
     await focusPage();
     type("12gb");
-    await until(() => gBrowser.selectedTab === gBrowser.visibleTabs[11], "12gb goes to tab 12");
+    await waitUntil(() => gBrowser.selectedTab === gBrowser.visibleTabs[11], "12gb goes to tab 12");
 
     // gb: a label for every tab, the hidden ones too, and a label reaches a hidden tab.
     await focusPage();
     type("gb");
-    await until(() => labels().length > 0, "labels");
+    await waitUntil(() => labels().length > 0, "labels");
     const session = /** @type {{ labels: readonly { tabId: string, label: string }[] }} */ (
       VimmaHost._state(window)?.tabLabels
     );
@@ -492,17 +480,17 @@ for (const n of [30, 120]) {
       "each label keeps its tab's number",
     );
     type(label.slice(0, -1));
-    await until(
+    await waitUntil(
       () => labels().some((l) => l.dataset.label === label),
       "typing its first letters scrolls it into view",
     );
     type(label.slice(-1));
-    await until(
+    await waitUntil(
       () => gBrowser.selectedTab === gBrowser.visibleTabs[n - 2],
       "and its last letter goes there",
     );
     Assert.equal(panelRows()[n - 2]?.tabId, tabId, "the labelled tab");
-    await until(() => !labels().length, "the labels go");
+    await waitUntil(() => !labels().length, "the labels go");
     await SpecialPowers.popPrefEnv();
     closeOthers();
   });
@@ -513,8 +501,8 @@ add_task(async function private_and_agent_workspaces_list_their_own() {
   await openPage("main two");
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   await openPage("secret", priv);
-  await until(() => drawn(priv), "drawn in the private window");
-  await until(() => entries(priv).length === priv.gBrowser.visibleTabs.length, "its own tabs");
+  await waitUntil(() => drawn(priv), "drawn in the private window");
+  await waitUntil(() => entries(priv).length === priv.gBrowser.visibleTabs.length, "its own tabs");
   Assert.ok(!names(priv).includes("main two"), "none of the other window's");
   Assert.ok(!names().includes("secret"), "and the other window none of its");
   await BrowserTestUtils.closeWindow(priv);
@@ -525,16 +513,16 @@ add_task(async function private_and_agent_workspaces_list_their_own() {
   Assert.ok(agent, "the agent workspace exists");
   const home = ww().model.active;
   ww().switchTo({ id: /** @type {{ id: string }} */ (agent).id });
-  await until(() => ww().model.active === agent?.id, "in the agent workspace");
+  await waitUntil(() => ww().model.active === agent?.id, "in the agent workspace");
   const agentTab = await openPage("agent page");
-  await until(() => names().includes("agent page"), "its tab is listed");
+  await waitUntil(() => names().includes("agent page"), "its tab is listed");
   Assert.ok(!names().includes("main two"), "the main workspace's is not");
   Assert.equal(entries().length, panelRows().length, "only its own tabs");
   // Back home with the agent's tab still open: the line lists none of the agent's tabs.
   ww().switchTo({ id: home });
-  await until(() => ww().model.active === home, "back");
+  await waitUntil(() => ww().model.active === home, "back");
   Assert.ok(!agentTab.closing, "the agent's tab is still open");
-  await until(() => names().includes("main two"), "the home workspace's tabs again");
+  await waitUntil(() => names().includes("main two"), "the home workspace's tabs again");
   Assert.ok(!names().includes("agent page"), "and not the agent's");
   Assert.equal(entries().length, panelRows().length, "only home's tabs");
   for (const t of gBrowser.tabs.filter((x) => x.userContextId === agent?.userContextId)) {
@@ -549,7 +537,7 @@ add_task(async function a_title_is_text_never_markup() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "always"]] });
   const title = '<img src=x onerror="alert(1)"><b>x</b>';
   await openPage(title);
-  await until(() => names().at(-1)?.startsWith("<img src=x"), "the title is listed");
+  await waitUntil(() => names().at(-1)?.startsWith("<img src=x"), "the title is listed");
   const name = /** @type {Element} */ (entries().at(-1)?.querySelector(".vimma-tabline-name"));
   Assert.equal(name.textContent, `${title.slice(0, 13)}…`, "the raw text, cut");
   Assert.equal(name.childElementCount, 0, "no element made from it");
@@ -568,7 +556,7 @@ add_task(async function split_marks_pane_tabs() {
     view.showTabs(/** @type {PaneTab[]} */ ([a, b]), /** @type {PaneTab} */ (a)).ok,
     "a and b shown together",
   );
-  await until(
+  await waitUntil(
     () =>
       entries().filter((e) => e.querySelector(".vimma-tabline-glyph")?.textContent === "▪")
         .length === 2,
@@ -585,15 +573,15 @@ add_task(async function split_marks_pane_tabs() {
 add_task(async function never_takes_focus() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "always"]] });
   await openPage("two");
-  await until(drawn, "drawn");
+  await waitUntil(drawn, "drawn");
   await focusPage();
   const browser = gBrowser.selectedBrowser;
   Assert.equal(document.activeElement, browser, "the page has focus");
   type("gb");
-  await until(() => labels().length > 0, "labels");
+  await waitUntil(() => labels().length > 0, "labels");
   Assert.equal(document.activeElement, browser, "labelling keeps it there");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !labels().length, "cancelled");
+  await waitUntil(() => !labels().length, "cancelled");
   EventUtils.synthesizeMouseAtCenter(line(), {});
   // The click's own events have run once two frames have passed.
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

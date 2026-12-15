@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -41,11 +41,6 @@ function bind(user) {
   VimmaHost.configure({ keymap: compileKeymap(user, { mac: MAC }) });
 }
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * Opens the fixture in a foreground tab with "foo bar" typed in its field, in insert mode.
  * @returns {Promise<MozTabbrowserTab>}
@@ -60,7 +55,7 @@ async function openTyping() {
     field.value = "foo bar";
     field.setSelectionRange(7, 7);
   });
-  await until(() => VimmaHost._browserMode(browser) === "insert", "insert mode in the field");
+  await waitUntil(() => VimmaHost._browserMode(browser) === "insert", "insert mode in the field");
   return tab;
 }
 
@@ -79,7 +74,7 @@ add_task(async function insert_ctrl_w_bound_to_tab_close_closes_the_tab_not_the_
   const closed = BrowserTestUtils.waitForTabClosing(tab);
   EventUtils.synthesizeKey("w", { ctrlKey: true });
   await closed;
-  await until(() => !tab.isConnected, "ctrl+w closed the tab the field was in");
+  await waitUntil(() => !tab.isConnected, "ctrl+w closed the tab the field was in");
   Assert.equal(gBrowser.selectedTab, keep, "and only that tab");
   BrowserTestUtils.removeTab(keep);
 });
@@ -97,7 +92,7 @@ add_task(async function a_ctrl_w_the_page_dispatches_closes_nothing() {
   Assert.deepEqual(sent, ["keydown", "keypress", "keyup"], "the page sent its own ctrl+w");
   // A positive control: a real key after it is typed, so the page's keys have had their turn.
   EventUtils.synthesizeKey("x");
-  await until(async () => (await fieldValue(browser)) === "foo barx", "x is typed");
+  await waitUntil(async () => (await fieldValue(browser)) === "foo barx", "x is typed");
   Assert.ok(tab.isConnected && !tab.closing, "the tab is still open");
   Assert.equal(gBrowser.selectedTab, tab, "and selected");
   BrowserTestUtils.removeTab(tab);
@@ -108,7 +103,7 @@ add_task(async function by_default_ctrl_w_in_a_field_still_deletes_the_word() {
   const tab = await openTyping();
   const browser = tab.linkedBrowser;
   EventUtils.synthesizeKey("w", { ctrlKey: true });
-  await until(async () => (await fieldValue(browser)) === "foo ", "ctrl+w deletes a word");
+  await waitUntil(async () => (await fieldValue(browser)) === "foo ", "ctrl+w deletes a word");
   Assert.ok(tab.isConnected, "and closes no tab");
   BrowserTestUtils.removeTab(tab);
 });
@@ -128,7 +123,7 @@ async function openTitled(title) {
   await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
     content.document.title = t;
   });
-  await until(() => tab.linkedBrowser.contentTitle === title, "the page has its title");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === title, "the page has its title");
   return tab;
 }
 
@@ -141,23 +136,26 @@ add_task(async function panel_close_active_tab_closes_the_shown_tab_and_keeps_th
   await focusContent(three.linkedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("b");
-  await until(isOpen, "ctrl+b b opens the side panel");
-  await until(() => selectedTitle() === "cat-three", "the active tab is highlighted");
+  await waitUntil(isOpen, "ctrl+b b opens the side panel");
+  await waitUntil(() => selectedTitle() === "cat-three", "the active tab is highlighted");
   EventUtils.synthesizeKey("k");
   EventUtils.synthesizeKey("k");
-  await until(() => selectedTitle() === "cat-one", "k k highlights cat-one");
+  await waitUntil(() => selectedTitle() === "cat-one", "k k highlights cat-one");
 
   const closed = BrowserTestUtils.waitForTabClosing(three);
   EventUtils.synthesizeKey("w", { ctrlKey: true });
   await closed;
-  await until(() => !three.isConnected, "ctrl+w closed the active tab, cat-three");
+  await waitUntil(() => !three.isConnected, "ctrl+w closed the active tab, cat-three");
   Assert.ok(one.isConnected && two.isConnected, "not the highlighted one");
-  await until(() => !panel()?.querySelector(`[data-tab-id="${three.linkedPanel}"]`), "row gone");
+  await waitUntil(
+    () => !panel()?.querySelector(`[data-tab-id="${three.linkedPanel}"]`),
+    "row gone",
+  );
   Assert.ok(isOpen(), "the panel stays open");
   Assert.equal(selectedTitle(), "cat-one", "the highlight stays on cat-one");
   // Firefox focuses the next tab's page after the switch; the panel takes focus back
   // (side-panel.mts, onSwitchDone).
-  await until(() => panel()?.contains(document.activeElement), "the panel keeps focus");
+  await waitUntil(() => panel()?.contains(document.activeElement), "the panel keeps focus");
 
   // On the active row the highlight moves on, as x moves it.
   const shown = gBrowser.selectedTab;
@@ -165,16 +163,16 @@ add_task(async function panel_close_active_tab_closes_the_shown_tab_and_keeps_th
   while (selectedTitle() !== title) {
     const before = selectedTitle();
     EventUtils.synthesizeKey("j");
-    await until(() => selectedTitle() !== before, `down from ${before}`);
+    await waitUntil(() => selectedTitle() !== before, `down from ${before}`);
   }
   const gone = BrowserTestUtils.waitForTabClosing(shown);
   EventUtils.synthesizeKey("w", { ctrlKey: true });
   await gone;
-  await until(() => selectedTitle() && selectedTitle() !== title, "the highlight moved off it");
+  await waitUntil(() => selectedTitle() && selectedTitle() !== title, "the highlight moved off it");
   Assert.ok(isOpen(), "still open");
 
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
   for (const t of [one, two]) if (t.isConnected) BrowserTestUtils.removeTab(t);
 });
 
@@ -193,16 +191,16 @@ add_task(async function panel_close_active_tab_on_a_shown_pinned_tab_closes_noth
   const pin = await openTitled("pin-pinned");
   gBrowser.pinTab(pin);
   gBrowser.selectedTab = b;
-  await until(() => gBrowser.selectedTab === b, "pin-b is selected");
+  await waitUntil(() => gBrowser.selectedTab === b, "pin-b is selected");
   gBrowser.selectedTab = pin;
-  await until(() => gBrowser.selectedTab === pin, "the pinned tab is shown");
+  await waitUntil(() => gBrowser.selectedTab === pin, "the pinned tab is shown");
   await focusContent(pin.linkedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("b");
-  await until(isOpen, "ctrl+b b opens the side panel");
+  await waitUntil(isOpen, "ctrl+b b opens the side panel");
   EventUtils.synthesizeKey("w", { ctrlKey: true });
-  await until(
-    () => document.getElementById("vimma-notice")?.textContent?.includes("pinned tab"),
+  await waitUntil(
+    () => shownNoticeText().includes("pinned tab"),
     "the panel says the shown tab is pinned",
   );
   Assert.ok(a.isConnected && !a.closing, "pin-a is open");
@@ -210,7 +208,7 @@ add_task(async function panel_close_active_tab_on_a_shown_pinned_tab_closes_noth
   Assert.ok(pin.isConnected && !pin.closing, "the pinned tab is open");
   Assert.ok(isOpen(), "the panel stays open");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
   gBrowser.unpinTab(pin);
   ww.unpinsPinnedTabs = true;
   for (const t of [a, b, pin]) BrowserTestUtils.removeTab(t);
