@@ -1,6 +1,6 @@
 # Spec: command chains
 
-Status: accepted · Area: `packages/vimma-core/src/` (`keys/cmdline.ts`, `keys/keymap.ts`,
+Status: accepted (step 1 built: the `|` separator; step 2, `[commands]`, to come) · Area: `packages/vimma-core/src/` (`keys/cmdline.ts`, `keys/keymap.ts`,
 `config/config.ts` and `config/defaults.ts` for `[commands]`, `ui/help.ts`);
 `src/browser/base/content/vimma/` (`host/runners.mts`, `host/VimmaHost.sys.mts`,
 `ui/cmdline.mts`); `docs/guide.md`, `docs/security/08-config-toml.md`, the generated config docs

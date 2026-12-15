@@ -372,8 +372,8 @@ function countTabs(id: string) {
 /**
  * `:wsmove name|number`: the selected tab to that workspace (decision 6), reopened there. Into
  * the agent workspace it asks first, through `ask` (docs/specs/vimma-mcp.md, decision 11):
- * agents can read it there. `say` is the notice, after the answer. Returns what happened, or why
- * not; null while asking.
+ * agents can read it there. `say` is the notice, after the answer, and for a move done at once.
+ * Returns why not, or null; without `say`, what happened too.
  */
 export function moveTabToWorkspace(
   win: BrowserWindow,
@@ -393,7 +393,10 @@ export function moveTabToWorkspace(
   const tab = win.gBrowser.selectedTab;
   const refused = ww.moveTab(tab, ref);
   if (refused) return refused;
-  return `moved to "${to}": reopened there, without its back/forward history`;
+  const moved = `moved to "${to}": reopened there, without its back/forward history`;
+  if (!say) return moved;
+  say(moved);
+  return null;
 }
 
 /** The window's workspace names in workspace order, for Tab after `:ws`, `:wd` and `:wsmove`. */

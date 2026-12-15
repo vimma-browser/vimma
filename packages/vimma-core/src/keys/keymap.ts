@@ -7,7 +7,7 @@
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract, § Config input.
  */
 import { removedAction, resolveActionName, suggestAction } from "./actions.ts";
-import { parseCommandLine } from "./cmdline.ts";
+import { parseChain } from "./cmdline.ts";
 import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.ts";
 import {
   INSERT_EDIT_DOES,
@@ -121,12 +121,15 @@ function resolveOrThrow(text: string, path: string): ActionDef {
 
 /**
  * The binding a `:` value stands for (docs/specs/firefox-keys.md decision 5): it runs the rest
- * as a command line. One definition per line, so the same line bound in two modes is one row.
+ * as a command line, of one command or a chain of them. One definition per line, so the same line
+ * bound in two modes is one row.
  * @param text   as written, `:firefox Tools:Downloads`
  */
 function commandOrThrow(text: string, path: string, cache: Map<string, ActionDef>): ActionDef {
   const line = text.replace(/^[\s:]+/, "").trim();
-  const parsed = parseCommandLine(line);
+  // The whole chain, every step, when the config loads (docs/specs/command-chains.md
+  // behaviour 3): the host's runner parses the same line the same way.
+  const parsed = parseChain(line);
   if (parsed.kind === "empty") throw new KeymapError("expected a command after :", path);
   if (parsed.kind === "error") {
     throw new KeymapError(parsed.error.message, path, parsed.error.suggestions[0]);

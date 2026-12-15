@@ -42,7 +42,7 @@ import { pressKeyLater, pressingKey } from "../actors/enter-key.mjs";
 import { compileKeymap, withSiteUnbinds } from "../core/keymap.mjs";
 import { KEY_KEEPING_MODES } from "../core/modes.mjs";
 import { notImplementedText } from "../core/actions.mjs";
-import { PENDING_ACTIONS } from "../core/cmdline.mjs";
+import { PENDING_ACTIONS, stepEndsChain } from "../core/cmdline.mjs";
 import { StatusBar } from "../ui/statusbar.mjs";
 import { TabLine } from "../ui/tabline.mjs";
 import { startTabLabels, tabCountRefusal, tabLabelKey } from "../core/tabline.mjs";
@@ -131,7 +131,7 @@ import type { FindStatus } from "../core/find.mjs";
 import type { Action, DispatchResult } from "../core/dispatcher.mjs";
 import type { EditableDescriptor, InsertTrigger } from "../core/editable.mjs";
 import type { Keymap, TrieNode } from "../core/keymap.mjs";
-import type { CommandResult } from "../core/cmdline.mjs";
+import type { ChainStep, CommandResult } from "../core/cmdline.mjs";
 import type { HintAction, HintState } from "../core/hints.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
 import type { AddonOp } from "../core/picker.mjs";
@@ -2802,6 +2802,50 @@ export const VimmaHost = {
       return;
     }
     this._run(state, { kind: "action", action }, text);
+  },
+
+  /**
+   * Runs a parsed line's steps in order, in this window, each done when its command returns
+   * (docs/specs/command-chains.md behaviours 6 to 8). A step that showed an error notice ends
+   * the chain, and so does one that took the keys (the command line, a prompt, a picker, hints,
+   * the find prompt, a dialog) or is marked as one that may ask later: no command ever runs behind
+   * a question, and the chain never answers one.
+   */
+  _runChain(state: WindowState, steps: readonly ChainStep[]) {
+    for (const [i, step] of steps.entries()) {
+      const errors = state.notice.errors;
+      this._runCommand(state, step);
+      const left = steps.length - 1 - i;
+      if (!left) return;
+      const notRun = `${left} ${left === 1 ? "command" : "commands"} not run`;
+      if (state.notice.errors !== errors) {
+        state.notice.show(`:${step.command}: ${state.notice.lastError}; ${notRun}`, {
+          error: true,
+        });
+        return;
+      }
+      if (stepEndsChain(step) || this._keysTaken(state)) {
+        state.notice.show(`:${step.command} asks; ${notRun}`);
+        return;
+      }
+    }
+  },
+
+  /**
+   * Whether something has taken the keys from the window: the command line, a prompt, a picker
+   * or overlay, hints, the find prompt, or a dialog (the check bookmark-open makes).
+   */
+  _keysTaken(state: WindowState): boolean {
+    return (
+      state.cmdline.isOpen ||
+      state.rename.isOpen ||
+      state.apiToken.isOpen ||
+      this._mode(state) === "help" ||
+      !!state.hint ||
+      !!state.tabLabels ||
+      !!state.find.session ||
+      !!state.win.document.querySelector("dialog[open]")
+    );
   },
 
   /**

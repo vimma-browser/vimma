@@ -739,3 +739,28 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`a key parseAddonTarget refuses is an error at its line, and the file is not applied`](../../packages/vimma-core/test/config-addons-keys.test.ts),
   [`a key already bound is named with the binding at its line, and the rest applies`](../../packages/vimma-core/test/config-addons-keys.test.ts),
   [`defaults.toml and the :config template show [addons.keys] as a commented example`](../../packages/vimma-core/test/config-addons-keys.test.ts).
+- F14. A `:` binding in `[modal.<mode>]` may run a chain of commands separated by a spaced `|`
+  (spec: [command-chains](../specs/command-chains.md), behaviours 1 to 12). The whole chain
+  **must** be parsed when the file loads, every step as a typed command line is, and a step that
+  does not parse, an empty step or a chain of more than 16 steps is an error at the binding's
+  path (F2), so nothing in a bound chain runs before every step is known. The steps run one
+  after the other through the same runners as typed commands, with the user's own reach and no
+  more: a chain is no new action, and **never** feeds a key or text to a step, so a `y/N`
+  question, a prompt or a picker that a step opens is the user's to answer. Such a step, a
+  step marked in the command table as one that may ask after it returns (`:restart`, the
+  bookmark commands, `:drop` with a title, `:addon`, `:addoncommands`, `:login`, `:api`,
+  `:agent`), and a step that fails each end the chain, so no step runs behind an open question
+  (decisions 9, 14 to 16). `vimma_keys` keeps refusing every key bound to a command line,
+  chained or not: it reads Vimma's default keymap, never the user's, and refuses
+  `cmdline.run` and `command.open` (M16 and M17 in
+  [12-agents-mcp](12-agents-mcp.md); spec [mcp-drive](../specs/mcp-drive.md) D9).
+  [`every step is parsed before the chain is returned, and an error names its step`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`an empty step is an error`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`a chain of 16 steps parses and one of 17 is refused`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`a bad step in a binding is a KeymapError at the binding's path with a suggestion`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`the command table marks the commands that end a chain, and drop only with a title`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`vimma_keys refuses a key the user bound to a chain, and the default keymap binds none`](../../packages/vimma-core/test/command-chains.test.ts),
+  [`a_chain_with_a_bad_step_in_config_toml_is_a_config_error`](../../tests/browser/browser_vimma_command_chains.js),
+  [`a_step_that_asks_a_question_ends_the_chain_and_no_later_step_runs`](../../tests/browser/browser_vimma_command_chains.js),
+  [`a_chain_does_not_answer_a_question`](../../tests/browser/browser_vimma_command_chains.js),
+  [`a_failed_step_ends_the_chain_and_the_notice_names_it`](../../tests/browser/browser_vimma_command_chains.js).
