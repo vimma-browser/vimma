@@ -1170,10 +1170,11 @@ async function ownLabel(browser, hints, id) {
   )?.label;
 }
 
-// #2392: a flyout menu whose entries are links laid out as table rows (Azure DevOps). A table row
-// adds nothing of its own to a hit test (nsTableRowFrame::BuildDisplayList builds only its
-// cells), nor does an element with `display: contents`, so the viewport's hit test held their
-// cells and never the links. Each entry gets a label, the menu that holds them gets none, and
+// #2392: a hover flyout rendered in a portal layer, whose menu is a focusable table and whose
+// entries are links laid out as table rows, as table-based list components draw their menus. A
+// table row adds nothing of its own to a hit test (nsTableRowFrame::BuildDisplayList builds only
+// its cells), nor does an element with `display: contents`, so the viewport's hit test held
+// their cells and never the links. Each entry gets a label, the menu that holds them gets none, and
 // what is hidden or scrolled out of its box gets none either.
 add_task(async function links_drawn_as_table_rows_get_labels() {
   await withPage(DIR + "file_vimma_hints_table_rows.html", async (browser) => {
