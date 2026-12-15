@@ -47,7 +47,7 @@ uses:
   `<path>/<name>.mts` is erased by `npm run sync-browser` into the git-ignored
   `erased/<path>/<name>.mjs`, which `jar.mn` packages under the URL the module always had, so no
   import changes ([ADR-028](docs/adr/028-browser-typescript-erased.md)). The Node-side tools under
-  `tools/` are moving to TypeScript that Node runs as it is, by erasing the types, with no build
+  `tools/` are TypeScript that Node runs as it is, by erasing the types, with no build
   step ([ADR-025](docs/adr/025-typescript-for-tools.md)), and so are vimma-core's tests, which only
   Vitest loads; `tools/vimma-ctl` is Rust ([ADR-011](docs/adr/011-vimma-ctl-rust.md)).
 
@@ -155,8 +155,8 @@ every file that ships; `moz.build` adds the folder to the build.
 Two folders here are generated and git-ignored, and neither is edited by hand: `core/`, the copy
 of `packages/vimma-core` that sync-core writes, and `erased/`, which mirrors the folders below
 and holds, for each module written as `.mts`, the `.mjs` file with its types blanked that
-sync-browser writes and `jar.mn` packages. Every module in the folders below is `<name>.mts`, and its `chrome://`
-URL ends in `.mjs`.
+sync-browser writes and `jar.mn` packages. Every module in the folders below is `<name>.mts`,
+and its `chrome://` URL ends in `.mjs`.
 
 | Folder              | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

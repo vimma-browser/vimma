@@ -2,7 +2,7 @@
 
 Status: implemented (Delivery 1 to 7; every browser module is `.mts`, and the allowlist and the same-program check went in the last step) · Area: `src/browser/base/content/vimma/` (every module outside `core/`: `.mjs`
 becomes `.mts`), `src/browser/base/content/vimma/jar.mn`, a new `tools/sync-browser.ts`,
-`tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check),
+`tools/sync-core.ts` (shares its erase function), `tools/core-ts.ts` (the same-program check, since removed),
 `package.json` scripts, `tsconfig.json`, `eslint.config.mjs`, `tools/gen-vimma-modules.ts`,
 `tools/layering/` (the packaging rule), `tools/security/test/chrome-source.test.ts`,
 `tools/test/user-activation.test.ts`, `.gitignore`, `docs/security/12-agents-mcp.md`,

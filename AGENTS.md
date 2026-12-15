@@ -32,12 +32,11 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   helpers (`tests/tsconfig.json`, with the harness's globals from `types/mochitest/`), then over
   the `.sjs` handlers in `tests/browser/` (`tools/sjs-typecheck.ts`, with httpd.js's sandbox
   globals from `types/sjs/`).
-  `tools/` and vimma-core's tests are moving to TypeScript that Node runs unbuilt (ADR-025), and
-  `packages/vimma-core/src` to TypeScript whose types sync-core erases on the way to the browser
+  `tools/` and vimma-core's tests are TypeScript that Node runs unbuilt (ADR-025), and
+  `packages/vimma-core/src` TypeScript whose types sync-core erases on the way to the browser
   (ADR-027; `CONTRIBUTING.md`, "TypeScript in vimma-core"). The code Firefox loads from
-  `src/browser/base/content/vimma/` is moving the same way, from `.mjs` with JSDoc to `.mts`
-  whose types sync-browser erases (ADR-028; `CONTRIBUTING.md`, "TypeScript in the browser code");
-  a module not yet converted stays JavaScript with JSDoc.
+  `src/browser/base/content/vimma/` is `.mts` whose types sync-browser erases the same way
+  (ADR-028; `CONTRIBUTING.md`, "TypeScript in the browser code").
 - `npm run lint`: eslint, prettier, the Markdown and comment wording checks (`tools/md-wording`),
   spec-lint, and arch-lint (`ARCHITECTURE.md` names every `vimma/` folder, `tools/` folder and
   workflow).

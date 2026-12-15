@@ -368,7 +368,8 @@ Firefox still loads JavaScript. `npm run sync-browser` replaces the types of eac
 `<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder
 that mirrors the others; `Foo.sys.mts` becomes `Foo.sys.mjs`. `jar.mn` packages the erased file
 under the URL the module always had, `chrome://browser/content/vimma/<path>/<name>.mjs`, which
-imports, actor registrations, worker URLs, page `<script>`s and mochitests name, and a stack trace's line and column point at the same place in the `.mts` file. The
+imports, actor registrations, worker URLs, page `<script>`s and mochitests name. A stack trace's
+line and column point at the same place in the `.mts` file. The
 step uses sync-core's stripper and check: it fails when the erased text differs from the source
 by anything but blanks, or when amaro meets syntax it cannot erase, and it removes an erased file
 whose source is gone. Never edit a file under `erased/`: the next run overwrites it.
