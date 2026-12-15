@@ -211,6 +211,7 @@ import { siteKey } from "../core/task-sites.mjs";
 export { AgentError };
 
 import type { ConnId, LogOutcome } from "../core/agent.mjs";
+import type { ApiCallKind } from "../core/api-rate.mjs";
 import type { ApiService } from "../core/apis-file.mjs";
 import type { FindOutcome, FindRow } from "../core/api-agent.mjs";
 import type { GateWhat } from "../host/AgentGate.sys.mjs";
@@ -2420,6 +2421,42 @@ async function saveReply(
 }
 
 /**
+ * The opening of an API call, single or a batch (docs/specs/agent-apis.md behaviours 41 and 47 to
+ * 49, 58 and 60), in this order: the service's view names the agent beside a loop pause and a
+ * last call; the service is looked up with the revision of its entry, read with it, so that a
+ * change during the waits after is never taken for the entry as it was (review of Delivery 13);
+ * a call to no service is counted for the connection, so that even a loop of such calls is
+ * bounded, and a service the user turned off says so (M84); a service that asked Vimma to wait,
+ * and a connection the loop breaker paused, are refused before anything is counted, asked or
+ * sent; and a read slot is taken. A call counts as a read until the index says it is a write, so
+ * that one that fails before then (a description that does not download) still counts; a read
+ * of a service an agent proposed (tried, or kept and still marked) has the lower rate, `readKind`,
+ * which each next page of a save counts as too. `busy` logs and builds each busy refusal of the
+ * call.
+ */
+function apiOpening(conn: ConnId, state: AgentConn, name: string) {
+  const tool = "vimma_api_call";
+  const busy = (refusal: import("../core/api-rate.mjs").ApiRefusal) => {
+    AgentGate.note(conn, tool, { service: name, detail: name }, "busy");
+    return apiBusy(conn, refusal);
+  };
+  apiRates.name(conn, state.agent?.client ?? "");
+  const service = ApiHost.serviceFor(name, conn);
+  const rev = service ? ApiHost.revision(service.name) : 0;
+  if (!service) {
+    const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
+    if (!("slot" in taken)) throw busy(taken);
+    throw new AgentError("failed", ApiHost.isOff(name) ? offApi(name) : noApi(name));
+  }
+  const paused = apiRates.paused(conn, service, Date.now());
+  if (paused) throw busy(paused);
+  const readKind: ApiCallKind = service.proposed ? "proposed-read" : "read";
+  const taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
+  if (!("slot" in taken)) throw busy(taken);
+  return { service, rev, busy, readKind, slot: taken.slot };
+}
+
+/**
  * A batch of writes of one service under one question (docs/specs/agent-apis.md behaviour 38,
  * decisions 34 and 44; Delivery 12). Every item is built and checked before anything is asked,
  * and one that fails refuses the batch; the items count towards the write rate together, and a
@@ -2445,31 +2482,9 @@ async function apiBatch(
   },
   rid: number | undefined,
 ) {
-  const tool = "vimma_api_call";
-  const busy = (refusal: import("../core/api-rate.mjs").ApiRefusal) => {
-    AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
-    return apiBusy(conn, refusal);
-  };
-  // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
-  apiRates.name(conn, state.agent?.client ?? "");
-  const service = ApiHost.serviceFor(args.service, conn);
-  // Read with the entry, as a single call's (agent-apis behaviour 41).
-  const rev = service ? ApiHost.revision(service.name) : 0;
-  if (!service) {
-    const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
-    if (!("slot" in taken)) throw busy(taken);
-    // Behaviour 58 (M84): a service the user turned off says so, as for a single call.
-    throw new AgentError(
-      "failed",
-      ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
-    );
-  }
-  const paused = apiRates.paused(conn, service, Date.now());
-  if (paused) throw busy(paused);
   // Counted as a read until the index has built the items, as a single call is (behaviour 47).
-  const readKind = service.proposed ? "proposed-read" : "read";
-  let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
-  if (!("slot" in taken)) throw busy(taken);
+  const { service, rev, busy, slot } = apiOpening(conn, state, args.service);
+  let taken: ReturnType<typeof apiRates.take> = { slot };
   if (service.source === "recorded") {
     return recordedBatch(conn, state, args, rid, {
       service,
@@ -3103,36 +3118,8 @@ const COMMANDS = {
   ) {
     if (args.calls) return apiBatch(conn, state, { ...args, calls: args.calls }, rid);
     const tool = "vimma_api_call";
-    const busy = (refusal: import("../core/api-rate.mjs").ApiRefusal) => {
-      AgentGate.note(conn, tool, { service: args.service, detail: args.service }, "busy");
-      return apiBusy(conn, refusal);
-    };
-    // Behaviour 60: the service's view names the agent beside a loop pause and a last call.
-    apiRates.name(conn, state.agent?.client ?? "");
-    const service = ApiHost.serviceFor(args.service, conn);
-    // agent-apis behaviour 41: the revision of the entry this call is built from, read with it,
-    // so that a change during the waits below is never taken for the entry as it was (review
-    // of Delivery 13).
-    const rev = service ? ApiHost.revision(service.name) : 0;
-    if (!service) {
-      // Counted for the connection, so that even a loop of calls to no service is bounded.
-      const taken = apiRates.take("read", conn, null, Date.now(), apiPerMinute());
-      if (!("slot" in taken)) throw busy(taken);
-      throw new AgentError(
-        "failed",
-        ApiHost.isOff(args.service) ? offApi(args.service) : noApi(args.service),
-      );
-    }
-    // agent-apis behaviours 48 and 49: a service that asked Vimma to wait, and a connection the
-    // loop breaker paused, are refused before anything is counted, asked or sent.
-    const paused = apiRates.paused(conn, service, Date.now());
-    if (paused) throw busy(paused);
-    // Behaviour 47: a call is counted as a read until the index says it is a write, so that a call
-    // that fails before then (a description that does not download) still counts. A read of a
-    // service an agent proposed (tried, or kept and still marked) has the lower rate.
-    const readKind = service.proposed ? "proposed-read" : "read";
-    let taken = apiRates.take(readKind, conn, service, Date.now(), apiPerMinute());
-    if (!("slot" in taken)) throw busy(taken);
+    const { service, rev, busy, readKind, slot } = apiOpening(conn, state, args.service);
+    let taken: ReturnType<typeof apiRates.take> = { slot };
     if (service.source === "recorded") {
       return recordedCall(conn, state, { ...args, operation: args.operation ?? "" }, rid, {
         service,
