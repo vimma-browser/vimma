@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -50,8 +50,6 @@ const activeName = (win = window) =>
   /** @type {WorkspaceState} */ (
     ww(win).model.workspaces.find((w) => w.id === ww(win).model.active)
   ).name;
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
 /**
  * Forgets the last notice's text (a hidden notice keeps it), so a check sees only new ones.
  * @param {Window} [win]
@@ -60,9 +58,6 @@ const clearNotice = (win = window) => {
   const el = win.document.getElementById(NOTICE_ID);
   if (el) el.textContent = "";
 };
-
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
 
 /**
  * Resolves with the next tab opened in `win`.
@@ -127,19 +122,6 @@ async function inHome(url = `${ELSEWHERE}?home`) {
   return tab;
 }
 
-/**
- * `:line` Enter, from the selected page in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** Closes every tab but the first, back to main. */
 function tidy() {
   ww().switchTo({ id: known("main").id });
@@ -158,7 +140,7 @@ async function loadedIn(url) {
   /** @param {MozTabbrowserTab} t */
   const done = (t) =>
     t.linkedBrowser.currentURI?.spec === url && !t.linkedBrowser.webProgress?.isLoadingDocument;
-  await until(() => gBrowser.tabs.some(done), `${url} has loaded`);
+  await waitUntil(() => gBrowser.tabs.some(done), `${url} has loaded`);
   return /** @type {MozTabbrowserTab} */ (gBrowser.tabs.find(done));
 }
 
@@ -202,14 +184,14 @@ add_task(async function the_url_bar_opens_a_routed_site_in_the_shown_workspace()
   Assert.equal(blank.userContextId, home.userContextId, "in rt-home's container");
   Assert.equal(activeName(), "rt-home", "and the workspace stays");
   // Decision 9: opening a site in a workspace chooses that workspace, so no hint to move it.
-  Assert.ok(!noticeText().includes("goes to"), "no hint for what the user opened");
+  Assert.ok(!shownNoticeText().includes("goes to"), "no hint for what the user opened");
 
   // The page's own navigation in that tab is hinted, once per tab and host.
   await navigate(tab, `${WORK}?nav`);
-  await until(() => noticeText() === HINT, "the page's own navigation is hinted");
+  await waitUntil(() => shownNoticeText() === HINT, "the page's own navigation is hinted");
   clearNotice();
   await navigate(tab, `${WORK}?nav2`);
-  Assert.ok(!noticeText().includes("goes to"), "and only once for that host");
+  Assert.ok(!shownNoticeText().includes("goes to"), "and only once for that host");
   tidy();
 });
 
@@ -226,11 +208,11 @@ add_task(async function a_rule_naming_the_agent_workspace_gives_no_hint_and_no_m
     const count = gBrowser.tabs.length;
     // The page's own navigation, which a rule naming another workspace would hint.
     await navigate(page, `${WORK}?nav`);
-    Assert.ok(!noticeText().includes("goes to"), "no hint names the agent workspace");
+    Assert.ok(!shownNoticeText().includes("goes to"), "no hint names the agent workspace");
 
-    await runCommand("route move");
-    await until(
-      () => noticeText() === ":route move: no rule matches this page",
+    await runCommandLine("route move");
+    await waitUntil(
+      () => shownNoticeText() === ":route move: no rule matches this page",
       ":route move finds no rule",
     );
     Assert.equal(gBrowser.tabs.length, count, "no tab opens");
@@ -248,19 +230,19 @@ add_task(async function a_rule_naming_the_agent_workspace_gives_no_hint_and_no_m
 add_task(async function open_loads_a_routed_site_in_the_shown_workspace() {
   const page = await inHome();
   const count = gBrowser.tabs.length;
-  await runCommand(`open ${WORK}?open`);
+  await runCommandLine(`open ${WORK}?open`);
   Assert.equal(await loadedIn(`${WORK}?open`), page, ":open loads it in the page's tab");
   Assert.equal(gBrowser.tabs.length, count, "no tab opens");
   Assert.equal(page.userContextId, home.userContextId, ":open stays in rt-home's container");
   Assert.equal(activeName(), "rt-home", "and the workspace stays");
-  Assert.ok(!noticeText().includes("goes to"), "no hint for what the user opened");
+  Assert.ok(!shownNoticeText().includes("goes to"), "no hint for what the user opened");
   tidy();
 });
 
 add_task(async function tabnew_and_shift_p_open_a_routed_site_in_the_shown_workspace() {
   await inHome();
   let opened = nextTab();
-  await runCommand(`tabnew ${WORK}?tabnew`);
+  await runCommandLine(`tabnew ${WORK}?tabnew`);
   let tab = await opened;
   Assert.equal(tab.userContextId, home.userContextId, ":tabnew opens it in rt-home's container");
   Assert.equal(activeName(), "rt-home", "and the workspace stays");
@@ -269,7 +251,7 @@ add_task(async function tabnew_and_shift_p_open_a_routed_site_in_the_shown_works
   await SimpleTest.promiseClipboardChange(url, () => SpecialPowers.clipboardCopyString(url));
   gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-2));
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
   opened = nextTab();
   EventUtils.synthesizeKey("P");
@@ -286,12 +268,12 @@ add_task(async function no_loop_when_the_rule_names_the_shown_workspace() {
   const count = gBrowser.tabs.length;
   clearNotice();
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${WORK}?again`);
-  await runCommand(`open ${WORK}?again`);
+  await runCommandLine(`open ${WORK}?again`);
   await loaded;
   Assert.equal(gBrowser.tabs.length, count, "no tab opens");
   Assert.equal(gBrowser.selectedTab, tab, "the same tab loads it");
   Assert.equal(activeName(), "rt-work", "the workspace stays");
-  Assert.ok(!noticeText().includes("goes to"), "no hint");
+  Assert.ok(!shownNoticeText().includes("goes to"), "no hint");
   tidy();
 });
 
@@ -401,7 +383,7 @@ add_task(async function a_page_can_never_route_the_links_it_opens() {
   tab = await opened;
   Assert.equal(tab.userContextId, home.userContextId, "target=_blank stays in rt-home");
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${WORK}?blank`);
-  await until(() => noticeText() === HINT, "and is hinted, so the user can move it");
+  await waitUntil(() => shownNoticeText() === HINT, "and is hinted, so the user can move it");
   BrowserTestUtils.removeTab(tab);
 
   // A page in no container (a foreign tab): ClickHandlerParent passes no container at all, so
@@ -436,13 +418,16 @@ add_task(async function same_tab_navigation_is_never_moved_but_hinted() {
   Assert.equal(gBrowser.tabs.length, count, "no tab opens");
   Assert.equal(page.userContextId, home.userContextId, "the tab stays in rt-home's container");
   Assert.equal(activeName(), "rt-home", "and the workspace stays");
-  await until(() => noticeText() === HINT, "the status bar hints where the rule would put it");
+  await waitUntil(
+    () => shownNoticeText() === HINT,
+    "the status bar hints where the rule would put it",
+  );
 
   const moved = nextTab();
-  await runCommand("route move");
+  await runCommandLine("route move");
   const copy = await moved;
   Assert.equal(copy.userContextId, work.userContextId, ":route move reopens it in rt-work");
-  await until(() => !page.isConnected, "and closes the original");
+  await waitUntil(() => !page.isConnected, "and closes the original");
   tidy();
 });
 
@@ -463,7 +448,7 @@ add_task(async function a_redirect_inside_a_tab_is_never_moved() {
   Assert.equal(page.userContextId, home.userContextId, "the tab stays in rt-home's container");
   Assert.equal(gBrowser.selectedTab, page, "and stays selected");
   Assert.equal(activeName(), "rt-home", "the workspace stays");
-  await until(() => noticeText() === HINT, "the page's redirect is hinted");
+  await waitUntil(() => shownNoticeText() === HINT, "the page's redirect is hinted");
   tidy();
 });
 
@@ -483,7 +468,7 @@ add_task(async function a_server_redirect_is_hinted_only_after_a_link_click() {
   Assert.equal(await loadedIn(`${WORK}?typed`), typed, "the typed URL is redirected in its tab");
   Assert.equal(typed.userContextId, home.userContextId, "in rt-home's container");
   Assert.equal(activeName(), "rt-home", "and the workspace stays");
-  Assert.ok(!noticeText().includes("goes to"), "no hint after a typed URL's redirect");
+  Assert.ok(!shownNoticeText().includes("goes to"), "no hint after a typed URL's redirect");
   tidy();
 
   const clicked = await inHome();
@@ -501,7 +486,7 @@ add_task(async function a_server_redirect_is_hinted_only_after_a_link_click() {
   await loaded;
   Assert.equal(clicked.userContextId, home.userContextId, "a clicked link's redirect stays too");
   Assert.equal(activeName(), "rt-home", "and the workspace stays");
-  await until(() => noticeText() === HINT, "but is hinted");
+  await waitUntil(() => shownNoticeText() === HINT, "but is hinted");
   tidy();
 });
 
@@ -532,28 +517,28 @@ add_task(async function route_add_writes_a_rule_and_route_lists_them() {
   Assert.deepEqual(WorkspaceRouter.routes, [], "the file has no rules");
 
   await inHome(`${ELSEWHERE}?add`);
-  await runCommand("route add rt-work");
-  await until(() => WorkspaceRouter.routes.length === 1, "the rule is read at once");
+  await runCommandLine("route add rt-work");
+  await waitUntil(() => WorkspaceRouter.routes.length === 1, "the rule is read at once");
   Assert.equal(
     await IOUtils.readUTF8(file),
     'schema = 2\n\n[[routes]]\ndomain = "example.org"\nworkspace = "rt-work"\n',
     "appended to config.toml",
   );
-  await until(
-    () => noticeText() === 'added: example.org → "rt-work" (config.toml)',
+  await waitUntil(
+    () => shownNoticeText() === 'added: example.org → "rt-work" (config.toml)',
     "the notice says what was added",
   );
 
-  await runCommand("route add rt-home");
-  await until(
-    () => noticeText().includes('route 1 already sends example.org to "rt-work"'),
+  await runCommandLine("route add rt-home");
+  await waitUntil(
+    () => shownNoticeText().includes('route 1 already sends example.org to "rt-work"'),
     "a host an earlier rule routes is refused, naming the rule",
   );
 
   const opened = nextTab();
-  await runCommand("route");
+  await runCommandLine("route");
   const about = await opened;
-  await until(
+  await waitUntil(
     () => about.linkedBrowser.contentDocument?.documentElement?.dataset.ready === "true",
     "about:vimma rendered",
   );
@@ -581,10 +566,10 @@ add_task(async function route_add_says_why_config_toml_refused_the_rule() {
   try {
     await ConfigHost.reload();
     await inHome(`${ELSEWHERE}?refused`);
-    await runCommand("route add rt-work");
-    await until(
+    await runCommandLine("route add rt-work");
+    await waitUntil(
       () =>
-        noticeText() ===
+        shownNoticeText() ===
         ":route add: config.toml does not parse now; fix it first (:config shows it)",
       "the notice says why config.toml took nothing",
     );

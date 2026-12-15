@@ -109,6 +109,52 @@ declare function historyOf(browser: MozBrowser): nsISHistory;
  * @returns {Promise<boolean>} whether Firefox unloaded it
  */
 declare function unloadTab(tab: MozTabbrowserTab): Promise<boolean>;
+/** The window's Vimma state, as the host keeps it. @param {BrowserWindow} win */
+declare function vimmaStateOf(win: BrowserWindow): any;
+/**
+ * Resolves once `cond` is true, checking every 50 ms for up to 20 s, longer than nearly every
+ * local copy waited (5 to 15 s, #2395): a wait that holds is as fast as before, and on a loaded
+ * runner a slow step still gets there. A wait that never holds fails the test with `msg`.
+ * @param {() => unknown} cond
+ * @param {string} msg
+ */
+declare function waitUntil(cond: () => unknown, msg: string): Promise<unknown>;
+/**
+ * Resolves once the page in `browser` is in `mode` ("normal", "insert", …), as the host keeps
+ * the mode of each page.
+ * @param {MozBrowser} browser
+ * @param {string} mode
+ */
+declare function waitForMode(browser: MozBrowser, mode: string): Promise<unknown>;
+/**
+ * Runs `:line` as a user does from the selected page of `win`: once the page has loaded and has
+ * focus and the window is in normal mode, `:` opens the command line, and the line is typed into
+ * it and run with Enter. A notice still showing is hidden first, so that waitForNotice sees only
+ * what the command says.
+ * @param {string} line
+ * @param {BrowserWindow} [win]
+ */
+declare function runCommandLine(line: string, win?: BrowserWindow): Promise<void>;
+/**
+ * The text of the status bar's notice while it is shown, and "" while it is hidden: a hidden
+ * notice keeps its last text, which a check must not read as said again.
+ * @param {BrowserWindow} [win]
+ */
+declare function shownNoticeText(win?: BrowserWindow): string;
+/**
+ * Resolves with the notice's text once a shown notice is `want`, or matches it when it is a
+ * RegExp; fails naming what it waited for and what the notice said.
+ * @param {string | RegExp} want
+ * @param {BrowserWindow} [win]
+ * @returns {Promise<string>}
+ */
+declare function waitForNotice(want: string | RegExp, win?: BrowserWindow): Promise<string>;
+/**
+ * The question of the prompt (rename, add, a y/N) while it is open, trimmed, and "" while it is
+ * closed.
+ * @param {BrowserWindow} [win]
+ */
+declare function shownPromptText(win?: BrowserWindow): string;
 
 // tests/browser/head_vimma_agent_cli.js
 

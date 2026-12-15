@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText, shownPromptText -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -21,7 +21,6 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const PAGE = "https://example.com/";
 const PICKER_ID = "vimma-workspace-picker";
 const GOTO_ID = "vimma-picker";
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 
 const def = (/** @type {string} */ name) =>
@@ -48,12 +47,7 @@ const selected = () =>
   /** @type {Element} */ (
     /** @type {HTMLDialogElement} */ (picker()).querySelector("[role=option][aria-selected=true]")
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
-const promptText = () =>
-  (
-    document.getElementById(PROMPT_ID)?.querySelector(".vimma-cmdline-prompt")?.textContent ?? ""
-  ).trim();
 
 registerCleanupFunction(async () => {
   if (isOpen()) EventUtils.synthesizeKey("KEY_Escape");
@@ -69,11 +63,6 @@ registerCleanupFunction(async () => {
     BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** ctrl+b, then `key`. @param {string} key @param {KeyEventOptions} [mods] */
 function prefix(key, mods = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
@@ -83,7 +72,7 @@ function prefix(key, mods = {}) {
 /** Focuses the selected page, once it has loaded, so keys reach it in normal mode. */
 async function focusPage() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
 }
 
@@ -91,7 +80,7 @@ async function focusPage() {
 async function openPicker() {
   await focusPage();
   prefix("w");
-  await until(isOpen, "prefix+w opens the workspace picker");
+  await waitUntil(isOpen, "prefix+w opens the workspace picker");
 }
 
 /** Opens a page in the shown workspace and selects it. @param {string} query */
@@ -106,7 +95,7 @@ add_task(async function setup_three_workspaces() {
     if (!def(name)) WorkspaceStore.newWorkspace(name);
   }
   // docs/specs/vimma-mcp.md decision 8: every profile has the agent workspace, which sorts last.
-  await until(() => ww().model.workspaces.length === 4, "main, alpha, beta and agent");
+  await waitUntil(() => ww().model.workspaces.length === 4, "main, alpha, beta and agent");
   ww().switchTo({ id: def("main").id });
 });
 
@@ -115,7 +104,7 @@ add_task(async function prefix_w_lists_workspaces_with_counts_and_switches() {
   ww().switchTo({ id: a.id });
   await openPage("a1");
   ww().switchTo({ id: def("main").id });
-  await until(() => active() === def("main").id, "back in main");
+  await waitUntil(() => active() === def("main").id, "back in main");
 
   await openPicker();
   // docs/specs/private-workspace.md decision 5: the private workspace is the last row; the agent
@@ -144,29 +133,29 @@ add_task(async function prefix_w_lists_workspaces_with_counts_and_switches() {
   // Theme tokens, as the goto picker: the dialog takes --vimma-bg-dark.
   const bg = getComputedStyle(/** @type {HTMLDialogElement} */ (picker())).backgroundColor;
   document.documentElement.style.setProperty("--vimma-bg-dark", "rgb(1, 2, 3)");
-  await until(
+  await waitUntil(
     () =>
       getComputedStyle(/** @type {HTMLDialogElement} */ (picker())).backgroundColor ===
       "rgb(1, 2, 3)",
     "themed",
   );
   document.documentElement.style.removeProperty("--vimma-bg-dark");
-  await until(
+  await waitUntil(
     () => getComputedStyle(/** @type {HTMLDialogElement} */ (picker())).backgroundColor === bg,
     "and back",
   );
 
   EventUtils.synthesizeKey("/");
   EventUtils.sendString("alp");
-  await until(() => names().join() === "alpha", "typing filters by name");
+  await waitUntil(() => names().join() === "alpha", "typing filters by name");
   Assert.equal(selected().querySelector("mark")?.textContent, "alp", "the match is highlighted");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "Enter closes the picker");
-  await until(() => active() === a.id, "and switches to alpha");
+  await waitUntil(() => !isOpen(), "Enter closes the picker");
+  await waitUntil(() => active() === a.id, "and switches to alpha");
 
   await openPicker();
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
   Assert.equal(active(), a.id, "without switching");
   ww().switchTo({ id: def("main").id });
 });
@@ -176,9 +165,9 @@ add_task(async function workspace_without_a_name_opens_the_picker() {
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString("workspace");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(isOpen, ":workspace opens the picker");
+  await waitUntil(isOpen, ":workspace opens the picker");
   EventUtils.synthesizeKey("q");
-  await until(() => !isOpen(), "q closes it");
+  await waitUntil(() => !isOpen(), "q closes it");
 });
 
 add_task(async function m_warns_then_moves_the_current_tab() {
@@ -188,19 +177,19 @@ add_task(async function m_warns_then_moves_the_current_tab() {
 
   await openPicker();
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   await openPicker();
   EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("j");
   Assert.equal(cell(selected(), "title"), "beta", "beta selected");
   EventUtils.synthesizeKey("m");
-  await until(promptOpen, "m asks first");
+  await waitUntil(promptOpen, "m asks first");
   Assert.ok(!isOpen(), "the picker has closed");
-  Assert.ok(/"beta"/.test(promptText()), "naming the target");
-  Assert.ok(/history/.test(promptText()), "warning that the history stays behind");
-  Assert.ok(/y\/N$/.test(promptText()), "as a y/N question");
+  Assert.ok(/"beta"/.test(shownPromptText()), "naming the target");
+  Assert.ok(/history/.test(shownPromptText()), "warning that the history stays behind");
+  Assert.ok(/y\/N$/.test(shownPromptText()), "as a y/N question");
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n answers");
+  await waitUntil(() => !promptOpen(), "n answers");
   Assert.ok(tab.isConnected, "n keeps the tab where it was");
   Assert.ok(tabsIn(from).includes(ww().idOf(tab)), "in its workspace");
 
@@ -209,10 +198,10 @@ add_task(async function m_warns_then_moves_the_current_tab() {
   EventUtils.sendString("bet");
   EventUtils.synthesizeKey("KEY_Escape"); // back to browse, the filter kept
   EventUtils.synthesizeKey("m");
-  await until(promptOpen, "m asks again");
+  await waitUntil(promptOpen, "m asks again");
   EventUtils.synthesizeKey("y");
-  await until(() => !tab.isConnected, "y moves it: the original closes");
-  await until(
+  await waitUntil(() => !tab.isConnected, "y moves it: the original closes");
+  await waitUntil(
     () =>
       tabsIn(b.id).some(
         (/** @type {string} */ id) =>
@@ -221,7 +210,7 @@ add_task(async function m_warns_then_moves_the_current_tab() {
     "the page reopens in beta",
   );
   Assert.equal(active(), from, "the window stays where it was");
-  await until(() => /moved to "beta"/.test(noticeText()), "the notice says where");
+  await waitUntil(() => /moved to "beta"/.test(shownNoticeText()), "the notice says where");
 });
 
 add_task(async function a_stale_answer_moves_nothing() {
@@ -232,15 +221,15 @@ add_task(async function a_stale_answer_moves_nothing() {
   EventUtils.sendString("bet");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("m");
-  await until(promptOpen, "m asks");
+  await waitUntil(promptOpen, "m asks");
   // The target changes before the answer: the y stood for "beta", not "gamma".
   WorkspaceStore.renameWorkspace(def("beta").id, "gamma");
-  await until(
+  await waitUntil(
     () => ww().model.workspaces.some((/** @type {WorkspaceState} */ w) => w.name === "gamma"),
     "renamed",
   );
   EventUtils.synthesizeKey("y");
-  await until(() => /nothing was moved/.test(noticeText()), "the answer is refused");
+  await waitUntil(() => /nothing was moved/.test(shownNoticeText()), "the answer is refused");
   Assert.ok(tab.isConnected, "the tab stays");
   Assert.ok(tabsIn(from).includes(ww().idOf(tab)), "in its workspace");
   WorkspaceStore.renameWorkspace(def("gamma").id, "beta");
@@ -251,14 +240,14 @@ add_task(async function moving_to_the_tabs_own_workspace_is_refused_without_aski
   await openPicker();
   Assert.equal(cell(selected(), "title"), "main", "on the current workspace");
   EventUtils.synthesizeKey("m");
-  await until(() => /already in "main"/.test(noticeText()), "already there");
+  await waitUntil(() => /already in "main"/.test(shownNoticeText()), "already there");
   Assert.ok(!promptOpen(), "nothing to confirm");
 });
 
 add_task(async function a_background_open_in_another_workspace_says_where() {
   const a = def("alpha");
   const tab = BrowserTestUtils.addTab(gBrowser, `${PAGE}?bg`, { userContextId: a.userContextId });
-  await until(() => tab.hidden, "it joins alpha, hidden");
+  await waitUntil(() => tab.hidden, "it joins alpha, hidden");
   Assert.notEqual(active(), a.id, "no switch");
-  await until(() => noticeText() === 'opened in "alpha"', "the notice says where it went");
+  await waitUntil(() => shownNoticeText() === 'opened in "alpha"', "the notice says where it went");
 });
