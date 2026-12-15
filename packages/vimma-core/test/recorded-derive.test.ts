@@ -114,6 +114,15 @@ describe("RecordingShapes finds where a derived value comes from", () => {
     expect(derivedOf(shapes)).toEqual([{ header: "X-XSRF-TOKEN", from: { cookie: "XSRF-TOKEN" } }]);
   });
 
+  test("only the spaces and tabs around a part are trimmed, every one of them", () => {
+    const one = (cookie: string) => derivedOf(record(add([["X-XSRF-TOKEN", TOKEN]], cookie)));
+    expect(one(`sid=abc; \t ${TOKEN} \t; x=1`)).toEqual([
+      { header: "X-XSRF-TOKEN", from: { cookie: "" } },
+    ]);
+    // A space inside a name is kept, so that name is no token.
+    expect(one(`a b=${TOKEN}`)).toEqual([]);
+  });
+
   test("a name of a no-break space is not the cookie without a name", () => {
     // Firefox trims only spaces and tabs around a name (CookieParser.cpp), so the jar holds
     // this cookie under its own name, which is no token.
