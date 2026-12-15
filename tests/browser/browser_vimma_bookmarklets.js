@@ -283,6 +283,7 @@ add_task(async function typed_and_keyword_bookmarklets_refuse_at_every_level() {
     setLevel(level);
     for (const line of ["open vjk 1", `open ${RAN}`]) {
       await focusContent(tab.linkedBrowser);
+      info(`${level}: :${line} is refused`);
       await runCommandLine(line);
       await waitForNotice(BLOCKED);
       await TestUtils.waitForTick();
