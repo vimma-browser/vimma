@@ -412,13 +412,24 @@ export type AgentConn = {
 };
 
 /**
+ * The ways `ask` puts its question, named at each call because they decide whether the user is
+ * asked at all; no index signature, so a misspelt key in an object literal fails the type check.
+ */
+type AskOptions = {
+  until?: number | undefined;
+  always?: boolean;
+  covered?: true | string | undefined;
+  grants?: boolean;
+};
+
+/**
  * Ask, and wait: resolves when allowed, throws `denied` otherwise. While the question waits,
  * `agent-cancel` with the request's id `rid` can withdraw it (decision 17: MCP's
  * notifications/cancelled); the connection's `state.cancels` keeps the way to, until answered.
- * With `until`, the question is withdrawn then (a step of a call that must end by then);
- * `always`: asked even under a grant, and never granted (mcp-drive D4); `covered`: a form the
- * grant runs all the same (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always` and
- * a `covered` key, `a` makes the grant when there is none and covers that key (a token
+ * Its options: with `until`, the question is withdrawn then (a step of a call that must end by
+ * then); `always`: asked even under a grant, and never granted (mcp-drive D4); `covered`: a form
+ * the grant runs all the same (docs/specs/mcp-consequence.md K1, K5); `grants`: with `always`
+ * and a `covered` key, `a` makes the grant when there is none and covers that key (a token
  * service's read, docs/specs/agent-apis.md behaviour 16).
  */
 async function ask(
@@ -427,10 +438,7 @@ async function ask(
   what: GateWhat,
   state: AgentConn,
   rid: number | undefined,
-  until?: number,
-  always: boolean = false,
-  covered: true | string | undefined = undefined,
-  grants: boolean = false,
+  { until, always = false, covered, grants = false }: AskOptions = {},
 ) {
   const tool = (AGENT_TOOLS as Record<string, string>)[command];
   let timer: number | null = null;
@@ -532,18 +540,12 @@ async function askAddress(
   const key = siteKey(site);
   const newSite = { newSite: { site: wf(site), key } };
   const off = !!site && granted(conn) && !isTaskSite(conn, site);
-  const outcome = await ask(
-    conn,
-    command,
-    off ? { ...what, ...newSite } : what,
-    state,
-    rid,
-    undefined,
-    off,
-    off ? key : undefined,
-  );
+  const outcome = await ask(conn, command, off ? { ...what, ...newSite } : what, state, rid, {
+    always: off,
+    covered: off ? key : undefined,
+  });
   if (!off && site && outcome.grant && !outcome.answered && !isTaskSite(conn, site)) {
-    return ask(conn, command, { ...what, ...newSite }, state, rid, undefined, true, key);
+    return ask(conn, command, { ...what, ...newSite }, state, rid, { always: true, covered: key });
   }
   return outcome;
 }
@@ -840,7 +842,7 @@ async function widenService(
     widen: prepared.widen,
     access: prepared.access,
   });
-  const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+  const outcome = await ask(conn, "agent-api-propose", what, state, rid, { always: true });
   refuseProposal(conn, what);
   // Decision 48: only `t` answers a widening (the gate refuses `k` there too).
   if (outcome.choice !== "try") {
@@ -1053,15 +1055,9 @@ async function askSignIn(
     };
     const asked = (async () => {
       try {
-        await ask(
-          conn,
-          "agent-api-call",
-          signInWhat(service, request),
-          state,
-          rid,
-          undefined,
-          true,
-        );
+        await ask(conn, "agent-api-call", signInWhat(service, request), state, rid, {
+          always: true,
+        });
       } catch (e) {
         if (!(e instanceof AgentError)) throw e;
         return e.reason === "user" ? write(false) : "unanswered";
@@ -1625,17 +1621,11 @@ async function recordedSend(
         allowanceNotice(request, covered.used, covered.of, writeOf(what)),
       );
     } else {
-      await ask(
-        conn,
-        "agent-api-call",
-        what,
-        state,
-        rid,
-        undefined,
-        how.always ?? false,
-        how.covered,
-        how.grants ?? false,
-      );
+      await ask(conn, "agent-api-call", what, state, rid, {
+        always: how.always ?? false,
+        covered: how.covered,
+        grants: how.grants ?? false,
+      });
     }
     allowed = true;
     if (rid !== undefined && !request.read) {
@@ -1825,7 +1815,7 @@ async function proposeRecorded(
   // Behaviour 17: every time, under any grant, the conversation's included; a checkpoint, so its
   // answer makes no grant, and only `t` or `k` allows it (on a widening, `k` only where its
   // question offers it, decision 70).
-  const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+  const outcome = await ask(conn, "agent-api-propose", what, state, rid, { always: true });
   refuseProposal(conn, what);
   const trying = outcome.choice === "try";
   // Behaviour 68: `r` is the user's key on this question, which the gate takes only where the
@@ -2001,7 +1991,7 @@ async function askNoting(
   always: boolean,
 ) {
   try {
-    await ask(conn, "agent-api-record", what, state, rid, undefined, always);
+    await ask(conn, "agent-api-record", what, state, rid, { always });
   } catch (e) {
     const reason = (e as { reason?: unknown })?.reason;
     if (reason !== "user") throw e;
@@ -2376,7 +2366,7 @@ async function saveReply(
     ...(remain ? { remain } : {}),
   };
   try {
-    await ask(conn, "agent-save", asked, state, rid, undefined, true);
+    await ask(conn, "agent-save", asked, state, rid, { always: true });
   } catch (e) {
     unsaved("not saved");
     // Behaviour 14: a no refuses the file, not the call, which was allowed and sent; any other
@@ -2529,7 +2519,7 @@ async function apiBatch(
   const what = batchWhat(requests, { ...marks, batch: number, summary });
   // Decision 34: every time, under any grant (a checkpoint), with y and n only; its yes makes
   // no grant, and one no counts once towards the mute.
-  await ask(conn, "agent-api-call", what, state, rid, undefined, true);
+  await ask(conn, "agent-api-call", what, state, rid, { always: true });
   return sendAsked(conn, state, rid, {
     service,
     requests,
@@ -2725,7 +2715,7 @@ async function recordedBatch(
   const marks = { token: false, session: site, signIn };
   const what = batchWhat(requests, { ...marks, age: rc.age, batch: number });
   // Decision 34 of agent-apis: every time, under any grant (a checkpoint), with y and n only.
-  await ask(conn, "agent-api-call", what, state, rid, undefined, true);
+  await ask(conn, "agent-api-call", what, state, rid, { always: true });
   const late = apiRates.paused(conn, service, Date.now());
   if (late) throw busy(late);
   // Behaviour 24, step 5: the container read again after the wait; ApiHost.call reads the file,
@@ -3299,17 +3289,11 @@ const COMMANDS = {
           allowanceNotice(request, covered.used, undefined, writeOf(what)),
         );
       } else {
-        await ask(
-          conn,
-          "agent-api-call",
-          what,
-          state,
-          rid,
-          undefined,
-          how.always ?? false,
-          how.covered,
-          how.grants ?? false,
-        );
+        await ask(conn, "agent-api-call", what, state, rid, {
+          always: how.always ?? false,
+          covered: how.covered,
+          grants: how.grants ?? false,
+        });
       }
       allowed = true;
       // Behaviours 48 and 49: a pause that began while the question waited holds for this call
@@ -3520,7 +3504,7 @@ const COMMANDS = {
     // agent-apis behaviours 23 and 30: every time, under any grant, the built-in agent's
     // conversation grant included; the gate treats it as a checkpoint, so its answer makes no
     // grant, and only `t` or `k` allows it, saying which.
-    const outcome = await ask(conn, "agent-api-propose", what, state, rid, undefined, true);
+    const outcome = await ask(conn, "agent-api-propose", what, state, rid, { always: true });
     // The setting may have changed while the question waited.
     refuseProposal(conn, what);
     // Only `t` or `k` allows a proposal (the gate refuses any other yes); a yes without either
@@ -3600,7 +3584,7 @@ const COMMANDS = {
     const folder = await saveFolderOrRefuse(conn, name);
     const shownName = await AgentDownloads.freeSaveName(folder.dir, file.name);
     const what = saveWhat(file, { name: shownName, dir: folder.shown });
-    await ask(conn, "agent-save", what, state, rid, undefined, true);
+    await ask(conn, "agent-save", what, state, rid, { always: true });
     let written;
     try {
       written = await AgentDownloads.writeSave(file, {
@@ -3712,7 +3696,7 @@ const COMMANDS = {
     const agent = agentWorkspace(conn);
     const asked = findAgentTab(agent, id, conn);
     const what = { ...describeTab(asked.tab), index: asked.index };
-    await ask(conn, "agent-read", what, state, rid, until);
+    await ask(conn, "agent-read", what, state, rid, { until });
     const { win, tab } = stillAsAsked(agent, id, what.url, conn);
     const most = Math.min(McpHost.config?.maxReadChars ?? DEFAULT_MAX_READ, MAX_READ_CHARS);
     const limit = Math.min(max_chars ?? Infinity, most);
@@ -4020,7 +4004,7 @@ const COMMANDS = {
       Object.assign(what, { pay: firstPay.keys ? { ...firstPay, keys: what.keys } : firstPay });
       Object.assign(what, await pageFacts(conn, asked.tab));
     }
-    const outcome = await ask(conn, "agent-keys", what, state, rid, undefined, !!firstPay);
+    const outcome = await ask(conn, "agent-keys", what, state, rid, { always: !!firstPay });
     let found;
     try {
       found = stillAsAsked(agent, id, what.url, conn);
@@ -4051,7 +4035,7 @@ const COMMANDS = {
           const now = describeTab(tab);
           const open = { url: uri.spec, host: uri.host, tab: now.tab, title: now.title };
           try {
-            await ask(conn, "agent-open", { ...open, current: now.url }, state, rid, until);
+            await ask(conn, "agent-open", { ...open, current: now.url }, state, rid, { until });
             return null;
           } catch (e) {
             return (e as AgentError).reason ?? "user";
@@ -4095,7 +4079,7 @@ const COMMANDS = {
             ...(await pageFacts(conn, tab)),
           };
           try {
-            await ask(conn, "agent-keys", at, state, rid, until, true);
+            await ask(conn, "agent-keys", at, state, rid, { until, always: true });
             return null;
           } catch (e) {
             return (e as AgentError).reason ?? "user";
@@ -4144,7 +4128,7 @@ const COMMANDS = {
     Object.assign(what, await pageFacts(conn, asked.tab));
     // AgentQueue asks vimma_show every time whatever is passed (ALWAYS_ASK); always is said here
     // too, so the gate's own options agree (D4).
-    await ask(conn, "agent-show", what, state, rid, undefined, true);
+    await ask(conn, "agent-show", what, state, rid, { always: true });
     let found;
     try {
       found = stillAsAsked(agent, id, what.url, conn);
@@ -4210,7 +4194,7 @@ const COMMANDS = {
     if (inUse(asked.tab.linkedBrowser)) throw refuse("in-use", denied("in-use"));
     const what = { ...base, bookmarklet: bookmark.path };
     // AgentQueue asks it every time (ALWAYS_ASK); always is said here too (B14).
-    await ask(conn, "agent-bookmarklet", what, state, rid, undefined, true);
+    await ask(conn, "agent-bookmarklet", what, state, rid, { always: true });
     // The bookmark as stored now: a change to it while the question waited runs nothing (B15).
     const stored = await fetchBookmark(bookmark.guid);
     if (!stored || stored.url !== bookmark.url || stored.title !== bookmark.title) {
@@ -4569,16 +4553,10 @@ const COMMANDS = {
     };
     // F15, mcp-checkpoints C1: a submission or a payment asks every time, also under a grant,
     // and its yes neither makes nor ends a grant, but for a form the grant covers (above).
-    await ask(
-      conn,
-      "agent-activate",
-      what,
-      state,
-      rid,
-      undefined,
-      !!submit || !!pay || !!typed,
+    await ask(conn, "agent-activate", what, state, rid, {
+      always: !!submit || !!pay || !!typed,
       covered,
-    );
+    });
     let found2;
     try {
       found2 = stillAsAsked(agent, id, what.url, conn);
@@ -4977,7 +4955,7 @@ const COMMANDS = {
     // neither makes nor ends a grant. agent-task-sites T5: under a grant, text typed into a frame
     // of a site outside the task's asks once for that site.
     if (submit) {
-      await ask(conn, "agent-fill", what, state, rid, undefined, true);
+      await ask(conn, "agent-fill", what, state, rid, { always: true });
     } else {
       // Each site the fields belong to asks for itself, one after another.
       const sites = [...new Set(steps.map((s) => frameSite(s.target, asked.tab)))];
