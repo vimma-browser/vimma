@@ -19,10 +19,6 @@ type Mark = { description: string; ids: Set<string> };
 /** The key of a run: a service's name, its description's key and the operation's id. */
 const runKey = (name: string, described: string, id: string) => `${name}\n${described}\n${id}`;
 
-/** The marks' order in their file, by name. */
-// Stryker disable next-line EqualityOperator: a Map's keys, the names, are never equal
-const byName = ([a]: [string, Mark], [b]: [string, Mark]) => (a < b ? -1 : 1);
-
 /** Each recorded service's stale marks and each operation's run of replies of another class. */
 export class StaleMarks {
   /** stale ids, by service; Maps, so that any name is a key */
@@ -53,12 +49,15 @@ export class StaleMarks {
 
   /** The marks' file: the services with a stale id, sorted, each with its ids sorted. */
   text(): string {
+    const marked = new Map([...this.#marks].filter(([, m]) => m.ids.size));
+    // sort() orders by UTF-16 code units, as `<` does, with no comparator to get wrong
+    const names = [...marked.keys()].sort();
     return JSON.stringify(
       Object.fromEntries(
-        [...this.#marks]
-          .filter(([, m]) => m.ids.size)
-          .sort(byName)
-          .map(([name, m]) => [name, { description: m.description, ids: [...m.ids].sort() }]),
+        names.map((name) => {
+          const m = marked.get(name) as Mark;
+          return [name, { description: m.description, ids: [...m.ids].sort() }];
+        }),
       ),
     );
   }
@@ -80,8 +79,6 @@ export class StaleMarks {
   /** Sets the run of the operation `id`, as driftStep returned it; 0 starts it again. */
   setRun(name: string, described: string, id: string, run: number): void {
     const key = runKey(name, described, id);
-    // Stryker disable next-line ConditionalExpression: a run kept at 0 reads as none; deleting
-    // it keeps the map to the runs under way
     if (run) this.#runs.set(key, run);
     else this.#runs.delete(key);
   }
@@ -105,17 +102,14 @@ export class StaleMarks {
    */
   renew(name: string, from: string, to: string, unseen: readonly string[]): string[] {
     const still = [...this.of(name, from)].filter((id) => unseen.includes(id));
-    // Stryker disable next-line ConditionalExpression: a mark with no ids is none, to of() and
-    // text(); deleting it keeps the map to the services marked
     if (still.length) this.#marks.set(name, { description: to, ids: new Set(still) });
     else this.#marks.delete(name);
     for (const [key, run] of [...this.#runs]) {
       if (!key.startsWith(`${name}\n`)) continue;
       this.#runs.delete(key);
-      const [, was, id] = key.split("\n");
-      // Stryker disable next-line ConditionalExpression: a key always has three parts, since
-      // no service name, description key or operation id holds a line break
-      if (was === from && id !== undefined && unseen.includes(id)) {
+      // Three parts: no service name, description key or operation id holds a line break.
+      const [, was, id] = key.split("\n") as [string, string, string];
+      if (was === from && unseen.includes(id)) {
         this.#runs.set(runKey(name, to, id), run);
       }
     }
