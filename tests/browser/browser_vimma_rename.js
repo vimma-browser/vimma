@@ -6,7 +6,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -37,11 +37,6 @@ const titleSegment = () =>
   $("vimma-statusbar")?.querySelector('[data-segment="title"]')?.textContent ?? null;
 const storedLabel = (tab = gBrowser.selectedTab) => SessionStore.getCustomTabValue(tab, LABEL_KEY);
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** A titled example.org tab, focused, in normal mode. */
 async function openTitled(title = TITLE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
@@ -49,9 +44,9 @@ async function openTitled(title = TITLE) {
   await SpecialPowers.spawn(browser, [title], (t) => {
     content.document.title = t;
   });
-  await until(() => browser.contentTitle === title, "the title is set");
+  await waitUntil(() => browser.contentTitle === title, "the title is set");
   await focusContent(browser);
-  await until(() => titleSegment() === title, "the status bar shows the title");
+  await waitUntil(() => titleSegment() === title, "the status bar shows the title");
   return tab;
 }
 
@@ -71,13 +66,6 @@ function submit(text) {
   EventUtils.synthesizeKey("KEY_Enter");
 }
 
-/** @param {string} line */
-function runCommand(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 add_task(async function prefix_shift_t_prompts_and_enter_sets_the_label() {
   const tab = await openTitled();
   renameKey();
@@ -89,7 +77,7 @@ add_task(async function prefix_shift_t_prompts_and_enter_sets_the_label() {
   submit("Mail");
   Assert.ok(!promptOpen(), "Enter closes the prompt");
   Assert.equal(storedLabel(tab), "Mail", "the label is stored on the tab");
-  await until(() => titleSegment() === "Mail", "the status bar shows the label");
+  await waitUntil(() => titleSegment() === "Mail", "the status bar shows the label");
   Assert.equal(document.activeElement, tab.linkedBrowser, "focus is back on the page");
 
   EventUtils.synthesizeKey("b", { ctrlKey: true });
@@ -108,7 +96,7 @@ add_task(async function prefix_shift_t_prompts_and_enter_sets_the_label() {
   Assert.equal(input().value, "Mail", "the prompt starts with the current label");
   submit("");
   Assert.equal(storedLabel(tab), "", "an empty name clears the label");
-  await until(() => titleSegment() === TITLE, "the title is back");
+  await waitUntil(() => titleSegment() === TITLE, "the title is back");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -129,16 +117,16 @@ add_task(async function bidi_and_format_characters_are_stripped() {
   input().value = "\u202eevil\u200b  name\u2066";
   EventUtils.synthesizeKey("KEY_Enter");
   Assert.equal(storedLabel(tab), "evil name", "format characters gone, spaces collapsed");
-  await until(() => titleSegment() === "evil name", "the status bar shows the clean label");
+  await waitUntil(() => titleSegment() === "evil name", "the status bar shows the clean label");
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function tabrename_command_sets_it_and_alone_prompts() {
   const tab = await openTitled();
-  runCommand("tabrename foo");
-  await until(() => storedLabel(tab) === "foo", ":tabrename foo sets the label");
-  await until(() => titleSegment() === "foo", "the status bar shows it");
-  runCommand("tabrename");
+  await runCommandLine("tabrename foo");
+  await waitUntil(() => storedLabel(tab) === "foo", ":tabrename foo sets the label");
+  await waitUntil(() => titleSegment() === "foo", "the status bar shows it");
+  await runCommandLine("tabrename");
   Assert.ok(promptOpen(), ":tabrename alone opens the prompt");
   Assert.equal(input().value, "foo", "with the current label");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -147,8 +135,8 @@ add_task(async function tabrename_command_sets_it_and_alone_prompts() {
 
 add_task(async function the_label_survives_a_session_restore() {
   const tab = await openTitled();
-  runCommand("tabrename Kept");
-  await until(() => storedLabel(tab) === "Kept", "sanity: labelled");
+  await runCommandLine("tabrename Kept");
+  await waitUntil(() => storedLabel(tab) === "Kept", "sanity: labelled");
   const state = SessionStore.getTabState(tab);
   Assert.equal(JSON.parse(state).extData?.[LABEL_KEY], "Kept", "SessionStore saves the label");
   BrowserTestUtils.removeTab(tab);
@@ -159,7 +147,7 @@ add_task(async function the_label_survives_a_session_restore() {
   gBrowser.selectedTab = restored;
   await restoring;
   Assert.equal(storedLabel(restored), "Kept", "the restored tab has the label");
-  await until(() => titleSegment() === "Kept", "and the status bar shows it");
+  await waitUntil(() => titleSegment() === "Kept", "and the status bar shows it");
   BrowserTestUtils.removeTab(restored);
 });
 

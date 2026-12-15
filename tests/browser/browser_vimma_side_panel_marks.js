@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent, contextOf, windowGlobalOf, historyOf -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, historyOf, waitUntil -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -74,14 +74,6 @@ function notice() {
   return n && n.matches(":popover-open") ? n.textContent : null;
 }
 
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
@@ -140,7 +132,7 @@ async function page(name) {
     content.scrollTo(0, 1234);
     content.wrappedJSObject.vimmaMarker = n;
   });
-  await until(() => tab.linkedBrowser.contentTitle === name, `${name} has its title`);
+  await waitUntil(() => tab.linkedBrowser.contentTitle === name, `${name} has its title`);
   byName.set(name, tab);
   return tab;
 }
@@ -198,10 +190,10 @@ function prefix(key) {
 
 async function openPanel() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
   prefix("b");
-  await until(isOpen, "ctrl+b b opens the side panel");
+  await waitUntil(isOpen, "ctrl+b b opens the side panel");
 }
 
 /**
@@ -214,7 +206,7 @@ async function goTo(name) {
   for (let i = 0; i < 20 && rows().indexOf(selected()) !== at; i++) {
     EventUtils.synthesizeKey(rows().indexOf(selected()) < at ? "j" : "k", {});
   }
-  await until(() => titleOf(selected()) === name, `the highlight is on ${name}`);
+  await waitUntil(() => titleOf(selected()) === name, `the highlight is on ${name}`);
 }
 
 /**
@@ -225,7 +217,7 @@ async function mark(...names) {
   for (const n of names) {
     await goTo(n);
     EventUtils.synthesizeKey(" ", {});
-    await until(() => markedTitles().includes(n), `${n} is marked`);
+    await waitUntil(() => markedTitles().includes(n), `${n} is marked`);
     Assert.equal(titleOf(selected()), n, `the highlight stays on ${n}`);
   }
 }
@@ -238,14 +230,14 @@ async function unmarkPanes() {
   for (const n of markedTitles()) {
     await goTo(n);
     EventUtils.synthesizeKey(" ", {});
-    await until(() => !markedTitles().includes(n), `${n} is unmarked`);
+    await waitUntil(() => !markedTitles().includes(n), `${n} is unmarked`);
     Assert.equal(titleOf(selected()), n, `the highlight stays on ${n}`);
   }
 }
 
 async function enter() {
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await until(() => !isOpen(), "Enter closes the panel");
+  await waitUntil(() => !isOpen(), "Enter closes the panel");
 }
 
 /** @type {SplitTab[]} */
@@ -291,16 +283,16 @@ add_task(async function space_marks_in_place_with_a_marker_not_only_colour() {
 
   await goTo("b");
   EventUtils.synthesizeKey(" ", {});
-  await until(() => markedTitles().length === 1, "space marks b");
+  await waitUntil(() => markedTitles().length === 1, "space marks b");
   Assert.deepEqual(markedTitles(), ["b"], "b is aria-checked");
   Assert.equal(titleOf(selected()), "b", "and the highlight stays on b");
   EventUtils.synthesizeKey("j", {});
-  await until(() => titleOf(selected()) === "c", "j moves the highlight down to c");
+  await waitUntil(() => titleOf(selected()) === "c", "j moves the highlight down to c");
   Assert.equal(selected().getAttribute("aria-checked"), "false", "c is checkable, unchecked");
   EventUtils.synthesizeKey("k", {});
-  await until(() => titleOf(selected()) === "b", "k moves it back up to b");
+  await waitUntil(() => titleOf(selected()) === "b", "k moves it back up to b");
   EventUtils.synthesizeKey("k", {});
-  await until(() => titleOf(selected()) === "a", "and k again to a, above the mark");
+  await waitUntil(() => titleOf(selected()) === "a", "and k again to a, above the mark");
   Assert.deepEqual(markedTitles(), ["b"], "moving changes no mark");
   const b = listedRow("b");
   const gutter = b.querySelector(".vimma-panel-mark");
@@ -326,7 +318,7 @@ add_task(async function space_marks_in_place_with_a_marker_not_only_colour() {
 
   await goTo("b");
   EventUtils.synthesizeKey(" ", {});
-  await until(() => markedTitles().length === 0, "space on b again unmarks it");
+  await waitUntil(() => markedTitles().length === 0, "space on b again unmarks it");
   Assert.equal(titleOf(selected()), "b", "the highlight stays on b");
   Assert.ok(!rows().some((r) => r.hasAttribute("aria-checked")), "no checked state again");
   Assert.equal(VimmaHost.status(window).mode, "panel", "still in panel mode");
@@ -337,28 +329,28 @@ add_task(async function v_marks_a_range_and_esc_unwinds_range_marks_then_panel()
   EventUtils.synthesizeKey("V", {});
   EventUtils.synthesizeKey("j", {});
   EventUtils.synthesizeKey("j", {});
-  await until(() => count().textContent === "range: 3", "the range covers a, b, c");
+  await waitUntil(() => count().textContent === "range: 3", "the range covers a, b, c");
   Assert.equal(
     rows().filter((r) => r.classList.contains("vimma-panel-in-range")).length,
     3,
     "three rows show they are in the range",
   );
   EventUtils.synthesizeKey("V", {});
-  await until(() => markedTitles().length === 3, "V again marks the range");
+  await waitUntil(() => markedTitles().length === 3, "V again marks the range");
   Assert.deepEqual(markedTitles(), ["a", "b", "c"], "a, b and c");
   Assert.equal(count().textContent, "3 marked");
 
   EventUtils.synthesizeKey("V", {});
   EventUtils.synthesizeKey("j", {});
-  await until(() => count().textContent === "range: 2 · 3 marked", "a range on top of marks");
+  await waitUntil(() => count().textContent === "range: 2 · 3 marked", "a range on top of marks");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => count().textContent === "3 marked", "Esc ends the range first");
+  await waitUntil(() => count().textContent === "3 marked", "Esc ends the range first");
   Assert.ok(isOpen(), "the panel stays open");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => markedTitles().length === 0, "Esc then clears the marks");
+  await waitUntil(() => markedTitles().length === 0, "Esc then clears the marks");
   Assert.ok(isOpen(), "the panel still stays open");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "a third Esc closes it");
+  await waitUntil(() => !isOpen(), "a third Esc closes it");
 });
 
 add_task(async function enter_with_two_marks_shows_them_side_by_side_without_reloading() {
@@ -368,10 +360,10 @@ add_task(async function enter_with_two_marks_shows_them_side_by_side_without_rel
   await mark("b", "d");
   await goTo("d");
   await enter();
-  await until(() => shape() === "x[b,d]", "b and d side by side, in tab order");
+  await waitUntil(() => shape() === "x[b,d]", "b and d side by side, in tab order");
   Assert.equal(focusedName(), "d", "the highlighted marked row has focus");
   Assert.equal(gBrowser.selectedTab, tab("d"), "its tab is selected");
-  await until(
+  await waitUntil(
     () => document.activeElement === tab("d").linkedBrowser,
     "and its page has keyboard focus",
   );
@@ -387,7 +379,7 @@ add_task(async function three_marks_replace_the_split_and_the_unmarked_tab_stays
   await mark("a", "c", "e");
   await goTo("b");
   await enter();
-  await until(() => shape() === "x[a,y[c,e]]", "a dwindle of a, c and e");
+  await waitUntil(() => shape() === "x[a,y[c,e]]", "a dwindle of a, c and e");
   Assert.equal(focusedName(), "a", "the highlight was unmarked: the first marked has focus");
   for (const n of ["b", "d"]) {
     const t = tab(n);
@@ -409,7 +401,7 @@ add_task(async function four_marks_make_the_dwindle_spiral() {
   Assert.deepEqual([p, q, r, s], ["a", "c", "b", "d"], "the marked rows, in today's tab order");
   await enter();
   const want = `x[${p},y[${q},x[${r},${s}]]]`;
-  await until(() => shape() === want, `a dwindle spiral of four, in row order: ${want}`);
+  await waitUntil(() => shape() === want, `a dwindle spiral of four, in row order: ${want}`);
   await assertNotReloaded(tabs, before, "four together");
   Assert.equal(panes().layout, undefined, "no preset is stored by the dwindle default");
 });
@@ -422,7 +414,7 @@ add_task(async function five_marks_past_the_max_are_refused_and_nothing_changes(
   await unmarkPanes();
   await mark("a", "b", "c", "d", "e");
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await until(() => notice() !== null, "a notice");
+  await waitUntil(() => notice() !== null, "a notice");
   Assert.equal(notice(), "Show together: at most 4 panes", "naming the limit");
   Assert.ok(isOpen(), "the panel stays open");
   Assert.equal(markedTitles().length, 5, "with its marks");
@@ -442,7 +434,7 @@ add_task(async function a_stored_preset_arranges_them_and_enter_on_another_row_s
   await mark("c", "d", "e");
   await goTo("d");
   await enter();
-  await until(() => shape() === "y[d,x[c,e]]", "main-horizontal, the focused d as main");
+  await waitUntil(() => shape() === "y[d,x[c,e]]", "main-horizontal, the focused d as main");
   Assert.equal(panes().layout, "main-horizontal", "the preset stays stored");
 
   // With the split's marks unchanged, Enter goes to the row (side-panel-unsplit decision 12): a
@@ -450,7 +442,7 @@ add_task(async function a_stored_preset_arranges_them_and_enter_on_another_row_s
   await openPanel();
   await goTo("b");
   await enter();
-  await until(() => gBrowser.selectedTab === tab("b"), "Enter goes to that tab");
+  await waitUntil(() => gBrowser.selectedTab === tab("b"), "Enter goes to that tab");
   Assert.equal(panes().hidden, true, "shown alone, the split hidden");
   Assert.equal(shape(), "y[d,x[c,e]]", "the split itself is unchanged");
   await reset();

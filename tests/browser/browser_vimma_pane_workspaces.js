@@ -12,6 +12,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -56,11 +57,6 @@ function workspace(name) {
   return w;
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 /**
  * A browser window's workspaces once they are built, which openWindow waits for.
  * @param {BrowserWindow} win
@@ -79,7 +75,7 @@ async function openWindow() {
   // VimmaHost starts every new browser window's workspaces.
   const workspaces = () => /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win));
   await workspaces().ready;
-  await until(() => !!workspaces().model, "the new window has its workspaces");
+  await waitUntil(() => !!workspaces().model, "the new window has its workspaces");
   return win;
 }
 
@@ -93,7 +89,7 @@ async function press(win, key, to) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, { shiftKey: true }, win);
   const shown = () => live(win).model.active === to.id;
-  await until(shown, `ctrl+b ${key} shows ${to.name}`);
+  await waitUntil(shown, `ctrl+b ${key} shows ${to.name}`);
 }
 
 /**
@@ -113,7 +109,7 @@ async function page(win, query) {
  * @param {WorkspaceDefinition} ws
  */
 async function startTab(win, ws) {
-  await until(() => win.gBrowser.selectedTab.userContextId === ws.userContextId, "a start tab");
+  await waitUntil(() => win.gBrowser.selectedTab.userContextId === ws.userContextId, "a start tab");
   return /** @type {SplitTab} */ (win.gBrowser.selectedTab);
 }
 
@@ -159,7 +155,7 @@ async function drawnRects(win, tabs, what) {
     ];
     return edges.every((d) => Math.abs(d) <= 1);
   };
-  await until(() => !TabLine.get(win)?.frame && fills(), `${what} fill the drawn content area`);
+  await waitUntil(() => !TabLine.get(win)?.frame && fills(), `${what} fill the drawn content area`);
   return rects(win, tabs);
 }
 
@@ -238,7 +234,7 @@ async function twoLayouts(win, A, B) {
   view.focus("left");
   Assert.equal(win.gBrowser.selectedTab, a0, "A: the left pane is focused");
   a0.linkedBrowser.focus();
-  await until(() => win.document.activeElement === a0.linkedBrowser, "A: its page has focus");
+  await waitUntil(() => win.document.activeElement === a0.linkedBrowser, "A: its page has focus");
 
   live(win).switchTo({ id: B.id });
   const b0 = await startTab(win, B);
@@ -263,7 +259,7 @@ async function assertLive(win, tabs, what) {
   );
   Assert.equal(wrapper.tabs.length, tabs.length, `${what}: and nothing else`);
   Assert.ok(!wrapper.hidden, `${what}: the wrapper shows`);
-  await until(
+  await waitUntil(
     () => tabs.every((t) => t.linkedBrowser.docShellIsActive),
     `${what}: every pane's docshell is active`,
   );
@@ -276,7 +272,7 @@ add_task(async function each_workspace_keeps_its_panes_and_focus_across_switches
   const { a, b } = await twoLayouts(win, A, B);
   const [a0] = a;
   const [, b1] = b;
-  await until(() => b.every((t) => rect(win, t).width > 100), "B is laid out");
+  await waitUntil(() => b.every((t) => rect(win, t).width > 100), "B is laid out");
   const bRects = await drawnRects(win, b, "B's panes");
 
   await press(win, "(", A);
@@ -288,8 +284,11 @@ add_task(async function each_workspace_keeps_its_panes_and_focus_across_switches
     b.every((t) => t.hidden) && /** @type {MozTabSplitViewWrapper} */ (b[0].splitview).hidden,
     "B's split hides as a whole",
   );
-  await until(() => win.document.activeElement === a0.linkedBrowser, "A's focused page has focus");
-  await until(() => a.every((t) => rect(win, t).width > 100), "A is laid out");
+  await waitUntil(
+    () => win.document.activeElement === a0.linkedBrowser,
+    "A's focused page has focus",
+  );
+  await waitUntil(() => a.every((t) => rect(win, t).width > 100), "A is laid out");
   const aRects = await drawnRects(win, a, "A's panes");
   Assert.ok(
     aRects[0].height > aRects[1].height + 100 && Math.abs(aRects[1].left - aRects[2].left) <= 1,
@@ -300,16 +299,19 @@ add_task(async function each_workspace_keeps_its_panes_and_focus_across_switches
   Assert.deepEqual(names(shown(win).tabs), names(b), "B's two panes are unaffected");
   Assert.equal(shown(win).focus, b1, "and keep their focus");
   Assert.equal(win.gBrowser.selectedTab, b1, "B's focused tab is selected");
-  await until(() => win.document.activeElement === b1.linkedBrowser, "B's focused page has focus");
+  await waitUntil(
+    () => win.document.activeElement === b1.linkedBrowser,
+    "B's focused page has focus",
+  );
   await assertLive(win, b, "B");
   Assert.ok(
     a.every((t) => t.hidden),
     "A's tabs hide",
   );
-  await until(() => near(rects(win, b), bRects), "B's rectangles are back (±1 px)");
+  await waitUntil(() => near(rects(win, b), bRects), "B's rectangles are back (±1 px)");
 
   await press(win, "(", A);
-  await until(() => near(rects(win, a), aRects), "A's rectangles are back too (±1 px)");
+  await waitUntil(() => near(rects(win, a), aRects), "A's rectangles are back too (±1 px)");
   Assert.equal(win.gBrowser.selectedTab, a0, "and A's focus");
 
   await BrowserTestUtils.closeWindow(win);
@@ -321,14 +323,14 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
   const w1 = await openWindow();
   const { a, b } = await twoLayouts(w1, A, B);
   live(w1).switchTo({ id: A.id });
-  await until(() => w1.gBrowser.selectedTab === a[0], "A shows, its left pane focused");
-  await until(() => a.every((t) => rect(w1, t).width > 100), "A is laid out");
+  await waitUntil(() => w1.gBrowser.selectedTab === a[0], "A shows, its left pane focused");
+  await waitUntil(() => a.every((t) => rect(w1, t).width > 100), "A is laid out");
   const aRects = await drawnRects(w1, a, "A's panes");
   live(w1).switchTo({ id: B.id });
-  await until(() => b.every((t) => rect(w1, t).width > 100), "B is laid out");
+  await waitUntil(() => b.every((t) => rect(w1, t).width > 100), "B is laid out");
   const bRects = await drawnRects(w1, b, "B's panes");
   live(w1).switchTo({ id: A.id });
-  await until(() => w1.gBrowser.selectedTab === a[0], "A shows again; B is parked");
+  await waitUntil(() => w1.gBrowser.selectedTab === a[0], "A shows again; B is parked");
 
   const uuid = (/** @type {MozTabbrowserTab} */ t) =>
     SessionStore.getCustomTabValue(t, "vimma-tab");
@@ -360,7 +362,7 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
   Assert.equal(shown(w2).focus, ra[0], "with its left pane focused");
   Assert.equal(w2.gBrowser.selectedTab, ra[0], "and selected");
   await assertLive(w2, ra, "restored A");
-  await until(() => near(rects(w2, ra), aRects), "A's rectangles (±1 px)").catch((e) => {
+  await waitUntil(() => near(rects(w2, ra), aRects), "A's rectangles (±1 px)").catch((e) => {
     info(`A's rectangles: saved ${JSON.stringify(aRects)}, now ${JSON.stringify(rects(w2, ra))}`);
     info(`w1 when saved: ${w1Geometry}`);
     info(`w2 now: ${geometry(w2)}`);
@@ -372,7 +374,7 @@ add_task(async function a_session_restore_brings_back_every_workspaces_layout_an
   Assert.equal(shown(w2).focus, rb[1], "with its lower pane focused");
   Assert.equal(w2.gBrowser.selectedTab, rb[1], "and selected");
   await assertLive(w2, rb, "restored B");
-  await until(() => near(rects(w2, rb), bRects), "B's rectangles (±1 px)");
+  await waitUntil(() => near(rects(w2, rb), bRects), "B's rectangles (±1 px)");
   Assert.ok(
     ra.every((t) => t.hidden),
     "A's split is hidden",
@@ -398,7 +400,7 @@ add_task(async function a_tab_picked_from_outside_the_split_shows_alone_and_the_
   const a2 = await page(win, "a2");
   Assert.ok(view.split("vertical", { tab: a1 }).ok, "A: start | a1, a1 focused");
   await assertLive(win, [a0, a1], "the split");
-  await until(() => rect(win, a1).width > 100, "laid out");
+  await waitUntil(() => rect(win, a1).width > 100, "laid out");
   const before = rects(win, [a0, a1]);
 
   // As the picker, ctrl+tab or switch-to-tab would: a tab of A that no pane shows.
@@ -409,11 +411,11 @@ add_task(async function a_tab_picked_from_outside_the_split_shows_alone_and_the_
   Assert.equal(gB.selectedTab, a2, "a2 is selected");
   Assert.ok(!a2.splitview, "a2 joined no split");
   Assert.ok(a1.splitview && a1.splitview === a0.splitview, "the split's tabs stay together");
-  await until(
+  await waitUntil(
     () => !a0.linkedBrowser.docShellIsActive && !a1.linkedBrowser.docShellIsActive,
     "the hidden panes' docshells go inactive",
   );
-  await until(() => rect(win, a2).width > rect(win, a1).width, "a2 fills the content area");
+  await waitUntil(() => rect(win, a2).width > rect(win, a1).width, "a2 fills the content area");
 
   // Picking a pane's tab brings the whole view back, focused there, at its sizes.
   gB.selectedTab = a0;
@@ -421,7 +423,7 @@ add_task(async function a_tab_picked_from_outside_the_split_shows_alone_and_the_
   Assert.equal(shown(win).focus, a0, "focused on a0's pane");
   await assertLive(win, [a0, a1], "the view back");
   // Across: Firefox shows the bookmarks toolbar over a new-tab page (a0), which moves the top.
-  await until(
+  await waitUntil(
     () =>
       rects(win, [a0, a1]).every(
         (r, i) =>
@@ -445,7 +447,7 @@ add_task(async function a_tab_picked_from_outside_the_split_shows_alone_and_the_
     Math.max(gB.tabs.indexOf(a0), gB.tabs.indexOf(a1)) + 1,
     "the new tab sits right after the split's tabs",
   );
-  await until(() => rect(win, beside).width > rect(win, a1).width, "it fills the content area");
+  await waitUntil(() => rect(win, beside).width > rect(win, a1).width, "it fills the content area");
   gB.selectedTab = a1;
   Assert.ok(!isHiddenView(win), "a split tab brings the split back");
   await assertLive(win, [a0, a1], "the split after a new tab");
@@ -466,7 +468,7 @@ add_task(async function a_tab_picked_from_outside_the_split_shows_alone_and_the_
 
   // Another workspace's tab switches workspaces (m3 2b); A's tree is left as it was.
   gB.selectedTab = b0;
-  await until(() => live(win).model.active === B.id, "selecting b0 switches to B");
+  await waitUntil(() => live(win).model.active === B.id, "selecting b0 switches to B");
   Assert.equal(view.panes, null, "B shows one pane");
   Assert.ok(!b0.splitview, "b0 joined no split");
   await press(win, "(", A);
@@ -504,7 +506,7 @@ add_task(async function a_session_restore_keeps_a_hidden_view_hidden() {
   const a1 = await page(w1, "ha1");
   const a2 = await page(w1, "ha2");
   Assert.ok(view(w1).split("vertical", { tab: a1 }).ok, "A: start | ha1");
-  await until(() => rect(w1, a1).width > 100, "laid out");
+  await waitUntil(() => rect(w1, a1).width > 100, "laid out");
   const before = rects(w1, [a0, a1]);
   w1.gBrowser.selectedTab = a2;
   Assert.ok(isHiddenView(w1), "ha2 alone, the view hidden");
@@ -530,14 +532,14 @@ add_task(async function a_session_restore_keeps_a_hidden_view_hidden() {
   const byUuid = (/** @type {string} */ u) => w2.gBrowser.tabs.find((t) => uuid(t) === u);
   // The restore is done (SSWindowRestored): every saved tab is back.
   const [r0, r1, r2] = /** @type {MozTabbrowserTab[]} */ (ids.map(byUuid));
-  await until(() => !!view(w2).panes, "the tree is restored");
+  await waitUntil(() => !!view(w2).panes, "the tree is restored");
   Assert.equal(w2.gBrowser.selectedTab, r2, "ha2 is selected, alone");
   Assert.ok(isHiddenView(w2), "the view is restored hidden");
   Assert.deepEqual(names(shown(w2).tabs), names([r0, r1]), "with its panes");
   w2.gBrowser.selectedTab = r1;
   Assert.ok(!isHiddenView(w2), "picking ha1 shows it");
   await assertLive(w2, [r0, r1], "the restored view");
-  await until(
+  await waitUntil(
     () =>
       rects(w2, [r0, r1]).every(
         (r, i) =>

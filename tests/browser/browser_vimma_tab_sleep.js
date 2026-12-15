@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 // Splits, a private window and a held download: past the default timeout on a busy runner.
 requestLongerTimeout(2);
@@ -45,11 +45,6 @@ const configFile = PathUtils.join(dir, "config.toml");
 const saveDir = PathUtils.join(dir, "downloads");
 
 /** @typedef {MozTabbrowserTab} Tab */
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
 
 /** @param {BrowserWindow} [win] */
 function nextFrame(win = window) {
@@ -100,7 +95,7 @@ async function background(url, win = window) {
   const t = /** @type {Tab} */ (BrowserTestUtils.addTab(win.gBrowser, url));
   opened.push(t);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
-  await until(() => !t.hasAttribute("busy"), "the tab is done loading");
+  await waitUntil(() => !t.hasAttribute("busy"), "the tab is done loading");
   return t;
 }
 
@@ -182,7 +177,10 @@ add_task(async function selecting_a_sleeping_tab_restores_its_page() {
   Assert.ok(t, "the tab the last task put to sleep");
   const tab = /** @type {Tab} */ (t);
   await BrowserTestUtils.switchTab(gBrowser, tab);
-  await until(() => !asleep(tab) && !tab.hasAttribute("pending"), "selecting it loads it again");
+  await waitUntil(
+    () => !asleep(tab) && !tab.hasAttribute("pending"),
+    "selecting it loads it again",
+  );
   await TestUtils.waitForCondition(
     () => readLong(tab).then((r) => r?.y === 1200 && r.text === "kept"),
     "at 1200 with its typed text",
@@ -199,7 +197,7 @@ add_task(async function the_selected_tab_and_every_pane_of_the_shown_split_stay_
     view().showTabs(/** @type {SplitTab[]} */ ([a, b, c]), /** @type {SplitTab} */ (a)).ok,
     "a | b | c",
   );
-  await until(() => view().panes && !view().hidden, "the split shows");
+  await waitUntil(() => view().panes && !view().hidden, "the split shows");
   view().zoom();
   await nextFrame();
   const events = discards();
@@ -210,7 +208,7 @@ add_task(async function the_selected_tab_and_every_pane_of_the_shown_split_stay_
   Assert.ok(!asleep(b) && !asleep(c), "zoomed-away panes stay loaded too");
   view().zoom();
   closeOpened();
-  await until(() => !view().panes, "no split left");
+  await waitUntil(() => !view().panes, "no split left");
 });
 
 add_task(async function a_pane_watched_without_focus_sleeps_only_after_its_split_is_hidden() {
@@ -222,12 +220,12 @@ add_task(async function a_pane_watched_without_focus_sleeps_only_after_its_split
     view().showTabs(/** @type {SplitTab[]} */ ([a, b]), /** @type {SplitTab} */ (a)).ok,
     "a | b, focus on a",
   );
-  await until(() => view().panes && !view().hidden, "the split shows");
+  await waitUntil(() => view().panes && !view().hidden, "the split shows");
   // b is watched without focus for three hours: its lastAccessed stays at the start.
   const watched = Date.now() + 3 * HOUR;
   await TabSleep._check(watched);
   await BrowserTestUtils.switchTab(gBrowser, c);
-  await until(() => view().hidden, "c shows alone, the split hidden");
+  await waitUntil(() => view().hidden, "c shows alone, the split hidden");
   Assert.deepEqual(
     await TabSleep._check(watched + 10 * 60_000),
     [],
@@ -241,19 +239,19 @@ add_task(async function a_pane_watched_without_focus_sleeps_only_after_its_split
   Assert.ok(asleep(a) && asleep(b), "both are discarded");
   Assert.ok(view().hidden, "the split is still a hidden view");
   gBrowser.selectedTab = b;
-  await until(() => !view().hidden && view().panes, "selecting b shows the split");
-  await until(
+  await waitUntil(() => !view().hidden && view().panes, "selecting b shows the split");
+  await waitUntil(
     () => !asleep(a) && !asleep(b) && !a.hasAttribute("pending") && !b.hasAttribute("pending"),
     "both panes load again",
   );
-  await until(
+  await waitUntil(
     () =>
       a.linkedBrowser.currentURI.spec === `${PAGE}?a` &&
       b.linkedBrowser.currentURI.spec === `${PAGE}?b`,
     "with their pages",
   );
   closeOpened();
-  await until(() => !view().panes, "no split left");
+  await waitUntil(() => !view().panes, "no split left");
 });
 
 add_task(async function pinned_sound_and_private_tabs_stay_loaded() {
@@ -347,7 +345,7 @@ add_task(async function sleep_after_zero_stops_the_check_and_a_new_value_starts_
 add_task(async function the_interval_set_by_vimma_tabs_sleepCheckMs_runs_a_check() {
   const before = TabSleep.checks;
   await SpecialPowers.pushPrefEnv({ set: [[CHECK_MS, 100]] });
-  await until(() => TabSleep.checks >= before + 2, "the check runs on its own, more than once");
+  await waitUntil(() => TabSleep.checks >= before + 2, "the check runs on its own, more than once");
   await SpecialPowers.popPrefEnv();
 });
 

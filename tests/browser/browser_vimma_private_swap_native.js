@@ -10,6 +10,7 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
 const { PrivateSwap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/private-swap.mjs",
 );
@@ -29,16 +30,10 @@ const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 );
 
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 const PICKER_ID = "vimma-workspace-picker";
 /** The normal window's frame before any switch. */
 const FRAME = { x: 40, y: 60, width: 900, height: 700 };
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 25, 200);
-}
 
 /** Every open private window. */
 function privateWindows() {
@@ -83,7 +78,7 @@ const stateKeys = () =>
 async function place(win, f) {
   win.moveTo(f.x, f.y);
   win.resizeTo(f.width, f.height);
-  await until(
+  await waitUntil(
     () => JSON.stringify(frameOf(win)) === JSON.stringify(f),
     `the window is at ${JSON.stringify(f)}`,
   );
@@ -160,7 +155,10 @@ async function enter(from = window) {
   const opened = privateWindows().length ? null : BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true }, from);
   const priv = opened ? await opened : privateWindows()[0];
-  await until(() => hidden(from) && !hidden(priv), "private is shown in the normal window's place");
+  await waitUntil(
+    () => hidden(from) && !hidden(priv),
+    "private is shown in the normal window's place",
+  );
   // The swap ends with its frame check, a turn after the show (decision 9): nothing may move the
   // window before it, as a swap that waited for its page shows from a timer or an IPC reply.
   await turns();
@@ -201,7 +199,7 @@ add_task(async function entering_shows_private_at_the_frame_and_every_way_back_s
         prefix("w", {}, priv);
         const rows = () =>
           priv.document.getElementById(PICKER_ID)?.querySelectorAll(".vimma-picker-row");
-        await until(() => (rows()?.length ?? 0) > 1, "the picker opens in private");
+        await waitUntil(() => (rows()?.length ?? 0) > 1, "the picker opens in private");
         EventUtils.synthesizeKey("k", {}, priv);
         EventUtils.synthesizeKey("KEY_Enter", {}, priv);
       },
@@ -215,7 +213,7 @@ add_task(async function entering_shows_private_at_the_frame_and_every_way_back_s
     await SimpleTest.promiseFocus(priv);
     log.length = 0;
     await press();
-    await until(() => hidden(priv) && !hidden(window), `${name}: normal is back in place`);
+    await waitUntil(() => hidden(priv) && !hidden(window), `${name}: normal is back in place`);
     Assert.deepEqual(frameOf(window), moved, `${name}: at the private window's new frame`);
     Assert.deepEqual(
       log.map((e) => [e.win === window ? "normal" : "private", e.visible]),
@@ -245,28 +243,31 @@ add_task(async function a_zoomed_window_hands_its_zoom_and_its_restored_frame_on
   root.setAttribute("width", `${FRAME.width - (window.outerWidth - window.innerWidth)}`);
   root.setAttribute("height", `${FRAME.height - (window.outerHeight - window.innerHeight)}`);
   window.maximize();
-  await until(() => window.windowState === window.STATE_MAXIMIZED, "the normal window is zoomed");
+  await waitUntil(
+    () => window.windowState === window.STATE_MAXIMIZED,
+    "the normal window is zoomed",
+  );
   Assert.notDeepEqual(frameOf(window), FRAME, "zoomed, the frame differs from the restored one");
   const priv = await enter();
-  await until(() => priv.windowState === priv.STATE_MAXIMIZED, "private is zoomed too");
+  await waitUntil(() => priv.windowState === priv.STATE_MAXIMIZED, "private is zoomed too");
   priv.restore();
-  await until(() => priv.windowState === priv.STATE_NORMAL, "private un-zoomed");
-  await until(
+  await waitUntil(() => priv.windowState === priv.STATE_NORMAL, "private un-zoomed");
+  await waitUntil(
     () => JSON.stringify(frameOf(priv)) === JSON.stringify(FRAME),
     "un-zoomed, private goes to the normal window's restored frame",
   );
   priv.maximize();
-  await until(() => priv.windowState === priv.STATE_MAXIMIZED, "private zoomed again");
+  await waitUntil(() => priv.windowState === priv.STATE_MAXIMIZED, "private zoomed again");
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => hidden(priv) && !hidden(window), "back");
+  await waitUntil(() => hidden(priv) && !hidden(window), "back");
   Assert.strictEqual(
     window.windowState,
     window.STATE_MAXIMIZED,
     "the normal window is zoomed again",
   );
   window.restore();
-  await until(() => window.windowState === window.STATE_NORMAL, "un-zoomed");
+  await waitUntil(() => window.windowState === window.STATE_NORMAL, "un-zoomed");
 });
 
 add_task(async function a_window_shown_at_another_size_is_active_and_laid_out_when_shown() {
@@ -402,7 +403,7 @@ add_task(async function closing_the_private_window_any_way_brings_normal_back_fi
     } else {
       await SimpleTest.promiseFocus(priv);
       prefix("D", { shiftKey: true }, priv);
-      await until(() => priv.document.getElementById(PROMPT_ID)?.hidden === false, "y/N");
+      await waitUntil(() => priv.document.getElementById(PROMPT_ID)?.hidden === false, "y/N");
       EventUtils.synthesizeKey("y", {}, priv);
     }
     await unloaded;
@@ -474,7 +475,7 @@ add_task(async function a_failed_swap_shows_both_windows_and_says_so_once() {
   const priv = await enter();
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => hidden(priv), "private is hidden");
+  await waitUntil(() => hidden(priv), "private is hidden");
   priv.moveTo = () => {
     throw new Error("a broken window");
   };
@@ -488,22 +489,19 @@ add_task(async function a_failed_swap_shows_both_windows_and_says_so_once() {
   storage.addLogEventListener(onLog, Services.scriptSecurityManager.getSystemPrincipal());
   await SimpleTest.promiseFocus(window);
   prefix("P", { shiftKey: true });
-  await until(() => !hidden(priv), "private is shown again");
+  await waitUntil(() => !hidden(priv), "private is shown again");
   Assert.ok(!hidden(window), "the normal window is never left hidden");
   Assert.strictEqual(NativeSwap._pair, null, "the pair is forgotten");
-  await until(
-    () => priv.document.getElementById(NOTICE_ID)?.textContent.includes(SWAP_FAILED),
-    "the notice says so",
-  );
+  await waitUntil(() => shownNoticeText(priv).includes(SWAP_FAILED), "the notice says so");
   // Window placement until the next config reload: no more visibility writes.
   Reflect.deleteProperty(priv, "moveTo");
   const count = log.length;
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back as a window");
+  await waitUntil(() => Services.focus.activeWindow === window, "back as a window");
   await SimpleTest.promiseFocus(window);
   prefix("P", { shiftKey: true });
-  await until(() => Services.focus.activeWindow === priv, "and there as a window");
+  await waitUntil(() => Services.focus.activeWindow === priv, "and there as a window");
   Assert.equal(log.length, count, "no further swap");
   Assert.equal(
     (await AboutVimma.collect(window)).windowManager,
@@ -524,10 +522,10 @@ add_task(async function placement_window_hides_nothing() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => Services.focus.activeWindow === priv, "private is focused as a window");
+  await waitUntil(() => Services.focus.activeWindow === priv, "private is focused as a window");
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back as a window");
+  await waitUntil(() => Services.focus.activeWindow === window, "back as a window");
   Assert.deepEqual(log, [], "no visibility write at all");
   Assert.equal(
     (await AboutVimma.collect(window)).windowManager,
@@ -553,7 +551,7 @@ add_task(async function nothing_is_written_to_the_profile() {
   const priv = await enter();
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => hidden(priv), "back");
+  await waitUntil(() => hidden(priv), "back");
   // And past it again: a write the swap itself scheduled would land by now.
   await new Promise((r) => setTimeout(r, 2000));
   Assert.deepEqual(names(), before, "the profile directory has no new file");
@@ -566,7 +564,7 @@ add_task(async function nothing_is_written_to_the_profile() {
 async function leave(priv) {
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => hidden(priv) && !hidden(window), "back to the normal window");
+  await waitUntil(() => hidden(priv) && !hidden(window), "back to the normal window");
   await turns();
 }
 
@@ -590,9 +588,6 @@ async function turns() {
     await new Promise((r) => Services.tm.dispatchToMainThread(() => r(undefined)));
 }
 
-/** @param {Window} win */
-const notice = (win) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
-
 add_task(async function placement_window_from_a_reload_shows_a_hidden_private_window() {
   await start();
   const priv = await enter();
@@ -606,7 +601,7 @@ add_task(async function placement_window_from_a_reload_shows_a_hidden_private_wi
   await turns();
   Assert.equal(Services.focus.activeWindow, window, "the normal window stays in front");
   prefix("P", { shiftKey: true });
-  await until(() => Services.focus.activeWindow === priv, "the private workspace is there");
+  await waitUntil(() => Services.focus.activeWindow === priv, "the private workspace is there");
   Assert.equal(privateWindows().length, 1, "the same private window, no new one");
   PrivateSwap.configure("swap");
 });
@@ -638,7 +633,7 @@ add_task(async function a_pop_up_never_swaps_or_hides() {
   log.length = 0;
   await SimpleTest.promiseFocus(popup);
   prefix("P", { shiftKey: true }, popup);
-  await until(() => !hidden(priv), "the private workspace is shown, as a window");
+  await waitUntil(() => !hidden(priv), "the private workspace is shown, as a window");
   Assert.deepEqual(writes(popup), [], "the pop-up is never hidden");
   Assert.ok(!hidden(window), "nor is the normal window");
   Assert.strictEqual(NativeSwap._pair, null, "no pair with a pop-up");
@@ -661,7 +656,7 @@ add_task(async function the_slot_is_the_last_swaps_frame() {
   };
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => !hidden(second), "the second window is shown");
+  await waitUntil(() => !hidden(second), "the second window is shown");
   Assert.deepEqual(frameOf(second), other, "at the private window's frame, the slot's");
   await BrowserTestUtils.closeWindow(second);
 });
@@ -675,8 +670,8 @@ add_task(async function a_frame_that_does_not_apply_fails_the_swap() {
   priv.resizeTo = () => {};
   await SimpleTest.promiseFocus(window);
   prefix("P", { shiftKey: true });
-  await until(() => !hidden(window) && !hidden(priv), "both windows are shown");
-  await until(() => notice(priv).includes(SWAP_FAILED), "the notice says so");
+  await waitUntil(() => !hidden(window) && !hidden(priv), "both windows are shown");
+  await waitUntil(() => shownNoticeText(priv).includes(SWAP_FAILED), "the notice says so");
   Assert.strictEqual(NativeSwap._pair, null, "the pair is forgotten");
   Reflect.deleteProperty(priv, "resizeTo");
 });
@@ -684,20 +679,23 @@ add_task(async function a_frame_that_does_not_apply_fails_the_swap() {
 add_task(async function a_fullscreen_window_is_never_hidden() {
   await start();
   window.fullScreen = true;
-  await until(() => window.windowState === window.STATE_FULLSCREEN, "the normal window is full");
+  await waitUntil(
+    () => window.windowState === window.STATE_FULLSCREEN,
+    "the normal window is full",
+  );
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => priv.fullScreen, "private gets a full screen of its own");
+  await waitUntil(() => priv.fullScreen, "private gets a full screen of its own");
   await turns();
   Assert.deepEqual(log, [], "nothing is hidden or shown");
   Assert.strictEqual(NativeSwap._pair, null, "no pair");
-  Assert.ok(!notice(priv).includes(SWAP_FAILED), "not a failure");
+  Assert.ok(!shownNoticeText(priv).includes(SWAP_FAILED), "not a failure");
   Assert.equal(NativeSwap.status, "none needed (macOS), private placement: swap", "swap stays on");
   priv.fullScreen = false;
   await BrowserTestUtils.closeWindow(priv);
   window.fullScreen = false;
-  await until(() => window.windowState !== window.STATE_FULLSCREEN, "the normal window leaves");
+  await waitUntil(() => window.windowState !== window.STATE_FULLSCREEN, "the normal window leaves");
 });
 
 add_task(async function going_back_before_a_new_window_starts_up_hides_nothing() {
@@ -707,7 +705,7 @@ add_task(async function going_back_before_a_new_window_starts_up_hides_nothing()
   // Back before the new window's delayed startup: its enter must not hide anything later.
   PrivateSwap.show(window);
   const priv = await opened;
-  await until(() => priv.gBrowserInit?.delayedStartupFinished, "the window started up");
+  await waitUntil(() => priv.gBrowserInit?.delayedStartupFinished, "the window started up");
   await turns();
   Assert.deepEqual(writes(window), [], "the normal window is never hidden");
   Assert.strictEqual(NativeSwap._pair, null, "no pair");
@@ -772,7 +770,7 @@ add_task(async function before_the_config_is_read_nothing_is_hidden() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => Services.focus.activeWindow === priv, "shown as a window");
+  await waitUntil(() => Services.focus.activeWindow === priv, "shown as a window");
   await turns();
   Assert.deepEqual(log, [], "no visibility write");
 });
@@ -794,7 +792,7 @@ add_task(async function a_reload_while_a_new_window_starts_up_hides_nothing() {
   // config.toml set to "window" before the new private window's delayed startup.
   PrivateSwap.configure("window");
   const priv = await opened;
-  await until(() => priv.gBrowserInit?.delayedStartupFinished, "the window started up");
+  await waitUntil(() => priv.gBrowserInit?.delayedStartupFinished, "the window started up");
   await turns();
   Assert.deepEqual(writes(window), [], "the normal window is never hidden");
   Assert.strictEqual(NativeSwap._pair, null, "no pair");

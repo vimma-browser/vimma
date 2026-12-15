@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, waitUntil -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -102,14 +102,6 @@ function ctrlW(key, mods = {}) {
   EventUtils.synthesizeKey(key, mods);
 }
 
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(undefined))));
 }
@@ -130,7 +122,7 @@ function notice() {
 async function split(key) {
   prefix(key);
   const tab = /** @type {SplitTab} */ (gBrowser.selectedTab);
-  await until(
+  await waitUntil(
     () =>
       tab.linkedBrowser.currentURI.spec === START &&
       tab.linkedBrowser.contentDocument?.readyState === "complete",
@@ -146,7 +138,7 @@ async function openPage(name) {
   );
   await recordPageKeys(tab.linkedBrowser);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -156,8 +148,8 @@ async function openPage(name) {
  */
 async function backTo(tab, times = 1) {
   for (let i = 0; i < times; i++) prefix("h");
-  await until(() => document.activeElement === tab.linkedBrowser, "focus is back on the page");
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus is back on the page");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
 }
 
 /** @param {MozTabbrowserTab} tab */
@@ -220,7 +212,7 @@ add_task(async function shift_l_swaps_the_focused_pane_right_and_focus_moves_wit
   Assert.ok(a.linkedBrowser.docShellIsActive && b.linkedBrowser.docShellIsActive, "both live");
   Assert.ok(a.linkedBrowser.currentURI.spec.startsWith(PAGE), "a kept its page");
 
-  await until(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
   ctrlW("H", { shiftKey: true });
   await nextFrame();
   Assert.deepEqual(paneTabs(), [a, b, c], "<C-w>H swaps it back");
@@ -235,7 +227,10 @@ add_task(async function r_enters_resize_mode_l_widens_esc_leaves_and_min_ratio_h
   const a = await openPage("a");
   prefix("r");
   Assert.notEqual(VimmaHost.status(window).mode, "resize", "one pane: no resize mode");
-  await until(() => notice()?.textContent === "Resize mode: only one pane", "a notice says why");
+  await waitUntil(
+    () => notice()?.textContent === "Resize mode: only one pane",
+    "a notice says why",
+  );
 
   await split("v");
   await backTo(a);
@@ -245,7 +240,7 @@ add_task(async function r_enters_resize_mode_l_widens_esc_leaves_and_min_ratio_h
 
   prefix("r");
   Assert.equal(VimmaHost.status(window).mode, "resize", "ctrl+b r enters resize mode");
-  await until(() => segText("mode") === "RESIZE", "the status bar says RESIZE");
+  await waitUntil(() => segText("mode") === "RESIZE", "the status bar says RESIZE");
 
   EventUtils.synthesizeKey("l");
   await nextFrame();
@@ -271,8 +266,8 @@ add_task(async function r_enters_resize_mode_l_widens_esc_leaves_and_min_ratio_h
   assertLayout("at MIN_RATIO");
 
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "Esc leaves resize mode");
-  await until(() => segText("mode") === "NORMAL", "the status bar says NORMAL");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "Esc leaves resize mode");
+  await waitUntil(() => segText("mode") === "NORMAL", "the status bar says NORMAL");
   Assert.deepEqual(await pageKeysThenZ(a), ["z"], "a's page saw none of the resize keys");
   await reset();
 });
@@ -313,7 +308,7 @@ add_task(async function a_restored_pane_tree_swaps_and_resizes() {
   await nextFrame();
   Assert.deepEqual(paneTabs(), [a, b], "the restored tree is shown");
   await focusContent(a.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "a is in normal mode");
 
   prefix("r");
   Assert.equal(VimmaHost.status(window).mode, "resize", "ctrl+b r works on the restored tree");
@@ -340,8 +335,8 @@ add_task(async function resize_mode_ends_when_the_last_pane_closes_or_the_split_
   Assert.equal(VimmaHost.status(window).mode, "resize", "ctrl+b r enters resize mode");
 
   gBrowser.removeTab(b);
-  await until(() => !view().panes, "one pane left");
-  await until(() => segText("mode") !== "RESIZE", "the status bar leaves RESIZE");
+  await waitUntil(() => !view().panes, "one pane left");
+  await waitUntil(() => segText("mode") !== "RESIZE", "the status bar leaves RESIZE");
   Assert.notEqual(VimmaHost.status(window).mode, "resize", "the last pane closed: mode over");
   await focusContent(a.linkedBrowser);
   await split("v");
@@ -353,11 +348,14 @@ add_task(async function resize_mode_ends_when_the_last_pane_closes_or_the_split_
   const c = /** @type {SplitTab} */ (BrowserTestUtils.addTab(gBrowser, `${PAGE}?c`));
   await BrowserTestUtils.browserLoaded(c.linkedBrowser);
   gBrowser.selectedTab = c;
-  await until(() => view().hidden, "picking another tab hides the split");
+  await waitUntil(() => view().hidden, "picking another tab hides the split");
   Assert.notEqual(VimmaHost.status(window).mode, "resize", "a hidden split: mode over");
   gBrowser.selectedTab = a;
-  await until(() => !view().hidden && !!view().panes, "the split shows again");
+  await waitUntil(() => !view().hidden && !!view().panes, "the split shows again");
   await focusContent(a.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "back in normal mode, not resize");
+  await waitUntil(
+    () => VimmaHost.status(window).mode === "normal",
+    "back in normal mode, not resize",
+  );
   await reset();
 });

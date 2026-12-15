@@ -9,7 +9,8 @@
 
 "use strict";
 
-/* global focusContent, recordPageKeys, pageKeys -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitUntil, shownNoticeText, shownPromptText
+   -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -72,7 +73,6 @@ const selected = () =>
   /** @type {HTMLElement} */ (shownPanel().querySelector("[role=option][aria-selected=true]"));
 /** The panel's header, which the open panel has; with none, text() throws, as before. */
 const header = () => /** @type {Element} */ (shownPanel().querySelector(".vimma-panel-header"));
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 registerCleanupFunction(async () => {
   PanelNumbers.set("absolute");
@@ -87,11 +87,6 @@ registerCleanupFunction(async () => {
     BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
   }
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 /**
  * ctrl+b, then `key`.
@@ -111,7 +106,7 @@ function toggleKey() {
 /** Focuses the selected page, once it has loaded, so keys reach it in normal mode. */
 async function focusPage() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
 }
 
@@ -119,7 +114,7 @@ async function focusPage() {
 async function openPanel() {
   await focusPage();
   toggleKey();
-  await until(isOpen, "ctrl+b b opens the side panel");
+  await waitUntil(isOpen, "ctrl+b b opens the side panel");
 }
 
 /**
@@ -131,7 +126,7 @@ async function openPage(query) {
   await SpecialPowers.spawn(tab.linkedBrowser, [query], (t) => {
     content.document.title = t;
   });
-  await until(() => tab.linkedBrowser.contentTitle === query, "the page has its title");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === query, "the page has its title");
   return tab;
 }
 
@@ -146,11 +141,11 @@ add_task(async function setup_two_workspaces() {
   await ww().ready;
   if (!def("alpha")) WorkspaceStore.newWorkspace("alpha");
   // docs/specs/vimma-mcp.md decision 8: the agent workspace too, last.
-  await until(() => ww().model.workspaces.length === 3, "main, alpha and agent");
+  await waitUntil(() => ww().model.workspaces.length === 3, "main, alpha and agent");
   ww().switchTo({ id: defId("alpha") });
   await openPage("alpha-one");
   ww().switchTo({ id: defId("main") });
-  await until(() => active() === defId("main"), "back in main");
+  await waitUntil(() => active() === defId("main"), "back in main");
   await openPage("main-two");
   await openPage("main-three");
 });
@@ -195,12 +190,15 @@ add_task(async function hidden_by_default_and_prefix_b_opens_it_on_the_left() {
   // Theme tokens, as the pickers: the panel takes --vimma-bg-dark.
   const bg = getComputedStyle(shownPanel()).backgroundColor;
   document.documentElement.style.setProperty("--vimma-bg-dark", "rgb(1, 2, 3)");
-  await until(() => getComputedStyle(shownPanel()).backgroundColor === "rgb(1, 2, 3)", "themed");
+  await waitUntil(
+    () => getComputedStyle(shownPanel()).backgroundColor === "rgb(1, 2, 3)",
+    "themed",
+  );
   document.documentElement.style.removeProperty("--vimma-bg-dark");
-  await until(() => getComputedStyle(shownPanel()).backgroundColor === bg, "and back");
+  await waitUntil(() => getComputedStyle(shownPanel()).backgroundColor === bg, "and back");
 
   toggleKey();
-  await until(() => !isOpen(), "ctrl+b b closes it again");
+  await waitUntil(() => !isOpen(), "ctrl+b b closes it again");
   Assert.equal(document.activeElement, gBrowser.selectedBrowser, "focus returns to the page");
 });
 
@@ -211,10 +209,10 @@ add_task(async function space_n_does_not_open_it_by_default() {
   EventUtils.synthesizeKey("n");
   // Then a key that does open it: had space n opened the panel, it would close it again.
   toggleKey();
-  await until(isOpen, "ctrl+b b opens the side panel");
+  await waitUntil(isOpen, "ctrl+b b opens the side panel");
   Assert.equal(VimmaHost.status(window).mode, "panel", "space n left it closed");
   toggleKey();
-  await until(() => !isOpen(), "ctrl+b b closes it");
+  await waitUntil(() => !isOpen(), "ctrl+b b closes it");
 });
 
 add_task(async function j_k_and_enter_select_a_tab_and_close() {
@@ -229,10 +227,13 @@ add_task(async function j_k_and_enter_select_a_tab_and_close() {
   for (let i = 0; i < n - 2; i++) EventUtils.synthesizeKey("j");
   Assert.equal(text(selected(), "title"), "main-two", "j moves down");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "Enter closes the panel");
+  await waitUntil(() => !isOpen(), "Enter closes the panel");
   Assert.equal(gBrowser.selectedTab.label, "main-two", "and selects the highlighted tab");
   // A tab switch ends asynchronously (AsyncTabSwitcher), and focus may move again then.
-  await until(() => document.activeElement === gBrowser.selectedBrowser, "focus is on its page");
+  await waitUntil(
+    () => document.activeElement === gBrowser.selectedBrowser,
+    "focus is on its page",
+  );
   Assert.deepEqual(ww().model.workspaces[0].tabs, main, "no tab moved or closed");
 });
 
@@ -243,11 +244,14 @@ add_task(async function a_count_and_enter_select_that_row_and_a_missing_one_says
   Assert.ok(isOpen(), "a lone digit waits for its key");
   Assert.deepEqual(VimmaHost.status(window).pending, ["9"], "the status bar shows the count");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText() === "no tab 9 in main", "a row that is not there is refused");
+  await waitUntil(
+    () => shownNoticeText() === "no tab 9 in main",
+    "a row that is not there is refused",
+  );
   Assert.ok(isOpen(), "and the panel stays open");
   EventUtils.synthesizeKey(String(rows().length));
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "a count and Enter close the panel");
+  await waitUntil(() => !isOpen(), "a count and Enter close the panel");
   Assert.equal(gBrowser.selectedTab.label, "main-three", "and select that row's tab");
   document.getElementById(NOTICE_ID)?.hidePopover();
 });
@@ -256,7 +260,7 @@ add_task(async function a_count_and_enter_select_that_row_and_a_missing_one_says
 add_task(async function counts_gg_and_G_move_the_highlight_past_row_nine() {
   const added = [];
   for (let i = 0; i < 9; i++) added.push(BrowserTestUtils.addTab(gBrowser, "about:blank"));
-  await until(() => tabsIn("main").length >= 12, "main has twelve tabs");
+  await waitUntil(() => tabsIn("main").length >= 12, "main has twelve tabs");
   await openPanel();
   const n = rows().length;
   const at = () => rows().indexOf(selected());
@@ -284,7 +288,7 @@ add_task(async function counts_gg_and_G_move_the_highlight_past_row_nine() {
   Assert.equal(at(), 10, "ctrl+d moves back down as far");
   Assert.ok(isOpen(), "moves keep the panel open");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
   for (const tab of added) BrowserTestUtils.removeTab(tab);
 });
 
@@ -298,7 +302,7 @@ add_task(async function relative_and_hybrid_numbers_count_from_the_highlight() {
   EventUtils.synthesizeKey("j");
   Assert.deepEqual(numbers().slice(0, 3), ["1", "0", "1"], "relative: the distance, 0 on it");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
   PanelNumbers.set("hybrid");
   await openPanel();
   EventUtils.synthesizeKey("g");
@@ -306,12 +310,12 @@ add_task(async function relative_and_hybrid_numbers_count_from_the_highlight() {
   EventUtils.synthesizeKey("j");
   Assert.deepEqual(numbers().slice(0, 3), ["1", "2", "1"], "hybrid: its own number on it");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
   PanelNumbers.set("absolute");
   await openPanel();
   Assert.deepEqual(numbers().slice(0, 3), ["1", "2", "3"], "absolute: the tab numbers");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
 });
 
 add_task(async function esc_and_prefix_b_close_and_keys_never_reach_the_page() {
@@ -321,15 +325,15 @@ add_task(async function esc_and_prefix_b_close_and_keys_never_reach_the_page() {
   await openPanel();
   EventUtils.synthesizeKey("q"); // unbound in panel mode: the panel's, not the page's
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
   await focusPage();
   prefix("b");
-  await until(isOpen, "prefix+b opens it");
+  await waitUntil(isOpen, "prefix+b opens it");
   prefix("b");
-  await until(() => !isOpen(), "prefix+b closes it");
+  await waitUntil(() => !isOpen(), "prefix+b closes it");
   await focusPage();
   EventUtils.synthesizeKey("z");
-  await until(async () => (await pageKeys(browser)).includes("z"), "z reaches the page");
+  await waitUntil(async () => (await pageKeys(browser)).includes("z"), "z reaches the page");
   Assert.deepEqual(await pageKeys(browser), ["z"], "the page saw none of the panel's keys");
   Assert.equal(gBrowser.tabs.length, count, "q closed no tab");
 });
@@ -337,18 +341,18 @@ add_task(async function esc_and_prefix_b_close_and_keys_never_reach_the_page() {
 add_task(async function next_workspace_re_renders_the_panel_for_the_next_workspace() {
   await openPanel();
   prefix(")", { shiftKey: true });
-  await until(() => active() === defId("alpha"), "ctrl+b ) switches to alpha");
-  await until(() => text(header(), "name").includes("2:alpha"), "the header follows");
+  await waitUntil(() => active() === defId("alpha"), "ctrl+b ) switches to alpha");
+  await waitUntil(() => text(header(), "name").includes("2:alpha"), "the header follows");
   Assert.ok(isOpen(), "the panel stays open");
-  await until(() => titles().includes("alpha-one"), "and lists alpha's tabs");
+  await waitUntil(() => titles().includes("alpha-one"), "and lists alpha's tabs");
   Assert.equal(rows().length, tabsIn("alpha").length, "only alpha's");
   Assert.stringContains(text(header(), "neighbours"), "main", "its neighbour is main");
   prefix("(", { shiftKey: true });
-  await until(() => active() === defId("main"), "ctrl+b ( goes back");
-  await until(() => titles().includes("main-two"), "and main's rows come back");
-  await until(() => shownPanel().contains(document.activeElement), "focus stays in the panel");
+  await waitUntil(() => active() === defId("main"), "ctrl+b ( goes back");
+  await waitUntil(() => titles().includes("main-two"), "and main's rows come back");
+  await waitUntil(() => shownPanel().contains(document.activeElement), "focus stays in the panel");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
 });
 
 add_task(async function a_tab_opened_while_open_gets_a_row() {
@@ -357,11 +361,11 @@ add_task(async function a_tab_opened_while_open_gets_a_row() {
   // A page opened in a new foreground tab (a link from another app, `vimma-ctl open`): the new
   // tab page's URL bar would close the panel (#1481, the next task).
   gBrowser.selectedTab = BrowserTestUtils.addTab(gBrowser, `${PAGE}?row`);
-  await until(() => rows().length === n + 1, "a new tab shows up as a row");
+  await waitUntil(() => rows().length === n + 1, "a new tab shows up as a row");
   Assert.ok(isOpen(), "the panel stays open");
   Assert.ok(rows()[n].classList.contains("vimma-panel-active"), "the new tab is the active one");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });
 
@@ -370,7 +374,7 @@ add_task(async function it_stays_leftmost_when_firefox_moves_its_sidebar_right()
   await openPanel();
   Assert.strictEqual(browserBoxOrder()[0], shownPanel(), "still the leftmost box");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   await SpecialPowers.popPrefEnv();
 });
 
@@ -389,22 +393,22 @@ add_task(async function x_closes_the_selected_tab_and_the_panel_stays_open_on_th
   // From the active row (x-four, the last), up to x-two.
   EventUtils.synthesizeKey("k");
   EventUtils.synthesizeKey("k");
-  await until(() => text(selected(), "title") === "x-two", "x-two is highlighted");
+  await waitUntil(() => text(selected(), "title") === "x-two", "x-two is highlighted");
   const n = rows().length;
   EventUtils.synthesizeKey("x");
-  await until(() => !opened[1].isConnected, "x closed x-two's tab");
-  await until(() => rows().length === n - 1, "its row is gone");
+  await waitUntil(() => !opened[1].isConnected, "x closed x-two's tab");
+  await waitUntil(() => rows().length === n - 1, "its row is gone");
   Assert.ok(isOpen(), "the panel stays open");
   Assert.equal(at("x-two"), -1, "x-two is not listed");
   Assert.equal(text(selected(), "title"), "x-three", "the highlight is on the next row");
   Assert.ok(shownPanel().contains(document.activeElement), "the panel keeps focus");
 
   EventUtils.synthesizeKey("x");
-  await until(() => !opened[2].isConnected, "a second x closes x-three");
-  await until(() => text(selected(), "title") === "x-four", "the highlight moves on to x-four");
+  await waitUntil(() => !opened[2].isConnected, "a second x closes x-three");
+  await waitUntil(() => text(selected(), "title") === "x-four", "the highlight moves on to x-four");
   EventUtils.synthesizeKey("x");
-  await until(() => !opened[3].isConnected, "a third x closes the last row's tab, x-four");
-  await until(() => text(selected(), "title") === "x-one", "the highlight goes back a row");
+  await waitUntil(() => !opened[3].isConnected, "a third x closes the last row's tab, x-four");
+  await waitUntil(() => text(selected(), "title") === "x-one", "the highlight goes back a row");
   Assert.ok(isOpen(), "still open");
 
   // ctrl+shift+t: Firefox's reopen, which panel mode would otherwise consume.
@@ -415,14 +419,14 @@ add_task(async function x_closes_the_selected_tab_and_the_panel_stays_open_on_th
   const back = /** @type {MozTabbrowserTab} */ ((await restored).target);
   Assert.stringContains(back.linkedBrowser.currentURI.spec, "x-four", "x-four reopens");
   // Its title was set by the test's script before; the reloaded page has its own.
-  await until(
+  await waitUntil(
     () => rows().some((r) => r.dataset.tabId === back.linkedPanel),
     "and gets its row back",
   );
   Assert.ok(isOpen(), "the panel is still open");
 
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   BrowserTestUtils.removeTab(back);
   BrowserTestUtils.removeTab(opened[0]);
 });
@@ -439,8 +443,6 @@ const shownPicker = () => /** @type {HTMLDialogElement} */ (picker());
 const pickerSelected = () =>
   shownPicker().querySelector("[role=option][aria-selected=true] .vimma-picker-title")?.textContent;
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
-const promptText = () =>
-  document.getElementById(PROMPT_ID)?.querySelector(".vimma-cmdline-prompt")?.textContent ?? "";
 
 /**
  * m on the row titled `title`: the panel closes and the workspace picker opens.
@@ -451,10 +453,10 @@ async function moveFromPanel(title) {
   while (text(selected(), "title") !== title) {
     const before = text(selected(), "title");
     EventUtils.synthesizeKey("k");
-    await until(() => text(selected(), "title") !== before, `up from ${before}`);
+    await waitUntil(() => text(selected(), "title") !== before, `up from ${before}`);
   }
   EventUtils.synthesizeKey("m");
-  await until(pickerOpen, "m opens the workspace picker");
+  await waitUntil(pickerOpen, "m opens the workspace picker");
   Assert.ok(!isOpen(), "the side panel has closed");
   // The picker has its heading; a missing one throws, as before.
   const heading = /** @type {Element} */ (shownPicker().querySelector("h1"));
@@ -469,25 +471,25 @@ add_task(async function m_moves_the_highlighted_background_tab_to_the_workspace_
   // Esc in the picker moves nothing.
   await moveFromPanel("m-background");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !pickerOpen(), "Esc closes the picker");
+  await waitUntil(() => !pickerOpen(), "Esc closes the picker");
   Assert.ok(bg.isConnected, "the tab stays");
   Assert.ok(tabsIn("main").includes(ww().idOf(bg)), "in main");
 
   // The tab's own workspace is refused without asking.
   await moveFromPanel("m-background");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => /already in "main"/.test(noticeText()), "already there");
+  await waitUntil(() => /already in "main"/.test(shownNoticeText()), "already there");
   Assert.ok(!promptOpen(), "nothing to confirm");
 
   await moveFromPanel("m-background");
   while (pickerSelected() !== "alpha") EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(promptOpen, "Enter asks first");
-  Assert.ok(/"alpha"/.test(promptText()), "naming the target");
-  Assert.ok(/history/.test(promptText()), "warning that the history stays behind");
+  await waitUntil(promptOpen, "Enter asks first");
+  Assert.ok(/"alpha"/.test(shownPromptText()), "naming the target");
+  Assert.ok(/history/.test(shownPromptText()), "warning that the history stays behind");
   EventUtils.synthesizeKey("y");
-  await until(() => !bg.isConnected, "y moves it: the original closes");
-  await until(
+  await waitUntil(() => !bg.isConnected, "y moves it: the original closes");
+  await waitUntil(
     () =>
       tabsIn("alpha").some(
         (id) => ww().tabOf(id)?.linkedBrowser.currentURI.spec === `${PAGE}?m-background`,
@@ -496,7 +498,7 @@ add_task(async function m_moves_the_highlighted_background_tab_to_the_workspace_
   );
   Assert.equal(active(), main, "the window stays in main");
   Assert.equal(gBrowser.selectedTab, front, "the selected tab stays selected");
-  await until(() => /moved to "alpha"/.test(noticeText()), "the notice says where");
+  await waitUntil(() => /moved to "alpha"/.test(shownNoticeText()), "the notice says where");
   BrowserTestUtils.removeTab(front);
 });
 
@@ -506,11 +508,11 @@ add_task(async function a_stale_answer_moves_nothing_from_the_side_panel() {
   await moveFromPanel("m-stale");
   while (pickerSelected() !== "alpha") EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(promptOpen, "Enter asks");
+  await waitUntil(promptOpen, "Enter asks");
   // The tab goes before the answer: the y stood for it.
   BrowserTestUtils.removeTab(bg);
   EventUtils.synthesizeKey("y");
-  await until(() => /nothing was moved/.test(noticeText()), "the answer is refused");
+  await waitUntil(() => /nothing was moved/.test(shownNoticeText()), "the answer is refused");
   Assert.ok(
     !tabsIn("alpha").some(
       (id) => ww().tabOf(id)?.linkedBrowser.currentURI.spec === `${PAGE}?m-stale`,
@@ -529,9 +531,12 @@ add_task(async function x_never_closes_a_pinned_tab() {
   const other = await openPage("x-unpinned");
   await openPanel();
   Assert.ok(!titles().includes("x-pinned"), "the pinned tab has no row");
-  await until(() => text(selected(), "title") === "x-unpinned", "the active row is highlighted");
+  await waitUntil(
+    () => text(selected(), "title") === "x-unpinned",
+    "the active row is highlighted",
+  );
   EventUtils.synthesizeKey("x");
-  await until(() => !other.isConnected, "x closes the highlighted tab");
+  await waitUntil(() => !other.isConnected, "x closes the highlighted tab");
   Assert.ok(pinned.isConnected, "the pinned tab stays");
 
   // A row whose tab was pinned since the last render: refused with a notice, nothing closed.
@@ -544,11 +549,14 @@ add_task(async function x_never_closes_a_pinned_tab() {
   };
   const n = gBrowser.tabs.length;
   EventUtils.synthesizeKey("x");
-  await until(() => noticeText() === "pinned tab: unpin it to close it", "a notice says why");
+  await waitUntil(
+    () => shownNoticeText() === "pinned tab: unpin it to close it",
+    "a notice says why",
+  );
   Assert.equal(gBrowser.tabs.length, n, "no tab closed");
   Assert.ok(isOpen(), "the panel stays open");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   gBrowser.unpinTab(pinned);
   ww().unpinsPinnedTabs = true;
   BrowserTestUtils.removeTab(pinned);
@@ -569,13 +577,13 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
     await SpecialPowers.spawn(tab.linkedBrowser, [name], (t) => {
       content.document.title = t;
     });
-    await until(() => tab.linkedBrowser.contentTitle === name, "the page has its title");
+    await waitUntil(() => tab.linkedBrowser.contentTitle === name, "the page has its title");
     tabs.push(tab);
   }
   priv.gBrowser.selectedTab = tabs[0];
   // Firefox's "Unload Tab" (tab context menu): the browser goes lazy, its panel is gone.
   await priv.gBrowser.explicitUnloadTabs([tabs[1], tabs[2]]);
-  await until(() => !tabs[1].linkedPanel && !tabs[2].linkedPanel, "two tabs unloaded");
+  await waitUntil(() => !tabs[1].linkedPanel && !tabs[2].linkedPanel, "two tabs unloaded");
   // focusContent checks this window's focus; the private window is another.
   await SimpleTest.promiseFocus(priv.gBrowser.selectedBrowser);
   const privPanel = () =>
@@ -584,7 +592,7 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
   const privShown = () => /** @type {HTMLElement} */ (privPanel());
   EventUtils.synthesizeKey("b", { ctrlKey: true }, priv);
   EventUtils.synthesizeKey("b", {}, priv);
-  await until(() => privPanel() && !privShown().hidden, "ctrl+b b opens the private panel");
+  await waitUntil(() => privPanel() && !privShown().hidden, "ctrl+b b opens the private panel");
   const privRows = () => [
     .../** @type {NodeListOf<HTMLElement>} */ (privShown().querySelectorAll("[role=option]")),
   ];
@@ -604,7 +612,7 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
   for (let i = 0; i < 2; i++) EventUtils.synthesizeKey("j", {}, priv);
   Assert.equal(text(privSelected(), "title"), "Private three", "j reaches the third tab");
   EventUtils.synthesizeKey("KEY_Enter", {}, priv);
-  await until(() => priv.gBrowser.selectedTab === tabs[2], "Enter selects the third tab");
+  await waitUntil(() => priv.gBrowser.selectedTab === tabs[2], "Enter selects the third tab");
   Assert.ok(!tabs[1].linkedPanel, "the second stays unloaded");
   await BrowserTestUtils.closeWindow(priv);
   await SimpleTest.promiseFocus(window);
@@ -615,9 +623,9 @@ add_task(async function sidebar_command_opens_it() {
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString("sidebar");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(isOpen, ":sidebar opens the panel");
+  await waitUntil(isOpen, ":sidebar opens the panel");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
 });
 
 // #1481: a new tab opened from the panel focuses its URL bar, and what is typed there is the
@@ -640,8 +648,8 @@ add_task(async function a_new_tab_from_the_panel_types_in_its_url_bar() {
     await openPanel();
     const n = gBrowser.tabs.length;
     open();
-    await until(() => gBrowser.tabs.length === n + tabs, "a new tab opens, or none");
-    await until(() => gURLBar.focused, "its URL bar has focus");
+    await waitUntil(() => gBrowser.tabs.length === n + tabs, "a new tab opens, or none");
+    await waitUntil(() => gURLBar.focused, "its URL bar has focus");
     EventUtils.sendString("moz");
     Assert.ok(!pickerOpen(), "m opened no workspace picker");
     Assert.equal(gURLBar.value, "moz", "the URL bar has what was typed");

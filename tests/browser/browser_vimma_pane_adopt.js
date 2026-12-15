@@ -11,6 +11,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -52,11 +53,6 @@ function workspace(name) {
   return w;
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 /**
  * A browser window's workspaces once they are built, which openWindow waits for.
  * @param {BrowserWindow} win
@@ -69,7 +65,7 @@ async function openWindow() {
   // VimmaHost starts every new browser window's workspaces.
   const workspaces = () => /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win));
   await workspaces().ready;
-  await until(() => !!workspaces().model, "the new window has its workspaces");
+  await waitUntil(() => !!workspaces().model, "the new window has its workspaces");
   return win;
 }
 
@@ -80,8 +76,8 @@ async function openWindow() {
  */
 async function show(win, ws) {
   live(win).switchTo({ id: ws.id });
-  await until(() => live(win).model.active === ws.id, `${ws.name} shows`);
-  await until(() => win.gBrowser.selectedTab.userContextId === ws.userContextId, "its tab");
+  await waitUntil(() => live(win).model.active === ws.id, `${ws.name} shows`);
+  await waitUntil(() => win.gBrowser.selectedTab.userContextId === ws.userContextId, "its tab");
   return win.gBrowser.selectedTab;
 }
 
@@ -181,7 +177,7 @@ async function assertLive(win, tabs, what) {
     `${what}: one wrapper holds them`,
   );
   Assert.equal(wrapper?.tabs.length, tabs.length, `${what}: and nothing else`);
-  await until(
+  await waitUntil(
     () => tabs.every((t) => t.linkedBrowser.docShellIsActive),
     `${what}: every pane's docshell is active`,
   );
@@ -202,13 +198,13 @@ add_task(async function a_split_made_by_firefox_becomes_panes_the_keys_work_on()
   ).doCommand();
   const other = win.gBrowser.selectedTab;
   Assert.notEqual(other, a1, "Firefox opened and selected its second tab");
-  await until(() => shown(win).tabs.length === 2, "the split is adopted");
+  await waitUntil(() => shown(win).tabs.length === 2, "the split is adopted");
   Assert.deepEqual(shown(win).tabs, [a1, other], "its tabs side by side, in its order");
   Assert.equal(/** @type {PaneSplit} */ (panesOf(win).root).axis, "x", "as a row");
   Assert.equal(shown(win).focus, other, "focus on the selected tab");
   await assertLive(win, [a1, other], "adopted");
   const half = contentWidth(win) / 2;
-  await until(
+  await waitUntil(
     () =>
       Math.abs(rect(win, a1).width - half) <= 2 &&
       Math.abs(rect(win, other).width - half) <= 2 &&
@@ -217,13 +213,13 @@ add_task(async function a_split_made_by_firefox_becomes_panes_the_keys_work_on()
   );
 
   prefix(win, "h");
-  await until(() => win.gBrowser.selectedTab === a1, "ctrl+b h selects the left pane");
+  await waitUntil(() => win.gBrowser.selectedTab === a1, "ctrl+b h selects the left pane");
   Assert.equal(shown(win).focus, a1, "and focuses it");
   prefix(win, "z");
-  await until(() => !!panesOf(win).zoom, "ctrl+b z zooms it");
-  await until(() => Math.abs(rect(win, a1).width - 2 * half) <= 2, "to the whole width");
+  await waitUntil(() => !!panesOf(win).zoom, "ctrl+b z zooms it");
+  await waitUntil(() => Math.abs(rect(win, a1).width - 2 * half) <= 2, "to the whole width");
   prefix(win, "z");
-  await until(() => !panesOf(win).zoom, "and back");
+  await waitUntil(() => !panesOf(win).zoom, "and back");
 
   await show(win, B);
   Assert.equal(view(win).panes, null, "B has no panes");
@@ -254,19 +250,22 @@ add_task(async function an_extensions_split_keeps_its_shares_one_per_workspace_a
     win.document.getElementById(/** @type {string} */ (t1.linkedPanel))
   );
   panel.setAttribute("width", String(Math.round(width * 0.6)));
-  await until(() => shown(win).tabs.length === 2, "the extension's split is adopted");
+  await waitUntil(() => shown(win).tabs.length === 2, "the extension's split is adopted");
   Assert.equal(t1.splitview, wrapper, "into the same wrapper");
   Assert.deepEqual(shown(win).tabs, [t1, t2], "in its order");
   Assert.equal(shown(win).focus, t2, "focus on the selected tab");
   const ratios = /** @type {PaneSplit} */ (panesOf(win).root).ratios;
   Assert.ok(Math.abs(ratios[0] - 0.6) < 0.01, `the left share is the splitter's (${ratios[0]})`);
-  await until(
+  await waitUntil(
     () => Math.abs(rect(win, t1).width - rect(win, t2).width * 1.5) <= 3,
     "laid out at 60/40",
   );
 
   gBrowser.addTabSplitView([t3, t4], { insertBefore: t3 });
-  await until(() => !t3.splitview && !t4.splitview, "a second split in the workspace is undone");
+  await waitUntil(
+    () => !t3.splitview && !t4.splitview,
+    "a second split in the workspace is undone",
+  );
   Assert.equal(
     notice(win),
     "split undone: mark tabs in ctrl+b b for another split",
@@ -277,8 +276,8 @@ add_task(async function an_extensions_split_keeps_its_shares_one_per_workspace_a
 
   // Firefox's "separate tabs" (its tab context menu and footer run this).
   /** @type {MozTabSplitViewWrapper} */ (t2.splitview).unsplitTabs("menu_separate");
-  await until(() => view(win).panes === null, "a dissolved split closes its panes");
-  await until(() => !t1.splitview && !t2.splitview, "and stays dissolved");
+  await waitUntil(() => view(win).panes === null, "a dissolved split closes its panes");
+  await waitUntil(() => !t1.splitview && !t2.splitview, "and stays dissolved");
   Assert.equal(gBrowser.selectedTab, t2, "the selected tab stays");
   await BrowserTestUtils.closeWindow(win);
 });
@@ -296,7 +295,7 @@ add_task(async function a_split_across_workspaces_is_undone_with_a_notice() {
   Assert.ok(b1.hidden, "B's tab is hidden");
 
   gBrowser.addTabSplitView([a1, b1], { insertBefore: a1 });
-  await until(() => !a1.splitview && !b1.splitview, "the split across workspaces is undone");
+  await waitUntil(() => !a1.splitview && !b1.splitview, "the split across workspaces is undone");
   Assert.ok(notice(win)?.includes("different workspaces"), "the notice says why");
   Assert.equal(view(win).panes, null, "no panes");
   Assert.equal(workspaceOf(win, a1), A.id, "a1 stays in A");
@@ -314,7 +313,7 @@ add_task(async function a_restored_firefox_split_with_no_saved_panes_is_adopted(
   const r2 = await page(w1, "r2");
   w1.gBrowser.selectedTab = r2;
   w1.gBrowser.addTabSplitView([r1, r2], { insertBefore: r1 });
-  await until(() => shown(w1).tabs.length === 2, "adopted before the restart");
+  await waitUntil(() => shown(w1).tabs.length === 2, "adopted before the restart");
 
   await TabStateFlusher.flushWindow(w1);
   await TestUtils.waitForTick();
@@ -342,15 +341,15 @@ add_task(async function a_restored_firefox_split_with_no_saved_panes_is_adopted(
   await restored;
   const byQuery = (/** @type {string} */ q) =>
     w2.gBrowser.tabs.find((t) => t.linkedBrowser.currentURI.spec === `${PAGE}?${q}`);
-  await until(() => !!byQuery("r1") && !!byQuery("r2"), "both tabs are back");
+  await waitUntil(() => !!byQuery("r1") && !!byQuery("r2"), "both tabs are back");
   // Both found: the wait above saw them.
   const [s1, s2] = /** @type {MozTabbrowserTab[]} */ ([byQuery("r1"), byQuery("r2")]);
-  await until(() => shown(w2).tabs.length === 2, "the restored split is adopted");
+  await waitUntil(() => shown(w2).tabs.length === 2, "the restored split is adopted");
   Assert.deepEqual(shown(w2).tabs, [s1, s2], "in its order");
   Assert.equal(shown(w2).focus, s2, "focus on the selected tab");
   Assert.equal(w2.gBrowser.selectedTab, s2, "which stays selected");
   await assertLive(w2, [s1, s2], "restored");
   prefix(w2, "h");
-  await until(() => w2.gBrowser.selectedTab === s1, "ctrl+b h works on it");
+  await waitUntil(() => w2.gBrowser.selectedTab === s1, "ctrl+b h works on it");
   await BrowserTestUtils.closeWindow(w2);
 });
