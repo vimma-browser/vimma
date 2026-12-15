@@ -7,7 +7,7 @@
 // manager's list of logins may be drawn there. A manager may draw that list in the page's own
 // document (KeePassXC-Browser 1.10.4.1, content/autocomplete.js: a closed shadow root, not a
 // frame of its own), where it is page content to every agent tool. Only the user's key arms it (runners.mts, `login.fill`), never an agent or a page; the
-// agent commands read it (ctl/agent-commands.mjs).
+// agent commands read it (ctl/agent-commands.mts).
 //
 // It ends only where the list closes, or cannot have been drawn: an Esc that reached the page
 // (VimmaHost, behaviour 17), the user leaving the fields with a click or Tab (`leftByUser`, after

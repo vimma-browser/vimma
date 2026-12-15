@@ -257,7 +257,7 @@ security.md §13, among them `only_the_focused_frame_may_report` and
   and take the same path as typed ones. The e2e scenarios drive the browser this way. Test:
   `test_send_keys_reach_the_page` in
   [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js).
-- **Agents.** An agent's `vimma_keys` takes a different path: `ctl/agent-commands.mjs` calls core
+- **Agents.** An agent's `vimma_keys` takes a different path: `ctl/agent-commands.mts` calls core
   `parseAgentKeys` (`agent-keys.ts`), which parses the keys with a dispatcher of its own over the
   default keymap, never the user's, and keeps only whitelisted actions; `ctl/AgentDrive.sys.mts`
   then runs each step on the agent tab through `VimmaActors`, `AgentActors` and the tab's own

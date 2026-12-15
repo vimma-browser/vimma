@@ -110,7 +110,7 @@ nothing:
 process's name as `via` (`parent_name`: `/proc` on Linux, `/bin/ps` on macOS; it stands in for the
 client name only when the client gave none), `vimma-ctl`'s version and a session id unique
 to this process. These are labels for the question, never proof of identity. In the browser,
-`COMMANDS["agent-hello"]` in `ctl/agent-commands.mjs` registers the connection with
+`COMMANDS["agent-hello"]` in `ctl/agent-commands.mts` registers the connection with
 `AgentGate.connect` and answers with the agent workspace's name.
 
 Tests: `test_handshake` in [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js);
@@ -156,7 +156,7 @@ Every refusal outside the gate is written to `:mcp log` through `AgentGate.note`
 
 ## 5. The gate and the question
 
-`ask` in `agent-commands.mjs` calls `AgentGate.request` with the tool name, a plain-data
+`ask` in `agent-commands.mts` calls `AgentGate.request` with the tool name, a plain-data
 description of what the call touches, and `always` set for a submission or a payment. The gate
 (`host/AgentGate.sys.mts`) puts the rules in core's `AgentQueue`
 (`packages/vimma-core/src/agent/agent.ts`) and adds the clock:

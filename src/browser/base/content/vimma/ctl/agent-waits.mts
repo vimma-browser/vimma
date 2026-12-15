@@ -4,7 +4,7 @@
 
 // The agent commands' waits (docs/specs/vimma-mcp.md, decision 4): whether a page is loading,
 // a time limit for a step, and the raise of a tab's content process while a command works on it
-// (issue #605). This module asks nothing and finds no tab: agent-commands.mjs, which asks the
+// (issue #605). This module asks nothing and finds no tab: agent-commands.mts, which asks the
 // gate and holds the tab model, passes it the tab or its browser.
 
 import { AgentError } from "./agent-errors.mjs";

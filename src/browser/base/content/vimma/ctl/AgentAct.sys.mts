@@ -8,7 +8,7 @@
 // keeps the agent's elements apart from the user's hint mode (F4), described there with
 // sensitive fields' values left out (F6), labelled and written out by core (agent-act.ts),
 // inside the untrusted-content delimiters. Nothing on the page is touched: no element is
-// focused, clicked or changed, and the tab is never selected or shown. agent-commands.mjs asked
+// focused, clicked or changed, and the tab is never selected or shown. agent-commands.mts asked
 // first, and puts the labels into AgentDrive's store, where `f<label>` follows only links (F3).
 //
 // `activate` clicks one of those elements (F8-F11, F16; security.md M26, M28, M29): the frame's

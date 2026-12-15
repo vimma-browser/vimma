@@ -10,9 +10,9 @@ type GateQuestionEvent = Extract<GateEvent, { question: unknown }>;
 /** A call that ran under a grant. */
 type GateRanEvent = Extract<GateEvent, { kind: "ran" }>;
 
-/** Each agent command's result, as its handler gives it (ctl/agent-commands.mjs AgentResults). */
+/** Each agent command's result, as its handler gives it (ctl/agent-commands.mts AgentResults). */
 type AgentHandlerResults =
-  import("../../src/browser/base/content/vimma/ctl/agent-commands.mjs").AgentResults;
+  import("../../src/browser/base/content/vimma/ctl/agent-commands.mts").AgentResults;
 /** Every key of any member of a union. */
 type KeysOfUnion<U> = U extends unknown ? keyof U : never;
 /**
