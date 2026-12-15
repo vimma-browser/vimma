@@ -1,8 +1,8 @@
 // The indexes held in memory and the failure records of the agent APIs (docs/specs/agent-apis.md
-// behaviour 65, P12 in docs/security/12-agents-mcp.md): an index is held while it is used and
-// dropped ten minutes after its last use, a failed download of a stale description is not tried
-// again for five minutes, and a service's failed fetch is kept, since the first in a row, until
-// one succeeds.
+// behaviour 65, P12 in docs/security/09-privacy-defaults.md): an index is held while it is used
+// and dropped ten minutes after its last use, a failed download of a stale description is not
+// tried again for five minutes, and a service's failed fetch is kept, since the first in a row,
+// until one succeeds.
 import { describe, expect, test } from "vitest";
 import { IDLE_MS } from "../src/api/api-services.ts";
 import { IndexMemory, RETRY_MS } from "../src/api/index-memory.ts";
@@ -122,6 +122,13 @@ describe("a failed download is not tried again for RETRY_MS (P12)", () => {
     expect(m.recentFailure("k", T0 + RETRY_MS - 1)).toBe("the server answered 503");
     expect(m.recentFailure("k", T0 + RETRY_MS)).toBeNull();
     expect(m.recentFailure("other", T0)).toBeNull();
+  });
+
+  test("a failure with an empty reason still holds the download back", () => {
+    const m = new IndexMemory<Entry>();
+    m.failed("k", "", T0);
+    expect(m.recentFailure("k", T0)).toBe("");
+    expect(m.recentFailure("k", T0 + RETRY_MS)).toBeNull();
   });
 
   test("a later failure replaces the time and the reason", () => {

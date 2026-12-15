@@ -4,9 +4,9 @@
 
 /**
  * The agent APIs' indexes held in memory and their failure records (docs/specs/agent-apis.md
- * behaviour 65; docs/security/12-agents-mcp.md P12). Pure: the caller passes the time, reads
- * and writes the disk cache and runs the sweep's timer, and services/ApiHost.sys.mts holds the
- * one instance, since an index serves every connection. Everything here is held in memory
+ * behaviour 65; docs/security/09-privacy-defaults.md P12). Pure: the caller passes the time,
+ * reads and writes the disk cache and runs the sweep's timer, and services/ApiHost.sys.mts holds
+ * the one instance, since an index serves every connection. Everything here is held in memory
  * only, so a restart starts without an index held and without a failure.
  */
 
