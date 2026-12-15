@@ -609,12 +609,41 @@ add_task(async function a_page_focusing_a_field_after_a_click_on_no_control_ente
   });
 });
 
+/**
+ * Notes in `frame` when its field gets focus, for `frameHadFocus`.
+ * @param {BrowsingContext} frame
+ */
+function noteFrameFocus(frame) {
+  return SpecialPowers.spawn(frame, [], () => {
+    const win = content.wrappedJSObject;
+    win.vimmaFocused = false;
+    content.document.getElementById("framed")?.addEventListener("focus", () => {
+      win.vimmaFocused = true;
+    });
+  });
+}
+
+/**
+ * Waits until the field of `frame` has had focus since `noteFrameFocus`, whether or not it
+ * still has it.
+ * @param {BrowsingContext} frame
+ */
+function frameHadFocus(frame) {
+  return SpecialPowers.spawn(frame, [], () =>
+    ContentTaskUtils.waitForCondition(
+      () => content.wrappedJSObject.vimmaFocused,
+      "Tab has moved focus into the frame",
+    ),
+  );
+}
+
 // Behaviour 7: a focus report the frame sent before Esc reached it does not undo the Esc.
 add_task(async function esc_right_after_tab_into_a_cross_origin_frame_stays_in_normal() {
   await withPage(async (browser) => {
     const frame = contextOf(browser).children[0];
     await pageFocuses(browser, "first");
     await waitForMode(browser, "insert");
+    await noteFrameFocus(frame);
     EventUtils.synthesizeKey("KEY_Tab");
     // Esc before the frame's process has reported the focus Tab gave it.
     /** @type {string[]} */
@@ -627,10 +656,10 @@ add_task(async function esc_right_after_tab_into_a_cross_origin_frame_stays_in_n
     try {
       EventUtils.synthesizeKey("KEY_Escape");
       EventUtils.synthesizeKey("j");
-      await TestUtils.waitForCondition(
-        () => Services.focus.focusedContentBrowsingContext === frame,
-        "Tab has moved focus into the frame",
-      );
+      // Not that the frame keeps it: when the Tab, which came before Esc, reached the frame
+      // before Esc's blur reached the page (seen on the macOS runner), the blur takes it
+      // (behaviour 8; `the_blur_after_the_frame_took_the_tab_focus_takes_it`).
+      await frameHadFocus(frame);
       // Every report either document sent before these round trips has been handled.
       await SpecialPowers.spawn(frame, [], () => {});
       await SpecialPowers.spawn(browser, [], () => {});
@@ -639,6 +668,65 @@ add_task(async function esc_right_after_tab_into_a_cross_origin_frame_stays_in_n
       Assert.equal(await fieldValue(frame, "framed"), "", "j is not typed into the frame");
       Assert.equal(await fieldValue(browser, "first"), "", "nor into the page");
     } finally {
+      VimmaHost.onModeChange = original;
+    }
+  }, TAB_FRAME);
+});
+
+// Tab, then Esc, where the Tab's focus reaches the cross-origin frame before Esc's blur reaches
+// the page, as the macOS runner has it: the Tab came before Esc, so the blur takes the frame's
+// focus (behaviour 8), and the tab stays in normal.
+add_task(async function the_blur_after_the_frame_took_the_tab_focus_takes_it() {
+  await withPage(async (browser) => {
+    const frame = contextOf(browser).children[0];
+    await pageFocuses(browser, "first");
+    await waitForMode(browser, "insert");
+    // Esc's blur, kept from the page until the frame has the Tab's focus.
+    const actor = windowGlobalOf(contextOf(browser)).getActor("Vimma");
+    /** @type {{ blur: { gen?: number; keys?: number } | null }} */
+    const held = { blur: null };
+    const send = actor.sendAsyncMessage;
+    actor.sendAsyncMessage = function (name, data) {
+      if (name === "Vimma:Blur" && !held.blur) {
+        held.blur = /** @type {{ gen?: number; keys?: number }} */ (data);
+        return undefined;
+      }
+      return send.call(this, name, data);
+    };
+    EventUtils.synthesizeKey("KEY_Tab");
+    /** @type {string[]} */
+    const seen = [];
+    const original = VimmaHost.onModeChange;
+    VimmaHost.onModeChange = (b, mode) => {
+      if (b === browser) seen.push(mode);
+      original.call(VimmaHost, b, mode);
+    };
+    try {
+      EventUtils.synthesizeKey("KEY_Escape");
+      actor.sendAsyncMessage = send;
+      Assert.equal(held.blur?.keys, 1, "the blur counts the Tab before it");
+      EventUtils.synthesizeKey("j");
+      await waitForActive(frame, "framed");
+      // The child's own handling of a blur that came late, as the parent's message would run.
+      await SpecialPowers.spawn(browser, [held.blur], (data) => {
+        const child = /** @type {{ receiveMessage(msg: object): unknown }} */ (
+          /** @type {unknown} */ (content.windowGlobalChild?.getActor("Vimma"))
+        );
+        child.receiveMessage({ name: "Vimma:Blur", data });
+      });
+      await TestUtils.waitForCondition(
+        () => Services.focus.focusedContentBrowsingContext === browser.browsingContext,
+        "the blur took the frame's focus",
+      );
+      await SpecialPowers.spawn(frame, [], () => {});
+      await SpecialPowers.spawn(browser, [], () => {});
+      await SpecialPowers.spawn(frame, [], () => {});
+      Assert.deepEqual(seen, ["normal"], "after Esc the tab never went back to insert");
+      Assert.equal(await activeId(frame), "", "nothing is focused in the frame");
+      Assert.equal(await fieldValue(frame, "framed"), "", "j is not typed into the frame");
+      Assert.equal(await fieldValue(browser, "first"), "", "nor into the page");
+    } finally {
+      actor.sendAsyncMessage = send;
       VimmaHost.onModeChange = original;
     }
   }, TAB_FRAME);
@@ -720,6 +808,31 @@ function busyPage(browser) {
   });
 }
 
+/**
+ * Waits for the Tab pressed right after Esc to have moved focus to #button, then for Esc's blur
+ * to have run, so that the focus read next is the one the blur left. A read right after the
+ * keys is not enough: a page whose refresh driver waits for its next tick runs messages, a
+ * test's read among them, ahead of the keys it has received (`animatingPage`), and the read
+ * then sees the blur's focus before the Tab's (the macOS runner's `"" == "button"`).
+ * @param {XULBrowserElement} browser
+ */
+async function tabFocusAfterTheBlur(browser) {
+  // Each read is a message sent after the blur, which runs, or is held, before it.
+  await waitForActive(browser, "button");
+  // A held blur is a task of input priority (VimmaChild, #afterInput): one queued after it.
+  await SpecialPowers.spawn(
+    browser,
+    [],
+    () =>
+      new Promise((resolve) =>
+        Services.tm.dispatchToMainThread(
+          () => resolve(undefined),
+          Ci.nsIRunnablePriority.PRIORITY_INPUT_HIGH,
+        ),
+      ),
+  );
+}
+
 // Tab right after Esc: the page's process can handle the Tab before Esc's blur, which must
 // then leave the focus Tab gave (#850).
 add_task(async function tab_right_after_esc_on_a_busy_page_keeps_its_focus() {
@@ -746,12 +859,40 @@ add_task(async function tab_right_after_esc_on_a_busy_page_keeps_its_focus() {
     await busyPage(browser);
     EventUtils.synthesizeKey("KEY_Escape");
     EventUtils.synthesizeKey("KEY_Tab");
-    // Queued after the blur, so it runs after it.
-    await SpecialPowers.spawn(browser, [], () => {});
+    await tabFocusAfterTheBlur(browser);
     const order = await SpecialPowers.spawn(browser, [], () => [
       ...content.wrappedJSObject.vimmaOrder,
     ]);
     info(`the page had: ${order.join(", ")}`);
+    Assert.equal(await activeId(browser), "button", "Tab's focus stays");
+    Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
+  });
+});
+
+/**
+ * Makes the page draw a frame on every refresh, until it closes. While its refresh driver
+ * waits for the next tick, its process runs messages (Vimma:Blur, a test's reads) ahead of the
+ * keys it has received, as a page with an animation does (InputTaskManager.cpp,
+ * GetPriorityModifierForEventLoopTurnForStrictVsyncAlignment).
+ * @param {XULBrowserElement} browser
+ */
+function animatingPage(browser) {
+  return SpecialPowers.spawn(browser, [], () => {
+    const tick = () => content.requestAnimationFrame(tick);
+    tick();
+  });
+}
+
+// Tab right after Esc on a page that draws on every refresh: the blur can run before the Tab,
+// and the Tab then moves focus on from the field it left.
+add_task(async function tab_right_after_esc_on_an_animating_page_keeps_its_focus() {
+  await withPage(async (browser) => {
+    await pageFocuses(browser, "editor");
+    await waitForMode(browser, "insert");
+    await animatingPage(browser);
+    EventUtils.synthesizeKey("KEY_Escape");
+    EventUtils.synthesizeKey("KEY_Tab");
+    await tabFocusAfterTheBlur(browser);
     Assert.equal(await activeId(browser), "button", "Tab's focus stays");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "the tab is in normal");
   });

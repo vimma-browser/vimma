@@ -1,10 +1,14 @@
-// docs/specs/drop.md, delivery 1: `:drop <pattern> [url]` goes to the tab that already shows a
-// site, or opens it. The pure part: splitting the text into its arguments, telling a URL from
-// anything else, matching a tab's address against a pattern, and picking the tab to go to.
+// docs/specs/drop.md: `:drop <pattern> [url]` goes to the tab that already shows a site, or opens
+// it, and `:drop <bookmark title>` does it for a bookmark's site. The pure part: splitting the
+// text into its arguments, telling a URL from a title, finding the bookmark a title names,
+// matching a tab's address against a pattern, and picking the tab to go to.
 import { describe, expect, test } from "vitest";
 import {
+  DROP_BOOKMARKLET,
   DROP_TOO_MANY,
   dropAddress,
+  dropBookmark,
+  dropBookmarkTarget,
   dropMatches,
   dropMissText,
   dropOpenable,
@@ -21,6 +25,7 @@ import { compileKeymap } from "../src/keys/keymap.ts";
 import { createDispatcher } from "../src/keys/dispatcher.ts";
 import { parseKey } from "../src/keys/keys.ts";
 
+import type { BookmarkItem } from "../src/ui/bookmark-open.ts";
 import type { DropCandidate } from "../src/ui/drop.ts";
 
 describe("matching (Behaviour 3, 4; decisions 6, 7)", () => {
@@ -156,25 +161,45 @@ describe("the text (Behaviour 10, 11, 14; decisions 14, 20)", () => {
     expect(parseDrop("*.a.com data:text/html,x")).toEqual({ kind: "refused" });
   });
 
-  test("text with a scheme or a dot is a URL, anything else is not", () => {
+  test("text with a scheme or a dot is a URL, anything else is a title", () => {
     for (const url of ["example.com", "http://localhost", "localhost:3000", "about:addons"]) {
       expect(parseDrop(url).kind, url).toBe("ok");
     }
-    expect(parseDrop("calendar")).toEqual({ kind: "error", message: dropNotUrlText("calendar") });
+    expect(parseDrop("calendar")).toEqual({ kind: "title", title: "calendar", open: null });
     expect(dropNotUrlText("calendar")).toBe('drop: "calendar" is not a URL or a bookmark\'s title');
     expect(parseDrop("'Team calendar'")).toEqual({
-      kind: "error",
-      message: 'drop: "Team calendar" is not a URL or a bookmark\'s title',
+      kind: "title",
+      title: "Team calendar",
+      open: null,
     });
-    expect(parseDrop("*")).toEqual({ kind: "error", message: dropNotUrlText("*") });
+    expect(parseDrop("*")).toEqual({ kind: "title", title: "*", open: null });
     // Quoted text with a space is never a URL, however many dots it has.
     expect(parseDrop(`"Team calendar v2.0"`)).toEqual({
-      kind: "error",
-      message: dropNotUrlText("Team calendar v2.0"),
+      kind: "title",
+      title: "Team calendar v2.0",
+      open: null,
     });
+    // A title may name the URL its miss opens, as a pattern may (decision 20).
+    expect(parseDrop(`"Team calendar" calendar.example/week`)).toEqual({
+      kind: "title",
+      title: "Team calendar",
+      open: "calendar.example/week",
+    });
+    // The second argument is a URL whatever the first is.
     expect(parseDrop(`a.com "b.com c"`)).toEqual({
       kind: "error",
       message: dropNotUrlText("b.com c"),
+    });
+    expect(parseDrop(`Team calendar`)).toEqual({
+      kind: "error",
+      message: dropNotUrlText("calendar"),
+    });
+    expect(parseDrop(`Mail javascript:alert(1)`)).toEqual({ kind: "refused" });
+    // A title is never loaded, so one that starts like a refused scheme is still a title.
+    expect(parseDrop(`"Data: weekly"`)).toEqual({
+      kind: "title",
+      title: "Data: weekly",
+      open: null,
     });
   });
 
@@ -199,6 +224,110 @@ describe("the text (Behaviour 10, 11, 14; decisions 14, 20)", () => {
 
   test("a glob that matches nothing is refused with its text", () => {
     expect(dropMissText("*.google.com")).toBe('drop: no tab matches "*.google.com"');
+  });
+});
+
+const bm = (bookmarkId: string, title: string, listed: string): BookmarkItem => ({
+  kind: "bookmark",
+  bookmarkId,
+  title,
+  listed,
+  display: title,
+  host: "",
+  path: "toolbar",
+  detail: "toolbar",
+  active: false,
+});
+
+describe("a bookmark's title (Behaviour 9, 10; decisions 15, 21)", () => {
+  const marks = [
+    bm("mail", "Mail", "https://mail.google.com/mail/u/0/#inbox"),
+    bm("cal", "Team calendar", "https://calendar.example/week?view=team"),
+    bm("w1", "Wiki", "https://wiki.example/a"),
+    bm("w2", "wiki ", "https://wiki.example/b"),
+    bm("js", "Dark mode", "javascript:void(document.body.style.background='black')"),
+    bm("place", "Recent", "place:sort=8&maxResults=10"),
+    bm("data", "Note", "data:text/html,<b>x</b>"),
+    bm("star", "Starred", "https://example.com/a*b/?q=1"),
+    bm("untitled", "", "https://untitled.example/"),
+  ];
+
+  test("an exact bookmark title gives its URL, a shared one picks, a partial one is refused, a bookmarklet is refused", () => {
+    expect(dropBookmarkTarget(marks, "Team calendar", null)).toEqual({
+      kind: "ok",
+      pattern: "https://calendar.example/week",
+      open: "https://calendar.example/week?view=team",
+      id: "cal",
+    });
+    // Case and outer spaces aside, as `:bookmarkopen` compares.
+    expect(dropBookmarkTarget(marks, "  team CALENDAR ", null)).toMatchObject({
+      kind: "ok",
+      id: "cal",
+    });
+    expect(dropBookmarkTarget(marks, "WIKI", null)).toEqual({ kind: "pick", query: "WIKI" });
+    // A part of a title is a typo in a binding, not a list to choose from.
+    expect(dropBookmarkTarget(marks, "Team", null)).toEqual({
+      kind: "error",
+      message: dropNotUrlText("Team"),
+    });
+    expect(dropBookmarkTarget(marks, "Dark mode", null)).toEqual({
+      kind: "error",
+      message: DROP_BOOKMARKLET,
+    });
+    expect(DROP_BOOKMARKLET).toBe("drop: a bookmarklet has no tab: :bookmarkopen runs it");
+    expect(dropBookmarkTarget(marks, "Recent", null)).toEqual({
+      kind: "error",
+      message: "drop: place: bookmarks don't open from Vimma (only http, https, file, about)",
+    });
+    expect(dropBookmarkTarget(marks, "Note", null)).toEqual({ kind: "refused" });
+    // An untitled bookmark is never chosen by a title, nor by its URL.
+    expect(dropBookmarkTarget(marks, "", null)).toEqual({
+      kind: "error",
+      message: dropNotUrlText(""),
+    });
+    expect(dropBookmarkTarget([], "Mail", null)).toEqual({
+      kind: "error",
+      message: dropNotUrlText("Mail"),
+    });
+  });
+
+  test("a bookmark's pattern drops its query and fragment, and its miss opens the whole URL", () => {
+    expect(dropBookmark("https://mail.google.com/mail/u/0/#inbox", null)).toEqual({
+      kind: "ok",
+      pattern: "https://mail.google.com/mail/u/0/",
+      open: "https://mail.google.com/mail/u/0/#inbox",
+    });
+    const mail = dropBookmarkTarget(marks, "Mail", null);
+    expect(mail).toMatchObject({ kind: "ok" });
+    const { pattern } = mail as { pattern: string };
+    expect(dropMatches(pattern, "https://mail.google.com/mail/u/0/#label/work")).toBe(true);
+    expect(dropMatches(pattern, "https://mail.google.com/mail/u/1/#inbox")).toBe(false);
+    // A second argument still names what a miss opens.
+    expect(dropBookmarkTarget(marks, "Mail", "mail.google.com/mail/u/0/#sent")).toMatchObject({
+      pattern: "https://mail.google.com/mail/u/0/",
+      open: "mail.google.com/mail/u/0/#sent",
+    });
+    // A `*` in a bookmark's URL is a character of it, never a glob.
+    const star = dropBookmarkTarget(marks, "Starred", null) as { pattern: string };
+    expect(star.pattern).toBe("https://example.com/a*b/");
+    expect(
+      pickDropTab(star.pattern, [cand("t", { url: "https://example.com/axxb/" })], {
+        selected: null,
+        literal: true,
+      }),
+    ).toEqual({ kind: "miss" });
+    expect(
+      pickDropTab(star.pattern, [cand("t", { url: "https://example.com/a*b/c" })], {
+        selected: null,
+        literal: true,
+      }),
+    ).toEqual({ kind: "go", id: "t" });
+    expect(
+      dropMatches("https://example.com/a*b/", "https://example.com/a*b/", { literal: true }),
+    ).toBe(true);
+    expect(dropMatches("example.com/a*b", "https://example.com/axb", { literal: true })).toBe(
+      false,
+    );
   });
 });
 
