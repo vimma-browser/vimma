@@ -7448,11 +7448,13 @@ type reaches the page, and `ctrl+b` sequences still work.
   why, and how many did not run (`:workspace: no workspace "mail"; 2 commands not run`). A command
   that asks something ends it too: one that opens the command line, a prompt, a picker or a `y/N`
   question leaves that open for you and says `:wsdelete asks; 2 commands not run`. A chain never
-  answers a question. `:restart`, `:bookmark`, `:bookmarkopen`, `:bookmarktab`, `:drop` with a
-  bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api` and `:agent` may ask only once
-  something has loaded, so they always end a chain; put them last. Hints and `/` end it as well.
+  answers a question. `:restart`, `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`,
+  `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
+  `:firefox` may ask only once something has loaded, so they always end a chain; put them last.
+  Hints, `/`, printing and saving the page end it as well.
 - **A chain does not wait for a page.** Each command runs when the one before it has returned:
-  after `:open example.com` the next command runs before the page has loaded.
+  after `:open example.com` or `:tabnew example.com` the next command runs once the page is
+  opened, in its tab, but before it has loaded.
 
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.

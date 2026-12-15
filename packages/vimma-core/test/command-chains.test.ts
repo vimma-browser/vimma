@@ -165,6 +165,9 @@ describe("the commands that end a chain", () => {
     expect(stepEndsChain(step("drop Daily"))).toBe(true);
     expect(stepEndsChain(step("drop 'Daily news' example.com"))).toBe(true);
     expect(stepEndsChain(step("drop example.com"))).toBe(false);
+    // Asks y/N once the file is read (export!), or runs a Firefox command that may open a dialog.
+    expect(stepEndsChain(step("bookmarks export!"))).toBe(true);
+    expect(stepEndsChain(step("firefox cmd_print"))).toBe(true);
     expect(stepEndsChain(step("drop https://example.com/*"))).toBe(false);
     expect(stepEndsChain(step("wsnext"))).toBe(false);
     expect(stepEndsChain(step("tabline"))).toBe(false);
@@ -177,6 +180,8 @@ describe("the commands that end a chain", () => {
 
   test("a step that starts hints or a find ends the chain", () => {
     expect(stepEndsChain(step("follow_link"))).toBe(true);
+    expect(stepEndsChain(step("print_page"))).toBe(true);
+    expect(stepEndsChain(step("save_page"))).toBe(true);
     expect(stepEndsChain(step("find_forward"))).toBe(true);
     expect(stepEndsChain(step("scroll_down"))).toBe(false);
   });
@@ -254,11 +259,22 @@ describe("the typed line", () => {
     expect(h.entries).toEqual(["wsnext | tabline"]);
   });
 
+  test("history checks a pasted line of many steps quickly", () => {
+    const line = Array.from({ length: 10_000 }, (_, i) => `zzq${i}`).join(" | ");
+    const start = performance.now();
+    expect(pushHistory(createHistory(), line).entries).toEqual([line]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   test("history never keeps a line with an :api token step", () => {
     for (const line of [
       "tabline | api token gh",
       "api token gh | tabline",
       "tabline | ap token x",
+      ":::Ap  TOKEN x | tabnew",
+      // Vim's bar without spaces is one command's text, and still never kept.
+      "tabnew|api token SECRET",
+      "tabnew |:api token SECRET",
     ]) {
       expect(pushHistory(createHistory(), line).entries, line).toEqual([]);
     }

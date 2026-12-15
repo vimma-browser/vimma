@@ -119,7 +119,8 @@ const cmd = (
  * (command-chains decision 15): `:restart` after the AppImage check; `:bookmark`,
  * `:bookmarkopen`, `:bookmarktab` and `:drop` with a title once the bookmarks have loaded;
  * `:addon`, `:addoncommands` and `:login` once the add-ons have answered; `:api` and `:agent`
- * after a download, a plan or the agent's restore.
+ * after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
+ * `:firefox`, whose command may open a Firefox dialog (print, save) a moment later.
  */
 export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("open", "required", "page.open", "Open a URL in this tab"),
@@ -189,6 +190,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "required",
     "firefox.command",
     "Run a Firefox command or key by id (Tab completes)",
+    { endsChain: "always" },
   ),
   // docs/specs/tab-sleep.md Behaviour 9-11: this workspace, `all` of them, or tab N.
   cmd(
@@ -223,7 +225,9 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     endsChain: "always",
   }),
   // docs/specs/bookmarks-file.md Behaviour 17, 19: `export`, `export!`, `forget` while it is on.
-  cmd("bookmarks", "optional", "bookmarks.toggle", "Open / close the bookmarks panel"),
+  cmd("bookmarks", "optional", "bookmarks.toggle", "Open / close the bookmarks panel", {
+    endsChain: "always",
+  }),
   // docs/specs/bookmark-open.md: one exact title opens; otherwise a picker with the text typed.
   // No short alias: `:bo` stays `:bookmark`, which it has abbreviated since that came.
   cmd("bookmarkopen", "optional", "bookmark.open", "Open a bookmark by title (without: picker)", {
@@ -718,8 +722,11 @@ export function parseChain(line: string, { hidden = [] }: ParseOptions = {}): Ch
   return Object.freeze({ kind: "run", steps: Object.freeze(steps) });
 }
 
-/** Action ids, run by their names, that hand the keys to hints or the find prompt. */
-const KEY_TAKING_ACTIONS = /^(?:hint\.|find\.(?:forward|backward)$)/;
+/**
+ * Action ids, run by their names, that hand the keys to hints, the find prompt or a Firefox
+ * dialog (print, save) that opens after the action returns.
+ */
+const KEY_TAKING_ACTIONS = /^(?:hint\.|find\.(?:forward|backward)$|page\.(?:print|save)$)/;
 
 /**
  * Whether the chain ends after this step, whatever happens (decision 15): its command is marked
@@ -1070,7 +1077,14 @@ export function pushHistory(h: History, line: string): History {
     parsed.command === "api" &&
     // Stryker disable next-line StringLiteral: with no text, the placeholder does not start with the word token, as "" does not
     /^token(?:\s|$)/i.test((parsed.text ?? "").trim());
-  if (splitChain(l).some((part) => isToken(parseCommandLine(part)))) {
+  // Only a step whose first word can be `:api` is parsed, so a pasted line of thousands of steps
+  // never runs the suggestions' edit distance; and a Vim-style bar without spaces, which runs as
+  // one command's text (`:tabnew|api token x`), is not kept either.
+  const mayBeApi = /^[\s:]*(?:a|ap|api)(?:\s|$)/i;
+  if (
+    /\|[\s:]*(?:a|ap|api)\s+token(?:\s|$)/i.test(l) ||
+    splitChain(l).some((part) => mayBeApi.test(part) && isToken(parseCommandLine(part)))
+  ) {
     return Object.freeze({ ...h, index: null, draft: "" });
   }
   const entries = l ? [...h.entries.filter((e) => e !== l), l].slice(-h.limit) : h.entries;

@@ -313,7 +313,7 @@ export function newWindowState(
     help: new HelpOverlay(win, keymap, env.runnable, () => state.firefoxKeys?.status().on ?? []),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {
-      run: (result) => host._runChain(state, result.steps),
+      run: (result) => void host._runChain(state, result.steps),
       changed: () => host._emit(state),
       args: () => ({
         addon: addonNames(),

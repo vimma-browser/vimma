@@ -317,3 +317,21 @@ add_task(async function a_chain_with_a_bad_step_in_config_toml_is_a_config_error
   EventUtils.synthesizeKey("p", { ctrlKey: true });
   await until(() => active() === b.id, "the chain loaded before still runs");
 });
+
+// Decision 6: `:tabnew <text>` looks its text up before it opens the tab; the next step runs
+// once the tab is open (not loaded), so it acts on the new tab, not the one before it.
+add_task(async function a_step_after_tabnew_with_text_acts_on_the_new_tab() {
+  await inMain();
+  const before = gBrowser.selectedTab;
+  const label = storedLabel(before);
+  typeLine(`tabnew ${PAGE}?q=a|b | tabrename Opened`);
+  await until(() => gBrowser.selectedTab !== before, "a new tab is selected");
+  const opened = gBrowser.selectedTab;
+  await until(() => storedLabel(opened) === "Opened", "the second step named the new tab");
+  Assert.equal(storedLabel(before), label, "the tab before it kept its name");
+  await until(
+    () => opened.linkedBrowser.currentURI?.spec === `${PAGE}?q=a|b`,
+    "the bar inside the URL was no separator",
+  );
+  BrowserTestUtils.removeTab(opened);
+});

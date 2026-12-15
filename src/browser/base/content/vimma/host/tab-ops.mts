@@ -274,15 +274,20 @@ export const BLOCKED_URL_TEXT =
 
 /**
  * `:open` / `:tabnew` text, or the notice saying why not.
+ * @returns settled once the page is opened (not loaded) or refused, for a chain's next step
  */
-export function openOrSay(s: WindowState, text: string, where: "current" | "tab") {
+export function openOrSay(
+  s: WindowState,
+  text: string,
+  where: "current" | "tab",
+): Promise<void> | undefined {
   const refused = () => s.notice.show(BLOCKED_URL_TEXT, { error: true });
   // Said at once for the text as typed; a keyword resolving to one is known after the lookup.
   if (refusedScheme(text)) {
     refused();
     return;
   }
-  openTyped(s.win, text, where)
+  return openTyped(s.win, text, where)
     .then((opened) => {
       if (!opened) refused();
     })

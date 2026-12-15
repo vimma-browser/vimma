@@ -2784,8 +2784,8 @@ export const VimmaHost = {
       return;
     }
     const runner = RUNNERS[action.id];
-    if (runner) runner(state, action, text);
-    else state.notice.show(notImplementedText(action));
+    if (runner) return runner(state, action, text);
+    state.notice.show(notImplementedText(action));
   },
 
   /**
@@ -2801,7 +2801,7 @@ export const VimmaHost = {
       state.notice.show(`:${command}${text ? ` ${text}` : ""}: not available yet`);
       return;
     }
-    this._run(state, { kind: "action", action }, text);
+    return this._run(state, { kind: "action", action }, text);
   },
 
   /**
@@ -2811,17 +2811,23 @@ export const VimmaHost = {
    * the find prompt, a dialog) or is marked as one that may ask later: no command ever runs behind
    * a question, and the chain never answers one.
    */
-  _runChain(state: WindowState, steps: readonly ChainStep[]) {
+  async _runChain(state: WindowState, steps: readonly ChainStep[]) {
     for (const [i, step] of steps.entries()) {
       const errors = state.notice.errors;
-      this._runCommand(state, step);
+      const done = this._runCommand(state, step);
+      // `:open` and `:tabnew` with text look it up before they open the page: the next step acts
+      // on the page once it is opened (not loaded), never on the tab before it.
+      if (OPENS_PAGE.has(step.action.id) && done instanceof Promise) await done.catch(() => {});
+      // A step that closed the window (`:q` on its last tab) leaves nothing to run in.
+      if (state.win.closed) return;
       const left = steps.length - 1 - i;
       if (!left) return;
       const notRun = `${left} ${left === 1 ? "command" : "commands"} not run`;
       if (state.notice.errors !== errors) {
-        state.notice.show(`:${step.command}: ${state.notice.lastError}; ${notRun}`, {
-          error: true,
-        });
+        const why = state.notice.lastError;
+        // A refusal that names its command already (`:firefox: …`) is not prefixed twice.
+        const named = why.startsWith(`:${step.command}`) ? why : `:${step.command}: ${why}`;
+        state.notice.show(`${named}; ${notRun}`, { error: true });
         return;
       }
       if (stepEndsChain(step) || this._keysTaken(state)) {
@@ -3353,8 +3359,11 @@ export const VimmaHost = {
  * actions on the focused page, run with its <browser>. Built after VimmaHost, which the runners
  * call only when they run.
  */
+/** The actions whose runner returns a promise a chain waits for (`_runChain`). */
+const OPENS_PAGE: ReadonlySet<string> = new Set(["tab.new", "page.open"]);
+
 export const RUNNERS: Readonly<
-  Record<string, (state: WindowState, action: Action, text?: string) => void>
+  Record<string, (state: WindowState, action: Action, text?: string) => unknown>
 > = hostRunners(VimmaHost, HOST_STATE);
 export const CONTENT_RUNNERS = contentRunners(VimmaHost, HOST_STATE);
 

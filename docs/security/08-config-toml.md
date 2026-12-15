@@ -741,15 +741,17 @@ A local file you trust and edit. Spec: [m5-config-load](../specs/m5-config-load.
   [`defaults.toml and the :config template show [addons.keys] as a commented example`](../../packages/vimma-core/test/config-addons-keys.test.ts).
 - F14. A `:` binding in `[modal.<mode>]` may run a chain of commands separated by a spaced `|`
   (spec: [command-chains](../specs/command-chains.md), behaviours 1 to 12). The whole chain
-  **must** be parsed when the file loads, every step as a typed command line is, and a step that
+  **must** be parsed when the file loads, every step as a typed command line is (and again when
+  the key is pressed, with the commands of features whose pref is off left out), and a step that
   does not parse, an empty step or a chain of more than 16 steps is an error at the binding's
   path (F2), so nothing in a bound chain runs before every step is known. The steps run one
   after the other through the same runners as typed commands, with the user's own reach and no
   more: a chain is no new action, and **never** feeds a key or text to a step, so a `y/N`
   question, a prompt or a picker that a step opens is the user's to answer. Such a step, a
-  step marked in the command table as one that may ask after it returns (`:restart`, the
-  bookmark commands, `:drop` with a title, `:addon`, `:addoncommands`, `:login`, `:api`,
-  `:agent`), and a step that fails each end the chain, so no step runs behind an open question
+  step marked in the command table as one that may ask after it returns (`:restart`,
+  `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`, `:drop` with a title, `:addon`,
+  `:addoncommands`, `:login`, `:api`, `:agent`, `:firefox`), a step that starts hints, a find,
+  printing or saving the page, and a step that fails each end the chain, so no step runs behind an open question
   (decisions 9, 14 to 16). `vimma_keys` keeps refusing every key bound to a command line,
   chained or not: it reads Vimma's default keymap, never the user's, and refuses
   `cmdline.run` and `command.open` (M16 and M17 in

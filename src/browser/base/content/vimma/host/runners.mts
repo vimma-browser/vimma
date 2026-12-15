@@ -14,6 +14,7 @@ import { ScrollAreaOps } from "./scroll-area-ops.mjs";
 import { describeAction } from "../core/actions.mjs";
 import {
   noTabText,
+  TABMOVE_REFUSAL,
   parseBookmarksToolbarCommand,
   parseChain,
   parseSettingsCommand,
@@ -105,7 +106,11 @@ import type { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs";
 import type { ScrollKind } from "../actors/VimmaActors.sys.mjs";
 
 type Host = typeof VimmaHost;
-type Runner = (state: WindowState, action: Action, text?: string) => void;
+/**
+ * What a runner returns is read only for `:open` and `:tabnew` with text: a promise settled once
+ * the page is opened, which a chain waits for (docs/specs/command-chains.md decision 6).
+ */
+type Runner = (state: WindowState, action: Action, text?: string) => unknown;
 
 /** The host's module state the runners reach, through functions the host passes in. */
 export interface HostState {
@@ -361,7 +366,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     // `:tabmove [N|+N|-N|$]` (issue #2356); the notice says where the tab ended up.
     "tab.move_to": (s: WindowState, a: Action, text: string | undefined) => {
       const said = moveTabTo(s.win, a, text);
-      if (said) s.notice.show(said);
+      if (said) s.notice.show(said, { error: said === TABMOVE_REFUSAL });
     },
     // `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-13); the notice says what it did.
     "tab.sleep": (s: WindowState, a: Action, text: string | undefined) => {
@@ -378,7 +383,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
           a,
           text,
           (question, yes) => s.rename.ask(question, yes),
-          (said) => s.notice.show(said),
+          (said, error) => s.notice.show(said, { error: !!error }),
         );
       } catch (e) {
         console.error("vimma: :wake", e);
@@ -591,7 +596,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "tab.restore": (s: WindowState) => restoreTab(s.win),
     // docs/specs/firefox-keys.md decision 4: the Browser and Developer tools actions, each what
     // Firefox's key ran (browser-ops.mts).
-    ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text)),
+    // What they say is a refusal, an error so that a chain ends there (command-chains decision 16).
+    ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text, { error: true })),
     // ctrl+shift+b and `:bookmarkstoolbar [show|hide|newtab]` (bookmarks-toolbar-hidden decision
     // 5): Firefox's own toggle, or a known state, with a notice.
     "browser.bookmarks_toolbar": (s: WindowState, _a: Action, text: string | undefined) =>
@@ -599,8 +605,9 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     // A `:` binding in config.toml (docs/specs/firefox-keys.md decision 5): its line, as typed,
     // one command or a chain (docs/specs/command-chains.md). The count is not read (behaviour 9).
     "cmdline.run": (s: WindowState, a: Action) => {
-      const result = parseChain(a.line ?? "");
-      if (result.kind === "run") host._runChain(s, result.steps);
+      // Parsed again as the typed line is, so a feature whose pref is off has no command here.
+      const result = parseChain(a.line ?? "", { hidden: s.cmdline.hidden() });
+      if (result.kind === "run") void host._runChain(s, result.steps);
       else if (result.kind === "error") s.notice.show(result.error.message, { error: true });
     },
     // `:restart`: asks first when tabs would be lost (private ones, or all of them).
