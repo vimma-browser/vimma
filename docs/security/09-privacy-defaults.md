@@ -89,7 +89,10 @@ Spec: [m0-mozilla-services](../specs/m0-mozilla-services.md),
   [`opens the primary password dialog only from the setup host`](../../tools/security/test/chrome-source.test.ts)
 - P12. A service's OpenAPI description, named by its file in `apis/`, is downloaded only when its service is
   first used, again with its `ETag` at most once a day while it is used (after a failed
-  revalidation of a cached index, at most every 5 minutes until one succeeds), and on
+  revalidation of a cached index, at most every 5 minutes until one succeeds, kept by the one
+  `IndexMemory` of `packages/vimma-core/src/api/index-memory.ts` that `ApiHost` holds:
+  [`a failure holds the download back with its reason until exactly RETRY_MS after it`](../../packages/vimma-core/test/index-memory.test.ts)),
+  and on
   `:api refresh <name>`, or for each kept service in turn on `:api refresh` with no name;
   **never** when the file is read. While `apis/` holds no service and `[mcp] api_propose` is
   `"off"`, no description is downloaded except one the user asks for with `:api add <address>`
