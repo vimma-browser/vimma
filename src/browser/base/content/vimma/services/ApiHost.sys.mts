@@ -102,6 +102,7 @@ import {
 } from "../core/recorded-description.mjs";
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
+import { TokenRefusals, tokenKey } from "../core/token-refusals.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
 import { searchName } from "../core/api-words.mjs";
@@ -392,74 +393,19 @@ const widenings: Map<string, Widened> = new Map();
  */
 const renaming: Set<string> = new Set();
 /**
- * The tokens a reply with status 401 refused (behaviour 63), by tokenKey: the origin the refused
- * request went to and when the last 401 came. Held in memory only, so after a restart the next
- * 401 sets it again; it holds no part of the token.
+ * The tokens a reply with status 401 refused, their generations and the notices said (behaviour
+ * 63), by tokenKey; held in memory only.
  */
-const refusals: Map<string, { origin: string; at: number }> = new Map();
-/**
- * Each token's generation, by tokenKey: bumped whenever the token is entered, forgotten, moved
- * or ends, so that a reply to a request sent with the token before cannot mark or clear the one
- * after it (review of behaviour 63).
- */
-const tokenGens: Map<string, number> = new Map();
-/**
- * The generation whose refusal was said, by tokenKey: the notice is said once for a token
- * entered, so that an agent cannot make Vimma repeat it by clearing the mark with a reply below
- * 400 and setting it again (review of behaviour 63).
- */
-const refusalSaid: Map<string, number> = new Map();
-
-/**
- * The key of a service's token: its name for a stored token, `tried:<name>` for a try's held in
- * memory, so that a try's refusal never shows on a kept service of the same name.
- */
-const tokenKey = (name: string, tried: boolean) => (tried ? `${TRIED_ID}${name}` : name);
-
-const tokenGen = (key: string) => tokenGens.get(key) ?? 0;
+const refusals = new TokenRefusals();
 
 /**
  * A token entered, forgotten, moved or ended: its refusal goes, and a reply to a request sent
- * with it before says nothing about the one after.
+ * with it before says nothing about the one after. A kept service's token is announced after the
+ * mark is gone; a try's has no allowance.
  */
 function tokenChanged(key: string) {
-  tokenGens.set(key, tokenGen(key) + 1);
-  refusals.delete(key);
-  // A kept service's token is stored under its name; a try's, under TRIED_ID, has no allowance.
-  if (!key.startsWith(TRIED_ID)) serviceChanged(key);
-}
-
-/**
- * When a 401 last refused the token under `key` (behaviour 63), or null: only for the origin
- * its service's `base` names now.
- */
-function refusedAt(key: string, origin: string) {
-  const r = refusals.get(key);
-  return r && r.origin === origin ? r.at : null;
-}
-
-/**
- * Notes the status of a reply to a request that carried the token under `key` (behaviour 63),
- * sent while the token was of generation `gen`: a 401 marks it, and any status below 400 ends
- * the mark; other failures leave it, and a reply to an older token says nothing.
- * @returns whether to say the refusal: the first time for this token
- */
-function noteTokenStatus(
-  key: string,
-  origin: string,
-  gen: number,
-  status: number,
-  now: number,
-): boolean {
-  if (gen !== tokenGen(key)) return false;
-  if (status === 401) {
-    refusals.set(key, { origin, at: now });
-    if (refusalSaid.get(key) === gen) return false;
-    refusalSaid.set(key, gen);
-    return true;
-  }
-  if (status < 400 && refusedAt(key, origin) !== null) refusals.delete(key);
-  return false;
+  const name = refusals.changed(key);
+  if (name !== null) serviceChanged(name);
 }
 /**
  * Bumped by `:mcp revoke`: a try whose download began before a revoke is not started after it
@@ -1890,13 +1836,10 @@ async function renameNow(
   if (problem) problems.set(to, problem);
   // The token moved, and its refusal with it (behaviour 63), said already; a reply to a request
   // sent under the old name says nothing.
-  const refusal = refusals.get(from);
+  const refusal = refusals.refusal(from);
   tokenChanged(from);
   tokenChanged(to);
-  if (refusal) {
-    refusals.set(to, refusal);
-    refusalSaid.set(to, tokenGen(to));
-  }
+  refusals.carry(to, refusal);
   await readAgain(w);
   return { text: `${from} → ${to}: renamed`, error: false };
 }
@@ -4025,7 +3968,7 @@ export const ApiHost = {
     // Taken now: the try may end while the file is written, which drops its token.
     const { token, dates } = t;
     // Behaviour 63: keeping stores the same token, so a refusal of the try's stays with it.
-    const refusal = refusals.get(tokenKey(name, true));
+    const refusal = refusals.refusal(tokenKey(name, true));
     const written = await writeKept(t.service, t.entry, {
       proposed: t.proposed,
       keeping: t,
@@ -4052,10 +3995,7 @@ export const ApiHost = {
     const expires = dates?.expires ?? null;
     const passed = expires !== null && expiryStage(expires, dayBefore(today())).stage === "expired";
     const said = await ApiHost.storeToken(name, token, t.service.origin, passed ? null : expires);
-    if (!said.error && refusal?.origin === t.service.origin) {
-      refusals.set(name, refusal);
-      refusalSaid.set(name, tokenGen(name));
-    }
+    if (!said.error && refusal?.origin === t.service.origin) refusals.carry(name, refusal);
     if (said.error)
       return { text: `${kept}; ${said.text.replace(/^api [^:]+: /, "")}`, error: true };
     const note = passed ? ` without its expiry date ${expires}, which has passed` : "";
@@ -4663,7 +4603,7 @@ export const ApiHost = {
       // Taken before the token is read: a token entered meanwhile is a newer generation, and a
       // reply to this request says nothing about it (behaviour 63).
       key = tokenKey(service.name, !!t);
-      gen = tokenGen(key);
+      gen = refusals.gen(key);
       token = t ? t.token : await ApiKeys.get(service.name, service.origin, checkedAs(service));
       if (token === null) return { net: "no-token", error: noToken(service) };
       // The store may have waited (a keyring): apis/ may have changed meanwhile.
@@ -4866,7 +4806,7 @@ export const ApiHost = {
       const refused =
         token !== null &&
         (net.kind === "reply" || net.kind === "redirect") &&
-        noteTokenStatus(key, service.origin, gen, net.status, Date.now());
+        refusals.note(key, service.origin, gen, net.status, Date.now());
       const shaped = {
         ...ApiHost.shaped(req, net, shape),
         ...(sent ? { sent: true as const } : {}),
@@ -4913,7 +4853,7 @@ export const ApiHost = {
       still,
       // A token entered, forgotten or moved meanwhile is a newer generation: the old one is not
       // sent on to the next pages (the review of Delivery 4).
-      tokenSame: () => token === null || tokenGen(key) === gen,
+      tokenSame: () => token === null || refusals.gen(key) === gen,
       follow,
       token: secrets,
       saveAs,
@@ -5919,7 +5859,7 @@ export const ApiHost = {
               purpose: t.service.purpose,
               auth: t.service.auth,
               token: !!t.token,
-              refused: t.token ? refusedAt(tokenKey(name, true), t.service.origin) : null,
+              refused: t.token ? refusals.refusedAt(tokenKey(name, true), t.service.origin) : null,
               write: false,
               operations: operationsText(countsOf(t.entry.index, t.service, t.service.only)),
               paused: rates.servicePause(t.service, Date.now()),
@@ -6020,7 +5960,7 @@ export const ApiHost = {
           auth: s.auth,
           token: signsIn(s) && (await ApiKeys.peek(s.name, s.origin)) !== false,
           expires: records.get(s.name)?.origin === s.origin ? records.get(s.name)?.expires : null,
-          refused: signsIn(s) ? refusedAt(s.name, s.origin) : null,
+          refused: signsIn(s) ? refusals.refusedAt(s.name, s.origin) : null,
           write: s.write,
           off: !s.enabled,
           operations,
@@ -6208,7 +6148,7 @@ export const ApiHost = {
         tokenHeader: s.tokenHeader,
         tokenQuery: s.tokenQuery,
         token: signsIn(s) ? (t.token ? "held" : "missing") : "none",
-        refused: t.token ? refusedAt(tokenKey(name, true), s.origin) : null,
+        refused: t.token ? refusals.refusedAt(tokenKey(name, true), s.origin) : null,
         purpose: s.purpose,
         only: s.only,
         operations: countsOf(t.entry.index, s, s.only),
@@ -6297,7 +6237,7 @@ export const ApiHost = {
       tokenHeader: p.tokenHeader,
       tokenQuery: p.tokenQuery,
       token,
-      refused: s && token !== "missing" ? refusedAt(s.name, s.origin) : null,
+      refused: s && token !== "missing" ? refusals.refusedAt(s.name, s.origin) : null,
       purpose: p.purpose,
       only: p.only,
       operations,
@@ -6412,8 +6352,6 @@ export const ApiHost = {
     // A pause or a loop record would otherwise carry from one test's service into the next's.
     rates.clear();
     refusals.clear();
-    tokenGens.clear();
-    refusalSaid.clear();
     await IOUtils.remove(cacheDir(), { recursive: true, ignoreAbsent: true });
     await opsSeenWrite;
     opsSeen = null;

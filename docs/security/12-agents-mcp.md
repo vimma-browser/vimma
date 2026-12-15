@@ -2345,7 +2345,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   never said again on each poll. The date is the user's note: an expired token is still sent,
   as before it.
   A reply with status 401 to a request that carried a service's token (behaviour 63, decision 55) marks that service `token refused <time>` on `:api`'s row and in its view, held in
-  `ApiHost`'s memory by the service's name (a try's token apart from a kept service's) and its
+  `ApiHost`'s memory (one `TokenRefusals` of `packages/vimma-core/src/api/token-refusals.ts`) by the service's name (a try's token apart from a kept service's) and its
   `base`'s origin, and says `<name>: token refused (401), run :api token <name>` once for each
   token entered: no token, no address and no part of the reply. A reply below 400 to a request
   that carried the token, the token entered again or forgotten, the service removed and a try's
@@ -2371,6 +2371,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   out of date; its record is then dropped) or cannot be read (a keyring refused). No agent command, key or question reaches the list
   or the forget.
   [`a_401_marks_the_token_refused_with_one_notice_and_a_success_clears_it`](../../tests/browser/browser_vimma_agent_apis_manage.js),
+  [`a 401 sent with the token before it changed neither marks nor says`](../../packages/vimma-core/test/token-refusals.test.ts),
+  [`a rename moves the mark, said already, and a reply under the old name says nothing`](../../packages/vimma-core/test/token-refusals.test.ts),
   [`tokens_without_a_service_are_listed_without_decrypting_and_d_forgets_one`](../../tests/browser/browser_vimma_agent_apis_manage.js),
   [`no file and no try, or a token bound to another origin than base names now`](../../packages/vimma-core/test/api-list.test.ts)
   `services/ApiKeys.sys.mts` reads and writes these logins, and only `ApiHost` imports it
