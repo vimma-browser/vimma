@@ -567,6 +567,55 @@ add_task(async function a_sync_change_between_the_write_and_the_plan_is_written_
   await reset();
 });
 
+add_task(async function a_name_the_reader_refuses_fails_the_write_and_is_left_as_written() {
+  // #2371: the user saves a line whose name holds a control character (a TOML escape) while a
+  // Library change is being written. The merge refuses it with the reader's error at its line
+  // and writes nothing, rather than folding "a\u0000b" into the folders a/b.
+  const clean = '[bookmarks.work]\n"z" = "https://z.example/"\n"a/b/y" = "https://y.example/"\n';
+  const saved = `${clean}"a\\u0000b/x" = "https://x.example/"\n`;
+  await IOUtils.writeUTF8(bookmarksFile, clean);
+  await untilFolder(
+    "work",
+    ["z https://z.example/", { "a/": [{ "b/": ["y https://y.example/"] }] }],
+    "loaded",
+  );
+  const original = /** @type {NonNullable<typeof mirror.writeFile>} */ (mirror.writeFile);
+  let once = true;
+  /** @type {typeof original} */
+  const racing = async (path, compute) => {
+    if (once) {
+      once = false;
+      await IOUtils.writeUTF8(bookmarksFile, saved);
+    }
+    return original(path, compute);
+  };
+  mirror.writeFile = racing;
+  try {
+    await PlacesUtils.bookmarks.update({ guid: await guidOf("https://z.example/"), title: "zz" });
+    await until(() => !once, "the user's save landed as the change was written");
+    await until(
+      () =>
+        noticeText().includes(
+          "could not be written (bookmarks.toml:4: a name with a control or bidirectional character)",
+        ),
+      "the notice names the line and why",
+    );
+  } finally {
+    mirror.writeFile = original;
+  }
+  Assert.equal(await IOUtils.readUTF8(bookmarksFile), saved, "the file is left as written");
+  await until(
+    () => errorSegment().includes("bookmarks.toml:4: a name with a control or bidirectional"),
+    "the status bar names the line once the file is read",
+  );
+  Assert.deepEqual(
+    await folderContents("work"),
+    ["zz https://z.example/", { "a/": [{ "b/": ["y https://y.example/"] }] }],
+    "Places keeps its change, and no a/b/x",
+  );
+  await reset();
+});
+
 add_task(async function a_sync_change_in_the_run_after_a_failed_apply_is_written_not_put_back() {
   // #1368: the run after a failed apply ends with the same closing compare; a Sync change that
   // lands before it is merged into the file by one more run, never put back and uploaded.

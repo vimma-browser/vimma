@@ -46,6 +46,64 @@ describe("bookmarks.toml merge: refusals write nothing", () => {
     });
     expect(!c.ok && c.error.startsWith("config.toml: ")).toBe(true);
   });
+
+  test("a name the reader refuses fails the merge at its line, also when nothing is edited", () => {
+    // "a\u0000b" is no folder a/b: the merge's path keys must not fold it into one, rewrite the
+    // line as a/b/x, or put an a<NUL>b folder in the next base. The file stays as the user wrote
+    // it, and the error names the line as the reader does.
+    const clean = '[bookmarks.work]\n"z" = "https://z.example/"\n"a/b/y" = "https://y.example/"\n';
+    const file = `${clean}"a\\u0000b/x" = "https://x.example/"\n`;
+    const error = "bookmarks.toml:4: a name with a control or bidirectional character";
+    expect(readBookmarks({ file, config: null }).errors).toEqual([
+      {
+        file: "bookmarks.toml",
+        line: 4,
+        message: "a name with a control or bidirectional character",
+      },
+    ]);
+    const { base, tree } = agreed(clean);
+    expect(merge({ text: file, base, places: tree })).toEqual({ ok: false, error });
+    const changed = edit(tree, (_t, find) => {
+      find("work", "z").title = "zz";
+    });
+    expect(merge({ text: file, base, places: changed })).toEqual({ ok: false, error });
+    // A bidirectional control and an over-long name are refused the same way.
+    const bidi = `${clean}"a\\u202eb" = "https://x.example/"\n`;
+    expect(merge({ text: bidi, base, places: tree })).toEqual({ ok: false, error });
+    const long = `${clean}"${"n".repeat(4097)}" = "https://x.example/"\n`;
+    expect(merge({ text: long, base, places: tree })).toEqual({
+      ok: false,
+      error: "bookmarks.toml:4: a name longer than 4096 characters",
+    });
+    const inConfig = mergeOutside({
+      text: file,
+      source: "config.toml",
+      base,
+      places: tree,
+      bookmarklets: "none",
+    });
+    expect(inConfig).toEqual({
+      ok: false,
+      error: "config.toml:4: a name with a control or bidirectional character",
+    });
+  });
+
+  test("a name of control characters is refused before the order loop runs", () => {
+    // Base "b"; Places adds folder a holding an empty folder b; the file holds "a\u0000b/c" and
+    // "b". Without the up-front refusal the relayout never settled ("the merged order could not
+    // be written").
+    const clean = '[bookmarks.work]\n"b" = "https://b.example/"\n';
+    const { base, tree } = agreed(clean);
+    const changed = edit(tree, (_t, find) => {
+      find("work").children?.push(folder("fold0000a01", "a", [folder("fold0000b01", "b", [])]));
+    });
+    const file =
+      '[bookmarks.work]\n"a\\u0000b/c" = "https://c.example/"\n"b" = "https://b.example/"\n';
+    expect(merge({ text: file, base, places: changed })).toEqual({
+      ok: false,
+      error: "bookmarks.toml:2: a name with a control or bidirectional character",
+    });
+  });
 });
 
 describe("bookmarks.toml merge: a table's folder", () => {

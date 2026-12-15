@@ -871,7 +871,13 @@ Slice 3 landed with these departures and particulars, each for the reason given:
   fails (after one more try when the file changed meanwhile), writes nothing and pauses both ways until the file changes, with a notice, keeping
   Places' change: an outside change is never put back because the file could not take it. The
   base is saved as soon as the file is written, so a crash before the run ends leaves the two in
-  agreement.
+  agreement. (Since changed: a line whose names the reader refuses, a control, bidirectional or
+  invisible character or a name over 4,096 characters, fails the merge at once with the
+  reader's error at its line, `bookmarks.toml:<line>: <message>`, whether or not the merge
+  edits the file, because the merge's path keys join names with U+0000: a name such as
+  `"a\u0000b"` shared a key with the folders `a/b`, and its line was rewritten as `a/b/...`
+  or left a folder of that name in the base. A URL the reader refuses still fails the merge
+  only when the merge edits the file, since a URL never takes part in a path key. #2371.)
 - **Loop guard under "all" (open question 2).** Sync's changes the file takes are not put-backs.
   A put-back is the file winning over Places' change of one bookmark, counted by its guid, which
   Sync keeps across devices; three in ten minutes pause the table as before. A put-back after a
