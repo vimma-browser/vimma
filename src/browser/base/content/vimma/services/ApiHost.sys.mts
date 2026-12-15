@@ -103,6 +103,7 @@ import {
 import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowance.mjs";
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { TokenRefusals, tokenKey } from "../core/token-refusals.mjs";
+import { StaleMarks } from "../core/stale-marks.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
 import { searchName } from "../core/api-words.mjs";
@@ -2044,13 +2045,11 @@ async function exclusive<T>(name: string, fn: () => Promise<T>, busy: T): Promis
   }
 }
 
-/** stale ids, by service */
-const staleMarks: Map<string, { description: string; ids: Set<string> }> = new Map();
 /**
- * Replies of another status class in a row (recorded-drift.ts driftStep), by service, its
- * description and the operation's id; in memory only: a restart starts each count again.
+ * The stale marks, by service, and the replies of another status class in a row
+ * (recorded-drift.ts driftStep), by service, its description and the operation's id.
  */
-const staleRuns: Map<string, number> = new Map();
+const staleMarks = new StaleMarks();
 /** the first read of both files */
 let recordedRead: Promise<void> | null = null;
 /** the last write, so that two never interleave */
@@ -2073,15 +2072,7 @@ function loadRecorded() {
       // No file yet: no calls.
     }
     try {
-      const raw = JSON.parse(await IOUtils.readUTF8(recordedStalePath()));
-      for (const [name, v] of Object.entries<{ description?: unknown; ids?: unknown } | null>(
-        raw && typeof raw === "object" ? raw : {},
-      )) {
-        if (!isServiceName(name) || typeof v?.description !== "string") continue;
-        if (!Array.isArray(v.ids)) continue;
-        const ids = v.ids.filter((id: unknown) => typeof id === "string");
-        staleMarks.set(name, { description: v.description, ids: new Set(ids) });
-      }
+      staleMarks.read(await IOUtils.readUTF8(recordedStalePath()));
     } catch {
       // No file yet: no marks.
     }
@@ -2092,14 +2083,7 @@ function loadRecorded() {
 /** Writes the counts and the stale marks, one write after another. */
 function saveRecorded() {
   const calls = recordedCounts.text(Date.now());
-  const stale = JSON.stringify(
-    Object.fromEntries(
-      [...staleMarks]
-        .filter(([, m]) => m.ids.size)
-        .sort(([a], [b]) => (a < b ? -1 : 1))
-        .map(([name, m]) => [name, { description: m.description, ids: [...m.ids].sort() }]),
-    ),
-  );
+  const stale = staleMarks.text();
   const write = async () => {
     try {
       const files: [string, string][] = [
@@ -2127,8 +2111,7 @@ function saveRecorded() {
  * recording) is none.
  */
 function staleOf(name: string, description: RecordedDescription): ReadonlySet<string> {
-  const m = staleMarks.get(name);
-  return m && m.description === descriptionKey(description) ? m.ids : new Set();
+  return staleMarks.of(name, descriptionKey(description));
 }
 
 const staleCount = (name: string, description: RecordedDescription) =>
@@ -2619,10 +2602,10 @@ function recordedReply(
           text: new TextDecoder("utf-8").decode(net.bytes),
           ...(net.retryAfter ? { retryAfter: net.retryAfter } : {}),
         });
-  const key = `${asked.name}\n${descriptionKey(description)}\n${operation.id}`;
-  const step = driftStep(staleRuns.get(key) ?? 0, drift, net.status, shape.status, { agentArgs });
-  if (step.run) staleRuns.set(key, step.run);
-  else staleRuns.delete(key);
+  const described = descriptionKey(description);
+  const run = staleMarks.run(asked.name, described, operation.id);
+  const step = driftStep(run, drift, net.status, shape.status, { agentArgs });
+  staleMarks.setRun(asked.name, described, operation.id, step.run);
   const fits =
     net.kind === "reply" &&
     replyFits(shape, {
@@ -2634,12 +2617,8 @@ function recordedReply(
   // A reply to a call built from a description that a new recording replaced meanwhile marks
   // nothing: its marks would be the old description's.
   const now = describedNow(asked.name);
-  if (step.stale && now && descriptionKey(now) === descriptionKey(description)) {
-    staleRuns.delete(key);
-    const described = descriptionKey(description);
-    const m = staleMarks.get(asked.name);
-    if (m && m.description === described) m.ids.add(operation.id);
-    else staleMarks.set(asked.name, { description: described, ids: new Set([operation.id]) });
+  if (step.stale && now && descriptionKey(now) === described) {
+    staleMarks.mark(asked.name, described, operation.id);
     saveRecorded();
     const stale = staleError(asked.name, operation.id);
     // A JSON reply of 2xx answers a write that was carried out. A redirect, which is not
@@ -3695,26 +3674,16 @@ export const ApiHost = {
     widenings.delete(name);
     serviceChanged(name);
     await loadRecorded();
-    // Decision 60: what the new recording did not see keeps its mark, under the description now
-    // in force, whose key is that of its text.
+    // Decision 60: what the new recording did not see keeps its mark and its run, under the
+    // description now in force, whose key is that of its text; every other run starts again.
     // Recomputed now, not taken from the question: a call may have marked an operation the new
     // recording did not see while the user was asked (security review).
-    const unseenIds = prepared.diff.unseen ?? [];
-    const still = [...staleOf(name, prepared.kept)].filter((id) => unseenIds.includes(id));
-    if (still.length) {
-      staleMarks.set(name, { description: sha256(freshText), ids: new Set(still) });
-    } else staleMarks.delete(name);
-    // The runs of an operation not seen go on under the new description, since its shape is the
-    // same; every other run starts again.
-    const keptKey = descriptionKey(prepared.kept);
-    for (const [key, run] of [...staleRuns]) {
-      if (!key.startsWith(`${name}\n`)) continue;
-      staleRuns.delete(key);
-      const [, from, id] = key.split("\n");
-      if (from === keptKey && id !== undefined && unseenIds.includes(id)) {
-        staleRuns.set(`${name}\n${sha256(freshText)}\n${id}`, run);
-      }
-    }
+    const still = staleMarks.renew(
+      name,
+      descriptionKey(prepared.kept),
+      sha256(freshText),
+      prepared.diff.unseen ?? [],
+    );
     await saveRecorded();
     const removed = prepared.diff.onlyGone.filter((id) => service.only.includes(id));
     const unseen = prepared.diff.unseen?.length ?? 0;
@@ -4471,7 +4440,6 @@ export const ApiHost = {
     await recordedSaved;
     recordedCounts = new RecordedCounts();
     staleMarks.clear();
-    staleRuns.clear();
     recordedRead = null;
   },
 
@@ -4481,7 +4449,6 @@ export const ApiHost = {
     await recordedSaved;
     recordedCounts = new RecordedCounts();
     staleMarks.clear();
-    staleRuns.clear();
     await saveRecorded();
   },
 
