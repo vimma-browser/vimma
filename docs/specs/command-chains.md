@@ -1,6 +1,6 @@
 # Spec: command chains
 
-Status: draft · Area: `packages/vimma-core/src/` (`keys/cmdline.ts`, `keys/keymap.ts`,
+Status: accepted · Area: `packages/vimma-core/src/` (`keys/cmdline.ts`, `keys/keymap.ts`,
 `config/config.ts` and `config/defaults.ts` for `[commands]`, `ui/help.ts`);
 `src/browser/base/content/vimma/` (`host/runners.mts`, `host/VimmaHost.sys.mts`,
 `ui/cmdline.mts`); `docs/guide.md`, `docs/security/08-config-toml.md`, the generated config docs
@@ -34,11 +34,10 @@ keys and be typed by name. A workflow that takes three commands today then takes
 
 ## Behaviour
 
-Step 1, the separator. Where a behaviour depends on an open question, it says which; the text
-describes the recommended option.
+Step 1, the separator:
 
-1. A `|` between two commands separates them, on the typed command line and in a `:` binding
-   alike (Open questions, 1 and 2):
+1. A `|` with whitespace on both sides separates two commands, on the typed command line and in
+   a `:` binding alike (decisions 12 and 13):
 
    ```toml
    [modal.normal]
@@ -46,7 +45,12 @@ describes the recommended option.
    ```
 
    The commands of a chain are its steps. A line without a separator is a chain of one step and
-   behaves exactly as today.
+   behaves exactly as today. Whitespace is a space or a tab, and the start and the end of the
+   line count as whitespace. A `\|` standing alone in the same way is a literal bar: the
+   backslash is dropped and the step goes on (`:tabnew a \| b` searches for `a | b`). A bar
+   inside a word (`https://example.com/?q=a|b`, `:grep a|b`, `:grep a\|b`) is never a separator
+   and is left as typed. Quotes do not hide a spaced bar: `tabrename 'a | b'` is two steps, and
+   `tabrename 'a \| b'` names the tab `a | b`.
 
 2. Each step is parsed as a whole command line is today: a leading `:` is allowed, the command
    word may be abbreviated, an action name is a command, and an argument wrapped in one pair of
@@ -63,11 +67,17 @@ describes the recommended option.
 6. The steps run in order, one after the other, in the window the key was pressed or the line
    was entered in. A step is done when its command returns: a chain does not wait for a page to
    load, a sleeping tab to wake or a notice to clear.
-7. A step that fails ends the chain: the later steps **must not** run, and the notice names the
-   failed step and says how many were left (Open questions, 4).
+7. A step that fails ends the chain: the later steps **must not** run, and one error notice
+   names the failed step, keeps its error text and says how many steps were left
+   (`:wsnext: <the step's error>; 2 commands not run`; decision 16). When the failed step is the
+   last one, its own error notice shows unchanged.
 8. A step that opens the command line, a picker or a y/N question ends the chain: the later
-   steps **must not** run, and a notice says so (`:wsdelete asks; 2 commands not run`; Open
-   questions, 3). A chain never answers a question and never types into a prompt.
+   steps **must not** run, and a notice says so (`:wsdelete asks; 2 commands not run`;
+   decision 14). The question, picker or prompt stays open for the user. A command that may ask
+   only after it has returned (`:restart`, `:bookmarkopen`, `:bookmarktab`, `:drop` with a
+   bookmark's title) ends the chain in the same way whether or not it asks this time
+   (decision 15). When such a step is the last one, nothing is left to run and no notice is
+   added. A chain never answers a question and never types into a prompt.
 9. A count typed before a key bound to a chain is ignored, as it is for a `:` binding today.
 10. The typed line is saved in the command line's history as one entry, as typed. Tab completes
     the command after the last separator and leaves the earlier steps as they are.
@@ -76,7 +86,7 @@ describes the recommended option.
 12. `vimma_keys`, the agents' key tool, **must** keep refusing every key that runs a command
     line, chained or not.
 
-Step 2, named commands (Open questions, 5):
+Step 2, named commands (decision 17):
 
 13. A `[commands]` table of `config.toml` gives a chain a name:
 
@@ -168,10 +178,6 @@ and the command line's `submit` call it in place of `parseCommandLine`, so a bin
 line cannot disagree. The host gains one function that runs the steps through `_runCommand`,
 checking after each whether the chain goes on.
 
-The parts that depend on an open question (the separator, where chains work, what ends a chain,
-named commands) are described under Behaviour and decided when the question is answered. These
-hold whatever the answers are:
-
 1. **One parser for the binding and the typed line.** The keymap check, the `cmdline.run`
    runner and the command line all go through the same core function, because a `:` binding is
    defined as a line run as if typed (firefox-keys decision 5), and a second parser would let
@@ -216,11 +222,92 @@ hold whatever the answers are:
     because recalling it should run the same chain again, and one entry per step would lose
     the order.
 
-Named commands, when Open questions 5 is answered with a table, resolve in `parseCommandLine`
-after the built-in command word and before action names are tried as prefixes, from a list the
-host passes in as it passes `hidden` today (`cmdline.ts:502-510`); core holds no config state.
-`[commands]` becomes a `TOP_KEYS` entry checked in `config.ts`, and its lines are checked with
-the keymap, where a binding's line is checked.
+12. **The separator is a bar with whitespace on both sides.** A `|` separates two steps only
+    when a space, a tab, or the start or end of the line stands on each side of it; a `\|`
+    standing alone in the same way is a literal bar with the backslash dropped; a bar inside a
+    word is never a separator and is left as typed, backslash included. This is Vim's character
+    with a rule that fits in one sentence, and it leaves every URL alone, because a URL holds
+    no space, and every pattern written without spaces around its bar. It changes today's behaviour only for a line
+    with a spaced bar in its argument (`:tabnew a | b`), which `\|` restores. The line is split
+    before any step is unquoted, so quotes do not hide a spaced bar: the command line has no
+    quoting of its own (a step loses one pair of quotes only when it wraps the whole argument,
+    Research), and a second rule for quotes would have to say what an unpaired quote means. The
+    slip is loud, since `tabrename 'a | b'` leaves a second step `b'` that does not parse, and
+    nothing runs (decision 2). Rejected: `|` exactly as Vim, where any bar separates and a fixed
+    list of commands takes the rest of the line, because the list must be learned and a bar in a
+    URL given to any other command splits the line. Rejected: `;`, as the request writes it,
+    because it is not Vim's and is at least as common as a bar in URLs and text, so it needs
+    the same escape rule. Rejected: a TOML array as the binding's value, because it works only
+    in the config, not on the typed line, and is a second form of binding to document.
+13. **Chains work in `:` bindings and on the typed line.** Both take a chain from step 1 on,
+    because a `:` binding is defined as a line run as if typed (firefox-keys decision 5), two
+    parsers would break that (decision 1), and typing a chain is how a user tries it before
+    binding it. Rejected: bindings only, with the typed line keeping today's meaning of a spaced
+    bar, because the same text would then mean one thing on a key and another when typed.
+14. **A step that takes the keys ends the chain.** After each step the host checks whether
+    something has taken the keys: the command line is open, the prompt is open, a picker is
+    open, or a `dialog[open]` exists (the check `openByTitle` makes, Research). If so, the later
+    steps do not run and a notice says how many (`:wsdelete asks; 2 commands not run`), so that
+    no command ever runs behind an open question, and the user sees that the chain did not
+    finish. With no step left, no notice is added, because nothing was skipped and the notice
+    would cover the question's own text for no gain. Rejected: waiting until the picker or
+    prompt closes and then going on, which is what the request asks for, because it needs every
+    runner to report when it is done and every picker and question to report its outcome, a
+    change across the host; it is left to a later spec, and this decision already covers the
+    chains whose asking command is the last step. Rejected: refusing such a command anywhere
+    but last when the config loads, because that cannot be decided at load: whether
+    `:tabrename` asks depends on its argument, and whether a move asks depends on its target.
+15. **A command that may ask after it has returned is marked in the command table.** The check
+    of decision 14 runs when the runner returns, so it misses a command that asks later:
+    `:restart` awaits the AppImage check first, and `:bookmarkopen`, `:bookmarktab` and `:drop`
+    with a bookmark's title open a picker only once the bookmarks have loaded (Research). Each
+    such command carries a mark on its row of the command table in `cmdline.ts`, and a marked
+    step ends the chain when it returns, whether or not it asks this time, because the host
+    cannot know then, and running the next step in the meantime is exactly what decision 14
+    forbids. The mark is on the command whatever its argument, except `:drop`, where it holds
+    only when the text is taken as a bookmark's title, since core already tells a URL pattern
+    from a title before anything runs and a URL pattern never asks. The first implementing pull
+    request reads every runner for a prompt, picker or question opened from a promise or a
+    callback and marks what it finds, so that the list above is a minimum, not the whole set.
+    Rejected: a timed wait after such a command, because any delay is a guess and a slow disk
+    would still let a step through.
+16. **The first failing step ends the chain.** The later steps do not run, because a later step
+    usually assumes the earlier one worked: in `wsnext | tabrename X`, carrying on after a
+    refused switch renames the wrong tab. This is also what Vim does. A step has failed when its
+    command showed an error notice (`{ error: true }`) before its runner returned. The chain
+    then shows one error notice that names the step, keeps the command's own text and adds the
+    number of steps left, so that the reason is not replaced by the count; a failed last step
+    shows its own notice unchanged. A refusal that is a plain notice today (a refused workspace
+    switch, Research) gets the error flag in the same pull request, since the chain would
+    otherwise run on past it; that pull request lists each notice it changes, and changes the
+    flag only where the command did not do what it was asked. A failure that arrives later,
+    from a promise, is not seen (decision 6). Rejected: carrying on with the remaining steps,
+    each failure showing its own notice, because the notices would replace one another and the
+    later steps would act on a state the user did not ask for.
+17. **Named commands are step 2 of this spec, in a `[commands]` table with lower-case names.**
+    They are part of this spec because the request asks for a name, and one name on several
+    keys or in several modes is the gain over repeating a chain. A name is lower-case letters,
+    digits and `_` (behaviour 14), because that matches every other Vimma command. A name equal
+    to a built-in command, one of its aliases or an action name is a config error, and a
+    built-in command and its abbreviations win over a user command's abbreviation, so that a
+    config can never change what a built-in command does. A user command takes no argument and
+    cannot name another user command, so a config cannot recurse and the 16-step limit bounds
+    what one name runs. Names resolve in `parseCommandLine` after the built-in command word and
+    before action names are tried as prefixes, from a list the host passes in as it passes
+    `hidden` today (`cmdline.ts:502-510`), so core holds no config state. `[commands]` becomes
+    a `TOP_KEYS` entry checked in `config.ts`, and its lines are checked with the keymap, where
+    a binding's line is checked. A Vimma update that adds a command with a user's name turns
+    that name into a config error at the next start, and the error says which name to change.
+    Rejected: names that must start with an upper-case letter, as Vim requires, because its one
+    advantage (never clashing with a later built-in command) is covered by that error, at the
+    cost of commands that look unlike every other one. Rejected: delivering only the separator
+    and waiting for a second request, because the request already asks for a name.
+18. **Two pull requests, and no `vimma.feature.*` pref.** The separator and the named commands
+    each merge as a finished, documented feature (Delivery), so `main` stays releasable after
+    either one, which is the reason unfinished features go behind a pref (`CONTRIBUTING.md`,
+    "Unfinished features"). Rejected: a `vimma.feature.chains` pref around step 1 until step 2
+    lands, because step 1 leaves nothing half-built for it to hide, and it would only delay a
+    working feature.
 
 ## Security and privacy
 
@@ -233,8 +320,8 @@ the keymap, where a binding's line is checked.
   Nothing is added to the socket.
 - **Questions.** Decision 9 and behaviour 8 keep every y/N question the user's, and keep steps
   from running unseen behind an open question or picker. A command that asks after its runner
-  has returned (`:restart`, Research) is not caught by a check made when the runner returns;
-  Open questions 3 says how such commands are handled.
+  has returned (`:restart`, Research) is not caught by a check made when the runner returns, so
+  it is marked in the command table and always ends the chain (decision 15).
 - **The config file.** `config.toml` is a file the user trusts and edits
   (`docs/security/08-config-toml.md`), and none of the writers that page lists (F1) writes a
   binding or would write `[commands]`. A page cannot define or change a chain. The page gains a
@@ -256,7 +343,9 @@ Vitest, `packages/vimma-core/test/` (step 1):
   `?q=a|b`)
 - `a backslash-bar on its own is a literal bar and the backslash is dropped`
 - `a backslash-bar inside a word is left as typed` (`:grep a\|b`)
+- `a spaced bar inside quotes still separates, and a backslash-bar there is a literal bar`
 - `a line without a separator parses as it did`
+- `the command table marks the commands that end a chain, and drop only with a title`
 - `every step is parsed before the chain is returned, and an error names its step`
 - `an empty step is an error`
 - `a chain of 16 steps parses and one of 17 is refused`
@@ -275,6 +364,8 @@ Mochitest, `tests/browser/browser_vimma_command_chains.js` (step 1):
 - `a_failed_step_ends_the_chain_and_the_notice_names_it`
 - `a_step_that_opens_the_command_line_ends_the_chain`
 - `a_step_that_asks_a_question_ends_the_chain_and_no_later_step_runs`
+- `a_marked_command_ends_the_chain_when_it_returns` (`:bookmarkopen` with a title, then a step)
+- `a_refused_workspace_switch_is_an_error_notice_and_ends_the_chain`
 - `a_chain_does_not_answer_a_question`
 - `a_count_before_a_chained_key_runs_it_once`
 - `a_chain_with_a_bad_step_in_config_toml_is_a_config_error`
@@ -312,80 +403,19 @@ Mochitest (step 2): `a_named_command_runs_from_a_key_and_from_the_line`,
 
 ## Delivery
 
-Two pull requests. Each is complete and useful by itself, so neither sits behind a
-`vimma.feature.*` pref.
+Two pull requests, in this order. Each is complete and useful by itself, so neither sits behind
+a `vimma.feature.*` pref (decision 18). The first changes the notices of some refusals to error
+notices (decision 16), so it carries screenshots of one of them.
 
 1. **The separator.** The splitter and chain parser in `cmdline.ts`, `commandOrThrow`, the
-   `cmdline.run` runner, the command line's submit and completion, what ends a chain, the
-   error flag on refusals that lack it, the agent test, the guide and the security rule.
+   `cmdline.run` runner, the command line's submit and completion, what ends a chain, the mark
+   in the command table, the error flag on refusals that lack it, the agent test, the guide
+   and the security rule.
    Behaviours 1 to 12. Sets this spec's status note to "step 1 built".
 2. **Named commands.** `[commands]` in the config, its checks, resolution on the line and in
    bindings, completion, the guide and generated docs. Behaviours 13 to 19. Sets the status to
    `implemented` and closes the issue.
 
-Waiting for a picker or a prompt and then going on with the chain (Open questions, 3, option b),
-and arguments for user commands, are not part of this spec; each gets a spec or an issue of its
-own if it is asked for again.
-
-## Open questions
-
-1. **Which separator?**
-   - (a) `|` with whitespace on both sides, or the start or end of the line. A `\|` standing
-     alone the same way is a literal bar. A bar inside a word (`https://example.com/?q=a|b`,
-     `:grep a|b`, `:grep a\|b`) is never a separator and is left as typed. One rule, and URLs
-     and regular expressions are untouched. It changes today's behaviour only for a line with
-     a spaced bar in its argument (`:tabnew a | b`), which `\|` restores.
-   - (b) `|` exactly as Vim: any bar separates, and a fixed list of commands (`:open`,
-     `:tabnew`, `:grep`, `:tabsearch` and the like) takes the rest of the line (Research). It is
-     what a Vim user knows, but the list must be learned, and a bar in a URL given to any other
-     command splits the line.
-   - (c) `;`, as the request writes it. Familiar from shells, but not Vim's, and at least as
-     common as a bar in URLs and text, so it needs the same escape rule.
-   - (d) A TOML array as the binding's value (`"<C-p>" = [":wsnext", ":tabline"]`). No escaping
-     at all, but it works only in the config, not on the typed line, and is a second form of
-     binding to document.
-   - Recommendation: (a), because it is Vim's character with a rule that fits in one sentence,
-     and it leaves every URL and pattern alone.
-2. **Where do chains work in step 1?**
-   - (a) In `:` bindings and on the typed command line.
-   - (b) In `:` bindings only. The typed line keeps today's meaning of a spaced bar.
-   - Recommendation: (a), because a `:` binding is defined as a line run as if typed
-     (firefox-keys decision 5), two parsers would break that, and typing a chain is how a user
-     tries it before binding it.
-3. **What happens at a step that opens the command line, a picker or a y/N question?**
-   - (a) The chain ends there: the later steps do not run, and a notice says how many. After
-     each step the host checks whether something has taken the keys (the check at
-     `runners.mts:282-283`). A command that asks only after its runner has returned (`:restart`,
-     `:bookmarkopen` without a title; Research) is marked in the command table as ending a
-     chain, so the check does not miss it. In practice such a command goes last.
-   - (b) The chain waits and goes on when the picker or prompt closes; a cancel or a "no" ends
-     it. This is what the request asks for. It needs every runner to report when it is done and
-     every picker and question to report its outcome, a change across the host.
-   - (c) Such a command is refused anywhere but last when the config loads. This cannot be
-     decided at load: whether `:tabrename` asks depends on its argument, and whether a move
-     asks depends on its target.
-   - Recommendation: (a) now, with (b) left to a later spec, because (a) is one check after
-     each step and can never run a command behind an open question, and it already covers
-     chains whose asking command is the last step.
-4. **What happens when a step fails?**
-   - (a) The chain stops at the first step that fails, as in Vim, and the notice names it.
-     Parse errors are found before anything runs (decision 2). A step has failed when its
-     command showed an error notice; refusals shown as plain notices today (Research) get the
-     error flag in the same pull request. A failure that arrives later, from a promise, is not
-     seen (decision 6).
-   - (b) The chain carries on with the remaining steps, and each failure shows its own notice.
-   - Recommendation: (a), because a later step usually assumes the earlier one worked: in
-     `wsnext | tabrename X`, carrying on after a refused switch renames the wrong tab.
-5. **Named commands: in this spec, and under which naming rule?**
-   - (a) Step 2 of this spec, as a `[commands]` table. A name is lower-case letters, digits and
-     `_`; a name equal to a built-in command, alias or action name is a config error; built-in
-     names and their abbreviations win over a user command's abbreviation; no arguments; a user
-     command cannot name a user command (behaviours 13 to 19).
-   - (b) As (a), but a name must start with an upper-case letter, as Vim requires (Research),
-     so it can never clash with a built-in command, now or after an update adds one.
-   - (c) Not now: deliver the separator and wait for a second request.
-   - Recommendation: (a), because the request asks for a name, and one name on several keys or
-     in several modes is the gain over repeating a chain. Lower case matches every other Vimma
-     command, and a clash is reported when the config loads. Under (a), a Vimma update that adds
-     a command with a user's name turns that name into a config error at the next start; the
-     error says which name to change, which is why (b) was not preferred for its one advantage.
+Waiting for a picker or a prompt and then going on with the chain (decision 14, rejected for
+now), and arguments for user commands, are not part of this spec; each gets a spec or an issue
+of its own if it is asked for again.
