@@ -140,7 +140,11 @@ each without a change in behaviour:
   every host module and every folder above import it, so `RESTRICTED` in
   `tools/layering/layers.ts` lists exactly its seven importers of today (`host/VimmaHost.sys.mjs`,
   `host/agent-ui.mjs`, `host/mcp-ops.mjs`, `ctl/VimmaControl.sys.mjs`, `ctl/agent-commands.mjs`,
-  `ctl/AgentDownloads.sys.mjs`, `agent/AgentChat.sys.mjs`). `npm run layering` fails on any other
+  `ctl/AgentDownloads.sys.mjs`, `agent/AgentChat.sys.mjs`). (Since changed, #2398: the agent
+  commands split into `ctl/agent-commands.mjs`, `ctl/agent-api-commands.mjs` and
+  `ctl/agent-page-commands.mjs`; the two new modules import the gate and the agent tab model,
+  so the gate has nine listed importers, the tab model three, and the new modules are
+  restricted in turn to `ctl/agent-commands.mjs`.) `npm run layering` fails on any other
   importer, eager or lazy; on a listed one that stops importing it; on a module that hands it
   on; and on an added line of a Firefox patch that names it. A new caller of the gate is a
   security review, then a line there; it is a rule on importers, not a layering exception. What

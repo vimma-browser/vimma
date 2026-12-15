@@ -199,8 +199,10 @@ interface VimmaModules {
   "chrome://browser/content/vimma/ctl/AgentPages.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentPages.sys.mts");
   "chrome://browser/content/vimma/ctl/AgentShot.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/AgentShot.sys.mts");
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs": typeof import("../src/browser/base/content/vimma/ctl/VimmaControl.sys.mts");
+  "chrome://browser/content/vimma/ctl/agent-api-commands.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-api-commands.mts");
   "chrome://browser/content/vimma/ctl/agent-commands.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-commands.mts");
   "chrome://browser/content/vimma/ctl/agent-errors.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-errors.mts");
+  "chrome://browser/content/vimma/ctl/agent-page-commands.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-page-commands.mts");
   "chrome://browser/content/vimma/ctl/agent-sites.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-sites.mts");
   "chrome://browser/content/vimma/ctl/agent-steps.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-steps.mts");
   "chrome://browser/content/vimma/ctl/agent-tabs.mjs": typeof import("../src/browser/base/content/vimma/ctl/agent-tabs.mts");
