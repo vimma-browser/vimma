@@ -1211,12 +1211,10 @@ const accessText = (s: ApiService) =>
  * @returns how many ended
  */
 function endTries(which: (t: Try) => boolean): number {
-  let n = 0;
   // Each try ends, its token with it (behaviour 45), before it is announced here: its refusal
   // goes (behaviour 63), then the listeners, before the next try ends.
-  for (const name of apiTries.end(which)) {
+  return apiTries.end(which, (name) => {
     tokenChanged(tokenKey(name, true));
-    n++;
     for (const listener of removedListeners) {
       try {
         listener(name);
@@ -1224,8 +1222,7 @@ function endTries(which: (t: Try) => boolean): number {
         console.error("vimma: removed-service listener", e);
       }
     }
-  }
-  return n;
+  });
 }
 const changed = (service: ApiService) =>
   `${service.name}'s file or its token changed after the user was asked; nothing was sent`;

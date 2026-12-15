@@ -151,8 +151,12 @@ export class ApiTries<S, E, D> {
     t.service = service;
   }
 
-  /** The token typed for a try of `:api add` (behaviour 45), held until the try ends. */
+  /**
+   * The token typed for a try of `:api add` (behaviour 45), held until the try ends; never by an
+   * ended try, whose token went with it.
+   */
   holdToken(t: Try<S, E, D>, token: string, expires: string | null): void {
+    if (t.ended) return;
     t.token = token;
     t.dates = { expires };
   }
@@ -182,17 +186,21 @@ export class ApiTries<S, E, D> {
 
   /**
    * Ends the running tries `which` picks (behaviour 31), one at a time: each is marked ended and
-   * its token goes (behaviour 45) before its name is yielded, so that the caller announces it
-   * (the token's change, the removed-service listeners) before the next one ends.
+   * its token goes (behaviour 45) before `announce` is called with its name (the token's change,
+   * the removed-service listeners), and before the next one ends.
+   * @returns how many ended
    */
-  *end(which: (t: Try<S, E, D>) => boolean): Generator<string, void, undefined> {
+  end(which: (t: Try<S, E, D>) => boolean, announce: (name: string) => void): number {
+    let n = 0;
     for (const [name, t] of this.#tries) {
       if (t.ended || !which(t)) continue;
       t.ended = true;
       t.token = null;
       t.dates = null;
-      yield name;
+      n++;
+      announce(name);
     }
+    return n;
   }
 
   /** The widening of the kept service `name`, running or ended, from any version of its file. */

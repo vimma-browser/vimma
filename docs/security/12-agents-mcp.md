@@ -2308,7 +2308,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_service_tried_after_api_add_holds_a_token_in_memory_until_the_try_ends`](../../tests/browser/browser_vimma_agent_apis_commands.js),
   [`a_service_tried_from_a_proposal_still_refuses_the_token_field`](../../tests/browser/browser_vimma_agent_apis_commands.js),
   [`a token is held with its expiry until the try ends, and dropped by name`](../../packages/vimma-core/test/api-tries.test.ts),
-  [`each picked running try ends with its token, and is yielded after it ended`](../../packages/vimma-core/test/api-tries.test.ts)
+  [`each picked running try ends with its token, and is announced after it ended`](../../packages/vimma-core/test/api-tries.test.ts)
   `--forget` removes the token of any name, in force or not, and `:api remove <name>` removes the
   service's token with its file (08-config-toml.md F10); a question that asks to remove one never
   decrypts it, so it never asks for the primary password first. `:api rename <old> <new>` moves

@@ -2,7 +2,7 @@
 // decision 48), the names renames hold (behaviour 75) and the count of `:mcp revoke`s (decision
 // 36): a try is seen by its owner, or by every connection for a try of `:api add`, until it
 // ends; an ended try stays for `:api keep`; a widening holds only while its file reads as when
-// it was answered; and each ended try is yielded after it ended, so that the host announces it
+// it was answered; and each ended try is announced after it ended, so that the host announces it
 // before the next one ends.
 import { describe, expect, test } from "vitest";
 import { ApiTries } from "../src/api/api-tries.ts";
@@ -29,6 +29,13 @@ const fresh = (
   proposed: owner !== null,
   ...extra,
 });
+/** The names `end` announced, in order, and checks that its count says as many. */
+const endAll = (t: ApiTries<Service, Entry, Description>, which: (x: T) => boolean) => {
+  const names: string[] = [];
+  const n = t.end(which, (name) => names.push(name));
+  expect(n).toBe(names.length);
+  return names;
+};
 const widened = (name: string, owner: string | number, v = 1): Omit<Widened<Service>, "ended"> => ({
   base: svc(name, v),
   service: { name, v: 100 + v },
@@ -85,7 +92,7 @@ describe("tries", () => {
   test("a new try of a name replaces the one before it, ended or not", () => {
     const t = make();
     const a = t.start("a", fresh("a", 1));
-    [...t.end(() => true)];
+    endAll(t, () => true);
     const b = t.start("a", fresh("a", 2));
     expect(t.get("a")).toBe(b);
     expect(t.get("a")).not.toBe(a);
@@ -96,7 +103,7 @@ describe("tries", () => {
     const t = make();
     const a = t.start("a", fresh("a", 1));
     const b = t.start("b", fresh("b", null));
-    [...t.end((x) => x === a)];
+    endAll(t, (x) => x === a);
     expect(t.names()).toEqual(["a", "b"]);
     expect(t.entries()).toEqual([
       ["a", a],
@@ -110,7 +117,7 @@ describe("tries", () => {
     t.start("b", fresh("b", null));
     t.start("c", fresh("c", 2));
     expect(t.running()).toEqual(["a", "b", "c"]);
-    [...t.end((x) => x === a)];
+    endAll(t, (x) => x === a);
     expect(t.running()).toEqual(["b", "c"]);
   });
 
@@ -130,7 +137,7 @@ describe("tries", () => {
     const t = make();
     const a = t.start("a", fresh("a", 1));
     const u = t.start("u", fresh("u", null));
-    [...t.end(() => true)];
+    endAll(t, () => true);
     expect(t.live("a", 1)).toBeNull();
     expect(t.live("u", null)).toBeNull();
     expect(t.get("a")).toBe(a);
@@ -145,7 +152,7 @@ describe("tries", () => {
     expect(t.holds("a", a)).toBe(false);
     const other = { ...a };
     expect(t.holds("a", other)).toBe(true);
-    [...t.end(() => true)];
+    endAll(t, () => true);
     expect(t.holds("a")).toBe(false);
   });
 
@@ -170,7 +177,7 @@ describe("tries", () => {
     expect(t.unchanged("a", a, 1, a.service)).toBe(false);
     expect(t.unchanged("a", b, 1, b.service)).toBe(true);
     // ended
-    [...t.end(() => true)];
+    endAll(t, () => true);
     expect(t.unchanged("a", b, 1, b.service)).toBe(false);
   });
 
@@ -210,7 +217,7 @@ describe("tries", () => {
   test("forget drops the try only while it is still the name's", () => {
     const t = make();
     const a = t.start("a", fresh("a", 1));
-    [...t.end(() => true)];
+    endAll(t, () => true);
     const b = t.start("a", fresh("a", 2));
     expect(t.forget("a", a)).toBe(false);
     expect(t.get("a")).toBe(b);
@@ -232,7 +239,7 @@ describe("tries", () => {
 });
 
 describe("ending tries", () => {
-  test("each picked running try ends with its token, and is yielded after it ended", () => {
+  test("each picked running try ends with its token, and is announced after it ended", () => {
     const t = make();
     const a = t.start("a", fresh("a", 1));
     const u = t.start("u", fresh("u", null));
@@ -241,12 +248,16 @@ describe("ending tries", () => {
     a.token = "x";
     a.dates = { expires: null };
     const seen: string[] = [];
-    for (const name of t.end((x) => x.owner === 1)) {
-      const x = t.get(name) as T;
-      seen.push(`${name}:${x.ended}:${x.token}:${String(x.dates)}`);
-      // the next one has not ended yet when this one is announced
-      if (name === "a") seen.push(`b running: ${!b.ended}`);
-    }
+    const n = t.end(
+      (x) => x.owner === 1,
+      (name) => {
+        const x = t.get(name) as T;
+        seen.push(`${name}:${x.ended}:${x.token}:${String(x.dates)}`);
+        // the next one has not ended yet when this one is announced
+        if (name === "a") seen.push(`b running: ${!b.ended}`);
+      },
+    );
+    expect(n).toBe(2);
     expect(seen).toEqual(["a:true:null:null", "b running: true", "b:true:null:null"]);
     expect(u.ended).toBe(false);
     expect(u.token).toBe("tok");
@@ -256,22 +267,22 @@ describe("ending tries", () => {
     const t = make();
     const a = t.start("a", fresh("a", 1));
     t.start("b", fresh("b", 2));
-    expect([...t.end((x) => x === a)]).toEqual(["a"]);
+    expect(endAll(t, (x) => x === a)).toEqual(["a"]);
     const asked: string[] = [];
-    expect([
-      ...t.end((x) => {
+    expect(
+      endAll(t, (x) => {
         asked.push(x.by);
         return true;
       }),
-    ]).toEqual(["b"]);
+    ).toEqual(["b"]);
     expect(asked).toEqual(["agent 2"]);
-    expect([...t.end(() => true)]).toEqual([]);
+    expect(endAll(t, () => true)).toEqual([]);
   });
 
   test("a try nothing picks keeps running", () => {
     const t = make();
     const a = t.start("a", fresh("a", 1));
-    expect([...t.end(() => false)]).toEqual([]);
+    expect(endAll(t, () => false)).toEqual([]);
     expect(a.ended).toBe(false);
   });
 
@@ -280,11 +291,41 @@ describe("ending tries", () => {
     t.start("a", fresh("a", 1));
     const b = t.start("b", fresh("b", 1));
     const ended: string[] = [];
-    for (const name of t.end(() => true)) {
-      ended.push(name);
-      t.forget("b", b);
-    }
+    const n = t.end(
+      () => true,
+      (name) => {
+        ended.push(name);
+        t.forget("b", b);
+      },
+    );
     expect(ended).toEqual(["a"]);
+    expect(n).toBe(1);
+  });
+
+  test("a try started while one is announced is ended in the same pass", () => {
+    const t = make();
+    t.start("a", fresh("a", 1));
+    const ended = endAll(t, () => true);
+    expect(ended).toEqual(["a"]);
+    const late: string[] = [];
+    t.start("b", fresh("b", 1));
+    t.end(
+      () => true,
+      (name) => {
+        late.push(name);
+        if (name === "b") t.start("c", fresh("c", 1));
+      },
+    );
+    expect(late).toEqual(["b", "c"]);
+  });
+
+  test("an ended try holds no token typed after it ended", () => {
+    const t = make();
+    const u = t.start("u", fresh("u", null));
+    endAll(t, () => true);
+    t.holdToken(u, "tok", "2027-01-01");
+    expect(u.token).toBeNull();
+    expect(u.dates).toBeNull();
   });
 });
 
