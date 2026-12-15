@@ -533,7 +533,6 @@ function checkPathArgs(
   const whys = [0, 1, 2].flatMap((depth) =>
     [0, 1, 2].map((fold) =>
       readPathRefusal(
-        op.path,
         segments.map((seg, i) => {
           const forms = sent[i];
           if (!forms) return seg;

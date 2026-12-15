@@ -191,6 +191,7 @@ describe("planSplit", () => {
       } catch (e) {
         return e;
       }
+      return undefined;
     })();
     expect(err).toBeInstanceOf(PlanError);
     expect((err as PlanError).code).toBe("cross-workspace");

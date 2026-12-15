@@ -134,7 +134,6 @@ import type { Keymap, TrieNode } from "../core/keymap.mjs";
 import type { ChainStep, CommandResult } from "../core/cmdline.mjs";
 import type { HintAction, HintState } from "../core/hints.mjs";
 import type { HintTarget } from "../actors/VimmaActors.sys.mjs";
-import type { AddonOp } from "../core/picker.mjs";
 import type { FirefoxKeySetting } from "../core/config.mjs";
 import type { BookmarkletsSetting, BookmarksRoot } from "../core/bookmarks.mjs";
 import type { OutlineHost } from "./outline-ops.mjs";
@@ -2767,13 +2766,14 @@ export const VimmaHost = {
    * here: `_dispatch` leaves it to Firefox, without a notice.
    * @param state  carries `win` for the runners
    * @param text  a command's free-text argument (m1-cmdline)
+   * @returns  what a chrome runner returned, which a chain waits for (`:open`'s promise)
    */
   _run(state: WindowState, result: DispatchResult | null, text?: string) {
-    if (result?.kind !== "action") return;
+    if (result?.kind !== "action") return undefined;
     const { action } = result;
     if (!RUNNABLE.has(action.id)) {
       state.notice.show(notImplementedText(action));
-      return;
+      return undefined;
     }
     const contentRunner = CONTENT_RUNNERS[action.id];
     if (contentRunner) {
@@ -2781,11 +2781,12 @@ export const VimmaHost = {
         this._contentBrowser(state) ??
         (ON_SELECTED.has(action.id) ? this._selectedBrowser(state) : null);
       if (browser) contentRunner(browser, action);
-      return;
+      return undefined;
     }
     const runner = RUNNERS[action.id];
     if (runner) return runner(state, action, text);
     state.notice.show(notImplementedText(action));
+    return undefined;
   },
 
   /**

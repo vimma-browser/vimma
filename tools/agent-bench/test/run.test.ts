@@ -421,7 +421,7 @@ describe("runOne", () => {
       key: "",
       system: AGENT_INSTRUCTIONS,
       tools: agentTools({ vision: false }),
-      runTool: (name, args, { signal }) =>
+      runTool: (_name, _args, { signal }) =>
         new Promise((resolve) => signal.addEventListener("abort", () => resolve(text("late")))),
       limits: {},
       timeoutMs: 50,

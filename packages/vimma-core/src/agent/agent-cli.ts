@@ -1216,6 +1216,7 @@ function parseJson(text: string): unknown {
     return JSON.parse(text);
   } catch {
     // Every caller refuses undefined as it refuses JSON of the wrong shape.
+    return undefined;
   }
 }
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -1340,7 +1341,7 @@ export class ClaudeStream extends JsonLines {
     this.uses = new Map();
   }
 
-  protected event(m: Record<string, unknown>): CliEvent[] {
+  protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "system" && m.subtype === "init") return this.init(m);
     if (m.type === "system" && m.subtype === "permission_denied") {
       if (
@@ -1504,7 +1505,7 @@ export class CodexStream extends JsonLines {
     this.lastError = null;
   }
 
-  protected event(m: Record<string, unknown>): CliEvent[] {
+  protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "thread.started") {
       return [{ type: "init", model: plain(this.model), version: "", tools: null }];
     }
@@ -1524,7 +1525,7 @@ export class CodexStream extends JsonLines {
     return this.skip();
   }
 
-  end(): CliEvent[] {
+  override end(): CliEvent[] {
     const out = super.end();
     if (this.failed || this.resulted || !this.lastError) return out;
     return [...out, ...this.result({ ok: false, error: this.lastError, usage: null })];
@@ -1631,7 +1632,7 @@ export class GeminiStream extends JsonLines {
     this.lastError = null;
   }
 
-  protected event(m: Record<string, unknown>): CliEvent[] {
+  protected override event(m: Record<string, unknown>): CliEvent[] {
     if (m.type === "message" && m.role === "assistant" && typeof m.content === "string") {
       this.text += m.content;
       return [];
@@ -1650,7 +1651,7 @@ export class GeminiStream extends JsonLines {
     return out;
   }
 
-  end(): CliEvent[] {
+  override end(): CliEvent[] {
     const out = [...super.end()];
     if (this.failed) return out;
     out.push(...this.reply());

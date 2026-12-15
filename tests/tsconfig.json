@@ -5,6 +5,9 @@
     "target": "es2024",
     "moduleDetection": "force",
     "noUncheckedIndexedAccess": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "allowUnreachableCode": null,
     "skipLibCheck": false
   },
   "include": ["browser/**/*.js", "e2e/**/*.js", "../types/*.d.ts", "../types/mochitest/*.d.ts"],

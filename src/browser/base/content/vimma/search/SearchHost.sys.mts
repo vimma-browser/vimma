@@ -132,7 +132,6 @@ async function run(step: Exclude<SearchStep, { created: string }>): Promise<stri
       return engine?.id ?? null;
     }
   }
-  return null;
 }
 
 /** Reconciles once: plan, run, record, report. */

@@ -1211,8 +1211,11 @@ export function actionOutcome(
           ? "The import wizard cannot open here."
           : "Vimma cannot change the default browser here.",
       );
+    // The result comes back from the parent process: one the page does not know keeps the step
+    // open and says nothing.
+    default:
+      return stay("");
   }
-  return stay("");
 }
 
 /**

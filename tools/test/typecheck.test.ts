@@ -53,6 +53,22 @@ describe("npm run typecheck", () => {
     expect(root.compilerOptions.allowImportingTsExtensions).toBe(true);
   });
 
+  // #2400: checks that cost a few fixes each and catch real slips (a case that falls through, a
+  // method that overrides without saying so, a path that returns nothing, a name or statement
+  // left behind). Every program extends the root, so each one has them.
+  it("turns on the strictness checks beyond strict", () => {
+    expect(root.compilerOptions).toMatchObject({
+      strict: true,
+      noUncheckedIndexedAccess: true,
+      noFallthroughCasesInSwitch: true,
+      noImplicitOverride: true,
+      noImplicitReturns: true,
+      noUnusedLocals: true,
+      noUnusedParameters: true,
+      allowUnreachableCode: false,
+    });
+  });
+
   it("keeps Node's types out of the browser code's check", () => {
     expect(root.compilerOptions.types).toEqual([]);
     for (const glob of root.include) expect(glob).not.toMatch(/^tools\//);
@@ -149,6 +165,14 @@ describe("npm run typecheck", () => {
       // so it cannot pass by accident, and a guard at each of the thousands of such reads would
       // say nothing more.
       noUncheckedIndexedAccess: false,
+      // Off for now: nearly every report is a head file's helper that a test file loading it
+      // does not use. They wait for the shared helpers to move into head.js (#2395).
+      noUnusedLocals: false,
+      noUnusedParameters: false,
+      // Back to the default, an editor hint (null clears the root's value): Assert.ok narrows
+      // with `asserts value`, so a `throw` after a failed Assert.ok(false, …), which does not
+      // throw, reads as unreachable.
+      allowUnreachableCode: null,
       // The root skips the declaration files, but here they are the types/mochitest/*.d.ts
       // that name the product's types for the tests: an error in one (a wrong import path, a
       // member read off a nullable type) would make its type `any` and every test annotation
