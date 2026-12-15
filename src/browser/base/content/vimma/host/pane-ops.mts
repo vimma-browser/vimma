@@ -334,7 +334,9 @@ export function paneRunner(
 ): (state: WindowState, action: Action) => void {
   return (s, a) => {
     const refused = op(s.win, a);
-    if (refused) s.notice.show(refused, { untilKey: isSplitLimitRefusal(refused) });
+    if (refused) {
+      s.notice.show(refused, { error: true, untilKey: isSplitLimitRefusal(refused) });
+    }
     emit(s);
   };
 }

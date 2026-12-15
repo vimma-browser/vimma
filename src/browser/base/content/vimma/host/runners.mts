@@ -14,8 +14,9 @@ import { ScrollAreaOps } from "./scroll-area-ops.mjs";
 import { describeAction } from "../core/actions.mjs";
 import {
   noTabText,
+  TABMOVE_REFUSAL,
   parseBookmarksToolbarCommand,
-  parseCommandLine,
+  parseChain,
   parseSettingsCommand,
   parseToolbarCommand,
 } from "../core/cmdline.mjs";
@@ -105,7 +106,11 @@ import type { PageMode, VimmaHost, WindowState } from "./VimmaHost.sys.mjs";
 import type { ScrollKind } from "../actors/VimmaActors.sys.mjs";
 
 type Host = typeof VimmaHost;
-type Runner = (state: WindowState, action: Action, text?: string) => void;
+/**
+ * What a runner returns is read only for `:open` and `:tabnew` with text: a promise settled once
+ * the page is opened, which a chain waits for (docs/specs/command-chains.md decision 6).
+ */
+type Runner = (state: WindowState, action: Action, text?: string) => unknown;
 
 /** The host's module state the runners reach, through functions the host passes in. */
 export interface HostState {
@@ -177,7 +182,7 @@ function switchWorkspace(s: WindowState, text?: string) {
     const refused = back
       ? leavePrivate()
       : switchFromPrivate((m) => findWorkspace(m, workspaceRef(text, m))?.id ?? null, text);
-    if (refused) s.notice.show(refused);
+    if (refused) s.notice.show(refused, { error: true });
     return;
   }
   const ww = WindowWorkspaces.get(s.win);
@@ -185,13 +190,14 @@ function switchWorkspace(s: WindowState, text?: string) {
   // null is success, not "no model": `?? NO_WORKSPACES` would show it after every switch.
   let refused: string | null = NO_WORKSPACES;
   if (ww) refused = alternate ? ww.last() : ww.switchTo(workspaceRef(text, ww.model));
-  if (refused) s.notice.show(refused);
+  // An error, so that a chain ends here (docs/specs/command-chains.md decision 16).
+  if (refused) s.notice.show(refused, { error: true });
 }
 
 /**
  * A workspace operation (workspace-ops.mts) that takes the rest of a command line; without one
  * (its key) it asks on the command line, starting with `prompt`.
- * @param op  `say`: the notice, for what the operation says once it is done
+ * @param op  returns why it was refused, or null; `say`: the notice, for what it did
  * @param emit  the host's redraw
  */
 function workspaceRunner(
@@ -204,8 +210,8 @@ function workspaceRunner(
       s.cmdline.open(prompt(s.win));
       return;
     }
-    const said = op(s.win, text, (t: string) => s.notice.show(t));
-    if (said) s.notice.show(said);
+    const refused = op(s.win, text, (t: string) => s.notice.show(t));
+    if (refused) s.notice.show(refused, { error: true });
     emit(s);
   };
 }
@@ -243,12 +249,12 @@ function workspaceStep(step: "next" | "previous" | "last"): (state: WindowState)
     // a target.
     if (isPrivateWorkspace(s.win)) {
       const refused = step === "last" ? leavePrivate() : cycleOutOfPrivate(step);
-      if (refused) s.notice.show(refused);
+      if (refused) s.notice.show(refused, { error: true });
       return;
     }
     const ww = WindowWorkspaces.get(s.win);
     const refused = ww ? ww[step]() : NO_WORKSPACES;
-    if (refused) s.notice.show(refused);
+    if (refused) s.notice.show(refused, { error: true });
   };
 }
 
@@ -347,7 +353,9 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       // Only a number past the last tab is "no tab N"; anything else that selected nothing (no
       // tabs at all) is not the user's typo.
       const length = selectableTabs(s.win).length;
-      if (length > 0 && (a.count ?? 0) > length) s.notice.show(noTabText(text, length));
+      if (length > 0 && (a.count ?? 0) > length) {
+        s.notice.show(noTabText(text, length), { error: true });
+      }
     },
     "tab.previous": (s: WindowState, a: Action) => selectTab(s.win, a),
     "tab.goto": (s: WindowState, a: Action) => selectTab(s.win, a),
@@ -358,7 +366,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     // `:tabmove [N|+N|-N|$]` (issue #2356); the notice says where the tab ended up.
     "tab.move_to": (s: WindowState, a: Action, text: string | undefined) => {
       const said = moveTabTo(s.win, a, text);
-      if (said) s.notice.show(said);
+      if (said) s.notice.show(said, { error: said === TABMOVE_REFUSAL });
     },
     // `:sleep [all|N]` (docs/specs/tab-sleep.md Behaviour 9-13); the notice says what it did.
     "tab.sleep": (s: WindowState, a: Action, text: string | undefined) => {
@@ -375,7 +383,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
           a,
           text,
           (question, yes) => s.rename.ask(question, yes),
-          (said) => s.notice.show(said),
+          (said, error) => s.notice.show(said, { error: !!error }),
         );
       } catch (e) {
         console.error("vimma: :wake", e);
@@ -405,7 +413,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "pane.split_picker": (s: WindowState) => {
       s.notice.hide();
       const rows = splitPickerRows(s.win);
-      if ("refused" in rows) s.notice.show(rows.refused);
+      if ("refused" in rows) s.notice.show(rows.refused, { error: true });
       else s.splitPicker.open();
     },
     "pane.next_split": paneRunner(stepSplits, emit),
@@ -426,7 +434,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     // Resize mode (ADR-014): modal, window-wide, while the window shows two panes or more.
     "pane.resize_mode": (s: WindowState, a: Action) => {
       if (!hasPanes(s.win)) {
-        s.notice.show(`${describeAction(a)}: only one pane`);
+        s.notice.show(`${describeAction(a)}: only one pane`, { error: true });
         return;
       }
       s.notice.hide();
@@ -463,7 +471,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       s.notice.hide();
       // The private workspace lists the normal ones too (private-workspace decision 5).
       if (WindowWorkspaces.get(s.win)?.model || isPrivateWorkspace(s.win)) s.wsPicker.open();
-      else s.notice.show(NO_WORKSPACES);
+      else s.notice.show(NO_WORKSPACES, { error: true });
     },
     // m3-workspaces 2b: one workspace's tabs visible at a time (WindowWorkspaces).
     "workspace.next": workspaceStep("next"),
@@ -480,7 +488,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     ),
     "workspace.move_tab": (s: WindowState, a: Action, text) => {
       // private-workspace decision 5: a private tab never leaves the private workspace.
-      if (isPrivateWorkspace(s.win)) s.notice.show(MOVE_OUT_REFUSED);
+      if (isPrivateWorkspace(s.win)) s.notice.show(MOVE_OUT_REFUSED, { error: true });
       else moveTab(s, a, text, emit);
     },
     // docs/specs/private-workspace.md: toggles; `:private close` closes it after y/N.
@@ -515,7 +523,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       // In private, ctrl+b shift+d and `:wd` close the private workspace (decision 3).
       if (!text && isPrivateWorkspace(s.win)) {
         const refused = closePrivate((q, yes) => s.rename.ask(q, yes));
-        if (refused) s.notice.show(refused);
+        if (refused) s.notice.show(refused, { error: true });
         return;
       }
       const refused = closeWorkspace(
@@ -525,7 +533,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
         (said) => s.notice.show(said),
         (question, choices) => s.rename.choose(question, choices),
       );
-      if (refused) s.notice.show(refused);
+      if (refused) s.notice.show(refused, { error: true });
     },
     // m3-workspaces 6: the side panel; its own keys run in `panel` mode while it is open.
     "sidebar.toggle": (s: WindowState) => {
@@ -535,7 +543,7 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
         s.bookmarks.close(); // one panel in the slot at a time
         s.outline.close();
         s.agentChat.close();
-        if (!s.panel.open()) s.notice.show(NO_WORKSPACES);
+        if (!s.panel.open()) s.notice.show(NO_WORKSPACES, { error: true });
       }
     },
     "toolbar.toggle": (s: WindowState, _a, text: string | undefined) =>
@@ -588,15 +596,18 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "tab.restore": (s: WindowState) => restoreTab(s.win),
     // docs/specs/firefox-keys.md decision 4: the Browser and Developer tools actions, each what
     // Firefox's key ran (browser-ops.mts).
-    ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text)),
+    // What they say is a refusal, an error so that a chain ends there (command-chains decision 16).
+    ...browserRunners((win, text) => page.stateOf(win)?.notice.show(text, { error: true })),
     // ctrl+shift+b and `:bookmarkstoolbar [show|hide|newtab]` (bookmarks-toolbar-hidden decision
     // 5): Firefox's own toggle, or a known state, with a notice.
     "browser.bookmarks_toolbar": (s: WindowState, _a: Action, text: string | undefined) =>
       setBookmarksToolbar(s, parseBookmarksToolbarCommand(text)),
-    // A `:` binding in config.toml (docs/specs/firefox-keys.md decision 5): its line, as typed.
+    // A `:` binding in config.toml (docs/specs/firefox-keys.md decision 5): its line, as typed,
+    // one command or a chain (docs/specs/command-chains.md). The count is not read (behaviour 9).
     "cmdline.run": (s: WindowState, a: Action) => {
-      const result = parseCommandLine(a.line ?? "");
-      if (result.kind === "run") host._runCommand(s, result);
+      // Parsed again as the typed line is, so a feature whose pref is off has no command here.
+      const result = parseChain(a.line ?? "", { hidden: s.cmdline.hidden() });
+      if (result.kind === "run") void host._runChain(s, result.steps);
       else if (result.kind === "error") s.notice.show(result.error.message, { error: true });
     },
     // `:restart`: asks first when tabs would be lost (private ones, or all of them).

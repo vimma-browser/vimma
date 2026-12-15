@@ -41,6 +41,12 @@ export class Notice {
   declare ms: number;
   /** the window's last notices, oldest first, for `:messages` */
   declare history: NoticeEntry[];
+  /**
+   * Error notices given so far, and the last one's text: a chain reads them around each step to
+   * tell a step that failed (docs/specs/command-chains.md decision 16).
+   */
+  declare errors: number;
+  declare lastError: string;
 
   /** @param win  a browser window */
   constructor(win: BrowserWindow) {
@@ -52,6 +58,8 @@ export class Notice {
     this.untilKey = false;
     this.ms = 0;
     this.history = [];
+    this.errors = 0;
+    this.lastError = "";
   }
 
   /**
@@ -74,6 +82,10 @@ export class Notice {
     }: { error?: boolean; ms?: number; untilKey?: boolean } = {},
   ): boolean {
     this.history = rememberNotice(this.history, { text, error, at: Date.now() });
+    if (error) {
+      this.errors++;
+      this.lastError = text;
+    }
     if (this.win.document.documentElement.hasAttribute("inDOMFullscreen")) return false;
     const fresh = !this.el;
     const el = this.el ?? this.build();

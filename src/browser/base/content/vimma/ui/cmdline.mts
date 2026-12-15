@@ -16,14 +16,14 @@ import {
   createHistory,
   historyNext,
   historyPrevious,
-  parseCommandLine,
+  parseChain,
   pushHistory,
 } from "../core/cmdline.mjs";
 
 import type {
   Candidate,
   CommandError,
-  CommandResult,
+  ChainResult,
   CompletionArgs,
   History,
 } from "../core/cmdline.mjs";
@@ -70,7 +70,7 @@ function isPrivate(win: BrowserWindow) {
 }
 
 interface Callbacks {
-  run: (result: Extract<CommandResult, { kind: "run" }>) => void;
+  run: (result: Extract<ChainResult, { kind: "run" }>) => void;
   /** after it opens, closes, loses focus to a dialog or gets it back (the status bar's mode) */
   changed?: () => void;
   /** what commands' arguments complete to (`{ addon: names }`) */
@@ -81,7 +81,7 @@ interface Callbacks {
 
 export class CommandLine {
   declare win: BrowserWindow;
-  declare run: (result: Extract<CommandResult, { kind: "run" }>) => void;
+  declare run: (result: Extract<ChainResult, { kind: "run" }>) => void;
   declare changed: () => void;
   declare args: () => CompletionArgs;
   declare hidden: () => readonly string[];
@@ -339,7 +339,9 @@ export class CommandLine {
   private submit() {
     const input = this.input as HTMLInputElement;
     const line = input.value;
-    const result = parseCommandLine(line, { hidden: this.hidden() });
+    // The whole line, every step parsed before any runs (docs/specs/command-chains.md
+    // behaviour 3); it goes into the history as one entry, as typed (behaviour 10).
+    const result = parseChain(line, { hidden: this.hidden() });
     this.store.history = pushHistory(this.store.history, line);
     this.resetCursor();
     if (result.kind === "error") {

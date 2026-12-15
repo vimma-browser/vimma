@@ -113,7 +113,7 @@ export function wakeCommand(
   action: Action,
   text: string | undefined,
   ask: (question: string, yes: () => void) => void,
-  say: (text: string) => void,
+  say: (text: string, error?: boolean) => void,
 ): void {
   if (text === "all") {
     const question = wakeAllQuestion(everySleepingTab().length);
@@ -126,7 +126,7 @@ export function wakeCommand(
   const tabs = selectableTabs(win);
   if (action.count) {
     const tab = tabs[action.count - 1];
-    if (!tab) return say(noTabText(text ?? String(action.count), tabs.length));
+    if (!tab) return say(noTabText(text ?? String(action.count), tabs.length), true);
     const sleeping = tabAsleep(tab);
     if (sleeping) TabSleep.wakeTabs([{ win, tab }]);
     return say(namedWakeText(action.count, sleeping));

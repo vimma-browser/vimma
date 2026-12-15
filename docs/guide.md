@@ -33,7 +33,8 @@ What works today. Each line links to the section that explains it.
   the page's login from Firefox's saved logins or from your password manager add-on (Bitwarden,
   KeePassXC-Browser, 1Password, Proton Pass and others), and labels a manager's open list of
   logins so that one more key picks one.
-- **[Command line](#the-command-line):** `:` with completion and history.
+- **[Command line](#the-command-line):** `:` with completion and history; `|` runs several
+  commands from one line or one key.
 - **[PDFs with the same keys](#pdf-viewer):** `J`/`K` and `12G` by page, zoom and fit (`+`, `-`,
   `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter, marks,
   presentation with `:present`, and `page 3/12` with the match count in the status bar. The
@@ -2241,12 +2242,15 @@ and `accessibility.typeaheadfind.manual` prefs are `false` in Vimma's defaults).
 
 **Any Firefox command from a key.** `:firefox <id>` runs one of the window's commands or keys by
 its id (Tab completes them): `:firefox Tools:Downloads`, `:firefox key_search2`. A value that
-starts with `:` in a `[modal.<mode>]` table binds a key to a command line; such bindings are
-listed in `ctrl+b ?` under "Commands":
+starts with `:` in a `[modal.<mode>]` table binds a key to a command line, which can run
+several commands ([The command line](#the-command-line)); such bindings are listed in `ctrl+b ?`
+under "Commands", one row each. A command in it that does not exist is an error when
+`config.toml` loads, and a count typed before the key is ignored:
 
 ```toml
 [modal.normal]
 "<C-S-y>" = ":firefox Tools:Downloads"
+"<C-p>" = ":wsnext | tabrename WS-Browse | tabline"
 ```
 
 #### On macOS the alt keys are cmd keys
@@ -7432,6 +7436,25 @@ type reaches the page, and `ctrl+b` sequences still work.
   key; bound to one in `config.toml`, a count picks the place: `3` and the key is `:tabmove 3`.
 - An argument is the rest of the line, as typed. Quotes are removed only when one pair wraps all
   of it: `:tabrename "my  tab"`. `:drop` takes up to two arguments, each a word or text in quotes.
+- **Several commands on one line.** A `|` with a space on each side separates commands, as Vim's
+  bar does: `:wsnext | tabrename WS-Browse | tabline` goes to the next workspace, names its tab
+  and shows the tab line, in that order. A bar inside a word is left alone, so a URL such as
+  `example.com/?q=a|b` or `:grep a|b` needs nothing special; for a bar with spaces around it in
+  an argument, write `\|` (`:tabnew a \| b` searches for `a | b`). Quotes do not hide a spaced
+  bar. The whole line is checked first, so a typo in the third command runs none of them. A line
+  holds at most 16 commands. `Tab` completes the command after the last bar, and the line goes
+  into the history once, as typed.
+- **What ends a chain.** A command that fails ends it, and one notice says which command failed,
+  why, and how many did not run (`:workspace: no workspace "mail"; 2 commands not run`). A command
+  that asks something ends it too: one that opens the command line, a prompt, a picker or a `y/N`
+  question leaves that open for you and says `:wsdelete asks; 2 commands not run`. A chain never
+  answers a question. `:restart`, `:bookmark`, `:bookmarks`, `:bookmarkopen`, `:bookmarktab`,
+  `:drop` with a bookmark's title, `:addon`, `:addoncommands`, `:login`, `:api`, `:agent` and
+  `:firefox` may ask only once something has loaded, so they always end a chain; put them last.
+  Hints, `/`, printing and saving the page end it as well.
+- **A chain does not wait for a page.** Each command runs when the one before it has returned:
+  after `:open example.com` or `:tabnew example.com` the next command runs once the page is
+  opened, in its tab, but before it has loaded.
 
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.

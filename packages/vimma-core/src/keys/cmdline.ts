@@ -10,6 +10,7 @@ import { ACTIONS, closest, resolveActionName } from "./actions.ts";
 import { scoreField } from "../ui/picker.ts";
 import { LAYOUTS } from "../panes/layouts.ts";
 import { TEMPORARY_SPLIT_WORDS } from "../workspaces/tempcontainers.ts";
+import { parseDrop } from "../ui/drop.ts";
 
 import type { Action } from "./dispatcher.ts";
 import type { BookmarksToolbarSetting } from "../ui/bookmarks-toolbar.ts";
@@ -29,6 +30,11 @@ export interface CommandDef {
   exact?: boolean;
   /** its text as typed, quotes kept: the command splits it into arguments itself */
   raw?: boolean;
+  /**
+   * It may open a prompt, picker or question after its runner has returned, so a chain ends at
+   * it (docs/specs/command-chains.md decision 15): always, or only with a bookmark's title.
+   */
+  endsChain?: "always" | "title";
   description: string;
 }
 export interface CommandError {
@@ -38,6 +44,13 @@ export interface CommandError {
 }
 export type CommandResult =
   | { kind: "run"; command: string; action: Action; text?: string }
+  | { kind: "empty" }
+  | { kind: "error"; error: CommandError };
+/** One command of a chain, ready to run. */
+export type ChainStep = Extract<CommandResult, { kind: "run" }>;
+/** A whole line: every step parsed, or the first error (docs/specs/command-chains.md). */
+export type ChainResult =
+  | { kind: "run"; steps: readonly ChainStep[] }
   | { kind: "empty" }
   | { kind: "error"; error: CommandError };
 /**
@@ -77,6 +90,7 @@ interface CommandExtra {
   text?: string;
   exact?: boolean;
   raw?: boolean;
+  endsChain?: CommandDef["endsChain"];
 }
 
 const cmd = (
@@ -84,7 +98,7 @@ const cmd = (
   argument: CommandDef["argument"],
   action: string,
   description: string,
-  { aliases = [], textAction, text, exact, raw }: CommandExtra = {},
+  { aliases = [], textAction, text, exact, raw, endsChain }: CommandExtra = {},
 ): CommandDef =>
   Object.freeze({
     name,
@@ -95,12 +109,18 @@ const cmd = (
     ...(text ? { text } : {}),
     ...(exact ? { exact } : {}),
     ...(raw ? { raw } : {}),
+    ...(endsChain ? { endsChain } : {}),
     description,
   });
 
 /**
  * The Vim-style commands (docs/guide.md, "The command line"; spec m1-cmdline). Any action name is
- * a command too.
+ * a command too. `endsChain` marks a command that may ask after its runner has returned
+ * (command-chains decision 15): `:restart` after the AppImage check; `:bookmark`,
+ * `:bookmarkopen`, `:bookmarktab` and `:drop` with a title once the bookmarks have loaded;
+ * `:addon`, `:addoncommands` and `:login` once the add-ons have answered; `:api` and `:agent`
+ * after a download, a plan or the agent's restore; `:bookmarks export!` after reading the file;
+ * `:firefox`, whose command may open a Firefox dialog (print, save) a moment later.
  */
 export const COMMANDS: readonly CommandDef[] = Object.freeze([
   cmd("open", "required", "page.open", "Open a URL in this tab"),
@@ -122,6 +142,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   // docs/specs/drop.md: Vim's `:drop`; two arguments, so the quotes are its own to read.
   cmd("drop", "required", "tab.drop", "Go to the tab showing a URL, or open it (pattern [url])", {
     raw: true,
+    endsChain: "title",
   }),
   cmd("q", "none", "pane.close", "Close pane (the last one closes the tab)", {
     aliases: ["quit"],
@@ -169,6 +190,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "required",
     "firefox.command",
     "Run a Firefox command or key by id (Tab completes)",
+    { endsChain: "always" },
   ),
   // docs/specs/tab-sleep.md Behaviour 9-11: this workspace, `all` of them, or tab N.
   cmd(
@@ -199,13 +221,21 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   // docs/specs/toolbar-toggle.md decision 2: show / hide set a known state (vimma-ctl).
   cmd("toolbar", "optional", "toolbar.toggle", "Show / hide the toolbar (show | hide)"),
   // docs/specs/bookmarks.md: with a path, files the page without the prompt.
-  cmd("bookmark", "optional", "bookmark.add", "Bookmark this page (optionally folders/title)"),
+  cmd("bookmark", "optional", "bookmark.add", "Bookmark this page (optionally folders/title)", {
+    endsChain: "always",
+  }),
   // docs/specs/bookmarks-file.md Behaviour 17, 19: `export`, `export!`, `forget` while it is on.
-  cmd("bookmarks", "optional", "bookmarks.toggle", "Open / close the bookmarks panel"),
+  cmd("bookmarks", "optional", "bookmarks.toggle", "Open / close the bookmarks panel", {
+    endsChain: "always",
+  }),
   // docs/specs/bookmark-open.md: one exact title opens; otherwise a picker with the text typed.
   // No short alias: `:bo` stays `:bookmark`, which it has abbreviated since that came.
-  cmd("bookmarkopen", "optional", "bookmark.open", "Open a bookmark by title (without: picker)"),
-  cmd("bookmarktab", "optional", "bookmark.open_tab", "Open a bookmark by title in a new tab"),
+  cmd("bookmarkopen", "optional", "bookmark.open", "Open a bookmark by title (without: picker)", {
+    endsChain: "always",
+  }),
+  cmd("bookmarktab", "optional", "bookmark.open_tab", "Open a bookmark by title in a new tab", {
+    endsChain: "always",
+  }),
   // docs/specs/bookmarks-toolbar-hidden.md decision 5: Firefox's toggle; a word sets a state.
   cmd(
     "bookmarkstoolbar",
@@ -232,7 +262,9 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   }),
   // docs/specs/m6a-updater.md: checks now; an update opens about:vimma's steps.
   cmd("update", "none", "app.update_check", "Check for a newer Vimma and how to update"),
-  cmd("restart", "none", "app.restart", "Restart Vimma (tabs come back); applies an update"),
+  cmd("restart", "none", "app.restart", "Restart Vimma (tabs come back); applies an update", {
+    endsChain: "always",
+  }),
   // docs/specs/whats-new.md behaviour 4: about:vimma-whatsnew, never in the agent workspace.
   cmd("whatsnew", "none", "app.whats_new", "What changed since the version you last ran"),
   cmd("bug", "none", "tab.new", "Copy a redacted about:vimma report", {
@@ -240,10 +272,16 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   }),
   // docs/specs/addon-manager.md. Without a name, :addon asks on the command line.
   cmd("addons", "none", "addons.picker", "Add-on picker"),
-  cmd("addon", "optional", "addons.popup", "Open an add-on's popup (Tab completes names)"),
+  cmd("addon", "optional", "addons.popup", "Open an add-on's popup (Tab completes names)", {
+    endsChain: "always",
+  }),
   // docs/specs/keyboard-logins.md behaviours 1 and 11.
-  cmd("login", "none", "login.fill", "Fill the login form from your password manager"),
-  cmd("addoncommands", "none", "addons.commands", "Picker of every add-on's commands"),
+  cmd("login", "none", "login.fill", "Fill the login form from your password manager", {
+    endsChain: "always",
+  }),
+  cmd("addoncommands", "none", "addons.commands", "Picker of every add-on's commands", {
+    endsChain: "always",
+  }),
   // m1-cmdline (Since changed): Firefox's Settings, or one pane (SETTINGS_PANES).
   cmd("settings", "optional", "browser.settings", "Firefox Settings, or a pane (Tab completes)", {
     aliases: ["preferences", "prefs"],
@@ -283,6 +321,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "optional",
     "api.command",
     "APIs for agents: the list; refresh, token, remove or restore <name>",
+    { endsChain: "always" },
   ),
   // docs/specs/builtin-agent.md Behaviour 14: without a word, the window.
   cmd(
@@ -290,6 +329,7 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
     "optional",
     "agent.command",
     "Built-in agent: its window; stop, new, model, list, clear, give, forget all",
+    { endsChain: "always" },
   ),
 ]);
 
@@ -622,6 +662,101 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
 const unexpected = (name: string, hint = "") =>
   fail("unexpected-argument", `:${name} takes no argument${hint}`);
 
+/** The most steps one chain runs (docs/specs/command-chains.md decision 4). */
+export const CHAIN_LIMIT = 16;
+
+/**
+ * A `|` with a space, a tab or an end of the line on each side (decision 12): a bar inside a word,
+ * as in a URL, never splits.
+ */
+const SEPARATOR = /(?<=^|[ \t])\|(?=[ \t]|$)/;
+/** The same, written `\|`: a literal bar, the backslash dropped. */
+const LITERAL_BAR = /(?<=^|[ \t])\\\|(?=[ \t]|$)/g;
+
+/**
+ * A line's steps, as typed around the separators, each `\|` standing alone made a bar. The split
+ * comes before any unquoting, so quotes do not hide a separator (decision 12).
+ */
+export function splitChain(line: string): string[] {
+  return line.split(SEPARATOR).map((step) => step.replace(LITERAL_BAR, "|"));
+}
+
+const chainFail = (code: string, message: string): ChainResult =>
+  Object.freeze({
+    kind: "error",
+    error: Object.freeze({ code, message, suggestions: Object.freeze([]) }),
+  });
+
+/**
+ * Parse a line of one or more commands (docs/specs/command-chains.md behaviours 1 to 5): every
+ * step, before anything runs, so that a typo in a later step leaves nothing half done. A line of
+ * one step gives that command's own error; in a longer one the error names its step.
+ */
+// Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
+export function parseChain(line: string, { hidden = [] }: ParseOptions = {}): ChainResult {
+  if (/^[\s:]*$/.test(line)) return Object.freeze({ kind: "empty" });
+  const parts = splitChain(line);
+  if (parts.length > CHAIN_LIMIT) {
+    return chainFail(
+      "chain-too-long",
+      `a chain runs at most ${CHAIN_LIMIT} commands; this one has ${parts.length}`,
+    );
+  }
+  const steps: ChainStep[] = [];
+  for (const [i, part] of parts.entries()) {
+    const r = parseCommandLine(part, { hidden });
+    if (r.kind === "empty") return chainFail("empty-step", "empty command in a chain");
+    if (r.kind === "error") {
+      if (parts.length === 1) return r;
+      const shown = part.replace(/^[\s:]*/, "").trim();
+      return Object.freeze({
+        kind: "error",
+        error: Object.freeze({
+          ...r.error,
+          message: `step ${i + 1} (:${shown}): ${r.error.message}`,
+        }),
+      });
+    }
+    steps.push(r);
+  }
+  return Object.freeze({ kind: "run", steps: Object.freeze(steps) });
+}
+
+/**
+ * Action ids, run by their names, that hand the keys to hints, the find prompt or a Firefox
+ * dialog (print, save) that opens after the action returns.
+ */
+const KEY_TAKING_ACTIONS = /^(?:hint\.|find\.(?:forward|backward)$|page\.(?:print|save)$)/;
+
+/**
+ * Whether the chain ends after this step, whatever happens (decision 15): its command is marked
+ * as one that may ask after it returns (`:drop` only with a bookmark's title), or it starts
+ * hints or a find, whose prompt may open once the page has answered.
+ */
+export function stepEndsChain(step: ChainStep): boolean {
+  if (KEY_TAKING_ACTIONS.test(step.action.id)) return true;
+  const def = byWord.get(step.command);
+  if (def?.name === step.command && def.endsChain) {
+    return def.endsChain === "always" || parseDrop(step.text ?? "").kind === "title";
+  }
+  // An action name that runs a marked command's action asks as the command does.
+  return COMMANDS.some((c) => c.endsChain === "always" && idsOf(c).includes(step.action.id));
+}
+
+/**
+ * The text after the last separator, and what goes before it, so completion works on the step
+ * being typed (behaviour 10). A line ending in a separator gets a space after it.
+ */
+function lastStep(line: string): { head: string; tail: string } {
+  const all = new RegExp(SEPARATOR.source, "g");
+  let end = -1;
+  for (const m of line.matchAll(all)) end = m.index + 1;
+  if (end < 0) return { head: "", tail: line };
+  const rest = line.slice(end);
+  const lead = /^[ \t]*/.exec(rest)![0];
+  return { head: line.slice(0, end) + (lead || " "), tail: rest.slice(lead.length) };
+}
+
 /**
  * Subsequence match: the span of `text` the letters of `word` cover, or -1.
  */
@@ -843,6 +978,25 @@ interface CL {
  */
 // Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
 export function completeCommandLine(line: string, { limit = 20, args = {}, hidden = [] }: CL = {}) {
+  const { head, tail } = lastStep(line);
+  const found = completeStep(tail, limit, args, hidden);
+  if (!head) return found;
+  // The earlier steps stay as typed; the list shows only the step's own candidate.
+  return {
+    word: found.word,
+    candidates: found.candidates.map((c) =>
+      Object.freeze<Candidate>({ ...c, value: head + c.value, label: c.label ?? c.value }),
+    ),
+  };
+}
+
+/** Completion of one step (a whole line without a separator). */
+function completeStep(
+  line: string,
+  limit: number,
+  args: CompletionArgs,
+  hidden: readonly string[],
+): { word: string; candidates: Candidate[] } {
   const rest = line.replace(/^[\s:]*/, "");
   const m = /^(\S*)(\s?)/.exec(rest);
   // Stryker disable next-line OptionalChaining,StringLiteral: the pattern matches every string, so `m[1]` is a string
@@ -916,12 +1070,20 @@ export function pushHistory(h: History, line: string): History {
   // after the name or in its place, would come back with Up, and one shaped like a name cannot
   // be told from it. Parsed as the command line parses it, so an abbreviation (`:ap`) or another
   // case is caught too.
-  const parsed = parseCommandLine(l);
-  if (
+  // Each step on its own (docs/specs/command-chains.md): a chain with a token step, even one
+  // whose other steps do not parse, is not kept either.
+  const isToken = (parsed: CommandResult) =>
     parsed.kind === "run" &&
     parsed.command === "api" &&
     // Stryker disable next-line StringLiteral: with no text, the placeholder does not start with the word token, as "" does not
-    /^token(?:\s|$)/i.test((parsed.text ?? "").trim())
+    /^token(?:\s|$)/i.test((parsed.text ?? "").trim());
+  // Only a step whose first word can be `:api` is parsed, so a pasted line of thousands of steps
+  // never runs the suggestions' edit distance; and a Vim-style bar without spaces, which runs as
+  // one command's text (`:tabnew|api token x`), is not kept either.
+  const mayBeApi = /^[\s:]*(?:a|ap|api)(?:\s|$)/i;
+  if (
+    /\|[\s:]*(?:a|ap|api)\s+token(?:\s|$)/i.test(l) ||
+    splitChain(l).some((part) => mayBeApi.test(part) && isToken(parseCommandLine(part)))
   ) {
     return Object.freeze({ ...h, index: null, draft: "" });
   }
