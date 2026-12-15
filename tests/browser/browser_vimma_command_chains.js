@@ -57,9 +57,15 @@ const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
 const errorText = () => document.querySelector(".vimma-cmdline-error")?.textContent ?? "";
 const input = () => /** @type {HTMLInputElement | null} */ (document.getElementById(INPUT_ID));
 
-/** The notices given since `from` (an index into the window's notice history). */
-const noticesSince = (/** @type {number} */ from) => state().notice.history.slice(from);
-const noticeCount = () => state().notice.history.length;
+/**
+ * Every notice this window showed since setup, oldest first. Not the notice history, which
+ * merges a repeated notice and keeps only the last 50, so an index into it moves.
+ * @type {{ text: string, error: boolean }[]}
+ */
+const shown = [];
+/** The notices given since `from`, an index into `shown`. */
+const noticesSince = (/** @type {number} */ from) => shown.slice(from);
+const noticeCount = () => shown.length;
 /** Whether a `:tabline` ran since `from`: it always says what it did. */
 const tablineRan = (/** @type {number} */ from) =>
   noticesSince(from).some((n) => /^tab line (shown|hidden)$/.test(n.text));
@@ -101,6 +107,19 @@ async function closeAll() {
 }
 
 add_task(async function setup() {
+  const notice = state().notice;
+  // A full notice history, as after other test files in one run (CI's shards): nothing here may
+  // depend on where in it a notice lands.
+  for (let i = 0; i < 60; i++) notice.show(`earlier notice ${i}`);
+  notice.hide();
+  const show = notice.show;
+  notice.show = function (text, options = {}) {
+    shown.push({ text, error: !!options.error });
+    return show.call(this, text, options);
+  };
+  registerCleanupFunction(() => {
+    notice.show = show;
+  });
   await IOUtils.makeDirectory(dir, { createAncestors: true });
   // `:tabline` keeps its choice in a pref; the env gives the default back afterwards.
   await SpecialPowers.pushPrefEnv({
