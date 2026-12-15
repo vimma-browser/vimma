@@ -13,6 +13,7 @@
 "use strict";
 
 /* global waitUntil -- from head.js */
+
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );

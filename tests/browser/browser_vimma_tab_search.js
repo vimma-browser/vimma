@@ -263,8 +263,6 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   forgetClosed();
 });
 
-/** @param {Window} [win] */
-
 /** The row of `tab`, selected; ctrl+x on it. @param {MozTabbrowserTab} tab @param {Window} [win] */
 function closeRow(tab, win = window) {
   selectRow(/** @type {PickerRow} */ (rowFor(tab.linkedPanel, win)), win);

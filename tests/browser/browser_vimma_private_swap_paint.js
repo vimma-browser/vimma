@@ -12,6 +12,7 @@
 "use strict";
 
 /* global waitUntil -- from head.js */
+
 const { NativeSwap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/native-swap.mjs",
 );

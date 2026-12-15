@@ -11,6 +11,7 @@
 "use strict";
 
 /* global waitUntil, shownNoticeText, shownPromptText -- from head.js */
+
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );

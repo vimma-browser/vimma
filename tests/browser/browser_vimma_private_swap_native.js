@@ -11,6 +11,7 @@
 "use strict";
 
 /* global waitUntil, shownNoticeText -- from head.js */
+
 const { PrivateSwap } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/private-swap.mjs",
 );
