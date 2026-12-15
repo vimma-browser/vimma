@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -101,14 +101,6 @@ function notice(win = window) {
   return n && n.matches(":popover-open") ? n.textContent : null;
 }
 
-/**
- * @param {() => unknown} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 /** @param {Window} [win] */
 function nextFrame(win = window) {
   return new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
@@ -178,7 +170,7 @@ async function page(name, win = window) {
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
     content.document.title = n;
   });
-  await until(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
+  await waitUntil(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
   byName.set(name, t);
   return t;
 }
@@ -196,15 +188,18 @@ function prefix(key, win = window) {
 /** @param {BrowserWindow} [win] */
 async function openPanel(win = window) {
   const browser = win.gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   if (win === window) await focusContent(browser);
   else {
     // head.js's focusContent checks the test's own window.
     await SimpleTest.promiseFocus(browser);
-    await until(() => win.document.activeElement === browser, "focus is in the content browser");
+    await waitUntil(
+      () => win.document.activeElement === browser,
+      "focus is in the content browser",
+    );
   }
   prefix("b", win);
-  await until(() => isOpen(win), "ctrl+b b opens the side panel");
+  await waitUntil(() => isOpen(win), "ctrl+b b opens the side panel");
 }
 
 /**
@@ -227,7 +222,7 @@ async function goTo(name, win = window) {
     EventUtils.synthesizeKey(selectedAt(win) < at ? "j" : "k", {}, win);
   }
   // With no highlight, titleOf throws and the wait fails, as before.
-  await until(
+  await waitUntil(
     () => titleOf(/** @type {HTMLElement} */ (selected(win))) === name,
     `the highlight is on ${name}`,
   );
@@ -242,7 +237,7 @@ async function mark(names, win = window) {
   for (const n of names) {
     await goTo(n, win);
     EventUtils.synthesizeKey(" ", {}, win);
-    await until(() => markedTitles(win).includes(n), `${n} is marked`);
+    await waitUntil(() => markedTitles(win).includes(n), `${n} is marked`);
   }
 }
 
@@ -256,7 +251,7 @@ async function newSplit(names, win = window) {
   Assert.deepEqual(markedTitles(win), [], "on a lone tab nothing starts marked");
   await mark(names, win);
   EventUtils.synthesizeKey("KEY_Enter", {}, win);
-  await until(() => !isOpen(win), "Enter closes the panel");
+  await waitUntil(() => !isOpen(win), "Enter closes the panel");
 }
 
 /**
@@ -306,7 +301,7 @@ add_task(async function setup_six_pages() {
 
 add_task(async function marking_tabs_on_a_lone_tab_makes_a_second_split() {
   Assert.ok(view().showTabs([tab("a"), tab("b")], tab("a")).ok, "S1: a | b");
-  await until(() => laidOut(tab("b")), "S1 is laid out");
+  await waitUntil(() => laidOut(tab("b")), "S1 is laid out");
   Assert.ok(view().resize("wider", 0.1).ok, "a is made wider by hand");
   const s1 = view().panes;
   await pick(tab("e"));
@@ -321,12 +316,12 @@ add_task(async function marking_tabs_on_a_lone_tab_makes_a_second_split() {
   Assert.equal(label.getAttribute("aria-label"), ", split 1", "and in its accessible name");
   Assert.ok(!listedRow("e").dataset.split, "e is in no split");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
 
   await newSplit(["c", "d"]);
-  await until(() => splitsOf().shown === 2, "S2 shows");
+  await waitUntil(() => splitsOf().shown === 2, "S2 shows");
   Assert.equal(splitsOf().all, "S1:x[a,b] S2:x[c,d]", "two splits, numbered 1 and 2");
-  await until(() => laidOut(tab("c")) && laidOut(tab("d")), "S2 is laid out");
+  await waitUntil(() => laidOut(tab("c")) && laidOut(tab("d")), "S2 is laid out");
   Assert.ok(tab("c").splitview && tab("a").splitview, "each split is in a wrapper");
   Assert.notEqual(tab("c").splitview, tab("a").splitview, "its own wrapper");
   Assert.ok(!tab("a").linkedBrowser.docShellIsActive, "S1's pages sleep");
@@ -337,19 +332,19 @@ add_task(async function marking_tabs_on_a_lone_tab_makes_a_second_split() {
   Assert.equal(count(), "S2: 2 panes · 2 splits", "the header names the shown split");
   Assert.deepEqual(markedTitles(), ["c", "d"], "the shown split's tabs start marked");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
 });
 
 add_task(async function selecting_a_tab_of_a_split_shows_that_split_whole() {
   await pick(tab("b"));
-  await until(() => splitsOf().shown === 1, "S1 shows");
+  await waitUntil(() => splitsOf().shown === 1, "S1 shows");
   Assert.equal(shape(view().panes), "x[a,b]", "whole");
   // S1 shows, so the view has panes, and a tree has leaves.
   const last = Panes.leaves(/** @type {Panes} */ (view().panes)).at(-1);
   Assert.equal(nameOf(tabOf(/** @type {{ tab: string }} */ (last).tab)), "b", "b is its last pane");
   Assert.equal(gBrowser.selectedTab, tab("b"), "focus on b's pane");
-  await until(() => laidOut(tab("a")) && laidOut(tab("b")), "S1 is laid out");
-  await until(
+  await waitUntil(() => laidOut(tab("a")) && laidOut(tab("b")), "S1 is laid out");
+  await waitUntil(
     () => tab("a").linkedBrowser.docShellIsActive && tab("b").linkedBrowser.docShellIsActive,
     "S1's pages are live",
   );
@@ -358,7 +353,7 @@ add_task(async function selecting_a_tab_of_a_split_shows_that_split_whole() {
   Assert.equal(gBrowser.splitViews.length, 2, "both wrappers stay");
 
   await pick(tab("d"));
-  await until(() => splitsOf().shown === 2, "picking d shows S2 again");
+  await waitUntil(() => splitsOf().shown === 2, "picking d shows S2 again");
   Assert.equal(gBrowser.selectedTab, tab("d"), "focus on d's pane");
 });
 
@@ -394,7 +389,7 @@ async function withLayersLate(fn) {
  * @param {string} names
  */
 function layersCleared(tabs, names) {
-  return until(
+  return waitUntil(
     () => tabs.every((t) => !t.linkedBrowser.hasLayers),
     `${names}'s layers are cleared`,
   );
@@ -414,7 +409,7 @@ async function pickStillLoading(t, name) {
   Assert.equal(switcher?.loadingTab, t, `the switcher loads ${name}`);
   // It loads t, so it has a switcher and its load timer runs: either missing throws.
   /** @type {nsITimer} */ (/** @type {AsyncTabSwitcher} */ (switcher).loadTimer).delay = 60_000;
-  await until(() => t.linkedBrowser.hasLayers, `${name}'s page has painted`);
+  await waitUntil(() => t.linkedBrowser.hasLayers, `${name}'s page has painted`);
   Assert.equal(gBrowser._switcher?.loadingTab, t, `${name}'s page is still loading`);
 }
 
@@ -424,21 +419,21 @@ async function pickStillLoading(t, name) {
  * @param {string} name
  */
 async function assertShown(t, name) {
-  await until(() => !gBrowser._switcher, `the switch to ${name} is done`);
+  await waitUntil(() => !gBrowser._switcher, `the switch to ${name} is done`);
   Assert.ok(t.linkedBrowser.docShellIsActive, `${name}'s page is live`);
   Assert.ok(t.linkedBrowser.renderLayers, `${name}'s page is painted`);
 }
 
 add_task(async function a_lone_tab_picked_while_a_split_still_loads_is_shown() {
   await pick(tab("b"));
-  await until(() => splitsOf().shown === 1, "S1 shows");
-  await until(() => !gBrowser._switcher, "the switch to b is done");
+  await waitUntil(() => splitsOf().shown === 1, "S1 shows");
+  await waitUntil(() => !gBrowser._switcher, "the switch to b is done");
   await layersCleared([tab("c"), tab("d")], "S2");
   await withLayersLate(async () => {
     await pickStillLoading(tab("d"), "d");
     Assert.equal(splitsOf().shown, 2, "picking d shows S2");
     gBrowser.selectedTab = tab("f");
-    await until(() => splitsOf().shown === null, "f shows alone");
+    await waitUntil(() => splitsOf().shown === null, "f shows alone");
   });
   await assertShown(tab("f"), "f");
   Assert.ok(!tab("c").linkedBrowser.docShellIsActive, "S2's pages sleep: c");
@@ -451,11 +446,11 @@ add_task(async function a_split_picked_while_another_still_loads_is_shown() {
     await pickStillLoading(tab("b"), "b");
     Assert.equal(splitsOf().shown, 1, "picking b shows S1");
     gBrowser.selectedTab = tab("d");
-    await until(() => splitsOf().shown === 2, "picking d shows S2");
+    await waitUntil(() => splitsOf().shown === 2, "picking d shows S2");
   });
   await assertShown(tab("d"), "d");
-  await until(() => tab("c").linkedBrowser.docShellIsActive, "S2's other page is live");
-  await until(
+  await waitUntil(() => tab("c").linkedBrowser.docShellIsActive, "S2's other page is live");
+  await waitUntil(
     () => !tab("a").linkedBrowser.docShellIsActive && !tab("b").linkedBrowser.docShellIsActive,
     "S1's pages sleep",
   );
@@ -463,14 +458,14 @@ add_task(async function a_split_picked_while_another_still_loads_is_shown() {
 
 add_task(async function a_lone_tab_picked_before_a_split_paints_ends_the_switch() {
   await pick(tab("b"));
-  await until(() => splitsOf().shown === 1, "S1 shows");
-  await until(() => !gBrowser._switcher, "the switch to b is done");
+  await waitUntil(() => splitsOf().shown === 1, "S1 shows");
+  await waitUntil(() => !gBrowser._switcher, "the switch to b is done");
   await layersCleared([tab("c"), tab("d")], "S2");
   const number = (/** @type {string} */ name) => gBrowser.visibleTabs.indexOf(tab(name)) + 1;
   for (const name of ["d", "f"]) {
     Assert.ok(number(name) >= 1 && number(name) <= 8, `${name} has a tab number for ctrl+b N`);
   }
-  await until(() => tab("b").linkedBrowser.docShellIsActive, "b's page is shown");
+  await waitUntil(() => tab("b").linkedBrowser.docShellIsActive, "b's page is shown");
   await focusContent(tab("b").linkedBrowser);
   // ctrl+b N to d, then to f, with no refresh tick between them, as keys queued behind a busy
   // main thread arrive: S2's panels are hidden again before they are ever laid out, so d,
@@ -488,7 +483,7 @@ add_task(async function a_lone_tab_picked_before_a_split_paints_ends_the_switch(
   Assert.ok(!tab("d").linkedBrowser.renderLayers, "and paints nothing");
   await openPanel();
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "keys reach Vimma on f");
+  await waitUntil(() => !isOpen(), "keys reach Vimma on f");
 
   await pick(tab("e"));
   await assertShown(tab("e"), "e");
@@ -502,13 +497,13 @@ add_task(async function a_lone_tab_hides_both() {
   await openPanel();
   Assert.equal(count(), "2 splits (none shown)", "the header counts them");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "Esc closes the panel");
+  await waitUntil(() => !isOpen(), "Esc closes the panel");
   Assert.equal(splitsOf().all, "S1:x[a,b] S2:x[c,d]", "both are kept");
 });
 
 add_task(async function marking_a_tab_of_another_split_moves_it_and_ends_that_split() {
   await newSplit(["a", "e"]);
-  await until(() => splitsOf().shown === 1, "the new split shows");
+  await waitUntil(() => splitsOf().shown === 1, "the new split shows");
   Assert.equal(
     splitsOf().all,
     "S1:x[a,e] S2:x[c,d]",
@@ -531,7 +526,7 @@ add_task(async function past_max_splits_is_refused_and_nothing_changes() {
   await openPanel();
   await mark(["b", "f"]);
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await until(() => notice() !== null, "a notice");
+  await waitUntil(() => notice() !== null, "a notice");
   Assert.equal(notice(), "new split: at most 2 splits in a workspace", "naming the limit");
   Assert.ok(isOpen(), "the panel stays open");
   Assert.deepEqual(markedTitles(), ["b", "f"], "with its marks");
@@ -542,16 +537,16 @@ add_task(async function past_max_splits_is_refused_and_nothing_changes() {
 
 add_task(async function closing_a_tab_of_a_hidden_split_ends_it() {
   await pick(tab("a"));
-  await until(() => splitsOf().shown === 1, "S1 shows");
+  await waitUntil(() => splitsOf().shown === 1, "S1 shows");
   const gone = await page("g");
   Assert.ok(view().showTabs([tab("a"), tab("e"), gone], tab("a")).ok, "S1: a, e, g");
   await pick(tab("c"));
-  await until(() => splitsOf().shown === 2, "S2 shows");
+  await waitUntil(() => splitsOf().shown === 2, "S2 shows");
   gBrowser.removeTab(gone);
-  await until(() => splitsOf().all === "S1:x[a,e] S2:x[c,d]", "g's pane closes in hidden S1");
+  await waitUntil(() => splitsOf().all === "S1:x[a,e] S2:x[c,d]", "g's pane closes in hidden S1");
   gBrowser.removeTab(tab("e"));
-  await until(() => splitsOf().all === "S2:x[c,d]", "S1 ends with one pane");
-  await until(() => !tab("a").splitview, "a's wrapper is undone");
+  await waitUntil(() => splitsOf().all === "S2:x[c,d]", "S1 ends with one pane");
+  await waitUntil(() => !tab("a").splitview, "a's wrapper is undone");
   opened.splice(opened.indexOf(tab("e")), 1);
   byName.delete("e");
 });
@@ -561,11 +556,11 @@ add_task(async function the_shown_split_ending_on_a_close_keeps_the_hidden_ones_
   opened.push(await page("h"));
   await pick(tab("f"));
   Assert.ok(view().showTabs([tab("b"), tab("f")], tab("f")).ok, "S1: b, f, made on a lone tab");
-  await until(() => splitsOf().shown === 1, "S1 shows");
+  await waitUntil(() => splitsOf().shown === 1, "S1 shows");
   gBrowser.removeTab(tab("f"));
   // Before the reconcile: a save or a switch in this gap must still see S2.
   Assert.equal(splitsOf().all, "S2:x[c,d]", "S2 is kept the moment S1 ends");
-  await until(() => !tab("b").splitview, "S1's wrapper is undone");
+  await waitUntil(() => !tab("b").splitview, "S1's wrapper is undone");
   Assert.equal(splitsOf().all, "S2:x[c,d]", "and still kept after the reconcile");
   opened.splice(opened.indexOf(tab("f")), 1);
   byName.delete("f");
@@ -578,26 +573,26 @@ add_task(async function a_workspace_switch_and_a_session_restore_keep_every_spli
   const win = await BrowserTestUtils.openNewBrowserWindow();
   windows.push(win);
   await workspaces(win).ready;
-  await until(() => !!workspaces(win).model, "the new window has its workspaces");
+  await waitUntil(() => !!workspaces(win).model, "the new window has its workspaces");
   live(win).switchTo({ id: A.id });
-  await until(() => win.gBrowser.selectedTab.userContextId === A.userContextId, "A shows");
+  await waitUntil(() => win.gBrowser.selectedTab.userContextId === A.userContextId, "A shows");
   /** @type {SplitTab[]} */
   const pages = [];
   for (const n of ["p", "q", "r", "s", "t"]) pages.push(await page(n, win));
   Assert.ok(view(win).showTabs([tab("p"), tab("q")], tab("p")).ok, "S1: p | q");
   await pick(tab("t"), win);
   await newSplit(["r", "s"], win);
-  await until(() => splitsOf(win).shown === 2, "S2 shows");
+  await waitUntil(() => splitsOf(win).shown === 2, "S2 shows");
   await pick(tab("q"), win);
-  await until(() => splitsOf(win).shown === 1, "S1 shows, S2 hidden");
+  await waitUntil(() => splitsOf(win).shown === 1, "S1 shows, S2 hidden");
 
   live(win).switchTo({ id: B.id });
-  await until(() => live(win).model.active === B.id, "B shows");
+  await waitUntil(() => live(win).model.active === B.id, "B shows");
   Assert.equal(splitsOf(win).all, "", "B has no split");
   live(win).switchTo({ id: A.id });
-  await until(() => splitsOf(win).shown === 1, "back in A, S1 shows");
+  await waitUntil(() => splitsOf(win).shown === 1, "back in A, S1 shows");
   Assert.equal(splitsOf(win).all, "S1:x[p,q] S2:x[r,s]", "both splits came back with A");
-  await until(() => laidOut(tab("p"), win) && laidOut(tab("q"), win), "S1 is laid out");
+  await waitUntil(() => laidOut(tab("p"), win) && laidOut(tab("q"), win), "S1 is laid out");
 
   const uuid = (/** @type {MozTabbrowserTab} */ t) =>
     SessionStore.getCustomTabValue(t, "vimma-tab");
@@ -629,12 +624,12 @@ add_task(async function a_workspace_switch_and_a_session_restore_keep_every_spli
     if (ids.has(uuid(t)))
       byName.set(/** @type {string} */ (ids.get(uuid(t))), /** @type {SplitTab} */ (t));
   }
-  await until(() => view(w2).splits.splits.length === 2, "both splits are restored");
+  await waitUntil(() => view(w2).splits.splits.length === 2, "both splits are restored");
   Assert.equal(splitsOf(w2).all, "S1:x[p,q] S2:x[r,s]", "with their numbers");
   Assert.equal(splitsOf(w2).shown, 1, "and S1 shown");
   // S2 is not on screen: its tabs stay lazy until it shows (issue #1318).
   Assert.ok(!tab("r").linkedPanel && !tab("s").linkedPanel, "S2's tabs are lazy");
   await pick(tab("s"), w2);
-  await until(() => splitsOf(w2).shown === 2, "picking s shows S2");
-  await until(() => laidOut(tab("r"), w2) && laidOut(tab("s"), w2), "S2 is laid out");
+  await waitUntil(() => splitsOf(w2).shown === 2, "picking s shows S2");
+  await waitUntil(() => laidOut(tab("r"), w2) && laidOut(tab("s"), w2), "S2 is laid out");
 });

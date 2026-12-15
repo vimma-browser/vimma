@@ -10,7 +10,8 @@
 
 "use strict";
 
-/* global focusContent, webProgressOf -- from head.js */
+/* global focusContent, webProgressOf, waitUntil, runCommandLine, shownNoticeText,
+   shownPromptText, vimmaStateOf -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -58,7 +59,6 @@ const PAGE = "https://example.com/?normal";
 const PICKER_ID = "vimma-workspace-picker";
 const GOTO_ID = "vimma-picker";
 const PANEL_ID = "vimma-panel";
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 const MARK = "vimmaprivate";
 
@@ -87,11 +87,6 @@ registerCleanupFunction(async () => {
   while (gBrowser.tabs.length > 1)
     BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 /** Every open private window, pop-ups included: all of them hold the private jar. */
 function privateWindows() {
@@ -142,7 +137,7 @@ async function openPrivate() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => isActive(priv), "the private window has focus");
+  await waitUntil(() => isActive(priv), "the private window has focus");
   return priv;
 }
 
@@ -155,15 +150,7 @@ function segText(win, id) {
 }
 
 /** @param {Window} win */
-const noticeText = (win) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
-/** @param {Window} win */
 const promptOpen = (win) => win.document.getElementById(PROMPT_ID)?.hidden === false;
-/** @param {Window} win  the prompt's question */
-const promptText = (win) =>
-  (
-    win.document.getElementById(PROMPT_ID)?.querySelector(".vimma-cmdline-prompt")?.textContent ??
-    ""
-  ).trim();
 
 /**
  * Focuses `win`'s selected page (focusContent is this window's only).
@@ -176,24 +163,15 @@ async function focusPage(win) {
   }
   const browser = win.gBrowser.selectedBrowser;
   await SimpleTest.promiseFocus(browser);
-  await until(() => win.document.activeElement === browser, "the page has focus");
+  await waitUntil(() => win.document.activeElement === browser, "the page has focus");
   await TestUtils.waitForCondition(() =>
     SpecialPowers.spawn(browser, [], () => content.document.hasFocus()),
   );
 }
 
-/** `:line` Enter in `win`, from its selected page. @param {string} line @param {BrowserWindow} [win] */
-async function runCommand(line, win = window) {
-  await SimpleTest.promiseFocus(win);
-  await focusPage(win);
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-}
-
 /** Answers the open y/N prompt in `win`. @param {BrowserWindow} win @param {string} key */
 async function answer(win, key) {
-  await until(() => promptOpen(win), "the y/N prompt is open");
+  await waitUntil(() => promptOpen(win), "the y/N prompt is open");
   EventUtils.synthesizeKey(key, {}, win);
 }
 
@@ -237,21 +215,21 @@ add_task(async function prefix_shift_p_opens_one_private_window_and_toggles_back
   Assert.equal(privateWindows().length, 1, "exactly one");
 
   prefix("P", { shiftKey: true }, priv);
-  await until(() => isActive(window), "again in private goes back to the normal window");
+  await waitUntil(() => isActive(window), "again in private goes back to the normal window");
 
   // ctrl+shift+p is Vimma's now: it goes to the one private workspace, no second window.
   EventUtils.synthesizeKey("P", { ctrlKey: true, shiftKey: true });
-  await until(() => isActive(priv), "ctrl+shift+p goes to the private workspace");
+  await waitUntil(() => isActive(priv), "ctrl+shift+p goes to the private workspace");
   Assert.equal(privateWindows().length, 1, "Firefox's New Private Window key did not run");
   EventUtils.synthesizeKey("P", { ctrlKey: true, shiftKey: true }, priv);
-  await until(() => isActive(window), "ctrl+shift+p in private goes back");
+  await waitUntil(() => isActive(window), "ctrl+shift+p in private goes back");
   Assert.equal(privateWindows().length, 1, "still one private window");
 
-  await runCommand("private");
-  await until(() => isActive(priv), ":private goes there too");
+  await runCommandLine("private");
+  await waitUntil(() => isActive(priv), ":private goes there too");
   await BrowserTestUtils.openNewForegroundTab(priv.gBrowser, `${FORM}?first`);
-  await runCommand("priv", priv);
-  await until(() => isActive(window), ":priv in private goes back");
+  await runCommandLine("priv", priv);
+  await waitUntil(() => isActive(window), ":priv in private goes back");
 
   Assert.equal(
     SessionStore.getCustomWindowValue(window, WINDOW_KEY),
@@ -281,37 +259,37 @@ add_task(async function cycling_never_enters_private_and_leaves_to_the_ends() {
   await SimpleTest.promiseFocus(window);
   ww().switchTo({ id: B.id });
   prefix(")", { shiftKey: true });
-  await until(() => ww().model.active === first(), "ctrl+b ) from the last wraps to the first");
+  await waitUntil(() => ww().model.active === first(), "ctrl+b ) from the last wraps to the first");
   Assert.ok(isActive(window), "and the normal window keeps focus, not private");
   ww().switchTo({ id: first() });
   prefix("(", { shiftKey: true });
-  await until(() => ww().model.active === last(), "ctrl+b ( from the first wraps to the last");
+  await waitUntil(() => ww().model.active === last(), "ctrl+b ( from the first wraps to the last");
   Assert.ok(isActive(window), "still the normal window");
 
   // In private, ) and ( leave to the first and the last normal workspace.
   ww().switchTo({ id: A.id });
   await SimpleTest.promiseFocus(priv);
   prefix(")", { shiftKey: true }, priv);
-  await until(() => isActive(window), "ctrl+b ) in private leaves it");
+  await waitUntil(() => isActive(window), "ctrl+b ) in private leaves it");
   Assert.equal(ww().model.active, first(), "for the first workspace");
   await SimpleTest.promiseFocus(priv);
   prefix("(", { shiftKey: true }, priv);
-  await until(() => isActive(window), "ctrl+b ( in private leaves it");
+  await waitUntil(() => isActive(window), "ctrl+b ( in private leaves it");
   Assert.equal(ww().model.active, last(), "for the last workspace");
 
   // ctrl+^ from private returns to the workspace left, in the window left.
   ww().switchTo({ id: A.id });
   prefix("P", { shiftKey: true });
-  await until(() => isActive(priv), "to private from A");
+  await waitUntil(() => isActive(priv), "to private from A");
   ww().switchTo({ id: B.id }); // the normal window moved on meanwhile (a script, a link)
   prefix("^", { shiftKey: true, code: "Digit6" }, priv);
-  await until(() => isActive(window), "ctrl+b ^ in private goes back");
+  await waitUntil(() => isActive(window), "ctrl+b ^ in private goes back");
   Assert.equal(ww().model.active, A.id, "to A, the workspace left");
 
   // In the normal window ctrl+^ is the last normal workspace, never private.
   await focusContent(gBrowser.selectedBrowser); // the switch to A has settled
   prefix("^", { shiftKey: true, code: "Digit6" });
-  await until(() => ww().model.active === B.id, "ctrl+b ^ toggles between normal workspaces");
+  await waitUntil(() => ww().model.active === B.id, "ctrl+b ^ toggles between normal workspaces");
   Assert.ok(isActive(window), "and never enters private");
   ww().switchTo({ id: main().id });
 });
@@ -319,12 +297,12 @@ add_task(async function cycling_never_enters_private_and_leaves_to_the_ends() {
 add_task(async function the_status_bar_and_side_panel_show_private() {
   const [priv] = privateWindows();
   await SimpleTest.promiseFocus(priv);
-  await until(() => segText(priv, "workspace") === "◆ private", "the bar says ◆ private");
+  await waitUntil(() => segText(priv, "workspace") === "◆ private", "the bar says ◆ private");
   const tab = await BrowserTestUtils.openNewForegroundTab(priv.gBrowser, `${FORM}?panel`);
   prefix("b", {}, priv);
   // The side panel; the wait below fails the test if it never appears.
   const panel = /** @type {HTMLElement} */ (priv.document.getElementById(PANEL_ID));
-  await until(() => panel && !panel.hidden, "ctrl+b b opens the side panel in private");
+  await waitUntil(() => panel && !panel.hidden, "ctrl+b b opens the side panel in private");
   Assert.equal(
     /** @type {Element} */ (panel.querySelector(".vimma-panel-name")).textContent,
     "private",
@@ -351,7 +329,7 @@ add_task(async function the_status_bar_and_side_panel_show_private() {
     "its neighbours are the last and the first normal workspace, past the agent workspace",
   );
   EventUtils.synthesizeKey("KEY_Escape", {}, priv);
-  await until(() => panel.hidden, "Esc closes it");
+  await waitUntil(() => panel.hidden, "Esc closes it");
 });
 
 add_task(async function a_normal_side_panel_names_the_cycles_targets_past_agent() {
@@ -362,21 +340,21 @@ add_task(async function a_normal_side_panel_names_the_cycles_targets_past_agent(
   );
   Assert.greater(cycled.length, 1, "two normal workspaces and the agent workspace");
   ww().switchTo({ id: /** @type {WorkspaceState} */ (cycled.at(-1)).id });
-  await until(
+  await waitUntil(
     () => ww().model.active === /** @type {WorkspaceState} */ (cycled.at(-1)).id,
     "on the last normal workspace",
   );
   await focusContent(gBrowser.selectedBrowser);
   prefix("b");
   const panel = /** @type {HTMLElement} */ (document.getElementById(PANEL_ID));
-  await until(() => panel && !panel.hidden, "ctrl+b b opens the side panel");
+  await waitUntil(() => panel && !panel.hidden, "ctrl+b b opens the side panel");
   Assert.equal(
     /** @type {Element} */ (panel.querySelector(".vimma-panel-neighbours")).textContent,
     `ctrl+b ( ${/** @type {WorkspaceState} */ (cycled.at(-2)).name} · ctrl+b ) ${cycled[0].name}`,
     "ctrl+b ) wraps to the first workspace, past the agent workspace",
   );
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => panel.hidden, "Esc closes it");
+  await waitUntil(() => panel.hidden, "Esc closes it");
   ww().switchTo({ id: main().id });
 });
 
@@ -385,7 +363,7 @@ add_task(async function a_normal_window_never_shows_a_private_title_or_url() {
   const tabs = () => priv.gBrowser.tabs.length;
   await SimpleTest.promiseFocus(window);
   prefix("w");
-  await until(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
+  await waitUntil(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
   const rows = pickerRows(window, PICKER_ID);
   Assert.deepEqual(
     rows.at(-1),
@@ -395,7 +373,7 @@ add_task(async function a_normal_window_never_shows_a_private_title_or_url() {
   EventUtils.synthesizeKey("KEY_Escape");
 
   prefix("g");
-  await until(
+  await waitUntil(
     () => /** @type {HTMLDialogElement | null} */ (window.document.getElementById(GOTO_ID))?.open,
     "the goto picker is open",
   );
@@ -407,17 +385,17 @@ add_task(async function a_normal_window_never_shows_a_private_title_or_url() {
 
   prefix("b");
   const panel = /** @type {HTMLElement} */ (document.getElementById(PANEL_ID));
-  await until(() => panel && !panel.hidden, "the side panel is open");
+  await waitUntil(() => panel && !panel.hidden, "the side panel is open");
   Assert.ok(!panel.textContent.includes("vimma private page"), "the side panel neither");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => panel.hidden, "closed");
+  await waitUntil(() => panel.hidden, "closed");
 
   // Enter on the private row goes there.
   prefix("w");
-  await until(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
+  await waitUntil(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
   for (let i = 0; i < pickerRows(window, PICKER_ID).length; i++) EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => isActive(priv), "Enter on the private row goes to the private workspace");
+  await waitUntil(() => isActive(priv), "Enter on the private row goes to the private workspace");
 });
 
 // docs/specs/tab-search.md decision 5: tab search lists other windows and recently closed tabs,
@@ -434,7 +412,7 @@ add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
     await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
       content.document.title = t;
     });
-    await until(() => tab.label === title, `titled ${title}`);
+    await waitUntil(() => tab.label === title, `titled ${title}`);
     // Session history comes from the tab's own process, a background one here: without its
     // last update, SessionStore keeps no closed tab for it (issue #605, seen on macOS).
     await TabStateFlusher.flush(tab.linkedBrowser);
@@ -456,7 +434,7 @@ add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
   await SimpleTest.promiseFocus(window);
   await focusPage(window);
   prefix("g");
-  await until(
+  await waitUntil(
     () => /** @type {HTMLDialogElement | null} */ (window.document.getElementById(GOTO_ID))?.open,
     "tab search in normal",
   );
@@ -470,7 +448,7 @@ add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
   await SimpleTest.promiseFocus(priv);
   await focusPage(priv);
   prefix("g", {}, priv);
-  await until(
+  await waitUntil(
     () => /** @type {HTMLDialogElement | null} */ (priv.document.getElementById(GOTO_ID))?.open,
     "tab search in private",
   );
@@ -483,22 +461,24 @@ add_task(async function tab_search_keeps_private_and_normal_apart_both_ways() {
 
 add_task(async function a_tab_moves_in_after_y_and_never_out() {
   const [priv] = privateWindows();
-  await runCommand("wsmove 1", priv);
-  await until(
-    () => noticeText(priv) === "a private tab cannot leave the private workspace",
+  await runCommandLine("wsmove 1", priv);
+  await waitUntil(
+    () => shownNoticeText(priv) === "a private tab cannot leave the private workspace",
     ":wsmove in private is refused",
   );
   prefix("w", {}, priv);
-  await until(() => pickerRows(priv, PICKER_ID).length, "the picker opens in private");
+  await waitUntil(() => pickerRows(priv, PICKER_ID).length, "the picker opens in private");
   Assert.deepEqual(
     /** @type {(string | null)[]} */ (pickerRows(priv, PICKER_ID).at(-1))[0],
     "◆ private",
     "with the private row",
   );
   EventUtils.synthesizeKey("k", {}, priv); // a normal row
+  // The same text as :wsmove's refusal, still showing: hidden, so that m's own is waited for.
+  vimmaStateOf(priv).notice.hide();
   EventUtils.synthesizeKey("m", {}, priv);
-  await until(
-    () => noticeText(priv) === "a private tab cannot leave the private workspace",
+  await waitUntil(
+    () => shownNoticeText(priv) === "a private tab cannot leave the private workspace",
     "m on a normal row from private is refused",
   );
 
@@ -506,16 +486,16 @@ add_task(async function a_tab_moves_in_after_y_and_never_out() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}&move`);
   const before = priv.gBrowser.tabs.length;
   prefix("w");
-  await until(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
+  await waitUntil(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
   for (let i = 0; i < pickerRows(window, PICKER_ID).length; i++) EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("m");
   await answer(window, "y");
-  await until(() => priv.gBrowser.tabs.length === before + 1, "the tab reopens in private");
-  await until(
+  await waitUntil(() => priv.gBrowser.tabs.length === before + 1, "the tab reopens in private");
+  await waitUntil(
     () => priv.gBrowser.selectedBrowser.currentURI.spec === `${PAGE}&move`,
     "with its URL, selected",
   );
-  await until(() => !tab.isConnected, "and leaves the normal window");
+  await waitUntil(() => !tab.isConnected, "and leaves the normal window");
 });
 
 add_task(async function a_tab_moved_in_with_no_private_window_open_opens_one() {
@@ -526,17 +506,17 @@ add_task(async function a_tab_moved_in_with_no_private_window_open_opens_one() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}&movefresh`);
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("w");
-  await until(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
+  await waitUntil(() => pickerRows(window, PICKER_ID).length, "the workspace picker is open");
   for (let i = 0; i < pickerRows(window, PICKER_ID).length; i++) EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("m");
   await answer(window, "y");
   const priv = await opened;
-  await until(
+  await waitUntil(
     () => priv.gBrowser.selectedBrowser.currentURI.spec === `${PAGE}&movefresh`,
     "the new private window shows the moved tab",
   );
   Assert.equal(priv.gBrowser.tabs.length, 1, "in place of its start page");
-  await until(() => !tab.isConnected, "and the tab leaves the normal window");
+  await waitUntil(() => !tab.isConnected, "and the tab leaves the normal window");
 });
 
 add_task(async function vimma_ctl_state_withholds_private_urls_and_titles() {
@@ -595,9 +575,9 @@ add_task(async function the_private_workspace_keeps_two_splits_and_state_names_n
     view.showTabs(/** @type {PaneTab[]} */ ([c, d]), /** @type {PaneTab} */ (c)).ok,
     "S2: c | d, made on a lone tab",
   );
-  await until(() => view.splits.shown === 2, "S2 shows");
+  await waitUntil(() => view.splits.shown === 2, "S2 shows");
   priv.gBrowser.selectedTab = b;
-  await until(() => view.splits.shown === 1, "picking b shows S1");
+  await waitUntil(() => view.splits.shown === 1, "picking b shows S1");
   Assert.deepEqual(
     view.splits.splits.map((/** @type {{ number: number }} */ x) => x.number),
     [1, 2],
@@ -639,7 +619,7 @@ add_task(async function the_private_workspace_keeps_two_splits_and_state_names_n
   );
   Assert.ok(v.valid, `the state follows the protocol: ${v.errors.join("; ")}`);
   for (const t of tabs) BrowserTestUtils.removeTab(t);
-  await until(() => !view.panes, "no split left");
+  await waitUntil(() => !view.panes, "no split left");
   await SpecialPowers.popPrefEnv();
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
   await SimpleTest.promiseFocus(window);
@@ -652,7 +632,7 @@ add_task(async function vimma_ctl_state_says_whether_a_private_tab_is_loading() 
   await SimpleTest.promiseFocus(priv);
   const tab = BrowserTestUtils.addTab(priv.gBrowser, SLOW);
   priv.gBrowser.selectedTab = tab;
-  await until(
+  await waitUntil(
     () => tab.hasAttribute("busy") && tab.linkedBrowser.currentURI.spec === SLOW,
     "the slow page is loading",
   );
@@ -664,7 +644,7 @@ add_task(async function vimma_ctl_state_says_whether_a_private_tab_is_loading() 
   Assert.strictEqual(entry().loading, true, "loading: true while the page loads");
   Assert.strictEqual(entry().url, null, "and still no url");
   tab.linkedBrowser.stop();
-  await until(() => !tab.hasAttribute("busy"), "the load stopped");
+  await waitUntil(() => !tab.hasAttribute("busy"), "the load stopped");
   Assert.strictEqual(entry().loading, false, "loading: false once it stopped");
   const result = VimmaControl._commands.state();
   const v = validateMessage(
@@ -712,7 +692,7 @@ add_task(async function a_new_private_window_is_loading_until_its_start_page_has
   Assert.equal(early.private, true, "state reports the new private window");
   Assert.strictEqual(early.tabs[0].loading, true, "loading: true before its first load starts");
   const browser = win.gBrowser.selectedBrowser;
-  await until(
+  await waitUntil(
     () =>
       browser.currentURI.spec === window.BROWSER_NEW_TAB_URL &&
       !win.gBrowser.selectedTab.hasAttribute("busy") &&
@@ -906,7 +886,7 @@ add_task(async function a_switching_follow_in_a_private_window_stays_private() {
   const normalTabs = gBrowser.tabs.length;
   EventUtils.synthesizeKey("g", {}, priv);
   EventUtils.synthesizeKey("F", { shiftKey: true }, priv);
-  await until(() => VimmaHost._hints(priv)?.hints.length, "gF labels the link");
+  await waitUntil(() => VimmaHost._hints(priv)?.hints.length, "gF labels the link");
   // gF's hints are up (above), and one is the link.
   const { label } = /** @type {HostHint} */ (
     /** @type {HostHints} */ (VimmaHost._hints(priv)).hints.find((h) => h.target.href === target)
@@ -915,7 +895,7 @@ add_task(async function a_switching_follow_in_a_private_window_stays_private() {
   for (const c of label.slice(0, -1)) EventUtils.synthesizeKey(c, {}, priv);
   EventUtils.synthesizeKey(label.slice(-1).toUpperCase(), { shiftKey: true }, priv);
   const tab = await opened;
-  await until(() => priv.gBrowser.selectedTab === tab, "the new tab is selected");
+  await waitUntil(() => priv.gBrowser.selectedTab === tab, "the new tab is selected");
   Assert.ok(PrivateBrowsingUtils.isBrowserPrivate(tab.linkedBrowser), "a private tab");
   Assert.equal(gBrowser.tabs.length, normalTabs, "the normal window got no tab");
   BrowserTestUtils.removeTab(tab);
@@ -946,16 +926,16 @@ add_task(async function closing_discards_the_private_data() {
   const closed = BrowserTestUtils.domWindowClosed(priv);
   await SimpleTest.promiseFocus(priv);
   prefix("D", { shiftKey: true }, priv);
-  await until(() => promptOpen(priv), "ctrl+b shift+d asks first");
+  await waitUntil(() => promptOpen(priv), "ctrl+b shift+d asks first");
   Assert.ok(
     /^Close the private workspace \(\d+ tabs?\)\? Its history, cookies and site data are discarded\. y\/N$/.test(
-      promptText(priv),
+      shownPromptText(priv),
     ),
-    `it asks to close the private workspace and says what is discarded: ${promptText(priv)}`,
+    `it asks to close the private workspace and says what is discarded: ${shownPromptText(priv)}`,
   );
   const tabs = privateWindows().reduce((n, w) => n + w.gBrowser.tabs.length, 0);
   Assert.ok(
-    promptText(priv).startsWith(`Close the private workspace (${tabs} tabs)?`),
+    shownPromptText(priv).startsWith(`Close the private workspace (${tabs} tabs)?`),
     "the count includes the pop-up's tab",
   );
   EventUtils.synthesizeKey("y", {}, priv);
@@ -980,9 +960,9 @@ add_task(async function closing_discards_the_private_data() {
   );
   await BrowserTestUtils.closeWindow(again);
   await SimpleTest.promiseFocus(window);
-  await runCommand("private close");
-  await until(
-    () => noticeText(window) === "no private workspace is open",
+  await runCommandLine("private close");
+  await waitUntil(
+    () => shownNoticeText(window) === "no private workspace is open",
     ":private close with none open says so",
   );
 });
@@ -992,10 +972,13 @@ add_task(async function permanent_private_browsing_and_the_policy_refuse() {
   const PERMANENT = "every window is private (permanent private browsing)";
   await SimpleTest.promiseFocus(window);
   prefix("P", { shiftKey: true });
-  await until(() => noticeText(window) === PERMANENT, "permanent private browsing says so");
+  await waitUntil(
+    () => shownNoticeText(window) === PERMANENT,
+    "permanent private browsing says so",
+  );
   Assert.equal(privateWindows().length, 0, "and opened nothing");
-  await runCommand("private close");
-  await until(() => noticeText(window) === PERMANENT, ":private close is refused too");
+  await runCommandLine("private close");
+  await waitUntil(() => shownNoticeText(window) === PERMANENT, ":private close is refused too");
 
   // Every window is private in that mode: none is "the private workspace" (decision 3), so a
   // private window behaves as before this feature, and closing never closes them all.
@@ -1004,19 +987,21 @@ add_task(async function permanent_private_browsing_and_the_policy_refuse() {
   await SimpleTest.promiseFocus(win);
   Assert.notEqual(segText(win, "workspace"), "◆ private", "no ◆ private in the status bar");
   prefix("D", { shiftKey: true }, win);
-  await until(
-    () => noticeText(win) === "no workspaces in this window",
+  await waitUntil(
+    () => shownNoticeText(win) === "no workspaces in this window",
     "ctrl+b shift+d says what it said before, and closes nothing",
   );
   Assert.ok(!promptOpen(win), "it asks nothing");
+  // The same text as before, still showing: hidden, so that ctrl+b )'s own is waited for.
+  vimmaStateOf(win).notice.hide();
   prefix(")", { shiftKey: true }, win);
-  await until(
-    () => noticeText(win) === "no workspaces in this window",
+  await waitUntil(
+    () => shownNoticeText(win) === "no workspaces in this window",
     "ctrl+b ) says what it said before",
   );
-  await runCommand("wsmove 1", win);
-  await until(
-    () => noticeText(win) === "no workspaces in this window",
+  await runCommandLine("wsmove 1", win);
+  await waitUntil(
+    () => shownNoticeText(win) === "no workspaces in this window",
     ":wsmove says what it said before",
   );
   Assert.ok(!win.closed, "the window is still open");
@@ -1031,8 +1016,8 @@ add_task(async function permanent_private_browsing_and_the_policy_refuse() {
   });
   try {
     prefix("P", { shiftKey: true });
-    await until(
-      () => noticeText(window) === "private browsing is turned off by policy",
+    await waitUntil(
+      () => shownNoticeText(window) === "private browsing is turned off by policy",
       "the policy says so",
     );
     Assert.equal(privateWindows().length, 0, "and opened nothing");

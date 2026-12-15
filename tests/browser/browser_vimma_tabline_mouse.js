@@ -13,7 +13,7 @@
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 requestLongerTimeout(4);
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 /* global InspectorUtils -- the browser window's globals */
 
 const { VimmaHost } = ChromeUtils.importESModule(
@@ -48,11 +48,6 @@ const LEAVE = ROOT + "file_vimma_leave_page.html";
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-tabline-mouse-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
-
 /** Two frames: a press's events and the redraw it schedules have run. */
 const twoFrames = (/** @type {Window} */ win = window) =>
   new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
@@ -74,7 +69,6 @@ const entryOf = (name, win = window) =>
   entries(win).find((e) => e.querySelector(".vimma-tabline-name")?.textContent === name);
 /** @param {BrowserWindow} [win] */
 const mode = (win = window) => VimmaHost.status(win).mode;
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 const liveText = () =>
   document.getElementById("vimma-statusbar")?.querySelector(".vimma-sb-live")?.textContent ?? "";
 const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
@@ -93,7 +87,7 @@ async function openPage(title, win = window) {
   await SpecialPowers.spawn(tab.linkedBrowser, [title], (t) => {
     content.document.title = t;
   });
-  await until(() => tab.linkedBrowser.contentTitle === title, "the page has its title");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === title, "the page has its title");
   return tab;
 }
 
@@ -107,9 +101,9 @@ function closeOthers(win = window) {
 /** @param {BrowserWindow} [win] */
 async function focusPage(win = window) {
   const browser = win.gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
-  await until(() => mode(win) === "normal", "normal mode");
+  await waitUntil(() => mode(win) === "normal", "normal mode");
 }
 
 let writes = 0;
@@ -121,7 +115,7 @@ async function setMouse(on) {
   const body = on === null ? "" : `[ui]\ntabline_mouse = ${on}\n`;
   await IOUtils.writeUTF8(configFile, `${body}${"#".repeat(++writes)}\n`);
   await ConfigHost.reload();
-  await until(() => ConfigHost.config?.ui.tablineMouse === !!on, "the config is read");
+  await waitUntil(() => ConfigHost.config?.ui.tablineMouse === !!on, "the config is read");
 }
 
 /**
@@ -131,7 +125,7 @@ async function setMouse(on) {
  * @param {Window} [win]
  */
 async function spotOf(name, win = window) {
-  await until(() => entryOf(name, win), `${name} has an entry`);
+  await waitUntil(() => entryOf(name, win), `${name} has an entry`);
   const e = /** @type {HTMLElement} */ (entryOf(name, win)).getBoundingClientRect();
   const l = line(win).getBoundingClientRect();
   return { x: e.left - l.left + e.width / 2, y: e.top - l.top + e.height / 2 };
@@ -170,7 +164,7 @@ async function addLoaded(prefix, count) {
     loads.push(BrowserTestUtils.browserLoaded(tab.linkedBrowser));
   }
   await Promise.all(loads);
-  await until(() => gBrowser.tabs.every((t) => !t.hasAttribute("busy")), "every tab loaded");
+  await waitUntil(() => gBrowser.tabs.every((t) => !t.hasAttribute("busy")), "every tab loaded");
   await twoFrames();
 }
 
@@ -213,7 +207,7 @@ add_task(async function off_by_default_a_press_does_nothing() {
   await setMouse(null);
   const a = await openPage("off-a");
   const b = await openPage("off-b");
-  await until(() => names().includes("off-a"), "listed");
+  await waitUntil(() => names().includes("off-a"), "listed");
   Assert.ok(!listens("mousedown") && !listens("mouseleave"), "no pointer handler");
   await doublePress("off-a");
   Assert.equal(gBrowser.selectedTab, b, "a press switches nothing");
@@ -233,10 +227,10 @@ add_task(async function a_press_switches_to_the_tab() {
   await openPage("sw-b");
   await focusPage();
   pressAt(await spotOf("sw-a"));
-  await until(() => gBrowser.selectedTab === a, "the press switches to sw-a");
+  await waitUntil(() => gBrowser.selectedTab === a, "the press switches to sw-a");
   // Trimmed: the live region adds a space to say the same words again (a repeat of this file).
-  await until(() => liveText().trim() === "tab 2 of 3", "the live region says its place");
-  await until(() => document.activeElement === a.linkedBrowser, "focus follows as by key");
+  await waitUntil(() => liveText().trim() === "tab 2 of 3", "the live region says its place");
+  await waitUntil(() => document.activeElement === a.linkedBrowser, "focus follows as by key");
   Assert.ok(!isClosed(a), "one press closes nothing");
   closeOthers();
 });
@@ -263,20 +257,20 @@ add_task(async function a_double_press_closes_the_tab() {
   const b = await openPage("dbl-b");
   await focusPage();
   await doublePress("dbl-a");
-  await until(() => isClosed(a), "a background tab closes");
+  await waitUntil(() => isClosed(a), "a background tab closes");
   Assert.ok(!isClosed(b), "the other stays");
-  await until(() => !names().includes("dbl-a"), "its entry is gone");
+  await waitUntil(() => !names().includes("dbl-a"), "its entry is gone");
 
   await doublePress("dbl-b");
-  await until(() => isClosed(b), "the current tab closes");
+  await waitUntil(() => isClosed(b), "the current tab closes");
   // SessionStore keeps a closed tab once its page's last state arrives from the content process.
-  await until(
+  await waitUntil(
     () => SessionStore.getClosedTabDataForWindow(window)[0]?.title === "dbl-b",
     "kept as a closed tab",
   );
   await focusPage();
   EventUtils.synthesizeKey("t", { ctrlKey: true, shiftKey: true });
-  await until(
+  await waitUntil(
     () => gBrowser.tabs.some((t) => t.linkedBrowser.currentURI.spec === `${PAGE}?dbl-b`),
     "ctrl+shift+t reopens it",
   );
@@ -292,13 +286,13 @@ add_task(async function a_second_press_on_another_tab_closes_nothing() {
   await focusPage();
   const spot = await spotOf("mv-b");
   pressAt(spot);
-  await until(() => gBrowser.selectedTab === b, "the first press switches to mv-b");
+  await waitUntil(() => gBrowser.selectedTab === b, "the first press switches to mv-b");
   // The first tab's title grows: every entry after it moves right, so mv-a's entry, the one
   // before mv-b, is now under the pointer.
   await SpecialPowers.spawn(a.linkedBrowser, [], () => {
     content.document.title = "mv-a with a longer title";
   });
-  await until(() => names()[1] === "mv-a with a l…", "the longer title is drawn");
+  await waitUntil(() => names()[1] === "mv-a with a l…", "the longer title is drawn");
   await twoFrames();
   const under = /** @type {Element} */ (
     document.elementFromPoint(
@@ -328,7 +322,7 @@ add_task(async function a_triple_press_closes_one_tab() {
   pressAt(spot);
   await twoFrames();
   pressAt(spot, { clickCount: 2 });
-  await until(() => isClosed(b), "the double press closes tri-b");
+  await waitUntil(() => isClosed(b), "the double press closes tri-b");
   await twoFrames();
   const selected = gBrowser.selectedTab;
   pressAt(spot, { clickCount: 3 });
@@ -348,10 +342,10 @@ add_task(async function a_fourth_press_waits_for_the_pointer_to_move() {
   await focusPage();
   const spot = await spotOf("q4-b");
   pressAt(spot);
-  await until(() => gBrowser.selectedTab === b, "switched");
+  await waitUntil(() => gBrowser.selectedTab === b, "switched");
   await twoFrames();
   pressStill(spot, { clickCount: 2 });
-  await until(() => isClosed(b), "the double press closes q4-b");
+  await waitUntil(() => isClosed(b), "the double press closes q4-b");
   await twoFrames();
   const selected = gBrowser.selectedTab;
   pressStill(spot, { clickCount: 1 });
@@ -361,7 +355,10 @@ add_task(async function a_fourth_press_waits_for_the_pointer_to_move() {
   Assert.equal(gBrowser.selectedTab, selected, "the fourth and fifth presses switch nothing");
   Assert.ok(!isClosed(a) && !isClosed(c), "and close nothing");
   pressAt(await spotOf("q4-a"));
-  await until(() => gBrowser.selectedTab === a, "once the pointer moves, a press switches again");
+  await waitUntil(
+    () => gBrowser.selectedTab === a,
+    "once the pointer moves, a press switches again",
+  );
   closeOthers();
 });
 
@@ -374,18 +371,18 @@ add_task(async function a_double_press_closes_a_tab_without_a_browser() {
   const asleep = await openPage("nb-asleep");
   await openPage("nb-last");
   gBrowser.discardBrowser(asleep);
-  await until(() => !asleep.linkedPanel, "put to sleep");
+  await waitUntil(() => !asleep.linkedPanel, "put to sleep");
   for (const tab of [lazy, asleep]) {
-    await until(() => entries().some((e) => !e.hasAttribute("current")), "drawn");
+    await waitUntil(() => entries().some((e) => !e.hasAttribute("current")), "drawn");
     const entry = /** @type {HTMLElement} */ (entries()[gBrowser.visibleTabs.indexOf(tab)]);
     const r = entry.getBoundingClientRect();
     const l = line().getBoundingClientRect();
     const spot = { x: r.left - l.left + r.width / 2, y: r.top - l.top + r.height / 2 };
     pressAt(spot);
-    await until(() => gBrowser.selectedTab === tab, "the press wakes and selects it");
+    await waitUntil(() => gBrowser.selectedTab === tab, "the press wakes and selects it");
     await twoFrames();
     pressAt(spot, { clickCount: 2 });
-    await until(() => isClosed(tab), "the double press closes it");
+    await waitUntil(() => isClosed(tab), "the double press closes it");
     await twoFrames();
   }
   closeOthers();
@@ -397,8 +394,11 @@ add_task(async function the_entries_hold_still_in_a_line_that_overflows() {
   await addLoaded("hold", 30);
   const tabs = gBrowser.tabs.slice(1);
   gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (tabs[14]);
-  await until(() => line().querySelector('.vimma-tabline-more[data-side="after"]'), "overflows");
-  await until(() => entries().some((e) => e.hasAttribute("current")), "drawn");
+  await waitUntil(
+    () => line().querySelector('.vimma-tabline-more[data-side="after"]'),
+    "overflows",
+  );
+  await waitUntil(() => entries().some((e) => e.hasAttribute("current")), "drawn");
   const shown = () => entries().map((e) => e.dataset.number);
   await twoFrames();
   const before = shown();
@@ -409,14 +409,14 @@ add_task(async function the_entries_hold_still_in_a_line_that_overflows() {
   const l = line().getBoundingClientRect();
   const spot = { x: r.left - l.left + r.width / 2, y: r.top - l.top + r.height / 2 };
   pressAt(spot);
-  await until(() => gBrowser.selectedTab === target, "the press switches to the last in view");
+  await waitUntil(() => gBrowser.selectedTab === target, "the press switches to the last in view");
   await twoFrames();
   Assert.deepEqual(shown(), before, "the entries hold still");
   Assert.ok(entries().at(-1)?.hasAttribute("current"), "only the current block moved");
   pressAt(spot, { clickCount: 2 });
-  await until(() => isClosed(target), "the double press closes that tab");
+  await waitUntil(() => isClosed(target), "the double press closes that tab");
   pointerAway();
-  await until(() => {
+  await waitUntil(() => {
     const cur = entries().findIndex((e) => e.hasAttribute("current"));
     return cur > 0 && cur < entries().length - 1;
   }, "after the pointer leaves, the line fits around the current tab");
@@ -431,14 +431,14 @@ add_task(async function a_press_keeps_focus_and_mode() {
     gBrowser,
     "data:text/html,<title>focus-field</title><input id=f value=abcdef>",
   );
-  await until(() => entryOf("focus-field"), "listed");
+  await waitUntil(() => entryOf("focus-field"), "listed");
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     const f = /** @type {HTMLInputElement} */ (content.document.getElementById("f"));
     f.focus();
     f.setSelectionRange(3, 3);
   });
   await focusContent(tab.linkedBrowser);
-  await until(() => mode() === "insert", "insert mode in the field");
+  await waitUntil(() => mode() === "insert", "insert mode in the field");
   const caret = () =>
     SpecialPowers.spawn(tab.linkedBrowser, [], () => {
       const f = /** @type {HTMLInputElement} */ (content.document.getElementById("f"));
@@ -457,8 +457,11 @@ add_task(async function a_press_keeps_focus_and_mode() {
   Assert.equal(mode(), "insert", "and the mode");
 
   pressAt(await spotOf("focus-a"));
-  await until(() => gBrowser.selectedTab === a, "a press switches");
-  await until(() => document.activeElement === a.linkedBrowser, "focus is where alt+N leaves it");
+  await waitUntil(() => gBrowser.selectedTab === a, "a press switches");
+  await waitUntil(
+    () => document.activeElement === a.linkedBrowser,
+    "focus is where alt+N leaves it",
+  );
   closeOthers();
 });
 
@@ -467,8 +470,11 @@ add_task(async function marks_gaps_and_other_buttons_do_nothing() {
   await setMouse(true);
   await addLoaded("mark", 30);
   gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.tabs[15]);
-  await until(() => line().querySelector('.vimma-tabline-more[data-side="after"]'), "overflows");
-  await until(() => line().querySelector('.vimma-tabline-more[data-side="before"]'), "both");
+  await waitUntil(
+    () => line().querySelector('.vimma-tabline-more[data-side="after"]'),
+    "overflows",
+  );
+  await waitUntil(() => line().querySelector('.vimma-tabline-more[data-side="before"]'), "both");
   const selected = gBrowser.selectedTab;
   const count = gBrowser.tabs.length;
   const unchanged = async (/** @type {string} */ what) => {
@@ -549,7 +555,7 @@ add_task(async function a_press_under_an_open_surface_does_nothing() {
   for (const s of surfaces) {
     await focusPage();
     s.keys();
-    await until(() => mode() === s.mode, `${s.name} is open`);
+    await waitUntil(() => mode() === s.mode, `${s.name} is open`);
     const spot = await spotOf("surf-a");
     pressAt(spot);
     await twoFrames();
@@ -559,7 +565,7 @@ add_task(async function a_press_under_an_open_surface_does_nothing() {
     Assert.ok(!isClosed(a) && !isClosed(b), `under ${s.name}: no close`);
     Assert.equal(mode(), s.mode, `${s.name} stays open`);
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => mode() !== s.mode, `${s.name} closes on Esc`);
+    await waitUntil(() => mode() !== s.mode, `${s.name} closes on Esc`);
   }
   Assert.ok(!state.tabLabels, "no labels left");
   closeOthers();
@@ -576,9 +582,9 @@ add_task(async function the_last_tab_follows_close_last() {
   await SpecialPowers.spawn(only.linkedBrowser, [], () => {
     content.document.title = "last";
   });
-  await until(() => entryOf("last"), "the one tab is listed");
+  await waitUntil(() => entryOf("last"), "the one tab is listed");
   await doublePress("last");
-  await until(() => noticeText() === "last tab: not closed", "close_last keep says so");
+  await waitUntil(() => shownNoticeText() === "last tab: not closed", "close_last keep says so");
   Assert.ok(!isClosed(only), "the last tab stays");
   CloseLastTab.configure("picker");
 });
@@ -594,10 +600,10 @@ add_task(async function a_pane_tab_closes_as_by_key() {
     view.showTabs(/** @type {PaneTab[]} */ ([a, b]), /** @type {PaneTab} */ (a)).ok,
     "a and b shown together",
   );
-  await until(() => gBrowser.selectedTab === a, "the split shows");
+  await waitUntil(() => gBrowser.selectedTab === a, "the split shows");
   await doublePress("pane-right");
-  await until(() => isClosed(b), "the pane's tab closes");
-  await until(() => gBrowser.selectedTab === a, "the other pane takes over, not pane-alone");
+  await waitUntil(() => isClosed(b), "the pane's tab closes");
+  await waitUntil(() => gBrowser.selectedTab === a, "the other pane takes over, not pane-alone");
   closeOthers();
 });
 
@@ -609,7 +615,7 @@ add_task(async function a_beforeunload_question_keeps_the_tab_when_refused() {
   });
   await openPage("bu-other");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, LEAVE);
-  await until(() => entryOf("vimma leave p…"), "listed");
+  await waitUntil(() => entryOf("vimma leave p…"), "listed");
   const spot = await spotOf("vimma leave p…");
   pressAt(spot);
   await twoFrames();
@@ -625,7 +631,7 @@ add_task(async function a_beforeunload_question_keeps_the_tab_when_refused() {
   Assert.ok(!w.closed && !isClosed(tab), "a double press under the question closes nothing");
   // Esc runs the dialog's cancel button: "Stay on page" (docs/specs/firefox-dialogs.md).
   EventUtils.synthesizeKey("KEY_Escape", {}, w);
-  await until(() => w.closed || !w.document?.documentElement, "the question is answered");
+  await waitUntil(() => w.closed || !w.document?.documentElement, "the question is answered");
   await twoFrames();
   Assert.ok(!isClosed(tab), "stay keeps the tab");
 
@@ -638,7 +644,7 @@ add_task(async function a_beforeunload_question_keeps_the_tab_when_refused() {
   await twoFrames();
   Assert.ok(!w2.closed && !isClosed(tab), "the line waits for the question");
   EventUtils.synthesizeKey("KEY_Escape", {}, w2);
-  await until(() => w2.closed || !w2.document?.documentElement, "answered again");
+  await waitUntil(() => w2.closed || !w2.document?.documentElement, "answered again");
   await twoFrames();
   Assert.ok(!isClosed(tab), "the tab stays");
   await SpecialPowers.popPrefEnv();
@@ -653,14 +659,17 @@ add_task(async function a_pinned_tab_stays_with_the_notice() {
   await openPage("pin-c");
   const spot = await spotOf("pin-b");
   pressAt(spot);
-  await until(() => gBrowser.selectedTab === b, "the first press switches");
+  await waitUntil(() => gBrowser.selectedTab === b, "the first press switches");
   await twoFrames();
   ww().unpinsPinnedTabs = false;
   try {
     // Pinned between the two presses, before the line redraws.
     gBrowser.pinTab(b);
     pressAt(spot, { clickCount: 2 });
-    await until(() => noticeText() === "pinned tab: unpin it to close it", "the notice says why");
+    await waitUntil(
+      () => shownNoticeText() === "pinned tab: unpin it to close it",
+      "the notice says why",
+    );
     Assert.ok(!isClosed(b), "the pinned tab stays");
   } finally {
     gBrowser.unpinTab(b);
@@ -675,10 +684,10 @@ add_task(async function auto_hides_the_line_after_the_close() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF, "auto"]] });
   closeOthers();
   const b = await openPage("auto-b");
-  await until(drawn, "two tabs: drawn");
+  await waitUntil(drawn, "two tabs: drawn");
   await doublePress("auto-b");
-  await until(() => isClosed(b), "closed");
-  await until(() => !drawn(), "one tab: hidden");
+  await waitUntil(() => isClosed(b), "closed");
+  await waitUntil(() => !drawn(), "one tab: hidden");
   await SpecialPowers.popPrefEnv();
 });
 
@@ -688,11 +697,11 @@ add_task(async function private_and_agent_workspaces_act_on_their_own_tabs() {
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   const p1 = await openPage("priv-1", priv);
   await openPage("priv-2", priv);
-  await until(() => drawn(priv), "drawn in the private window");
+  await waitUntil(() => drawn(priv), "drawn in the private window");
   pressAt(await spotOf("priv-1", priv), {}, priv);
-  await until(() => priv.gBrowser.selectedTab === p1, "a press switches there");
+  await waitUntil(() => priv.gBrowser.selectedTab === p1, "a press switches there");
   await doublePress("priv-1", priv);
-  await until(() => isClosed(p1), "and a double press closes there");
+  await waitUntil(() => isClosed(p1), "and a double press closes there");
   await BrowserTestUtils.closeWindow(priv);
   await SimpleTest.promiseFocus(window);
 
@@ -700,16 +709,16 @@ add_task(async function private_and_agent_workspaces_act_on_their_own_tabs() {
   const agent = WorkspaceStore.agent;
   const home = ww().model.active;
   ww().switchTo({ id: /** @type {{ id: string }} */ (agent).id });
-  await until(() => ww().model.active === agent?.id, "in the agent workspace");
+  await waitUntil(() => ww().model.active === agent?.id, "in the agent workspace");
   const g1 = await openPage("agent-1");
   await openPage("agent-2");
-  await until(() => entryOf("agent-1"), "its tabs are listed");
+  await waitUntil(() => entryOf("agent-1"), "its tabs are listed");
   pressAt(await spotOf("agent-1"));
-  await until(() => gBrowser.selectedTab === g1, "a press switches to the agent's tab");
+  await waitUntil(() => gBrowser.selectedTab === g1, "a press switches to the agent's tab");
   await doublePress("agent-1");
-  await until(() => isClosed(g1), "a double press closes it");
+  await waitUntil(() => isClosed(g1), "a double press closes it");
   ww().switchTo({ id: home });
-  await until(() => ww().model.active === home, "back");
+  await waitUntil(() => ww().model.active === home, "back");
   for (const t of gBrowser.tabs.filter((x) => x.userContextId === agent?.userContextId)) {
     BrowserTestUtils.removeTab(t);
   }
@@ -724,7 +733,7 @@ add_task(async function private_and_agent_workspaces_act_on_their_own_tabs() {
 add_task(async function the_line_is_outside_the_drag_region() {
   await setMouse(true);
   await openPage("drag");
-  await until(() => entryOf("drag"), "listed");
+  await waitUntil(() => entryOf("drag"), "listed");
   /** @param {Element} el */
   const declared = (el) =>
     InspectorUtils.getMatchingCSSRules(el).flatMap((r) =>
@@ -784,12 +793,15 @@ add_task(async function a_saved_change_applies_without_a_restart() {
   await setMouse(null);
   const other = await BrowserTestUtils.openNewBrowserWindow();
   await openPage("two", other);
-  await until(() => drawn(other), "drawn in the second window");
+  await waitUntil(() => drawn(other), "drawn in the second window");
   Assert.ok(!listens("mousedown", other) && !listens("mousedown"), "off in both");
   await setMouse(true);
-  await until(() => listens("mousedown", other) && listens("mousedown"), "on in both");
+  await waitUntil(() => listens("mousedown", other) && listens("mousedown"), "on in both");
   await setMouse(null);
-  await until(() => !listens("mousedown", other) && !listens("mousedown"), "removed: off again");
+  await waitUntil(
+    () => !listens("mousedown", other) && !listens("mousedown"),
+    "removed: off again",
+  );
   await BrowserTestUtils.closeWindow(other);
   await SimpleTest.promiseFocus(window);
 });

@@ -7,7 +7,7 @@
 
 "use strict";
 
-/* global focusContent, recordPageKeys, pageKeys -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitUntil -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -38,11 +38,6 @@ const titles = () => rows().map(rowTitle);
 const selected = () =>
   /** @type {Element} */ (shown().querySelector("[role=option][aria-selected=true]"));
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * Selects `tab`; BrowserTestUtils.switchTab never resolves for the tab already selected.
  * @param {MozTabbrowserTab} tab
@@ -65,7 +60,7 @@ async function openTitled(list = TITLES) {
     await SpecialPowers.spawn(browser, [title], (t) => {
       content.document.title = t;
     });
-    await until(() => browser.contentTitle === title, `title ${title}`);
+    await waitUntil(() => browser.contentTitle === title, `title ${title}`);
     await recordPageKeys(browser);
     tabs.push(tab);
   }
@@ -208,7 +203,7 @@ add_task(async function ls_and_b_open_it() {
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString("ls");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(isOpen, ":ls opens the picker");
+  await waitUntil(isOpen, ":ls opens the picker");
   EventUtils.synthesizeKey("KEY_Escape");
   await focusContent(tabs[0].linkedBrowser);
   EventUtils.synthesizeKey("b");

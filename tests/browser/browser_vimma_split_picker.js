@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -40,11 +40,6 @@ function notice() {
   return n && n.matches(":popover-open") ? n.textContent : null;
 }
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
 function nextFrame() {
   return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
@@ -66,7 +61,7 @@ async function page(name) {
   await SpecialPowers.spawn(t.linkedBrowser, [name], (n) => {
     content.document.title = n;
   });
-  await until(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
+  await waitUntil(() => t.linkedBrowser.contentTitle === name, `${name} has its title`);
   // Loaded, it has its panel.
   byName.set(name, /** @type {SplitTab} */ (t));
   return t;
@@ -76,16 +71,6 @@ async function page(name) {
 async function pick(t) {
   gBrowser.selectedTab = t;
   await nextFrame();
-}
-
-/** `:line` on the command line, from the page. @param {string} line */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 /** @type {MozTabbrowserTab[]} */
@@ -103,7 +88,7 @@ async function normal(keys) {
   const browser = gBrowser.selectedBrowser;
   // A split just shown may still have its panels suspended; focusing an inactive browser never
   // settles on macOS (SpecialPowers' EnsureFocus waits on it until the test times out).
-  await until(
+  await waitUntil(
     () => !browser.webProgress?.isLoadingDocument && browser.docShellIsActive,
     "the selected page has loaded and is shown",
   );
@@ -116,25 +101,25 @@ add_task(async function without_splits_the_picker_and_steps_say_so() {
   await /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window)).ready;
   for (const n of ["a", "b", "c", "d", "e", "f"]) opened.push(await page(n));
   await pick(tab("f"));
-  await runCommand("split_picker");
-  await until(() => notice() === "no splits in this workspace", "the picker's notice");
+  await runCommandLine("split_picker");
+  await waitUntil(() => notice() === "no splits in this workspace", "the picker's notice");
   Assert.ok(!isOpen(), "the picker does not open");
   Assert.ok(
     !document.querySelector(CMDLINE_ERROR)?.textContent.includes("split_picker"),
     "the command exists",
   );
   await normal("]s");
-  await until(() => notice() === "no splits", "]s says so");
+  await waitUntil(() => notice() === "no splits", "]s says so");
 });
 
 add_task(async function the_picker_lists_the_splits_and_a_digit_shows_one() {
   Assert.ok(view().showTabs([tab("a"), tab("b")], tab("b")).ok, "S1: a | b, focus on b");
   await pick(tab("f"));
   Assert.ok(view().showTabs([tab("c"), tab("d"), tab("e")], tab("c")).ok, "S2: c | d | e");
-  await until(() => shown() === 2, "S2 shows");
+  await waitUntil(() => shown() === 2, "S2 shows");
 
-  await runCommand("split_picker");
-  await until(isOpen, "the split picker opens");
+  await runCommandLine("split_picker");
+  await waitUntil(isOpen, "the split picker opens");
   Assert.deepEqual(
     rows().map(cells),
     [
@@ -155,37 +140,37 @@ add_task(async function the_picker_lists_the_splits_and_a_digit_shows_one() {
   );
 
   EventUtils.synthesizeKey("1", {});
-  await until(() => !isOpen(), "the digit closes the picker");
-  await until(() => shown() === 1, "and shows S1");
+  await waitUntil(() => !isOpen(), "the digit closes the picker");
+  await waitUntil(() => shown() === 1, "and shows S1");
   Assert.equal(gBrowser.selectedTab, tab("b"), "with focus on its focused pane, b");
 });
 
 add_task(async function enter_shows_the_selected_split_and_slash_filters_by_title() {
-  await runCommand("split_picker");
-  await until(isOpen, "the split picker opens");
+  await runCommandLine("split_picker");
+  await waitUntil(isOpen, "the split picker opens");
   EventUtils.synthesizeKey("/", {});
   EventUtils.sendString("d");
-  await until(() => rows().length === 1, "typing filters the rows by the titles");
+  await waitUntil(() => rows().length === 1, "typing filters the rows by the titles");
   Assert.equal(cells(rows()[0])[0], "S2", "S2 holds d");
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await until(() => !isOpen() && shown() === 2, "Enter shows S2");
+  await waitUntil(() => !isOpen() && shown() === 2, "Enter shows S2");
   Assert.equal(gBrowser.selectedTab, tab("c"), "focus on its focused pane, c");
 });
 
 add_task(async function the_steps_wrap_and_go_back_from_a_lone_tab() {
   await normal("]s");
-  await until(() => shown() === 1, "]s from S2 wraps to S1");
+  await waitUntil(() => shown() === 1, "]s from S2 wraps to S1");
   await normal("]s");
-  await until(() => shown() === 2, "]s from S1 is S2");
+  await waitUntil(() => shown() === 2, "]s from S1 is S2");
   await normal("[s");
-  await until(() => shown() === 1, "[s from S2 is S1");
-  await runCommand("next_split");
-  await until(() => shown() === 2, ":next_split runs the same step");
+  await waitUntil(() => shown() === 1, "[s from S2 is S1");
+  await runCommandLine("next_split");
+  await waitUntil(() => shown() === 2, ":next_split runs the same step");
 
   await pick(tab("f"));
   Assert.equal(shown(), null, "f shows alone");
   await normal("[s");
-  await until(() => shown() === 2, "from a lone tab, the split shown last comes back");
+  await waitUntil(() => shown() === 2, "from a lone tab, the split shown last comes back");
   Assert.equal(gBrowser.selectedTab, tab("c"), "with its focus");
 });
 
@@ -198,9 +183,9 @@ async function prefixShiftS() {
 
 add_task(async function ctrl_b_shift_s_opens_the_picker() {
   await prefixShiftS();
-  await until(isOpen, "ctrl+b S opens the split picker");
+  await waitUntil(isOpen, "ctrl+b S opens the split picker");
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !isOpen(), "Esc closes it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
 });
 
 add_task(async function the_help_overlay_lists_the_split_keys() {
@@ -208,11 +193,11 @@ add_task(async function the_help_overlay_lists_the_split_keys() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("?", { shiftKey: true });
   const help = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(HELP_ID));
-  await until(() => !!help()?.open, "ctrl+b ? opens the help overlay");
+  await waitUntil(() => !!help()?.open, "ctrl+b ? opens the help overlay");
   for (const name of ["split_picker", "next_split", "previous_split"]) {
     const row = /** @type {HTMLDialogElement} */ (help()).querySelector(`[data-action="${name}"]`);
     Assert.ok(row && BrowserTestUtils.isVisible(row), `the overlay lists ${name}`);
   }
   EventUtils.synthesizeKey("KEY_Escape", {});
-  await until(() => !help()?.open, "Esc closes it");
+  await waitUntil(() => !help()?.open, "Esc closes it");
 });

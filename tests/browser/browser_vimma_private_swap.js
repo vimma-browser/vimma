@@ -11,6 +11,7 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 // The file took 24 to 47 s on the hosted macOS runner, around the harness's 45 s limit, and
 // several tasks wait out NAME_MS on purpose: 46 to 58 s on an Apple Silicon laptop since then.
@@ -54,16 +55,10 @@ const TITLED = `${ROOT}file_vimma_title.html`;
 const PAGE_TITLE = "Vimma status bar test page";
 /** A title only the fake's own events carry: it must never reach the console. */
 const EVENT_TITLE = "vimmaswap-event-title-secret";
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 const BROWSER_DOC = "chrome://browser/content/browser.xhtml";
 /** The normal window's slot before any switch. */
 const SLOT = { workspace: { id: 3, name: "3" }, at: [12, 43], size: [1256, 745] };
-
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 25, 200);
-}
 
 /** Every open private window, pop-ups included. */
 function privateWindows() {
@@ -638,7 +633,10 @@ async function enter(slot = SLOT) {
   const opened = privateWindows().length ? null : BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = opened ? await opened : privateWindows()[0];
-  await until(() => parked(window) && inSlot(priv, slot), "private is in the normal window's slot");
+  await waitUntil(
+    () => parked(window) && inSlot(priv, slot),
+    "private is in the normal window's slot",
+  );
   await PrivateSwap._settled();
   return priv;
 }
@@ -676,7 +674,7 @@ add_task(async function entering_swaps_in_place_and_every_way_back_swaps_again()
   for (const [name, press] of routes) {
     await SimpleTest.promiseFocus(priv);
     press();
-    await until(() => parked(priv) && inSlot(window), `${name}: normal is back in its slot`);
+    await waitUntil(() => parked(priv) && inSlot(window), `${name}: normal is back in its slot`);
     await PrivateSwap._settled();
     Assert.equal(hypr().focused, hypr().client(window).address, `${name}: Hyprland focused normal`);
     const again = await enter();
@@ -701,7 +699,7 @@ add_task(async function fullscreen_floating_and_grouped_slots() {
     Assert.equal(f.client(window).fullscreen, 0, "and is unset on the parked one");
     await SimpleTest.promiseFocus(priv);
     prefix("P", { shiftKey: true }, priv);
-    await until(() => parked(priv) && f.client(window).fullscreen === fs, "and back again");
+    await waitUntil(() => parked(priv) && f.client(window).fullscreen === fs, "and back again");
   }
 
   const f = await start();
@@ -720,7 +718,7 @@ add_task(async function fullscreen_floating_and_grouped_slots() {
   const gp = await opened;
   // Before Hyprland focuses anything `focused` is undefined, as is the address of a window the
   // fake has not seen yet.
-  await until(
+  await waitUntil(
     () => g.focused !== undefined && g.focused === g.rec(gp)?.address,
     "a grouped slot: private is focused",
   );
@@ -740,11 +738,11 @@ add_task(async function closing_the_private_window_any_way_brings_normal_back() 
     else {
       await SimpleTest.promiseFocus(priv);
       prefix("D", { shiftKey: true }, priv);
-      await until(() => priv.document.getElementById(PROMPT_ID)?.hidden === false, "y/N");
+      await waitUntil(() => priv.document.getElementById(PROMPT_ID)?.hidden === false, "y/N");
       EventUtils.synthesizeKey("y", {}, priv);
     }
-    await until(() => priv.closed, `${how}: the private window closed`);
-    await until(
+    await waitUntil(() => priv.closed, `${how}: the private window closed`);
+    await waitUntil(
       () => !parked(window) && f.client(window).workspace.id === 3,
       `${how}: normal back`,
     );
@@ -767,7 +765,7 @@ add_task(async function a_closewindow_read_before_the_unload_still_brings_normal
   // What the fake's poll does once the window is gone, before the window itself closes.
   f.clients.delete(a);
   f.emit(`closewindow>>${a.slice(2)}`);
-  await until(() => PrivateSwap._pair === null, "the close event was read");
+  await waitUntil(() => PrivateSwap._pair === null, "the close event was read");
   await PrivateSwap._settled();
   Assert.ok(!parked(window), "normal is not left parked");
   // As in the task above: with the slot window gone its geometry cannot be swapped, only its
@@ -795,7 +793,7 @@ add_task(async function a_closewindow_read_during_the_swap_back_still_brings_nor
   };
   // As GTK's activate for the normal window once the private one has gone.
   window.dispatchEvent(new Event("activate"));
-  await until(() => PrivateSwap._pair === null, "the close event was read");
+  await waitUntil(() => PrivateSwap._pair === null, "the close event was read");
   await PrivateSwap._settled();
   Assert.ok(!parked(window), "normal is not left parked");
   Assert.equal(f.client(window).workspace.id, 3, "normal is back on the closed window's workspace");
@@ -814,7 +812,7 @@ add_task(async function a_link_from_another_app_brings_the_parked_window_back() 
     Ci.nsIBrowserDOMWindow.OPEN_EXTERNAL,
     Services.scriptSecurityManager.getSystemPrincipal(),
   );
-  await until(() => parked(priv) && inSlot(window), "normal swapped back in place");
+  await waitUntil(() => parked(priv) && inSlot(window), "normal swapped back in place");
   Assert.equal(PrivateSwap._pair?.parked, "private", "private waits, one key away");
   await PrivateSwap._settled();
   gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
@@ -825,11 +823,11 @@ add_task(async function moving_the_parked_window_away_forgets_the_pair() {
   const f = await start();
   const priv = await enter();
   f.userMove(window, 2);
-  await until(() => PrivateSwap._pair === null, "the pair is forgotten");
+  await waitUntil(() => PrivateSwap._pair === null, "the pair is forgotten");
   const batches = f.batches.length;
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back by focus, as before");
+  await waitUntil(() => Services.focus.activeWindow === window, "back by focus, as before");
   Assert.equal(f.batches.length, batches, "no swap fights the user");
   Assert.equal(f.client(window).workspace.id, 2, "the window stays where the user put it");
 });
@@ -841,19 +839,16 @@ add_task(async function a_refused_swap_shows_the_window_and_says_so_once() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => f.batches.length >= 2, "the swap and the rescue were sent");
+  await waitUntil(() => f.batches.length >= 2, "the swap and the rescue were sent");
   await PrivateSwap._settled();
   Assert.ok(!parked(window), "the normal window is not left parked");
   Assert.strictEqual(PrivateSwap._pair, null);
-  await until(
-    () => /refused the swap/.test(priv.document.getElementById(NOTICE_ID)?.textContent ?? ""),
-    "the notice says so",
-  );
+  await waitUntil(() => /refused the swap/.test(shownNoticeText(priv)), "the notice says so");
   // Window placement until the next config reload: no more batches.
   const batches = f.batches.length;
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back as a window");
+  await waitUntil(() => Services.focus.activeWindow === window, "back as a window");
   Assert.equal(f.batches.length, batches, "no further swap");
 });
 
@@ -886,13 +881,13 @@ add_task(async function without_hyprland_everything_is_as_before() {
     const opened = BrowserTestUtils.waitForNewWindow();
     prefix("P", { shiftKey: true });
     const priv = await opened;
-    await until(() => Services.focus.activeWindow === priv, `${name}: the private window`);
+    await waitUntil(() => Services.focus.activeWindow === priv, `${name}: the private window`);
     await SimpleTest.promiseFocus(priv);
     prefix("P", { shiftKey: true }, priv);
-    await until(() => Services.focus.activeWindow === window, `${name}: back to normal`);
+    await waitUntil(() => Services.focus.activeWindow === window, `${name}: back to normal`);
     await SimpleTest.promiseFocus(window);
     prefix("P", { shiftKey: true });
-    await until(() => Services.focus.activeWindow === priv, `${name}: and there again`);
+    await waitUntil(() => Services.focus.activeWindow === priv, `${name}: and there again`);
     Assert.equal(privateWindows().length, 1, `${name}: one private window`);
     Assert.ok(
       lines.filter((l) => l.includes("vimma: private workspace shown as a window")).length <= 1,
@@ -921,7 +916,7 @@ add_task(async function nothing_private_or_titled_is_ever_sent_logged_or_kept() 
   await BrowserTestUtils.openNewForegroundTab(priv.gBrowser, `${TITLED}?swapleak`);
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => parked(priv), "back");
+  await waitUntil(() => parked(priv), "back");
   await enter();
   await PrivateSwap._settled();
   Services.console.unregisterListener(listener);
@@ -948,7 +943,7 @@ add_task(async function the_private_window_title_is_neutral() {
   await start({}, null);
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   await BrowserTestUtils.openNewForegroundTab(priv.gBrowser, TITLED);
-  await until(() => /Private Browsing/.test(priv.document.title), "the private title is set");
+  await waitUntil(() => /Private Browsing/.test(priv.document.title), "the private title is set");
   Assert.ok(!priv.document.title.includes(PAGE_TITLE), "no page title in the window title");
   await SpecialPowers.pushPrefEnv({ set: [["privacy.exposeContentTitleInWindow.pbm", true]] });
   priv.gBrowser.updateTitlebar();
@@ -964,10 +959,10 @@ add_task(async function placement_window_sends_nothing() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => Services.focus.activeWindow === priv, "the private window, as a window");
+  await waitUntil(() => Services.focus.activeWindow === priv, "the private window, as a window");
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back");
+  await waitUntil(() => Services.focus.activeWindow === window, "back");
   await PrivateSwap._settled();
   Assert.deepEqual(f.received, [], "not even an address lookup");
   Assert.ok(!parked(window));
@@ -986,7 +981,7 @@ add_task(async function a_private_window_moved_to_a_scratchpad_still_gives_norma
   await wait(100);
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => !parked(window), "normal is out of special:vimma");
+  await waitUntil(() => !parked(window), "normal is out of special:vimma");
   Assert.equal(f.client(window).workspace.id, 7, "on the active workspace");
   await PrivateSwap._settled();
   Assert.strictEqual(PrivateSwap._pair, null, "the pair is forgotten");
@@ -1006,7 +1001,7 @@ add_task(async function fast_toggling_with_late_move_events_keeps_the_pair() {
   Assert.equal(PrivateSwap._pair?.parked, "normal", "our own moves did not end the pair");
   Assert.ok(parked(window) && inSlot(priv), "private is shown, normal parked");
   togglePrivate(priv);
-  await until(() => !parked(window) && inSlot(window), "and normal comes back in its slot");
+  await waitUntil(() => !parked(window) && inSlot(window), "and normal comes back in its slot");
 });
 
 add_task(async function nothing_is_sent_before_the_config_says_where() {
@@ -1018,7 +1013,10 @@ add_task(async function nothing_is_sent_before_the_config_says_where() {
   await wait(300);
   Assert.deepEqual(f.received, [], "nor with placement = window");
   PrivateSwap.configure("swap");
-  await until(() => f.received.includes("j/version"), "the config says swap: Hyprland is asked");
+  await waitUntil(
+    () => f.received.includes("j/version"),
+    "the config says swap: Hyprland is asked",
+  );
   await BrowserTestUtils.closeWindow(win);
 });
 
@@ -1028,13 +1026,13 @@ add_task(async function the_event_socket_reconnects() {
   const before = f.evAccepts;
   PrivateSwap.configure("window");
   PrivateSwap.configure("swap");
-  await until(() => f.evAccepts > before, "placement window then swap listens again");
+  await waitUntil(() => f.evAccepts > before, "placement window then swap listens again");
   f.dropEvents();
   const dropped = f.evAccepts;
   const priv = privateWindows()[0];
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => f.evAccepts > dropped, "a switch after Hyprland dropped it listens again");
+  await waitUntil(() => f.evAccepts > dropped, "a switch after Hyprland dropped it listens again");
 });
 
 // #163: the drop reaches Vimma as a later main-thread event; a switch that runs before it still
@@ -1047,7 +1045,7 @@ add_task(async function a_switch_before_the_drop_is_read_still_listens_again() {
   const before = f.evAccepts;
   f.dropEvents();
   prefix("P", { shiftKey: true }, priv);
-  await until(() => f.evAccepts > before, "listens again once the drop is read");
+  await waitUntil(() => f.evAccepts > before, "listens again once the drop is read");
 });
 
 add_task(async function a_new_tab_in_the_parked_private_window_shows_nothing_private() {
@@ -1055,7 +1053,7 @@ add_task(async function a_new_tab_in_the_parked_private_window_shows_nothing_pri
   const priv = await enter();
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => parked(priv) && inSlot(window), "private is parked");
+  await waitUntil(() => parked(priv) && inSlot(window), "private is parked");
   await PrivateSwap._settled();
   const batches = f.batches.length;
   BrowserTestUtils.addTab(priv.gBrowser, "about:blank");
@@ -1075,7 +1073,7 @@ add_task(async function an_activation_right_after_a_swap_is_the_swap_own() {
   Assert.ok(parked(window), "a late activation does not undo the swap");
   await wait(500);
   window.dispatchEvent(new Event("activate"));
-  await until(() => !parked(window) && inSlot(window), "a later one brings normal back");
+  await waitUntil(() => !parked(window) && inSlot(window), "a later one brings normal back");
   Assert.equal(PrivateSwap._pair?.parked, "private");
   Assert.ok(f.batches.length >= 2);
 });
@@ -1086,13 +1084,13 @@ add_task(async function a_refused_connection_is_not_retried() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => Services.focus.activeWindow === priv, "the private window, as a window");
+  await waitUntil(() => Services.focus.activeWindow === priv, "the private window, as a window");
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back");
+  await waitUntil(() => Services.focus.activeWindow === window, "back");
   await SimpleTest.promiseFocus(window);
   prefix("P", { shiftKey: true });
-  await until(() => Services.focus.activeWindow === priv, "there again");
+  await waitUntil(() => Services.focus.activeWindow === priv, "there again");
   await wait(100);
   Assert.equal(f.reqAccepts, 1, "Hyprland is asked once, not at every switch");
 });
@@ -1105,8 +1103,8 @@ add_task(async function a_window_named_only_by_openwindow_is_found() {
   // normal window over, before the switch's namings begin.
   const f = await start({ mode: "open-on-nonce" }, undefined, { configured: false });
   PrivateSwap.configure("swap");
-  await until(() => f.evAccepts >= 1, "Vimma listens to the event socket");
-  await until(() => !NONCE.test(document.title), "the start's naming is over");
+  await waitUntil(() => f.evAccepts >= 1, "Vimma listens to the event socket");
+  await waitUntil(() => !NONCE.test(document.title), "the start's naming is over");
   const priv = await enter();
   Assert.ok(inSlot(priv) && parked(window), "the swap ran with addresses from openwindow");
   Assert.ok(f.batches.length >= 1);
@@ -1141,7 +1139,7 @@ add_task(async function a_reply_hyprland_never_sends_still_times_out() {
   const reply = HyprIpc.request("j/version");
   // A collection while Hyprland holds the request open must not end it: a socket's end closes
   // once nothing holds its streams, and a collection there read as "refused" (#695).
-  await until(() => f.received.length === 1, "Hyprland has the request");
+  await waitUntil(() => f.received.length === 1, "Hyprland has the request");
   Cu.forceGC();
   Cu.forceCC();
   Cu.forceGC();
@@ -1169,8 +1167,8 @@ add_task(async function a_start_naming_that_misses_does_not_shorten_the_first_sw
     },
   );
   PrivateSwap.configure("swap");
-  await until(() => NONCE.test(document.title), "the start names the normal window");
-  await until(() => !NONCE.test(document.title), "and misses");
+  await waitUntil(() => NONCE.test(document.title), "the start names the normal window");
+  await waitUntil(() => !NONCE.test(document.title), "and misses");
   Assert.ok(!PrivateSwap._unnamed, "a background naming does not shorten later waits");
   const priv = await enter();
   Assert.ok(inSlot(priv) && parked(window), "the first switch still waits for late events");
@@ -1184,7 +1182,7 @@ add_task(async function a_naming_that_succeeds_lifts_the_short_wait() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const first = await opened;
-  await until(() => /window not named/.test(PrivateSwap.status), "the switch gave up");
+  await waitUntil(() => /window not named/.test(PrivateSwap.status), "the switch gave up");
   Assert.ok(PrivateSwap._unnamed, "later namings wait only REPLY_MS");
   await BrowserTestUtils.closeWindow(first);
   f.mode = "lua";
@@ -1201,11 +1199,11 @@ add_task(async function going_back_while_entering_is_naming_wins() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => NONCE.test(priv.document.title), "the private window is being named");
+  await waitUntil(() => NONCE.test(priv.document.title), "the private window is being named");
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back to the normal window");
-  await until(() => !NONCE.test(priv.document.title), "the naming is over");
+  await waitUntil(() => Services.focus.activeWindow === window, "back to the normal window");
+  await waitUntil(() => !NONCE.test(priv.document.title), "the naming is over");
   await PrivateSwap._settled();
   await wait(100);
   Assert.ok(!parked(window), "the normal window is not parked under the user");
@@ -1224,10 +1222,10 @@ add_task(async function a_second_switch_while_the_first_is_naming_still_swaps() 
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => NONCE.test(priv.document.title), "the private window is being named");
+  await waitUntil(() => NONCE.test(priv.document.title), "the private window is being named");
   await SimpleTest.promiseFocus(window);
   prefix("P", { shiftKey: true });
-  await until(() => parked(window) && inSlot(priv), "the private window takes the slot");
+  await waitUntil(() => parked(window) && inSlot(priv), "the private window takes the slot");
   await PrivateSwap._settled();
   Assert.ok(f.batches.length >= 1, "the swap was sent to Hyprland");
 });
@@ -1240,11 +1238,11 @@ add_task(async function a_window_shown_after_a_give_up_is_swapped_in_by_a_later_
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => /window not named/.test(PrivateSwap.status), "the switch gave up");
-  await until(() => Services.focus.activeWindow === priv, "the private window, as a window");
+  await waitUntil(() => /window not named/.test(PrivateSwap.status), "the switch gave up");
+  await waitUntil(() => Services.focus.activeWindow === priv, "the private window, as a window");
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back to the normal window");
+  await waitUntil(() => Services.focus.activeWindow === window, "back to the normal window");
   f.mode = "lua";
   Assert.equal(await enter(), priv, "the same private window");
   Assert.ok(inSlot(priv) && parked(window), "it takes the normal window's place");
@@ -1257,11 +1255,11 @@ add_task(async function a_dropped_switch_does_not_shorten_later_waits() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => NONCE.test(priv.document.title), "the private window is being named");
+  await waitUntil(() => NONCE.test(priv.document.title), "the private window is being named");
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back to the normal window");
-  await until(() => !NONCE.test(priv.document.title), "the naming gave up");
+  await waitUntil(() => Services.focus.activeWindow === window, "back to the normal window");
+  await waitUntil(() => !NONCE.test(priv.document.title), "the naming gave up");
   await PrivateSwap._settled();
   Assert.ok(!PrivateSwap._unnamed, "no switch waited on it: later namings keep NAME_MS");
 });
@@ -1278,10 +1276,10 @@ async function startNamed(options) {
     configured: false,
   });
   PrivateSwap.configure("swap");
-  await until(() => f.evAccepts >= 1, "Vimma listens to the event socket");
+  await waitUntil(() => f.evAccepts >= 1, "Vimma listens to the event socket");
   // A named window's track() reads j/clients once; a naming that falls back reads it itself.
-  await until(() => f.clientsAt.length >= 1, "the start names the normal window");
-  await until(() => !NONCE.test(document.title), "and is done");
+  await waitUntil(() => f.clientsAt.length >= 1, "the start names the normal window");
+  await waitUntil(() => !NONCE.test(document.title), "and is done");
   await PrivateSwap._settled();
   await wait(100);
   Assert.equal(f.clientsAt.length, 1, "by its event, without the fallback");
@@ -1306,16 +1304,16 @@ add_task(async function a_slow_j_clients_does_not_stretch_the_wait() {
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => NONCE.test(priv.document.title), "the private window is being named");
+  await waitUntil(() => NONCE.test(priv.document.title), "the private window is being named");
   // No window has the address "": until the fake has seen priv, the lookup finds nothing, as
   // with the missing address itself.
-  await until(
+  await waitUntil(
     () => NONCE.test(f.titles.get(f.addr.get(priv) ?? "") ?? ""),
     "Hyprland has the nonce",
   );
   const titled = f.titledAt.get(f.addr.get(priv) ?? "");
   Assert.ok(titled, "the fake has the time it got that title");
-  await until(() => !NONCE.test(priv.document.title), "the naming gave up");
+  await waitUntil(() => !NONCE.test(priv.document.title), "the naming gave up");
   const asked = f.clientsAt.slice(from);
   Assert.equal(asked.length, 2, "j/clients at REPLY_MS and at the deadline");
   // From one deadline the second comes NAME_MS after the title; counted from the first's
@@ -1328,7 +1326,7 @@ add_task(async function a_fresh_private_window_is_named_once_its_document_is_up(
   // so nothing waits on the socket while OpenBrowserWindow's window still shows about:blank.
   const f = await start();
   PrivateSwap.configure("swap");
-  await until(() => f.received.includes("j/clients"), "the normal window is named at start");
+  await waitUntil(() => f.received.includes("j/clients"), "the normal window is named at start");
   await PrivateSwap._settled();
   const priv = await enter();
   Assert.ok(parked(window) && inSlot(priv), "the first switch swaps in place");
@@ -1348,22 +1346,22 @@ add_task(async function a_window_hyprland_never_names_is_shown_as_a_window_and_s
   const opened = BrowserTestUtils.waitForNewWindow();
   prefix("P", { shiftKey: true });
   const priv = await opened;
-  await until(() => Services.focus.activeWindow === priv, "the private window, as a window");
-  await until(
+  await waitUntil(() => Services.focus.activeWindow === priv, "the private window, as a window");
+  await waitUntil(
     () => lines.some((l) => l.includes("vimma: private: Hyprland did not name")),
     "the give-up is logged (decision 7)",
   );
-  await until(
+  await waitUntil(
     () => /window not named/.test(PrivateSwap.status),
     "and about:vimma says why the swap did not run",
   );
   await SimpleTest.promiseFocus(priv);
   prefix("P", { shiftKey: true }, priv);
-  await until(() => Services.focus.activeWindow === window, "back as a window");
+  await waitUntil(() => Services.focus.activeWindow === window, "back as a window");
   await SimpleTest.promiseFocus(window);
   const asked = f.received.length;
   prefix("P", { shiftKey: true });
-  await until(() => Services.focus.activeWindow === priv, "and there again");
+  await waitUntil(() => Services.focus.activeWindow === priv, "and there again");
   await wait(NAME_MS); // past every wait: a late second nonce would have timed out by now
   // A switch's naming gave up: later ones ask j/clients once at REPLY_MS, not again at NAME_MS.
   Assert.equal(
@@ -1393,9 +1391,9 @@ add_task(async function a_reset_while_a_window_is_being_named_names_it_afresh() 
   await start({ mode: "nameless" }, undefined, { configured: false });
   PrivateSwap.configure("swap");
   const nonce = /^vimma-[0-9a-f]{32}$/;
-  await until(() => nonce.test(document.title), "the normal window carries its nonce title");
+  await waitUntil(() => nonce.test(document.title), "the normal window carries its nonce title");
   await start();
-  await until(() => !nonce.test(document.title), "the window gets its own title back");
+  await waitUntil(() => !nonce.test(document.title), "the window gets its own title back");
   const priv = await enter();
   Assert.ok(inSlot(priv) && parked(window), "both windows are named afresh and the swap runs");
 });
