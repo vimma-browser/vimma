@@ -277,4 +277,8 @@ decision 11.
   implemented specs are frozen.
 - The allowlist, and what only the conversion used, are removed when the last module has
   converted. ADR-004 then decides for the mochitests, `vimma.js` and the other files of
-  decision 15 only.
+  decision 15 only. (Since changed: the last module, `ctl/agent-commands.mts`, converted in
+  #2383, and the next pull request removed `tools/test/browser-mjs-allowlist.txt` and the
+  same-program check, `tools/core-ts.ts`, which only conversions used; `mjs-ratchet.test.ts`
+  fails on any `.mjs` module under `src/browser/base/content/vimma/` outside `core/` and
+  `erased/`, #2174.)

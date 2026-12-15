@@ -155,8 +155,8 @@ every file that ships; `moz.build` adds the folder to the build.
 Two folders here are generated and git-ignored, and neither is edited by hand: `core/`, the copy
 of `packages/vimma-core` that sync-core writes, and `erased/`, which mirrors the folders below
 and holds, for each module written as `.mts`, the `.mjs` file with its types blanked that
-sync-browser writes and `jar.mn` packages. A module named in this file as `<name>.mjs` may since
-have converted to `<name>.mts`; its `chrome://` URL still ends in `.mjs`.
+sync-browser writes and `jar.mn` packages. Every module in the folders below is `<name>.mts`, and its `chrome://`
+URL ends in `.mjs`.
 
 | Folder              | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

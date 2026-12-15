@@ -125,7 +125,9 @@ tests compare stderr cannot have; 22.18.0 and 24.3.0 run it cleanly.
    download to the trust path of the guard jobs that B18 keeps minimal, change four
    security-relevant jobs on Linux and macOS, and the first adds a second Node pin to keep in step
    with `.nvmrc`. Two short guards gain too little from TypeScript to pay for that, so they stay
-   `.mjs` and are not a conversion still to do.)
+   `.mjs` and are not a conversion still to do.) (Since changed: the empty
+   `tools/test/mjs-allowlist.txt` was removed with the browser conversion's list, #2174;
+   `tools/test/mjs-ratchet.test.ts` fails on any `.mjs`, `.js` or `.cjs` file the rule covers.)
 
 ## Reasoning
 
