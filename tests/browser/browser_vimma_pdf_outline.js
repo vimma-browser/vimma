@@ -11,7 +11,7 @@
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
-/* global contextOf, windowGlobalOf -- from head.js */
+/* global contextOf, windowGlobalOf, waitForNotice -- from head.js */
 
 "use strict";
 
@@ -51,7 +51,6 @@ function found(value) {
 
 const panel = () => document.getElementById("vimma-outline");
 const shown = () => panel()?.hidden === false;
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 /** The window's state, which VimmaHost made when it started this window. */
 const state = () => found(VimmaHost._state(window));
 const mode = () => VimmaHost._mode(state());
@@ -356,10 +355,7 @@ add_task(async function each_kind_of_entry() {
     type("ggjjjjj");
     await untilSelected("Notes attachment", "jjjjj");
     EventUtils.synthesizeKey("KEY_Enter");
-    await TestUtils.waitForCondition(
-      () => noticeText() === "the PDF viewer does not open attachments",
-      "an attachment entry says it is not opened",
-    );
+    await waitForNotice("the PDF viewer does not open attachments");
     // A collapsed entry starts collapsed.
     await openOutline();
     Assert.ok(!rows().includes("Deeper"), "a negative count starts collapsed");
@@ -387,10 +383,7 @@ add_task(async function each_kind_of_entry() {
 add_task(async function a_pdf_without_an_outline_says_so() {
   await withPdf(async () => {
     EventUtils.synthesizeKey("KEY_Tab");
-    await TestUtils.waitForCondition(
-      () => noticeText() === "no outline in this PDF",
-      "a PDF without an outline says so",
-    );
+    await waitForNotice("no outline in this PDF");
     Assert.ok(!shown(), "and opens no panel");
     Assert.equal(mode(), "normal", "still in normal mode");
   }, NO_OUTLINE);

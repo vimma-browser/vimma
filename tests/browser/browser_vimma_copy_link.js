@@ -6,7 +6,8 @@
 // selection (copy mode), of the focused link or the selection on screen (normal mode, after a
 // find), and of the focused block (element mode), in a frame, and in the PDF viewer.
 
-/* global focusContent, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, waitForMode, waitForNotice -- from head.js */
+/* global vimmaStateOf -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 "use strict";
@@ -46,34 +47,14 @@ async function withPage(fn) {
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     await focusContent(browser);
     await waitForMode(browser, "normal");
+    // The notice is the window's: a task's check must not pass on the one before's.
+    vimmaStateOf(window).notice.hide();
     try {
       await fn(browser);
     } finally {
       if (VimmaHost._element(window)) EventUtils.synthesizeKey("KEY_Escape");
       if (VimmaHost._browserMode(browser) === "visual") EventUtils.synthesizeKey("KEY_Escape");
     }
-  });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {string} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
-}
-
-/** The status bar's notice. */
-const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
-
-/** @param {string} text @param {string} what */
-function waitForNotice(text, what) {
-  return TestUtils.waitForCondition(() => notice() === text, `${what}: "${text}"`).catch((e) => {
-    Assert.equal(notice(), text, what);
-    throw e;
   });
 }
 
@@ -136,7 +117,7 @@ function clipboardUnchanged(what) {
  */
 async function gyCopies(text, said) {
   await SimpleTest.promiseClipboardChange(text, () => type("gy"));
-  await waitForNotice(said, "the notice");
+  await waitForNotice(said);
 }
 
 add_task(async function caret_inside_a_link_copies_its_absolute_url() {
@@ -173,7 +154,7 @@ add_task(async function caret_outside_any_link_says_no_link_here_and_keeps_the_c
     await copyMode(browser);
     await knownClipboard();
     type("gy");
-    await waitForNotice("no link here", "no link");
+    await waitForNotice("no link here");
     clipboardUnchanged("the clipboard is untouched");
     Assert.equal(VimmaHost._browserMode(browser), "visual", "copy mode stays to move the caret");
     // The caret is still usable: l moves it, and gy on a link then copies.
@@ -214,7 +195,7 @@ add_task(async function javascript_link_is_not_copied() {
     await copyMode(browser);
     await knownClipboard();
     type("gy");
-    await waitForNotice("link runs a script: not copied", "a script");
+    await waitForNotice("link runs a script: not copied");
     clipboardUnchanged("a javascript: link is not copied");
   });
 });
@@ -225,7 +206,7 @@ add_task(async function data_url_over_the_cap_is_skipped() {
     await copyMode(browser);
     await knownClipboard();
     type("gy");
-    await waitForNotice("link too long to copy", "over the cap");
+    await waitForNotice("link too long to copy");
     clipboardUnchanged("a data: URL over the cap is not copied");
   });
 });
@@ -235,7 +216,7 @@ add_task(async function a_count_is_ignored() {
     await select(browser, "rel", 3);
     await copyMode(browser);
     await SimpleTest.promiseClipboardChange("https://example.org/a?b=1", () => type("3gy"));
-    await waitForNotice("yanked https://example.org/a?b=1", "3gy copies what gy copies");
+    await waitForNotice("yanked https://example.org/a?b=1");
   });
 });
 
@@ -293,7 +274,7 @@ add_task(async function normal_mode_gy_copies_only_the_one_link_around_the_selec
     await select(browser, "list", 0, "all");
     await knownClipboard();
     type("gy");
-    await waitForNotice("no link here", "a selection over several links");
+    await waitForNotice("no link here");
     clipboardUnchanged("normal mode never copies a list of links");
   });
 });
@@ -303,7 +284,7 @@ add_task(async function normal_mode_gy_with_no_link_says_so() {
     await select(browser, "plain", 2);
     await knownClipboard();
     type("gy");
-    await waitForNotice("no link here", "nothing focused or selected in a link");
+    await waitForNotice("no link here");
     clipboardUnchanged("the clipboard is untouched");
     Assert.equal(VimmaHost._hints(window), null, "no hints start");
   });
@@ -346,7 +327,7 @@ add_task(async function element_mode_copies_the_focused_link_or_the_links_inside
     await focusBlock(browser, "plain");
     await knownClipboard();
     type("gy");
-    await waitForNotice("no link here", "a block with no link");
+    await waitForNotice("no link here");
     clipboardUnchanged("the clipboard is untouched");
     Assert.ok(VimmaHost._element(window), "element mode stays when nothing was copied");
   });

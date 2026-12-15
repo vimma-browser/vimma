@@ -5,7 +5,8 @@
 // Spec: docs/specs/element-focus.md (sub-PR 1: text blocks as hint targets; sub-PR 2: the
 // ELEMENT mode, v, y, +, -, j, k; sub-PR 3: ip and ap in copy mode)
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf -- from head.js */
+/* global windowGlobalOf, shownNoticeText, waitForNotice -- from head.js */
 /* global docShell -- in SpecialPowers.spawn's content task scope */
 
 "use strict";
@@ -99,6 +100,8 @@ async function withPage(url, fn) {
     await SpecialPowers.spawn(browser, [], () => {
       content.wrappedJSObject.vimmaSeen.length = 0;
     });
+    // The notice is the window's: a task's check must not pass on the one before's.
+    hostState().notice.hide();
     try {
       await fn(browser);
     } finally {
@@ -513,15 +516,12 @@ function waitForSegment(id, test, msg) {
   return TestUtils.waitForCondition(() => test(segment(id)), msg).catch(() => {});
 }
 
-function notice() {
-  return document.getElementById("vimma-notice")?.textContent ?? "";
-}
-
 /**
+ * The window's mode, which head.js's waitForMode (the page's mode) does not read.
  * @param {XULBrowserElement} browser
  * @param {string} mode
  */
-function waitForMode(browser, mode) {
+function waitForWindowMode(browser, mode) {
   return TestUtils.waitForCondition(() => VimmaHost._mode(hostState()) === mode, `${mode} mode`);
 }
 
@@ -575,7 +575,7 @@ add_task(async function v_selects_the_block_in_copy_mode_and_y_copies_it() {
   await withPage(PAGE, async (browser) => {
     await focusBlock(browser, "p1");
     EventUtils.synthesizeKey("v");
-    await waitForMode(browser, "visual");
+    await waitForWindowMode(browser, "visual");
     Assert.equal(ring(), null, "the outline is gone");
     await TestUtils.waitForCondition(
       async () => (await selectionIn(browser)).text === TEXT.p1,
@@ -585,13 +585,13 @@ add_task(async function v_selects_the_block_in_copy_mode_and_y_copies_it() {
     Assert.ok(sel.caret, "the caret is on");
     Assert.equal(VimmaHost.status(window).mode, "visual", "the badge says VISUAL");
     await SimpleTest.promiseClipboardChange(TEXT.p1, () => EventUtils.synthesizeKey("y"));
-    await waitForMode(browser, "normal");
-    Assert.equal(notice(), `yanked ${TEXT.p1.length} chars`, "copy mode's notice");
+    await waitForWindowMode(browser, "normal");
+    Assert.equal(shownNoticeText(), `yanked ${TEXT.p1.length} chars`, "copy mode's notice");
 
     // The selection is copy mode's: } extends it to the next paragraph, o swaps its ends.
     await focusBlock(browser, "p2");
     EventUtils.synthesizeKey("v");
-    await waitForMode(browser, "visual");
+    await waitForWindowMode(browser, "visual");
     await TestUtils.waitForCondition(
       async () => (await selectionIn(browser)).text === TEXT.p2,
       "p2 is selected",
@@ -614,7 +614,7 @@ add_task(async function shift_v_selects_the_block_line_wise() {
   await withPage(PAGE, async (browser) => {
     await focusBlock(browser, "p3");
     EventUtils.synthesizeKey("V");
-    await waitForMode(browser, "visual");
+    await waitForWindowMode(browser, "visual");
     await TestUtils.waitForCondition(
       async () => (await selectionIn(browser)).text.includes(TEXT.p3),
       "the block's line is selected",
@@ -645,7 +645,7 @@ add_task(async function v_on_a_partly_visible_block_does_not_scroll_the_page() {
     });
     Assert.ok(scrolled.top < 0 && scrolled.bottom > 0, "the quote is partly on screen");
     EventUtils.synthesizeKey("v");
-    await waitForMode(browser, "visual");
+    await waitForWindowMode(browser, "visual");
     await TestUtils.waitForCondition(
       async () => (await selectionIn(browser)).text === "A quote with text of its own.",
       "the quote is selected",
@@ -663,8 +663,12 @@ add_task(async function y_copies_the_block_without_selecting_it() {
     const before = await selectionIn(browser);
     await focusBlock(browser, "p3");
     await SimpleTest.promiseClipboardChange(TEXT.p3, () => EventUtils.synthesizeKey("y"));
-    await waitForMode(browser, "normal");
-    Assert.equal(notice(), `yanked ${TEXT.p3.length} chars`, "the notice counts the characters");
+    await waitForWindowMode(browser, "normal");
+    Assert.equal(
+      shownNoticeText(),
+      `yanked ${TEXT.p3.length} chars`,
+      "the notice counts the characters",
+    );
     Assert.equal(ring(), null, "the outline is gone");
     const after = await selectionIn(browser);
     Assert.deepEqual(
@@ -680,10 +684,10 @@ add_task(async function a_code_block_copies_exactly_as_shown() {
   await withPage(PAGE, async (browser) => {
     await focusBlock(browser, "pre");
     await SimpleTest.promiseClipboardChange(TEXT.pre, () => EventUtils.synthesizeKey("y"));
-    Assert.equal(notice(), `yanked ${TEXT.pre.length} chars`, "y from ELEMENT");
+    Assert.equal(shownNoticeText(), `yanked ${TEXT.pre.length} chars`, "y from ELEMENT");
     await focusBlock(browser, "pre");
     EventUtils.synthesizeKey("v");
-    await waitForMode(browser, "visual");
+    await waitForWindowMode(browser, "visual");
     await SimpleTest.promiseClipboardChange(TEXT.pre, () => EventUtils.synthesizeKey("y"));
   });
 });
@@ -693,17 +697,14 @@ add_task(async function an_unselectable_block_copies_its_rendered_text_and_says_
     await focusBlock(browser, "unsel");
     await SimpleTest.promiseClipboardChange(TEXT.unsel, () => EventUtils.synthesizeKey("y"));
     Assert.equal(
-      notice(),
+      shownNoticeText(),
       `yanked ${TEXT.unsel.length} chars (the page marks it unselectable)`,
       "the notice says why the page would not have let it be selected",
     );
     await focusBlock(browser, "unsel");
     EventUtils.synthesizeKey("v");
-    await waitForMode(browser, "visual");
-    await TestUtils.waitForCondition(
-      () => notice() === "no highlight: the page marks this block unselectable",
-      "v says there is no highlight",
-    );
+    await waitForWindowMode(browser, "visual");
+    await waitForNotice("no highlight: the page marks this block unselectable");
   });
 });
 
@@ -800,7 +801,7 @@ add_task(async function blocks_in_open_and_closed_shadow_roots() {
     await SimpleTest.promiseClipboardChange(TEXT.sclosed, () => EventUtils.synthesizeKey("y"));
     await focusBlock(browser, "sopen");
     EventUtils.synthesizeKey("v");
-    await waitForMode(browser, "visual");
+    await waitForWindowMode(browser, "visual");
     await TestUtils.waitForCondition(
       async () => (await selectionIn(browser)).text === TEXT.sopen,
       "v selects the text inside the shadow tree",
@@ -829,7 +830,7 @@ add_task(async function a_block_in_a_cross_origin_frame() {
 
     await focusBlock(browser, "framed");
     EventUtils.synthesizeKey("v");
-    await waitForMode(browser, "visual");
+    await waitForWindowMode(browser, "visual");
     await TestUtils.waitForCondition(
       () => Services.focus.focusedContentBrowsingContext === frame,
       "v focuses the frame, where copy mode runs",
@@ -905,10 +906,7 @@ add_task(async function no_element_hints_in_the_pdf_viewer() {
       kind: "action",
       action: { id: "hint.element" },
     });
-    await TestUtils.waitForCondition(
-      () => notice() === "no text blocks here (PDF: use v)",
-      "the notice points to copy mode",
-    );
+    await waitForNotice("no text blocks here (PDF: use v)");
     Assert.equal(VimmaHost._hints(window), null, "no labels");
     Assert.equal(VimmaHost._mode(hostState()), "normal", "still normal mode");
   } finally {
@@ -1008,7 +1006,7 @@ async function caretIn(browser, id, offset) {
     );
   });
   EventUtils.synthesizeKey("v");
-  await waitForMode(browser, "visual");
+  await waitForWindowMode(browser, "visual");
   await TestUtils.waitForCondition(
     async () => (await selectionIn(browser)).collapsed,
     `the caret is in #${id}`,
@@ -1078,7 +1076,7 @@ add_task(async function ip_and_ap_select_the_block_around_the_caret() {
     // The article's parent is body: a further ap keeps the article.
     const article = await selectsBlock(browser, "ap", "article", (t) => t.endsWith("section."));
     await SimpleTest.promiseClipboardChange(article.text, () => EventUtils.synthesizeKey("y"));
-    await waitForMode(browser, "normal");
+    await waitForWindowMode(browser, "normal");
 
     // ap from a caret: the paragraph first, as ip.
     await caretIn(browser, "s1", 4);
@@ -1090,7 +1088,7 @@ add_task(async function ip_and_ap_select_the_block_around_the_caret() {
       "} extends the selection",
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await waitForMode(browser, "normal");
+    await waitForWindowMode(browser, "normal");
 
     // A code block is one block, from any of its lines.
     await caretIn(browser, "line2", 2);

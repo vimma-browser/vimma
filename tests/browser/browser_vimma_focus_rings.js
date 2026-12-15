@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -26,11 +26,6 @@ const { VIMMA_DARK, contrastRatio } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.com/";
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -79,7 +74,7 @@ const token = (/** @type {string} */ name) =>
 async function openPage(url = PAGE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode on the page");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode on the page");
   return tab;
 }
 
@@ -90,7 +85,7 @@ async function openPage(url = PAGE) {
  * @param {string} what
  */
 async function focusedOn(el, what) {
-  await until(() => el() && document.activeElement === el(), `${what} takes focus`);
+  await waitUntil(() => el() && document.activeElement === el(), `${what} takes focus`);
   const node = /** @type {T} */ (el());
   Assert.ok(node.matches(":focus-visible"), `${what}: keyboard focus (:focus-visible)`);
   return node;
@@ -132,7 +127,7 @@ function expectNoRingAndAPrompt(input, row, what) {
 
 add_task(async function setup() {
   await SpecialPowers.pushPrefEnv({ set: [["ui.systemUsesDarkTheme", 1]] });
-  await until(() => token("--vimma-color-scheme") === "dark", "vimma dark");
+  await waitUntil(() => token("--vimma-color-scheme") === "dark", "vimma dark");
   Assert.equal(token("--vimma-focus"), VIMMA_DARK.accent, "--vimma-focus is vimma dark's aqua");
   registerCleanupFunction(async () => {
     for (const id of [
@@ -167,7 +162,7 @@ add_task(async function side_panel_list_has_a_aqua_ring() {
   );
   expectAquaRing(list, "side panel list");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === tab.linkedBrowser, "the panel closes");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "the panel closes");
   gBrowser.removeTab(tab);
 });
 
@@ -191,7 +186,7 @@ add_task(async function bookmarks_tree_and_filter_have_aqua_rings() {
     () => document.querySelector("#vimma-bookmarks:not([hidden]) [role=tree]"),
     "the bookmarks tree",
   );
-  await until(() => tree.querySelector("[role=treeitem]"), "the tree has loaded");
+  await waitUntil(() => tree.querySelector("[role=treeitem]"), "the tree has loaded");
   expectAquaRing(tree, "bookmarks tree");
   EventUtils.synthesizeKey("/");
   const filter = await focusedOn(
@@ -202,9 +197,9 @@ add_task(async function bookmarks_tree_and_filter_have_aqua_rings() {
   const box = /** @type {HTMLElement} */ (document.getElementById("vimma-bookmarks"));
   while (!box.hidden) {
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => box.hidden || filter.hidden, "Esc clears the filter, then closes");
+    await waitUntil(() => box.hidden || filter.hidden, "Esc clears the filter, then closes");
   }
-  await until(() => document.activeElement === tab.linkedBrowser, "the panel closes");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "the panel closes");
   gBrowser.removeTab(tab);
 });
 
@@ -223,7 +218,7 @@ async function expectPickerRing(key, id, what) {
   }, `the ${what}'s list`);
   expectAquaRing(list, what);
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === tab.linkedBrowser, `the ${what} closes`);
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, `the ${what} closes`);
   gBrowser.removeTab(tab);
 }
 
@@ -255,7 +250,7 @@ add_task(async function help_overlay_and_its_filter_have_aqua_rings() {
   expectAquaRing(input, "help filter");
   EventUtils.synthesizeKey("KEY_Escape");
   if (dialogById("vimma-help")?.open) EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === tab.linkedBrowser, "the overlay closes");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "the overlay closes");
   gBrowser.removeTab(tab);
 });
 
@@ -268,7 +263,7 @@ add_task(async function command_line_has_no_ring_and_a_prompt_that_marks_it() {
   );
   expectNoRingAndAPrompt(input, found(input.closest(".vimma-cmdline-row")), "command line");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === tab.linkedBrowser, "the line closes");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "the line closes");
   gBrowser.removeTab(tab);
 });
 
@@ -281,22 +276,23 @@ add_task(async function rename_prompt_has_no_ring_and_a_prompt_that_marks_it() {
   );
   expectNoRingAndAPrompt(input, found(input.closest(".vimma-cmdline-row")), "rename prompt");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === tab.linkedBrowser, "the prompt closes");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "the prompt closes");
   gBrowser.removeTab(tab);
 });
 
 add_task(async function yes_no_question_has_no_ring_and_a_prompt_that_marks_it() {
   await openPage();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("wsnew rings");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await runCommandLine("wsnew rings");
+  await waitUntil(
     () => WorkspaceStore.definitions.workspaces.some((w) => w.name === "rings"),
     "a second workspace, so closing one asks",
   );
   const browser = gBrowser.selectedBrowser;
   // `=== false`: a browser without its web progress has not loaded either.
-  await until(() => browser.webProgress?.isLoadingDocument === false, "its home tab has loaded");
+  await waitUntil(
+    () => browser.webProgress?.isLoadingDocument === false,
+    "its home tab has loaded",
+  );
   await focusContent(browser);
   prefix("D", { shiftKey: true });
   const input = await focusedOn(
@@ -307,5 +303,5 @@ add_task(async function yes_no_question_has_no_ring_and_a_prompt_that_marks_it()
   Assert.stringContains(row.textContent ?? "", "y/N", "sanity: a y/N question");
   expectNoRingAndAPrompt(input, row, "y/N question");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === browser, "the question closes");
+  await waitUntil(() => document.activeElement === browser, "the question closes");
 });

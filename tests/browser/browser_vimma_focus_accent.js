@@ -9,6 +9,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
@@ -21,11 +23,6 @@ const { VIMMA_DARK, contrastRatio } = ChromeUtils.importESModule(
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-focus-${Date.now()}`);
 const file = PathUtils.join(dir, "config.toml");
-
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 /** "#rrggbb" → "rgb(r, g, b)", as getComputedStyle reports it. */
 function rgb(/** @type {string} */ hex) {
@@ -58,7 +55,7 @@ async function writeConfig(/** @type {string} */ text) {
 async function focusedUrlbarRing() {
   gURLBar.focus();
   gURLBar.view.close();
-  await until(
+  await waitUntil(
     () => gURLBar.hasAttribute("focused") && !gURLBar.hasAttribute("suppress-focus-border"),
     "the address bar is focused, with its focus ring",
   );
@@ -86,7 +83,10 @@ function focusedPaneOutline() {
  * @param {string} label @param {string} expected  #rrggbb
  */
 async function assertFocusColour(label, expected) {
-  await until(() => token("--vimma-focus") === expected, `${label}: --vimma-focus is ${expected}`);
+  await waitUntil(
+    () => token("--vimma-focus") === expected,
+    `${label}: --vimma-focus is ${expected}`,
+  );
   const ring = await focusedUrlbarRing();
   Assert.equal(ring.color, rgb(expected), `${label}: the address bar's focus ring`);
   const bg = hex(ring.background);
@@ -141,12 +141,12 @@ add_task(async function vimma_dark_rings_are_the_aqua_accent() {
 
 add_task(async function vimma_light_rings_are_its_accent_at_three_to_one() {
   await SpecialPowers.pushPrefEnv({ set: [["ui.systemUsesDarkTheme", 0]] });
-  await until(() => token("--vimma-color-scheme") === "light", "vimma light");
+  await waitUntil(() => token("--vimma-color-scheme") === "light", "vimma light");
   // #006b5e is 2.93:1 on the light pane gap; one 5% step toward black reaches 3:1.
   Assert.equal(token("--vimma-accent"), "#006b5e", "vimma light's accent");
   await assertFocusColour("vimma light", "#006659");
   await SpecialPowers.popPrefEnv();
-  await until(() => token("--vimma-color-scheme") === "dark", "dark again");
+  await waitUntil(() => token("--vimma-color-scheme") === "dark", "dark again");
 });
 
 add_task(async function a_theme_colors_accent_override_applies_live() {

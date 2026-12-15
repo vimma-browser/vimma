@@ -4,7 +4,9 @@
 
 // Spec: docs/specs/m1-copy-mode.md
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf -- from head.js */
+/* global windowGlobalOf, waitForMode, shownNoticeText, waitForNotice -- from head.js */
+/* global vimmaStateOf -- from head.js */
 /* global docShell -- in SpecialPowers.spawn's content task scope */
 
 "use strict";
@@ -32,23 +34,14 @@ async function withPage(fn) {
     await recordPageKeys(browser);
     await focusContent(browser);
     await waitForMode(browser, "normal");
+    // The notice is the window's: a task's check must not pass on the one before's.
+    vimmaStateOf(window).notice.hide();
     try {
       await fn(browser);
     } finally {
       if (VimmaHost._browserMode(browser) === "visual") EventUtils.synthesizeKey("KEY_Escape");
     }
   });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {string} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /**
@@ -112,11 +105,6 @@ function prefix(/** @type {string} */ key) {
   EventUtils.synthesizeKey(key);
 }
 
-/** The status bar's notice, which Vimma's chrome always has. */
-function notice() {
-  return /** @type {HTMLElement} */ (document.getElementById("vimma-notice"));
-}
-
 add_task(async function v_places_a_visible_caret_at_the_top_of_the_viewport() {
   await withPage(async (browser) => {
     EventUtils.synthesizeKey("v");
@@ -177,7 +165,7 @@ add_task(async function v_then_motions_select_and_y_yanks_exactly_that() {
     await waitForSelection(browser, { text: "alpha ", collapsed: false }, "v w l selects");
     await SimpleTest.promiseClipboardChange("alpha ", () => EventUtils.synthesizeKey("y"));
     await waitForMode(browser, "normal");
-    Assert.equal(notice().textContent, "yanked 6 chars", "the notice counts the characters");
+    Assert.equal(shownNoticeText(), "yanked 6 chars", "the notice counts the characters");
     await waitForSelection(browser, { collapsed: true, caret: false }, "the selection is gone");
   });
 });
@@ -220,10 +208,7 @@ add_task(async function y_with_nothing_selected_copies_nothing() {
     });
     EventUtils.synthesizeKey("y");
     await waitForMode(browser, "normal");
-    await TestUtils.waitForCondition(
-      () => notice().textContent === "nothing to yank",
-      "says so instead",
-    );
+    await waitForNotice("nothing to yank");
     Assert.equal(
       SpecialPowers.getClipboardData("text/plain"),
       "unchanged",

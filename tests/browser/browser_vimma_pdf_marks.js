@@ -10,7 +10,7 @@
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
-/* global historyOf -- from head.js */
+/* global historyOf, waitForNotice, vimmaStateOf -- from head.js */
 
 "use strict";
 
@@ -37,9 +37,6 @@ add_setup(async () => {
     ],
   });
 });
-
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById("vimma-notice")?.textContent ?? "";
 
 /**
  * Like pdfjs/test/head.js waitForPdfJS: resolves once the text layer has rendered.
@@ -81,6 +78,8 @@ async function withPdf(fn, url = PDF, win = window) {
     await loadPdf(browser, url);
     await TestUtils.waitForCondition(() => PdfOps.state(browser), "the viewer reports");
     await focusNormal(browser);
+    // The notice is the window's: a step's check must not pass on the one before's.
+    vimmaStateOf(win).notice.hide();
     await fn(browser);
   } finally {
     BrowserTestUtils.removeTab(tab);
@@ -151,13 +150,6 @@ async function jump(browser, keys, page, what) {
   await TestUtils.waitForCondition(() => sh.index === before + 1, `${what} is in the history`);
 }
 
-/** @param {string} text @param {string} what @param {Window} [win] */
-const untilNotice = (text, what, win = window) =>
-  TestUtils.waitForCondition(() => noticeText(win) === text, what).catch((e) => {
-    Assert.ok(false, `${what}: got ${noticeText(win)}`);
-    throw e;
-  });
-
 add_task(async function marks() {
   await withPdf(async (browser) => {
     type("3G");
@@ -182,7 +174,7 @@ add_task(async function marks() {
     type("'b");
     await until(browser, { page: 3, scale: 1.5 }, "'b comes back at 150 %");
     type("'c");
-    await untilNotice("no mark 'c'", "an unset mark says so");
+    await waitForNotice("no mark 'c'");
     // A mark is a jump (decision 9): ctrl+o comes back from it.
     type("'a");
     await until(browser, { scale: at.scale }, "'a");
@@ -405,7 +397,7 @@ add_task(async function marks_are_kept_per_document() {
   // Another PDF does not.
   await withPdf(async () => {
     type("'d");
-    await untilNotice("no mark 'd'", "another PDF has its own marks");
+    await waitForNotice("no mark 'd'");
   }, LINKS);
 });
 
@@ -435,7 +427,7 @@ add_task(async function private_marks_go_with_the_private_windows() {
     await withPdf(
       async () => {
         type("'p", second);
-        await untilNotice("no mark 'p'", "the private mark went with its windows", second);
+        await waitForNotice("no mark 'p'", second);
       },
       PDF,
       second,
@@ -446,7 +438,7 @@ add_task(async function private_marks_go_with_the_private_windows() {
   // Nor does a normal window see it.
   await withPdf(async () => {
     type("'p");
-    await untilNotice("no mark 'p'", "a normal window never had it");
+    await waitForNotice("no mark 'p'");
   });
 });
 
@@ -488,21 +480,21 @@ add_task(async function links() {
     // :show_link_target shows a target without following it; F stays the text-block hints
     // (decision 21).
     type(await labelOf(":show_link_target", (h) => h === EXTERNAL));
-    await untilNotice(EXTERNAL, ":show_link_target shows the external link's URL");
+    await waitForNotice(EXTERNAL);
     Assert.equal(browser.currentURI.spec, LINKS, "and stays");
     type(await labelOf(":show_link_target", (h) => h.startsWith(LINKS + "#") && h.includes("%5B")));
-    await untilNotice("page 3", "it shows an explicit destination's page");
+    await waitForNotice("page 3");
     type(await labelOf(":show_link_target", (h) => h.endsWith("#chapter-two")));
-    await untilNotice("page 4", "and a named destination's page");
+    await waitForNotice("page 4");
     Assert.equal((await view(browser)).page, 1, "it follows nothing");
 
     // c copies a target.
     SpecialPowers.clipboardCopyString("before");
     type(await labelOf("c", (h) => h === EXTERNAL));
-    await untilNotice(`yanked ${EXTERNAL}`, "c says what it copied");
+    await waitForNotice(`yanked ${EXTERNAL}`);
     Assert.equal(SpecialPowers.getClipboardData("text/plain"), EXTERNAL, "c copies the URL");
     type(await labelOf("c", (h) => h.endsWith("#chapter-two")));
-    await untilNotice(`yanked ${LINKS}#chapter-two`, "c copies an internal link's URL");
+    await waitForNotice(`yanked ${LINKS}#chapter-two`);
     Assert.equal((await view(browser)).page, 1, "c follows nothing");
   }, LINKS);
 });

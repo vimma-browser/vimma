@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitForNotice -- from head.js */
 /* global installFixtureAddon, fixturePopupFocused -- from head_vimma_extensions.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_extensions.js", this);
@@ -29,7 +29,6 @@ const UBLOCK = "uBlock0@raymondhill.net";
 const KEEPASS = "keepassxc-browser@keepassxc.org";
 
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const noticeShown = () => !!document.getElementById(NOTICE_ID)?.matches(":popover-open");
 const help = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(HELP_ID));
 const helpShown = () => !!help()?.open && BrowserTestUtils.isVisible(help());
@@ -138,10 +137,7 @@ add_task(async function a_binding_for_an_add_on_not_installed_says_so() {
   bindAddonKeys({ "missing@vimma.test/go": "ctrl+alt+9" });
   const tab = await openPage();
   EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
-  await TestUtils.waitForCondition(
-    () => noticeText() === "missing@vimma.test is not installed",
-    "the key loads and says, when pressed, that the add-on is not installed",
-  );
+  await waitForNotice("missing@vimma.test is not installed");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -149,10 +145,7 @@ add_task(async function a_command_the_add_on_no_longer_declares_runs_nothing_and
   bindAddonKeys({ [`${CMD.id}/gone`]: "ctrl+alt+9" });
   const tab = await openPage();
   EventUtils.synthesizeKey("9", { ctrlKey: true, altKey: true });
-  await TestUtils.waitForCondition(
-    () => noticeText() === `${CMD.name} has no command gone`,
-    "behaviour 12: a command the add-on does not declare is refused by name",
-  );
+  await waitForNotice(`${CMD.name} has no command gone`);
   BrowserTestUtils.removeTab(tab);
 });
 

@@ -6,7 +6,7 @@
 // site, in normal and insert mode; every other key, and the same key on other sites, stays
 // Vimma's, and Esc always does.
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, waitForMode -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 "use strict";
@@ -55,17 +55,6 @@ async function withPage(url, fn) {
     await waitForMode(browser, "normal");
     await fn(browser);
   });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {"normal" | "insert"} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /** @param {XULBrowserElement} browser */

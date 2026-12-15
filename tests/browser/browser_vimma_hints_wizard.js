@@ -7,6 +7,8 @@
 
 "use strict";
 
+/* global waitForMode -- from head.js */
+
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
@@ -14,14 +16,6 @@ const { VimmaHost } = ChromeUtils.importESModule(
 const PAGE =
   getRootDirectory(gTestPath).replace("chrome://mochitests/content", "https://example.com") +
   "file_vimma_hints.html";
-
-/** @param {XULBrowserElement} browser @param {string} mode */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
-}
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing

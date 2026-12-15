@@ -13,7 +13,7 @@
 // A dozen components, each opened and closed by keys.
 requestLongerTimeout(3);
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownPromptText, waitForNotice -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 const { VimmaHost } = ChromeUtils.importESModule(
@@ -76,16 +76,6 @@ registerCleanupFunction(async () => {
 });
 
 /**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
-/**
  * ctrl+b, then `key`.
  * @param {string} key
  * @param {KeyEventOptions} [mods]
@@ -101,7 +91,10 @@ function prefix(key, mods = {}) {
  * @param {string} what
  */
 async function accOf(node, what) {
-  const acc = await until(() => node && service().getAccessibleFor(node), `${what} is accessible`);
+  const acc = await waitUntil(
+    () => node && service().getAccessibleFor(node),
+    `${what} is accessible`,
+  );
   // The wait resolves with the accessible it found.
   return /** @type {nsIAccessible} */ (acc);
 }
@@ -148,7 +141,7 @@ function expectRole(acc, role, name, what) {
 async function openPage(url = PAGE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode on the page");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode on the page");
   return tab;
 }
 
@@ -158,7 +151,7 @@ async function openPage(url = PAGE) {
  * @param {string} what
  */
 function focusBackOn(browser, what) {
-  return until(() => document.activeElement === browser, `${what}: focus returns to the page`);
+  return waitUntil(() => document.activeElement === browser, `${what}: focus returns to the page`);
 }
 
 /**
@@ -177,7 +170,7 @@ async function expectActiveRow(list, rowRole, what) {
   Assert.equal(row.getAttribute("aria-selected"), "true", `${what}: that row is aria-selected`);
   const rowAcc = await accOf(row, `${what} active row`);
   Assert.equal(rowAcc.role, rowRole, `${what}: the row's role`);
-  await until(
+  await waitUntil(
     () => stateOf(rowAcc).state & States.STATE_FOCUSED,
     `${what}: the active row is the focused accessible`,
   );
@@ -201,7 +194,7 @@ add_task(async function status_bar_is_a_named_status_bar_read_on_demand() {
 
 add_task(async function mode_is_announced_only_where_no_focused_ui_says_it() {
   const tab = await openPage();
-  await until(() => modeLive().textContent === "normal mode", "normal mode");
+  await waitUntil(() => modeLive().textContent === "normal mode", "normal mode");
   /** @type {string[]} */
   const changes = [];
   const observer = new MutationObserver(() => changes.push(modeLive().textContent));
@@ -209,21 +202,21 @@ add_task(async function mode_is_announced_only_where_no_focused_ui_says_it() {
 
   // The overlay, the command line and the panels announce themselves as they take focus.
   prefix("?", { shiftKey: true });
-  await until(() => VimmaHost.status(window).mode === "help", "help mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "help", "help mode");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "back to normal");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "back to normal");
   EventUtils.synthesizeKey(":", { shiftKey: true });
-  await until(() => VimmaHost.status(window).mode === "command", "command mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "command", "command mode");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "back to normal");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "back to normal");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   Assert.deepEqual(changes, [], "help and command mode are not spoken twice");
 
   // Hint mode has no focused UI: it is spoken, and so is the way back.
   EventUtils.synthesizeKey("f");
-  await until(() => modeLive().textContent === "hint mode", "hint mode is announced");
+  await waitUntil(() => modeLive().textContent === "hint mode", "hint mode is announced");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => modeLive().textContent === "normal mode", "and normal mode after Esc");
+  await waitUntil(() => modeLive().textContent === "normal mode", "and normal mode after Esc");
   observer.disconnect();
   gBrowser.removeTab(tab);
 });
@@ -231,10 +224,10 @@ add_task(async function mode_is_announced_only_where_no_focused_ui_says_it() {
 add_task(async function a_search_not_found_is_announced_once_the_find_bar_closes() {
   const tab = await openPage();
   EventUtils.synthesizeKey("/");
-  await until(() => VimmaHost.status(window).mode === "command", "typing a search");
+  await waitUntil(() => VimmaHost.status(window).mode === "command", "typing a search");
   EventUtils.sendString("zqxjzqxj");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await waitUntil(
     () => modeLive().textContent === "Pattern not found: zqxjzqxj",
     "the status bar says the search found nothing",
   );
@@ -248,12 +241,12 @@ add_task(async function hint_labels_stay_out_of_the_accessible_tree() {
   EventUtils.synthesizeKey("f");
   // The wait resolves with the layer it found.
   const layer = /** @type {HTMLElement} */ (
-    await until(() => document.getElementById("vimma-hints"), "hint labels are drawn")
+    await waitUntil(() => document.getElementById("vimma-hints"), "hint labels are drawn")
   );
   Assert.equal(layer.getAttribute("aria-hidden"), "true", "the labels are hidden from AT");
   Assert.strictEqual(service().getAccessibleFor(layer), null, "so no accessible for the layer");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !document.getElementById("vimma-hints"), "hints cancelled");
+  await waitUntil(() => !document.getElementById("vimma-hints"), "hints cancelled");
   gBrowser.removeTab(tab);
 });
 
@@ -271,7 +264,10 @@ add_task(async function notices_speak_politely_errors_assertively_and_never_twic
   const alertAcc = await accOf(alert, "the assertive notice region");
   expectRole(alertAcc, Role.ROLE_ALERT, undefined, "error notices");
   Assert.equal(attr(alertAcc, "live"), "assertive", "an error is assertive");
-  await until(() => polite.textContent === "hello from a test", "the text is in the polite region");
+  await waitUntil(
+    () => polite.textContent === "hello from a test",
+    "the text is in the polite region",
+  );
   const toast = found(document.getElementById("vimma-notice"));
   Assert.equal(toast.getAttribute("aria-hidden"), "true", "the toast itself is not read twice");
 
@@ -284,10 +280,9 @@ add_task(async function notices_speak_politely_errors_assertively_and_never_twic
   Assert.equal(mutations, 0, "the same notice again while shown is not announced again");
   observer.disconnect();
 
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("open javascript:void(0)");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => alert.textContent.startsWith("blocked:"), "a refused URL is an error");
+  await runCommandLine("open javascript:void(0)");
+  await waitForNotice(/^blocked:/);
+  await waitUntil(() => alert.textContent.startsWith("blocked:"), "a refused URL is an error");
   gBrowser.removeTab(tab);
 });
 
@@ -298,7 +293,7 @@ add_task(async function help_overlay_is_a_named_modal_dialog_that_returns_focus(
   prefix("?", { shiftKey: true });
   // The wait resolves with the open dialog.
   const dialog = /** @type {HTMLDialogElement} */ (
-    await until(() => {
+    await waitUntil(() => {
       const d = dialogById("vimma-help");
       return d?.open && d;
     }, "the overlay opens")
@@ -324,7 +319,7 @@ add_task(async function help_overlay_is_a_named_modal_dialog_that_returns_focus(
 async function expectPicker(id, title, listName) {
   // The wait resolves with the open dialog.
   const dialog = /** @type {HTMLDialogElement} */ (
-    await until(() => {
+    await waitUntil(() => {
       const d = dialogById(id);
       return d?.open && d;
     }, `${title} opens`)
@@ -359,13 +354,16 @@ add_task(async function tab_search_is_a_listbox_whose_focus_follows_ctrl_n_and_c
     Assert.equal(heading.getAttribute("role"), "presentation", "a section heading is no option");
   }
   EventUtils.synthesizeKey("p", { ctrlKey: true });
-  await until(
+  await waitUntil(
     () => list.getAttribute("aria-activedescendant") !== last.id,
     "ctrl+p moves the active row",
   );
   await expectActiveRow(list, Role.ROLE_OPTION, "tab search after ctrl+p");
   EventUtils.synthesizeKey("n", { ctrlKey: true });
-  await until(() => list.getAttribute("aria-activedescendant") === last.id, "ctrl+n moves back");
+  await waitUntil(
+    () => list.getAttribute("aria-activedescendant") === last.id,
+    "ctrl+n moves back",
+  );
   await expectActiveRow(list, Role.ROLE_OPTION, "tab search after ctrl+n");
 
   // A polite live region says how many tabs match as the query changes.
@@ -373,9 +371,9 @@ add_task(async function tab_search_is_a_listbox_whose_focus_follows_ctrl_n_and_c
   const liveAcc = await accOf(live, "the match count");
   Assert.equal(attr(liveAcc, "live"), "polite", "the count is polite");
   EventUtils.sendString("zzqqxv");
-  await until(() => live.textContent === "no tabs match", "no match is announced");
+  await waitUntil(() => live.textContent === "no tabs match", "no match is announced");
   EventUtils.synthesizeKey("u", { ctrlKey: true });
-  await until(() => /^\d+ tabs?$/.test(live.textContent), "a count is announced");
+  await waitUntil(() => /^\d+ tabs?$/.test(live.textContent), "a count is announced");
   EventUtils.synthesizeKey("KEY_Escape");
   await focusBackOn(two.linkedBrowser, "tab search");
   for (const tab of tabs) gBrowser.removeTab(tab);
@@ -417,7 +415,7 @@ add_task(async function side_panel_is_a_named_region_around_a_focused_listbox() 
   prefix("b");
   // The wait resolves with the shown panel.
   const panel = /** @type {HTMLElement} */ (
-    await until(() => {
+    await waitUntil(() => {
       const p = document.getElementById("vimma-panel");
       return p && !p.hidden && p;
     }, "the side panel opens")
@@ -438,11 +436,11 @@ add_task(async function side_panel_returns_focus_to_the_url_bar_it_was_opened_fr
   const tab = await openPage();
   // ctrl+b b while the URL bar has focus: the panel opens over it, and gives focus back to it.
   gURLBar.focus();
-  await until(() => gURLBar.focused, "the URL bar has focus");
+  await waitUntil(() => gURLBar.focused, "the URL bar has focus");
   prefix("b");
-  await until(() => document.getElementById("vimma-panel")?.hidden === false, "panel opens");
+  await waitUntil(() => document.getElementById("vimma-panel")?.hidden === false, "panel opens");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => gURLBar.focused, "Esc gives focus back to the URL bar, not the page");
+  await waitUntil(() => gURLBar.focused, "Esc gives focus back to the URL bar, not the page");
   gBrowser.removeTab(tab);
 });
 
@@ -473,7 +471,7 @@ add_task(async function bookmarks_panel_is_a_tree_with_levels_and_expanded_state
   prefix("B", { shiftKey: true });
   // The wait resolves with the shown panel.
   const panel = /** @type {HTMLElement} */ (
-    await until(() => {
+    await waitUntil(() => {
       const p = document.getElementById("vimma-bookmarks");
       return p && !p.hidden && p;
     }, "the bookmarks panel opens")
@@ -484,7 +482,7 @@ add_task(async function bookmarks_panel_is_a_tree_with_levels_and_expanded_state
   Assert.ok(tree, "the bookmarks are a tree");
   const treeAcc = await accOf(tree, "the bookmarks tree");
   expectRole(treeAcc, Role.ROLE_OUTLINE, "Bookmarks", "bookmarks tree");
-  await until(() => tree.querySelector("[role=treeitem]"), "the tree has loaded");
+  await waitUntil(() => tree.querySelector("[role=treeitem]"), "the tree has loaded");
   for (const child of tree.children) {
     const role = child.getAttribute("role");
     Assert.ok(role === "treeitem" || role === "none", `a row is a treeitem or nothing: ${role}`);
@@ -514,19 +512,19 @@ add_task(async function command_line_is_a_combobox_with_completions_and_an_alert
   const input = found(
     /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-cmdline-input")),
   );
-  await until(() => document.activeElement === input, "the command line takes focus");
+  await waitUntil(() => document.activeElement === input, "the command line takes focus");
   const inputAcc = await accOf(input, "the command line");
   expectRole(inputAcc, Role.ROLE_EDITCOMBOBOX, "Command line", "command line");
   EventUtils.sendString("tab");
   const list = found(document.getElementById("vimma-cmdline-completions"));
-  await until(() => !list.hidden, "completions are listed");
+  await waitUntil(() => !list.hidden, "completions are listed");
   Assert.ok(stateOf(inputAcc).state & States.STATE_EXPANDED, "the combobox is expanded");
   expectRole(await accOf(list, "the completions"), Role.ROLE_LISTBOX, "Completions", "list");
   EventUtils.synthesizeKey("KEY_Tab");
   const id = input.getAttribute("aria-activedescendant");
   Assert.ok(id, "Tab makes a completion the active descendant");
   const option = await accOf(document.getElementById(id), "the chosen completion");
-  await until(() => stateOf(option).state & States.STATE_FOCUSED, "it is the focused one");
+  await waitUntil(() => stateOf(option).state & States.STATE_FOCUSED, "it is the focused one");
 
   EventUtils.synthesizeKey("a", { ctrlKey: true });
   input.value = "";
@@ -537,7 +535,7 @@ add_task(async function command_line_is_a_combobox_with_completions_and_an_alert
       document.querySelector("#vimma-cmdline .vimma-cmdline-error")
     ),
   );
-  await until(() => !error.hidden, "the error shows");
+  await waitUntil(() => !error.hidden, "the error shows");
   expectRole(await accOf(error, "the error"), Role.ROLE_ALERT, undefined, "command error");
   EventUtils.synthesizeKey("KEY_Escape");
   await focusBackOn(tab.linkedBrowser, "command line");
@@ -549,7 +547,7 @@ const promptBox = () => document.getElementById("vimma-rename");
 add_task(async function rename_prompt_is_a_named_dialog_that_returns_focus() {
   const tab = await openPage();
   prefix("T", { shiftKey: true });
-  await until(() => promptBox()?.hidden === false, "the rename prompt opens");
+  await waitUntil(() => promptBox()?.hidden === false, "the rename prompt opens");
   const input = document.getElementById("vimma-rename-input");
   // Strict: a window with nothing focused and a prompt without its field are both null.
   Assert.strictEqual(document.activeElement, input, "the prompt takes focus");
@@ -563,22 +561,21 @@ add_task(async function rename_prompt_is_a_named_dialog_that_returns_focus() {
 
 add_task(async function yes_no_question_is_an_alertdialog_that_returns_focus() {
   await openPage();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("wsnew a11y");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await runCommandLine("wsnew a11y");
+  await waitUntil(
     () => WorkspaceStore.definitions.workspaces.some((w) => w.name === "a11y"),
     "a second workspace, so closing one asks",
   );
   const browser = gBrowser.selectedBrowser;
   // `=== false`: a browser without its web progress yet has not loaded anything.
-  await until(() => browser.webProgress?.isLoadingDocument === false, "its home tab has loaded");
+  await waitUntil(
+    () => browser.webProgress?.isLoadingDocument === false,
+    "its home tab has loaded",
+  );
   await focusContent(browser);
   prefix("D", { shiftKey: true });
-  await until(() => promptBox()?.hidden === false, "prefix+shift+d asks y/N");
-  const question = found(
-    found(promptBox()).querySelector(".vimma-cmdline-prompt"),
-  ).textContent.trim();
+  await waitUntil(() => promptBox()?.hidden === false, "prefix+shift+d asks y/N");
+  const question = shownPromptText();
   Assert.stringContains(question, "y/N", "sanity: a y/N question");
   const acc = await accOf(promptBox(), "the question");
   expectRole(acc, Role.ROLE_DIALOG, question, "y/N question");
@@ -613,7 +610,7 @@ add_task(async function agent_question_is_a_named_alertdialog_that_takes_no_focu
   AgentGate.connect("a11y", { client: "example-agent" });
   const asked = AgentGate.request("a11y", "vimma_tabs", { count: 2 });
   const line = () => document.getElementById("vimma-agent-prompt");
-  await until(() => line()?.hidden === false, "the agent question opens");
+  await waitUntil(() => line()?.hidden === false, "the agent question opens");
   const acc = await accOf(line(), "the agent question");
   expectRole(
     acc,
@@ -625,7 +622,7 @@ add_task(async function agent_question_is_a_named_alertdialog_that_takes_no_focu
   Assert.equal(document.activeElement, tab.linkedBrowser, "focus stays on the page");
   AgentGate.disconnect("a11y");
   Assert.equal((await asked).allow, false, "the request goes with its connection");
-  await until(() => found(line()).hidden, "and the line closes");
+  await waitUntil(() => found(line()).hidden, "and the line closes");
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });

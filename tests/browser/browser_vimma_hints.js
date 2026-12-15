@@ -4,7 +4,8 @@
 
 // Spec: docs/specs/m1-hints.md; docs/specs/follow-link-switch.md (gF's upper-case last key)
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf -- from head.js */
+/* global windowGlobalOf, waitForMode -- from head.js */
 /* global XULBrowserWindow -- a browser window global (browser.js) */
 
 "use strict";
@@ -114,17 +115,6 @@ function mutations(browser) {
       .forEach((/** @type {MutationRecord} */ r) => win.vimmaMutations.push(r.type));
     return [...win.vimmaMutations];
   });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {string} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /** The labels drawn in chrome, as their text, in document order. */

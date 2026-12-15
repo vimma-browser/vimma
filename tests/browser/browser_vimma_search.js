@@ -6,7 +6,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, waitForNotice -- from head.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -54,11 +54,6 @@ const TEMPLATE = "https://example.com/?t=%s";
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-search-${Date.now()}`);
 const file = PathUtils.join(dir, "config.toml");
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 let writes = 0;
 /**
  * Writes config.toml with a size of its own, so the poll always sees the change.
@@ -78,18 +73,6 @@ const engineByAlias = (/** @type {string} */ alias) => SearchService.getEngineBy
 const input = (win = window) =>
   /** @type {HTMLInputElement | null} */ (win.document.getElementById("vimma-cmdline-input"));
 
-/** `:line` Enter, typed key by key. @param {string} line @param {Window} [win] */
-function runCommand(line, win = window) {
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-}
-
-function noticeText(win = window) {
-  const n = win.document.getElementById("vimma-notice");
-  return n?.matches(":popover-open") ? n.textContent : null;
-}
-
 function errorSegment() {
   return (
     document.getElementById("vimma-statusbar")?.querySelector('[data-segment="error"]')
@@ -101,7 +84,7 @@ function errorSegment() {
 async function openPage() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -113,7 +96,7 @@ async function openPage() {
  */
 async function openFrom(tab, line, url) {
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  runCommand(line);
+  await runCommandLine(line);
   await loaded;
   Assert.equal(tab.linkedBrowser.currentURI.spec, url, `:${line} loads ${url}`);
   await focusContent(tab.linkedBrowser);
@@ -187,7 +170,7 @@ add_task(async function setup() {
       gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
     await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
     await ConfigHost.reload();
-    await until(() => applied() === null, "removing the file undoes everything Vimma did");
+    await waitUntil(() => applied() === null, "removing the file undoes everything Vimma did");
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
     if (SearchService.getEngineByName(INSTALLED)) {
@@ -199,20 +182,20 @@ add_task(async function setup() {
 
 add_task(async function default_sets_and_removing_it_restores_the_previous_one() {
   await writeConfig("[search]", `default = "${INSTALLED}"`);
-  await until(() => defaultEngine().name === INSTALLED, "the default is set");
+  await waitUntil(() => defaultEngine().name === INSTALLED, "the default is set");
   Assert.equal(applied().default.previous, originalDefault.id, "the previous one is recorded");
 
   const tab = await openPage();
   await openFrom(tab, "open plain words", "https://example.com/?installed=plain+words");
 
   await writeConfig("[search]");
-  await until(() => defaultEngine().id === originalDefault.id, "the previous default is back");
+  await waitUntil(() => defaultEngine().id === originalDefault.id, "the previous default is back");
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function a_default_chosen_in_settings_since_is_kept() {
   await writeConfig("[search]", `default = "${INSTALLED}"`);
-  await until(() => defaultEngine().name === INSTALLED, "the default is set");
+  await waitUntil(() => defaultEngine().name === INSTALLED, "the default is set");
   // Another of the engines Vimma ships.
   const other = /** @type {SearchEngine} */ (
     (await SearchService.getVisibleEngines()).find(
@@ -225,22 +208,25 @@ add_task(async function a_default_chosen_in_settings_since_is_kept() {
   await SearchService.setDefault(other, SearchService.CHANGE_REASON.USER);
 
   await writeConfig("[search]");
-  await until(() => applied()?.default === null, "the apply without default ran");
+  await waitUntil(() => applied()?.default === null, "the apply without default ran");
   Assert.equal(defaultEngine().id, other.id, "the choice made in Settings stands");
   await SearchService.setDefault(originalDefault, SearchService.CHANGE_REASON.UNKNOWN);
 });
 
 add_task(async function aliases_make_an_engine_and_alias_an_installed_one() {
   await writeConfig("[search.aliases]", `t = "${TEMPLATE}"`, `w = "${INSTALLED}"`);
-  await until(() => engineByAlias("@t"), "the template's engine is made");
+  await waitUntil(() => engineByAlias("@t"), "the template's engine is made");
   const t = /** @type {TestSearchEngine} */ (await engineByAlias("@t"));
   Assert.equal(t.name, "example.com", "named after its host");
   Assert.ok(!t.supportsResponseType("application/x-suggestions+json"), "it has no suggestion URL");
-  await until(() => installed.alias === "@w", "the installed engine gets @w");
+  await waitUntil(() => installed.alias === "@w", "the installed engine gets @w");
 
   await writeConfig("[search]");
-  await until(async () => !(await engineByAlias("@t")), "the template's engine is removed");
-  await until(() => installed.alias === INSTALLED_ALIAS, "the installed engine's alias is back");
+  await waitUntil(async () => !(await engineByAlias("@t")), "the template's engine is removed");
+  await waitUntil(
+    () => installed.alias === INSTALLED_ALIAS,
+    "the installed engine's alias is back",
+  );
 });
 
 add_task(async function a_post_engine_gets_its_body() {
@@ -253,7 +239,7 @@ add_task(async function a_post_engine_gets_its_body() {
   });
   const tab = await openPage();
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, sjs);
-  runCommand("open @vpost owls");
+  await runCommandLine("open @vpost owls");
   await loaded;
   const text = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     content.document.body.textContent.trim(),
@@ -269,8 +255,8 @@ add_task(async function open_and_tabnew_resolve_aliases() {
     "[search.aliases]",
     `t = "${TEMPLATE}"`,
   );
-  await until(() => engineByAlias("@t"), "the template's engine is made");
-  await until(() => defaultEngine().name === INSTALLED, "the default is set");
+  await waitUntil(() => engineByAlias("@t"), "the template's engine is made");
+  await waitUntil(() => defaultEngine().name === INSTALLED, "the default is set");
   const tab = await openPage();
 
   await openFrom(tab, "open @t cats", "https://example.com/?t=cats");
@@ -278,7 +264,7 @@ add_task(async function open_and_tabnew_resolve_aliases() {
   await openFrom(tab, "open ? @t cats", "https://example.com/?installed=%40t+cats");
 
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, "https://example.com/?t=dogs", true);
-  runCommand("tabnew @t dogs");
+  await runCommandLine("tabnew @t dogs");
   const newTab = await opened;
   Assert.equal(gBrowser.selectedTab, newTab, ":tabnew @t dogs in a new tab");
   BrowserTestUtils.removeTab(newTab);
@@ -287,7 +273,7 @@ add_task(async function open_and_tabnew_resolve_aliases() {
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString("open @t");
-  await until(() => {
+  await waitUntil(() => {
     EventUtils.synthesizeKey("KEY_Tab");
     return /** @type {HTMLInputElement} */ (input()).value === "open @t ";
   }, "Tab completes @t");
@@ -295,12 +281,12 @@ add_task(async function open_and_tabnew_resolve_aliases() {
 
   BrowserTestUtils.removeTab(tab);
   await writeConfig("[search]");
-  await until(async () => !(await engineByAlias("@t")), "the template's engine is removed");
+  await waitUntil(async () => !(await engineByAlias("@t")), "the template's engine is removed");
 });
 
 add_task(async function the_url_bar_knows_the_alias() {
   await writeConfig("[search.aliases]", `t = "${TEMPLATE}"`);
-  await until(() => engineByAlias("@t"), "the template's engine is made");
+  await waitUntil(() => engineByAlias("@t"), "the template's engine is made");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   const loaded = BrowserTestUtils.browserLoaded(
     tab.linkedBrowser,
@@ -312,7 +298,7 @@ add_task(async function the_url_bar_knows_the_alias() {
   await loaded;
   BrowserTestUtils.removeTab(tab);
   await writeConfig("[search]");
-  await until(async () => !(await engineByAlias("@t")), "the template's engine is removed");
+  await waitUntil(async () => !(await engineByAlias("@t")), "the template's engine is removed");
 });
 
 add_task(async function bookmark_keywords_work_and_refused_ones_never_run() {
@@ -330,10 +316,8 @@ add_task(async function bookmark_keywords_work_and_refused_ones_never_run() {
     ["open vd 1", "a data: keyword"],
     ["open vv 1", "a view-source:javascript: keyword"],
   ]) {
-    const notice = document.getElementById("vimma-notice");
-    if (notice?.matches(":popover-open")) notice.hidePopover();
-    runCommand(line);
-    await until(() => noticeText() === BLOCKED, `${what} is refused with the notice`);
+    await runCommandLine(line);
+    await waitForNotice(BLOCKED);
     // A load or a script would have had the time to start while the notice opened.
     await TestUtils.waitForTick();
     Assert.equal(
@@ -355,7 +339,7 @@ add_task(async function a_keyword_page_never_inherits_the_current_page() {
   await keyword("vb", "about:blank#%s");
   const tab = await openPage();
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "about:blank#x");
-  runCommand("open vb x");
+  await runCommandLine("open vb x");
   await loaded;
   const principal = await SpecialPowers.spawn(tab.linkedBrowser, [], () => ({
     origin: content.document.nodePrincipal.origin,
@@ -371,7 +355,7 @@ add_task(async function a_keyword_with_post_data_sends_its_body() {
   await keyword("vp", url, "q=%s");
   const tab = await openPage();
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  runCommand("open vp owls");
+  await runCommandLine("open vp owls");
   await loaded;
   Assert.equal(await pageText(tab), "POST q=owls", "the bookmark's POST body is sent");
   BrowserTestUtils.removeTab(tab);
@@ -385,7 +369,7 @@ add_task(async function the_bug_report_never_names_a_template_host() {
     'corp = "https://wiki.corp.example.net/search?q=%s"',
     'lan = "HTTP://searx.lan/?q=%s"',
   );
-  await until(() => defaultEngine().name === "wiki.corp.example.net", "it applies");
+  await waitUntil(() => defaultEngine().name === "wiki.corp.example.net", "it applies");
   const data = await AboutVimma.collect(window);
   const report = AboutVimma.report(data);
   Assert.ok(!report.includes("corp.example"), "the report has no template host");
@@ -395,16 +379,16 @@ add_task(async function the_bug_report_never_names_a_template_host() {
     "an HTTP:// template is marked unencrypted, whatever its case",
   );
   await writeConfig("[search]");
-  await until(() => defaultEngine().id === originalDefault.id, "the previous default is back");
+  await waitUntil(() => defaultEngine().id === originalDefault.id, "the previous default is back");
 });
 
 add_task(async function a_malformed_state_is_discarded_and_search_still_applies() {
   Services.prefs.setStringPref(STATE_PREF, JSON.stringify({ created: "x" }));
   await writeConfig("[search.aliases]", `t = "${TEMPLATE}"`);
-  await until(() => engineByAlias("@t"), "[search] applies over a malformed record");
-  await until(() => Array.isArray(applied()?.created), "and a well-formed one replaces it");
+  await waitUntil(() => engineByAlias("@t"), "[search] applies over a malformed record");
+  await waitUntil(() => Array.isArray(applied()?.created), "and a well-formed one replaces it");
   await writeConfig("[search]");
-  await until(async () => !(await engineByAlias("@t")), "the template's engine is removed");
+  await waitUntil(async () => !(await engineByAlias("@t")), "the template's engine is removed");
 });
 
 add_task(async function about_vimma_lists_only_the_aliases_that_apply() {
@@ -414,8 +398,8 @@ add_task(async function about_vimma_lists_only_the_aliases_that_apply() {
     `${INSTALLED_ALIAS}x = "${INSTALLED}"`,
     'w = "Vimma Instaled"',
   );
-  await until(() => errorSegment()?.includes("search.aliases.w"), "the misspelt engine errs");
-  await until(async () => await engineByAlias("@t"), "the template's engine applies");
+  await waitUntil(() => errorSegment()?.includes("search.aliases.w"), "the misspelt engine errs");
+  await waitUntil(async () => await engineByAlias("@t"), "the template's engine applies");
   const data = await AboutVimma.collect(window);
   Assert.deepEqual(
     data.search.aliases.map((a) => a.alias),
@@ -423,13 +407,16 @@ add_task(async function about_vimma_lists_only_the_aliases_that_apply() {
     "the alias Vimma skipped is not listed as if it worked",
   );
   await writeConfig("[search]");
-  await until(async () => !(await engineByAlias("@t")), "the template's engine is removed");
+  await waitUntil(async () => !(await engineByAlias("@t")), "the template's engine is removed");
 });
 
 add_task(async function an_unknown_engine_is_a_config_error_and_the_rest_applies() {
   await writeConfig("[search]", 'default = "Vimma Instaled"', "[keys]", 'new_tab = "prefix+m"');
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the rest of the file applies");
-  await until(() => errorSegment()?.includes("search.default"), "the status bar shows it");
+  await waitUntil(
+    () => ConfigHost.config?.keys.new_tab === "prefix+m",
+    "the rest of the file applies",
+  );
+  await waitUntil(() => errorSegment()?.includes("search.default"), "the status bar shows it");
   Assert.equal(
     errorSegment(),
     `config.toml:2: search.default: no search engine named "Vimma Instaled" (did you mean "${INSTALLED}"?)`,
@@ -447,15 +434,15 @@ add_task(async function an_unknown_engine_is_a_config_error_and_the_rest_applies
   Assert.notEqual(defaultEngine().name, INSTALLED, "the default is left alone");
 
   await writeConfig("[search]", `default = "${INSTALLED}"`);
-  await until(() => defaultEngine().name === INSTALLED, "fixed, it applies");
-  await until(() => errorSegment() === null, "and the error clears");
+  await waitUntil(() => defaultEngine().name === INSTALLED, "fixed, it applies");
+  await waitUntil(() => errorSegment() === null, "and the error clears");
   await writeConfig("[search]");
-  await until(() => defaultEngine().id === originalDefault.id, "the previous default is back");
+  await waitUntil(() => defaultEngine().id === originalDefault.id, "the previous default is back");
 });
 
 add_task(async function a_private_window_opens_aliases_too() {
   await writeConfig("[search.aliases]", `t = "${TEMPLATE}"`);
-  await until(() => engineByAlias("@t"), "the template's engine is made");
+  await waitUntil(() => engineByAlias("@t"), "the template's engine is made");
   const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   const browser = win.gBrowser.selectedBrowser;
   BrowserTestUtils.startLoadingURIString(browser, PAGE);
@@ -463,11 +450,11 @@ add_task(async function a_private_window_opens_aliases_too() {
   await SimpleTest.promiseFocus(win);
   await SimpleTest.promiseFocus(browser);
   const loaded = BrowserTestUtils.browserLoaded(browser, false, "https://example.com/?t=owls");
-  runCommand("open @t owls", win);
+  await runCommandLine("open @t owls", win);
   await loaded;
   await BrowserTestUtils.closeWindow(win);
   await writeConfig("[search]");
-  await until(async () => !(await engineByAlias("@t")), "the template's engine is removed");
+  await waitUntil(async () => !(await engineByAlias("@t")), "the template's engine is removed");
 });
 
 /**
@@ -497,7 +484,7 @@ function holdLookup() {
 
 add_task(async function a_workspace_switch_during_the_lookup_keeps_the_query_where_it_was_typed() {
   await writeConfig("[search.aliases]", `t = "${TEMPLATE}"`);
-  await until(() => engineByAlias("@t"), "the template's engine is made");
+  await waitUntil(() => engineByAlias("@t"), "the template's engine is made");
   const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
   const byName = (/** @type {string} */ name) =>
     WorkspaceStore.definitions.workspaces.find((w) => w.name === name);
@@ -508,10 +495,10 @@ add_task(async function a_workspace_switch_during_the_lookup_keeps_the_query_whe
 
   // :open: the query loads in the tab it was typed in, not in the agent workspace's.
   let hold = holdLookup();
-  runCommand("open @t cats");
-  await until(hold.started, "the lookup started");
+  await runCommandLine("open @t cats");
+  await waitUntil(hold.started, "the lookup started");
   ww.switchTo({ id: agent.id });
-  await until(() => gBrowser.selectedTab !== tab, "the agent workspace is shown");
+  await waitUntil(() => gBrowser.selectedTab !== tab, "the agent workspace is shown");
   const agentBrowser = gBrowser.selectedBrowser;
   const loaded = BrowserTestUtils.browserLoaded(
     tab.linkedBrowser,
@@ -528,13 +515,13 @@ add_task(async function a_workspace_switch_during_the_lookup_keeps_the_query_whe
 
   // :tabnew: the new tab takes the container it was typed in.
   ww.switchTo({ id: /** @type {WorkspaceDefinition} */ (byName("main")).id });
-  await until(() => gBrowser.selectedTab === tab, "back in the first workspace");
+  await waitUntil(() => gBrowser.selectedTab === tab, "back in the first workspace");
   await focusContent(tab.linkedBrowser);
   hold = holdLookup();
-  runCommand("tabnew @t dogs");
-  await until(hold.started, "the lookup started");
+  await runCommandLine("tabnew @t dogs");
+  await waitUntil(hold.started, "the lookup started");
   ww.switchTo({ id: agent.id });
-  await until(() => gBrowser.selectedTab !== tab, "the agent workspace is shown");
+  await waitUntil(() => gBrowser.selectedTab !== tab, "the agent workspace is shown");
   const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
   hold.release();
   const newTab = /** @type {MozTabbrowserTab} */ ((await opened).target);
@@ -545,5 +532,5 @@ add_task(async function a_workspace_switch_during_the_lookup_keeps_the_query_whe
   BrowserTestUtils.removeTab(newTab);
   BrowserTestUtils.removeTab(tab);
   await writeConfig("[search]");
-  await until(async () => !(await engineByAlias("@t")), "the template's engine is removed");
+  await waitUntil(async () => !(await engineByAlias("@t")), "the template's engine is removed");
 });

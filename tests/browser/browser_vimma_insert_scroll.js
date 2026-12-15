@@ -5,6 +5,7 @@
 // Spec: docs/specs/m1-actor-insert-scroll.md
 
 /* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf -- from head.js */
+/* global waitForMode -- from head.js */
 
 "use strict";
 
@@ -52,17 +53,6 @@ function pageScrollY(browser) {
  */
 function waitForScroll(browser, predicate, msg) {
   return TestUtils.waitForCondition(async () => predicate(await pageScrollY(browser)), msg);
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {"normal" | "insert"} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /**

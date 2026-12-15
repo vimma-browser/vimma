@@ -5,7 +5,7 @@
 // Spec: docs/specs/m1-copy-mode.md (Vim motions, V, o, iw/aw, Y). Each test puts the caret at a
 // known character, enters copy mode and asserts on the selected text.
 
-/* global focusContent, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, waitForMode, waitForNotice -- from head.js */
 
 "use strict";
 
@@ -35,17 +35,6 @@ async function withPage(fn) {
       await waitForMode(browser, "normal");
     }
   });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {string} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /** @param {XULBrowserElement} browser */
@@ -299,10 +288,7 @@ add_task(async function Y_yanks_the_whole_lines() {
     await caretAt(browser, "lines", 2, 2, false);
     await SimpleTest.promiseClipboardChange("line two", () => keys("Y"));
     await waitForMode(browser, "normal");
-    await TestUtils.waitForCondition(
-      () => document.getElementById("vimma-notice")?.textContent === "yanked 8 chars",
-      "the notice counts the line",
-    );
+    await waitForNotice("yanked 8 chars");
     await caretAt(browser, "lines", 0, 5);
     keys("j");
     await waitForSelection(browser, { text: "one\nline " }, "a selection over two lines");

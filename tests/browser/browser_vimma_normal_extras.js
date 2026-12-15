@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent, recordPageKeys, pageKeys -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForNotice, vimmaStateOf -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -42,18 +42,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref("sidebar.verticalTabs.dragToPinPromo.dismissed");
 });
 
-function notice() {
-  return document.getElementById("vimma-notice");
-}
-
-/** Waits for the notice to say `text`. */
-async function noticeSays(/** @type {string} */ text) {
-  await TestUtils.waitForCondition(
-    () => notice()?.textContent === text && notice()?.matches(":popover-open") === true,
-    `the notice says ${JSON.stringify(text)}`,
-  );
-}
-
 /**
  * A foreground tab on `url`, focused, recording its page's keys.
  * @param {string} url
@@ -62,6 +50,8 @@ async function openPage(url) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await recordPageKeys(tab.linkedBrowser);
   await focusContent(tab.linkedBrowser);
+  // The notice is the window's: a task's check must not pass on the one before's.
+  vimmaStateOf(window).notice.hide();
   return tab;
 }
 
@@ -94,7 +84,7 @@ add_task(async function yy_copies_the_page_url() {
   const tab = await openPage(url);
   await copy("before");
   await SimpleTest.promiseClipboardChange(url, () => press(["y", "y"]));
-  await noticeSays(`yanked ${url}`);
+  await waitForNotice(`yanked ${url}`);
   Assert.deepEqual(await pageKeys(tab.linkedBrowser), [], "the page saw neither y");
   Assert.equal(VimmaHost._browserMode(tab.linkedBrowser), "normal", "still in normal mode");
   BrowserTestUtils.removeTab(tab);
@@ -160,9 +150,9 @@ add_task(async function p_and_shift_p_refuse_javascript_and_data_urls() {
   ]) {
     await copy(text);
     for (const key of ["p", "P"]) {
-      notice()?.hidePopover();
+      vimmaStateOf(window).notice.hide();
       press([key]);
-      await noticeSays(says);
+      await waitForNotice(says);
       Assert.equal(gBrowser.tabs.length, tabs, `${key} opens no tab for ${text.slice(0, 30)}`);
       Assert.equal(gBrowser.selectedTab, tab, "and stays on this tab");
       Assert.equal(tab.linkedBrowser.currentURI.spec, url, "which does not navigate");
@@ -171,7 +161,7 @@ add_task(async function p_and_shift_p_refuse_javascript_and_data_urls() {
   Assert.equal(await title(), before, "no script ran in the page");
   await copy(" \n ");
   press(["p"]);
-  await noticeSays("the clipboard is empty");
+  await waitForNotice("the clipboard is empty");
   Assert.equal(tab.linkedBrowser.currentURI.spec, url, "an empty clipboard opens nothing");
   BrowserTestUtils.removeTab(tab);
 });
@@ -216,7 +206,7 @@ add_task(async function gi_focuses_the_first_text_field_and_enters_insert() {
 add_task(async function gi_without_a_text_field_says_so_and_stays_normal() {
   const tab = await openPage("https://example.com/?nofields");
   press(["g", "i"]);
-  await noticeSays("no text field on this page");
+  await waitForNotice("no text field on this page");
   Assert.equal(VimmaHost._browserMode(tab.linkedBrowser), "normal", "still normal");
   BrowserTestUtils.removeTab(tab);
 });
@@ -256,7 +246,7 @@ add_task(async function gi_with_only_a_field_that_cannot_take_focus_stays_normal
     )}`,
   );
   press(["g", "i"]);
-  await noticeSays("no text field on this page");
+  await waitForNotice("no text field on this page");
   Assert.equal(VimmaHost._browserMode(tab.linkedBrowser), "normal", "still normal");
   BrowserTestUtils.removeTab(tab);
 });
@@ -291,9 +281,11 @@ add_task(async function gu_and_shift_gu_walk_up_the_url() {
     "gU goes to the root",
   );
   press(["g", "u"]);
-  await noticeSays("already at the top");
+  await waitForNotice("already at the top");
+  // gU says what gu said: hidden first, the check sees only gU's.
+  vimmaStateOf(window).notice.hide();
   press(["g", "U"]);
-  await noticeSays("already at the top");
+  await waitForNotice("already at the top");
   Assert.equal(browser.currentURI.spec, "https://example.com/", "nothing above the root");
   Assert.deepEqual(await pageKeys(browser), [], "the page saw no g, u or U");
   BrowserTestUtils.removeTab(tab);

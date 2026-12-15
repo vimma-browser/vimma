@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -70,11 +70,6 @@ const noticeCount = () => shown.length;
 const tablineRan = (/** @type {number} */ from) =>
   noticesSince(from).some((n) => /^tab line (shown|hidden)$/.test(n.text));
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** A workspace besides main. @param {string} name */
 function workspace(name) {
   return WorkspaceStore.addWorkspace({ name, color: "blue", icon: "briefcase" });
@@ -84,7 +79,7 @@ function workspace(name) {
 async function inMain() {
   const main = /** @type {WorkspaceDefinition} */ (def("main"));
   live().switchTo({ id: main.id });
-  await until(() => active() === main.id, "the window shows main");
+  await waitUntil(() => active() === main.id, "the window shows main");
   if (!gBrowser.selectedTab.linkedBrowser.currentURI.spec.startsWith(PAGE)) {
     BrowserTestUtils.startLoadingURIString(gBrowser.selectedBrowser, PAGE);
     await BrowserTestUtils.browserLoaded(gBrowser.selectedBrowser);
@@ -92,18 +87,11 @@ async function inMain() {
   await focusContent(gBrowser.selectedBrowser);
 }
 
-/** `:line` Enter, from the focused page. @param {string} line */
-function typeLine(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** Closes what a test left open: the prompt and the command line. */
 async function closeAll() {
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
   if (state().cmdline.isOpen) state().cmdline.close();
-  await until(() => !promptOpen() && !state().cmdline.isOpen, "nothing is left open");
+  await waitUntil(() => !promptOpen() && !state().cmdline.isOpen, "nothing is left open");
 }
 
 add_task(async function setup() {
@@ -157,9 +145,9 @@ add_task(async function a_bound_chain_runs_its_steps_in_order() {
   const from = noticeCount();
   EventUtils.synthesizeKey("p", { ctrlKey: true });
   const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
-  await until(() => active() === b.id, "the first step went to the next workspace");
-  await until(() => storedLabel() === "Chained", "the second step named that workspace's tab");
-  await until(() => tablineRan(from), "the third step toggled the tab line");
+  await waitUntil(() => active() === b.id, "the first step went to the next workspace");
+  await waitUntil(() => storedLabel() === "Chained", "the second step named that workspace's tab");
+  await waitUntil(() => tablineRan(from), "the third step toggled the tab line");
   Assert.ok(
     noticesSince(from).every((n) => !n.error),
     "no step failed",
@@ -171,10 +159,10 @@ add_task(async function a_bound_chain_runs_its_steps_in_order() {
 // Behaviour 10: the typed line runs the same way and is one history entry, as typed.
 add_task(async function a_typed_chain_runs_and_is_one_history_entry() {
   await inMain();
-  typeLine("wsnext | tabrename Typed");
+  await runCommandLine("wsnext | tabrename Typed");
   const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
-  await until(() => active() === b.id, "the chain went to the next workspace");
-  await until(() => storedLabel() === "Typed", "and named its tab");
+  await waitUntil(() => active() === b.id, "the chain went to the next workspace");
+  await waitUntil(() => storedLabel() === "Typed", "and named its tab");
   Assert.equal(
     state().cmdline.store.history.entries.at(-1),
     "wsnext | tabrename Typed",
@@ -190,8 +178,8 @@ add_task(async function a_typed_chain_runs_and_is_one_history_entry() {
 add_task(async function a_typed_chain_with_a_bad_step_runs_nothing_and_keeps_the_line_open() {
   await inMain();
   const before = active();
-  typeLine("wsnext | tabrenme X");
-  await until(() => !!errorText(), "an error");
+  await runCommandLine("wsnext | tabrenme X");
+  await waitUntil(() => !!errorText(), "an error");
   Assert.ok(state().cmdline.isOpen, "the line stays open");
   Assert.equal(input()?.value, "wsnext | tabrenme X", "with the line as typed");
   Assert.stringContains(errorText(), 'step 2 (:tabrenme X): not a command: "tabrenme"');
@@ -205,8 +193,11 @@ add_task(async function a_failed_step_ends_the_chain_and_the_notice_names_it() {
   const tab = gBrowser.selectedTab;
   const label = storedLabel(tab);
   const from = noticeCount();
-  typeLine("workspace nosuch | tabrename Never | tabline");
-  await until(() => noticesSince(from).some((n) => n.text.endsWith("commands not run")), "notice");
+  await runCommandLine("workspace nosuch | tabrename Never | tabline");
+  await waitUntil(
+    () => noticesSince(from).some((n) => n.text.endsWith("commands not run")),
+    "notice",
+  );
   const last = /** @type {{ text: string, error: boolean }} */ (noticesSince(from).at(-1));
   Assert.equal(last.text, ':workspace: no workspace "nosuch"; 2 commands not run');
   Assert.ok(last.error, "it is an error notice");
@@ -223,8 +214,8 @@ add_task(async function a_refused_workspace_switch_is_an_error_notice_and_ends_t
   const winState = /** @type {HostState} */ (VimmaHost._state(win));
   const winFrom = winState.notice.history.length;
   winState.cmdline.enter("workspace # | tabline", { run: true });
-  await until(() => winState.notice.history.length > winFrom, "a notice in the new window");
-  await until(() => winState.notice.history.length > winFrom + 1, "the chain's notice follows");
+  await waitUntil(() => winState.notice.history.length > winFrom, "a notice in the new window");
+  await waitUntil(() => winState.notice.history.length > winFrom + 1, "the chain's notice follows");
   const said = winState.notice.history.slice(winFrom);
   Assert.deepEqual(
     said.map((n) => [n.text, n.error]),
@@ -243,10 +234,10 @@ add_task(async function a_refused_workspace_switch_is_an_error_notice_and_ends_t
 add_task(async function a_step_that_opens_the_command_line_ends_the_chain() {
   await inMain();
   const from = noticeCount();
-  typeLine("wsnew | tabline");
-  await until(() => state().cmdline.isOpen, "the line is open again");
+  await runCommandLine("wsnew | tabline");
+  await waitUntil(() => state().cmdline.isOpen, "the line is open again");
   Assert.equal(input()?.value, "wsnew ", ":wsnew asks for the name");
-  await until(() => noticesSince(from).length > 0, "a notice");
+  await waitUntil(() => noticesSince(from).length > 0, "a notice");
   Assert.equal(noticesSince(from).at(-1)?.text, ":wsnew asks; 1 command not run");
   Assert.ok(!tablineRan(from), "the tab line did not toggle");
   await closeAll();
@@ -258,8 +249,8 @@ add_task(async function a_step_that_asks_a_question_ends_the_chain_and_no_later_
   const doomed = workspace("chain-doomed");
   const before = active();
   const from = noticeCount();
-  typeLine("wsdelete chain-doomed | wsnext | tabline");
-  await until(promptOpen, ":wsdelete asks y/N");
+  await runCommandLine("wsdelete chain-doomed | wsnext | tabline");
+  await waitUntil(promptOpen, ":wsdelete asks y/N");
   Assert.ok(
     noticesSince(from).some((n) => n.text === ":wsdelete asks; 2 commands not run"),
     "the notice says how many did not run",
@@ -267,7 +258,7 @@ add_task(async function a_step_that_asks_a_question_ends_the_chain_and_no_later_
   Assert.equal(active(), before, ":wsnext did not run");
   Assert.ok(!tablineRan(from), "nor :tabline");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !promptOpen(), "Esc says no");
+  await waitUntil(() => !promptOpen(), "Esc says no");
   Assert.ok(def("chain-doomed"), "the workspace is still there");
   await WorkspaceStore.deleteWorkspace(doomed.id, { confirmed: true });
 });
@@ -276,14 +267,14 @@ add_task(async function a_step_that_asks_a_question_ends_the_chain_and_no_later_
 add_task(async function a_chain_does_not_answer_a_question() {
   await inMain();
   const doomed = workspace("chain-kept");
-  typeLine("wsdelete chain-kept | wsnext");
-  await until(promptOpen, ":wsdelete asks y/N");
+  await runCommandLine("wsdelete chain-kept | wsnext");
+  await waitUntil(promptOpen, ":wsdelete asks y/N");
   // Give any step that might still run its turn.
   await new Promise((r) => setTimeout(r, 300));
   Assert.ok(promptOpen(), "the question is still open, unanswered");
   Assert.ok(def("chain-kept"), "and nothing was closed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !promptOpen(), "Esc says no");
+  await waitUntil(() => !promptOpen(), "Esc says no");
   Assert.ok(def("chain-kept"), "the workspace is still there");
   await WorkspaceStore.deleteWorkspace(doomed.id, { confirmed: true });
 });
@@ -292,8 +283,8 @@ add_task(async function a_chain_does_not_answer_a_question() {
 add_task(async function a_marked_command_ends_the_chain_when_it_returns() {
   await inMain();
   const from = noticeCount();
-  typeLine("bookmarkopen no such bookmark title | tabline");
-  await until(
+  await runCommandLine("bookmarkopen no such bookmark title | tabline");
+  await waitUntil(
     () => noticesSince(from).some((n) => n.text === ":bookmarkopen asks; 1 command not run"),
     "the chain ends at :bookmarkopen",
   );
@@ -301,7 +292,7 @@ add_task(async function a_marked_command_ends_the_chain_when_it_returns() {
   await new Promise((r) => setTimeout(r, 500));
   Assert.ok(!tablineRan(from), "the tab line did not toggle");
   if (state().bookmarkPicker.isOpen) EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !state().bookmarkPicker.isOpen, "no picker left open");
+  await waitUntil(() => !state().bookmarkPicker.isOpen, "no picker left open");
 });
 
 // Behaviour 9: a count is ignored, as for any `:` binding.
@@ -311,7 +302,7 @@ add_task(async function a_count_before_a_chained_key_runs_it_once() {
   const from = noticeCount();
   EventUtils.synthesizeKey("3");
   EventUtils.synthesizeKey("y", { ctrlKey: true });
-  await until(() => tablineRan(from), "the chain ran to its end");
+  await waitUntil(() => tablineRan(from), "the chain ran to its end");
   Assert.equal(gBrowser.tabs.length, tabs + 1, "one new tab, not three");
   Assert.equal(
     noticesSince(from).filter((n) => /^tab line/.test(n.text)).length,
@@ -334,7 +325,7 @@ add_task(async function a_chain_with_a_bad_step_in_config_toml_is_a_config_error
   await inMain();
   const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
   EventUtils.synthesizeKey("p", { ctrlKey: true });
-  await until(() => active() === b.id, "the chain loaded before still runs");
+  await waitUntil(() => active() === b.id, "the chain loaded before still runs");
 });
 
 // Decision 6: `:tabnew <text>` looks its text up before it opens the tab; the next step runs
@@ -343,12 +334,12 @@ add_task(async function a_step_after_tabnew_with_text_acts_on_the_new_tab() {
   await inMain();
   const before = gBrowser.selectedTab;
   const label = storedLabel(before);
-  typeLine(`tabnew ${PAGE}?q=a|b | tabrename Opened`);
-  await until(() => gBrowser.selectedTab !== before, "a new tab is selected");
+  await runCommandLine(`tabnew ${PAGE}?q=a|b | tabrename Opened`);
+  await waitUntil(() => gBrowser.selectedTab !== before, "a new tab is selected");
   const opened = gBrowser.selectedTab;
-  await until(() => storedLabel(opened) === "Opened", "the second step named the new tab");
+  await waitUntil(() => storedLabel(opened) === "Opened", "the second step named the new tab");
   Assert.equal(storedLabel(before), label, "the tab before it kept its name");
-  await until(
+  await waitUntil(
     () => opened.linkedBrowser.currentURI?.spec === `${PAGE}?q=a|b`,
     "the bar inside the URL was no separator",
   );
@@ -366,18 +357,18 @@ add_task(async function a_named_command_runs_from_a_key_and_from_the_line() {
   await inMain();
   let from = noticeCount();
   EventUtils.synthesizeKey("p", { ctrlKey: true });
-  await until(() => active() === b.id, "the key's first step went to the next workspace");
-  await until(() => storedLabel() === "Named", "its second step named that workspace's tab");
-  await until(() => tablineRan(from), "its third step toggled the tab line");
+  await waitUntil(() => active() === b.id, "the key's first step went to the next workspace");
+  await waitUntil(() => storedLabel() === "Named", "its second step named that workspace's tab");
+  await waitUntil(() => tablineRan(from), "its third step toggled the tab line");
   state().cmdline.enter("tabrename Reset", { run: true });
-  await until(() => storedLabel() === "Reset", "the tab is named something else again");
+  await waitUntil(() => storedLabel() === "Reset", "the tab is named something else again");
 
   await inMain();
   from = noticeCount();
-  typeLine("brow");
-  await until(() => active() === b.id, "the typed abbreviation went to the next workspace");
-  await until(() => storedLabel() === "Named", "and named its tab");
-  await until(() => tablineRan(from), "and toggled the tab line back");
+  await runCommandLine("brow");
+  await waitUntil(() => active() === b.id, "the typed abbreviation went to the next workspace");
+  await waitUntil(() => storedLabel() === "Named", "and named its tab");
+  await waitUntil(() => tablineRan(from), "and toggled the tab line back");
   Assert.ok(
     noticesSince(from).every((n) => !n.error),
     "no step failed",
@@ -417,7 +408,7 @@ add_task(async function a_clashing_or_nested_name_is_a_config_error() {
   await inMain();
   const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
   EventUtils.synthesizeKey("p", { ctrlKey: true });
-  await until(() => active() === b.id, "the name loaded before still runs from its key");
+  await waitUntil(() => active() === b.id, "the name loaded before still runs from its key");
   // Back as it was: the tab line toggled once more.
   state().cmdline.enter("tabline", { run: true });
 });
@@ -426,12 +417,12 @@ add_task(async function a_clashing_or_nested_name_is_a_config_error() {
 add_task(async function a_reloaded_config_replaces_the_named_commands() {
   await useConfig(`[commands]\nother = "tabline"`);
   await inMain();
-  typeLine("browse");
-  await until(() => !!errorText(), "an error");
+  await runCommandLine("browse");
+  await waitUntil(() => !!errorText(), "an error");
   Assert.stringContains(errorText(), 'not a command: "browse"', "the old name is gone");
   await closeAll();
   const from = noticeCount();
-  typeLine("other");
-  await until(() => tablineRan(from), "the new name runs");
+  await runCommandLine("other");
+  await waitUntil(() => tablineRan(from), "the new name runs");
   state().cmdline.enter("tabline", { run: true });
 });
