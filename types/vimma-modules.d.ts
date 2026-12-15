@@ -166,6 +166,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/snapshot.mjs": typeof import("../src/browser/base/content/vimma/core/snapshot.mjs");
   "chrome://browser/content/vimma/core/splitplan.mjs": typeof import("../src/browser/base/content/vimma/core/splitplan.mjs");
   "chrome://browser/content/vimma/core/splits.mjs": typeof import("../src/browser/base/content/vimma/core/splits.mjs");
+  "chrome://browser/content/vimma/core/stale-marks.mjs": typeof import("../src/browser/base/content/vimma/core/stale-marks.mjs");
   "chrome://browser/content/vimma/core/statusbar.mjs": typeof import("../src/browser/base/content/vimma/core/statusbar.mjs");
   "chrome://browser/content/vimma/core/strings.mjs": typeof import("../src/browser/base/content/vimma/core/strings.mjs");
   "chrome://browser/content/vimma/core/suggestions.mjs": typeof import("../src/browser/base/content/vimma/core/suggestions.mjs");
