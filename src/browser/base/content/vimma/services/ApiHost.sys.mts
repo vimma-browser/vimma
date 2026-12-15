@@ -104,6 +104,7 @@ import { ALLOWANCE_WRITES, RECORDED_ALLOWANCE_WRITES } from "../core/api-allowan
 import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { TokenRefusals, tokenKey } from "../core/token-refusals.mjs";
 import { StaleMarks } from "../core/stale-marks.mjs";
+import { IndexMemory } from "../core/index-memory.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
 import { searchName } from "../core/api-words.mjs";
@@ -332,19 +333,11 @@ function serviceChanged(name: string) {
     }
   }
 }
-/** indexes in memory, by cache key */
-const memory: Map<string, { entry: CacheEntry; used: number }> = new Map();
-/** How long a failed download of a stale description is not tried again for an agent's call. */
-const RETRY_MS = 5 * 60 * 1000;
 /**
- * The last failed download of a description, by cache key: when, and why (P12, RETRY_MS).
+ * The indexes in memory, by cache key, the last failed download of each description (P12) and
+ * the last failed fetch of each service's description until one succeeds (behaviour 65).
  */
-const failedAt: Map<string, { at: number; reason: string }> = new Map();
-/**
- * The last failed fetch of each service's description, by name, until one succeeds: its `spec`,
- * why, and since when (behaviour 65). Held in memory, as a pause is.
- */
-const problems: Map<string, { spec: string; message: string; since: number }> = new Map();
+const memory: IndexMemory<CacheEntry> = new IndexMemory();
 /**
  * The fetch running for a service, by cache key; `fetched`: it downloaded, read or renewed the
  * index (fetchIndex).
@@ -807,13 +800,11 @@ function ownDescription(service: ApiService) {
 /** Drops the indexes not used for IDLE_MS, and waits for the next to go idle. */
 function sweep() {
   sweepTimer = null;
-  const now = Date.now();
-  for (const [key, m] of memory) if (now - m.used >= IDLE_MS) memory.delete(key);
-  if (memory.size) sweepTimer = lazy.setTimeout(sweep, IDLE_MS);
+  if (memory.sweep(Date.now()).again) sweepTimer = lazy.setTimeout(sweep, IDLE_MS);
 }
 
 function remember(key: string, entry: CacheEntry) {
-  memory.set(key, { entry, used: Date.now() });
+  memory.remember(key, entry, Date.now());
   if (sweepTimer === null) sweepTimer = lazy.setTimeout(sweep, IDLE_MS);
 }
 
@@ -826,11 +817,8 @@ async function cached(
   key: string,
   { keep = true }: { keep?: boolean } = {},
 ): Promise<CacheEntry | null> {
-  const m = memory.get(key);
-  if (m) {
-    if (keep) m.used = Date.now();
-    return m.entry;
-  }
+  const held = memory.held(key, Date.now(), keep);
+  if (held) return held;
   try {
     const entry = readCacheEntry(await IOUtils.readUTF8(cachePath(key)), key);
     if (entry && keep) remember(key, entry);
@@ -871,7 +859,7 @@ async function prune() {
     const location = locate(s);
     if (location.kind !== "error") kept.add(cachePath(cacheKeySource(location)));
   }
-  for (const key of memory.keys()) if (!kept.has(cachePath(key))) memory.delete(key);
+  memory.keepOnly((key) => kept.has(cachePath(key)));
   let files: string[];
   try {
     files = await IOUtils.getChildren(cacheDir());
@@ -1088,18 +1076,18 @@ async function fetchIndex(
   }
   if (!force && entry && !isStale(entry.checked, now)) return { entry };
   // P12: while its server fails, a stale index is not downloaded again for each agent's call.
-  const last = failedAt.get(key);
-  if (!force && entry && last && now - last.at < RETRY_MS) return { entry, failed: last.reason };
+  const last = memory.recentFailure(key, now);
+  if (!force && entry && last !== null) return { entry, failed: last };
   const r = await runJob({ location, etag: entry?.etag ?? null });
   // A forced refresh that started later and succeeded first stays in force: an older job's
   // outcome neither replaces its index nor marks the description unreachable after it.
   const latest = await cached(key, { keep: false });
   if (latest && latest.checked > now) return { entry: latest, fetched: true };
   if ("error" in r) {
-    failedAt.set(key, { at: now, reason: r.error });
+    memory.failed(key, r.error, now);
     return entry ? { entry, failed: r.error } : r;
   }
-  failedAt.delete(key);
+  memory.succeeded(key);
   if ("notModified" in r) {
     if (!entry) return { error: "the description's server answered 304 to a first download" };
     const renewed = { ...entry, checked: now };
@@ -1832,9 +1820,7 @@ async function renameNow(
   known.delete(fromFile);
   await saveSeen();
   if (record) await saveOpsSeen();
-  const problem = problems.get(from);
-  problems.delete(from);
-  if (problem) problems.set(to, problem);
+  memory.renamed(from, to);
   // The token moved, and its refusal with it (behaviour 63), said already; a reply to a request
   // sent under the old name says nothing.
   const refusal = refusals.refusal(from);
@@ -1904,17 +1890,13 @@ async function keptIndex(
   const r = await job;
   // Behaviour 65: a failure is kept, with the time of the first in a row, until a fetch
   // succeeds; an index served from the cache without a fetch leaves it as it is.
-  const fail = (message: string) => {
-    const was = problems.get(name);
-    const since = was && was.spec === service.spec ? was.since : Date.now();
-    problems.set(name, { spec: service.spec, message, since });
-  };
+  const fail = (message: string) => memory.fail(name, service.spec, message, Date.now());
   if ("error" in r) {
     fail(r.error);
     return r;
   }
   if (r.failed !== undefined) fail(r.failed);
-  else if (r.fetched) problems.delete(name);
+  else if (r.fetched) memory.solved(name);
   const at = serviceIndex(r.index, service);
   const result = {
     ...r,
@@ -4172,7 +4154,7 @@ export const ApiHost = {
           console.error("vimma: a removed service's token could not be forgotten", e);
           tokenKept = true;
         }
-        problems.delete(name);
+        memory.solved(name);
         recordedKept.delete(name);
         // recorded-apis behaviour 14: `:api remove` forgets the seen list of the name too.
         ApiRecorder.forget(name);
@@ -5885,8 +5867,7 @@ export const ApiHost = {
           };
         }
         const location = locate(s);
-        const p = problems.get(s.name);
-        const problem = p?.spec === s.spec ? p : null;
+        const problem = memory.problem(s.name, s.spec);
         let operations = null;
         let wider = "";
         let unseen = 0;
@@ -6174,8 +6155,7 @@ export const ApiHost = {
       }
     } else {
       const location = locate(s);
-      const problem = problems.get(s.name);
-      const failed = problem?.spec === s.spec ? problem : null;
+      const failed = memory.problem(s.name, s.spec);
       // Behaviour 65: since when, and why, after `spec`; a description file's error has no last
       // good index (decision 27), so it is the error, without a count.
       if (failed && location.kind === "url") {
@@ -6308,14 +6288,12 @@ export const ApiHost = {
 
   /** Tests: forget the indexes in memory, as a new session starts without them. */
   forgetMemoryForTests() {
-    memory.clear();
+    memory.forget();
   },
 
   /** Tests: the cache, the memory, the failures and the rates and pauses emptied. */
   async clearCacheForTests() {
     memory.clear();
-    problems.clear();
-    failedAt.clear();
     // A pause or a loop record would otherwise carry from one test's service into the next's.
     rates.clear();
     refusals.clear();
