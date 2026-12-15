@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const { VimmaUpdates } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
 );
@@ -43,11 +45,6 @@ async function partFiles() {
   return (await IOUtils.getChildren(dir))
     .map((p) => PathUtils.filename(p))
     .filter((n) => n.startsWith(".vimma-update-"));
-}
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
 }
 
 /** @typedef {{ pair: CryptoKeyPair, spki: string, id: string }} TestKey A signing key. */
@@ -172,7 +169,7 @@ add_task(async function a_newer_appimage_replaces_the_file() {
   Assert.equal((await IOUtils.stat(appImage)).permissions & 0o777, 0o755, "mode 0755");
   Assert.deepEqual(await partFiles(), [], "no part file is left behind");
   Assert.equal(VimmaUpdates.status().stage, "staged");
-  await until(() => segment()?.textContent === "⇡ 9.9.9 on restart", "the status bar says so");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 on restart", "the status bar says so");
   Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)");
   const log = await downloads();
   Assert.deepEqual(
@@ -211,13 +208,13 @@ add_task(async function a_replaced_security_update_asks_to_restart() {
     await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
       browser.focus();
       await checkAndReplace();
-      await until(
+      await waitUntil(
         () => segment()?.textContent === "⇡ 9.9.9 security: :restart",
         "a security update in the error colour, naming :restart",
       );
       Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-error)");
       UpdateUi._sync();
-      await until(
+      await waitUntil(
         () => Services.prefs.getStringPref("vimma.update.announced", "") === "9.9.9",
         "the one-time message was shown",
       );
@@ -227,15 +224,15 @@ add_task(async function a_replaced_security_update_asks_to_restart() {
         "Vimma 9.9.9 fixes security issues · restart Vimma to use it",
       );
       // The question is the restart, not the update command: the AppImage has none left to run.
-      await until(lineShown, "the restart question shows once no key came for a moment");
+      await waitUntil(lineShown, "the restart question shows once no key came for a moment");
       Assert.equal(
         lineText(),
         "Security update 9.9.9 is ready. Restart now? Tabs come back. (y/N)",
       );
       Assert.equal(document.activeElement, browser, "the question takes no focus");
-      await until(armed, "armed after the delay");
+      await waitUntil(armed, "armed after the delay");
       EventUtils.synthesizeKey("n");
-      await until(() => !lineShown(), "n closes it");
+      await waitUntil(() => !lineShown(), "n closes it");
       Assert.equal(restarts, 0, "n restarts nothing");
       await new Promise((resolve) => setTimeout(resolve, 2000));
       UpdateUi._sync();
@@ -244,12 +241,12 @@ add_task(async function a_replaced_security_update_asks_to_restart() {
       // A day later in the same session: asked again, and y restarts.
       UpdateUi._answeredAgo("9.9.9", 24 * 3600 * 1000);
       UpdateUi._sync();
-      await until(lineShown, "asked again after 24 hours");
-      await until(armed, "armed");
+      await waitUntil(lineShown, "asked again after 24 hours");
+      await waitUntil(armed, "armed");
       EventUtils.synthesizeKey("y");
-      await until(() => restarts === 1, "y restarts");
+      await waitUntil(() => restarts === 1, "y restarts");
       Assert.ok(!lineShown(), "answered");
-      await until(
+      await waitUntil(
         () =>
           /** @type {HTMLElement} */ (document.getElementById("vimma-notice")).textContent ===
           "restart cancelled",
@@ -295,14 +292,14 @@ add_task(async function the_restart_question_says_what_a_restart_loses() {
       browser.focus();
       await checkAndReplace();
       UpdateUi._sync();
-      await until(lineShown, "the restart question shows");
+      await waitUntil(lineShown, "the restart question shows");
       Assert.equal(
         lineText(),
         "Security update 9.9.9 is ready. Restart now? Tabs will not come back. (y/N)",
       );
-      await until(armed, "armed");
+      await waitUntil(armed, "armed");
       EventUtils.synthesizeKey("n");
-      await until(() => !lineShown(), "n closes it");
+      await waitUntil(() => !lineShown(), "n closes it");
     });
     await SpecialPowers.popPrefEnv();
 
@@ -311,7 +308,7 @@ add_task(async function the_restart_question_says_what_a_restart_loses() {
     await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
       browser.focus();
       UpdateUi._sync();
-      await until(lineShown, "asked again in a new session");
+      await waitUntil(lineShown, "asked again in a new session");
       Assert.equal(
         lineText(),
         "Security update 9.9.9 is ready. Restart now? Tabs come back. (y/N)",
@@ -321,14 +318,14 @@ add_task(async function the_restart_question_says_what_a_restart_loses() {
       browser.focus();
       try {
         UpdateUi._sync();
-        await until(lineShown, "the line is back once the window is in front");
-        await until(armed, "armed");
+        await waitUntil(lineShown, "the line is back once the window is in front");
+        await waitUntil(armed, "armed");
         EventUtils.synthesizeKey("y");
-        await until(() => yN()?.hidden === false, "the y/N about the private tab");
+        await waitUntil(() => yN()?.hidden === false, "the y/N about the private tab");
         Assert.equal(yNText(), "Restart Vimma? 1 private tab will close. (y/N)");
         Assert.equal(restarts, 0, "nothing restarts before that answer");
         EventUtils.synthesizeKey("n");
-        await until(() => yN()?.hidden !== false, "n closes it");
+        await waitUntil(() => yN()?.hidden !== false, "n closes it");
         Assert.equal(restarts, 0, "n keeps the private tab");
       } finally {
         await BrowserTestUtils.closeWindow(priv2);
@@ -347,7 +344,10 @@ add_task(async function an_ordinary_replaced_update_asks_nothing() {
   await BrowserTestUtils.withNewTab("https://example.com/", async (browser) => {
     browser.focus();
     await checkAndReplace();
-    await until(() => segment()?.textContent === "⇡ 9.9.9 on restart", "the status bar says so");
+    await waitUntil(
+      () => segment()?.textContent === "⇡ 9.9.9 on restart",
+      "the status bar says so",
+    );
     await new Promise((resolve) => setTimeout(resolve, 2000));
     UpdateUi._sync();
     Assert.ok(!UpdateUi.isOpen(window), "only a security update asks to restart");
@@ -363,7 +363,7 @@ add_task(async function update_command_says_restart_once_replaced() {
   Assert.equal(info.offer.steps.commands.length, 0, "nothing left to run");
   Assert.ok(info.offer.steps.text.includes("Restart Vimma"), info.offer.steps.text);
   await BrowserTestUtils.withNewTab("about:vimma#updates", async (browser) => {
-    await until(
+    await waitUntil(
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
@@ -389,7 +389,7 @@ add_task(async function a_wrong_hash_leaves_the_file_alone() {
   const info = /** @type {AppImageRefusal} */ (await VimmaUpdates.describe());
   Assert.equal(info.appImage.reason, "the AppImage's SHA-512 does not match the signed manifest");
   Assert.ok(info.offer.steps.commands[0].includes("sha512sum -c"), "the steps to do it by hand");
-  await until(() => segment()?.textContent === "⇡ 9.9.9 available", "an offer, not staged");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "an offer, not staged");
 });
 
 add_task(async function a_larger_download_than_signed_is_refused() {

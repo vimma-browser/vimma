@@ -9,6 +9,7 @@
 // gives only its base colours; with forced colours Firefox's own colours stay.
 
 /* global windowGlobalOf -- from head.js */
+/* global waitUntil -- from head.js */
 
 "use strict";
 
@@ -139,11 +140,6 @@ function nearly(actual, expected, msg) {
   Assert.ok(ok, `${msg} (${actual}, expected ${expected})`);
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * A tab's find bar, made on first use. It changes nothing at run time: getFindBar resolves with
  * null only for a tab that closed meanwhile, and the reads that follow throw on that.
@@ -172,7 +168,7 @@ async function assertFindBar(label, tab) {
   const findbar = await findBarOf(tab);
   findbar.setAttribute("noanim", "true");
   findbar.open();
-  await until(() => !findbar.hidden && findbar.getBoundingClientRect().height > 20, "find bar");
+  await waitUntil(() => !findbar.hidden && findbar.getBoundingClientRect().height > 20, "find bar");
   const surface = tokenColour("--vimma-bg-dark");
   Assert.equal(backdrop(findbar), surface, `${label}: the find bar is on --vimma-bg-dark`);
   Assert.equal(style(findbar).color, tokenColour("--vimma-fg"), `${label}: its text is --vimma-fg`);
@@ -194,7 +190,7 @@ async function assertFindBar(label, tab) {
 
   // The same bar as `/` opens it: a floating prompt framed like a picker (picker.css).
   openPrompt(findbar);
-  await until(() => !findbar.hidden && findbar.getBoundingClientRect().height > 20, "prompt");
+  await waitUntil(() => !findbar.hidden && findbar.getBoundingClientRect().height > 20, "prompt");
   for (const side of ["top", "right", "bottom", "left"]) {
     Assert.equal(
       style(findbar).getPropertyValue(`border-${side}-color`),
@@ -270,7 +266,7 @@ async function assertMenus(label) {
 
   const menubar = /** @type {Element} */ (document.getElementById("toolbar-menubar"));
   setToolbarVisibility(menubar, true, false, false);
-  await until(() => menubar.checkVisibility(), `${label}: the menu bar shows`);
+  await waitUntil(() => menubar.checkVisibility(), `${label}: the menu bar shows`);
   Assert.equal(
     backdrop(menubar),
     tokenColour("--vimma-bg-dark"),
@@ -436,7 +432,10 @@ add_task(async function firefox_surfaces_follow_the_theme() {
 
   for (const appearance of ["dark", "light"]) {
     Services.prefs.setStringPref(APPEARANCE_PREF, appearance);
-    await until(() => token("--vimma-color-scheme") === appearance, `the palette is ${appearance}`);
+    await waitUntil(
+      () => token("--vimma-color-scheme") === appearance,
+      `the palette is ${appearance}`,
+    );
     await assertSurfacesFollowTheTheme(`vimma ${appearance}`, tab);
   }
   Services.prefs.clearUserPref(APPEARANCE_PREF);
@@ -448,7 +447,7 @@ add_task(async function firefox_surfaces_follow_the_theme() {
       ["vimma.theme.omarchyPath", themeDir],
     ],
   });
-  await until(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
+  await waitUntil(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
   await assertSurfacesFollowTheTheme("Omarchy, base colours only", tab);
   await SpecialPowers.popPrefEnv();
 
@@ -462,7 +461,7 @@ add_task(async function high_contrast_keeps_firefox_colours() {
   await SpecialPowers.pushPrefEnv({ set: [["ui.useAccessibilityTheme", 1]] });
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:preferences");
   const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
-  await until(
+  await waitUntil(
     () =>
       matchMedia("(prefers-contrast)").matches &&
       /** @type {Window} */ (doc.defaultView).matchMedia("(prefers-contrast)").matches,
@@ -480,7 +479,7 @@ add_task(async function high_contrast_keeps_firefox_colours() {
   const findbar = await findBarOf(tab);
   findbar.setAttribute("noanim", "true");
   findbar.open();
-  await until(() => !findbar.hidden, "find bar");
+  await waitUntil(() => !findbar.hidden, "find bar");
   Assert.notEqual(
     backdrop(findbar),
     tokenColour("--vimma-bg-dark"),

@@ -14,6 +14,7 @@
 "use strict";
 
 /* global NetUtil -- the browser-chrome harness (browser-test.js) */
+/* global waitUntil -- from head.js */
 
 const { VimmaUpdates } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
@@ -44,11 +45,6 @@ let stranger;
 let serial = Number(
   new Date(Date.now() + 6 * 3600 * 1000).toISOString().replace(/\D/g, "").slice(0, 14),
 );
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 async function makeKey() {
   const pair = await crypto.subtle.generateKey(
@@ -460,9 +456,9 @@ add_task(async function a_staged_update_shows_on_restart() {
   await serve(await manifest());
   await VimmaUpdates.check();
   stageAs("pending");
-  await until(() => segment()?.textContent === "⇡ 9.9.9 available", "downloading");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "downloading");
   stageAs("staged");
-  await until(() => segment()?.textContent === "⇡ 9.9.9 on restart", "staged: on restart");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 on restart", "staged: on restart");
   Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)");
   const info = /** @type {FirefoxOffer} */ (await VimmaUpdates.describe());
   Assert.deepEqual(info.firefox, { stage: "staged", canApply: true });
@@ -472,7 +468,7 @@ add_task(async function a_staged_update_shows_on_restart() {
   );
   Assert.deepEqual(info.offer.steps.commands, [], "nothing to run");
   await BrowserTestUtils.withNewTab("about:vimma#updates", async (browser) => {
-    await until(
+    await waitUntil(
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
@@ -500,20 +496,20 @@ add_task(async function a_staged_security_update_asks_to_restart() {
       browser.focus();
       await VimmaUpdates.check();
       stageAs("staged");
-      await until(
+      await waitUntil(
         () => segment()?.textContent === "⇡ 9.9.9 security: :restart",
         "a staged security update in the error colour, naming :restart",
       );
       Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-error)");
       UpdateUi._sync();
-      await until(lineShown, "the restart question shows once no key came for a moment");
+      await waitUntil(lineShown, "the restart question shows once no key came for a moment");
       Assert.equal(
         lineText(),
         "Security update 9.9.9 is ready. Restart now? Tabs come back. (y/N)",
       );
-      await until(armed, "armed after the delay");
+      await waitUntil(armed, "armed after the delay");
       EventUtils.synthesizeKey("n");
-      await until(() => !lineShown(), "n closes it");
+      await waitUntil(() => !lineShown(), "n closes it");
     });
   } finally {
     UpdateUi._reset();
@@ -526,7 +522,7 @@ add_task(async function a_tarball_vimma_cannot_write_gets_its_owners_steps() {
   fake.canApply = false;
   await serve(await manifest());
   await VimmaUpdates.check();
-  await until(() => segment()?.textContent === "⇡ 9.9.9 available", "offered");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "offered");
   const info = /** @type {FirefoxOffer} */ (await VimmaUpdates.describe());
   Assert.ok(info.offer.steps.text.startsWith("Vimma cannot write "), info.offer.steps.text);
   Assert.equal(info.firefox.canApply, false);
@@ -567,10 +563,10 @@ add_task(async function a_real_download_is_shown_on_restart() {
     );
     const r = await VimmaUpdates.check({ asked: true });
     Assert.equal(r.outcome, "offer", r.reason ?? "");
-    await until(() => VimmaUpdates.status().stage === "staged", "Firefox's update is pending");
+    await waitUntil(() => VimmaUpdates.status().stage === "staged", "Firefox's update is pending");
     Assert.equal(aus.currentState, Ci.nsIApplicationUpdateService.STATE_PENDING);
     Assert.equal((await um.getReadyUpdate())?.buildID, "20991231000000", "the verified build");
-    await until(
+    await waitUntil(
       () => segment()?.textContent === "⇡ 9.9.9 security: :restart",
       "the status bar says to restart",
     );
@@ -598,7 +594,7 @@ add_task(async function a_real_download_under_way_holds_the_next_check() {
     await serve(await manifest({ patch: `${HOST}?held` }));
     const r = await VimmaUpdates.check({ asked: true });
     Assert.equal(r.outcome, "offer", r.reason ?? "");
-    await until(() => um.internal.downloadingUpdate, "Firefox downloads the update");
+    await waitUntil(() => um.internal.downloadingUpdate, "Firefox downloads the update");
     Assert.equal(um.internal.readyUpdate, null, "sanity: no update is ready yet");
     const before = (await requests()).length;
     await VimmaUpdates.check({ asked: true });

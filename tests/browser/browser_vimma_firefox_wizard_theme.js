@@ -12,6 +12,7 @@
 // harness's time limit for a file on a two-CPU runner.
 
 /* global contextOf -- from head.js */
+/* global waitUntil -- from head.js */
 
 "use strict";
 
@@ -129,11 +130,6 @@ function nearly(actual, expected, msg) {
   Assert.ok(ok, `${msg} (${actual}, expected ${expected})`);
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * Opens the import wizard as `:firefox cmd_file_importFromAnotherBrowser` does, with only
  * Firefox's test migrator and two of its profiles: the wizard never reads the browsers installed
@@ -211,7 +207,7 @@ async function openWizard() {
     const selector = /** @type {MigrationWizardSelector} */ (
       shadow.querySelector("#browser-profile-selector")
     );
-    await until(
+    await waitUntil(
       () =>
         selector.selectedPanelItem?.profile?.id === InternalTestingProfileMigrator.testProfile.id,
       "the wizard picked the first browser",
@@ -258,7 +254,7 @@ async function assertWizard(label, w) {
   const { tab, dialog, shadow, selector } = w;
   // The page follows a theme change once its token sheet is swapped: wait for its canvas.
   const root = /** @type {Element} */ (dialog.ownerDocument.documentElement);
-  await until(
+  await waitUntil(
     () => colourVar(root, "--background-color-canvas") === tokenColour("--vimma-bg"),
     `${label}: Settings has the theme`,
   );
@@ -367,7 +363,7 @@ add_task(async function import_wizard_follows_the_theme() {
   try {
     for (const appearance of ["dark", "light"]) {
       Services.prefs.setStringPref(APPEARANCE_PREF, appearance);
-      await until(
+      await waitUntil(
         () => token("--vimma-color-scheme") === appearance,
         `the palette is ${appearance}`,
       );
@@ -383,7 +379,10 @@ add_task(async function import_wizard_follows_the_theme() {
       ],
     });
     try {
-      await until(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
+      await waitUntil(
+        () => token("--vimma-bg") === "#1c1e26",
+        "the base-only Omarchy theme applies",
+      );
       await assertWizard("Omarchy, base colours only", w);
     } finally {
       await SpecialPowers.popPrefEnv();
@@ -393,11 +392,11 @@ add_task(async function import_wizard_follows_the_theme() {
     // root keeps the one sheet, and the list its colours.
     const sheets = w.shadow.adoptedStyleSheets.length;
     w.dialog.close();
-    await until(() => !w.dialog.open, "the wizard closed");
+    await waitUntil(() => !w.dialog.open, "the wizard closed");
     await /** @type {PreferencesWindow} */ (
       w.doc.defaultView
     ).gMainPane.showMigrationWizardDialog();
-    await until(() => w.dialog.open, "the wizard opened again");
+    await waitUntil(() => w.dialog.open, "the wizard opened again");
     Assert.equal(w.shadow.adoptedStyleSheets.length, sheets, "reopened: no second sheet");
     await assertWizard("vimma, reopened", w);
   } finally {
@@ -411,7 +410,7 @@ add_task(async function high_contrast_keeps_the_wizards_colours() {
   await SpecialPowers.pushPrefEnv({ set: [["ui.useAccessibilityTheme", 1]] });
   const w = await openWizard();
   try {
-    await until(
+    await waitUntil(
       () => /** @type {Window} */ (w.doc.defaultView).matchMedia("(prefers-contrast)").matches,
       "high contrast is on in the page",
     );

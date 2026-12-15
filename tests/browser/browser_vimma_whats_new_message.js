@@ -9,6 +9,8 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine -- from head.js */
+
 const { WhatsNew } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/updates/WhatsNew.sys.mjs",
 );
@@ -56,9 +58,6 @@ const NOTES = {
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-whats-new-message-${Date.now()}`);
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
-
 /** @param {Window} [win] */
 const notice = (win = window) =>
   /** @type {HTMLElement | null} */ (win.document.getElementById("vimma-notice"));
@@ -67,13 +66,6 @@ const shown = (win = window) => {
   const n = notice(win);
   return n?.matches(":popover-open") ? (n.textContent ?? "") : "";
 };
-
-/** `:`, the line, Enter. @param {string} line */
-function runCommand(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
 
 /**
  * A first start of `running` with these prefs, as after a restart; looks at once whether the
@@ -150,12 +142,12 @@ add_task(async function by_default_no_message_shows_or_is_recorded() {
   // update to 0.3.1 counts one release, not the two since 0.2.7.
   await startWith({ running: "0.3.0", seen: "0.2.7" });
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-  runCommand("whatsnew");
+  await runCommandLine("whatsnew");
   BrowserTestUtils.removeTab(await opened);
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.0", "the page recorded the running one");
   await SpecialPowers.popPrefEnv();
   await startWith({ running: "0.3.1", seen: Services.prefs.getStringPref(SEEN) });
-  await until(() => shown().includes(":whatsnew"), "turned on later, the message shows");
+  await waitUntil(() => shown().includes(":whatsnew"), "turned on later, the message shows");
   Assert.equal(
     shown(),
     "Vimma 0.3.1 · :whatsnew shows what changed",
@@ -166,7 +158,7 @@ add_task(async function by_default_no_message_shows_or_is_recorded() {
 add_task(async function after_an_update_one_message_names_the_version_and_the_count() {
   const focused = document.activeElement;
   await startWith({ seen: "0.2.7" });
-  await until(() => shown().includes(":whatsnew"), "behaviour 3: the message shows");
+  await waitUntil(() => shown().includes(":whatsnew"), "behaviour 3: the message shows");
   Assert.equal(
     shown(),
     "Vimma 0.3.1 · :whatsnew shows what changed in 2 releases",
@@ -177,9 +169,9 @@ add_task(async function after_an_update_one_message_names_the_version_and_the_co
 
   // :whatsnew still groups the releases since the version seen before the message.
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-  runCommand("whatsnew");
+  await runCommandLine("whatsnew");
   const tab = await opened;
-  await until(
+  await waitUntil(
     () => tab.linkedBrowser.contentDocument?.documentElement?.dataset.ready === "true",
     "the page drew its notes",
   );
@@ -199,16 +191,16 @@ add_task(async function an_update_with_nothing_to_tell_keeps_the_seen_version() 
   await noMessage("decision 10: no hand-written line, no message");
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.2.7", "the next message counts it too");
   await startWith({ running: "0.3.1", seen: "0.2.7" });
-  await until(() => shown().includes("in 2 releases"), "the next update counts both releases");
+  await waitUntil(() => shown().includes("in 2 releases"), "the next update counts both releases");
 });
 
 add_task(async function a_profile_from_before_the_feature_is_told_once_without_a_count() {
   await startWith({ seen: null });
-  await until(() => shown().includes(":whatsnew"), "behaviour 10: the message shows");
+  await waitUntil(() => shown().includes(":whatsnew"), "behaviour 10: the message shows");
   Assert.equal(shown(), "Vimma 0.3.1 · :whatsnew shows what changed", "no count");
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "the running version is seen");
   await startWith({ seen: "garbled" });
-  await until(() => shown().includes(":whatsnew"), "an unparsable seen version counts as none");
+  await waitUntil(() => shown().includes(":whatsnew"), "an unparsable seen version counts as none");
 });
 
 add_task(async function a_new_profile_records_silently() {
@@ -240,7 +232,7 @@ add_task(async function an_existing_profile_with_the_first_run_signal_off_is_tol
   handler.firstRunProfile = false;
   try {
     await startWith({ seen: null, newProfile: null });
-    await until(() => shown().includes(":whatsnew"), "a milestone and no first run: not new");
+    await waitUntil(() => shown().includes(":whatsnew"), "a milestone and no first run: not new");
   } finally {
     handler.firstRunProfile = firstRun;
   }
@@ -282,7 +274,7 @@ add_task(async function whats_new_false_stops_the_message_and_whatsnew_still_wor
     await noMessage("behaviour 7: no message");
     Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "still recorded");
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-    runCommand("whatsnew");
+    await runCommandLine("whatsnew");
     BrowserTestUtils.removeTab(await opened);
   } finally {
     await ConfigHost.reload();
@@ -297,7 +289,7 @@ add_task(async function turned_off_while_a_message_waits_it_is_recorded_instead(
   try {
     await SimpleTest.promiseFocus(priv);
     await startWith({ seen: "0.2.7" });
-    await until(() => WhatsNew.message() !== null, "the message waits for a normal window");
+    await waitUntil(() => WhatsNew.message() !== null, "the message waits for a normal window");
     await IOUtils.writeUTF8(file, "[updates]\nwhats_new = false\n");
     await ConfigHost.reload(file);
     Assert.equal(WhatsNew.message(), null, "it no longer waits");
@@ -321,7 +313,7 @@ add_task(async function a_private_window_shows_nothing_and_the_message_waits() {
     await BrowserTestUtils.closeWindow(priv);
   }
   await SimpleTest.promiseFocus(window);
-  await until(() => shown().includes(":whatsnew"), "it shows in the normal window in front");
+  await waitUntil(() => shown().includes(":whatsnew"), "it shows in the normal window in front");
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "and is recorded then");
 });
 
@@ -331,12 +323,12 @@ add_task(async function the_message_waits_while_the_agent_workspace_is_shown() {
   const first = /** @type {ContainedWorkspace} */ (WorkspaceStore.definitions.workspaces[0]);
   try {
     ww.switchTo({ id: agent.id });
-    await until(() => ww.model.active === agent.id, "the agent workspace is shown");
+    await waitUntil(() => ww.model.active === agent.id, "the agent workspace is shown");
     await startWith({ seen: "0.2.7" });
     await noMessage("decision 14: no message over the agent workspace");
     Assert.equal(Services.prefs.getStringPref(SEEN), "0.2.7", "nothing recorded yet");
     ww.switchTo({ id: first.id });
-    await until(() => shown().includes(":whatsnew"), "it shows once a user workspace is shown");
+    await waitUntil(() => shown().includes(":whatsnew"), "it shows once a user workspace is shown");
     Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "and is recorded then");
   } finally {
     if (ww.model.active !== first.id) ww.switchTo({ id: first.id });

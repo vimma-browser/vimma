@@ -11,6 +11,7 @@
 
 /* global PopupNotifications, SitePermissions -- browser window globals (browser.js) */
 /* global focusContent -- from head.js */
+/* global waitUntil -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -105,11 +106,6 @@ function backdrop(/** @type {Element} */ el) {
   return "none";
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * The bar, the field, the suggestions, the identity and a permission prompt are in the theme.
  * @param {string} label  which theme
@@ -138,15 +134,15 @@ async function assertToolbarFollowsTheTheme(label, tab) {
 
   // Hidden: the minimal bar while typing, and the suggestions under it.
   Services.prefs.setBoolPref(PREF, true);
-  await until(() => !navBar.checkVisibility(VISIBLE), `${label}: hidden`);
+  await waitUntil(() => !navBar.checkVisibility(VISIBLE), `${label}: hidden`);
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("I", { shiftKey: true });
-  await until(() => gURLBar.focused, `${label}: I`);
+  await waitUntil(() => gURLBar.focused, `${label}: I`);
   EventUtils.sendString("about:");
   // The heuristic row comes first, selected; the about: pages come in later. Wait for one, so
   // the plain-row checks below always run (#893). A row left from the last query is [stale]
   // until the view removes it, so it does not count.
-  await until(
+  await waitUntil(
     () =>
       gURLBar.view.isOpen &&
       !!gURLBar.querySelector(".urlbarView-row[selected]") &&
@@ -181,7 +177,7 @@ async function assertToolbarFollowsTheTheme(label, tab) {
     EventUtils.synthesizeKey("KEY_Escape");
     await new Promise((r) => requestAnimationFrame(r));
   }
-  await until(() => !gURLBar.focused, `${label}: Esc leaves the URL bar`);
+  await waitUntil(() => !gURLBar.focused, `${label}: Esc leaves the URL bar`);
 
   // A permission prompt, its panel and its buttons.
   const panel = PopupNotifications.panel;
@@ -226,7 +222,7 @@ async function assertToolbarFollowsTheTheme(label, tab) {
   await hidden;
   SitePermissions.removeFromPrincipal(tab.linkedBrowser.contentPrincipal, "geo", tab.linkedBrowser);
   Services.prefs.setBoolPref(PREF, false);
-  await until(() => navBar.checkVisibility(VISIBLE), `${label}: shown again`);
+  await waitUntil(() => navBar.checkVisibility(VISIBLE), `${label}: shown again`);
 }
 
 add_task(async function the_toolbar_follows_the_theme() {
@@ -247,11 +243,14 @@ add_task(async function the_toolbar_follows_the_theme() {
   Services.prefs.setBoolPref(PREF, false);
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PLAIN);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
 
   for (const appearance of ["dark", "light"]) {
     Services.prefs.setStringPref(APPEARANCE_PREF, appearance);
-    await until(() => token("--vimma-color-scheme") === appearance, `the palette is ${appearance}`);
+    await waitUntil(
+      () => token("--vimma-color-scheme") === appearance,
+      `the palette is ${appearance}`,
+    );
     await assertToolbarFollowsTheTheme(`vimma ${appearance}`, tab);
   }
   Services.prefs.clearUserPref(APPEARANCE_PREF);
@@ -263,7 +262,7 @@ add_task(async function the_toolbar_follows_the_theme() {
       ["vimma.theme.omarchyPath", themeDir],
     ],
   });
-  await until(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
+  await waitUntil(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
   await assertToolbarFollowsTheTheme("Omarchy, base colours only", tab);
   await SpecialPowers.popPrefEnv();
 

@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, waitForNotice -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -23,14 +23,9 @@ const { ConfigHost } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.org/";
-const NOTICE_ID = "vimma-notice";
 const RULE = (/** @type {string} */ domain, /** @type {string} */ ws) =>
   `[[routes]]\ndomain = "${domain}"\nworkspace = "${ws}"\n`;
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
 /** The domains of the rules in force, in order. */
 const domains = () => WorkspaceRouter.routes.map((r) => r.domain?.host ?? r.url ?? r.app);
 /** @param {string} path */
@@ -94,24 +89,6 @@ async function mkfifo(path) {
     const args = ["-c", "import os,sys; os.mkfifo(sys.argv[1], 0o600)", path];
     proc.runAsync(args, args.length, { observe: resolve });
   });
-}
-
-/**
- * `:line` Enter in `win`'s selected page, in normal mode.
- * @param {string} line
- * @param {BrowserWindow} [win]
- */
-async function runCommand(line, win = window) {
-  const browser = win.gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  // focusContent checks this test's own window; another window's page is focused alone.
-  if (win === window) await focusContent(browser);
-  else await SimpleTest.promiseFocus(browser);
-  const el = win.document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
 }
 
 /** @type {string} */
@@ -178,7 +155,7 @@ add_task(async function a_broken_routes_toml_keeps_the_last_good_routes_and_conf
     Assert.equal(error?.line, 4, "at its line");
     Assert.equal(ConfigHost.config?.panel.numbers, "relative", "config.toml's change applies");
     const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
-    await until(
+    await waitUntil(
       () => bar.textContent?.includes("routes.toml:4"),
       "the status bar shows routes.toml:<line>",
     );
@@ -282,9 +259,9 @@ add_task(async function an_edit_of_routes_toml_applies_on_the_poll_and_on_source
     await SpecialPowers.pushPrefEnv({ set: [["vimma.config.pollMs", 100]] });
     try {
       await IOUtils.writeUTF8(paths.routes, RULE("polled.example", "w"));
-      await until(() => domains().join() === "polled.example", "a new routes.toml applies");
+      await waitUntil(() => domains().join() === "polled.example", "a new routes.toml applies");
       await IOUtils.writeUTF8(paths.routes, RULE("polled.example", "w") + RULE("two.example", "w"));
-      await until(() => domains().length === 2, "an edit applies on the poll");
+      await waitUntil(() => domains().length === 2, "an edit applies on the poll");
     } finally {
       await SpecialPowers.popPrefEnv();
     }
@@ -315,11 +292,8 @@ add_task(async function source_file_keeps_routes_toml() {
 add_task(async function route_add_appends_to_the_routes_file_and_names_it() {
   await withConfig({}, async (paths) => {
     await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
-    await runCommand(`route add ${workspace}`);
-    await until(
-      () => noticeText() === `added: example.org → "${workspace}" (config.toml)`,
-      "without routes.toml, config.toml is the routes file",
-    );
+    await runCommandLine(`route add ${workspace}`);
+    await waitForNotice(`added: example.org → "${workspace}" (config.toml)`);
     Assert.equal(
       await IOUtils.readUTF8(paths.config),
       `schema = 2\n\n${RULE("example.org", workspace)}`,
@@ -331,11 +305,8 @@ add_task(async function route_add_appends_to_the_routes_file_and_names_it() {
     await ConfigHost.reload();
     await IOUtils.writeUTF8(paths.config, "schema = 2\n");
     await ConfigHost.reload();
-    await runCommand(`route add ${workspace}`);
-    await until(
-      () => noticeText() === `added: example.org → "${workspace}" (routes.toml)`,
-      "with routes.toml, the notice names it",
-    );
+    await runCommandLine(`route add ${workspace}`);
+    await waitForNotice(`added: example.org → "${workspace}" (routes.toml)`);
     Assert.equal(
       await IOUtils.readUTF8(paths.routes),
       `${RULE("example.net", workspace)}\n${RULE("example.org", workspace)}`,
@@ -430,11 +401,8 @@ add_task(async function route_add_in_a_private_window_writes_nothing() {
       await SimpleTest.promiseFocus(win);
       BrowserTestUtils.startLoadingURIString(win.gBrowser.selectedBrowser, PAGE);
       await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser);
-      await runCommand(`route add ${workspace}`, win);
-      await until(
-        () => noticeText(win) === "no workspaces in this window",
-        "a private window has no workspaces to route to",
-      );
+      await runCommandLine(`route add ${workspace}`, win);
+      await waitForNotice("no workspaces in this window", win);
       Assert.ok(!(await exists(paths.routes)), "no routes.toml");
       Assert.equal(await IOUtils.readUTF8(paths.config), "schema = 2\n", "config.toml as it was");
     } finally {
@@ -447,7 +415,7 @@ add_task(async function about_vimma_shows_each_rules_file_and_line() {
   await withConfig({ routes: `# mine\n\n${RULE("b.example", workspace)}` }, async (paths) => {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma#routes");
     const doc = () => /** @type {Document} */ (tab.linkedBrowser.contentDocument);
-    await until(() => doc()?.documentElement?.dataset.ready === "true", "about:vimma rendered");
+    await waitUntil(() => doc()?.documentElement?.dataset.ready === "true", "about:vimma rendered");
     const cell = () => doc().querySelector("#routes tbody tr td")?.textContent;
     Assert.equal(cell(), "1 · routes.toml:3", "the rule's number, file and line");
     BrowserTestUtils.removeTab(tab);
@@ -456,7 +424,7 @@ add_task(async function about_vimma_shows_each_rules_file_and_line() {
     await ConfigHost.reload();
     const empty = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma#routes");
     const emptyDoc = /** @type {Document} */ (empty.linkedBrowser.contentDocument);
-    await until(() => emptyDoc.documentElement?.dataset.ready === "true", "rendered again");
+    await waitUntil(() => emptyDoc.documentElement?.dataset.ready === "true", "rendered again");
     Assert.ok(
       emptyDoc.getElementById("routes")?.textContent?.includes("No [[routes]] in routes.toml."),
       "with no rules it names the routes file",

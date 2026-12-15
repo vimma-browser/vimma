@@ -13,6 +13,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, waitForNotice -- from head.js */
 /* global installFixtureAddon, fixturePopupFocused, focusWindowContent -- from head_vimma_extensions.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_extensions.js", this);
@@ -26,7 +27,6 @@ const { addonCommandRecords } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 const COMMANDS_ID = "vimma-command-picker";
 const ADDONS_ID = "vimma-addon-picker";
 
@@ -44,16 +44,6 @@ let alpha;
 let beta;
 /** @type {MozTabbrowserTab} */
 let tab;
-
-/**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 /** @param {string} id @param {Window} [win] */
 const dialog = (id, win = window) =>
@@ -82,8 +72,6 @@ const selectedId = (id, win = window) =>
   /** @type {HTMLElement | null} */ (
     dialog(id, win)?.querySelector("[role=option][aria-selected=true]")
   )?.dataset.id;
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
 /** @param {BrowserWindow} [win] */
 const hostState = (win = window) => /** @type {HostState} */ (VimmaHost._state(win));
 
@@ -124,18 +112,16 @@ async function focusPage(inTab = tab, win = window) {
     if (isOpen(id, win)) EventUtils.synthesizeKey("KEY_Escape", {}, win);
   }
   win.gBrowser.selectedTab = inTab;
-  await until(() => !inTab.linkedBrowser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !inTab.linkedBrowser.webProgress?.isLoadingDocument, "the page has loaded");
   if (win === window) await focusContent(inTab.linkedBrowser);
   else await focusWindowContent(inTab.linkedBrowser);
   hostState(win).notice.hide();
 }
 
-/** `:addoncommands`, typed, waiting for the picker. @param {Window} [win] */
+/** `:addoncommands`, run, waiting for the picker. @param {BrowserWindow} [win] */
 async function openCommands(win = window) {
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString("addoncommands", win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-  await until(() => commandsOpen(win), ":addoncommands opens the command picker");
+  await runCommandLine("addoncommands", win);
+  await waitUntil(() => commandsOpen(win), ":addoncommands opens the command picker");
 }
 
 /**
@@ -149,7 +135,7 @@ async function select(pickerId, query, id, win = window) {
   EventUtils.synthesizeKey("/", {}, win);
   EventUtils.sendString(query, win);
   EventUtils.synthesizeKey("KEY_Escape", {}, win);
-  await until(() => selectedId(pickerId, win) === id, `"${query}" selects ${id}`);
+  await waitUntil(() => selectedId(pickerId, win) === id, `"${query}" selects ${id}`);
   Assert.ok(isOpen(pickerId, win), "Esc in the filter keeps the picker open");
 }
 
@@ -157,7 +143,7 @@ async function select(pickerId, query, id, win = window) {
 async function openAddons() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("e");
-  await until(() => isOpen(ADDONS_ID), "ctrl+b e opens the add-on picker");
+  await waitUntil(() => isOpen(ADDONS_ID), "ctrl+b e opens the add-on picker");
 }
 
 const addonHint = () => dialog(ADDONS_ID)?.querySelector(".vimma-picker-hint")?.textContent ?? "";
@@ -198,7 +184,7 @@ add_task(async function the_picker_lists_every_command_of_enabled_add_ons() {
   Assert.notEqual(selectedId(COMMANDS_ID), first, "j moves");
   Assert.ok(commandsOpen(), "and keeps it open");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !commandsOpen(), "Esc closes");
+  await waitUntil(() => !commandsOpen(), "Esc closes");
   Assert.equal(document.activeElement, tab.linkedBrowser, "focus is back on the page");
 });
 
@@ -224,18 +210,18 @@ add_task(async function enter_on_the_button_row_opens_the_popup() {
   const ready = alpha.ext.awaitMessage("popup-ready");
   EventUtils.synthesizeKey("KEY_Enter");
   await ready;
-  await until(() => fixturePopupFocused(), "focus is inside the popup");
+  await waitUntil(() => fixturePopupFocused(), "focus is inside the popup");
   const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
   EventUtils.synthesizeKey("KEY_Escape");
   await hidden;
-  await until(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
 });
 
 // Decision 11: Vimma keeps its own binding of the chord, and the picker still runs the command.
 add_task(async function a_shortcut_on_a_vimma_chord_is_marked_and_runs() {
   await focusPage();
   EventUtils.synthesizeKey("l", { accelKey: true });
-  await until(() => gURLBar.focused, "the chord is still Vimma's focus_urlbar");
+  await waitUntil(() => gURLBar.focused, "the chord is still Vimma's focus_urlbar");
   await focusPage();
   await openCommands();
   await select(COMMANDS_ID, "taken", `${ALPHA.id}/taken`);
@@ -263,7 +249,7 @@ add_task(async function c_in_the_add_on_picker_lists_that_add_ons_commands() {
   Assert.ok(addonHint().includes("c commands"), "the hint names c");
   await select(ADDONS_ID, "beta", BETA.id);
   EventUtils.synthesizeKey("c");
-  await until(() => commandsOpen(), "c opens the command picker");
+  await waitUntil(() => commandsOpen(), "c opens the command picker");
   Assert.ok(!isOpen(ADDONS_ID), "in place of the add-on picker");
   Assert.deepEqual(
     rows().map((r) => r.dataset.id),
@@ -292,19 +278,16 @@ add_task(async function c_in_the_add_on_picker_lists_that_add_ons_commands() {
   await openAddons();
   await select(ADDONS_ID, "plain", PLAIN.id);
   EventUtils.synthesizeKey("c");
-  await until(() => noticeText() === `${PLAIN.name} has no commands`, "says it has none");
+  await waitForNotice(`${PLAIN.name} has no commands`);
   Assert.ok(isOpen(ADDONS_ID) && !commandsOpen(), "the add-on picker stays open");
   await focusPage();
   await openAddons();
   await select(ADDONS_ID, "off", OFF.id);
   EventUtils.synthesizeKey("c");
-  await until(
-    () => noticeText() === `${OFF.name} is disabled (x in ctrl+b e enables it)`,
-    "says it is disabled",
-  );
+  await waitForNotice(`${OFF.name} is disabled (x in ctrl+b e enables it)`);
   Assert.ok(isOpen(ADDONS_ID) && !commandsOpen(), "the add-on picker stays open");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(ADDONS_ID), "Esc closes it");
+  await waitUntil(() => !isOpen(ADDONS_ID), "Esc closes it");
 });
 
 // Behaviour 13: a private window lists every command, and Enter on one of an add-on not allowed
@@ -334,10 +317,7 @@ add_task(async function a_private_window_lists_every_command_and_refuses_one_not
     );
     await select(COMMANDS_ID, "nokey", `${ALPHA.id}/nokey`, win);
     EventUtils.synthesizeKey("KEY_Enter", {}, win);
-    await until(
-      () => noticeText(win) === `${ALPHA.name} is not allowed in private windows (P in ctrl+b e)`,
-      "Enter says the refusal",
-    );
+    await waitForNotice(`${ALPHA.name} is not allowed in private windows (P in ctrl+b e)`, win);
   } finally {
     await BrowserTestUtils.closeWindow(win);
   }

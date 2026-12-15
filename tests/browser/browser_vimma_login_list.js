@@ -15,6 +15,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, shownNoticeText -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global installFixtureAddon, fixturePopupFocused -- from head_vimma_extensions.js */
 
@@ -37,7 +38,6 @@ const { Passwords } = ChromeUtils.importESModule(
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
 const ROOT = getRootDirectory(gTestPath).replace("chrome://mochitests/content", "");
 const PAGE = `https://example.com${ROOT}file_vimma_login_form.html`;
-const NOTICE_ID = "vimma-notice";
 
 // The table's ids (core page/logins.mjs, LOGIN_MANAGERS).
 const PROTON = { id: "78272b6fa58f4a1abaac99321d503a20@proton.me", name: "Proton Pass" };
@@ -51,13 +51,6 @@ const USERS = ["alice@example.com", "bob@example.com"];
 const mode = (win = window) => VimmaHost.status(win).mode;
 const hints = () => VimmaHost._hints(window);
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
-const noticeText = () => {
-  const el = document.getElementById(NOTICE_ID);
-  return el?.matches(":popover-open") ? (el.textContent ?? "") : "";
-};
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
 
 /**
  * `[passwords] manager` as a read of config.toml applies it.
@@ -266,7 +259,7 @@ async function managerFrame(where, page) {
   const browser = /** @type {XULBrowserElement} */ (bc()?.top.embedderElement);
   /** @type {BrowsingContext | undefined} */
   let frame;
-  await until(() => {
+  await waitUntil(() => {
     frame = bc()?.children.find((c) =>
       /** @type {CanonicalBrowsingContext} */ (c).currentURI?.spec.endsWith(`/${page}`),
     );
@@ -293,7 +286,7 @@ async function openFormInField(query = "") {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}${query}`);
   const browser = tab.linkedBrowser;
   await focusContent(browser);
-  await until(() => mode() === "normal", "the page is in normal mode");
+  await waitUntil(() => mode() === "normal", "the page is in normal mode");
   const r = await SpecialPowers.spawn(browser, [], () => {
     const b = /** @type {Element} */ (
       content.document.getElementById("user")
@@ -301,8 +294,8 @@ async function openFormInField(query = "") {
     return { x: b.x + 20, y: b.y + b.height / 2 };
   });
   EventUtils.synthesizeMouse(browser, r.x, r.y, {}, window);
-  await until(async () => (await pageState(browser)).focused, "the username field has focus");
-  await until(() => mode() === "insert", "the field puts the tab in insert mode");
+  await waitUntil(async () => (await pageState(browser)).focused, "the username field has focus");
+  await waitUntil(() => mode() === "insert", "the field puts the tab in insert mode");
   hostState().notice.hide();
   return tab;
 }
@@ -328,13 +321,14 @@ function drawnLabels() {
  */
 async function pressForLabels() {
   pressTheKey();
-  await until(
-    () => (hints()?.hints.length && drawnLabels().length) || fixturePopupFocused() || noticeText(),
+  await waitUntil(
+    () =>
+      (hints()?.hints.length && drawnLabels().length) || fixturePopupFocused() || shownNoticeText(),
     "the key labels the list, or opens a popup, or says why not",
   );
   Assert.ok(
     hints()?.hints.length,
-    `the key labelled the list (popup: ${fixturePopupFocused()}, notice: "${noticeText()}")`,
+    `the key labelled the list (popup: ${fixturePopupFocused()}, notice: "${shownNoticeText()}")`,
   );
   return /** @type {NonNullable<ReturnType<typeof hints>>} */ (hints());
 }
@@ -374,12 +368,15 @@ add_task(async function the_key_labels_the_managers_list_and_a_label_picks_a_log
   // The lower label is the second login's.
   const second = session.hints.reduce((a, b) => (b.target.rect.y > a.target.rect.y ? b : a));
   for (const c of second.label) EventUtils.synthesizeKey(c);
-  await until(async () => (await pageState(browser)).value === USERS[1], "the entry was pressed");
+  await waitUntil(
+    async () => (await pageState(browser)).value === USERS[1],
+    "the entry was pressed",
+  );
   state = await pageState(browser);
   Assert.equal(state.closed, "picked", "the manager filled the field from its entry");
   Assert.ok(!hints(), "hint mode ended");
   Assert.ok(state.focused, "focus is still in the field");
-  await until(() => mode() === "insert", "the tab is back in insert mode in the field");
+  await waitUntil(() => mode() === "insert", "the tab is back in insert mode in the field");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(proton);
 });
@@ -405,7 +402,10 @@ add_task(async function with_text_filtering_a_letter_is_ignored_and_a_number_pic
     Assert.equal(hints()?.hints.length, USERS.length, "every entry keeps its number");
     const second = session.hints.reduce((a, b) => (b.target.rect.y > a.target.rect.y ? b : a));
     for (const c of second.label) EventUtils.synthesizeKey(c);
-    await until(async () => (await pageState(browser)).value === USERS[1], "the entry was pressed");
+    await waitUntil(
+      async () => (await pageState(browser)).value === USERS[1],
+      "the entry was pressed",
+    );
     BrowserTestUtils.removeTab(tab);
   } finally {
     VimmaHost.configure({ hintFilter: "label" });
@@ -421,7 +421,7 @@ add_task(async function esc_takes_the_labels_away_and_leaves_the_list() {
   await managerFrame(browser, "list.html");
   await pressForLabels();
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !hints(), "Esc ends hint mode");
+  await waitUntil(() => !hints(), "Esc ends hint mode");
   const state = await pageState(browser);
   Assert.equal(state.list, "open", "the page had no Escape: the list stays");
   Assert.ok(state.focused, "and focus stays in the field");
@@ -442,7 +442,10 @@ add_task(async function a_list_of_one_entry_in_its_root_gets_one_label_on_the_en
   const session = await pressForLabels();
   Assert.equal(session.hints.length, 1, "one label, on the entry");
   for (const c of session.hints[0].label) EventUtils.synthesizeKey(c);
-  await until(async () => (await pageState(browser)).value === USERS[0], "the entry was pressed");
+  await waitUntil(
+    async () => (await pageState(browser)).value === USERS[0],
+    "the entry was pressed",
+  );
   Assert.equal((await pageState(browser)).closed, "picked", "the manager filled the field");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(proton);
@@ -463,7 +466,7 @@ add_task(async function rows_that_listen_keep_their_labels_beside_their_buttons(
   Assert.equal(rows.length, USERS.length, "each row has its own label");
   const second = rows.reduce((a, b) => (b.target.rect.y > a.target.rect.y ? b : a));
   for (const c of second.label) EventUtils.synthesizeKey(c);
-  await until(async () => (await pageState(browser)).value === USERS[1], "the row was pressed");
+  await waitUntil(async () => (await pageState(browser)).value === USERS[1], "the row was pressed");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(proton);
 });
@@ -483,7 +486,7 @@ add_task(async function a_list_frame_showing_another_document_is_not_labelled() 
   });
   Assert.equal(before.length, USERS.length, "sanity: the checked document is labelled");
   await SpecialPowers.spawn(list, [], () => content.location.reload());
-  await until(
+  await waitUntil(
     () => list.currentWindowGlobal && list.currentWindowGlobal !== checked,
     "the frame shows another document",
   );
@@ -515,12 +518,15 @@ add_task(async function a_manager_with_a_fill_command_gets_its_list_labelled_too
     "every label is on the list",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !hints(), "Esc ends hint mode");
+  await waitUntil(() => !hints(), "Esc ends hint mode");
   // A second Esc leaves the field, whose list closes on it: the key then runs the command, its
   // first run, so the labelling key ran none.
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(async () => (await pageState(browser)).list === "closed", "the list closed on Esc");
-  await until(() => mode() === "normal", "normal mode");
+  await waitUntil(
+    async () => (await pageState(browser)).list === "closed",
+    "the list closed on Esc",
+  );
+  await waitUntil(() => mode() === "normal", "normal mode");
   const run = bitwarden.command("autofill_login");
   pressTheKey();
   Assert.equal((await run).n, 1, "the labelling key ran no fill command");
@@ -556,7 +562,7 @@ add_task(async function a_list_with_nothing_to_press_runs_the_manager_as_without
   let ready = false;
   proton.ext.awaitMessage("popup-ready").then(() => (ready = true));
   pressTheKey();
-  await until(() => ready && fixturePopupFocused(), "the key opens the manager's popup");
+  await waitUntil(() => ready && fixturePopupFocused(), "the key opens the manager's popup");
   Assert.ok(!hints(), "with no labels");
   const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
   EventUtils.synthesizeKey("KEY_Escape");
@@ -591,13 +597,13 @@ add_task(async function with_no_field_focused_the_list_is_not_labelled() {
   const browser = tab.linkedBrowser;
   await managerFrame(browser, "list.html");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => mode() === "normal", "Esc leaves the field");
-  await until(async () => !(await pageState(browser)).focused, "the field lost focus");
+  await waitUntil(() => mode() === "normal", "Esc leaves the field");
+  await waitUntil(async () => !(await pageState(browser)).focused, "the field lost focus");
   Assert.equal((await pageState(browser)).list, "open", "sanity: this list stays drawn");
   let ready = false;
   proton.ext.awaitMessage("popup-ready").then(() => (ready = true));
   pressTheKey();
-  await until(() => ready && fixturePopupFocused(), "the key opens the manager's popup");
+  await waitUntil(() => ready && fixturePopupFocused(), "the key opens the manager's popup");
   Assert.ok(!hints(), "with no labels");
   const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
   EventUtils.synthesizeKey("KEY_Escape");
@@ -615,10 +621,10 @@ async function openFramedFormInField() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?frame`);
   const browser = tab.linkedBrowser;
   await focusContent(browser);
-  await until(() => mode() === "normal", "normal mode");
+  await waitUntil(() => mode() === "normal", "normal mode");
   /** @type {BrowsingContext | undefined} */
   let found;
-  await until(() => {
+  await waitUntil(() => {
     found = browser.browsingContext?.children.find(
       (c) => /** @type {CanonicalBrowsingContext} */ (c).currentURI?.host === "example.org",
     );
@@ -631,8 +637,8 @@ async function openFramedFormInField() {
   await SpecialPowers.spawn(inner, [], () =>
     /** @type {HTMLElement} */ (content.document.getElementById("user")).focus(),
   );
-  await until(async () => (await pageState(inner)).focused, "the username field has focus");
-  await until(() => mode() === "insert", "the field puts the tab in insert mode");
+  await waitUntil(async () => (await pageState(inner)).focused, "the username field has focus");
+  await waitUntil(() => mode() === "insert", "the field puts the tab in insert mode");
   hostState().notice.hide();
   return { tab, inner };
 }
@@ -651,7 +657,7 @@ add_task(async function a_list_in_the_frame_of_the_field_is_labelled() {
   Assert.ok((await pageState(inner)).focused, "focus stays in the field");
   const first = session.hints.reduce((a, b) => (b.target.rect.y < a.target.rect.y ? b : a));
   for (const c of first.label) EventUtils.synthesizeKey(c);
-  await until(async () => (await pageState(inner)).value === USERS[0], "the entry was pressed");
+  await waitUntil(async () => (await pageState(inner)).value === USERS[0], "the entry was pressed");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(proton);
 });
@@ -673,7 +679,7 @@ add_task(async function a_list_the_manager_draws_in_the_top_document_for_a_frame
   Assert.equal(state.list, "open", "and the list stays open");
   const second = session.hints.reduce((a, b) => (b.target.rect.y > a.target.rect.y ? b : a));
   for (const c of second.label) EventUtils.synthesizeKey(c);
-  await until(async () => (await pageState(inner)).value === USERS[1], "the entry was pressed");
+  await waitUntil(async () => (await pageState(inner)).value === USERS[1], "the entry was pressed");
   state = await pageState(inner);
   Assert.equal(state.closed, "picked", "the manager filled the field");
   BrowserTestUtils.removeTab(tab);

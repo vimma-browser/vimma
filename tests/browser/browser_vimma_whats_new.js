@@ -9,6 +9,8 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine -- from head.js */
+
 const { WhatsNew } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/updates/WhatsNew.sys.mjs",
 );
@@ -64,20 +66,6 @@ const NOTES = {
   unreleased: ["Not released yet"],
 };
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
-
-/**
- * `:`, the line, Enter, in `win`.
- * @param {string} line
- * @param {Window} [win]
- */
-function runCommand(line, win = window) {
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-}
-
 /** @param {Window} [win] */
 const pageTabs = (win = window) =>
   [.../** @type {BrowserWindow} */ (win).gBrowser.tabs].filter(
@@ -91,7 +79,7 @@ const pageTabs = (win = window) =>
  */
 async function pageOf(tab) {
   const browser = tab.linkedBrowser;
-  await until(
+  await waitUntil(
     () =>
       browser.currentURI.spec === PAGE &&
       browser.contentDocument?.documentElement?.dataset.ready === "true",
@@ -121,13 +109,13 @@ async function helpShowsWhatsNew() {
   EventUtils.synthesizeKey("?", { shiftKey: true });
   const help = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
-  await until(() => help()?.open, "the help overlay opens");
+  await waitUntil(() => help()?.open, "the help overlay opens");
   const row = /** @type {HTMLElement | null} */ (
     help()?.querySelector('[data-action="whats_new"]')
   );
   const shown = !!row && BrowserTestUtils.isVisible(row);
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !help()?.open, "the help overlay closes");
+  await waitUntil(() => !help()?.open, "the help overlay closes");
   return shown;
 }
 
@@ -165,7 +153,7 @@ add_task(async function with_the_default_prefs_the_command_and_the_page_are_ther
     [...document.querySelectorAll("#vimma-cmdline [role=option] .vimma-cmdline-name")].map(
       (n) => n.textContent,
     );
-  await until(() => names().includes("whatsnew"), "`:whatsn` completes to whatsnew");
+  await waitUntil(() => names().includes("whatsnew"), "`:whatsn` completes to whatsnew");
   EventUtils.synthesizeKey("KEY_Escape");
   Assert.ok(await helpShowsWhatsNew(), "ctrl+b ? lists the whats_new row");
   const data = await AboutVimma.collect(window);
@@ -174,7 +162,7 @@ add_task(async function with_the_default_prefs_the_command_and_the_page_are_ther
     "about:vimma lists the whats_new action",
   );
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-  runCommand("whatsnew");
+  await runCommandLine("whatsnew");
   const doc = await pageOf(await opened);
   Assert.deepEqual(
     [...doc.querySelectorAll("main h3 a")].map((a) => a.textContent),
@@ -189,7 +177,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
   Services.prefs.setStringPref(SEEN, "0.2.7");
   await installType();
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-  runCommand("whatsnew");
+  await runCommandLine("whatsnew");
   const tab = await opened;
   Assert.equal(gBrowser.selectedTab, tab, "the page's tab is selected");
   const doc = await pageOf(tab);
@@ -248,8 +236,8 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
   // Open: selected again, not a second tab; and still grouped since the version seen before.
   gBrowser.selectedTab = /** @type {MozTabbrowserTab} */ (gBrowser.tabs[0]);
   const count = gBrowser.tabs.length;
-  runCommand("whatsnew");
-  await until(() => gBrowser.selectedTab === tab, "the open page is selected");
+  await runCommandLine("whatsnew");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the open page is selected");
   Assert.equal(gBrowser.tabs.length, count, "no second tab");
   const reloaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
   tab.linkedBrowser.reload();
@@ -266,7 +254,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
 add_task(async function a_profile_from_before_the_feature_sees_the_running_release_first() {
   await installType("tarball");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-  runCommand("whatsnew");
+  await runCommandLine("whatsnew");
   const doc = await pageOf(await opened);
   Assert.deepEqual(
     headings(doc),
@@ -310,12 +298,12 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
   );
   try {
     ww.switchTo({ id: home.id });
-    await until(() => ww.model.active === home.id, "wn-home is shown");
+    await waitUntil(() => ww.model.active === home.id, "wn-home is shown");
     ww.switchTo({ id: agent.id });
-    await until(() => ww.model.active === agent.id, "the agent workspace is shown");
+    await waitUntil(() => ww.model.active === agent.id, "the agent workspace is shown");
     await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/?agent");
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
-    runCommand("whatsnew");
+    await runCommandLine("whatsnew");
     const tab = await opened;
     Assert.equal(ww.model.active, home.id, "it switched to the workspace used before");
     Assert.equal(tab.userContextId, home.userContextId, "the page is in that workspace");
@@ -341,7 +329,7 @@ add_task(async function a_private_window_shows_no_seen_version_and_records_none(
     // A new window focuses its address bar, which would take the keys as a search.
     await SimpleTest.promiseFocus(priv);
     priv.gBrowser.selectedBrowser.focus();
-    runCommand("whatsnew", priv);
+    await runCommandLine("whatsnew", priv);
     const doc = await pageOf(await opened);
     Assert.ok(
       !headings(doc).some((h) => h?.startsWith("Since")),

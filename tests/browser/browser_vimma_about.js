@@ -7,6 +7,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine -- from head.js */
 /* global writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -39,16 +40,6 @@ const file = PathUtils.join(dir, "config.toml");
  */
 function found(value) {
   return /** @type {T} */ (value);
-}
-
-/**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
 }
 
 /**
@@ -93,7 +84,7 @@ async function openAbout() {
 
 /** @param {XULBrowserElement} browser */
 async function ready(browser) {
-  await until(
+  await waitUntil(
     () => browser.contentDocument?.documentElement?.dataset.ready === "true",
     "about:vimma rendered",
   );
@@ -102,16 +93,6 @@ async function ready(browser) {
 /** @param {XULBrowserElement} browser @param {string} id */
 function section(browser, id) {
   return docOf(browser).getElementById(id)?.textContent ?? "";
-}
-
-/**
- * `:`, the line, Enter.
- * @param {string} line
- */
-function runCommand(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 add_task(async function setup() {
@@ -152,7 +133,7 @@ add_task(async function the_command_opens_it() {
   const page = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await focusContent(page.linkedBrowser);
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, ABOUT, true);
-  runCommand("about");
+  await runCommandLine("about");
   const tab = await opened;
   await ready(tab.linkedBrowser);
   Assert.equal(gBrowser.selectedTab, tab, ":about selects the new tab");
@@ -208,7 +189,7 @@ add_task(async function workspaces_and_the_last_keys() {
   await WorkspaceStore.init();
   const page = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await focusContent(page.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("k");
   EventUtils.synthesizeKey("j");
@@ -252,7 +233,7 @@ add_task(async function bug_copies_a_redacted_report() {
   await focusContent(page.linkedBrowser);
   await SimpleTest.promiseClipboardChange(
     (text) => text.startsWith("about:vimma report"),
-    () => runCommand("bug"),
+    () => runCommandLine("bug"),
   );
   const text = SpecialPowers.getClipboardData("text/plain");
   const home = Services.dirsvc.get("Home", Ci.nsIFile).path;
@@ -277,7 +258,7 @@ add_task(async function the_report_counts_open_tabs_beside_the_workspace_model()
   const page = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?count`);
   // Vimma made the window's workspaces when it started this window.
   const ww = found(WindowWorkspaces.get(window));
-  await until(
+  await waitUntil(
     () => ww.idOf(page) && ww.model?.workspaces.some((w) => w.tabs.includes(ww.idOf(page))),
     "the tab is in the model",
   );
@@ -438,13 +419,16 @@ add_task(async function vim_keys_scroll_it() {
   const tab = await openAbout();
   const browser = tab.linkedBrowser;
   await focusContent(browser);
-  await until(() => VimmaHost.status(window).mode === "normal", "about:vimma is in normal mode");
+  await waitUntil(
+    () => VimmaHost.status(window).mode === "normal",
+    "about:vimma is in normal mode",
+  );
   const win = found(browser.contentWindow);
   Assert.equal(win.scrollY, 0, "starts at the top");
   EventUtils.synthesizeKey("j");
-  await until(() => win.scrollY > 0, "j scrolls down");
+  await waitUntil(() => win.scrollY > 0, "j scrolls down");
   const down = win.scrollY;
   EventUtils.synthesizeKey("k");
-  await until(() => win.scrollY < down, "k scrolls up");
+  await waitUntil(() => win.scrollY < down, "k scrolls up");
   BrowserTestUtils.removeTab(tab);
 });

@@ -8,6 +8,8 @@
 
 "use strict";
 
+/* global shownNoticeText -- from head.js */
+
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
 );
@@ -16,12 +18,6 @@ const { bindingTable, compileKeymap, formatConfigTemplate } = ChromeUtils.import
 );
 
 const DONE_PREF = "vimma.config.firstRunDone";
-const NOTICE_ID = "vimma-notice";
-
-function noticeText() {
-  const n = document.getElementById(NOTICE_ID);
-  return n?.matches(":popover-open") ? n.textContent : null;
-}
 
 /** A temporary XDG_CONFIG_HOME, in force (with the XDG location) until `restore`. */
 async function tempXdg() {
@@ -83,7 +79,7 @@ add_task(async function a_missing_file_is_created_from_the_template_once() {
     "keys/ and vimma/ left alone",
   );
   Assert.equal(await IOUtils.readUTF8(PathUtils.join(t.dir, "keys", "k")), "key", "keys intact");
-  Assert.equal(noticeText(), "created " + t.file, "one quiet notice naming the file");
+  Assert.equal(shownNoticeText(), "created " + t.file, "one quiet notice naming the file");
   Assert.ok(Services.prefs.getBoolPref(DONE_PREF, false), "done for this profile");
 
   await ConfigHost.reload();

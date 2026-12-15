@@ -11,6 +11,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, vimmaStateOf -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -67,9 +68,6 @@ function setLevel(level) {
   VimmaHost.configure({ bookmarklets: level });
 }
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
-
 const panel = () => /** @type {HTMLElement | null} */ (document.getElementById("vimma-bookmarks"));
 const isOpen = () => !!panel() && !panel()?.hidden && BrowserTestUtils.isVisible(panel());
 const rows = () => [
@@ -80,11 +78,6 @@ const rows = () => [
 /** @param {Element | null | undefined} row */
 const rowTitle = (row) => row?.querySelector(".vimma-panel-title")?.textContent ?? "";
 const selected = () => panel()?.querySelector("[role=treeitem][aria-selected=true]") ?? null;
-const noticeText = () => {
-  const n = document.getElementById("vimma-notice");
-  return n?.matches(":popover-open") ? (n.textContent ?? "") : "";
-};
-const hideNotice = () => document.getElementById("vimma-notice")?.hidePopover?.();
 
 /** @param {MozTabbrowserTab} tab */
 const titleOf = (tab) => SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.title);
@@ -93,7 +86,7 @@ const titleOf = (tab) => SpecialPowers.spawn(tab.linkedBrowser, [], () => conten
 async function openPage(url = PAGE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   return tab;
 }
 
@@ -101,24 +94,24 @@ async function openPanel() {
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("B", { shiftKey: true });
-  await until(() => isOpen() && rows().length > 0, "ctrl+b shift+b opens the bookmarks panel");
+  await waitUntil(() => isOpen() && rows().length > 0, "ctrl+b shift+b opens the bookmarks panel");
 }
 
 async function closePanel() {
   while (isOpen()) {
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !isOpen(), "Esc closes the panel");
+    await waitUntil(() => !isOpen(), "Esc closes the panel");
   }
 }
 
 /** @param {string} name */
 async function highlight(name) {
-  await until(() => rows().some((r) => rowTitle(r) === name), `${name} is listed`);
+  await waitUntil(() => rows().some((r) => rowTitle(r) === name), `${name} is listed`);
   const target = rows().findIndex((r) => rowTitle(r) === name);
   const now = rows().indexOf(/** @type {HTMLElement} */ (selected()));
   const key = target > now ? "j" : "k";
   for (let i = 0; i < Math.abs(target - now); i++) EventUtils.synthesizeKey(key);
-  await until(() => rowTitle(selected()) === name, `${name} is highlighted`);
+  await waitUntil(() => rowTitle(selected()) === name, `${name} is highlighted`);
 }
 
 /**
@@ -128,16 +121,9 @@ async function highlight(name) {
 async function pressRefused(name, key, notice) {
   await openPanel();
   await highlight(name);
-  hideNotice();
+  vimmaStateOf(window).notice.hide();
   EventUtils.synthesizeKey(key, key === "S" ? { shiftKey: true } : {});
-  await until(() => noticeText().startsWith(notice), `${key} on ${name}: "${notice}"`);
-}
-
-/** @param {string} line */
-function runCommand(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
+  await waitUntil(() => shownNoticeText().startsWith(notice), `${key} on ${name}: "${notice}"`);
 }
 
 // Each task turns MCP on before it reads the agent workspace, which then has its container.
@@ -157,7 +143,7 @@ async function openAgentTab(url = PAGE) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -170,7 +156,7 @@ async function agentClient() {
 }
 
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -237,7 +223,7 @@ add_task(async function user_runs_from_the_panel_in_the_pages_principal() {
     await openPanel();
     await highlight("Ran");
     EventUtils.synthesizeKey(key);
-    await until(() => tab.linkedBrowser.contentTitle === RAN_TITLE, `${level}: ${key} runs it`);
+    await waitUntil(() => tab.linkedBrowser.contentTitle === RAN_TITLE, `${level}: ${key} runs it`);
     Assert.equal(await titleOf(tab), RAN_TITLE, "in the page's origin, with no chrome globals");
     Assert.ok(!isOpen(), "the panel closes");
     Assert.equal(tab.linkedBrowser.currentURI.spec, PAGE, "the page is still the same page");
@@ -297,9 +283,8 @@ add_task(async function typed_and_keyword_bookmarklets_refuse_at_every_level() {
     setLevel(level);
     for (const line of ["open vjk 1", `open ${RAN}`]) {
       await focusContent(tab.linkedBrowser);
-      hideNotice();
-      runCommand(line);
-      await until(() => noticeText() === BLOCKED, `${level}: :${line} is refused`);
+      await runCommandLine(line);
+      await waitForNotice(BLOCKED);
       await TestUtils.waitForTick();
       Assert.equal(await titleOf(tab), ORIGINAL_TITLE, `${level}: :${line} ran nothing`);
     }
@@ -365,7 +350,7 @@ add_task(async function agent_asks_every_time_and_runs_on_yes() {
   Assert.ok(yes.ok, `y runs it: ${JSON.stringify(yes.error ?? null)}`);
   Assert.deepEqual(yes.result, { ran: true }, "and says so, with nothing of the script's");
   Assert.deepEqual(validateMessage(yes, { command: "agent-bookmarklet" }).errors, [], "valid");
-  await until(() => tab.linkedBrowser.contentTitle === RAN_TITLE, "in the agent tab's page");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === RAN_TITLE, "in the agent tab's page");
   Assert.ok(tab.hidden, "the agent tab stays in the background");
   Assert.equal(AgentGate.log[0].tool, "vimma_bookmarklet", "the run is in :mcp log");
   c.close();

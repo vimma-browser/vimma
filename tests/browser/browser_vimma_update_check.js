@@ -8,6 +8,8 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
+
 const { VimmaUpdates } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
 );
@@ -29,11 +31,6 @@ const TARGET = `${Services.appinfo.OS}_${UpdateUtils.ABI}`;
 const CHANNEL = UpdateUtils.UpdateChannel;
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-update-${Date.now()}`);
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 /** @returns {Promise<{ pair: CryptoKeyPair, spki: string, id: string }>} */
 async function makeKey() {
@@ -119,13 +116,6 @@ function segment() {
   );
 }
 
-/** `:`, the line, Enter. @param {string} line */
-function runCommand(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 add_task(async function setup() {
   key = await makeKey();
   stranger = await makeKey();
@@ -171,7 +161,7 @@ add_task(async function newer_build_is_offered_and_the_request_is_anonymous() {
   const r = /** @type {OfferedUpdate} */ (await VimmaUpdates.check());
   Assert.equal(r.outcome, "offer", r.reason ?? "");
   Assert.equal(r.offer.displayVersion, "9.9.9");
-  await until(() => segment()?.textContent === "⇡ 9.9.9 available", "the status bar says so");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "the status bar says so");
   Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)");
   const log = await requests();
   Assert.equal(log.length, 1, "one request");
@@ -214,7 +204,7 @@ add_task(async function security_release_is_red_and_says_what_to_type() {
     await manifest({ update: { vimmaUrgency: "security", vimmaAdvisories: "MFSA 2030-1" } }),
   );
   Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-  await until(() => segment()?.textContent === "⇡ 9.9.9 security: :update", "urgent text");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 security: :update", "urgent text");
   Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-error)");
 });
 
@@ -232,14 +222,14 @@ add_task(async function refusals_show_after_three_in_a_row() {
     Assert.ok(reason.test(r.reason), r.reason);
   }
   Assert.equal(VimmaUpdates.status().offer, null, "a refusal drops the offer");
-  await until(() => segment()?.textContent === "updates: check failed", "three refusals shown");
+  await waitUntil(() => segment()?.textContent === "updates: check failed", "three refusals shown");
   Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-text-yellow)");
 });
 
 add_task(async function replay_is_refused_and_downgrade_offers_nothing() {
   await serve(await manifest());
   Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-  await until(() => segment()?.textContent === "⇡ 9.9.9 available", "the refusals are over");
+  await waitUntil(() => segment()?.textContent === "⇡ 9.9.9 available", "the refusals are over");
   await serve(await manifest({ at: String(serial - 5) }));
   const replay = /** @type {RefusedUpdate} */ (await VimmaUpdates.check());
   Assert.equal(replay.outcome, "refused");
@@ -251,7 +241,7 @@ add_task(async function replay_is_refused_and_downgrade_offers_nothing() {
   await serve(await manifest({ update: same }));
   const r = await VimmaUpdates.check();
   Assert.equal(r.outcome, "current", "same Firefox, older build: up to date");
-  await until(() => !segment(), "no segment when up to date");
+  await waitUntil(() => !segment(), "no segment when up to date");
 });
 
 // #563: a release whose packaged application.ini had a later build ID than its binary offered
@@ -268,7 +258,7 @@ add_task(async function the_vimma_version_running_is_never_offered() {
   const r = await VimmaUpdates.check();
   Assert.equal(r.outcome, "current", "the same Vimma with a later build ID: up to date");
   Assert.equal(VimmaUpdates.status().offer, null, "nothing is offered");
-  await until(() => !segment(), "no segment for the version already running");
+  await waitUntil(() => !segment(), "no segment for the version already running");
 
   const offer = {
     appVersion: self.appVersion,
@@ -302,7 +292,7 @@ add_task(async function a_host_that_does_not_answer_is_quiet() {
   // updates.vimma.dev answers 404 until a manifest is published: about:vimma says so plainly,
   // as a fact rather than an error.
   await BrowserTestUtils.withNewTab("about:vimma#updates", async (browser) => {
-    await until(
+    await waitUntil(
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
@@ -328,13 +318,13 @@ add_task(async function off_by_pref_or_config_sends_nothing() {
   const file = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(file, "[updates]\ncheck = false\n");
   await ConfigHost.reload(file);
-  await until(() => !VimmaUpdates.status().enabled, "[updates] check = false applied");
+  await waitUntil(() => !VimmaUpdates.status().enabled, "[updates] check = false applied");
   Assert.equal((await VimmaUpdates.check()).outcome, "off");
   Assert.equal(VimmaUpdates.status().from, "config");
   Assert.notEqual(segment()?.textContent, "⇡ 9.9.9 available", "no offer shown with checks off");
   Assert.deepEqual(await requests(), [], "no request at all");
   await ConfigHost.reload();
-  await until(() => VimmaUpdates.status().enabled, "back on with the defaults");
+  await waitUntil(() => VimmaUpdates.status().enabled, "back on with the defaults");
 });
 
 // Decision 38: with checks off, `updates: off` shows for a few seconds once per session.
@@ -344,10 +334,10 @@ add_task(async function checks_off_show_updates_off_briefly_once_per_session() {
   const file = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(file, "[updates]\ncheck = false\n");
   await ConfigHost.reload(file);
-  await until(() => !VimmaUpdates.status().enabled, "[updates] check = false applied");
+  await waitUntil(() => !VimmaUpdates.status().enabled, "[updates] check = false applied");
   Assert.equal((await VimmaUpdates.check()).outcome, "off", "the install type is known");
 
-  await until(() => segment()?.textContent === "updates: off", "updates: off shows");
+  await waitUntil(() => segment()?.textContent === "updates: off", "updates: off shows");
   Assert.equal(/** @type {HTMLElement} */ (segment()).style.color, "var(--vimma-fg-dim)", "dim");
   const shownAt = Date.now();
   await TestUtils.waitForCondition(() => !segment(), "then hides by itself", 100, 150);
@@ -355,14 +345,14 @@ add_task(async function checks_off_show_updates_off_briefly_once_per_session() {
 
   // On again, then off again: not shown a second time this session.
   await ConfigHost.reload();
-  await until(() => VimmaUpdates.status().enabled, "back on with the defaults");
+  await waitUntil(() => VimmaUpdates.status().enabled, "back on with the defaults");
   await ConfigHost.reload(file);
-  await until(() => !VimmaUpdates.status().enabled, "off again");
+  await waitUntil(() => !VimmaUpdates.status().enabled, "off again");
   Assert.equal(VimmaUpdates.notice(), null, "once per session");
   Assert.equal(segment(), null, "nothing in the status bar");
   Assert.deepEqual(await requests(), [], "no request at all");
   await ConfigHost.reload();
-  await until(() => VimmaUpdates.status().enabled, "back on with the defaults");
+  await waitUntil(() => VimmaUpdates.status().enabled, "back on with the defaults");
 });
 
 add_task(async function a_source_build_checks_nothing() {
@@ -387,10 +377,10 @@ add_task(async function update_command_opens_the_steps() {
   );
   await BrowserTestUtils.withNewTab("https://example.com/", async () => {
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#updates", true);
-    runCommand("update");
+    await runCommandLine("update");
     const tab = await opened;
     const browser = tab.linkedBrowser;
-    await until(
+    await waitUntil(
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
@@ -430,10 +420,10 @@ add_task(async function macos_installs_get_their_own_steps() {
     await serve(await manifest({ children }));
     await BrowserTestUtils.withNewTab("https://example.com/", async () => {
       const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#updates", true);
-      runCommand("update");
+      await runCommandLine("update");
       const tab = await opened;
       const browser = tab.linkedBrowser;
-      await until(
+      await waitUntil(
         () => browser.contentDocument?.documentElement?.dataset.ready === "true",
         "rendered",
       );
@@ -459,10 +449,10 @@ add_task(async function flatpak_gets_flatpak_update() {
   await serve(await manifest({}));
   await BrowserTestUtils.withNewTab("https://example.com/", async () => {
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#updates", true);
-    runCommand("update");
+    await runCommandLine("update");
     const tab = await opened;
     const browser = tab.linkedBrowser;
-    await until(
+    await waitUntil(
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
@@ -505,10 +495,10 @@ async function updateStepsText() {
   let text = "";
   await BrowserTestUtils.withNewTab("https://example.com/", async () => {
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#updates", true);
-    runCommand("update");
+    await runCommandLine("update");
     const tab = await opened;
     const browser = tab.linkedBrowser;
-    await until(
+    await waitUntil(
       () => browser.contentDocument?.documentElement?.dataset.ready === "true",
       "rendered",
     );
@@ -589,9 +579,8 @@ add_task(async function update_command_says_up_to_date() {
   await serve(await manifest({ update: null }));
   await BrowserTestUtils.withNewTab("https://example.com/", async () => {
     const tabs = gBrowser.tabs.length;
-    runCommand("update");
-    const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
-    await until(() => notice().includes("is up to date"), "the notice says so");
+    await runCommandLine("update");
+    await waitUntil(() => shownNoticeText().includes("is up to date"), "the notice says so");
     Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
   });
 });
@@ -711,11 +700,14 @@ add_task(async function a_config_with_errors_still_turns_checks_off() {
   await IOUtils.writeUTF8(file, "[updates]\ncheck = false\n[keys]\nnew_tabb = 1\n");
   await ConfigHost.reload(file);
   Assert.ok(ConfigHost.errors.length > 0, "the file has errors");
-  await until(() => !VimmaUpdates.status().enabled, "check = false honoured from the broken file");
+  await waitUntil(
+    () => !VimmaUpdates.status().enabled,
+    "check = false honoured from the broken file",
+  );
   Assert.equal((await VimmaUpdates.check()).outcome, "off");
   Assert.deepEqual(await requests(), [], "no request");
   await ConfigHost.reload();
-  await until(() => VimmaUpdates.status().enabled, "back on with the defaults");
+  await waitUntil(() => VimmaUpdates.status().enabled, "back on with the defaults");
 });
 
 add_task(async function an_opt_out_under_a_misspelt_table_never_turns_checks_on() {
@@ -724,7 +716,7 @@ add_task(async function an_opt_out_under_a_misspelt_table_never_turns_checks_on(
   const off = PathUtils.join(dir, "off.toml");
   await IOUtils.writeUTF8(off, "[updates]\ncheck = false\n");
   await ConfigHost.reload(off);
-  await until(() => !VimmaUpdates.status().enabled, "check = false");
+  await waitUntil(() => !VimmaUpdates.status().enabled, "check = false");
   // [update] for [updates]: the file parses and may mean check = false.
   const misspelt = PathUtils.join(dir, "misspelt.toml");
   await IOUtils.writeUTF8(misspelt, "[update]\ncheck = false\n");
@@ -734,7 +726,7 @@ add_task(async function an_opt_out_under_a_misspelt_table_never_turns_checks_on(
   Assert.equal((await VimmaUpdates.check()).outcome, "off");
   Assert.deepEqual(await requests(), [], "no request");
   await ConfigHost.reload();
-  await until(() => VimmaUpdates.status().enabled, "back on with the defaults");
+  await waitUntil(() => VimmaUpdates.status().enabled, "back on with the defaults");
   VimmaUpdates._reset();
 });
 
@@ -745,13 +737,13 @@ add_task(async function an_unreadable_check_never_undoes_an_opt_out_stated_in_a_
   const file = PathUtils.join(dir, "967.toml");
   await IOUtils.writeUTF8(file, "");
   await ConfigHost.reload(file);
-  await until(() => VimmaUpdates.status().enabled, "on with a valid file");
+  await waitUntil(() => VimmaUpdates.status().enabled, "on with a valid file");
   // 2. check = false beside an error elsewhere: off, the valid file stays in force.
   // A near miss of an action stays an error; an unknown name with no close match is skipped (#1474).
   await IOUtils.writeUTF8(file, "[updates]\ncheck = false\n[keys]\nnew_tabb = 1\n");
   await ConfigHost.reload(file);
   Assert.ok(ConfigHost.errors.length > 0, "the file has errors");
-  await until(() => !VimmaUpdates.status().enabled, "check = false from the broken file");
+  await waitUntil(() => !VimmaUpdates.status().enabled, "check = false from the broken file");
   // 3. The TOML no longer parses: check = false was the last word, so checks stay off.
   await IOUtils.writeUTF8(file, "[updates\ncheck = false\n");
   await ConfigHost.reload(file);
@@ -760,7 +752,7 @@ add_task(async function an_unreadable_check_never_undoes_an_opt_out_stated_in_a_
   Assert.equal((await VimmaUpdates.check()).outcome, "off");
   Assert.deepEqual(await requests(), [], "no request");
   await ConfigHost.reload();
-  await until(() => VimmaUpdates.status().enabled, "back on with the defaults");
+  await waitUntil(() => VimmaUpdates.status().enabled, "back on with the defaults");
   VimmaUpdates._reset();
 });
 

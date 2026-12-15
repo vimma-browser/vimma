@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
 );
@@ -39,9 +41,6 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-low-memory-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 
 /** @typedef {MozTabbrowserTab} Tab */
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 300);
 
 const view = () => /** @type {PaneView} */ (PaneViews.get(window));
 const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
@@ -75,7 +74,7 @@ async function background(url, userContextId = 0) {
   });
   opened.push(t);
   await BrowserTestUtils.browserLoaded(t.linkedBrowser, false, url);
-  await until(() => !t.hasAttribute("busy"), "the tab is done loading");
+  await waitUntil(() => !t.hasAttribute("busy"), "the tab is done loading");
   return t;
 }
 
@@ -135,7 +134,7 @@ add_task(async function low_memory_unloads_other_tabs_but_never_a_shown_pane_or_
     view().showTabs(/** @type {SplitTab[]} */ ([a, b]), /** @type {SplitTab} */ (a)).ok,
     "a | b",
   );
-  await until(() => view().panes && !view().hidden, "the split shows");
+  await waitUntil(() => view().panes && !view().hidden, "the split shows");
   makeOld([b, c, d]);
   Assert.ok(marked(b), "the pane beside the selected tab is marked undiscardable");
   Assert.ok(marked(d), "so is the connected agent's tab");
@@ -152,7 +151,7 @@ add_task(async function low_memory_unloads_other_tabs_but_never_a_shown_pane_or_
   window.addEventListener("TabBrowserDiscarded", onDiscard);
   await SpecialPowers.pushPrefEnv({ set: [["browser.low_commit_space_threshold_percent", 100]] });
   Services.obs.notifyObservers(null, "user-interaction-active");
-  await until(() => discarded.includes(c), "low memory unloads the background tab");
+  await waitUntil(() => discarded.includes(c), "low memory unloads the background tab");
   // The pressure stays: one tab per poll, until only the protected ones are left.
   await polls(4);
   await SpecialPowers.popPrefEnv();
@@ -173,13 +172,13 @@ add_task(async function the_mark_follows_the_split_the_agent_and_the_config() {
   Assert.ok(marked(e), "an agent tab opened while an agent is connected is marked at once");
 
   await BrowserTestUtils.switchTab(gBrowser, other);
-  await until(() => view().hidden, "the split is hidden");
+  await waitUntil(() => view().hidden, "the split is hidden");
   Assert.ok(
     !marked(/** @type {Tab} */ (a)) && !marked(/** @type {Tab} */ (b)),
     "a hidden split's tabs are not marked",
   );
   AgentGate.disconnect(CONN);
-  await until(
+  await waitUntil(
     () => !marked(/** @type {Tab} */ (d)),
     "with no agent connected, its tabs lose the mark",
   );
@@ -187,7 +186,7 @@ add_task(async function the_mark_follows_the_split_the_agent_and_the_config() {
   Assert.ok(marked(other), "an add-on's mark stays");
 
   gBrowser.selectedTab = /** @type {Tab} */ (a);
-  await until(
+  await waitUntil(
     () => !view().hidden && marked(/** @type {Tab} */ (b)),
     "the split shows: b is marked",
   );

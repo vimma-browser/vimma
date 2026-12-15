@@ -7,6 +7,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, vimmaStateOf -- from head.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -22,7 +23,6 @@ const { VIMMA_DARK } = ChromeUtils.importESModule("chrome://browser/content/vimm
 
 const PAGE = "https://example.com/";
 const START = "chrome://browser/content/vimma/start/start.html";
-const NOTICE_ID = "vimma-notice";
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-config-${Date.now()}`);
 const file = PathUtils.join(dir, "config.toml");
@@ -41,27 +41,12 @@ function found(value) {
 /** The config in force; each read follows a wait or a reload that put one there. */
 const config = () => found(ConfigHost.config);
 
-/**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** @param {string} id */
 function segText(id) {
   return (
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
   );
-}
-
-function noticeText() {
-  const n = document.getElementById(NOTICE_ID);
-  return n?.matches(":popover-open") ? n.textContent : null;
 }
 
 /**
@@ -121,7 +106,7 @@ async function tabsAfterPrefix(key) {
 async function openPage(name) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?${name}`);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -157,7 +142,7 @@ add_task(async function a_remapped_key_applies_after_the_poll() {
   Assert.equal((await tabsAfterPrefix("m")).delta, 0, "sanity: prefix+m is unbound by default");
 
   await writeConfig(`[keys]\nnew_tab = "prefix+m"`);
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the poll loads the file");
+  await waitUntil(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the poll loads the file");
   await focusContent(tab.linkedBrowser);
   Assert.equal((await tabsAfterPrefix("m")).delta, 1, "ctrl+b m opens a tab");
   await focusContent(tab.linkedBrowser);
@@ -170,14 +155,14 @@ add_task(async function a_remapped_key_applies_after_the_poll() {
 add_task(async function the_help_overlay_marks_and_lists_an_override() {
   const tab = await openPage("help");
   await writeConfig(`[keys]\nnew_tab = "prefix+m"`);
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the poll loads the file");
+  await waitUntil(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the poll loads the file");
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("?", { shiftKey: true });
   // help-overlay.mts: a modal <dialog>.
   const help = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
-  await until(() => !!help()?.open, "ctrl+b ? opens the overlay");
+  await waitUntil(() => !!help()?.open, "ctrl+b ? opens the overlay");
   /** @param {string} name */
   const row = (name) => found(found(help()).querySelector(`[data-action="${name}"]`));
   /** @param {string} name @param {string} cls */
@@ -187,7 +172,7 @@ add_task(async function the_help_overlay_marks_and_lists_an_override() {
   Assert.ok(!part("new_tab", "keys").includes("ctrl+b c"), "not the default one it replaced");
   Assert.equal(part("close_tab", "override"), "", "a default binding is not marked");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !help()?.open, "Esc closes it");
+  await waitUntil(() => !help()?.open, "Esc closes it");
   BrowserTestUtils.removeTab(tab);
   await resetConfig();
 });
@@ -195,11 +180,11 @@ add_task(async function the_help_overlay_marks_and_lists_an_override() {
 add_task(async function a_broken_line_keeps_the_old_config_and_shows_file_and_line() {
   const tab = await openPage("broken");
   await writeConfig(`[keys]\nnew_tab = "prefix+m"`);
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the valid file loads");
+  await waitUntil(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the valid file loads");
 
   await writeConfig(`[keys]\nnew_tab = "prefix+y"\nnew_tabb = "prefix+u"`);
-  await until(() => ConfigHost.errors.length > 0, "the broken file is rejected");
-  await until(
+  await waitUntil(() => ConfigHost.errors.length > 0, "the broken file is rejected");
+  await waitUntil(
     () => segText("error")?.startsWith("config.toml:3:"),
     "the status bar shows config.toml:3:",
   );
@@ -211,7 +196,7 @@ add_task(async function a_broken_line_keeps_the_old_config_and_shows_file_and_li
   Assert.equal((await tabsAfterPrefix("y")).delta, 0, "the broken file's mapping does not");
 
   await writeConfig(`[keys]\nnew_tab = "prefix+y"`);
-  await until(() => segText("error") === null, "fixing the file clears the error");
+  await waitUntil(() => segText("error") === null, "fixing the file clears the error");
   Assert.equal(config().keys.new_tab, "prefix+y", "and the fixed file is active");
 
   BrowserTestUtils.removeTab(tab);
@@ -228,8 +213,8 @@ add_task(async function skipped_bindings_count_as_warnings() {
       'new_tab = "prefix+m"',
     ].join("\n"),
   );
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the file applies");
-  await until(
+  await waitUntil(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the file applies");
+  await waitUntil(
     () => segText("error")?.startsWith("2 warnings: config.toml:2: keys.summon_hologram:"),
     "the count says warnings",
   );
@@ -250,11 +235,11 @@ add_task(async function an_unknown_agent_cli_skips_its_provider_and_the_file_app
       'cli = "opencode"',
     ].join("\n"),
   );
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the file applies");
+  await waitUntil(() => ConfigHost.config?.keys.new_tab === "prefix+m", "the file applies");
   Assert.deepEqual(ConfigHost.errors, [], "an unknown cli is no error");
   Assert.deepEqual(config().agent.providers, [], "its provider is left out");
   Assert.equal(ConfigHost.warnings.length, 1, "it is a warning");
-  await until(
+  await waitUntil(
     () => segText("error")?.startsWith("config.toml:6: agent.providers[0].cli: unknown agent CLI"),
     "the status bar names the file, the line and the CLI",
   );
@@ -263,7 +248,7 @@ add_task(async function an_unknown_agent_cli_skips_its_provider_and_the_file_app
   Assert.equal((await tabsAfterPrefix("m")).delta, 1, "the file's mapping works");
 
   await writeConfig(`[keys]\nnew_tab = "prefix+m"`);
-  await until(() => segText("error") === null, "removing the provider clears the notice");
+  await waitUntil(() => segText("error") === null, "removing the provider clears the notice");
   Assert.deepEqual(ConfigHost.warnings, [], "and the warning");
 
   BrowserTestUtils.removeTab(tab);
@@ -302,25 +287,13 @@ add_task(async function colon_source_reloads_at_once() {
   const tab = await openPage("source");
   await writeConfig(`[keys]\nnew_tab = "prefix+m"`);
   Assert.equal(ConfigHost.config?.keys.new_tab, undefined, "not loaded before :source");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("source");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", ":source loads the file");
-  await until(() => noticeText() === "sourced config.toml", "and says so (#1474)");
+  await runCommandLine("source");
+  await waitUntil(() => ConfigHost.config?.keys.new_tab === "prefix+m", ":source loads the file");
+  await waitForNotice("sourced config.toml");
   BrowserTestUtils.removeTab(tab);
   await SpecialPowers.popPrefEnv();
   await resetConfig();
 });
-
-/**
- * Types `:line` and Enter.
- * @param {string} line
- */
-function command(line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
 
 add_task(async function colon_source_a_path_replaces_the_config_and_reports_that_file() {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.config.pollMs", 600000]] });
@@ -331,9 +304,12 @@ add_task(async function colon_source_a_path_replaces_the_config_and_reports_that
 
   // Relative: next to config.toml. The file replaces the config, it is not merged into it.
   await IOUtils.writeUTF8(PathUtils.join(dir, "work.toml"), `[keys]\nclose_tab = "prefix+q"\n`);
-  command("source work.toml");
-  await until(() => ConfigHost.config?.keys.close_tab === "prefix+q", ":source work.toml loads");
-  await until(() => noticeText() === "sourced work.toml", "and says which file it read");
+  await runCommandLine("source work.toml");
+  await waitUntil(
+    () => ConfigHost.config?.keys.close_tab === "prefix+q",
+    ":source work.toml loads",
+  );
+  await waitForNotice("sourced work.toml");
   Assert.ok(!Object.hasOwn(config().keys, "new_tab"), "config.toml's binding is gone");
   Assert.equal(ConfigHost.path, PathUtils.join(dir, "work.toml"), "the file in force");
   await focusContent(tab.linkedBrowser);
@@ -341,22 +317,25 @@ add_task(async function colon_source_a_path_replaces_the_config_and_reports_that
 
   // A missing file: said in the status bar as a config error is, and nothing changes.
   await focusContent(tab.linkedBrowser);
-  command("source nope.toml");
-  await until(() => segText("error") === "nope.toml: no such file", "a missing file is said");
+  await runCommandLine("source nope.toml");
+  await waitUntil(() => segText("error") === "nope.toml: no such file", "a missing file is said");
   Assert.equal(config().keys.close_tab, "prefix+q", "the config in force stays");
 
   // A broken file: its own name and line, and nothing changes.
   await IOUtils.writeUTF8(PathUtils.join(dir, "bad.toml"), `[keys]\nnew_tabb = "prefix+u"\n`);
   await focusContent(tab.linkedBrowser);
-  command(`source ${PathUtils.join(dir, "bad.toml")}`);
-  await until(() => segText("error")?.startsWith("bad.toml:2:"), "bad.toml:2: in the bar");
+  await runCommandLine(`source ${PathUtils.join(dir, "bad.toml")}`);
+  await waitUntil(() => segText("error")?.startsWith("bad.toml:2:"), "bad.toml:2: in the bar");
   Assert.ok(found(segText("error")).includes('did you mean "new_tab"'), "with the suggestion");
   Assert.equal(config().keys.close_tab, "prefix+q", "the config in force stays");
 
   // Plain :source goes back to config.toml.
   await focusContent(tab.linkedBrowser);
-  command("source");
-  await until(() => ConfigHost.config?.keys.new_tab === "prefix+m", ":source reads config.toml");
+  await runCommandLine("source");
+  await waitUntil(
+    () => ConfigHost.config?.keys.new_tab === "prefix+m",
+    ":source reads config.toml",
+  );
   Assert.equal(segText("error"), null, "and the error is gone");
   Assert.equal(ConfigHost.path, file, "config.toml is the file in force again");
 
@@ -373,7 +352,7 @@ add_task(async function colon_config_opens_the_file_and_creates_it_from_the_temp
   const url = `view-source:${PathUtils.toFileURI(fresh)}`;
 
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, url, true);
-  command("config");
+  await runCommandLine("config");
   const shown = await opened;
   Assert.ok(await IOUtils.exists(fresh), "the missing file was created, folders too");
   const text = await IOUtils.readUTF8(fresh);
@@ -391,7 +370,7 @@ add_task(async function colon_config_opens_the_file_and_creates_it_from_the_temp
   await IOUtils.writeUTF8(fresh, `[keys]\nnew_tab = "prefix+m"\n`);
   await focusContent(tab.linkedBrowser);
   const again = BrowserTestUtils.waitForNewTab(gBrowser, url, true);
-  command("config");
+  await runCommandLine("config");
   BrowserTestUtils.removeTab(await again);
   Assert.equal(await IOUtils.readUTF8(fresh), `[keys]\nnew_tab = "prefix+m"\n`, "untouched");
 
@@ -442,10 +421,10 @@ add_task(async function panes_max_refuses_a_third_split() {
   await writeConfig(`[panes]\nmax = 2`);
   /** The window's pane view, which Vimma made when it started this window. */
   const paneView = () => found(PaneViews.get(window));
-  await until(() => paneView().max === 2, "[panes] max reaches the pane view");
+  await waitUntil(() => paneView().max === 2, "[panes] max reaches the pane view");
 
   prefix("v");
-  await until(
+  await waitUntil(
     () =>
       gBrowser.selectedTab !== tab &&
       gBrowser.selectedTab.linkedBrowser.currentURI.spec === START &&
@@ -457,7 +436,10 @@ add_task(async function panes_max_refuses_a_third_split() {
   Assert.equal(leaves(found(view.panes)).length, 2, "two panes");
   const tabs = gBrowser.tabs.length;
   prefix("v");
-  await until(() => noticeText()?.includes("at most 2 panes"), "the third split is refused");
+  await waitUntil(
+    () => shownNoticeText().includes("at most 2 panes"),
+    "the third split is refused",
+  );
   Assert.equal(leaves(found(view.panes)).length, 2, "still two panes");
   Assert.equal(gBrowser.tabs.length, tabs, "and no tab was opened");
 
@@ -465,7 +447,7 @@ add_task(async function panes_max_refuses_a_third_split() {
   while (gBrowser.tabs.length > 1) {
     gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
   }
-  document.getElementById(NOTICE_ID)?.hidePopover?.();
+  vimmaStateOf(window).notice.hide();
   await resetConfig();
   Assert.equal(paneView().max, 8, "the default comes back without the file");
 });
@@ -487,11 +469,11 @@ add_task(async function the_pane_cycle_actions_bind_from_config_toml_and_have_no
 
   const tab = await openPage("cycle");
   await writeConfig(`[keys]\nnext_pane = ["prefix+o"]\n[modal.normal]\n"<C-w>W" = "pane.previous"`);
-  await until(() => ConfigHost.config?.keys.next_pane?.[0] === "prefix+o", "the poll loads it");
+  await waitUntil(() => ConfigHost.config?.keys.next_pane?.[0] === "prefix+o", "the poll loads it");
   Assert.deepEqual(ConfigHost.errors, [], "both bindings are accepted");
   const paneView = () => found(PaneViews.get(window));
   prefix("v");
-  await until(
+  await waitUntil(
     () =>
       gBrowser.selectedTab !== tab &&
       gBrowser.selectedTab.linkedBrowser.currentURI.spec === START &&
@@ -501,11 +483,11 @@ add_task(async function the_pane_cycle_actions_bind_from_config_toml_and_have_no
   const second = gBrowser.selectedTab;
   await focusContent(second.linkedBrowser);
   prefix("o");
-  await until(() => gBrowser.selectedTab === tab, "ctrl+b o wraps to the first pane");
+  await waitUntil(() => gBrowser.selectedTab === tab, "ctrl+b o wraps to the first pane");
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("w", { ctrlKey: true });
   EventUtils.synthesizeKey("W", { shiftKey: true });
-  await until(() => gBrowser.selectedTab === second, "ctrl+w W wraps back to the second pane");
+  await waitUntil(() => gBrowser.selectedTab === second, "ctrl+w W wraps back to the second pane");
 
   const view = paneView();
   while (view.panes) view.close();
@@ -520,7 +502,7 @@ add_task(async function panes_new_tab_reaches_the_pane_view() {
   const paneView = () => found(PaneViews.get(window));
   Assert.equal(paneView().newTab, "alone", "alone without the file");
   await writeConfig(`[panes]\nnew_tab = "pane"`);
-  await until(() => paneView().newTab === "pane", "[panes] new_tab reaches the pane view");
+  await waitUntil(() => paneView().newTab === "pane", "[panes] new_tab reaches the pane view");
   await resetConfig();
   Assert.equal(paneView().newTab, "alone", "the default comes back without the file");
 });
@@ -541,20 +523,20 @@ add_task(async function theme_source_and_colors_feed_the_theme() {
       ["ui.systemUsesDarkTheme", 1],
     ],
   });
-  await until(() => barBackground() === rgb("#405060"), "the Omarchy theme is followed");
+  await waitUntil(() => barBackground() === rgb("#405060"), "the Omarchy theme is followed");
 
   await writeConfig(`[theme]\nsource = "file"`);
-  await until(
+  await waitUntil(
     () => barBackground() === rgb(VIMMA_DARK.dark_background),
     '"file": the built-in vimma',
   );
 
   await writeConfig(`[theme]\nsource = "file"\n[theme.colors]\ndark_background = "#203040"`);
-  await until(() => barBackground() === rgb("#203040"), "[theme.colors] overrides it");
+  await waitUntil(() => barBackground() === rgb("#203040"), "[theme.colors] overrides it");
 
   // #1383: the removed "tokyo-night" is not refused with the file: vimma's palette applies.
   await writeConfig(`[theme]\nsource = "file"\nname = "tokyo-night"`);
-  await until(
+  await waitUntil(
     () => barBackground() === rgb(VIMMA_DARK.dark_background),
     'name = "tokyo-night", removed: the file applies, with the built-in vimma',
   );
@@ -565,13 +547,13 @@ add_task(async function theme_source_and_colors_feed_the_theme() {
   );
 
   await writeConfig(`[theme]\nname = "tokyo-night"`);
-  await until(
+  await waitUntil(
     () => barBackground() === rgb("#405060"),
     "an Omarchy theme wins: Omarchy users see no change",
   );
 
   await resetConfig();
-  await until(() => barBackground() === rgb("#405060"), "no config: Omarchy again");
+  await waitUntil(() => barBackground() === rgb("#405060"), "no config: Omarchy again");
   await SpecialPowers.popPrefEnv();
 });
 
@@ -586,16 +568,16 @@ add_task(async function workspaces_from_the_file_apply_live() {
   /** The workspace a wait saw in the store. */
   const seen = () => found(def());
   await writeConfig(`[workspaces.cfgws]\ncolor = "green"\nicon = "tree"`);
-  await until(() => def()?.source === "config", "[workspaces] reaches the store");
+  await waitUntil(() => def()?.source === "config", "[workspaces] reaches the store");
   Assert.equal(seen().color, "green", "with its colour");
   Assert.greater(seen().userContextId ?? 0, 0, "and a container of its own");
-  await until(
+  await waitUntil(
     () =>
       found(found(WindowWorkspaces.get(window)).model).workspaces.some((w) => w.id === seen().id),
     "the window has the new workspace",
   );
 
   await resetConfig();
-  await until(() => def()?.source === "runtime", "out of the file it becomes runtime");
+  await waitUntil(() => def()?.source === "runtime", "out of the file it becomes runtime");
   await WorkspaceStore.deleteWorkspace(seen().id, { confirmed: true });
 });

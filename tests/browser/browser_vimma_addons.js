@@ -12,6 +12,8 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice -- from head.js */
+/* global shownPromptText, vimmaStateOf -- from head.js */
 
 const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
 const { ExtensionPermissions } = ChromeUtils.importESModule(
@@ -31,7 +33,6 @@ const ROOT = getRootDirectory(gTestPath).replace(
 const UPDATES = ROOT + "file_vimma_addon_updates.json";
 const PAGE = "https://example.com/";
 const PICKER_ID = "vimma-addon-picker";
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 const INPUT_ID = "vimma-cmdline-input";
 
@@ -63,27 +64,12 @@ const selected = () =>
   /** @type {HTMLElement | null} */ (
     found(picker()).querySelector("[role=option][aria-selected=true]")
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 /** An add-on the test installed (getAddonByID gives null for one that is not). */
 const installedAddon = async (/** @type {string} */ id) =>
   /** @type {TestAddon} */ (await AddonManager.getAddonByID(id));
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
-const promptText = () =>
-  (
-    document.getElementById(PROMPT_ID)?.querySelector(".vimma-cmdline-prompt")?.textContent ?? ""
-  ).trim();
 const popupFocused = () =>
   !!document.activeElement?.classList?.contains("webextension-popup-browser");
-
-/**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 /**
  * ctrl+b, then `key`.
@@ -179,7 +165,7 @@ async function focusPage() {
   if (isOpen()) EventUtils.synthesizeKey("KEY_Escape"); // left open by a failed task
   gBrowser.selectedTab = tab;
   const browser = tab.linkedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
 }
 
@@ -187,7 +173,7 @@ async function focusPage() {
 async function openPicker() {
   await focusPage();
   prefix("e");
-  await until(isOpen, "ctrl+b e opens the add-on picker");
+  await waitUntil(isOpen, "ctrl+b e opens the add-on picker");
 }
 
 /**
@@ -200,7 +186,7 @@ async function pick(query, id) {
   EventUtils.synthesizeKey("/");
   EventUtils.sendString(query);
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => selected()?.dataset.id === id, `"${query}" selects ${id}`);
+  await waitUntil(() => selected()?.dataset.id === id, `"${query}" selects ${id}`);
   Assert.ok(isOpen(), "Esc in the filter keeps the picker open");
 }
 
@@ -222,10 +208,10 @@ add_task(async function lists_extensions_but_not_system_ones() {
   Assert.equal(cell(rowOf(PLAIN.id), "host"), "3.0 · enabled", "version and state");
   Assert.equal(VimmaHost.status(window).mode, "help", "modal while open");
   EventUtils.synthesizeKey("q");
-  await until(() => !isOpen(), "q closes");
+  await waitUntil(() => !isOpen(), "q closes");
   await openPicker();
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes");
+  await waitUntil(() => !isOpen(), "Esc closes");
   Assert.equal(document.activeElement, tab.linkedBrowser, "focus is back on the page");
 });
 
@@ -235,7 +221,7 @@ add_task(async function names_with_html_are_text() {
   Assert.equal(title.textContent, POPUP.name, "the name as written");
   Assert.strictEqual(title.querySelector("b"), null, "no markup was parsed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
 });
 
 add_task(async function enter_opens_the_popup_with_focus_and_esc_returns() {
@@ -244,11 +230,11 @@ add_task(async function enter_opens_the_popup_with_focus_and_esc_returns() {
   EventUtils.synthesizeKey("KEY_Enter");
   await ready;
   Assert.ok(!isOpen(), "the picker closed");
-  await until(popupFocused, "focus is inside the popup");
+  await waitUntil(popupFocused, "focus is inside the popup");
   const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
   EventUtils.synthesizeKey("KEY_Escape");
   await hidden;
-  await until(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
   Assert.equal(VimmaHost.status(window).mode, "normal", "back in normal mode");
 });
 
@@ -261,7 +247,7 @@ add_task(async function enter_runs_a_button_command_or_says_there_is_none() {
 
   await pick("plain", PLAIN.id);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText() === `${PLAIN.name}: no popup or button`, "says there is none");
+  await waitForNotice(`${PLAIN.name}: no popup or button`);
 });
 
 add_task(async function o_opens_the_options_or_the_details() {
@@ -280,7 +266,7 @@ add_task(async function o_opens_the_options_or_the_details() {
   const details = BrowserTestUtils.waitForNewTab(gBrowser, "about:addons");
   EventUtils.synthesizeKey("o");
   const detailsTab = await details;
-  await until(
+  await waitUntil(
     () =>
       detailsTab.linkedBrowser.contentDocument?.querySelector(`addon-card[addon-id="${PLAIN.id}"]`),
     "about:addons shows the add-on's details",
@@ -291,15 +277,18 @@ add_task(async function o_opens_the_options_or_the_details() {
 add_task(async function x_toggles_enabled() {
   await pick("plain", PLAIN.id);
   EventUtils.synthesizeKey("x");
-  await until(async () => (await installedAddon(PLAIN.id)).userDisabled, "disabled");
-  await until(() => cell(rowOf(PLAIN.id), "host").includes("disabled"), "the row says disabled");
+  await waitUntil(async () => (await installedAddon(PLAIN.id)).userDisabled, "disabled");
+  await waitUntil(
+    () => cell(rowOf(PLAIN.id), "host").includes("disabled"),
+    "the row says disabled",
+  );
   Assert.ok(isOpen(), "the picker stays open");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().startsWith(`${PLAIN.name} is disabled`), "Enter refuses");
+  await waitUntil(() => shownNoticeText().startsWith(`${PLAIN.name} is disabled`), "Enter refuses");
   await pick("plain", PLAIN.id);
   EventUtils.synthesizeKey("x");
-  await until(async () => !(await installedAddon(PLAIN.id)).userDisabled, "enabled");
-  await until(() => cell(rowOf(PLAIN.id), "host") === "3.0 · enabled", "the row says enabled");
+  await waitUntil(async () => !(await installedAddon(PLAIN.id)).userDisabled, "enabled");
+  await waitUntil(() => cell(rowOf(PLAIN.id), "host") === "3.0 · enabled", "the row says enabled");
   EventUtils.synthesizeKey("KEY_Escape");
 });
 
@@ -311,22 +300,25 @@ add_task(async function shift_p_toggles_private_windows() {
   Assert.ok(!(await allowed()), "sanity: not allowed in private windows");
   await pick("plain", PLAIN.id);
   EventUtils.synthesizeKey("P", { shiftKey: true });
-  await until(allowed, "allowed in private windows");
-  await until(() => cell(rowOf(PLAIN.id), "host").includes("private ok"), "the row says so");
+  await waitUntil(allowed, "allowed in private windows");
+  await waitUntil(() => cell(rowOf(PLAIN.id), "host").includes("private ok"), "the row says so");
   EventUtils.synthesizeKey("P", { shiftKey: true });
-  await until(async () => !(await allowed()), "not allowed again");
-  await until(() => !cell(rowOf(PLAIN.id), "host").includes("private ok"), "the row too");
+  await waitUntil(async () => !(await allowed()), "not allowed again");
+  await waitUntil(() => !cell(rowOf(PLAIN.id), "host").includes("private ok"), "the row too");
   EventUtils.synthesizeKey("KEY_Escape");
 });
 
 add_task(async function u_reports_the_update_check() {
   await pick("options", OPTIONS.id);
   EventUtils.synthesizeKey("u");
-  await until(() => noticeText() === `${OPTIONS.name}: no update`, "no update", 300);
+  await waitForNotice(`${OPTIONS.name}: no update`);
   await pick("popup", POPUP.id);
   EventUtils.synthesizeKey("u");
-  await until(() => noticeText().startsWith(`${POPUP.name}: update 9.0 available`), "found", 300);
-  await until(() => cell(rowOf(POPUP.id), "host").endsWith("· update"), "the row says update");
+  await waitUntil(
+    () => shownNoticeText().startsWith(`${POPUP.name}: update 9.0 available`),
+    "found",
+  );
+  await waitUntil(() => cell(rowOf(POPUP.id), "host").endsWith("· update"), "the row says update");
   Assert.equal(
     (await installedAddon(POPUP.id)).version,
     "1.0",
@@ -342,21 +334,19 @@ add_task(async function colon_addon_opens_a_popup_with_tab_completion() {
   EventUtils.synthesizeKey("KEY_Tab");
   // The command line's <input>; a read through a missing one throws, as it did before.
   const input = /** @type {HTMLInputElement} */ (document.getElementById(INPUT_ID));
-  await until(() => input.value === `addon ${POPUP.name}`, "Tab completes the add-on's name");
+  await waitUntil(() => input.value === `addon ${POPUP.name}`, "Tab completes the add-on's name");
   const ready = popupExt.awaitMessage("popup-ready");
   EventUtils.synthesizeKey("KEY_Enter");
   await ready;
-  await until(popupFocused, "focus is inside the popup");
+  await waitUntil(popupFocused, "focus is inside the popup");
   const hidden = BrowserTestUtils.waitForEvent(document, "popuphidden", true);
   EventUtils.synthesizeKey("KEY_Escape");
   await hidden;
-  await until(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
 
   await focusPage();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("addon zzzz");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText() === 'no add-on matches "zzzz"', "no match says so");
+  await runCommandLine("addon zzzz");
+  await waitForNotice('no add-on matches "zzzz"');
 });
 
 // docs/specs/keyboard-logins.md behaviour 13: Enter and :addon go through the extension layer,
@@ -367,34 +357,36 @@ add_task(
     try {
       const privTab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE);
       const refused = `${POPUP.name} is not allowed in private windows (P in ctrl+b e)`;
-      const notice = () => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
       const popupShown = () =>
         !!win.document.activeElement?.classList?.contains("webextension-popup-browser");
 
       await focusIn(privTab.linkedBrowser);
-      EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-      EventUtils.sendString("addon popu", win);
-      EventUtils.synthesizeKey("KEY_Enter", {}, win);
-      await until(() => notice() === refused, ":addon refuses");
+      await runCommandLine("addon popu", win);
+      await waitForNotice(refused, win);
       Assert.ok(!popupShown(), "no popup");
 
       await focusIn(privTab.linkedBrowser);
       EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
       EventUtils.synthesizeKey("e", {}, win);
       const privPicker = () => win.document.getElementById(PICKER_ID);
-      await until(() => /** @type {HTMLDialogElement | null} */ (privPicker())?.open, "the picker");
+      await waitUntil(
+        () => /** @type {HTMLDialogElement | null} */ (privPicker())?.open,
+        "the picker",
+      );
       EventUtils.synthesizeKey("/", {}, win);
       EventUtils.sendString("popup", win);
       EventUtils.synthesizeKey("KEY_Escape", {}, win);
-      await until(
+      await waitUntil(
         () =>
           /** @type {HTMLElement | null} */ (
             privPicker()?.querySelector("[role=option][aria-selected=true]")
           )?.dataset.id === POPUP.id,
         "the popup add-on is selected",
       );
+      // The notice of :addon above says the same, so it is hidden before Enter.
+      vimmaStateOf(win).notice.hide();
       EventUtils.synthesizeKey("KEY_Enter", {}, win);
-      await until(() => notice() === refused, "Enter refuses");
+      await waitForNotice(refused, win);
       Assert.ok(!popupShown(), "no popup");
     } finally {
       await BrowserTestUtils.closeWindow(win);
@@ -405,25 +397,25 @@ add_task(
 add_task(async function d_removes_after_yes_and_keeps_after_no() {
   await pick("plain", PLAIN.id);
   EventUtils.synthesizeKey("d");
-  await until(promptOpen, "d asks first");
+  await waitUntil(promptOpen, "d asks first");
   Assert.ok(!isOpen(), "the picker closed for the question");
-  Assert.equal(promptText(), `remove "${PLAIN.name}" 3.0? (y/N)`, "the question");
+  Assert.equal(shownPromptText(), `remove "${PLAIN.name}" 3.0? (y/N)`, "the question");
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n answers");
+  await waitUntil(() => !promptOpen(), "n answers");
   Assert.ok(await AddonManager.getAddonByID(PLAIN.id), "n keeps it");
 
   await pick("plain", PLAIN.id);
   EventUtils.synthesizeKey("d");
-  await until(promptOpen, "d asks again");
+  await waitUntil(promptOpen, "d asks again");
   EventUtils.synthesizeKey("y");
-  await until(async () => !(await AddonManager.getAddonByID(PLAIN.id)), "y removes it");
-  await until(() => noticeText() === `removed "${PLAIN.name}"`, "says so");
+  await waitUntil(async () => !(await AddonManager.getAddonByID(PLAIN.id)), "y removes it");
+  await waitForNotice(`removed "${PLAIN.name}"`);
 });
 
 add_task(async function a_stale_yes_removes_nothing() {
   await pick("options", OPTIONS.id);
   EventUtils.synthesizeKey("d");
-  await until(promptOpen, "d asks");
+  await waitUntil(promptOpen, "d asks");
   // While the question is open, the add-on is updated to another version.
   const xpi = ExtensionTestCommon.generateXPI({
     manifest: {
@@ -436,6 +428,9 @@ add_task(async function a_stale_yes_removes_nothing() {
   await upgrade.install();
   Assert.equal((await installedAddon(OPTIONS.id)).version, "2.1", "sanity: updated");
   EventUtils.synthesizeKey("y");
-  await until(() => noticeText().includes("changed since you were asked"), "the guard refuses");
+  await waitUntil(
+    () => shownNoticeText().includes("changed since you were asked"),
+    "the guard refuses",
+  );
   Assert.ok(await AddonManager.getAddonByID(OPTIONS.id), "nothing was removed");
 });

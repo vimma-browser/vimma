@@ -16,6 +16,7 @@
 "use strict";
 
 /* global PopupNotifications -- the browser window's doorhanger prompts (browser.js) */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -31,7 +32,6 @@ const ROOT = getRootDirectory(gTestPath).replace(
 const BLOCKING = ROOT + "file_vimma_popups.html";
 const PAGE = "https://example.com/";
 const PICKER_ID = "vimma-popup-picker";
-const NOTICE_ID = "vimma-notice";
 const DELAY = 400;
 const UNARMED = "pop-up blocked";
 const CUE = "pop-up blocked · y allow · n block · Esc close";
@@ -59,7 +59,6 @@ const rows = () => [
 const ids = () => rows().map((r) => r.dataset.id);
 const title = (/** @type {Element} */ row) =>
   found(row.querySelector(".vimma-picker-title")).textContent;
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const cue = () =>
   document.querySelector('#vimma-statusbar [data-segment="popups"]')?.textContent ?? null;
 const bar = (browser = gBrowser.selectedBrowser) =>
@@ -77,19 +76,10 @@ const lineWaits = () =>
   !found(line()).hasAttribute("armed") &&
   getComputedStyle(found(line())).visibility === "hidden";
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
-
 /** @param {number} ms */
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const openPicker = () => {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("popups");
-  EventUtils.synthesizeKey("KEY_Enter");
-};
+const openPicker = () => runCommandLine("popups");
 
 const cmdlineOpen = () => {
   const el = document.getElementById("vimma-cmdline");
@@ -101,14 +91,14 @@ const cmdlineOpen = () => {
  * pass before the rows load and the picker opens.
  * @param {number} n
  */
-const pickerShows = (n) => until(() => isOpen() && rows().length === n, `${n} rows`);
+const pickerShows = (n) => waitUntil(() => isOpen() && rows().length === n, `${n} rows`);
 
 /** A foreground tab on the fixture, once Firefox shows its bar. */
 async function blockingTab(options = {}) {
   const tab = BrowserTestUtils.addTab(gBrowser, BLOCKING, options);
   gBrowser.selectedTab = tab;
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
-  await until(() => !!bar(tab.linkedBrowser), "Firefox shows the pop-up blocked bar");
+  await waitUntil(() => !!bar(tab.linkedBrowser), "Firefox shows the pop-up blocked bar");
   return tab;
 }
 
@@ -169,32 +159,35 @@ add_task(async function nothing_blocked_says_so_and_opens_no_picker() {
   // The cue is a segment of the status bar: without the bar itself there would be none to miss.
   Assert.ok(document.getElementById("vimma-statusbar"), "the status bar is there");
   Assert.strictEqual(cue(), null, "no cue without the bar");
-  openPicker();
-  await until(() => noticeText().includes("no pop-ups blocked on this page"), "the notice");
+  await openPicker();
+  await waitUntil(
+    () => shownNoticeText().includes("no pop-ups blocked on this page"),
+    "the notice",
+  );
   Assert.ok(!isOpen(), "no picker");
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function the_cue_follows_the_selected_tab() {
   const blocking = await blockingTab();
-  await until(() => cue() === CUE, "the status bar names the keys");
+  await waitUntil(() => cue() === CUE, "the status bar names the keys");
   const plain = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
-  await until(() => cue() === null, "another tab: no cue");
+  await waitUntil(() => cue() === null, "another tab: no cue");
   await BrowserTestUtils.switchTab(gBrowser, blocking);
-  await until(() => cue() === CUE, "back: the cue again");
+  await waitUntil(() => cue() === CUE, "back: the cue again");
 
   // Firefox's own close button on the bar: the cue goes with it.
   const close = found(found(bar()).shadowRoot).querySelector("moz-button.close");
   found(/** @type {HTMLElement | null} */ (close)).click();
-  await until(() => cue() === null, "the bar closed: no cue");
+  await waitUntil(() => cue() === null, "the bar closed: no cue");
   BrowserTestUtils.removeTab(plain);
   BrowserTestUtils.removeTab(blocking);
 });
 
 add_task(async function the_picker_lists_the_bar_options_and_opens_one_popup() {
   const tab = await blockingTab();
-  openPicker();
-  await until(isOpen, ":popups opens the picker");
+  await openPicker();
+  await waitUntil(isOpen, ":popups opens the picker");
   await pickerShows(5);
   Assert.deepEqual(ids(), ["allow", "popup:0", "popup:1", "hide", "settings"]);
   Assert.equal(title(rows()[0]), "Allow pop-ups for example.com");
@@ -210,42 +203,42 @@ add_task(async function the_picker_lists_the_bar_options_and_opens_one_popup() {
   BrowserTestUtils.removeTab(a);
 
   await select(tab);
-  openPicker();
-  await until(isOpen, "it opens again");
+  await openPicker();
+  await waitUntil(isOpen, "it opens again");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function allow_grants_the_site_and_opens_the_blocked_popups() {
   const tab = await blockingTab();
-  openPicker();
+  await openPicker();
   await pickerShows(5);
   const a = popupTab("a");
   const b = popupTab("b");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => allowed(tab), "pop-ups are allowed for the site");
+  await waitUntil(() => allowed(tab), "pop-ups are allowed for the site");
   BrowserTestUtils.removeTab(await a);
   BrowserTestUtils.removeTab(await b);
   await select(tab);
-  await until(() => !bar() && cue() === null, "the bar and the cue are gone");
+  await waitUntil(() => !bar() && cue() === null, "the bar and the cue are gone");
   forget(tab);
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function hide_turns_the_bar_off_and_settings_opens_preferences() {
   const tab = await blockingTab();
-  openPicker();
+  await openPicker();
   await pickerShows(5);
   for (let i = 0; i < 3; i++) EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await waitUntil(
     () => !Services.prefs.getBoolPref("privacy.popups.showBrowserMessage"),
     "the bar is turned off",
   );
-  await until(() => !bar() && cue() === null, "the bar and the cue are gone");
+  await waitUntil(() => !bar() && cue() === null, "the bar and the cue are gone");
 
-  openPicker();
+  await openPicker();
   await pickerShows(4);
   Assert.deepEqual(ids(), ["allow", "popup:0", "popup:1", "settings"]);
   const prefs = BrowserTestUtils.waitForNewTab(gBrowser, (url) =>
@@ -260,7 +253,7 @@ add_task(async function hide_turns_the_bar_off_and_settings_opens_preferences() 
 
 add_task(async function y_answers_only_once_the_bar_is_armed_and_allows_the_site() {
   const tab = await blockingTab();
-  await until(() => cue() === UNARMED, "no keys named before the bar is armed");
+  await waitUntil(() => cue() === UNARMED, "no keys named before the bar is armed");
   Assert.ok(lineWaits(), "the bar's keys line waits too");
   Assert.equal(found(line()).getAttribute("aria-hidden"), "true", "the buttons stay the labels");
   Assert.equal(
@@ -271,24 +264,24 @@ add_task(async function y_answers_only_once_the_bar_is_armed_and_allows_the_site
   EventUtils.synthesizeKey("y");
   await wait(DELAY / 4);
   Assert.ok(bar() && !allowed(tab), "y before the bar is armed answers nothing");
-  await until(() => cue() === CUE, "the keys are named once it is armed");
-  await until(() => lineShows("y allow · n block · Esc close"), "and in the bar");
+  await waitUntil(() => cue() === CUE, "the keys are named once it is armed");
+  await waitUntil(() => lineShows("y allow · n block · Esc close"), "and in the bar");
   EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("y");
   await wait(DELAY / 4);
   Assert.ok(bar() && !allowed(tab), "a key typed on through the bar starts the wait again");
   Assert.ok(lineWaits(), "the bar's line hides again while the keys wait");
-  await until(() => cue() === CUE, "armed again");
-  await until(() => lineShows("y allow · n block · Esc close"), "the line shows again");
+  await waitUntil(() => cue() === CUE, "armed again");
+  await waitUntil(() => lineShows("y allow · n block · Esc close"), "the line shows again");
 
   const a = popupTab("a");
   const b = popupTab("b");
   EventUtils.synthesizeKey("y");
-  await until(() => allowed(tab), "y allows pop-ups for the site");
+  await waitUntil(() => allowed(tab), "y allows pop-ups for the site");
   BrowserTestUtils.removeTab(await a);
   BrowserTestUtils.removeTab(await b);
   await select(tab);
-  await until(() => !bar() && cue() === null, "Firefox opened them and closed the bar");
+  await waitUntil(() => !bar() && cue() === null, "Firefox opened them and closed the bar");
   forget(tab);
   BrowserTestUtils.removeTab(tab);
 });
@@ -296,7 +289,7 @@ add_task(async function y_answers_only_once_the_bar_is_armed_and_allows_the_site
 add_task(async function a_permission_prompt_over_the_bar_hides_its_keys_line() {
   const { ExtensionsUI } = ChromeUtils.importESModule("resource:///modules/ExtensionsUI.sys.mjs");
   const tab = await blockingTab();
-  await until(() => lineShows("y allow · n block · Esc close"), "the bar names its keys");
+  await waitUntil(() => lineShows("y allow · n block · Esc close"), "the bar names its keys");
   // The add-on install prompt takes y and n first (host/prompt-keys.mts), so the bar must not
   // offer them while it is open.
   const panel = PopupNotifications.panel;
@@ -307,33 +300,33 @@ add_task(async function a_permission_prompt_over_the_bar_hides_its_keys_line() {
   });
   const answer = ExtensionsUI.showPermissionsPrompt(tab.linkedBrowser, strings, null);
   await shown;
-  await until(() => lineWaits(), "the bar's line hides while the prompt is open");
+  await waitUntil(() => lineWaits(), "the bar's line hides while the prompt is open");
   Assert.equal(cue(), UNARMED, "as the status bar's cue names no key");
   // Firefox's buttons refuse a click until the prompt's own delay has passed.
   const prompt = /** @type {MozPopupNotification} */ (panel.firstElementChild);
-  await until(() => !!prompt.querySelector(".vimma-prompt-keys[armed]"), "the prompt is armed");
+  await waitUntil(() => !!prompt.querySelector(".vimma-prompt-keys[armed]"), "the prompt is armed");
   const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
   prompt.secondaryButton.click();
   await hidden;
   Assert.strictEqual(await answer, false, "the prompt is cancelled");
-  await until(() => lineShows("y allow · n block · Esc close"), "and the bar's keys again");
+  await waitUntil(() => lineShows("y allow · n block · Esc close"), "and the bar's keys again");
   Assert.ok(bar() && !allowed(tab), "nothing decided for the bar");
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function n_blocks_the_site_and_esc_only_closes_the_bar() {
   let tab = await blockingTab();
-  await until(() => cue() === CUE, "armed");
+  await waitUntil(() => cue() === CUE, "armed");
   EventUtils.synthesizeKey("n");
-  await until(() => !bar() && cue() === UNDO_CUE, "n closes the bar and names the undo");
+  await waitUntil(() => !bar() && cue() === UNDO_CUE, "n closes the bar and names the undo");
   Assert.equal(permission(tab), Services.perms.DENY_ACTION, "and blocks pop-ups for the site");
   forget(tab);
   BrowserTestUtils.removeTab(tab);
 
   tab = await blockingTab();
-  await until(() => cue() === CUE, "armed");
+  await waitUntil(() => cue() === CUE, "armed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !bar() && cue() === null, "Esc closes the bar");
+  await waitUntil(() => !bar() && cue() === null, "Esc closes the bar");
   Assert.equal(permission(tab), Services.perms.UNKNOWN_ACTION, "and changes no permission");
   BrowserTestUtils.removeTab(tab);
 });
@@ -347,8 +340,8 @@ add_task(async function keys_typed_in_a_field_or_the_command_line_are_theirs() {
     content.document.body.append(input);
     input.focus();
   });
-  await until(() => cue() === FIELD_CUE, "from a field the keys line starts with the way out");
-  await until(() => lineShows("Esc, then y allow · n block"), "the bar's line says so too");
+  await waitUntil(() => cue() === FIELD_CUE, "from a field the keys line starts with the way out");
+  await waitUntil(() => lineShows("Esc, then y allow · n block"), "the bar's line says so too");
   EventUtils.synthesizeKey("y");
   EventUtils.synthesizeKey("n");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -374,9 +367,9 @@ add_task(async function keys_typed_in_a_field_or_the_command_line_are_theirs() {
   Assert.equal(permission(tab), Services.perms.UNKNOWN_ACTION, "nothing decided");
 
   // The command line, once the bar is armed: its keys are its own.
-  await until(() => cue() === CUE, "armed outside the field");
+  await waitUntil(() => cue() === CUE, "armed outside the field");
   EventUtils.synthesizeKey(":", { shiftKey: true });
-  await until(cmdlineOpen, "the command line opens");
+  await waitUntil(cmdlineOpen, "the command line opens");
   EventUtils.sendString("yn");
   await wait(DELAY + 100);
   Assert.equal(
@@ -385,15 +378,15 @@ add_task(async function keys_typed_in_a_field_or_the_command_line_are_theirs() {
     "typed there",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !cmdlineOpen(), "Esc closes the command line");
+  await waitUntil(() => !cmdlineOpen(), "Esc closes the command line");
   Assert.ok(bar(), "and not the bar");
   Assert.equal(permission(tab), Services.perms.UNKNOWN_ACTION, "nothing decided");
 
-  await until(() => cue() === CUE, "armed again");
+  await waitUntil(() => cue() === CUE, "armed again");
   const a = popupTab("a");
   const b = popupTab("b");
   EventUtils.synthesizeKey("y");
-  await until(() => allowed(tab), "y in normal mode allows the site");
+  await waitUntil(() => allowed(tab), "y in normal mode allows the site");
   BrowserTestUtils.removeTab(await a);
   BrowserTestUtils.removeTab(await b);
   forget(tab);
@@ -403,59 +396,59 @@ add_task(async function keys_typed_in_a_field_or_the_command_line_are_theirs() {
 
 add_task(async function popups_undoes_n_without_the_bar() {
   const blocking = await blockingTab();
-  await until(() => cue() === CUE, "armed");
+  await waitUntil(() => cue() === CUE, "armed");
   EventUtils.synthesizeKey("n");
-  await until(() => !bar(), "n closes the bar");
-  await until(() => cue() === UNDO_CUE, "the status bar says how to undo it");
+  await waitUntil(() => !bar(), "n closes the bar");
+  await waitUntil(() => cue() === UNDO_CUE, "the status bar says how to undo it");
   BrowserTestUtils.removeTab(blocking);
 
   // The same site, nothing blocked and no bar: :popups opens for the site's permission.
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
-  await until(() => cue() === UNDO_CUE, "the site's block shows on its other pages");
-  openPicker();
+  await waitUntil(() => cue() === UNDO_CUE, "the site's block shows on its other pages");
+  await openPicker();
   await pickerShows(3);
   Assert.deepEqual(ids(), ["allow", "reset", "settings"]);
   Assert.equal(title(rows()[0]), "Allow pop-ups for example.com");
   Assert.equal(title(rows()[1]), "Reset pop-ups for example.com to default");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => allowed(tab), "allowed again");
-  await until(() => cue() === null, "no cue for an allowed site");
+  await waitUntil(() => allowed(tab), "allowed again");
+  await waitUntil(() => cue() === null, "no cue for an allowed site");
 
-  openPicker();
+  await openPicker();
   await pickerShows(2);
   Assert.deepEqual(ids(), ["block", "settings"]);
   Assert.equal(title(rows()[0]), "Block pop-ups for example.com");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => permission(tab) === Services.perms.DENY_ACTION, "blocked again");
-  await until(() => cue() === UNDO_CUE, "and the way to undo it");
+  await waitUntil(() => permission(tab) === Services.perms.DENY_ACTION, "blocked again");
+  await waitUntil(() => cue() === UNDO_CUE, "and the way to undo it");
 
-  openPicker();
+  await openPicker();
   await pickerShows(3);
   EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await waitUntil(
     () => permission(tab) === Services.perms.UNKNOWN_ACTION,
     "reset removes the site's permission",
   );
-  await until(() => cue() === null, "back to the default: no cue");
+  await waitUntil(() => cue() === null, "back to the default: no cue");
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function a_row_never_lands_on_a_site_the_page_navigated_to() {
   const tab = await blockingTab();
   const listedFor = tab.linkedBrowser.contentPrincipal;
-  openPicker();
+  await openPicker();
   await pickerShows(5);
   Assert.equal(ids()[0], "allow", "the allow row is selected");
   // Another site, which blocks pop-ups and raises its own bar, loads under the open picker.
   const other = BLOCKING.replace("https://example.com", "https://example.org");
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, other);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, other);
-  await until(() => !!bar(), "the other site's bar");
+  await waitUntil(() => !!bar(), "the other site's bar");
   const otherPrincipal = tab.linkedBrowser.contentPrincipal;
   Assert.ok(isOpen(), "the picker is still open");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "Enter closes the picker");
+  await waitUntil(() => !isOpen(), "Enter closes the picker");
   await wait(DELAY);
   const action = (/** @type {unknown} */ p) =>
     Services.perms.testPermissionFromPrincipal(p, "popup");
@@ -469,8 +462,8 @@ add_task(async function a_locked_popup_pref_leaves_the_site_permission_alone() {
   Services.prefs.lockPref(LOCK_PREF);
   try {
     const tab = await blockingTab();
-    await until(() => cue() === LOCKED_CUE, "only Esc is named");
-    await until(() => lineShows("Esc close"), "in the bar as well");
+    await waitUntil(() => cue() === LOCKED_CUE, "only Esc is named");
+    await waitUntil(() => lineShows("Esc close"), "in the bar as well");
     for (const key of ["y", "n"]) {
       EventUtils.synthesizeKey(key);
       await wait(DELAY + 100);
@@ -483,14 +476,14 @@ add_task(async function a_locked_popup_pref_leaves_the_site_permission_alone() {
       "chrome://browser/content/vimma/host/popup-ops.mjs",
     );
     answerPopupBar(window, "block");
-    await until(() => !bar(), "block still closes the bar");
+    await waitUntil(() => !bar(), "block still closes the bar");
     Assert.equal(permission(tab), Services.perms.UNKNOWN_ACTION, "but records no block");
     BrowserTestUtils.removeTab(tab);
 
     const again = await blockingTab();
-    await until(() => cue() === LOCKED_CUE, "armed");
+    await waitUntil(() => cue() === LOCKED_CUE, "armed");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !bar(), "Esc closes the bar");
+    await waitUntil(() => !bar(), "Esc closes the bar");
     Assert.equal(permission(again), Services.perms.UNKNOWN_ACTION, "with no permission");
     BrowserTestUtils.removeTab(again);
   } finally {
@@ -504,11 +497,11 @@ add_task(async function the_agent_workspace_refuses_and_grants_nothing() {
   const tab = BrowserTestUtils.addTab(gBrowser, BLOCKING, { userContextId: container });
   gBrowser.selectedTab = tab;
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
-  await until(() => !!bar(), "Firefox shows the bar");
+  await waitUntil(() => !!bar(), "Firefox shows the bar");
   // A block on the agent's site: nothing here may turn it into an allow, or reset it.
   const DENY = Services.perms.DENY_ACTION;
   Services.perms.addFromPrincipal(tab.linkedBrowser.contentPrincipal, "popup", DENY);
-  await until(() => cue() === UNARMED, "the cue names no key");
+  await waitUntil(() => cue() === UNARMED, "the cue names no key");
   await wait(DELAY + 100);
   for (const key of ["y", "KEY_Escape", "n", "KEY_Escape"]) {
     EventUtils.synthesizeKey(key);
@@ -517,20 +510,20 @@ add_task(async function the_agent_workspace_refuses_and_grants_nothing() {
   Assert.ok(bar(), "no key answers the bar");
   Assert.equal(line(), null, "and the bar names none");
   Assert.equal(permission(tab), DENY, "y and n decide nothing");
-  openPicker();
-  await until(
-    () => noticeText().includes("pop-ups stay blocked in the agent workspace"),
+  await openPicker();
+  await waitUntil(
+    () => shownNoticeText().includes("pop-ups stay blocked in the agent workspace"),
     "the refusal",
   );
   Assert.ok(!isOpen(), "no picker, so no row to allow or reset the site");
   Assert.equal(permission(tab), DENY, "the permission is as it was");
   found(bar()).dismiss();
-  await until(() => !bar(), "the bar closed");
+  await waitUntil(() => !bar(), "the bar closed");
   // The bar leaves its box after its closing animation; the status bar redraws then.
-  await until(() => cue() === null, "no way to allow is named in the agent workspace");
+  await waitUntil(() => cue() === null, "no way to allow is named in the agent workspace");
   await wait(DELAY);
   Assert.equal(cue(), null, "and none appears later");
-  openPicker();
+  await openPicker();
   await wait(DELAY);
   Assert.ok(!isOpen(), "still no picker without the bar");
   Assert.equal(permission(tab), DENY, "nothing granted");

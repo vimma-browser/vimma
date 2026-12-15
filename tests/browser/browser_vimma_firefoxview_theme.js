@@ -10,6 +10,7 @@
 // colours; with high contrast Firefox's own colours stay.
 
 /* global contextOf, windowGlobalOf -- from head.js */
+/* global waitUntil -- from head.js */
 
 "use strict";
 
@@ -105,11 +106,6 @@ function nearly(actual, expected, msg) {
   Assert.ok(ok, `${msg} (${actual}, expected ${expected})`);
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * Waits for `cond` as `until` does, without failing on a timeout: the assertions that follow
  * then report the colours found.
@@ -117,7 +113,7 @@ function until(cond, msg) {
  */
 async function settled(cond, msg) {
   try {
-    await until(cond, msg);
+    await waitUntil(cond, msg);
   } catch (e) {
     info(`${msg}: ${e}`);
   }
@@ -137,7 +133,7 @@ function navButtons(doc) {
 async function openTabOverview() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:firefoxview");
   const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
-  await until(
+  await waitUntil(
     () =>
       navButtons(doc).some((b) => b.selected && b.shadowRoot?.querySelector("button[selected]")),
     "Tab Overview selects its first view",
@@ -201,7 +197,7 @@ async function assertTabOverview(label, { tab, doc }) {
   );
   /** @type {Element | null | undefined} */
   let card;
-  await until(() => {
+  await waitUntil(() => {
     card = doc
       .querySelector("view-recentbrowsing view-opentabs")
       ?.shadowRoot?.querySelector("view-opentabs-card")
@@ -267,7 +263,7 @@ async function openHistoryPromo() {
   const browser = SidebarController.browser;
   /** @type {Element | null | undefined} */
   let container;
-  await until(() => {
+  await waitUntil(() => {
     const doc = browser.contentDocument;
     const promo = doc
       ?.querySelector("sidebar-history")
@@ -320,7 +316,10 @@ async function assertPromo(label, container) {
 async function inEachTheme(check) {
   for (const appearance of ["dark", "light"]) {
     Services.prefs.setStringPref(APPEARANCE_PREF, appearance);
-    await until(() => token("--vimma-color-scheme") === appearance, `the palette is ${appearance}`);
+    await waitUntil(
+      () => token("--vimma-color-scheme") === appearance,
+      `the palette is ${appearance}`,
+    );
     await check(`vimma ${appearance}`);
   }
   Services.prefs.clearUserPref(APPEARANCE_PREF);
@@ -333,13 +332,13 @@ async function inEachTheme(check) {
     ],
   });
   try {
-    await until(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
+    await waitUntil(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
     await check("Omarchy, base colours only");
   } finally {
     await SpecialPowers.popPrefEnv();
     // The Omarchy theme is dark too: wait for the built-in palette, so that the next pass does
     // not check its colours.
-    await until(() => token("--vimma-bg") !== "#1c1e26", "the built-in palette is back");
+    await waitUntil(() => token("--vimma-bg") !== "#1c1e26", "the built-in palette is back");
   }
 }
 
@@ -387,7 +386,7 @@ add_task(async function high_contrast_keeps_firefox_colours() {
   });
   const { tab, doc } = await openTabOverview();
   try {
-    await until(
+    await waitUntil(
       () => /** @type {Window} */ (doc.defaultView).matchMedia("(prefers-contrast)").matches,
       "high contrast is on in the page",
     );

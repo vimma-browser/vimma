@@ -10,6 +10,7 @@
 "use strict";
 
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
+/* global waitUntil -- from head.js */
 // Several tasks wait out the question's quiet time (2.5 s each): the file runs near the
 // default 45 s even on a fast machine.
 requestLongerTimeout(2);
@@ -52,11 +53,6 @@ let key;
 let serial = Number(
   new Date(Date.now() + 6 * 3600 * 1000).toISOString().replace(/\D/g, "").slice(0, 14),
 );
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 /** Lets timers run for `ms`: what a "nothing happens" check waits for. @param {number} ms */
 function pause(ms) {
@@ -214,7 +210,7 @@ add_task(async function a_new_version_is_announced_once() {
   await BrowserTestUtils.withNewTab(PLAIN, async () => {
     await serve(await manifest());
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-    await until(noticeShown, "the message shows");
+    await waitUntil(noticeShown, "the message shows");
     Assert.equal(
       /** @type {HTMLElement} */ (notice()).textContent,
       "Vimma 9.9.9 is available · :update shows the command",
@@ -226,7 +222,7 @@ add_task(async function a_new_version_is_announced_once() {
     // It stays a few seconds, longer than an ordinary notice, and then goes.
     await pause(2500);
     Assert.ok(noticeShown(), "still shown after 2.5 s");
-    await until(() => !noticeShown(), "gone after a few seconds");
+    await waitUntil(() => !noticeShown(), "gone after a few seconds");
 
     // The same version again, in this session or after a restart: no message.
     await serve(await manifest());
@@ -239,7 +235,7 @@ add_task(async function a_new_version_is_announced_once() {
     // A newer version: the message again.
     await serve(await manifest({ version: "9.9.10" }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-    await until(noticeShown, "the newer version is announced");
+    await waitUntil(noticeShown, "the newer version is announced");
     Assert.equal(
       /** @type {HTMLElement} */ (notice()).textContent,
       "Vimma 9.9.10 is available · :update shows the command",
@@ -254,12 +250,12 @@ add_task(async function a_security_update_asks_once_per_session() {
     browser.focus();
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-    await until(noticeShown, "the message shows");
+    await waitUntil(noticeShown, "the message shows");
     Assert.equal(
       /** @type {HTMLElement} */ (notice()).textContent,
       "Vimma 9.9.9 fixes security issues · :update shows the command",
     );
-    await until(lineShown, "the question shows once no key came for a moment");
+    await waitUntil(lineShown, "the question shows once no key came for a moment");
     Assert.equal(lineText(), "Vimma 9.9.9 fixes security issues. Show the update command? (y/N)");
     Assert.equal(/** @type {HTMLElement} */ (line()).getAttribute("role"), "alertdialog");
     Assert.ok(!noticeShown(), "the question replaces the message, which said the same");
@@ -282,9 +278,9 @@ add_task(async function a_security_update_asks_once_per_session() {
     Assert.ok(!armed(), "not armed yet");
 
     // n dismisses it for the session.
-    await until(armed, "armed after the delay");
+    await waitUntil(armed, "armed after the delay");
     EventUtils.synthesizeKey("n");
-    await until(() => !lineShown(), "n closes the question");
+    await waitUntil(() => !lineShown(), "n closes the question");
     Assert.equal(gBrowser.tabs.length, tabs, "n opens nothing");
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
@@ -300,14 +296,17 @@ add_task(async function y_shows_the_update_steps_and_esc_dismisses() {
     browser.focus();
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-    await until(lineShown, "the question shows");
-    await until(armed, "armed");
+    await waitUntil(lineShown, "the question shows");
+    await waitUntil(armed, "armed");
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#updates", true);
     EventUtils.synthesizeKey("y");
     const tab = await opened;
     Assert.ok(!lineShown(), "answered");
     const steps = tab.linkedBrowser;
-    await until(() => steps.contentDocument?.documentElement?.dataset.ready === "true", "drawn");
+    await waitUntil(
+      () => steps.contentDocument?.documentElement?.dataset.ready === "true",
+      "drawn",
+    );
     Assert.ok(
       /** @type {Element} */ (
         /** @type {Document} */ (steps.contentDocument).getElementById("updates")
@@ -322,11 +321,11 @@ add_task(async function y_shows_the_update_steps_and_esc_dismisses() {
   await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
     browser.focus();
     UpdateUi._sync();
-    await until(lineShown, "asked again in a new session");
-    await until(armed, "armed");
+    await waitUntil(lineShown, "asked again in a new session");
+    await waitUntil(armed, "armed");
     const tabs = gBrowser.tabs.length;
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !lineShown(), "Esc closes it");
+    await waitUntil(() => !lineShown(), "Esc closes it");
     Assert.equal(gBrowser.tabs.length, tabs, "Esc opens nothing");
   });
   freshSession();
@@ -341,19 +340,22 @@ add_task(async function a_flatpak_is_told_to_run_flatpak_update() {
     browser.focus();
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-    await until(noticeShown, "the message shows");
+    await waitUntil(noticeShown, "the message shows");
     Assert.equal(
       /** @type {HTMLElement} */ (notice()).textContent,
       "Vimma 9.9.9 fixes security issues · run flatpak update dev.vimma.browser",
     );
     Assert.equal(VimmaUpdates.status().stage, "none", "nothing downloaded or replaced");
-    await until(lineShown, "the question shows");
-    await until(armed, "armed");
+    await waitUntil(lineShown, "the question shows");
+    await waitUntil(armed, "armed");
     const opened = BrowserTestUtils.waitForNewTab(gBrowser, "about:vimma#updates", true);
     EventUtils.synthesizeKey("y");
     const tab = await opened;
     const steps = tab.linkedBrowser;
-    await until(() => steps.contentDocument?.documentElement?.dataset.ready === "true", "drawn");
+    await waitUntil(
+      () => steps.contentDocument?.documentElement?.dataset.ready === "true",
+      "drawn",
+    );
     const text = /** @type {Element} */ (
       /** @type {Document} */ (steps.contentDocument).getElementById("updates")
     ).textContent;
@@ -373,7 +375,7 @@ add_task(async function the_question_waits_while_the_user_types() {
       content.document.body.append(input);
       input.focus();
     });
-    await until(() => VimmaHostMode() === "insert", "insert mode in the page's field");
+    await waitUntil(() => VimmaHostMode() === "insert", "insert mode in the page's field");
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
     await pause(2500);
@@ -387,18 +389,18 @@ add_task(async function the_question_waits_while_the_user_types() {
         [],
         () => /** @type {HTMLInputElement} */ (content.document.querySelector("input")).value,
       );
-    await until(async () => (await value()).length >= 3, "three keys reached the page");
+    await waitUntil(async () => (await value()).length >= 3, "three keys reached the page");
     Assert.equal(await value(), "abc", "the keys went to the field");
     await SpecialPowers.spawn(browser, [], () =>
       /** @type {HTMLElement} */ (content.document.activeElement).blur(),
     );
-    await until(() => VimmaHostMode() === "normal", "normal mode");
-    await until(lineShown, "asked once the user left insert mode");
+    await waitUntil(() => VimmaHostMode() === "normal", "normal mode");
+    await waitUntil(lineShown, "asked once the user left insert mode");
     // Focus going into a field closes it again: what is typed there is the field's.
     await SpecialPowers.spawn(browser, [], () =>
       /** @type {HTMLInputElement} */ (content.document.querySelector("input")).focus(),
     );
-    await until(() => !lineShown(), "back to waiting in insert mode");
+    await waitUntil(() => !lineShown(), "back to waiting in insert mode");
   });
   freshSession();
 });
@@ -413,7 +415,7 @@ async function askNow(browser) {
   browser.focus();
   await serve(await manifest({ urgent: true }));
   Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-  await until(lineShown, "the question shows");
+  await waitUntil(lineShown, "the question shows");
   return Date.now();
 }
 
@@ -426,14 +428,14 @@ add_task(async function early_and_held_keys_never_answer() {
     await pause(Math.max(0, shown + ARM_MS + 150 - Date.now()));
     Assert.ok(!armed(), "an early key started the delay again");
     Assert.ok(lineShown(), "and did not answer");
-    await until(armed, "armed after a quiet delay");
+    await waitUntil(armed, "armed after a quiet delay");
     // A key held down from before never answers.
     const tabs = gBrowser.tabs.length;
     EventUtils.synthesizeKey("y", { repeat: true });
     Assert.ok(lineShown(), "a repeated y does not answer");
     Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
     EventUtils.synthesizeKey("n");
-    await until(() => !lineShown(), "n closes it");
+    await waitUntil(() => !lineShown(), "n closes it");
   });
   freshSession();
 });
@@ -441,15 +443,15 @@ add_task(async function early_and_held_keys_never_answer() {
 add_task(async function another_window_in_front_arms_it_again() {
   await BrowserTestUtils.withNewTab(PLAIN, async (browser) => {
     await askNow(browser);
-    await until(armed, "armed");
+    await waitUntil(armed, "armed");
     const other = await BrowserTestUtils.openNewBrowserWindow();
     await SimpleTest.promiseFocus(other);
     await BrowserTestUtils.closeWindow(other);
     await SimpleTest.promiseFocus(window);
     Assert.ok(!armed(), "coming back to the window arms the line again");
-    await until(armed, "armed after the delay");
+    await waitUntil(armed, "armed after the delay");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !lineShown(), "closed");
+    await waitUntil(() => !lineShown(), "closed");
   });
   freshSession();
 });
@@ -460,14 +462,14 @@ add_task(async function the_question_waits_for_an_open_overlay() {
     Services.prefs.setStringPref(ANNOUNCED, "9.9.9");
     browser.focus();
     EventUtils.synthesizeKey(":", { shiftKey: true });
-    await until(() => VimmaHostMode() === "command", "the command line is open");
+    await waitUntil(() => VimmaHostMode() === "command", "the command line is open");
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
     await pause(2500);
     Assert.ok(!lineShown(), "no question over the command line");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => VimmaHostMode() === "normal", "the command line closed");
-    await until(lineShown, "asked once it closed");
+    await waitUntil(() => VimmaHostMode() === "normal", "the command line closed");
+    await waitUntil(lineShown, "asked once it closed");
   });
   freshSession();
 });
@@ -485,14 +487,14 @@ add_task(async function the_question_waits_for_copy_mode() {
     });
     browser.focus();
     EventUtils.synthesizeKey("v");
-    await until(() => VimmaHostMode() === "visual", "copy mode");
+    await waitUntil(() => VimmaHostMode() === "visual", "copy mode");
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
     await pause(2500);
     Assert.ok(!lineShown(), "no question over copy mode");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => VimmaHostMode() === "normal", "copy mode ended");
-    await until(lineShown, "asked once it ended");
+    await waitUntil(() => VimmaHostMode() === "normal", "copy mode ended");
+    await waitUntil(lineShown, "asked once it ended");
   });
   freshSession();
 });
@@ -510,14 +512,14 @@ add_task(async function closing_the_window_hands_the_question_on() {
     tab.linkedBrowser.focus();
     await serve(await manifest({ urgent: true }));
     Assert.equal((await VimmaUpdates.check()).outcome, "offer");
-    await until(() => lineShown(other), "asked in the window in front");
+    await waitUntil(() => lineShown(other), "asked in the window in front");
   } finally {
     await BrowserTestUtils.closeWindow(other);
   }
   await SimpleTest.promiseFocus(window);
   gBrowser.selectedBrowser.focus();
-  await until(() => VimmaHostMode() === "normal", "normal mode in the window left");
-  await until(lineShown, "asked again in the window left");
+  await waitUntil(() => VimmaHostMode() === "normal", "normal mode in the window left");
+  await waitUntil(lineShown, "asked again in the window left");
   EventUtils.synthesizeKey("KEY_Escape");
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
   freshSession();
@@ -572,7 +574,7 @@ add_task(async function nothing_at_all_with_checks_off() {
   const file = PathUtils.join(dir, "config.toml");
   await IOUtils.writeUTF8(file, "[updates]\ncheck = false\n");
   await ConfigHost.reload(file);
-  await until(() => !VimmaUpdates.status().enabled, "[updates] check = false applied");
+  await waitUntil(() => !VimmaUpdates.status().enabled, "[updates] check = false applied");
   // An urgent offer saved by an earlier session, and a check long overdue.
   Services.prefs.setStringPref(
     LAST,
@@ -599,7 +601,7 @@ add_task(async function nothing_at_all_with_checks_off() {
   Assert.ok(!lineShown(), "no question");
   Assert.equal(Services.prefs.getStringPref(ANNOUNCED, ""), "", "nothing announced");
   await ConfigHost.reload();
-  await until(() => VimmaUpdates.status().enabled, "back on with the defaults");
+  await waitUntil(() => VimmaUpdates.status().enabled, "back on with the defaults");
   freshSession();
 });
 

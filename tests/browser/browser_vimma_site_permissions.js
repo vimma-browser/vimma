@@ -11,6 +11,7 @@
 "use strict";
 
 /* global contentPrincipalOf -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 
 const { SitePermissions } = ChromeUtils.importESModule(
   "resource:///modules/SitePermissions.sys.mjs",
@@ -29,7 +30,6 @@ const { AGENT_DENIED_PERMISSIONS } = ChromeUtils.importESModule(
 const PAGE = "https://example.com/";
 const OTHER = "https://example.org/";
 const PICKER_ID = "vimma-permission-picker";
-const NOTICE_ID = "vimma-notice";
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -59,31 +59,10 @@ const detail = (id) =>
     .find((r) => r.dataset.id === id)
     ?.querySelector(".vimma-picker-host")?.textContent ?? null;
 const heading = () => picker()?.querySelector("h1")?.textContent ?? "";
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
-
-/**
- * @param {string} text  a command line, without the colon
- * @param {Window} [win]
- */
-function command(text, win = window) {
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString(text, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-}
 
 async function openPicker() {
-  command("site");
-  await until(() => isOpen() && rows().length > 0, ":site opens the picker");
+  await runCommandLine("site");
+  await waitUntil(() => isOpen() && rows().length > 0, ":site opens the picker");
 }
 
 /**
@@ -165,7 +144,7 @@ add_task(async function test_lists_every_permission_with_its_real_state() {
     "an unset one: Firefox's default",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
   clearSites();
   BrowserTestUtils.removeTab(tab);
 });
@@ -176,27 +155,30 @@ add_task(async function test_keys_change_it_through_firefox_and_the_row_follows(
   selectRow("camera");
 
   EventUtils.synthesizeKey("a");
-  await until(() => stateOf(PAGE, "camera", tab) === SitePermissions.ALLOW, "a allows");
-  await until(() => detail("camera") === label("camera", SitePermissions.ALLOW), "row: Allow");
+  await waitUntil(() => stateOf(PAGE, "camera", tab) === SitePermissions.ALLOW, "a allows");
+  await waitUntil(() => detail("camera") === label("camera", SitePermissions.ALLOW), "row: Allow");
   Assert.ok(isOpen(), "the picker stays open");
 
   EventUtils.synthesizeKey("b");
-  await until(() => stateOf(PAGE, "camera", tab) === SitePermissions.BLOCK, "b blocks");
-  await until(() => detail("camera") === label("camera", SitePermissions.BLOCK), "row: Block");
+  await waitUntil(() => stateOf(PAGE, "camera", tab) === SitePermissions.BLOCK, "b blocks");
+  await waitUntil(() => detail("camera") === label("camera", SitePermissions.BLOCK), "row: Block");
 
   EventUtils.synthesizeKey("r");
-  await until(() => stateOf(PAGE, "camera", tab) === SitePermissions.UNKNOWN, "r resets");
-  await until(() => found(detail("camera")).endsWith(" · default"), "row: the default");
+  await waitUntil(() => stateOf(PAGE, "camera", tab) === SitePermissions.UNKNOWN, "r resets");
+  await waitUntil(() => found(detail("camera")).endsWith(" · default"), "row: the default");
 
   // Enter: the next of Firefox's states for it, after the default (Always Ask) comes Allow.
   const states = SitePermissions.getAvailableStates("camera");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => stateOf(PAGE, "camera", tab) === states[1], "Enter steps to the next state");
+  await waitUntil(
+    () => stateOf(PAGE, "camera", tab) === states[1],
+    "Enter steps to the next state",
+  );
   Assert.ok(isOpen(), "Enter keeps the picker open");
 
   Assert.equal(stateOf(OTHER, "camera", tab), SitePermissions.UNKNOWN, "no other site changed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   clearSites();
   BrowserTestUtils.removeTab(tab);
 });
@@ -218,27 +200,30 @@ add_task(async function test_popups_can_be_allowed_blocked_and_reset() {
   selectRow("popup");
 
   EventUtils.synthesizeKey("a");
-  await until(() => exact() === Services.perms.ALLOW_ACTION, "a allows pop-ups");
-  await until(() => detail("popup") === label("popup", SitePermissions.ALLOW), "row: Allow");
+  await waitUntil(() => exact() === Services.perms.ALLOW_ACTION, "a allows pop-ups");
+  await waitUntil(() => detail("popup") === label("popup", SitePermissions.ALLOW), "row: Allow");
 
   EventUtils.synthesizeKey("b");
-  await until(() => exact() === Services.perms.DENY_ACTION, "b stores a block for the site");
-  await until(() => detail("popup") === label("popup", SitePermissions.BLOCK), "row: Block, set");
+  await waitUntil(() => exact() === Services.perms.DENY_ACTION, "b stores a block for the site");
+  await waitUntil(
+    () => detail("popup") === label("popup", SitePermissions.BLOCK),
+    "row: Block, set",
+  );
 
   EventUtils.synthesizeKey("r");
-  await until(() => exact() === Services.perms.UNKNOWN_ACTION, "r removes the site's block");
-  await until(
+  await waitUntil(() => exact() === Services.perms.UNKNOWN_ACTION, "r removes the site's block");
+  await waitUntil(
     () => detail("popup") === `${label("popup", SitePermissions.BLOCK)} · default`,
     "row: the default",
   );
 
   // From the default, b still stores a block, and Enter steps from it to Allow and back.
   EventUtils.synthesizeKey("b");
-  await until(() => exact() === Services.perms.DENY_ACTION, "b on the default stores a block");
+  await waitUntil(() => exact() === Services.perms.DENY_ACTION, "b on the default stores a block");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => exact() === Services.perms.ALLOW_ACTION, "Enter: Block to Allow");
+  await waitUntil(() => exact() === Services.perms.ALLOW_ACTION, "Enter: Block to Allow");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => exact() === Services.perms.DENY_ACTION, "Enter: Allow to a stored Block");
+  await waitUntil(() => exact() === Services.perms.DENY_ACTION, "Enter: Allow to a stored Block");
 
   Assert.equal(
     Services.perms.testExactPermissionFromPrincipal(principalOf(OTHER, tab), "popup"),
@@ -246,7 +231,7 @@ add_task(async function test_popups_can_be_allowed_blocked_and_reset() {
     "no other site changed",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   clearSites();
   BrowserTestUtils.removeTab(tab);
 });
@@ -267,18 +252,18 @@ const popupPickerOpen = (win = window) => !!dialogIn(win.document, POPUP_PICKER_
 /**
  * Runs the `:popups` row `id`.
  * @param {string} id
- * @param {Window} [win]
+ * @param {BrowserWindow} [win]
  */
 async function runPopupRow(id, win = window) {
-  command("popups", win);
-  await until(
+  await runCommandLine("popups", win);
+  await waitUntil(
     () => popupPickerOpen(win) && popupRows(win).some((r) => r.dataset.id === id),
     `:popups lists ${id}`,
   );
   const at = popupRows(win).findIndex((r) => r.dataset.id === id);
   for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j", {}, win);
   EventUtils.synthesizeKey("KEY_Enter", {}, win);
-  await until(() => !popupPickerOpen(win), ":popups closes after the row");
+  await waitUntil(() => !popupPickerOpen(win), ":popups closes after the row");
 }
 
 add_task(async function test_site_and_popups_share_one_popup_permission() {
@@ -290,13 +275,16 @@ add_task(async function test_site_and_popups_share_one_popup_permission() {
   await openPicker();
   selectRow("popup");
   EventUtils.synthesizeKey("b");
-  await until(() => exact() === Services.perms.DENY_ACTION, ":site b stores the block");
-  await until(() => popupCue() === UNDO_CUE, "the status bar names the undo while :site is open");
+  await waitUntil(() => exact() === Services.perms.DENY_ACTION, ":site b stores the block");
+  await waitUntil(
+    () => popupCue() === UNDO_CUE,
+    "the status bar names the undo while :site is open",
+  );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   await runPopupRow("reset");
-  await until(() => exact() === Services.perms.UNKNOWN_ACTION, ":popups reset takes it back");
-  await until(() => popupCue() === null, "no cue on the default");
+  await waitUntil(() => exact() === Services.perms.UNKNOWN_ACTION, ":popups reset takes it back");
+  await waitUntil(() => popupCue() === null, "no cue on the default");
   await openPicker();
   Assert.equal(
     detail("popup"),
@@ -306,11 +294,11 @@ add_task(async function test_site_and_popups_share_one_popup_permission() {
   // A block from :popups (from an allowed site) is the block :site shows and resets.
   selectRow("popup");
   EventUtils.synthesizeKey("a");
-  await until(() => exact() === Services.perms.ALLOW_ACTION, ":site a allows");
+  await waitUntil(() => exact() === Services.perms.ALLOW_ACTION, ":site a allows");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   await runPopupRow("block");
-  await until(() => exact() === Services.perms.DENY_ACTION, ":popups block stores the block");
+  await waitUntil(() => exact() === Services.perms.DENY_ACTION, ":popups block stores the block");
   await openPicker();
   Assert.equal(
     detail("popup"),
@@ -319,10 +307,10 @@ add_task(async function test_site_and_popups_share_one_popup_permission() {
   );
   selectRow("popup");
   EventUtils.synthesizeKey("r");
-  await until(() => exact() === Services.perms.UNKNOWN_ACTION, ":site r takes it back");
-  await until(() => popupCue() === null, "and the status bar's cue goes");
+  await waitUntil(() => exact() === Services.perms.UNKNOWN_ACTION, ":site r takes it back");
+  await waitUntil(() => popupCue() === null, "and the status bar's cue goes");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   clearSites();
   BrowserTestUtils.removeTab(tab);
 });
@@ -342,8 +330,8 @@ add_task(async function test_a_private_window_keeps_a_popup_block_for_its_sessio
   const doc = win.document;
   const privRows = () => rowsOf(dialogIn(doc, PICKER_ID));
 
-  command("site", win);
-  await until(() => !!dialogIn(doc, PICKER_ID)?.open && privRows().length > 0, ":site opens");
+  await runCommandLine("site", win);
+  await waitUntil(() => !!dialogIn(doc, PICKER_ID)?.open && privRows().length > 0, ":site opens");
   Assert.equal(
     found(found(doc.getElementById(PICKER_ID)).querySelector("h1")).textContent,
     "Site permissions · example.com · private: until the private workspace closes",
@@ -352,16 +340,16 @@ add_task(async function test_a_private_window_keeps_a_popup_block_for_its_sessio
   const at = privRows().findIndex((r) => r.dataset.id === "popup");
   for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j", {}, win);
   EventUtils.synthesizeKey("b", {}, win);
-  await until(() => entry()?.capability === Services.perms.DENY_ACTION, ":site b blocks");
+  await waitUntil(() => entry()?.capability === Services.perms.DENY_ACTION, ":site b blocks");
   Assert.equal(found(entry()).expireType, Services.perms.EXPIRE_SESSION, "for the session only");
   EventUtils.synthesizeKey("KEY_Escape", {}, win);
-  await until(() => !dialogIn(doc, PICKER_ID)?.open, "closed");
+  await waitUntil(() => !dialogIn(doc, PICKER_ID)?.open, "closed");
 
   await runPopupRow("allow", win);
-  await until(() => entry()?.capability === Services.perms.ALLOW_ACTION, ":popups allows");
+  await waitUntil(() => entry()?.capability === Services.perms.ALLOW_ACTION, ":popups allows");
   Assert.equal(found(entry()).expireType, Services.perms.EXPIRE_SESSION, "for the session only");
   await runPopupRow("block", win);
-  await until(() => entry()?.capability === Services.perms.DENY_ACTION, ":popups blocks");
+  await waitUntil(() => entry()?.capability === Services.perms.DENY_ACTION, ":popups blocks");
   Assert.equal(found(entry()).expireType, Services.perms.EXPIRE_SESSION, "for the session only");
   Services.perms.removeFromPrincipal(principal, "popup");
   await BrowserTestUtils.closeWindow(win);
@@ -372,10 +360,10 @@ add_task(async function test_a_state_firefox_does_not_offer_is_refused() {
   await openPicker();
   selectRow("screen");
   EventUtils.synthesizeKey("a");
-  await until(() => noticeText().includes("cannot be set to allow"), "the refusal");
+  await waitUntil(() => shownNoticeText().includes("cannot be set to allow"), "the refusal");
   Assert.equal(stateOf(PAGE, "screen", tab), SitePermissions.UNKNOWN, "screen is not allowed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -386,10 +374,10 @@ add_task(async function test_a_locked_default_makes_the_row_read_only() {
   Assert.ok(found(detail("camera")).endsWith(" · locked"), "the row says it is locked");
   selectRow("camera");
   EventUtils.synthesizeKey("a");
-  await until(() => noticeText().includes("is locked"), "the refusal");
+  await waitUntil(() => shownNoticeText().includes("is locked"), "the refusal");
   Assert.equal(stateOf(PAGE, "camera", tab), SitePermissions.UNKNOWN, "nothing allowed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   Services.prefs.unlockPref("permissions.default.camera");
   BrowserTestUtils.removeTab(tab);
 });
@@ -403,23 +391,26 @@ add_task(async function test_acts_only_on_the_page_it_was_opened_for() {
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, OTHER);
   await loaded;
   EventUtils.synthesizeKey("a");
-  await until(() => noticeText().includes("the page changed"), "the refusal");
-  await until(() => !isOpen(), "the picker closes");
+  await waitUntil(() => shownNoticeText().includes("the page changed"), "the refusal");
+  await waitUntil(() => !isOpen(), "the picker closes");
   Assert.equal(stateOf(PAGE, "camera", tab), SitePermissions.UNKNOWN, "the old site got nothing");
   Assert.equal(stateOf(OTHER, "camera", tab), SitePermissions.UNKNOWN, "the new site got nothing");
 
   // Another tab selected: the picker closes.
   await openPicker();
   const other = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
-  await until(() => !isOpen(), "a tab switch closes the picker");
+  await waitUntil(() => !isOpen(), "a tab switch closes the picker");
   BrowserTestUtils.removeTab(other);
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function test_a_page_without_site_permissions_says_so() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
-  command("site");
-  await until(() => noticeText().includes("this page has no site permissions"), "the notice");
+  await runCommandLine("site");
+  await waitUntil(
+    () => shownNoticeText().includes("this page has no site permissions"),
+    "the notice",
+  );
   Assert.ok(!isOpen(), "no picker");
   BrowserTestUtils.removeTab(tab);
 });
@@ -451,13 +442,13 @@ add_task(async function test_the_agent_workspace_refuses_and_grants_nothing() {
   const tab = BrowserTestUtils.addTab(gBrowser, PAGE, { userContextId: agentContext });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
   gBrowser.selectedTab = tab;
-  await until(() => !isOpen(), "selecting the agent's tab closes the picker");
+  await waitUntil(() => !isOpen(), "selecting the agent's tab closes the picker");
   Assert.deepEqual(agentPerms(tab), [], "nothing granted to the agent's page");
 
   // :site there opens nothing.
-  command("site");
-  await until(
-    () => noticeText().includes("site permissions are not changed in the agent workspace"),
+  await runCommandLine("site");
+  await waitUntil(
+    () => shownNoticeText().includes("site permissions are not changed in the agent workspace"),
     "the refusal",
   );
   Assert.ok(!isOpen(), "no picker");

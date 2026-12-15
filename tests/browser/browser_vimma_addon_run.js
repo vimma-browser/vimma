@@ -13,6 +13,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil -- from head.js */
 /* global installFixtureAddon, fixturePopupFocused, focusWindowContent -- from head_vimma_extensions.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_extensions.js", this);
@@ -43,16 +44,6 @@ let click;
 let allowed;
 /** @type {MozTabbrowserTab} */
 let tab;
-
-/**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
 
@@ -85,7 +76,7 @@ registerCleanupFunction(async () => {
 /** The test page, selected and focused in normal mode. */
 async function focusPage() {
   gBrowser.selectedTab = tab;
-  await until(() => !tab.linkedBrowser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !tab.linkedBrowser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(tab.linkedBrowser);
   hostState().notice.hide();
 }
@@ -131,9 +122,9 @@ add_task(async function the_button_opens_the_popup_with_focus() {
   const ready = popup.ext.awaitMessage("popup-ready");
   Assert.equal(await runAddonTarget(window, { id: POPUP.id, command: null }), null, "no notice");
   await ready;
-  await until(() => fixturePopupFocused(), "focus is inside the popup");
+  await waitUntil(() => fixturePopupFocused(), "focus is inside the popup");
   await closePopup();
-  await until(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
 });
 
 add_task(async function a_button_without_a_popup_is_clicked() {
@@ -259,9 +250,9 @@ add_task(async function a_run_ends_the_hold_of_esc() {
   });
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("i");
-  await until(() => VimmaHost.status(window).mode === "insert", "sanity: gi is insert");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "sanity: gi is insert");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "sanity: normal after Esc");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "sanity: normal after Esc");
   // Esc's blur has reached the page before the run, as for a user who presses the key later.
   await TestUtils.waitForCondition(
     () =>
@@ -275,12 +266,12 @@ add_task(async function a_run_ends_the_hold_of_esc() {
   const ran = cmd.command("field");
   Assert.equal(await runAddonTarget(window, { id: CMD.id, command: "field" }), null, "it ran");
   await ran;
-  await until(
+  await waitUntil(
     () => VimmaHost.status(window).mode === "insert",
     "the field the extension focused takes the keys",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "Esc leaves it");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "Esc leaves it");
 });
 
 add_task(async function a_system_add_on_is_not_installed() {
@@ -327,7 +318,7 @@ add_task(async function with_missing_popup_it_opens_the_popup() {
     "says so",
   );
   await ready;
-  await until(() => fixturePopupFocused(), "focus is inside the popup");
+  await waitUntil(() => fixturePopupFocused(), "focus is inside the popup");
   await closePopup();
 });
 

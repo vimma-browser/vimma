@@ -11,6 +11,7 @@
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global focusContent -- from head.js */
+/* global waitUntil -- from head.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -36,9 +37,6 @@ const TODAY = {
 };
 /** The bars' height at the default. */
 const BAR_HEIGHT = 20;
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
 
 /** @param {Element | null} el */
 const px = (el) => parseFloat(getComputedStyle(/** @type {Element} */ (el)).fontSize);
@@ -66,7 +64,7 @@ async function useSize(size, extra = "") {
   await IOUtils.writeUTF8(configPath, `[theme]\n${line}${extra}[ui]\ntabline = "always"\n`);
   await ConfigHost.poll();
   const want = TODAY.statusbar * ((size ?? 13) / 13);
-  await until(
+  await waitUntil(
     () => Math.abs(px(byId("vimma-statusbar")) - want) <= 1 / 60 + 1e-6,
     `the status bar is at ${want}px`,
   );
@@ -80,7 +78,7 @@ function prefix(key, mods = {}) {
 
 async function normalMode() {
   await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
 }
 
 /**
@@ -95,10 +93,10 @@ async function normalMode() {
 async function opened(open, find, measure, what) {
   await normalMode();
   open();
-  const el = /** @type {HTMLElement} */ (await until(find, `${what} opens`));
+  const el = /** @type {HTMLElement} */ (await waitUntil(find, `${what} opens`));
   const result = measure(el);
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !find(), `${what} closes`);
+  await waitUntil(() => !find(), `${what} closes`);
   return result;
 }
 
@@ -172,7 +170,7 @@ const hint = () =>
 async function notice() {
   VimmaHost.say(window, "font size");
   const n = byId("vimma-notice");
-  await until(() => n.matches(":popover-open"), "the notice shows");
+  await waitUntil(() => n.matches(":popover-open"), "the notice shows");
   return { size: px(n), rect: n.getBoundingClientRect() };
 }
 
@@ -335,15 +333,15 @@ add_task(async function a_saved_change_applies_without_a_restart() {
   Assert.equal(otherBar(), 12, "the other window starts at today's size");
 
   await useSize(20);
-  await until(() => Math.abs(otherBar() - (12 * 20) / 13) < 0.02, "the other window follows");
-  await until(
+  await waitUntil(() => Math.abs(otherBar() - (12 * 20) / 13) < 0.02, "the other window follows");
+  await waitUntil(
     () => Math.abs(startBody() - (startDefault() * 20) / 13) < 0.02,
     "the open start page follows",
   );
 
   await useSize(null);
-  await until(() => otherBar() === 12, "the key removed: the other window is back");
-  await until(() => startBody() === startDefault(), "and the start page");
+  await waitUntil(() => otherBar() === 12, "the key removed: the other window is back");
+  await waitUntil(() => startBody() === startDefault(), "and the start page");
   await BrowserTestUtils.closeWindow(other);
   BrowserTestUtils.removeTab(start);
 });
@@ -366,7 +364,7 @@ add_task(async function the_status_bar_refits_its_columns() {
   await useSize(null);
   const at13 = text();
   await useSize(32);
-  await until(() => text() < at13, "fewer columns fit at 32 than at 13");
+  await waitUntil(() => text() < at13, "fewer columns fit at 32 than at 13");
   await useSize(null);
   const back = BrowserTestUtils.waitForEvent(window, "resize");
   window.resizeTo(outerWidth, outerHeight);
@@ -379,11 +377,11 @@ add_task(async function a_bad_value_keeps_the_size_and_shows_the_error() {
   await ConfigHost.poll();
   const error = () =>
     byId("vimma-statusbar").querySelector('[data-segment="error"]')?.textContent ?? "";
-  await until(() => error().includes("theme.font_size"), "the status bar names the key");
+  await waitUntil(() => error().includes("theme.font_size"), "the status bar names the key");
   Assert.ok(error().startsWith("config.toml:2"), `the file and the line: ${error()}`);
   near(px(byId("vimma-statusbar")), (12 * 16) / 13, "the size in force stays");
   await useSize(null);
-  await until(() => !error(), "a good file clears the error");
+  await waitUntil(() => !error(), "a good file clears the error");
 });
 
 add_task(async function the_same_size_under_an_omarchy_theme() {
@@ -414,7 +412,7 @@ add_task(async function the_same_size_under_an_omarchy_theme() {
       ["vimma.theme.pollMs", 100],
     ],
   });
-  await until(
+  await waitUntil(
     () => getComputedStyle(byId("vimma-statusbar")).backgroundColor === "rgb(16, 24, 32)",
     "the Omarchy theme is in force",
   );
@@ -497,7 +495,7 @@ add_task(async function the_request_view_scrolls_by_a_line_of_its_text() {
     const text = Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n");
     view.open({ title: "font size", body: text }, () => true);
     const body = /** @type {HTMLElement} */ (view.body);
-    await until(() => body.scrollHeight > body.clientHeight, "the body scrolls");
+    await waitUntil(() => body.scrollHeight > body.clientHeight, "the body scrolls");
     view.key("j");
     const moved = body.scrollTop;
     view.close();

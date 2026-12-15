@@ -10,6 +10,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, vimmaStateOf -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -75,7 +76,6 @@ const selected = (win = window) =>
  * @param {Window} [win]
  */
 const selectedAt = (win = window) => rows(win).indexOf(/** @type {HTMLElement} */ (selected(win)));
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 const promptEl = () => document.getElementById("vimma-rename");
 /** The prompt, which a test reads while it is open. */
 const shownPrompt = () => /** @type {HTMLElement} */ (promptEl());
@@ -126,11 +126,6 @@ function toolbarTree() {
   return PlacesUtils.promiseBookmarksTree(toolbarGuid);
 }
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * @param {string} key
  * @param {KeyEventOptions} [mods]
@@ -150,22 +145,22 @@ async function openPage(query) {
   await SpecialPowers.spawn(tab.linkedBrowser, [query], (t) => {
     content.document.title = t;
   });
-  await until(() => tab.linkedBrowser.contentTitle === query, "the page has its title");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === query, "the page has its title");
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   return tab;
 }
 
 async function focusPage() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   await focusContent(browser);
 }
 
 async function openPanel() {
   await focusPage();
   prefix("B", { shiftKey: true });
-  await until(() => isOpen() && rows().length > 0, "ctrl+b shift+b opens the bookmarks panel");
+  await waitUntil(() => isOpen() && rows().length > 0, "ctrl+b shift+b opens the bookmarks panel");
 }
 
 const emptyState = () => panel()?.querySelector(".vimma-bookmarks-empty") ?? null;
@@ -183,7 +178,7 @@ async function closePanel() {
   if (promptOpen()) EventUtils.synthesizeKey("KEY_Escape");
   while (isOpen()) {
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => {
+    await waitUntil(() => {
       const filter = filterInput();
       return !isOpen() || !filter || filter.hidden;
     }, "Esc");
@@ -195,12 +190,12 @@ async function closePanel() {
  * @param {string} name
  */
 async function highlight(name) {
-  await until(() => titles().includes(name), `${name} is listed`);
+  await waitUntil(() => titles().includes(name), `${name} is listed`);
   const target = titles().indexOf(name);
   const now = selectedAt();
   const key = target > now ? "j" : "k";
   for (let i = 0; i < Math.abs(target - now); i++) EventUtils.synthesizeKey(key);
-  await until(() => title(selected()) === name, `${name} is highlighted`);
+  await waitUntil(() => title(selected()) === name, `${name} is highlighted`);
 }
 
 /**
@@ -336,21 +331,22 @@ add_task(async function toggles_in_the_side_panels_slot_one_panel_at_a_time() {
   Assert.equal(header(), "Bookmarks Toolbar", "the header names the toolbar");
   Assert.equal(shownPanel().querySelector("img"), null, "a title is text, never HTML");
   prefix("B", { shiftKey: true });
-  await until(() => !isOpen(), "ctrl+b shift+b closes it");
+  await waitUntil(() => !isOpen(), "ctrl+b shift+b closes it");
   await focusPage();
   prefix("B", { shiftKey: true });
-  await until(isOpen, "ctrl+b shift+b opens it");
+  await waitUntil(isOpen, "ctrl+b shift+b opens it");
   prefix("b");
-  await until(() => sideOpen() && !isOpen(), "ctrl+b b swaps to the side panel");
+  await waitUntil(() => sideOpen() && !isOpen(), "ctrl+b b swaps to the side panel");
   prefix("B", { shiftKey: true });
-  await until(() => isOpen() && !sideOpen(), "and ctrl+b shift+b back");
+  await waitUntil(() => isOpen() && !sideOpen(), "and ctrl+b shift+b back");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes it");
-  await until(() => document.activeElement === gBrowser.selectedBrowser, "focus is on the page");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("bookmarks");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(isOpen, ":bookmarks opens it");
+  await waitUntil(() => !isOpen(), "Esc closes it");
+  await waitUntil(
+    () => document.activeElement === gBrowser.selectedBrowser,
+    "focus is on the page",
+  );
+  await runCommandLine("bookmarks");
+  await waitUntil(isOpen, ":bookmarks opens it");
   await closePanel();
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
 });
@@ -363,7 +359,7 @@ add_task(async function x_does_nothing_in_the_bookmarks_panel() {
   const before = titles();
   EventUtils.synthesizeKey("x");
   EventUtils.synthesizeKey("j");
-  await until(() => selectedAt() === 1, "the key after x still moves");
+  await waitUntil(() => selectedAt() === 1, "the key after x still moves");
   Assert.ok(isOpen(), "the bookmarks panel stays open");
   Assert.ok(tab.isConnected, "no tab closed");
   Assert.equal(gBrowser.tabs.length, tabs, "the tabs are as they were");
@@ -377,7 +373,7 @@ add_task(async function quick_add_files_under_typed_folders_with_completion() {
   const url = `${PAGE}?Quick`;
   const tab = await openPage("Quick");
   prefix("a");
-  await until(promptOpen, "ctrl+b a opens the prompt");
+  await waitUntil(promptOpen, "ctrl+b a opens the prompt");
   Assert.equal(promptInput().value, "Quick", "prefilled with the page title");
   Assert.equal(promptInput().selectionStart, 0, "the caret at the start, to type folders");
   EventUtils.sendString("work/do");
@@ -385,8 +381,8 @@ add_task(async function quick_add_files_under_typed_folders_with_completion() {
   Assert.equal(promptInput().value, "work/docs/Quick", "Tab completes the folder name");
   EventUtils.sendString("new/deeper/");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !promptOpen(), "Enter saves");
-  await until(async () => !!(await placeOf(url)), "bookmarked");
+  await waitUntil(() => !promptOpen(), "Enter saves");
+  await waitUntil(async () => !!(await placeOf(url)), "bookmarked");
   const bm = await placed(url);
   Assert.deepEqual(
     bm.folders,
@@ -397,15 +393,15 @@ add_task(async function quick_add_files_under_typed_folders_with_completion() {
 
   await focusPage();
   prefix("a");
-  await until(promptOpen, "again");
-  await until(
-    () => noticeText().includes("already bookmarked: work/docs/new/deeper/Quick"),
+  await waitUntil(promptOpen, "again");
+  await waitUntil(
+    () => shownNoticeText().includes("already bookmarked: work/docs/new/deeper/Quick"),
     "it says the page is bookmarked, where",
   );
   Assert.stringContains(promptLabel(), "move/rename", "and offers to move or rename it");
   Assert.equal(promptInput().value, "work/docs/new/deeper/Quick", "from where it is");
   answer("misc/Renamed");
-  await until(async () => (await placeOf(url))?.title === "Renamed", "renamed");
+  await waitUntil(async () => (await placeOf(url))?.title === "Renamed", "renamed");
   Assert.deepEqual((await placed(url)).folders, ["toolbar", "misc"], "and moved to toolbar/misc");
   /** @type {Omit<FetchedBookmark, "path">[]} */
   const all = [];
@@ -416,17 +412,15 @@ add_task(async function quick_add_files_under_typed_folders_with_completion() {
 
   await focusPage();
   prefix("a");
-  await until(promptOpen, "once more");
+  await waitUntil(promptOpen, "once more");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !promptOpen(), "Esc cancels");
+  await waitUntil(() => !promptOpen(), "Esc cancels");
   Assert.equal((await placed(url)).title, "Renamed", "nothing changed");
 
   // :bookmark with a path skips the prompt; the path is from the toolbar.
   const other = await openPage("Cmd");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("bookmark work/docs/Cmd page");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(async () => !!(await placeOf(`${PAGE}?Cmd`)), ":bookmark path adds at once");
+  await runCommandLine("bookmark work/docs/Cmd page");
+  await waitUntil(async () => !!(await placeOf(`${PAGE}?Cmd`)), ":bookmark path adds at once");
   Assert.deepEqual(
     (await placed(`${PAGE}?Cmd`)).folders,
     ["toolbar", "work", "docs"],
@@ -436,14 +430,11 @@ add_task(async function quick_add_files_under_typed_folders_with_completion() {
   // A page bookmarked in the menu is outside the toolbar: offered at the top, by its title.
   const menuPage = await openPage("menu");
   prefix("a");
-  await until(promptOpen, "ctrl+b a on a menu bookmark");
-  await until(
-    () => noticeText() === "already bookmarked outside the bookmarks toolbar: In the menu",
-    "it says the bookmark is outside the toolbar",
-  );
+  await waitUntil(promptOpen, "ctrl+b a on a menu bookmark");
+  await waitForNotice("already bookmarked outside the bookmarks toolbar: In the menu");
   Assert.equal(promptInput().value, "In the menu", "the prompt offers its title, at the top");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(async () => (await placeOf(MENU))?.parentGuid === toolbarGuid, "moved in");
+  await waitUntil(async () => (await placeOf(MENU))?.parentGuid === toolbarGuid, "moved in");
   BrowserTestUtils.removeTab(menuPage);
   BrowserTestUtils.removeTab(other);
   BrowserTestUtils.removeTab(tab);
@@ -455,23 +446,23 @@ add_task(async function h_l_enter_fold_and_open_in_this_tab() {
   await openPanel();
   await highlight("work");
   EventUtils.synthesizeKey("l");
-  await until(() => titles().includes("Jira"), "l opens the folder");
+  await waitUntil(() => titles().includes("Jira"), "l opens the folder");
   EventUtils.synthesizeKey("l");
-  await until(() => title(selected()) === "docs", "l again goes to its first item");
+  await waitUntil(() => title(selected()) === "docs", "l again goes to its first item");
   EventUtils.synthesizeKey("l");
-  await until(() => titles().includes("MDN"), "and opens docs");
+  await waitUntil(() => titles().includes("MDN"), "and opens docs");
   EventUtils.synthesizeKey("h");
-  await until(() => !titles().includes("MDN"), "h closes docs");
+  await waitUntil(() => !titles().includes("MDN"), "h closes docs");
   EventUtils.synthesizeKey("h");
-  await until(
+  await waitUntil(
     () => title(selected()) === "work" && !titles().includes("docs"),
     "h goes up, closes",
   );
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => titles().includes("Jira"), "Enter on a folder opens it");
+  await waitUntil(() => titles().includes("Jira"), "Enter on a folder opens it");
   await highlight("Jira");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "Enter on a bookmark closes the panel");
+  await waitUntil(() => !isOpen(), "Enter on a bookmark closes the panel");
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, JIRA);
   Assert.equal(gBrowser.selectedTab, tab, "in this tab");
   Assert.equal(tab.userContextId, main().userContextId, "in the workspace's container");
@@ -494,11 +485,11 @@ add_task(async function counts_gg_G_and_relative_numbers_in_the_tree() {
   EventUtils.synthesizeKey("l");
   EventUtils.synthesizeKey("l");
   EventUtils.synthesizeKey("l");
-  await until(() => titles().includes("MDN"), "work and docs are open");
+  await waitUntil(() => titles().includes("MDN"), "work and docs are open");
   await highlight("MDN");
   EventUtils.synthesizeKey("2");
   EventUtils.synthesizeKey("h");
-  await until(() => title(selected()) === "work", "2h goes up two folder levels");
+  await waitUntil(() => title(selected()) === "work", "2h goes up two folder levels");
   Assert.ok(!titles().includes("docs"), "closing each");
   EventUtils.synthesizeKey("G", { shiftKey: true });
   Assert.equal(at(), rows().length - 1, "G goes to the last row");
@@ -521,11 +512,11 @@ add_task(async function counts_gg_G_and_relative_numbers_in_the_tree() {
     "relative: each row's distance from the highlight",
   );
   EventUtils.synthesizeKey("j");
-  await until(() => number(rows()[0]) === "2", "the numbers follow the highlight");
+  await waitUntil(() => number(rows()[0]) === "2", "the numbers follow the highlight");
   PanelNumbers.set("absolute");
   await highlight("work");
   EventUtils.synthesizeKey("l");
-  await until(() => titles().includes("Jira"), "work is open again for the tasks after this");
+  await waitUntil(() => titles().includes("Jira"), "work is open again for the tasks after this");
   await closePanel();
   BrowserTestUtils.removeTab(tab);
 });
@@ -553,10 +544,10 @@ add_task(async function javascript_and_data_bookmarks_refuse_with_a_notice() {
   await openPanel();
   await highlight("Bookmarklet");
   for (const key of ["KEY_Enter", "l", "t", "s"]) {
-    document.getElementById("vimma-notice")?.hidePopover?.();
+    vimmaStateOf(window).notice.hide();
     EventUtils.synthesizeKey(key);
-    await until(
-      () => noticeText().startsWith("javascript: bookmarks don't open"),
+    await waitUntil(
+      () => shownNoticeText().startsWith("javascript: bookmarks don't open"),
       `${key} refuses`,
     );
   }
@@ -574,23 +565,23 @@ add_task(async function s_and_S_open_in_splits_up_to_the_pane_max() {
   await openPanel();
   await highlight("Jira");
   EventUtils.synthesizeKey("s");
-  await until(() => paneCount() === 2, "s splits right");
-  await until(() => gBrowser.selectedBrowser.currentURI.spec === JIRA, "the new pane loads it");
+  await waitUntil(() => paneCount() === 2, "s splits right");
+  await waitUntil(() => gBrowser.selectedBrowser.currentURI.spec === JIRA, "the new pane loads it");
   Assert.notEqual(gBrowser.selectedTab, tab, "in a new tab");
   Assert.ok(!isOpen(), "the panel closes");
   await openPanel();
   await highlight("Jira");
   EventUtils.synthesizeKey("S", { shiftKey: true });
-  await until(() => paneCount() === 3, "S splits below");
+  await waitUntil(() => paneCount() === 3, "S splits below");
   await openPanel();
   await highlight("Jira");
   EventUtils.synthesizeKey("s");
-  await until(() => paneCount() === 4, "four panes");
+  await waitUntil(() => paneCount() === 4, "four panes");
   await openPanel();
   await highlight("Jira");
   const tabs = gBrowser.tabs.length;
   EventUtils.synthesizeKey("s");
-  await until(() => noticeText() === "Split right: at most 4 panes", "a fifth is refused");
+  await waitForNotice("Split right: at most 4 panes");
   Assert.equal(paneCount(), 4, "still four");
   Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
   await closePanel();
@@ -609,21 +600,24 @@ add_task(async function a_A_r_m_d_y_edit_like_neo_tree() {
 
   // a: the page, here, with folders.
   EventUtils.synthesizeKey("a");
-  await until(promptOpen, "a asks");
+  await waitUntil(promptOpen, "a asks");
   Assert.stringContains(promptLabel(), "work/", "in the highlighted folder");
   Assert.equal(promptInput().value, "Here", "prefilled with the page title");
   EventUtils.sendString("sub/");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(async () => !!(await placeOf(url)), "added");
+  await waitUntil(async () => !!(await placeOf(url)), "added");
   Assert.deepEqual((await placed(url)).folders, ["toolbar", "work", "sub"], "under work/sub");
-  await until(() => shownPanel().contains(document.activeElement), "focus is back in the panel");
+  await waitUntil(
+    () => shownPanel().contains(document.activeElement),
+    "focus is back in the panel",
+  );
   Assert.equal(VimmaHost.status(window).mode, "panel", "in panel mode");
 
   // a with a trailing slash: folders only (neo-tree).
   EventUtils.synthesizeKey("a");
-  await until(promptOpen, "a again");
+  await waitUntil(promptOpen, "a again");
   answer("only/folders/");
-  await until(async () => {
+  await waitUntil(async () => {
     // The toolbar's first child is the seeded folder work; without children, `.some` throws.
     const work = /** @type {BookmarkFolder} */ ((await toolbarTree()).children[0]);
     const kids = work.children;
@@ -635,41 +629,41 @@ add_task(async function a_A_r_m_d_y_edit_like_neo_tree() {
 
   // A: a folder.
   EventUtils.synthesizeKey("A", { shiftKey: true });
-  await until(promptOpen, "A asks for a folder");
+  await waitUntil(promptOpen, "A asks for a folder");
   answer("Archive");
-  await until(() => titles().includes("Archive"), "the folder shows up (live)");
+  await waitUntil(() => titles().includes("Archive"), "the folder shows up (live)");
 
   // r: rename.
   await highlight("Jira");
   EventUtils.synthesizeKey("r");
-  await until(promptOpen, "r asks");
+  await waitUntil(promptOpen, "r asks");
   Assert.equal(promptInput().value, "Jira", "prefilled with the title");
   answer("Jira 2");
-  await until(() => titles().includes("Jira 2"), "renamed");
+  await waitUntil(() => titles().includes("Jira 2"), "renamed");
   Assert.equal((await placed(JIRA)).title, "Jira 2", "in Places");
 
   // m: move, with completion.
   await highlight("Jira 2");
   EventUtils.synthesizeKey("m");
-  await until(promptOpen, "m asks");
+  await waitUntil(promptOpen, "m asks");
   Assert.equal(promptInput().value, "work/", "from its folder");
   EventUtils.synthesizeKey("a", { accelKey: true });
   EventUtils.sendString("work/on");
   EventUtils.synthesizeKey("KEY_Tab");
   Assert.equal(promptInput().value, "work/only/", "Tab completes a toolbar folder");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await waitUntil(
     async () => (await placed(JIRA)).folders.join("/") === "toolbar/work/only",
     "moved to work/only",
   );
   EventUtils.synthesizeKey("m");
-  await until(promptOpen, "m on the toolbar's top");
+  await waitUntil(promptOpen, "m on the toolbar's top");
   EventUtils.synthesizeKey("a", { accelKey: true });
   EventUtils.sendString("too");
   EventUtils.synthesizeKey("KEY_Tab");
   Assert.equal(promptInput().value, "too", "no toolbar alias to complete within the toolbar");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !promptOpen(), "Esc");
+  await waitUntil(() => !promptOpen(), "Esc");
 
   // y: copy the URL.
   await highlight("Bar");
@@ -677,16 +671,16 @@ add_task(async function a_A_r_m_d_y_edit_like_neo_tree() {
 
   // d: delete after y/N; N keeps it.
   EventUtils.synthesizeKey("d");
-  await until(promptOpen, "d asks");
+  await waitUntil(promptOpen, "d asks");
   Assert.stringContains(promptLabel(), "y/N", "a y/N question");
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n answers no");
+  await waitUntil(() => !promptOpen(), "n answers no");
   Assert.ok(await placeOf(`${PAGE}?bar`), "kept");
   EventUtils.synthesizeKey("d");
-  await until(promptOpen, "d asks again");
+  await waitUntil(promptOpen, "d asks again");
   EventUtils.synthesizeKey("y");
-  await until(async () => !(await placeOf(`${PAGE}?bar`)), "y deletes it");
-  await until(() => !titles().includes("Bar"), "and the row goes");
+  await waitUntil(async () => !(await placeOf(`${PAGE}?bar`)), "y deletes it");
+  await waitUntil(() => !titles().includes("Bar"), "and the row goes");
 
   await closePanel();
   BrowserTestUtils.removeTab(tab);
@@ -697,12 +691,15 @@ add_task(async function slash_filters_fuzzily_and_esc_clears_then_closes() {
   const tab = await openPage("filter");
   await openPanel();
   EventUtils.synthesizeKey("/");
-  await until(
+  await waitUntil(
     () => filterInput() && document.activeElement === filterInput(),
     "/ focuses the filter",
   );
   EventUtils.sendString("mdn");
-  await until(() => titles().length === 1 && titles()[0] === "MDN", "fuzzy over every bookmark");
+  await waitUntil(
+    () => titles().length === 1 && titles()[0] === "MDN",
+    "fuzzy over every bookmark",
+  );
   Assert.equal(
     // The filtered row has its folder path; a missing one throws, as before.
     /** @type {Element} */ (rows()[0].querySelector(".vimma-panel-host")).textContent,
@@ -710,20 +707,20 @@ add_task(async function slash_filters_fuzzily_and_esc_clears_then_closes() {
     "with its folder path",
   );
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await waitUntil(
     () => shownPanel().contains(document.activeElement) && document.activeElement !== filterInput(),
     "Enter returns the keys to the list",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => titles().includes("work"), "Esc clears the filter");
+  await waitUntil(() => titles().includes("work"), "Esc clears the filter");
   Assert.ok(isOpen(), "and keeps the panel open");
   EventUtils.synthesizeKey("/");
-  await until(() => document.activeElement === filterInput(), "/ again");
+  await waitUntil(() => document.activeElement === filterInput(), "/ again");
   EventUtils.sendString("jira");
-  await until(() => titles()[0] === "Jira", "Jira");
+  await waitUntil(() => titles()[0] === "Jira", "Jira");
   EventUtils.synthesizeKey("KEY_Enter");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "Enter opens the match");
+  await waitUntil(() => !isOpen(), "Enter opens the match");
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, JIRA);
   BrowserTestUtils.removeTab(tab);
 });
@@ -739,22 +736,22 @@ add_task(async function places_changes_show_live_and_the_observer_goes_on_close(
     title: "From the Library",
     url: `${PAGE}?library`,
   });
-  await until(() => titles().includes("From the Library"), "an insert elsewhere shows up");
+  await waitUntil(() => titles().includes("From the Library"), "an insert elsewhere shows up");
   Assert.ok(!titles().includes("Menu only"), "one outside the toolbar does not");
   // work/docs, the seeded folders; a missing one throws, as before.
   const docs = /** @type {BookmarkFolder} */ ((await toolbarTree()).children[0]).children[0];
   await PlacesUtils.bookmarks.update({ guid: added.guid, parentGuid: docs.guid, index: 0 });
-  await until(() => !titles().includes("From the Library"), "a move within the toolbar shows");
+  await waitUntil(() => !titles().includes("From the Library"), "a move within the toolbar shows");
   await PlacesUtils.bookmarks.update({
     guid: added.guid,
     parentGuid: toolbarGuid,
     index: PlacesUtils.bookmarks.DEFAULT_INDEX,
   });
-  await until(() => titles().includes("From the Library"), "and back to the top");
+  await waitUntil(() => titles().includes("From the Library"), "and back to the top");
   await PlacesUtils.bookmarks.update({ guid: added.guid, title: "Renamed elsewhere" });
-  await until(() => titles().includes("Renamed elsewhere"), "a rename too");
+  await waitUntil(() => titles().includes("Renamed elsewhere"), "a rename too");
   await PlacesUtils.bookmarks.remove(added.guid);
-  await until(() => !titles().includes("Renamed elsewhere"), "and a removal");
+  await waitUntil(() => !titles().includes("Renamed elsewhere"), "and a removal");
   await closePanel();
   Assert.ok(!state.bookmarks.observing, "the observer is removed on close");
   BrowserTestUtils.removeTab(tab);
@@ -770,7 +767,7 @@ add_task(async function a_private_windows_load_leaves_no_history() {
   await SimpleTest.promiseFocus(win);
   await SimpleTest.promiseFocus(browser);
   prefix("B", { shiftKey: true }, win);
-  await until(
+  await waitUntil(
     () => isOpen(win) && titles(win).includes("Private"),
     "the panel in the private window",
   );
@@ -778,7 +775,7 @@ add_task(async function a_private_windows_load_leaves_no_history() {
   for (let i = selectedAt(win); i < target; i++) {
     EventUtils.synthesizeKey("j", {}, win);
   }
-  await until(() => title(selected(win)) === "Private", "highlighted");
+  await waitUntil(() => title(selected(win)) === "Private", "highlighted");
   EventUtils.synthesizeKey("KEY_Enter", {}, win);
   await BrowserTestUtils.browserLoaded(browser, false, url);
   Assert.ok(!isOpen(win), "closed");
@@ -805,20 +802,20 @@ add_task(async function two_thousand_bookmarks_stay_fast() {
   await highlight("big");
   t0 = performance.now();
   EventUtils.synthesizeKey("l");
-  await until(() => titles().includes("item 0"), "the folder opens");
+  await waitUntil(() => titles().includes("item 0"), "the folder opens");
   const expandMs = performance.now() - t0;
   Assert.lessOrEqual(rows().length, RENDER_CAP, `at most ${RENDER_CAP} rows in the DOM`);
   Assert.ok(shownPanel().textContent.includes("more"), "with a 'more' marker for the rest");
   t0 = performance.now();
   for (let i = 0; i < 150; i++) EventUtils.synthesizeKey("j");
-  await until(() => title(selected()) === "item 149", "j walks past the rendered window");
+  await waitUntil(() => title(selected()) === "item 149", "j walks past the rendered window");
   const moveMs = performance.now() - t0;
   Assert.lessOrEqual(rows().length, RENDER_CAP, "still capped");
   EventUtils.synthesizeKey("/");
-  await until(() => document.activeElement === filterInput(), "filter");
+  await waitUntil(() => document.activeElement === filterInput(), "filter");
   t0 = performance.now();
   EventUtils.sendString("item 1999");
-  await until(() => titles()[0] === "item 1999", "the best match first");
+  await waitUntil(() => titles()[0] === "item 1999", "the best match first");
   const filterMs = performance.now() - t0;
   info(
     `open ${openMs | 0} ms, expand ${expandMs | 0} ms, 150×j ${moveMs | 0} ms, filter ${filterMs | 0} ms`,
@@ -845,24 +842,22 @@ add_task(async function root_all_shows_the_whole_tree_from_the_menu() {
   Assert.equal(header(), "Bookmarks", "the header says Bookmarks");
   await highlight("toolbar");
   EventUtils.synthesizeKey("l");
-  await until(() => titles().includes("work"), "the toolbar opens as a folder");
+  await waitUntil(() => titles().includes("work"), "the toolbar opens as a folder");
   await highlight("toolbar");
   EventUtils.synthesizeKey("d");
-  await until(() => noticeText() === "toolbar is a root folder: it can't be changed", "refused");
+  await waitForNotice("toolbar is a root folder: it can't be changed");
   Assert.ok(!promptOpen(), "no question");
   await closePanel();
 
   await focusPage();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("bookmark other/All page");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(async () => !!(await placeOf(`${PAGE}?all`)), ":bookmark with the other alias");
+  await runCommandLine("bookmark other/All page");
+  await waitUntil(async () => !!(await placeOf(`${PAGE}?all`)), ":bookmark with the other alias");
   Assert.equal((await placed(`${PAGE}?all`)).parentGuid, unfiledGuid, "in Other Bookmarks");
 
   // Switching back while open re-reads at the toolbar.
   await openPanel();
   setRoot("toolbar");
-  await until(() => titles()[0] === "work", "back to the toolbar's contents");
+  await waitUntil(() => titles()[0] === "work", "back to the toolbar's contents");
   Assert.ok(!titles().includes("toolbar"), "no toolbar row");
   await closePanel();
   BrowserTestUtils.removeTab(tab);
@@ -875,7 +870,7 @@ add_task(async function an_empty_toolbar_says_what_the_panel_shows() {
   const tab = await openPage("Empty");
   await focusPage();
   prefix("B", { shiftKey: true });
-  await until(() => isOpen() && emptyState(), "the empty state shows");
+  await waitUntil(() => isOpen() && emptyState(), "the empty state shows");
   Assert.equal(rows().length, 0, "no rows");
   // The wait above saw it.
   const text = /** @type {Element} */ (emptyState()).textContent;
@@ -890,18 +885,21 @@ add_task(async function an_empty_toolbar_says_what_the_panel_shows() {
   );
 
   EventUtils.synthesizeKey("a");
-  await until(promptOpen, "a asks");
+  await waitUntil(promptOpen, "a asks");
   Assert.stringContains(promptLabel(), "bookmarks toolbar/", "to add at the toolbar's top");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(async () => (await placeOf(`${PAGE}?Empty`))?.parentGuid === toolbarGuid, "added");
-  await until(() => !emptyState() && titles().includes("Empty"), "the panel lists it, live");
+  await waitUntil(
+    async () => (await placeOf(`${PAGE}?Empty`))?.parentGuid === toolbarGuid,
+    "added",
+  );
+  await waitUntil(() => !emptyState() && titles().includes("Empty"), "the panel lists it, live");
   await PlacesUtils.bookmarks.eraseEverything();
-  await until(emptyState, "emptied elsewhere, the empty state is back");
+  await waitUntil(emptyState, "emptied elsewhere, the empty state is back");
 
   setRoot("all");
-  await until(() => !emptyState() && titles()[0] === "toolbar", "root all: no empty state");
+  await waitUntil(() => !emptyState() && titles()[0] === "toolbar", "root all: no empty state");
   setRoot("toolbar");
-  await until(emptyState, "and back");
+  await waitUntil(emptyState, "and back");
   await closePanel();
   BrowserTestUtils.removeTab(tab);
   await seed();
@@ -913,8 +911,8 @@ add_task(async function a_new_tab_from_the_panel_types_in_its_url_bar() {
   await openPanel();
   const n = gBrowser.tabs.length;
   EventUtils.synthesizeKey("t", { ctrlKey: true });
-  await until(() => gBrowser.tabs.length === n + 1, "a new tab opens");
-  await until(() => gURLBar.focused, "its URL bar has focus");
+  await waitUntil(() => gBrowser.tabs.length === n + 1, "a new tab opens");
+  await waitUntil(() => gURLBar.focused, "its URL bar has focus");
   EventUtils.sendString("moz");
   Assert.equal(gURLBar.value, "moz", "the URL bar has what was typed");
   Assert.equal(VimmaHost.status(window).mode, "insert", "the window types, not panel mode");

@@ -11,6 +11,7 @@
 
 /* global BrowserCommands -- browser window global (browser.js) */
 /* global focusContent -- from head.js */
+/* global runCommandLine, waitForNotice -- from head.js */
 
 const { ThemeHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ui/theme-host.mjs",
@@ -51,18 +52,9 @@ function rgb(/** @type {string} */ hex) {
 const barBackground = () =>
   getComputedStyle(/** @type {Element} */ (document.getElementById("vimma-statusbar")))
     .backgroundColor;
-const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
 
 function waitForBar(/** @type {string} */ hex, /** @type {string} */ msg) {
   return TestUtils.waitForCondition(() => barBackground() === rgb(hex), msg, 50, 100);
-}
-
-/** `:`, the line, Enter, then the notice it shows. */
-async function runCommand(/** @type {string} */ line, /** @type {string} */ expected) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-  await TestUtils.waitForCondition(() => notice() === expected, `:${line} says "${expected}"`);
 }
 
 add_task(async function setup() {
@@ -142,23 +134,27 @@ add_task(async function theme_switches_the_builtin_palette_live_and_keeps_it() {
   await ThemeHost.detectOmarchy(plainHome);
   await waitForBar(VIMMA_DARK_BAR, "a dark desktop: vimma dark");
 
-  await runCommand("theme light", "theme: light");
+  await runCommandLine("theme light");
+  await waitForNotice("theme: light");
   await waitForBar(VIMMA_LIGHT_BAR, ":theme light turns the bar light at once");
   Assert.equal(Services.prefs.getStringPref(APPEARANCE_PREF, ""), "light", "kept in the pref");
   Assert.ok(!ThemeHost.css.includes("@media"), "one block: the system no longer decides");
 
-  await runCommand("theme", "theme: dark");
+  await runCommandLine("theme");
+  await waitForNotice("theme: dark");
   await waitForBar(VIMMA_DARK_BAR, "bare :theme switches to the other one");
   Assert.equal(Services.prefs.getStringPref(APPEARANCE_PREF, ""), "dark", "kept");
 
-  await runCommand("theme system", "theme: system (dark now)");
+  await runCommandLine("theme system");
+  await waitForNotice("theme: system (dark now)");
   Assert.ok(!Services.prefs.prefHasUserValue(APPEARANCE_PREF), "system is the default again");
   await SpecialPowers.pushPrefEnv({ set: [["ui.systemUsesDarkTheme", 0]] });
   await waitForBar(VIMMA_LIGHT_BAR, "following the system again: a light desktop is light");
   await SpecialPowers.popPrefEnv();
   await waitForBar(VIMMA_DARK_BAR, "and dark again");
 
-  await runCommand("theme blue", 'theme: "blue" is not dark, light or system');
+  await runCommandLine("theme blue");
+  await waitForNotice('theme: "blue" is not dark, light or system');
   Assert.ok(!Services.prefs.prefHasUserValue(APPEARANCE_PREF), "a bad word changes nothing");
 });
 
@@ -171,10 +167,8 @@ add_task(async function on_omarchy_theme_keeps_the_omarchy_colours_and_says_so()
   try {
     await ThemeHost.detectOmarchy(omarchyHome);
     await waitForBar(OMARCHY_BAR, "the Omarchy theme");
-    await runCommand(
-      "theme light",
-      "theme: light; your Omarchy theme is shown, this is for the built-in one",
-    );
+    await runCommandLine("theme light");
+    await waitForNotice("theme: light; your Omarchy theme is shown, this is for the built-in one");
     Assert.equal(Services.prefs.getStringPref(APPEARANCE_PREF, ""), "light", "still kept");
     // Three polls: the Omarchy colours stay.
     await new Promise((r) => setTimeout(r, 300));
@@ -190,10 +184,8 @@ add_task(async function config_toml_wins_over_theme() {
   await ThemeHost.detectOmarchy(plainHome);
   ThemeHost.setConfig({ ...DEFAULT_THEME, appearance: "light" });
   await waitForBar(VIMMA_LIGHT_BAR, "[theme] appearance = light, on a dark desktop");
-  await runCommand(
-    "theme dark",
-    'theme: config.toml sets [theme] appearance = "light"; change it there',
-  );
+  await runCommandLine("theme dark");
+  await waitForNotice('theme: config.toml sets [theme] appearance = "light"; change it there');
   Assert.ok(!Services.prefs.prefHasUserValue(APPEARANCE_PREF), "the pref is left alone");
   // Three polls: nothing may change.
   await new Promise((r) => setTimeout(r, 300));

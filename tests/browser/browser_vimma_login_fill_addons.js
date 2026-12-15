@@ -13,6 +13,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, shownNoticeText, waitForNotice -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global installFixtureAddon, fixturePopupFocused, focusWindowContent -- from head_vimma_extensions.js */
 
@@ -32,7 +33,6 @@ const { Passwords, LAST_SAVE_PREF, LAST_FILL_PREF } = ChromeUtils.importESModule
 const SAVE = "signon.rememberSignons";
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 const SEVERAL = "several password managers: set [passwords] manager in config.toml";
 const NO_FIELD = "no login field on this page";
 
@@ -47,21 +47,6 @@ const BUTTON = { id: "button-manager@vimma.test", name: "Button manager" };
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
 /** @param {BrowserWindow} [win] */
 const mode = (win = window) => VimmaHost.status(win).mode;
-/** The notice shown, or "" (a hidden notice keeps its last text). @param {Window} [win] */
-const noticeText = (win = window) => {
-  const el = win.document.getElementById(NOTICE_ID);
-  return el?.matches(":popover-open") ? (el.textContent ?? "") : "";
-};
-
-/**
- * Resolves with the first truthy value of `cond`.
- * @template T
- * @param {() => T} cond
- * @param {string} msg
- */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 /** @type {{ save: boolean, fillOnLoad: boolean }} */
 let signonDefaults;
@@ -111,7 +96,7 @@ async function openPage(win = window) {
   const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, PAGE);
   if (win === window) await focusContent(tab.linkedBrowser);
   else await focusWindowContent(tab.linkedBrowser);
-  await until(() => mode(win) === "normal", "the page is in normal mode");
+  await waitUntil(() => mode(win) === "normal", "the page is in normal mode");
   /** @type {HostState} */ (VimmaHost._state(win)).notice.hide();
   return tab;
 }
@@ -127,8 +112,8 @@ async function pressForRun(addon, command) {
   let run = null;
   addon.command(command).then((r) => (run = r));
   pressTheKey();
-  await until(() => run || noticeText(), `${command} runs, or the key says why not`);
-  Assert.ok(run, `${command} ran (notice: "${noticeText()}")`);
+  await waitUntil(() => run || shownNoticeText(), `${command} runs, or the key says why not`);
+  Assert.ok(run, `${command} ran (notice: "${shownNoticeText()}")`);
   return /** @type {FixtureCommandRun} */ (/** @type {unknown} */ (run));
 }
 
@@ -141,11 +126,13 @@ async function pressForPopup(addon, notice = "") {
   let ready = false;
   addon.ext.awaitMessage("popup-ready").then(() => (ready = true));
   pressTheKey();
-  await until(
-    () => (ready && fixturePopupFocused()) || (!ready && noticeText() && noticeText() !== notice),
+  await waitUntil(
+    () =>
+      (ready && fixturePopupFocused()) ||
+      (!ready && shownNoticeText() && shownNoticeText() !== notice),
     "focus goes into the popup, or the key says why not",
   );
-  Assert.ok(fixturePopupFocused(), `focus is inside the popup (notice: "${noticeText()}")`);
+  Assert.ok(fixturePopupFocused(), `focus is inside the popup (notice: "${shownNoticeText()}")`);
 }
 
 /** Closes an open add-on popup with Esc and waits for focus to return. */
@@ -208,8 +195,8 @@ add_task(async function auto_runs_the_one_known_managers_fill_command() {
   const tab = await openPage();
   const run = await pressForRun(bitwarden, "autofill_login");
   Assert.equal(run.n, 1, "the key ran Bitwarden's fill command once");
-  await until(() => mode() === "insert", "the field the manager focused takes the keys");
-  Assert.equal(noticeText(), "", "no notice");
+  await waitUntil(() => mode() === "insert", "the field the manager focused takes the keys");
+  Assert.equal(shownNoticeText(), "", "no notice");
   Assert.ok(!fixturePopupFocused(), "no popup opened");
   EventUtils.synthesizeKey("KEY_Escape");
   BrowserTestUtils.removeTab(tab);
@@ -237,9 +224,9 @@ add_task(async function a_manager_without_a_fill_command_opens_its_popup_with_fo
   const onepassword = await install({ ...ONEPASSWORD, popup: true });
   const tab = await openPage();
   await pressForPopup(onepassword);
-  Assert.equal(noticeText(), "", "no notice");
+  Assert.equal(shownNoticeText(), "", "no notice");
   await closePopup();
-  await until(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus returns to the page");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(onepassword);
 });
@@ -251,7 +238,7 @@ add_task(async function two_known_managers_fill_nothing_and_say_so() {
   const tab = await openPage();
   const popups = countPopups();
   pressTheKey();
-  await until(() => noticeText() === SEVERAL, "the key says to choose one in config.toml");
+  await waitForNotice(SEVERAL);
   // A command the key had sent would reach the add-on before this one.
   setManager("bitwarden");
   hostState().notice.hide();
@@ -274,7 +261,7 @@ add_task(async function a_missing_command_opens_the_popup_and_says_so() {
   const tab = await openPage();
   const gone = "KeePassXC-Browser has no command fill_username_password: opened its popup";
   await pressForPopup(keepass, gone);
-  Assert.equal(noticeText(), gone, "the key says the command is gone");
+  Assert.equal(shownNoticeText(), gone, "the key says the command is gone");
   await closePopup();
   BrowserTestUtils.removeTab(tab);
   await removeAddon(keepass);
@@ -287,17 +274,14 @@ add_task(async function a_disabled_manager_is_refused() {
   setManager("bitwarden");
   const popups = countPopups();
   pressTheKey();
-  await until(
-    () => noticeText() === "Bitwarden is disabled (x in ctrl+b e enables it)",
-    "a manager named in config.toml and disabled is refused",
-  );
+  await waitForNotice("Bitwarden is disabled (x in ctrl+b e enables it)");
   Assert.equal(popups(), 0, "no popup opened");
   Assert.equal(mode(), "normal", "the mode is as it was");
   // "auto" takes only an enabled manager: Firefox's saved logins, which find no field here.
   hostState().notice.hide();
   setManager("auto");
   pressTheKey();
-  await until(() => noticeText() === NO_FIELD, "auto passes over the disabled manager");
+  await waitForNotice(NO_FIELD);
   BrowserTestUtils.removeTab(tab);
   await removeAddon(bitwarden);
 });
@@ -306,10 +290,7 @@ add_task(async function a_named_manager_that_is_not_installed_says_so() {
   const tab = await openPage();
   setManager("proton-pass");
   pressTheKey();
-  await until(
-    () => noticeText() === "Proton Pass is not installed",
-    "the table's label, and no fall back to Firefox's saved logins",
-  );
+  await waitForNotice("Proton Pass is not installed");
   Assert.equal(mode(), "normal", "the mode is as it was");
   BrowserTestUtils.removeTab(tab);
 });
@@ -326,10 +307,7 @@ add_task(async function a_private_window_refuses_a_manager_not_allowed_there() {
     await openPage(win);
     const popups = countPopups(win);
     pressTheKey(/** @type {Window & typeof globalThis} */ (/** @type {unknown} */ (win)));
-    await until(
-      () => noticeText(win) === "Bitwarden is not allowed in private windows (P in ctrl+b e)",
-      "the key is refused in the private window",
-    );
+    await waitForNotice("Bitwarden is not allowed in private windows (P in ctrl+b e)", win);
     Assert.equal(popups(), 0, "no popup opened in the private window");
     Assert.equal(mode(win), "normal", "the mode is as it was");
   } finally {
@@ -374,10 +352,7 @@ add_task(async function fill_command_naming_the_button_or_a_page_action() {
   setManager(BUTTON.id, "_execute_page_action");
   const popups = countPopups();
   pressTheKey();
-  await until(
-    () => noticeText() === "_execute_page_action: page actions and sidebars are not run from Vimma",
-    "a page action is refused",
-  );
+  await waitForNotice("_execute_page_action: page actions and sidebars are not run from Vimma");
   Assert.equal(popups(), 0, "no popup opened");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(other);
@@ -396,10 +371,7 @@ add_task(async function a_tab_switch_while_auto_reads_the_add_ons_runs_nothing()
   const popups = countPopups();
   pressTheKey();
   gBrowser.selectedTab = other;
-  await until(
-    () => noticeText() === "the tab changed: press the key again",
-    "the manager's run is refused",
-  );
+  await waitForNotice("the tab changed: press the key again");
   Assert.equal(popups(), 0, "no popup opened");
   gBrowser.selectedTab = tab;
   await focusContent(tab.linkedBrowser);
@@ -416,14 +388,11 @@ add_task(async function a_tab_switch_while_auto_reads_the_add_ons_runs_nothing()
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, form);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, form);
   await focusContent(tab.linkedBrowser);
-  await until(() => mode() === "normal", "normal mode");
+  await waitUntil(() => mode() === "normal", "normal mode");
   hostState().notice.hide();
   pressTheKey();
   gBrowser.selectedTab = other;
-  await until(
-    () => noticeText() === "the tab changed: press the key again",
-    "the saved-login path says so too",
-  );
+  await waitForNotice("the tab changed: press the key again");
   const focused = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     content.document.hasFocus() ? (content.document.activeElement?.localName ?? "") : "",
   );
@@ -454,7 +423,7 @@ add_task(async function the_key_and_esc_sent_together_end_in_normal() {
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("l");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => run, "the manager ran its fill command");
+  await waitUntil(() => run, "the manager ran its fill command");
   await SpecialPowers.spawn(browser, [], () => {});
   await SpecialPowers.spawn(browser, [], () => {});
   Assert.equal(mode(), "normal", "Esc, the last key, leaves the tab in normal mode");
@@ -478,9 +447,9 @@ add_task(async function after_esc_the_key_runs_the_manager_and_its_field_takes_t
   });
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("i");
-  await until(() => mode() === "insert", "sanity: gi is insert");
+  await waitUntil(() => mode() === "insert", "sanity: gi is insert");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => mode() === "normal", "sanity: normal after Esc");
+  await waitUntil(() => mode() === "normal", "sanity: normal after Esc");
   await TestUtils.waitForCondition(
     () =>
       SpecialPowers.spawn(
@@ -491,9 +460,9 @@ add_task(async function after_esc_the_key_runs_the_manager_and_its_field_takes_t
     "Esc's blur reached the page",
   );
   await pressForRun(bitwarden, "autofill_login");
-  await until(() => mode() === "insert", "the field the manager focused takes the keys");
+  await waitUntil(() => mode() === "insert", "the field the manager focused takes the keys");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => mode() === "normal", "Esc leaves it");
+  await waitUntil(() => mode() === "normal", "Esc leaves it");
   BrowserTestUtils.removeTab(tab);
   await removeAddon(bitwarden);
 });
