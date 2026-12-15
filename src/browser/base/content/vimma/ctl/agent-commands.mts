@@ -413,7 +413,7 @@ export type AgentConn = {
 
 /**
  * The ways `ask` puts its question, named at each call because they decide whether the user is
- * asked at all; no index signature, so a misspelt key fails the type check.
+ * asked at all; no index signature, so a misspelt key in an object literal fails the type check.
  */
 type AskOptions = {
   until?: number | undefined;
