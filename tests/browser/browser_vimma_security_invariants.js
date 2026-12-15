@@ -186,6 +186,8 @@ add_task(async function agent_clicks_never_synthesise_input_or_user_activation()
   const base = "chrome://browser/content/vimma/";
   const files = [
     "ctl/agent-commands.mjs",
+    "ctl/agent-page-commands.mjs",
+    "ctl/agent-api-commands.mjs",
     "ctl/agent-errors.mjs",
     "ctl/agent-tabs.mjs",
     "ctl/agent-waits.mjs",
@@ -321,6 +323,8 @@ add_task(async function agent_fills_never_set_a_file() {
   const base = "chrome://browser/content/vimma/";
   const files = [
     "ctl/agent-commands.mjs",
+    "ctl/agent-page-commands.mjs",
+    "ctl/agent-api-commands.mjs",
     "ctl/agent-errors.mjs",
     "ctl/agent-tabs.mjs",
     "ctl/agent-waits.mjs",

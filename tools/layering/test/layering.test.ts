@@ -795,19 +795,30 @@ describe("restrictedErrors", () => {
       "agent/AgentChat.sys.mjs",
       "ctl/AgentDownloads.sys.mjs",
       "ctl/VimmaControl.sys.mjs",
+      "ctl/agent-api-commands.mjs",
       "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
       "host/VimmaHost.sys.mjs",
       "host/agent-ui.mjs",
       "host/mcp-ops.mjs",
     ]);
   });
-  test("the agent tab model has one importer, agent-commands.mjs, and a new one fails", () => {
+  test("the agent tab model has the agent commands as importers, and a new one fails", () => {
     // ctl/agent-tabs.mts decides which tabs an agent reaches and re-checks a tab after the yes
     // (M2, M8): another caller could give a conversation a tab or skip the re-check.
     const tabs = "ctl/agent-tabs.mjs";
-    expect(RESTRICTED[tabs]?.importers).toEqual(["ctl/agent-commands.mjs"]);
+    expect(RESTRICTED[tabs]?.importers).toEqual([
+      "ctl/agent-api-commands.mjs",
+      "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
+    ]);
     const errors = restrictedErrors(
-      [edge("ctl/agent-commands.mjs", tabs), edge("ctl/AgentAct.sys.mjs", tabs, "eager", 9)],
+      [
+        edge("ctl/agent-api-commands.mjs", tabs),
+        edge("ctl/agent-commands.mjs", tabs),
+        edge("ctl/agent-page-commands.mjs", tabs),
+        edge("ctl/AgentAct.sys.mjs", tabs, "eager", 9),
+      ],
       Object.fromEntries(Object.entries(RESTRICTED).filter(([module]) => module === tabs)),
     );
     expect(errors).toHaveLength(1);

@@ -1,23 +1,28 @@
-## 12. Agents (MCP) (`host/AgentGate.sys.mts`, `ctl/agent-commands.mts`, `ctl/agent-tabs.mts`, `actors/agent-page.mts`)
+## 12. Agents (MCP) (`host/AgentGate.sys.mts`, `ctl/agent-commands.mts`, `ctl/agent-page-commands.mts`, `ctl/agent-api-commands.mts`, `ctl/agent-tabs.mts`, `actors/agent-page.mts`)
 
 Lets AI agents (Claude Code, Codex, opencode, Copilot) use the MCP tools in one workspace,
 **agent**, through the control socket's `agent` role: list, read, open and close its tabs, and
 the tools the specs below add. Spec:
 [vimma-mcp](../specs/vimma-mcp.md), [ADR-019](../adr/019-agents-over-mcp.md).
 
-`ctl/agent-commands.mts` asks the gate and runs each command; `ctl/agent-tabs.mts` decides which
-tabs an agent reaches (`isAgentTab`, `findAgentTab`, tab ownership; M2) and checks after the yes
-that the tab and URL are still those asked about (`stillAsAsked`; M8). `agent-tabs.mts` and
-`ctl/agent-errors.mts` (the refusals) never import the gate: they are called before and after the
-question, never in its place. `agent-tabs.mts` is restricted too (`RESTRICTED` in
-`tools/layering/layers.ts`): `agent-commands.mts` is its one importer and hands none of it on, so
-the built-in agent reaches tab ownership only through `AgentTabOwners` there.
+`ctl/agent-commands.mts` runs each command: it checks the hello and the arguments, holds the
+login wait (M93), and asks the gate through its `ask`. The handlers are in
+`ctl/agent-page-commands.mts` (tabs, reads, keys, elements, clicks, fills, hovers, screenshots,
+console) and `ctl/agent-api-commands.mts` (API finds, calls, batches, proposals, recordings and
+saves); `agent-commands.mts` imports both and lends them `ask` and the state both share when it
+loads, so neither imports it back. `ctl/agent-tabs.mts` decides which tabs an agent reaches
+(`isAgentTab`, `findAgentTab`, tab ownership; M2) and checks after the yes that the tab and URL
+are still those asked about (`stillAsAsked`; M8). `agent-tabs.mts` and `ctl/agent-errors.mts`
+(the refusals) never import the gate: they are called before and after the question, never in
+its place. `agent-tabs.mts` is restricted too (`RESTRICTED` in `tools/layering/layers.ts`): the
+three agent-command modules are its only importers and hand none of it on, so the built-in agent
+reaches tab ownership only through `AgentTabOwners` in `agent-commands.mts`.
 `ctl/agent-waits.mts` (load waits, time limits, the raise of a tab's process) and
 `ctl/agent-steps.mts` (which `vimma_keys` step acts first and whether it may pay, so that the
 question says so, mcp-checkpoints C6 and C7; what a submission shows; the cuts of a reply) and
 `ctl/agent-sites.mts` (the sites a task starts with and the redirect guard of M95) import
-neither the gate nor the tab model: `agent-commands.mts` finds the tab, asks, re-checks, and
-passes them the tab.
+neither the gate nor the tab model: the agent commands find the tab, ask, re-check, and pass
+them the tab.
 
 In each frame, the agent's page work is `actors/agent-page.mts` (`AgentPage`): its listed
 elements (M25), its clicks, fills and submissions, run after the child's reply and checked again

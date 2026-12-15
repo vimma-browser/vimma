@@ -61,7 +61,9 @@ export const RESTRICTED: Record<string, Restricted> = {
       "agent/AgentChat.sys.mjs",
       "ctl/AgentDownloads.sys.mjs",
       "ctl/VimmaControl.sys.mjs",
+      "ctl/agent-api-commands.mjs",
       "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
       "host/VimmaHost.sys.mjs",
       "host/agent-ui.mjs",
       "host/mcp-ops.mjs",
@@ -71,12 +73,16 @@ export const RESTRICTED: Record<string, Restricted> = {
   },
   /**
    * The agent's reach (docs/security/12-agents-mcp.md M2, M8): which tabs an agent may name, who
-   * owns them, and the re-check after the yes. Only agent-commands.mjs, which asks the gate
-   * around these calls, uses them; the built-in agent reaches ownership through its
-   * AgentTabOwners.
+   * owns them, and the re-check after the yes. Only the agent commands use them, which ask the
+   * gate around these calls: agent-commands.mjs, which runs them, and the page and API commands
+   * it imports (#2398); the built-in agent reaches ownership through AgentTabOwners.
    */
   "ctl/agent-tabs.mjs": {
-    importers: ["ctl/agent-commands.mjs"],
+    importers: [
+      "ctl/agent-api-commands.mjs",
+      "ctl/agent-commands.mjs",
+      "ctl/agent-page-commands.mjs",
+    ],
     review:
       "a new caller of the agent tab model needs a security review (docs/security/12-agents-mcp.md section 12, M2 and M8)",
   },
