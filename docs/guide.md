@@ -34,7 +34,8 @@ What works today. Each line links to the section that explains it.
   KeePassXC-Browser, 1Password, Proton Pass and others), and labels a manager's open list of
   logins so that one more key picks one.
 - **[Command line](#the-command-line):** `:` with completion and history; `|` runs several
-  commands from one line or one key.
+  commands from one line or one key, and [`[commands]`](#named-commands) gives such a line a
+  name of your own.
 - **[PDFs with the same keys](#pdf-viewer):** `J`/`K` and `12G` by page, zoom and fit (`+`, `-`,
   `a`, `s`), two pages side by side, the outline beside the page with `Tab` and a filter, marks,
   presentation with `:present`, and `page 3/12` with the match count in the status bar. The
@@ -7455,6 +7456,8 @@ type reaches the page, and `ctrl+b` sequences still work.
 - **A chain does not wait for a page.** Each command runs when the one before it has returned:
   after `:open example.com` or `:tabnew example.com` the next command runs once the page is
   opened, in its tab, but before it has loaded.
+- **Commands of your own.** A name in `[commands]` runs its line, typed or from a key
+  ([Named commands](#named-commands)).
 
 The table lists the main commands; the completion list shows every one, and the other sections
 give the rest.
@@ -7623,6 +7626,40 @@ One plain file holds your settings and keys; every key, the prefix and the leade
   suggestion, and so are malformed keys for a known action, an unknown mode in `[unbind]`, an unknown colour
   in `[theme.colors]`, an unknown key in a `[[routes]]` rule, and a value only a newer version
   accepts.
+
+### Named commands
+
+`[commands]` gives a command line a name of your own, so the same chain can sit on several keys
+or modes and be typed by name:
+
+```toml
+[commands]
+browse = "wsnext | tabrename WS-Browse | tabline"
+
+[modal.normal]
+"<C-p>" = ":browse"
+```
+
+`:browse` then runs the three commands on the command line, from `ctrl+p`, and as one command of
+a longer line (`:tabline | browse`). It completes with `Tab`, with its line beside it, and
+shortens as a built-in command does (`:brow`), except that a built-in command's short forms
+come first: `:bo` stays `:bookmark` even with a name `bookmine` of yours. Only a name typed in
+full, such as one you called `bo`, takes a short form's place; `:bookmark` itself is always
+Vimma's.
+
+- **Names** are 1 to 32 characters: a lower-case letter, then lower-case letters, digits and `_`.
+- **Vimma's names are taken.** A name that is one of Vimma's commands, their short names
+  (`quit`) or an action's name is an error that says which, so your file never changes what a
+  built-in command typed in full does. If a newer Vimma adds a command or action with your name,
+  the error at the next start says which name to change; as with any mistake in the file, the
+  whole file waits for the fix, and until then the defaults apply, so rename it before you
+  restart if the status bar names it after an update.
+- **No arguments.** `:browse x` is the error `:browse takes no argument`.
+- **One level.** A line may not run another of your names, so a name can neither loop nor nest;
+  the whole line is checked when `config.toml` loads, as a `:` key's line is.
+- **16 commands at most.** A name's line, and any line or key that uses names, runs at most 16
+  commands in all, a name counting as the commands it runs.
+- A reload of `config.toml` replaces the names; a file with a mistake keeps the ones last loaded.
 
 ### Search engines
 

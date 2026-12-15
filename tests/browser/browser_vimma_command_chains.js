@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/command-chains.md, step 1. A spaced `|` runs several commands from one typed
+// Spec: docs/specs/command-chains.md, steps 1 and 2. A spaced `|` runs several commands from one typed
 // line or one `:` binding, in order; a bad step runs nothing, a failed step ends the chain with
 // one error notice, and a step that asks ends it with "<command> asks; N commands not run".
 
@@ -353,4 +353,85 @@ add_task(async function a_step_after_tabnew_with_text_acts_on_the_new_tab() {
     "the bar inside the URL was no separator",
   );
   BrowserTestUtils.removeTab(opened);
+});
+
+// Step 2, behaviours 13 and 16: a `[commands]` name runs its chain from a `:` key and from the
+// typed line, whole or abbreviated, and the typed name is one history entry.
+add_task(async function a_named_command_runs_from_a_key_and_from_the_line() {
+  await useConfig(
+    `[commands]\nbrowse = "wsnext | tabrename Named | tabline"\n\n` +
+      `[modal.normal]\n"<C-p>" = ":browse"`,
+  );
+  const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
+  await inMain();
+  let from = noticeCount();
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  await until(() => active() === b.id, "the key's first step went to the next workspace");
+  await until(() => storedLabel() === "Named", "its second step named that workspace's tab");
+  await until(() => tablineRan(from), "its third step toggled the tab line");
+  state().cmdline.enter("tabrename Reset", { run: true });
+  await until(() => storedLabel() === "Reset", "the tab is named something else again");
+
+  await inMain();
+  from = noticeCount();
+  typeLine("brow");
+  await until(() => active() === b.id, "the typed abbreviation went to the next workspace");
+  await until(() => storedLabel() === "Named", "and named its tab");
+  await until(() => tablineRan(from), "and toggled the tab line back");
+  Assert.ok(
+    noticesSince(from).every((n) => !n.error),
+    "no step failed",
+  );
+  Assert.equal(state().cmdline.store.history.entries.at(-1), "brow", "one entry, as typed");
+});
+
+// Behaviour 19: Tab completes a name, with its line as the description.
+add_task(async function a_named_command_completes_with_its_line() {
+  await inMain();
+  EventUtils.synthesizeKey(":", { shiftKey: true });
+  EventUtils.sendString("brow");
+  EventUtils.synthesizeKey("KEY_Tab");
+  Assert.equal(input()?.value, "browse", "Tab completed the name");
+  const row = document.querySelector('#vimma-cmdline-completions li[data-value="browse"]');
+  Assert.equal(
+    row?.querySelector(".vimma-cmdline-description")?.textContent,
+    "wsnext | tabrename Named | tabline",
+    "the list shows what it runs",
+  );
+  await closeAll();
+});
+
+// Behaviours 15 and 18: a name that clashes with Vimma's, or a line that names another of
+// them, is a config error at its key, and the names loaded before stay in force.
+add_task(async function a_clashing_or_nested_name_is_a_config_error() {
+  await useConfig(`[commands]\ntabnew = "tabline"`, { errors: true });
+  Assert.deepEqual(
+    ConfigHost.errors.map((e) => [e.path, e.message]),
+    [["commands.tabnew", `"tabnew" is Vimma's command :tabnew; pick another name`]],
+  );
+  await useConfig(`[commands]\nouter = "tabline | inner"\ninner = "wsnext"`, { errors: true });
+  Assert.deepEqual(
+    ConfigHost.errors.map((e) => [e.path, e.message]),
+    [["commands.outer", "step 2 (:inner): :inner is a name in [commands]; one cannot run another"]],
+  );
+  await inMain();
+  const b = /** @type {WorkspaceDefinition} */ (def("chain-b"));
+  EventUtils.synthesizeKey("p", { ctrlKey: true });
+  await until(() => active() === b.id, "the name loaded before still runs from its key");
+  // Back as it was: the tab line toggled once more.
+  state().cmdline.enter("tabline", { run: true });
+});
+
+// Behaviour 13: a reloaded config.toml replaces the names, on the typed line and on keys.
+add_task(async function a_reloaded_config_replaces_the_named_commands() {
+  await useConfig(`[commands]\nother = "tabline"`);
+  await inMain();
+  typeLine("browse");
+  await until(() => !!errorText(), "an error");
+  Assert.stringContains(errorText(), 'not a command: "browse"', "the old name is gone");
+  await closeAll();
+  const from = noticeCount();
+  typeLine("other");
+  await until(() => tablineRan(from), "the new name runs");
+  state().cmdline.enter("tabline", { run: true });
 });

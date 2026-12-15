@@ -7,7 +7,7 @@
  * See docs/specs/m0-core-dispatcher.md § Dispatcher contract, § Config input.
  */
 import { removedAction, resolveActionName, suggestAction } from "./actions.ts";
-import { parseChain } from "./cmdline.ts";
+import { parseChain, parseUserCommand } from "./cmdline.ts";
 import { DEFAULT_CONFIG, defaultKeys } from "../config/defaults.ts";
 import {
   INSERT_EDIT_DOES,
@@ -36,6 +36,7 @@ import type { Mode } from "./modes.ts";
 import type { UserConfig } from "../config/defaults.ts";
 import type { Context } from "./modes.ts";
 import type { AddonTarget } from "../ui/addon-run.ts";
+import type { UserCommands } from "./cmdline.ts";
 
 /** The overlay group of the `[addons.keys]` bindings, the actions' own Add-ons group. */
 export const ADDONS_GROUP = "Add-ons";
@@ -125,11 +126,16 @@ function resolveOrThrow(text: string, path: string): ActionDef {
  * bound in two modes is one row.
  * @param text   as written, `:firefox Tools:Downloads`
  */
-function commandOrThrow(text: string, path: string, cache: Map<string, ActionDef>): ActionDef {
+function commandOrThrow(
+  text: string,
+  path: string,
+  cache: Map<string, ActionDef>,
+  commands: UserCommands,
+): ActionDef {
   const line = text.replace(/^[\s:]+/, "").trim();
   // The whole chain, every step, when the config loads (docs/specs/command-chains.md
-  // behaviour 3): the host's runner parses the same line the same way.
-  const parsed = parseChain(line);
+  // behaviour 3): the host's runner parses the same line the same way, with the same names.
+  const parsed = parseChain(line, { commands });
   if (parsed.kind === "empty") throw new KeymapError("expected a command after :", path);
   if (parsed.kind === "error") {
     throw new KeymapError(parsed.error.message, path, parsed.error.suggestions[0]);
@@ -141,6 +147,22 @@ function commandOrThrow(text: string, path: string, cache: Map<string, ActionDef
     cache.set(shown, def);
   }
   return def;
+}
+
+/**
+ * `[commands]` (docs/specs/command-chains.md behaviour 18): each value parsed whole when the
+ * config loads, as a `:` binding's line is, and none naming another of them. config.ts has
+ * checked the names and that each value is a string.
+ */
+function userCommandsOrThrow(commands: UserCommands) {
+  for (const [name, value] of Object.entries(commands)) {
+    const path = formatPath(["commands", name]);
+    const parsed = parseUserCommand(value, { commands });
+    if (parsed.kind === "empty") throw new KeymapError("expected a command", path);
+    if (parsed.kind === "error") {
+      throw new KeymapError(parsed.error.message, path, parsed.error.suggestions[0]);
+    }
+  }
 }
 
 /**
@@ -297,6 +319,11 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
   if (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs < 0) {
     throw new KeymapError("must be a non-negative number of milliseconds", "modal.timeout_ms");
   }
+  // A copy without a prototype, so that the host's lookups see only the file's names.
+  const userCommands: UserCommands = Object.freeze(
+    Object.assign(Object.create(null) as Record<string, string>, user.commands),
+  );
+  userCommandsOrThrow(userCommands);
 
   const concretise = (
     els: BindingElement[],
@@ -369,7 +396,7 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
         const path = `modal.${mode}.${JSON.stringify(text)}`;
         if (typeof value !== "string") throw new KeymapError("expected an action name", path);
         const action = value.startsWith(":")
-          ? commandOrThrow(value, path, commandDefs)
+          ? commandOrThrow(value, path, commandDefs, userCommands)
           : resolveOrThrow(value, path);
         const { chords, labels, seq } = concretise(notation(() => parseBinding(text), path));
         // The prefix layer must work in every mode and context (pdf-mode decision 5).
@@ -787,6 +814,11 @@ export function compileKeymap(user: UserConfig = {}, { mac = false }: { mac?: bo
     fallback: (mode: Mode, seq: string): ActionDef | null =>
       entries.find((e) => e.layer === "keys" && e.seq === seq && e.shadowed?.has(mode))?.action ??
       null,
+    /**
+     * `[commands]`: each name and the line it runs, which the command line and the `:`
+     * bindings' runner pass to parseChain (docs/specs/command-chains.md decision 17).
+     */
+    userCommands: (): UserCommands => userCommands,
     /**
      * The `:` bindings, one per command line, in config order: the overlay's Commands group.
      */

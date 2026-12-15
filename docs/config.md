@@ -45,6 +45,15 @@ element, help, panel, index, resize and pdf (the PDF viewer).
 | -------- | ------- | --------------------------------------------------------------- |
 | `normal` | `[]`    | default bindings removed in normal mode; one such line per mode |
 
+### `[commands]`
+
+Names for command lines: :browse below runs its line when typed, bound to a : key or in a chain. A
+name is lower-case letters, digits and _, not one of Vimma's commands or actions.
+
+| Key      | Example                                      | What it does      |
+| -------- | -------------------------------------------- | ----------------- |
+| `browse` | `"wsnext \| tabrename WS-Browse \| tabline"` | up to 16 commands |
+
 ### `[firefox]`
 
 | Key       | Default | What it does                                                            |
@@ -71,8 +80,9 @@ Per site: a host covers its subdomains; the most specific table wins. None by de
 | `unbind` | `["t"]`    | keys the page gets instead of Vimma; esc and the prefix stay Vimma's      |
 | `sleep`  | `false`    | its tabs never go to sleep on their own                                   |
 
-See also: [Every key is yours](guide.md#every-key-is-yours), [Default bindings](bindings.md),
-[Normal and insert mode](guide.md#normal-and-insert-mode), [Link hints](guide.md#link-hints), [PDF
+See also: [Every key is yours](guide.md#every-key-is-yours), [Named
+commands](guide.md#named-commands), [Default bindings](bindings.md), [Normal and insert
+mode](guide.md#normal-and-insert-mode), [Link hints](guide.md#link-hints), [PDF
 viewer](guide.md#pdf-viewer), [Firefox's own shortcuts](guide.md#firefoxs-own-shortcuts), [Keys a
 site keeps](guide.md#keys-a-site-keeps).
 

@@ -44,10 +44,16 @@ export interface CommandError {
 }
 export type CommandResult =
   | { kind: "run"; command: string; action: Action; text?: string }
+  | { kind: "user"; command: string; line: string }
   | { kind: "empty" }
   | { kind: "error"; error: CommandError };
 /** One command of a chain, ready to run. */
 export type ChainStep = Extract<CommandResult, { kind: "run" }>;
+/**
+ * `[commands]` of config.toml: a name and the line it runs (docs/specs/command-chains.md
+ * behaviour 13). The host passes them in from its keymap; core keeps no config of its own.
+ */
+export type UserCommands = Readonly<Record<string, string>>;
 /** A whole line: every step parsed, or the first error (docs/specs/command-chains.md). */
 export type ChainResult =
   | { kind: "run"; steps: readonly ChainStep[] }
@@ -589,13 +595,42 @@ const commandsWithPrefix = (word: string, hidden: readonly string[] = []) => [
  */
 interface ParseOptions {
   hidden?: readonly string[];
+  /** `[commands]`: names that run a chain (docs/specs/command-chains.md behaviour 13) */
+  commands?: UserCommands;
 }
 
+/** A `[commands]` name (docs/specs/command-chains.md behaviour 14). */
+export const USER_COMMAND_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+
 /**
- * Parse one command line (with or without leading colons, which Vim also accepts).
+ * What a `[commands]` name clashes with, or undefined (behaviour 15): a built-in command, one of
+ * its aliases or an action's name, hidden ones included, so that a feature turned on later
+ * cannot change what a name of the user's runs.
  */
-// Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
-export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {}): CommandResult {
+export function userCommandClash(name: string): string | undefined {
+  const c = byWord.get(name);
+  if (c)
+    return c.name === name
+      ? `Vimma's command :${name}`
+      : `Vimma's command :${c.name} (as :${name})`;
+  const a = resolveActionName(name);
+  if (a) return `the name of Vimma's action ${a.name}`;
+  return undefined;
+}
+
+/** The names of `[commands]` that start with `word`, in order. */
+const userWithPrefix = (word: string, commands: UserCommands) =>
+  Object.keys(commands)
+    .filter((name) => name.startsWith(word))
+    .sort();
+
+/**
+ * Parse one command line (with or without leading colons, which Vim also accepts). A name of
+ * `commands` gives `kind: "user"` with the line it runs, for parseChain to expand.
+ */
+export function parseCommandLine(line: string, options: ParseOptions = {}): CommandResult {
+  // Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
+  const { hidden = [], commands = {} } = options;
   const m = /^[\s:]*([^\s:]\S*)([\s\S]*)$/.exec(line);
   if (!m) return Object.freeze({ kind: "empty" });
   const word = m[1]!.toLowerCase();
@@ -618,6 +653,9 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
       if (def.arg !== undefined) action.arg = def.arg;
       return runResult(word, action);
     }
+    // A name of yours, typed whole; no built-in command or action has it (config.ts refuses
+    // one that does), so it changes nothing Vimma names (command-chains decision 17).
+    if (Object.hasOwn(commands, word)) return userResult(word, raw, commands);
     let candidates = commandsWithPrefix(word, hidden);
     if (candidates.length > 1) {
       // `:wor` is `:workspace`, not also `:workspaces`: a command whose name begins a word of
@@ -634,9 +672,16 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
       return fail("ambiguous-command", `ambiguous command "${word}": ${names.join(", ")}`, names);
     }
     command = candidates[0];
+    // An abbreviation of a name of yours only when no built-in command has it (behaviour 16).
+    const mine = command ? [] : userWithPrefix(word, commands);
+    if (mine.length > 1) {
+      return fail("ambiguous-command", `ambiguous command "${word}": ${mine.join(", ")}`, mine);
+    }
+    if (mine.length === 1) return userResult(mine[0]!, raw, commands);
   }
   if (!command) {
-    const words = hidden.length ? ALL_WORDS.filter((w) => !isHidden(w, hidden)) : ALL_WORDS;
+    const builtIn = hidden.length ? ALL_WORDS.filter((w) => !isHidden(w, hidden)) : ALL_WORDS;
+    const words = [...builtIn, ...Object.keys(commands)];
     const prefixed = words.filter((w) => w.startsWith(word)).slice(0, 3);
     const near = word.length <= MAX_SUGGEST ? closest(word, words) : undefined;
     const suggestions = prefixed.length ? prefixed : near ? [near] : [];
@@ -661,6 +706,12 @@ export function parseCommandLine(line: string, { hidden = [] }: ParseOptions = {
 
 const unexpected = (name: string, hint = "") =>
   fail("unexpected-argument", `:${name} takes no argument${hint}`);
+
+/** A name of `[commands]`, which takes no argument (behaviour 17). */
+function userResult(name: string, raw: string, commands: UserCommands): CommandResult {
+  if (raw) return unexpected(name);
+  return Object.freeze({ kind: "user", command: name, line: commands[name]! });
+}
 
 /** The most steps one chain runs (docs/specs/command-chains.md decision 4). */
 export const CHAIN_LIMIT = 16;
@@ -690,10 +741,33 @@ const chainFail = (code: string, message: string): ChainResult =>
 /**
  * Parse a line of one or more commands (docs/specs/command-chains.md behaviours 1 to 5): every
  * step, before anything runs, so that a typo in a later step leaves nothing half done. A line of
- * one step gives that command's own error; in a longer one the error names its step.
+ * one step gives that command's own error; in a longer one the error names its step. A step that
+ * names a command of `[commands]` is replaced by that command's steps (behaviour 13).
  */
-// Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
-export function parseChain(line: string, { hidden = [] }: ParseOptions = {}): ChainResult {
+export function parseChain(line: string, options: ParseOptions = {}): ChainResult {
+  return chainOf(line, options, false);
+}
+
+/**
+ * A `[commands]` value's steps, as parseChain gives them, except that a step naming one of
+ * `commands` is an error: a named command never runs another, so a config can neither loop nor
+ * nest, and CHAIN_LIMIT bounds what one name runs (behaviour 18).
+ */
+export function parseUserCommand(line: string, options: ParseOptions = {}): ChainResult {
+  return chainOf(line, options, true);
+}
+
+/** The error a step gives, named by its step when the line has more than one. */
+const stepError = (error: CommandError, i: number, parts: readonly string[]): ChainResult => {
+  if (parts.length === 1) return Object.freeze({ kind: "error", error });
+  const shown = parts[i]!.replace(/^[\s:]*/, "").trim();
+  return Object.freeze({
+    kind: "error",
+    error: Object.freeze({ ...error, message: `step ${i + 1} (:${shown}): ${error.message}` }),
+  });
+};
+
+function chainOf(line: string, options: ParseOptions, nested: boolean): ChainResult {
   if (/^[\s:]*$/.test(line)) return Object.freeze({ kind: "empty" });
   const parts = splitChain(line);
   if (parts.length > CHAIN_LIMIT) {
@@ -704,20 +778,37 @@ export function parseChain(line: string, { hidden = [] }: ParseOptions = {}): Ch
   }
   const steps: ChainStep[] = [];
   for (const [i, part] of parts.entries()) {
-    const r = parseCommandLine(part, { hidden });
+    const r = parseCommandLine(part, options);
     if (r.kind === "empty") return chainFail("empty-step", "empty command in a chain");
-    if (r.kind === "error") {
-      if (parts.length === 1) return r;
-      const shown = part.replace(/^[\s:]*/, "").trim();
-      return Object.freeze({
-        kind: "error",
-        error: Object.freeze({
-          ...r.error,
-          message: `step ${i + 1} (:${shown}): ${r.error.message}`,
-        }),
-      });
+    if (r.kind === "error") return stepError(r.error, i, parts);
+    if (r.kind === "user") {
+      const name = `:${r.command}`;
+      if (nested) {
+        const message = `${name} is a name in [commands]; one cannot run another`;
+        return stepError({ code: "nested-command", message, suggestions: [] }, i, parts);
+      }
+      // config.ts checked the line when it loaded; a feature turned off since may hide a step.
+      const inner = chainOf(r.line, options, true);
+      if (inner.kind === "error") {
+        const error = { ...inner.error, message: `${name}: ${inner.error.message}` };
+        return parts.length === 1
+          ? Object.freeze({ kind: "error", error })
+          : stepError(inner.error, i, parts);
+      }
+      // Stryker disable next-line ConditionalExpression: config.ts refuses an empty value
+      if (inner.kind === "run") steps.push(...inner.steps);
+      continue;
     }
     steps.push(r);
+  }
+  // Named commands count by their steps, so one line or key never runs more than CHAIN_LIMIT
+  // commands, however many names it holds (decision 4). Hidden commands are left out at run time
+  // only, so a binding checked at load may still meet a gone command then, as before.
+  if (steps.length > CHAIN_LIMIT) {
+    return chainFail(
+      "chain-too-long",
+      `a chain runs at most ${CHAIN_LIMIT} commands; this one has ${steps.length} with its named ones`,
+    );
   }
   return Object.freeze({ kind: "run", steps: Object.freeze(steps) });
 }
@@ -968,18 +1059,21 @@ interface CL {
   limit?: number;
   args?: CompletionArgs;
   hidden?: readonly string[];
+  commands?: UserCommands;
 }
 
 /**
  * Completion candidates for the command word, or for the argument of a command that completes
  * one, from the names the host passes in `args` (`{ addon: [...], workspace: [...] }`, and
  * `search`: the `@aliases` with their engines).
- * @param options  `hidden`: action ids whose commands are left out (parseCommandLine)
+ * @param options  `hidden`: action ids whose commands are left out (parseCommandLine);
+ *   `commands`: `[commands]`, each listed with the line it runs (command-chains behaviour 19)
  */
-// Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
-export function completeCommandLine(line: string, { limit = 20, args = {}, hidden = [] }: CL = {}) {
+export function completeCommandLine(line: string, options: CL = {}) {
+  // Stryker disable next-line ArrayDeclaration: a default naming no action id hides nothing, as [] does
+  const { limit = 20, args = {}, hidden = [], commands = {} } = options;
   const { head, tail } = lastStep(line);
-  const found = completeStep(tail, limit, args, hidden);
+  const found = completeStep(tail, limit, args, hidden, commands);
   if (!head) return found;
   // The earlier steps stay as typed; the list shows only the step's own candidate.
   return {
@@ -996,6 +1090,7 @@ function completeStep(
   limit: number,
   args: CompletionArgs,
   hidden: readonly string[],
+  commands: UserCommands,
 ): { word: string; candidates: Candidate[] } {
   const rest = line.replace(/^[\s:]*/, "");
   const m = /^(\S*)(\s?)/.exec(rest);
@@ -1039,7 +1134,17 @@ function completeStep(
   const exact: Candidate[] = [];
   const prefix: Candidate[] = [];
   const loose: Array<{ c: Candidate; span: number; start: number }> = [];
-  CANDIDATES.forEach((c) => {
+  const mine = Object.entries(commands).map(([value, description]) =>
+    Object.freeze<Candidate>({ value, kind: "command", description }),
+  );
+  // After Vimma's commands, which win over a name of the user's (behaviour 16), and before the
+  // action names, which a user rarely types.
+  const ordered = [
+    ...CANDIDATES.filter((c) => c.kind === "command"),
+    ...mine,
+    ...CANDIDATES.filter((c) => c.kind === "action"),
+  ];
+  ordered.forEach((c) => {
     if (isHidden(c.value, hidden, c.kind === "action" ? "action" : "command")) return;
     if (c.value === word) exact.push(c);
     else if (c.value.startsWith(word)) prefix.push(c);

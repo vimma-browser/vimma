@@ -26,6 +26,7 @@ import type {
   ChainResult,
   CompletionArgs,
   History,
+  UserCommands,
 } from "../core/cmdline.mjs";
 
 export const CMDLINE_ID = "vimma-cmdline";
@@ -77,6 +78,8 @@ interface Callbacks {
   args?: () => CompletionArgs;
   /** action ids whose commands do not exist now (an unfinished feature's, while its pref is off) */
   hidden?: () => readonly string[];
+  /** `[commands]` of config.toml: names that run a chain (docs/specs/command-chains.md) */
+  commands?: () => UserCommands;
 }
 
 export class CommandLine {
@@ -85,6 +88,7 @@ export class CommandLine {
   declare changed: () => void;
   declare args: () => CompletionArgs;
   declare hidden: () => readonly string[];
+  declare commands: () => UserCommands;
   declare el: HTMLElement | null;
   declare input: HTMLInputElement | null;
   declare list: HTMLElement | null;
@@ -109,13 +113,20 @@ export class CommandLine {
    */
   constructor(
     win: BrowserWindow,
-    { run, changed = () => {}, args = () => ({}), hidden = () => [] }: Callbacks,
+    {
+      run,
+      changed = () => {},
+      args = () => ({}),
+      hidden = () => [],
+      commands = () => ({}),
+    }: Callbacks,
   ) {
     this.win = win;
     this.run = run;
     this.changed = changed;
     this.args = args;
     this.hidden = hidden;
+    this.commands = commands;
     this.el = null;
     this.input = null;
     this.list = null;
@@ -225,8 +236,11 @@ export class CommandLine {
         // and Tab still completes it then.
         const shown =
           this.cycle?.candidates.length ??
-          completeCommandLine(input.value, { args: this.args(), hidden: this.hidden() }).candidates
-            .length;
+          completeCommandLine(input.value, {
+            args: this.args(),
+            hidden: this.hidden(),
+            commands: this.commands(),
+          }).candidates.length;
         const move = cmdlineArrow(
           {
             line: input.value,
@@ -341,7 +355,7 @@ export class CommandLine {
     const line = input.value;
     // The whole line, every step parsed before any runs (docs/specs/command-chains.md
     // behaviour 3); it goes into the history as one entry, as typed (behaviour 10).
-    const result = parseChain(line, { hidden: this.hidden() });
+    const result = parseChain(line, { hidden: this.hidden(), commands: this.commands() });
     this.store.history = pushHistory(this.store.history, line);
     this.resetCursor();
     if (result.kind === "error") {
@@ -365,6 +379,7 @@ export class CommandLine {
       const { candidates } = completeCommandLine(input.value, {
         args: this.args(),
         hidden: this.hidden(),
+        commands: this.commands(),
       });
       if (!candidates.length) return;
       this.cycle = {
@@ -391,7 +406,11 @@ export class CommandLine {
     const word = value.replace(/^[\s:]*/, "");
     this.renderList(
       word
-        ? completeCommandLine(value, { args: this.args(), hidden: this.hidden() }).candidates
+        ? completeCommandLine(value, {
+            args: this.args(),
+            hidden: this.hidden(),
+            commands: this.commands(),
+          }).candidates
         : [],
     );
   }
