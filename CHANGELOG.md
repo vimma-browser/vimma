@@ -4,6 +4,24 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.1.33](https://github.com/vimma-browser/vimma/compare/v0.1.32...v0.1.33) · Firefox 162.0 (2026-12-14)
+
+
+### Added
+
+* **tabs:** :drop takes a bookmark's title ([#2377](https://github.com/vimma-browser/vimma/issues/2377)) ([044907e](https://github.com/vimma-browser/vimma/commit/044907eb978938c464cc9222edffc362ecee0a2a)), closes [#2272](https://github.com/vimma-browser/vimma/issues/2272)
+* **tabsearch:** ctrl+x closes the selected tab from tab search ([#2374](https://github.com/vimma-browser/vimma/issues/2374)) ([fe22858](https://github.com/vimma-browser/vimma/commit/fe228586b9b789941522ba855b9fe17aa9cf33f1)), closes [#2332](https://github.com/vimma-browser/vimma/issues/2332)
+* **tabs:** go to the tab showing a site, or open it, with :drop ([#2370](https://github.com/vimma-browser/vimma/issues/2370)) ([9dfa56f](https://github.com/vimma-browser/vimma/commit/9dfa56fcd5ac5f6f3f0f96dff6827d0cdca39dcb))
+* **tabs:** load sleeping tabs in the background with :wake ([#2379](https://github.com/vimma-browser/vimma/issues/2379)) ([a6036e9](https://github.com/vimma-browser/vimma/commit/a6036e9816f2c251d53a53e139bab43c18ba7453)), closes [#2357](https://github.com/vimma-browser/vimma/issues/2357)
+* **tabs:** move the tab to a place in its workspace with :tabmove ([#2375](https://github.com/vimma-browser/vimma/issues/2375)) ([02e308b](https://github.com/vimma-browser/vimma/commit/02e308b37c1015fcefdd745403debda94db66d34)), closes [#2356](https://github.com/vimma-browser/vimma/issues/2356)
+* **tabs:** tab search lists open tabs before closed ones, with [tabs] search_closed ([#2361](https://github.com/vimma-browser/vimma/issues/2361)) ([25329e7](https://github.com/vimma-browser/vimma/commit/25329e7520f89d51bab9f819fcaaaeb36f942069)), closes [#2333](https://github.com/vimma-browser/vimma/issues/2333)
+* **updates:** :whatsnew is on by default; the message after an update stays off ([#2367](https://github.com/vimma-browser/vimma/issues/2367)) ([39e4b5c](https://github.com/vimma-browser/vimma/commit/39e4b5ccf3e68d7ea3ef58efd6928c83ba577a42))
+
+
+### Fixed
+
+* **cmdline:** the arrows cycle the completion list through the typed text at both ends ([#2363](https://github.com/vimma-browser/vimma/issues/2363)) ([1f6db0c](https://github.com/vimma-browser/vimma/commit/1f6db0ca533e87a60f4ac012810d5016e6b84f89)), closes [#2355](https://github.com/vimma-browser/vimma/issues/2355)
+
 ## [0.1.32](https://github.com/vimma-browser/vimma/compare/v0.1.31...v0.1.32) · Firefox 162.0 (2026-12-12)
 
 
