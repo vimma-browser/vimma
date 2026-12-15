@@ -396,13 +396,9 @@ function pathWords(
  * makes the path hold a word or phrase of behaviour 8 as a GET's path is read for it (a saved
  * card's `card` beside `saved`, `orders`, a payment phrase). recorded-request.ts calls it for a
  * GET or HEAD.
- * @param template  the operation's path template
  * @param segments  the path as sent, decoded, a segment for each of the template's
  */
-export function readPathRefusal(
-  template: string,
-  segments: string[],
-): "basket" | "card" | "paying" | null {
+export function readPathRefusal(segments: string[]): "basket" | "card" | "paying" | null {
   // A server that decodes `%2F` routes one argument as several segments.
   const built = pathWords(
     segments.flatMap((seg) => seg.split("/")),

@@ -305,7 +305,6 @@ export const McpHost = {
         return null;
       }
     }
-    return null;
   },
 };
 

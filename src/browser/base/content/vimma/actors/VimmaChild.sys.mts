@@ -1311,7 +1311,6 @@ export class VimmaChild extends JSWindowActorChild {
         });
       }
     }
-    return undefined;
   }
 
   /**

@@ -34,35 +34,35 @@ function record(...observations: Observation[]) {
 
 describe("readPathRefusal: a read built from the agent's arguments (decision 59)", () => {
   test("a plain read is refused for nothing", () => {
-    expect(readPathRefusal("/api/products/{p1}", ["api", "products", "oat"])).toBeNull();
+    expect(readPathRefusal(["api", "products", "oat"])).toBeNull();
   });
 
   test("a basket under checkout is refused, also from one argument that holds a slash", () => {
-    expect(readPathRefusal("/api/{p1}/{p2}", ["api", "checkout", "cart"])).toBe("basket");
-    expect(readPathRefusal("/api/{p1}", ["api", "checkout/cart"])).toBe("basket");
+    expect(readPathRefusal(["api", "checkout", "cart"])).toBe("basket");
+    expect(readPathRefusal(["api", "checkout/cart"])).toBe("basket");
   });
 
   test("a word of behaviour 8 is refused as paying", () => {
-    expect(readPathRefusal("/api/me/{p1}", ["api", "me", "orders"])).toBe("paying");
+    expect(readPathRefusal(["api", "me", "orders"])).toBe("paying");
   });
 
   test("a card in a read's path is refused only beside a saved card's word", () => {
-    expect(readPathRefusal("/api/products/{p1}", ["api", "products", "gift-card"])).toBeNull();
-    expect(readPathRefusal("/api/{p1}", ["api", "saved-cards"])).toBe("card");
-    expect(readPathRefusal("/api/{p1}/cards", ["api", "me", "cards"])).toBe("card");
+    expect(readPathRefusal(["api", "products", "gift-card"])).toBeNull();
+    expect(readPathRefusal(["api", "saved-cards"])).toBe("card");
+    expect(readPathRefusal(["api", "me", "cards"])).toBe("card");
   });
 
-  // The template's own `card` counts only once the arguments keep it: the same narrowings of
-  // behaviour 65 read the template's words and the arguments' together.
+  // A `card` from the template (`/api/cards/{p1}`) counts only once the arguments keep it: the
+  // path is read whole, the template's segments and the arguments' together (behaviour 65).
   test("a template's own card is refused as a card only when the arguments make it a saved one", () => {
-    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "17"])).toBeNull();
-    expect(readPathRefusal("/api/gift-cards/{p1}", ["api", "gift-cards", "oat"])).toBeNull();
-    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "saved"])).toBe("card");
-    expect(readPathRefusal("/api/{p1}/cards", ["api", "account", "cards"])).toBe("card");
-    expect(readPathRefusal("/api/card/{p1}", ["api", "card", "credit"])).toBe("card");
-    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "payment"])).toBe("card");
-    expect(readPathRefusal("/api/cards/{p1}", ["api", "cards", "checkout"])).toBe("paying");
-    expect(readPathRefusal("/api/{p1}/{p2}", ["api", "debit", "cards"])).toBe("card");
+    expect(readPathRefusal(["api", "cards", "17"])).toBeNull();
+    expect(readPathRefusal(["api", "gift-cards", "oat"])).toBeNull();
+    expect(readPathRefusal(["api", "cards", "saved"])).toBe("card");
+    expect(readPathRefusal(["api", "account", "cards"])).toBe("card");
+    expect(readPathRefusal(["api", "card", "credit"])).toBe("card");
+    expect(readPathRefusal(["api", "cards", "payment"])).toBe("card");
+    expect(readPathRefusal(["api", "cards", "checkout"])).toBe("paying");
+    expect(readPathRefusal(["api", "debit", "cards"])).toBe("card");
   });
 
   // A card a read's path keeps is always a word of behaviour 8, so it is refused as a card

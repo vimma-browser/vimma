@@ -574,7 +574,7 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
     const ft = fileTables.get(t.name)!;
     // Stryker disable next-line OptionalChaining: the folder is indexed
     const folderNode = all.get(r.folder!)?.node!;
-    const table = mergeTable(t, ft, r.folder!, folderNode);
+    const table = mergeTable(t, ft, folderNode);
     if ("error" in table) return { ok: false, error: table.error };
     // The workspace's folder renamed (Behaviour 20, "all"): the table's header is renamed, when
     // the new name is one a table can have and the file has no table of it.
@@ -596,12 +596,11 @@ export function mergeOutside(input: MergeInput): MergeResult | { ok: false; erro
 
   /**
    * The merge of one table whose folder is there.
-   * @param folder  its folder's guid now
+   * @param folderNode  its folder in Places now
    */
   function mergeTable(
     t: BaseTable,
     ft: ScanTable,
-    folder: string,
     folderNode: PlacesNode,
   ): { root: MNode; entries: BaseEntry[] } | { error: string } {
     const root = fileTree(ft);

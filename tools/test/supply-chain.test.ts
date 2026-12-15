@@ -249,7 +249,9 @@ const NPM_PROGRAM = /^(?:[\w./-]*\/)?(npx|npm)(?:\.cmd)?$/;
  */
 function spawnFaults(text: string, bins: ReadonlySet<string>): Array<[number, string]> {
   const out: Array<[number, string]> = [];
-  const add = (at: number, call: string) => out.push([at, call.replace(/\s+/g, " ")]);
+  const add = (at: number, call: string) => {
+    out.push([at, call.replace(/\s+/g, " ")]);
+  };
   /**
    * Checks one spawn: each program it may run (both sides of a ternary), with its arguments, and
    * every literal argument on its own, as a shell given `-c` would run it.
