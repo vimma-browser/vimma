@@ -6,7 +6,8 @@
 // key until restart, `--save` writes it to `[sites."<host>"] unbind` in config.toml, `:sitebind`
 // ends the temporary key and `:sitebind --delete` removes the saved one too.
 
-/* global focusContent, recordPageKeys, waitForPageKey -- from head.js */
+/* global focusContent, recordPageKeys, waitForPageKey, runCommandLine, waitUntil -- from head.js */
+/* global shownNoticeText, waitForNotice -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 "use strict";
@@ -51,27 +52,15 @@ add_setup(async function () {
   });
 });
 
-/** The notice's text, "" without one. */
-const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
-
 /**
- * `:line` Enter, typed in the window, then the notice it leaves.
- * @param {string} line @param {string} [says]  the notice to wait for
+ * `:line` Enter, typed in the window, then the notice it shows.
+ * @param {string} line
+ * @returns {Promise<string>} the notice's text
  */
-async function run(line, says) {
-  const before = notice();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  await TestUtils.waitForCondition(
-    () => VimmaHost.status(window).mode === "command",
-    "the : line is open",
-  );
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-  await TestUtils.waitForCondition(
-    () => (says ? notice() === says : notice() !== "" && notice() !== before),
-    `:${line} says ${says ?? "something"}`,
-  );
-  return notice();
+async function run(line) {
+  await runCommandLine(line);
+  await waitUntil(() => shownNoticeText() !== "", `:${line} says something`);
+  return shownNoticeText();
 }
 
 /**
@@ -220,19 +209,11 @@ add_task(async function a_private_window_does_not_save() {
     // focusContent asserts against this test window's focus; the private window has its own.
     await SimpleTest.promiseFocus(win);
     await SimpleTest.promiseFocus(browser);
-    await TestUtils.waitForCondition(
-      () => VimmaHost.status(win).mode === "normal",
-      "the private page is in normal mode",
-    );
     const before = await file();
-    EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-    await TestUtils.waitForCondition(() => VimmaHost.status(win).mode === "command", ": open");
-    EventUtils.sendString("siteunbind --save t", win);
-    EventUtils.synthesizeKey("KEY_Enter", {}, win);
-    const text = () => win.document.getElementById("vimma-notice")?.textContent ?? "";
-    await TestUtils.waitForCondition(() => text().startsWith(":siteunbind --save:"), "the refusal");
+    await runCommandLine("siteunbind --save t", win);
+    const said = await waitForNotice(/^:siteunbind --save:/, win);
     Assert.equal(
-      text(),
+      said,
       ":siteunbind --save: not from a private window, whose sites stay off disk; " +
         ":siteunbind without --save gives the keys until restart",
     );

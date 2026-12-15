@@ -4,7 +4,7 @@
 
 // Spec: docs/specs/m2-statusbar-whichkey.md
 
-/* global focusContent, bindUnbuiltPrefixKey -- from head.js */
+/* global focusContent, bindUnbuiltPrefixKey, waitUntil, vimmaStateOf -- from head.js */
 
 "use strict";
 
@@ -72,11 +72,6 @@ function hasSize(el) {
   return r.width > 0 && r.height > 0;
 }
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 // The bar with Firefox's toolbar shown, as m2 specs it: the hidden toolbar, the default since
 // toolbar-toggle decision 3 changed, keeps the URL over the title and adds its security cues
 // (decision 12), which browser_vimma_toolbar.js and statusbar.test.ts cover.
@@ -107,10 +102,10 @@ add_task(async function no_download_end_on_the_bar() {
   EventUtils.synthesizeKey("d");
   // picker.mts makes a <dialog>.
   const picker = () => /** @type {HTMLDialogElement | null} */ ($("vimma-downloads-picker"));
-  await until(() => !!picker()?.open, "the downloads picker opens");
+  await waitUntil(() => !!picker()?.open, "the downloads picker opens");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !picker()?.open, "and closes");
-  await until(() => !seg("downloads"), "the bar has no downloads segment");
+  await waitUntil(() => !picker()?.open, "and closes");
+  await waitUntil(() => !seg("downloads"), "the bar has no downloads segment");
 });
 
 add_task(async function bar_is_visible_at_the_window_bottom() {
@@ -167,7 +162,7 @@ add_task(async function bar_uses_theme_tokens() {
 add_task(async function mode_follows_the_host_and_help() {
   await BrowserTestUtils.withNewTab(TITLE_PAGE, async () => {
     const mode = VimmaHost.status(window).mode;
-    await until(() => segText("mode") === mode.toUpperCase(), `mode badge reads ${mode}`);
+    await waitUntil(() => segText("mode") === mode.toUpperCase(), `mode badge reads ${mode}`);
     // The page's mode (normal, insert in a field) or insert while chrome has focus.
     Assert.ok(["normal", "insert"].includes(mode), `base mode is normal or insert (${mode})`);
     // The wait above read the badge; getComputedStyle throws on a missing one, as before.
@@ -183,16 +178,16 @@ add_task(async function mode_follows_the_host_and_help() {
 
     EventUtils.synthesizeKey("b", { ctrlKey: true });
     EventUtils.synthesizeKey("?", { shiftKey: true });
-    await until(() => segText("mode") === "HELP", "HELP while the overlay is open");
+    await waitUntil(() => segText("mode") === "HELP", "HELP while the overlay is open");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => segText("mode") === mode.toUpperCase(), "back after Esc");
+    await waitUntil(() => segText("mode") === mode.toUpperCase(), "back after Esc");
   });
 });
 
 add_task(async function mode_follows_focus_into_a_page_input() {
   await BrowserTestUtils.withNewTab(TITLE_PAGE, async (browser) => {
     await focusContent(browser);
-    await until(() => segText("mode") === "NORMAL", "NORMAL on a page");
+    await waitUntil(() => segText("mode") === "NORMAL", "NORMAL on a page");
     // No key is pressed: only the actor's focus report (VimmaHost.onModeChange) can tell the bar.
     let told = 0;
     const off = VimmaHost.onStateChange(window, () => told++);
@@ -200,11 +195,11 @@ add_task(async function mode_follows_focus_into_a_page_input() {
       // file_vimma_title.html has #field; a missing one throws, as before.
       /** @type {HTMLElement} */ (content.document.getElementById("field")).focus(),
     );
-    await until(() => VimmaHost.status(window).mode === "insert", "the host is in insert");
-    await until(() => told > 0, "the host tells its listeners about the focus report");
+    await waitUntil(() => VimmaHost.status(window).mode === "insert", "the host is in insert");
+    await waitUntil(() => told > 0, "the host tells its listeners about the focus report");
     off();
-    await until(() => segText("mode") === "INSERT", "INSERT after focusing an input");
-    await until(
+    await waitUntil(() => segText("mode") === "INSERT", "INSERT after focusing an input");
+    await waitUntil(
       () =>
         // A bar without its live region throws, as before.
         /** @type {Element} */ (shownBar().querySelector("[aria-live=polite]")).textContent ===
@@ -212,7 +207,7 @@ add_task(async function mode_follows_focus_into_a_page_input() {
       "the mode change is announced",
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => segText("mode") === "NORMAL", "NORMAL again after Esc");
+    await waitUntil(() => segText("mode") === "NORMAL", "NORMAL again after Esc");
   });
 });
 
@@ -221,12 +216,12 @@ add_task(async function font_change_re_measures_the_column() {
     const b = shownBar();
     b.style.width = "600px";
     b.style.paddingInline = "8px"; // padding in ch would resize the content box with the font
-    await until(() => segText("title")?.endsWith("…"), "title shortened in a 600px bar");
+    await waitUntil(() => segText("title")?.endsWith("…"), "title shortened in a 600px bar");
     const before = segText("title");
     // Same bar size, twice the glyph width: only the probe's ResizeObserver entry sees it.
     b.style.fontSize = "24px";
     // A dropped title (null) is not a fitted one.
-    await until(() => {
+    await waitUntil(() => {
       const now = segText("title");
       return now !== null && now !== before;
     }, "the title is fitted again");
@@ -282,7 +277,7 @@ add_task(async function notice_sits_above_the_bar() {
     await focusContent(browser);
     EventUtils.synthesizeKey("b", { ctrlKey: true });
     EventUtils.synthesizeKey("o"); // history_back: not implemented yet (head.js)
-    await until(noticeShown, "ctrl+b o shows the notice");
+    await waitUntil(noticeShown, "ctrl+b o shows the notice");
     // noticeShown() found the notice.
     const notice = /** @type {HTMLElement} */ ($("vimma-notice"));
     Assert.lessOrEqual(
@@ -290,7 +285,7 @@ add_task(async function notice_sits_above_the_bar() {
       shownBar().getBoundingClientRect().top,
       "the notice is above the status bar",
     );
-    notice.hidePopover();
+    vimmaStateOf(window).notice.hide();
   });
 });
 
@@ -300,11 +295,11 @@ add_task(async function prefix_alone_shows_no_list() {
   await BrowserTestUtils.withNewTab(TITLE_PAGE, async (browser) => {
     await focusContent(browser);
     EventUtils.synthesizeKey("b", { ctrlKey: true });
-    await until(() => segText("pending") === "prefix", "the bar shows the pending prefix");
+    await waitUntil(() => segText("pending") === "prefix", "the bar shows the pending prefix");
     await afterFrames(3); // time to render a list, were one coming
     Assert.deepEqual(lists(), [], "ctrl+b alone shows no keybinding list");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => segText("pending") === null, "Esc clears the pending segment");
+    await waitUntil(() => segText("pending") === null, "Esc clears the pending segment");
   });
 });
 
@@ -314,14 +309,14 @@ add_task(async function prefix_question_shows_exactly_one_list() {
     // A toast from an earlier key must not linger over the overlay.
     EventUtils.synthesizeKey("b", { ctrlKey: true });
     EventUtils.synthesizeKey("o");
-    await until(noticeShown, "ctrl+b o shows the notice");
+    await waitUntil(noticeShown, "ctrl+b o shows the notice");
     EventUtils.synthesizeKey("b", { ctrlKey: true });
     EventUtils.synthesizeKey("?", { shiftKey: true });
-    await until(() => help()?.open, "ctrl+b ? opens the help overlay");
+    await waitUntil(() => help()?.open, "ctrl+b ? opens the help overlay");
     await afterFrames(2);
     Assert.deepEqual(lists(), ["vimma-help"], "the overlay is the one list on screen");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !help()?.open, "help closed");
+    await waitUntil(() => !help()?.open, "help closed");
   });
 });
 
@@ -329,11 +324,11 @@ add_task(async function tab_position_follows_open_and_select() {
   const first = gBrowser.selectedTab;
   await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
   await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
-  await until(() => segText("tab") === "tab 3/3", "tab 3/3 after opening two tabs");
+  await waitUntil(() => segText("tab") === "tab 3/3", "tab 3/3 after opening two tabs");
   gBrowser.selectedTab = first;
-  await until(() => segText("tab") === "tab 1/3", "tab 1/3 after selecting the first");
+  await waitUntil(() => segText("tab") === "tab 1/3", "tab 1/3 after selecting the first");
   gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
-  await until(() => segText("tab") === "tab 1/2", "tab 1/2 after closing one");
+  await waitUntil(() => segText("tab") === "tab 1/2", "tab 1/2 after closing one");
   gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
 });
 
@@ -341,26 +336,26 @@ add_task(async function title_and_url_after_load() {
   await BrowserTestUtils.withNewTab("about:blank", async (browser) => {
     BrowserTestUtils.startLoadingURIString(browser, TITLE_PAGE);
     await BrowserTestUtils.browserLoaded(browser);
-    await until(() => segText("title") === LONG_TITLE, "the title shows after load");
+    await waitUntil(() => segText("title") === LONG_TITLE, "the title shows after load");
     const url = TITLE_PAGE.replace(/^https:\/\//, "");
-    await until(() => segText("url") === url, "the URL shows without its scheme");
+    await waitUntil(() => segText("url") === url, "the URL shows without its scheme");
     // The wait above read the URL segment; a missing one throws, as before.
     Assert.ok(
       /** @type {string} */ (segText("url")).startsWith("example.com/"),
       "with the host first",
     );
     // busy goes after the load event, with the network stop.
-    await until(() => seg("loading") === null, "no loading indicator once loaded");
+    await waitUntil(() => seg("loading") === null, "no loading indicator once loaded");
   });
 });
 
 add_task(async function narrow_bar_drops_url_and_keeps_mode() {
   await BrowserTestUtils.withNewTab(TITLE_PAGE, async () => {
-    await until(() => segText("url") !== null, "URL shown at full width");
+    await waitUntil(() => segText("url") !== null, "URL shown at full width");
     // 40ch: the workspace segment (m3-workspaces 2b) takes nine columns of the old 30.
     const b = shownBar();
     b.style.width = "40ch";
-    await until(() => seg("url") === null, "URL dropped in a narrow bar");
+    await waitUntil(() => seg("url") === null, "URL dropped in a narrow bar");
     Assert.ok(seg("mode"), "mode badge stays");
     Assert.ok(hasSize(seg("mode")), "and is visible");
     Assert.ok(segText("title")?.endsWith("…"), "the title is shortened to fit, not dropped");
@@ -375,7 +370,7 @@ add_task(async function narrow_bar_drops_url_and_keeps_mode() {
       );
     }
     b.style.removeProperty("width");
-    await until(() => segText("url") !== null, "URL back at full width");
+    await waitUntil(() => segText("url") !== null, "URL back at full width");
   });
 });
 
@@ -383,15 +378,15 @@ add_task(async function dom_fullscreen_hides_the_bar() {
   await BrowserTestUtils.withNewTab(TITLE_PAGE, async (browser) => {
     const before = browserArea().getBoundingClientRect().height;
     await DOMFullscreenTestUtils.changeFullscreen(browser, true);
-    await until(() => !hasSize(bar()), "bar hidden in DOM fullscreen");
+    await waitUntil(() => !hasSize(bar()), "bar hidden in DOM fullscreen");
     const winBottom = document.documentElement.getBoundingClientRect().bottom;
-    await until(
+    await waitUntil(
       () => Math.abs(browserArea().getBoundingClientRect().bottom - winBottom) <= 1,
       "#browser reaches the window bottom",
     );
     await DOMFullscreenTestUtils.changeFullscreen(browser, false);
-    await until(() => hasSize(bar()), "bar back after leaving fullscreen");
-    await until(
+    await waitUntil(() => hasSize(bar()), "bar back after leaving fullscreen");
+    await waitUntil(
       () => Math.abs(browserArea().getBoundingClientRect().height - before) <= 1,
       "the browser area has its old height again",
     );
@@ -402,12 +397,12 @@ add_task(async function browser_fullscreen_keeps_the_bar() {
   const entered = BrowserTestUtils.waitForEvent(window, "fullscreen");
   window.fullScreen = true;
   await entered;
-  await until(() => document.documentElement.hasAttribute("inFullscreen"), "F11 fullscreen");
+  await waitUntil(() => document.documentElement.hasAttribute("inFullscreen"), "F11 fullscreen");
   Assert.ok(hasSize(bar()), "the bar stays in browser fullscreen");
   const left = BrowserTestUtils.waitForEvent(window, "fullscreen");
   window.fullScreen = false;
   await left;
-  await until(() => !document.documentElement.hasAttribute("inFullscreen"), "left fullscreen");
+  await waitUntil(() => !document.documentElement.hasAttribute("inFullscreen"), "left fullscreen");
   Assert.ok(hasSize(bar()), "and after it");
 });
 
@@ -444,12 +439,15 @@ add_task(async function the_default_hidden_toolbar_keeps_the_url() {
   Services.prefs.clearUserPref("vimma.ui.toolbar.hidden");
   try {
     await BrowserTestUtils.withNewTab(TITLE_PAGE, async () => {
-      await until(() => segText("title") === LONG_TITLE, "the title shows");
-      await until(() => hostShown(segText("url")) === "example.com", "and the URL with its host");
+      await waitUntil(() => segText("title") === LONG_TITLE, "the title shows");
+      await waitUntil(
+        () => hostShown(segText("url")) === "example.com",
+        "and the URL with its host",
+      );
       Assert.equal(seg("security"), null, "an https: page says nothing more");
       const b = shownBar();
       b.style.width = "40ch";
-      await until(() => segText("title") !== LONG_TITLE, "the title gives way");
+      await waitUntil(() => segText("title") !== LONG_TITLE, "the title gives way");
       Assert.equal(hostShown(segText("url")), "example.com", "the URL keeps its host");
       Assert.ok(hasSize(seg("mode")), "the mode badge stays");
       b.style.removeProperty("width");

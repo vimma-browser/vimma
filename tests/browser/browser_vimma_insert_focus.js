@@ -4,7 +4,8 @@
 
 // Spec: docs/specs/insert-focus.md
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf -- from head.js */
+/* global windowGlobalOf, waitForMode -- from head.js */
 
 "use strict";
 
@@ -48,17 +49,6 @@ async function withPage(fn, url = PAGE, mode = "normal") {
     await waitForMode(browser, mode);
     await fn(browser);
   });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {"normal" | "insert"} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /** @param {XULBrowserElement | BrowsingContext} target */

@@ -10,7 +10,8 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, bindUnbuiltPrefixKey -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey -- from head.js */
+/* global bindUnbuiltPrefixKey, shownNoticeText, vimmaStateOf -- from head.js */
 
 // ctrl+b o: a key under the prefix the host has not built (head.js).
 const UNBUILT = bindUnbuiltPrefixKey();
@@ -99,13 +100,8 @@ function visibleIndex(tab = gBrowser.selectedTab) {
   return gBrowser.visibleTabs.indexOf(tab);
 }
 
-/** The status bar's notice, which Vimma's chrome always has. */
-function notice() {
-  return /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID));
-}
-
 function noticeShown() {
-  const n = notice();
+  const n = document.getElementById(NOTICE_ID);
   return !!n && n.matches(":popover-open") && BrowserTestUtils.isVisible(n);
 }
 
@@ -234,7 +230,7 @@ add_task(async function unimplemented_prefix_action_shows_a_notice_that_hides() 
   const count = gBrowser.tabs.length;
   prefix("o"); // history_back: withheld (head.js)
   Assert.ok(noticeShown(), "ctrl+b o shows a notice");
-  Assert.equal(notice().textContent, UNBUILT, "naming the action");
+  Assert.equal(shownNoticeText(), UNBUILT, "naming the action");
   // Through the notice's polite live region; the toast itself is aria-hidden (spec m7-a11y).
   const live = /** @type {HTMLElement} */ (document.getElementById("vimma-notice-live"));
   Assert.equal(live?.getAttribute("role"), "status", "announced politely");
@@ -267,9 +263,9 @@ add_task(async function a_count_before_an_unbuilt_key_shows_the_notice() {
   EventUtils.synthesizeKey("3");
   EventUtils.synthesizeKey("H", { shiftKey: true }); // history.back: withheld (head.js)
   Assert.ok(noticeShown(), "3H shows a notice instead of vanishing");
-  Assert.equal(notice().textContent, "Go back: not implemented yet", "naming the action");
+  Assert.equal(shownNoticeText(), "Go back: not implemented yet", "naming the action");
   Assert.deepEqual(await pageKeysThenZ(tabs[0]), ["z"], "the page saw neither 3 nor H");
-  notice().hidePopover();
+  vimmaStateOf(window).notice.hide();
   closeTabs(tabs);
 });
 

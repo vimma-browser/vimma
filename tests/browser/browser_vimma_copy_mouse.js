@@ -6,7 +6,7 @@
 // mode enters copy mode with it; Firefox's own copying (ctrl+c, the context menu, the primary
 // selection) keeps working.
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitForMode -- from head.js */
 
 "use strict";
 
@@ -40,17 +40,6 @@ async function withPage(fn) {
       await waitForMode(browser, "normal");
     }
   });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {string} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /** @param {XULBrowserElement} browser */

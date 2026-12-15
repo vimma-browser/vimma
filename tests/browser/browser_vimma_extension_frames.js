@@ -8,7 +8,7 @@
 // whose reply carries rectangles and kinds and no text. Security: docs/security/13-page-modes.md,
 // K17 and K18; docs/security/12-agents-mcp.md, M92.
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitForMode -- from head.js */
 /* global FRAME_PAGE, installFrameAddon, frameAddonFrame, clickInFrame, focusInFrame
    -- from head_vimma_extension_frames.js */
 
@@ -64,17 +64,6 @@ async function withFramedPage(fn) {
     await ext.unload();
     await SpecialPowers.popPrefEnv();
   }
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {"normal" | "insert"} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /**

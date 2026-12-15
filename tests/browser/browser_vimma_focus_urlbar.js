@@ -10,7 +10,8 @@
 
 "use strict";
 
-/* global focusContent, recordPageKeys, pageKeys, contextOf -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, contextOf, waitUntil -- from head.js */
+/* global waitForMode -- from head.js */
 /* global BrowserCommands -- browser window global (browser.js) */
 
 const { VimmaHost } = ChromeUtils.importESModule(
@@ -52,11 +53,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
 });
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
@@ -77,15 +73,10 @@ function prefix(key, mods = {}) {
   EventUtils.synthesizeKey(key, mods);
 }
 
-/** @param {XULBrowserElement} browser @param {string} mode */
-function waitForMode(browser, mode) {
-  return until(() => VimmaHost._browserMode(browser) === mode, `the tab is in ${mode} mode`);
-}
-
 /** Leaves the URL bar: one Esc closes its results and returns to the page (#1846). */
 async function leaveUrlbar() {
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !gURLBar.focused && !gURLBar.view.isOpen, "Esc leaves the URL bar");
+  await waitUntil(() => !gURLBar.focused && !gURLBar.view.isOpen, "Esc leaves the URL bar");
 }
 
 /**
@@ -96,7 +87,7 @@ async function leaveUrlbar() {
  */
 async function pressIAndExpectUrlbar(browser, what) {
   EventUtils.synthesizeKey("I", { shiftKey: true });
-  await until(() => gURLBar.focused, `${what}: I focuses the URL bar`);
+  await waitUntil(() => gURLBar.focused, `${what}: I focuses the URL bar`);
   Assert.equal(gURLBar.selectionStart, 0, `${what}: the selection starts at 0`);
   Assert.equal(gURLBar.selectionEnd, gURLBar.value.length, `${what}: and covers the whole address`);
   Assert.equal(gBrowser.selectedBrowser, browser, `${what}: the URL bar is this page's`);
@@ -113,7 +104,7 @@ add_task(async function on_a_web_page_i_selects_the_address_and_esc_returns_to_t
     Assert.ok(!(await pageKeys(browser)).includes("I"), "the page never sees the I");
     // One Esc closes the results ctrl+l may open and moves focus back into the page (#1846).
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => document.activeElement === browser, "Esc returns focus to the page");
+    await waitUntil(() => document.activeElement === browser, "Esc returns focus to the page");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "in normal mode");
   });
 });
@@ -209,7 +200,7 @@ add_task(async function in_insert_mode_i_is_a_typed_capital_i() {
     );
     await waitForMode(browser, "insert");
     EventUtils.synthesizeKey("I", { shiftKey: true });
-    await until(() => VimmaHost.status(window).mode === "insert", "still insert");
+    await waitUntil(() => VimmaHost.status(window).mode === "insert", "still insert");
     const value = () =>
       SpecialPowers.spawn(
         browser,
@@ -231,7 +222,7 @@ add_task(async function in_a_split_the_focused_panes_url_bar() {
   // Every browser window has its pane view; a read through a missing one throws.
   const view = /** @type {PaneView} */ (PaneViews.get(window));
   Assert.ok(view.split("vertical", { tab: b }).ok, "split left | right");
-  await until(() => gBrowser.selectedTab === b, "the new right pane has focus");
+  await waitUntil(() => gBrowser.selectedTab === b, "the new right pane has focus");
   await focusContent(b.linkedBrowser);
   await waitForMode(b.linkedBrowser, "normal");
   await pressIAndExpectUrlbar(b.linkedBrowser, "right pane");
@@ -239,7 +230,7 @@ add_task(async function in_a_split_the_focused_panes_url_bar() {
   await leaveUrlbar();
 
   view.focus("left");
-  await until(() => gBrowser.selectedTab === a, "the left pane has focus");
+  await waitUntil(() => gBrowser.selectedTab === a, "the left pane has focus");
   await focusContent(a.linkedBrowser);
   await waitForMode(a.linkedBrowser, "normal");
   await pressIAndExpectUrlbar(a.linkedBrowser, "left pane");
@@ -256,7 +247,7 @@ add_task(async function with_the_bookmarks_panel_open_i_closes_it_first() {
     await waitForMode(browser, "normal");
     const state = found(VimmaHost._state(window));
     prefix("B", { shiftKey: true });
-    await until(() => state.bookmarks.isOpen, "ctrl+b shift+b opens the bookmarks panel");
+    await waitUntil(() => state.bookmarks.isOpen, "ctrl+b shift+b opens the bookmarks panel");
     Assert.equal(VimmaHost.status(window).mode, "panel", "sanity: in panel mode");
     await pressIAndExpectUrlbar(browser, "bookmarks panel");
     Assert.ok(!state.bookmarks.isOpen, "the bookmarks panel is closed");
@@ -271,7 +262,7 @@ add_task(async function with_the_side_panel_open_i_closes_it_first() {
     await waitForMode(browser, "normal");
     const state = found(VimmaHost._state(window));
     prefix("b");
-    await until(() => state.panel.isOpen, "ctrl+b b opens the side panel");
+    await waitUntil(() => state.panel.isOpen, "ctrl+b b opens the side panel");
     Assert.equal(VimmaHost.status(window).mode, "panel", "sanity: in panel mode");
     await pressIAndExpectUrlbar(browser, "side panel");
     Assert.ok(!state.panel.isOpen, "the side panel is closed");
@@ -300,7 +291,7 @@ add_task(async function one_esc_closes_the_results_reverts_and_focuses_the_page(
     await waitForMode(browser, "normal");
     await editUrlbar(browser, "something else");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => document.activeElement === browser, "one Esc focuses the page");
+    await waitUntil(() => document.activeElement === browser, "one Esc focuses the page");
     Assert.ok(!gURLBar.view.isOpen, "the results list is closed");
     Assert.equal(gURLBar.untrimmedValue, PLAIN, "the typed text is reverted to the address");
     Assert.equal(VimmaHost._browserMode(browser), "normal", "the page is in normal mode");
@@ -319,7 +310,7 @@ add_task(async function one_esc_leaves_for_normal_mode_on_a_page_whose_field_had
     await waitForMode(browser, "normal");
     await editUrlbar(browser, "typed");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => document.activeElement === browser, "one Esc focuses the page");
+    await waitUntil(() => document.activeElement === browser, "one Esc focuses the page");
     // A focus the page restores afterwards would put it back in insert.
     await new Promise((r) => setTimeout(r, 300));
     Assert.equal(
@@ -339,12 +330,15 @@ add_task(async function in_a_split_one_esc_focuses_the_focused_pane() {
   await BrowserTestUtils.switchTab(gBrowser, a);
   const view = /** @type {PaneView} */ (PaneViews.get(window));
   Assert.ok(view.split("vertical", { tab: b }).ok, "split left | right");
-  await until(() => gBrowser.selectedTab === b, "the new right pane has focus");
+  await waitUntil(() => gBrowser.selectedTab === b, "the new right pane has focus");
   await focusContent(b.linkedBrowser);
   await waitForMode(b.linkedBrowser, "normal");
   await editUrlbar(b.linkedBrowser, "typed in the right pane");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === b.linkedBrowser, "one Esc focuses the right pane");
+  await waitUntil(
+    () => document.activeElement === b.linkedBrowser,
+    "one Esc focuses the right pane",
+  );
   Assert.equal(VimmaHost._browserMode(b.linkedBrowser), "normal", "in normal mode");
   Assert.stringContains(gURLBar.value, "?right", "the right pane's address is back");
   while (view.panes) view.close();
@@ -385,13 +379,13 @@ add_task(async function the_find_bar_keeps_its_esc() {
     // As Firefox's Find in Page opens it: the bar, focus in its field.
     findbar.open();
     findbar._findField.focus();
-    await until(
+    await waitUntil(
       () => !findbar.hidden && Services.focus.focusedElement === findbar._findField,
       "find bar",
     );
     EventUtils.sendString("x");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => findbar.hidden, "Esc closes the find bar");
+    await waitUntil(() => findbar.hidden, "Esc closes the find bar");
     Assert.equal(gURLBar.value, "kept", "the address bar keeps its typed text");
   });
 });
@@ -405,10 +399,10 @@ add_task(async function a_vimma_prompt_keeps_its_esc() {
     prefix("T", { shiftKey: true });
     const prompt = () =>
       /** @type {HTMLElement | null} */ (document.getElementById("vimma-rename"));
-    await until(() => !!prompt() && !prompt()?.hidden, "the rename prompt opens");
+    await waitUntil(() => !!prompt() && !prompt()?.hidden, "the rename prompt opens");
     EventUtils.sendString("Nope");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !!prompt()?.hidden, "Esc closes the prompt");
+    await waitUntil(() => !!prompt()?.hidden, "Esc closes the prompt");
     Assert.equal(gURLBar.value, "kept", "the address bar keeps its typed text");
   });
 });

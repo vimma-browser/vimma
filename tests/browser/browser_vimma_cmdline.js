@@ -10,7 +10,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
-/* global focusContent, recordPageKeys, pageKeys, waitForPageKey, bindUnbuiltPrefixKey, historyOf -- from head.js */
+/* global focusContent, recordPageKeys, pageKeys, waitForPageKey -- from head.js */
+/* global bindUnbuiltPrefixKey, historyOf, runCommandLine, shownNoticeText -- from head.js */
+/* global vimmaStateOf, waitUntil -- from head.js */
 
 // ctrl+b o: a key under the prefix the host has not built (head.js).
 bindUnbuiltPrefixKey();
@@ -113,12 +115,6 @@ function typeCommand(line, win = window) {
   EventUtils.sendString(line, win);
 }
 
-/** `:line` Enter. @param {string} line @param {Window} [win] */
-function runCommand(line, win = window) {
-  typeCommand(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-}
-
 /**
  * Presses z (unbound) in `tab`'s page and returns every key it saw, ending with "z".
  * @param {MozTabbrowserTab} tab
@@ -210,7 +206,7 @@ add_task(async function tabnew_opens_a_tab() {
   const tabs = await openTabs(1);
   const count = gBrowser.tabs.length;
   const opened = tabOpened();
-  runCommand("tabnew");
+  await runCommandLine("tabnew");
   const tab = await opened;
   Assert.ok(tab, ":tabnew opens a tab");
   Assert.equal(gBrowser.tabs.length, count + 1, "one tab more");
@@ -225,7 +221,7 @@ add_task(async function tabnew_opens_a_tab() {
 add_task(async function settings_opens_about_preferences_and_reuses_its_tab() {
   const tabs = await openTabs(1);
   const loaded = BrowserTestUtils.waitForNewTab(gBrowser, "about:preferences#search", true);
-  runCommand("settings search");
+  await runCommandLine("settings search");
   const settings = await loaded;
   Assert.equal(gBrowser.selectedTab, settings, ":settings search selects the Settings tab");
   await TestUtils.waitForCondition(
@@ -237,7 +233,7 @@ add_task(async function settings_opens_about_preferences_and_reuses_its_tab() {
   await select(tabs[0]);
   await focusContent(tabs[0].linkedBrowser);
   const opened = tabOpened();
-  runCommand("settings privacy");
+  await runCommandLine("settings privacy");
   Assert.equal(await opened, null, "a second :settings opens no tab");
   Assert.equal(gBrowser.tabs.length, count, "the tab count is unchanged");
   Assert.equal(gBrowser.selectedTab, settings, "the open Settings tab is selected");
@@ -246,7 +242,7 @@ add_task(async function settings_opens_about_preferences_and_reuses_its_tab() {
     "and goes to the privacy pane",
   );
 
-  runCommand("settings serch");
+  await runCommandLine("settings serch");
   Assert.ok(noticeShown(), "an unknown pane is refused with a notice");
   closeTabs([...tabs, settings]);
 });
@@ -255,7 +251,7 @@ add_task(async function q_closes_the_tab_but_not_a_pinned_one() {
   const tabs = await openTabs(3);
   const count = gBrowser.tabs.length;
   const closed = BrowserTestUtils.waitForTabClosing(tabs[0]);
-  runCommand("q");
+  await runCommandLine("q");
   await closed;
   Assert.ok(tabs[0].closing, ":q closes the selected tab");
   await TestUtils.waitForCondition(() => !tabs[0].isConnected, "the closed tab is removed");
@@ -267,7 +263,7 @@ add_task(async function q_closes_the_tab_but_not_a_pinned_one() {
   gBrowser.pinTab(tabs[2]);
   await select(tabs[2]);
   await focusContent(tabs[2].linkedBrowser);
-  runCommand("quit");
+  await runCommandLine("quit");
   Assert.equal(gBrowser.tabs.length, count - 1, ":quit on a pinned tab closes nothing");
   Assert.equal(
     gBrowser.selectedTab,
@@ -298,7 +294,7 @@ add_task(async function q_on_the_last_tab_follows_close_last() {
     await SimpleTest.promiseFocus(browser);
     const first = win.gBrowser.selectedTab;
     const gone = value === "picker" ? BrowserTestUtils.domWindowClosed(win) : null;
-    runCommand("q", win);
+    await runCommandLine("q", win);
     await TestUtils.waitForCondition(() => !first.isConnected, "the tab is closed");
     return { win, gone };
   };
@@ -350,7 +346,7 @@ add_task(async function setup_is_listed_once() {
 
 add_task(async function up_recalls_the_previous_command() {
   const tabs = await openTabs(1);
-  runCommand("scroll_top");
+  await runCommandLine("scroll_top");
   Assert.ok(!isOpen(), "sanity: it ran and closed");
   await focusContent(tabs[0].linkedBrowser);
   typeCommand("scr");
@@ -366,7 +362,7 @@ add_task(async function up_recalls_the_previous_command() {
 add_task(async function an_unknown_command_shows_an_error_and_stays_open() {
   const tabs = await openTabs(1);
   const count = gBrowser.tabs.length;
-  runCommand("tabnwe");
+  await runCommandLine("tabnwe");
   Assert.ok(isOpen(), "the line stays open");
   Assert.equal(input().value, "tabnwe", "with the text as typed");
   Assert.ok(errorShown(), "an error shows");
@@ -386,7 +382,7 @@ add_task(async function open_loads_through_fixup() {
   const browser = tabs[0].linkedBrowser;
   const isExampleCom = (/** @type {string} */ url) => /^https?:\/\/example\.com\/$/.test(url);
   const loaded = BrowserTestUtils.browserLoaded(browser, false, isExampleCom);
-  runCommand("open example.com");
+  await runCommandLine("open example.com");
   await loaded;
   Assert.ok(
     isExampleCom(browser.currentURI.spec),
@@ -396,7 +392,7 @@ add_task(async function open_loads_through_fixup() {
 
   await focusContent(browser);
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, isExampleCom, true);
-  runCommand("tabnew example.com");
+  await runCommandLine("tabnew example.com");
   const tab = await opened;
   Assert.ok(isExampleCom(tab.linkedBrowser.currentURI.spec), ":tabnew example.com in a new tab");
   closeTabs([...tabs, tab]);
@@ -406,7 +402,7 @@ add_task(async function unbuilt_and_pending_commands_say_so() {
   const tabs = await openTabs(1);
   // Every command runs since the side panel (m3-workspaces 6): `:sidebar`, the last unbuilt
   // one, opens it now. The notice path is the keys' (`_run`), tested with ctrl+b o.
-  runCommand("sidebar");
+  await runCommandLine("sidebar");
   Assert.ok(!isOpen(), "the line closes");
   await TestUtils.waitForCondition(
     () => BrowserTestUtils.isVisible(document.getElementById("vimma-panel")),
@@ -414,13 +410,13 @@ add_task(async function unbuilt_and_pending_commands_say_so() {
   );
   EventUtils.synthesizeKey("KEY_Escape");
   await focusContent(tabs[0].linkedBrowser);
-  runCommand("workspace work");
+  await runCommandLine("workspace work");
   Assert.equal(
-    /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID)).textContent,
+    shownNoticeText(),
     'no workspace "work"',
     "an unknown workspace is refused (no longer pending: m3-workspaces 2b)",
   );
-  /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID)).hidePopover();
+  vimmaStateOf(window).notice.hide();
   Assert.deepEqual(await pageKeysThenZ(tabs[0]), ["z"], "the page saw none of the keys");
   closeTabs(tabs);
 });
@@ -428,7 +424,7 @@ add_task(async function unbuilt_and_pending_commands_say_so() {
 add_task(async function map_and_help_open_the_bindings_overlay() {
   const tabs = await openTabs(1);
   for (const command of ["map", "help"]) {
-    runCommand(command);
+    await runCommandLine(command);
     const help = /** @type {HTMLDialogElement | null} */ (document.getElementById(HELP_ID));
     Assert.ok(help?.open, `:${command} opens the overlay`);
     Assert.ok(!isOpen(), "the command line closed");
@@ -444,18 +440,16 @@ add_task(async function the_status_bar_shows_command_and_the_line_sits_above_it(
   const tabs = await openTabs(1);
   const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
   const modeText = () => bar.querySelector('[data-segment="mode"]')?.textContent;
-  const until = (/** @type {() => unknown} */ cond, /** @type {string} */ msg) =>
-    TestUtils.waitForCondition(cond, msg, 50, 100);
   colon();
-  await until(() => modeText() === "COMMAND", "the status bar says COMMAND");
+  await waitUntil(() => modeText() === "COMMAND", "the status bar says COMMAND");
   const panel = /** @type {HTMLElement} */ (
     shownContainer().firstElementChild
   ).getBoundingClientRect();
   const top = bar.getBoundingClientRect().top;
   Assert.lessOrEqual(Math.abs(panel.bottom - top), 1, "the line sits just above the status bar");
   gURLBar.focus();
-  await until(() => !isOpen(), "focus moving elsewhere in the window closes the line");
-  await until(() => modeText() !== "COMMAND", "and the status bar leaves COMMAND");
+  await waitUntil(() => !isOpen(), "focus moving elsewhere in the window closes the line");
+  await waitUntil(() => modeText() !== "COMMAND", "and the status bar leaves COMMAND");
   closeTabs(tabs);
 });
 
@@ -472,7 +466,7 @@ async function windowWithPage(options = {}) {
 
 add_task(async function private_window_lines_stay_out_of_the_shared_history() {
   const priv = await windowWithPage({ private: true });
-  runCommand("tabrename secret-private-thing", priv);
+  await runCommandLine("tabrename secret-private-thing", priv);
   Assert.ok(!isOpen(priv), "sanity: it ran (not implemented yet) and closed");
   await SimpleTest.promiseFocus(priv.gBrowser.selectedBrowser);
   colon(priv);
@@ -502,9 +496,9 @@ add_task(async function private_window_lines_stay_out_of_the_shared_history() {
 
 add_task(async function each_window_keeps_its_own_history_cursor() {
   const tabs = await openTabs(1);
-  runCommand("scroll_top");
+  await runCommandLine("scroll_top");
   await focusContent(tabs[0].linkedBrowser);
-  runCommand("scroll_bottom");
+  await runCommandLine("scroll_bottom");
   await focusContent(tabs[0].linkedBrowser);
   typeCommand("scroll");
   EventUtils.synthesizeKey("KEY_ArrowUp");
@@ -544,7 +538,7 @@ add_task(async function a_notice_does_not_cover_the_line() {
   // notice moves on the observer's next callback, not in this tick.
   await TestUtils.waitForCondition(() => gap() <= 1, "the notice moves above the line");
   Assert.lessOrEqual(gap(), 1, "the notice sits above the line");
-  /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID)).hidePopover();
+  vimmaStateOf(window).notice.hide();
   EventUtils.synthesizeKey("KEY_Escape");
   closeTabs(tabs);
 });
@@ -575,19 +569,15 @@ add_task(async function javascript_urls_are_blocked_with_a_notice() {
   const tabs = await openTabs(1);
   const count = gBrowser.tabs.length;
   const blocked = BLOCKED;
-  runCommand("tabnew javascript:void(0)");
-  Assert.equal(document.getElementById(NOTICE_ID)?.textContent, blocked, ":tabnew says so");
+  await runCommandLine("tabnew javascript:void(0)");
+  Assert.equal(shownNoticeText(), blocked, ":tabnew says so");
   Assert.equal(gBrowser.tabs.length, count, "and leaves no blank tab");
   await focusContent(tabs[0].linkedBrowser);
   const url = tabs[0].linkedBrowser.currentURI.spec;
-  runCommand("open  JavaScript:alert(1)");
-  Assert.equal(
-    /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID)).textContent,
-    blocked,
-    ":open says so",
-  );
+  await runCommandLine("open  JavaScript:alert(1)");
+  Assert.equal(shownNoticeText(), blocked, ":open says so");
   Assert.equal(tabs[0].linkedBrowser.currentURI.spec, url, "and loads nothing");
-  /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID)).hidePopover();
+  vimmaStateOf(window).notice.hide();
   closeTabs(tabs);
 });
 
@@ -597,14 +587,10 @@ add_task(async function data_urls_are_blocked_with_a_notice() {
   const tabs = await openTabs(1);
   const browser = tabs[0].linkedBrowser;
   const count = gBrowser.tabs.length;
-  const notice = () => /** @type {HTMLElement} */ (document.getElementById(NOTICE_ID));
-  // An earlier task's notice keeps its text when hidden: only a shown one counts.
-  const says = () => noticeShown() && notice().textContent;
-  if (noticeShown()) notice().hidePopover();
-  runCommand("tabnew data:text/html,<h1>sign in</h1>");
-  Assert.equal(says(), BLOCKED, ":tabnew data: says so");
+  await runCommandLine("tabnew data:text/html,<h1>sign in</h1>");
+  Assert.equal(shownNoticeText(), BLOCKED, ":tabnew data: says so");
   Assert.equal(gBrowser.tabs.length, count, "and opens no tab");
-  notice().hidePopover();
+  vimmaStateOf(window).notice.hide();
 
   await focusContent(browser);
   const url = browser.currentURI.spec;
@@ -613,9 +599,8 @@ add_task(async function data_urls_are_blocked_with_a_notice() {
     "  DaTa:text/plain,x",
     "view-source:data:text/html,x",
   ]) {
-    runCommand(`open ${text}`);
-    Assert.equal(says(), BLOCKED, `:open ${text} says so`);
-    notice().hidePopover();
+    await runCommandLine(`open ${text}`);
+    Assert.equal(shownNoticeText(), BLOCKED, `:open ${text} says so`);
     await focusContent(browser);
   }
   Assert.equal(browser.currentURI.spec, url, "and :open loads nothing");
@@ -625,7 +610,7 @@ add_task(async function data_urls_are_blocked_with_a_notice() {
   const entries = history.count;
   const next = `${PAGE}?after`;
   const loaded = BrowserTestUtils.browserLoaded(browser, false, next);
-  runCommand(`open ${next}`);
+  await runCommandLine(`open ${next}`);
   await loaded;
   Assert.equal(history.count, entries + 1, "only the next :open added a history entry");
   Assert.equal(history.getEntryAtIndex(history.count - 2).URI.spec, url, "after the page");
@@ -646,7 +631,7 @@ add_task(async function search_words_still_open_with_the_default_engine() {
   const browser = tabs[0].linkedBrowser;
   const want = "https://example.com/search?q=learn+data%3A+urls";
   const loaded = BrowserTestUtils.browserLoaded(browser, false, want);
-  runCommand("open learn data: urls");
+  await runCommandLine("open learn data: urls");
   await loaded;
   Assert.equal(browser.currentURI.spec, want, "words that mention data: are a search");
   closeTabs(tabs);

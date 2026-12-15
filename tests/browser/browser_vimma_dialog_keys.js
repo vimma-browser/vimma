@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const ROOT = getRootDirectory(gTestPath).replace(
   "chrome://mochitests/content",
   "https://example.com",
@@ -47,16 +49,11 @@ const lineWaits = (w) => {
   return !!el && !el.hasAttribute("armed") && w.getComputedStyle(el).visibility === "hidden";
 };
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
-
 /** @param {number} ms */
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** @param {Window} w */
-const gone = (w) => until(() => w.closed || !w.document?.documentElement, "the dialog closed");
+const gone = (w) => waitUntil(() => w.closed || !w.document?.documentElement, "the dialog closed");
 
 /** @param {string} key @param {Window} w */
 const press = (key, w) => EventUtils.synthesizeKey(key, {}, w);
@@ -84,7 +81,7 @@ add_task(async function leave_page_n_stays_y_leaves() {
   closeTab(tab);
   let w = await shown;
   Assert.ok(lineWaits(w), "the keys line waits, hidden, while the dialog is not armed");
-  await until(() => lineShows(w, "y leave page · n stay on page"), "the line names the keys");
+  await waitUntil(() => lineShows(w, "y leave page · n stay on page"), "the line names the keys");
 
   press("n", w);
   await gone(w);
@@ -104,7 +101,7 @@ add_task(async function leave_page_n_stays_y_leaves() {
   press("y", w);
   await wait(50);
   Assert.ok(!w.closed && tab.isConnected, "a key typed on through it restarts the wait");
-  await until(() => lineShows(w, "y leave page · n stay on page"), "armed again");
+  await waitUntil(() => lineShows(w, "y leave page · n stay on page"), "armed again");
   const closed = BrowserTestUtils.waitForEvent(tab, "TabClose");
   press("y", w);
   await closed;
@@ -128,17 +125,17 @@ add_task(async function confirm_and_alert() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
 
   let { w, result } = await pageDialog("confirm");
-  await until(() => lineShows(w, "y ok · n cancel"), "confirm names y and n");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "confirm names y and n");
   press("y", w);
   Assert.equal(await result, true, "y accepts a confirm");
 
   ({ w, result } = await pageDialog("confirm"));
-  await until(() => lineShows(w, "y ok · n cancel"), "armed");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "armed");
   press("n", w);
   Assert.equal(await result, false, "n cancels a confirm");
 
   ({ w, result } = await pageDialog("alert"));
-  await until(() => lineShows(w, "y ok"), "an alert names only y");
+  await waitUntil(() => lineShows(w, "y ok"), "an alert names only y");
   press("y", w);
   await result;
   Assert.ok(true, "y closes an alert");
@@ -149,7 +146,7 @@ add_task(async function confirm_and_alert() {
 add_task(async function prompt_field_types() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   const { w, result } = await pageDialog("prompt");
-  await until(() => lineShows(w, "Enter ok · Esc cancel"), "a prompt names Enter and Esc");
+  await waitUntil(() => lineShows(w, "Enter ok · Esc cancel"), "a prompt names Enter and Esc");
   press("y", w);
   press("n", w);
   await wait(50);
@@ -179,7 +176,7 @@ const mode = () => VimmaHost.status(window).mode;
 async function typeOnTheLine(url) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await SimpleTest.promiseFocus(tab.linkedBrowser);
-  await until(() => mode() === "normal", "the page is in normal mode");
+  await waitUntil(() => mode() === "normal", "the page is in normal mode");
   EventUtils.synthesizeKey(":", { shiftKey: true });
   Assert.ok(lineOpen(), ": opens the command line");
   EventUtils.sendString("tab");
@@ -192,7 +189,7 @@ async function typeOnTheLine(url) {
  * @param {MozTabbrowserTab} tab
  */
 async function backOnTheLine(tab) {
-  await until(() => document.activeElement === cmdInput(), "focus is back on the line");
+  await waitUntil(() => document.activeElement === cmdInput(), "focus is back on the line");
   Assert.ok(lineOpen(), "the line is still open");
   Assert.equal(cmdInput().value, "tab", "with what was typed on it");
   Assert.equal(mode(), "command", "in command mode");
@@ -207,7 +204,7 @@ async function backOnTheLine(tab) {
  * @param {MozTabbrowserTab} tab
  */
 async function normalKeysWork(tab) {
-  await until(() => document.activeElement === tab.linkedBrowser, "focus is back on the page");
+  await waitUntil(() => document.activeElement === tab.linkedBrowser, "focus is back on the page");
   Assert.equal(mode(), "normal", "normal mode");
 
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
@@ -233,9 +230,9 @@ add_task(async function alert_over_the_command_line() {
     content.setTimeout(() => content.alert("alert?"), 0);
   });
   const w = await shown;
-  await until(() => w.document.hasFocus(), "the alert has focus");
+  await waitUntil(() => w.document.hasFocus(), "the alert has focus");
   Assert.notEqual(mode(), "command", "not command mode while the alert has focus");
-  await until(() => lineShows(w, "y ok"), "the alert's keys count");
+  await waitUntil(() => lineShows(w, "y ok"), "the alert's keys count");
   EventUtils.synthesizeKey("KEY_Enter", {}, w);
   await gone(w);
   await backOnTheLine(tab);
@@ -255,7 +252,7 @@ add_task(async function confirm_over_the_command_line_takes_y_and_esc() {
       }, 0);
     });
     const w = await shown;
-    await until(() => lineShows(w, "y ok · n cancel"), "the confirm's keys count");
+    await waitUntil(() => lineShows(w, "y ok · n cancel"), "the confirm's keys count");
     EventUtils.synthesizeKey(key, {}, w);
     await gone(w);
     Assert.equal(
@@ -263,7 +260,7 @@ add_task(async function confirm_over_the_command_line_takes_y_and_esc() {
       answer,
       `${key} answers the confirm, not the line`,
     );
-    await until(() => document.activeElement === cmdInput(), "focus is back on the line");
+    await waitUntil(() => document.activeElement === cmdInput(), "focus is back on the line");
     Assert.equal(cmdInput().value, "tab", "with what was typed on it");
   }
   await backOnTheLine(tab);
@@ -278,12 +275,12 @@ add_task(async function a_tab_switch_under_the_dialog_closes_the_line_and_leaves
     content.setTimeout(() => content.alert("alert?"), 0);
   });
   const w = await shown;
-  await until(() => w.document.hasFocus(), "the alert has focus");
+  await waitUntil(() => w.document.hasFocus(), "the alert has focus");
   await BrowserTestUtils.switchTab(gBrowser, other);
   Assert.ok(!lineOpen(), "a tab switch closes the line");
   await BrowserTestUtils.switchTab(gBrowser, tab);
-  await until(() => w.document.hasFocus(), "the alert has focus again");
-  await until(() => lineShows(w, "y ok"), "the alert's keys count");
+  await waitUntil(() => w.document.hasFocus(), "the alert has focus again");
+  await waitUntil(() => lineShows(w, "y ok"), "the alert's keys count");
   press("y", w);
   await gone(w);
   // Firefox gives focus back to the line's input it had before, hidden now.
@@ -299,10 +296,10 @@ add_task(async function focus_moving_on_from_the_dialog_closes_the_line() {
     content.setTimeout(() => content.alert("alert?"), 0);
   });
   const w = await shown;
-  await until(() => w.document.hasFocus(), "the alert has focus");
+  await waitUntil(() => w.document.hasFocus(), "the alert has focus");
   Assert.ok(lineOpen(), "the line stays open behind the alert");
   gURLBar.focus();
-  await until(() => !lineOpen(), "focus moving on to the address bar closes the line");
+  await waitUntil(() => !lineOpen(), "focus moving on to the address bar closes the line");
   // The keys go to the address bar now: OK as a click would.
   w.document.getElementById("commonDialog").getButton("accept").click();
   await gone(w);
@@ -314,7 +311,7 @@ add_task(async function leave_page_over_the_command_line() {
   const shown = nextDialog();
   closeTab(tab);
   const w = await shown;
-  await until(() => lineShows(w, "y leave page · n stay on page"), "the keys count");
+  await waitUntil(() => lineShows(w, "y leave page · n stay on page"), "the keys count");
   press("n", w);
   await gone(w);
   Assert.ok(tab.isConnected && !tab.closing, "n stays on the page");
@@ -336,9 +333,9 @@ add_task(async function window_dialog() {
     // Services.prompt.confirm spins a nested event loop until the dialog closes.
     setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
     const w = await shown;
-    await until(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
+    await waitUntil(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
     press(key, w);
-    await until(() => answer !== undefined, "the dialog answered");
+    await waitUntil(() => answer !== undefined, "the dialog answered");
     Assert.equal(answer, expected, `${key} answers the window's dialog`);
   }
 });
@@ -352,16 +349,16 @@ add_task(async function a_dialog_closed_gives_focus_back_to_the_hidden_address_b
     "the toolbar is hidden by default",
   );
   gURLBar.focus();
-  await until(() => gURLBar.focused, "the address bar has focus");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus");
   const shown = nextDialog();
   /** @type {boolean | undefined} */
   let answer;
   setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
   const w = await shown;
-  await until(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
   press("n", w);
-  await until(() => answer !== undefined, "the dialog answered");
-  await until(() => gURLBar.focused, "the address bar has focus again");
+  await waitUntil(() => answer !== undefined, "the dialog answered");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus again");
   Assert.ok(
     gURLBar.inputField.checkVisibility({ visibilityProperty: true }),
     "in the minimal bar, visible",
@@ -376,23 +373,23 @@ add_task(async function a_dialog_closed_gives_focus_back_to_the_hidden_address_b
 // address bar's reveal had already settled back to hidden, and focus was lost.
 add_task(async function a_window_dialog_slow_to_close_gives_focus_back_to_the_hidden_address_bar() {
   gURLBar.focus();
-  await until(() => gURLBar.focused, "the address bar has focus");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus");
   const shown = nextDialog();
   /** @type {boolean | undefined} */
   let answer;
   setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
   const w = await shown;
-  await until(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
   const modal = /** @type {HTMLDialogElement} */ (document.getElementById("window-modal-dialog"));
   modal.close = () => setTimeout(() => HTMLDialogElement.prototype.close.call(modal), 200);
   try {
     press("n", w);
-    await until(() => answer !== undefined, "the dialog answered");
+    await waitUntil(() => answer !== undefined, "the dialog answered");
   } finally {
     // @ts-expect-error -- drops the own property, back to HTMLDialogElement.prototype.close
     delete modal.close;
   }
-  await until(() => gURLBar.focused, "the address bar has focus again");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus again");
   Assert.ok(
     gURLBar.inputField.checkVisibility({ visibilityProperty: true }),
     "in the minimal bar, visible",
@@ -407,7 +404,7 @@ add_task(async function a_window_dialog_slow_to_close_gives_focus_back_to_the_hi
 // goes back to the address bar the first one was opened from once the second is answered too.
 add_task(async function a_window_dialog_asked_again_gives_focus_back_to_the_address_bar() {
   gURLBar.focus();
-  await until(() => gURLBar.focused, "the address bar has focus");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus");
   /** @type {(boolean | undefined)[]} */
   const answers = [];
   let shown = nextDialog();
@@ -416,14 +413,14 @@ add_task(async function a_window_dialog_asked_again_gives_focus_back_to_the_addr
     answers[1] = Services.prompt.confirm(window, "Vimma", "Second?");
   }, 0);
   const first = await shown;
-  await until(() => lineShows(first, "y ok · n cancel"), "the first dialog names the keys");
+  await waitUntil(() => lineShows(first, "y ok · n cancel"), "the first dialog names the keys");
   shown = nextDialog();
   press("n", first);
   const second = await shown;
-  await until(() => lineShows(second, "y ok · n cancel"), "the second dialog names the keys");
+  await waitUntil(() => lineShows(second, "y ok · n cancel"), "the second dialog names the keys");
   press("n", second);
-  await until(() => answers[1] !== undefined, "both dialogs answered");
-  await until(() => gURLBar.focused, "the address bar has focus again");
+  await waitUntil(() => answers[1] !== undefined, "both dialogs answered");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus again");
   Assert.ok(
     gURLBar.inputField.checkVisibility({ visibilityProperty: true }),
     "in the minimal bar, visible",
@@ -437,21 +434,21 @@ add_task(async function a_window_dialog_asked_again_gives_focus_back_to_the_addr
 // still has the focus once the window is in front again (#1423).
 add_task(async function a_dialog_closed_behind_another_window_gives_the_address_bar_focus_later() {
   gURLBar.focus();
-  await until(() => gURLBar.focused, "the address bar has focus");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus");
   const shown = nextDialog();
   /** @type {boolean | undefined} */
   let answer;
   setTimeout(() => (answer = Services.prompt.confirm(window, "Vimma", "Turn it on?")), 0);
   const w = await shown;
-  await until(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "a window dialog names the keys");
   const other = await BrowserTestUtils.openNewBrowserWindow();
   await SimpleTest.promiseFocus(other);
   Assert.ok(!document.hasFocus(), "another window is in front");
   w.document.getElementById("commonDialog").getButton("cancel").click();
-  await until(() => answer !== undefined, "the dialog answered");
+  await waitUntil(() => answer !== undefined, "the dialog answered");
   await BrowserTestUtils.closeWindow(other);
   await SimpleTest.promiseFocus(window);
-  await until(() => gURLBar.focused, "the address bar has focus once the window is in front");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus once the window is in front");
   Assert.ok(
     gURLBar.inputField.checkVisibility({ visibilityProperty: true }),
     "in the minimal bar, visible",
@@ -539,7 +536,7 @@ add_task(async function protocol_permission_n_cancels_y_opens() {
   await followLink(browser);
   let w = await shown;
   Assert.ok(lineWaits(w), "the keys line waits while the question is not armed");
-  await until(() => lineShows(w, "y open link · n cancel"), "the line names the keys");
+  await waitUntil(() => lineShows(w, "y open link · n cancel"), "the line names the keys");
   // The "always allow" checkbox is no text field: the keys answer from it.
   /** @type {HTMLInputElement} */ (w.document.getElementById("remember")).focus();
   press("n", w);
@@ -553,7 +550,7 @@ add_task(async function protocol_permission_n_cancels_y_opens() {
   press("y", w);
   await wait(50);
   Assert.ok(!w.closed && w.document.documentElement, "y before the question is armed waits");
-  await until(() => lineShows(w, "y open link · n cancel") && acceptEnabled(w), "armed");
+  await waitUntil(() => lineShows(w, "y open link · n cancel") && acceptEnabled(w), "armed");
   const opened = BrowserTestUtils.browserLoaded(browser, false, (url) => url.startsWith(HANDLED));
   press("y", w);
   await opened;
@@ -575,7 +572,7 @@ add_task(async function protocol_app_chooser() {
   let shown = nextSubDialog(APP_CHOOSER);
   await followLink(browser);
   let w = await shown;
-  await until(() => lineShows(w, "y open link · n cancel"), "the list names the keys");
+  await waitUntil(() => lineShows(w, "y open link · n cancel"), "the list names the keys");
   press("n", w);
   await gone(w);
   await wait(100);
@@ -584,7 +581,7 @@ add_task(async function protocol_app_chooser() {
   shown = nextSubDialog(APP_CHOOSER);
   await followLink(browser);
   w = await shown;
-  await until(() => lineShows(w, "y open link · n cancel") && acceptEnabled(w), "armed");
+  await waitUntil(() => lineShows(w, "y open link · n cancel") && acceptEnabled(w), "armed");
   const opened = BrowserTestUtils.browserLoaded(browser, false, (url) => url.startsWith(HANDLED));
   press("y", w);
   await opened;
@@ -656,7 +653,7 @@ add_task(async function download_n_cancels_y_saves() {
   let { launcher, calls } = mockLauncher();
   let w = await downloadDialog(launcher);
   Assert.ok(lineWaits(w), "the keys line waits while the question is not armed");
-  await until(() => lineShows(w, "y ok · n cancel"), "the line names the keys");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "the line names the keys");
   let closed = BrowserTestUtils.windowClosed(w);
   press("n", w);
   await closed;
@@ -667,7 +664,7 @@ add_task(async function download_n_cancels_y_saves() {
   press("y", w);
   await wait(50);
   Assert.ok(!w.closed && calls.length === 0, "y before the question is armed waits");
-  await until(() => lineShows(w, "y ok · n cancel") && acceptEnabled(w), "armed");
+  await waitUntil(() => lineShows(w, "y ok · n cancel") && acceptEnabled(w), "armed");
   // A XUL <radiogroup>, which getElementById types as an HTML element.
   const mode = /** @type {MozRadiogroupElement} */ (
     /** @type {Element} */ (w.document.getElementById("mode"))
@@ -676,7 +673,7 @@ add_task(async function download_n_cancels_y_saves() {
   closed = BrowserTestUtils.windowClosed(w);
   press("y", w);
   await closed;
-  await until(() => calls.includes("save"), "the save runs on its own timer");
+  await waitUntil(() => calls.includes("save"), "the save runs on its own timer");
   Assert.ok(!calls.includes("cancel"), "y saves the file");
 });
 
@@ -685,13 +682,13 @@ add_task(async function download_y_waits_for_firefoxs_ok_button() {
   await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 60000]] });
   const { launcher, calls } = mockLauncher();
   const w = await downloadDialog(launcher);
-  await until(() => lineShows(w, "y ok · n cancel"), "Vimma's wait is over");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "Vimma's wait is over");
   Assert.ok(!acceptEnabled(w), "Firefox still keeps OK disabled");
   press("y", w);
   await wait(100);
   Assert.ok(!w.closed && calls.length === 0, "y waits for Firefox's OK button");
   const closed = BrowserTestUtils.windowClosed(w);
-  await until(() => lineShows(w, "y ok · n cancel"), "armed again after the y");
+  await waitUntil(() => lineShows(w, "y ok · n cancel"), "armed again after the y");
   press("n", w);
   await closed;
   Assert.deepEqual(calls, ["cancel"], "n still cancels");

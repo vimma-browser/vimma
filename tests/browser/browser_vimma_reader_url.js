@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitForNotice, vimmaStateOf -- from head.js */
 
 const { gotoItems, selectedTabId } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/goto.mjs",
@@ -37,18 +37,6 @@ function urlSegment() {
   return document.querySelector('#vimma-statusbar [data-segment="url"]')?.textContent ?? null;
 }
 
-function notice() {
-  return document.getElementById("vimma-notice");
-}
-
-/** Waits for the notice to say `text`. */
-async function noticeSays(/** @type {string} */ text) {
-  await TestUtils.waitForCondition(
-    () => notice()?.textContent === text && notice()?.matches(":popover-open") === true,
-    `the notice says ${JSON.stringify(text)}`,
-  );
-}
-
 function press(/** @type {string[]} */ keys) {
   for (const key of keys) EventUtils.synthesizeKey(key);
 }
@@ -73,6 +61,8 @@ async function openReader(url, ready) {
     await BrowserTestUtils.waitForContentEvent(tab.linkedBrowser, "AboutReaderContentReady");
   }
   await focusContent(tab.linkedBrowser);
+  // The notice is the window's: a task's check must not pass on the one before's.
+  vimmaStateOf(window).notice.hide();
   return tab;
 }
 
@@ -86,7 +76,7 @@ add_task(async function reader_view_shows_and_yanks_the_article_url() {
   );
   await copy("before");
   await SimpleTest.promiseClipboardChange(ARTICLE, () => press(["y", "y"]));
-  await noticeSays(`yanked ${ARTICLE}`);
+  await waitForNotice(`yanked ${ARTICLE}`);
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -128,7 +118,7 @@ add_task(async function an_article_with_credentials_shows_and_copies_none() {
   );
   await copy("before");
   await SimpleTest.promiseClipboardChange(ARTICLE, () => press(["y", "y"]));
-  await noticeSays(`yanked ${ARTICLE}`);
+  await waitForNotice(`yanked ${ARTICLE}`);
   const id = selectedTabId(window);
   const row = gotoItems(window).find((item) => "tabId" in item && item.tabId === id);
   Assert.equal(row?.url, ARTICLE, "the tab search row has no credentials either");
@@ -156,6 +146,6 @@ add_task(async function a_malformed_reader_address_stays_as_it_is() {
   );
   await copy("before");
   await SimpleTest.promiseClipboardChange(raw, () => press(["y", "y"]));
-  await noticeSays(`yanked ${raw}`);
+  await waitForNotice(`yanked ${raw}`);
   BrowserTestUtils.removeTab(tab);
 });

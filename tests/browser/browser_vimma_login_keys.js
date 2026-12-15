@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitForNotice, runCommandLine -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -25,7 +25,6 @@ const { AboutVimma } = ChromeUtils.importESModule(
 /** The pref that kept the feature hidden while it was unfinished (CONTRIBUTING.md). */
 const OLD_PREF = "vimma.feature.keyboard_logins";
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 const HELP_ID = "vimma-help";
 const CMDLINE_ID = "vimma-cmdline";
 const INPUT_ID = "vimma-cmdline-input";
@@ -38,7 +37,6 @@ const SAVED_LOGINS_OFF = "saved logins are off ([passwords] save)";
 const COMMANDS_ID = "vimma-command-picker";
 
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const cmdline = () => /** @type {HTMLElement} */ (document.getElementById(CMDLINE_ID));
 const input = () => /** @type {HTMLInputElement} */ (document.getElementById(INPUT_ID));
 const cmdlineOpen = () => !!cmdline() && !cmdline().hidden;
@@ -65,15 +63,10 @@ function typeCommand(line) {
   EventUtils.sendString(line);
 }
 
-/** @param {string} line */
-function runCommand(line) {
-  typeCommand(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** Waits for the login key's answer on this page, then clears it. @param {string} what */
 async function answered(what) {
-  await TestUtils.waitForCondition(() => noticeText() === SAVED_LOGINS_OFF, what);
+  info(what);
+  await waitForNotice(SAVED_LOGINS_OFF);
   hostState().notice.hide();
 }
 
@@ -137,9 +130,9 @@ add_task(async function ctrl_b_s_runs_the_login_key_in_normal_and_insert_mode() 
 
 add_task(async function login_and_addoncommands_are_commands_and_complete() {
   const tab = await openPage();
-  runCommand("login");
+  await runCommandLine("login");
   await answered(":login runs login.fill");
-  runCommand("addoncommands");
+  await runCommandLine("addoncommands");
   const commands = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById(COMMANDS_ID));
   await TestUtils.waitForCondition(() => commands()?.open, ":addoncommands runs addons.commands");
@@ -180,9 +173,6 @@ add_task(async function an_addons_keys_binding_runs_its_target() {
     action: { id: "addons.run", addon: { id: "uBlock0@raymondhill.net", command: null } },
   });
   // The extension layer runs it (browser_vimma_addon_run.js); this add-on is not installed here.
-  await TestUtils.waitForCondition(
-    () => noticeText() === "uBlock0@raymondhill.net is not installed",
-    "addons.run runs its target",
-  );
+  await waitForNotice("uBlock0@raymondhill.net is not installed");
   BrowserTestUtils.removeTab(tab);
 });

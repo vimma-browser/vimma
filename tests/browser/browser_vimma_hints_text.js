@@ -7,6 +7,7 @@
 // target follows it, and the keys that finish the word after that follow are swallowed.
 
 /* global focusContent, recordPageKeys, pageKeys, waitForPageKey, contextOf -- from head.js */
+/* global waitForMode -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 "use strict";
@@ -95,17 +96,6 @@ function mutations(browser) {
       .forEach((/** @type {MutationRecord} */ r) => win.vimmaMutations.push(r.type));
     return [...win.vimmaMutations];
   });
-}
-
-/**
- * @param {XULBrowserElement} browser
- * @param {string} mode
- */
-function waitForMode(browser, mode) {
-  return TestUtils.waitForCondition(
-    () => VimmaHost._browserMode(browser) === mode,
-    `the tab is in ${mode} mode`,
-  );
 }
 
 /**
