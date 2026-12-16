@@ -15,7 +15,7 @@ sequenceDiagram
   participant Host as MCP client
   participant Ctl as vimma-ctl mcp
   participant Srv as ctl/VimmaControl
-  participant Cmd as ctl/agent-commands
+  participant Cmd as ctl/agent-commands, agent-page-commands
   participant Gate as host/AgentGate
   participant User as Question line
   participant Child as actors/VimmaChild
@@ -131,7 +131,8 @@ fifth request in flight (an `agent-cancel` is not counted) as `denied` with reas
 `runAgentCommand`, which requires `agent-hello` first and raises the named tab to foreground
 priority until the reply (`raiseNamedTab`, through `raisePriority` of `ctl/agent-waits.mts`).
 
-`COMMANDS["agent-activate"]` then decides everything it can before the user is asked:
+`COMMANDS["agent-activate"]` in `ctl/agent-page-commands.mts`, with the other page commands, then
+decides everything it can before the user is asked:
 
 - `agentWorkspace` (`ctl/agent-tabs.mts`, with the rest of the tab model and `stillAsAsked`)
   fails when there is no agent workspace (containers off); `findAgentTab` answers
@@ -207,10 +208,10 @@ gets no user activation (M26). Tests:
 `test_a_submit_sent_elsewhere_than_asked_is_stopped` in
 [browser_vimma_mcp_submit.js](../../tests/browser/browser_vimma_mcp_submit.js).
 
-A read takes a different last step: `COMMANDS["agent-read"]` loads a lazy tab, reads the text
-through Firefox's own `PageExtractor` actor and the selection through `VimmaActors.selection`,
-checks `stillAsAsked` again after everything is collected, and wraps page text in the
-untrusted-content delimiters (`wrapUntrusted` in core `agent.ts`, M7, M8).
+A read takes a different last step: `COMMANDS["agent-read"]` (`ctl/agent-page-commands.mts`) loads a
+lazy tab, reads the text through Firefox's own `PageExtractor` actor and the selection through
+`VimmaActors.selection`, checks `stillAsAsked` again after everything is collected, and wraps page
+text in the untrusted-content delimiters (`wrapUntrusted` in core `agent.ts`, M7, M8).
 
 ## 7. The way back
 

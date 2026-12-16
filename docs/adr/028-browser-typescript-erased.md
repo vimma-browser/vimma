@@ -129,7 +129,9 @@ decision 11.
    because a plain field declaration survives erasure as a property definition (ADR-027,
    decision 5); the browser code has 60 classes, actors among them. The strictness flags stay as
    they are during the conversion, because a new flag would force changes of logic into pull
-   requests that must make none.
+   requests that must make none. (Since changed: after the last module converted, #2403 turned
+   on six more flags in the root `tsconfig.json`, for the browser code as for core; ADR-027,
+   decision 5, lists them and why.)
 9. **The type check reads the sources, never `erased/`.** A `.mjs` module, a mochitest and the
    URL map in `types/vimma-modules.d.ts` are checked against the types of a `.mts` source, which
    tsc finds by itself (Context). Core needed a generated `core/<name>.d.mts` for this (ADR-027,
