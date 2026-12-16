@@ -669,3 +669,42 @@ export function chromeReadClipboard() {
   }
   return (out as any).value?.QueryInterface(Ci.nsISupportsString).data ?? null;
 }
+
+/**
+ * Closes Firefox's permission prompts (the doorhanger panel, PopupNotifications) open in this
+ * window, unanswered, as Firefox's own dismissal does (PopupNotifications._dismiss): no allow and
+ * no block is stored. A prompt the page raised takes Vimma's `y` and `n` while it is open
+ * (docs/specs/toolbar-toggle.md decision 11a), so a key check would test the prompt instead of
+ * the page. Returns each visible prompt's id and message.
+ */
+export function chromeClosePrompts() {
+  const panel = document.getElementById("notification-popup") as unknown as {
+    state: string;
+    children: ArrayLike<PromptElement>;
+    hidePopup(): void;
+  } | null;
+  if (!panel || (panel.state !== "open" && panel.state !== "showing")) return [];
+  const all = Array.from(panel.children).filter((n) => n.localName === "popupnotification");
+  const shown = all
+    .filter((n) => !n.hidden)
+    .map((n) => ({
+      id: n.getAttribute("popupid") ?? "",
+      text: (n.querySelector(".popup-notification-description")?.textContent ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 160),
+    }));
+  // A persistent prompt would show again at the next tab switch or reflow.
+  for (const n of all) if (n.notification) n.notification.options.persistent = false;
+  panel.hidePopup();
+  return shown;
+}
+
+/** The parts of a <popupnotification> chromeClosePrompts reads. */
+interface PromptElement {
+  localName: string;
+  hidden: boolean;
+  notification?: { options: { persistent?: boolean } };
+  getAttribute(name: string): string | null;
+  querySelector(selector: string): { textContent: string | null } | null;
+}

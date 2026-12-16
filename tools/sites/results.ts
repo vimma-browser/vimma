@@ -55,6 +55,11 @@ export interface SiteResult {
   error?: string;
   /** the first visit, when this is a retry */
   retry?: { status: SiteStatus; block?: Block };
+  /**
+   * Firefox permission prompts the page raised (`<id>: <message>`), closed unanswered before
+   * the key checks (docs/specs/site-compat.md decision 2)
+   */
+  prompts?: string[];
 }
 export interface Run {
   startedAt: string;

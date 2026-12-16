@@ -226,7 +226,11 @@ needs no dependency.
    except a few narrow writes: the clipboard sentinel, a keydown recorder on the page's window
    for the `ctrl+b` check, focusing the search field, synthetic key events for the shortcut
    check (and a synthetic Escape and blur after each), and a "Reject all" click on a consent
-   wall.
+   wall. (Since changed: a Firefox permission prompt the page raised, such as local network
+   access or location, is closed unanswered before each key check, as Firefox's own dismissal
+   closes it, and listed in the report. While it is open it takes `y` and `n`
+   ([toolbar-toggle](toolbar-toggle.md) decision 11a), so `yy` answered the prompt's wait
+   instead of copying the URL, and an armed prompt would have been allowed. Issue #2416.)
 3. **One fresh profile and browser per site**, as e2e does per scenario: no cookies or state
    carry over, and a crash costs one site. The launcher gains an `args` option for
    `--start-debugger-server`, and the profile gets the three DevTools prefs on top of e2e's.
