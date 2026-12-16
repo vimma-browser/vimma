@@ -1,0 +1,556 @@
+# Spec: tutor
+
+Status: draft · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+`src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
+`src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
+`packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
+runner and the state the page reads), `setup/`, `start/`, `about/about.html`, `jar.mn`,
+`src/browser/branding/vimma/pref/firefox-branding.js`; `docs/guide.md`, `docs/bindings.md`,
+`docs/security/06-chrome-ui-rendering.md`, `ARCHITECTURE.md` · Upstream patches: none · ADR: none
+
+Issue: [#2436](https://github.com/vimma-browser/vimma/issues/2436)
+
+Vimma facts were checked against this repository's `main` at release 0.1.33 (`8264bf26`); every
+key below is a default from `docs/bindings.md`, which is generated from
+`packages/vimma-core/src/keys/actions.ts` and `packages/vimma-core/src/config/defaults.ts`. Engine
+paths are relative to `engine/` and were checked against Firefox 162.0.1
+(`config/milestone.txt`). tmux's keys were read from `tmux list-keys -T prefix` of tmux 3.8
+started with an empty configuration. Vim's `vimtutor` is named as the model for the format and
+was **not checked** against an installed Vim. Anything read from code or a spec but not run in a
+build is marked **not run**.
+
+## Summary
+
+`:tutor` opens a local page that teaches Vimma's keys by having the user press them: eight short
+lessons, about ten minutes, in two halves that follow the guide's two layers. The first half is
+the Vim-style keys that act on the page, the second the tmux-style keys that act on the window
+after the prefix. The page shows the keys in force, so a remapped key, prefix or leader shows as
+the user bound it, and a lesson is ticked when its result is there, whichever key produced it.
+The tutorial is offered and never starts by itself.
+
+## Problem
+
+- A new profile is set up well and then left alone with the whole keymap. The first-run setup
+  ([setup-v2](setup-v2.md)) asks about settings; three of its steps name a Vimma key. The start
+  page ([start-page](start-page.md)) names four keys (`ctrl+b ?`, `:`, `f`, `ctrl+b shift+b`;
+  `start/start.html`) and opens with the focus in the address bar, where the bare keys do
+  nothing until `Esc`, which the page does not say. The key list (`ctrl+b ?`) is a reference:
+  it answers "which key does X", not "what do I learn first".
+- Nothing in the browser teaches that there are two layers of keys, which is the idea the rest
+  of Vimma is built on (`docs/guide.md`, "The two layers").
+- The text that does teach it, `docs/guide.md` (8,353 lines), is outside the browser. The setup
+  page, the key list, `about:vimma` and the release notes page do not link to it, and it prints
+  the default keys, not the reader's.
+- Three defaults differ from what a user of a Vim-style browser extension expects, and nothing
+  says so where a new user would see it: no key is bound to `o` or `O` (the address bar is `I`,
+  `ctrl+l` or `alt+d`, and `t` opens a tab); `F` is element focus, and `gF` follows a link in a
+  new tab; `?` searches backwards as in Vim, and the key list is `ctrl+b ?` as in tmux.
+
+## Behaviour
+
+Every behaviour holds only while `vimma.feature.tutor` is `true`, until Delivery 6 removes the
+pref. While it is `false` there is no command, action, page, key list row, start page item or
+line on the setup page (behaviour 7).
+
+### Starting it
+
+1. **`:tutor`.** The command opens the page `about:vimma-tutor` in a tab of the current
+   workspace, or selects that tab when it is already open, and scrolls to the lesson after the
+   highest finished one (lesson 1 when none is finished, the contents list when all are; open
+   question 4).
+   `:tutor N` opens lesson N; a number that names no lesson is an error on the command line that
+   names the range. `:tutorial` is the same command.
+2. **The action.** `tutor` is an action with no default key. The key list and
+   `docs/bindings.md` list it, and a user can bind it under `[keys]`.
+3. **Offered, never started.** Nothing opens the page except the command, the action and the
+   link of behaviour 6. No start of Vimma, no end of the setup and no update opens it or shows
+   anything that has to be dismissed.
+4. **The setup page.** The setup's welcome screen and its last stop screen ("The setup is
+   done") each carry one line that names `:tutor` and says that it teaches the keys in about
+   ten minutes. The setup **must not** open the tutorial.
+5. **The start page.** The start page's hint line has one more item, `:tutor` first steps, until
+   the tutorial has been opened once in the profile. After that the item is not shown.
+6. **`about:vimma`.** The page links to `about:vimma-tutor` beside its link to the setup.
+7. **Off while unfinished.** With `vimma.feature.tutor` `false`, `:tutor` is an unknown command,
+   `about:vimma-tutor` is not registered, and none of the pointers of behaviours 4 to 6 show.
+
+### The page
+
+8. **One page, a section per lesson.** The page starts with a contents list in two halves
+   ("On the page: Vim-style keys", "In the window: tmux-style keys") that links to every lesson
+   and shows which are done. Each lesson has a goal in one sentence, its keys, a practice area
+   and its checks. After lesson 4 one line says that the reader can now read and follow pages,
+   and that the second half is the window. After lesson 8 one line says that the rest is there
+   when wanted and links to the guide.
+9. **An ordinary page to the dispatcher.** The page takes no keys of its own: `j` scrolls it,
+   `f` labels its links and the key that closes a tab closes it, because they do so on every
+   page. The page **must not** listen for key events.
+10. **The keys in force.** Every key the page names comes from the keymap in force: the defaults
+    of the platform plus the user's `config.toml`. A rebound key shows as bound; an action with
+    no key is named by its `:` command; the page is redrawn when `config.toml` is read again. A
+    line that compares a key with tmux's or Vim's shows only while that key is the default.
+11. **Checks look at the result.** A step is ticked when its result is observed (the page
+    scrolled, a field lost focus, a pane exists), **never** because a certain key was pressed,
+    so a remapped key, a typed command or the mouse passes too. A tick is the word "done"
+    beside the step. No check blocks the next lesson: every lesson can be read and passed over.
+12. **Nothing is left behind.** Each tab, pane and workspace a lesson asks the user to make is
+    closed by that lesson's last step. The tutorial writes nothing to `config.toml` or to the
+    bookmarks.
+13. **Progress.** The profile keeps which lessons are finished and whether the page was ever
+    opened (decision 13). Nothing else is stored.
+14. **Private windows.** `:tutor` works in a private window. Progress is neither read nor
+    written there, the start page item's state is not changed, and the workspaces lesson says
+    that a private window has no workspaces to practise with.
+15. **The agent workspace.** Run in the agent workspace, `:tutor` opens the page in the
+    workspace that was active before it and switches to it; the page **must not** open in the
+    agent workspace.
+16. **Theme and accessibility.** The page uses the theme's tokens only and follows the built-in
+    palette and Omarchy. Each lesson is a region with a heading; a tick is text and is announced
+    politely once; nothing animates and nothing is timed. The hints lesson says that hint
+    labels are hidden from screen readers and names the screen reader's own link navigation.
+17. **No request.** The page and its text are in the build. Its only link out of the browser
+    goes to the guide, and nothing is requested until the user follows it.
+
+### The lessons of the first version
+
+The keys are the defaults; the page shows the keys in force (behaviour 10). "Done when" is what
+the checks observe (behaviour 11).
+
+| #   | Lesson                          | Keys taught (action)                                                                                                                                                                                                                                         | Done when                                                                                                                     |
+| --- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Move                            | `j` `k` (`scroll_down`, `scroll_up`), `d` `u` (`scroll_half_down`, `scroll_half_up`), `G` (`scroll_bottom`), `gg` (`scroll_top`), a count (`3j`)                                                                                                             | The page reached its bottom marker and came back to the top.                                                                  |
+| 2   | Follow a link                   | `f` and a label (`follow_link`), `esc` (`hint_cancel`), `H` (`history_back`), `L` (`history_forward`)                                                                                                                                                        | A practice link was followed and the page went back.                                                                          |
+| 3   | Type, and get unstuck           | `gi` (`focus_input`) or `f` into the field, `esc` (`normal_mode`), `i` (`insert_mode`); the mode in the status bar                                                                                                                                           | A word is in the practice field and the tab is in normal mode again.                                                          |
+| 4   | Go somewhere                    | `I` or `ctrl+l` (`focus_urlbar`) and one `esc` back; `:` (`command_line`), `tab` to complete, `:open`                                                                                                                                                        | The address bar had the focus and the page has it again, and `:tutor 5` was run from the command line.                        |
+| 5   | The prefix, and every other key | `ctrl+b ?` (`show_keybinds`), `/` (`help_filter`), `q` or `esc` (`help_close`); `esc` cancels a prefix                                                                                                                                                       | The key list was opened, filtered and closed.                                                                                 |
+| 6   | Tabs, as tmux windows           | `ctrl+b c` (`new_tab`), `ctrl+b p` (`previous_tab`), `ctrl+b n` (`next_tab`), `ctrl+b 1` to `9` (`select_tab_1` to `select_tab_9`), `ctrl+b shift+x` (`close_tab`); names `t`, `gt`, `gT` and `x`                                                            | A tab was opened, left, visited again and closed.                                                                             |
+| 7   | Panes                           | `ctrl+b enter` (`new_pane`) first; then `ctrl+b v` (`split_vertical`) and `ctrl+b -` (`split_horizontal`); `ctrl+b h` `j` `k` `l` (`focus_pane_left` and its three siblings), `ctrl+b z` (`zoom`), `ctrl+b space` (`next_layout`), `ctrl+b x` (`close_pane`) | Three panes existed, the layout changed, a pane was zoomed and unzoomed, and one pane is left with no practice tab behind it. |
+| 8   | Workspaces, as tmux sessions    | `ctrl+b shift+n` (`new_workspace`), `ctrl+^` (`last_workspace`), `ctrl+b )` and `ctrl+b (` (`next_workspace`, `previous_workspace`), `ctrl+b w` (`workspace_picker`); `:wsdelete`                                                                            | A workspace was made, left and entered again, the picker was opened and closed, and the workspace made is closed.             |
+
+18. **Lesson 1, move.** The lesson's text is long enough to scroll. It says that `d` and `u`
+    scroll half a page and do not delete or undo, for a reader coming from Vim.
+19. **Lesson 2, follow a link.** The practice links lead to places on the tutorial page itself,
+    so following one requests nothing and `H` comes back. The lesson says that `F` is element
+    focus and that `gF` (`follow_link_new_tab`) opens a link in a new tab.
+20. **Lesson 3, type and get unstuck.** The practice field is a text field on the page. The
+    lesson ends with the rule: when keys do nothing, press `esc` and read the mode in the status
+    bar.
+21. **Lesson 4, go somewhere.** The lesson says that no key is bound to `o`, names `:open` and
+    `:tabnew` with an address or a search, and ends by asking for `:tutor 5`, which is the first
+    command the reader types and opens the second half.
+22. **Lesson 5, the prefix.** The lesson says that the prefix works in every mode, in a text
+    field and in the address bar too, waits with no timeout, and that `?` alone searches
+    backwards.
+23. **Lesson 6, tabs.** Before the step that opens a tab, the lesson states the one key to
+    remember while the tutorial is out of view (`ctrl+b p`), and that `:tutor` comes back from
+    anywhere. Every later step is read from the tutorial again. The lesson says that the new
+    tab's address bar has the focus and that the prefix works there, and that the tab line,
+    which shows from two tabs up, carries the numbers `ctrl+b 1` to `9` use.
+24. **Lesson 7, panes.** The tutorial stays in view in its own pane for the whole lesson:
+    - First, `ctrl+b enter` opens a pane beside the tutorial, on the start page and with the
+      focus. The page reads where the new pane went and names the focus key that leads back.
+    - A focus key comes back to the tutorial and its opposite goes to the new pane again.
+    - In the new pane, `ctrl+b v` or `ctrl+b -` makes a third pane in the chosen direction;
+      either passes.
+    - Back in the tutorial's pane, `ctrl+b z` zooms it and `ctrl+b z` again brings the panes
+      back.
+    - `ctrl+b space` moves the panes into the next preset; the page says that its text may now
+      be narrower or lower and that the key goes on through the presets.
+    - Last, the practice panes and their tabs are closed (open question 1 settles with which
+      keys).
+
+    The sentence about the longer side shows only while `[panes] layout` is `"dwindle"`; with
+    `"manual"` the page says that `ctrl+b enter` splits right. The lesson says that `ctrl+b x`
+    closes a pane and keeps its tab open, and that on the last pane it closes the tab, so the
+    lesson **must not** ask for `ctrl+b x` while one pane is left.
+
+25. **Lesson 8, workspaces.** `ctrl+b shift+n` opens the command line with `:wsnew ` typed; the
+    reader types a name (the lesson suggests `practice`) and lands on the start page of the new
+    workspace. Before that step the lesson states the one key to remember, `ctrl+^`, which
+    returns to the tutorial. From the tutorial, `ctrl+b )` and `ctrl+b (` go and come back,
+    `ctrl+b w` opens the picker and `esc` closes it, and `:wsdelete` with the name of the
+    workspace made, answered with `y`, closes it without leaving the tutorial. The lesson says
+    what the question says: closing a workspace deletes its container, here an empty one. The
+    page names for deletion only the workspace that was made during the lesson, **never** one
+    that existed before. One line says that the picker's `agent` row is the agent workspace.
+26. **What differs from tmux.** Lessons 5 to 8 each open with one line for a tmux user and one
+    for everyone else, from this table, shown only while the keys are the defaults
+    (behaviour 10).
+
+    | tmux    | Vimma                             | The same                                                                             | Different                                                                                                                                                                                                                        |
+    | ------- | --------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | Prefix  | The same keys                     | `ctrl+b`, no timeout, `ctrl+b ?` for the keys.                                       | The key list filters with `/`. Bare keys act too: that is the Vim layer.                                                                                                                                                         |
+    | Window  | Tab                               | `ctrl+b c` new, `ctrl+b n` and `p` next and previous, a digit to jump.               | Tabs count from 1 and tmux's windows from 0. Close is `ctrl+b shift+x`, not `&`; rename is `ctrl+b shift+t`, not `,`.                                                                                                            |
+    | Pane    | Pane: a tab shown beside another  | `ctrl+b z` zoom, `ctrl+b x` close, `ctrl+b space` next layout, `ctrl+b [` copy mode. | `ctrl+b enter` makes a pane along the focused pane's longer side; tmux has no such key. `ctrl+b v` and `ctrl+b -` stand for `%` and `"`. Focus is `ctrl+b h` `j` `k` `l`, not `o`. `ctrl+b x` closes the pane and keeps its tab. |
+    | Session | Workspace: a container of its own | `ctrl+b )` and `(` next and previous, `ctrl+b w` to pick one.                        | A workspace has its own cookies and logins. `ctrl+^` returns to the last one. New is `ctrl+b shift+n`. There is nothing to detach from: `ctrl+b d` lists downloads.                                                              |
+
+### Later lessons
+
+27. **First day (lessons 9 to 11).** Find (`/`, `enter`, `n`, `N`, `esc`; names `ctrl+b f g`),
+    copy (`yy`; `F` then `y`; `v`, motions, `y`), and the side panel and bookmarks (`ctrl+b b`,
+    `ctrl+b a`, `ctrl+b shift+b`). The copy lesson's check is the copied text pasted into a
+    practice field, so the page never reads the clipboard. Bookmarking is described, not
+    practised, so that the tutorial leaves no bookmark behind.
+28. **Reading (lessons 12 to 14).** Your keys (`:config`, a `[keys]` example, `:source`), colours
+    (`:theme`, `[theme]`), and where next (`:setup`, `:whatsnew`, `:update`, `gl`, `ctrl+b d`,
+    agents in two lines, the guide). They have no checks.
+
+## Research
+
+### What a new profile is shown
+
+- **The setup** (`about:vimma-setup`) is offered once per profile, not under automation and not
+  when `vimma.config.path` is set ([first-run-setup](first-run-setup.md)). Its welcome screen
+  says that the setup is optional (`setup/setup.html`), and its last stop screen says "The
+  setup is done" and "Type `:setup` to come back to it." (`setup/flow.mts`). The page takes its
+  own keys.
+- **The start page** draws its hint line from the keymap in force: each item names an action,
+  `stepKeys(keymap, action)` (`packages/vimma-core/src/system/setup-steps.ts`) gives its keys,
+  an item with no key is hidden, and the line is redrawn on `CONFIG_READ_TOPIC`
+  (`start/start.mts`).
+- **`stepKeys` gives normal-mode keys only.** It keeps the keys of an action that normal mode
+  runs. `help_close` (`q [help]`), `help_filter` (`/ [help]`), `hint_cancel` (`esc [hint]`) and
+  `normal_mode` (`esc [insert]`) are bound in other modes, so `stepKeys` returns nothing for
+  them (decision 6).
+- **Release notes.** `:whatsnew` opens `about:vimma-whatsnew`, and after an update one message
+  names it when the releases since the profile's last one carry a hand-written line
+  ([whats-new](whats-new.md), decisions 10 and 18; the message is its Delivery 6, not yet built).
+
+### Pages of Vimma's own
+
+- `about:vimma-whatsnew` is registered at runtime as an `nsIAboutModule` whose flags are
+  `ALLOW_SCRIPT | IS_SECURE_CHROME_UI` (`about/AboutWhatsNew.sys.mts`). It is a `chrome://`
+  document in the parent process. Without `URI_SAFE_FOR_UNTRUSTED_CONTENT`
+  (`netwerk/protocol/about/nsIAboutModule.idl:33`) web content cannot load or link to an
+  `about:` page, and `MAKE_LINKABLE` (line 75) is ignored unless that flag is set (line 70).
+- Its page and the start page share one content security policy:
+  `default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'`
+  (`about/whats-new.html`, `start/start.html`).
+- On `about:vimma-whatsnew` the scroll keys move the page and link hints follow its links
+  ([whats-new](whats-new.md), behaviour 5). Whether a text field on such a page puts its tab in
+  insert mode was **not run** (open question 3).
+- The setup page's e2e scenarios drive the page by keys, wait on `state.setup.screen`, and take
+  baselines in the built-in palette and in Omarchy
+  (`tests/e2e/scenarios/issue-1298-setup-page.json` and its `-omarchy` twin).
+
+### Panes, tabs and workspaces
+
+- `ctrl+b enter` (`new_pane`, `pane.new`) splits the focused pane along its longer side with
+  `[panes] layout = "dwindle"`, the default, and to the right with `"manual"`; the new pane
+  shows the start page and has the focus, with the address bar selected (`newPane`,
+  `host/pane-ops.mts`; `docs/guide.md`, "Layouts"). Past `[panes] max` (8 by default,
+  `PANES_MAX_DEFAULT`) it is refused with a notice. `ctrl+b v` and `ctrl+b -` split right and
+  down whatever the pane's shape.
+- `ctrl+b x` is "Close pane; the last pane closes the tab" (`actions.ts`; `:q`). A pane it
+  closes keeps its tab open ([m4-split-panes](m4-split-panes.md)).
+- **Closing a tab.** Core's `closeTab` (`packages/vimma-core/src/workspaces/workspaces.ts`)
+  passes the active tab to its right neighbour, else its left. When that neighbour is shown in
+  another pane, the focused pane closes and the focus goes to the neighbour's pane. When the
+  neighbour is not shown in any pane, the focused pane stays and shows it. So
+  `ctrl+b shift+x` in a pane removes the pane only when the next tab is already in the split.
+  Where a split's new tab lands in the workspace's tab order, and what the host adds with
+  `gBrowser.setSuccessor` (m4-split-panes, "Close tab in a pane"), were **not run** (open
+  questions 1 and 2).
+- `[panes] new_tab` is `"alone"` by default: a new tab opened while a split shows is shown
+  alone and the split waits ([new-tab-in-split](new-tab-in-split.md)).
+- `ctrl+b shift+n` opens the command line with `wsnew ` typed (`host/runners.mts`).
+  `:wsdelete [name]` closes the current or the named workspace after a `y/N` question, and
+  closing a workspace made at run time deletes its container; the last workspace cannot be
+  closed (`docs/guide.md`, "Managing workspaces"). A new profile has one workspace, `main`
+  (`DEFAULT_WORKSPACE_NAME`). A private window has no workspaces (`docs/guide.md`,
+  "Bookmarks").
+- **macOS.** The defaults that differ are `select_tab_1` to `select_tab_8`, `select_last_tab`,
+  `history_back`, `history_forward` and `focus_urlbar`, whose `alt` chords are `meta` chords
+  there (`MAC_KEYS`, `defaults.ts`). The prefix, every key after it, `H`, `L`, `I` and `ctrl+l`
+  are the same on both.
+
+### tmux 3.8
+
+`c` `new-window`, `n` and `p` `next-window` and `previous-window`, `0` to `9` `select-window`
+(`base-index` is 0), `&` `kill-window`, `,` `rename-window`, `%` and `"` `split-window`, `o`
+`select-pane`, `z` `resize-pane -Z`, `x` `kill-pane`, `Space` `next-layout`, `[` `copy-mode`,
+`(` and `)` `switch-client`, `w` `choose-tree`, `d` `detach-client`, `?` `list-keys`.
+
+## Design
+
+1. **A page worked through with the real keys.** The tutorial is a local page in the style of
+   Vim's `vimtutor`: its text says what to press, the dispatcher's keys act on the page as on
+   any page, and a tick marks each result, because practising with the same keys and code paths
+   as on the web is what teaches them, and the people Vimma is for know that model. Rejected:
+   callouts drawn over the window on the first run, because they cover what the user started
+   Vimma to do and are a second place where keys are captured, the reasons
+   [whats-new](whats-new.md) decision 9 rejected an overlay; a list of steps on the start page
+   ticked as the user does each anywhere, because it stays until finished, needs the browser to
+   watch what the user does everywhere, and the start page has nothing to scroll or follow; a
+   guide section alone, because nothing in the browser links to the guide and it prints the
+   defaults; tips in the notice area, because they are unasked, repeat and teach in no order.
+2. **`:tutor`, `about:vimma-tutor`, and `:tutorial` as the same command.** The name is
+   `:tutor`, because a Vim user types it unprompted and it frames the feature as Vim-style like
+   the rest of Vimma; `:tutorial` is accepted so that a reader who never used `vimtutor` finds
+   it by typing the plain word. Rejected: `:tour`, because the setup already describes itself
+   as a tour ([setup-v2](setup-v2.md), Summary).
+3. **An action with no default key.** `tutor` is an action so that the key list and
+   `docs/bindings.md` list it and a user can bind it, and it has no default key because it is
+   used a few times in a profile's life, as `setup` and `whats_new` have none.
+4. **Offered only.** The tutorial is named in four places and opens only when asked (behaviours
+   3 to 6), because nothing in Vimma takes the focus at startup or has to be dismissed, the
+   rule [whats-new](whats-new.md) decision 9 set. Rejected: opening it from the setup's last
+   screen on `enter`, because only those who finish all five chapters would see it and the
+   setup would start something the user did not ask for; a tab opened at the first start,
+   because it takes the focus when the user knows least about leaving it.
+5. **The start page item goes away once the tutorial was opened.** The item reaches the user
+   who left the setup at its welcome screen, and one look removes it, so that the hint line
+   stays short. Rejected: always shown, because the line is meant to hold the few keys to start
+   from; never shown, because the setup page and the key list would then be the only pointers.
+6. **Keys are filled per action and mode.** Each key in the lesson text is an action name and
+   the mode the lesson uses it in. Normal-mode keys are filled with `stepKeys`, as the setup
+   and the start page do; a key of another mode (`help_close`, `help_filter`, `hint_cancel`,
+   `normal_mode`) is filled from that mode's bindings by a function beside the lesson table,
+   because `stepKeys` returns only keys that normal mode runs (Research). An action with no key
+   is named by its `:` command, as [setup-v2](setup-v2.md) behaviour 17 rules.
+7. **Eight lessons in two halves.** The first version teaches the Vim layer (move, follow a
+   link, type and get unstuck, go somewhere) and the tmux layer (the prefix and the key list,
+   tabs, panes, workspaces), because a new user then meets both halves of what Vimma is in
+   about ten minutes, and either half can be passed over by someone who knows it. Rejected:
+   seven lessons with workspaces only described, because the container is the one idea new to
+   every reader and would be read instead of tried; all eleven practice lessons, because about
+   sixteen minutes is long for a first sitting; the halves as two commands or pages, because a
+   second entry point is one more thing to find.
+8. **One page with a section per lesson.** The lessons are sections of one scrolling page, so
+   that scrolling, hints and later find are practised on the tutorial itself, and in a narrow
+   pane the current lesson stays in view after a scroll. Rejected: one screen per lesson, as
+   the setup has, because moving between screens needs keys of the page's own, which the page
+   must not have (decision 9).
+9. **The page only observes.** The page binds no key and calls no host command: the user's own
+   keys do every action, and the page reads state to tick the result, because a tutorial that
+   took keys would teach its own keys and not Vimma's, and a page that cannot act is a smaller
+   surface than the setup page (Security and privacy). The key log that `about:vimma` shows is
+   not read, since a check on keys would fail a remapped key and would have the page watch
+   typing.
+10. **Checks are pure functions of observed state.** Results inside the page (scroll position,
+    focus, the practice field's text) are read from the document. Results in the window (the
+    mode, the address bar's focus, the key list and its filter, the tabs, the panes, their
+    layout and zoom, the workspaces, the picker) are read from the host through one read-only
+    module. Each lesson's checks are a reducer in vimma-core over those observations, so that
+    Vitest covers every check without a browser and a check cannot depend on which key was
+    pressed. Rejected: text only, as `vimtutor` itself, because a tick is what makes it a
+    tutorial and not a page of the guide, and the checks are what lets CI walk the lessons.
+11. **The panes lesson leads with `ctrl+b enter`.** `new_pane` is the lesson's first and main
+    key and the two direction keys come after it, because it is the key used day to day and
+    needs no direction to choose. Every split key puts a new tab in the new pane, so the
+    tutorial stays on screen in its own pane, and the prefix works from the new pane's address
+    bar, so a focus key comes back without an `esc`.
+12. **The workspaces lesson makes and deletes a real workspace.** The reader makes a workspace
+    and closes it in the lesson's last step, because a new profile has only `main`, so there is
+    nothing to switch to otherwise, and the `y/N` question is itself worth meeting where
+    nothing is lost. The page suggests the name `practice` and afterwards names for deletion
+    the workspace that was made, whatever it was called, so that it never names one the user
+    already had. Rejected: switching to the private workspace and back, because it teaches a
+    different thing and opens a private window; describing workspaces only (decision 7).
+13. **Progress is two prefs.** `vimma.tutor.done` holds the numbers of the finished lessons and
+    `vimma.tutor.opened` whether the page was opened once (the start page item, behaviour 5),
+    because they are state of the profile and not settings, as `vimma.setup.offered` and
+    `vimma.whatsnew.seen` are. Neither is on Firefox Sync's list, and neither is read or
+    written in a private window. Open question 4 settles the form of `vimma.tutor.done`.
+14. **Agents get two lines.** The tutorial does not teach the agent workspace: the last reading
+    lesson points to `:mcp` and `ctrl+b i` in two lines, and the workspaces lesson says that the
+    picker's `agent` row is that workspace, because turning agents on is a consent step that
+    belongs to `:mcp on` and the setup's Agents step, and a tutorial page must not be a second
+    place that leads to it. Rejected: a practice lesson with the built-in agent, because it
+    needs a model and an account, so it could be neither offline nor tested end to end.
+15. **macOS is in the first version.** The page shows the Mac's keys with no text of its own,
+    because the keymap in force already holds the platform's defaults (`MAC_KEYS`), and the
+    lessons ask for keys that are the same on both platforms. A Vitest snapshot of the lesson
+    text under the macOS defaults keeps that true, and one manual pass on a Mac comes before
+    Delivery 6. Rejected: hiding the command on macOS until that pass, because the feature is
+    behind its pref until then on every platform.
+16. **Existing profiles learn of it from the release notes.** The release that turns the
+    tutorial on carries one hand-written changelog line, so `:whatsnew` shows it and the update
+    message names the page ([whats-new](whats-new.md), decision 10), because existing users
+    know the basics and the release notes exist to say what is new. Rejected: the start page
+    item for them too, because it would show a first-steps pointer to people past their first
+    steps.
+17. **Registered as `about:vimma-whatsnew` is.** The page is a `chrome://` document in the
+    parent process behind an `nsIAboutModule` with `ALLOW_SCRIPT | IS_SECURE_CHROME_UI` and
+    neither `URI_SAFE_FOR_UNTRUSTED_CONTENT` nor `MAKE_LINKABLE`, with the content security
+    policy of the start page, so that no web page can link to or frame it and the registration
+    is one that is already reviewed and tested. All its text is in the build and set with
+    `textContent`.
+18. **Never in the agent workspace.** `:tutor` run in the agent workspace opens the page in the
+    workspace the user came from, as `:whatsnew` does ([whats-new](whats-new.md), decision 14),
+    because a tab there appears in an agent's tab list and screenshots and an agent may close
+    it. An agent cannot open the page by address, since `agent-open` loads only http and https,
+    and the control socket gets no command for the tutorial.
+19. **A folder of its own, the rules in core.** The page lives in
+    `src/browser/base/content/vimma/tutor/` at the layer of `setup/` and `start/`
+    ([ADR-026](../adr/026-module-layering.md)), and the lesson table, the key fill and the
+    checks in `packages/vimma-core/src/system/tutor.ts`, because the rules are pure and core is
+    where Vitest reaches them.
+20. **Behind `vimma.feature.tutor`.** The first five sub-PRs land behind the pref, default
+    `false`, so that `main` stays releasable while the lessons are built (`CONTRIBUTING.md`,
+    "Unfinished features"). The sixth removes it and stops at ready for the maintainer, because
+    it changes what every new user is shown first.
+21. **Later lessons are finished pull requests.** Lessons 9 to 11 and 12 to 14 each land as a
+    complete change with no pref, because a lesson added to a tutorial that is already on is
+    releasable by itself.
+
+## Security and privacy
+
+- **A privileged page that cannot be reached from the web.** The registration is
+  `about:vimma-whatsnew`'s (decision 17): no web page can link to or frame it, and an agent can
+  neither open it nor see it in the agent workspace (decision 18).
+- **No host commands.** The page's script and its host module **must not** import a host
+  operation or run an action: they read the keymap and window state and write the two progress
+  prefs. That is a smaller surface than the setup page, which installs add-ons and writes
+  `config.toml`. No `config.toml` write, no install, no bookmark, and the page neither reads nor writes
+  the clipboard.
+- **No key listener.** The page adds no key event listener (behaviour 9), so it does not see
+  what the user types outside its own practice field, and the practice field's text is not
+  stored.
+- **Two prefs.** `vimma.tutor.done` and `vimma.tutor.opened` hold lesson numbers and a boolean.
+  They leave the machine only as any pref does, and are not touched in a private window.
+- **No request.** Text and images are in the build; the policy allows `chrome:` sources only.
+  The one link to the guide is an ordinary navigation made by the user.
+- **The workspaces lesson deletes a container.** It is the one the reader made minutes before,
+  through `:wsdelete` and its own `y/N` question; the page names no other (decision 12).
+- Recorded in `docs/security/06-chrome-ui-rendering.md` with the other pages of Vimma's own, by
+  the sub-PR that adds the page (Delivery 2), which gets a review by a fresh session. No control
+  socket command, MCP tool, content actor, updater path or workflow secret is added.
+
+## Tests
+
+Written first and seen to fail.
+
+- **Vitest (`packages/vimma-core/test/tutor.test.ts`):** every action a lesson names
+  exists in `actions.ts`; every key resolves under the Linux defaults, the macOS defaults and a
+  remapped keymap with another prefix; a key of another mode (`help_close`) is filled from that
+  mode; an unbound action is named by its command; a tmux line shows only with the default
+  keys; snapshots of the lesson text under the Linux and the macOS defaults; each lesson's
+  checks tick on the observations of its result and on no others, in any order of steps;
+  `:tutor` picks the lesson after the highest finished one, and `:tutor N` refuses a number out
+  of range; the progress value round-trips and an unreadable one reads as nothing finished.
+- **Mochitest (`tests/browser/browser_vimma_tutor.js`):** with the pref off, `:tutor` is unknown
+  and `about:vimma-tutor` does not load; with it on, `:tut` completes, the key list and
+  `about:vimma` list the action, `:tutor` opens the page, selects it when open and scrolls to
+  the next lesson, and `:tutor 5` and `:tutorial` work; the page has no `keydown`, `keyup` or
+  `keypress` listener; a remapped key shows after `config.toml` is read again; a web page's
+  link to `about:vimma-tutor` does not load and a frame of it stays empty; `agent-open` refuses the
+  address; with the agent workspace active the page opens in the workspace
+  that was active before it; in a private window the page opens and no pref is written; the
+  page requests nothing; a tick is announced once.
+- **Mochitest, per lesson (`browser_vimma_tutor_lessons.js`, and `_window.js` for lessons 5 to
+  8):** the keys of each lesson, sent as a user would, tick its steps and set the progress
+  pref; the same lesson passes with a remapped key and with the typed command; lesson 7 ends
+  with one pane and no practice tab, in a workspace with other tabs on each side of the
+  tutorial, and never sends `ctrl+b x` with one pane; lesson 8 ends with the workspaces the
+  window had before, and the page names for deletion only the workspace made in the lesson.
+- **Mochitest (`browser_vimma_start_page.js`, `browser_vimma_setup*.js`):** the start page item
+  shows until the tutorial was opened and not after; the setup's welcome and last stop screens name `:tutor` and neither opens it.
+- **e2e (`tests/e2e/scenarios/tutor.json` and `tutor-omarchy.json`):** one scenario walks the
+  eight lessons by keys, waiting on `state.tutor`, with baselines in the built-in palette and
+  in Omarchy: the contents list, a lesson with ticks, the split with the tutorial in its left
+  pane, and the finished contents list.
+- **`tools/test/feature-prefs.test.ts`** already fails if the pref's default is not `false`.
+- **Manual:** one pass of the eight lessons on macOS before Delivery 6, and one with a screen
+  reader (Orca).
+
+## Docs and changelog
+
+- `docs/guide.md`: a section "The tutorial" after "The start page" that mirrors the lessons, a
+  line in "Features at a glance", `:tutor` in the command table, and the pointer lines in
+  "First-run setup" and "The start page" (Delivery 6).
+- `docs/bindings.md`, `docs/bindings.json` and the help snapshot (generated): the `tutor`
+  action (Delivery 2).
+- `docs/security/06-chrome-ui-rendering.md`: the page among Vimma's own pages (Delivery 2).
+- `ARCHITECTURE.md`: a line for `tutor/` (Delivery 2; arch-lint requires it).
+- `CHANGELOG.md`: nothing while the feature is behind its pref; one hand-written line under
+  `[Unreleased]` when it is turned on (decision 16).
+
+## Delivery
+
+Sub-PRs 1 to 5 land behind `vimma.feature.tutor`; each is independently mergeable and tested.
+Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the other.
+
+1. **Core.** `tutor.ts` with the lesson table for lessons 1 to 8, the key fill, the checks and
+   the tmux lines; the pref; the Vitest tests with the remapped and macOS snapshots. No UI.
+2. **The page and the command.** The registration, `:tutor [N]`, `:tutorial` and the `tutor`
+   action, the contents list, lesson 1, progress, the theme, the roles for screen readers, the
+   private-window and agent-workspace rules, and `state.tutor`. A keymap change (bindings docs,
+   help snapshot, a screenshot of the key list) and a new privileged page (the security page,
+   the tests that it cannot be linked or opened by an agent, a review by a fresh session).
+3. **The Vim half.** Lessons 2 to 4, with the answer to open question 3.
+4. **The tmux half, part 1.** Lessons 5 and 6: the first window state read from the host, with
+   the answer to open question 2.
+5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1 and
+   screenshots of the split with the tutorial in its left pane.
+6. **Turned on.** The lines on the setup page, the start page item, the `about:vimma` link, the
+   guide section and "Features at a glance", the e2e scenarios with their baselines, the pref
+   and its reads removed, the changelog line, and this spec `implemented`. It stops at ready
+   with notes on how to try it, after the manual pass on macOS.
+
+After the first version, each as one finished pull request: lessons 9 and 10, lesson 11, then
+lessons 12 to 14 (decision 21).
+
+## Open questions
+
+1. **How does the panes lesson close its practice panes?** `ctrl+b shift+x` in a practice pane
+   removes the pane only when the tab that becomes active is already shown in the split;
+   otherwise the pane stays and shows another of the workspace's tabs (Research, "Closing a
+   tab"; **not run** in a build). A user who opens the tutorial beside other tabs can therefore
+   end the step with their own tabs in the practice panes.
+   - A. Close each practice tab with `ctrl+b shift+x`; where a pane then shows another tab,
+     the page says so and asks for `ctrl+b x`, which closes that pane and keeps the tab. The
+     page shows the extra sentence only when it observes that case. No tab is left behind and
+     the reader is not sent away from the tutorial; the step has two shapes to test.
+   - B. Close the panes with `ctrl+b x`, then visit and close the two start page tabs left
+     behind with `ctrl+b n` and `ctrl+b shift+x`. One shape; the reader leaves the tutorial
+     twice in the lesson that promises it stays in view.
+   - C. Tick the lesson on one pane left, and name the start page tabs that stay. Simplest;
+     breaks behaviour 12.
+
+   Recommendation: **A**, written against a red test in Delivery 5 that runs the step with no
+   other tab, with a tab to the left and with a tab to the right of the tutorial, because it
+   is the only option that keeps both the tutorial in view and nothing left behind.
+
+2. **Which tab shows after a practice tab closes?** In lessons 6 and 7 the reader closes a tab
+   that is not the tutorial. Core passes the active tab to the right neighbour, else the left
+   (Research; **not run** in a build with the host's successor rule), so with tabs to the right
+   of the practice tab the reader may land on a tab that is not the tutorial.
+   - A. Leave Vimma's rule alone; the lesson says before the step that `ctrl+b p` or `:tutor`
+     comes back, and the check passes wherever the reader lands. Nothing changes outside the
+     tutorial.
+   - B. The tutorial makes itself the successor of its practice tabs. The reader always lands
+     on it; the page would act on the window, against decision 9, and the lesson would show a
+     rule that holds nowhere else.
+
+   Recommendation: **A**, with a red test in Delivery 4 that records which tab shows in both
+   orders, so that the lesson's sentence states what happens.
+
+3. **Does the practice field put the tab in insert mode?** The tutorial is a parent-process
+   page. Scroll keys and hints work on such a page (whats-new, behaviour 5), but whether focus
+   in its text field is reported as insert mode, and whether `gi` and `i` reach the field, was
+   **not run**.
+   - A. A red test in Delivery 3 first; if the modes do not follow the field, fix the focus
+     tracking for Vimma's own pages in the host, in a pull request of its own before the
+     lesson. The lesson then teaches the real thing, and every such page gains.
+   - B. Load the tutorial in a content process, as a web page is. Modes work as on the web;
+     the page loses its direct read of host state and needs an actor to carry it, a larger
+     surface.
+   - C. Lesson 3 describes insert mode without a practice field.
+
+   Recommendation: **A**, because "keys do nothing" is the problem lesson 3 exists for, and it
+   must be practised where it happens.
+
+4. **What does the progress pref hold?** No check blocks the next lesson (behaviour 11), so a
+   reader may finish lessons 5 to 8 without 1 to 4, and the contents list shows a tick per
+   lesson.
+   - A. `vimma.tutor.done` is a string of the finished lessons' numbers (`"1,2,5"`). `:tutor`
+     opens the lesson after the highest finished one. The contents list is exact; `:tutor`
+     never sends a reader who skipped the Vim half back to it.
+   - B. As A, but `:tutor` opens the lowest unfinished lesson. A reader who skipped lessons is
+     sent back to them each time.
+   - C. One integer, the highest lesson finished. Simplest; the contents list would tick
+     lessons that were passed over.
+
+   Recommendation: **A**, because skipping is a stated use and the ticks should say what was
+   done.
