@@ -367,7 +367,7 @@ add_task(async function real_key_events_for_each_firefox_chord_run_vimmas_action
   /** @type {string[]} */
   const ran = [];
   const run = VimmaHost._run;
-  VimmaHost._run = (state, result) => {
+  VimmaHost._run = (_state, result) => {
     if (result?.kind === "action") ran.push(result.action.id);
   };
   registerCleanupFunction(() => (VimmaHost._run = run));

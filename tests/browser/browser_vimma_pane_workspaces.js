@@ -264,6 +264,10 @@ async function assertLive(win, tabs, what) {
     () => tabs.every((t) => t.linkedBrowser.docShellIsActive),
     `${what}: every pane's docshell is active`,
   );
+  await waitUntil(
+    () => rects(win, tabs).every((r) => r.width > 0 && r.height > 0),
+    `${what}: every pane is laid out`,
+  );
 }
 
 add_task(async function each_workspace_keeps_its_panes_and_focus_across_switches() {

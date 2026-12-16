@@ -46,6 +46,10 @@ describe("the .sjs type check (#1070)", () => {
     // brings in need types/firefox-modules.d.ts.
     expect(config.exclude).toEqual([]);
     expect(config.include.some((glob) => /harness|head|vimma\.d/.test(glob))).toBe(false);
+    // #2400: a handler's top-level names are what httpd.js calls (handleRequest) or keeps alive
+    // (a timer held until it fires), which tsc, checking each copy as a module, reads as unused.
+    // Unused parameters are still errors.
+    expect(config.compilerOptions).toEqual({ noUnusedLocals: false });
   });
 
   // Each declaration file of types/sjs/ is in the program, and nothing else's program reads it:
