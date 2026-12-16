@@ -27,7 +27,6 @@ import {
   layout,
   leaves,
   paneOfTab,
-  pickTab,
   showView,
   resize,
   split,
@@ -47,8 +46,10 @@ import { planSplit } from "../core/splitplan.mjs";
 import {
   MAX_SPLITS_DEFAULT,
   addSplit,
+  createSplits,
   newSplit,
   removeSplitTab,
+  selectSplitTab,
   splitLimitRefusal,
   splitsFromPanes,
   updateSplit,
@@ -359,11 +360,11 @@ export class PaneView {
   /** The splits parked under workspace `id` by `swap`; none for a workspace without a split. */
   parkedSplits(id: string): Splits {
     const p = this.#parked.get(id);
-    return p ? this.#modelOf(p.panes, p.number, p.others) : splitsFromPanes(null);
+    return p ? this.#modelOf(p.panes, p.number, p.others) : createSplits();
   }
 
   #modelOf(panes: Panes | null, number: number, others: Map<number, Slot>): Splits {
-    if (!panes) return splitsFromPanes(null);
+    if (!panes) return createSplits();
     const numbered = (p: Panes, n: number) =>
       Object.freeze({ ...showView(p), number: n }) as NumberedSplit;
     const list = [numbered(panes, number), ...[...others].map(([n, s]) => numbered(s.panes, n))];
@@ -543,7 +544,7 @@ export class PaneView {
     this.#others = new Map();
     for (const [id, value] of trees) if (id !== active) this.park(id, value);
     const shown = trees.get(active);
-    this.#use(shown ? ("splits" in shown ? shown : splitsFromPanes(shown)) : splitsFromPanes(null));
+    this.#use(shown ? ("splits" in shown ? shown : splitsFromPanes(shown)) : createSplits());
   }
 
   /**
@@ -1013,9 +1014,11 @@ export class PaneView {
   }
 
   /**
-   * A tab was selected from outside Vimma's pane ops (core's `pickTab`,
-   * docs/specs/side-panel-unsplit.md decisions 21-23). A pane's tab: focus that pane (core
-   * updates the MRU and ends any zoom, as a pane move does), and a hidden view shows again, whole.
+   * A tab was selected from outside Vimma's pane ops (core's `selectSplitTab`, which runs
+   * `pickTab` on the split shown, docs/specs/side-panel-unsplit.md decisions 21-23). A tab of a
+   * hidden split shows that split (docs/specs/multiple-splits.md behaviour 2). A pane's tab:
+   * focus that pane (core updates the MRU and ends any zoom, as a pane move does), and a hidden
+   * view shows again, whole.
    * A new foreground tab (its TabOpen came in this task) the workspace may show, while the view
    * shows: config `[panes] new_tab` decides. "alone" (the default) shows it alone beside the
    * split, kept as a hidden view (docs/specs/new-tab-in-split.md); "pane" replaces the focused
@@ -1037,20 +1040,21 @@ export class PaneView {
     if (tab.linkedPanel) this.#panels.set(tab, tab.linkedPanel);
     const inTree = !!id && paneOfTab(panes, id) !== undefined;
     if (!inTree && !tab.pinned && this.accepts && !this.accepts(tab)) return;
-    // A tab of a hidden split shows that split whole (multiple-splits behaviour 2): reconcile
-    // brings it forward.
-    if (id && this.#otherOf(id) !== undefined) {
-      this.reconcile();
-      return;
-    }
-    const { panes: next, change } = pickTab(panes, tab.linkedPanel || "", {
+    const { splits, change } = selectSplitTab(this.splits, id, {
       opened,
       canJoin: this.#canShow(tab),
       newTab: this.newTab,
     });
     if (change === "none") return;
+    // A tab of a hidden split shows that split whole (multiple-splits behaviour 2): reconcile
+    // brings it forward, waking its lazy tabs and putting the current tree's pages to sleep.
+    if (splits.shown !== null && splits.shown !== this.#number) {
+      this.reconcile();
+      return;
+    }
     if (change === "beside") this.#placeBeside(tab, panes);
-    this.#panes = next;
+    const tree = treeOf(splits.splits.find((x) => x.number === this.#number) as NumberedSplit);
+    this.#panes = splits.shown === null ? hideView(tree) : tree;
     this.reconcile();
   }
 
