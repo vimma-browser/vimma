@@ -396,6 +396,20 @@ describe("the commands that start a build", () => {
       expect(call, tool).toBeLessThan(text.indexOf(launch));
     }
   });
+
+  it("mochitest erases the .ts tests on every run; import after surfer import (ADR-029)", () => {
+    const steps = (scripts.import ?? "").split(" && ");
+    expect(steps.indexOf("node tools/sync-tests.ts")).toBeGreaterThan(
+      steps.findIndex((s) => s.startsWith("surfer import")),
+    );
+    expect(readFileSync(join(ROOT, "tools/mochitest.ts"), "utf8")).toMatch(
+      /syncSources\([^;]*\{ tests: true \}\);/,
+    );
+    // Only the mochitests load the erased tests: start and e2e leave them to mochitest.
+    for (const tool of ["tools/start.ts", "tools/e2e/e2e.ts"]) {
+      expect(readFileSync(join(ROOT, tool), "utf8"), tool).not.toMatch(/tests: true/);
+    }
+  });
 });
 
 // docs/specs/browser-typescript.md, decision 10: a test that reads a module of vimma/ by path

@@ -17,6 +17,7 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -90,13 +91,40 @@ function checkScript(text: string, file: string): void {
 /** Writes `text` at `dest` through a temporary file and a rename, which replaces a link there. */
 function writeReplacing(dest: string, text: string): void {
   const temp = join(dirname(dest), `.${dest.split(sep).at(-1)}.${process.pid}.tmp`);
-  writeFileSync(temp, text, { flag: "wx" });
   try {
+    writeFileSync(temp, text, { flag: "wx" });
     renameSync(temp, dest);
   } catch (e) {
     rmSync(temp, { force: true });
     throw e;
   }
+}
+
+/** Replaces `at` with a link to `target`, through a temporary link and a rename. */
+function linkReplacing(at: string, target: string): void {
+  const temp = join(dirname(at), `.${at.split(sep).at(-1)}.${process.pid}.link`);
+  try {
+    symlinkSync(target, temp);
+    renameSync(temp, at);
+  } catch (e) {
+    rmSync(temp, { force: true });
+    throw e;
+  }
+}
+
+/** A temporary file or link of writeReplacing or linkReplacing, left by a run that was killed. */
+const LEFTOVER = /(^|\/)\.[^/]+\.\d+\.(tmp|link)$/;
+
+/** Whether `inner` is `outer` or a path under it. */
+const within = (inner: string, outer: string) =>
+  inner === outer || inner.startsWith(outer.endsWith(sep) ? outer : outer + sep);
+
+/** What syncTests changed, relative to the engine's folder. */
+export interface SyncTestsResult {
+  written: string[];
+  removed: string[];
+  /** Erased copies of tests that are JavaScript again, replaced with a link to the source. */
+  relinked: string[];
 }
 
 /**
@@ -107,20 +135,20 @@ function writeReplacing(dest: string, text: string): void {
  *   through;
  * - a real `.js` file with no `.ts` source is removed, or, when `tests` has that `.js` file (a
  *   test converted back), replaced with a link to it, as `surfer import` would make;
- * - a link whose target is gone is removed.
- * A `.ts` with a `.js` twin in `tests` fails the step before anything is written. A file whose
+ * - a link whose target is gone is removed, and so is a temporary file a killed run left.
+ * An engine folder that is a link, or that leads into `tests` through a link above it, is refused,
+ * so the step never writes into the repository. A `.ts` with a `.js` twin in `tests` fails the step before anything is written. A file whose
  * erasure or parse fails loses its copy, so an earlier text cannot stay loadable; the step then
  * throws with every failure's file, line and column.
  * @param tests  the repository's tests/browser/
  * @param engine  engine/browser/base/zen-components/tests/browser/
  * @param strip  the type stripper; tests pass a faulty one
- * @returns  the files written and removed, relative to `engine`
  */
 export function syncTests(
   tests: string,
   engine: string,
   strip: Stripper = amaroStrip,
-): { written: string[]; removed: string[] } {
+): SyncTestsResult {
   const own = entriesUnder(tests).filter((e) => e.file);
   const sources = own.map((e) => e.path).filter(isSource);
   const present = new Set(own.map((e) => e.path));
@@ -138,6 +166,7 @@ export function syncTests(
   }
   const written: string[] = [];
   const removed: string[] = [];
+  const relinked: string[] = [];
   const errors: string[] = [];
   const top = lstatOrNull(engine);
   if (top && !top.isDirectory()) {
@@ -147,7 +176,15 @@ export function syncTests(
     );
   }
   // Before an import there is nothing to replace, and nothing that would run the files.
-  if (!top) return { written, removed };
+  if (!top) return { written, removed, relinked };
+  // A link above the folder (engine/ or one of its folders) could lead it into tests/ itself,
+  // where a write or a relink would replace the sources.
+  if (within(realpathSync(engine), realpathSync(tests))) {
+    throw new Error(
+      `sync-tests: ${engine} is tests/browser/ itself, or inside it, through a link, so nothing ` +
+        "is written; run `npm run import`",
+    );
+  }
 
   const wanted = new Set<string>();
   for (const source of sources) {
@@ -183,15 +220,18 @@ export function syncTests(
     if (wanted.has(entry.path)) continue;
     const at = join(engine, entry.path);
     // existsSync follows the link: false is a link whose target is gone.
-    if (entry.link && !existsSync(at)) {
+    if ((entry.link && !existsSync(at)) || LEFTOVER.test(entry.path)) {
       rmSync(at);
       removed.push(entry.path);
     } else if (entry.file && entry.path.endsWith(".js")) {
       if (present.has(entry.path)) {
         // An erased copy of a test that is JavaScript again: Surfer's link back in its place.
-        const temp = join(dirname(at), `.${entry.path.split("/").at(-1)}.${process.pid}.link`);
-        symlinkSync(join(tests, entry.path), temp);
-        renameSync(temp, at);
+        try {
+          linkReplacing(at, join(tests, entry.path));
+          relinked.push(entry.path);
+        } catch (e) {
+          errors.push(`sync-tests: ${entry.path}: ${(e as Error).message}`);
+        }
       } else {
         rmSync(at);
         removed.push(entry.path);
@@ -199,24 +239,25 @@ export function syncTests(
     }
   }
   if (errors.length) throw new Error(errors.join("\n"));
-  return { written, removed };
+  return { written, removed, relinked };
 }
 
 /**
  * `node tools/sync-tests.ts` in the checkout at `root`.
  * @returns  as syncTests
  */
-export function syncTestsTree(root: string): { written: string[]; removed: string[] } {
+export function syncTestsTree(root: string): SyncTestsResult {
   return syncTests(join(root, "tests/browser"), join(root, ENGINE_TESTS));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   try {
-    const { written, removed } = syncTestsTree(root);
+    const { written, removed, relinked } = syncTestsTree(root);
     console.log(
       `sync-tests: ${written.length} written -> ${ENGINE_TESTS}/` +
-        (removed.length ? `, ${removed.length} removed` : ""),
+        (removed.length ? `, ${removed.length} removed` : "") +
+        (relinked.length ? `, ${relinked.length} linked to their .js again` : ""),
     );
   } catch (e) {
     console.error((e as Error).message);

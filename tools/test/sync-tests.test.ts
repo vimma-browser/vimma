@@ -79,7 +79,7 @@ describe("sync-tests", () => {
       { "browser_vimma_other.js": { link: "../../../tests/browser/browser_vimma_other.js" } },
     );
     const result = syncTests(f.tests, f.engine);
-    expect(result).toEqual({ written: ["browser_vimma_size.js"], removed: [] });
+    expect(result).toEqual({ written: ["browser_vimma_size.js"], removed: [], relinked: [] });
     const out = readFileSync(join(f.engine, "browser_vimma_size.js"), "utf8");
     expect(out).not.toMatch(/Promise<void>|: \{|as number/);
     expect(out).toContain("add_task(async function test_size()");
@@ -130,6 +130,7 @@ describe("sync-tests", () => {
     expect(result).toEqual({
       written: [],
       removed: ["browser_vimma_gone.js", "browser_vimma_moved.js"],
+      relinked: ["browser_vimma_back.js"],
     });
     expect(entries(f.engine)).toEqual(["browser_vimma_back.js link", "file_vimma_page.html file"]);
     expect(readFileSync(join(f.engine, "browser_vimma_back.js"), "utf8")).toBe("back();\n");
@@ -140,7 +141,7 @@ describe("sync-tests", () => {
       { "browser_vimma_a.js": "a();\n" },
       { "browser_vimma_a.js": { link: "../../../tests/browser/browser_vimma_a.js" } },
     );
-    expect(syncTests(f.tests, f.engine)).toEqual({ written: [], removed: [] });
+    expect(syncTests(f.tests, f.engine)).toEqual({ written: [], removed: [], relinked: [] });
     expect(entries(f.engine)).toEqual(["browser_vimma_a.js link"]);
   });
 
@@ -215,6 +216,41 @@ describe("sync-tests", () => {
     expect(thrown(() => syncTests(f.tests, f.engine)).message).toBe(
       "sync-tests: browser_vimma_x.ts:2:7: Identifier 'a' has already been declared",
     );
+  });
+
+  it("refuses an engine folder that leads into tests/ through a link above it", () => {
+    const f = folders({ "browser_vimma_size.ts": TEST, "browser_vimma_a.js": "a();\n" });
+    const engineParent = join(f.root, "engine2");
+    mkdirSync(engineParent);
+    symlinkSync(join(f.root, "tests"), join(engineParent, "tests"));
+    const engine = join(engineParent, "tests/browser");
+    const e = thrown(() => syncTests(f.tests, engine));
+    expect(e.message).toBe(
+      `sync-tests: ${engine} is tests/browser/ itself, or inside it, through a link, so nothing ` +
+        "is written; run `npm run import`",
+    );
+    expect(entries(f.tests)).toEqual(["browser_vimma_a.js file", "browser_vimma_size.ts file"]);
+    expect(readFileSync(join(f.tests, "browser_vimma_a.js"), "utf8")).toBe("a();\n");
+  });
+
+  it("does nothing before an import has made the engine folder", () => {
+    const f = folders({ "browser_vimma_size.ts": TEST });
+    const missing = join(f.root, "engine/none/browser");
+    expect(syncTests(f.tests, missing)).toEqual({ written: [], removed: [], relinked: [] });
+    expect(existsSync(missing)).toBe(false);
+  });
+
+  it("removes a temporary file an interrupted run left", () => {
+    const f = folders(
+      { "browser_vimma_size.ts": TEST },
+      { ".browser_vimma_size.js.4242.tmp": "half", ".browser_vimma_a.js.17.link": "x" },
+    );
+    const result = syncTests(f.tests, f.engine);
+    expect(result.removed).toEqual([
+      ".browser_vimma_a.js.17.link",
+      ".browser_vimma_size.js.4242.tmp",
+    ]);
+    expect(readdirSync(f.engine)).toEqual(["browser_vimma_size.js"]);
   });
 
   it("leaves no temporary file behind", () => {
