@@ -4,14 +4,11 @@
 
 // What's new after an update (docs/specs/whats-new.md): whether to say once that Vimma is a new
 // version, what the seen version becomes, and how `:whatsnew` groups the bundled releases. Pure
-// rules (decision 6); the host brings the prefs, the windows and the bundled notes, and shows no
-// message after an update while FEATURE_PREF is off.
+// rules (decision 6); the host brings the prefs, the windows and the bundled notes.
 
 import { compareVersions } from "../control/ctl-version.ts";
 import type { InstallType } from "./updates.ts";
 
-/** The message after an update: off until releases come at most once a week (decision 13). */
-export const FEATURE_PREF = "vimma.feature.whatsNew";
 /** The newest Vimma version whose notes the profile was told about (behaviour 1). */
 export const SEEN_PREF = "vimma.whatsnew.seen";
 /** How many releases the build carries (decision 4). */
@@ -97,7 +94,7 @@ export function whatsNewMessage(running: string, count: number | null): string {
  * and 8), so turning it back on does not replay old releases.
  * @param input
  *   `seen`: SEEN_PREF, "" when unset; `newProfile`: Firefox's first-run signal
- *   (nsIBrowserHandler.firstRunProfile, decision 15); `enabled`: `[updates] whats_new`
+ *   (nsIBrowserHandler.firstRunProfile, decision 15); `enabled`: `[updates] release_notes`
  */
 export function whatsNewStart({
   running,

@@ -2,10 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/whats-new.md, Delivery 3 and 5: `:whatsnew` and about:vimma-whatsnew, on with
-// the default prefs; vimma.feature.whatsNew holds back only the message after an update
-// (browser_vimma_whats_new_message.js). The notes and the running version are the test's own, so
-// that the page does not change with every release.
+// Spec: docs/specs/whats-new.md, Delivery 3, 5 and 6: `:whatsnew` and about:vimma-whatsnew, on
+// with the default prefs and whatever `[updates] release_notes` says (the message after an update
+// is browser_vimma_whats_new_message.js). The notes and the running version are the test's own,
+// so that the page does not change with every release.
 
 "use strict";
 
@@ -30,7 +30,6 @@ const { VimmaUpdates } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/updates/VimmaUpdates.sys.mjs",
 );
 
-const FEATURE = "vimma.feature.whatsNew";
 const SEEN = "vimma.whatsnew.seen";
 const PAGE = "about:vimma-whatsnew";
 const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-whatsnew";
@@ -164,11 +163,10 @@ add_task(async function setup() {
 });
 
 add_task(async function with_the_default_prefs_the_command_and_the_page_are_there() {
-  Assert.ok(!Services.prefs.prefHasUserValue(FEATURE), "the test runs with the default prefs");
   Assert.equal(
-    Services.prefs.getDefaultBranch("").getBoolPref(FEATURE),
-    false,
-    "the message after an update stays off by default",
+    Services.prefs.getDefaultBranch("").getPrefType("vimma.feature.whatsNew"),
+    Services.prefs.PREF_INVALID,
+    "decision 18: no feature pref is left",
   );
   Assert.ok(Cc[CONTRACT], "about:vimma-whatsnew exists");
   EventUtils.synthesizeKey(":", { shiftKey: true });
@@ -253,7 +251,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
   }
   Assert.stringContains(
     doc.body.textContent ?? "",
-    "whats_new = false",
+    "release_notes = false",
     "the page names the config.toml line that turns the message off",
   );
 

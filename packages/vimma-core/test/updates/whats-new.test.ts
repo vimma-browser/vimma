@@ -4,7 +4,6 @@
 import { describe, expect, test } from "vitest";
 import {
   BUNDLED_RELEASES,
-  FEATURE_PREF,
   SEEN_PREF,
   issueUrl,
   lineParts,
@@ -41,8 +40,11 @@ const start = (o: Partial<Parameters<typeof whatsNewStart>[0]> = {}) =>
   });
 
 describe("the names the host uses", () => {
-  test("the feature pref and the seen-version pref are the spec's", () => {
-    expect(FEATURE_PREF).toBe("vimma.feature.whatsNew");
+  test("the seen-version pref is the spec's, and no feature pref is left", async () => {
+    // docs/specs/whats-new.md decision 18: Delivery 6 removes vimma.feature.whatsNew.
+    expect(Object.keys(await import("../../src/updates/whats-new.ts"))).not.toContain(
+      "FEATURE_PREF",
+    );
     expect(SEEN_PREF).toBe("vimma.whatsnew.seen");
     expect(BUNDLED_RELEASES).toBe(20);
   });

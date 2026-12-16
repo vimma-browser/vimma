@@ -975,6 +975,10 @@ mar` needs the host `mar` tool from the same objdir. Nothing here can ship befor
     so a file whose `[updates]` holds only a boolean `whats_new` says nothing about `check`,
     which reads as missing; any other key there without `check`, or a `whats_new` that is not a
     boolean, still counts as unreadable.)
+    (Since changed: the key is now `release_notes`, and `whats_new` is still read as its older
+    name ([whats-new](whats-new.md), decision 17), so a boolean of either alone reads as missing;
+    any other key there without `check`, or either key holding something other than a boolean,
+    still counts as unreadable.)
 32. **A manifest response may hold at most 256 KiB, counted after decompression**: a larger
     `Content-Length` is refused before reading, and the body is read as a stream and cancelled
     past the cap, because a compromised host could otherwise send a body or a gzip or brotli bomb

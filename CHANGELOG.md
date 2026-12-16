@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- After an update, Vimma says once that it is a new version and points to `:whatsnew`; `release_notes = false` under `[updates]` in config.toml turns the message off.
+
 ## [0.1.33](https://github.com/vimma-browser/vimma/compare/v0.1.32...v0.1.33) · Firefox 162.0 (2026-12-14)
 
 

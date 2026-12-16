@@ -198,11 +198,22 @@ describe("rawUpdatesCheck", () => {
     ).toBe(false);
   });
 
-  // docs/specs/whats-new.md decision 11: `whats_new` is a key of [updates], so a file that sets
-  // only it, as a boolean, says nothing about `check`; a near miss of either, or a `whats_new`
-  // that is not a boolean (it may hold a `check`), may still mean `check = false`.
+  // docs/specs/whats-new.md decisions 11 and 17: `release_notes`, and `whats_new` as its older
+  // name, are keys of [updates], so a file that sets only them, as booleans, says nothing about
+  // `check`; a near miss of either, or one that is not a boolean (it may hold a `check`), may
+  // still mean `check = false`.
   test.each([
+    [cfg("[updates]", "release_notes = false"), "missing"],
+    [cfg("[updates]", "release_notes = true"), "missing"],
+    [cfg("[updates]", "release_notes = false", "check = false"), false],
+    [cfg("[updates]", "release_notes = 1"), null],
+    [cfg("[updates.release_notes]", "check = false"), null],
+    [cfg("[updates]", "release_notes = { check = false }"), null],
+    [cfg("[updates]", "release_notes = [{ check = false }]"), null],
+    [cfg("[updates]", "release_notes = false", "chekc = false"), null],
+    [cfg("[updates]", "release_note = false"), null],
     [cfg("[updates]", "whats_new = false"), "missing"],
+    [cfg("[updates]", "whats_new = false", "release_notes = true"), "missing"],
     [cfg("[updates]", "whats_new = false", "check = false"), false],
     [cfg("[updates]", "whats_new = 1"), null],
     [cfg("[updates.whats_new]", "check = false"), null],
@@ -215,18 +226,60 @@ describe("rawUpdatesCheck", () => {
   });
 });
 
-describe("[updates] whats_new", () => {
+describe("[updates] release_notes (docs/specs/whats-new.md, decision 17)", () => {
   test("defaults to true, and false turns the message off", () => {
-    expect(mergeWithDefaults({}).updates.whatsNew).toBe(true);
-    const r = parseConfig(cfg("[updates]", "whats_new = false"));
+    expect(mergeWithDefaults({}).updates.releaseNotes).toBe(true);
+    const r = parseConfig(cfg("[updates]", "release_notes = false"));
     expect(r.errors).toEqual([]);
-    expect(r.config?.updates).toEqual({ check: true, whatsNew: false });
+    expect(r.warnings).toEqual([]);
+    expect(r.config?.updates).toEqual({ check: true, releaseNotes: false });
   });
 
   test("is a boolean", () => {
+    expect(problems(cfg("[updates]", "release_notes = 1"))).toEqual([
+      [3, "updates.release_notes", "expected a boolean, got an integer"],
+    ]);
+  });
+
+  test("whats_new, the older name, loads with a warning that names release_notes", () => {
+    for (const v of [false, true]) {
+      const r = parseConfig(cfg("[updates]", `whats_new = ${v}`));
+      expect(r.errors).toEqual([]);
+      expect(r.config?.updates).toEqual({ check: true, releaseNotes: v });
+      expect(r.warnings.map((w) => [w.line, w.path, w.message])).toEqual([
+        [
+          3,
+          "updates.whats_new",
+          '"whats_new" is the older name of "release_notes" and still works; rename it to release_notes',
+        ],
+      ]);
+    }
+  });
+
+  test("release_notes decides when both are set", () => {
+    const both = (a: boolean, b: boolean) =>
+      parseConfig(cfg("[updates]", `whats_new = ${a}`, `release_notes = ${b}`)).config?.updates
+        .releaseNotes;
+    expect(both(false, true)).toBe(true);
+    expect(both(true, false)).toBe(false);
+    expect(
+      parseConfig(cfg("[updates]", "release_notes = true", "whats_new = false")).config?.updates
+        .releaseNotes,
+    ).toBe(true);
+  });
+
+  test("a whats_new that is not a boolean is an error, as before", () => {
     expect(problems(cfg("[updates]", "whats_new = 1"))).toEqual([
       [3, "updates.whats_new", "expected a boolean, got an integer"],
     ]);
+    expect(problems(cfg("[updates]", 'whats_new = "no"'))).toEqual([
+      [3, "updates.whats_new", "expected a boolean, got a string"],
+    ]);
+  });
+
+  test("a near miss of either name is still an unknown key that fails the file", () => {
+    expect(parseConfig(cfg("[updates]", "release_note = false")).config).toBeNull();
+    expect(parseConfig(cfg("[updates]", "whats_nwe = false")).config).toBeNull();
   });
 });
 

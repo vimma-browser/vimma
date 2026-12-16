@@ -446,7 +446,7 @@ describe("mergeWithDefaults", () => {
       statusbar: { tab: true },
       tabs: { sleepAfter: 120, sleepOnLowMemory: true, closeLast: "picker", searchClosed: "last" },
       passwords: { save: true, fillOnLoad: true, manager: "auto", fillCommand: "" },
-      updates: { check: true, whatsNew: true },
+      updates: { check: true, releaseNotes: true },
       search: null,
       agent: {
         default: null,
