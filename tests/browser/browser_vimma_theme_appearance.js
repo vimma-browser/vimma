@@ -62,6 +62,10 @@ add_task(async function setup() {
   await IOUtils.makeDirectory(PathUtils.join(omarchyHome, ".local", "share", "omarchy"), {
     createAncestors: true,
   });
+  // Looked for under a HOME without Omarchy before the default source is set: on a machine with
+  // Omarchy, that source would otherwise read the machine's own theme, a check that can still be
+  // under way when the first task asserts that nothing was looked for.
+  await ThemeHost.detectOmarchy(plainHome);
   // browser.toml pins source=builtin for other tests; here the default source, and no explicit
   // Omarchy path (an explicit path is an opt-in, decision A1), so only detection decides.
   await SpecialPowers.pushPrefEnv({
@@ -72,16 +76,20 @@ add_task(async function setup() {
     ],
     clear: [["vimma.theme.omarchyPath"], [APPEARANCE_PREF]],
   });
+  Assert.equal(ThemeHost.status.source, "builtin", "the default source follows no real theme");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/");
   await focusContent(tab.linkedBrowser);
   registerCleanupFunction(async () => {
     ThemeHost.setConfig(DEFAULT_THEME);
     Services.prefs.clearUserPref(APPEARANCE_PREF);
-    await ThemeHost.detectOmarchy(realHome);
     while (gBrowser.tabs.length > 1) {
       gBrowser.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
     }
+    // browser.toml's source=builtin first, so that looking under the real HOME reads no theme;
+    // then every check of this file settles here rather than in the next test.
     await SpecialPowers.popPrefEnv();
+    await ThemeHost.detectOmarchy(realHome);
+    await ThemeHost.reload();
     await IOUtils.remove(root, { recursive: true });
   });
 });
