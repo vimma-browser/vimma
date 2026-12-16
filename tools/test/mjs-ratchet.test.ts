@@ -150,6 +150,7 @@ describe("the mochitests left as JavaScript (ADR-029, #2443)", () => {
       .filter(Boolean);
     const listed = readAllowlist(readFileSync(MOCHITEST_LIST, "utf8"));
     expect(listed.length).toBeGreaterThan(0);
+    expect(new Set(listed).size).toBe(listed.length);
     expect(mochitestRatchetErrors(tracked, listed)).toEqual([]);
     expect(listed).toEqual([...listed].sort());
   });

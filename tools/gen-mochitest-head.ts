@@ -4,14 +4,15 @@
 
 // Regenerates types/mochitest/head.d.ts: the global declarations of tests/browser's shared
 // helpers, emitted by tsc from their JSDoc, or from their annotations for a head file written as
-// head*.ts (docs/adr/029-mochitests-typescript-erased.md, decision 8). The harness loads head.js into every test's scope,
-// and a test loads a head_*.js file into its own with Services.scriptloader.loadSubScript, so a
-// test file uses their names without importing them; the type check of tests/ (tests/tsconfig.json)
-// sees them through this file. Every head file is declared to every test, which is wider than a
-// test that loads none of a head_*.js file sees at run time: such a test fails on the missing
-// name the first time it runs. tools/test/mochitest-head-types.test.ts fails when this file
-// drifts from the head files. A head file must stay a script: one that imports or exports is a
-// module, whose names are not global, and fails here.
+// head*.ts (docs/adr/029-mochitests-typescript-erased.md, decision 8). The harness loads head.js
+// into every test's scope, and a test loads a head_*.js file into its own with
+// Services.scriptloader.loadSubScript, so a test file uses their names without importing them;
+// the type check of tests/ (tests/tsconfig.json) sees them through this file. Every head file is
+// declared to every test, which is wider than a test that loads none of a head_*.js file sees at
+// run time: such a test fails on the missing name the first time it runs.
+// tools/test/mochitest-head-types.test.ts fails when this file drifts from the head files. A head
+// file must stay a script: one that imports or exports is a module, whose names are not global,
+// and fails here.
 //
 //   npm run gen-mochitest-head
 

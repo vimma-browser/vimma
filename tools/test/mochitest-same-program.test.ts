@@ -73,7 +73,7 @@ describe("programDifferences", () => {
     ]);
     const dropped = TS.replace(/add_task[\s\S]*\}\);\n/, "");
     expect(programDifferences(JS, dropped, FILE)).toEqual([
-      `${FILE}:1: the program differs from the .js at line 14`,
+      `${FILE}:12: the program differs from the .js at line 14`,
     ]);
   });
 
@@ -119,12 +119,14 @@ describe("sameProgramAt", () => {
     writeFileSync(join(root, T, "browser_vimma_x.ts"), TS);
     renameSync(join(root, T, "head.js"), join(root, T, "head.ts"));
     writeFileSync(join(root, T, "head.ts"), "function helper(): number {\n  return 1;\n}\n");
-    // A declaration file is no test, and a test that is new has nothing to compare with.
+    // A declaration file is no test, and a test that is new has nothing to compare with: it is
+    // listed, and is no problem.
     writeFileSync(join(root, T, "head.d.ts"), "declare function helper(): number;\n");
     writeFileSync(join(root, T, "browser_vimma_new.ts"), "const z: number = 1;\n");
     expect(sameProgramAt(root, "HEAD")).toEqual({
       files: 2,
-      problems: [`${T}/browser_vimma_new.ts: no ${T}/browser_vimma_new.js at HEAD to compare with`],
+      problems: [],
+      added: [`${T}/browser_vimma_new.ts`],
     });
     writeFileSync(join(root, T, "browser_vimma_x.ts"), TS.replace("t.n > 0", "t.n < 0"));
     expect(sameProgramAt(root, "HEAD").problems).toContain(
@@ -138,7 +140,7 @@ describe("sameProgramAt", () => {
     writeFileSync(join(root, T, "browser_vimma_y.ts"), TS);
     // A type that changes erases to the same program.
     writeFileSync(join(root, T, "browser_vimma_x.ts"), TS.replace("Promise<number>", "unknown"));
-    expect(sameProgramAt(root, "HEAD")).toEqual({ files: 2, problems: [] });
+    expect(sameProgramAt(root, "HEAD")).toEqual({ files: 2, problems: [], added: [] });
     writeFileSync(join(root, T, "browser_vimma_x.ts"), TS.replace("t.n > 0", "t.n < 0"));
     expect(sameProgramAt(root, "HEAD").problems).toEqual([
       `${T}/browser_vimma_x.ts:10: the program differs from the .ts at line 10`,
