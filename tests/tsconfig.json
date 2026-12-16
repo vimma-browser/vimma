@@ -8,8 +8,16 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "allowUnreachableCode": null,
-    "skipLibCheck": false
+    "skipLibCheck": false,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
   },
-  "include": ["browser/**/*.js", "e2e/**/*.js", "../types/*.d.ts", "../types/mochitest/*.d.ts"],
+  "include": [
+    "browser/**/*.js",
+    "browser/**/*.ts",
+    "e2e/**/*.js",
+    "../types/*.d.ts",
+    "../types/mochitest/*.d.ts"
+  ],
   "exclude": []
 }

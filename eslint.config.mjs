@@ -53,6 +53,7 @@ export default [
       "packages/vimma-core/src/**/*.ts",
       "packages/vimma-core/test/**/*.ts",
       "src/**/vimma/**/*.mts",
+      "tests/browser/**/*.ts",
       "*.config.ts",
     ],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: globals.node },
@@ -60,13 +61,15 @@ export default [
   {
     // tools/, vimma-core's modules (erased the same way by tools/sync-core.ts, #1246) and tests,
     // the browser modules written as .mts (erased by tools/sync-browser.ts,
-    // docs/specs/browser-typescript.md), and the repository-root configs written as TypeScript
-    // (vitest, commitlint)
+    // docs/specs/browser-typescript.md), the mochitests and head files written as .ts (erased by
+    // tools/sync-tests.ts, ADR-029; the tests/browser/** block below makes them scripts), and
+    // the repository-root configs written as TypeScript (vitest, commitlint)
     files: [
       "tools/**/*.ts",
       "packages/vimma-core/src/**/*.ts",
       "packages/vimma-core/test/**/*.ts",
       "src/**/vimma/**/*.mts",
+      "tests/browser/**/*.ts",
       "*.config.ts",
     ],
     languageOptions: { parser: erasedTypes },

@@ -37,16 +37,24 @@ const browserModule = (p: string) =>
   !/^(?:core|erased)\//.test(p.slice(VIMMA.length));
 
 /**
- * The TypeScript files outside the places ADR-025, ADR-027 and ADR-028 allow it: tools/, the root
- * configs, vimma-core's tests and modules (as `.ts` only, the one extension their tsconfigs,
- * eslint, Vitest and sync-core read), but not under vendor/, and the browser modules (as `.mts`
- * only, what sync-browser erases).
+ * A mochitest or head file written in TypeScript: `.ts` directly in tests/browser/, the files
+ * sync-tests erases (ADR-029, decision 1).
+ */
+const mochitest = (p: string) => /^tests\/browser\/[^/]+\.ts$/.test(p) && !p.endsWith(".d.ts");
+
+/**
+ * The TypeScript files outside the places ADR-025, ADR-027, ADR-028 and ADR-029 allow it: tools/,
+ * the root configs, vimma-core's tests and modules (as `.ts` only, the one extension their
+ * tsconfigs, eslint, Vitest and sync-core read), but not under vendor/, the browser modules (as
+ * `.mts` only, what sync-browser erases), and the mochitests (as `.ts` only, what sync-tests
+ * erases).
  */
 function outsideTypeScriptHomes(paths: string[]): string[] {
   return paths.filter(
     (p) =>
       !p.startsWith("tools/") &&
       !browserModule(p) &&
+      !mochitest(p) &&
       !(
         (p.startsWith(CORE_TESTS) || (p.startsWith(CORE_SRC) && !p.startsWith(CORE_VENDOR))) &&
         p.endsWith(".ts")
@@ -226,6 +234,36 @@ describe("TypeScript under tools/ (ADR-025)", () => {
       expect(enumMessages[0]).toMatchObject({ fatal: true, line: 1 });
     });
 
+    // ADR-029, decision 13: a mochitest or head file written as .ts is linted as the script the
+    // harness loads, with the mochitest globals, before any converts.
+    it("lints a mochitest written as .ts as a script with the harness's globals", async () => {
+      const path = "tests/browser/browser_vimma_sample.ts";
+      const code = [
+        'import type { T } from "./types.ts";',
+        "add_task(async function test_sample() {",
+        "  const unused: T | null = null;",
+        "  Assert.ok(gBrowser.tabs.length > 0, String(notDefined));",
+        "});",
+        "",
+      ].join("\n");
+      const messages = await lint(code, path);
+      expect(messages.map((m) => [m.ruleId, m.line, m.fatal ?? false])).toEqual([
+        ["no-unused-vars", 3, false],
+        ["no-undef", 4, false],
+      ]);
+      // A value import makes a module, which the harness cannot load as a script.
+      const imported = await lint('import { a } from "./a.mjs";\nvoid a;\n', path);
+      expect(imported).toHaveLength(1);
+      expect(imported[0]).toMatchObject({ fatal: true, line: 1 });
+      const enumMessages = await lint("enum E {\n  A,\n}\n", "tests/browser/head_vimma_x.ts");
+      expect(enumMessages).toHaveLength(1);
+      expect(enumMessages[0]).toMatchObject({
+        fatal: true,
+        line: 1,
+        message: expect.stringMatching(/enum is not supported in strip-only mode/),
+      });
+    });
+
     it("leaves vimma/erased/ out: sync-browser's copies, linted at their .mts source", async () => {
       expect(
         await eslint.isPathIgnored(`${ROOT}src/browser/base/content/vimma/erased/start/a.mjs`),
@@ -380,6 +418,26 @@ describe("TypeScript under tools/ (ADR-025)", () => {
       `${V}core/keys.mts`,
       `${V}erased/start/start.mts`,
       "src/browser/themes/shared/vimma/x.mts",
+    ]);
+  });
+
+  // ADR-029, decision 1: a test and a head file are `.ts`, never `.mts` (they load as scripts), in
+  // tests/browser/ itself, where browser.toml and the harness find them.
+  it("lets a mochitest's .ts through in tests/browser/, but not a .mts or one elsewhere", () => {
+    expect(
+      outsideTypeScriptHomes([
+        "tests/browser/browser_vimma_x.ts",
+        "tests/browser/head_vimma_x.ts",
+        "tests/browser/browser_vimma_x.mts",
+        "tests/browser/head.d.ts",
+        "tests/browser/sub/browser_vimma_y.ts",
+        "tests/e2e/x.ts",
+      ]),
+    ).toEqual([
+      "tests/browser/browser_vimma_x.mts",
+      "tests/browser/head.d.ts",
+      "tests/browser/sub/browser_vimma_y.ts",
+      "tests/e2e/x.ts",
     ]);
   });
 
