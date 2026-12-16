@@ -420,7 +420,7 @@ function use(path: string, text: string, left: ConfigError[] = []): boolean {
     previous: updates,
   });
   VimmaUpdates.configure(updates);
-  WhatsNew.configure({ whatsNew: active.config.updates.whatsNew });
+  WhatsNew.configure({ releaseNotes: active.config.updates.releaseNotes });
   report(path, r.errors, previous !== null, [...r.warnings, ...(r.errors.length ? [] : left)]);
   return r.errors.length === 0;
 }
@@ -612,7 +612,7 @@ function refuse(path: string, message: string) {
   // An unreadable config.toml may say `[updates] check = false`: hold checks off.
   updates = { check: false, held: true };
   VimmaUpdates.configure(updates);
-  WhatsNew.configure({ whatsNew: active.config.updates.whatsNew });
+  WhatsNew.configure({ releaseNotes: active.config.updates.releaseNotes });
   report(path, list, previous !== null);
 }
 

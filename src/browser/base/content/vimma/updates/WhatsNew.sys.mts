@@ -4,11 +4,11 @@
 
 // What's new after an update (docs/specs/whats-new.md): the seen version and the bundled notes, for
 // `:whatsnew` (host/whats-new-ops.mjs), its page (about/whats-new.mjs) and the message after an
-// update (host/update-ui.mts), which alone waits for its feature pref (decisions 13 and 16). The
-// rules are core's (core/whats-new.mjs, decision 6); this brings the prefs, the setting and the build's files. The notes come from the
-// build (tools/whats-new), never from the network (decision 3).
+// update (host/update-ui.mts). The rules are core's (core/whats-new.mjs, decision 6); this brings
+// the prefs, the setting and the build's files. The notes come from the build (tools/whats-new),
+// never from the network (decision 3).
 
-import { FEATURE_PREF, SEEN_PREF, whatsNewPage, whatsNewStart } from "../core/whats-new.mjs";
+import { SEEN_PREF, whatsNewPage, whatsNewStart } from "../core/whats-new.mjs";
 import type { BundledNotes, BundledRelease } from "../core/whats-new.mjs";
 import { VimmaUpdates } from "./VimmaUpdates.sys.mjs";
 
@@ -45,7 +45,7 @@ export type WhatsNewData = {
 // it first.
 let seenAtStart: string | null = null;
 
-// `[updates] whats_new` of the config in force (ConfigHost), null before its first read: the
+// `[updates] release_notes` of the config in force (ConfigHost), null before its first read: the
 // session's decision waits for it, so that a file that turns the message off is read first.
 let enabled: boolean | null = null;
 // The session's decision, taken once (whatsNewStart), and the message it left to show, if any.
@@ -126,15 +126,6 @@ async function readNotes(): Promise<BundledNotes | null> {
 }
 
 export const WhatsNew = {
-  /**
-   * Whether the message after an update may show: only its feature pref holds it back, while
-   * `:whatsnew` and its page are always there (decision 16). Read at each call, so that turning
-   * the pref on or off applies at once.
-   */
-  get messageOn(): boolean {
-    return Services.prefs.getBoolPref(FEATURE_PREF, false);
-  },
-
   /** Vimma's version, never Firefox's. */
   get running(): string {
     return (
@@ -149,13 +140,14 @@ export const WhatsNew = {
   },
 
   /**
-   * `[updates] whats_new` of the config in force, after each read of config.toml. Turned off
-   * while a message waits, the message is recorded instead (behaviour 7).
+   * `[updates] release_notes` of the config in force (or `whats_new`, its older name), after each
+   * read of config.toml. Turned off while a message waits, the message is recorded instead
+   * (behaviour 7).
    */
-  configure({ whatsNew }: { whatsNew: boolean }): void {
-    if (enabled === whatsNew) return;
-    enabled = whatsNew;
-    if (!whatsNew && due !== null) {
+  configure({ releaseNotes }: { releaseNotes: boolean }): void {
+    if (enabled === releaseNotes) return;
+    enabled = releaseNotes;
+    if (!releaseNotes && due !== null) {
       due = null;
       this.record();
     }
@@ -164,11 +156,11 @@ export const WhatsNew = {
 
   /**
    * The message after an update that waits to be shown, or null (behaviour 3). The first call
-   * with the feature on and config.toml read takes the session's decision, which listeners hear
+   * once config.toml is read takes the session's decision, which listeners hear
    * of once it is taken. A message is dropped once `:whatsnew` has recorded the running version.
    */
   message(): string | null {
-    if (!this.messageOn || enabled === null) return null;
+    if (enabled === null) return null;
     if (!decision) {
       const at = generation;
       decision = decide()

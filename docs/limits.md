@@ -157,7 +157,7 @@ the [user guide](guide.md); planned work is on the
   The tarball's updater downloads complete updates only (no partial MARs).
 - `:whatsnew` carries the notes of the newest 20 releases; when the releases since you last
   looked go further back, the page links to the full changelog on GitHub. A link written in a
-  note shows as its text. No message after an update points to it yet.
+  note shows as its text.
 - No download reputation: Google's download lists and file checks are open only to Mozilla's own
   key, so "Block dangerous downloads" adds nothing beyond the Safe Browsing site lists.
 - No crash reporter: Vimma sends nothing; a crash leaves whatever record the system keeps (a core
