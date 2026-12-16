@@ -14,10 +14,10 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global installShop, signInShop, openShop, shopCall, addShopTask, shopAgentContainer,
-   withShopRecording, showShopTab, startShopRecording, shopStatusText, shopNoticeText,
-   shopPromptText, typeShopCommand, untilShopStopped, SHOP_PAGE
-   -- from head_vimma_api_record.js */
+   withShopRecording, showShopTab, startShopRecording, shopStatusText, untilShopStopped,
+   SHOP_PAGE -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
 
@@ -50,9 +50,6 @@ const STARTED =
   "recording shop on example.com: reload the page, then do what agents will do there " +
   "(search, open a product, add one to the basket) · :api record stop when done";
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 /**
  * A tab of the agent workspace on `url`, loaded or failed to load, closed after the task.
  * @param {string} url
@@ -63,7 +60,7 @@ async function agentTabOn(url) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   registerCleanupFunction(() => tab.isConnected && BrowserTestUtils.removeTab(tab));
-  await until(
+  await waitUntil(
     () =>
       tab.linkedBrowser.currentURI?.spec === url &&
       !tab.linkedBrowser.webProgress?.isLoadingDocument,
@@ -93,12 +90,12 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
     const elsewhere =
       "this tab is not in the agent workspace. :ws agent, open the site there, then record";
     Assert.equal(refusal(), elsewhere, "a tab of the user's own workspace");
-    await typeShopCommand("api record shop");
-    await until(() => shopNoticeText() === `api record: ${elsewhere}`, "the command says why");
-    Assert.equal(shopPromptText(), "", "and asks nothing");
-    await typeShopCommand("api record");
-    await until(() => shopNoticeText() === `api record: ${elsewhere}`, "also without a name");
-    Assert.equal(shopPromptText(), "", "and asks nothing without a name either");
+    await runCommandLine("api record shop");
+    await waitUntil(() => shownNoticeText() === `api record: ${elsewhere}`, "the command says why");
+    Assert.equal(shownPromptText(), "", "and asks nothing");
+    await runCommandLine("api record");
+    await waitUntil(() => shownNoticeText() === `api record: ${elsewhere}`, "also without a name");
+    Assert.equal(shownPromptText(), "", "and asks nothing without a name either");
 
     await showShopTab(shop);
     Assert.deepEqual(
@@ -184,9 +181,9 @@ addShopTask(async function each_refusal_says_why_before_any_question() {
     await SpecialPowers.pushPrefEnv({ set: [[MCP_ENABLED_PREF, false]] });
     await VimmaControl.settled();
     Assert.equal(refusal(), "MCP is off: :mcp on, then record", "MCP off");
-    await typeShopCommand("api record shop");
-    await until(
-      () => shopNoticeText().includes("MCP is off: :mcp on, then record"),
+    await runCommandLine("api record shop");
+    await waitUntil(
+      () => shownNoticeText().includes("MCP is off: :mcp on, then record"),
       "the command says that MCP is off",
     );
     await SpecialPowers.popPrefEnv();
@@ -205,43 +202,43 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
     const shop = await openShop();
     await showShopTab(shop);
 
-    await typeShopCommand("api record shop");
-    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
-    Assert.equal(shopPromptText().trim(), QUESTION, "behaviour 2's words");
+    await runCommandLine("api record shop");
+    await waitUntil(() => shownPromptText().includes("Record example.com"), "the question shows");
+    Assert.equal(shownPromptText(), QUESTION, "behaviour 2's words");
     EventUtils.synthesizeKey("n");
-    await until(() => shopNoticeText() === "shop: not recorded", "n records nothing");
+    await waitUntil(() => shownNoticeText() === "shop: not recorded", "n records nothing");
     Assert.strictEqual(ApiRecorder.running, null, "no recording runs");
 
-    await typeShopCommand("api record shop");
-    await until(() => shopPromptText().includes("Record example.com"), "asked again");
+    await runCommandLine("api record shop");
+    await waitUntil(() => shownPromptText().includes("Record example.com"), "asked again");
     EventUtils.synthesizeKey("y");
-    await until(() => shopNoticeText() === STARTED, "y starts the recording");
+    await waitUntil(() => shownNoticeText() === STARTED, "y starts the recording");
     Assert.equal(ApiRecorder.running?.name, "shop", "it runs");
     Assert.equal(ApiRecorder.running?.site, "example.com", "on the tab's site");
-    await until(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
+    await waitUntil(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
 
     await shopCall(shop, "product", [1]);
     await shopCall(shop, "search", ["oat"]);
     await shopCall(shop, "basket");
-    await until(
+    await waitUntil(
       () => shopStatusText().includes("● rec shop 3 seen"),
       "the mark counts the operations seen",
     );
     const other = await BrowserTestUtils.openNewBrowserWindow();
-    await until(() => shopStatusText(other).includes("● rec shop 3"), "in every window");
+    await waitUntil(() => shopStatusText(other).includes("● rec shop 3"), "in every window");
     await BrowserTestUtils.closeWindow(other);
     Assert.deepEqual(ApiRecorder.status(), { name: "shop", count: 3 }, "status()");
 
-    await typeShopCommand("api record stop");
-    await until(
+    await runCommandLine("api record stop");
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "recording shop stopped: 3 operations seen · not kept yet: ask an agent to use shop, " +
           "or pick them in :api (Enter, p) · it waits 7 days",
       "the stop says what it saw",
     );
-    await until(() => !shopStatusText().includes("● rec"), "the mark goes");
-    await until(
+    await waitUntil(() => !shopStatusText().includes("● rec"), "the mark goes");
+    await waitUntil(
       () => shopStatusText().includes("○ shop not kept"),
       "a quiet mark says the recording waits to be kept",
     );
@@ -253,20 +250,20 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
       "the seen operations",
     );
 
-    await typeShopCommand("api record stop");
-    await until(
-      () => shopNoticeText() === "api record: no recording runs",
+    await runCommandLine("api record stop");
+    await waitUntil(
+      () => shownNoticeText() === "api record: no recording runs",
       "a stop without a recording says so",
     );
 
     // A new recording of the name replaces its seen list (behaviour 14); while it runs, its
     // running mark stands for it.
     await startShopRecording(shop);
-    await until(() => !shopStatusText().includes("○ shop not kept"), "one mark for the name");
+    await waitUntil(() => !shopStatusText().includes("○ shop not kept"), "one mark for the name");
     await shopCall(shop, "session");
-    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
     ApiRecorder.stop();
-    await until(() => shopStatusText().includes("○ shop not kept"), "it waits to be kept");
+    await waitUntil(() => shopStatusText().includes("○ shop not kept"), "it waits to be kept");
     Assert.deepEqual(
       ApiRecorder.seen("shop")?.description.operations.map((op) => op.id),
       ["get-api-session"],
@@ -274,17 +271,20 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
     );
     // Forgotten, as `:api remove` forgets it, it has no mark.
     ApiRecorder.forget("shop");
-    await until(() => !shopStatusText().includes("not kept"), "a forgotten recording has no mark");
+    await waitUntil(
+      () => !shopStatusText().includes("not kept"),
+      "a forgotten recording has no mark",
+    );
 
     // Decision 72: a recording that saw nothing leaves nothing: no seen list, no mark, no
     // waiting file, and its stop says so.
     await startShopRecording(shop);
-    await typeShopCommand("api record stop");
-    await until(
-      () => shopNoticeText() === "recording shop stopped: no operation seen · nothing to keep",
+    await runCommandLine("api record stop");
+    await waitUntil(
+      () => shownNoticeText() === "recording shop stopped: no operation seen · nothing to keep",
       "the stop says there is nothing to keep",
     );
-    await until(() => !shopStatusText().includes("● rec"), "the running mark goes");
+    await waitUntil(() => !shopStatusText().includes("● rec"), "the running mark goes");
     Assert.equal(ApiRecorder.seen("shop"), null, "no seen list");
     Assert.ok(!shopStatusText().includes("not kept"), "no mark of a recording that waits");
     await ApiRecorder.saved();
@@ -299,13 +299,13 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
     // stop that saw nothing neither counts its operations nor offers to keep them.
     await startShopRecording(shop);
     await shopCall(shop, "session");
-    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
     ApiRecorder.stop();
-    await until(() => shopStatusText().includes("○ shop not kept"), "the earlier list waits");
+    await waitUntil(() => shopStatusText().includes("○ shop not kept"), "the earlier list waits");
     await startShopRecording(shop);
-    await typeShopCommand("api record stop");
-    await until(
-      () => shopNoticeText() === "recording shop stopped: no operation seen · nothing to keep",
+    await runCommandLine("api record stop");
+    await waitUntil(
+      () => shownNoticeText() === "recording shop stopped: no operation seen · nothing to keep",
       "the empty stop says so, not the earlier list's count",
     );
     Assert.deepEqual(
@@ -313,7 +313,7 @@ addShopTask(async function the_question_the_mark_and_the_stop() {
       ["get-api-session"],
       "the earlier list stays",
     );
-    await until(() => shopStatusText().includes("○ shop not kept"), "with its mark");
+    await waitUntil(() => shopStatusText().includes("○ shop not kept"), "with its mark");
     ApiRecorder.forget("shop");
   });
 });
@@ -325,17 +325,17 @@ addShopTask(async function no_name_records_under_the_sites_name() {
   await withShopRecording("", async () => {
     const shop = await openShop();
     await showShopTab(shop);
-    await typeShopCommand("api record");
-    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    await runCommandLine("api record");
+    await waitUntil(() => shownPromptText().includes("Record example.com"), "the question shows");
     Assert.equal(
-      shopPromptText().trim(),
+      shownPromptText(),
       `Record example.com as "example"? ${SENTENCES}   y record · n no`,
       "the name from the site",
     );
     EventUtils.synthesizeKey("y");
-    await until(() => ApiRecorder.running?.name === "example", "it records as example");
-    await until(
-      () => shopNoticeText() === STARTED.replace("recording shop", "recording example"),
+    await waitUntil(() => ApiRecorder.running?.name === "example", "it records as example");
+    await waitUntil(
+      () => shownNoticeText() === STARTED.replace("recording shop", "recording example"),
       "the start's notice names it",
     );
     ApiRecorder.stop();
@@ -353,18 +353,18 @@ async function stopsWith(reason, words, stopIt, back) {
   const shop = await openShop();
   await startShopRecording(shop);
   await shopCall(shop, "product", [1]);
-  await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+  await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
   await stopIt(shop);
-  await until(() => !ApiRecorder.running, `${reason}: the recording stopped`);
-  await until(
+  await waitUntil(() => !ApiRecorder.running, `${reason}: the recording stopped`);
+  await waitUntil(
     () =>
-      shopNoticeText() ===
+      shownNoticeText() ===
       `recording shop stopped, ${words}: 1 operation seen · not kept yet: ask an agent to use ` +
         "shop, or pick them in :api (Enter, p) · it waits 7 days",
     `${reason}: the notice names the reason`,
   );
   Assert.equal(ApiRecorder.seen("shop")?.reason, reason, `${reason}: kept with its reason`);
-  await until(() => !shopStatusText().includes("● rec"), `${reason}: the mark goes`);
+  await waitUntil(() => !shopStatusText().includes("● rec"), `${reason}: the mark goes`);
 }
 
 // Behaviour 4: every stop but the command's names its reason.
@@ -431,14 +431,14 @@ addShopTask(async function the_caps_stop_a_recording() {
       // A reply that is not JSON is not observed, so it counts towards no cap.
       await shopCall(shop, "notice");
       for (let i = 1; i <= 9; i++) await shopCall(shop, "product", [i]);
-      await until(() => ApiRecorder.status()?.count === 1, "nine reads of one operation");
+      await waitUntil(() => ApiRecorder.status()?.count === 1, "nine reads of one operation");
       Assert.ok(ApiRecorder.running, "nine observed requests: still running");
       await shopCall(shop, "search", ["rye"]);
       const seen = await untilShopStopped();
       Assert.equal(seen.reason, "requests", "the tenth observed request stopped it");
-      await until(
+      await waitUntil(
         () =>
-          shopNoticeText() ===
+          shownNoticeText() ===
           "recording shop stopped, it observed 10 requests ([mcp] record_max_requests): " +
             "2 operations seen · not kept yet: ask an agent to use shop, or pick them in :api " +
             "(Enter, p) · it waits 7 days",
@@ -456,10 +456,10 @@ addShopTask(async function the_caps_stop_a_recording() {
     ApiRecorder.limits.minuteMs = 300;
     const shop = await openShop();
     await startShopRecording(shop);
-    await until(() => !ApiRecorder.running, "the time cap stops it");
-    await until(
+    await waitUntil(() => !ApiRecorder.running, "the time cap stops it");
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "recording shop stopped, it ran 2 minutes ([mcp] record_max_minutes): no operation " +
           "seen · nothing to keep",
       "the notice names the cap",

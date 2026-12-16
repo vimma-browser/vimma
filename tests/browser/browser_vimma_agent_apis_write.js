@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 
@@ -50,7 +50,6 @@ const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const SERVICE_BASE = DIR.replace(/\/$/, "");
 const SERVICE_URL = `${SERVICE_BASE}/file_vimma_agent_apis_service.sjs`;
 const SERVICE_ENTRY = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
-const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
   for (const p of Services.perms.all) {
@@ -59,10 +58,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
  * A throwaway config folder with the services of `apis` as files of apis/, in force for `task`
@@ -115,7 +110,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -170,8 +165,8 @@ add_task(async function a_write_asks_under_a_grant_with_method_address_and_body(
     AgentGate.answer(q.id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.result?.status, 200);
-    await until(
-      () => noticeText().includes("allowed sending the request to POST example.com"),
+    await waitUntil(
+      () => shownNoticeText().includes("allowed sending the request to POST example.com"),
       "the yes's notice says where the request goes",
     );
     // A DELETE without a body asks too, and says it has none.
@@ -349,11 +344,11 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
     /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
   const viewOpen = () => view()?.hidden === false;
   await withApis(SERVICE_ENTRY, async () => {
-    await focusContent(gBrowser.selectedBrowser);
-    EventUtils.synthesizeKey(":", { shiftKey: true });
-    EventUtils.sendString("mcp request");
-    EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText() === "mcp: no agent question is waiting", "nothing waits yet");
+    await runCommandLine("mcp request");
+    await waitUntil(
+      () => shownNoticeText() === "mcp: no agent question is waiting",
+      "nothing waits yet",
+    );
     const c = await agentClient();
     const note = "n".repeat(120);
     const body = { name: "Rex\u200b", note, tags: [{ id: 1, name: "dog" }] };
@@ -367,12 +362,12 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
       "the question cuts the long value",
     );
     AgentUi.answer(window);
-    await until(() => line()?.hidden === false, "the question line opens");
+    await waitUntil(() => line()?.hidden === false, "the question line opens");
     EventUtils.synthesizeKey(":", { shiftKey: true });
-    await until(() => line()?.hidden !== false, "':' sends the line back to waiting");
+    await waitUntil(() => line()?.hidden !== false, "':' sends the line back to waiting");
     EventUtils.sendString("mcp request");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(viewOpen, "the request opens");
+    await waitUntil(viewOpen, "the request opens");
     const shown = /** @type {HTMLElement} */ (view());
     Assert.equal(
       shown.querySelector(".vimma-request-view-title")?.textContent,
@@ -402,7 +397,7 @@ add_task(async function mcp_request_shows_the_waiting_write_whole() {
       "the question still waits, unanswered",
     );
     EventUtils.synthesizeKey("q");
-    await until(() => !viewOpen(), "q closes the view");
+    await waitUntil(() => !viewOpen(), "q closes the view");
     Assert.equal(AgentGate.waiting.length, 1, "the question still waits");
     AgentGate.answer(q.id, { kind: "deny" });
     Assert.equal((await c.response(id)).error?.reason, "user");
@@ -419,24 +414,16 @@ add_task(async function the_request_view_follows_its_question_and_stays_out_of_p
   const view = () =>
     /** @type {HTMLElement | null} */ (document.getElementById("vimma-request-view"));
   const viewOpen = () => view()?.hidden === false;
-  /** @param {string} line @param {BrowserWindow} win */
-  const run = async (line, win) => {
-    if (win === window) await focusContent(win.gBrowser.selectedBrowser);
-    else await SimpleTest.promiseFocus(win.gBrowser.selectedBrowser);
-    EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-    EventUtils.sendString(line, win);
-    EventUtils.synthesizeKey("KEY_Enter", {}, win);
-  };
   await withApis(SERVICE_ENTRY, async () => {
     const c = await agentClient();
     // A read waits first: the line shows it, so there is no write to show.
     const readId = c.request("agent-api-call", { service: "fixture", operation: "listPets" });
     const read = await question();
     const writeId = c.request("agent-api-call", ADD);
-    await until(() => AgentGate.waiting.length === 2, "the write waits behind the read");
-    await run("mcp request", window);
-    await until(
-      () => noticeText() === "mcp: the waiting question has no text to show",
+    await waitUntil(() => AgentGate.waiting.length === 2, "the write waits behind the read");
+    await runCommandLine("mcp request");
+    await waitUntil(
+      () => shownNoticeText() === "mcp: the waiting question has no text to show",
       "only the question the line shows",
     );
     Assert.ok(!viewOpen());
@@ -445,23 +432,24 @@ add_task(async function the_request_view_follows_its_question_and_stays_out_of_p
     const write = await question();
     const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
     try {
-      await run("mcp request", priv);
-      await until(
-        () =>
-          (priv.document.getElementById(NOTICE_ID)?.textContent ?? "") ===
-          "mcp: agent requests are shown in a normal window",
+      await runCommandLine("mcp request", priv);
+      await waitUntil(
+        () => shownNoticeText(priv) === "mcp: agent requests are shown in a normal window",
         "refused in a private window",
       );
       Assert.ok(priv.document.getElementById("vimma-request-view")?.hidden !== false);
     } finally {
       await BrowserTestUtils.closeWindow(priv);
     }
-    await run("mcp request", window);
-    await until(viewOpen, "the write's view opens");
+    await runCommandLine("mcp request");
+    await waitUntil(viewOpen, "the write's view opens");
     // Its question ends while the view is open, as a timeout or a withdrawn call would end it.
     AgentGate.answer(write.id, { kind: "deny" });
-    await until(() => !viewOpen(), "the view closes with its question");
-    await until(() => noticeText() === "mcp: that question is no longer waiting", "and says why");
+    await waitUntil(() => !viewOpen(), "the view closes with its question");
+    await waitUntil(
+      () => shownNoticeText() === "mcp: that question is no longer waiting",
+      "and says why",
+    );
     Assert.equal((await c.response(writeId)).error?.reason, "user");
     Assert.equal(await calls(), 0);
     c.close();

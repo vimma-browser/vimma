@@ -13,7 +13,8 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global vimmaStateOf, waitUntil, runCommandLine, shownNoticeText,
+   shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion, readApisFolder, writeApis -- from head_vimma_apis.js */
 
@@ -54,7 +55,6 @@ const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
 const PROPOSED = { spec: SPEC, base: BASE, purpose: "list the pets" };
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
-const NOTICE_ID = "vimma-notice";
 const TOKEN = "vimma-folder-test-token-7f3a";
 
 /** @param {string} name @param {string} [more] */
@@ -69,9 +69,6 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const statusText = () => document.getElementById("vimma-statusbar")?.textContent ?? "";
 /** @param {string} path */
 const exists = (path) => IOUtils.exists(path);
@@ -113,34 +110,17 @@ async function withApis(apis, task) {
   }
 }
 
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
-}
-
 /** The list's dialog. */
 const listDialog = () =>
   /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
 /** The list's rows' text, one string a row. */
 const listRows = () =>
   [...(listDialog()?.querySelectorAll(".vimma-picker-row") ?? [])].map((r) => r.textContent ?? "");
-/** The question line's text. */
-const promptText = () => document.getElementById("vimma-rename")?.textContent ?? "";
 
 /** Opens `:api list` and waits for its rows. @param {number} rows */
 async function openList(rows) {
-  await runCommand("api list");
-  await until(() => listDialog()?.open && listRows().length === rows, "the list opens");
+  await runCommandLine("api list");
+  await waitUntil(() => listDialog()?.open && listRows().length === rows, "the list opens");
 }
 
 /** An agent connection after its hello, with MCP on. */
@@ -155,7 +135,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -214,7 +194,7 @@ add_task(async function an_error_in_one_file_leaves_the_other_services_in_force(
         ApiHost.statusErrors.map((e) => [e.file, e.line]),
         [["apis/two.toml", 2]],
       );
-      await until(
+      await waitUntil(
         () => statusText().includes("apis/two.toml:2"),
         "the status bar names the file and line",
       );
@@ -228,7 +208,7 @@ add_task(async function an_error_in_one_file_leaves_the_other_services_in_force(
         ApiHost.statusErrors.map((e) => `${e.file}: ${e.message}`),
         ["apis: 2 files with errors · :api"],
       );
-      await until(
+      await waitUntil(
         () => statusText().includes("apis: 2 files with errors · :api"),
         "one segment for several files",
       );
@@ -261,7 +241,7 @@ add_task(async function a_removed_file_removes_its_service_and_its_index() {
       ApiHost.services.map((s) => s.name),
       ["two"],
     );
-    await until(
+    await waitUntil(
       async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 0,
       "its index is deleted",
     );
@@ -299,7 +279,11 @@ add_task(async function a_kept_proposal_creates_its_own_file_and_never_replaces_
     Assert.equal(await modeOf(file), "600", "the file is 0600");
     Assert.equal(await modeOf(folder), "700", "the folder Vimma made is 0700");
     Assert.equal(ApiHost.service("pets")?.proposed, true, "in force, marked proposed");
-    Assert.equal(noticeText().includes("new API file"), false, "a file Vimma wrote is not said");
+    Assert.equal(
+      shownNoticeText().includes("new API file"),
+      false,
+      "a file Vimma wrote is not said",
+    );
 
     // A file of that name, made while the question waited, is never replaced.
     const again = { ...PROPOSED, name: "cats" };
@@ -406,10 +390,10 @@ add_task(async function a_poll_in_flight_says_nothing_of_vimmas_own_writes() {
 
       await pollInFlight();
       const removed = await newFileNotices(async () => {
-        await runCommand("api remove one");
-        await until(() => promptText().includes("remove API one?"), "it asks");
+        await runCommandLine("api remove one");
+        await waitUntil(() => shownPromptText().includes("remove API one?"), "it asks");
         EventUtils.synthesizeKey("y", {});
-        await until(() => noticeText().includes("one: removed"), "removed");
+        await waitUntil(() => shownNoticeText().includes("one: removed"), "removed");
         await ConfigHost.reload();
       });
       Assert.deepEqual(removed, [], "the file moved aside is not said");
@@ -417,8 +401,8 @@ add_task(async function a_poll_in_flight_says_nothing_of_vimmas_own_writes() {
 
       await pollInFlight();
       const restored = await newFileNotices(async () => {
-        await runCommand("api restore one");
-        await until(() => noticeText().includes("one: restored"), "restored");
+        await runCommandLine("api restore one");
+        await waitUntil(() => shownNoticeText().includes("one: restored"), "restored");
         await ConfigHost.reload();
       });
       Assert.deepEqual(restored, [], "the file brought back is not said");
@@ -500,12 +484,12 @@ add_task(async function api_list_shows_every_file_a_proposed_one_and_a_broken_on
       Assert.stringContains(rows[2], "kept");
       Assert.stringContains(rows[2], "apis/two.toml");
       EventUtils.synthesizeKey("KEY_Escape", {});
-      await until(() => !listDialog()?.open, "Esc closes it");
+      await waitUntil(() => !listDialog()?.open, "Esc closes it");
       // Plain `:api` is the same list.
-      await runCommand("api");
-      await until(() => listDialog()?.open && listRows().length === 3, ":api opens it");
+      await runCommandLine("api");
+      await waitUntil(() => listDialog()?.open && listRows().length === 3, ":api opens it");
       EventUtils.synthesizeKey("q", {});
-      await until(() => !listDialog()?.open, "q closes it");
+      await waitUntil(() => !listDialog()?.open, "q closes it");
     },
   );
 });
@@ -520,18 +504,18 @@ add_task(async function d_in_the_list_asks_and_y_removes_the_file_and_forgets_it
       Assert.ok(await ApiHost.hasToken("gh"), "a token is stored");
       await openList(2);
       EventUtils.synthesizeKey("d", {});
-      await until(() => promptText().includes("remove API gh?"), "d asks");
-      Assert.stringContains(promptText(), "apis/gh.toml is moved aside");
-      Assert.stringContains(promptText(), "must be entered again after a restore");
+      await waitUntil(() => shownPromptText().includes("remove API gh?"), "d asks");
+      Assert.stringContains(shownPromptText(), "apis/gh.toml is moved aside");
+      Assert.stringContains(shownPromptText(), "must be entered again after a restore");
       EventUtils.synthesizeKey("n", {});
-      await until(() => listDialog()?.open && listRows().length === 2, "n: the list again");
+      await waitUntil(() => listDialog()?.open && listRows().length === 2, "n: the list again");
       Assert.ok(await exists(PathUtils.join(folder, "gh.toml")), "n keeps the file");
       Assert.ok(await ApiHost.hasToken("gh"), "and the token");
 
       EventUtils.synthesizeKey("d", {});
-      await until(() => promptText().includes("remove API gh?"), "d asks again");
+      await waitUntil(() => shownPromptText().includes("remove API gh?"), "d asks again");
       EventUtils.synthesizeKey("y", {});
-      await until(() => listDialog()?.open && listRows().length === 1, "the list updates");
+      await waitUntil(() => listDialog()?.open && listRows().length === 1, "the list updates");
       Assert.ok(!(await exists(PathUtils.join(folder, "gh.toml"))), "the file is gone");
       Assert.ok(await exists(PathUtils.join(folder, "gh.toml.removed")), "moved aside");
       Assert.ok(!(await ApiHost.hasToken("gh")), "the token is forgotten");
@@ -539,7 +523,7 @@ add_task(async function d_in_the_list_asks_and_y_removes_the_file_and_forgets_it
         ApiHost.services.map((s) => s.name),
         ["two"],
       );
-      await until(() => noticeText().includes("gh: removed"), "a notice says so");
+      await waitUntil(() => shownNoticeText().includes("gh: removed"), "a notice says so");
       EventUtils.synthesizeKey("KEY_Escape", {});
     });
   } finally {
@@ -556,13 +540,16 @@ add_task(async function api_remove_and_restore_move_the_file_and_its_description
       await IOUtils.writeUTF8(PathUtils.join(folder, "one.json"), "{}");
       await IOUtils.writeUTF8(PathUtils.join(folder, "other.json"), "{}");
       await ConfigHost.reload();
-      await runCommand("api remove nope");
-      await until(() => noticeText().includes("no service nope in apis/: one"), "names listed");
-      await runCommand("api remove one");
-      await until(() => promptText().includes("remove API one?"), "it asks");
-      Assert.stringContains(promptText(), "apis/one.toml and apis/one.json are moved aside");
+      await runCommandLine("api remove nope");
+      await waitUntil(
+        () => shownNoticeText().includes("no service nope in apis/: one"),
+        "names listed",
+      );
+      await runCommandLine("api remove one");
+      await waitUntil(() => shownPromptText().includes("remove API one?"), "it asks");
+      Assert.stringContains(shownPromptText(), "apis/one.toml and apis/one.json are moved aside");
       EventUtils.synthesizeKey("y", {});
-      await until(() => !ApiHost.service("one"), "removed");
+      await waitUntil(() => !ApiHost.service("one"), "removed");
       Assert.deepEqual(
         (await IOUtils.getChildren(folder)).map((p) => PathUtils.filename(p)).sort(),
         ["one.json.removed", "one.toml.removed", "other.json"],
@@ -571,11 +558,14 @@ add_task(async function api_remove_and_restore_move_the_file_and_its_description
       Assert.deepEqual(ApiHost.removedNames, ["one"], "restore completes it");
 
       // Removed again after a restore, the first copies stay: a second number is taken.
-      await runCommand("api restore one");
-      await until(() => !!ApiHost.service("one"), "restored");
+      await runCommandLine("api restore one");
+      await waitUntil(() => !!ApiHost.service("one"), "restored");
       Assert.ok(await exists(PathUtils.join(folder, "one.json")), "with its description");
-      await runCommand("api restore one");
-      await until(() => noticeText().includes("is there; nothing was restored"), "never over");
+      await runCommandLine("api restore one");
+      await waitUntil(
+        () => shownNoticeText().includes("is there; nothing was restored"),
+        "never over",
+      );
     },
   );
 });
@@ -585,18 +575,17 @@ add_task(async function a_new_file_vimma_did_not_write_is_said_once() {
   await withApis(null, async ({ dir, folder }) => {
     await writeApis(dir, service("synced"));
     await ConfigHost.reload();
-    await until(
-      () => noticeText().includes(`new API file synced.toml → ${BASE}`),
+    await waitUntil(
+      () => shownNoticeText().includes(`new API file synced.toml → ${BASE}`),
       "the notice names the file and its base",
     );
-    const el = document.getElementById(NOTICE_ID);
-    if (el) el.textContent = "";
+    vimmaStateOf(window).notice.hide();
     await IOUtils.writeUTF8(
       PathUtils.join(folder, "synced.toml"),
       `${service("synced").split("\n").slice(1).join("\n")}# edited\n`,
     );
     await ConfigHost.reload();
-    Assert.ok(!noticeText().includes("new API file"), "not said again for the same file");
+    Assert.ok(!shownNoticeText().includes("new API file"), "not said again for the same file");
   });
 });
 
@@ -709,7 +698,7 @@ add_task(async function api_shows_operations_added_since_the_user_last_confirmed
       await openList(1);
       Assert.ok(!listRows()[0]?.includes("since you approved"), "nothing new at first");
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !listDialog()?.open, "the list closes");
+      await waitUntil(() => !listDialog()?.open, "the list closes");
 
       // The description adds addPet and findPetsByStatus under the tag `pet`, and drops deletePet.
       await fetch(`${FLIP}?flip=2`, { cache: "no-store" });
@@ -730,7 +719,7 @@ add_task(async function api_shows_operations_added_since_the_user_last_confirmed
         "the row counts them beside the operations in force",
       );
       EventUtils.synthesizeKey("KEY_Enter");
-      await until(() => viewLines().length > 0, "Enter shows the service's view");
+      await waitUntil(() => viewLines().length > 0, "Enter shows the service's view");
       const lines = viewLines();
       const only = lines.findIndex((l) => l.startsWith("only |"));
       Assert.deepEqual(lines.slice(only + 1, only + 3), [
@@ -750,28 +739,27 @@ add_task(async function api_shows_operations_added_since_the_user_last_confirmed
 
       // c in the view records them as seen: nothing is asked, the view stays and is read again.
       EventUtils.synthesizeKey("c");
-      await until(
+      await waitUntil(
         () =>
-          noticeText() ===
+          shownNoticeText() ===
           "pets: confirmed 2 new (addPet, findPetsByStatus) and 1 gone; 3 operations in force",
         "c confirms what the view showed",
       );
-      const prompt = document.getElementById("vimma-rename");
-      Assert.ok(!prompt || prompt.hidden, "nothing is asked");
-      await until(
+      Assert.equal(shownPromptText(), "", "nothing is asked");
+      await waitUntil(
         () => viewLines().length > 0 && !viewLines().some((l) => /^(added|gone) \|/.test(l)),
         "the view no longer lists them",
       );
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => listRows().length === 1, "back to the list");
+      await waitUntil(() => listRows().length === 1, "back to the list");
       Assert.ok(!listRows()[0]?.includes("since you approved"), "nor the row");
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !listDialog()?.open, "the list closes");
+      await waitUntil(() => !listDialog()?.open, "the list closes");
       Assert.equal(await IOUtils.readUTF8(file), written, "confirming does not touch the file");
 
-      await runCommand("api confirm pets");
-      await until(
-        () => noticeText() === "pets: not proposed by an agent; there is nothing to confirm",
+      await runCommandLine("api confirm pets");
+      await waitUntil(
+        () => shownNoticeText() === "pets: not proposed by an agent; there is nothing to confirm",
         "once seen, there is nothing to confirm",
       );
 
@@ -782,7 +770,7 @@ add_task(async function api_shows_operations_added_since_the_user_last_confirmed
       await openList(1);
       Assert.ok(!listRows()[0]?.includes("since you approved"), "a widened scope is not new");
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !listDialog()?.open, "the list closes");
+      await waitUntil(() => !listDialog()?.open, "the list closes");
 
       // deletePet comes back, unseen since the widened scope was approved.
       await fetch(`${FLIP}?flip=1`, { cache: "no-store" });
@@ -823,7 +811,7 @@ add_task(async function api_shows_operations_added_since_the_user_last_confirmed
       await openList(1);
       Assert.stringContains(listRows()[0] ?? "", "1 new operation since you approved");
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !listDialog()?.open, "the list closes");
+      await waitUntil(() => !listDialog()?.open, "the list closes");
 
       // A service whose file is removed leaves no record behind.
       await ApiHost.remove("cats.toml");

@@ -13,6 +13,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 /* global apiFileTexts, apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 
@@ -64,9 +66,6 @@ registerCleanupFunction(async () => {
   ApiHost._duringProposalWriteForTests = null;
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
  * A throwaway config folder, with the services of `apis` as files of apis/ when it is not null,
@@ -139,7 +138,7 @@ async function agentClient(name = "api-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -493,7 +492,7 @@ add_task(async function a_config_unread_after_the_download_asks_nothing() {
       const site = await question();
       Assert.ok(site.what.newSite, "the site of the description asks first");
       AgentGate.answer(site.id, { kind: "once" });
-      await until(() => answered() || AgentGate.waiting.length > 0, "asked or answered");
+      await waitUntil(() => answered() || AgentGate.waiting.length > 0, "asked or answered");
       Assert.equal(AgentGate.waiting.length, 0, "no question while config.toml is unread");
       const r = await c.response(id);
       Assert.stringContains(r.error?.message ?? "", "try again in a moment");

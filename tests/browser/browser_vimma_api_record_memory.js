@@ -10,6 +10,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global installShop, signInShop, openShop, shopCall, addShopTask, shopAgentContainer,
    withShopRecording, startShopRecording, untilShopStopped -- from head_vimma_api_record.js */
 
@@ -21,9 +22,6 @@ const { ApiRecorder } = ChromeUtils.importESModule(
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
  * Every file under `dir` whose bytes hold `marker`, by path; files over 64 MB are skipped.
@@ -75,7 +73,7 @@ addShopTask(async function no_value_of_the_traffic_is_kept() {
     // The session's one-use token goes out again as a header value.
     Assert.equal((await shopCall(shop, "favourite", [3])).status, 200, "a favourite");
     await shopCall(shop, "basket");
-    await until(() => (ApiRecorder.status()?.count ?? 0) >= 5, "five operations seen");
+    await waitUntil(() => (ApiRecorder.status()?.count ?? 0) >= 5, "five operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
 

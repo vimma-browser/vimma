@@ -14,7 +14,8 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText,
+   shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, shopDescription,
@@ -70,18 +71,6 @@ function clearDenies() {
 }
 registerCleanupFunction(clearDenies);
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
-const setNotice = (/** @type {string} */ text) => {
-  const el = document.getElementById("vimma-notice");
-  if (el) el.textContent = text;
-};
-/** The prompt line's text while it is shown, else "". */
-const promptText = () => {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-};
 const promptInput = () =>
   /** @type {HTMLInputElement | null} */ (document.getElementById("vimma-rename-input"));
 const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
@@ -128,28 +117,13 @@ function seenShop() {
 }
 
 /**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById("vimma-notice");
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
-/**
  * `:api`, the shop's row, Enter for its view, then `p` for the picker; or `p` on the row itself.
  * @param {{ kept?: boolean, fromRow?: boolean }} [options]  `kept`: the shop is a kept service
  *   (decision 63); `fromRow`: `p` on the list's row (decision 71)
  */
 async function openPicker({ kept = false, fromRow = false } = {}) {
-  await runCommand("api");
-  await until(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
+  await runCommandLine("api");
+  await waitUntil(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
   const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
   for (let i = 0; i < rows().length; i++) {
     const selected = rows().find((r) => r.getAttribute("aria-selected") === "true");
@@ -159,11 +133,11 @@ async function openPicker({ kept = false, fromRow = false } = {}) {
   if (fromRow) {
     Assert.stringContains(hint(), "p pick", "the row's hint names p");
     EventUtils.synthesizeKey("p");
-    await until(() => shown(pickList()), "p on the row opens the picker");
+    await waitUntil(() => shown(pickList()), "p on the row opens the picker");
     return;
   }
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => shown(view()), "Enter shows the seen list's view");
+  await waitUntil(() => shown(view()), "Enter shows the seen list's view");
   const lines = [...(view()?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
   if (!kept) {
     Assert.stringContains(
@@ -174,7 +148,7 @@ async function openPicker({ kept = false, fromRow = false } = {}) {
   }
   Assert.stringContains(hint(), "p pick");
   EventUtils.synthesizeKey("p");
-  await until(() => shown(pickList()), "p opens the picker");
+  await waitUntil(() => shown(pickList()), "p opens the picker");
 }
 
 /** Moves the picker's selection to the row of `id`. @param {string} id */
@@ -185,7 +159,7 @@ async function selectPick(id) {
   const from = rows.findIndex((r) => r.selected);
   const key = at > from ? "KEY_ArrowDown" : "KEY_ArrowUp";
   for (let i = 0; i < Math.abs(at - from); i++) EventUtils.synthesizeKey(key);
-  await until(() => pickRow(id)?.selected, `${id} is selected`);
+  await waitUntil(() => pickRow(id)?.selected, `${id} is selected`);
 }
 
 /** An agent connection after its hello, with a grant made on a find answered `a`. */
@@ -194,7 +168,7 @@ async function grantedAgent() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const id = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -224,7 +198,7 @@ async function withSeenShop(task) {
         EventUtils.synthesizeKey("KEY_Escape");
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
-      await until(() => !list()?.open, "the list is closed");
+      await waitUntil(() => !list()?.open, "the list is closed");
       AgentGate.revoke();
       await ApiHost.forgetRecordedForTests();
       clearDenies();
@@ -257,27 +231,30 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
       `POST example.com/api/search · body first, q · id ${SEARCH}`,
     );
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(SEARCH)?.kind === LABELLED, "r labels it a read");
+    await waitUntil(() => pickRow(SEARCH)?.kind === LABELLED, "r labels it a read");
     Assert.equal(
-      noticeText(),
+      shownNoticeText(),
       `${ROUTE[SEARCH]} will run without a question: only for a request that reads, such as a ` +
         "search. r again undoes it",
     );
     Assert.ok(pickRow(SEARCH)?.marked, "and marks it");
     Assert.equal(heading(), "Pick from shop on example.com · 1 of 10 marked");
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(SEARCH)?.kind === "write", "r again takes the label off");
-    Assert.equal(noticeText(), `${ROUTE[SEARCH]} asks before each call again`);
+    await waitUntil(() => pickRow(SEARCH)?.kind === "write", "r again takes the label off");
+    Assert.equal(shownNoticeText(), `${ROUTE[SEARCH]} asks before each call again`);
     Assert.ok(pickRow(SEARCH)?.marked, "the mark stays");
 
     // A write that does not read as a search takes a second r: the first says what it risks.
     // A held r is one press, so it never stands in for the second.
     await selectPick(BASKET);
     EventUtils.synthesizeKey("r", { repeat: 5 });
-    await until(() => noticeText().includes("does not look like a search"), "r on the basket");
+    await waitUntil(
+      () => shownNoticeText().includes("does not look like a search"),
+      "r on the basket",
+    );
     for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r));
     Assert.equal(
-      noticeText(),
+      shownNoticeText(),
       `${ROUTE[BASKET]} does not look like a search: if it changes something, such as a basket, ` +
         "it would change it without a question. r again to label it anyway",
     );
@@ -289,31 +266,34 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
     await selectPick(BASKET);
     EventUtils.synthesizeKey("r");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => shown(pickList()), "Esc goes back to the picker");
-    setNotice("");
+    await waitUntil(() => shown(pickList()), "Esc goes back to the picker");
+    vimmaStateOf(window).notice.hide();
     EventUtils.synthesizeKey("r");
-    await until(() => noticeText().includes("does not look like a search"), "r warns again");
+    await waitUntil(
+      () => shownNoticeText().includes("does not look like a search"),
+      "r warns again",
+    );
     Assert.equal(pickRow(BASKET)?.kind, "write", "the r before the prompt does not count");
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(BASKET)?.kind === LABELLED, "r again labels it");
+    await waitUntil(() => pickRow(BASKET)?.kind === LABELLED, "r again labels it");
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(BASKET)?.kind === "write", "and r once more takes it off");
+    await waitUntil(() => pickRow(BASKET)?.kind === "write", "and r once more takes it off");
 
     // j and k move, as in the list and the view.
     const at = pickRows().findIndex((r) => r.selected);
     EventUtils.synthesizeKey("j");
-    await until(() => pickRows()[at + 1]?.selected, "j moves down");
+    await waitUntil(() => pickRows()[at + 1]?.selected, "j moves down");
     EventUtils.synthesizeKey("k");
-    await until(() => pickRows()[at]?.selected, "k moves up");
-    Assert.equal(promptText(), "", "k does not keep");
+    await waitUntil(() => pickRows()[at]?.selected, "k moves up");
+    Assert.equal(shownPromptText(), "", "k does not keep");
 
     await selectPick(DELETE);
     EventUtils.synthesizeKey("r");
-    await until(() => noticeText().includes(ROUTE[DELETE]), "r on a DELETE says why");
+    await waitUntil(() => shownNoticeText().includes(ROUTE[DELETE]), "r on a DELETE says why");
     Assert.equal(
-      noticeText(),
+      shownNoticeText(),
       `${ROUTE[DELETE]}: a DELETE stays a write: its method says it changes something`,
     );
     Assert.equal(pickRow(DELETE)?.kind, "write");
@@ -321,14 +301,14 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
 
     await selectPick(READ);
     EventUtils.synthesizeKey("r");
-    await until(() => noticeText().includes(ROUTE[READ]), "r on a read says so");
-    Assert.equal(noticeText(), `${ROUTE[READ]}: it is a read already`);
+    await waitUntil(() => shownNoticeText().includes(ROUTE[READ]), "r on a read says so");
+    Assert.equal(shownNoticeText(), `${ROUTE[READ]}: it is a read already`);
 
     // Esc goes back to the view, and Esc again to the list.
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => shown(view()) && !shown(pickList()), "Esc goes back to the view");
+    await waitUntil(() => shown(view()) && !shown(pickList()), "Esc goes back to the view");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !shown(view()), "Esc again goes back to the list");
+    await waitUntil(() => !shown(view()), "Esc again goes back to the list");
   });
 });
 
@@ -336,8 +316,8 @@ addShopTask(async function r_labels_a_seen_write_a_read_and_r_again_takes_it_off
 // on it; `p` on the row opens the picker at once, and Esc there shows the seen list's view.
 addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list() {
   await withSeenShop(async () => {
-    await runCommand("api");
-    await until(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
+    await runCommandLine("api");
+    await waitUntil(() => list()?.open && list()?.textContent?.includes("shop"), ":api lists shop");
     const selected = () => list()?.querySelector('[role="listbox"] [aria-selected="true"]');
     for (
       let i = 0;
@@ -369,20 +349,20 @@ addShopTask(async function p_on_a_seen_list_row_opens_the_picker_from_the_list()
     // While a search is typed, p is a letter of the query.
     EventUtils.synthesizeKey("/");
     EventUtils.synthesizeKey("p");
-    await until(
+    await waitUntil(
       () => list()?.querySelector(".vimma-picker-query")?.textContent === "/p",
       "p goes into the search",
     );
     Assert.ok(!shown(pickList()), "and opens no picker");
     EventUtils.synthesizeKey("KEY_Backspace");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !shown(list()?.querySelector(".vimma-picker-query")), "the search ends");
+    await waitUntil(() => !shown(list()?.querySelector(".vimma-picker-query")), "the search ends");
     EventUtils.synthesizeKey("p");
-    await until(() => shown(pickList()), "p on the row opens the picker");
+    await waitUntil(() => shown(pickList()), "p on the row opens the picker");
     Assert.equal(heading(), "Pick from shop on example.com · 0 of 10 marked");
     Assert.equal(pickRow(SEARCH)?.text, "POST /api/search", "a row names its method and path");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => shown(view()), "Esc shows the seen list's view");
+    await waitUntil(() => shown(view()), "Esc shows the seen list's view");
     Assert.equal(
       hint(),
       "p pick operations · l log · y name · j/k scroll · Esc or q back to the list",
@@ -402,23 +382,26 @@ addShopTask(async function enter_keeps_the_marked_and_a_relabelled_operation_run
     EventUtils.synthesizeKey(" ");
     await selectPick(SEARCH);
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(SEARCH)?.marked, "the search is marked");
+    await waitUntil(() => pickRow(SEARCH)?.marked, "the search is marked");
     const asked = AgentGate.waiting.length;
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
     Assert.ok(!list()?.open, "the picker made way for the prompt");
-    Assert.stringContains(promptText(), "keep shop (2 reads) for:");
+    Assert.stringContains(shownPromptText(), "keep shop (2 reads) for:");
     // Esc on the prompt goes back to the picker, with its marks.
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => shown(pickList()), "Esc goes back to the picker");
+    await waitUntil(() => shown(pickList()), "Esc goes back to the picker");
     Assert.ok(pickRow(READ)?.marked && pickRow(SEARCH)?.marked, "with its marks");
     Assert.equal(pickRow(SEARCH)?.kind, LABELLED);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose again");
+    await waitUntil(
+      () => shownPromptText().includes("keep shop"),
+      "Enter asks for the purpose again",
+    );
     EventUtils.sendString(PURPOSE);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
-    Assert.equal(noticeText(), "kept shop: 2 reads");
+    await waitUntil(() => shownNoticeText().startsWith("kept shop"), "Enter keeps");
+    Assert.equal(shownNoticeText(), "kept shop: 2 reads");
     Assert.equal(AgentGate.waiting.length, asked, "no question follows");
 
     Assert.equal(
@@ -466,35 +449,41 @@ addShopTask(async function p_on_a_kept_service_adds_and_drops_operations() {
     await openPicker();
     await selectPick(READ);
     EventUtils.synthesizeKey(" ");
-    await until(() => pickRow(READ)?.marked, "marked");
+    await waitUntil(() => pickRow(READ)?.marked, "marked");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
     EventUtils.sendString(PURPOSE);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText() === "kept shop: 1 read", "the first keep");
+    await waitUntil(() => shownNoticeText() === "kept shop: 1 read", "the first keep");
     const head = `source = "recorded"\nsite = "example.com"\npurpose = "${PURPOSE}"\n`;
 
     await openPicker({ kept: true, fromRow: true });
     Assert.equal(heading(), "Pick from shop on example.com · 1 of 10 kept");
     Assert.ok(pickRow(READ)?.marked, "the kept operation is marked");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("nothing changed"), "Enter with nothing changed");
+    await waitUntil(
+      () => shownNoticeText().startsWith("nothing changed"),
+      "Enter with nothing changed",
+    );
     Assert.ok(shown(pickList()), "the picker stays");
 
     const asked = AgentGate.waiting.length;
     await selectPick(BASKET);
     EventUtils.synthesizeKey(" ");
-    await until(() => pickRow(BASKET)?.marked, "the basket write is marked");
+    await waitUntil(() => pickRow(BASKET)?.marked, "the basket write is marked");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("kept shop: 1 read, 1 write"), "Enter keeps at once");
-    Assert.equal(promptText(), "", "no purpose prompt");
+    await waitUntil(
+      () => shownNoticeText().startsWith("kept shop: 1 read, 1 write"),
+      "Enter keeps at once",
+    );
+    Assert.equal(shownPromptText(), "", "no purpose prompt");
     Assert.equal(AgentGate.waiting.length, asked, "no question follows");
     Assert.equal(
       await IOUtils.readUTF8(toml),
       `${head}only = ["${READ}", "${BASKET}"]\nwrite = true\n`,
       "only gains the write, which turns writes on; the purpose stays",
     );
-    await until(() => shown(view()), "the view shows again");
+    await waitUntil(() => shown(view()), "the view shows again");
     const lines = [...(view()?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
     Assert.ok(
       lines.some((l) => l.includes(BASKET) && !l.includes("not kept")),
@@ -502,12 +491,12 @@ addShopTask(async function p_on_a_kept_service_adds_and_drops_operations() {
     );
 
     EventUtils.synthesizeKey("p");
-    await until(() => shown(pickList()), "p opens the picker again");
+    await waitUntil(() => shown(pickList()), "p opens the picker again");
     await selectPick(BASKET);
     EventUtils.synthesizeKey(" ");
-    await until(() => !pickRow(BASKET)?.marked, "the write is unmarked");
+    await waitUntil(() => !pickRow(BASKET)?.marked, "the write is unmarked");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText() === "kept shop: 1 read", "Enter keeps the read alone");
+    await waitUntil(() => shownNoticeText() === "kept shop: 1 read", "Enter keeps the read alone");
     Assert.equal(
       await IOUtils.readUTF8(toml),
       `${head}only = ["${READ}"]\nwrite = false\n`,
@@ -526,20 +515,23 @@ addShopTask(async function taking_a_label_off_leaves_writes_off() {
     EventUtils.synthesizeKey(" ");
     await selectPick(SEARCH);
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(SEARCH)?.marked, "the search is labelled");
+    await waitUntil(() => pickRow(SEARCH)?.marked, "the search is labelled");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
     EventUtils.sendString(PURPOSE);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText() === "kept shop: 2 reads", "the first keep");
+    await waitUntil(() => shownNoticeText() === "kept shop: 2 reads", "the first keep");
 
     await openPicker({ kept: true });
     Assert.equal(pickRow(SEARCH)?.kind, LABELLED);
     await selectPick(SEARCH);
     EventUtils.synthesizeKey("r");
-    await until(() => pickRow(SEARCH)?.kind === "write", "r takes the label off");
+    await waitUntil(() => pickRow(SEARCH)?.kind === "write", "r takes the label off");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("kept shop: 1 read, 1 write"), "Enter keeps at once");
+    await waitUntil(
+      () => shownNoticeText().startsWith("kept shop: 1 read, 1 write"),
+      "Enter keeps at once",
+    );
     const now = await IOUtils.readUTF8(toml);
     Assert.stringContains(now, "write = false", "writes stay off");
     Assert.stringContains(now, "read_ops = []", "the label is gone");
@@ -556,18 +548,18 @@ addShopTask(async function only_esc_on_the_purpose_brings_the_picker_back() {
     await openPicker();
     await selectPick(READ);
     EventUtils.synthesizeKey(" ");
-    await until(() => pickRow(READ)?.marked, "marked");
+    await waitUntil(() => pickRow(READ)?.marked, "marked");
     EventUtils.synthesizeKey("KEY_Enter", { repeat: 5 });
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
     for (let i = 0; i < 5; i++) await new Promise((r) => requestAnimationFrame(r));
-    Assert.ok(promptText().includes("keep shop"), "the held Enter kept nothing");
+    Assert.ok(shownPromptText().includes("keep shop"), "the held Enter kept nothing");
     Assert.equal(promptInput()?.value, "", "and typed nothing");
     EventUtils.sendString("x");
     Assert.equal(promptInput()?.value, "x", "a key pressed afresh types");
 
     const tab = BrowserTestUtils.addTab(gBrowser, "about:blank");
     gBrowser.selectedTab = tab;
-    await until(() => !promptText(), "going to another tab closes the prompt");
+    await waitUntil(() => !shownPromptText(), "going to another tab closes the prompt");
     for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r));
     Assert.ok(!list()?.open, ":api does not open over the other tab");
     BrowserTestUtils.removeTab(tab);
@@ -582,9 +574,9 @@ addShopTask(async function an_empty_purpose_keeps_with_the_site_and_the_day() {
     await openPicker();
     await selectPick(READ);
     EventUtils.synthesizeKey(" ");
-    await until(() => pickRow(READ)?.marked, "marked");
+    await waitUntil(() => pickRow(READ)?.marked, "marked");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
     const day = seenShop().recorded;
     const purpose = `example.com, recorded ${day}`;
     Assert.equal(
@@ -593,8 +585,8 @@ addShopTask(async function an_empty_purpose_keeps_with_the_site_and_the_day() {
     );
     EventUtils.sendString("  ");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
-    Assert.equal(noticeText(), "kept shop: 1 read");
+    await waitUntil(() => shownNoticeText().startsWith("kept shop"), "Enter keeps");
+    Assert.equal(shownNoticeText(), "kept shop: 1 read");
     Assert.stringContains(await IOUtils.readUTF8(toml), `purpose = "${purpose}"\n`);
   });
 });
@@ -605,16 +597,16 @@ addShopTask(async function a_kept_unlabelled_write_turns_writes_on() {
     await openPicker();
     await selectPick(BASKET);
     EventUtils.synthesizeKey(" ");
-    await until(() => pickRow(BASKET)?.marked, "the basket's write is marked");
+    await waitUntil(() => pickRow(BASKET)?.marked, "the basket's write is marked");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(
-      () => promptText().includes("keep shop (1 change, asked each time) for:"),
+    await waitUntil(
+      () => shownPromptText().includes("keep shop (1 change, asked each time) for:"),
       "Enter asks for the purpose",
     );
     EventUtils.sendString(PURPOSE);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
-    Assert.stringContains(noticeText(), "kept shop: 1 write · each write asks");
+    await waitUntil(() => shownNoticeText().startsWith("kept shop"), "Enter keeps");
+    Assert.stringContains(shownNoticeText(), "kept shop: 1 write · each write asks");
     const text = await IOUtils.readUTF8(toml);
     Assert.stringContains(text, "write = true\n");
     Assert.ok(!text.includes("read_ops") && !text.includes("proposed"), text);
@@ -638,7 +630,7 @@ addShopTask(async function no_key_renames_an_id() {
     EventUtils.synthesizeKey("R", { shiftKey: true });
     EventUtils.synthesizeKey("r", { ctrlKey: true });
     Assert.ok(shown(pickList()), "the picker is still open");
-    Assert.equal(promptText(), "", "nothing asks for text");
+    Assert.equal(shownPromptText(), "", "nothing asks for text");
     Assert.deepEqual(
       pickRows().map((r) => r.id),
       ids,
@@ -660,7 +652,7 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
     for (const q of ["oat", "rye", "tea"]) {
       Assert.equal((await shopCall(shop, "refSearch", [q])).status, 200, `the page's ${q}`);
     }
-    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 2, "two operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(seen.constants.defaults, [["source", "webshop"]], "one value kept");
@@ -669,9 +661,9 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
       await openPicker();
       await selectPick("get-api-search");
       EventUtils.synthesizeKey(" ");
-      await until(() => pickRow("get-api-search")?.marked, "the search is marked");
+      await waitUntil(() => pickRow("get-api-search")?.marked, "the search is marked");
       EventUtils.synthesizeKey("KEY_Enter");
-      await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+      await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
       const above = document.querySelector("#vimma-rename .vimma-cmdline-above");
       Assert.equal(
         above?.textContent,
@@ -697,8 +689,8 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
       );
       EventUtils.sendString(PURPOSE);
       EventUtils.synthesizeKey("KEY_Enter");
-      await until(() => noticeText().startsWith("kept shop"), "Enter keeps");
-      Assert.equal(noticeText(), "kept shop: 1 read · 1 value (:api shows them)");
+      await waitUntil(() => shownNoticeText().startsWith("kept shop"), "Enter keeps");
+      Assert.equal(shownNoticeText(), "kept shop: 1 read · 1 value (:api shows them)");
       const text = await IOUtils.readUTF8(toml);
       Assert.stringContains(text, '\n[defaults]\n"source" = "webshop"\n', "the value is written");
       Assert.ok(!text.includes("proposed"), "with no proposed line");
@@ -706,14 +698,17 @@ addShopTask(async function the_purpose_prompt_lists_the_values_the_keep_writes()
       await focusContent(gBrowser.selectedBrowser);
       EventUtils.synthesizeKey("b", { ctrlKey: true });
       EventUtils.synthesizeKey("T", { shiftKey: true });
-      await until(() => promptText().startsWith("rename tab"), "the tab's rename prompt opens");
+      await waitUntil(
+        () => shownPromptText().startsWith("rename tab"),
+        "the tab's rename prompt opens",
+      );
       Assert.ok(
         !shown(document.querySelector("#vimma-rename .vimma-cmdline-above")),
         "with no line above it",
       );
       Assert.equal(promptInput()?.getAttribute("aria-describedby"), null);
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !promptText(), "Esc closes it");
+      await waitUntil(() => !shownPromptText(), "Esc closes it");
       const json = await IOUtils.readUTF8(PathUtils.join(apisFolder(dir), "shop.recorded.json"));
       Assert.ok(!json.includes("webshop"), "and not in the description");
       Assert.deepEqual(ApiHost.service("shop")?.defaults, [["source", "webshop"]]);
@@ -744,9 +739,9 @@ addShopTask(async function the_most_values_a_keep_writes_stay_on_screen_above_th
     await openPicker();
     await selectPick(READ);
     EventUtils.synthesizeKey(" ");
-    await until(() => pickRow(READ)?.marked, "marked");
+    await waitUntil(() => pickRow(READ)?.marked, "marked");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => promptText().includes("keep shop"), "Enter asks for the purpose");
+    await waitUntil(() => shownPromptText().includes("keep shop"), "Enter asks for the purpose");
     Assert.equal(
       document.querySelector("#vimma-rename .vimma-cmdline-prompt")?.textContent,
       "keep shop (1 read · sends 24 fixed values) for: ",
@@ -767,7 +762,7 @@ addShopTask(async function the_most_values_a_keep_writes_stay_on_screen_above_th
     Assert.lessOrEqual(input.bottom, window.innerHeight, "the field is in the window");
     Assert.greater(input.width, 100, "with room to type");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => shown(pickList()), "Esc goes back to the picker");
+    await waitUntil(() => shown(pickList()), "Esc goes back to the picker");
     Assert.equal(above.textContent, "", "the closed line holds none of the site's text");
     Assert.equal(promptInput()?.getAttribute("aria-describedby"), null);
     Assert.equal(await IOUtils.readUTF8(toml).catch(() => null), null, "nothing was kept");

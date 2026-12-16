@@ -10,12 +10,13 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownPromptText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, withShopRecording,
-   addShopTask, openShop, showShopTab, shopCall, typeShopCommand, shopPromptText,
-   shopStatusText, untilShopStopped -- from head_vimma_api_record.js */
+   addShopTask, openShop, showShopTab, shopCall, shopStatusText,
+   untilShopStopped -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -47,9 +48,6 @@ const { questionLine } = ChromeUtils.importESModule(
 );
 
 registerCleanupFunction(() => AgentGate.revoke());
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /** The session-only denies a recorded call leaves on the shop's origin, in any container. */
 function clearDenies() {
@@ -100,17 +98,17 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
   await withShopRecording("", async ({ dir }) => {
     const shop = await openShop();
     await showShopTab(shop);
-    await typeShopCommand("api record shop");
-    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    await runCommandLine("api record shop");
+    await waitUntil(() => shownPromptText().includes("Record example.com"), "the question shows");
     EventUtils.synthesizeKey("y", {});
-    await until(() => ApiRecorder.running?.name === "shop", "y starts the recording");
+    await waitUntil(() => ApiRecorder.running?.name === "shop", "y starts the recording");
     for (const [fn, args] of CALLS) {
       Assert.equal((await shopCall(shop, fn, [...args])).status, 200, `the page's ${fn}`);
     }
     /** What the page sent, by path. */
     const pageSent = new Map((await shopLog()).map((e) => [e.path, e]));
-    await until(() => shopStatusText().includes("● rec shop 5"), "the mark counts five");
-    await typeShopCommand("api record stop");
+    await waitUntil(() => shopStatusText().includes("● rec shop 5"), "the mark counts five");
+    await runCommandLine("api record stop");
     const seen = await untilShopStopped();
     for (const [fn, , id, body] of CALLS) {
       const op = seen.description.operations.find((/** @type {{ id: string }} */ o) => o.id === id);
@@ -148,7 +146,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const id = c.request("agent-api-find", {});
-      await until(() => AgentGate.waiting.length > 0, "the find asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
         kind: "grant",
         minutes: null,
@@ -162,7 +160,7 @@ addShopTask(async function each_request_shape_is_recorded_and_called_as_sent() {
           .response(c.request("agent-api-call", { service: "shop", ...args }))
           .finally(() => (done = true));
         if (args.operation !== "get-api-search") {
-          await until(() => done || AgentGate.waiting.length > asked, "the write asks");
+          await waitUntil(() => done || AgentGate.waiting.length > asked, "the write asks");
           if (!done) {
             AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting.at(-1)).id, {
               kind: "once",
@@ -226,10 +224,10 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
   await withShopRecording("", async ({ dir }) => {
     const shop = await openShop();
     await showShopTab(shop);
-    await typeShopCommand("api record shop");
-    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    await runCommandLine("api record shop");
+    await waitUntil(() => shownPromptText().includes("Record example.com"), "the question shows");
     EventUtils.synthesizeKey("y", {});
-    await until(() => ApiRecorder.running?.name === "shop", "y starts the recording");
+    await waitUntil(() => ApiRecorder.running?.name === "shop", "y starts the recording");
     const page = await shopCall(shop, "linesPatch", [
       [
         { product: 1, quantity: 2 },
@@ -237,8 +235,8 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
       ],
     ]);
     Assert.equal(page.status, 200, "the page's list");
-    await until(() => shopStatusText().includes("● rec shop 1"), "the mark counts one");
-    await typeShopCommand("api record stop");
+    await waitUntil(() => shopStatusText().includes("● rec shop 1"), "the mark counts one");
+    await runCommandLine("api record stop");
     const seen = await untilShopStopped();
     const id = "patch-api-list-lines";
     const op = seen.description.operations.find((/** @type {{ id: string }} */ o) => o.id === id);
@@ -266,7 +264,7 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const find = c.request("agent-api-find", {});
-      await until(() => AgentGate.waiting.length > 0, "the find asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
         kind: "grant",
         minutes: null,
@@ -285,7 +283,7 @@ addShopTask(async function a_list_body_is_callable_and_asks_every_time() {
         const pending = c.response(
           c.request("agent-api-call", { service: "shop", operation: id, body }),
         );
-        await until(() => AgentGate.waiting.length > before, "the list's write asks");
+        await waitUntil(() => AgentGate.waiting.length > before, "the list's write asks");
         const q = /** @type {AskedQuestion} */ (AgentGate.waiting.at(-1));
         Assert.ok(!(/** @type {{ more?: unknown }} */ (q.what).more), "no m on a list body");
         const line = questionLine(q, { grantMinutes: 0 });

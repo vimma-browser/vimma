@@ -13,6 +13,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
@@ -68,9 +70,6 @@ const PETS_CSV =
   '1,"Rex","available","{""login"":""ann"",""id"":10}"\r\n' +
   '2,"Tom","sold","{""login"":""bob"",""id"":20}"\r\n' +
   '3,"Kit","available","{""login"":""cid"",""id"":30}"\r\n';
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 let quarantine = "";
 
@@ -176,7 +175,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 

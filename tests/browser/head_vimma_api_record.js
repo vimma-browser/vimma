@@ -11,13 +11,11 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
-
 /* exported SHOP_ORIGIN, SHOP_PAGE, SHOP_HASHES, shopUrl, shopApi, installShop, shopLog,
    setShopDrift, holdShopReplies, shopAgentContainer, shopOtherContainer, signInShop, signOutShop,
    shopSessionCookie, openShop, shopCall, shopDescription, seedShopSeen, shopTask, tidyShop,
-   withShopRecording, showShopTab, startShopRecording, shopStatusText, shopNoticeText,
-   shopPromptText, typeShopCommand, untilShopStopped, addShopTask */
+   withShopRecording, showShopTab, startShopRecording, shopStatusText, untilShopStopped,
+   addShopTask */
 
 const { ApiRecorder: ShopRecorder } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/services/ApiRecorder.sys.mjs",
@@ -591,35 +589,6 @@ async function startShopRecording(tab, name = "shop") {
 /** The status bar's text in `win`. @param {Window} [win] */
 function shopStatusText(win = window) {
   return win.document.getElementById("vimma-statusbar")?.textContent ?? "";
-}
-
-/** The notice's text in `win`. @param {Window} [win] */
-function shopNoticeText(win = window) {
-  return win.document.getElementById("vimma-notice")?.textContent ?? "";
-}
-
-/** The question line's text while it is shown, else "". */
-function shopPromptText() {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-}
-
-/**
- * `:line` Enter in the selected page, in normal mode; the notice is emptied first.
- * @param {string} line
- */
-async function typeShopCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await TestUtils.waitForCondition(
-    () => !browser.webProgress?.isLoadingDocument,
-    "the selected page has loaded",
-  );
-  await focusContent(browser);
-  const el = document.getElementById("vimma-notice");
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
 }
 
 /**

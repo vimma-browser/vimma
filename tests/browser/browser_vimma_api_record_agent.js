@@ -12,11 +12,11 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global installShop, openShop, loadShopTab, shopCall, addShopTask, shopAgentContainer,
-   withShopRecording, startShopRecording, shopStatusText, shopNoticeText, SHOP_PAGE, shopLog,
-   holdShopReplies
-   -- from head_vimma_api_record.js */
+   withShopRecording, startShopRecording, shopStatusText, SHOP_PAGE, shopLog,
+   holdShopReplies -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
@@ -41,9 +41,6 @@ const { questionLine, isRecordAsk } = ChromeUtils.importESModule(
 
 const RUNS = "a recording already runs in Vimma: one runs at a time";
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 /** An agent connection after its hello. @param {string} [name] */
 async function agentClient(name = "shop-agent") {
   const c = new Client(/** @type {number} */ (VimmaControl.port));
@@ -54,7 +51,7 @@ async function agentClient(name = "shop-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -93,7 +90,7 @@ const start = (c, tab, name = "shop") =>
 
 /** The waiting start's own question, once there is one. */
 async function startQuestion() {
-  await until(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
+  await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
   return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => isRecordAsk(q)));
 }
 
@@ -139,13 +136,13 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
       "the start says it runs, with its caps",
     );
     Assert.equal(ApiRecorder.running?.by !== null, true, "the agent's recording runs");
-    await until(
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "recording shop on example.com for shop-agent: :api record stop ends it",
       "the user is told which agent records",
     );
-    await until(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
+    await waitUntil(() => shopStatusText().includes("● rec shop 0"), "the mark shows");
 
     await shopCall(first, "product", [1]);
     const second = await openShop();
@@ -153,8 +150,8 @@ addShopTask(async function an_agents_start_asks_records_its_tabs_and_its_stop_as
     BrowserTestUtils.removeTab(first);
     await shopCall(second, "basket");
     await shopCall(second, "metrics");
-    await until(() => ApiRecorder.status()?.count === 3, "both tabs' requests are seen");
-    await until(() => ApiRecorder.running?.telemetry === 1, "the metrics batch left out");
+    await waitUntil(() => ApiRecorder.status()?.count === 3, "both tabs' requests are seen");
+    await waitUntil(() => ApiRecorder.running?.telemetry === 1, "the metrics batch left out");
     Assert.ok(ApiRecorder.running, "the close of the first tab stopped nothing");
 
     const stop = await c.call("agent-api-record", { action: "stop" });
@@ -214,7 +211,7 @@ addShopTask(
           const r = await c.response(id);
           Assert.equal(r.error, undefined, "the agent opened a results page in a new tab");
         }
-        await until(async () => {
+        await waitUntil(async () => {
           const log = await shopLog();
           return log.filter((e) => e.path === "/api/store/search").length === 3;
         }, "each page sent its search as it loaded, and waits for the reply");
@@ -224,7 +221,10 @@ addShopTask(
         const stopping = c.request("agent-api-record", { action: "stop" });
         // A second stop while the first waits shares its wait, and only the first ends it.
         const twice = c.request("agent-api-record", { action: "stop" });
-        await until(() => !ApiRecorder.running || ApiRecorder.stopping, "the agent's stop came");
+        await waitUntil(
+          () => !ApiRecorder.running || ApiRecorder.stopping,
+          "the agent's stop came",
+        );
         Assert.equal((await shopCall(first, "product", [2])).status, 200, "a read after the stop");
         await holdShopReplies("");
         const stop = /** @type {{ operations?: number, excluded?: number }} */ (
@@ -260,7 +260,7 @@ addShopTask(
       try {
         const before = (await shopLog()).length;
         const searching = shopCall(first, "storeSearch", ["oat"]);
-        await until(
+        await waitUntil(
           async () => (await shopLog()).slice(before).some((e) => e.path === "/api/store/search"),
           "the search waits for its reply",
         );
@@ -440,8 +440,8 @@ addShopTask(async function a_tab_that_left_the_site_while_asked_records_nothing(
     Assert.ok(/nothing was recorded$/.test(errorOf(r)), errorOf(r));
     Assert.strictEqual(ApiRecorder.running, null, "nothing records");
     Assert.equal(ApiRecorder.seen("shop"), null, "and no seen list was left");
-    await until(
-      () => shopNoticeText().startsWith("recording shop did not start: the tab is on example.org"),
+    await waitUntil(
+      () => shownNoticeText().startsWith("recording shop did not start: the tab is on example.org"),
       "the user is told it did not start",
     );
     c.close();
@@ -468,9 +468,9 @@ addShopTask(async function how_an_agents_recording_ends() {
     AgentGate.revoke();
     Assert.ok(ApiRecorder.running, ":mcp revoke does not stop it");
     one.c.close();
-    await until(
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "recording shop stopped, its agent disconnected: no operation seen · nothing to keep",
       "the connection's close stops it with its notice",
     );
@@ -490,7 +490,7 @@ addShopTask(async function how_an_agents_recording_ends() {
     // A minute of record_max_minutes lasts 200 ms from here: the next recording's time cap.
     ApiRecorder.limits.minuteMs = 200;
     const three = await running("capped");
-    await until(() => !ApiRecorder.running, "the time cap stops it");
+    await waitUntil(() => !ApiRecorder.running, "the time cap stops it");
     const capped = await three.c.call("agent-api-record", { action: "stop" });
     Assert.equal(
       /** @type {{ reason?: string }} */ (capped.result)?.reason,
@@ -529,11 +529,14 @@ addShopTask(async function a_conversations_recording_ends_with_its_task() {
       AgentGate.answer((await startQuestion()).id, { kind: "once" });
       Assert.equal((await asked).state, "recording");
       await shopCall(tab, "product", [1]);
-      await until(() => ApiRecorder.status()?.count === 1, "its own container's request is seen");
+      await waitUntil(
+        () => ApiRecorder.status()?.count === 1,
+        "its own container's request is seen",
+      );
       endRecordingOf(conn, "task-ended");
-      await until(
+      await waitUntil(
         () =>
-          shopNoticeText() ===
+          shownNoticeText() ===
           "recording shop stopped, its agent's task ended: 1 operation seen · not kept yet: " +
             "ask an agent to use shop, or pick them in :api (Enter, p) · it waits 7 days",
         "the task's end stops it",

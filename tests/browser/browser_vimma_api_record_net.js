@@ -16,6 +16,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global agentContainer, otherContainer, setProbeCookies, clearProbeCookies, probeCookies,
    parentRequest, probeUrl,
    PROBE_ORIGIN -- from head_vimma_api_record_probe.js */
@@ -44,9 +45,6 @@ const SERVICE = getRootDirectory(gTestPath).replace("chrome://mochitests/content
 let agent;
 /** @type {number} */
 let conversation;
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
  * Every permission an origin of the test holds, in any container, is removed: the denies a
@@ -505,7 +503,7 @@ add_task(async function the_lookup_reads_the_dns_entry_the_connection_reads() {
       session: { origin, referrer: `${origin}/` },
     });
     Assert.deepEqual(r, { kind: "local", unsent: true }, "refused before its channel opened");
-    await until(
+    await waitUntil(
       () => server.seen.closed === server.seen.accepted,
       "every connection the listener accepted has ended",
     );
@@ -548,7 +546,7 @@ add_task(async function the_deny_alone_refuses_a_call_to_another_host_of_the_sit
       session: { origin, referrer: `${origin}/` },
     });
     Assert.deepEqual(r, { kind: "local", unsent: true }, "refused by Firefox's check");
-    await until(
+    await waitUntil(
       () => server.seen.closed === server.seen.accepted,
       "every connection the listener accepted has ended",
     );
@@ -590,7 +588,7 @@ add_task(async function a_loopback_peer_is_refused_before_a_byte_is_written() {
           session: { origin, referrer: `${origin}/` },
         });
         Assert.equal(r.kind, "local", `${name}, container ${userContextId}: refused as local`);
-        await until(
+        await waitUntil(
           () => server.seen.closed === server.seen.accepted,
           "every connection the listener accepted has ended",
         );
@@ -645,7 +643,7 @@ add_task(async function a_name_that_turns_local_during_ready_is_refused_before_t
       Assert.ok(readied, `${how}: the first lookup found a public address`);
       Assert.deepEqual(r, { kind: "local", unsent: true }, `${how}: refused before the open`);
     }
-    await until(
+    await waitUntil(
       () => server.seen.closed === server.seen.accepted,
       "every connection the listener accepted has ended",
     );

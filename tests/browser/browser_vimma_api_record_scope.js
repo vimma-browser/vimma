@@ -12,6 +12,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global installShop, signInShop, openShop, shopCall, addShopTask, shopAgentContainer,
    shopOtherContainer, shopApi, shopLog, withShopRecording, startShopRecording, untilShopStopped,
    SHOP_PAGE -- from head_vimma_api_record.js */
@@ -35,9 +36,6 @@ const PROBE_PAGE = SHOP_PAGE.replace(
   "file_vimma_api_record_shop.html",
   "file_vimma_api_record_probe.html",
 );
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /** Stops the recording and gives the ids of its seen operations. */
 const stoppedIds = () => {
@@ -151,7 +149,7 @@ addShopTask(async function what_a_recording_does_not_observe() {
 
     // The control: the agent workspace's own request to the site is observed.
     await shopCall(shop, "product", [1]);
-    await until(() => ApiRecorder.status()?.count === 1, "the shop's own request is seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "the shop's own request is seen");
     Assert.deepEqual(stoppedIds(), ["get-api-products-p1"], "and nothing else was");
     Assert.equal(ApiRecorder.seen("shop")?.description.excluded, 0, "nothing was left out");
   });
@@ -183,7 +181,7 @@ addShopTask(async function a_frame_of_another_site_and_a_large_upload_are_not_ob
         // The shop sends no CORS header for another site: the frame gets no reply.
       }
     });
-    await until(
+    await waitUntil(
       async () => (await shopLog()).some((e) => e.path === "/api/session"),
       "the frame's request reached the shop",
     );
@@ -199,7 +197,7 @@ addShopTask(async function a_frame_of_another_site_and_a_large_upload_are_not_ob
     Assert.greater(big, 0, "the large upload was answered");
 
     await shopCall(shop, "product", [1]);
-    await until(
+    await waitUntil(
       () => ApiRecorder.seenNames.length === 0 && (ApiRecorder.status()?.count ?? 0) >= 1,
       "the shop's own read is seen",
     );
@@ -219,14 +217,14 @@ addShopTask(async function a_request_a_service_worker_passes_on_is_kept_once() {
     const probe = await tabIn(agent, PROBE_PAGE);
     registerCleanupFunction(() => probe.isConnected && BrowserTestUtils.removeTab(probe));
     await shopCall(probe, "installWorker");
-    await until(
+    await waitUntil(
       async () => (await shopCall(probe, "controlled")).text === "true",
       "the worker controls the page",
     );
     await startShopRecording(probe);
     const passed = await shopCall(probe, "viaFetch", ["case=api&sw=pass&n=1", "{}"]);
     Assert.equal(passed.status, 200, "the worker passed the request on");
-    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
     ApiRecorder.stop();
     const ops = (await untilShopStopped()).description.operations;
     Assert.equal(ops.length, 1, "one operation");
@@ -269,7 +267,10 @@ addShopTask(async function every_agent_container_is_observed_and_no_other() {
     await shopCall(own, "search", ["oat"]);
     await shopCall(second, "basket");
     Assert.greater((await shopCall(mine, "session")).status, 0, "the user's own tab was answered");
-    await until(() => ApiRecorder.status()?.count === 3, "three agent containers' requests seen");
+    await waitUntil(
+      () => ApiRecorder.status()?.count === 3,
+      "three agent containers' requests seen",
+    );
     Assert.deepEqual(
       stoppedIds(),
       ["get-api-basket", "get-api-products-p1", "get-api-search"],

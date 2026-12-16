@@ -11,11 +11,12 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global add_setup -- the harness */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global installShop, signInShop, openShop, shopCall, shopAgentContainer, shopDescription,
-   withShopRecording, showShopTab, shopNoticeText, shopPromptText, typeShopCommand,
-   untilShopStopped, seedShopSeen, addShopTask -- from head_vimma_api_record.js */
+   withShopRecording, showShopTab, untilShopStopped, seedShopSeen,
+   addShopTask -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -63,9 +64,6 @@ const VALUES = [
   "f5b03e8bc12d2909",
 ];
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 /** The names in the download folder, sorted. */
 async function files() {
   return (await IOUtils.getChildren(saveDir)).map((p) => PathUtils.filename(p)).sort();
@@ -73,9 +71,9 @@ async function files() {
 
 /** `:api <line>` typed in the window, and the notice it ends in. @param {string} line */
 async function api(line) {
-  await typeShopCommand(`api ${line}`);
-  await until(() => shopNoticeText() !== "", `:api ${line} says what it did`);
-  return shopNoticeText();
+  await runCommandLine(`api ${line}`);
+  await waitUntil(() => shownNoticeText() !== "", `:api ${line} says what it did`);
+  return shownNoticeText();
 }
 
 /** The download list's entry for `name` in saveDir. @param {string} name */
@@ -135,10 +133,10 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
   await withShopRecording("", async () => {
     const shop = await openShop();
     await showShopTab(shop);
-    await typeShopCommand("api record shop");
-    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    await runCommandLine("api record shop");
+    await waitUntil(() => shownPromptText().includes("Record example.com"), "the question shows");
     EventUtils.synthesizeKey("y", {});
-    await until(() => ApiRecorder.running?.name === "shop", "y starts the recording");
+    await waitUntil(() => ApiRecorder.running?.name === "shop", "y starts the recording");
 
     for (const [fn, args] of /** @type {[string, unknown[]][]} */ ([
       ["product", [1]],
@@ -168,7 +166,7 @@ addShopTask(async function a_recording_exports_its_shapes_and_none_of_its_values
     );
     Assert.deepEqual(await files(), [], "and writes nothing");
 
-    await typeShopCommand("api record stop");
+    await runCommandLine("api record stop");
     const seen = await untilShopStopped();
     const rest = seen.description.operations.filter(
       (/** @type {{ kind: string }} */ o) => o.kind === "rest",

@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global apisFolder -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -41,7 +41,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
-const NOTICE_ID = "vimma-notice";
 const NO_JSON = ":api add needs an address: this tab shows no JSON description";
 
 registerCleanupFunction(async () => {
@@ -52,15 +51,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-/** The question line's text while it is shown, else "". */
-const promptText = () => {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-};
 
 /**
  * A throwaway config folder with no service, in force for `task` with the feature on; every try
@@ -108,21 +98,6 @@ async function tomlFiles(folder) {
   return children.map((p) => PathUtils.filename(p)).filter((n) => n.endsWith(".toml"));
 }
 
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
-}
-
 /** A selected tab on `url`, loaded. @param {string} url */
 function openTab(url) {
   return BrowserTestUtils.openNewForegroundTab(gBrowser, url);
@@ -140,14 +115,22 @@ add_task(async function api_add_without_an_address_takes_the_json_tabs_address()
     const path = new URL(BASE).pathname;
     await fetch(`${SPEC}?servers=${encodeURIComponent(path)}`, { cache: "no-store" });
 
-    await runCommand("api add");
-    await until(() => promptText().includes('add API "example"'), "it asks");
+    await runCommandLine("api add");
+    await waitUntil(() => shownPromptText().includes('add API "example"'), "it asks");
     Assert.equal(await descriptions(), 2, "Vimma downloaded the description itself");
-    Assert.stringContains(promptText(), `description ${SPEC} ·`, "the address whole, no fragment");
-    Assert.stringContains(promptText(), `requests go to ${BASE} ·`, "base from Vimma's download");
-    Assert.stringContains(promptText(), "t try until Vimma quits · k keep · n no");
+    Assert.stringContains(
+      shownPromptText(),
+      `description ${SPEC} ·`,
+      "the address whole, no fragment",
+    );
+    Assert.stringContains(
+      shownPromptText(),
+      `requests go to ${BASE} ·`,
+      "base from Vimma's download",
+    );
+    Assert.stringContains(shownPromptText(), "t try until Vimma quits · k keep · n no");
     EventUtils.synthesizeKey("k", {});
-    await until(() => !!ApiHost.service("example"), "k keeps it");
+    await waitUntil(() => !!ApiHost.service("example"), "k keeps it");
     Assert.equal(
       await IOUtils.readUTF8(PathUtils.join(folder, "example.toml")),
       `spec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\n`,
@@ -155,16 +138,19 @@ add_task(async function api_add_without_an_address_takes_the_json_tabs_address()
     );
 
     // A name alone after the command names the service, with the tab's address.
-    await runCommand("api add pets");
-    await until(() => promptText().includes('add API "pets"'), "it asks for the name given");
+    await runCommandLine("api add pets");
+    await waitUntil(
+      () => shownPromptText().includes('add API "pets"'),
+      "it asks for the name given",
+    );
     EventUtils.synthesizeKey("t", {});
-    await until(() => noticeText().includes("pets: tried"), "t tries it");
+    await waitUntil(() => shownNoticeText().includes("pets: tried"), "t tries it");
     Assert.ok(ApiHost.serviceFor("pets", null), "tried for every connection");
 
-    await runCommand("api add cats");
-    await until(() => promptText().includes('add API "cats"'), "it asks");
+    await runCommandLine("api add cats");
+    await waitUntil(() => shownPromptText().includes('add API "cats"'), "it asks");
     EventUtils.synthesizeKey("n", {});
-    await until(() => noticeText().includes("cats: not added"), "n adds nothing");
+    await waitUntil(() => shownNoticeText().includes("cats: not added"), "n adds nothing");
     Assert.deepEqual(await tomlFiles(folder), ["example.toml"]);
     BrowserTestUtils.removeTab(tab);
   });
@@ -179,17 +165,20 @@ add_task(async function api_add_without_an_address_refuses_a_tab_without_a_json_
     const html = await openTab(SPEC);
     Assert.equal(gBrowser.selectedBrowser.documentContentType, "text/html");
     const loaded = await descriptions();
-    await runCommand("api add");
-    await until(() => noticeText().includes(NO_JSON), "an HTML page at the same address");
-    Assert.equal(promptText(), "", "nothing was asked");
+    await runCommandLine("api add");
+    await waitUntil(() => shownNoticeText().includes(NO_JSON), "an HTML page at the same address");
+    Assert.equal(shownPromptText(), "", "nothing was asked");
     Assert.equal(await descriptions(), loaded, "nothing was downloaded");
     BrowserTestUtils.removeTab(html);
 
     await fetch(`${SPEC}?type=text/plain`, { cache: "no-store" });
     const plain = await openTab(SPEC);
     Assert.equal(gBrowser.selectedBrowser.documentContentType, "text/plain");
-    await runCommand("api add");
-    await until(() => noticeText().includes(NO_JSON), "a text document at the same address");
+    await runCommandLine("api add");
+    await waitUntil(
+      () => shownNoticeText().includes(NO_JSON),
+      "a text document at the same address",
+    );
     Assert.equal(await descriptions(), loaded + 1, "nothing was downloaded");
     BrowserTestUtils.removeTab(plain);
 
@@ -199,21 +188,21 @@ add_task(async function api_add_without_an_address_refuses_a_tab_without_a_json_
     const insecure = SPEC.replace("https://", "http://");
     const http = await openTab(insecure);
     Assert.equal(gBrowser.selectedBrowser.currentURI.spec, insecure, "the tab stays on http");
-    await runCommand("api add");
-    await until(
-      () => noticeText().includes("api add: the address must start with https://"),
+    await runCommandLine("api add");
+    await waitUntil(
+      () => shownNoticeText().includes("api add: the address must start with https://"),
       "a JSON document whose address is not https, refused as a typed one",
     );
-    Assert.equal(promptText(), "", "nothing was asked");
+    Assert.equal(shownPromptText(), "", "nothing was asked");
     Assert.equal(await descriptions(), 1, "only the tab's load reached the server");
     await SpecialPowers.popPrefEnv();
 
     // From the same tab, a typed address is taken as before.
     await fetch(`${SPEC}?reset`, { cache: "no-store" });
-    await runCommand(`api add ${SPEC} typed`);
-    await until(() => promptText().includes('add API "typed"'), "a typed address asks");
+    await runCommandLine(`api add ${SPEC} typed`);
+    await waitUntil(() => shownPromptText().includes('add API "typed"'), "a typed address asks");
     EventUtils.synthesizeKey("n", {});
-    await until(() => noticeText().includes("typed: not added"), "and n adds nothing");
+    await waitUntil(() => shownNoticeText().includes("typed: not added"), "and n adds nothing");
     BrowserTestUtils.removeTab(http);
     Assert.deepEqual(await tomlFiles(folder), [], "nothing was written");
   });

@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 /* global shopDescription, seedShopSeen, tidyShop -- from head_vimma_api_record.js */
@@ -54,21 +54,11 @@ const READ = "get-api-basket";
 const READ2 = "get-api-products-p1";
 const WRITE = "post-api-basket-items";
 const WRITE2 = "patch-api-basket-items-p1";
-const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-/** The question line's text while it is shown, else "". */
-const promptText = () => {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-};
 
 /**
  * A throwaway config folder with `apis` as files of apis/ when it is not null, MCP on, and the
@@ -122,7 +112,7 @@ async function agentClient(name = "shop-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -173,21 +163,6 @@ const found = (r) =>
 const fileText = (path) => IOUtils.readUTF8(path).catch(() => null);
 /** A file's mode, as octal text. @param {string} path */
 const modeOf = async (path) => ((await IOUtils.stat(path)).permissions & 0o777).toString(8);
-
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
-}
 
 /** The kept file `k` writes for `only`, reads first. @param {string[]} only @param {boolean} write */
 const keptToml = (only, write) =>
@@ -324,9 +299,9 @@ add_task(async function k_keeps_both_files_and_turns_the_listed_writes_on() {
       "the description: every seen operation's shape",
     );
     Assert.equal(await modeOf(paths.json), "600");
-    await until(() => noticeText().includes("kept shop"), "the keep's notice");
+    await waitUntil(() => shownNoticeText().includes("kept shop"), "the keep's notice");
     Assert.stringContains(
-      noticeText(),
+      shownNoticeText(),
       "kept shop: 1 read, 1 write · each write asks, and m on its question allows 50 more of " +
         "its operation (:api set shop write off · :api set shop write_allowance off)",
     );
@@ -368,9 +343,9 @@ add_task(async function k_on_reads_only_keeps_write_off() {
     const r = await propose(c, [READ2, READ], "keep");
     Assert.equal(r.result?.added, "shop");
     Assert.equal(await fileText(paths.toml), keptToml([READ, READ2], false));
-    await until(() => noticeText().includes("kept shop"), "the keep's notice");
-    Assert.stringContains(noticeText(), "kept shop: 2 reads");
-    Assert.ok(!noticeText().includes("write"), "nothing of writes");
+    await waitUntil(() => shownNoticeText().includes("kept shop"), "the keep's notice");
+    Assert.stringContains(shownNoticeText(), "kept shop: 2 reads");
+    Assert.ok(!shownNoticeText().includes("write"), "nothing of writes");
     c.close();
   });
 });
@@ -401,9 +376,9 @@ add_task(async function t_tries_and_api_keep_writes_what_k_would_have() {
       "another agent sees the seen list, not the try",
     );
     other.close();
-    await runCommand("api keep shop");
-    await until(() => noticeText().includes("kept shop"), "the keep's notice");
-    Assert.stringContains(noticeText(), "kept shop: 1 read, 1 write · each write asks");
+    await runCommandLine("api keep shop");
+    await waitUntil(() => shownNoticeText().includes("kept shop"), "the keep's notice");
+    Assert.stringContains(shownNoticeText(), "kept shop: 1 read, 1 write · each write asks");
     Assert.equal(await fileText(paths.toml), keptToml([READ, WRITE], true));
     Assert.equal(await modeOf(paths.json), "600");
     Assert.equal(ApiHost.service("shop")?.write, true);
@@ -470,8 +445,8 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
     // Adds a read: write stays off.
     let r = await propose(c, [READ2], "try");
     Assert.equal(r.result?.widened, "shop");
-    await runCommand("api keep shop");
-    await until(() => noticeText().includes("kept shop"), "the widening's keep");
+    await runCommandLine("api keep shop");
+    await waitUntil(() => shownNoticeText().includes("kept shop"), "the widening's keep");
     Assert.equal(await fileText(paths.toml), keptToml([READ, READ2], false));
     // Adds a write to an only of reads: the keep turns it on, and the hint said so.
     const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only: [WRITE] });
@@ -479,12 +454,12 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
     Assert.equal(lineOf(q).hint, "k keep · t try, reads only, until this agent quits · n no");
     AgentGate.answer(q.id, { kind: "once", choice: "try" });
     Assert.equal((await c.response(id)).result?.widened, "shop");
-    await runCommand("api keep shop");
-    await until(() => noticeText().includes("kept shop"), "the widening's keep");
+    await runCommandLine("api keep shop");
+    await waitUntil(() => shownNoticeText().includes("kept shop"), "the widening's keep");
     Assert.equal(await fileText(paths.toml), keptToml([READ, READ2, WRITE], true));
     // The user turns writes off; a widening that adds a write leaves them off and says how.
-    await runCommand("api set shop write off");
-    await until(() => ApiHost.service("shop")?.write === false, "write off");
+    await runCommandLine("api set shop write off");
+    await waitUntil(() => ApiHost.service("shop")?.write === false, "write off");
     const offId = c.request("agent-api-propose", {
       name: "shop",
       purpose: PURPOSE,
@@ -495,9 +470,9 @@ add_task(async function a_kept_widening_turns_writes_on_only_when_only_held_none
     AgentGate.answer(offQ.id, { kind: "once", choice: "try" });
     r = await c.response(offId);
     Assert.equal(r.result?.widened, "shop");
-    await runCommand("api keep shop");
-    await until(() => noticeText().includes("kept shop"), "the widening's keep");
-    Assert.stringContains(noticeText(), ":api set shop write on");
+    await runCommandLine("api keep shop");
+    await waitUntil(() => shownNoticeText().includes("kept shop"), "the widening's keep");
+    Assert.stringContains(shownNoticeText(), ":api set shop write on");
     Assert.equal(ApiHost.service("shop")?.write, false, "the user's write off stays");
     c.close();
   });
@@ -532,9 +507,9 @@ add_task(async function k_keeps_a_widening_of_a_kept_service() {
       recorded: true,
       sign_in: "workspace",
     });
-    await until(() => noticeText().includes("kept shop"), "the keep's notice");
+    await waitUntil(() => shownNoticeText().includes("kept shop"), "the keep's notice");
     Assert.stringContains(
-      noticeText(),
+      shownNoticeText(),
       "kept shop: 2 reads, 1 write · 1 value (:api shows them) · each write asks",
     );
     Assert.equal(await fileText(paths.toml), keptToml([READ, READ2, WRITE], true) + defaults);
@@ -549,10 +524,10 @@ add_task(async function k_keeps_a_widening_of_a_kept_service() {
     /** @type {{ r: { error?: { message?: string } } | null }} */
     const got = { r: null };
     c.response(call).then((x) => (got.r = x));
-    await until(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
+    await waitUntil(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
     if (!got.r)
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "deny" });
-    await until(() => got.r, "the call's answer");
+    await waitUntil(() => got.r, "the call's answer");
     Assert.ok(!(got.r?.error?.message ?? "").includes("reads only"), "not a tried widening's");
     c.close();
   });
@@ -587,10 +562,10 @@ add_task(async function api_commands_on_a_recorded_service() {
     await IOUtils.writeUTF8(paths.toml, `${keptToml([READ, WRITE], false)}proposed = true\n`);
     await ConfigHost.reload();
     Assert.equal(ApiHost.service("shop")?.proposed, true);
-    await runCommand("api confirm shop");
-    await until(() => promptText().includes("confirm API shop"), "the question");
+    await runCommandLine("api confirm shop");
+    await waitUntil(() => shownPromptText().includes("confirm API shop"), "the question");
     Assert.stringContains(
-      promptText(),
+      shownPromptText(),
       // recorded-apis decision 71: the purpose first and each operation by method and path,
       // as the proposal's question named them.
       `confirm API shop on example.com for "${PURPOSE}"? 2 operations (of 9; only) · ` +
@@ -598,16 +573,16 @@ add_task(async function api_commands_on_a_recorded_service() {
         "y removes proposed = true from apis/shop.toml y/N",
     );
     EventUtils.synthesizeKey("n", {});
-    await until(() => !promptText(), "answered");
+    await waitUntil(() => !shownPromptText(), "answered");
     for (const [line, says] of [
       ["api refresh shop", ":api record shop"],
       ["api rename shop market", "recorded"],
     ]) {
-      await runCommand(line);
-      await until(() => noticeText().includes(says), line);
+      await runCommandLine(line);
+      await waitUntil(() => shownNoticeText().includes(says), line);
     }
-    await runCommand("api token shop");
-    await until(() => noticeText().includes("no token"), "the token step is refused");
+    await runCommandLine("api token shop");
+    await waitUntil(() => shownNoticeText().includes("no token"), "the token step is refused");
   });
 });
 
@@ -636,10 +611,13 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
       lines.join("\n"),
     );
     // Decision 64: a recording that was not kept is asked about, since nothing brings it back.
-    await runCommand("api remove shop");
-    await until(() => promptText().includes("forget the recording shop"), "the question");
+    await runCommandLine("api remove shop");
+    await waitUntil(() => shownPromptText().includes("forget the recording shop"), "the question");
     EventUtils.synthesizeKey("y", {});
-    await until(() => noticeText().includes("shop: recording forgotten"), "the remove's notice");
+    await waitUntil(
+      () => shownNoticeText().includes("shop: recording forgotten"),
+      "the remove's notice",
+    );
     Assert.equal(ApiRecorder.seen("shop"), null, "the seen list is forgotten");
 
     seedShopSeen();
@@ -647,16 +625,16 @@ add_task(async function the_seen_list_in_api_and_remove_and_restore() {
     await grant(c);
     Assert.equal((await propose(c, [READ], "keep")).result?.added, "shop");
     c.close();
-    await runCommand("api remove shop");
-    await until(() => promptText().includes("remove"), "the question");
-    Assert.stringContains(promptText(), "apis/shop.toml and apis/shop.recorded.json");
+    await runCommandLine("api remove shop");
+    await waitUntil(() => shownPromptText().includes("remove"), "the question");
+    Assert.stringContains(shownPromptText(), "apis/shop.toml and apis/shop.recorded.json");
     EventUtils.synthesizeKey("y", {});
-    await until(() => noticeText().includes("removed"), "removed");
+    await waitUntil(() => shownNoticeText().includes("removed"), "removed");
     Assert.equal(await fileText(paths.toml), null);
     Assert.equal(await fileText(paths.json), null);
     Assert.equal(ApiRecorder.seen("shop"), null, "its seen list is forgotten too");
-    await runCommand("api restore shop");
-    await until(() => noticeText().includes("restored"), "restored");
+    await runCommandLine("api restore shop");
+    await waitUntil(() => shownNoticeText().includes("restored"), "restored");
     Assert.ok(await fileText(paths.toml));
     Assert.ok(await fileText(paths.json));
     Assert.equal(ApiHost.service("shop")?.source, "recorded");

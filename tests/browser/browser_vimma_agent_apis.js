@@ -21,7 +21,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global ChromeWorker -- a chrome window's global */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
@@ -63,7 +63,6 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const SJS = `${DIR}file_vimma_agent_apis.sjs`;
-const NOTICE_ID = "vimma-notice";
 const BASE = "https://petstore3.swagger.io/api/v3";
 /** The fixture service: its description, and its operations on its own path under DIR. */
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
@@ -80,11 +79,6 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-/** @param {Window} [win] */
-const noticeText = (win = window) => win.document.getElementById(NOTICE_ID)?.textContent ?? "";
-
 /** @param {string} name @param {string} spec @param {string} [more] */
 const entry = (name, spec, more = "") =>
   `[api.${name}]\nspec = ${JSON.stringify(spec)}\nbase = "${BASE}"\n${more}`;
@@ -93,23 +87,6 @@ const entry = (name, spec, more = "") =>
 async function served() {
   const r = await fetch(`${SJS}?count`, { cache: "no-store" });
   return /** @type {{ count: number, ifNoneMatch: string, cookie: boolean }} */ (await r.json());
-}
-
-/**
- * `:line` Enter in `win`'s selected page, in normal mode.
- * @param {string} line
- * @param {BrowserWindow} [win]
- */
-async function runCommand(line, win = window) {
-  const browser = win.gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  if (win === window) await focusContent(browser);
-  else await SimpleTest.promiseFocus(browser);
-  const el = win.document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
 }
 
 /**
@@ -160,11 +137,11 @@ add_task(async function without_service_files_nothing_is_in_force_or_downloaded(
       (await ApiHost.refresh("pets")).text,
       "no service pets in apis/ (:api lists them)",
     );
-    await runCommand("api");
+    await runCommandLine("api");
     const list = () =>
       /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
     // Only the open list: a closed one keeps its last rows until `:api` has read new ones.
-    await until(
+    await waitUntil(
       () => list()?.open && list()?.textContent?.includes("No APIs added"),
       ":api opens the list, which says none is added",
     );
@@ -195,7 +172,7 @@ add_task(async function service_files_are_read_and_an_error_puts_only_its_own_ou
     Assert.equal(ApiHost.errors[0].file, "apis/bad.toml");
     Assert.equal(ApiHost.errors[0].line, 2, "the error is at base's line");
     const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
-    await until(() => bar.textContent?.includes("apis/bad.toml:2"), "the status bar shows it");
+    await waitUntil(() => bar.textContent?.includes("apis/bad.toml:2"), "the status bar shows it");
     await IOUtils.remove(apis, { recursive: true });
     await ConfigHost.reload();
     Assert.deepEqual(ApiHost.services, [], "a removed file has no services");
@@ -412,7 +389,7 @@ add_task(async function about_vimma_counts_services_and_errors() {
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma#apis");
     const doc = () => /** @type {Document} */ (tab.linkedBrowser.contentDocument);
     const section = () => doc().getElementById("apis")?.textContent ?? "";
-    await until(() => section().includes(" kept, "), "the services are counted");
+    await waitUntil(() => section().includes(" kept, "), "the services are counted");
     // The whole section, so that no name or address can be in it.
     Assert.equal(
       section(),
@@ -423,12 +400,12 @@ add_task(async function about_vimma_counts_services_and_errors() {
     await IOUtils.writeUTF8(PathUtils.join(apis, "Bad.toml"), "x = 1\n");
     await ConfigHost.reload();
     doc().getElementById("refresh")?.click();
-    await until(() => section().includes("1 file with an error"), "the broken file is counted");
+    await waitUntil(() => section().includes("1 file with an error"), "the broken file is counted");
     Assert.ok(!section().includes("Bad.toml"), "and not named");
     BrowserTestUtils.removeTab(tab);
 
-    await runCommand("api refresh nope");
-    await until(() => noticeText().includes("no service nope"), "an unknown name is said");
+    await runCommandLine("api refresh nope");
+    await waitUntil(() => shownNoticeText().includes("no service nope"), "an unknown name is said");
   });
 });
 
@@ -436,9 +413,9 @@ add_task(async function api_lists_nothing_in_a_private_window() {
   await withApis({ apis: entry("pets", `${SJS}?ok`) }, async () => {
     const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
     try {
-      await runCommand("api", win);
-      await until(
-        () => noticeText(win).includes("private window"),
+      await runCommandLine("api", win);
+      await waitUntil(
+        () => shownNoticeText(win).includes("private window"),
         "the private window has no APIs",
       );
       Assert.ok(
@@ -448,8 +425,8 @@ add_task(async function api_lists_nothing_in_a_private_window() {
         ),
         "no list opened",
       );
-      await runCommand("api refresh pets", win);
-      await until(() => noticeText(win).includes("private window"), "nor a refresh");
+      await runCommandLine("api refresh pets", win);
+      await waitUntil(() => shownNoticeText(win).includes("private window"), "nor a refresh");
       Assert.equal((await served()).count, 0);
     } finally {
       await BrowserTestUtils.closeWindow(win);
@@ -467,7 +444,7 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
     Assert.equal((await IOUtils.getChildren(ApiHost.cacheDir)).length, 2);
     await writeApis(dir, entry("pets", `${SJS}?ok`));
     await ConfigHost.reload();
-    await until(
+    await waitUntil(
       async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 1,
       "the removed service's index is deleted",
     );
@@ -476,7 +453,7 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
     // P12: with the folder gone, no index of the services it held stays.
     await IOUtils.remove(apis, { recursive: true });
     await ConfigHost.reload();
-    await until(
+    await waitUntil(
       async () => (await IOUtils.getChildren(ApiHost.cacheDir)).length === 0,
       "a removed folder leaves no cached index",
     );
@@ -488,7 +465,7 @@ add_task(async function a_removed_service_leaves_no_cached_index() {
 add_task(async function a_download_that_ends_after_its_service_left_caches_nothing() {
   await withApis({ apis: entry("pets", `${SJS}?slow`) }, async ({ apis }) => {
     const refresh = ApiHost.refresh("pets");
-    await until(async () => (await served()).count === 1, "the slow download started");
+    await waitUntil(async () => (await served()).count === 1, "the slow download started");
     await IOUtils.remove(apis, { recursive: true });
     await ConfigHost.reload();
     Assert.deepEqual(ApiHost.services, [], "the service left");
@@ -524,7 +501,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -1033,8 +1010,8 @@ add_task(async function a_grant_covers_reads_and_the_rate_holds() {
     );
     const second = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });
     Assert.equal(second.result?.status, 200, "the grant covers the next read, unasked");
-    await until(
-      () => noticeText().includes("called the fixture API at example.com"),
+    await waitUntil(
+      () => shownNoticeText().includes("called the fixture API at example.com"),
       "a notice names it",
     );
     const third = await c.call("agent-api-call", { service: "fixture", operation: "listPets" });

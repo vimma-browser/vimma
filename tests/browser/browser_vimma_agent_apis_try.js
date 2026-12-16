@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apiFileTexts, apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 
@@ -55,7 +55,6 @@ const KEPT =
   `spec = "${SPEC}"\nbase = "${BASE}"\npurpose = "${PURPOSE}"\nwrite = false\n` +
   "proposed = true\n";
 const FIXTURE = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
-const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
   for (const p of Services.perms.all) {
@@ -64,15 +63,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-/** The question line's text while it is shown, else "". */
-const promptText = () => {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-};
 
 /**
  * A throwaway config folder with the services of `apis` as files of apis/, in force for `task`
@@ -145,7 +135,7 @@ async function agentClient(name = "try-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -173,21 +163,6 @@ async function propose(c, choice, args = PROPOSAL) {
 async function listed(c) {
   const r = await c.call("agent-api-find", {});
   return r.result && "services" in r.result ? r.result.services : [];
-}
-
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
 }
 
 /**
@@ -304,7 +279,7 @@ add_task(async function a_tried_service_ends_with_its_connection_and_with_mcp_re
     Assert.equal((await propose(c, "try")).result?.tried, "pets");
     Assert.ok(ApiHost.serviceFor("pets", null) === null, "no other agent sees it");
     c.close();
-    await until(
+    await waitUntil(
       async () =>
         (await ApiHost.list()).some((r) => r.name === "pets" && r.state === "tried, ended"),
       "the try ends with its connection",
@@ -317,9 +292,9 @@ add_task(async function a_tried_service_ends_with_its_connection_and_with_mcp_re
     Assert.equal((await propose(later, "try")).result?.tried, "pets");
     const ok = await later.call("agent-api-call", { service: "pets", operation: "listPets" });
     Assert.equal(ok.result?.status, 200);
-    await runCommand("mcp revoke");
-    await until(() => noticeText().includes("mcp:"), "a notice says what ended");
-    Assert.stringContains(noticeText(), "1 tried API");
+    await runCommandLine("mcp revoke");
+    await waitUntil(() => shownNoticeText().includes("mcp:"), "a notice says what ended");
+    Assert.stringContains(shownNoticeText(), "1 tried API");
     const after = await later.call("agent-api-call", { service: "pets", operation: "listPets" });
     Assert.stringContains(after.error?.message ?? "", "no service pets");
     later.close();
@@ -344,9 +319,9 @@ add_task(async function a_tried_service_reads_only_and_has_no_token() {
     Assert.stringContains(write.error?.message ?? "", "pets is tried and reads only");
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
     Assert.equal(await serviceCalls(), calls, "nothing was sent");
-    await runCommand("api token pets");
-    await until(() => noticeText().includes("api pets:"), "the token step is refused");
-    Assert.stringContains(noticeText(), ":api keep pets");
+    await runCommandLine("api token pets");
+    await waitUntil(() => shownNoticeText().includes("api pets:"), "the token step is refused");
+    Assert.stringContains(shownNoticeText(), ":api keep pets");
     Assert.equal(document.getElementById("vimma-api-token")?.hidden ?? true, true, "no field");
     c.close();
   });
@@ -359,13 +334,13 @@ add_task(async function api_keep_writes_the_tried_service_after_the_try_ended() 
     const c = await agentClient();
     Assert.equal((await propose(c, "try")).result?.tried, "pets");
     c.close();
-    await until(
+    await waitUntil(
       async () => (await ApiHost.list()).some((r) => r.state === "tried, ended"),
       "the try ended",
     );
-    await runCommand("api keep pets");
-    await until(() => noticeText().includes("pets: kept"), "a notice says it was kept");
-    Assert.stringContains(noticeText(), "apis/pets.toml");
+    await runCommandLine("api keep pets");
+    await waitUntil(() => shownNoticeText().includes("pets: kept"), "a notice says it was kept");
+    Assert.stringContains(shownNoticeText(), "apis/pets.toml");
     Assert.equal(
       await IOUtils.readUTF8(PathUtils.join(folder, "pets.toml")),
       KEPT,
@@ -378,10 +353,13 @@ add_task(async function api_keep_writes_the_tried_service_after_the_try_ended() 
       !(await ApiHost.list()).some((r) => r.state !== "proposed"),
       "the try is gone from the list",
     );
-    await runCommand("api keep pets");
-    await until(() => noticeText().includes("pets: kept already"), "a second keep is refused");
-    await runCommand("api keep nope");
-    await until(() => noticeText().includes("nope:"), "a name never tried is refused");
+    await runCommandLine("api keep pets");
+    await waitUntil(
+      () => shownNoticeText().includes("pets: kept already"),
+      "a second keep is refused",
+    );
+    await runCommandLine("api keep nope");
+    await waitUntil(() => shownNoticeText().includes("nope:"), "a name never tried is refused");
     Assert.equal(await tomlFiles(folder).then((f) => f.join()), "pets.toml");
 
     // A file of that name made meanwhile is never replaced.
@@ -389,9 +367,9 @@ add_task(async function api_keep_writes_the_tried_service_after_the_try_ended() 
     Assert.equal((await propose(d, "try", { ...PROPOSAL, name: "cats" })).result?.tried, "cats");
     const mine = `# mine\nspec = "${SERVICE}?description"\nbase = "${BASE}"\n`;
     await IOUtils.writeUTF8(PathUtils.join(folder, "cats.toml"), mine);
-    await runCommand("api keep cats");
-    await until(() => noticeText().includes("cats:"), "the keep is refused");
-    Assert.stringContains(noticeText(), "apis/cats.toml exists");
+    await runCommandLine("api keep cats");
+    await waitUntil(() => shownNoticeText().includes("cats:"), "the keep is refused");
+    Assert.stringContains(shownNoticeText(), "apis/cats.toml exists");
     Assert.equal(await IOUtils.readUTF8(PathUtils.join(folder, "cats.toml")), mine, "kept as is");
 
     // A try that starts while another proposal of its name waits is never shadowed by a `k`.
@@ -423,26 +401,26 @@ add_task(async function api_add_downloads_derives_base_and_name_and_asks() {
     // A key within the arming delay, and `T` for `t`, are no answer: the question follows a
     // download, and a key typed meanwhile must not keep a service.
     await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 1500]] });
-    await runCommand(`api add ${SPEC}`);
-    await until(() => promptText().includes('add API "example"'), "it asks");
+    await runCommandLine(`api add ${SPEC}`);
+    await waitUntil(() => shownPromptText().includes('add API "example"'), "it asks");
     const shown = Date.now();
     EventUtils.synthesizeKey("k", {});
-    Assert.stringContains(promptText(), 'add API "example"', "k at once is no answer");
+    Assert.stringContains(shownPromptText(), 'add API "example"', "k at once is no answer");
     await TestUtils.waitForCondition(() => Date.now() - shown > 1600, "the delay passes");
     EventUtils.synthesizeKey("K", { shiftKey: true });
-    await until(() => !promptText(), "a key that answers nothing closes the question");
+    await waitUntil(() => !shownPromptText(), "a key that answers nothing closes the question");
     Assert.deepEqual(await tomlFiles(folder), [], "and nothing was written");
     await SpecialPowers.popPrefEnv();
 
-    await runCommand(`api add ${SPEC}`);
-    await until(() => promptText().includes('add API "example"'), "it asks");
+    await runCommandLine(`api add ${SPEC}`);
+    await waitUntil(() => shownPromptText().includes('add API "example"'), "it asks");
     Assert.equal(await descriptions(), 2, "the description was downloaded before the question");
-    Assert.stringContains(promptText(), `requests go to ${BASE}`);
-    Assert.stringContains(promptText(), `description ${SPEC}`);
-    Assert.stringContains(promptText(), "1 operation");
-    Assert.stringContains(promptText(), "t try until Vimma quits · k keep · n no");
+    Assert.stringContains(shownPromptText(), `requests go to ${BASE}`);
+    Assert.stringContains(shownPromptText(), `description ${SPEC}`);
+    Assert.stringContains(shownPromptText(), "1 operation");
+    Assert.stringContains(shownPromptText(), "t try until Vimma quits · k keep · n no");
     EventUtils.synthesizeKey("t", {});
-    await until(() => noticeText().includes("example: tried"), "t tries it");
+    await waitUntil(() => shownNoticeText().includes("example: tried"), "t tries it");
     Assert.deepEqual(await tomlFiles(folder), [], "nothing is written");
     const a = await agentClient("a");
     const b = await agentClient("b");
@@ -454,17 +432,20 @@ add_task(async function api_add_downloads_derives_base_and_name_and_asks() {
       Assert.equal(r.result?.status, 200, "and calls it under its grant");
     }
     Assert.equal(AgentGate.waiting.length, 0, "unasked: its address came from the user");
-    await runCommand("mcp revoke");
-    await until(() => noticeText().includes("mcp:"), "revoked");
+    await runCommandLine("mcp revoke");
+    await waitUntil(() => shownNoticeText().includes("mcp:"), "revoked");
     Assert.ok(ApiHost.serviceFor("example", null), ":mcp revoke leaves the user's try");
     a.close();
     b.close();
 
     // `k`: its file, without `proposed`, under the name given.
-    await runCommand(`api add ${SPEC} pets`);
-    await until(() => promptText().includes('add API "pets"'), "it asks for the name given");
+    await runCommandLine(`api add ${SPEC} pets`);
+    await waitUntil(
+      () => shownPromptText().includes('add API "pets"'),
+      "it asks for the name given",
+    );
     EventUtils.synthesizeKey("k", {});
-    await until(() => !!ApiHost.service("pets"), "k keeps it");
+    await waitUntil(() => !!ApiHost.service("pets"), "k keeps it");
     Assert.equal(
       await IOUtils.readUTF8(PathUtils.join(folder, "pets.toml")),
       `spec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\n`,
@@ -473,10 +454,10 @@ add_task(async function api_add_downloads_derives_base_and_name_and_asks() {
     Assert.equal(ApiHost.service("pets")?.proposed, false);
 
     // `n`: nothing.
-    await runCommand(`api add ${SPEC} cats`);
-    await until(() => promptText().includes('add API "cats"'), "it asks");
+    await runCommandLine(`api add ${SPEC} cats`);
+    await waitUntil(() => shownPromptText().includes('add API "cats"'), "it asks");
     EventUtils.synthesizeKey("n", {});
-    await until(() => noticeText().includes("cats: not added"), "n adds nothing");
+    await waitUntil(() => shownNoticeText().includes("cats: not added"), "n adds nothing");
     Assert.equal(ApiHost.serviceFor("cats", null), null);
     Assert.deepEqual(await tomlFiles(folder), ["pets.toml"]);
   });
@@ -489,29 +470,31 @@ add_task(async function api_add_refuses_a_local_base_and_a_taken_name_without_as
     await fetch(`${SPEC}?servers=${encodeURIComponent("https://127.0.0.1/api")}`, {
       cache: "no-store",
     });
-    await runCommand(`api add ${SPEC}`);
-    await until(
-      () => noticeText().includes("no server of the description passes"),
+    await runCommandLine(`api add ${SPEC}`);
+    await waitUntil(
+      () => shownNoticeText().includes("no server of the description passes"),
       "a local base is refused",
     );
-    Assert.equal(promptText(), "", "nothing was asked");
+    Assert.equal(shownPromptText(), "", "nothing was asked");
 
     await fetch(`${SPEC}?reset`, { cache: "no-store" });
-    await runCommand(`api add ${SPEC} fixture`);
-    await until(
-      () => noticeText().includes("already has a service named fixture"),
+    await runCommandLine(`api add ${SPEC} fixture`);
+    await waitUntil(
+      () => shownNoticeText().includes("already has a service named fixture"),
       "a taken name is refused",
     );
     Assert.equal(await descriptions(), 0, "a taken name downloads nothing");
 
-    await runCommand("api add https://localhost/openapi.json");
-    await until(() => noticeText().includes("local"), "a local address is refused");
-    await runCommand(`api add ${SERVICE}`);
-    await until(
-      () => /api add: .*(convert|description)/.test(noticeText()) && !noticeText().includes("…"),
+    await runCommandLine("api add https://localhost/openapi.json");
+    await waitUntil(() => shownNoticeText().includes("local"), "a local address is refused");
+    await runCommandLine(`api add ${SERVICE}`);
+    await waitUntil(
+      () =>
+        /api add: .*(convert|description)/.test(shownNoticeText()) &&
+        !shownNoticeText().includes("…"),
       "a description that does not index is refused",
     );
-    Assert.equal(promptText(), "", "nothing was asked");
+    Assert.equal(shownPromptText(), "", "nothing was asked");
     Assert.deepEqual(await tomlFiles(folder), ["fixture.toml"], "nothing was written");
   });
 });
@@ -530,25 +513,28 @@ add_task(async function api_add_lists_several_servers_and_takes_a_base() {
       },
     );
     await fetch(`${SPEC}?outside`, { cache: "no-store" });
-    await runCommand(`api add ${SPEC}`);
-    await until(
-      () => noticeText().includes("the description names several servers"),
+    await runCommandLine(`api add ${SPEC}`);
+    await waitUntil(
+      () => shownNoticeText().includes("the description names several servers"),
       "several servers are listed",
     );
-    Assert.stringContains(noticeText(), `${BASE}, ${sandbox};`);
-    Assert.stringContains(noticeText(), "give the one you mean after the address");
-    Assert.equal(promptText(), "", "nothing was asked");
+    Assert.stringContains(shownNoticeText(), `${BASE}, ${sandbox};`);
+    Assert.stringContains(shownNoticeText(), "give the one you mean after the address");
+    Assert.equal(shownPromptText(), "", "nothing was asked");
 
-    await runCommand(`api add ${SPEC} pets https://127.0.0.1/api`);
-    await until(() => noticeText().includes("base must"), "a local base is refused");
-    Assert.equal(promptText(), "", "nothing was asked");
+    await runCommandLine(`api add ${SPEC} pets https://127.0.0.1/api`);
+    await waitUntil(() => shownNoticeText().includes("base must"), "a local base is refused");
+    Assert.equal(shownPromptText(), "", "nothing was asked");
 
-    await runCommand(`api add ${SPEC} ${BASE}/`);
-    await until(() => promptText().includes('add API "example"'), "a base given is asked");
-    Assert.stringContains(promptText(), `requests go to ${BASE} ·`);
-    Assert.stringContains(promptText(), "1 operation, 1 left out: on another server than base");
+    await runCommandLine(`api add ${SPEC} ${BASE}/`);
+    await waitUntil(() => shownPromptText().includes('add API "example"'), "a base given is asked");
+    Assert.stringContains(shownPromptText(), `requests go to ${BASE} ·`);
+    Assert.stringContains(
+      shownPromptText(),
+      "1 operation, 1 left out: on another server than base",
+    );
     EventUtils.synthesizeKey("t", {});
-    await until(() => noticeText().includes("example: tried"), "t tries it");
+    await waitUntil(() => shownNoticeText().includes("example: tried"), "t tries it");
     const c = await agentClient("lister");
     await grant(c);
     const row = (await listed(c)).find((s) => s.name === "example");
@@ -566,17 +552,17 @@ add_task(async function api_add_lists_several_servers_and_takes_a_base() {
       200,
     );
     c.close();
-    await runCommand("api");
-    await until(() => listRows().length === 1, "the list shows the try");
+    await runCommandLine("api");
+    await waitUntil(() => listRows().length === 1, "the list shows the try");
     Assert.stringContains(listRows()[0] ?? "", "1 left out: on another server than base");
     EventUtils.synthesizeKey("KEY_Escape", {});
 
     // `k` writes the base the user gave, with the name before it.
-    await runCommand(`api add ${SPEC} sandbox ${sandbox}`);
-    await until(() => promptText().includes('add API "sandbox"'), "it asks");
-    Assert.stringContains(promptText(), `requests go to ${sandbox} ·`);
+    await runCommandLine(`api add ${SPEC} sandbox ${sandbox}`);
+    await waitUntil(() => shownPromptText().includes('add API "sandbox"'), "it asks");
+    Assert.stringContains(shownPromptText(), `requests go to ${sandbox} ·`);
     EventUtils.synthesizeKey("k", {});
-    await until(() => !!ApiHost.service("sandbox"), "k keeps it");
+    await waitUntil(() => !!ApiHost.service("sandbox"), "k keeps it");
     Assert.equal(
       await IOUtils.readUTF8(PathUtils.join(folder, "sandbox.toml")),
       `spec = "${SPEC}"\nbase = "${sandbox}"\nwrite = false\n`,
@@ -592,12 +578,12 @@ add_task(async function api_lists_kept_tried_and_ended_services() {
     Assert.equal((await propose(c, "try")).result?.tried, "pets");
     const path = new URL(BASE).pathname;
     await fetch(`${SPEC}?servers=${encodeURIComponent(path)}`, { cache: "no-store" });
-    await runCommand(`api add ${SPEC}`);
-    await until(() => promptText().includes('add API "example"'), "it asks");
+    await runCommandLine(`api add ${SPEC}`);
+    await waitUntil(() => shownPromptText().includes('add API "example"'), "it asks");
     EventUtils.synthesizeKey("t", {});
-    await until(() => !!ApiHost.serviceFor("example", null), "tried");
-    await runCommand("api");
-    await until(() => listRows().length === 3, "the list shows the file and both tries");
+    await waitUntil(() => !!ApiHost.serviceFor("example", null), "tried");
+    await runCommandLine("api");
+    await waitUntil(() => listRows().length === 3, "the list shows the file and both tries");
     const [example, fixture, pets] = listRows();
     Assert.stringContains(example, "tried");
     Assert.stringContains(example, "by you (:api add)");
@@ -608,13 +594,13 @@ add_task(async function api_lists_kept_tried_and_ended_services() {
     Assert.stringContains(pets, ":api keep pets");
     EventUtils.synthesizeKey("KEY_Escape", {});
     c.close();
-    await until(
+    await waitUntil(
       async () =>
         (await ApiHost.list()).some((r) => r.name === "pets" && r.state === "tried, ended"),
       "ended with its connection",
     );
-    await runCommand("api");
-    await until(() => listRows()[2]?.includes("tried, ended"), "the list says it ended");
+    await runCommandLine("api");
+    await waitUntil(() => listRows()[2]?.includes("tried, ended"), "the list says it ended");
     EventUtils.synthesizeKey("KEY_Escape", {});
   });
 });
@@ -625,17 +611,17 @@ add_task(async function api_drop_ends_a_try_and_refuses_a_kept_service() {
     const c = await agentClient();
     Assert.equal((await propose(c, "try")).result?.tried, "pets");
     await grant(c);
-    await runCommand("api drop pets");
-    await until(() => noticeText().includes("pets: try ended"), "the try ends");
+    await runCommandLine("api drop pets");
+    await waitUntil(() => shownNoticeText().includes("pets: try ended"), "the try ends");
     const r = await c.call("agent-api-call", { service: "pets", operation: "listPets" });
     Assert.stringContains(r.error?.message ?? "", "no service pets");
-    await runCommand("api drop fixture");
-    await until(() => noticeText().includes("fixture:"), "a kept service is refused");
-    Assert.stringContains(noticeText(), ":api remove fixture");
+    await runCommandLine("api drop fixture");
+    await waitUntil(() => shownNoticeText().includes("fixture:"), "a kept service is refused");
+    Assert.stringContains(shownNoticeText(), ":api remove fixture");
     Assert.ok(ApiHost.service("fixture"), "and stays");
     Assert.deepEqual(await tomlFiles(folder), Object.keys(apiFileTexts(FIXTURE)));
-    await runCommand("api drop nope");
-    await until(() => noticeText().includes("nope:"), "an unknown name is refused");
+    await runCommandLine("api drop nope");
+    await waitUntil(() => shownNoticeText().includes("nope:"), "an unknown name is refused");
     c.close();
   });
 });

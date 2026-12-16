@@ -12,9 +12,9 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global installShop, openShop, shopCall, shopDescription, seedShopSeen, addShopTask,
-   withShopRecording, startShopRecording, untilShopStopped, shopPromptText, shopNoticeText,
-   typeShopCommand -- from head_vimma_api_record.js */
+   withShopRecording, startShopRecording, untilShopStopped -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
 
@@ -32,9 +32,6 @@ const fileOf = (name) => PathUtils.join(folder(), `${name}.json`);
 /** @param {string} path */
 const mode = async (path) => (await IOUtils.stat(path)).permissions & 0o777;
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 const VALUES = {
   headers: /** @type {[string, string][]} */ ([["X-Edition", "web"]]),
   defaults: /** @type {[string, string | number | boolean][]} */ ([["store", 42]]),
@@ -48,7 +45,7 @@ addShopTask(async function a_recording_that_was_not_kept_comes_back_after_a_rest
     await startShopRecording(shop);
     await shopCall(shop, "search", ["oat"]);
     await shopCall(shop, "basket");
-    await until(() => (ApiRecorder.status()?.count ?? 0) >= 2, "two operations seen");
+    await waitUntil(() => (ApiRecorder.status()?.count ?? 0) >= 2, "two operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     await ApiRecorder.saved();
@@ -140,24 +137,24 @@ addShopTask(async function api_remove_asks_before_it_forgets_a_recording() {
     seedShopSeen("shop");
     await ApiRecorder.saved();
     const operations = shopDescription().operations.length;
-    await typeShopCommand("api remove shop");
-    await until(
+    await runCommandLine("api remove shop");
+    await waitUntil(
       () =>
-        shopPromptText().includes(
+        shownPromptText().includes(
           `forget the recording shop (${operations} operations, not kept)? ` +
             "it cannot be brought back y/N",
         ),
       "it asks",
     );
     EventUtils.synthesizeKey("n", {});
-    await until(() => shopNoticeText().includes("shop: nothing forgotten"), "n says so");
+    await waitUntil(() => shownNoticeText().includes("shop: nothing forgotten"), "n says so");
     Assert.ok(ApiRecorder.seen("shop"), "n keeps it");
     Assert.ok(await IOUtils.exists(fileOf("shop")), "and its file");
 
-    await typeShopCommand("api remove shop");
-    await until(() => shopPromptText().includes("forget the recording shop"), "it asks again");
+    await runCommandLine("api remove shop");
+    await waitUntil(() => shownPromptText().includes("forget the recording shop"), "it asks again");
     EventUtils.synthesizeKey("y", {});
-    await until(() => shopNoticeText().includes("shop: recording forgotten"), "y says so");
+    await waitUntil(() => shownNoticeText().includes("shop: recording forgotten"), "y says so");
     Assert.strictEqual(ApiRecorder.seen("shop"), null, "y forgets it");
     await ApiRecorder.saved();
     Assert.ok(!(await IOUtils.exists(fileOf("shop"))), "and removes its file");
