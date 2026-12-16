@@ -47,6 +47,13 @@ export function expectSafeBrowsingKey(
 }
 
 /**
+ * The name the harness loads for a path given on the command line: a test or head file's `.ts`
+ * source is erased into the engine as `.js` (tools/sync-tests.ts), and browser.toml names that.
+ */
+const jsPath = (path: string) =>
+  path.endsWith(".ts") && !path.endsWith(".d.ts") ? `${path.slice(0, -3)}.js` : path;
+
+/**
  * @param argv arguments after `npm run mochitest --`
  * @param engine absolute path of engine/, with a trailing slash
  * @param expectKey passed to the tests as VIMMA_EXPECT_SAFEBROWSING_KEY
@@ -63,7 +70,7 @@ export function mochitestCommand(
   const flags = argv.filter((a) => a.startsWith("-"));
   const paths = argv.filter((a) => !a.startsWith("-"));
   const mapped = (paths.length ? paths : ["tests/browser/"]).map(
-    (p) => ENGINE_TESTS + p.replace(/^\.\//, ""),
+    (p) => ENGINE_TESTS + jsPath(p.replace(/^\.\//, "")),
   );
   const headless = flags.includes("--headed") ? [] : ["--headless"];
   const keyEnv =
@@ -148,7 +155,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // No build at all: mach reports that itself.
   }
   try {
-    syncSources(fileURLToPath(new URL("../", import.meta.url)), binary);
+    syncSources(fileURLToPath(new URL("../", import.meta.url)), binary, { tests: true });
   } catch (e) {
     console.error(`npm run mochitest: ${(e as Error).message}`);
     process.exit(1);

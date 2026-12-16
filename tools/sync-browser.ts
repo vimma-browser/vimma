@@ -27,6 +27,7 @@ import {
   syncCoreTree,
   writeTree,
 } from "./sync-core.ts";
+import { syncTestsTree } from "./sync-tests.ts";
 
 /** The chrome tree's Vimma folder, relative to the repository and to engine/. */
 export const VIMMA = "src/browser/base/content/vimma";
@@ -191,15 +192,22 @@ export function staleBuildErrors(jar: string, chrome: string): string[] {
 
 /**
  * What `npm start`, `npm run mochitest` and `npm run e2e` run before they launch a build: sync-core
- * and sync-browser in the checkout at `root`, the dangling links under engine/ removed, then, given
- * the build's binary, the stale-build check. Throws with the message to print.
+ * and sync-browser in the checkout at `root`, the dangling links under engine/ removed, with
+ * `tests` the mochitests' erasure (tools/sync-tests.ts; only `npm run mochitest` loads them), then,
+ * given the build's binary, the stale-build check. Throws with the message to print.
  * @param root  the checkout
  * @param binary  the binary about to run, when its chrome files can be checked
+ * @param options.tests  also erase the mochitests written in TypeScript into engine/
  */
-export function syncSources(root: string, binary?: string): void {
+export function syncSources(
+  root: string,
+  binary?: string,
+  options: { tests?: boolean } = {},
+): void {
   syncCoreTree(root);
   syncBrowser(join(root, VIMMA));
   removeDanglingLinks(join(root, ENGINE_VIMMA));
+  if (options.tests) syncTestsTree(root);
   const chrome = binary === undefined ? null : builtChromeDir(binary);
   if (chrome === null) return;
   const errors = staleBuildErrors(readFileSync(join(root, VIMMA, "jar.mn"), "utf8"), chrome);

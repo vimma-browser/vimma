@@ -63,6 +63,21 @@ the `Entering test`/`Leaving test` timestamps instead. A file's limit is 45 s (t
 limit is split, as `browser_vimma_workspace_desync.js` was. No retries in CI; a flaky test gets
 quarantined and an issue the same day.
 
+### Mochitests written in TypeScript
+
+`npm run mochitest` runs `tools/sync-tests.ts` before mach, and `npm run import` runs it after
+`surfer import`. For each `tests/browser/<name>.ts` it writes `<name>.js`, the types replaced with
+spaces, as a real file in `engine/browser/base/zen-components/tests/browser/`, where Surfer links
+every other test file. It writes through a temporary file and a rename, so it replaces the link
+and never writes through it, and it refuses an engine folder that leads into `tests/` through a
+link. It removes a real `.js` there with no `.ts` source, or links it to its source again when
+the test is JavaScript again, and removes any link whose target is gone. It fails before writing
+anything on a `.ts` with a `.js` twin in `tests/browser/`. A file whose types cannot be erased, or
+whose erased text does not parse as a script (a leftover `import` or `export`), loses its erased
+copy; the step writes the other files, then fails, naming the file, line and column. A line in a failure is the same line of the `.ts`
+file. `./mach mochitest` run by hand uses the files of the last run. No test is converted yet
+([ADR-029](../adr/029-mochitests-typescript-erased.md), #2443).
+
 ### The leak guard
 
 Every file in `tests/browser/` runs in the same browser as the files before and after it, so
