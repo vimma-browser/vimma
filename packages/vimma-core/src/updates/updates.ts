@@ -131,8 +131,8 @@ export type UpdateNotice = { text: string; tone: "info" | "urgent" | "warn" };
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /**
- * Standard base64 with padding. Used by tools/e2e/update-host.ts and the update mochitests, which
- * sign their own test manifests; the browser only decodes.
+ * Standard base64 with padding. Used by tools/e2e/update-host.ts, tools/update's tests and the
+ * update mochitests, which sign their own test manifests; the browser only decodes.
  */
 export function base64Encode(bytes: Uint8Array): string {
   let out = "";
