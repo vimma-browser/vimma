@@ -6446,8 +6446,8 @@ history and the address bar's suggestions. For nothing on disk, use the
 `[panes] layout = "manual"`), also from a tab shown alone, and says so when `[panes] max` is
 reached.
 
-- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share cookies, so two
-  `ctrl+b t` give you two separate sign-ins side by side.
+- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share
+  cookies, so two `ctrl+b t` give you two separate sign-ins side by side.
 - **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
   window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
   A tab you open yourself (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
@@ -6464,10 +6464,11 @@ reached.
   the private workspace is discarded when it closes already. Links from other apps never open in
   a temporary container. `vimma-ctl state` marks temporary tabs with `"temporary": true`.
 - **Your key.** `ctrl+b t` is `temporary_pane` in `[keys]`; bind it to another key, or to `[]`
-  to free `ctrl+b t`. `temporary_tab` (`:tmp`) has no key until you bind one, for example
-  `temporary_tab = ["prefix+t"]` to get the tab back on `ctrl+b t`. A `config.toml` that already
-  binds `prefix+t` keeps its binding, with a warning, and `temporary_pane` has no key until you
-  bind one ([A default's key](#configtoml)).
+  to free `ctrl+b t`. `temporary_tab` (`:tmp`) has no key until you bind one. To get the tab
+  back on `ctrl+b t`, bind both: `temporary_tab = ["prefix+t"]` and `temporary_pane = []` (or
+  another key for it). A `config.toml` that binds `prefix+t` to something else keeps its
+  binding, with a warning that `temporary_pane` has no key until you bind one
+  ([A default's key](#configtoml)).
 
 ### Private workspace
 

@@ -962,12 +962,13 @@ add_task(async function tmp_is_refused_in_the_private_workspace() {
     win.gBrowser.selectedBrowser.focus();
     EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
     EventUtils.synthesizeKey("t", {}, win);
-    await waitUntil(
-      () =>
-        win.document.getElementById(NOTICE_ID)?.textContent ===
-        "the private workspace is discarded when it closes already",
-      "ctrl+b t is refused with the same text",
-    );
+    await waitUntil(() => {
+      const n = win.document.getElementById(NOTICE_ID);
+      return (
+        !!n?.matches(":popover-open") &&
+        n.textContent === "the private workspace is discarded when it closes already"
+      );
+    }, "ctrl+b t is refused with the same text");
     Assert.equal(win.gBrowser.tabs.length, count, "no tab opened");
     Assert.equal(CIS.getPublicIdentities().length, containers, "and no container made");
     Assert.ok(!PaneViews.get(win)?.panes, "and no split");

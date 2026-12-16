@@ -37,6 +37,15 @@ describe("compileKeymap: a user binding on a default's key", () => {
     ]);
   });
 
+  // docs/guide.md, "Temporary containers": the tab back on ctrl+b t, with the pane freed.
+  test("temporary_tab on prefix+t with temporary_pane freed warns about nothing", () => {
+    const keymap = compileKeymap({ keys: { temporary_tab: ["prefix+t"], temporary_pane: [] } });
+    const node = keymap.trie("normal").children.get("ctrl+b")?.children.get("t");
+    expect(node?.action?.name).toBe("temporary_tab");
+    expect(keymap.bindingsFor("temporary_pane")).toEqual([]);
+    expect(keymap.warnings).toEqual([]);
+  });
+
   test("a key the defaults leave free warns about nothing", () => {
     expect(compileKeymap({ keys: { new_tab: ["prefix+c", "ctrl+alt+c"] } }).warnings).toEqual([]);
     expect(compileKeymap().warnings).toEqual([]);

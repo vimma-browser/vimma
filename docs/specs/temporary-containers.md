@@ -8,7 +8,7 @@ Status: implemented · Area: core (`packages/vimma-core/src/actions.mjs`, `defau
 `ui/side-panel.mjs`, `ctl/VimmaControl.sys.mjs`) · Upstream patches: one more hunk in
 `Tabbrowser-sys-mjs.patch` (decision 12), with its line in ADR-003's patch register · ADR: none
 
-Issue: [#1602](https://github.com/vimma-browser/vimma/issues/1602) (since changed: [#2439](https://github.com/vimma-browser/vimma/issues/2439), decision 14)
+Issue: [#1602](https://github.com/vimma-browser/vimma/issues/1602) (Since changed: [#2439](https://github.com/vimma-browser/vimma/issues/2439); decision 14.)
 
 Builds on [m3-workspaces](m3-workspaces.md) (every workspace is a container, `foreign` tabs),
 [private-workspace](private-workspace.md) (the private workspace, and its option B and decision
@@ -366,10 +366,10 @@ Written first and seen to fail.
   `tmp_vsplit_puts_a_temporary_pane_beside_a_workspace_pane`;
   `a_visit_in_a_temporary_tab_or_its_popup_is_not_in_history`;
   `a_new_tab_from_a_temporary_tab_takes_the_workspace_container`;
-  `prefix_t_opens_a_temporary_tab` (since changed, for decision 14's note:
+  `prefix_t_opens_a_temporary_tab` (Since changed: for decision 14's note,
   `prefix_t_opens_a_temporary_pane_along_the_longer_side`,
   `prefix_t_past_the_pane_max_is_refused_as_ctrl_b_enter_is`,
-  `tmp_pane_opens_the_same_temporary_pane` and `tmp_still_opens_a_temporary_tab`);
+  `tmp_pane_opens_the_same_temporary_pane` and `tmp_still_opens_a_temporary_tab`.);
   `a_temporary_tab_cannot_move_workspace`;
   `a_temporary_tab_cannot_move_into_the_private_workspace`;
   `tmp_is_refused_in_the_agent_workspace`;
