@@ -10,9 +10,10 @@
 //
 // The page only observes (decision 9; docs/security/06-chrome-ui-rendering.md C6): this module
 // and the page's script import no host operation and run no action. They read the keymap in force,
-// the lesson `:tutor` asks for, and the tab's mode and focus (VimmaHost's socketStatus, the read
-// the control socket's `state` makes, which changes nothing), and write the two progress prefs,
-// never in a private window.
+// the lesson `:tutor` asks for, the tab's mode and focus (VimmaHost's socketStatus, the read
+// the control socket's `state` makes, which changes nothing), whether the key list is open and
+// filtered (VimmaHost's keyList, two flags) and the tabs of the tutorial's workspace by id, and
+// write the two progress prefs, never in a private window.
 
 import {
   DONE_PREF,
@@ -80,15 +81,18 @@ function sync(): void {
 /** What a drawn page is told: the lesson `:tutor` asks for, null for the contents list. */
 export type TutorView = { show(lesson: number | null): void; redraw(): void };
 
-/** The lesson asked for by tab, kept until that tab's page attaches; and the pages attached. */
+/**
+ * The lesson asked for by tab, kept until that tab's page attaches; and the pages attached, by
+ * their own window, since a tab moved to another window keeps its page in a new browser element.
+ */
 const pending = new WeakMap<Element, number | null>();
-const views = new Map<Element, TutorView>();
+const views = new Map<Window, TutorView>();
 
 /** TUTOR_SHOW_TOPIC: `:tutor` selected the tab whose browser is `subject`. */
 function onShow(subject: unknown, _topic: string, data: string | null): void {
   const browser = subject as Element;
   const lesson = data ? Number(data) : null;
-  const view = views.get(browser);
+  const view = [...views].find(([win]) => browserOf(win) === browser)?.[1];
   if (view) view.show(lesson);
   else pending.set(browser, lesson);
 }
@@ -123,6 +127,35 @@ function focusOf(win: Window, top: BrowserWindow): TutorObservation[] {
   return [{ kind: "focus", on: urlbar ? "urlbar" : "other" }];
 }
 
+/**
+ * Lesson 6 (open question 2): the tabs of the tutorial's workspace, in the tab line's order and
+ * by the browser's id, and the one selected. Read only while the tutorial's tab is shown in the
+ * tab line: a workspace hides the others' tabs, and while another is shown the tutorial's own
+ * cannot change by the lesson's keys.
+ */
+function tabsOf(win: Window, top: BrowserWindow): TutorObservation[] {
+  const browser = browserOf(win);
+  const tab = browser ? top.gBrowser.getTabForBrowser(browser as MozBrowser) : null;
+  if (!tab || tab.hidden) return [];
+  const id = (b: MozBrowser) => String(b.browserId);
+  return [
+    {
+      kind: "tabs",
+      tabs: top.gBrowser.visibleTabs.map((t: MozTabbrowserTab) => id(t.linkedBrowser)),
+      selected: id(top.gBrowser.selectedBrowser),
+    },
+  ];
+}
+
+/** Lesson 5: the window's key list, as two flags; never the filter's text (decision 24). */
+function keyListOf(top: BrowserWindow): TutorObservation[] {
+  const { open, filtered } = VimmaHost.keyList(top);
+  return [{ kind: "keylist", open, filtered }];
+}
+
+/** The tab line's events that change which tabs the tutorial's workspace has, or which shows. */
+const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];
+
 export const Tutor = {
   /** Once per process (vimma.js). */
   init(): void {
@@ -142,10 +175,8 @@ export const Tutor = {
   attach(win: Window, view: TutorView): number | null | undefined {
     const browser = browserOf(win);
     if (!browser) return undefined;
-    views.set(browser, view);
-    win.addEventListener("unload", () => {
-      if (views.get(browser) === view) views.delete(browser);
-    });
+    views.set(win, view);
+    win.addEventListener("unload", () => views.delete(win));
     if (!pending.has(browser)) return undefined;
     const lesson = pending.get(browser);
     pending.delete(browser);
@@ -158,8 +189,9 @@ export const Tutor = {
   },
 
   /**
-   * Lessons 3 and 4 (decision 10): `see` is given the page's focus and mode each time the host's
-   * state or the window's focus changes, until the page unloads. Each is said once per change.
+   * Lessons 3 to 6 (decision 10): `see` is given the page's focus and mode, the key list's state
+   * and the tabs of the tutorial's workspace each time the host's state, the window's focus or
+   * its tab line changes, until the page unloads. Each is said once per change.
    */
   watch(win: Window, see: (obs: TutorObservation) => void): void {
     const last = new Map<string, string>();
@@ -171,7 +203,7 @@ export const Tutor = {
       const now = chromeOf(win);
       if (now !== top) bind(now);
       if (!top) return;
-      for (const obs of focusOf(win, top)) {
+      for (const obs of [...focusOf(win, top), ...keyListOf(top), ...tabsOf(win, top)]) {
         const text = JSON.stringify(obs);
         if (last.get(obs.kind) === text) continue;
         last.set(obs.kind, text);
@@ -186,9 +218,13 @@ export const Tutor = {
       // The host's state need not change when the focus moves between the address bar and the
       // page, so the window's focus is watched too, at capture: a focus event does not bubble.
       to.addEventListener("focus", look, true);
+      // A tab closed or moved need not change the host's state either.
+      const strip = to.gBrowser.tabContainer;
+      for (const type of TAB_EVENTS) strip.addEventListener(type, look);
       off = () => {
         stop();
         to.removeEventListener("focus", look, true);
+        for (const type of TAB_EVENTS) strip.removeEventListener(type, look);
         off = () => {};
       };
     };

@@ -421,8 +421,9 @@ describe("chrome code", () => {
   // security.md C6 (docs/specs/tutor.md, decision 9 and "Security and privacy"): the tutorial
   // only observes. Its page and its host module import core, the theme and each other, and only
   // the host module reads the keymap's owner (ConfigHost.keymap), the host's state as the control
-  // socket's read has it (VimmaHost.socketStatus and its change callback, nothing else of the
-  // host's), the prefs and the chrome window (to tell a private one and where its focus is);
+  // socket's read has it (VimmaHost.socketStatus and its change callback), the key list's two
+  // flags (VimmaHost.keyList), nothing else of the host's, the prefs and the chrome window (to
+  // tell a private one, where its focus is and which tabs its tab line shows);
   // every import names its module as a plain literal, so this list sees it. They add no key
   // listener, notify no topic, and write only the progress prefs.
   test("the tutorial imports no host operation, listens for no key, writes only its progress", () => {
@@ -464,10 +465,11 @@ describe("chrome code", () => {
         expect(own, `${file} imports ${url}`).toContain(url);
       }
       // Listeners only for what each file observes, each named as a literal: the page its own
-      // scroll, history and practice field, the host module the window's focus.
+      // scroll, history and practice field, the host module the window's focus and the tab
+      // line's events, the one list it walks (`type`, held below to its literals).
       const events: Record<string, string[]> = {
         "tutor.mts": ['"scroll"', '"unload"', '"popstate"', '"input"'],
-        "Tutor.sys.mts": ['"unload"', '"focus"'],
+        "Tutor.sys.mts": ['"unload"', '"focus"', "type"],
       };
       for (const m of text.matchAll(/addEventListener\(\s*([^,]*),/g)) {
         expect(events[file] ?? [], `${file} listens for ${m[1]}`).toContain(m[1]);
@@ -488,15 +490,22 @@ describe("chrome code", () => {
     expect(host.match(/topChromeWindow/g)?.length, "read in one place").toBe(1);
     // The module's code, its comments left out.
     const code = host.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    // Every VimmaHost but the import's is one of the two reads, so neither a bracketed member nor
-    // the object passed on slips past.
+    // Every VimmaHost but the import's is one of the three reads, so neither a bracketed member
+    // nor the object passed on slips past.
     const hostUses = code.replace(/import \{ VimmaHost \} from "[^"]+";/, "");
     expect(
-      [...hostUses.matchAll(/\bVimmaHost\b(?!\.(?:socketStatus|onStateChange)\()/g)].length,
-      "the host's state is only read: VimmaHost.socketStatus( and VimmaHost.onStateChange( only",
+      [...hostUses.matchAll(/\bVimmaHost\b(?!\.(?:socketStatus|onStateChange|keyList)\()/g)].length,
+      "the host's state is only read: VimmaHost.socketStatus(, .onStateChange( and .keyList( only",
     ).toBe(0);
-    // Of the browser window the module reads only the focus and the selected tab's browser,
-    // named `top` (or `to` where it is bound).
+    // The tab line's events it listens for, and only those: none carries what a page shows.
+    expect(code).toContain(
+      'const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];',
+    );
+    expect(code.match(/addEventListener\(type,/g)?.length, "only TAB_EVENTS is walked").toBe(1);
+    expect(code).toContain("for (const type of TAB_EVENTS) strip.addEventListener(type, look);");
+    // Of the browser window the module reads only the focus, the selected tab's browser, and the
+    // tabs its tab line shows (their browsers' ids, and whether the tutorial's is hidden), named
+    // `top` (or `to` where it is bound).
     const reads = new Set(
       [...code.matchAll(/\b(?:top|to)\??\.([\w.?]+)/g)].map((m) => m[1]?.replace(/\?/g, "")),
     );
@@ -506,6 +515,9 @@ describe("chrome code", () => {
           "document.activeElement",
           "gURLBar.focused",
           "gBrowser.selectedBrowser",
+          "gBrowser.getTabForBrowser",
+          "gBrowser.visibleTabs.map",
+          "gBrowser.tabContainer",
           "addEventListener",
           "removeEventListener",
         ],

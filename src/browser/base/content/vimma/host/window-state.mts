@@ -318,6 +318,7 @@ export function newWindowState(
       env.runnable,
       () => state.firefoxKeys?.status().on ?? [],
       tutorHiddenNames,
+      () => host._emit(state),
     ),
     notice: new Notice(win),
     cmdline: new CommandLine(win, {

@@ -132,7 +132,12 @@ add_task(async function the_address_bar_and_back_and_tutor_five_tick_lesson_four
     EventUtils.synthesizeKey("KEY_Escape");
     await BrowserTestUtils.switchTab(gBrowser, tab);
     await focusContent(tab.linkedBrowser);
-    Assert.deepEqual(ticked(doc), [], "another tab's address bar is not the tutorial's");
+    // The tab opened and left is lesson 6's; lesson 4 has ticked nothing.
+    Assert.deepEqual(
+      ticked(doc).filter((t) => t.startsWith("4.")),
+      [],
+      "another tab's address bar is not the tutorial's",
+    );
 
     EventUtils.synthesizeKey("I", { shiftKey: true });
     await waitUntil(() => gURLBar.focused, "I: the address bar has the focus");

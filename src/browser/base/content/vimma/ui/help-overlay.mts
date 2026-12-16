@@ -23,6 +23,8 @@ export class HelpOverlay {
   declare keymap: Keymap;
   declare firefoxOn: () => readonly { chord: string; id: string; label: string }[];
   declare hidden: () => readonly string[];
+  /** told when the filter or the open state changes, for the host's state listeners */
+  declare changed: () => void;
   /** the Firefox rows the dialog was built with, to rebuild when they change */
   declare firefoxBuilt: string;
   declare rows: BindingRow[];
@@ -46,6 +48,8 @@ export class HelpOverlay {
    *   adds keys late (DevTools), so the list can change without a new keymap
    * @param hidden  action names not listed now: an unfinished feature's, while its pref is off
    *   (CONTRIBUTING.md, "Unfinished features")
+   * @param changed  called after the filter changes and after the dialog closes: typing into the
+   *   filter is the input's own and ends no key the host handles, so nothing else says so
    */
   constructor(
     win: BrowserWindow,
@@ -53,11 +57,13 @@ export class HelpOverlay {
     runnable?: ReadonlySet<string>,
     firefoxOn: () => readonly { chord: string; id: string; label: string }[] = () => [],
     hidden: () => readonly string[] = () => [],
+    changed: () => void = () => {},
   ) {
     this.win = win;
     this.keymap = keymap;
     this.firefoxOn = firefoxOn;
     this.hidden = hidden;
+    this.changed = changed;
     this.firefoxBuilt = "";
     this.rows = bindingTable(keymap, { runnable });
     this.legend = keyLegend(keymap);
@@ -82,6 +88,11 @@ export class HelpOverlay {
 
   get isOpen() {
     return !!this.dialog?.open;
+  }
+
+  /** The filter holds more than spaces while the overlay is open; its text stays here. */
+  get filtered() {
+    return this.isOpen && !!this.input?.value.trim();
   }
 
   get filterFocused() {
@@ -188,6 +199,7 @@ export class HelpOverlay {
 
     const dialog = el("dialog") as HTMLDialogElement;
     dialog.id = HELP_OVERLAY_ID;
+    dialog.addEventListener("close", () => this.changed());
     dialog.tabIndex = -1;
     dialog.setAttribute("aria-label", "Key bindings");
     // showModal() makes it modal already; said out loud for older assistive tech (m7-a11y).
@@ -199,7 +211,10 @@ export class HelpOverlay {
     input.type = "search";
     input.placeholder = "/ to filter, Esc to close";
     input.setAttribute("aria-label", "Filter bindings");
-    input.addEventListener("input", () => this.applyFilter());
+    input.addEventListener("input", () => {
+      this.applyFilter();
+      this.changed();
+    });
     header.append(input);
     dialog.append(header);
     dialog.append(el("p", "vimma-help-key-legend", this.legend));

@@ -230,7 +230,7 @@ add_task(async function progress_is_kept_across_a_reopen() {
     await waitUntil(() => lessonInView(doc) === "1", ":tutor 1 scrolls to lesson 1");
     // The lesson after the highest finished one is not on the page yet: the contents list.
     tidy();
-    Services.prefs.setStringPref(DONE, "1,4");
+    Services.prefs.setStringPref(DONE, "1,6");
     const later = await openTutor();
     await waitUntil(() => lessonInView(later.doc) === "contents", "it opens at the contents list");
     // An unreadable value reads as nothing finished.

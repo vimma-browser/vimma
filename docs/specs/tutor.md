@@ -1,7 +1,7 @@
 # Spec: tutor
 
-Status: draft (sub-PRs 1 to 3 of 6 built: the lessons, the key fill, the checks and the progress
-value in core; the page, `:tutor` and lessons 1 to 4 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+Status: draft (sub-PRs 1 to 4 of 6 built: the lessons, the key fill, the checks and the progress
+value in core; the page, `:tutor` and lessons 1 to 6 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -143,10 +143,12 @@ the checks observe (behaviour 11).
     field and in the address bar too, waits with no timeout, and that `?` alone searches
     backwards.
 23. **Lesson 6, tabs.** Before the step that opens a tab, the lesson states the one key to
-    remember while the tutorial is out of view (`ctrl+b p`), and that `:tutor` comes back from
-    anywhere. Every later step is read from the tutorial again. The lesson says that the new
-    tab's address bar has the focus and that the prefix works there, and that the tab line,
-    which shows from two tabs up, carries the numbers `ctrl+b 1` to `9` use.
+    remember while the tutorial is out of view (`ctrl+b p`, which comes back while the tutorial
+    is the last tab), and that `:tutor 6` comes back to the lesson from anywhere. Every later
+    step is read from the tutorial again. The lesson says that the new tab opens at the end of
+    the tab line, that its address bar has the focus and that the prefix works there, that the
+    tab line, which shows from two tabs up, carries the numbers `ctrl+b 1` to `9` use, and which
+    tab shows after the practice tab closes (decision 23).
 24. **Lesson 7, panes.** The tutorial stays in view in its own pane for the whole lesson:
     - First, `ctrl+b enter` opens a pane beside the tutorial, on the start page and with the
       focus. The page reads where the new pane went and names the focus key that leads back.
@@ -246,14 +248,21 @@ the checks observe (behaviour 11).
   down whatever the pane's shape.
 - `ctrl+b x` is "Close pane; the last pane closes the tab" (`actions.ts`; `:q`). A pane it
   closes keeps its tab open ([m4-split-panes](m4-split-panes.md)).
+- **Opening a tab.** `ctrl+b c` (`new_tab`) is Firefox's own new-tab command
+  (`BrowserCommands.openTab`, `host/tab-ops.mts`), which puts the tab at the end of the tab line
+  (`browser.tabs.insertAfterCurrent` is `false`, and Vimma does not set it). Run in a build in
+  Delivery 4: with a tab after the tutorial, `ctrl+b c` then `ctrl+b p` shows that tab, not the
+  tutorial (decision 23).
 - **Closing a tab.** Core's `closeTab` (`packages/vimma-core/src/workspaces/workspaces.ts`)
-  passes the active tab to its right neighbour, else its left. When that neighbour is shown in
+  passes the active tab to its right neighbour, else its left. Run in a build in Delivery 4 for a
+  tab with no split: closing the practice tab, the last one, shows the tab to its left, the
+  tutorial only when it was right before it (decision 23). When that neighbour is shown in
   another pane, the focused pane closes and the focus goes to the neighbour's pane. When the
   neighbour is not shown in any pane, the focused pane stays and shows it. So
   `ctrl+b shift+x` in a pane removes the pane only when the next tab is already in the split.
   Where a split's new tab lands in the workspace's tab order, and what the host adds with
   `gBrowser.setSuccessor` (m4-split-panes, "Close tab in a pane"), were **not run** (open
-  questions 1 and 2).
+  question 1).
 - `[panes] new_tab` is `"alone"` by default: a new tab opened while a split shows is shown
   alone and the split waits ([new-tab-in-split](new-tab-in-split.md)).
 - `ctrl+b shift+n` opens the command line with `wsnew ` typed (`host/runners.mts`).
@@ -416,6 +425,30 @@ the checks observe (behaviour 11).
     insert mode without a field (option C), because "keys do nothing" is what lesson 3 is for and
     has to be met where it happens.
 
+23. **Lesson 6 says where Vimma's tab rules lead.** Opening a tab and closing one follow
+    Vimma's rules as they are, and the lesson's steps say where they lead: the new tab opens at
+    the end of the tab line, so `ctrl+b p` comes back to the tutorial while it is the last tab
+    and `:tutor 6` comes back from anywhere; closing the practice tab shows the tab to its right,
+    or to its left when it was the last, so the tutorial when it was right before it. The checks
+    tick wherever the reader lands. Red tests in Delivery 4 recorded which tab shows in both
+    orders, with the tutorial last and with a tab after it (Research). This answers open
+    question 2 with its option A, because the tutorial then teaches the rules the reader meets
+    everywhere else and changes nothing outside itself. Rejected: making the tutorial the
+    successor of its practice tab (option B), because the page would act on the window, against
+    decision 9, and the lesson would show a rule that holds nowhere else.
+24. **The window is read as flags and ids, never as text.** Lessons 5 and 6 are the first read
+    from the host's window. The key list is read as two flags, whether it is open and whether its
+    filter holds more than spaces (`VimmaHost.keyList`), not as the filter's text, because the
+    check needs only that a filter was typed and the page then never holds what the reader typed
+    in the window's own surfaces. The tabs are read as the ids of their browsers
+    (`browserId`), in the tab line's order, and the selected one, and only while the tutorial's
+    tab is shown in the tab line, because a workspace hides the others' tabs and the lesson's
+    keys act only on the workspace shown. They are read on the host's change callback and on the
+    tab line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, because
+    a tab closed or moved need not change the host's state. Lesson 6's check counts a tab that
+    appears unselected as there only once it is selected, since the tab line says a tab opened
+    before it says the tab is selected.
+
 ## Security and privacy
 
 - **A privileged page that cannot be reached from the web.** The registration is
@@ -524,7 +557,14 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    the tab to another window; the address bar counts only while it is the tutorial tab's. The last lesson on the page is at least a view high, so that
    `:tutor N` brings it to the top.
 4. **The tmux half, part 1.** Lessons 5 and 6: the first window state read from the host, with
-   the answer to open question 2.
+   the answer to open question 2 (decision 23). Built as follows. `Tutor.sys.mts` reads the key
+   list's two flags and the tabs of the tutorial's workspace (decision 24) beside the focus and
+   the mode, and the source test (`tools/security/test/chrome-source.test.ts`) holds it to
+   `VimmaHost.keyList`, the tab line's six events and the browser-window reads it lists. The key
+   list tells the host's state listeners when its filter changes or it closes, since typing into
+   the filter ends no key the host handles. A drawn page is found by its own window and not by
+   its tab's browser element, so that `:tutor` still reaches it after the tab moved to another
+   window, where Firefox gives the page a new browser element.
 5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1, the
    sentence of behaviour 24 that follows `[panes] layout`, and screenshots of the split with the tutorial in its left pane.
 6. **Turned on.** The lines on the setup page, the start page item, the `about:vimma` link, the
@@ -555,17 +595,3 @@ lessons 12 to 14 (decision 21).
    Recommendation: **A**, written against a red test in Delivery 5 that runs the step with no
    other tab, with a tab to the left and with a tab to the right of the tutorial, because it
    is the only option that keeps both the tutorial in view and nothing left behind.
-
-2. **Which tab shows after a practice tab closes?** In lessons 6 and 7 the reader closes a tab
-   that is not the tutorial. Core passes the active tab to the right neighbour, else the left
-   (Research; **not run** in a build with the host's successor rule), so with tabs to the right
-   of the practice tab the reader may land on a tab that is not the tutorial.
-   - A. Leave Vimma's rule alone; the lesson says before the step that `ctrl+b p` or `:tutor`
-     comes back, and the check passes wherever the reader lands. Nothing changes outside the
-     tutorial.
-   - B. The tutorial makes itself the successor of its practice tabs. The reader always lands
-     on it; the page would act on the window, against decision 9, and the lesson would show a
-     rule that holds nowhere else.
-
-   Recommendation: **A**, with a red test in Delivery 4 that records which tab shows in both
-   orders, so that the lesson's sentence states what happens.

@@ -115,19 +115,19 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "steps": [
       {
         "id": "open",
-        "text": "While this page is out of view, remember <kbd>ctrl+b p</kbd>: it comes back here, and <code>:tutor</code> comes back from anywhere. Now press <kbd>ctrl+b c</kbd> to open a tab. Its address bar has the focus, and the prefix works there.",
+        "text": "While this page is out of view, remember <kbd>ctrl+b p</kbd>: it goes to the tab before, which is this one while it is the last tab, and <code>:tutor 6</code> comes back to this lesson from anywhere. Now press <kbd>ctrl+b c</kbd> to open a tab: it opens at the end of the tab line, its address bar has the focus, and the prefix works there.",
       },
       {
         "id": "leave",
-        "text": "Press <kbd>ctrl+b p</kbd> to come back to this tab.",
+        "text": "Press <kbd>ctrl+b p</kbd> to leave it, and come back to this tab, with <code>:tutor 6</code> if another tab shows.",
       },
       {
         "id": "visit",
-        "text": "Press <kbd>ctrl+b n</kbd> to go to the new tab again. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+b 1</kbd> to <kbd>ctrl+b 9</kbd> jump to one.",
+        "text": "Go to the new tab again: <kbd>ctrl+b n</kbd> goes to the next tab. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+b 1</kbd> to <kbd>ctrl+b 9</kbd> jump to one.",
       },
       {
         "id": "close",
-        "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it.",
+        "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
       },
     ],
     "tmux": [
@@ -319,19 +319,19 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "steps": [
       {
         "id": "open",
-        "text": "While this page is out of view, remember <kbd>ctrl+b p</kbd>: it comes back here, and <code>:tutor</code> comes back from anywhere. Now press <kbd>ctrl+b c</kbd> to open a tab. Its address bar has the focus, and the prefix works there.",
+        "text": "While this page is out of view, remember <kbd>ctrl+b p</kbd>: it goes to the tab before, which is this one while it is the last tab, and <code>:tutor 6</code> comes back to this lesson from anywhere. Now press <kbd>ctrl+b c</kbd> to open a tab: it opens at the end of the tab line, its address bar has the focus, and the prefix works there.",
       },
       {
         "id": "leave",
-        "text": "Press <kbd>ctrl+b p</kbd> to come back to this tab.",
+        "text": "Press <kbd>ctrl+b p</kbd> to leave it, and come back to this tab, with <code>:tutor 6</code> if another tab shows.",
       },
       {
         "id": "visit",
-        "text": "Press <kbd>ctrl+b n</kbd> to go to the new tab again. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+b 1</kbd> to <kbd>ctrl+b 9</kbd> jump to one.",
+        "text": "Go to the new tab again: <kbd>ctrl+b n</kbd> goes to the next tab. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+b 1</kbd> to <kbd>ctrl+b 9</kbd> jump to one.",
       },
       {
         "id": "close",
-        "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it.",
+        "text": "There, press <kbd>ctrl+b shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
       },
     ],
     "tmux": [
@@ -518,19 +518,19 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "steps": [
       {
         "id": "open",
-        "text": "While this page is out of view, remember <kbd>ctrl+a p</kbd>: it comes back here, and <code>:tutor</code> comes back from anywhere. Now press <kbd>ctrl+a c</kbd> to open a tab. Its address bar has the focus, and the prefix works there.",
+        "text": "While this page is out of view, remember <kbd>ctrl+a p</kbd>: it goes to the tab before, which is this one while it is the last tab, and <code>:tutor 6</code> comes back to this lesson from anywhere. Now press <kbd>ctrl+a c</kbd> to open a tab: it opens at the end of the tab line, its address bar has the focus, and the prefix works there.",
       },
       {
         "id": "leave",
-        "text": "Press <kbd>ctrl+a p</kbd> to come back to this tab.",
+        "text": "Press <kbd>ctrl+a p</kbd> to leave it, and come back to this tab, with <code>:tutor 6</code> if another tab shows.",
       },
       {
         "id": "visit",
-        "text": "Press <kbd>ctrl+a n</kbd> to go to the new tab again. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+a 1</kbd> to <kbd>ctrl+a 9</kbd> jump to one.",
+        "text": "Go to the new tab again: <kbd>ctrl+a n</kbd> goes to the next tab. The tab line, which shows from two tabs up, numbers the tabs: <kbd>ctrl+a 1</kbd> to <kbd>ctrl+a 9</kbd> jump to one.",
       },
       {
         "id": "close",
-        "text": "There, press <kbd>ctrl+a shift+x</kbd> to close it.",
+        "text": "There, press <kbd>ctrl+a shift+x</kbd> to close it: the tab to its right shows, or the one to its left when it was the last, so this tab when it was right before it.",
       },
     ],
     "tmux": [],
