@@ -789,6 +789,7 @@ describe("restrictedErrors", () => {
       "ui/agent-chat-models.mjs",
       "services/api-net.mjs",
       "services/ApiKeys.sys.mjs",
+      "host/hint-ops.mjs",
     ]);
     expect(RESTRICTED["services/api-net.mjs"]?.importers).toEqual(["services/ApiHost.sys.mjs"]);
     // The API tokens (agent-apis decision 6, M71): only ApiHost reads one.
@@ -840,6 +841,20 @@ describe("restrictedErrors", () => {
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatch(/^actors\/caret\.mjs:7: imports actors\/agent-page\.mjs, which only/);
+  });
+
+  test("hint mode has one importer, VimmaHost, and a new one fails", () => {
+    // host/hint-ops.mjs follows a label as the user's own pick: it sends the user's activation
+    // (M26) and ends Esc's hold on an extension's frame (K18). Only VimmaHost, which calls it for
+    // the user's keys, may import it; another caller could press a target as the user.
+    const hints = "host/hint-ops.mjs";
+    expect(RESTRICTED[hints]?.importers).toEqual(["host/VimmaHost.sys.mjs"]);
+    const errors = restrictedErrors(
+      [edge("host/VimmaHost.sys.mjs", hints), edge("host/mcp-ops.mjs", hints, "eager", 4)],
+      Object.fromEntries(Object.entries(RESTRICTED).filter(([module]) => module === hints)),
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^host\/mcp-ops\.mjs:4: imports host\/hint-ops\.mjs, which only/);
   });
 
   test("the user's activation has the two hint children as importers, and a new one fails", () => {

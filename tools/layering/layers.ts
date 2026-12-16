@@ -187,4 +187,15 @@ export const RESTRICTED: Record<string, Restricted> = {
     review:
       "a new reader of the API tokens needs a security review (docs/security/12-agents-mcp.md M71)",
   },
+  /**
+   * Hint mode (docs/security/13-page-modes.md section 13): a label it follows is the user's own
+   * pick, sent with the user's activation (docs/security/12-agents-mcp.md M26) and ending Esc's
+   * hold on an extension's frame (K18). Only VimmaHost, which runs it for the user's keys, may
+   * import it; another caller could press a target as the user.
+   */
+  "host/hint-ops.mjs": {
+    importers: ["host/VimmaHost.sys.mjs"],
+    review:
+      "a new caller of hint mode needs a security review (docs/security/13-page-modes.md section 13, docs/security/12-agents-mcp.md M26)",
+  },
 };

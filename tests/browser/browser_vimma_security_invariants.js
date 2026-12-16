@@ -305,14 +305,17 @@ add_task(async function only_the_users_hints_give_user_activation() {
     frameSends[0] > activateAt && frameSends[0] < actors.indexOf("\n  },\n", activateAt),
     "in VimmaActors.activateHint",
   );
+  // Hint mode moved out of the host into host/hint-ops.mjs (#2401), which only the host imports.
   const host = await read("host/VimmaHost.sys.mjs");
-  Assert.equal([...host.matchAll(/VimmaActors\.activateHint\(/g)].length, 1, "one caller");
-  // The packaged host is erased from TypeScript: its parameter types are blanked to spaces.
-  const hintKey = host.search(/\n {2}_hintKey\(state *, chord *\) \{/);
-  const callAt = host.indexOf("VimmaActors.activateHint(");
+  Assert.ok(!/\.activateHint\(/.test(host), "the host itself never sends it");
+  const hints = await read("host/hint-ops.mjs");
+  Assert.equal([...hints.matchAll(/VimmaActors\.activateHint\(/g)].length, 1, "one caller");
+  // The packaged module is erased from TypeScript: its parameter and return types are blanked.
+  const hintKey = hints.search(/\n {2}key\(host *, state *, chord *\) *\{/);
+  const callAt = hints.indexOf("VimmaActors.activateHint(");
   Assert.ok(
-    hintKey > -1 && callAt > hintKey && callAt < host.indexOf("\n  },\n", hintKey),
-    "the host's hint keys call it",
+    hintKey > -1 && callAt > hintKey && callAt < hints.indexOf("\n  },\n", hintKey),
+    "hint mode's keys call it",
   );
 });
 

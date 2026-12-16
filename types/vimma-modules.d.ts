@@ -231,6 +231,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/firefox-keys.mjs": typeof import("../src/browser/base/content/vimma/host/firefox-keys.mts");
   "chrome://browser/content/vimma/host/goto.mjs": typeof import("../src/browser/base/content/vimma/host/goto.mts");
   "chrome://browser/content/vimma/host/grep.mjs": typeof import("../src/browser/base/content/vimma/host/grep.mts");
+  "chrome://browser/content/vimma/host/hint-ops.mjs": typeof import("../src/browser/base/content/vimma/host/hint-ops.mts");
   "chrome://browser/content/vimma/host/host-services.mjs": typeof import("../src/browser/base/content/vimma/host/host-services.mts");
   "chrome://browser/content/vimma/host/hover-ops.mjs": typeof import("../src/browser/base/content/vimma/host/hover-ops.mts");
   "chrome://browser/content/vimma/host/hypr/HyprIpc.sys.mjs": typeof import("../src/browser/base/content/vimma/host/hypr/HyprIpc.sys.mts");
