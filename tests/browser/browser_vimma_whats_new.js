@@ -93,12 +93,24 @@ const headings = (doc) => [...doc.querySelectorAll("main h2")].map((h) => h.text
 
 /**
  * This install type (behaviour 8: a source build lists its unreleased lines); VimmaUpdates caches
- * the type it found, so it looks again.
+ * the type it found, so it looks again. Update checks are off meanwhile: a forced tarball with
+ * nothing checked yet is a check due, and the startup check may land here.
  * @param {string} installType
  */
 async function installType(installType = "source") {
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.update.enabled", false]] });
   await SpecialPowers.pushPrefEnv({ set: [["vimma.update.installType", installType]] });
   VimmaUpdates._reset();
+}
+
+/**
+ * The build's own install type again. The cached type outlives the pref, so it is dropped before
+ * checks are on again.
+ */
+async function buildsInstallType() {
+  await SpecialPowers.popPrefEnv();
+  VimmaUpdates._reset();
+  await SpecialPowers.popPrefEnv();
 }
 
 /**
@@ -119,8 +131,20 @@ async function helpShowsWhatsNew() {
   return shown;
 }
 
+/**
+ * VimmaUpdates' startup check fires once per process, 5 s after the first window, during whichever
+ * test runs then: a later run of this file under --repeat, or another file in a suite. Wherever it
+ * lands, it must find no check due, or it fetches the real manifest from updates.vimma.dev.
+ */
+async function startupCheckFindsNoneDue() {
+  const before = VimmaUpdates.status().checkedAt;
+  await VimmaUpdates._startupCheck();
+  Assert.equal(VimmaUpdates.status().checkedAt, before, "the startup check would not check now");
+}
+
 /** Back to one tab, the page's tabs closed, the test's values forgotten. */
 async function tidy() {
+  await startupCheckFindsNoneDue();
   while (gBrowser.tabs.length > 1) {
     BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
   }
@@ -248,7 +272,7 @@ add_task(async function whatsnew_opens_the_page_since_the_seen_version() {
     "the session keeps the version seen before the page recorded the running one",
   );
   await tidy();
-  await SpecialPowers.popPrefEnv();
+  await buildsInstallType();
 });
 
 add_task(async function a_profile_from_before_the_feature_sees_the_running_release_first() {
@@ -262,7 +286,7 @@ add_task(async function a_profile_from_before_the_feature_sees_the_running_relea
     "behaviour 10: the running release alone, then the earlier ones; no unreleased lines",
   );
   await tidy();
-  await SpecialPowers.popPrefEnv();
+  await buildsInstallType();
 });
 
 add_task(async function web_content_and_agents_cannot_open_the_page() {

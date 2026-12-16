@@ -99,20 +99,36 @@ async function noMessage(msg, win = window) {
   Assert.ok(!shown(win).includes(":whatsnew"), msg);
 }
 
+/**
+ * VimmaUpdates' startup check fires once per process, 5 s after the first window, during whichever
+ * test runs then: a later run of this file under --repeat, or another file in a suite. Wherever it
+ * lands, it must find no check due, or it fetches the real manifest from updates.vimma.dev.
+ */
+async function startupCheckFindsNoneDue() {
+  const before = VimmaUpdates.status().checkedAt;
+  await VimmaUpdates._startupCheck();
+  Assert.equal(VimmaUpdates.status().checkedAt, before, "the startup check would not check now");
+}
+
 add_task(async function setup() {
   await IOUtils.makeDirectory(dir);
   WhatsNew._notesForTests = NOTES;
   // No update check: a config.toml read may start one, and only the install type matters here.
+  // Checks stay off in a layer of their own, popped last, after VimmaUpdates has dropped the
+  // tarball it cached: the startup check may land anywhere in this file.
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.update.enabled", false]] });
   await SpecialPowers.pushPrefEnv({
     set: [
       [FEATURE, true],
-      ["vimma.update.enabled", false],
       ["vimma.update.installType", "tarball"],
     ],
   });
   registerCleanupFunction(async () => {
     // The feature off first, so that nothing decides again with the build's own version.
     await SpecialPowers.popPrefEnv();
+    VimmaUpdates._reset();
+    await SpecialPowers.popPrefEnv();
+    await startupCheckFindsNoneDue();
     WhatsNew._notesForTests = null;
     WhatsNew._runningForTests = null;
     WhatsNew._newProfileForTests = null;
