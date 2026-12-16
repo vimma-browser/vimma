@@ -162,10 +162,15 @@ export const Tutor = {
    * state or the window's focus changes, until the page unloads. Each is said once per change.
    */
   watch(win: Window, see: (obs: TutorObservation) => void): void {
-    const top = chromeOf(win);
-    if (!top) return;
     const last = new Map<string, string>();
+    let top: BrowserWindow | null = null;
+    let off = () => {};
     const look = () => {
+      // A tab moved to another window keeps its page: the reads move with it when the page next
+      // has the focus there, and nothing of the page's stays on the window it left.
+      const now = chromeOf(win);
+      if (now !== top) bind(now);
+      if (!top) return;
       for (const obs of focusOf(win, top)) {
         const text = JSON.stringify(obs);
         if (last.get(obs.kind) === text) continue;
@@ -173,14 +178,23 @@ export const Tutor = {
         see(obs);
       }
     };
-    const off = VimmaHost.onStateChange(top, look);
-    // The host's state need not change when the focus moves between the address bar and the
-    // page, so the window's focus is watched too, at capture: a focus event does not bubble.
-    top.addEventListener("focus", look, true);
-    win.addEventListener("unload", () => {
+    const bind = (to: BrowserWindow | null) => {
       off();
-      top.removeEventListener("focus", look, true);
-    });
+      top = to;
+      if (!to) return;
+      const stop = VimmaHost.onStateChange(to, look);
+      // The host's state need not change when the focus moves between the address bar and the
+      // page, so the window's focus is watched too, at capture: a focus event does not bubble.
+      to.addEventListener("focus", look, true);
+      off = () => {
+        stop();
+        to.removeEventListener("focus", look, true);
+        off = () => {};
+      };
+    };
+    // The page's own focus, which comes first in a window the tab was moved to.
+    win.addEventListener("focus", look, true);
+    win.addEventListener("unload", () => off());
     look();
   },
 

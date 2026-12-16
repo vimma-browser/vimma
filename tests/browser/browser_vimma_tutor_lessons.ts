@@ -156,3 +156,29 @@ add_task(async function the_address_bar_and_back_and_tutor_five_tick_lesson_four
     await SpecialPowers.popPrefEnv();
   }
 });
+
+add_task(async function the_checks_follow_the_tab_to_another_window() {
+  await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
+  let moved: BrowserWindow | null = null;
+  try {
+    const { tab, doc } = await openTutor("tutor 4");
+    moved = (await BrowserTestUtils.openNewBrowserWindow()) as BrowserWindow;
+    const win = moved;
+    const there = win.gBrowser.adoptTab(tab, { selectTab: true }) as MozTabbrowserTab;
+    Assert.ok(there, "the tab moved to the other window");
+    await SimpleTest.promiseFocus(win);
+    Assert.equal(there.linkedBrowser.contentDocument, doc, "the page moved with its tab");
+    await SimpleTest.promiseFocus(there.linkedBrowser);
+    await waitUntil(() => win.document.activeElement === there.linkedBrowser, "the page's focus");
+    await waitForMode(there.linkedBrowser, "normal");
+    EventUtils.synthesizeKey("I", { shiftKey: true }, win);
+    await waitUntil(() => win.gURLBar.focused, "I: the new window's address bar");
+    await waitUntil(() => ticked(doc).includes("4.urlbar"), "the new window's focus is read");
+    EventUtils.synthesizeKey("KEY_Escape", {}, win);
+    await waitUntil(() => ticked(doc).includes("4.page"), "and the page's again");
+  } finally {
+    if (moved) await BrowserTestUtils.closeWindow(moved);
+    tidy();
+    await SpecialPowers.popPrefEnv();
+  }
+});

@@ -304,9 +304,11 @@ text that pages, add-ons and bookmarks choose.
   topic rather than an import. Of the host they read only the tab's mode, through
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
   S9) and its change callback, and of the window only whether its address bar or the tutorial's
-  page has the focus, through a `focus` listener on the window that each page removes when it
-  unloads. The page listens for `scroll`, `popstate` and `input` (the practice field's text,
-  read for its check and never stored or sent); it marks its own history entries with
+  page has the focus (`document.activeElement`, `gURLBar.focused`, `gBrowser.selectedBrowser`),
+  through `focus` listeners on the window and on the page; a page removes the window's when it
+  unloads, and moves it to the window its tab is moved to. The page listens for `scroll`,
+  `popstate` and `input` (the practice field's text, read for its check and never stored or
+  sent); it marks its own history entries with
   `history.replaceState` to tell going back from following a link. Every part of a lesson's text
   is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
   from the lesson table only (S9).
@@ -317,4 +319,5 @@ text that pages, add-ons and bookmarks choose.
   [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),
   [`with_the_feature_off_there_is_no_command_page_or_row`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_address_bar_and_back_and_tutor_five_tick_lesson_four`](../../tests/browser/browser_vimma_tutor_lessons.ts),
+  [`the_checks_follow_the_tab_to_another_window`](../../tests/browser/browser_vimma_tutor_lessons.ts),
   [`turning_the_pref_off_unregisters_the_page`](../../tests/browser/browser_vimma_tutor.ts)

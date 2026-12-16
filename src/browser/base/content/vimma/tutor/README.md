@@ -4,8 +4,9 @@
 press them, each step marked done when its result is there. `Tutor.sys.mts` registers the page
 while `vimma.feature.tutor` is on, hands it the lesson `:tutor` asks for, reads the keymap in
 force, the tab's mode and where the window's focus is (read-only), and keeps the progress prefs;
-`tutor.mts` and `tutor.html` are the page, drawn from core's lesson table (`core/tutor.mjs`). The command itself is `host/tutor-ops.mts`, which reaches the
-page through an observer topic, not an import.
+`tutor.mts` and `tutor.html` are the page, drawn from core's lesson table (`core/tutor.mjs`). The
+command itself is `host/tutor-ops.mts`, which reaches the page through an observer topic, not an
+import.
 
 The page only observes: it adds no key listener, imports no host operation and runs no action
 ([security](../../../../../../docs/security/06-chrome-ui-rendering.md), C6).

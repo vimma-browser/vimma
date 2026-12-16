@@ -520,8 +520,8 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    back or forward. Lesson 3's check reads the practice field's text on `input` and never keeps
    it. The tab's mode and whether the address bar or the page has the focus are read in
    `Tutor.sys.mts` from `VimmaHost.socketStatus`, the read the control socket's `state` makes,
-   on the host's change callback and on the window's `focus` events; the address bar counts only
-   while it is the tutorial tab's. The last lesson on the page is at least a view high, so that
+   on the host's change callback and on the window's and the page's `focus` events, and follow
+   the tab to another window; the address bar counts only while it is the tutorial tab's. The last lesson on the page is at least a view high, so that
    `:tutor N` brings it to the top.
 4. **The tmux half, part 1.** Lessons 5 and 6: the first window state read from the host, with
    the answer to open question 2.
