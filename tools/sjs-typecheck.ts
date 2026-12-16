@@ -33,6 +33,7 @@ export function copyName(path: string): string {
  * a module a handler imports gets its mapped type and any other `unknown`. Unused locals are not
  * errors: a handler's top-level names are what httpd.js calls (`handleRequest`) or what keeps a
  * timer alive until it fires, and tsc, checking each copy as a module, reads them as unused.
+ * eslint does not lint the handlers, so an unused local inside one is not caught.
  */
 export function sjsConfig(
   root: string,

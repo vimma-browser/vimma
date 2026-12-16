@@ -242,7 +242,10 @@ describe("npm run typecheck", () => {
       ].join("\n"),
       // A helper no other head file calls, which the tests do, and a parameter nothing reads.
       [`${T}head_vimma_x.ts`]: [
-        "function helperTwice(n: number, unread: number): number {",
+        "function helperTwice(",
+        "  n: number,",
+        "  unread: number,",
+        "): number {",
         "  return n * 2;",
         "}",
         "",
@@ -275,7 +278,7 @@ describe("npm run typecheck", () => {
       `${T}browser_vimma_verbatim.ts:1 TS1484`,
       `${T}browser_vimma_wrong.ts:1 TS2322`,
     ]);
-    expect(errors("tests/tsconfig.head.json")).toEqual([`${T}head_vimma_x.ts:1 TS6133`]);
+    expect(errors("tests/tsconfig.head.json")).toEqual([`${T}head_vimma_x.ts:3 TS6133`]);
   }, 60_000);
 
   // docs/specs/browser-typescript.md, Behaviour 7 and decision 8: a browser module written as

@@ -179,14 +179,14 @@ browser: `tests/tsconfig.json` with the harness's globals declared in `types/moc
 names, and `head.d.ts`, which `npm run gen-mochitest-head` generates from the `head*.js` files),
 and `types/vimma-modules.d.ts`, which `npm run gen-vimma-modules` generates from `jar.mn` and
 vimma-core's layout. The head files themselves are checked in `tests/tsconfig.head.json`, with
-the same options but `noUnusedLocals`: tsc checks each file as a module, so a head file's helpers,
-which only the tests use, would read as unused. eslint's `no-unused-vars` checks those against
-each head file's `/* exported */` list.
+the same options except `noUnusedLocals`, which is off: tsc checks each file as a module, so a
+head file's helpers, which only the tests use, would read as unused. eslint's `no-unused-vars`
+checks those against each head file's `/* exported */` list.
 Every file in the program, a new one included, must be free of type errors. The `.sjs` handlers
 that httpd.js runs to serve test pages are checked by `tools/sjs-typecheck.ts`: tsc reads no
 `.sjs` file, so it checks byte-for-byte `.js` copies in a temporary folder with
-`tests/tsconfig.json`'s options but `noUnusedLocals` (a handler's `handleRequest` is called by
-httpd.js, by name) and reports each error at the `.sjs` file's own line. That
+`tests/tsconfig.json`'s options except `noUnusedLocals`, which is off (httpd.js calls a handler's
+`handleRequest` by name), and reports each error at the `.sjs` file's own line. That
 program has Firefox's declarations and the sandbox's globals (`getState`, `setSharedState` and
 the rest, in `types/sjs/`), not the harness's. It also has the DOM lib, so a DOM global the
 sandbox lacks (`setTimeout`, `document`) is not caught; a handler that waits uses `nsITimer`.

@@ -7,7 +7,8 @@
 // head*.ts (docs/adr/029-mochitests-typescript-erased.md, decision 8). The harness loads head.js
 // into every test's scope, and a test loads a head_*.js file into its own with
 // Services.scriptloader.loadSubScript, so a test file uses their names without importing them;
-// the type check of tests/ (tests/tsconfig.json) sees them through this file. Every head file is
+// the type check of the tests (tests/tsconfig.json) sees them through this file, and
+// tests/tsconfig.head.json checks the head files themselves. Every head file is
 // declared to every test, which is wider than a test that loads none of a head_*.js file sees at
 // run time: such a test fails on the missing name the first time it runs.
 // tools/test/mochitest-head-types.test.ts fails when this file drifts from the head files. A head
@@ -55,8 +56,8 @@ export async function headTypes(dir: string = TESTS): Promise<string> {
   const out = mkdtempSync(join(tmpdir(), "vimma-mochitest-head-"));
   try {
     // A script (not a module) declares its top-level names globally, which is how the harness
-    // runs a head file. No --checkJs, and --noCheck: the head files are checked with the tests,
-    // in tests/tsconfig.json, and the browser modules they import with the root tsconfig.json;
+    // runs a head file. No --checkJs, and --noCheck: the head files are checked in
+    // tests/tsconfig.head.json, and the browser modules they import with the root tsconfig.json;
     // this only emits. A browser module written as .mts is always checked otherwise, and this
     // program lacks the module maps (types/*-modules.d.ts) its imports are typed with.
     const tsc = spawnSync(
