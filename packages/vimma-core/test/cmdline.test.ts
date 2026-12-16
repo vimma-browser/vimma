@@ -89,6 +89,9 @@ describe("parseCommandLine: the Vim-style commands", () => {
     [":tmp vsplit", run("tmp", "workspace.temporary_tab", { text: "vsplit" })],
     [":tmp vs", run("tmp", "workspace.temporary_tab", { text: "vs" })],
     [":tmp split", run("tmp", "workspace.temporary_tab", { text: "split" })],
+    // Decision 14 (since changed): a pane along the longer side, as ctrl+b t opens.
+    [":tmp pane", run("tmp", "workspace.temporary_tab", { text: "pane" })],
+    [":temporary_pane", run("temporary_pane", "workspace.temporary_pane")],
     // docs/specs/agent-apis.md behaviour 26: the services, or one description downloaded again.
     [":api", run("api", "api.command")],
     [":api refresh petstore", run("api", "api.command", { text: "refresh petstore" })],
@@ -372,8 +375,9 @@ describe("completeCommandLine", () => {
     expect(c).toMatchObject({ label: "system", kind: "argument", description: "appearance" });
   });
 
-  test(":tmp completes vsplit and split (temporary-containers behaviour 2)", () => {
-    expect(values(":tmp ")).toEqual(["tmp vsplit", "tmp split"]);
+  test(":tmp completes pane, vsplit and split (temporary-containers behaviour 2)", () => {
+    expect(values(":tmp ")).toEqual(["tmp pane", "tmp vsplit", "tmp split"]);
+    expect(values(":tmp pa")[0]).toBe("tmp pane");
     expect(values(":temporary vs")).toEqual(["temporary vsplit"]);
     const c = completeCommandLine(":tmp sp").candidates[0];
     expect(c).toMatchObject({ label: "split", kind: "argument", description: "temporary pane" });

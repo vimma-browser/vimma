@@ -8,7 +8,7 @@ Status: implemented · Area: core (`packages/vimma-core/src/actions.mjs`, `defau
 `ui/side-panel.mjs`, `ctl/VimmaControl.sys.mjs`) · Upstream patches: one more hunk in
 `Tabbrowser-sys-mjs.patch` (decision 12), with its line in ADR-003's patch register · ADR: none
 
-Issue: [#1602](https://github.com/vimma-browser/vimma/issues/1602)
+Issue: [#1602](https://github.com/vimma-browser/vimma/issues/1602) (Since changed: [#2439](https://github.com/vimma-browser/vimma/issues/2439); decision 14.)
 
 Builds on [m3-workspaces](m3-workspaces.md) (every workspace is a container, `foreign` tabs),
 [private-workspace](private-workspace.md) (the private workspace, and its option B and decision
@@ -56,7 +56,9 @@ Every key below is rebindable in `config.toml`, like the prefix and the leader.
 
 1. As a Vimma user, `:tmp` (long form `:temporary`) opens a new tab in a new temporary container
    in the current workspace and selects it. `:tmp <url or search>` opens that page in it.
-   `ctrl+b t` (action `temporary_tab`) does the same as `:tmp`.
+   `ctrl+b t` (action `temporary_tab`) does the same as `:tmp`. (Since changed: `ctrl+b t` is
+   `temporary_pane`, a new pane in a new temporary container, as decision 14's note says;
+   `temporary_tab` keeps `:tmp` and has no default key.)
 2. As a Vimma user, `:tmp vsplit` / `:tmp split` (`:tmp vs` / `:tmp sp`) split the current pane
    right / down, as `:vsplit` / `:split` do, with the new pane in a new temporary container.
    This puts a temporary session beside a signed-in tab of the same workspace in one split.
@@ -261,7 +263,15 @@ close_last` decides, and its container is deleted as the tab closes, so that no 
 14. **Default key `ctrl+b t`**, bound to `temporary_tab`, because it was free, `t` stands for
     temporary, and it sits with the other tab keys under the prefix. `:tmp vsplit` / `:tmp split`
     have no default key, so that the prefix table grows by one key only. The keymap change
-    regenerates the bindings docs and the help snapshot in its own pull request.
+    regenerates the bindings docs and the help snapshot in its own pull request. (Since changed:
+    `ctrl+b t` is bound to a new action, `temporary_pane`, and `temporary_tab` has no default
+    key, because the main use of a temporary container is a second session beside a signed-in
+    page (decision 9), and a plain tab hides that page. `temporary_pane` opens the pane as
+    `ctrl+b enter` (`new_pane`) does, through the same code: along the focused pane's longer
+    side with the dwindle layout, to the right with `[panes] layout = "manual"`, from a lone tab
+    too, and refused past `[panes] max` with `new_pane`'s reason. `:tmp pane` is its command
+    form, beside `:tmp vsplit` and `:tmp split`; `:tmp` and `:tmp <url or search>` still open a
+    tab.)
 15. **No automatic mode** (no setting that makes every new tab temporary), so that the feature
     stays out of the way of a user who does not open one, and every temporary container is one
     the user opened on purpose. It can be added later as a setting if it is needed.
@@ -356,7 +366,10 @@ Written first and seen to fail.
   `tmp_vsplit_puts_a_temporary_pane_beside_a_workspace_pane`;
   `a_visit_in_a_temporary_tab_or_its_popup_is_not_in_history`;
   `a_new_tab_from_a_temporary_tab_takes_the_workspace_container`;
-  `prefix_t_opens_a_temporary_tab`;
+  `prefix_t_opens_a_temporary_tab` (Since changed: for decision 14's note,
+  `prefix_t_opens_a_temporary_pane_along_the_longer_side`,
+  `prefix_t_past_the_pane_max_is_refused_as_ctrl_b_enter_is`,
+  `tmp_pane_opens_the_same_temporary_pane` and `tmp_still_opens_a_temporary_tab`.);
   `a_temporary_tab_cannot_move_workspace`;
   `a_temporary_tab_cannot_move_into_the_private_workspace`;
   `tmp_is_refused_in_the_agent_workspace`;

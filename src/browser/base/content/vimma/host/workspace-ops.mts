@@ -9,6 +9,7 @@
 
 import { refusedScheme } from "../core/pageurl.mjs";
 import { workspaceItems } from "../core/picker.mjs";
+import { describeAction } from "../core/actions.mjs";
 import { TEMPORARY_REFUSALS, temporaryRefusal, temporarySplit } from "../core/tempcontainers.mjs";
 import { PaneViews, isSplitLimitRefusal } from "../split/PaneView.mjs";
 import {
@@ -29,7 +30,9 @@ import {
 } from "./bookmark-ops.mjs";
 import { BLOCKED_URL_TEXT } from "./tab-ops.mjs";
 
+import type { Action } from "../core/dispatcher.mjs";
 import type { WorkspaceItem } from "../core/picker.mjs";
+import type { TemporaryPane } from "../core/tempcontainers.mjs";
 import type { PaneResult, Tab as PaneTab } from "../split/PaneView.mjs";
 import type { WorkspaceRef, Workspaces } from "../core/workspaces.mjs";
 import type { WorkspaceDefinition } from "../core/workspacedefs.mjs";
@@ -42,31 +45,42 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 /**
- * `:tmp [text]` (docs/specs/temporary-containers.md, behaviour 1): a new tab, selected, in a new
- * temporary container of the window's workspace, showing the new-tab page or what was typed
- * (a URL, or words for the default search engine, as `:tabnew` loads them). Refused in the
- * private and the agent workspace (behaviour 8). The container is given explicitly, so neither
- * a routing rule nor the selected tab's container decides it. `:tmp vsplit` / `:tmp split`
- * split the focused pane instead, as `:vsplit` / `:split` do, with the new pane's tab in the new
- * container (behaviour 2); a refused split makes no container. Returns why not, or null.
+ * The workspace a new temporary container goes in: the window's active one, or why none may
+ * (behaviour 8: not in the private or the agent workspace).
  */
-export function openTemporaryTab(win: BrowserWindow, text = ""): string | null {
+function temporaryWorkspace(win: BrowserWindow): { workspace: string } | { refused: string } {
   const ww = WindowWorkspaces.get(win);
   const refusal = temporaryRefusal({
     privateWindow: lazy.PrivateBrowsingUtils.isWindowPrivate(win),
     agentWorkspace: !!ww?.model && ww.model.active === WorkspaceStore.agent?.id,
   });
-  if (refusal) return TEMPORARY_REFUSALS[refusal];
-  if (!ww?.model) return NO_WORKSPACES;
+  if (refusal) return { refused: TEMPORARY_REFUSALS[refusal] };
+  if (!ww?.model) return { refused: NO_WORKSPACES };
+  return { workspace: ww.model.active };
+}
+
+/**
+ * `:tmp [text]` (docs/specs/temporary-containers.md, behaviour 1): a new tab, selected, in a new
+ * temporary container of the window's workspace, showing the new-tab page or what was typed
+ * (a URL, or words for the default search engine, as `:tabnew` loads them). Refused in the
+ * private and the agent workspace (behaviour 8). The container is given explicitly, so neither
+ * a routing rule nor the selected tab's container decides it. `:tmp vsplit` / `:tmp split`
+ * split the focused pane instead, as `:vsplit` / `:split` do, and `:tmp pane` opens a pane as
+ * `ctrl+b enter` does, with the new pane's tab in the new container (behaviour 2, decision 14);
+ * a refused split makes no container. Returns why not, or null.
+ */
+export function openTemporaryTab(win: BrowserWindow, text = ""): string | null {
+  const target = temporaryWorkspace(win);
+  if ("refused" in target) return target.refused;
   const typed = text.trim();
   const direction = temporarySplit(typed);
-  if (direction) return splitTemporary(win, ww.model.active, direction, typed);
+  if (direction) return splitTemporary(win, target.workspace, direction, `:tmp ${typed}`);
   if (typed && refusedScheme(typed)) {
     return BLOCKED_URL_TEXT;
   }
   let userContextId: number;
   try {
-    userContextId = WorkspaceStore.createTemporary(ww.model.active);
+    userContextId = WorkspaceStore.createTemporary(target.workspace);
   } catch (e) {
     return `:tmp: ${(e as Error).message}`;
   }
@@ -83,35 +97,46 @@ export function openTemporaryTab(win: BrowserWindow, text = ""): string | null {
 }
 
 /**
- * `:tmp vsplit` / `:tmp split` (decision 9): the focused pane split right / down, the new pane
- * on the new-tab page in a new temporary container of `workspace`, focused, its URL bar ready
- * for an address as after `:vsplit`. The container is made only once the split is allowed.
- * `word` is as typed, for the refusal. Returns why not, or null.
+ * `temporary_pane` (`ctrl+b t`, decision 14 since changed): `ctrl+b enter`'s new pane, along the
+ * focused pane's longer side and within `[panes] max`, with its tab in a new temporary container;
+ * refused as `:tmp` is, and past the limits as `ctrl+b enter` is. Returns why not, or null.
+ */
+export function openTemporaryPane(win: BrowserWindow, action: Action): string | null {
+  const target = temporaryWorkspace(win);
+  if ("refused" in target) return target.refused;
+  return splitTemporary(win, target.workspace, "new", describeAction(action));
+}
+
+/**
+ * `:tmp vsplit` / `:tmp split` (decision 9), `:tmp pane` and `ctrl+b t` (decision 14): the
+ * focused pane split right / down, or along its longer side (`new`, as PaneView's `newPane`), the
+ * new pane on the new-tab page in a new temporary container of `workspace`, focused, its URL bar
+ * ready for an address as after `:vsplit`. The container is made only once the split is allowed.
+ * `name` starts a refusal, as the command or action that asked. Returns why not, or null.
  */
 function splitTemporary(
   win: BrowserWindow,
   workspace: string,
-  direction: "vertical" | "horizontal",
-  word: string,
+  direction: TemporaryPane,
+  name: string,
 ): string | null {
   const view = PaneViews.get(win);
-  if (!view) return `:tmp ${word}: no panes in this window`;
+  if (!view) return `${name}: no panes in this window`;
+  // A new tab has its panel at once (addTab), as PaneView's own new pane does.
+  const open = () =>
+    win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
+      inBackground: true,
+      userContextId: WorkspaceStore.createTemporary(workspace),
+    }) as unknown as PaneTab;
   let result: PaneResult;
   try {
-    result = view.split(direction, {
-      // A new tab has its panel at once (addTab), as PaneView's own new pane does.
-      open: () =>
-        win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL, {
-          inBackground: true,
-          userContextId: WorkspaceStore.createTemporary(workspace),
-        }) as unknown as PaneTab,
-    });
+    result = direction === "new" ? view.newPane({ open }) : view.split(direction, { open });
   } catch (e) {
-    return `:tmp ${word}: ${(e as Error).message}`;
+    return `${name}: ${(e as Error).message}`;
   }
   if (!result.ok) {
     // It already says what happened; the command's name would only lengthen it (pane-ops).
-    return isSplitLimitRefusal(result.reason) ? result.reason : `:tmp ${word}: ${result.reason}`;
+    return isSplitLimitRefusal(result.reason) ? result.reason : `${name}: ${result.reason}`;
   }
   win.gURLBar?.select();
   return null;

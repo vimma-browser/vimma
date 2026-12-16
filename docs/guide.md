@@ -57,8 +57,8 @@ What works today. Each line links to the section that explains it.
   its tabs and split layout across restarts. `ctrl+^` goes back to the last one.
 - **[Private workspace](#private-workspace)** (`ctrl+b shift+p`): Firefox's private browsing,
   one key away.
-- **[Temporary containers](#temporary-containers)** (`ctrl+b t`, `:tmp`): a tab with cookies of
-  its own beside your signed-in tabs, even in one split, deleted when its last tab closes.
+- **[Temporary containers](#temporary-containers)** (`ctrl+b t`, `:tmp`): a pane or tab with
+  cookies of its own beside your signed-in tabs, deleted when its last tab closes.
 - **[Side panel](#side-panel)** (`ctrl+b b`): reaches any tab with Vim's counts (`4j`, `12G`)
   and shows marked tabs together as panes.
 - **[Tab line](#tab-line):** a row of text at the top of the window that lists this workspace's
@@ -2520,7 +2520,7 @@ workspace: `:b work` searches your tabs for `work`.
 |                  | `:wsmove work` / `:wsmove 2`     | Move the current tab to another workspace, by name or number.       |
 | `ctrl+b shift+p` | `:private`, `:priv`              | Go to the [private workspace](#private-workspace); again goes back. |
 |                  | `:private close`                 | Close the private workspace and discard its data, after `y/N`.      |
-| `ctrl+b t`       | `:tmp`, `:tmp vsplit`            | A tab in a new [temporary container](#temporary-containers).        |
+| `ctrl+b t`       | `:tmp pane`; `:tmp` for a tab    | A pane in a new [temporary container](#temporary-containers).       |
 
 - The keys open the command line with the command typed for you (`ctrl+b shift+w` with the
   current name to edit).
@@ -6436,12 +6436,18 @@ history and the address bar's suggestions. For nothing on disk, use the
 
 | Keys       | Command                      | What it does                                                                 |
 | ---------- | ---------------------------- | ---------------------------------------------------------------------------- |
-| `ctrl+b t` | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
+| `ctrl+b t` | `:tmp pane`                  | A new pane in a new temporary container, placed as `ctrl+b enter` places it. |
+|            | `:tmp`, `:temporary`         | A new tab in a new temporary container, in this workspace.                   |
 |            | `:tmp <url or search>`       | That page in a new temporary container.                                      |
 |            | `:tmp vsplit` / `:tmp split` | Split the pane right / down, with the new pane in a new temporary container. |
 
-- **Each `:tmp` makes a new container.** Two temporary tabs do not share cookies, so two
-  `:tmp vsplit` give you two separate sign-ins side by side.
+`ctrl+b t` puts the temporary session beside the page you are signed in to: like
+`ctrl+b enter`, it splits the focused pane along its longer side (to the right with
+`[panes] layout = "manual"`), also from a tab shown alone, and says so when `[panes] max` is
+reached.
+
+- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share
+  cookies, so two `ctrl+b t` give you two separate sign-ins side by side.
 - **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
   window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
   A tab you open yourself (`ctrl+t`, `ctrl+b c`, `t`, `:tabnew`, `P`) is the workspace's.
@@ -6457,9 +6463,12 @@ history and the address bar's suggestions. For nothing on disk, use the
   there: agents work only with the agent workspace's own tabs and never see a temporary one, and
   the private workspace is discarded when it closes already. Links from other apps never open in
   a temporary container. `vimma-ctl state` marks temporary tabs with `"temporary": true`.
-- **Your key.** `ctrl+b t` is `temporary_tab` in `[keys]`; bind it to another key, or to `[]` to
-  free `ctrl+b t`. A `config.toml` that already binds `prefix+t` keeps its binding, with a
-  warning, and `temporary_tab` has no key until you bind one ([A default's key](#configtoml)).
+- **Your key.** `ctrl+b t` is `temporary_pane` in `[keys]`; bind it to another key, or to `[]`
+  to free `ctrl+b t`. `temporary_tab` (`:tmp`) has no key until you bind one. To get the tab
+  back on `ctrl+b t`, bind both: `temporary_tab = ["prefix+t"]` and `temporary_pane = []` (or
+  another key for it). A `config.toml` that binds `prefix+t` to something else keeps its
+  binding, with a warning that `temporary_pane` has no key until you bind one
+  ([A default's key](#configtoml)).
 
 ### Private workspace
 

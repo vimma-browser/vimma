@@ -607,16 +607,137 @@ function prefix(key) {
   EventUtils.synthesizeKey(key);
 }
 
-add_task(async function prefix_t_opens_a_temporary_tab() {
-  const home = await workspaceTab();
-  await focusContent(home.linkedBrowser);
+const NOTICE_ID = "vimma-notice";
+/** The notice's text while it shows, else null. */
+const notice = () => {
+  const n = document.getElementById(NOTICE_ID);
+  return n && n.matches(":popover-open") ? n.textContent : null;
+};
+
+/** ctrl+b t from the focused page, and the new pane's tab once it has focus. */
+async function prefixT() {
+  const before = gBrowser.selectedTab;
+  await focusContent(before.linkedBrowser);
   prefix("t");
-  await waitUntil(() => gBrowser.selectedTab !== home, "ctrl+b t selected a new tab");
-  const tab = gBrowser.selectedTab;
+  await waitUntil(() => gBrowser.selectedTab !== before, "ctrl+b t focused a new pane");
+  const tab = /** @type {MozTabbrowserTab} */ (gBrowser.selectedTab);
+  // The next ctrl+b t focuses this page, which needs its document first.
+  await waitUntil(
+    () =>
+      !!tab.linkedBrowser.browsingContext?.currentWindowGlobal &&
+      !tab.linkedBrowser.webProgress?.isLoadingDocument,
+    "the new pane's page has loaded",
+  );
+  return tab;
+}
+
+// Decision 14 (since changed): ctrl+b t is temporary_pane, ctrl+b enter's pane in a temporary
+// container.
+add_task(async function prefix_t_opens_a_temporary_pane_along_the_longer_side() {
+  const home = await workspaceTab();
+  await pageCookie(home, "signedin");
+  const mode = view().mode;
+  view().mode = "dwindle";
+  try {
+    Assert.deepEqual(paneTabs(), [], "a lone tab");
+    const right = await prefixT();
+    Assert.deepEqual(paneTabs(), [home, right], "from a lone tab, two panes");
+    Assert.equal(rootAxis(), "x", "the wide pane splits side by side");
+    Assert.ok(WorkspaceStore.isTemporaryContainer(right.userContextId), "in a temporary container");
+    Assert.ok(ww().isTemporary(right) && !ww().isForeign(right), "a temporary tab of the window");
+    const w = ww().model.workspaces.find((x) => x.id === mainDef().id);
+    Assert.ok(w?.tabs.includes(ww().idOf(right)), "in the workspace the split is in");
+    Assert.equal(home.userContextId, mainDef().userContextId, "the old pane keeps its container");
+    Assert.equal(home.linkedBrowser.currentURI.spec, SITE, "and its page");
+    Assert.equal(await pageCookies(home), "signedin=1", "and its sign-in");
+    Assert.equal(gURLBar.value, "", "its URL bar ready for an address, as after ctrl+b enter");
+
+    const panel = /** @type {Element} */ (
+      document.getElementById(/** @type {string} */ (right.linkedPanel))
+    );
+    const { width, height } = panel.getBoundingClientRect();
+    Assert.less(width, height, `the new pane is tall (${width}x${height})`);
+    const below = await prefixT();
+    Assert.deepEqual(paneTabs(), [home, right, below], "a third pane");
+    const root = view().panes?.root;
+    const inner = root?.type === "split" ? root.children[1] : null;
+    Assert.equal(inner?.type === "split" ? inner.axis : null, "y", "the tall pane splits below");
+    Assert.notEqual(below.userContextId, right.userContextId, "each ctrl+b t a new container");
+    Assert.ok(WorkspaceStore.isTemporaryContainer(below.userContextId), "also temporary");
+
+    // From the tall pane, where dwindle would stack: manual puts the new pane right of it.
+    view().mode = "manual";
+    gBrowser.selectedTab = home;
+    const right2 = await prefixT();
+    const rect = (/** @type {MozTabbrowserTab} */ t) =>
+      /** @type {Element} */ (
+        document.getElementById(/** @type {string} */ (t.linkedPanel))
+      ).getBoundingClientRect();
+    Assert.greater(rect(right2).x, rect(home).x, "with layout = manual, right of the pane");
+    Assert.equal(rect(right2).y, rect(home).y, "and beside it, not below");
+    Assert.ok(WorkspaceStore.isTemporaryContainer(right2.userContextId), "temporary too");
+
+    for (const t of [right2, below, right]) {
+      const ucid = t.userContextId;
+      BrowserTestUtils.removeTab(t);
+      await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "closing it deletes its container");
+    }
+    await waitUntil(() => paneTabs().length === 0, "back to one pane");
+    Assert.ok(home.isConnected && !home.closing, "the workspace pane stays");
+  } finally {
+    view().mode = mode;
+    await SpecialPowers.spawn(home.linkedBrowser, [], () => {
+      content.document.cookie = "signedin=; Max-Age=0; Secure; SameSite=None; Path=/";
+    });
+    BrowserTestUtils.removeTab(home);
+  }
+});
+
+add_task(async function prefix_t_past_the_pane_max_is_refused_as_ctrl_b_enter_is() {
+  const home = await workspaceTab();
+  const max = view().max;
+  view().max = 1;
+  document.getElementById(NOTICE_ID)?.hidePopover?.();
+  const tabs = gBrowser.tabs.length;
+  const containers = CIS.getPublicIdentities().length;
+  try {
+    await focusContent(home.linkedBrowser);
+    prefix("KEY_Enter");
+    await waitUntil(() => notice() !== null, "ctrl+b enter is refused with a notice");
+    const reason = /** @type {string} */ (notice()).replace(/^.*?: /, "");
+    Assert.equal(reason, "at most 1 pane", `ctrl+b enter's reason: ${notice()}`);
+    document.getElementById(NOTICE_ID)?.hidePopover?.();
+    prefix("t");
+    await waitUntil(() => notice() !== null, "ctrl+b t is refused with a notice");
+    Assert.equal(
+      notice(),
+      "New pane in a new temporary container: at most 1 pane",
+      "saying why, as ctrl+b enter does",
+    );
+    Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
+    Assert.equal(CIS.getPublicIdentities().length, containers, "no container made");
+    Assert.deepEqual(paneTabs(), [], "and no split");
+  } finally {
+    view().max = max;
+    document.getElementById(NOTICE_ID)?.hidePopover?.();
+    BrowserTestUtils.removeTab(home);
+  }
+});
+
+add_task(async function tmp_pane_opens_the_same_temporary_pane() {
+  const home = await workspaceTab();
+  const tab = await tmpSplit("pane", home);
+  Assert.deepEqual(paneTabs(), [home, tab], "the new pane follows");
   Assert.ok(WorkspaceStore.isTemporaryContainer(tab.userContextId), "in a temporary container");
-  Assert.ok(ww().isTemporary(tab), "a temporary tab of the window");
-  const w = ww().model.workspaces.find((x) => x.id === mainDef().id);
-  Assert.ok(w?.tabs.includes(ww().idOf(tab)), "in the workspace it was opened in");
+  await closeTemporaryPane(tab);
+  BrowserTestUtils.removeTab(home);
+});
+
+add_task(async function tmp_still_opens_a_temporary_tab() {
+  const home = await workspaceTab();
+  const tab = await tmp();
+  Assert.deepEqual(paneTabs(), [], "a tab, not a pane");
+  Assert.ok(WorkspaceStore.isTemporaryContainer(tab.userContextId), "in a temporary container");
   const ucid = tab.userContextId;
   BrowserTestUtils.removeTab(tab);
   await waitUntil(() => !CIS.getPublicIdentityFromId(ucid), "closing it deletes its container");
@@ -797,6 +918,10 @@ add_task(async function tmp_is_refused_in_the_agent_workspace() {
   ww().switchTo({ id: agent.id });
   try {
     const count = gBrowser.tabs.length;
+    // Earlier tasks' containers may still be going away: only a new one counts.
+    const ids = () =>
+      CIS.getPublicIdentities().map((/** @type {{userContextId: number}} */ i) => i.userContextId);
+    const known = new Set(ids());
     Assert.equal(
       openTemporaryTab(window),
       "no temporary containers in the agent workspace",
@@ -810,6 +935,12 @@ add_task(async function tmp_is_refused_in_the_agent_workspace() {
       "ctrl+b t is refused with the same text",
     );
     Assert.equal(gBrowser.tabs.length, count, "and opens no tab");
+    Assert.deepEqual(
+      ids().filter((id) => !known.has(id)),
+      [],
+      "nor a container",
+    );
+    Assert.deepEqual(paneTabs(), [], "nor a pane");
   } finally {
     ww().switchTo({ id: mainDef().id });
   }
@@ -820,13 +951,24 @@ add_task(async function tmp_is_refused_in_the_private_workspace() {
   try {
     const count = win.gBrowser.tabs.length;
     const containers = CIS.getPublicIdentities().length;
-    for (const text of ["", "vsplit", "split"]) {
+    for (const text of ["", "vsplit", "split", "pane"]) {
       Assert.equal(
         WorkspaceOps.openTemporaryTab(win, text),
         "the private workspace is discarded when it closes already",
         `:tmp ${text}: refused with the spec's text`,
       );
     }
+    await SimpleTest.promiseFocus(win);
+    win.gBrowser.selectedBrowser.focus();
+    EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
+    EventUtils.synthesizeKey("t", {}, win);
+    await waitUntil(() => {
+      const n = win.document.getElementById(NOTICE_ID);
+      return (
+        !!n?.matches(":popover-open") &&
+        n.textContent === "the private workspace is discarded when it closes already"
+      );
+    }, "ctrl+b t is refused with the same text");
     Assert.equal(win.gBrowser.tabs.length, count, "no tab opened");
     Assert.equal(CIS.getPublicIdentities().length, containers, "and no container made");
     Assert.ok(!PaneViews.get(win)?.panes, "and no split");

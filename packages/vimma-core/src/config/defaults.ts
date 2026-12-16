@@ -232,8 +232,9 @@ const keys = {
   // docs/specs/private-workspace.md: ctrl+shift+p is Firefox's "New Private Window", done
   // Vimma's way (go to the one private workspace, or open it).
   private_workspace: ["prefix+shift+p", "ctrl+shift+p"],
-  // docs/specs/temporary-containers.md decision 14: t for temporary, with the other tab keys.
-  temporary_tab: ["prefix+t"],
+  // docs/specs/temporary-containers.md decision 14 (since changed): t for temporary, a pane
+  // beside the signed-in page, its main use; temporary_tab (`:tmp`) has no default key.
+  temporary_pane: ["prefix+t"],
   goto_picker: ["prefix+g", "ctrl+shift+a"],
   // docs/specs/live-grep.md decision 2: prefix+f is the find group, Telescope's <leader>fg.
   live_grep: ["prefix+f g"],

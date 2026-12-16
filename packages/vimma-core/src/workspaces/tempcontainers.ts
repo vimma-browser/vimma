@@ -63,23 +63,31 @@ export function temporaryRefusal({
   return null;
 }
 
-/** `:tmp`'s words for a split (behaviour 2): the direction each splits in, as `:vsplit` / `:split`. */
-const SPLIT_WORDS = Object.freeze<Record<string, "vertical" | "horizontal">>({
+/**
+ * Where `:tmp <word>` puts a temporary pane: `vertical` / `horizontal` split as `:vsplit` /
+ * `:split` do (behaviour 2), `new` along the longer side as `ctrl+b enter` does (decision 14).
+ */
+export type TemporaryPane = "vertical" | "horizontal" | "new";
+
+/** `:tmp`'s words for a pane (behaviour 2, decision 14), and where each puts it. */
+const SPLIT_WORDS = Object.freeze<Record<string, TemporaryPane>>({
+  pane: "new",
   vsplit: "vertical",
   vs: "vertical",
   split: "horizontal",
   sp: "horizontal",
 });
 
-/** The split words `:tmp ` completes, the long forms (behaviour 2). */
-export const TEMPORARY_SPLIT_WORDS = Object.freeze(["vsplit", "split"]);
+/** The pane words `:tmp ` completes, the long forms (behaviour 2, decision 14). */
+export const TEMPORARY_SPLIT_WORDS = Object.freeze(["pane", "vsplit", "split"]);
 
 /**
- * The split `:tmp <text>` asks for (behaviour 2, decision 9): `vertical` for `vsplit` / `vs`,
- * `horizontal` for `split` / `sp`, or null when the text is a page to open in a new tab. Only the
- * whole word counts, so `:tmp split screen` still searches for those words.
+ * The pane `:tmp <text>` asks for (behaviour 2, decisions 9 and 14): `vertical` for `vsplit` /
+ * `vs`, `horizontal` for `split` / `sp`, `new` for `pane`, or null when the text is a page to
+ * open in a new tab. Only the whole word counts, so `:tmp split screen` still searches for those
+ * words.
  */
-export function temporarySplit(text: string): "vertical" | "horizontal" | null {
+export function temporarySplit(text: string): TemporaryPane | null {
   const word = text.trim();
   return Object.hasOwn(SPLIT_WORDS, word) ? SPLIT_WORDS[word]! : null;
 }
