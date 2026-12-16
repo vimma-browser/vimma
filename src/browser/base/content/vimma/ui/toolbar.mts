@@ -80,11 +80,13 @@ export function focusOpener(win: Window, el: Element) {
 /**
  * Whether `event`, a focusout in the chrome, is Firefox's tab switch blurring the focused element
  * as it shows the tab selected last. The AsyncTabSwitcher shows that tab only once its page has
- * painted, a few hundred ms later on a busy macOS machine, and then calls Tabbrowser's
+ * painted or its load timer gives up, a few hundred ms later on a busy macOS machine, and then
+ * calls Tabbrowser's
  * `_adjustFocusBeforeTabSwitch`, which blurs any chrome element but the address bar. A line
  * opened in between (`:` right after `]s` or `gt`) would close as on a move of focus by the
  * user. That blur moves focus to nowhere (no relatedTarget) while the switcher still shows
- * another tab than the one asked for; a click or a focus change has a target.
+ * another tab than the one asked for; a click or a focus change has a target. The window losing
+ * focus has none either, and pageAfterTabSwitch's hasFocus check leaves that case alone.
  */
 export function isTabSwitchBlur(win: Window, event: FocusEvent) {
   if (event.relatedTarget) return false;
@@ -97,6 +99,8 @@ export function isTabSwitchBlur(win: Window, event: FocusEvent) {
  * After a tab switch's blur (isTabSwitchBlur), Firefox focuses the new tab's page or leaves focus
  * on the window. Returns that page when focus is in one of the two, so the line can take focus
  * back and return to that page, not the old tab's, when it closes; null after any other move.
+ * A tab whose address bar or find bar had focus gets it back from Firefox (the tab's own state,
+ * restored on purpose): the line gives way to it, as on any focus move.
  */
 export function pageAfterTabSwitch(win: Window): Element | null {
   const browser = (win as unknown as { gBrowser?: { selectedBrowser: Element } }).gBrowser

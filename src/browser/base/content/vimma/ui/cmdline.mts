@@ -295,7 +295,8 @@ export class CommandLine {
    * A dialog over the window or the tab (a page's `alert`, "Leave page?") keeps it too, as the
    * `/` prompt is kept: Firefox gives focus back to what had it when the dialog closes
    * (SubDialog.sys.mjs, `_topLevelPrevActiveElement`), and a closed line would leave focus on
-   * nothing, in insert mode with no field (#1304).
+   * nothing, in insert mode with no field (#1304). Firefox's tab switch blurring it as it shows
+   * the new tab keeps it too, with focus back on it (isTabSwitchBlur).
    */
   private onFocusOut(event: FocusEvent) {
     const switchBlur = isTabSwitchBlur(this.win, event);

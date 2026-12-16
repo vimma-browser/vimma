@@ -367,7 +367,8 @@ export class RenamePrompt {
   }
 
   /**
-   * Focus moving elsewhere in the window cancels; the window losing focus keeps the prompt.
+   * Focus moving elsewhere in the window cancels; the window losing focus keeps the prompt, and
+   * so does Firefox's tab switch blurring it as it shows the new tab (isTabSwitchBlur).
    */
   private onFocusOut(event: FocusEvent) {
     const switchBlur = isTabSwitchBlur(this.win, event);
