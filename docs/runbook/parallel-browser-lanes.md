@@ -79,6 +79,20 @@ Limits:
 - **CPU:** an artifact build is CPU-bound (the front-end build). On a 16-thread machine run at
   most about 3 artifact builds at once, and none while the main checkout runs a full build;
   mochitests are light, a few in parallel are fine.
+- **Mochitest runs take turns to start.** The desktop harness has fixed ports (HTTP 8888,
+  ssltunnel 4443, WebSocket 9988) with no option to change them, and takes Marionette's 2828
+  unless `--marionette` names another. It moves to a free port when it finds one taken, but it
+  checks before it binds, so two runs that start within the same second or two both keep a port:
+  one then times out waiting for its server, or uses the other run's server and browser (failed
+  add-on installs, ssltunnel's "could not open connection to the real server"). `npm run mochitest`
+  therefore holds a start lock, a listening socket on `127.0.0.1:28470`, from before mach starts
+  until the browser's Marionette listens (read from a `--log-raw` file in a temp folder); a second
+  run says it is waiting, then finds the ports taken and moves to free ones. The lock covers the
+  first manifest's start, and Vimma's tests are one manifest. The kernel frees the lock when its
+  holder exits, so none goes stale; a run waits at most 2 minutes, then starts anyway, and a
+  holder that sees no Marionette start lets go after 90 s and says so.
+  `VIMMA_MOCHITEST_LOCK_PORT=N` uses another port, `0` no lock (`tools/mochitest-start-lock.ts`,
+  issue #2417).
 - **e2e runs share one port.** Every lane's `npm run e2e` serves the fixture pages on
   `127.0.0.1:28471`, so two lanes' runs collide: the second exits 2 before launching anything,
   with a message naming the port. Wait for the first, or run the second with `--port N` (or
