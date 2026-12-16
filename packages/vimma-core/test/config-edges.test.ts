@@ -202,31 +202,29 @@ describe("rawUpdatesCheck", () => {
   // name, are keys of [updates], so a file that sets only them, as booleans, says nothing about
   // `check`; a near miss of either, or one that is not a boolean (it may hold a `check`), may
   // still mean `check = false`.
-  test.each([
-    [cfg("[updates]", "release_notes = false"), "missing"],
-    [cfg("[updates]", "release_notes = true"), "missing"],
-    [cfg("[updates]", "release_notes = false", "check = false"), false],
-    [cfg("[updates]", "release_notes = 1"), null],
-    [cfg("[updates.release_notes]", "check = false"), null],
-    [cfg("[updates]", "release_notes = { check = false }"), null],
-    [cfg("[updates]", "release_notes = [{ check = false }]"), null],
-    [cfg("[updates]", "release_notes = false", "chekc = false"), null],
-    [cfg("[updates]", "release_note = false"), null],
-    [cfg("[updates]", "whats_new = false"), "missing"],
-    [cfg("[updates]", "whats_new = false", "release_notes = true"), "missing"],
-    [cfg("[updates]", "whats_new = false", "check = false"), false],
-    [cfg("[updates]", "whats_new = 1"), null],
-    [cfg("[updates.whats_new]", "check = false"), null],
-    [cfg("[updates]", "whats_new = { check = false }"), null],
-    [cfg("[updates]", "whats_new = [{ check = false }]"), null],
-    [cfg("[updates]", "whats_new = false", "chekc = false"), null],
-    [cfg("[updates]", "whats_nwe = false"), null],
-  ])(
-    "a boolean release_notes or whats_new alone says nothing about check: %j reads as %j",
-    (text, expected) => {
-      expect(rawUpdatesCheck(text)).toBe(expected);
-    },
-  );
+  test("a boolean release_notes or whats_new alone says nothing about check", () => {
+    const table: [string, boolean | "missing" | null][] = [
+      [cfg("[updates]", "release_notes = false"), "missing"],
+      [cfg("[updates]", "release_notes = true"), "missing"],
+      [cfg("[updates]", "release_notes = false", "check = false"), false],
+      [cfg("[updates]", "release_notes = 1"), null],
+      [cfg("[updates.release_notes]", "check = false"), null],
+      [cfg("[updates]", "release_notes = { check = false }"), null],
+      [cfg("[updates]", "release_notes = [{ check = false }]"), null],
+      [cfg("[updates]", "release_notes = false", "chekc = false"), null],
+      [cfg("[updates]", "release_note = false"), null],
+      [cfg("[updates]", "whats_new = false"), "missing"],
+      [cfg("[updates]", "whats_new = false", "release_notes = true"), "missing"],
+      [cfg("[updates]", "whats_new = false", "check = false"), false],
+      [cfg("[updates]", "whats_new = 1"), null],
+      [cfg("[updates.whats_new]", "check = false"), null],
+      [cfg("[updates]", "whats_new = { check = false }"), null],
+      [cfg("[updates]", "whats_new = [{ check = false }]"), null],
+      [cfg("[updates]", "whats_new = false", "chekc = false"), null],
+      [cfg("[updates]", "whats_nwe = false"), null],
+    ];
+    for (const [text, expected] of table) expect(rawUpdatesCheck(text), text).toBe(expected);
+  });
 });
 
 describe("[updates] release_notes (docs/specs/whats-new.md, decision 17)", () => {
