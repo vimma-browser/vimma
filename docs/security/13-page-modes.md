@@ -1,4 +1,4 @@
-## 13. Page modes (`host/VimmaParent.sys.mts`, `host/VimmaHost.sys.mts`, `host/edit-keys.mts`)
+## 13. Page modes (`host/VimmaParent.sys.mts`, `host/VimmaHost.sys.mts`, `host/hint-ops.mts`, `host/edit-keys.mts`)
 
 Whether a key is Vimma's or the page's depends on the tab's mode, which the content actor's focus
 reports move. Specs: [m1-actor-insert-scroll](../specs/m1-actor-insert-scroll.md),
@@ -8,6 +8,10 @@ text of hint targets).
 
 **Reach:** pages, through focus changes in their own frames and in the extension frames they
 embed.
+
+Hint mode, its keys, the guard after a filter key's follow (K20) and the one call that sends the
+user's activation for a label (M26), is `host/hint-ops.mts`; only `host/VimmaHost.sys.mts`, which
+runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/layers.ts`).
 
 - K1. Only the frame that has focus **may** report focus for a tab, and a report that is not a
   well-formed descriptor **must** be dropped; a report changes only its own tab's mode.

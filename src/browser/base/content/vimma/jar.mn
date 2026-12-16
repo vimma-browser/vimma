@@ -66,6 +66,7 @@ browser.jar:
         content/browser/vimma/host/extension-frames.mjs   (erased/host/extension-frames.mjs)
         content/browser/vimma/host/page-ops.mjs           (erased/host/page-ops.mjs)
         content/browser/vimma/host/browser-ops.mjs        (erased/host/browser-ops.mjs)
+        content/browser/vimma/host/hint-ops.mjs           (erased/host/hint-ops.mjs)
         content/browser/vimma/host/hover-ops.mjs          (erased/host/hover-ops.mjs)
         content/browser/vimma/host/scroll-area-ops.mjs    (erased/host/scroll-area-ops.mjs)
         content/browser/vimma/host/bookmark-ops.mjs       (erased/host/bookmark-ops.mjs)
