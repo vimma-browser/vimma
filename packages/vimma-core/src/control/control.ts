@@ -981,7 +981,7 @@ function checkRequest(m: Obj, errors: string[]) {
 
 /**
  * The arguments of each agent command as checkRequest accepts them, in the shape the browser's
- * handlers read (ctl/agent-commands.mjs).
+ * handlers read (ctl/agent-page-commands.mts, ctl/agent-api-commands.mts).
  */
 export type StepListArgs = {
   elements?: boolean;

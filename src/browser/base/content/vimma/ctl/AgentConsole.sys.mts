@@ -16,7 +16,7 @@
 //   are logged by an http-on-stop-request observer, one entry per channel (logFailedRequest), the
 //   last AGENT_CONSOLE.log per tab, in memory while MCP is on; a tab's log goes when the tab
 //   closes, and every log goes when MCP turns off.
-// agent-commands.mts asked first and checks the tab again afterwards.
+// agent-page-commands.mts asked first and checks the tab again afterwards.
 
 import {
   AGENT_CONSOLE,

@@ -7,7 +7,7 @@
  * and 50, decisions 37, 42 and 43): whether a single write's question offers `m`, the shape a
  * later write must have to be covered, and the words of its log rows, notices and status bar
  * segment. The count of each allowance and its end with the grant are the gate's queue's
- * (agent/agent.ts AgentQueue); ctl/agent-commands.mjs puts the offer in the question and checks
+ * (agent/agent.ts AgentQueue); ctl/agent-api-commands.mts puts the offer in the question and checks
  * a later write against it. Nothing here reaches the network.
  *
  * A recorded service's write (docs/specs/recorded-apis.md behaviours 36 to 40, decisions 23 and
