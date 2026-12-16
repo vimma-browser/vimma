@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client, tidyTask -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -55,9 +57,6 @@ const mainId = () =>
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -89,7 +88,7 @@ async function openAgentTab(url = BASKET) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -104,7 +103,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 

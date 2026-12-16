@@ -15,6 +15,8 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText, vimmaStateOf -- from head.js */
+
 /* global Client, discovery -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -42,7 +44,6 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
-const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(CONTROL);
@@ -57,9 +58,6 @@ const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
 const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 async function setSwitches({ control = false, mcp = false }) {
   Services.prefs.setBoolPref(CONTROL, control);
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, mcp);
@@ -73,7 +71,7 @@ async function openAgentTab(url = PAGE) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -98,7 +96,7 @@ async function agentClient(name = "example-agent", session = undefined) {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -139,7 +137,7 @@ add_task(async function test_denials_timeouts_queue_and_mute() {
   const ids = [0, 1, 2, 3, 4].map(() => d.request("agent-read", { tab: idOf(tab) }));
   r = await d.response(ids[4]);
   Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "busy"], "a 5th waiting: busy");
-  await until(() => AgentGate.waiting.length === 4, "4 wait");
+  await waitUntil(() => AgentGate.waiting.length === 4, "4 wait");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "mute" });
   const reasons = [];
   for (const i of ids.slice(0, 4)) {
@@ -153,7 +151,7 @@ add_task(async function test_denials_timeouts_queue_and_mute() {
   Assert.equal(r.error?.reason, "ignored", "x mutes the connection until it reconnects");
   Assert.equal(AgentGate.log[0].outcome, "ignored", "which :mcp log tells from the minute's mute");
   d.close();
-  await until(() => AgentGate.waiting.length === 0, "nothing left waiting");
+  await waitUntil(() => AgentGate.waiting.length === 0, "nothing left waiting");
 
   // A vimma-ctl older than Vimma does not know `ignored`, and its strict parser would reject the
   // reply: it is told `muted`, as before (ship-vimma-ctl decision 6).
@@ -167,7 +165,7 @@ add_task(async function test_denials_timeouts_queue_and_mute() {
   r = await old.call("agent-tabs");
   Assert.deepEqual([r.error?.code, r.error?.reason], ["denied", "muted"], "then says muted");
   old.close();
-  await until(() => AgentGate.waiting.length === 0, "nothing left waiting");
+  await waitUntil(() => AgentGate.waiting.length === 0, "nothing left waiting");
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});
 });
@@ -179,7 +177,7 @@ add_task(async function test_agent_cancel_withdraws_one_waiting_question() {
   const tab = await openAgentTab();
   const c = await agentClient();
   const ids = [0, 1, 2, 3].map(() => c.request("agent-read", { tab: idOf(tab) }));
-  await until(() => AgentGate.waiting.length === 4, "4 questions wait");
+  await waitUntil(() => AgentGate.waiting.length === 4, "4 questions wait");
   const first = AgentGate.waiting[0].id;
 
   let r = await c.call("agent-cancel", { id: ids[0] });
@@ -208,7 +206,7 @@ add_task(async function test_agent_cancel_withdraws_one_waiting_question() {
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "mute" });
   for (const i of ids.slice(1)) await c.response(i);
   c.close();
-  await until(() => AgentGate.waiting.length === 0, "nothing left waiting");
+  await waitUntil(() => AgentGate.waiting.length === 0, "nothing left waiting");
   BrowserTestUtils.removeTab(tab);
   await setSwitches({});
 });
@@ -268,7 +266,7 @@ add_task(async function test_one_grant_covers_every_tool_of_its_connection() {
   await answer({ kind: "grant", minutes: 5 });
   await c.response(id);
   c.close();
-  await until(() => AgentGate.grants().length === 0, "closing the connection ends its grant");
+  await waitUntil(() => AgentGate.grants().length === 0, "closing the connection ends its grant");
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
   await setSwitches({});
 });
@@ -290,7 +288,7 @@ add_task(async function test_a_reconnect_of_the_same_session_keeps_its_grant() {
     "and grants the whole connection, with no end",
   );
   c.close();
-  await until(() => AgentGate.grants().length === 0, "the closed connection holds no grant");
+  await waitUntil(() => AgentGate.grants().length === 0, "the closed connection holds no grant");
 
   c = await agentClient("example-agent", session);
   const r = await c.call("agent-read", { tab: idOf(tab) });
@@ -306,9 +304,9 @@ add_task(async function test_a_reconnect_of_the_same_session_keeps_its_grant() {
 
   // :mcp off ends the grants, the parked one included: on again, the same session asks.
   c.close();
-  await until(() => AgentGate.connections.length === 0, "its link drops, and its grant waits");
+  await waitUntil(() => AgentGate.connections.length === 0, "its link drops, and its grant waits");
   await setSwitches({});
-  await until(() => AgentGate.connections.length === 0, ":mcp off closes the connections");
+  await waitUntil(() => AgentGate.connections.length === 0, ":mcp off closes the connections");
   await setSwitches({ mcp: true });
   c = await agentClient("example-agent", session);
   id = c.request("agent-read", { tab: idOf(tab) });
@@ -332,7 +330,7 @@ add_task(async function test_queued_calls_a_grant_releases_show_as_granted() {
   AgentGate.addListener(listener);
   const read = c.request("agent-read", { tab: idOf(tab) });
   const open = c.request("agent-open", { url: `${PAGE}?queued` });
-  await until(() => AgentGate.waiting.length === 2, "both wait");
+  await waitUntil(() => AgentGate.waiting.length === 2, "both wait");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "grant", minutes: 5 });
   Assert.equal((await c.response(read)).ok, true, "the read the user answered runs");
   Assert.equal((await c.response(open)).ok, true, "the waiting open runs under the grant");
@@ -538,26 +536,23 @@ add_task(async function test_an_older_vimma_ctl_gets_a_notice_and_still_works() 
 
     const current = await hello("ctl-current", { ctl: VIMMA_VERSION });
     const older = await hello("ctl-older", { ctl: "0.0.1" });
-    await until(() => notices.length === 1, "one notice, for the older client");
+    await waitUntil(() => notices.length === 1, "one notice, for the older client");
     Assert.equal(
       notices[0],
       `vimma-ctl 0.0.1 is older than Vimma ${VIMMA_VERSION}: agents get fewer tools until you update it`,
     );
     const unnamed = await hello("ctl-unnamed", {});
-    await until(() => notices.length === 2, "and one for a client that names no version");
+    await waitUntil(() => notices.length === 2, "and one for a client that names no version");
     Assert.equal(
       notices[1],
       `vimma-ctl is older than Vimma ${VIMMA_VERSION}: agents get fewer tools until you update it`,
     );
     const newer = await hello("ctl-newer", { ctl: "999.0.0" });
     Assert.equal(notices.length, 2, "none for a newer client");
-    await until(
-      () => document.getElementById(NOTICE_ID)?.textContent === notices[1],
-      "the notice line shows it",
-    );
+    await waitUntil(() => shownNoticeText() === notices[1], "the notice line shows it");
     // Four agent connections at most: close these before the fifth.
     for (const c of [current, older, unnamed, newer]) c.close();
-    await until(() => [current, older, unnamed, newer].every((c) => c.closed), "all closed");
+    await waitUntil(() => [current, older, unnamed, newer].every((c) => c.closed), "all closed");
     const bad = new Client(/** @type {number} */ (VimmaControl.port));
     await bad.handshake({ protocol: 2, role: "agent" });
     const refused = await bad.call("agent-hello", { client: { name: "x" }, ctl: "v1" });
@@ -579,8 +574,10 @@ add_task(async function test_an_older_vimma_ctl_gets_a_notice_and_still_works() 
 // the hello at once. The notice waits until no question waits, so it never covers the line.
 add_task(async function test_the_older_client_notice_waits_for_the_question_line() {
   await setSwitches({ mcp: true });
-  const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-  const notice = document.getElementById(NOTICE_ID);
+  vimmaStateOf(window).notice.hide();
+  // Emptied too: the check below reads the text shown or hidden, so that a notice shown and
+  // then covered within the second still counts.
+  const notice = document.getElementById("vimma-notice");
   if (notice) notice.textContent = "";
   const c = new Client(/** @type {number} */ (VimmaControl.port));
   await c.handshake({ protocol: 2, role: "agent" });
@@ -588,7 +585,10 @@ add_task(async function test_the_older_client_notice_waits_for_the_question_line
   const tabs = c.call("agent-tabs");
   const q = await question();
   await new Promise((r) => setTimeout(r, 1000));
-  Assert.ok(!noticeText().includes("is older than"), "no notice over the waiting question");
+  Assert.ok(
+    !(notice?.textContent ?? "").includes("is older than"),
+    "no notice over the waiting question",
+  );
   AgentGate.answer(q.id, { kind: "once" });
   // A notice of what the agent did, shown just before the held one is due (1.6 s after the line
   // frees), is never cut short: it stays its 1.5 s, and the held one follows.
@@ -598,9 +598,9 @@ add_task(async function test_the_older_client_notice_waits_for_the_question_line
   Assert.equal((await tabs).ok, true, "the older client's call runs");
   await did;
   await new Promise((r) => setTimeout(r, 800));
-  Assert.equal(noticeText(), "the agent did something", "the held notice waits for it");
-  await until(
-    () => noticeText().startsWith("vimma-ctl 0.0.1 is older than Vimma"),
+  Assert.equal(shownNoticeText(), "the agent did something", "the held notice waits for it");
+  await waitUntil(
+    () => shownNoticeText().startsWith("vimma-ctl 0.0.1 is older than Vimma"),
     "the notice once the line is free",
   );
   c.close();

@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -57,28 +57,15 @@ const rows = () =>
   );
 const emptyRow = () => logPicker()?.querySelector(".vimma-picker-empty")?.textContent ?? null;
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
-/** `:line` Enter, from the selected page in normal mode. @param {string} line */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** Answers the waiting question. @param {GateAnswer["kind"]} kind @param {object} [extra] */
 async function answer(kind, extra = {}) {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   // `extra` holds what the kind takes (a grant's minutes).
   AgentGate.answer(AgentGate.waiting[0].id, /** @type {GateAnswer} */ ({ kind, ...extra }));
 }
@@ -108,7 +95,7 @@ add_task(async function test_mcp_log_lists_asked_and_granted_calls() {
   });
   await BrowserTestUtils.browserLoaded(gone.linkedBrowser, false, PAGE);
   id = c.request("agent-keys", { tab: idOf(gone), keys: "k" });
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   BrowserTestUtils.removeTab(gone);
   await answer("once");
   Assert.equal((await c.response(id)).error?.reason, "changed", "denied as changed");
@@ -117,8 +104,8 @@ add_task(async function test_mcp_log_lists_asked_and_granted_calls() {
   await c.response(id);
   Assert.ok((await c.call("agent-keys", { tab: idOf(tab), keys: "gg" })).ok, "granted, unasked");
 
-  await runCommand("mcp log");
-  await until(() => logPicker()?.open, ":mcp log opens the log");
+  await runCommandLine("mcp log");
+  await waitUntil(() => logPicker()?.open, ":mcp log opens the log");
   const all = rows();
   Assert.equal(all.length, 6, "the four calls, and the closed tab's yes and denial");
   Assert.ok(all[2].endsWith("denied (the tab changed)"), "the denial after the yes is listed");
@@ -133,17 +120,17 @@ add_task(async function test_mcp_log_lists_asked_and_granted_calls() {
   Assert.ok(shown[3].includes("vimma_read_page") && shown[3].endsWith("allowed"), "and the read");
   Assert.ok(/^\d\d:\d\d:\d\d /.test(shown[0]), "each row starts with the time");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => logPicker()?.open === false, "Esc closes it");
+  await waitUntil(() => logPicker()?.open === false, "Esc closes it");
 
   c.close();
   await mcp(false);
   await mcp(true);
-  await runCommand("mcp log");
-  await until(() => logPicker()?.open, ":mcp log opens again");
+  await runCommandLine("mcp log");
+  await waitUntil(() => logPicker()?.open, ":mcp log opens again");
   Assert.deepEqual(rows(), [], ":mcp off cleared the log");
   Assert.ok(emptyRow()?.includes("No agent calls"), "the empty log says so");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => logPicker()?.open === false, "closed");
+  await waitUntil(() => logPicker()?.open === false, "closed");
   BrowserTestUtils.removeTab(tab);
   await mcp(false);
 });

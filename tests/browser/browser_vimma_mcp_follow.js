@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global focusContent, contextOf, windowGlobalOf, webProgressOf -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, webProgressOf, waitUntil, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -59,7 +59,6 @@ const LINKS = `${DIR}file_vimma_agent_links.html`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const OTHER = `${PAGE.replace("https://example.com", "https://example.org")}?other`;
 const SUB = `${PAGE.replace("https://example.com", "https://test1.example.com")}?sub`;
-const NOTICE_ID = "vimma-notice";
 /** The fixture's links in reading order get these labels (DEFAULT_HINT_CHARS). */
 const LABEL = { same: "a", handled: "s", js: "d", data: "f", other: "g", sub: "h" };
 
@@ -83,10 +82,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -101,7 +96,7 @@ async function openAgentTab(url = LINKS) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -170,7 +165,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -381,7 +376,7 @@ add_task(async function test_agent_hints_leave_the_users_hint_mode_alone() {
   const c = await agentClient();
   // The user is in hint mode in their own tab of the same window.
   EventUtils.synthesizeKey("f");
-  await until(() => VimmaHost.status(window).mode === "hint", "the user's hint mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "hint", "the user's hint mode");
   const r = await keys(c, tab, "f");
   Assert.equal(lines(r.result.links ?? "").length, 6, "the agent's f got its links");
   Assert.equal(VimmaHost.status(window).mode, "hint", "the user's hint mode is still on (D12)");
@@ -582,8 +577,8 @@ add_task(async function test_cross_site_follow_asks_as_vimma_open() {
       `f listed: ${JSON.stringify(lines(listed.result?.links ?? ""))}${sizes}; ` +
       `collection: ${collectState(tab)})`,
   );
-  await until(
-    () => noticeText().startsWith('claude-code followed a link to test1.example.com in "'),
+  await waitUntil(
+    () => shownNoticeText().startsWith('claude-code followed a link to test1.example.com in "'),
     "its notice names the host it loaded (D14)",
   );
   const row = AgentGate.log.find((/** @type {GateLogRow} */ e) => e.outcome === "followed");
@@ -692,7 +687,7 @@ add_task(async function test_links_only_on_web_pages() {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "about:robots");
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   const c = await agentClient();
   const r = await keys(c, tab, "f");
   Assert.equal(r.result.steps[0].ok, false, "f lists nothing there");

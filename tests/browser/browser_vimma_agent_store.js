@@ -15,7 +15,7 @@
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global add_setup, focusContent -- the harness and head.js */
+/* global add_setup, focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText -- the harness and head.js */
 /* global writeApis -- from head_vimma_apis.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -107,8 +107,6 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-/** @param {() => boolean | Promise<boolean>} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 const $ = (/** @type {string} */ id) => document.getElementById(id);
 /** Whether the element with `id` is there and shown. */
 const shown = (/** @type {string} */ id) => {
@@ -171,18 +169,11 @@ async function ranTask() {
   return AgentChat.get(c.id);
 }
 
-/** `:line` Enter. */
-function runCommand(/** @type {string} */ line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** A page in normal mode, so `:` reaches Vimma. */
 async function openPage() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -381,7 +372,7 @@ addTidyTask(async function test_a_task_cut_off_by_a_quit_is_recorded() {
   const task = script([{ hold: true }, { reply: "never" }]);
   const c = AgentChat.create({ provider: PROVIDER });
   await AgentChat.send(c.id, task);
-  await until(() => held.size === 1, "the model is thinking");
+  await waitUntil(() => held.size === 1, "the model is thinking");
   await AgentChat.flush();
   const { uid } = AgentChat.get(c.id);
   // A restart in the middle of the task: the file ends on the user's message.
@@ -437,7 +428,7 @@ async function formAsked() {
   const c = AgentChat.create({ provider: PROVIDER });
   const task = script([{ hold: true, reply: "Sent the search." }]);
   await AgentChat.send(c.id, task);
-  await until(() => held.size === 1, "the model is thinking");
+  await waitUntil(() => held.size === 1, "the model is thinking");
   AgentGate.request(c.conn, "vimma_activate", FORM, { always: true });
   const q = found(
     await TestUtils.waitForCondition(
@@ -723,7 +714,7 @@ addTidyTask(async function test_a_write_out_when_its_task_stops_joins_that_tasks
     );
     AgentGate.answer(form.id, { kind: "once" });
     const sentForm = "record: send a form on example.com: yes";
-    await until(async () => (await storedLines(c.id)).includes(sentForm), "the form's line");
+    await waitUntil(async () => (await storedLines(c.id)).includes(sentForm), "the form's line");
     AgentChat.stop(c.id);
     await AgentChat.send(c.id, script([{ hold: true, reply: "Hello again." }]));
     Assert.ok(
@@ -732,12 +723,12 @@ addTidyTask(async function test_a_write_out_when_its_task_stops_joins_that_tasks
     );
     // The hold is the model server's, set once the later task's request reaches it: released
     // before that, nothing would be released and the task would wait for ever.
-    await until(() => held.size === 1, "the later task's model is thinking");
+    await waitUntil(() => held.size === 1, "the later task's model is thinking");
     for (const release of held.values()) release();
     held.clear();
     const line = `POST example.com${new URL(API_SERVICE).pathname} → 200`;
-    await until(() => !AgentChat.get(c.id).running, "the later task ended");
-    await until(
+    await waitUntil(() => !AgentChat.get(c.id).running, "the later task ended");
+    await waitUntil(
       async () => (await storedLines(c.id)).some((l) => l.startsWith("summary: task stopped")),
       "the stopped task's summary is stored once its write's reply came",
     );
@@ -901,16 +892,16 @@ addTidyTask(async function test_delete_and_forget_all_remove_files() {
   Assert.equal((await storedFiles()).length, 2, "two files");
   // `d` in the list, after y.
   await openPage();
-  runCommand("agent list");
-  await until(() => isOpen() && rows().length === 2, "the list shows both");
+  await runCommandLine("agent list");
+  await waitUntil(() => isOpen() && rows().length === 2, "the list shows both");
   EventUtils.synthesizeKey("d");
-  await until(() => shown("vimma-rename"), "it asks first");
+  await waitUntil(() => shown("vimma-rename"), "it asks first");
   Assert.ok(
     renameText().includes(`Delete "${two.title}"? y/N`),
     "naming the newest, which is first",
   );
   EventUtils.synthesizeKey("y");
-  await until(async () => (await storedFiles()).length === 1, "d removed its file");
+  await waitUntil(async () => (await storedFiles()).length === 1, "d removed its file");
   Assert.ok((await storedFiles())[0].endsWith(`${one.uid}.conv`), "and only that conversation's");
   chat().close();
   await ranTask();
@@ -919,13 +910,13 @@ addTidyTask(async function test_delete_and_forget_all_remove_files() {
     PathUtils.join(AgentStore.dir, "00000000-0000-4000-8000-000000000000.conv"),
     "not ours",
   );
-  runCommand("agent forget all");
-  await until(
+  await runCommandLine("agent forget all");
+  await waitUntil(
     () => /Delete all 2 agent conversations\? y\/N/.test($("vimma-rename")?.textContent ?? ""),
     ":agent forget all asks with the count",
   );
   EventUtils.synthesizeKey("y");
-  await until(async () => (await storedFiles()).length === 0, "every file is gone");
+  await waitUntil(async () => (await storedFiles()).length === 0, "every file is gone");
   Assert.deepEqual(AgentChat.list(), [], "and every conversation");
 });
 
@@ -933,7 +924,7 @@ addTidyTask(async function test_a_deleted_conversations_task_writes_nothing_afte
   const c = AgentChat.create({ provider: PROVIDER });
   const task = script([{ hold: true }]);
   await AgentChat.send(c.id, task);
-  await until(() => held.has(task), "the model's reply is held");
+  await waitUntil(() => held.has(task), "the model's reply is held");
   await AgentChat.flush();
   Assert.equal((await storedFiles()).length, 1, "the message was stored");
   const done = AgentChat.done(c.id).catch(() => {});
@@ -1004,21 +995,21 @@ addTidyTask(async function test_list_shows_stored_conversations_newest_first() {
   await AgentChat.flush();
   AgentChat.reset();
   await openPage();
-  runCommand("agent list");
-  await until(() => isOpen() && rows().length === 2, "the stored conversations are listed");
+  await runCommandLine("agent list");
+  await waitUntil(() => isOpen() && rows().length === 2, "the stored conversations are listed");
   const text = rows().map((r) => r.textContent);
   Assert.ok(text[0].startsWith("Train ticket"), `newest first: ${text}`);
   Assert.ok(text[1].startsWith("Weekly groceries"), "then the older");
   Assert.ok(text[0].includes("scripted · scripted · just now"), "provider, model, last use");
   // `/` filters by title.
   EventUtils.synthesizeKey("/");
-  await until(() => shown("vimma-rename"), "it asks the filter");
+  await waitUntil(() => shown("vimma-rename"), "it asks the filter");
   EventUtils.sendString("week");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => rows().length === 1, "one row matches");
+  await waitUntil(() => rows().length === 1, "one row matches");
   Assert.ok(rows()[0].textContent.startsWith("Weekly groceries"), "the one whose title matches");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => chat().view === "chat", "Enter opens it");
+  await waitUntil(() => chat().view === "chat", "Enter opens it");
   Assert.ok(logText().includes("ok"), "with its transcript");
   Assert.equal(
     AgentChat.get(openId()).title,
@@ -1037,27 +1028,27 @@ addTidyTask(async function test_setup_writes_the_provider_and_default_to_config(
     await ConfigHost.reload();
     Assert.deepEqual(McpHost.agentConfig?.providers, [], "no provider is set up");
     await openPage();
-    runCommand("agent model");
-    await until(
+    await runCommandLine("agent model");
+    await waitUntil(
       () => logText().includes("add: OpenAI-compatible endpoint"),
       "setup offers a provider",
     );
     const at = rows().findIndex((r) => r.textContent.includes("add: OpenAI-compatible endpoint"));
     for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => shown("vimma-rename"), "it asks the endpoint");
+    await waitUntil(() => shown("vimma-rename"), "it asks the endpoint");
     EventUtils.sendString(`http://127.0.0.1:${PORT}/v1`);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => /model/.test(renameText()), "then the model");
+    await waitUntil(() => /model/.test(renameText()), "then the model");
     EventUtils.sendString("scripted");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => {
+    await waitUntil(() => {
       const key = $("vimma-agent-chat-key");
       return !!key && !found(key.parentElement).hidden;
     }, "then the key");
     EventUtils.sendString("sk-test-0000-9f3a");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(
+    await waitUntil(
       () => McpHost.agentConfig?.default === name,
       "config.toml was written and read: [agent] default names the provider",
     );
@@ -1077,8 +1068,8 @@ addTidyTask(async function test_setup_writes_the_provider_and_default_to_config(
       ],
       "the provider, by endpoint and model only",
     );
-    await until(
-      () => /saved to config\.toml as \[agent\] default/.test($("vimma-notice")?.textContent ?? ""),
+    await waitUntil(
+      () => /saved to config\.toml as \[agent\] default/.test(shownNoticeText()),
       "the notice says where it went",
     );
     // After a restart a new conversation gets it.
@@ -1137,32 +1128,30 @@ async function withConfig(/** @type {(path: string) => Promise<void>} */ task) {
   }
 }
 
-const notice = () => $("vimma-notice")?.textContent ?? "";
-
 // Behaviour 7: the picker lists the local server's models live; a choice applies to the
 // conversation and to new ones of this session, and the conversation keeps it across a restart,
 // with config.toml left as it was.
 addTidyTask(async function test_the_picker_switches_the_model_for_this_session_only() {
   await withConfig(async (path) => {
     await openPage();
-    runCommand("agent model");
-    await until(() => logText().includes("scripted · scripted-2"), "the server's other model");
+    await runCommandLine("agent model");
+    await waitUntil(() => logText().includes("scripted · scripted-2"), "the server's other model");
     const using = rows().find((r) => r.getAttribute("aria-selected") === "true");
     Assert.ok(using?.textContent.includes("in use"), "the selected row is the conversation's");
     selectRow("scripted · scripted-2");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => document.activeElement === input(), "back in the input");
+    await waitUntil(() => document.activeElement === input(), "back in the input");
     const header = () => box().querySelector(".vimma-agent-chat-head")?.textContent ?? "";
     Assert.ok(header().startsWith("scripted · scripted-2 · "), `the header: ${header()}`);
     EventUtils.sendString(script([{ reply: "on the second model" }]));
     EventUtils.synthesizeKey("KEY_Enter");
     const id = openId();
-    await until(() => AgentChat.get(id).last !== null, "the task ended");
+    await waitUntil(() => AgentChat.get(id).last !== null, "the task ended");
     Assert.equal(requests.at(-1)?.body?.model, "scripted-2", "the task went to the chosen model");
     Assert.equal(await IOUtils.readUTF8(path), "schema = 2\n# mine\n", "config.toml untouched");
     Assert.equal(McpHost.agentConfig?.default, "scripted", "[agent] default unchanged");
     chat().newConversation();
-    await until(() => chat().conversation !== id, "a new conversation");
+    await waitUntil(() => chat().conversation !== id, "a new conversation");
     Assert.equal(
       AgentChat.get(openId()).provider.model,
       "scripted-2",
@@ -1186,16 +1175,19 @@ addTidyTask(async function test_the_picker_switches_the_model_for_this_session_o
 addTidyTask(async function test_D_in_the_picker_makes_the_model_the_default() {
   await withConfig(async (path) => {
     await openPage();
-    runCommand("agent model");
-    await until(() => logText().includes("scripted · scripted-2"), "the server's other model");
+    await runCommandLine("agent model");
+    await waitUntil(() => logText().includes("scripted · scripted-2"), "the server's other model");
     Assert.ok(box().textContent.includes("D default"), "the hint offers it");
     selectRow("scripted · scripted-2");
     EventUtils.synthesizeKey("D", { shiftKey: true });
-    await until(() => /\[agent\] default/.test(notice()), "the notice says it is the default");
+    await waitUntil(
+      () => /\[agent\] default/.test(shownNoticeText()),
+      "the notice says it is the default",
+    );
     const text = await IOUtils.readUTF8(path);
     Assert.ok(text.startsWith("schema = 2\n# mine\n"), "the file's lines kept");
     Assert.ok(text.includes('model = "scripted-2"'), `the model written: ${text}`);
-    await until(() => {
+    await waitUntil(() => {
       // Read back from config.toml, which withConfig's test has.
       const config = found(McpHost.agentConfig);
       return config.default === config.providers.find((p) => p.model === "scripted-2")?.name;
@@ -1251,27 +1243,32 @@ addTidyTask(async function test_a_model_no_longer_there_asks_for_another() {
   const gone = { ...PROVIDER, name: "gone", model: "removed-model" };
   McpHost.configureAgent(agentConfig({ default: "gone", providers: [gone, PROVIDER] }));
   await openPage();
-  runCommand("agent");
-  await until(() => document.activeElement === input(), "the window is open");
+  await runCommandLine("agent");
+  await waitUntil(() => document.activeElement === input(), "the window is open");
   const task = script([{ reply: "ran" }]);
   EventUtils.sendString(task);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => log()?.getAttribute("role") === "listbox", "the picker opened");
-  Assert.ok(/removed-model is no longer available/.test(notice()), `why: ${notice()}`);
+  await waitUntil(() => log()?.getAttribute("role") === "listbox", "the picker opened");
+  Assert.ok(
+    /removed-model is no longer available/.test(shownNoticeText()),
+    `why: ${shownNoticeText()}`,
+  );
   Assert.equal(requests.length, 0, "nothing was sent to the model");
-  await until(
+  await waitUntil(
     () => rows().some((r) => /gone · removed-model.*not available/.test(r.textContent)),
     "the picker shows it as not available",
   );
+  // The notice above ends in "pick another model" too: hidden, so that only the Enter's counts.
+  vimmaStateOf(window).notice.hide();
   selectRow("gone · removed-model");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => /pick another/.test(notice()), "it cannot be picked");
+  await waitUntil(() => /pick another/.test(shownNoticeText()), "it cannot be picked");
   selectRow("scripted · scripted");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => document.activeElement === input(), "back in the input");
+  await waitUntil(() => document.activeElement === input(), "back in the input");
   Assert.equal(input().value, task, "with the task kept");
   EventUtils.synthesizeKey("KEY_Enter");
   const id = openId();
-  await until(() => AgentChat.get(id).last !== null, "the task ran on the other model");
+  await waitUntil(() => AgentChat.get(id).last !== null, "the task ran on the other model");
   Assert.equal(AgentChat.get(id).last?.outcome, "done");
 });

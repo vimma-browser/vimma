@@ -13,6 +13,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global tidyTask -- from head_vimma_control.js */
 /* global installTools -- from head_vimma_agent_cli.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
@@ -56,9 +58,6 @@ const GEMINI = {
   vision: false,
   maxMinutes: 30,
 };
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -355,7 +354,7 @@ addTidyTask(async function test_a_stopped_run_keeps_nothing_either() {
   if (!(await needCtl())) return;
   const c = conversation();
   await AgentChat.send(c.id, "[[sleep 10]]");
-  await until(async () => (await runs())[0]?.session_file, "gemini runs and records");
+  await waitUntil(async () => (await runs())[0]?.session_file, "gemini runs and records");
   AgentChat.stop(c.id);
   const result = await AgentChat.done(c.id);
   Assert.equal(result.outcome, "stopped");
@@ -421,7 +420,7 @@ addTidyTask(async function test_a_lock_gemini_holds_is_waited_for_not_broken() {
   await IOUtils.makeDirectory(lock);
   const c = conversation();
   const done = run(c.id, "hello");
-  await until(async () => (await runs())[0]?.exited, "the run ends");
+  await waitUntil(async () => (await runs())[0]?.exited, "the run ends");
   await new Promise((r) => setTimeout(r, 300));
   Assert.ok(await IOUtils.exists(lock), "vimma leaves gemini's lock alone");
   await IOUtils.remove(lock);

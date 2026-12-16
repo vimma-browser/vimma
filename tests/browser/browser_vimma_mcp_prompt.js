@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText, vimmaStateOf -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -49,8 +49,6 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 /** The line, or null while there is none. */
 const line = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
@@ -64,7 +62,6 @@ const hintShown = () => {
 };
 const segment = () =>
   document.querySelector('#vimma-statusbar [data-segment="agent"]')?.textContent ?? null;
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 /** The rename prompt, or null while there is none. */
 /** @typedef {NonNullable<Document["commandDispatcher"]>} CommandDispatcher */
 const renamePrompt = () =>
@@ -93,8 +90,8 @@ async function calmPage() {
 
 /** Wait until the line is open and armed. */
 async function armed() {
-  await until(lineOpen, "the question line opens");
-  await until(hintShown, "and arms");
+  await waitUntil(lineOpen, "the question line opens");
+  await waitUntil(hintShown, "and arms");
 }
 
 add_task(async function setup() {
@@ -112,7 +109,7 @@ add_task(async function test_the_line_opens_arms_and_ignores_stray_keys() {
     document.activeElement;
   const c = await agentClient();
   const id = c.request("agent-tabs");
-  await until(lineOpen, "the question opens by itself");
+  await waitUntil(lineOpen, "the question opens by itself");
   Assert.equal(
     lineText(),
     "◇ example-agent wants vimma_tabs: the list of agent tabs (0)",
@@ -154,7 +151,7 @@ add_task(async function test_the_line_opens_arms_and_ignores_stray_keys() {
   await new Promise((r) => setTimeout(r, 100));
   Assert.equal(AgentGate.waiting.length, 1, "y before the line is armed does nothing");
 
-  await until(hintShown, "armed after the delay");
+  await waitUntil(hintShown, "armed after the delay");
   Assert.equal(
     /** @type {Element} */ (
       /** @type {HTMLElement} */ (line()).querySelector(".vimma-agent-prompt-hint")
@@ -171,7 +168,7 @@ add_task(async function test_the_line_opens_arms_and_ignores_stray_keys() {
   EventUtils.synthesizeKey("y");
   const r = await c.response(id);
   Assert.ok(r.ok, "y allows");
-  await until(() => !lineOpen(), "and the line closes");
+  await waitUntil(() => !lineOpen(), "and the line closes");
   c.close();
   await setSwitches({});
 });
@@ -184,12 +181,14 @@ add_task(async function test_n_esc_enter_deny_and_x_mutes() {
     await calmPage();
     const id = c.request("agent-tabs");
     await armed();
+    // Each round's notice says the same: hidden, so that the round before's does not count.
+    vimmaStateOf(window).notice.hide();
     EventUtils.synthesizeKey(key);
     const r = await c.response(id);
     Assert.equal(r.error?.code, "denied", `${key} denies`);
     Assert.equal(r.error?.reason, "user", "as the user's no");
-    await until(
-      () => noticeText() === "denied vimma_tabs to example-agent",
+    await waitUntil(
+      () => shownNoticeText() === "denied vimma_tabs to example-agent",
       `${key}: the notice says so`,
     );
     // Three noes in a row would mute: a yes in between keeps the connection asking.
@@ -208,7 +207,10 @@ add_task(async function test_n_esc_enter_deny_and_x_mutes() {
   EventUtils.synthesizeKey("x");
   Assert.equal((await c.response(one)).error?.reason, "user", "x denies the one asked");
   Assert.equal((await c.response(two)).error?.reason, "muted", "and the queued ones");
-  await until(() => noticeText().endsWith("muted until it reconnects"), "the notice says muted");
+  await waitUntil(
+    () => shownNoticeText().endsWith("muted until it reconnects"),
+    "the notice says muted",
+  );
   Assert.equal((await c.call("agent-tabs")).error?.reason, "muted", "it stays muted");
   c.close();
   await setSwitches({});
@@ -218,26 +220,26 @@ add_task(async function test_a_count_and_a_grant_minutes_shown_in_the_status_bar
   await setSwitches({ mcp: true });
   Services.prefs.setIntPref(ARMING, 100);
   const c = await agentClient();
-  await until(() => segment() === "◇ agent", "the segment shows while an agent is connected");
+  await waitUntil(() => segment() === "◇ agent", "the segment shows while an agent is connected");
   await calmPage();
   const id = c.request("agent-tabs");
   await armed();
   Assert.equal(segment(), "◇ agent 1?", "a question waits");
   for (const key of ["1", "5", "a"]) EventUtils.synthesizeKey(key);
   Assert.ok((await c.response(id)).ok, "15a allows");
-  await until(
+  await waitUntil(
     () =>
-      noticeText() ===
+      shownNoticeText() ===
       "example-agent may use the agent workspace for 15 min; paying and sending text or personal " +
         "details still ask (ctrl+b shift+a ends it)",
     "the grant notice names its scope and the key that ends it",
   );
-  await until(() => segment() === "◇ agent 15m", "the status bar counts the grant down");
+  await waitUntil(() => segment() === "◇ agent 15m", "the status bar counts the grant down");
 
   const r = await c.call("agent-tabs");
   Assert.ok(r.ok, "the next call runs unasked");
-  await until(
-    () => noticeText() === "example-agent listed the agent tabs (grant, 15m left)",
+  await waitUntil(
+    () => shownNoticeText() === "example-agent listed the agent tabs (grant, 15m left)",
     "and shows what it did",
   );
   Assert.ok(!lineOpen(), "without a question");
@@ -246,21 +248,21 @@ add_task(async function test_a_count_and_a_grant_minutes_shown_in_the_status_bar
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("A", { shiftKey: true });
-  await until(() => AgentGate.grants().length === 0, "ctrl+b shift+a ends the grant");
+  await waitUntil(() => AgentGate.grants().length === 0, "ctrl+b shift+a ends the grant");
   Assert.ok(
     !renamePrompt() || /** @type {HTMLElement} */ (renamePrompt()).hidden,
     "without a second question",
   );
-  await until(() => noticeText() === "mcp: ended 1 agent grant", "and says so");
-  await until(() => segment() === "◇ agent", "and the segment drops the minutes");
+  await waitUntil(() => shownNoticeText() === "mcp: ended 1 agent grant", "and says so");
+  await waitUntil(() => segment() === "◇ agent", "and the segment drops the minutes");
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("A", { shiftKey: true });
-  await until(
-    () => noticeText() === "no agent requests waiting and no grants",
+  await waitUntil(
+    () => shownNoticeText() === "no agent requests waiting and no grants",
     "with none left, it says so",
   );
   c.close();
-  await until(() => segment() === null, "the segment goes with the last agent");
+  await waitUntil(() => segment() === null, "the segment goes with the last agent");
   await setSwitches({});
 });
 
@@ -275,21 +277,21 @@ add_task(async function test_a_bare_a_grants_until_the_agent_quits() {
   await armed();
   EventUtils.synthesizeKey("a");
   Assert.ok((await c.response(id)).ok, "a allows");
-  await until(
+  await waitUntil(
     () =>
-      noticeText() ===
+      shownNoticeText() ===
       "example-agent may use the agent workspace until it quits; paying and sending text or " +
         "personal details still ask (ctrl+b shift+a ends it)",
     "the grant notice says it lasts until the agent quits",
   );
-  await until(() => segment() === "◇ agent granted", "the status bar says a grant runs");
+  await waitUntil(() => segment() === "◇ agent granted", "the status bar says a grant runs");
   Assert.ok((await c.call("agent-tabs")).ok, "the next call runs unasked");
-  await until(
-    () => noticeText() === "example-agent listed the agent tabs (grant)",
+  await waitUntil(
+    () => shownNoticeText() === "example-agent listed the agent tabs (grant)",
     "and its notice names no minutes",
   );
   c.close();
-  await until(() => segment() === null, "the grant goes with the agent");
+  await waitUntil(() => segment() === null, "the grant goes with the agent");
   await setSwitches({});
 });
 
@@ -342,7 +344,7 @@ add_task(async function test_timeouts_deny_and_questions_come_one_at_a_time() {
   const second = c.request("agent-close", { tab: "999999" });
   await armed();
   Assert.ok(lineText().includes("vimma_tabs"), "the oldest first");
-  await until(() => segment() === "◇ agent 1?", "one more waits behind it");
+  await waitUntil(() => segment() === "◇ agent 1?", "one more waits behind it");
   EventUtils.synthesizeKey("y");
   Assert.ok((await c.response(first)).ok, "the first is answered");
   const r2 = await c.response(second);
@@ -350,11 +352,11 @@ add_task(async function test_timeouts_deny_and_questions_come_one_at_a_time() {
 
   await calmPage();
   const third = c.request("agent-tabs");
-  await until(lineOpen, "asked");
+  await waitUntil(lineOpen, "asked");
   const r3 = await c.response(third);
   Assert.equal(r3.error?.reason, "timeout", "no answer in time denies");
-  await until(() => !lineOpen(), "the line closes");
-  await until(() => noticeText() === "agent request timed out (denied)", "with a notice");
+  await waitUntil(() => !lineOpen(), "the line closes");
+  await waitUntil(() => shownNoticeText() === "agent request timed out (denied)", "with a notice");
   c.close();
   Services.prefs.clearUserPref(ASK_TIMEOUT);
   await setSwitches({});
@@ -407,7 +409,7 @@ add_task(async function test_a_notice_never_covers_the_question_or_its_hint() {
   await clear("notice during the question");
   EventUtils.synthesizeKey("y");
   Assert.ok((await c.response(id)).ok, "y allows");
-  await until(() => !lineOpen(), "the line closes");
+  await waitUntil(() => !lineOpen(), "the line closes");
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   Assert.ok(toast().matches(":popover-open"), "a notice still shows");
   Assert.less(
@@ -487,7 +489,7 @@ add_task(async function test_in_a_narrow_window_the_hint_stays_inside_it() {
   }
   EventUtils.synthesizeKey("y");
   Assert.ok((await c.response(id)).ok, "y allows");
-  await until(() => !lineOpen(), "the line closes");
+  await waitUntil(() => !lineOpen(), "the line closes");
   c.close();
   await setSwitches({});
 });

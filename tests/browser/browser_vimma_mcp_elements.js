@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global focusContent, contextOf -- from head.js */
+/* global focusContent, contextOf, waitUntil, shownNoticeText -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global FRAME_PAGE, installFrameAddon, frameAddonFrame -- from head_vimma_extension_frames.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
@@ -64,7 +64,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 const FORM = `${DIR}file_vimma_agent_form.html`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const CARDS = `${DIR}file_vimma_agent_cards.html`;
-const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 /** Values the page holds in its sensitive fields: none may reach the agent (F6). */
 const SECRETS = [
@@ -98,10 +97,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -116,10 +111,10 @@ async function openAgentTab(url = FORM) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   if (url === FORM) {
     // The frame of another site has loaded its button.
-    await until(
+    await waitUntil(
       () =>
         contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.spec?.endsWith(
           "file_vimma_agent_widget.html",
@@ -158,7 +153,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -338,12 +333,12 @@ addTidyTask(async function test_agent_labels_leave_the_users_hint_mode_alone() {
   const c = await agentClient();
   // The user is in hint mode in their own tab of the same window.
   EventUtils.synthesizeKey("f");
-  await until(() => VimmaHost.status(window).mode === "hint", "the user's hint mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "hint", "the user's hint mode");
   const r = await elements(c, tab);
   Assert.ok(r.ok, "the agent's list ran");
   Assert.equal(VimmaHost.status(window).mode, "hint", "the user's hint mode is still on (F4)");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "the user left hint mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the user left hint mode");
 
   // In one tab, an agent's list never takes the user's targets from the page's child.
   const users = await VimmaActors.collectHints(mine.linkedBrowser, "hint.follow");
@@ -425,7 +420,7 @@ addTidyTask(async function test_elements_only_on_web_pages_and_agent_tabs() {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "about:robots");
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   r = await elements(c, tab);
   Assert.equal(r.error?.code, "failed", "nothing is listed there");
   Assert.equal(r.error?.message, "elements are listed only on http and https pages", "says why");
@@ -443,9 +438,11 @@ addTidyTask(async function test_elements_under_a_grant_notice_log_and_rate() {
   Assert.ok(r.ok, "a grants vimma_elements");
   r = await elements(c, tab, null);
   Assert.ok(r.ok, "the next list runs unasked");
-  await until(
+  await waitUntil(
     () =>
-      noticeText().startsWith('claude-code listed the buttons and fields of "Form agent fixture"'),
+      shownNoticeText().startsWith(
+        'claude-code listed the buttons and fields of "Form agent fixture"',
+      ),
     "with a notice naming the page",
   );
   Assert.equal(AgentGate.log[0].tool, "vimma_elements", "and a row in :mcp log (M23)");
@@ -684,7 +681,7 @@ addTidyTask(async function test_a_steps_list_says_nothing_of_a_tab_that_left() {
   const slow = `${DIR}file_vimma_agent_slow.sjs?wait=4000`;
   const id = c.request("agent-open", { url: slow, elements: true });
   AgentGate.answer((await question()).id, { kind: "grant", minutes: 12 });
-  await until(() => agentTabs().length === 1, "the open's tab");
+  await waitUntil(() => agentTabs().length === 1, "the open's tab");
   const closed = Date.now();
   BrowserTestUtils.removeTab(agentTabs()[0]);
   const r = await c.response(id);
@@ -1365,7 +1362,7 @@ addTidyTask(async function test_a_label_for_a_reference_target_submit_asks() {
   // Set when the call ends, which the type checker does not follow.
   let reply = /** @type {ControlResponse | null} */ (null);
   const replied = c.response(id).then((/** @type {ControlResponse} */ v) => (reply = v));
-  await until(() => AgentGate.waiting.length > 0 || reply, "a question waits or the call ends");
+  await waitUntil(() => AgentGate.waiting.length > 0 || reply, "a question waits or the call ends");
   Assert.equal(reply, null, "the click did not run unasked under the grant (M28)");
   const q = await question();
   Assert.equal(q.tool, "vimma_activate", "the click asks");
@@ -1496,7 +1493,7 @@ addTidyTask(async function test_a_submit_for_a_reference_target_form_asks() {
   // Set when the call ends, which the type checker does not follow.
   let reply = /** @type {ControlResponse | null} */ (null);
   const replied = c.response(id).then((/** @type {ControlResponse} */ v) => (reply = v));
-  await until(() => AgentGate.waiting.length > 0 || reply, "a question waits or the call ends");
+  await waitUntil(() => AgentGate.waiting.length > 0 || reply, "a question waits or the call ends");
   Assert.equal(reply?.error, undefined, "the click is not refused as gone");
   Assert.equal(reply, null, "the click did not run unasked under the grant (M28)");
   const q = await question();

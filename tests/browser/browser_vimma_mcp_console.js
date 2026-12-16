@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -50,7 +52,6 @@ const PAGE = `${DIR}file_vimma_agent_console.html`;
 const SJS = `${DIR}file_vimma_agent_console.sjs`;
 const KINDS = `${DIR}file_vimma_agent_console_kinds.html`;
 const PRELOAD = `${DIR}file_vimma_agent_console_preload.html`;
-const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 
 registerCleanupFunction(async () => {
@@ -71,10 +72,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -89,7 +86,7 @@ async function openAgentTab(url = PAGE) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -103,7 +100,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -137,7 +134,7 @@ function lines(wrapped) {
 /** Waits until the fixture's own requests and its uncaught error are in. @param {Client} c @param {MozTabbrowserTab} tab */
 async function settled(c, tab) {
   let r;
-  await until(() => {
+  await waitUntil(() => {
     const failed = AgentConsole._requestsForTests(tab.linkedBrowser.browserId);
     return failed.length >= 2;
   }, "the fixture's failed requests are logged");
@@ -221,7 +218,7 @@ add_task(async function test_console_returns_failed_requests_with_status() {
   await SpecialPowers.spawn(tab.linkedBrowser, [`${SJS}?status=503&late=1`], async (url) => {
     await content.fetch(url).catch(() => {});
   });
-  await until(
+  await waitUntil(
     () =>
       AgentConsole._requestsForTests(tab.linkedBrowser.browserId).some(
         (/** @type {{ url: string }} */ q) => q.url.includes("late=1"),
@@ -289,7 +286,7 @@ add_task(async function test_console_only_of_agent_tabs_and_web_pages() {
   Assert.equal(r.error?.code, "invalid-args", "the user's tab is refused");
   Assert.equal(AgentGate.waiting.length, 0, "unasked");
   // Its failed requests are never logged: only agent tabs' are.
-  await until(
+  await waitUntil(
     () => !!mine.linkedBrowser.browsingContext?.currentWindowGlobal,
     "the user's page is up",
   );
@@ -308,7 +305,7 @@ add_task(async function test_console_only_of_agent_tabs_and_web_pages() {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(about.linkedBrowser, false, "about:robots");
-  await until(() => about.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => about.hidden, "the agent tab is hidden in its workspace");
   const x = await c.call("agent-console", { tab: idOf(about) });
   Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   Assert.equal(x.error?.code, "failed", "an about: page is refused");
@@ -322,12 +319,15 @@ add_task(async function test_request_log_cleared_when_the_tab_closes_or_mcp_turn
   await mcp(true);
   let tab = await openAgentTab();
   let id = tab.linkedBrowser.browserId;
-  await until(() => AgentConsole._requestsForTests(id).length >= 2, "logged");
+  await waitUntil(() => AgentConsole._requestsForTests(id).length >= 2, "logged");
   BrowserTestUtils.removeTab(tab);
-  await until(() => !AgentConsole._tabsForTests().includes(id), "a closed tab's log goes (F24)");
+  await waitUntil(
+    () => !AgentConsole._tabsForTests().includes(id),
+    "a closed tab's log goes (F24)",
+  );
   tab = await openAgentTab();
   id = tab.linkedBrowser.browserId;
-  await until(() => AgentConsole._requestsForTests(id).length >= 2, "logged");
+  await waitUntil(() => AgentConsole._requestsForTests(id).length >= 2, "logged");
   await mcp(false);
   Assert.deepEqual(AgentConsole._tabsForTests(), [], ":mcp off clears every log (F24)");
   // While MCP is off nothing is logged.
@@ -347,8 +347,8 @@ add_task(async function test_console_under_a_grant_notice_log_and_rate() {
   Assert.ok(r.ok, "a grant of vimma_console");
   r = await readConsole(c, tab, {}, null);
   Assert.ok(r.ok, "the next read runs unasked");
-  await until(
-    () => noticeText().startsWith('claude-code read the errors of "Console agent fixture"'),
+  await waitUntil(
+    () => shownNoticeText().startsWith('claude-code read the errors of "Console agent fixture"'),
     "with a notice naming the page",
   );
   Assert.equal(AgentGate.log[0].tool, "vimma_console", "and a row in :mcp log (M23)");
@@ -376,7 +376,7 @@ add_task(async function test_each_failed_request_is_listed_once() {
   await mcp(true);
   const tab = await openAgentTab(KINDS);
   const id = tab.linkedBrowser.browserId;
-  await until(
+  await waitUntil(
     () => AgentConsole._requestsForTests(id).some((q) => q.url.endsWith("last.xml")),
     "the page's last request is logged",
   );
@@ -422,7 +422,7 @@ add_task(async function test_a_preloads_request_says_so() {
   await mcp(true);
   const tab = await openAgentTab(PRELOAD);
   const id = tab.linkedBrowser.browserId;
-  await until(
+  await waitUntil(
     () => AgentConsole._requestsForTests(id).some((q) => q.url.endsWith("preload_last.json")),
     "the page's last request is logged",
   );

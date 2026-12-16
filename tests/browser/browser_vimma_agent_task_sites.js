@@ -12,6 +12,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global held, PROVIDER, script -- from head_vimma_agent_model.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
@@ -58,9 +60,6 @@ const SIGN_IN = `https://example.org${PATH}file_vimma_agent_sign_in.html`;
 const SRCDOC = `https://example.org${PATH}file_vimma_agent_srcdoc_field.html`;
 /** Redirects to example.org's untitled page. */
 const REDIRECT = `https://example.com${PATH}file_vimma_agent_userinfo_redirect.sjs`;
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @template T @param {T | null | undefined} value @returns {T} */
 function found(value) {
@@ -191,7 +190,7 @@ addTidyTask(async function test_the_transcript_says_yes_to_a_new_site_after_a_no
     "the no is denied and the yes is a yes",
   );
   // vimma_open returns once the tab is opened, before its load commits: wait for the address.
-  await until(
+  await waitUntil(
     () => agentTabs().some((t) => t.linkedBrowser.currentURI.spec.endsWith("?product=1")),
     "the open the user allowed ran",
   );
@@ -211,7 +210,7 @@ async function grantedAgent(/** @type {MozTabbrowserTab} */ tab) {
     ctl: AppConstants.MOZ_APP_VERSION_DISPLAY,
   });
   const id = c.request("agent-read", { tab: idOf(tab) });
-  await until(() => AgentGate.waiting.length > 0, "the read asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the read asks");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "grant", minutes: null });
   Assert.ok((await c.response(id)).result, "the read runs, and makes the grant");
   return c;
@@ -257,7 +256,10 @@ addTidyTask(async function test_an_mcp_agents_open_of_a_new_site_asks_once_under
     Assert.ok(r.result, "the site is the task's now: the next open runs unasked");
 
     const other = c.request("agent-open", { url: OTHER });
-    await until(() => AgentGate.waiting.some((w) => w.tool === "vimma_open"), "a third site asks");
+    await waitUntil(
+      () => AgentGate.waiting.some((w) => w.tool === "vimma_open"),
+      "a third site asks",
+    );
     AgentGate.answer(found(AgentGate.waiting.find((w) => w.tool === "vimma_open")).id, {
       kind: "deny",
     });
@@ -383,7 +385,7 @@ addTidyTask(async function test_the_show_question_names_a_new_site_and_a_passwor
 });
 
 add_task(async function test_the_default_search_engines_site_is_every_tasks() {
-  await until(() => SearchHost.defaultHost, "the search service is ready");
+  await waitUntil(() => SearchHost.defaultHost, "the search service is ready");
   Assert.ok(
     startsWith("any-connection", siteOfHost(SearchHost.defaultHost)),
     `the default engine's site (${SearchHost.defaultHost}) is a site of every task`,

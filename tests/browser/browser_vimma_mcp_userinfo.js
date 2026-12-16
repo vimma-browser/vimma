@@ -13,6 +13,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -67,9 +69,6 @@ const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
 const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /**
  * The commands about one page, each of which answers with the page's `url`.
  * @typedef {"agent-keys" | "agent-elements" | "agent-read" | "agent-console"} AgentPageCommand
@@ -83,7 +82,7 @@ const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 async function call(c, command, args, asks = false) {
   const id = c.request(command, args);
   if (asks) {
-    await until(() => AgentGate.waiting.length > 0, `${command} asks`);
+    await waitUntil(() => AgentGate.waiting.length > 0, `${command} asks`);
     AgentGate.answer(AgentGate.waiting[0].id, { kind: "grant", minutes: 12 });
   }
   const r = await c.response(id);
@@ -109,7 +108,7 @@ add_task(async function test_no_reply_carries_the_pages_user_name_and_password()
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, WITH_USERINFO);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   Assert.equal(tab.linkedBrowser.currentURI.spec, WITH_USERINFO, "the page has them in its URL");
   const relative = await SpecialPowers.spawn(
     tab.linkedBrowser,
@@ -226,7 +225,7 @@ add_task(async function test_a_tab_labelled_with_its_url_gives_no_user_name_and_
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, UNTITLED_WITH_USERINFO);
-  await until(() => tab.hidden && lazy.hidden, "the agent tabs are hidden in their workspace");
+  await waitUntil(() => tab.hidden && lazy.hidden, "the agent tabs are hidden in their workspace");
 
   const c = new Client(/** @type {number} */ (VimmaControl.port));
   await c.handshake({ protocol: 2, role: "agent" });
@@ -274,7 +273,10 @@ add_task(async function test_a_clamped_or_redirected_url_label_gives_no_password
   // An untitled page keeps the label of the URL it was opened at after a redirect.
   const moved = gBrowser.addTab(REDIRECT, options);
   await BrowserTestUtils.browserLoaded(moved.linkedBrowser, false, REDIRECTED);
-  await until(() => long.hidden && moved.hidden, "the agent tabs are hidden in their workspace");
+  await waitUntil(
+    () => long.hidden && moved.hidden,
+    "the agent tabs are hidden in their workspace",
+  );
   info(`the redirected tab's label: ${moved.label}`);
   Assert.equal(moved.labelIsContentTitle, false, "a label made of a URL");
 
@@ -321,7 +323,7 @@ add_task(async function test_a_reader_view_tab_gives_its_article_url_without_the
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.waitForContentEvent(tab.linkedBrowser, "AboutReaderContentReady");
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   Assert.equal(tab.linkedBrowser.currentURI.spec, reader, "the reader's address holds them");
 
   const c = new Client(/** @type {number} */ (VimmaControl.port));
@@ -375,7 +377,7 @@ add_task(async function test_a_redirect_parameter_gives_no_user_name_and_passwor
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
 
   const c = new Client(/** @type {number} */ (VimmaControl.port));
   await c.handshake({ protocol: 2, role: "agent" });

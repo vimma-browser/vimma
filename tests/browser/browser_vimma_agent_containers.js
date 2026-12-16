@@ -13,6 +13,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global tidyTask, Client -- from head_vimma_control.js */
 /* global held, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global add_setup -- the harness */
@@ -91,8 +93,6 @@ function found(value) {
   return /** @type {T} */ (value);
 }
 
-/** @param {() => boolean | Promise<boolean>} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 const agent = () => /** @type {ContainedWorkspace} */ (found(WorkspaceStore.agent));
 const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
 const chat = () => found(VimmaHost._state(window)).agentChat;
@@ -134,7 +134,7 @@ async function tabAt(url) {
       (t) =>
         t.linkedBrowser.currentURI.spec === url && !t.hasAttribute("busy") && /shop/i.test(t.label),
     );
-  await until(() => !!at(), `a tab at ${url}`);
+  await waitUntil(() => !!at(), `a tab at ${url}`);
   return found(at());
 }
 
@@ -165,7 +165,7 @@ async function mcpClient() {
 /** The tab ids an MCP connection is listed, after a once to the question. @param {Client} c */
 async function mcpTabs(c) {
   const id = c.request("agent-tabs");
-  await until(() => AgentGate.waiting.length > 0, "the listing asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the listing asks");
   AgentGate.answer(found(AgentGate.waiting[0]).id, { kind: "once" });
   const r = await c.response(id);
   return /** @type {{ id: string }[]} */ (r.result.tabs).map((t) => t.id);
@@ -294,11 +294,11 @@ addTidyTask(async function test_p_reopens_the_tab_signed_out_in_the_conversation
   const tab = await sharedTab(`${SHOP}?check`);
   Assert.equal(await sentCookie(tab), "sent: basket=user", "signed in there");
   ww().showTab(tab);
-  await until(() => gBrowser.selectedTab === tab, "the tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the tab is selected");
   chat().open({ conversation: c.id, focus: false });
-  await until(() => chat().isOpen, "the window opened");
+  await waitUntil(() => chat().isOpen, "the window opened");
   chat().give();
-  await until(
+  await waitUntil(
     () => transcriptText(c.id).includes('you gave tab "Cookie shop" (reopened signed out)'),
     `the transcript says it was reopened (Behaviour 38): ${transcriptText(c.id)}`,
   );
@@ -306,8 +306,8 @@ addTidyTask(async function test_p_reopens_the_tab_signed_out_in_the_conversation
   const fresh = gBrowser.selectedTab;
   Assert.equal(fresh.userContextId, own, "the copy is in the conversation's container");
   Assert.equal(AgentChat.ownerOf(fresh), c.id, "and the conversation's");
-  await until(() => fresh.linkedBrowser.currentURI.spec === `${SHOP}?check`, "same address");
-  await until(async () => (await sentCookie(fresh)).startsWith("sent:"), "the page loaded");
+  await waitUntil(() => fresh.linkedBrowser.currentURI.spec === `${SHOP}?check`, "same address");
+  await waitUntil(async () => (await sentCookie(fresh)).startsWith("sent:"), "the page loaded");
   Assert.equal(await sentCookie(fresh), "sent: none", "without the login it had");
 });
 
@@ -316,16 +316,16 @@ addTidyTask(async function test_a_released_tab_is_reopened_in_the_shared_contain
   const tab = await tabAt(`${SHOP}?set=conv`);
   const own = tab.userContextId;
   ww().showTab(tab);
-  await until(() => gBrowser.selectedTab === tab, "the conversation's tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the conversation's tab is selected");
   chat().open({ conversation: c.id, focus: false });
-  await until(() => chat().isOpen, "the window opened");
+  await waitUntil(() => chat().isOpen, "the window opened");
   // The copy starts on its initial about:blank, which its page then replaces; a spawn sent to
   // the copy meanwhile reaches the outgoing document and is aborted with it ("Actor
   // 'SpecialPowers' destroyed"), as on the slower macOS runner. So its load is awaited, from
   // the moment it opens, before the page is read.
   const copyLoaded = BrowserTestUtils.waitForNewTab(gBrowser, `${SHOP}?set=conv`, true);
   chat().release();
-  await until(
+  await waitUntil(
     () => transcriptText(c.id).includes('you released tab "Cookie shop"'),
     `released: ${transcriptText(c.id)}`,
   );
@@ -458,7 +458,7 @@ addTidyTask(async function test_a_container_without_its_conversation_is_deleted_
       triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
     });
     Services.obs.notifyObservers(null, CHANGED_TOPIC, "[]");
-    await until(() => !restored.isConnected || restored.closing, "a restored tab in it closes");
+    await waitUntil(() => !restored.isConnected || restored.closing, "a restored tab in it closes");
     Assert.equal(WorkspaceStore.conversationContainer(stored.uid), kept, "a stored one stays");
     Assert.equal(WorkspaceStore.conversationContainer(fresh.uid), unsaved, "an unsaved one too");
     Assert.ok(
@@ -503,9 +503,9 @@ addTidyTask(async function test_two_first_opens_asked_at_once_share_the_new_cont
         (/** @type {{ message?: string }} */ e) => ({ tab: null, refused: e.message ?? "" }),
       ),
     );
-    await until(() => AgentGate.waiting.length > 0, "the first open asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the first open asks");
     for (let answered = 0; answered < 2;) {
-      await until(() => AgentGate.waiting.length > 0, "an open waits for its answer");
+      await waitUntil(() => AgentGate.waiting.length > 0, "an open waits for its answer");
       for (const q of AgentGate.waiting) {
         AgentGate.answer(q.id, { kind: "once" });
         answered++;
@@ -566,7 +566,7 @@ addTidyTask(async function test_emptying_the_agent_workspace_closes_its_conversa
     `the question counts the conversation's tab: ${asked}`,
   );
   answer.yes();
-  await until(
+  await waitUntil(
     () => [tab, shared].every((t) => !t.isConnected || t.closing),
     "both tabs closed, the conversation's included",
   );
@@ -585,18 +585,18 @@ addTidyTask(async function test_forget_all_deletes_every_conversations_container
   const ucids = [first.userContextId, second.userContextId];
   Assert.notEqual(ucids[0], ucids[1], "a container each");
   chat().open({ focus: true });
-  await until(() => chat().isOpen, "the window opened");
+  await waitUntil(() => chat().isOpen, "the window opened");
   const done = chat().forgetAll();
   const prompt = () => document.getElementById("vimma-rename")?.textContent ?? "";
-  await until(
+  await waitUntil(
     () => /Delete all 2 agent conversations\? y\/N/.test(prompt()),
     `:agent forget all asks: ${prompt()}`,
   );
   await TestUtils.waitForTick();
   EventUtils.synthesizeKey("y");
   await done;
-  await until(() => AgentChat.list().length === 0, "every conversation went");
-  await until(
+  await waitUntil(() => AgentChat.list().length === 0, "every conversation went");
+  await waitUntil(
     () => ucids.every((u) => !ContextualIdentityService.getPublicIdentityFromId(u)),
     "and every conversation's container",
   );
@@ -632,18 +632,18 @@ addTidyTask(async function test_p_from_a_user_workspace_reopens_signed_out_in_th
   // runner it could end after P asked (#1866), so P waits for it.
   await BrowserTestUtils.switchTab(gBrowser, tab);
   chat().open({ conversation: c.id, focus: false });
-  await until(() => chat().isOpen, "the window opened");
+  await waitUntil(() => chat().isOpen, "the window opened");
   chat().give();
   const rename = () => document.getElementById("vimma-rename");
   const prompt = () => rename()?.textContent ?? "";
-  await until(
+  await waitUntil(
     () => rename()?.hidden === false && /Move this tab to "/.test(prompt()),
     `P asks first: ${prompt()}`,
   );
   await TestUtils.waitForTick();
   Assert.ok(rename()?.hidden === false, "the question is still open for the y");
   EventUtils.synthesizeKey("y");
-  await until(
+  await waitUntil(
     () => transcriptText(c.id).includes('you gave tab "Cookie shop" (reopened signed out)'),
     `the transcript says it was reopened signed out: ${transcriptText(c.id)}`,
   );
@@ -652,10 +652,10 @@ addTidyTask(async function test_p_from_a_user_workspace_reopens_signed_out_in_th
     live().find(
       (t) => t.linkedBrowser.currentURI.spec === `${SHOP}?check` && AgentChat.ownerOf(t) === c.id,
     );
-  await until(() => !!copy(), "the conversation's copy is at the same address");
+  await waitUntil(() => !!copy(), "the conversation's copy is at the same address");
   const fresh = found(copy());
   Assert.equal(fresh.userContextId, own, "the copy is in the conversation's container");
-  await until(async () => (await sentCookie(fresh)).startsWith("sent:"), "the copy loaded");
+  await waitUntil(async () => (await sentCookie(fresh)).startsWith("sent:"), "the copy loaded");
   Assert.equal(
     await sentCookie(fresh),
     "sent: basket=conv",
@@ -705,7 +705,7 @@ addTidyTask(async function test_a_window_of_only_the_conversations_tabs_keeps_a_
     const blank = found(win.gBrowser.tabs[0]);
     Assert.ok(win.gBrowser.adoptTab(tab, { selectTab: true }), "the tab moved to the window");
     BrowserTestUtils.removeTab(blank);
-    await until(() => win.gBrowser.tabs.length === 1, "the window has the one tab");
+    await waitUntil(() => win.gBrowser.tabs.length === 1, "the window has the one tab");
     Assert.equal(win.gBrowser.tabs[0].userContextId, ucid, "the conversation's");
     await AgentChat.delete(c.id);
     Assert.ok(!win.closed, "the window stays open");

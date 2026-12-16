@@ -8,7 +8,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -52,8 +52,6 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 /** The line, or null while there is none. */
 const line = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
@@ -90,8 +88,8 @@ async function calmPage() {
 
 /** Wait until the line is open and armed. */
 async function armed() {
-  await until(lineOpen, "the question line opens");
-  await until(hintShown, "and arms");
+  await waitUntil(lineOpen, "the question line opens");
+  await waitUntil(hintShown, "and arms");
 }
 
 add_task(async function setup() {
@@ -128,7 +126,7 @@ add_task(async function test_focus_changes_and_early_keys_rearm_the_line() {
   await new Promise((r) => setTimeout(r, 100));
   Assert.equal(AgentGate.waiting.length, 1, "so this y does nothing either");
 
-  await until(hintShown, "armed a full delay after the last key");
+  await waitUntil(hintShown, "armed a full delay after the last key");
   EventUtils.synthesizeKey("y");
   Assert.ok((await c.response(id)).ok, "then y allows");
   c.close();
@@ -150,14 +148,14 @@ add_task(async function test_other_ui_opened_over_the_line_gets_the_keys() {
   EventUtils.synthesizeKey("g");
   const picker = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"));
-  await until(() => picker()?.open, "ctrl+b g opens the goto picker over the line");
+  await waitUntil(() => picker()?.open, "ctrl+b g opens the goto picker over the line");
   EventUtils.synthesizeKey("y");
   await new Promise((r) => setTimeout(r, 200));
   Assert.equal(AgentGate.waiting.length, 1, "the y went to the picker, not the question");
   Assert.ok(!lineOpen(), "the line went back to waiting");
   Assert.equal(segment(), "◇ agent 1?", "as the status bar says");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !picker()?.open, "the picker closes");
+  await waitUntil(() => !picker()?.open, "the picker closes");
   await armed();
   EventUtils.synthesizeKey("y");
   Assert.ok((await c.response(id)).ok, "the line came back, and y answers it");
@@ -192,9 +190,9 @@ add_task(async function test_hint_and_copy_mode_keep_their_keys() {
     VimmaHost.configure({ hintChars: "yn" });
     await calmPage();
     EventUtils.synthesizeKey(key);
-    await until(() => mode() === inMode, `${what} starts`);
+    await waitUntil(() => mode() === inMode, `${what} starts`);
     const id = c.request("agent-tabs");
-    await until(() => segment() === "◇ agent 1?", `${what}: the question waits`);
+    await waitUntil(() => segment() === "◇ agent 1?", `${what}: the question waits`);
     // Past the quiet time the line would open by itself in normal mode.
     await new Promise((r) => setTimeout(r, 2000));
     Assert.ok(!lineOpen(), `${what}: the line does not open over the mode`);
@@ -202,7 +200,7 @@ add_task(async function test_hint_and_copy_mode_keep_their_keys() {
     await new Promise((r) => setTimeout(r, 300));
     Assert.equal(AgentGate.waiting.length, 1, `${what}: the y went to the mode`);
     if (mode() === inMode) EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => mode() === "normal", `${what}: back in normal mode`);
+    await waitUntil(() => mode() === "normal", `${what}: back in normal mode`);
     await armed();
     EventUtils.synthesizeKey("y");
     Assert.ok((await c.response(id)).ok, `${what}: then the line opens, and y answers it`);
@@ -252,16 +250,16 @@ add_task(async function test_state_reports_the_line_armed_as_drawn() {
   await setSwitches({ mcp: true });
   Services.prefs.setIntPref(ARMING, 1000);
   const c = await agentClient();
-  await until(() => segment() === "◇ agent", "the bar draws the agent segment");
+  await waitUntil(() => segment() === "◇ agent", "the bar draws the agent segment");
   Assert.deepEqual(state().agent, { waiting: 0, ran: false, armed: false }, "nothing asked");
 
   await calmPage();
   const id = c.request("agent-tabs");
-  await until(lineOpen, "the question opens by itself");
+  await waitUntil(lineOpen, "the question opens by itself");
   Assert.ok(!hintShown(), "sanity: its hint waits for the arming delay");
   Assert.strictEqual(state().agent?.armed, false, "open, not yet armed");
-  await until(hintShown, "armed after the delay");
-  await until(() => segment() === "◇ agent 1?", "and the bar counts it");
+  await waitUntil(hintShown, "armed after the delay");
+  await waitUntil(() => segment() === "◇ agent 1?", "and the bar counts it");
   Assert.deepEqual(state().agent, { waiting: 1, ran: false, armed: true }, "armed, as drawn");
 
   // What is drawn, not the line's own flag: a hint hidden for any reason reads as not armed.
@@ -275,11 +273,11 @@ add_task(async function test_state_reports_the_line_armed_as_drawn() {
   // A key before the line is armed starts the delay again (security.md M4): not armed meanwhile.
   prompt.rearm(1000);
   Assert.strictEqual(state().agent?.armed, false, "arming again: not armed");
-  await until(() => state().agent?.armed === true, "armed again after the delay");
+  await waitUntil(() => state().agent?.armed === true, "armed again after the delay");
 
   EventUtils.synthesizeKey("y");
   Assert.ok((await c.response(id)).ok, "y allows");
-  await until(() => !lineOpen(), "the line closes");
+  await waitUntil(() => !lineOpen(), "the line closes");
   Assert.strictEqual(state().agent?.armed, false, "closed: not armed");
   c.close();
   await setSwitches({});

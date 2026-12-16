@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine -- from head.js */
 /* global tidyTask -- from head_vimma_control.js */
 /* global held, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
@@ -55,9 +55,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const SHOP = `${DIR}file_vimma_agent_shop.html`;
 const TITLE = "Weekly groceries";
-
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /**
  * A value the test's own lookup found. It changes nothing at run time.
@@ -184,7 +181,7 @@ addTidyTask(async function test_a_task_that_ends_says_so_with_the_window_closed(
   const c = await doneTask();
   const steps = found(AgentChat.get(c.id).budget).steps;
   Assert.equal(steps, 1, "one step: the page opened");
-  await until(() => chatNotices().length === 1, "the browser window's notice");
+  await waitUntil(() => chatNotices().length === 1, "the browser window's notice");
   Assert.deepEqual(
     chatNotices(),
     [`built-in · ${TITLE}: done · 1 step`],
@@ -192,19 +189,15 @@ addTidyTask(async function test_a_task_that_ends_says_so_with_the_window_closed(
   );
 
   // `:messages` keeps it like any other notice.
-  await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("messages");
-  EventUtils.synthesizeKey("KEY_Enter");
+  await runCommandLine("messages");
   const list = () => /** @type {HTMLDialogElement | null} */ ($("vimma-messages"));
-  await until(() => !!list()?.open, ":messages opens");
+  await waitUntil(() => !!list()?.open, ":messages opens");
   Assert.ok(
     found(list()).textContent?.includes(`built-in · ${TITLE}: done · 1 step`),
     ":messages lists the notice",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !list()?.open, "Esc closes it");
+  await waitUntil(() => !list()?.open, "Esc closes it");
 });
 
 addTidyTask(async function test_a_budget_stop_names_the_limit() {
@@ -213,7 +206,7 @@ addTidyTask(async function test_a_budget_stop_names_the_limit() {
     const c = AgentChat.create({ provider: PROVIDER, title: TITLE });
     await AgentChat.send(c.id, script([openStep(PAGE), openStep(PAGE), { reply: "never" }]));
     await AgentChat.done(c.id);
-    await until(() => chatNotices().length === 1, "the notice");
+    await waitUntil(() => chatNotices().length === 1, "the notice");
     Assert.deepEqual(chatNotices(), [
       `built-in · ${TITLE}: stopped: 1 steps, the limit of [agent] max_steps`,
     ]);
@@ -224,7 +217,7 @@ addTidyTask(async function test_a_budget_stop_names_the_limit() {
 
 addTidyTask(async function test_a_checkpoint_says_so_with_the_window_closed() {
   const q = await payTask();
-  await until(() => chatNotices().length === 1, "the browser window's notice");
+  await waitUntil(() => chatNotices().length === 1, "the browser window's notice");
   Assert.deepEqual(
     chatNotices(),
     [`built-in · ${TITLE} asks to pay on example.com`],
@@ -234,18 +227,14 @@ addTidyTask(async function test_a_checkpoint_says_so_with_the_window_closed() {
 });
 
 addTidyTask(async function test_no_notice_while_the_window_shows_the_conversation_focused() {
-  const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
-  await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("agent");
-  EventUtils.synthesizeKey("KEY_Enter");
+  await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
+  await runCommandLine("agent");
   const input = () => /** @type {HTMLTextAreaElement | null} */ ($("vimma-agent-chat-input"));
-  await until(() => document.activeElement === input(), "the chat window's input has focus");
+  await waitUntil(() => document.activeElement === input(), "the chat window's input has focus");
   EventUtils.sendString(script([openStep(PAGE), { reply: "done" }]));
   EventUtils.synthesizeKey("KEY_Enter");
   const id = () => /** @type {number} */ (hostState().agentChat.conversation);
-  await until(() => {
+  await waitUntil(() => {
     const c = AgentChat.get(id());
     return !c.running && c.last !== null;
   }, "the task ended");
@@ -298,7 +287,7 @@ addTidyTask(async function test_no_desktop_notification_in_front() {
   const alerts = await alertsDuring(async () => {
     await doneTask();
   });
-  await until(() => chatNotices().length === 1, "the notice still shows");
+  await waitUntil(() => chatNotices().length === 1, "the notice still shows");
   Assert.deepEqual(alerts, [], "the window is in use: no desktop notification");
 });
 

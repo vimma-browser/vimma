@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global tidyTask -- from head_vimma_control.js */
 /* global installTools -- from head_vimma_agent_cli.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
@@ -90,9 +90,6 @@ const CLI = {
   vision: false,
   maxMinutes: 30,
 };
-
-/** @param {() => boolean | undefined} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -321,13 +318,10 @@ addTidyTask(async function test_setup_lists_only_found_clis_and_stores_the_path(
 const $ = (/** @type {string} */ id) => document.getElementById(id);
 /** The window's state: VimmaHost has started this window. */
 const hostState = () => found(VimmaHost._state(window));
-const notice = () => $("vimma-notice")?.textContent ?? "";
 const promptOpen = () => {
   const el = $("vimma-rename");
   return !!el && !el.hidden;
 };
-/** The prompt line's text: it is open whenever this is read. */
-const promptText = () => found($("vimma-rename")).textContent;
 const promptInput = () => /** @type {HTMLInputElement} */ ($("vimma-rename-input"));
 const chatRows = () => [
   ...document.querySelectorAll("#vimma-agent-chat-log .vimma-agent-chat-row"),
@@ -352,7 +346,7 @@ async function inWindowSetup(task) {
     Services.prefs.clearUserPref(pathPref("claude-code"));
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
     await focusContent(tab.linkedBrowser);
-    await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+    await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
     await task(path);
   } finally {
     hostState().agentChat.close();
@@ -367,12 +361,8 @@ async function inWindowSetup(task) {
 async function pickFoundCli() {
   // From the page, so `:` is Vimma's command line and not text in the window's input.
   hostState().agentChat.close();
-  await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("agent model");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await runCommandLine("agent model");
+  await waitUntil(
     () =>
       chatRows().some((r) =>
         r.textContent.includes("add: agent CLI (Claude Code, Codex, Gemini CLI)"),
@@ -383,7 +373,7 @@ async function pickFoundCli() {
   for (let i = 0; i < chatRows().length; i++) EventUtils.synthesizeKey("k");
   for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await waitUntil(
     () => chatRows()[0]?.textContent.includes("claude 2.1.303"),
     "setup lists the CLI found on PATH",
   );
@@ -401,8 +391,8 @@ function answerPrompt(text) {
 addTidyTask(async function test_setup_asks_the_clis_model_and_saves_it() {
   await inWindowSetup(async (path) => {
     await pickFoundCli();
-    await until(promptOpen, "picking a new CLI asks for its model on the prompt line");
-    Assert.equal(promptText().trim().startsWith("agent model:"), true);
+    await waitUntil(promptOpen, "picking a new CLI asks for its model on the prompt line");
+    Assert.equal(shownPromptText().startsWith("agent model:"), true);
     Assert.equal(promptInput().value, "sonnet", "suggesting Claude Code's model");
     Assert.equal(
       promptInput().placeholder,
@@ -415,16 +405,22 @@ addTidyTask(async function test_setup_asks_the_clis_model_and_saves_it() {
       "nothing is stored while the model is asked",
     );
     answerPrompt("--bare");
-    await until(
-      () => notice().includes('the model "--bare" is not a model name: it cannot start with "-"'),
-      `an option as a model is refused where it is typed: ${notice()}`,
+    await waitUntil(
+      () =>
+        shownNoticeText().includes(
+          'the model "--bare" is not a model name: it cannot start with "-"',
+        ),
+      `an option as a model is refused where it is typed: ${shownNoticeText()}`,
     );
-    await until(promptOpen, "and asked again");
+    await waitUntil(promptOpen, "and asked again");
     Assert.equal(promptInput().value, "--bare", "with what was typed, to correct");
     answerPrompt("opus");
-    await until(
-      () => notice().includes("agent: claude · opus · saved to config.toml as [agent] default"),
-      `the notice names the model and where it went: ${notice()}`,
+    await waitUntil(
+      () =>
+        shownNoticeText().includes(
+          "agent: claude · opus · saved to config.toml as [agent] default",
+        ),
+      `the notice names the model and where it went: ${shownNoticeText()}`,
     );
     const id = /** @type {number} */ (hostState().agentChat.conversation);
     Assert.equal(AgentChat.get(id).provider.model, "opus", "the conversation uses it");
@@ -444,9 +440,9 @@ addTidyTask(async function test_setup_asks_the_clis_model_and_saves_it() {
 
     // The CLI listed now: picking it again uses it and asks nothing.
     await pickFoundCli();
-    await until(
-      () => notice().includes("agent: claude · opus"),
-      `the listed provider is used: ${notice()}`,
+    await waitUntil(
+      () => shownNoticeText().includes("agent: claude · opus"),
+      `the listed provider is used: ${shownNoticeText()}`,
     );
     Assert.ok(!promptOpen(), "no model is asked for a CLI config.toml lists");
     Assert.equal(await IOUtils.readUTF8(path), text, "and config.toml is unchanged");
@@ -456,12 +452,8 @@ addTidyTask(async function test_setup_asks_the_clis_model_and_saves_it() {
 /** `:agent model` from the page, with the CLI's rows listed. */
 async function openModels() {
   hostState().agentChat.close();
-  await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("agent model");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await runCommandLine("agent model");
+  await waitUntil(
     () => chatRows().some((r) => r.textContent.includes("claude · other model…")),
     "the picker lists the CLI's models",
   );
@@ -479,9 +471,12 @@ function selectRow(/** @type {string} */ label) {
 addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() {
   await inWindowSetup(async (path) => {
     await pickFoundCli();
-    await until(promptOpen, "the model is asked");
+    await waitUntil(promptOpen, "the model is asked");
     answerPrompt("sonnet");
-    await until(() => notice().includes("saved to config.toml"), `saved: ${notice()}`);
+    await waitUntil(
+      () => shownNoticeText().includes("saved to config.toml"),
+      `saved: ${shownNoticeText()}`,
+    );
     const text = await IOUtils.readUTF8(path);
     await openModels();
     const labels = chatRows().map((r) => r.textContent);
@@ -505,12 +500,12 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
 
     selectRow("claude · opus");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(
+    await waitUntil(
       () =>
-        notice().includes(
+        shownNoticeText().includes(
           "agent: claude · opus until a restart; D in the picker makes it the default",
         ),
-      `picking a model uses it for this session: ${notice()}`,
+      `picking a model uses it for this session: ${shownNoticeText()}`,
     );
     const id = /** @type {number} */ (hostState().agentChat.conversation);
     Assert.equal(AgentChat.get(id).provider.model, "opus", "the conversation uses it");
@@ -523,9 +518,12 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
 
     selectRow("claude · haiku");
     EventUtils.synthesizeKey("D", { shiftKey: true });
-    await until(
-      () => notice().includes("agent: claude · haiku · saved to config.toml as [agent] default"),
-      `D keeps it: ${notice()}`,
+    await waitUntil(
+      () =>
+        shownNoticeText().includes(
+          "agent: claude · haiku · saved to config.toml as [agent] default",
+        ),
+      `D keeps it: ${shownNoticeText()}`,
     );
     const saved = await IOUtils.readUTF8(path);
     Assert.ok(
@@ -537,18 +535,21 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
     await openModels();
     selectRow("claude · other model…");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(promptOpen, "another model is asked by name");
-    Assert.equal(promptText().trim().startsWith("agent model:"), true);
+    await waitUntil(promptOpen, "another model is asked by name");
+    Assert.equal(shownPromptText().startsWith("agent model:"), true);
     answerPrompt("--bare");
-    await until(
-      () => notice().includes('the model "--bare" is not a model name: it cannot start with "-"'),
-      `the same rule refuses it: ${notice()}`,
+    await waitUntil(
+      () =>
+        shownNoticeText().includes(
+          'the model "--bare" is not a model name: it cannot start with "-"',
+        ),
+      `the same rule refuses it: ${shownNoticeText()}`,
     );
-    await until(promptOpen, "and asks again");
+    await waitUntil(promptOpen, "and asks again");
     answerPrompt("claude-opus-4-1");
-    await until(
-      () => notice().includes("agent: claude · claude-opus-4-1 until a restart"),
-      `the typed model is used: ${notice()}`,
+    await waitUntil(
+      () => shownNoticeText().includes("agent: claude · claude-opus-4-1 until a restart"),
+      `the typed model is used: ${shownNoticeText()}`,
     );
     const now = /** @type {number} */ (hostState().agentChat.conversation);
     Assert.equal(AgentChat.get(now).provider.model, "claude-opus-4-1");
@@ -558,11 +559,11 @@ addTidyTask(async function test_the_picker_lists_the_clis_models_and_uses_one() 
 addTidyTask(async function test_an_empty_model_leaves_it_to_the_cli() {
   await inWindowSetup(async (path) => {
     await pickFoundCli();
-    await until(promptOpen, "the model is asked");
+    await waitUntil(promptOpen, "the model is asked");
     answerPrompt("");
-    await until(
-      () => notice().includes("agent: claude · Claude Code's own default model · saved"),
-      `the notice says the CLI picks the model: ${notice()}`,
+    await waitUntil(
+      () => shownNoticeText().includes("agent: claude · Claude Code's own default model · saved"),
+      `the notice says the CLI picks the model: ${shownNoticeText()}`,
     );
     const id = /** @type {number} */ (hostState().agentChat.conversation);
     Assert.equal(AgentChat.get(id).provider.model, "", "no model of Vimma's");
@@ -1435,7 +1436,7 @@ addTidyTask(async function test_stop_closes_the_connection_before_the_signal() {
   const c = conversation();
   AgentGate.grantConnection(c.conn);
   await AgentChat.send(c.id, "[[loop]]");
-  await until(() => stepCount(c.id) >= 2, "it runs steps");
+  await waitUntil(() => stepCount(c.id) >= 2, "it runs steps");
   AgentChat.stop(c.id);
   const atStop = stepCount(c.id);
   const result = await AgentChat.done(c.id);
@@ -1457,7 +1458,7 @@ addTidyTask(async function test_cli_that_ignores_sigterm_is_killed_and_takes_no_
   const c = conversation();
   AgentGate.grantConnection(c.conn);
   await AgentChat.send(c.id, "[[ignore-term]] [[loop]]");
-  await until(() => stepCount(c.id) >= 2, "it runs steps");
+  await waitUntil(() => stepCount(c.id) >= 2, "it runs steps");
   const stoppedAt = Date.now();
   AgentChat.stop(c.id);
   const atStop = stepCount(c.id);
@@ -1515,7 +1516,7 @@ addTidyTask(async function test_added_instruction_reaches_the_running_cli() {
   if (!(await needCtl())) return;
   const c = conversation();
   await AgentChat.send(c.id, "[[sleep 2]]");
-  await until(() => AgentChat.get(c.id).running, "running");
+  await waitUntil(() => AgentChat.get(c.id).running, "running");
   const steered = await AgentChat.send(c.id, "also this");
   Assert.ok("steered" in steered, "a message during the task is added to it");
   const result = await AgentChat.done(c.id);

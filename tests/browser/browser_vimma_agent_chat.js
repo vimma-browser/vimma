@@ -16,7 +16,7 @@
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global requests, held, server, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
-/* global add_setup, focusContent -- the harness and head.js */
+/* global add_setup, focusContent, waitUntil, runCommandLine, shownNoticeText -- the harness and head.js */
 /* global InspectorUtils, goDoCommand -- the browser window's globals */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -85,9 +85,6 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-/** @param {() => boolean | Promise<boolean>} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
  * one throws, as it did before.
@@ -126,27 +123,20 @@ const agentTabs = () =>
 /** The prompt line's text: it is open whenever this is read. */
 const renameText = () => found($("vimma-rename")).textContent;
 
-/** `:line` Enter, typed in the window. */
-function runCommand(/** @type {string} */ line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** A page in normal mode, so `:` reaches Vimma. */
 async function openPage(url = PAGE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
 /** `:agent` from a page; the window opens with its input focused. */
 async function openChat() {
   await openPage();
-  runCommand("agent");
-  await until(isOpen, "the chat window opened");
-  await until(() => document.activeElement === input(), "its input has focus");
+  await runCommandLine("agent");
+  await waitUntil(isOpen, "the chat window opened");
+  await waitUntil(() => document.activeElement === input(), "its input has focus");
 }
 
 /** Types `text` into the input and sends it with `key` (Enter, or ctrl+Enter with `ask`). */
@@ -160,7 +150,7 @@ function send(/** @type {string} */ text, { ask = false } = {}) {
  * send reads the provider's key first, so the task starts a moment after Enter.
  */
 async function finished() {
-  await until(() => {
+  await waitUntil(() => {
     const c = AgentChat.get(openId());
     return !c.running && c.last !== null;
   }, "the task ended");
@@ -229,8 +219,8 @@ function pressKey() {
 addTidyTask(async function test_ctrl_b_i_opens_the_window_with_its_input_focused() {
   await openPage();
   pressKey();
-  await until(isOpen, "ctrl+b i opened the chat window");
-  await until(() => document.activeElement === input(), "its input has focus");
+  await waitUntil(isOpen, "ctrl+b i opened the chat window");
+  await waitUntil(() => document.activeElement === input(), "its input has focus");
 });
 
 addTidyTask(async function test_header_says_where_it_works() {
@@ -258,16 +248,16 @@ addTidyTask(async function test_a_refused_config_is_named_instead_of_setup() {
     await IOUtils.writeUTF8(file, `[agent]\ndefault = "local"\n`);
     await ConfigHost.reload();
     await openPage();
-    runCommand("agent");
-    await until(isOpen, "the window opened");
+    await runCommandLine("agent");
+    await waitUntil(isOpen, "the window opened");
     Assert.equal(header()[0], `no model: ${error}`, "the header names the error and its line");
     Assert.ok(
       logText().includes(`has errors, so none of it applies, [agent] included.${error}`),
       `and so does the window, in place of the setup steps: ${logText()}`,
     );
     hostState().agentChat.give();
-    await until(
-      () => ($("vimma-notice")?.textContent ?? "") === `agent: no model: ${error}`,
+    await waitUntil(
+      () => shownNoticeText() === `agent: no model: ${error}`,
       "an action that needs a model names it too",
     );
   } finally {
@@ -281,8 +271,11 @@ addTidyTask(async function test_a_refused_config_is_named_instead_of_setup() {
 addTidyTask(async function test_enter_grants_and_the_transcript_shows_each_step() {
   await openChat();
   send(script([openStep(PAGE), { hold: true, reply: "Opened it." }]));
-  await until(() => held.size === 1, "the model is thinking");
-  await until(() => /◇ built-in 1\/100 · /.test(statusText("agent")), "the status bar shows it");
+  await waitUntil(() => held.size === 1, "the model is thinking");
+  await waitUntil(
+    () => /◇ built-in 1\/100 · /.test(statusText("agent")),
+    "the status bar shows it",
+  );
   Assert.ok(
     header()[1].startsWith("works in: agent workspace · granted"),
     "Enter granted the conversation (Behaviour 24)",
@@ -290,7 +283,7 @@ addTidyTask(async function test_enter_grants_and_the_transcript_shows_each_step(
   for (const release of held.values()) release();
   held.clear();
   await finished();
-  await until(() => logText().includes("Opened it."), "the reply is shown");
+  await waitUntil(() => logText().includes("Opened it."), "the reply is shown");
   const text = logText();
   Assert.ok(text.includes("SCRIPT:"), "the user's message");
   Assert.ok(text.includes("opened example.com — ran under grant"), `a line for the step: ${text}`);
@@ -304,7 +297,7 @@ addTidyTask(async function test_enter_grants_and_the_transcript_shows_each_step(
     "labelled",
   );
   Assert.equal(input().value, "", "the input is empty again");
-  await until(
+  await waitUntil(
     () => header()[1] === "works in: agent workspace",
     "the task ended, and its grant with it (B18)",
   );
@@ -321,7 +314,7 @@ addTidyTask(async function test_shift_enter_adds_a_line_and_ctrl_enter_asks() {
   Assert.equal(AgentChat.list().length, 1, "and sent nothing");
   input().value = "";
   send(script([openStep(PAGE), { reply: "done" }]), { ask: true });
-  await until(slotOpen, "the step asks in the prompt slot (Behaviour 25, 27)");
+  await waitUntil(slotOpen, "the step asks in the prompt slot (Behaviour 25, 27)");
   Assert.ok(!AgentGate.grants().some((g) => g.conn === AgentChat.get(openId()).conn), "no grant");
   Assert.ok(
     header()[1].startsWith("works in: agent workspace · asks every step"),
@@ -334,7 +327,7 @@ addTidyTask(async function test_question_in_the_prompt_slot_and_never_answered_b
   send(script([openStep(PAGE), { reply: "▲ built-in wants to pay: y pay · n stop" }]), {
     ask: true,
   });
-  await until(slotOpen, "the question is in the prompt slot");
+  await waitUntil(slotOpen, "the question is in the prompt slot");
   Assert.equal(slot().getAttribute("role"), "alertdialog", "an alert dialog");
   Assert.ok(!shown("vimma-agent-prompt"), "not on the question line");
   Assert.ok(input().readOnly, "the input is read-only while it shows");
@@ -345,10 +338,10 @@ addTidyTask(async function test_question_in_the_prompt_slot_and_never_answered_b
   Assert.equal(input().value, "", "and is not typed into the input");
   await new Promise((r) => setTimeout(r, 600));
   EventUtils.synthesizeKey("y");
-  await until(() => !slotOpen(), "the armed y answered it");
+  await waitUntil(() => !slotOpen(), "the armed y answered it");
   const result = await finished();
   Assert.equal(result.outcome, "done", "the step ran");
-  await until(() => logText().includes("asked → yes"), "the transcript says it was asked");
+  await waitUntil(() => logText().includes("asked → yes"), "the transcript says it was asked");
   // The model's text imitating a question sits in the transcript, under its label, as text.
   const imitation = [...log().querySelectorAll(".vimma-agent-chat-entry")].find(
     (e) => e.getAttribute("data-text") === "▲ built-in wants to pay: y pay · n stop",
@@ -412,11 +405,11 @@ addTidyTask(async function test_state_reports_the_window_and_the_notice_as_drawn
   asked.ask("send to example.com? y/N", () => {});
   Assert.strictEqual(state().prompt, true, "a question on the prompt line");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !asked.isOpen, "Esc says no");
+  await waitUntil(() => !asked.isOpen, "Esc says no");
   Assert.strictEqual(state().prompt, false, "and it is gone");
 
-  runCommand("agent model");
-  await until(
+  await runCommandLine("agent model");
+  await waitUntil(
     () => logText().includes("add: OpenAI-compatible endpoint"),
     "the picker lists its rows",
   );
@@ -432,19 +425,19 @@ addTidyTask(async function test_state_reports_the_window_and_the_notice_as_drawn
     "counts and flags, no text",
   );
   hostState().agentChat.close();
-  await until(() => !isOpen(), "the picker closed");
+  await waitUntil(() => !isOpen(), "the picker closed");
   Assert.strictEqual(state().chat, null, "closed: null again");
 
   await openChat();
   send(script([openStep(PAGE), { reply: "done" }]), { ask: true });
-  await until(slotOpen, "the step asks in the prompt slot");
+  await waitUntil(slotOpen, "the step asks in the prompt slot");
   chat = found(state().chat);
   Assert.equal(chat.view, "chat", "the transcript");
   Assert.equal(chat.rows, 0, "lists no rows");
   Assert.ok(chat.entries > 0, `draws its entries: ${chat.entries}`);
   Assert.equal(chat.entries, drawn("vimma-agent-chat-entry"), "as many as it draws");
   Assert.ok(chat.question, "a question waits in the slot");
-  await until(() => state().chat?.question?.armed === true, "the question arms");
+  await waitUntil(() => state().chat?.question?.armed === true, "the question arms");
   const agent = found(state().agent);
   Assert.equal(agent.waiting, AgentGate.waiting.length, "the status bar counts it waiting");
   Assert.ok(agent.waiting >= 1, "as the status bar's ◇ agent 1? does");
@@ -455,7 +448,7 @@ addTidyTask(async function test_state_reports_the_window_and_the_notice_as_drawn
 addTidyTask(async function test_slot_arms_again_when_focus_comes_back_into_the_window() {
   await openChat();
   send(script([openStep(PAGE), { reply: "ok" }]), { ask: true });
-  await until(slotOpen, "the question is in the prompt slot");
+  await waitUntil(slotOpen, "the question is in the prompt slot");
   await focusContent(gBrowser.selectedBrowser);
   // Armed while nobody looked at the window.
   await new Promise((r) => setTimeout(r, 600));
@@ -464,7 +457,7 @@ addTidyTask(async function test_slot_arms_again_when_focus_comes_back_into_the_w
   Assert.equal(AgentGate.waiting.length, 1, "the first key after focus came back answers nothing");
   await new Promise((r) => setTimeout(r, 600));
   EventUtils.synthesizeKey("y");
-  await until(() => !slotOpen(), "an armed y answers it");
+  await waitUntil(() => !slotOpen(), "an armed y answers it");
   await finished();
 });
 
@@ -473,11 +466,11 @@ addTidyTask(async function test_question_on_the_question_line_when_closed() {
   const id = openId();
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("q");
-  await until(() => !isOpen(), "q closed the window");
+  await waitUntil(() => !isOpen(), "q closed the window");
   await focusContent(gBrowser.selectedBrowser);
   await AgentChat.send(id, script([openStep(PAGE), { reply: "ok" }]), { ask: true });
-  await until(() => AgentGate.waiting.length === 1, "the step asks");
-  await until(() => !!AgentUi._current, "on the question line, by itself");
+  await waitUntil(() => AgentGate.waiting.length === 1, "the step asks");
+  await waitUntil(() => !!AgentUi._current, "on the question line, by itself");
   Assert.ok(!found(AgentUi._current).slot, "not in a slot: the window is closed");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "deny" });
   await AgentChat.done(id);
@@ -495,7 +488,7 @@ addTidyTask(async function test_reply_rendered_as_text() {
     "/elsewhere?link)‮evil";
   send(script([{ reply }]));
   await finished();
-  await until(() => logText().includes("image: x ("), "the reply is shown");
+  await waitUntil(() => logText().includes("image: x ("), "the reply is shown");
   Assert.equal(log().querySelectorAll("img, a, iframe").length, 0, "no markup was made");
   Assert.ok(logText().includes('<img src="http://127.0.0.1'), "the markup shows as text");
   Assert.ok(
@@ -548,7 +541,7 @@ addTidyTask(async function test_reply_markdown_drawn_from_text_and_fixed_element
   ].join("\n");
   send(script([{ reply }]));
   await finished();
-  await until(() => !!log().querySelector("table"), "the table is drawn");
+  await waitUntil(() => !!log().querySelector("table"), "the table is drawn");
   // The user's entry holds the script, the reply's text included, as text.
   const entry = found(
     log().querySelector(".vimma-agent-chat-md")?.closest(".vimma-agent-chat-entry"),
@@ -614,7 +607,7 @@ addTidyTask(async function test_reply_markdown_drawn_from_text_and_fixed_element
   for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
   SpecialPowers.clipboardCopyString("unchanged");
   EventUtils.synthesizeKey("y");
-  await until(
+  await waitUntil(
     () => SpecialPowers.getClipboardData("text/plain") === reply,
     "y copies the reply's Markdown as the model wrote it",
   );
@@ -630,22 +623,25 @@ addTidyTask(async function test_enter_shows_and_hides_an_entrys_detail() {
   );
   chat.render();
   const detail = () => log().querySelector(".vimma-agent-chat-detail");
-  await until(() => logText().includes("its own tools: 3"), "the line is drawn");
+  await waitUntil(() => logText().includes("its own tools: 3"), "the line is drawn");
   Assert.ok(!logText().includes("Bash, Read"), "without its detail");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("G", { shiftKey: true });
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => detail()?.textContent === "its own tools: Bash, Read, Write", "Enter shows it");
+  await waitUntil(
+    () => detail()?.textContent === "its own tools: Bash, Read, Write",
+    "Enter shows it",
+  );
   SpecialPowers.clipboardCopyString("unchanged");
   EventUtils.synthesizeKey("y");
-  await until(
+  await waitUntil(
     () =>
       SpecialPowers.getClipboardData("text/plain") ===
       "run started: claude-code · its own tools: 3\nits own tools: Bash, Read, Write",
     "y copies the line and its detail",
   );
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !detail(), "Enter again hides it");
+  await waitUntil(() => !detail(), "Enter again hides it");
   Assert.ok(found(chat.hint).textContent?.includes("Enter more"), "the hint names the key");
 });
 
@@ -657,7 +653,7 @@ addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
   const transcript = AgentChat.transcript(openId());
   for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
   chat.render();
-  await until(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
+  await waitUntil(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
   const inView = (/** @type {number} */ i) => {
     const entry = log().querySelectorAll(".vimma-agent-chat-entry")[i];
     if (!entry) return false;
@@ -667,13 +663,13 @@ addTidyTask(async function test_the_selected_entry_is_scrolled_into_view() {
   };
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("G", { shiftKey: true });
-  await until(() => inView(59), "G shows the last entry");
+  await waitUntil(() => inView(59), "G shows the last entry");
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("g");
-  await until(() => inView(0), "gg scrolls to the first");
+  await waitUntil(() => inView(0), "gg scrolls to the first");
   EventUtils.synthesizeKey("G", { shiftKey: true });
   for (let i = 0; i < 30; i++) EventUtils.synthesizeKey("k");
-  await until(() => inView(29), "k scrolls up with the selection");
+  await waitUntil(() => inView(29), "k scrolls up with the selection");
 });
 
 // The transcript follows new lines while its reader is at its end, also once a question has
@@ -684,47 +680,47 @@ addTidyTask(async function test_the_transcript_follows_new_lines_after_a_questio
   const transcript = AgentChat.transcript(openId());
   for (let i = 0; i < 60; i++) transcript.notice(`notice ${i}`);
   chat.render();
-  await until(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
+  await waitUntil(() => log().scrollHeight > log().clientHeight * 2, "the transcript overflows");
   const atEnd = () => log().scrollTop + log().clientHeight >= log().scrollHeight - 4;
-  await until(atEnd, "it shows its end");
+  await waitUntil(atEnd, "it shows its end");
   send(script([openStep(PAGE), { reply: "The last line." }]), { ask: true });
-  await until(slotOpen, "the step asks in the prompt slot");
-  await until(atEnd, "the transcript still shows its end above the question");
+  await waitUntil(slotOpen, "the step asks in the prompt slot");
+  await waitUntil(atEnd, "the transcript still shows its end above the question");
   // Armed, the slot draws its keys and grows, with no redraw of the transcript.
-  await until(() => chat.slot.hintShown, "armed: the slot shows its keys");
-  await until(atEnd, "the transcript still shows its end above the armed question");
+  await waitUntil(() => chat.slot.hintShown, "armed: the slot shows its keys");
+  await waitUntil(atEnd, "the transcript still shows its end above the armed question");
   EventUtils.synthesizeKey("y");
-  await until(() => !slotOpen(), "the armed y answered it");
+  await waitUntil(() => !slotOpen(), "the armed y answered it");
   await finished();
-  await until(() => logText().includes("The last line."), "the reply is drawn");
-  await until(atEnd, "and the transcript followed it");
+  await waitUntil(() => logText().includes("The last line."), "the reply is drawn");
+  await waitUntil(atEnd, "and the transcript followed it");
 
   const scrolled = BrowserTestUtils.waitForEvent(log(), "scroll");
   log().scrollTop = 0;
   await scrolled;
   send(script([openStep(PAGE), { reply: "never shown" }]), { ask: true });
-  await until(slotOpen, "a second question opens in the slot");
+  await waitUntil(slotOpen, "a second question opens in the slot");
   transcript.notice("one more line");
   chat.render();
-  await until(() => logText().includes("one more line"), "a new line is drawn");
+  await waitUntil(() => logText().includes("one more line"), "a new line is drawn");
   Assert.equal(log().scrollTop, 0, "the transcript scrolled up stays where the reader left it");
 });
 
 addTidyTask(async function test_normal_mode_keys_stop_and_close() {
   await openChat();
   send(script([{ hold: true }, { reply: "never" }]));
-  await until(() => held.size === 1, "the model is thinking");
+  await waitUntil(() => held.size === 1, "the model is thinking");
   EventUtils.synthesizeKey("KEY_Escape");
   Assert.notEqual(document.activeElement, input(), "Esc left the input");
   EventUtils.synthesizeKey("s");
   const result = await finished();
   Assert.equal(result.outcome, "stopped", "s stopped the task (Behaviour 16)");
-  await until(() => logText().includes("stopped"), "the transcript says so");
+  await waitUntil(() => logText().includes("stopped"), "the transcript says so");
   EventUtils.synthesizeKey("i");
   Assert.equal(document.activeElement, input(), "i returned to the input");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("n");
-  await until(() => AgentChat.list().length === 2, "n started a new conversation");
+  await waitUntil(() => AgentChat.list().length === 2, "n started a new conversation");
   Assert.equal(entries().length, 0, "with an empty transcript");
   Assert.ok(logText().startsWith(INTRO_LEAD), "which shows the starter tasks (Behaviour 28)");
 });
@@ -763,7 +759,7 @@ addTidyTask(async function test_an_empty_transcript_shows_starter_tasks_and_keys
   EventUtils.synthesizeKey("i");
   send(script([{ reply: "Done." }]));
   await finished();
-  await until(() => logText().includes("Done."), "the reply is shown");
+  await waitUntil(() => logText().includes("Done."), "the reply is shown");
   Assert.equal(
     log().querySelectorAll(".vimma-agent-chat-empty").length,
     0,
@@ -789,7 +785,7 @@ async function budgetThenContinue() {
   send(script([tabs, tabs, { ...tabs, hold: true }, { reply: "All done." }]));
   const first = await finished();
   Assert.equal(first.outcome, "budget", "the task stopped at max_steps");
-  await until(
+  await waitUntil(
     () => logText().includes('send "continue" to go on from here'),
     `the end line's hint says how to go on: ${logText()}`,
   );
@@ -798,14 +794,14 @@ async function budgetThenContinue() {
     "the end line names the limit",
   );
   send("continue");
-  await until(() => held.size === 1, "the task went on to its third turn");
-  await until(
+  await waitUntil(() => held.size === 1, "the task went on to its third turn");
+  await waitUntil(
     () => header()[1].includes("2/4 steps"),
     `the counts go on, with the limit given again: ${header()[1]}`,
   );
   for (const release of held.values()) release();
   held.clear();
-  await until(() => logText().includes("All done."), "the continued task replied");
+  await waitUntil(() => logText().includes("All done."), "the continued task replied");
   const second = await AgentChat.done(openId());
   Assert.equal(second.outcome, "done", "and ended within the renewed budget");
   Assert.equal(AgentChat.get(openId()).budget?.steps, 3, "after a third step in all");
@@ -817,17 +813,17 @@ addTidyTask(async function test_r_brings_the_last_task_back_to_the_input() {
   await openChat();
   const task = script([{ hold: true }, { reply: "never" }]);
   send(task);
-  await until(() => held.size === 1, "the model is thinking");
+  await waitUntil(() => held.size === 1, "the model is thinking");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("r");
-  await until(
-    () => noticeText() === "agent: a task is running; s stops it",
-    `r is refused while the task runs: ${noticeText()}`,
+  await waitUntil(
+    () => shownNoticeText() === "agent: a task is running; s stops it",
+    `r is refused while the task runs: ${shownNoticeText()}`,
   );
   Assert.equal(input().value, "", "and leaves the input empty");
   EventUtils.synthesizeKey("s");
   await finished();
-  await until(
+  await waitUntil(
     () => logText().includes("r brings the task back to the input"),
     "the stopped task's hint names r",
   );
@@ -837,9 +833,9 @@ addTidyTask(async function test_r_brings_the_last_task_back_to_the_input() {
   Assert.equal(AgentChat.get(openId()).running, false, "without sending it");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("r");
-  await until(
-    () => noticeText() === "agent: the input is not empty",
-    `r replaces nothing typed: ${noticeText()}`,
+  await waitUntil(
+    () => shownNoticeText() === "agent: the input is not empty",
+    `r replaces nothing typed: ${shownNoticeText()}`,
   );
   Assert.equal(input().value, task, "the input is as it was");
 });
@@ -850,13 +846,13 @@ addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conv
   const tab = gBrowser.selectedTab;
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("P", { shiftKey: true });
-  await until(() => shown("vimma-rename"), "it asks first");
+  await waitUntil(() => shown("vimma-rename"), "it asks first");
   Assert.ok(
     /Move this tab to "agent"\? Agents you allow can read it there/.test(renameText()),
     "as the picker's m asks",
   );
   EventUtils.synthesizeKey("y");
-  await until(() => !tab.isConnected, "the tab moved");
+  await waitUntil(() => !tab.isConnected, "the tab moved");
   const moved = agentTabs()[0];
   Assert.ok(moved, "reopened in the agent workspace");
   Assert.equal(
@@ -865,7 +861,7 @@ addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conv
     "in the conversation's own container (agent-chat-v2 Behaviour 38)",
   );
   Assert.equal(AgentChat.ownerOf(moved), id, "and it is the conversation's (Behaviour 17)");
-  await until(
+  await waitUntil(
     () => logText().includes('you gave tab "Agent fixture" (reopened signed out)'),
     "the transcript says so",
   );
@@ -881,7 +877,7 @@ addTidyTask(async function test_external_provider_notice_before_first_task() {
     await openChat();
     Assert.equal(header()[0], "far · scripted · page text sent to example.com");
     send("hello");
-    await until(() => shown("vimma-rename"), "it asks first");
+    await waitUntil(() => shown("vimma-rename"), "it asks first");
     Assert.ok(
       renameText().includes("are sent to example.com. y send · n cancel"),
       "naming where the page text goes (Behaviour 5)",
@@ -931,8 +927,8 @@ addTidyTask(async function test_hosted_openai_compatible_provider_set_up_in_the_
   const name = "127.0.0.1";
   try {
     await openPage();
-    runCommand("agent model");
-    await until(
+    await runCommandLine("agent model");
+    await waitUntil(
       () => logText().includes("add: OpenAI-compatible endpoint"),
       "the picker offers a hosted provider",
     );
@@ -940,27 +936,27 @@ addTidyTask(async function test_hosted_openai_compatible_provider_set_up_in_the_
     const at = rows.findIndex((r) => r.includes("add: OpenAI-compatible endpoint"));
     for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => shown("vimma-rename"), "it asks the endpoint");
+    await waitUntil(() => shown("vimma-rename"), "it asks the endpoint");
     EventUtils.sendString(`http://127.0.0.1:${PORT}/v1`);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => /model/.test(renameText()), "then the model");
+    await waitUntil(() => /model/.test(renameText()), "then the model");
     EventUtils.sendString("scripted");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(keyOpen, "then the key, in the window");
+    await waitUntil(keyOpen, "then the key, in the window");
     Assert.equal(keyField().type, "password", "masked");
     Assert.equal(document.activeElement, keyField(), "focused");
     EventUtils.sendString(SECRET);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => !keyOpen(), "the key is stored");
-    await until(
-      () => /127\.0\.0\.1: key stored · ends …9f3a/.test($("vimma-notice")?.textContent ?? ""),
+    await waitUntil(() => !keyOpen(), "the key is stored");
+    await waitUntil(
+      () => /127\.0\.0\.1: key stored · ends …9f3a/.test(shownNoticeText()),
       "the notice shows only its last four characters",
     );
     Assert.equal(header()[0], `127.0.0.1 · scripted · local endpoint 127.0.0.1:${PORT}`);
-    await until(() => document.activeElement === input(), "back in the input");
+    await waitUntil(() => document.activeElement === input(), "back in the input");
     send(script([openStep(PAGE), { reply: "Opened it." }]));
     await finished();
-    await until(() => logText().includes("Opened it."), "the reply is shown");
+    await waitUntil(() => logText().includes("Opened it."), "the reply is shown");
     Assert.ok(
       logText().includes("opened example.com — ran under grant"),
       `and the step: ${logText()}`,
@@ -986,7 +982,6 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
   await IOUtils.writeUTF8(path, "schema = 2\n");
   await SpecialPowers.pushPrefEnv({ set: [["vimma.config.path", path]] });
   const rename = () => /** @type {HTMLInputElement} */ ($("vimma-rename-input"));
-  const notice = () => $("vimma-notice")?.textContent ?? "";
   /**
    * add: Anthropic from the picker, with `model` in place of the suggested one when given, up
    * to the price question.
@@ -998,20 +993,20 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
       EventUtils.synthesizeKey("KEY_Escape");
       EventUtils.synthesizeKey("m");
     } else {
-      runCommand("agent model");
+      await runCommandLine("agent model");
     }
-    await until(() => logText().includes("add: Anthropic"), "the picker offers Anthropic");
+    await waitUntil(() => logText().includes("add: Anthropic"), "the picker offers Anthropic");
     const rows = [...log().querySelectorAll(".vimma-agent-chat-row")].map((r) => r.textContent);
     const at = rows.findIndex((r) => r.includes("add: Anthropic (Messages API)"));
     for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => shown("vimma-rename") && /model/.test(renameText()), "it asks the model");
+    await waitUntil(() => shown("vimma-rename") && /model/.test(renameText()), "it asks the model");
     if (model) {
       rename().select();
       EventUtils.sendString(model);
     }
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(
+    await waitUntil(
       () => /price in\/out per million \(Enter skips\)/.test(renameText()),
       "then the prices, on the prompt line",
     );
@@ -1023,8 +1018,11 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
     await addAnthropic();
     EventUtils.sendString("3 dollars");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => /two numbers per million tokens/.test(notice()), "a wrong answer is named");
-    await until(
+    await waitUntil(
+      () => /two numbers per million tokens/.test(shownNoticeText()),
+      "a wrong answer is named",
+    );
+    await waitUntil(
       () => shown("vimma-rename") && /price in\/out/.test(renameText()),
       "and asked again",
     );
@@ -1032,10 +1030,10 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
     rename().select();
     EventUtils.sendString("3, 15");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(keyOpen, "then the key, in the window");
+    await waitUntil(keyOpen, "then the key, in the window");
     EventUtils.sendString(SECRET);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => McpHost.agentConfig?.default === "anthropic", "config.toml was written");
+    await waitUntil(() => McpHost.agentConfig?.default === "anthropic", "config.toml was written");
     const priced = found(McpHost.agentConfig?.providers.find((p) => p.name === "anthropic"));
     Assert.equal(priced.priceIn, 3, "price_in is written");
     Assert.equal(priced.priceOut, 15, "and price_out");
@@ -1043,7 +1041,7 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
       /price_in = 3\nprice_out = 15\n/.test(await IOUtils.readUTF8(path)),
       "as the provider's keys",
     );
-    await until(() => !shown("vimma-rename") && !keyOpen(), "the flow ended");
+    await waitUntil(() => !shown("vimma-rename") && !keyOpen(), "the flow ended");
     Assert.ok(
       header()[0].startsWith("anthropic · claude-sonnet-4-5 · "),
       "the conversation uses the provider just added",
@@ -1058,10 +1056,10 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
     // Another model: the same one again is a provider config.toml lists already.
     await addAnthropic("claude-haiku-4-5");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(keyOpen, "the key follows at once");
+    await waitUntil(keyOpen, "the key follows at once");
     EventUtils.sendString(SECRET);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(
+    await waitUntil(
       () => !!McpHost.agentConfig?.providers.some((p) => p.name === "anthropic-2"),
       "the second provider was written",
     );
@@ -1069,7 +1067,7 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
     Assert.ok(!("priceIn" in unpriced) && !("priceOut" in unpriced), "without prices");
     const text = await IOUtils.readUTF8(path);
     Assert.equal(text.match(/price_in/g)?.length, 1, "config.toml has only the first one's");
-    await until(
+    await waitUntil(
       () => header()[1] === "works in: agent workspace · no prices: max_cost off",
       "the header's second line ends with the note",
     );
@@ -1098,12 +1096,12 @@ addTidyTask(async function test_hosted_anthropic_provider_asks_for_its_key_befor
   try {
     await openChat();
     send(script([openStep(PAGE), { reply: "Opened it." }]));
-    await until(keyOpen, "no key yet: the window asks for it first");
+    await waitUntil(keyOpen, "no key yet: the window asks for it first");
     Assert.ok(box().textContent.includes("API key for mock-anthropic"), "naming the provider");
     Assert.ok(!requests.length, "and nothing was sent");
     EventUtils.sendString(SECRET);
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => document.activeElement === input(), "back in the input");
+    await waitUntil(() => document.activeElement === input(), "back in the input");
     Assert.ok(input().value.startsWith("SCRIPT:"), "with the task still there");
     // Storing the key picks the provider for new conversations (Behaviour 7): all of it, so
     // they keep its vision (the screenshot tool) and its prices.
@@ -1113,7 +1111,7 @@ addTidyTask(async function test_hosted_anthropic_provider_asks_for_its_key_befor
     Assert.equal(AgentChat.chosen?.priceOut, 15, "and its output price");
     EventUtils.synthesizeKey("KEY_Enter");
     await finished();
-    await until(() => logText().includes("Opened it."), "the Messages API's reply is shown");
+    await waitUntil(() => logText().includes("Opened it."), "the Messages API's reply is shown");
     Assert.ok(logText().includes("opened example.com — ran under grant"), "and the step");
     const sent = requests.filter((r) => r.path === "/anthropic/v1/messages");
     Assert.ok(sent.length >= 2, "both turns went to the Messages API");
@@ -1125,11 +1123,14 @@ addTidyTask(async function test_hosted_anthropic_provider_asks_for_its_key_befor
     // The picker shows the stored key by its last four characters and deletes it after y.
     EventUtils.synthesizeKey("KEY_Escape");
     EventUtils.synthesizeKey("m");
-    await until(() => logText().includes("key stored · ends …9f3a"), "the picker names the key");
+    await waitUntil(
+      () => logText().includes("key stored · ends …9f3a"),
+      "the picker names the key",
+    );
     EventUtils.synthesizeKey("x");
-    await until(() => shown("vimma-rename"), "it asks first");
+    await waitUntil(() => shown("vimma-rename"), "it asks first");
     EventUtils.synthesizeKey("y");
-    await until(async () => !(await AgentKeys.has(anthropic.name)), "x deleted the key");
+    await waitUntil(async () => !(await AgentKeys.has(anthropic.name)), "x deleted the key");
   } finally {
     await AgentKeys.delete(anthropic.name);
     McpHost.configureAgent(agentConfig({ default: "scripted", providers: [PROVIDER] }));
@@ -1152,7 +1153,7 @@ addTidyTask(async function test_a_key_typed_and_left_is_dropped_and_no_task_goes
     Assert.ok("refused" in sent, "a send without the provider's key is refused");
     Assert.ok(!requests.length, "and nothing reached the endpoint");
     send("hello");
-    await until(keyOpen, "the window asks for the key");
+    await waitUntil(keyOpen, "the window asks for the key");
     EventUtils.sendString("half-a-key");
     const chat = hostState().agentChat;
     chat.close();
@@ -1178,7 +1179,7 @@ addTidyTask(async function test_an_entered_key_is_never_shown_again_nor_copied_o
     await openChat();
     const chat = hostState().agentChat;
     chat.askKey(anthropic);
-    await until(keyOpen, "the key field is open");
+    await waitUntil(keyOpen, "the key field is open");
     EventUtils.sendString(SECRET);
     const field = keyField();
     // Chrome documents always get the password field's eye button (TextControlElement::
@@ -1211,13 +1212,13 @@ addTidyTask(async function test_an_entered_key_is_never_shown_again_nor_copied_o
       "neither copy nor cut takes the key out",
     );
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(async () => await AgentKeys.has(anthropic.name), "the key is stored");
+    await waitUntil(async () => await AgentKeys.has(anthropic.name), "the key is stored");
     // has() is true before Enter's work ends: the hint's decrypt and setting the conversation's
     // provider come after, and on macOS the keychain decrypt can outlast this test, so tidy()
     // deleted the conversation first and the next test failed ("no agent conversation").
-    await until(() => !chat.storing, "the store has finished");
+    await waitUntil(() => !chat.storing, "the store has finished");
     chat.askKey(anthropic);
-    await until(keyOpen, "changing it opens the field again");
+    await waitUntil(keyOpen, "changing it opens the field again");
     Assert.equal(keyField().value, "", "empty: the stored key is not filled in");
     chat.cancelKey();
   } finally {
@@ -1248,7 +1249,7 @@ addTidyTask(async function test_a_used_up_rate_is_waited_out_not_reported_as_que
   const opens = Array.from({ length: 16 }, () => openStep(PAGE));
   send(script([...opens, { reply: "all opened" }]));
   const entries = () => AgentChat.transcript(openId()).entries;
-  await until(
+  await waitUntil(
     () => entries().some((e) => /^waiting \d+ s \(rate limit\)$/.test(e.outcome ?? "")),
     "the sixteenth open waits out the open rate",
   );
@@ -1310,7 +1311,7 @@ addTidyTask(async function test_a_rate_limit_is_waited_out_as_a_step_line() {
   try {
     await openChat();
     send("hello");
-    await until(
+    await waitUntil(
       () => logText().includes("· waiting 1 s (rate limit)"),
       "the window shows the wait as a step line",
     );
@@ -1331,7 +1332,7 @@ addTidyTask(async function test_stop_during_a_rate_limit_wait_ends_the_task_at_o
   try {
     await openChat();
     send("hello");
-    await until(() => logText().includes("· waiting 100 s (rate limit)"), "the task waits");
+    await waitUntil(() => logText().includes("· waiting 100 s (rate limit)"), "the task waits");
     const before = Date.now();
     AgentChat.stop(openId());
     const result = await finished();
@@ -1349,8 +1350,6 @@ addTidyTask(async function test_stop_during_a_rate_limit_wait_ends_the_task_at_o
 // links. The entry selected is the one drawn with aria-current.
 const selectedText = () =>
   log().querySelector('.vimma-agent-chat-entry[aria-current="true"]')?.textContent ?? "";
-const noticeText = () => $("vimma-notice")?.textContent ?? "";
-
 /** Normal mode, with the last reply selected: gg, then j down to it. */
 function selectLastReply() {
   const entries = [...log().querySelectorAll(".vimma-agent-chat-entry")];
@@ -1366,25 +1365,25 @@ addTidyTask(async function test_slash_finds_and_n_N_move_until_esc() {
   const transcript = AgentChat.transcript(openId());
   for (const text of ["Oat MILK 2 €", "bread 3 €", "milk again", "eggs"]) transcript.notice(text);
   hostState().agentChat.render();
-  await until(() => logText().includes("eggs"), "the transcript is drawn");
+  await waitUntil(() => logText().includes("eggs"), "the transcript is drawn");
   EventUtils.synthesizeKey("KEY_Escape");
   // From the last entry, whatever an earlier test left selected: the next match wraps to the top.
   EventUtils.synthesizeKey("G", { shiftKey: true });
   EventUtils.synthesizeKey("/");
-  await until(() => shown("vimma-rename"), "/ asks for the text on the prompt line");
+  await waitUntil(() => shown("vimma-rename"), "/ asks for the text on the prompt line");
   EventUtils.sendString("milk");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => selectedText() === "Oat MILK 2 €", "the next entry holding it, any case");
+  await waitUntil(() => selectedText() === "Oat MILK 2 €", "the next entry holding it, any case");
   EventUtils.synthesizeKey("n");
-  await until(() => selectedText() === "milk again", "n goes to the next match");
+  await waitUntil(() => selectedText() === "milk again", "n goes to the next match");
   EventUtils.synthesizeKey("n");
-  await until(() => selectedText() === "Oat MILK 2 €", "and wraps past the last");
+  await waitUntil(() => selectedText() === "Oat MILK 2 €", "and wraps past the last");
   EventUtils.synthesizeKey("N", { shiftKey: true });
-  await until(() => selectedText() === "milk again", "N goes to the previous");
+  await waitUntil(() => selectedText() === "milk again", "N goes to the previous");
   Assert.equal(AgentChat.list().length, 1, "n started no conversation during the find");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("n");
-  await until(() => AgentChat.list().length === 2, "after Esc, n is a new conversation (V18)");
+  await waitUntil(() => AgentChat.list().length === 2, "after Esc, n is a new conversation (V18)");
 });
 
 addTidyTask(async function test_ctrl_p_and_ctrl_n_recall_the_messages_sent() {
@@ -1433,7 +1432,7 @@ addTidyTask(async function test_ctrl_j_k_n_p_move_in_the_models_and_the_conversa
   ])) {
     EventUtils.synthesizeKey("KEY_Escape");
     EventUtils.synthesizeKey(key);
-    await until(() => chat.view === view && rows().length >= 3, `${key} opens the ${view}`);
+    await waitUntil(() => chat.view === view && rows().length >= 3, `${key} opens the ${view}`);
     const at = selected();
     for (let i = 0; i < at; i++) EventUtils.synthesizeKey("k");
     Assert.equal(selected(), 0, `${view}: from the first row`);
@@ -1444,7 +1443,10 @@ addTidyTask(async function test_ctrl_j_k_n_p_move_in_the_models_and_the_conversa
     press("p", 1, `${view}: ctrl+p moves up`);
     Assert.equal(chat.view, view, `${view}: still open`);
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => document.activeElement === input(), `${view}: Esc goes back to the input`);
+    await waitUntil(
+      () => document.activeElement === input(),
+      `${view}: Esc goes back to the input`,
+    );
   }
 });
 
@@ -1453,19 +1455,19 @@ addTidyTask(async function test_Y_copies_the_final_reply_of_the_selected_task() 
   send(script([{ reply: "first **answer**" }]));
   await finished();
   send(script([{ reply: "second answer" }]));
-  await until(() => logText().includes("second answer"), "the second task replied");
+  await waitUntil(() => logText().includes("second answer"), "the second task replied");
   await finished();
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("g");
   SpecialPowers.clipboardCopyString("unchanged");
   EventUtils.synthesizeKey("Y", { shiftKey: true });
-  await until(
+  await waitUntil(
     () => SpecialPowers.getClipboardData("text/plain") === "first **answer**",
     "Y on the first task's message copies its final reply, as the model wrote it",
   );
   EventUtils.synthesizeKey("y");
-  await until(
+  await waitUntil(
     () => SpecialPowers.getClipboardData("text/plain").startsWith("SCRIPT:"),
     "y still copies the selected entry",
   );
@@ -1481,7 +1483,7 @@ addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agen
   selectLastReply();
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("x");
-  await until(() => shown("vimma-rename"), "gx asks first");
+  await waitUntil(() => shown("vimma-rename"), "gx asks first");
   Assert.ok(
     renameText().includes(`Open ${url} as this conversation's tab in the agent workspace? y/N`),
     `the whole URL is shown before it opens: ${renameText()}`,
@@ -1494,11 +1496,11 @@ addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agen
   );
   Assert.equal(agentTabs().length, 0, "nothing opened before the answer");
   EventUtils.synthesizeKey("y");
-  await until(() => agentTabs().length === 1, "y opened it in the agent workspace");
+  await waitUntil(() => agentTabs().length === 1, "y opened it in the agent workspace");
   const tab = found(agentTabs()[0]);
   Assert.equal(AgentChat.ownerOf(tab), id, "as a tab of the conversation (V19)");
-  await until(() => tab.linkedBrowser.currentURI.spec === url, "at the link's URL");
-  await until(
+  await waitUntil(() => tab.linkedBrowser.currentURI.spec === url, "at the link's URL");
+  await waitUntil(
     () => logText().includes(`you opened ${url.slice(0, 60)} from a reply`),
     "and the transcript says the user opened it",
   );
@@ -1515,8 +1517,8 @@ addTidyTask(async function test_gx_never_opens_a_javascript_or_relative_link() {
   selectLastReply();
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("x");
-  await until(
-    () => noticeText() === "agent: only http and https links open; this one is javascript:",
+  await waitUntil(
+    () => shownNoticeText() === "agent: only http and https links open; this one is javascript:",
     "a javascript: link is refused",
   );
   Assert.ok(!shown("vimma-rename"), "without a question");
@@ -1526,8 +1528,9 @@ addTidyTask(async function test_gx_never_opens_a_javascript_or_relative_link() {
   selectLastReply();
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("x");
-  await until(
-    () => noticeText() === "agent: the link is not a full web address, so it has nowhere to open",
+  await waitUntil(
+    () =>
+      shownNoticeText() === "agent: the link is not a full web address, so it has nowhere to open",
     "a relative link is refused",
   );
   Assert.equal(agentTabs().length, 0, "and no tab opened");
@@ -1542,10 +1545,10 @@ addTidyTask(async function test_gx_shows_hints_over_several_links() {
   EventUtils.synthesizeKey("x");
   const hints = () =>
     [...log().querySelectorAll(".vimma-agent-chat-hint")].map((h) => h.textContent);
-  await until(() => hints().length === 2, "a hint over each link");
+  await waitUntil(() => hints().length === 2, "a hint over each link");
   Assert.deepEqual(hints(), ["a", "s"], "labelled as page hints are");
   EventUtils.synthesizeKey("s");
-  await until(() => shown("vimma-rename"), "a label asks to open its link");
+  await waitUntil(() => shown("vimma-rename"), "a label asks to open its link");
   Assert.ok(renameText().includes("Open https://example.org/two as"), "the second one");
   Assert.equal(hints().length, 0, "and the hints went");
   EventUtils.synthesizeKey("n");
@@ -1560,7 +1563,7 @@ addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() 
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("x");
   const hints = () => log().querySelectorAll(".vimma-agent-chat-hint").length;
-  await until(() => hints() === 2, "the hints show");
+  await waitUntil(() => hints() === 2, "the hints show");
   // The transcript changes under them, as a clear from the keymap would.
   // The window's view of it is read-only; the test changes it as the conversation would.
   const transcript = /** @type {{ entries: { kind: string, text: string }[], version: number }} */ (
@@ -1573,7 +1576,7 @@ addTidyTask(async function test_hints_end_when_their_entry_changes_under_them() 
   });
   transcript.version++;
   hostState().agentChat.render();
-  await until(() => logText().includes("three"), "the new entry is drawn");
+  await waitUntil(() => logText().includes("three"), "the new entry is drawn");
   Assert.equal(hints(), 0, "with no labels from the old one");
   EventUtils.synthesizeKey("s");
   Assert.ok(!shown("vimma-rename"), "and a label picks none of the old links");

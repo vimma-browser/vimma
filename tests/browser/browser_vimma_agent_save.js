@@ -14,7 +14,7 @@
 
 /* global Client -- from head_vimma_control.js */
 /* global requests, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -57,9 +57,6 @@ const { AGENT_DEFAULTS } = ChromeUtils.importESModule(
 );
 
 const ARMING = "security.dialog_enable_delay";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 
 let quarantine = "";
 let clamDir = "";
@@ -162,12 +159,9 @@ async function withConversation(task) {
   }
 }
 
-/** The status bar's notice. */
-const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
-
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -306,7 +300,7 @@ add_task(async function a_save_stays_listed_with_the_agent_mark_after_a_restart(
   });
   /** @type {DownloadListEntry | undefined} */
   let kept;
-  await until(async () => {
+  await waitUntil(async () => {
     kept = (await history.getAll()).find((d) => d.target.path === path);
     return !!kept;
   }, "the save is in the list that a restart leaves");
@@ -366,9 +360,9 @@ add_task(async function a_no_writes_nothing() {
     Assert.equal(error?.code, "denied", "a no is a denial");
     Assert.deepEqual(await filesIn(), [], "nothing is written");
     // builtin-agent Behaviour 31: the notice names the program, the title apart, as the question.
-    await until(
-      () => notice() === 'stopped a save of "notes.md" by built-in ("Weekly groceries")',
-      `the notice names the conversation as its question does: ${notice()}`,
+    await waitUntil(
+      () => shownNoticeText() === 'stopped a save of "notes.md" by built-in ("Weekly groceries")',
+      `the notice names the conversation as its question does: ${shownNoticeText()}`,
     );
   });
 });
@@ -485,7 +479,7 @@ add_task(async function clamav_verdicts_as_a_downloads() {
     await fakeClam("error");
     pending = save(conn, state, { name: "b.txt", content: "x" });
     AgentGate.answer((await question()).id, { kind: "once" });
-    const again = await until(
+    const again = await waitUntil(
       () => AgentGate.waiting.find((w) => w.what.unscanned),
       "keeping an unscanned file is asked",
     );
@@ -520,7 +514,7 @@ add_task(async function mcp_request_shows_the_text_whole_while_the_question_wait
     EventUtils.sendString("mcp request");
     EventUtils.synthesizeKey("KEY_Enter");
     const view = () => document.getElementById("vimma-request-view");
-    await until(() => view() && !view()?.hidden, ":mcp request opens");
+    await waitUntil(() => view() && !view()?.hidden, ":mcp request opens");
     Assert.equal(
       view()?.querySelector(".vimma-request-view-body")?.textContent,
       text,
@@ -528,7 +522,7 @@ add_task(async function mcp_request_shows_the_text_whole_while_the_question_wait
     );
     Assert.equal(AgentGate.waiting[0]?.id, q.id, "the question still waits");
     EventUtils.synthesizeKey("q");
-    await until(() => view()?.hidden, "q closes it");
+    await waitUntil(() => view()?.hidden, "q closes it");
     AgentGate.answer(q.id, { kind: "deny" });
     await pending;
   });
@@ -564,11 +558,11 @@ add_task(async function a_notice_sits_above_the_mcp_request_view() {
       EventUtils.synthesizeKey(":", { shiftKey: true });
       EventUtils.sendString("mcp request");
       EventUtils.synthesizeKey("KEY_Enter");
-      await until(() => view() && !view().hidden, ":mcp request opens");
+      await waitUntil(() => view() && !view().hidden, ":mcp request opens");
       host.notice.show("a notice shown while the view is open", { ms: 60000 });
       await above("notice during the view");
       EventUtils.synthesizeKey("q");
-      await until(() => view().hidden, "q closes it");
+      await waitUntil(() => view().hidden, "q closes it");
       Assert.ok(
         !document.documentElement.hasAttribute("vimma-request-view-open"),
         "closed, the view no longer moves the notice",
@@ -626,19 +620,16 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:blank");
   const state = /** @type {HostState} */ (VimmaHost._state(window));
   try {
-    await focusContent(tab.linkedBrowser);
-    EventUtils.synthesizeKey(":", { shiftKey: true });
-    EventUtils.sendString("agent");
-    EventUtils.synthesizeKey("KEY_Enter");
+    await runCommandLine("agent");
     const input = () => document.getElementById("vimma-agent-chat-input");
-    await until(() => document.activeElement === input(), "the chat window has focus");
+    await waitUntil(() => document.activeElement === input(), "the chat window has focus");
     const text = "# Weekly groceries\n\n- oat drink 1.39\n";
     EventUtils.sendString(
       script([{ call: "vimma_save", args: { name: "list.md", content: text } }, { reply: "ok" }]),
     );
     EventUtils.synthesizeKey("KEY_Enter");
     const slot = () => document.getElementById("vimma-agent-chat-slot");
-    await until(() => slot() && !slot()?.hidden, "the save asks in the prompt slot");
+    await waitUntil(() => slot() && !slot()?.hidden, "the save asks in the prompt slot");
     Assert.ok(slot()?.textContent?.includes('wants to save a file: "list.md"'), "the question");
     // Past the arming delay, so a key would answer it if the slot took it as an answer.
     await new Promise((r) => setTimeout(r, 1200));
@@ -702,17 +693,20 @@ add_task(async function in_the_chat_window_colon_shows_the_text_and_y_saves_it()
     Assert.notEqual(colour(verb), colour(words), "not the question's");
     EventUtils.synthesizeKey(":", { shiftKey: true });
     const view = () => document.getElementById("vimma-request-view");
-    await until(() => view() && !view()?.hidden, "`:` opens the text");
+    await waitUntil(() => view() && !view()?.hidden, "`:` opens the text");
     Assert.equal(view()?.querySelector(".vimma-request-view-body")?.textContent, text, "whole");
     Assert.equal(AgentGate.waiting.length, 1, "and answers nothing");
     EventUtils.synthesizeKey("j");
     EventUtils.synthesizeKey("q");
-    await until(() => view()?.hidden, "q closes it");
+    await waitUntil(() => view()?.hidden, "q closes it");
     Assert.equal(AgentGate.waiting.length, 1, "the question still waits");
     Assert.ok(!slot()?.hidden, "in the slot");
     EventUtils.synthesizeKey("y");
-    await until(() => IOUtils.exists(PathUtils.join(quarantine, "list.md")), "y saves the file");
-    await until(
+    await waitUntil(
+      () => IOUtils.exists(PathUtils.join(quarantine, "list.md")),
+      "y saves the file",
+    );
+    await waitUntil(
       () =>
         requests.some((r) =>
           r.body?.messages.some(

@@ -36,7 +36,7 @@
 "use strict";
 
 /* global Client, tidyTask -- from head_vimma_control.js */
-/* global focusContent, contextOf -- from head.js */
+/* global focusContent, contextOf, waitUntil -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -92,9 +92,6 @@ const mainId = () =>
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -127,7 +124,7 @@ async function openAgentTab(url = RACE) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, true, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -142,7 +139,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -664,9 +661,9 @@ add_task(async function test_a_hint_click_after_the_page_was_replaced_clicks_not
   try {
     await BrowserTestUtils.withNewTab(RACE, async (browser) => {
       await focusContent(browser);
-      await until(() => VimmaHost._browserMode(browser) === "normal", "normal mode");
+      await waitUntil(() => VimmaHost._browserMode(browser) === "normal", "normal mode");
       EventUtils.synthesizeKey("f");
-      await until(() => VimmaHost._hints(window)?.hints.length, "hints are up");
+      await waitUntil(() => VimmaHost._hints(window)?.hints.length, "hints are up");
       const centre = await SpecialPowers.spawn(browser, [], () => {
         const r = /** @type {Element} */ (content.document.getElementById("go"));
         const box = r.getBoundingClientRect();

@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -56,9 +58,6 @@ function found(value) {
 const tabById = (/** @type {string} */ id) =>
   found(gBrowser.tabs.find((t) => String(t.linkedBrowser.browserId) === id));
 
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 add_task(async function setup() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
@@ -88,7 +87,7 @@ add_task(async function test_builtin_open_names_the_error_page() {
     // browser's own documentURI follows only with a later location change (AgentAct.loadError):
     // on macOS that change can still be on its way when the reply comes.
     const shownURI = () => String(tab.linkedBrowser.documentURI?.spec ?? "");
-    await until(
+    await waitUntil(
       () => shownURI().startsWith("about:neterror?e=deniedPortAccess"),
       "the load ended on Firefox's error page",
     );
@@ -121,7 +120,7 @@ add_task(async function test_mcp_open_names_the_error_page() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "load-error-agent" }, via: "example" });
   const id = c.request("agent-open", { url: FAILING, elements: true });
-  await until(() => AgentGate.waiting.length > 0, "the open asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the open asks");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "grant", minutes: null });
   const r = await c.response(id);
   Assert.ok(r.result, `the open answers: ${JSON.stringify(r.error)}`);

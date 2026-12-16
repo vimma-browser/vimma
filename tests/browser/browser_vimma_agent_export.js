@@ -13,7 +13,7 @@
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global held, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global add_setup, focusContent -- the harness and head.js */
+/* global add_setup, focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText -- the harness and head.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(
@@ -85,37 +85,27 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-/** @param {() => boolean | Promise<boolean>} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 const $ = (/** @type {string} */ id) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
 const input = () => /** @type {HTMLTextAreaElement} */ ($("vimma-agent-chat-input"));
-const notice = () => $("vimma-notice")?.textContent ?? "";
 const hostState = () => found(VimmaHost._state(window));
 const openId = () => /** @type {number} */ (hostState().agentChat.conversation);
-
-/** `:line` Enter. */
-function runCommand(/** @type {string} */ line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
 
 /** `:agent` from a page in normal mode; the window opens with its input focused. */
 async function openChat() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
-  runCommand("agent");
-  await until(isOpen, "the chat window opened");
-  await until(() => document.activeElement === input(), "its input has focus");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await runCommandLine("agent");
+  await waitUntil(isOpen, "the chat window opened");
+  await waitUntil(() => document.activeElement === input(), "its input has focus");
 }
 
 /** Sends `text` with Enter and waits for its task to end. @param {string} text */
 async function runTask(text) {
   EventUtils.sendString(text);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => {
+  await waitUntil(() => {
     const c = AgentChat.get(openId());
     return !c.running && c.last !== null;
   }, "the task ended");
@@ -135,10 +125,11 @@ async function listed(name) {
 
 /** A key in the window's normal mode, and the notice it leaves. @param {string} key */
 async function press(key, { shiftKey = false } = {}) {
-  const before = notice();
+  // Hidden first, so that a notice the key says again is not read as the one before it.
+  vimmaStateOf(window).notice.hide();
   EventUtils.synthesizeKey(key, { shiftKey });
-  await until(() => !!notice() && notice() !== before, `${key} says what it did`);
-  return notice();
+  await waitUntil(() => !!shownNoticeText(), `${key} says what it did`);
+  return shownNoticeText();
 }
 
 async function clean() {
@@ -253,19 +244,22 @@ addTidyTask(async function test_commands_and_nothing_to_export() {
   await openChat();
   EventUtils.synthesizeKey("KEY_Escape");
   await focusContent(gBrowser.selectedBrowser);
-  runCommand("agent export");
-  await until(() => notice() === "nothing to export", ":agent export with no message");
-  runCommand("agent export reply");
-  await until(() => notice() === "nothing to export" && true, "and :agent export reply");
+  await runCommandLine("agent export");
+  await waitUntil(() => shownNoticeText() === "nothing to export", ":agent export with no message");
+  await runCommandLine("agent export reply");
+  await waitUntil(
+    () => shownNoticeText() === "nothing to export" && true,
+    "and :agent export reply",
+  );
 
-  runCommand("agent");
-  await until(() => document.activeElement === input(), "the window's input has focus");
+  await runCommandLine("agent");
+  await waitUntil(() => document.activeElement === input(), "the window's input has focus");
   await runTask(script([{ reply: "First." }]));
   // A task that waits: it runs while the exports are made, and is left out.
   EventUtils.sendString(script([{ hold: true }, { reply: "Second." }]));
   EventUtils.synthesizeKey("KEY_Enter");
   // Its message is in the transcript once its key was read and the task started.
-  await until(
+  await waitUntil(
     () =>
       AgentChat.transcript(openId()).entries.some(
         (e) => e.kind === "user" && e.text.includes('"hold"'),
@@ -275,16 +269,19 @@ addTidyTask(async function test_commands_and_nothing_to_export() {
   EventUtils.synthesizeKey("KEY_Escape");
   Assert.equal(await press("e"), "this task has no reply", "e on the running task's entry");
   await focusContent(gBrowser.selectedBrowser);
-  runCommand("agent export");
-  await until(() => notice().startsWith("saved "), ":agent export saves the conversation");
+  await runCommandLine("agent export");
+  await waitUntil(
+    () => shownNoticeText().startsWith("saved "),
+    ":agent export saves the conversation",
+  );
   const [name] = await files();
   const text = await IOUtils.readUTF8(PathUtils.join(saveDir, found(name)));
   Assert.ok(text.includes("First."), "with the task that ended");
   Assert.ok(!text.includes("Second."), "without the running one");
   Assert.ok(!text.includes('"hold"'), "nor its message");
-  runCommand("agent export reply");
-  await until(
-    () => notice() === "this task has no reply",
+  await runCommandLine("agent export reply");
+  await waitUntil(
+    () => shownNoticeText() === "this task has no reply",
     ":agent export reply, the last entry's task",
   );
 });
@@ -306,7 +303,7 @@ addTidyTask(async function test_an_export_stays_listed_after_a_restart() {
   });
   /** @type {DownloadListEntry | undefined} */
   let kept;
-  await until(async () => {
+  await waitUntil(async () => {
     kept = (await history.getAll()).find((d) => d.target.path === path);
     return !!kept;
   }, "the export is in the list that a restart leaves");

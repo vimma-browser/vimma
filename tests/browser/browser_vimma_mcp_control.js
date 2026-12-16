@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -52,8 +52,6 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 /** The line, or null while there is none. */
 const line = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
@@ -67,7 +65,6 @@ const hintShown = () => {
 };
 const segment = () =>
   document.querySelector('#vimma-statusbar [data-segment="agent"]')?.textContent ?? null;
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 /** The rename prompt, or null while there is none. */
 const renamePrompt = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-rename"));
@@ -95,8 +92,8 @@ async function calmPage() {
 
 /** Wait until the line is open and armed. */
 async function armed() {
-  await until(lineOpen, "the question line opens");
-  await until(hintShown, "and arms");
+  await waitUntil(lineOpen, "the question line opens");
+  await waitUntil(hintShown, "and arms");
 }
 
 add_task(async function setup() {
@@ -131,7 +128,7 @@ add_task(async function test_a_window_not_in_front_gets_attention_and_a_notifica
     });
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
     const read = c.request("agent-read", { tab: String(tab.linkedBrowser.browserId) });
-    await until(() => alerts.length === 1, "one desktop notification");
+    await waitUntil(() => alerts.length === 1, "one desktop notification");
     Assert.equal(attention, 1, "and the window is marked urgent once");
     const [title, text, actions] = alerts[0].split("\n");
     Assert.equal(title, "Vimma", "from Vimma");
@@ -139,7 +136,7 @@ add_task(async function test_a_window_not_in_front_gets_attention_and_a_notifica
     Assert.ok(!/example\.com|https?:/.test(alerts[0]), "never a URL");
     Assert.equal(actions, "0", "and no buttons");
     Assert.ok(!lineOpen(), "the line does not open in a window that is not in front");
-    await until(() => segment() === "◇ agent 1?", "it waits there");
+    await waitUntil(() => segment() === "◇ agent 1?", "it waits there");
     c.close();
     // Closed while it waits: the request gets no reply, and take ends with null.
     await c.take((m) => m.type === "response" && m.id === read);
@@ -221,12 +218,12 @@ add_task(async function test_full_control_asks_while_mcp_is_on() {
   const no = await refused.reply;
   Assert.equal(no?.error?.code, "denied", "n refuses it");
   Assert.equal(no?.error?.reason, "user", "as the user's no");
-  await until(() => refused.c.closed, "and closes it");
+  await waitUntil(() => refused.c.closed, "and closes it");
   Assert.equal(AgentGate.grants().length, 0, "nothing is remembered");
 
   await calmPage();
   const again = await fullHandshake();
-  await until(lineOpen, "the next new connection asks again");
+  await waitUntil(lineOpen, "the next new connection asks again");
   EventUtils.synthesizeKey("KEY_Escape");
   await new Promise((r) => setTimeout(r, 150));
   EventUtils.synthesizeKey("KEY_Escape");
@@ -237,11 +234,8 @@ add_task(async function test_full_control_asks_while_mcp_is_on() {
 add_task(async function test_control_on_minutes_turns_itself_off() {
   Services.prefs.setIntPref(ARMING, 100);
   await setSwitches({});
-  await focusContent(gBrowser.selectedBrowser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("control on 15");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await runCommandLine("control on 15");
+  await waitUntil(
     () => renamePrompt() && !(/** @type {HTMLElement} */ (renamePrompt()).hidden),
     ":control on asks",
   );
@@ -252,14 +246,14 @@ add_task(async function test_control_on_minutes_turns_itself_off() {
     "naming the minutes",
   );
   EventUtils.synthesizeKey("y");
-  await until(() => Services.prefs.getBoolPref(CONTROL, false), "y turns full control on");
+  await waitUntil(() => Services.prefs.getBoolPref(CONTROL, false), "y turns full control on");
   const until15 = Number(Services.prefs.getStringPref(CONTROL_UNTIL_PREF, "0"));
   Assert.ok(Math.abs(until15 - (Date.now() + 900_000)) < 30_000, "for 15 minutes, in ms");
-  await until(() => noticeText().startsWith("full control on, 15m left"), "and says so");
+  await waitUntil(() => shownNoticeText().startsWith("full control on, 15m left"), "and says so");
 
   // The end time comes closer: control goes off when it passes.
   Services.prefs.setStringPref(CONTROL_UNTIL_PREF, String(Date.now() + 1000));
-  await until(() => !Services.prefs.getBoolPref(CONTROL, true), "off when the time is up");
+  await waitUntil(() => !Services.prefs.getBoolPref(CONTROL, true), "off when the time is up");
   Assert.ok(!Services.prefs.prefHasUserValue(CONTROL_UNTIL_PREF), "and the end time is gone");
 
   // A restart after the end time: off at startup.
@@ -281,15 +275,10 @@ add_task(async function test_control_on_minutes_turns_itself_off() {
 
   Services.prefs.setBoolPref(CONTROL, true);
   Services.prefs.setStringPref(CONTROL_UNTIL_PREF, String(Date.now() + 600_000 - 1000));
-  await focusContent(gBrowser.selectedBrowser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("mcp");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().includes("full control on, 10m left"), ":mcp shows it");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("control off");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !Services.prefs.getBoolPref(CONTROL, true), ":control off, at once");
+  await runCommandLine("mcp");
+  await waitUntil(() => shownNoticeText().includes("full control on, 10m left"), ":mcp shows it");
+  await runCommandLine("control off");
+  await waitUntil(() => !Services.prefs.getBoolPref(CONTROL, true), ":control off, at once");
   Assert.ok(!Services.prefs.prefHasUserValue(CONTROL_UNTIL_PREF), "with its end time");
   await setSwitches({});
 });
@@ -297,17 +286,14 @@ add_task(async function test_control_on_minutes_turns_itself_off() {
 add_task(async function test_control_on_says_it_reaches_beyond_agent_while_mcp_is_on() {
   Services.prefs.setIntPref(ARMING, 100);
   const question = async () => {
-    await focusContent(gBrowser.selectedBrowser);
-    EventUtils.synthesizeKey(":", { shiftKey: true });
-    EventUtils.sendString("control on 15");
-    EventUtils.synthesizeKey("KEY_Enter");
-    await until(
+    await runCommandLine("control on 15");
+    await waitUntil(
       () => renamePrompt() && !(/** @type {HTMLElement} */ (renamePrompt()).hidden),
       ":control on asks",
     );
     const said = /** @type {HTMLElement} */ (renamePrompt()).textContent;
     EventUtils.synthesizeKey("n");
-    await until(() => /** @type {HTMLElement} */ (renamePrompt()).hidden, "n closes it");
+    await waitUntil(() => /** @type {HTMLElement} */ (renamePrompt()).hidden, "n closes it");
     Assert.ok(!Services.prefs.getBoolPref(CONTROL, false), "and leaves full control off");
     return said;
   };
@@ -331,18 +317,15 @@ add_task(async function test_control_on_says_it_reaches_beyond_agent_while_mcp_i
 
   // MCP goes on while the MCP-off question is open: its yes would be to a question that no
   // longer says what full control gives away, so it turns nothing on.
-  await focusContent(gBrowser.selectedBrowser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("control on 15");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(
+  await runCommandLine("control on 15");
+  await waitUntil(
     () => renamePrompt() && !(/** @type {HTMLElement} */ (renamePrompt()).hidden),
     ":control on asks",
   );
   await setSwitches({ mcp: true });
   await new Promise((r) => setTimeout(r, 150));
   EventUtils.synthesizeKey("y");
-  await until(() => noticeText().includes("run :control on again"), "the yes says why");
+  await waitUntil(() => shownNoticeText().includes("run :control on again"), "the yes says why");
   Assert.ok(!Services.prefs.getBoolPref(CONTROL, false), "and full control stays off");
   await setSwitches({});
 });

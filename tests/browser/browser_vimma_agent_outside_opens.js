@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
 );
@@ -64,9 +66,6 @@ const activeName = (win = window) =>
  */
 const addWorkspace = (w) => /** @type {ContainedWorkspace} */ (WorkspaceStore.addWorkspace(w));
 
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
-
 /**
  * Resolves with the next tab opened in `win`.
  * @param {BrowserWindow} [win]
@@ -104,9 +103,9 @@ add_task(async function setup() {
 /** Shows oo-home, then the agent workspace with one agent tab selected. */
 async function inAgentAfterHome() {
   ww().switchTo({ id: home.id });
-  await until(() => activeName() === "oo-home", "oo-home is shown");
+  await waitUntil(() => activeName() === "oo-home", "oo-home is shown");
   ww().switchTo({ id: agent().id });
-  await until(() => activeName() === agent().name, "the agent workspace is shown");
+  await waitUntil(() => activeName() === agent().name, "the agent workspace is shown");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/?agent");
   Assert.equal(tab.userContextId, agent().userContextId, "ctrl+t-like opens there stay there");
   return tab;
@@ -147,7 +146,7 @@ add_task(async function an_external_link_opens_in_the_last_normal_workspace_and_
   const tab = await opened;
   Assert.notEqual(tab.userContextId, agent().userContextId, "never the agent container");
   Assert.equal(tab.userContextId, home.userContextId, "the last workspace used: oo-home");
-  await until(() => activeName() === "oo-home", "the foreground open switches to oo-home");
+  await waitUntil(() => activeName() === "oo-home", "the foreground open switches to oo-home");
   Assert.equal(gBrowser.selectedTab, tab, "and shows the link");
   tidy();
 });
@@ -172,7 +171,7 @@ add_task(async function browser_dom_window_external_opens_skip_the_agent_contain
 
   // "Open links from other apps in the current tab": never into the selected agent tab.
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === agentTab, "the agent tab is selected again");
+  await waitUntil(() => gBrowser.selectedTab === agentTab, "the agent tab is selected again");
   opened = nextTab();
   window.browserDOMWindow.openURI(
     Services.io.newURI(LOGIN),
@@ -211,7 +210,7 @@ add_task(async function a_guess_for_another_workspace_still_counts() {
   const other = addWorkspace({ name: "oo-other", color: "red", icon: "circle" });
   const second = await BrowserTestUtils.openNewBrowserWindow();
   ww(second).switchTo({ id: other.id });
-  await until(() => activeName(second) === "oo-other", "the second window shows oo-other");
+  await waitUntil(() => activeName(second) === "oo-other", "the second window shows oo-other");
   for (const n of [1, 2]) {
     await BrowserTestUtils.openNewForegroundTab(second.gBrowser, `https://example.org/?other-${n}`);
   }
@@ -416,7 +415,7 @@ add_task(async function an_app_routed_tabs_names_never_pick_the_agent_workspace(
     await inAgentAfterHome();
     const tab = await fromPrograms("testapp", LOGIN);
     Assert.equal(tab.userContextId, home.userContextId, "the app rule places it in oo-home");
-    await until(
+    await waitUntil(
       () => WorkspaceRouter.matchTab(tab)?.workspace.name === "oo-home",
       "the tab keeps its names on its host",
     );
@@ -448,7 +447,7 @@ add_task(async function about_vimma_marks_an_agent_rule_and_an_agent_default() {
   WorkspaceRouter.setDefaultWorkspace(agent().name);
   try {
     const about = await BrowserTestUtils.openNewForegroundTab(gBrowser, "about:vimma");
-    await until(
+    await waitUntil(
       () => about.linkedBrowser.contentDocument?.documentElement?.dataset.ready === "true",
       "about:vimma rendered",
     );
@@ -490,10 +489,10 @@ add_task(async function a_control_socket_open_skips_the_agent_container() {
   VimmaControl._commands.open({ url: LOGIN });
   let tab = await opened;
   Assert.equal(tab.userContextId, home.userContextId, "`open`: a new tab in oo-home");
-  await until(() => activeName() === "oo-home", "the window switches to oo-home");
+  await waitUntil(() => activeName() === "oo-home", "the window switches to oo-home");
 
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === agentTab, "the agent tab is selected again");
+  await waitUntil(() => gBrowser.selectedTab === agentTab, "the agent tab is selected again");
   opened = nextTab();
   VimmaControl._commands.open({ url: LOGIN, where: "current" });
   tab = await opened;
@@ -533,7 +532,7 @@ add_task(async function a_new_windows_first_tab_and_the_startup_cache_skip_the_a
 
 add_task(async function with_no_normal_workspace_used_yet_the_first_one_is_taken() {
   ww().switchTo({ id: agent().id });
-  await until(() => activeName() === agent().name, "the agent workspace is shown");
+  await waitUntil(() => activeName() === agent().name, "the agent workspace is shown");
   WorkspaceStore._forgetLastUserWorkspaceForTesting();
   Services.prefs.clearUserPref(STARTUP_PREF);
   const opened = nextTab();
@@ -576,7 +575,7 @@ add_task(async function the_agent_workspace_is_known_before_config_toml_names_it
     Assert.ok(!WorkspaceStore.isAgentContainer(home.userContextId), "oo-home does not");
     for (const ws of [bots, robots]) {
       ww().switchTo({ id: ws.id });
-      await until(() => activeName() === ws.name, `${ws.name} is shown`);
+      await waitUntil(() => activeName() === ws.name, `${ws.name} is shown`);
       pretend();
       Assert.equal(
         WorkspaceStore.nonAgentUserContextId(window),
@@ -607,7 +606,7 @@ add_task(async function config_toml_naming_the_agent_workspace_retires_the_recor
     Assert.ok(WorkspaceStore.isAgentContainer(old.userContextId), "recorded: the agent's");
     await SpecialPowers.pushPrefEnv({ set: [["vimma.config.path", file]] });
     await ConfigHost.reload();
-    await until(
+    await waitUntil(
       () => !WorkspaceStore.isAgentContainer(old.userContextId),
       "after config.toml is applied, only the named agent workspace counts",
     );

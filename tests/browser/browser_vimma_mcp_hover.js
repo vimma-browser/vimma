@@ -11,7 +11,7 @@
 "use strict";
 
 /* global Client, tidyTask -- from head_vimma_control.js */
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 /* global XULBrowserWindow -- a browser window global (browser.js) */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global InspectorUtils -- chrome-only, in the content task's scope too */
@@ -65,9 +65,6 @@ const mainId = () =>
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -99,7 +96,7 @@ async function openAgentTab(url = PAGE) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -114,7 +111,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -326,7 +323,10 @@ addTidyTask(async function test_agent_hover_is_a_separate_message() {
   Assert.ok(framed["Framed row"], "the framed row is listed");
   const r = await call(c, "agent-hover", { tab: idOf(tab), label: framed["Framed row"].label });
   Assert.ok(r.ok, "vimma_hover in a frame runs");
-  await until(async () => (await hovered(tab, "frame")).locked, "the <iframe> element is locked");
+  await waitUntil(
+    async () => (await hovered(tab, "frame")).locked,
+    "the <iframe> element is locked",
+  );
   Assert.equal((await hovered(tab, "row1")).locked, false, "nothing else of the top page is");
   const inner = await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     SpecialPowers.spawn(content.document.getElementById("frame"), [], () =>
@@ -335,7 +335,7 @@ addTidyTask(async function test_agent_hover_is_a_separate_message() {
   );
   Assert.ok(inner, "the framed row is hovered");
   await call(c, "agent-hover", { tab: idOf(tab), release: true });
-  await until(async () => !(await hovered(tab, "frame")).locked, "the release unlocks it");
+  await waitUntil(async () => !(await hovered(tab, "frame")).locked, "the release unlocks it");
 });
 
 addTidyTask(async function test_agent_hover_in_use() {
@@ -347,19 +347,19 @@ addTidyTask(async function test_agent_hover_in_use() {
   Assert.ok(r.ok, "vimma_hover runs");
   // The user brings the tab to the front and starts using it: the agent's hover goes.
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("j");
-  await until(async () => !(await hovered(tab, "row1")).locked, "the user's key releases it");
+  await waitUntil(async () => !(await hovered(tab, "row1")).locked, "the user's key releases it");
   Assert.equal(HoverOps.status(tab.linkedBrowser), null, "and chrome lets it go");
   await BrowserTestUtils.synthesizeMouseAtCenter("#field", {}, tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
   r = await c.call("agent-hover", { tab: idOf(tab), label: by.Random.label });
   Assert.equal(r.error?.reason, "in-use", "a tab the user types in is denied (F27)");
   Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   Assert.equal((await hovered(tab, "row2")).matches, false, "nothing was hovered");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   ww().switchTo({ id: mainId() });
 });
 
@@ -410,7 +410,7 @@ addTidyTask(async function test_agent_hover_release() {
   // A navigation into the back-forward cache, and back: no lock left.
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, OTHER);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, OTHER);
-  await until(() => HoverOps.status(tab.linkedBrowser) === null, "the navigation releases it");
+  await waitUntil(() => HoverOps.status(tab.linkedBrowser) === null, "the navigation releases it");
   const shown = BrowserTestUtils.waitForContentEvent(tab.linkedBrowser, "pageshow");
   tab.linkedBrowser.goBack();
   await shown;
@@ -424,7 +424,10 @@ addTidyTask(async function test_agent_hover_release() {
   r = await call(c, "agent-hover", { tab: idOf(tab), label: fresh.General.label });
   Assert.ok(r.ok, "hovered again");
   c.close();
-  await until(async () => !(await hovered(tab, "row1")).locked, "the connection's end releases it");
+  await waitUntil(
+    async () => !(await hovered(tab, "row1")).locked,
+    "the connection's end releases it",
+  );
   Assert.equal(HoverOps.status(tab.linkedBrowser), null, "and chrome lets it go");
 });
 
