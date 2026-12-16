@@ -221,9 +221,12 @@ describe("rawUpdatesCheck", () => {
     [cfg("[updates]", "whats_new = [{ check = false }]"), null],
     [cfg("[updates]", "whats_new = false", "chekc = false"), null],
     [cfg("[updates]", "whats_nwe = false"), null],
-  ])("%j reads as %j", (text, expected) => {
-    expect(rawUpdatesCheck(text)).toBe(expected);
-  });
+  ])(
+    "a boolean release_notes or whats_new alone says nothing about check: %j reads as %j",
+    (text, expected) => {
+      expect(rawUpdatesCheck(text)).toBe(expected);
+    },
+  );
 });
 
 describe("[updates] release_notes (docs/specs/whats-new.md, decision 17)", () => {

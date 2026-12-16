@@ -1932,9 +1932,9 @@ function strayCheck(value: unknown): boolean {
  * (docs/specs/m6a-updater.md decision 31): a boolean; "missing" when the TOML parses and says
  * nothing about it; null when it cannot be read (the TOML does not parse, `updates` is not a
  * table, `check` is not a boolean, `[updates]` has a key other than a boolean `release_notes` or
- * `whats_new` but no `check`, such as a misspelt `chekc = false`, the file has a top-level key no section is named, such as
- * `[update]`, or a boolean `check` sits in another table), since the file may then mean
- * `check = false`.
+ * `whats_new` but no `check`, such as a misspelt `chekc = false`, the file has a top-level key
+ * no section is named, such as `[update]`, or a boolean `check` sits in another table), since
+ * the file may then mean `check = false`.
  */
 export function rawUpdatesCheck(text: string): boolean | "missing" | null {
   const parsed = parseToml(text, { integersAsBigInt: true });
