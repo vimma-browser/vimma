@@ -313,7 +313,7 @@ text that pages, add-ons and bookmarks choose.
   They listen through `focus` listeners on the window and on the page, and through the tab
   line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, which carry no
   page content; a page removes the window's when it unloads, and moves them to the window its tab
-  is moved to. The page listens for `scroll`,
+  is moved to at the next focus, state or tab-line event there. The page listens for `scroll`,
   `popstate` and `input` (the practice field's text, read for its check and never stored or
   sent); it marks its own history entries with
   `history.replaceState` to tell going back from following a link. Every part of a lesson's text

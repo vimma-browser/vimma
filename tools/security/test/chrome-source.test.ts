@@ -501,7 +501,9 @@ describe("chrome code", () => {
     expect(code).toContain(
       'const TAB_EVENTS = ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabShow", "TabHide"];',
     );
-    expect(code.match(/addEventListener\(type,/g)?.length, "only TAB_EVENTS is walked").toBe(1);
+    expect(code.match(/addEventListener\(\s*type\s*,/g)?.length, "only TAB_EVENTS is walked").toBe(
+      1,
+    );
     expect(code).toContain("for (const type of TAB_EVENTS) strip.addEventListener(type, look);");
     // Of the browser window the module reads only the focus, the selected tab's browser, and the
     // tabs its tab line shows (their browsers' ids, and whether the tutorial's is hidden), named
@@ -524,6 +526,39 @@ describe("chrome code", () => {
         `Tutor.sys.mts reads ${read} of the browser window`,
       ).toContain(read);
     }
+    // The tabs are read through these names only, and of each only what names no page: whether
+    // the tutorial's tab is hidden, a tab's browser, a browser's id, and the tab line's listeners.
+    const aliasReads = new Set(
+      [...code.matchAll(/\b(tab|t|b|strip)\??\.([\w.?]+)/g)].map(
+        (m) => `${m[1]}.${m[2]?.replace(/\?/g, "")}`,
+      ),
+    );
+    for (const read of aliasReads) {
+      expect(
+        [
+          "tab.hidden",
+          "t.linkedBrowser",
+          "b.browserId",
+          "strip.addEventListener",
+          "strip.removeEventListener",
+        ],
+        `Tutor.sys.mts reads ${read}`,
+      ).toContain(read);
+    }
+    expect(code, "Tutor.sys.mts reads no page's address, title or document").not.toMatch(
+      /ownerGlobal|docShell|currentURI|documentURI|contentTitle|contentDocument|\.label\b|\.title\b/,
+    );
+    // VimmaHost.keyList hands over two flags, and the module passes on only those.
+    expect(code).toContain("const { open, filtered } = VimmaHost.keyList(top);");
+    expect(code).toContain('return [{ kind: "keylist", open, filtered }];');
+    const vimmaHost = readFileSync(
+      join(ROOT, "src/browser/base/content/vimma/host/VimmaHost.sys.mts"),
+      "utf8",
+    );
+    expect(vimmaHost).toContain(
+      "keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {",
+    );
+    expect(vimmaHost).toContain("return { open: !!help?.isOpen, filtered: !!help?.filtered };");
     expect(host, "Services.prefs is never kept under another name").not.toMatch(
       /=\s*Services\.prefs\b(?!\.)/,
     );
