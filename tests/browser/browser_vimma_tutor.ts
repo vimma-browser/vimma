@@ -37,24 +37,21 @@ const OPENED = "vimma.tutor.opened";
 const PAGE = "about:vimma-tutor";
 const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-tutor";
 
-/** @param {MozTabbrowserTab} t */
-const isPage = (t) => t.linkedBrowser.currentURI.specIgnoringRef === PAGE;
-/** @param {Window} [win] */
-const pageTabs = (win = window) =>
-  [.../** @type {BrowserWindow} */ (win).gBrowser.tabs].filter(isPage);
+const isPage = (t: MozTabbrowserTab) => t.linkedBrowser.currentURI.specIgnoringRef === PAGE;
+const pageTabs = (win: BrowserWindow = window as BrowserWindow) =>
+  [...win.gBrowser.tabs].filter(isPage);
 
 /**
  * The page's document once it has drawn. It loads in the parent process, so the browser has
  * its document.
- * @param {MozTabbrowserTab} tab
  */
-async function pageOf(tab) {
+async function pageOf(tab: MozTabbrowserTab) {
   const browser = tab.linkedBrowser;
   await waitUntil(
     () => isPage(tab) && browser.contentDocument?.documentElement?.dataset.ready === "true",
     "the tutorial drew its lessons",
   );
-  return /** @type {Document} */ (browser.contentDocument);
+  return browser.contentDocument as Document;
 }
 
 /** The focused window's state, checked against the protocol as the server sends it. */
@@ -68,18 +65,17 @@ function state() {
   return result;
 }
 
-/** @param {Document} doc */
-const ticked = (doc) => (doc.documentElement.dataset.ticked ?? "").split(" ").filter(Boolean);
+const ticked = (doc: Document) =>
+  (doc.documentElement.dataset.ticked ?? "").split(" ").filter(Boolean);
 
 /**
  * The lesson whose heading is nearest the top of the page's view.
- * @param {Document} doc
  */
-function lessonInView(doc) {
-  const win = /** @type {Window} */ (doc.defaultView);
-  const top = (/** @type {Element} */ el) => Math.abs(el.getBoundingClientRect().top);
+function lessonInView(doc: Document) {
+  const win = doc.defaultView as Window;
+  const top = (el: Element) => Math.abs(el.getBoundingClientRect().top);
   const sections = [...doc.querySelectorAll("section[data-lesson]")];
-  const contents = /** @type {Element} */ (doc.getElementById("tutor-contents"));
+  const contents = doc.getElementById("tutor-contents") as Element;
   if (win.scrollY === 0) return "contents";
   const near = sections.sort((a, b) => top(a) - top(b))[0];
   return near && top(near) < top(contents) ? near.getAttribute("data-lesson") : "contents";
@@ -89,10 +85,9 @@ function lessonInView(doc) {
 async function helpShowsTutor() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("?", { shiftKey: true });
-  const help = () =>
-    /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
+  const help = () => document.getElementById("vimma-help") as HTMLDialogElement | null;
   await waitUntil(() => help()?.open, "the help overlay opens");
-  const row = /** @type {HTMLElement | null} */ (help()?.querySelector('[data-action="tutor"]'));
+  const row = help()?.querySelector('[data-action="tutor"]') as HTMLElement | null | undefined;
   const shown = !!row && BrowserTestUtils.isVisible(row);
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => !help()?.open, "the help overlay closes");
@@ -100,7 +95,7 @@ async function helpShowsTutor() {
 }
 
 /** The command line's completions for what is typed, then the line closed. */
-async function completionsOf(/** @type {string} */ typed) {
+async function completionsOf(typed: string) {
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString(typed);
   const names = () =>
@@ -117,7 +112,7 @@ async function completionsOf(/** @type {string} */ typed) {
 /** Back to one tab, the progress forgotten. */
 function tidy() {
   while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
+    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
   }
   Services.prefs.clearUserPref(DONE);
   Services.prefs.clearUserPref(OPENED);
@@ -125,7 +120,6 @@ function tidy() {
 
 /**
  * Opens the page with `:tutor` from a fresh tab and returns it, drawn and with focus.
- * @param {string} [line]
  */
 async function openTutor(line = "tutor") {
   await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
@@ -182,7 +176,7 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
       8,
       "it names the eight lessons",
     );
-    const lesson = /** @type {HTMLElement} */ (doc.getElementById("lesson-1"));
+    const lesson = doc.getElementById("lesson-1") as HTMLElement;
     Assert.equal(lesson.getAttribute("aria-labelledby"), "lesson-1-title", "a region, named");
     Assert.stringContains(lesson.textContent ?? "", "Move through a page from the keyboard.");
     Assert.equal(
@@ -219,11 +213,11 @@ add_task(async function the_page_listens_for_no_key_and_runs_no_host_command() {
   await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { doc } = await openTutor();
-    const win = /** @type {Window} */ (doc.defaultView);
+    const win = doc.defaultView as Window;
     const targets = [win, doc, doc.documentElement, doc.body];
     for (const target of targets) {
       const keys = Services.els
-        .getListenerInfoFor(/** @type {EventTarget} */ (target))
+        .getListenerInfoFor(target as EventTarget)
         .filter((l) => /^key/.test(l.type));
       Assert.deepEqual(
         keys.map((l) => l.type),
@@ -247,13 +241,13 @@ add_task(async function scrolling_to_the_bottom_and_back_ticks_lesson_one() {
   await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
   try {
     const { doc } = await openTutor();
-    const announce = /** @type {HTMLElement} */ (doc.getElementById("tutor-announce"));
+    const announce = doc.getElementById("tutor-announce") as HTMLElement;
     Assert.equal(announce.getAttribute("role"), "status", "ticks are announced politely");
     let said = 0;
-    const watch = new /** @type {Window} */ (doc.defaultView).MutationObserver(() => said++);
+    const watch = new (doc.defaultView as Window).MutationObserver(() => said++);
     watch.observe(announce, { childList: true, characterData: true, subtree: true });
-    const step = (/** @type {string} */ id) =>
-      /** @type {HTMLElement} */ (doc.querySelector(`#lesson-1 [data-step="${id}"] .tutor-done`));
+    const step = (id: string) =>
+      doc.querySelector(`#lesson-1 [data-step="${id}"] .tutor-done`) as HTMLElement;
     Assert.ok(!BrowserTestUtils.isVisible(step("bottom")), "no tick before the practice");
 
     EventUtils.synthesizeKey("G", { shiftKey: true });
@@ -276,9 +270,7 @@ add_task(async function scrolling_to_the_bottom_and_back_ticks_lesson_one() {
     await waitUntil(() => Services.prefs.getStringPref(DONE, "") === "1", "lesson 1 is finished");
     Assert.ok(
       BrowserTestUtils.isVisible(
-        /** @type {HTMLElement} */ (
-          doc.querySelector('#tutor-contents li[data-lesson="1"] .tutor-done')
-        ),
+        doc.querySelector('#tutor-contents li[data-lesson="1"] .tutor-done') as HTMLElement,
       ),
       "the contents list marks lesson 1 done",
     );
@@ -297,9 +289,7 @@ add_task(async function progress_is_kept_across_a_reopen() {
     const { doc } = await openTutor();
     Assert.ok(
       BrowserTestUtils.isVisible(
-        /** @type {HTMLElement} */ (
-          doc.querySelector('#tutor-contents li[data-lesson="1"] .tutor-done')
-        ),
+        doc.querySelector('#tutor-contents li[data-lesson="1"] .tutor-done') as HTMLElement,
       ),
       "lesson 1 shows done from the pref",
     );
@@ -385,11 +375,13 @@ add_task(async function a_private_window_reads_and_writes_no_progress() {
 
 add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_came_from() {
   await SpecialPowers.pushPrefEnv({ set: [[FEATURE, true]] });
-  const ww = /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
-  const agent = /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
-  const home = /** @type {ContainedWorkspace} */ (
-    WorkspaceStore.addWorkspace({ name: "tutor-home", color: "green", icon: "tree" })
-  );
+  const ww = WindowWorkspaces.get(window) as LiveWorkspaces;
+  const agent = WorkspaceStore.agent as ContainedWorkspace;
+  const home = WorkspaceStore.addWorkspace({
+    name: "tutor-home",
+    color: "green",
+    icon: "tree",
+  }) as ContainedWorkspace;
   try {
     ww.switchTo({ id: home.id });
     await waitUntil(() => ww.model.active === home.id, "tutor-home is shown");
@@ -408,7 +400,7 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
     );
   } finally {
     ww.switchTo({
-      id: /** @type {ContainedWorkspace} */ (WorkspaceStore.definitions.workspaces[0]).id,
+      id: (WorkspaceStore.definitions.workspaces[0] as ContainedWorkspace).id,
     });
     tidy();
     await WorkspaceStore.deleteWorkspace(home.id, { confirmed: true });
@@ -449,23 +441,23 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
 
     // A web page that frames it gets no tutorial in the frame.
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
-    const framed = await SpecialPowers.spawn(tab.linkedBrowser, [PAGE], async (page) => {
+    await SpecialPowers.spawn(tab.linkedBrowser, [PAGE], async (page) => {
       const frame = content.document.createElement("iframe");
       frame.src = page;
       content.document.body.append(frame);
-      // A blocked load leaves the frame on its initial about:blank, which never fires `load`
-      // for the tutorial; give it time to have loaded, then look.
+      // A refused load leaves the frame on its initial about:blank and fires no load for the
+      // tutorial; give a load time to have happened.
       await new Promise((resolve) => content.setTimeout(resolve, 1000));
-      let href;
-      try {
-        href = frame.contentWindow?.location.href ?? "";
-      } catch {
-        href = "cross-origin";
-      }
-      return { href, title: frame.contentDocument?.title ?? null };
     });
-    Assert.notEqual(framed.title, "Vimma tutorial", "the frame shows no tutorial");
-    Assert.ok(!framed.href.startsWith(PAGE), `the frame did not load the page (${framed.href})`);
+    // Read from the parent, which sees the frame's document whatever its origin.
+    const frames = tab.linkedBrowser.browsingContext?.children ?? [];
+    Assert.equal(frames.length, 1, "the page made its frame");
+    const shown = frames[0]?.currentURI?.spec ?? "";
+    Assert.ok(!shown.startsWith(PAGE), `the frame did not load the tutorial (${shown})`);
+    Assert.ok(
+      !frames.some((f) => f.currentWindowGlobal?.documentPrincipal?.isSystemPrincipal),
+      "no frame of the web page has the system principal",
+    );
 
     const open = validateMessage({
       type: "request",

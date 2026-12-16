@@ -132,7 +132,7 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`setup is the screen drawn, as a fixed word, or null`](../../packages/vimma-core/test/control.test.ts),
   [`test_state_reports_the_setup_screen`](../../tests/browser/browser_vimma_state_waits.js),
   [`tutor is the lessons done and the steps ticked, from closed lists, or null`](../../packages/vimma-core/test/control.test.ts),
-  [`scrolling_to_the_bottom_and_back_ticks_lesson_one`](../../tests/browser/browser_vimma_tutor.js)
+  [`scrolling_to_the_bottom_and_back_ticks_lesson_one`](../../tests/browser/browser_vimma_tutor.ts)
 - S10. `open` **must** load only http, https, file and about URLs of at most 64 KiB, checked by
   the server itself, never only by the client.
   [`test_server_checks_the_scheme_itself`](../../tests/browser/browser_vimma_control.js),

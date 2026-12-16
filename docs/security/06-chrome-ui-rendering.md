@@ -304,9 +304,9 @@ text that pages, add-ons and bookmarks choose.
   part of a lesson's text is set as text, split by core's `textParts`. `state.tutor` carries
   lesson numbers and step ids from the lesson table only (S9).
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
-  [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.js),
-  [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.js),
-  [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.js),
-  [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.js),
-  [`with_the_feature_off_there_is_no_command_page_or_row`](../../tests/browser/browser_vimma_tutor.js),
-  [`turning_the_pref_off_unregisters_the_page`](../../tests/browser/browser_vimma_tutor.js)
+  [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
+  [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),
+  [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.ts),
+  [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),
+  [`with_the_feature_off_there_is_no_command_page_or_row`](../../tests/browser/browser_vimma_tutor.ts),
+  [`turning_the_pref_off_unregisters_the_page`](../../tests/browser/browser_vimma_tutor.ts)
