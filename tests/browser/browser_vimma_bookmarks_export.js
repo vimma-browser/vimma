@@ -11,6 +11,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 // Each question waits out its 1 s key settle, and the file holds many of them.
@@ -46,20 +47,8 @@ const SECOND = "export two";
  *   children?: Node[] }} Node
  */
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
-
-/** The notice shown now: a hidden one keeps its last text, which an earlier task may have left. */
-const noticeText = () => {
-  const el = document.getElementById("vimma-notice");
-  return el?.matches(":popover-open") ? (el.textContent ?? "") : "";
-};
 const promptEl = () => document.getElementById("vimma-rename");
 const promptOpen = () => !!promptEl() && !(/** @type {HTMLElement} */ (promptEl()).hidden);
-const promptText = () =>
-  promptEl()?.querySelector(".vimma-cmdline-prompt")?.textContent?.trim() ?? "";
 const cmdInput = () =>
   /** @type {HTMLInputElement} */ (document.querySelector("#vimma-cmdline input"));
 const options = () => [...document.querySelectorAll("#vimma-cmdline [role=option]")];
@@ -78,15 +67,9 @@ function activeName() {
 /** Opens the command line and types `line` without running it. */
 async function typeCommand(/** @type {string} */ line) {
   await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   EventUtils.synthesizeKey(":", { shiftKey: true });
   EventUtils.sendString(line);
-}
-
-/** Runs `:line` in the selected tab. */
-async function runCommand(/** @type {string} */ line) {
-  await typeCommand(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 /**
@@ -112,9 +95,9 @@ async function sh(/** @type {string} */ name, /** @type {string[]} */ args) {
  * @param {string} msg
  */
 async function untilWritten(msg) {
-  await until(() => noticeText().startsWith("bookmarks.toml written"), msg);
+  await waitUntil(() => shownNoticeText().startsWith("bookmarks.toml written"), msg);
   const shown = `view-source:${PathUtils.toFileURI(bookmarksFile)}`;
-  await until(
+  await waitUntil(
     () =>
       gBrowser.selectedBrowser.currentURI.spec === shown &&
       !gBrowser.selectedBrowser.webProgress?.isLoadingDocument,
@@ -124,8 +107,8 @@ async function untilWritten(msg) {
 
 /** `:bookmarks export!`, then `y` once the question takes keys; waits for its notice. */
 async function exportBang() {
-  await runCommand("bookmarks export!");
-  await until(() => promptOpen(), "export! asks");
+  await runCommandLine("bookmarks export!");
+  await waitUntil(() => promptOpen(), "export! asks");
   await pastSettle();
   EventUtils.synthesizeKey("y");
   await untilWritten("replaced after y");
@@ -133,7 +116,7 @@ async function exportBang() {
 
 /** Waits until the mirror has made the top-level toolbar folder `name`. */
 async function untilTopFolder(/** @type {string} */ name) {
-  await until(async () => {
+  await waitUntil(async () => {
     const bar = /** @type {Node} */ (await PlacesUtils.promiseBookmarksTree(toolbarGuid));
     return (bar.children ?? []).some((c) => c.typeCode === 2 && c.title === name);
   }, `the mirror made ${name}`);
@@ -234,10 +217,10 @@ add_task(async function setup() {
 add_task(async function export_writes_one_table_per_workspace_and_opens_it() {
   const name = await twoWorkspaces();
   const tabs = gBrowser.tabs.length;
-  await runCommand("bookmarks export");
+  await runCommandLine("bookmarks export");
   await untilWritten("export says so");
   Assert.equal(
-    noticeText(),
+    shownNoticeText(),
     `bookmarks.toml written: 6 bookmarks in ${JSON.stringify(name)}, ${JSON.stringify(
       SECOND,
     )}; left out: 2 outside workspace folders; 1 renamed in Firefox to match`,
@@ -264,9 +247,9 @@ add_task(async function export_writes_one_table_per_workspace_and_opens_it() {
   );
   Assert.ok(!text.includes("loose") && !text.includes("menu"), "nothing outside them");
   Assert.equal((await IOUtils.stat(bookmarksFile)).permissions, 0o600, "created 0600");
-  await until(() => gBrowser.tabs.length === tabs + 1, "opened in a tab");
+  await waitUntil(() => gBrowser.tabs.length === tabs + 1, "opened in a tab");
   const shown = `view-source:${PathUtils.toFileURI(bookmarksFile)}`;
-  await until(
+  await waitUntil(
     () => gBrowser.selectedBrowser.currentURI.spec === shown,
     "read-only, as :config opens config.toml",
   );
@@ -300,13 +283,13 @@ add_task(async function a_data_bookmark_is_left_out_and_never_deleted() {
       },
     ],
   });
-  await runCommand("bookmarks export");
+  await runCommandLine("bookmarks export");
   await untilWritten("export says so");
-  Assert.stringContains(noticeText(), "1 data: URL", "the data: bookmark is counted");
+  Assert.stringContains(shownNoticeText(), "1 data: URL", "the data: bookmark is counted");
   Assert.ok(!(await IOUtils.readUTF8(bookmarksFile)).includes("data:"), "and not written");
   // The mirror's first run then asks before it deletes what the file lacks (Behaviour 18).
-  await until(() => promptOpen(), "the takeover asks");
-  Assert.stringContains(promptText(), "delete its 1 bookmark the file lacks? y/N", "about it");
+  await waitUntil(() => promptOpen(), "the takeover asks");
+  Assert.stringContains(shownPromptText(), "delete its 1 bookmark the file lacks? y/N", "about it");
   await pastSettle();
   EventUtils.synthesizeKey("n");
   await mirror.settledRuns();
@@ -324,35 +307,35 @@ add_task(async function export_refuses_an_existing_file_and_export_bang_replaces
   await IOUtils.setPermissions(bookmarksFile, 0o640);
   await untilTopFolder("old");
 
-  await runCommand("bookmarks export");
-  await until(() => noticeText().includes("exists"), "refused");
+  await runCommandLine("bookmarks export");
+  await waitUntil(() => shownNoticeText().includes("exists"), "refused");
   Assert.equal(
-    noticeText(),
+    shownNoticeText(),
     'bookmarks.toml exists (1 bookmark in "old"); :bookmarks export! replaces it',
     "says what ! replaces",
   );
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), old, "untouched without !");
 
-  await runCommand("bookmarks export!");
-  await until(() => promptOpen(), "export! asks");
+  await runCommandLine("bookmarks export!");
+  await waitUntil(() => promptOpen(), "export! asks");
   Assert.equal(
-    promptText(),
+    shownPromptText(),
     'replace bookmarks.toml (1 bookmark in "old") with 7 bookmarks from Firefox, keeping the old file as bookmarks.toml.bak? y/N',
     "the question says what it replaces",
   );
   await pastSettle();
   EventUtils.synthesizeKey("n");
-  await until(() => noticeText().includes("kept"), "n keeps it");
+  await waitUntil(() => shownNoticeText().includes("kept"), "n keeps it");
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), old, "untouched after n");
   Assert.ok(!(await IOUtils.exists(backupFile)), "and no backup");
 
-  await runCommand("bookmarks export!");
-  await until(() => promptOpen(), "asked again");
+  await runCommandLine("bookmarks export!");
+  await waitUntil(() => promptOpen(), "asked again");
   await pastSettle();
   EventUtils.synthesizeKey("y");
   await untilWritten("replaced after y");
   Assert.stringContains(
-    noticeText(),
+    shownNoticeText(),
     "the old file is bookmarks.toml.bak",
     "the notice says where the old file is",
   );
@@ -373,13 +356,13 @@ add_task(async function a_file_changed_while_export_bang_asks_is_not_replaced() 
   const old = '[bookmarks.old]\n"x" = "https://x.example/"\n';
   await IOUtils.writeUTF8(bookmarksFile, old);
   await untilTopFolder("old");
-  await runCommand("bookmarks export!");
-  await until(() => promptOpen(), "export! asks");
+  await runCommandLine("bookmarks export!");
+  await waitUntil(() => promptOpen(), "export! asks");
   const edited = `${old}"y" = "https://y.example/"\n`;
   await IOUtils.writeUTF8(bookmarksFile, edited);
   await pastSettle();
   EventUtils.synthesizeKey("y");
-  await until(() => noticeText().includes("changed meanwhile"), "refused after y");
+  await waitUntil(() => shownNoticeText().includes("changed meanwhile"), "refused after y");
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), edited, "the edit is kept");
   Assert.ok(!(await IOUtils.exists(backupFile)), "and no backup is written for no replace");
   await reset();
@@ -400,7 +383,7 @@ add_task(async function a_private_window_does_not_export() {
 
 add_task(async function tab_completes_export_and_forget_while_the_feature_is_on() {
   await typeCommand("bookmarks ");
-  await until(() => options().length >= 3, "the words are listed");
+  await waitUntil(() => options().length >= 3, "the words are listed");
   Assert.deepEqual(
     options().map((o) => /** @type {HTMLElement} */ (o).dataset.value),
     ["bookmarks export", "bookmarks export!", "bookmarks forget"],
@@ -438,18 +421,22 @@ add_task(async function export_bang_twice_keeps_every_older_file_in_a_backup() {
   Assert.equal(await IOUtils.readUTF8(backupFile), hand, "still in the first backup");
   Assert.equal(await IOUtils.readUTF8(backup2), first, "the first export in the next one");
   Assert.stringContains(
-    noticeText(),
+    shownNoticeText(),
     "the old file is bookmarks.toml.bak.2",
     "the notice names it",
   );
   // Nothing changed since: the newest backup already holds the text, so none is added.
   const second = await IOUtils.readUTF8(bookmarksFile);
-  await runCommand("bookmarks export!");
-  await until(() => promptOpen(), "asked a third time");
-  Assert.stringContains(promptText(), "already in bookmarks.toml.bak.2", "it names that backup");
+  await runCommandLine("bookmarks export!");
+  await waitUntil(() => promptOpen(), "asked a third time");
+  Assert.stringContains(
+    shownPromptText(),
+    "already in bookmarks.toml.bak.2",
+    "it names that backup",
+  );
   await pastSettle();
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !promptOpen(), "closed");
+  await waitUntil(() => !promptOpen(), "closed");
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), second, "Esc replaces nothing");
   Assert.ok(!(await IOUtils.exists(backup3)), "and writes no backup");
   await reset();
@@ -481,11 +468,11 @@ add_task(async function a_failed_replace_after_the_backup_keeps_the_file() {
   mirror.writeFile = async (path, compute) =>
     path === bookmarksFile ? { error: "disk full (test)" } : original(path, compute);
   try {
-    await runCommand("bookmarks export!");
-    await until(() => promptOpen(), "export! asks");
+    await runCommandLine("bookmarks export!");
+    await waitUntil(() => promptOpen(), "export! asks");
     await pastSettle();
     EventUtils.synthesizeKey("y");
-    await until(() => noticeText().includes("disk full (test)"), "the failure is said");
+    await waitUntil(() => shownNoticeText().includes("disk full (test)"), "the failure is said");
   } finally {
     mirror.writeFile = original;
   }
@@ -494,7 +481,7 @@ add_task(async function a_failed_replace_after_the_backup_keeps_the_file() {
   // Again, now working: the backup already holds the text, so no second copy is made.
   await exportBang();
   Assert.ok(!(await IOUtils.exists(backup2)), "no second backup of the same text");
-  Assert.stringContains(noticeText(), "bookmarks.toml.bak", "the notice names the backup");
+  Assert.stringContains(shownNoticeText(), "bookmarks.toml.bak", "the notice names the backup");
   await reset();
 });
 
@@ -502,7 +489,7 @@ add_task(async function export_works_under_write_back_none() {
   await IOUtils.writeUTF8(configFile, '[bookmarks]\nwrite_back = "none"\n');
   await ConfigHost.reload();
   await twoWorkspaces();
-  await runCommand("bookmarks export");
+  await runCommandLine("bookmarks export");
   await untilWritten("export says so");
   Assert.stringContains(
     await IOUtils.readUTF8(bookmarksFile),
@@ -517,13 +504,13 @@ add_task(async function the_export_bang_question_ignores_a_key_typed_as_it_appea
   const old = '[bookmarks.old]\n"x" = "https://x.example/"\n';
   await IOUtils.writeUTF8(bookmarksFile, old);
   await untilTopFolder("old");
-  await runCommand("bookmarks export!");
-  await until(() => promptOpen(), "export! asks");
+  await runCommandLine("bookmarks export!");
+  await waitUntil(() => promptOpen(), "export! asks");
   EventUtils.synthesizeKey("y");
   Assert.ok(promptOpen(), "a y typed as it shows is not the answer");
   await pastSettle();
   EventUtils.synthesizeKey("n");
-  await until(() => noticeText().includes("kept"), "the answer after the settle counts");
+  await waitUntil(() => shownNoticeText().includes("kept"), "the answer after the settle counts");
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), old, "nothing replaced");
   await reset();
 });

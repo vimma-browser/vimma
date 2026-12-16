@@ -12,6 +12,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global shownNoticeText -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 const { VimmaHost } = ChromeUtils.importESModule(
@@ -45,7 +46,6 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
 const SAVE = "signon.rememberSignons";
 const FILL = "signon.autofillForms";
 const MAC = { mac: Services.appinfo.OS === "Darwin" };
-const NOTICE_ID = "vimma-notice";
 const NO_FIELD = "no login field on this page";
 const SAVED_OFF = "saved logins are off ([passwords] save)";
 /** Well past hint collection's time for a frame (vimma.hints.frameTimeoutMs, 150 ms). */
@@ -56,11 +56,6 @@ const page = (origin, mode = "") =>
   `${getRootDirectory(gTestPath).replace("chrome://mochitests/content", origin)}file_vimma_login_form.html${mode ? `?${mode}` : ""}`;
 
 const hostState = () => /** @type {HostState} */ (VimmaHost._state(window));
-/** The notice shown, or "" (a hidden notice keeps its last text). */
-const noticeText = () => {
-  const el = document.getElementById(NOTICE_ID);
-  return el?.matches(":popover-open") ? (el.textContent ?? "") : "";
-};
 const mode = () => VimmaHost.status(window).mode;
 const popup = () =>
   /** @type {AutoCompletePopupElement} */ (
@@ -121,10 +116,10 @@ function pressTheKey() {
 async function pressTheKeyForTheList() {
   pressTheKey();
   await TestUtils.waitForCondition(
-    () => listOpen() || noticeText() !== "",
+    () => listOpen() || shownNoticeText() !== "",
     "the list opens, or the key says why not",
   );
-  Assert.ok(listOpen(), `the list is open (notice: "${noticeText()}")`);
+  Assert.ok(listOpen(), `the list is open (notice: "${shownNoticeText()}")`);
 }
 
 /**
@@ -236,7 +231,7 @@ add_task(async function the_key_focuses_the_username_field_and_opens_the_list() 
     "the first login is selected",
   );
   Assert.equal(mode(), "insert", "the tab is in insert mode, as after gi");
-  Assert.equal(noticeText(), "", "nothing is said");
+  Assert.equal(shownNoticeText(), "", "nothing is said");
   await done(tab);
 });
 
@@ -418,14 +413,17 @@ add_task(async function no_login_field_says_so_and_keeps_the_mode() {
     "gi put the caret in the search field",
   );
   pressTheKey();
-  await TestUtils.waitForCondition(() => noticeText() === NO_FIELD, "says there is no login field");
+  await TestUtils.waitForCondition(
+    () => shownNoticeText() === NO_FIELD,
+    "says there is no login field",
+  );
   Assert.equal((await pageState(browser)).focused, "search", "focus stays in the search field");
   Assert.equal(mode(), "insert", "and the mode as it was");
   EventUtils.synthesizeKey("KEY_Escape");
   await TestUtils.waitForCondition(() => mode() === "normal", "Esc leaves insert mode");
   hostState().notice.hide();
   pressTheKey();
-  await TestUtils.waitForCondition(() => noticeText() === NO_FIELD, "and from normal mode");
+  await TestUtils.waitForCondition(() => shownNoticeText() === NO_FIELD, "and from normal mode");
   Assert.equal(mode(), "normal", "which stays normal");
   await done(tab);
 });
@@ -434,7 +432,7 @@ add_task(async function no_saved_login_says_so() {
   const tab = await openPage(page("https://example.net"));
   pressTheKey();
   await TestUtils.waitForCondition(
-    () => noticeText() === "no saved login for example.net",
+    () => shownNoticeText() === "no saved login for example.net",
     "says there is no saved login for the host",
   );
   Assert.equal((await pageState(tab.linkedBrowser)).focused, "", "no field took focus");
@@ -624,7 +622,10 @@ add_task(async function save_false_says_saved_logins_are_off() {
   const tab = await openPage(page("https://example.com"));
   await SpecialPowers.pushPrefEnv({ set: [[SAVE, false]] });
   pressTheKey();
-  await TestUtils.waitForCondition(() => noticeText() === SAVED_OFF, "says saved logins are off");
+  await TestUtils.waitForCondition(
+    () => shownNoticeText() === SAVED_OFF,
+    "says saved logins are off",
+  );
   Assert.equal((await pageState(tab.linkedBrowser)).focused, "", "no field took focus");
   Assert.equal(mode(), "normal", "the mode is as it was");
   await SpecialPowers.popPrefEnv();
@@ -700,7 +701,7 @@ add_task(async function counting_the_logins_asks_for_no_primary_password() {
     Assert.ok(!Services.logins.isLoggedIn, "the primary password has not been entered");
     pressTheKey();
     await TestUtils.waitForCondition(
-      () => noticeText() === "no saved login for example.net",
+      () => shownNoticeText() === "no saved login for example.net",
       "the key counts and says there is none",
     );
     Assert.ok(!Services.logins.isLoggedIn, "still not entered");

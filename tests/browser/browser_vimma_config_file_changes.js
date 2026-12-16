@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, waitForNotice, vimmaStateOf -- from head.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -17,17 +17,10 @@ const { ConfigHost } = ChromeUtils.importESModule(
 const { fileSignature } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/BookmarksFile.sys.mjs",
 );
-const { VimmaHost } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
-);
 
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 const A = `[keys]\nnew_tab = "prefix+m"\n`;
 const B = `[keys]\nnew_tab = "prefix+y"\n`;
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
 
 /** @param {string} id */
 function segText(id) {
@@ -35,11 +28,6 @@ function segText(id) {
     document.getElementById("vimma-statusbar")?.querySelector(`[data-segment="${id}"]`)
       ?.textContent ?? null
   );
-}
-
-function noticeText() {
-  const n = document.getElementById(NOTICE_ID);
-  return n?.matches(":popover-open") ? n.textContent : null;
 }
 
 const newTab = () => ConfigHost.config?.keys.new_tab;
@@ -100,18 +88,6 @@ async function withConfig(task) {
   }
 }
 
-/**
- * `:line` Enter in an example.com tab in normal mode.
- * @param {string} line
- */
-async function command(line) {
-  await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 add_task(async function setup() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   registerCleanupFunction(() => BrowserTestUtils.removeTab(tab));
@@ -127,7 +103,7 @@ add_task(async function a_file_that_is_not_utf8_is_said_and_the_config_in_force_
     await IOUtils.write(config, new Uint8Array([...new TextEncoder().encode(B), 0x23, 0xe4, 0x0a]));
     await ConfigHost.poll();
     Assert.equal(newTab(), "prefix+m", "the config in force stays");
-    await until(
+    await waitUntil(
       () => segText("error") === "config.toml: not UTF-8 text; not read",
       "the status bar says why the file was not read",
     );
@@ -140,7 +116,7 @@ add_task(async function a_file_that_is_not_utf8_is_said_and_the_config_in_force_
     await IOUtils.writeUTF8(config, B);
     await ConfigHost.poll();
     Assert.equal(newTab(), "prefix+y", "the fixed file applies");
-    await until(() => segText("error") === null, "and the error is gone");
+    await waitUntil(() => segText("error") === null, "and the error is gone");
   });
 });
 
@@ -155,7 +131,7 @@ add_task(async function an_unreadable_file_is_said_and_read_once_it_can_be() {
     // chmod changes neither the time nor the size.
     await IOUtils.setPermissions(config, 0o000);
     await ConfigHost.poll();
-    await until(
+    await waitUntil(
       () => segText("error") === "config.toml: cannot be read (no permission); not read",
       "the status bar says the file cannot be read",
     );
@@ -163,7 +139,7 @@ add_task(async function an_unreadable_file_is_said_and_read_once_it_can_be() {
 
     await IOUtils.setPermissions(config, 0o600);
     await ConfigHost.poll();
-    await until(() => segText("error") === null, "readable again: the error is gone");
+    await waitUntil(() => segText("error") === null, "readable again: the error is gone");
     Assert.equal(newTab(), "prefix+m", "and the file applies");
   });
 });
@@ -220,7 +196,7 @@ add_task(async function a_file_gone_for_one_poll_keeps_the_config_in_force() {
     await IOUtils.writeUTF8(config, B);
     await ConfigHost.poll();
     Assert.equal(newTab(), "prefix+y", "the file made again applies");
-    Assert.equal(noticeText(), null, "with no word of a missing file");
+    Assert.equal(shownNoticeText(), "", "with no word of a missing file");
   });
 });
 
@@ -235,13 +211,10 @@ add_task(async function a_file_gone_for_two_polls_gives_the_defaults_and_says_so
     await ConfigHost.poll();
     Assert.equal(newTab(), undefined, "the defaults apply");
     Assert.equal(ConfigHost.file, "missing", "the file is missing");
-    await until(
-      () => noticeText() === "config.toml missing; using the defaults",
-      "the defaults are said",
-    );
-    document.getElementById(NOTICE_ID)?.hidePopover();
+    await waitForNotice("config.toml missing; using the defaults");
+    vimmaStateOf(window).notice.hide();
     await ConfigHost.poll();
-    Assert.equal(noticeText(), null, "once");
+    Assert.equal(shownNoticeText(), "", "once");
 
     await IOUtils.writeUTF8(config, B);
     await ConfigHost.poll();
@@ -258,7 +231,7 @@ add_task(async function a_link_to_nothing_is_said_and_the_config_in_force_stays(
     await IOUtils.remove(config);
     await pointLink(PathUtils.join(dir, "nowhere.toml"), config);
     await ConfigHost.poll();
-    await until(
+    await waitUntil(
       () => segText("error") === "config.toml: a link to a missing file; not read",
       "the status bar names the link",
     );
@@ -266,12 +239,12 @@ add_task(async function a_link_to_nothing_is_said_and_the_config_in_force_stays(
 
     // :config neither creates the link's file nor says it cannot create config.toml.
     const tabs = gBrowser.tabs.length;
-    await command("config");
-    await until(
-      () => noticeText()?.startsWith(":config: config.toml is a link to "),
+    await runCommandLine("config");
+    await waitUntil(
+      () => shownNoticeText().startsWith(":config: config.toml is a link to "),
       ":config names the link",
     );
-    const said = found(noticeText());
+    const said = shownNoticeText();
     Assert.ok(said.endsWith("nowhere.toml, which does not exist"), said);
     Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
     Assert.ok(!(await IOUtils.exists(PathUtils.join(dir, "nowhere.toml"))), "nothing created");
@@ -286,7 +259,7 @@ add_task(async function a_file_over_1_mib_is_not_read() {
 
     await IOUtils.writeUTF8(config, `${B}${"# padding\n".repeat(110000)}`);
     await ConfigHost.poll();
-    await until(
+    await waitUntil(
       () => segText("error") === "config.toml: larger than 1 MiB; not read",
       "the status bar says the file is too large",
     );
@@ -303,7 +276,7 @@ add_task(async function a_fifo_is_not_read_and_the_poll_goes_on() {
     await IOUtils.remove(config);
     await mkfifo(config);
     await ConfigHost.poll();
-    await until(
+    await waitUntil(
       () => segText("error") === "config.toml: not a regular file; not read",
       "the status bar says the FIFO is not read",
     );
@@ -326,7 +299,7 @@ add_task(async function an_unreadable_file_neither_undoes_source_nor_holds_route
     await IOUtils.writeUTF8(config, A);
     await IOUtils.setPermissions(config, 0o000);
     await ConfigHost.poll();
-    await until(() => segText("error")?.includes("cannot be read"), "the file cannot be read");
+    await waitUntil(() => segText("error")?.includes("cannot be read"), "the file cannot be read");
 
     // routes.toml beside it still applies while config.toml cannot be read.
     const routes = PathUtils.join(dir, "routes.toml");
@@ -365,7 +338,7 @@ add_task(async function a_folder_without_search_permission_is_said_and_read_once
     await IOUtils.setPermissions(dir, 0o600);
     try {
       await ConfigHost.poll();
-      await until(
+      await waitUntil(
         () => ConfigHost.errors[0]?.message === "cannot be read (no permission); not read",
         "config.toml is said to be unreadable (routes.toml beside it too: it cannot be told apart)",
       );
@@ -374,7 +347,7 @@ add_task(async function a_folder_without_search_permission_is_said_and_read_once
       await IOUtils.setPermissions(dir, 0o700);
     }
     await ConfigHost.poll();
-    await until(
+    await waitUntil(
       () => !ConfigHost.errors.length && !ConfigHost.routesProblems.length,
       "searchable again: the errors are gone",
     );
@@ -408,11 +381,3 @@ add_task(async function the_signature_sees_text_and_link_changes_that_keep_time_
     Assert.equal(await fileSignature(PathUtils.join(dir, "none"), 1024), "missing", "missing");
   });
 });
-
-/**
- * @template T
- * @param {T | null | undefined} value
- */
-function found(value) {
-  return /** @type {T} */ (value);
-}

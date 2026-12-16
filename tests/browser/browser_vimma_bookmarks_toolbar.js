@@ -10,6 +10,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine -- from head.js */
 /* global BookmarkingUI, CustomizableUI, StarUI, onViewToolbarCommand -- browser
    window globals (browser.js) */
 
@@ -42,11 +43,6 @@ const TOOLBAR_NOTICE =
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-bookmarks-toolbar-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
 
-/** @param {() => boolean} cond @param {string} msg @param {number} [tries] */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
-
 /**
  * @param {string} id
  * @param {Window} [win]
@@ -57,25 +53,18 @@ const $ = (id, win = window) => win.document.getElementById(id);
  * @param {Window} [win]
  */
 const shown = (win = window) => !!$("PersonalToolbar", win)?.checkVisibility(VISIBLE);
-/** @param {Window} [win] */
-const noticeText = (win = window) => $("vimma-notice-live", win)?.textContent ?? "";
+/**
+ * What the notice's polite live region last spoke, shown or not: these checks are of what a
+ * screen reader hears.
+ * @param {Window} [win]
+ */
+const liveNoticeText = (win = window) => $("vimma-notice-live", win)?.textContent ?? "";
 /**
  * A refusal is spoken in the assertive region.
  * @param {Window} [win]
  */
 const alertText = (win = window) => $("vimma-notice-alert", win)?.textContent ?? "";
 const pref = () => Services.prefs.getCharPref(PREF);
-
-/**
- * `:line` Enter, typed in `win`.
- * @param {string} line
- * @param {Window} [win]
- */
-function runCommand(line, win = window) {
-  EventUtils.synthesizeKey(":", { shiftKey: true }, win);
-  EventUtils.sendString(line, win);
-  EventUtils.synthesizeKey("KEY_Enter", {}, win);
-}
 
 /**
  * A page, selected and focused in normal mode, so the command line and keys reach Vimma.
@@ -85,7 +74,7 @@ function runCommand(line, win = window) {
 async function openPage(win = window, url = PAGE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(win.gBrowser, url);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(win).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(win).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -103,7 +92,7 @@ async function openStartTab(win = window) {
 async function reset() {
   Services.prefs.clearUserPref(PREF);
   CustomizableUI.setToolbarVisibility("PersonalToolbar", "never");
-  await until(() => !shown(), "hidden again");
+  await waitUntil(() => !shown(), "hidden again");
 }
 
 add_task(async function setup() {
@@ -166,12 +155,12 @@ add_task(async function an_upgraded_profile_has_it_hidden_once() {
     Services.prefs.clearUserPref(MIGRATED_PREF);
     CustomizableUI.setToolbarVisibility("PersonalToolbar", "always");
     Services.prefs.setCharPref(PREF, value);
-    await until(() => shown() && shown(win2), `${value}: shown in both windows`);
+    await waitUntil(() => shown() && shown(win2), `${value}: shown in both windows`);
     /** @type {string[]} */
     const said = [];
     BookmarksToolbar.migrate(null, (text) => said.push(text));
     Assert.equal(pref(), "never", `${value}: the pref is never`);
-    await until(() => !shown() && !shown(win2), `${value}: hidden in both windows`);
+    await waitUntil(() => !shown() && !shown(win2), `${value}: hidden in both windows`);
     Assert.deepEqual(said, [MIGRATION_NOTICE], `${value}: the notice`);
     Assert.ok(Services.prefs.getBoolPref(MIGRATED_PREF), `${value}: recorded`);
 
@@ -227,7 +216,7 @@ add_task(async function import_keeps_it_hidden() {
 
   Services.prefs.setCharPref(PREF, "newtab");
   await importIntoToolbar("newtab");
-  await until(() => pref() === "always", "with newtab, the import shows it, as in Firefox");
+  await waitUntil(() => pref() === "always", "with newtab, the import shows it, as in Firefox");
   Assert.ok(shown(), "shown");
   await PlacesUtils.bookmarks.eraseEverything();
   await reset();
@@ -240,7 +229,7 @@ add_task(async function star_panel_does_not_show_it() {
   // The star ignores a click while its state update for the new page is still fetching from
   // Places (BookmarkingUI.onStarCommand checks _pendingUpdate, browser-places.js), and the panel
   // then never opens. Firefox's own star tests wait the same way.
-  await until(
+  await waitUntil(
     () => BookmarkingUI.status != BookmarkingUI.STATUS_UPDATING,
     "the star knows whether the page is bookmarked",
   );
@@ -270,32 +259,32 @@ add_task(async function command_and_key_in_every_window() {
   await SimpleTest.promiseFocus(window);
   const tab = await openPage();
 
-  runCommand("bookmarkstoolbar");
-  await until(() => shown() && shown(win2), ":bookmarkstoolbar shows it in both windows");
+  await runCommandLine("bookmarkstoolbar");
+  await waitUntil(() => shown() && shown(win2), ":bookmarkstoolbar shows it in both windows");
   Assert.equal(pref(), "always", "and writes always");
-  await until(() => noticeText() === "bookmarks toolbar shown", "the notice");
+  await waitUntil(() => liveNoticeText() === "bookmarks toolbar shown", "the notice");
 
-  runCommand("bookmarkstoolbar");
-  await until(() => !shown() && !shown(win2), "again hides it");
+  await runCommandLine("bookmarkstoolbar");
+  await waitUntil(() => !shown() && !shown(win2), "again hides it");
   Assert.equal(pref(), "never", "never");
-  await until(() => noticeText() === "bookmarks toolbar hidden", "the notice");
+  await waitUntil(() => liveNoticeText() === "bookmarks toolbar hidden", "the notice");
 
-  runCommand("bookmarkstoolbar show");
-  await until(() => shown() && shown(win2), "show");
-  runCommand("bookmarkstoolbar hide");
-  await until(() => !shown() && !shown(win2), "hide");
+  await runCommandLine("bookmarkstoolbar show");
+  await waitUntil(() => shown() && shown(win2), "show");
+  await runCommandLine("bookmarkstoolbar hide");
+  await waitUntil(() => !shown() && !shown(win2), "hide");
 
-  runCommand("bookmarkstoolbar newtab");
-  await until(() => pref() === "newtab", "newtab");
-  await until(() => noticeText() === "bookmarks toolbar shown on new tabs", "the notice");
+  await runCommandLine("bookmarkstoolbar newtab");
+  await waitUntil(() => pref() === "newtab", "newtab");
+  await waitUntil(() => liveNoticeText() === "bookmarks toolbar shown on new tabs", "the notice");
   Assert.ok(!shown(), "not on a loaded page");
   const start = await openStartTab();
-  await until(() => shown(), "on the start page");
+  await waitUntil(() => shown(), "on the start page");
   BrowserTestUtils.removeTab(start);
-  await until(() => !shown(), "not on the page again");
+  await waitUntil(() => !shown(), "not on the page again");
 
-  runCommand("bookmarkstoolbar blue");
-  await until(
+  await runCommandLine("bookmarkstoolbar blue");
+  await waitUntil(
     () => alertText().startsWith(':bookmarkstoolbar takes "show", "hide", "newtab"'),
     "an unknown word is refused",
   );
@@ -303,11 +292,11 @@ add_task(async function command_and_key_in_every_window() {
 
   await focusContent(tab.linkedBrowser);
   EventUtils.synthesizeKey("B", { ctrlKey: true, shiftKey: true });
-  await until(() => shown() && shown(win2), "ctrl+shift+b shows it, as Firefox's key does");
+  await waitUntil(() => shown() && shown(win2), "ctrl+shift+b shows it, as Firefox's key does");
   Assert.equal(pref(), "always", "Firefox's toggle writes always");
-  await until(() => noticeText() === "bookmarks toolbar shown", "with a notice");
+  await waitUntil(() => liveNoticeText() === "bookmarks toolbar shown", "with a notice");
   EventUtils.synthesizeKey("B", { ctrlKey: true, shiftKey: true });
-  await until(() => !shown() && !shown(win2), "and hides it");
+  await waitUntil(() => !shown() && !shown(win2), "and hides it");
   Assert.equal(pref(), "never", "never");
 
   await BrowserTestUtils.closeWindow(win2);
@@ -331,23 +320,23 @@ add_task(async function config_sets_it_in_every_window() {
   const tab = await openPage();
 
   await write(`[ui]\nbookmarks_toolbar = "shown"`);
-  await until(() => ConfigHost.config?.ui.bookmarksToolbar === "shown", "the poll reads it");
-  await until(() => shown() && shown(win2), "shown in every open window, without a load");
+  await waitUntil(() => ConfigHost.config?.ui.bookmarksToolbar === "shown", "the poll reads it");
+  await waitUntil(() => shown() && shown(win2), "shown in every open window, without a load");
   Assert.equal(pref(), "always", "always");
 
-  runCommand("bookmarkstoolbar hide");
-  await until(() => !shown(), "hidden by the command");
-  await until(
-    () => noticeText() === 'bookmarks toolbar hidden (config.toml sets "shown"; until restart)',
+  await runCommandLine("bookmarkstoolbar hide");
+  await waitUntil(() => !shown(), "hidden by the command");
+  await waitUntil(
+    () => liveNoticeText() === 'bookmarks toolbar hidden (config.toml sets "shown"; until restart)',
     "the notice says until restart",
   );
   await write(`[ui]\nbookmarks_toolbar = "shown"\n# another line`);
   await new Promise((r) => setTimeout(r, 600));
   Assert.ok(!shown(), "an edit elsewhere keeps the change");
   await write(`[ui]\nbookmarks_toolbar = "hidden"`);
-  await until(() => ConfigHost.config?.ui.bookmarksToolbar === "hidden", "hidden in the file");
+  await waitUntil(() => ConfigHost.config?.ui.bookmarksToolbar === "hidden", "hidden in the file");
   await write(`[ui]\nbookmarks_toolbar = "shown"`);
-  await until(() => shown() && shown(win2), "changing the line back applies it");
+  await waitUntil(() => shown() && shown(win2), "changing the line back applies it");
 
   await IOUtils.remove(configFile);
   await SpecialPowers.popPrefEnv();
@@ -378,7 +367,7 @@ add_task(async function firefox_menu_still_works() {
   document.documentElement.append(menu);
   item.addEventListener("command", (e) => onViewToolbarCommand(e));
   item.doCommand();
-  await until(() => shown(), "the menu shows it");
+  await waitUntil(() => shown(), "the menu shows it");
   Assert.equal(pref(), "always", "and writes always");
   menu.remove();
   await reset();
@@ -388,19 +377,19 @@ add_task(async function firefox_menu_still_works() {
 // the minimal bar never shows it; the full reveal shows it when this setting would.
 add_task(async function hidden_with_the_nav_bar() {
   const tab = await openPage();
-  runCommand("bookmarkstoolbar show");
-  await until(() => shown(), "shown");
+  await runCommandLine("bookmarkstoolbar show");
+  await waitUntil(() => shown(), "shown");
   Services.prefs.setBoolPref(TOOLBAR_PREF, true);
   // Every browser window has its nav bar; a missing one throws, as before.
-  await until(
+  await waitUntil(
     () => !(/** @type {Element} */ ($("nav-bar")).checkVisibility(VISIBLE)),
     "the nav bar is hidden",
   );
   Assert.ok(!shown(), "the bookmarks toolbar hides with it");
   // Decision 8, changed 19 Nov 2026: showing it then says how to see it.
-  runCommand("bookmarkstoolbar show");
-  await until(
-    () => noticeText() === "bookmarks toolbar shown; the toolbar is hidden: :toolbar show",
+  await runCommandLine("bookmarkstoolbar show");
+  await waitUntil(
+    () => liveNoticeText() === "bookmarks toolbar shown; the toolbar is hidden: :toolbar show",
     "the notice names :toolbar show",
   );
   Assert.ok(!shown(), "still hidden with the nav bar");
@@ -411,11 +400,11 @@ add_task(async function hidden_with_the_nav_bar() {
   toolbar.hold("test", "minimal");
   Assert.ok(!shown(), "the minimal bar does not show it");
   toolbar.hold("test", "full");
-  await until(() => shown(), "the full reveal shows it");
+  await waitUntil(() => shown(), "the full reveal shows it");
   toolbar.release("test");
-  await until(() => !shown(), "hidden again");
-  runCommand("bookmarkstoolbar hide");
-  await until(() => pref() === "never", "hidden for good");
+  await waitUntil(() => !shown(), "hidden again");
+  await runCommandLine("bookmarkstoolbar hide");
+  await waitUntil(() => pref() === "never", "hidden for good");
   toolbar.hold("test", "full");
   await new Promise((r) => requestAnimationFrame(r));
   Assert.ok(!shown(), "then the full reveal does not show it");
@@ -444,12 +433,12 @@ add_task(async function a_config_that_shows_it_under_the_hidden_toolbar_says_so_
 
   // [ui] toolbar set, even to the default, is a choice: nothing to say.
   await write(`[ui]\ntoolbar = "hidden"\nbookmarks_toolbar = "shown"`);
-  await until(() => ConfigHost.config?.ui.toolbarSet === true, "the poll reads it");
-  Assert.notEqual(noticeText(), TOOLBAR_NOTICE, "toolbar set: no notice");
+  await waitUntil(() => ConfigHost.config?.ui.toolbarSet === true, "the poll reads it");
+  Assert.notEqual(liveNoticeText(), TOOLBAR_NOTICE, "toolbar set: no notice");
   Assert.ok(!Services.prefs.getBoolPref(TOOLBAR_NOTICED_PREF, false), "and nothing recorded");
 
   await write(`[ui]\nbookmarks_toolbar = "shown"`);
-  await until(() => noticeText() === TOOLBAR_NOTICE, "toolbar unset: the notice");
+  await waitUntil(() => liveNoticeText() === TOOLBAR_NOTICE, "toolbar unset: the notice");
   Assert.ok(Services.prefs.getBoolPref(TOOLBAR_NOTICED_PREF), "recorded");
   Assert.ok(!shown(), "the bookmarks toolbar is hidden with the toolbar");
   // Said once, at a busy startup: it stays past the usual 1.5 s, until the next key.
@@ -459,7 +448,7 @@ add_task(async function a_config_that_shows_it_under_the_hidden_toolbar_says_so_
   Assert.ok(toast(), "shown");
   Assert.ok(notice.untilKey && notice.timer === null, "with no timer: until the next key");
   EventUtils.synthesizeKey("KEY_Escape", {}, window);
-  await until(() => !toast(), "the next key hides it");
+  await waitUntil(() => !toast(), "the next key hides it");
 
   // The next start, or a later edit: said once only.
   /** @type {string[]} */

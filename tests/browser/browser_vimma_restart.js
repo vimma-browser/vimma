@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, waitForNotice, shownPromptText -- from head.js */
 
 const { Restart } = ChromeUtils.importESModule("chrome://browser/content/vimma/host/restart.mjs");
 const { RELAUNCH_SCRIPT } = ChromeUtils.importESModule(
@@ -28,15 +28,7 @@ const RESUME = "browser.sessionstore.resume_session_once";
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-restart-${Date.now()}`);
 const appImage = PathUtils.join(dir, "vimma-0.1.0-x86_64.AppImage");
 
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 const promptOpen = () => document.getElementById("vimma-rename")?.hidden === false;
-const promptText = () =>
-  (
-    document.getElementById("vimma-rename")?.querySelector(".vimma-cmdline-prompt")?.textContent ??
-    ""
-  ).trim();
 
 /** What the fake startup was asked, and what it answers. */
 /** @type {(number | string)[]} */
@@ -69,15 +61,6 @@ async function install(type) {
   VimmaUpdates._reset();
   await VimmaUpdates.describe();
   Assert.equal(VimmaUpdates.installType, type, `the install type is ${type}`);
-}
-
-/** @param {string} line */
-async function runCommand(line) {
-  await SimpleTest.promiseFocus(window);
-  await focusContent(gBrowser.selectedBrowser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 function fresh() {
@@ -121,8 +104,8 @@ add_task(async function setup() {
 add_task(async function a_tarball_restarts_through_firefox() {
   fresh();
   await install("tarball");
-  await runCommand("restart");
-  await until(() => quits.length === 1, ":restart quit");
+  await runCommandLine("restart");
+  await waitUntil(() => quits.length === 1, ":restart quit");
   Assert.deepEqual(requests, ["restart"], "asked as a restart, so Firefox warns of nothing else");
   Assert.equal(quits[0], Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart);
   // $APPIMAGE is set (setup), as for a tarball Vimma started from an AppImage: not this
@@ -134,8 +117,8 @@ add_task(async function a_tarball_restarts_through_firefox() {
 add_task(async function an_appimage_quits_and_starts_its_file_again() {
   fresh();
   await install("appimage");
-  await runCommand("restart");
-  await until(() => quits.length === 1, ":restart quit");
+  await runCommandLine("restart");
+  await waitUntil(() => quits.length === 1, ":restart quit");
   Assert.deepEqual(requests, ["restart"]);
   Assert.equal(quits[0], Ci.nsIAppStartup.eAttemptQuit, "a quit, not Firefox's restart");
   Assert.ok(Services.prefs.getBoolPref(RESUME), "the session comes back once, as on a restart");
@@ -164,8 +147,8 @@ add_task(async function a_refused_quit_starts_nothing_and_leaves_the_session_as_
   fresh();
   refuse = true; // a page's beforeunload kept its window
   await install("appimage");
-  await runCommand("restart");
-  await until(() => noticeText() === "restart cancelled", "it says so");
+  await runCommandLine("restart");
+  await waitForNotice("restart cancelled");
   Assert.equal(quits.length, 1);
   Assert.ok(!Restart._waiting, "no relaunch waits");
   Assert.ok(!Services.prefs.prefHasUserValue(RESUME), "the resume pref is as it was");
@@ -181,8 +164,8 @@ add_task(async function a_cancelled_request_quits_nothing() {
   };
   Services.obs.addObserver(cancel, "quit-application-requested");
   try {
-    await runCommand("restart");
-    await until(() => noticeText() === "restart cancelled", "it says so");
+    await runCommandLine("restart");
+    await waitForNotice("restart cancelled");
   } finally {
     Services.obs.removeObserver(cancel, "quit-application-requested");
   }
@@ -199,8 +182,8 @@ add_task(async function an_appimage_whose_file_cannot_run_restarts_through_firef
   ]) {
     fresh();
     await spoil();
-    await runCommand("restart");
-    await until(() => quits.length === 1, ":restart quit");
+    await runCommandLine("restart");
+    await waitUntil(() => quits.length === 1, ":restart quit");
     Assert.equal(quits[0], Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart);
     Assert.ok(!Restart._waiting, "nothing waits to start a file that cannot run");
   }
@@ -214,18 +197,18 @@ add_task(async function history_cleared_on_close_asks_before_an_appimage_restart
     // Firefox's restart keeps the session even then: nothing to ask.
     fresh();
     await install("tarball");
-    await runCommand("restart");
-    await until(() => quits.length === 1, ":restart quit");
+    await runCommandLine("restart");
+    await waitUntil(() => quits.length === 1, ":restart quit");
     Assert.ok(!promptOpen(), "no question for Firefox's restart");
 
     // The AppImage's restart is a quit, which purges the session: it asks.
     fresh();
     await install("appimage");
-    await runCommand("restart");
-    await until(promptOpen, "the y/N question is open");
-    Assert.equal(promptText(), "Restart Vimma? Tabs will not come back. (y/N)");
+    await runCommandLine("restart");
+    await waitUntil(promptOpen, "the y/N question is open");
+    Assert.equal(shownPromptText(), "Restart Vimma? Tabs will not come back. (y/N)");
     EventUtils.synthesizeKey("y");
-    await until(() => quits.length === 1, "y restarts");
+    await waitUntil(() => quits.length === 1, "y restarts");
     Assert.equal(quits[0], Ci.nsIAppStartup.eAttemptQuit);
   } finally {
     await SpecialPowers.popPrefEnv();
@@ -238,16 +221,18 @@ add_task(async function private_tabs_ask_before_they_close() {
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   Assert.ok(PrivateBrowsingUtils.isWindowPrivate(priv));
   try {
-    await runCommand("restart");
-    await until(promptOpen, "the y/N question is open");
-    Assert.equal(promptText(), "Restart Vimma? 1 private tab will close. (y/N)");
+    // The private window has focus; the command is typed in this one.
+    await SimpleTest.promiseFocus(window);
+    await runCommandLine("restart");
+    await waitUntil(promptOpen, "the y/N question is open");
+    Assert.equal(shownPromptText(), "Restart Vimma? 1 private tab will close. (y/N)");
     EventUtils.synthesizeKey("n");
-    await until(() => !promptOpen(), "n closes it");
+    await waitUntil(() => !promptOpen(), "n closes it");
     Assert.deepEqual(quits, [], "n restarts nothing");
-    await runCommand("restart");
-    await until(promptOpen, "asked again");
+    await runCommandLine("restart");
+    await waitUntil(promptOpen, "asked again");
     EventUtils.synthesizeKey("y");
-    await until(() => quits.length === 1, "y restarts");
+    await waitUntil(() => quits.length === 1, "y restarts");
   } finally {
     await BrowserTestUtils.closeWindow(priv);
   }

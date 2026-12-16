@@ -11,6 +11,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 
 const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
@@ -41,9 +42,6 @@ function setLevel(level) {
   VimmaHost.configure({ bookmarklets: level });
 }
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
-
 const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER));
 const pickerOpen = () => !!picker()?.open;
 const pickerRows = () => [
@@ -55,11 +53,6 @@ const rowTitle = (/** @type {Element | null | undefined} */ row) =>
   row?.querySelector(".vimma-picker-title")?.textContent ?? "";
 const selectedRow = () => picker()?.querySelector(".vimma-picker-row[aria-selected=true]");
 const pickerQuery = () => picker()?.querySelector(".vimma-picker-query")?.textContent ?? "";
-const noticeText = () => {
-  const n = document.getElementById("vimma-notice");
-  return n?.matches(":popover-open") ? (n.textContent ?? "") : "";
-};
-const hideNotice = () => document.getElementById("vimma-notice")?.hidePopover?.();
 
 /** @param {MozTabbrowserTab} tab */
 const titleOf = (tab) => SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.title);
@@ -68,23 +61,14 @@ const titleOf = (tab) => SpecialPowers.spawn(tab.linkedBrowser, [], () => conten
 async function openPage(url = PAGE) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   return tab;
-}
-
-/** @param {string} line */
-async function runCommand(line) {
-  await focusContent(gBrowser.selectedBrowser);
-  hideNotice();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 async function closePicker() {
   if (!pickerOpen()) return;
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !pickerOpen(), "Esc closes the picker");
+  await waitUntil(() => !pickerOpen(), "Esc closes the picker");
 }
 
 /** @param {MozTabbrowserTab} keep */
@@ -126,7 +110,7 @@ add_task(async function an_exact_title_opens_in_this_tab() {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("B", { shiftKey: true });
   const panel = () => document.getElementById("vimma-bookmarks");
-  await until(() => !!panel() && BrowserTestUtils.isVisible(panel()), "the panel is open");
+  await waitUntil(() => !!panel() && BrowserTestUtils.isVisible(panel()), "the panel is open");
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, SHOPPING);
   // As a binding in [modal.panel] would run it: the parsed line, while the panel is open.
   // VimmaHost started this window, so it has its state.
@@ -139,7 +123,7 @@ add_task(async function an_exact_title_opens_in_this_tab() {
   await loaded;
   Assert.equal(tab, gBrowser.selectedTab, "the same tab");
   Assert.ok(!pickerOpen(), "no picker for one exact title");
-  await until(() => !panel() || !BrowserTestUtils.isVisible(panel()), "the panel closes");
+  await waitUntil(() => !panel() || !BrowserTestUtils.isVisible(panel()), "the panel closes");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -147,7 +131,7 @@ add_task(async function an_exact_title_opens_in_this_tab() {
 add_task(async function bookmarktab_opens_a_new_tab_in_front() {
   const tab = await openPage();
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, GOOGLE, true);
-  await runCommand('bookmarktab "Google"');
+  await runCommandLine('bookmarktab "Google"');
   const added = await opened;
   Assert.equal(gBrowser.selectedTab, added, "the new tab is selected");
   Assert.equal(tab.linkedBrowser.currentURI.spec, PAGE, "the first tab is unchanged");
@@ -158,8 +142,8 @@ add_task(async function bookmarktab_opens_a_new_tab_in_front() {
 // selected row.
 add_task(async function several_matches_open_a_picker() {
   const tab = await openPage();
-  await runCommand("bookmarkopen goo");
-  await until(pickerOpen, "the bookmark picker opens");
+  await runCommandLine("bookmarkopen goo");
+  await waitUntil(pickerOpen, "the bookmark picker opens");
   Assert.equal(pickerQuery(), "/goo", "with the text as its query");
   Assert.deepEqual(
     pickerRows().map(rowTitle).sort(),
@@ -167,7 +151,7 @@ add_task(async function several_matches_open_a_picker() {
     "the matching bookmarks",
   );
   EventUtils.sendString("dsh");
-  await until(() => pickerRows().length === 1, "typing narrows it");
+  await waitUntil(() => pickerRows().length === 1, "typing narrows it");
   Assert.equal(rowTitle(selectedRow()), "goodshows");
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, SHOWS);
   EventUtils.synthesizeKey("KEY_Enter");
@@ -179,9 +163,9 @@ add_task(async function several_matches_open_a_picker() {
 // Behaviour 2, decision 3: Enter in :bookmarktab's picker opens the row in a new tab, in front.
 add_task(async function bookmarktab_picker_opens_a_new_tab() {
   const tab = await openPage();
-  await runCommand("bookmarktab goodsh");
-  await until(pickerOpen, "the picker opens");
-  await until(() => rowTitle(selectedRow()) === "goodshows", "goodshows is selected");
+  await runCommandLine("bookmarktab goodsh");
+  await waitUntil(pickerOpen, "the picker opens");
+  await waitUntil(() => rowTitle(selectedRow()) === "goodshows", "goodshows is selected");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, SHOWS, true);
   EventUtils.synthesizeKey("KEY_Enter");
   const added = await opened;
@@ -193,8 +177,8 @@ add_task(async function bookmarktab_picker_opens_a_new_tab() {
 // Behaviour 2, decision 2: two bookmarks with the same title are never guessed between.
 add_task(async function a_shared_title_asks() {
   const tab = await openPage();
-  await runCommand("bookmarkopen twin");
-  await until(pickerOpen, "the picker opens");
+  await runCommandLine("bookmarkopen twin");
+  await waitUntil(pickerOpen, "the picker opens");
   Assert.equal(pickerRows().length, 2, "both twins");
   await closePicker();
   Assert.equal(tab.linkedBrowser.currentURI.spec, PAGE, "nothing opened");
@@ -204,8 +188,8 @@ add_task(async function a_shared_title_asks() {
 // Behaviour 3, decision 4: without a title, every bookmark, typing from the first key.
 add_task(async function no_title_lists_every_bookmark() {
   const tab = await openPage();
-  await runCommand("bookmarkopen");
-  await until(pickerOpen, "the picker opens");
+  await runCommandLine("bookmarkopen");
+  await waitUntil(pickerOpen, "the picker opens");
   Assert.equal(pickerRows().length, 6, "every bookmark, no folder");
   // Issue #1990: the hint names the chords that move (as in tab search, #1847).
   Assert.equal(
@@ -214,7 +198,7 @@ add_task(async function no_title_lists_every_bookmark() {
     "the hint names ctrl+j/k",
   );
   EventUtils.sendString("shopping");
-  await until(() => rowTitle(selectedRow()) === "Google Shopping", "typed from the first key");
+  await waitUntil(() => rowTitle(selectedRow()) === "Google Shopping", "typed from the first key");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
 });
@@ -225,8 +209,11 @@ add_task(async function typed_text_never_opens_or_runs() {
   setLevel("user");
   const tab = await openPage();
   for (const line of ["bookmarkopen zzzz", "bookmarkopen javascript:void(document.title='x')"]) {
-    await runCommand(line);
-    await until(() => noticeText().startsWith("bookmark: none matches"), `${line}: refused`);
+    await runCommandLine(line);
+    await waitUntil(
+      () => shownNoticeText().startsWith("bookmark: none matches"),
+      `${line}: refused`,
+    );
     Assert.ok(!pickerOpen(), "no picker");
   }
   Assert.equal(await titleOf(tab), ORIGINAL_TITLE, "no script ran");
@@ -240,27 +227,27 @@ add_task(async function typed_text_never_opens_or_runs() {
 add_task(async function a_bookmarklet_follows_the_level() {
   setLevel("none");
   let tab = await openPage();
-  await runCommand("bookmarkopen Ran");
-  await until(() => noticeText().startsWith(DEFAULT_REFUSAL), "none: refused");
+  await runCommandLine("bookmarkopen Ran");
+  await waitUntil(() => shownNoticeText().startsWith(DEFAULT_REFUSAL), "none: refused");
   Assert.equal(await titleOf(tab), ORIGINAL_TITLE, "no script ran");
   BrowserTestUtils.removeTab(tab);
 
   setLevel("user");
   tab = await openPage();
-  await runCommand("bookmarkopen Ran");
-  await until(() => tab.linkedBrowser.contentTitle === RAN_TITLE, "user: it runs in this page");
+  await runCommandLine("bookmarkopen Ran");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === RAN_TITLE, "user: it runs in this page");
   Assert.equal(await titleOf(tab), RAN_TITLE, "in the page's origin, with no chrome globals");
   BrowserTestUtils.removeTab(tab);
 
   // From the picker too.
   tab = await openPage();
-  await runCommand("bookmarkopen ra");
-  await until(pickerOpen, "the picker opens");
-  await until(() => rowTitle(selectedRow()) === "Ran", "Ran is selected");
+  await runCommandLine("bookmarkopen ra");
+  await waitUntil(pickerOpen, "the picker opens");
+  await waitUntil(() => rowTitle(selectedRow()) === "Ran", "Ran is selected");
   Assert.ok(selectedRow()?.textContent?.includes("bookmarklet"), "the row says bookmarklet");
   Assert.ok(!picker()?.textContent?.includes("ChromeUtils"), "the script is not shown");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => tab.linkedBrowser.contentTitle === RAN_TITLE, "Enter runs it");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === RAN_TITLE, "Enter runs it");
   BrowserTestUtils.removeTab(tab);
   setLevel("none");
 });
@@ -270,9 +257,9 @@ add_task(async function bookmarktab_refuses_a_bookmarklet() {
   setLevel("user");
   const tab = await openPage();
   const tabs = gBrowser.tabs.length;
-  await runCommand("bookmarktab Ran");
-  await until(
-    () => noticeText().startsWith("a bookmarklet runs in this page: :bookmarkopen runs it"),
+  await runCommandLine("bookmarktab Ran");
+  await waitUntil(
+    () => shownNoticeText().startsWith("a bookmarklet runs in this page: :bookmarkopen runs it"),
     "refused with the command that runs it",
   );
   Assert.equal(gBrowser.tabs.length, tabs, "no tab opened");
@@ -286,13 +273,13 @@ add_task(async function bookmarktab_refuses_a_bookmarklet() {
 add_task(async function a_row_that_changed_is_refused() {
   setLevel("user");
   const tab = await openPage();
-  await runCommand("bookmarkopen goodsh");
-  await until(pickerOpen, "the picker opens");
-  await until(() => rowTitle(selectedRow()) === "goodshows", "goodshows is selected");
+  await runCommandLine("bookmarkopen goodsh");
+  await waitUntil(pickerOpen, "the picker opens");
+  await waitUntil(() => rowTitle(selectedRow()) === "goodshows", "goodshows is selected");
   const bm = /** @type {{ guid: string }} */ (await PlacesUtils.bookmarks.fetch({ url: SHOWS }));
   await PlacesUtils.bookmarks.update({ guid: bm.guid, url: RAN });
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().startsWith("bookmark: it changed"), "refused");
+  await waitUntil(() => shownNoticeText().startsWith("bookmark: it changed"), "refused");
   Assert.equal(await titleOf(tab), ORIGINAL_TITLE, "no script ran");
   await PlacesUtils.bookmarks.update({ guid: bm.guid, url: SHOWS });
   setLevel("none");
@@ -303,15 +290,15 @@ add_task(async function a_row_that_changed_is_refused() {
 add_task(async function a_page_that_changed_runs_nothing() {
   setLevel("user");
   const tab = await openPage();
-  await runCommand("bookmarkopen ra");
-  await until(pickerOpen, "the picker opens");
-  await until(() => rowTitle(selectedRow()) === "Ran", "Ran is selected");
+  await runCommandLine("bookmarkopen ra");
+  await waitUntil(pickerOpen, "the picker opens");
+  await waitUntil(() => rowTitle(selectedRow()) === "Ran", "Ran is selected");
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, OTHER);
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, OTHER);
   await loaded;
   Assert.ok(pickerOpen(), "the picker is still open");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().startsWith("bookmark: the page changed"), "refused");
+  await waitUntil(() => shownNoticeText().startsWith("bookmark: the page changed"), "refused");
   Assert.equal(await titleOf(tab), ORIGINAL_TITLE, "no script ran");
   setLevel("none");
   BrowserTestUtils.removeTab(tab);

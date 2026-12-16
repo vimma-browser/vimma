@@ -17,6 +17,7 @@
 "use strict";
 
 /* global focusContent -- from head.js */
+/* global waitUntil -- from head.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global FRAME_PAGE, frameAddonFrame, clickInFrame -- from head_vimma_extension_frames.js */
@@ -81,9 +82,6 @@ const popup = () =>
 /** The guard's module, read when a task needs its test hook. */
 const guard = () =>
   ChromeUtils.importESModule("chrome://browser/content/vimma/host/login-guard.mjs").LoginGuard;
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @type {ReturnType<typeof ExtensionTestUtils.loadExtension> | null} */
 let listAddon = null;
@@ -198,11 +196,11 @@ async function openAgentTab(url, form = true) {
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
   ww().switchTo({ id: agent().id });
   gBrowser.selectedTab = tab;
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   // Firefox's password manager looks at a background tab's forms once it is shown.
   await processed;
   await focusContent(tab.linkedBrowser);
-  await until(() => mode() === "normal", "normal mode");
+  await waitUntil(() => mode() === "normal", "normal mode");
   return tab;
 }
 
@@ -217,7 +215,7 @@ async function grantedAgent() {
   const id = first
     ? c.request("agent-read", { tab: String(first.linkedBrowser.browserId) })
     : c.request("agent-tabs", {});
-  await until(() => AgentGate.waiting.length > 0, "the first call asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -244,8 +242,8 @@ function pressTheKey() {
 /** The key, then the fixture's list drawn and the tab in insert mode. @param {MozTabbrowserTab} tab */
 async function pressTheKeyForTheList(tab) {
   pressTheKey();
-  await until(async () => (await listState(tab)).list === "open", "the manager draws its list");
-  await until(() => mode() === "insert", "the key puts the tab in insert mode");
+  await waitUntil(async () => (await listState(tab)).list === "open", "the manager draws its list");
+  await waitUntil(() => mode() === "insert", "the key puts the tab in insert mode");
 }
 
 /**
@@ -304,7 +302,7 @@ async function done(tab) {
   await closeFirefoxList();
   if (mode() === "insert") {
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => mode() === "normal", "back in normal mode");
+    await waitUntil(() => mode() === "normal", "back in normal mode");
   }
   ww().switchTo({ id: mainId() });
   BrowserTestUtils.removeTab(tab);
@@ -385,19 +383,22 @@ add_task(async function esc_closes_the_managers_list_and_ends_the_wait() {
   const tab = await openAgentTab(page());
   const c = await grantedAgent();
   await pressTheKeyForTheList(tab);
-  await until(() => popup().state === "open", "Firefox's own list is open too");
+  await waitUntil(() => popup().state === "open", "Firefox's own list is open too");
   assertWaits(await c.call("agent-elements", { tab: idOf(tab) }), "agent-elements");
 
   // Firefox's list takes the first Esc and withholds it from the page
   // (nsFormFillController::KeyDown); a second one, pressed for the user, reaches the field.
   const start = Date.now();
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => mode() === "normal", "one Esc returns to normal mode");
-  await until(async () => (await listState(tab)).list === "closed", "the manager closed its list");
+  await waitUntil(() => mode() === "normal", "one Esc returns to normal mode");
+  await waitUntil(
+    async () => (await listState(tab)).list === "closed",
+    "the manager closed its list",
+  );
   Assert.less(Date.now() - start, 3000, "on the page's reply, not the 5 s fallback");
   Assert.equal((await listState(tab)).escapes, 1, "the field had one Esc");
   Assert.notEqual(popup().state, "open", "Firefox's list is closed");
-  await until(async () => (await focusedId(tab)) !== "user", "the field lost focus");
+  await waitUntil(async () => (await focusedId(tab)) !== "user", "the field lost focus");
 
   const by = await labels(c, tab);
   Assert.ok(by["log in"], "the agent's tools work again");
@@ -418,8 +419,8 @@ add_task(async function a_page_that_focuses_a_field_on_esc_stays_in_normal_mode(
   // The page's handler focused the search field and still runs: its focus is not the user's.
   await new Promise((resolve) => setTimeout(resolve, 500));
   Assert.equal(mode(), "normal", "normal mode while the page's reply is on its way");
-  await until(async () => (await listState(tab)).list === "closed", "the page had the Esc");
-  await until(async () => (await focusedId(tab)) === "", "no field keeps focus");
+  await waitUntil(async () => (await listState(tab)).list === "closed", "the page had the Esc");
+  await waitUntil(async () => (await focusedId(tab)) === "", "no field keeps focus");
   Assert.equal(mode(), "normal", "normal mode");
   await done(tab);
 });
@@ -432,8 +433,11 @@ add_task(async function a_click_out_of_the_field_ends_the_wait() {
   assertWaits(await c.call("agent-read", { tab: idOf(tab) }), "agent-read");
   // The user's click on the page outside the field: the manager closes its list on it.
   EventUtils.synthesizeMouse(tab.linkedBrowser, 400, 400, {}, window);
-  await until(async () => (await listState(tab)).list === "closed", "the click closed the list");
-  await until(async () => (await c.call("agent-read", { tab: idOf(tab) })).ok, "the wait ends");
+  await waitUntil(
+    async () => (await listState(tab)).list === "closed",
+    "the click closed the list",
+  );
+  await waitUntil(async () => (await c.call("agent-read", { tab: idOf(tab) })).ok, "the wait ends");
   c.close();
   await done(tab);
 });
@@ -446,7 +450,7 @@ add_task(async function a_page_moving_focus_while_the_user_types_does_not_end_th
   await pressTheKeyForTheList(tab);
   await closeFirefoxList();
   EventUtils.sendString("a");
-  await until(async () => (await focusedId(tab)) === "submit", "the page moved focus");
+  await waitUntil(async () => (await focusedId(tab)) === "submit", "the page moved focus");
   await new Promise((resolve) => setTimeout(resolve, 1500));
   Assert.equal((await listState(tab)).list, "open", "the manager's list is still drawn");
   assertWaits(await c.call("agent-elements", { tab: idOf(tab) }), "agent-elements");
@@ -461,7 +465,7 @@ add_task(async function a_question_asked_before_the_key_is_refused_after_the_yes
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "asking-agent" } });
   const list = c.request("agent-elements", { tab: idOf(tab) });
-  await until(() => AgentGate.waiting.length > 0, "the list asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the list asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
   /** @type {Record<string, string>} */
   const by = {};
@@ -470,7 +474,7 @@ add_task(async function a_question_asked_before_the_key_is_refused_after_the_yes
     if ("label" in e) by[e.text || e.name || e.caption] = e.label;
   }
   const id = c.request("agent-activate", { tab: idOf(tab), label: by["log in"] });
-  await until(() => AgentGate.waiting.length > 0, "the click asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the click asks");
   const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 
   await pressTheKeyForTheList(tab);
@@ -506,7 +510,7 @@ add_task(async function another_page_suspends_the_wait_which_holds_only_its_own_
   const other = await openAgentTab(page("none"), false);
   gBrowser.selectedTab = tab;
   await focusContent(tab.linkedBrowser);
-  await until(() => mode() === "normal", "normal mode");
+  await waitUntil(() => mode() === "normal", "normal mode");
   const c = await grantedAgent();
 
   await pressTheKeyForTheList(tab);
@@ -520,13 +524,13 @@ add_task(async function another_page_suspends_the_wait_which_holds_only_its_own_
   const mine = await BrowserTestUtils.openNewForegroundTab(gBrowser, page());
   await processed;
   await focusContent(mine.linkedBrowser);
-  await until(() => mode() === "normal", "normal mode in the user's own tab");
+  await waitUntil(() => mode() === "normal", "normal mode in the user's own tab");
   await pressTheKeyForTheList(mine);
   const theirs = await c.call("agent-read", { tab: idOf(mine) });
   Assert.equal(theirs.error?.code, "invalid-args", "not a tab of the agent workspace");
   await closeFirefoxList();
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => mode() === "normal", "the user leaves the field");
+  await waitUntil(() => mode() === "normal", "the user leaves the field");
   BrowserTestUtils.removeTab(mine);
   ww().switchTo({ id: agent().id });
   gBrowser.selectedTab = tab;
@@ -548,7 +552,7 @@ add_task(async function a_key_that_focuses_no_field_waits_only_a_moment() {
   const tab = await openAgentTab(page("none"), false);
   const c = await grantedAgent();
   pressTheKey();
-  await until(
+  await waitUntil(
     () => document.getElementById("vimma-notice")?.textContent === "no login field on this page",
     "the key says there is no login field",
   );
@@ -598,13 +602,13 @@ add_task(async function esc_in_an_extensions_frame_reaches_the_frame_first() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, FRAME_PAGE);
   const frame = await frameAddonFrame(tab.linkedBrowser);
   await clickInFrame("#pick", frame);
-  await until(() => mode() === "insert", "focus in the extension's frame is insert mode");
+  await waitUntil(() => mode() === "insert", "focus in the extension's frame is insert mode");
   const escaped = ext.awaitMessage("escape");
   const start = Date.now();
   EventUtils.synthesizeKey("KEY_Escape");
   Assert.equal(mode(), "normal", "the Esc returns to normal mode at once");
   await escaped;
-  await until(
+  await waitUntil(
     () => Services.focus.focusedContentBrowsingContext === tab.linkedBrowser.browsingContext,
     "and gives focus back to the page",
   );

@@ -12,6 +12,7 @@
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global focusContent -- from head.js */
+/* global waitUntil -- from head.js */
 /* global PopupNotifications -- browser window global (browser.js) */
 
 const { VimmaHost } = ChromeUtils.importESModule(
@@ -24,11 +25,6 @@ const PLAIN =
   "file_vimma_plain.html";
 
 const webauthn = Cc["@mozilla.org/webauthn/service;1"].getService(Ci.nsIWebAuthnService);
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 const panel = () => /** @type {XULPopupElement} */ (PopupNotifications.panel);
 /** The prompt the notification panel shows; a read through a missing one throws. */
@@ -44,12 +40,12 @@ const hintText = (n) => {
  * @param {string} popupid
  */
 async function armed(popupid) {
-  await until(
+  await waitUntil(
     () => panel().state === "open" && promptEl().getAttribute("popupid") === popupid,
     `${popupid} shows`,
   );
   const n = promptEl();
-  await until(() => hintText(n) !== "", `${popupid}: its keys line arms`);
+  await waitUntil(() => hintText(n) !== "", `${popupid}: its keys line arms`);
   return n;
 }
 
@@ -69,7 +65,7 @@ async function openPage() {
     if (tab.isConnected) BrowserTestUtils.removeTab(tab);
   });
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -179,10 +175,10 @@ add_task(async function touch_your_key_answers_n_and_not_y() {
     Assert.equal(hintText(n), "n cancel · Tab buttons", "the line names only n");
     EventUtils.synthesizeKey("y");
     Assert.ok(stillUp("webauthn-prompt-presence", tab.linkedBrowser), "y does not cancel");
-    await until(() => hintText(n) !== "", "armed again");
+    await waitUntil(() => hintText(n) !== "", "armed again");
     EventUtils.synthesizeKey("n");
     Assert.equal(await result, "NotAllowedError", "n cancels the request");
-    await until(() => panel().state === "closed", "the prompt goes");
+    await waitUntil(() => panel().state === "closed", "the prompt goes");
   } finally {
     // The next tasks need USB tokens off again, even after a failure here.
     await SpecialPowers.popPrefEnv();
@@ -232,13 +228,13 @@ add_task(async function choosing_a_passkey_from_the_keyboard() {
       ["alice", "bob", "carol"].includes(byButton),
       `y signs in with a passkey: ${byButton}`,
     );
-    await until(() => panel().state === "closed", "the prompt goes");
+    await waitUntil(() => panel().state === "closed", "the prompt goes");
 
     result = signIn(browser);
     n = await armed("webauthn-prompt-select-sign-result");
     EventUtils.synthesizeKey("n");
     Assert.equal(await result, "NotAllowedError", "n cancels");
-    await until(() => panel().state === "closed", "the prompt goes");
+    await waitUntil(() => panel().state === "closed", "the prompt goes");
 
     // The list: Tab onto the first passkey's button, ↓ opens the others, ↓ and Enter choose.
     result = signIn(browser);
@@ -247,7 +243,7 @@ add_task(async function choosing_a_passkey_from_the_keyboard() {
       n.querySelector(".popup-notification-more-actions-popup")
     );
     EventUtils.synthesizeKey("KEY_Tab");
-    await until(
+    await waitUntil(
       () => n.secondaryButton.matches(":focus-within"),
       "Tab moves focus onto the first passkey",
     );
@@ -257,21 +253,21 @@ add_task(async function choosing_a_passkey_from_the_keyboard() {
     const items = [...menu.querySelectorAll("menuitem")].map((m) => m.getAttribute("label") ?? "");
     Assert.equal(items.length, 2, "the list holds the other two passkeys");
     EventUtils.synthesizeKey("KEY_ArrowDown");
-    await until(
+    await waitUntil(
       () => !!menu.querySelector("menuitem[_moz-menuactive]"),
       "↓ highlights a passkey in the list",
     );
     // With the list open the keys are the list's: y must not sign in with the button's passkey
     // while another one is highlighted, even once the prompt is armed again (the arrow keys
     // restarted its delay).
-    await until(() => hintText(n) !== "", "armed again with the list open");
+    await waitUntil(() => hintText(n) !== "", "armed again with the list open");
     EventUtils.synthesizeKey("y");
     Assert.equal(menu.state, "open", "y leaves the list open");
     Assert.ok(
       stillUp("webauthn-prompt-select-sign-result", browser),
       "y with the list open does not answer the prompt",
     );
-    await until(() => hintText(n) !== "", "armed again with the list open");
+    await waitUntil(() => hintText(n) !== "", "armed again with the list open");
     EventUtils.synthesizeKey("n");
     Assert.equal(menu.state, "open", "n leaves the list open");
     Assert.ok(
@@ -284,7 +280,7 @@ add_task(async function choosing_a_passkey_from_the_keyboard() {
       ["alice", "bob", "carol"].includes(fromList) && fromList !== byButton,
       `↓ and Enter choose another passkey from the list: ${fromList}`,
     );
-    await until(() => panel().state === "closed", "the prompt goes");
+    await waitUntil(() => panel().state === "closed", "the prompt goes");
     BrowserTestUtils.removeTab(tab);
   });
 });
@@ -328,10 +324,10 @@ add_task(async function the_passkey_notices_cancel_with_n() {
     EventUtils.synthesizeKey("y");
     Assert.ok(stillUp(`webauthn-prompt-${id}`, browser), `${id}: y does nothing`);
     Assert.equal(cancelled, 0, `${id}: y does not cancel`);
-    await until(() => hintText(n) !== "", "armed again");
+    await waitUntil(() => hintText(n) !== "", "armed again");
     EventUtils.synthesizeKey("n");
     Assert.equal(cancelled, 1, `${id}: n runs Cancel`);
-    await until(() => panel().state === "closed", `${id}: and the notice goes`);
+    await waitUntil(() => panel().state === "closed", `${id}: and the notice goes`);
   }
   BrowserTestUtils.removeTab(tab);
 });
@@ -380,7 +376,7 @@ add_task(async function the_attestation_question_answers_y_and_n() {
     EventUtils.synthesizeKey(key);
     Assert.deepEqual(ran, [pressed], `${key} presses ${pressed}`);
     Assert.ok(!stillUp("webauthn-prompt-register-direct", browser), `${key} answers the question`);
-    await until(() => panel().state === "closed", "the prompt goes");
+    await waitUntil(() => panel().state === "closed", "the prompt goes");
   }
   BrowserTestUtils.removeTab(tab);
 });
@@ -405,15 +401,15 @@ add_task(async function the_pin_entry_keeps_its_letters() {
   const w = /** @type {Window} */ (await shown);
   const field = /** @type {HTMLInputElement} */ (w.document.getElementById("password1Textbox"));
   const line = () => w.document.querySelector(".vimma-prompt-keys");
-  await until(() => line()?.hasAttribute("armed"), "the PIN entry's keys line arms");
+  await waitUntil(() => line()?.hasAttribute("armed"), "the PIN entry's keys line arms");
   Assert.equal(
     line()?.textContent,
     "Enter sign in · Esc cancel",
     "the PIN entry names Enter and Esc",
   );
   for (const key of ["1", "y", "2", "n"]) EventUtils.synthesizeKey(key, {}, w);
-  await until(() => field.value === "1y2n", "y and n type into the PIN");
+  await waitUntil(() => field.value === "1y2n", "y and n type into the PIN");
   EventUtils.synthesizeKey("KEY_Escape", {}, w);
-  await until(() => w.closed || !w.document?.documentElement, "Esc cancels the entry");
+  await waitUntil(() => w.closed || !w.document?.documentElement, "Esc cancels the entry");
   BrowserTestUtils.removeTab(tab);
 });

@@ -8,6 +8,7 @@
 "use strict";
 
 /* global focusContent, contextOf, windowGlobalOf -- from head.js */
+/* global waitUntil, runCommandLine -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -24,11 +25,6 @@ const { ConfigHost } = ChromeUtils.importESModule(
 
 const PAGE = "https://example.org/";
 const HOSTILE_TITLE = '<img src=x onerror="document.title=1"><b>bold</b>';
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
 
 /** What the window looks like, for "nothing changed". */
 function snapshot() {
@@ -86,21 +82,19 @@ add_task(async function page_titles_with_html_stay_text() {
   await SpecialPowers.spawn(browser, [HOSTILE_TITLE], (t) => {
     content.document.title = t;
   });
-  await until(() => browser.contentTitle === HOSTILE_TITLE, "the page set its title");
+  await waitUntil(() => browser.contentTitle === HOSTILE_TITLE, "the page set its title");
 
   const bar = /** @type {HTMLElement} */ (document.getElementById("vimma-statusbar"));
   const title = () => bar.querySelector('[data-segment="title"]');
-  await until(() => !!title()?.textContent.includes("<img"), "the status bar shows the title");
+  await waitUntil(() => !!title()?.textContent.includes("<img"), "the status bar shows the title");
   Assert.equal(bar.querySelector("img, b"), null, "the status bar parsed no markup");
 
   await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("ls");
-  EventUtils.synthesizeKey("KEY_Enter");
+  await runCommandLine("ls");
   /** The picker, or null while there is none. */
   const picker = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-picker"));
-  await until(() => !!picker()?.open, ":ls opens the tab picker");
+  await waitUntil(() => !!picker()?.open, ":ls opens the tab picker");
   const rowTitles = [
     .../** @type {HTMLDialogElement} */ (picker()).querySelectorAll(".vimma-picker-title"),
   ].map((e) => e.textContent);
@@ -111,7 +105,7 @@ add_task(async function page_titles_with_html_stay_text() {
     "the picker parsed no markup",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !picker()?.open, "closed");
+  await waitUntil(() => !picker()?.open, "closed");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -427,13 +421,13 @@ add_task(async function a_tabs_focus_report_reaches_the_host_through_the_parent_
       Assert.ok(false, `the parent actor loads from its registered URL: ${e}`);
     }
     Assert.equal(actor?.constructor.name, "VimmaParent", "a normal tab has Vimma's parent actor");
-    await until(() => VimmaHost._browserMode(browser) === "normal", "the tab starts in normal");
+    await waitUntil(() => VimmaHost._browserMode(browser) === "normal", "the tab starts in normal");
     await SpecialPowers.spawn(browser, [], () => {
       const input = content.document.createElement("input");
       content.document.body.append(input);
       input.focus();
     });
-    await until(
+    await waitUntil(
       () => VimmaHost._browserMode(browser) === "insert",
       "the page's focus report reached the host: the tab is in insert",
     );
@@ -509,20 +503,20 @@ add_task(async function an_agents_question_reaches_the_user_and_the_answer_reach
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "gate-check" }, via: "example" });
   const id = c.request("agent-tabs");
-  await until(lineOpen, "the agent line opens with the question");
+  await waitUntil(lineOpen, "the agent line opens with the question");
   Assert.stringMatches(
     line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "",
     /^◇ gate-check wants vimma_tabs: the list of agent tabs \(\d+\)$/,
     "it says who wants what",
   );
   Assert.equal(AgentGate.waiting.length, 1, "the gate host/ holds is the one the socket asked");
-  await until(() => !!hint() && !hint()?.hidden && hint()?.textContent !== "", "the line arms");
+  await waitUntil(() => !!hint() && !hint()?.hidden && hint()?.textContent !== "", "the line arms");
   EventUtils.synthesizeKey("n");
   const r = await c.response(id);
   Assert.equal(r.error?.code, "denied", "the user's n reaches the agent");
   Assert.equal(r.error?.reason, "user", "as the user's no");
   Assert.equal(AgentGate.waiting.length, 0, "nothing is left waiting");
-  await until(() => !lineOpen(), "the line closes");
+  await waitUntil(() => !lineOpen(), "the line closes");
   c.close();
   c = null;
   Services.prefs.clearUserPref(ARMING);

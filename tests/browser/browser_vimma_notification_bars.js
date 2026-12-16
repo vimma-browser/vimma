@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const PAGE = "https://example.com/";
 const BLOCKING =
   getRootDirectory(gTestPath).replace("chrome://mochitests/content", "https://example.com") +
@@ -27,11 +29,6 @@ const LINE = "Tab buttons · Esc close";
  */
 function found(value) {
   return /** @type {T} */ (value);
-}
-
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
 }
 
 /** @param {number} ms */
@@ -113,23 +110,26 @@ add_task(async function setup() {
 add_task(async function tab_moves_focus_onto_the_buttons_where_enter_runs_one() {
   const tab = await pageTab();
   const ran = await showBar();
-  await until(() => lineShows(LINE), "the bar names its keys once they count");
+  await waitUntil(() => lineShows(LINE), "the bar names its keys once they count");
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => document.activeElement === buttons()[0], "Tab focuses the first button");
+  await waitUntil(() => document.activeElement === buttons()[0], "Tab focuses the first button");
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => document.activeElement === buttons()[1], "Firefox's Tab goes on to the next");
+  await waitUntil(
+    () => document.activeElement === buttons()[1],
+    "Firefox's Tab goes on to the next",
+  );
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => ran.includes("reload"), "Enter runs the focused button");
-  await until(() => !bar(), "which closes the bar, as a click does");
+  await waitUntil(() => ran.includes("reload"), "Enter runs the focused button");
+  await waitUntil(() => !bar(), "which closes the bar, as a click does");
   BrowserTestUtils.removeTab(tab);
 });
 
 add_task(async function enter_waits_while_firefox_restarts_the_bars_own_delay() {
   const tab = await pageTab();
   const ran = await showBar();
-  await until(() => lineShows(LINE), "armed");
+  await waitUntil(() => lineShows(LINE), "armed");
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => document.activeElement === buttons()[0], "Tab focuses the first button");
+  await waitUntil(() => document.activeElement === buttons()[0], "Tab focuses the first button");
   // Firefox disables the bar's buttons again when the window regains focus
   // (notificationbox.js, _startClickJackingDelay): Vimma's Enter must not press one then.
   window.dispatchEvent(new FocusEvent("focus"));
@@ -144,12 +144,12 @@ add_task(async function enter_waits_while_firefox_restarts_the_bars_own_delay() 
 add_task(async function esc_on_a_focused_button_closes_the_bar() {
   const tab = await pageTab();
   const ran = await showBar();
-  await until(() => lineShows(LINE), "armed");
+  await waitUntil(() => lineShows(LINE), "armed");
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => document.activeElement === buttons()[0], "Tab focuses the first button");
-  await until(() => lineShows("Enter press · Esc close"), "the line names the keys there");
+  await waitUntil(() => document.activeElement === buttons()[0], "Tab focuses the first button");
+  await waitUntil(() => lineShows("Enter press · Esc close"), "the line names the keys there");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !bar(), "Esc closes the bar");
+  await waitUntil(() => !bar(), "Esc closes the bar");
   Assert.deepEqual(dismissedOnly(ran), ["dismissed"], "running no button");
   BrowserTestUtils.removeTab(tab);
 });
@@ -160,9 +160,9 @@ add_task(async function esc_closes_the_bar_only_once_it_is_armed() {
   EventUtils.synthesizeKey("KEY_Escape");
   await wait(100);
   Assert.ok(bar(), "an Esc before the bar is armed stays the page's");
-  await until(() => lineShows(LINE), "armed");
+  await waitUntil(() => lineShows(LINE), "armed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !bar(), "Esc closes the armed bar");
+  await waitUntil(() => !bar(), "Esc closes the armed bar");
   Assert.deepEqual(
     dismissedOnly(ran),
     ["dismissed"],
@@ -182,7 +182,10 @@ add_task(async function keys_typed_in_a_field_are_the_fields() {
     /** @type {HTMLInputElement} */ (content.document.getElementById("a")).focus();
   });
   await showBar();
-  await until(() => lineShows("Esc, then Tab buttons"), "from a field the line starts with Esc");
+  await waitUntil(
+    () => lineShows("Esc, then Tab buttons"),
+    "from a field the line starts with Esc",
+  );
   EventUtils.synthesizeKey("KEY_Tab");
   // The page's process can run the spawn's read before the Tab: it handles input events in a
   // queue of their own (input event prioritization), so the read waits for the key to land.
@@ -212,14 +215,14 @@ add_task(async function keys_typed_in_a_field_are_the_fields() {
 add_task(async function a_bar_without_a_close_button_takes_only_tab() {
   const tab = await pageTab();
   await showBar({ dismissable: false });
-  await until(() => lineShows("Tab buttons"), "the line names only Tab");
+  await waitUntil(() => lineShows("Tab buttons"), "the line names only Tab");
   EventUtils.synthesizeKey("KEY_Escape");
   await wait(100);
   Assert.ok(bar(), "Esc leaves a bar that has no close button");
   // Every key restarts the wait, the Esc too.
   await wait(DELAY + 100);
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => document.activeElement === buttons()[0], "Tab still reaches its buttons");
+  await waitUntil(() => document.activeElement === buttons()[0], "Tab still reaches its buttons");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -231,27 +234,30 @@ add_task(async function tab_waits_while_firefox_restarts_the_bars_own_delay() {
     content.document.body.prepend(input);
   });
   await showBar();
-  await until(() => lineShows(LINE), "armed");
+  await waitUntil(() => lineShows(LINE), "armed");
   // Firefox disables the bar's buttons again when the window regains focus
   // (notificationbox.js, _startClickJackingDelay); a disabled button takes no focus.
   window.dispatchEvent(new FocusEvent("focus"));
   Assert.ok(buttons()[0].disabled, "Firefox restarted the bar's delay");
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => gBrowser.selectedBrowser === document.activeElement, "focus stays in the page");
+  await waitUntil(
+    () => gBrowser.selectedBrowser === document.activeElement,
+    "focus stays in the page",
+  );
   const focused = await SpecialPowers.spawn(
     tab.linkedBrowser,
     [],
     () => content.document.activeElement?.id,
   );
   Assert.equal(focused, "first", "so the Tab is the page's, not lost");
-  await until(() => !buttons()[0].disabled, "Firefox's delay ends");
+  await waitUntil(() => !buttons()[0].disabled, "Firefox's delay ends");
   gBrowser.selectedBrowser.focus();
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     /** @type {HTMLElement} */ (content.document.activeElement).blur();
   });
   await wait(DELAY + 100);
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => document.activeElement === buttons()[0], "then Tab reaches the buttons");
+  await waitUntil(() => document.activeElement === buttons()[0], "then Tab reaches the buttons");
   BrowserTestUtils.removeTab(tab);
 });
 
@@ -260,16 +266,16 @@ add_task(async function the_popup_blocked_bar_keeps_its_keys_beside_another_bar(
   gBrowser.selectedTab = tab;
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
   const popup = () => box().getNotificationWithValue("popup-blocked");
-  await until(() => !!popup(), "Firefox shows the pop-up blocked bar");
+  await waitUntil(() => !!popup(), "Firefox shows the pop-up blocked bar");
   gBrowser.selectedBrowser.focus();
   await showBar();
-  await until(
+  await waitUntil(
     () => popup()?.querySelector(".vimma-prompt-keys")?.hasAttribute("armed") ?? false,
     "the pop-up bar's line arms",
   );
   Assert.ok(!line(), "the other bar gets no line");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !popup(), "Esc closes the pop-up blocked bar first");
+  await waitUntil(() => !popup(), "Esc closes the pop-up blocked bar first");
   Assert.ok(bar(), "and leaves the other bar");
   BrowserTestUtils.removeTab(tab);
 });

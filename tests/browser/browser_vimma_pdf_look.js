@@ -12,6 +12,7 @@
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
 /* global contextOf -- from head.js */
+/* global waitUntil -- from head.js */
 
 "use strict";
 
@@ -71,9 +72,6 @@ function rgb(/** @type {string} */ hex) {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`;
 }
-
-/** @param {() => boolean | Promise<boolean>} fn @param {string} what */
-const until = (fn, what) => TestUtils.waitForCondition(fn, what, 50, 100);
 
 /** @param {XULBrowserElement} browser @param {string} url */
 function loadPdf(browser, url) {
@@ -162,7 +160,7 @@ add_task(async function pdfjs_sidebar_stays_closed() {
     Assert.equal(v.sidebarDisplay, "none", "#pagemode=bookmarks shows no sidebar");
     // pdf.js may open it before the viewer has its sheets: the pages then slide back (pdf.js's
     // own transition), so this waits for where they end.
-    await until(
+    await waitUntil(
       async () => (await viewer(browser)).viewerInset === "0px",
       "and the pages keep their place",
     );
@@ -179,7 +177,7 @@ async function assertViewerFollowsTheTheme(label, browser) {
   const bgDark = rgb(token("--vimma-bg-dark"));
   const fg = rgb(token("--vimma-fg"));
   let v;
-  await until(async () => {
+  await waitUntil(async () => {
     v = await viewer(browser);
     return v.toolbar === bgDark && v.gutter === bg;
   }, `${label}: the viewer takes the theme`).catch(() => {});
@@ -199,7 +197,7 @@ add_task(async function the_viewer_follows_the_theme() {
   await withPdf(async (browser) => {
     for (const appearance of ["dark", "light"]) {
       Services.prefs.setStringPref(APPEARANCE_PREF, appearance);
-      await until(() => token("--vimma-color-scheme") === appearance, `palette ${appearance}`);
+      await waitUntil(() => token("--vimma-color-scheme") === appearance, `palette ${appearance}`);
       await assertViewerFollowsTheTheme(`vimma ${appearance}`, browser);
     }
     Services.prefs.clearUserPref(APPEARANCE_PREF);
@@ -211,7 +209,7 @@ add_task(async function the_viewer_follows_the_theme() {
         ["vimma.theme.omarchyPath", themeDir],
       ],
     });
-    await until(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
+    await waitUntil(() => token("--vimma-bg") === "#1c1e26", "the base-only Omarchy theme applies");
     await assertViewerFollowsTheTheme("Omarchy, base colours only", browser);
     await SpecialPowers.popPrefEnv();
   });
