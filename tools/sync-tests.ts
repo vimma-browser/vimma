@@ -1,0 +1,225 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Erases the mochitests written in TypeScript (docs/adr/029-mochitests-typescript-erased.md).
+// The harness loads tests/browser/<name>.js through the link `surfer import` makes for each file
+// in engine/browser/base/zen-components/tests/browser/. For a source tests/browser/<name>.ts this
+// step writes <name>.js there as a real file, its types replaced with spaces by sync-core's
+// stripTypes, so browser.toml, every loadSubScript URL and every reported line and column stay
+// as they are (decisions 1, 2 and 5). The erased text is then parsed as a script, because a test
+// and a head file load as scripts: a leftover import or export is reported here, with its line,
+// instead of as a syntax error in every test that loads the file (decision 4).
+//
+// `npm run mochitest` runs the step on every run (through syncSources), and `npm run import`
+// after `surfer import`, whose links it replaces (decision 6).
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Script } from "node:vm";
+import { amaroStrip, lstatOrNull, type Stripper, stripTypes } from "./sync-core.ts";
+
+/** The engine's copy of tests/browser/, relative to the checkout. */
+export const ENGINE_TESTS = "engine/browser/base/zen-components/tests/browser";
+
+/** A test or head file written in TypeScript, by its path: `x.ts` that is not `x.d.ts`. */
+const isSource = (path: string) => path.endsWith(".ts") && !path.endsWith(".d.ts");
+
+/** `x.ts` -> `x.js`, the name browser.toml and the harness use. */
+const jsName = (path: string) => `${path.slice(0, -3)}.js`;
+
+/**
+ * The entries under `dir`, relative to it with `/`: each file and link (a link's Dirent is never
+ * a directory, so the walk does not follow one). None when `dir` is gone.
+ */
+function entriesUnder(dir: string) {
+  let found;
+  try {
+    found = readdirSync(dir, { recursive: true, withFileTypes: true });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
+  }
+  return found
+    .filter((e) => !e.isDirectory())
+    .map((e) => ({
+      path: relative(dir, join(e.parentPath, e.name)).split(sep).join("/"),
+      link: e.isSymbolicLink(),
+      file: e.isFile(),
+    }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/**
+ * Throws with the file, line and column when `text` does not parse as a classic script, the way
+ * the harness loads a test and a head file. Node's own parser, compiling without running: no
+ * package joins what `npm run import` runs on the release path (tools/deps/release-path.ts).
+ */
+function checkScript(text: string, file: string): void {
+  try {
+    new Script(text, { filename: file });
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    // V8 puts the place first in the stack: "<file>:<line>", the line's text, then a caret under
+    // the token.
+    const [first = "", source = "", caret = ""] = (e.stack ?? "").split("\n");
+    const line = first.startsWith(`${file}:`) ? first.slice(file.length + 1) : "";
+    const column = caret.indexOf("^");
+    const where =
+      /^\d+$/.test(line) && column >= 0 && source.length >= column
+        ? `${file}:${line}:${column + 1}`
+        : /^\d+$/.test(line)
+          ? `${file}:${line}`
+          : file;
+    const hint = /\b(import|export)\b/.test(e.message)
+      ? "; a test or head file loads as a script, so it cannot import or export " +
+        "(ChromeUtils.importESModule loads a module)"
+      : "";
+    throw new Error(`sync-tests: ${where}: ${e.message}${hint}`, { cause: e });
+  }
+}
+
+/** Writes `text` at `dest` through a temporary file and a rename, which replaces a link there. */
+function writeReplacing(dest: string, text: string): void {
+  const temp = join(dirname(dest), `.${dest.split(sep).at(-1)}.${process.pid}.tmp`);
+  writeFileSync(temp, text, { flag: "wx" });
+  try {
+    renameSync(temp, dest);
+  } catch (e) {
+    rmSync(temp, { force: true });
+    throw e;
+  }
+}
+
+/**
+ * Makes the engine's test folder hold the erased copy of each `.ts` under `tests`, and nothing
+ * left over from an earlier run (decision 3):
+ * - each `<path>.ts` is erased to `<path>.js` there as a real file, written only when its text
+ *   changed, through a temporary file and a rename, so a link there is replaced and never written
+ *   through;
+ * - a real `.js` file with no `.ts` source is removed, or, when `tests` has that `.js` file (a
+ *   test converted back), replaced with a link to it, as `surfer import` would make;
+ * - a link whose target is gone is removed.
+ * A `.ts` with a `.js` twin in `tests` fails the step before anything is written. A file whose
+ * erasure or parse fails loses its copy, so an earlier text cannot stay loadable; the step then
+ * throws with every failure's file, line and column.
+ * @param tests  the repository's tests/browser/
+ * @param engine  engine/browser/base/zen-components/tests/browser/
+ * @param strip  the type stripper; tests pass a faulty one
+ * @returns  the files written and removed, relative to `engine`
+ */
+export function syncTests(
+  tests: string,
+  engine: string,
+  strip: Stripper = amaroStrip,
+): { written: string[]; removed: string[] } {
+  const own = entriesUnder(tests).filter((e) => e.file);
+  const sources = own.map((e) => e.path).filter(isSource);
+  const present = new Set(own.map((e) => e.path));
+  const twins = sources.filter((s) => present.has(jsName(s)));
+  if (twins.length) {
+    throw new Error(
+      twins
+        .map(
+          (s) =>
+            `sync-tests: ${s} and ${jsName(s)} are both in tests/browser/, and both would load ` +
+            `as ${jsName(s)}; remove the .js`,
+        )
+        .join("\n"),
+    );
+  }
+  const written: string[] = [];
+  const removed: string[] = [];
+  const errors: string[] = [];
+  const top = lstatOrNull(engine);
+  if (top && !top.isDirectory()) {
+    throw new Error(
+      `sync-tests: ${engine} is not a folder of its own (a link or a file), so nothing is ` +
+        "written; run `npm run import`",
+    );
+  }
+  // Before an import there is nothing to replace, and nothing that would run the files.
+  if (!top) return { written, removed };
+
+  const wanted = new Set<string>();
+  for (const source of sources) {
+    const dest = jsName(source);
+    wanted.add(dest);
+    const at = join(engine, dest);
+    try {
+      const text = stripTypes(
+        readFileSync(join(tests, source), "utf8"),
+        source,
+        strip,
+        "sync-tests",
+      );
+      checkScript(text, source);
+      if (lstatOrNull(at)?.isFile() && readFileSync(at, "utf8") === text) continue;
+      const parent = lstatOrNull(dirname(at));
+      if (!parent?.isDirectory()) {
+        throw new Error(
+          `sync-tests: ${source}: ${dirname(at)} is not a folder of its own; run \`npm run import\``,
+        );
+      }
+      writeReplacing(at, text);
+      written.push(dest);
+    } catch (e) {
+      // Only a real file or a link is ours to remove; a folder in its place is left for the error.
+      const kind = lstatOrNull(at);
+      if (kind && !kind.isDirectory()) rmSync(at);
+      errors.push((e as Error).message);
+    }
+  }
+
+  for (const entry of entriesUnder(engine)) {
+    if (wanted.has(entry.path)) continue;
+    const at = join(engine, entry.path);
+    // existsSync follows the link: false is a link whose target is gone.
+    if (entry.link && !existsSync(at)) {
+      rmSync(at);
+      removed.push(entry.path);
+    } else if (entry.file && entry.path.endsWith(".js")) {
+      if (present.has(entry.path)) {
+        // An erased copy of a test that is JavaScript again: Surfer's link back in its place.
+        const temp = join(dirname(at), `.${entry.path.split("/").at(-1)}.${process.pid}.link`);
+        symlinkSync(join(tests, entry.path), temp);
+        renameSync(temp, at);
+      } else {
+        rmSync(at);
+        removed.push(entry.path);
+      }
+    }
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+  return { written, removed };
+}
+
+/**
+ * `node tools/sync-tests.ts` in the checkout at `root`.
+ * @returns  as syncTests
+ */
+export function syncTestsTree(root: string): { written: string[]; removed: string[] } {
+  return syncTests(join(root, "tests/browser"), join(root, ENGINE_TESTS));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  try {
+    const { written, removed } = syncTestsTree(root);
+    console.log(
+      `sync-tests: ${written.length} written -> ${ENGINE_TESTS}/` +
+        (removed.length ? `, ${removed.length} removed` : ""),
+    );
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
+}

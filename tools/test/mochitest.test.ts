@@ -25,6 +25,16 @@ describe("mochitestCommand", () => {
     expect(args.at(-1)).toBe(`${TESTS}browser_vimma_key_capture.js`);
   });
 
+  it("maps a test's .ts source to the .js name the harness loads (ADR-029, decision 6)", () => {
+    const { args } = mochitestCommand(
+      ["tests/browser/browser_vimma_key_capture.ts", "tests/browser/head.d.ts"],
+      ENGINE,
+      undefined,
+      LINUX,
+    );
+    expect(args.slice(-2)).toEqual([`${TESTS}browser_vimma_key_capture.js`, `${TESTS}head.d.ts`]);
+  });
+
   it("drops --headless with --headed and passes other flags through", () => {
     const { args } = mochitestCommand(
       ["--headed", "--verbose", "tests/browser/"],

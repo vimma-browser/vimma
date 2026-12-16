@@ -189,6 +189,13 @@ version is inside the range `engine/mach` declares, and says which one it chose 
 another. It stops with the interpreters it found when none fits. Set `VIMMA_MACH_PYTHON` to an
 interpreter's path to choose one yourself.
 
+The mochitests are moving to TypeScript ([ADR-029](docs/adr/029-mochitests-typescript-erased.md),
+#2443), and none is converted yet. `npm run mochitest` and `npm run import` run
+`tools/sync-tests.ts`, which erases each `tests/browser/<name>.ts` into a real `<name>.js` in
+`engine/browser/base/zen-components/tests/browser/`, in place of Surfer's link, so `browser.toml`
+and every reported line stay as they are. With no `.ts` file there it changes nothing.
+`npm run mochitest` accepts a test's `.ts` path as well as its `.js` name.
+
 A test that needs a temp dir makes it with `tempDir(prefix)` from `tools/test/temp-dir.ts`,
 which removes it when the test ends, also when it fails. `npm test` runs with a `TMPDIR` of its
 own and fails if a test leaves anything in it. A mochitest removes its temp files in
