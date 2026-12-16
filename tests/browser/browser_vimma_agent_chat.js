@@ -120,7 +120,6 @@ const hostState = () => found(VimmaHost._state(window));
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
-/** The prompt line's text: it is open whenever this is read. */
 
 /** A page in normal mode, so `:` reaches Vimma. */
 async function openPage(url = PAGE) {

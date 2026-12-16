@@ -96,8 +96,9 @@ registerCleanupFunction(async () => {
 });
 
 /**
- * Not head.js's waitUntil: timePress polls with it inside the timed window, on the main thread
- * that handles the key and paints, so its 20 ms interval is part of what these numbers measure.
+ * Not head.js's waitUntil: timePress polls with it inside the timed window, and its timer runs on
+ * the main thread that handles the key and paints, so another rate could shift the numbers
+ * against earlier runs.
  * @param {() => boolean} cond @param {string} msg
  */
 function until(cond, msg) {

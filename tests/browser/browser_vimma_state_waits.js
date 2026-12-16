@@ -470,15 +470,25 @@ add_task(async function test_state_reports_the_setup_screen() {
     SetupHost.stepView = realStepView;
     // The step's id is set as it opens, its choices once its view has loaded: `loading` until then.
     const seen = new Set();
-    await waitUntil(() => {
-      const screen = state().setup?.screen;
-      if (screen) seen.add(screen);
-      if (screen === "content_blocker") {
-        Assert.equal(doc.documentElement.dataset.viewReady, "true", "named once its view is drawn");
-        Assert.greater(doc.querySelectorAll("#v2-addons li").length, 0, "with its add-on list");
-      }
-      return screen === "content_blocker";
-    }, "the first step");
+    // Sampled every 20 ms, not waitUntil's 50: each sample is a chance to see a wrong word.
+    await TestUtils.waitForCondition(
+      () => {
+        const screen = state().setup?.screen;
+        if (screen) seen.add(screen);
+        if (screen === "content_blocker") {
+          Assert.equal(
+            doc.documentElement.dataset.viewReady,
+            "true",
+            "named once its view is drawn",
+          );
+          Assert.greater(doc.querySelectorAll("#v2-addons li").length, 0, "with its add-on list");
+        }
+        return screen === "content_blocker";
+      },
+      "the first step",
+      20,
+      1000,
+    );
     Assert.ok(
       [...seen].every((w) => ["welcome", "loading", "content_blocker"].includes(w)),
       `only these words on the way: ${[...seen].join(", ")}`,

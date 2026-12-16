@@ -1257,6 +1257,8 @@ add_task(
     await waitUntil(() => shownNoticeText().includes("nothing blocked to allow"), "! says why");
     EventUtils.synthesizeKey("d");
     await waitUntil(() => shownNoticeText().includes("scanner keeps"), "d says why");
+    // d said the same: shift+d's own notice is checked.
+    vimmaStateOf(window).notice.hide();
     EventUtils.synthesizeKey("D", { shiftKey: true });
     await TestUtils.waitForTick();
     Assert.ok(!promptOpen(), "shift+d asks nothing");

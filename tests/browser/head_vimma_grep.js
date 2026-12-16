@@ -11,8 +11,8 @@
 /* global focusContent, contextOf, waitUntil -- from head.js */
 /* exported VimmaHost, WorkspaceStore, PaneViews, leaves, SessionStore, TabStateFlusher */
 /* exported GrepMatcher, PAGE, OTHER_SITE, OTHER_WS, def, ww, dialog, isOpen, rows, textOf */
-/* exported texts, selectedRow, countText, flagsText, noticeText, scopeTitle, scopeLines */
-/* exported closedTitle, closeTitled, closeWindowTitled, ctrlS, until, openFixture, reset */
+/* exported texts, selectedRow, countText, flagsText, scopeTitle, scopeLines */
+/* exported closedTitle, closeTitled, closeWindowTitled, ctrlS, openFixture, reset */
 /* exported openGrep, type, clearQuery, resultsSettle, setupSecondWorkspace, shownDialog */
 
 /** @type {VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"]} */

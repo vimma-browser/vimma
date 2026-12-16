@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
+/* global focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -1175,6 +1175,8 @@ add_task(async function the_question_waits_while_a_page_field_has_focus() {
   Assert.ok(!promptOpen(), "the question does not take the keys from a page field");
   EventUtils.synthesizeKey("KEY_Escape");
   await waitUntil(() => promptOpen(), "asked once the field is left");
+  // An earlier task's notice said "not applied" too.
+  vimmaStateOf(window).notice.hide();
   await answer("n");
   await waitUntil(() => shownNoticeText().includes("not applied"), "n applies nothing");
   BrowserTestUtils.removeTab(tab);

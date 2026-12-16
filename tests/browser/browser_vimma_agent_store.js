@@ -124,7 +124,6 @@ const rows = () => [...(log()?.querySelectorAll(".vimma-agent-chat-row") ?? [])]
 const chat = () => found(VimmaHost._state(window)).agentChat;
 /** The open conversation's id: the window is on one whenever this is read. */
 const openId = () => /** @type {number} */ (chat().conversation);
-/** The prompt line's text: it is open whenever this is read. */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
 

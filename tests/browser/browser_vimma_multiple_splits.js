@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent, waitUntil -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -31,7 +31,6 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 
 const PAGE = "https://example.com/";
 const PANEL_ID = "vimma-panel";
-const NOTICE_ID = "vimma-notice";
 
 /**
  * The window's split view, which VimmaHost made when it started the window.
@@ -94,12 +93,6 @@ const markedTitles = (win = window) =>
   rows(win)
     .filter((r) => r.getAttribute("aria-checked") === "true")
     .map(titleOf);
-
-/** @param {Window} [win] */
-function notice(win = window) {
-  const n = win.document.getElementById(NOTICE_ID);
-  return n && n.matches(":popover-open") ? n.textContent : null;
-}
 
 /** @param {Window} [win] */
 function nextFrame(win = window) {
@@ -526,8 +519,8 @@ add_task(async function past_max_splits_is_refused_and_nothing_changes() {
   await openPanel();
   await mark(["b", "f"]);
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await waitUntil(() => notice() !== null, "a notice");
-  Assert.equal(notice(), "new split: at most 2 splits in a workspace", "naming the limit");
+  await waitUntil(() => shownNoticeText() !== "", "a notice");
+  Assert.equal(shownNoticeText(), "new split: at most 2 splits in a workspace", "naming the limit");
   Assert.ok(isOpen(), "the panel stays open");
   Assert.deepEqual(markedTitles(), ["b", "f"], "with its marks");
   Assert.equal(splitsOf().all, "S1:x[a,e] S2:x[c,d]", "nothing changed");

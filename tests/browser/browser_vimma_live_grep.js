@@ -627,7 +627,13 @@ add_task(async function a_step_whose_tab_switch_ends_after_the_next_step_leaves_
     return sel.anchorNode?.textContent ?? "";
   });
   Assert.equal(line, "bravo second needle", "the newer step's match stays selected");
-  Assert.equal(shownNoticeText(), "grep 3/3", "as the notice says");
+  // The last notice given, shown or hidden: the check is that no older step's notice came after
+  // it, and the 1 s hold above can outlast its time on screen.
+  Assert.equal(
+    document.getElementById("vimma-notice")?.textContent,
+    "grep 3/3",
+    "as the notice says",
+  );
 });
 
 // #419: a step's jump waits for its tab switch (TabSwitchDone, at most 1 second), 300 to 400 ms
