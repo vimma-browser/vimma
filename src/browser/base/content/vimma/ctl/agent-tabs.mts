@@ -7,9 +7,11 @@
 // and are never enumerated), and of those only the ones its connection may see
 // (docs/specs/builtin-agent.md B17). A conversation of the built-in agent has a container of its
 // own inside the agent workspace; MCP connections share the workspace's own (agent-chat-v2
-// Behaviours 36-41, V22-V23). Also the check after the user's yes that the tab and URL are still the ones asked about
-// (decision 19). Nothing here asks the user: agent-commands.mts asks through AgentGate first and
-// calls these before and after. It is its one importer (RESTRICTED in tools/layering/layers.ts).
+// Behaviours 36-41, V22-V23). Also the check after the user's yes that the tab and URL are
+// still the ones asked about (decision 19). Nothing here asks the user: the agent commands ask
+// through AgentGate first and call these before and after. agent-commands.mts,
+// agent-api-commands.mts and agent-page-commands.mts are its only importers (RESTRICTED in
+// tools/layering/layers.ts); agent-waits.mts imports only its Tab type, which is erased.
 
 import { isBuiltinConn } from "../core/agent.mjs";
 import { agentTabTitle } from "../core/agent-keys.mjs";
