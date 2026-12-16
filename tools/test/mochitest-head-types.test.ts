@@ -9,8 +9,8 @@ import { headFiles, headTypes } from "../gen-mochitest-head.ts";
 import { tempDir } from "./temp-dir.ts";
 
 // The shared helpers of tests/browser (head.ts, which the harness loads into every test, and the
-// head_*.js files tests load with loadSubScript) are declared to the type check by
-// types/mochitest/head.d.ts, which tsc generates from their JSDoc (npm run gen-mochitest-head).
+// head_*.js and head_*.ts files tests load with loadSubScript) are declared to the type check by
+// types/mochitest/head.d.ts, which tsc generates from their types (npm run gen-mochitest-head).
 describe("types/mochitest/head.d.ts (#959)", () => {
   it("covers every head file in tests/browser", () => {
     expect(headFiles()).toEqual(

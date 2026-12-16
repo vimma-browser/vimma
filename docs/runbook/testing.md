@@ -83,7 +83,7 @@ file. `./mach mochitest` run by hand uses the files of the last run. No test is 
 Every file in `tests/browser/` runs in the same browser as the files before and after it, so
 Vimma state that one file leaves behind can fail another file that never touched it, and only
 when the shards happen to put the two next to each other (#1905). The harness already fails a
-file that leaves a tab, a window or a XUL popup behind. `head.js` adds a leak guard that runs
+file that leaves a tab, a window or a XUL popup behind. `head.ts` adds a leak guard that runs
 after a file's own cleanups and fails the file, naming each leak, when it leaves:
 
 - one of Vimma's prompts, pickers, panels or overlays open, a key sequence pending, or hint mode

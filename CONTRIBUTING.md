@@ -203,26 +203,26 @@ which removes it when the test ends, also when it fails. `npm test` runs with a 
 own and fails if a test leaves anything in it. A mochitest removes its temp files in
 `registerCleanupFunction`, and a Rust test drops its temp dir guard.
 
-`npm run typecheck` type-checks the mochitests as it does the rest (`tests/tsconfig.json`), so a
-new test file passes it from its first commit: give a helper's parameters types, and where
-Firefox's type is wider than the test knows (an element `getElementById` returns, an about: page's
-document), cast it with `expr as T` (`/** @type {T} */ (expr)` in a `.js` test not yet
-converted) rather than adding a guard that changes what the test does. A name or parameter a test leaves unused fails the check; a parameter a signature
-needs but the body does not read takes a leading underscore (`_state`). The head files are
-checked in `tests/tsconfig.head.json`, with every option except `noUnusedLocals`, which is off:
-a head file's helpers are the tests' globals, which tsc, checking each file as a module, cannot
-see used. eslint checks them instead, against the head file's `/* exported */` list, so a new
-helper goes on that list. A Vimma module a test imports by its `chrome://` URL has the module's
-own types there, so a test that knows more than they say (a window whose workspaces are built, a
-workspace that has its container) casts to one of the named types in
-`types/mochitest/vimma.d.ts`. The `.sjs` handlers that serve test pages are checked too
+`npm run typecheck` type-checks the mochitests as it does the rest (`tests/tsconfig.json`), so a new
+test file passes it from its first commit: annotate a helper's parameters with their types, and
+where Firefox's type is wider than the test knows (an element `getElementById` returns, an about:
+page's document), cast it with `expr as T` (`/** @type {T} */ (expr)` in a `.js` test not yet
+converted) rather than adding a guard that changes what the test does. A name or parameter a test
+leaves unused fails the check; a parameter a signature needs but the body does not read takes a
+leading underscore (`_state`). The head files are checked in `tests/tsconfig.head.json`, with every
+option except `noUnusedLocals`, which is off: a head file's helpers are the tests' globals, which
+tsc, checking each file as a module, cannot see used. eslint checks them instead, against the head
+file's `/* exported */` list, so a new helper goes on that list. A Vimma module a test imports by
+its `chrome://` URL has the module's own types there, so a test that knows more than they say (a
+window whose workspaces are built, a workspace that has its container) casts to one of the named
+types in `types/mochitest/vimma.d.ts`. The `.sjs` handlers that serve test pages are checked too
 (`tools/sjs-typecheck.ts`): give `handleRequest`
 `@param {nsIHttpRequest} request @param {nsIHttpResponse} response` (`_request` when the handler
 does not read it); the state functions httpd.js gives a handler (`getState`, `setSharedState` and
 the rest) are declared in `types/sjs/sjs.d.ts`. DOM globals the handler's sandbox lacks
-(`setTimeout`, `document`) are not caught, so a handler that waits uses `nsITimer`.
-After changing a `tests/browser/head*` file, run `npm run gen-mochitest-head`; after adding,
-moving or removing a module, `npm run gen-vimma-modules`.
+(`setTimeout`, `document`) are not caught, so a handler that waits uses `nsITimer`. After changing a
+`tests/browser/head*` file, run `npm run gen-mochitest-head`; after adding, moving or removing a
+module, `npm run gen-vimma-modules`.
 
 You can also test the front end without a full build. An artifact build puts our front end on
 top of Mozilla's compiled binaries for the same release, and is what PR CI uses
@@ -376,8 +376,9 @@ Writing a core module in TypeScript:
 
 The modules Firefox loads from `src/browser/base/content/vimma/` are `.mts`; they moved from
 `.mjs` with JSDoc one slice per pull request (#2174,
-[ADR-028](docs/adr/028-browser-typescript-erased.md)). `vimma.js`, the `.sjs` handlers and the default-pref files stay JavaScript; the mochitests and
-their head files convert as "TypeScript in the mochitests" below describes (ADR-029).
+[ADR-028](docs/adr/028-browser-typescript-erased.md)). `vimma.js`, the `.sjs` handlers and the
+default-pref files stay JavaScript; the mochitests and their head files convert as "TypeScript in
+the mochitests" below describes (ADR-029).
 
 Firefox still loads JavaScript. `npm run sync-browser` replaces the types of each
 `<path>/<name>.mts` with spaces and writes `erased/<path>/<name>.mjs`, in a git-ignored folder
