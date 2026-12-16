@@ -12,6 +12,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
 
@@ -59,9 +61,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
  * A throwaway config folder with the services of `apis` as files of apis/, in force for `task`
@@ -116,7 +115,7 @@ async function grantedClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 

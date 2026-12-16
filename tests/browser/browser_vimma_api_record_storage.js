@@ -11,6 +11,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global installShop, shopLog, shopAgentContainer, shopOtherContainer, signInShop,
@@ -44,9 +45,6 @@ const { descriptionText } = ChromeUtils.importESModule(
 const VISITOR = "get-api-visitor-search";
 /** Where the shop's page keeps it: the `id` of its `sessions.grs` entry. */
 const FROM = { storage: "sessions.grs", host: "example.com", field: "id" };
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /** The session-only denies a recorded call leaves on the shop's origin, in any container. */
 function clearDenies() {
@@ -123,7 +121,7 @@ async function grantedAgent() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const id = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,

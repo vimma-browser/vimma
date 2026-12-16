@@ -17,12 +17,13 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
-/* global SHOP_ORIGIN, SHOP_HASHES, installShop, shopLog, shopAgentContainer, signInShop, signOutShop, shopDescription,
-   withShopRecording, addShopTask, seedShopSeen, openShop, shopCall, startShopRecording,
-   untilShopStopped, typeShopCommand -- from head_vimma_api_record.js */
+/* global SHOP_ORIGIN, SHOP_HASHES, installShop, shopLog, shopAgentContainer, signInShop,
+   signOutShop, shopDescription, withShopRecording, addShopTask, seedShopSeen, openShop, shopCall,
+   startShopRecording, untilShopStopped -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -65,9 +66,6 @@ const LIST_WRITE = "post-api-list-items";
 const LIST_PATCH = "patch-api-list-items-p1";
 /** The shop kept with its reads and the list's two REST writes, writes on. */
 const LIST = { only: [...READS, LIST_WRITE, LIST_PATCH], write: true, list: true };
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 const LNA_PERMISSIONS = ["loopback-network", "local-network"];
 
@@ -157,7 +155,7 @@ async function agentClient() {
 /** A grant for `c`, made on a find answered `a`. @param {Client} c */
 async function grant(c) {
   const id = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -232,7 +230,7 @@ addShopTask(async function without_a_grant_the_question_names_the_sign_in_and_th
     ApiHost.setTodayForTests("2027-01-10");
     const c = await agentClient();
     const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
-    await until(() => AgentGate.waiting.length > 0, "the read asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the read asks");
     const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
     const text = textOf(q);
     Assert.stringContains(text, "with the agent workspace's sign-in on example.com");
@@ -267,7 +265,7 @@ addShopTask(async function each_caller_reads_with_its_own_containers_session() {
       Assert.deepEqual(deniedIn(two.userContextId), [false, false], "in no other's");
       Assert.deepEqual(deniedIn(shopAgentContainer()), [false, false], "nor the agent's");
       const pending = two.call({ operation: "get-api-basket" });
-      await until(() => AgentGate.waiting.some((q) => q.conn === two.conn), "two asks");
+      await waitUntil(() => AgentGate.waiting.some((q) => q.conn === two.conn), "two asks");
       const q = /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => x.conn === two.conn));
       Assert.stringContains(textOf(q), "with this conversation's sign-in on example.com");
       AgentGate.answer(q.id, { kind: "once" });
@@ -342,7 +340,7 @@ addShopTask(async function a_refusal_after_a_yes_is_said_in_a_notice() {
     AgentGate.addListener(onGate);
     try {
       const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
-      await until(() => AgentGate.waiting.length > 0, "M1's question");
+      await waitUntil(() => AgentGate.waiting.length > 0, "M1's question");
       Assert.deepEqual(told, [], "nothing said before the answer");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
       const r = await c.response(id);
@@ -365,7 +363,7 @@ addShopTask(async function cookies_gone_while_the_question_waited_send_nothing()
     await signInShop(shopAgentContainer(), "ann");
     const c = await agentClient();
     const id = c.request("agent-api-call", { service: "shop", operation: "get-api-basket" });
-    await until(() => AgentGate.waiting.length > 0, "the read asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the read asks");
     signOutShop(shopAgentContainer());
     AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
     const r = await c.response(id);
@@ -385,8 +383,8 @@ async function recordAndKeepReads() {
   await startShopRecording(tab);
   Assert.equal((await shopCall(tab, "search", ["oat"])).status, 200, "a search");
   Assert.equal((await shopCall(tab, "product", [1])).status, 200, "a product");
-  await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
-  await typeShopCommand("api record stop");
+  await waitUntil(() => ApiRecorder.status()?.count === 2, "two operations seen");
+  await runCommandLine("api record stop");
   const seen = await untilShopStopped();
   const c = await agentClient();
   await grant(c);
@@ -513,7 +511,7 @@ addShopTask(async function over_the_days_cap_a_read_is_busy_before_anything_is_s
     // The count holds in the profile, times only.
     /** @type {{ shop?: { reads: unknown[] } }} */
     let kept = {};
-    await until(async () => {
+    await waitUntil(async () => {
       kept = await IOUtils.readJSON(
         PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-calls.json"),
       ).catch(() => ({}));
@@ -594,7 +592,7 @@ addShopTask(async function a_write_asks_without_a_grant_with_y_and_n_only() {
     const c = await agentClient();
     const call = { service: "shop", ...listWrite(1, 2) };
     const first = c.request("agent-api-call", call);
-    await until(() => AgentGate.waiting.length > 0, "the write asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the write asks");
     const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
     Assert.equal(
       textOf(q),
@@ -611,7 +609,7 @@ addShopTask(async function a_write_asks_without_a_grant_with_y_and_n_only() {
     Assert.equal((await c.response(first)).error?.code, "denied");
     Assert.deepEqual(await usersSeen(), [], "a no sends nothing");
     const second = c.request("agent-api-call", call);
-    await until(() => AgentGate.waiting.length > 0, "it asks again");
+    await waitUntil(() => AgentGate.waiting.length > 0, "it asks again");
     AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
     const r = await c.response(second);
     Assert.equal(r.result?.status, 200);
@@ -635,7 +633,7 @@ addShopTask(async function under_a_grant_each_write_asks_naming_the_sign_in_and_
       await signInShop(one.userContextId, "bob");
       for (const product of [1, 2]) {
         const pending = one.call(listWrite(product));
-        await until(() => AgentGate.waiting.some((q) => q.conn === one.conn), "the write asks");
+        await waitUntil(() => AgentGate.waiting.some((q) => q.conn === one.conn), "the write asks");
         const q = /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => x.conn === one.conn));
         const text = textOf(q);
         Assert.stringContains(
@@ -675,7 +673,7 @@ addShopTask(async function a_batch_asks_once_and_is_sent_one_request_a_second() 
         service: "shop",
         calls: [listWrite(1), listWrite(2), listWrite(3)],
       });
-      await until(() => AgentGate.waiting.length > 0, "the batch asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the batch asks");
       const q = /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
       Assert.equal(
         textOf(q),
@@ -830,7 +828,7 @@ addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
         /** @type {{ r: { error?: { code?: string, message?: string } } | null }} */
         const got = { r: null };
         c.response(rid).then((x) => (got.r = x));
-        await until(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
+        await waitUntil(() => got.r || AgentGate.waiting.length > 0, "an answer or a question");
         Assert.equal(AgentGate.waiting.length, 0, "nothing asked");
         return got.r ?? {};
       };
@@ -845,7 +843,7 @@ addShopTask(async function a_tried_widening_refuses_the_write_it_adds() {
       Assert.deepEqual(await usersSeen(), [], "nothing was sent");
       // The kept file's own write is as it was: asked, and sent after the yes.
       const kept = c.request("agent-api-call", { service: "shop", ...listWrite(1) });
-      await until(() => AgentGate.waiting.length > 0, "the kept write asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the kept write asks");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
       Assert.equal((await c.response(kept)).result?.status, 200);
       Assert.deepEqual(await usersSeen(), ["ann"], "the kept write was sent");
@@ -899,11 +897,11 @@ addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks()
       Assert.equal((await shopCall(tab, "productCards", [1, 2])).status, 200, "the tiles");
       Assert.equal((await shopCall(tab, "addToCheckoutCart", [2, 1])).status, 200, "the basket");
       Assert.equal((await shopCall(tab, "checkout", ["invoice"])).status, 200, "a checkout");
-      await until(
+      await waitUntil(
         () => ApiRecorder.status()?.count === 2 && ApiRecorder.running?.excluded === 1,
         "two operations seen and the checkout left out",
       );
-      await typeShopCommand("api record stop");
+      await runCommandLine("api record stop");
       const seen = await untilShopStopped();
       Assert.deepEqual(
         seen.description.operations.map((op) => [op.id, op.read, op.callable]),
@@ -945,7 +943,7 @@ addShopTask(async function product_tiles_read_and_a_basket_under_checkout_asks()
         operation: "post-checkout-cart-add",
         body: { product: 3, qty: 2 },
       });
-      await until(() => AgentGate.waiting.length > 0, "the basket write asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the basket write asks");
       Assert.stringContains(
         textOf(/** @type {AskedQuestion} */ (AgentGate.waiting[0])),
         "POST https://example.com/checkout/cart/add  product 3, qty 2",
@@ -992,8 +990,8 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         { product: 1, quantity: 1 },
       ]);
       Assert.equal(JSON.parse(added.text).data?.addToList?.count, 1, "a line added");
-      await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
-      await typeShopCommand("api record stop");
+      await waitUntil(() => ApiRecorder.status()?.count === 3, "three operations seen");
+      await runCommandLine("api record stop");
       const seen = await untilShopStopped();
       Assert.deepEqual(
         seen.description.operations.map((op) => [op.id, op.method, op.read, op.callable]),
@@ -1042,7 +1040,7 @@ addShopTask(async function graphql_sent_by_get_with_its_hash_reads_and_a_posted_
         operation: "graphql-AddToList",
         body: { product: 2, quantity: 1 },
       });
-      await until(() => AgentGate.waiting.length > 0, "the mutation asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the mutation asks");
       Assert.stringContains(
         textOf(/** @type {AskedQuestion} */ (AgentGate.waiting[0])),
         "POST https://example.com/graphql  AddToList",
@@ -1085,8 +1083,8 @@ addShopTask(async function sibling_endpoints_with_list_replies_are_separate_oper
       ])) {
         Assert.equal((await shopCall(tab, "productSibling", [name, ...ids])).status, 200, name);
       }
-      await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
-      await typeShopCommand("api record stop");
+      await waitUntil(() => ApiRecorder.status()?.count === 3, "three operations seen");
+      await runCommandLine("api record stop");
       const seen = await untilShopStopped();
       Assert.deepEqual(
         seen.description.operations.map((op) => [op.id, op.path, op.read, op.seen]),

@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -35,7 +35,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 );
 const SJS = `${DIR}file_vimma_agent_apis.sjs`;
 const BASE = "https://petstore3.swagger.io/api/v3";
-const NOTICE_ID = "vimma-notice";
 const LIST_ID = "vimma-api-list";
 
 // The agent APIs' request principal keeps session-only denies (api-net.mts); none outlives the
@@ -46,9 +45,6 @@ registerCleanupFunction(() => {
   }
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 /**
  * This window's notice history, which `:messages` lists, oldest first. It keeps the last 50
  * (NOTICE_HISTORY), so an earlier file of a full run can leave it full; withApis empties it, so
@@ -108,34 +104,19 @@ async function withApis(apis, task) {
   }
 }
 
-/**
- * `:line` Enter in the selected page, in normal mode, with the notice emptied first.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** The detail line of `name`'s row in `:api`, read from the open list, which is then closed. */
 async function rowOf(/** @type {string} */ name) {
   const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
-  await runCommand("api");
+  await runCommandLine("api");
   /** @returns {Element | undefined} */
   const row = () =>
     [...(list()?.querySelectorAll('[role="option"]') ?? [])].find(
       (r) => r.querySelector(".vimma-picker-title")?.textContent === name,
     );
-  await until(() => list()?.open && row(), `:api lists ${name}`);
+  await waitUntil(() => list()?.open && row(), `:api lists ${name}`);
   const text = row()?.querySelector(".vimma-picker-host")?.textContent ?? "";
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !list()?.open, "the list closes");
+  await waitUntil(() => !list()?.open, "the list closes");
   return text;
 }
 
@@ -152,14 +133,18 @@ async function cachedIds() {
 add_task(async function a_failed_refresh_keeps_the_index_and_marks_the_row() {
   await withApis(entry("pets", `${SJS}?flip`), async () => {
     Assert.equal((await ApiHost.refresh("pets")).text, "pets: 3 operations", "a first index");
-    await runCommand("api refresh pets");
-    await until(() => noticeText() === "pets: unchanged", "the same description is unchanged");
+    await runCommandLine("api refresh pets");
+    await waitUntil(
+      () => shownNoticeText() === "pets: unchanged",
+      "the same description is unchanged",
+    );
 
     await flip("down");
-    await runCommand("api refresh pets");
-    await until(
+    await runCommandLine("api refresh pets");
+    await waitUntil(
       () =>
-        noticeText() === "pets: description unreachable (the description's server answered 503)",
+        shownNoticeText() ===
+        "pets: description unreachable (the description's server answered 503)",
       "a failed refresh says why",
     );
     const got = await ApiHost.index("pets");
@@ -183,8 +168,11 @@ add_task(async function a_failed_refresh_keeps_the_index_and_marks_the_row() {
     Assert.stringContains(await rowOf("pets"), "description unreachable since");
 
     await flip("2");
-    await runCommand("api refresh pets");
-    await until(() => noticeText() === "pets: 2 new, 1 gone", "what the new version changed");
+    await runCommandLine("api refresh pets");
+    await waitUntil(
+      () => shownNoticeText() === "pets: 2 new, 1 gone",
+      "what the new version changed",
+    );
     Assert.deepEqual(
       await cachedIds(),
       ["addPet", "findPetsByStatus", "getInventory", "getPetById"],
@@ -246,8 +234,8 @@ add_task(async function api_refresh_without_a_name_refreshes_all_and_each_ends_i
     await flip("2");
     const before = notices().length;
     const asked = (await served()).count;
-    await runCommand("api refresh");
-    await until(() => notices().length >= before + 4, "a notice for each service");
+    await runCommandLine("api refresh");
+    await waitUntil(() => notices().length >= before + 4, "a notice for each service");
     Assert.deepEqual(notices().slice(before), [
       "api: refreshing 3 services…",
       "alpha: 2 new, 1 gone",
@@ -257,9 +245,9 @@ add_task(async function api_refresh_without_a_name_refreshes_all_and_each_ends_i
     Assert.equal((await served()).count, asked + 3, "one download each, none for delta");
   });
   await withApis("", async () => {
-    await runCommand("api refresh");
-    await until(
-      () => noticeText() === "api: no service to refresh (:api lists them)",
+    await runCommandLine("api refresh");
+    await waitUntil(
+      () => shownNoticeText() === "api: no service to refresh (:api lists them)",
       "with no service, nothing to refresh",
     );
   });

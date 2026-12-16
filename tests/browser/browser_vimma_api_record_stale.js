@@ -19,12 +19,12 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
-/* global SHOP_ORIGIN, installShop, shopLog, setShopDrift, shopAgentContainer, signInShop, signOutShop,
-   shopDescription, withShopRecording, addShopTask, openShop, showShopTab, shopCall, loadShopTab,
-   typeShopCommand, shopPromptText, shopNoticeText, untilShopStopped, shopLeftovers
-   -- from head_vimma_api_record.js */
+/* global SHOP_ORIGIN, installShop, shopLog, setShopDrift, shopAgentContainer, signInShop,
+   signOutShop, shopDescription, withShopRecording, addShopTask, openShop, showShopTab, shopCall,
+   loadShopTab, untilShopStopped, shopLeftovers -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -67,9 +67,6 @@ const { ApiRecorder } = ChromeUtils.importESModule(
 const PRODUCT = "get-api-products-p1";
 const SEARCH = "query-SearchProducts";
 const STALE_FILE = () => PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-stale.json");
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /** The session-only denies a recorded call leaves on the shop's origin, in any container. */
 function clearDenies() {
@@ -115,7 +112,7 @@ async function withStaleShop(task, extra = "") {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const id = c.request("agent-api-find", {});
-      await until(() => AgentGate.waiting.length > 0, "the find asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
         kind: "grant",
         minutes: null,
@@ -195,7 +192,7 @@ addShopTask(async function each_drift_signal_marks_the_operation_stale() {
     const ids = ["get-api-basket", PRODUCT, SEARCH].sort();
     /** @type {{ shop?: { ids: string[], description: unknown } }} */
     let kept = {};
-    await until(async () => {
+    await waitUntil(async () => {
       kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
       return kept.shop?.ids.length === ids.length;
     }, "the marks are written");
@@ -296,7 +293,7 @@ addShopTask(async function a_find_marks_a_stale_operation() {
 
     // After a restart the mark comes from the profile: a find with the service named is the
     // first thing an agent does, before any call or `:api` reads the marks.
-    await until(async () => {
+    await waitUntil(async () => {
       const kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
       return kept.shop?.ids.includes(PRODUCT);
     }, "the mark is written");
@@ -499,14 +496,17 @@ const REPLACE = "shop was recorded again on example.com: ";
 async function recordShopAgain(tab = null) {
   const shop = tab ?? (await openShop());
   await showShopTab(shop);
-  await typeShopCommand("api record shop");
-  await until(() => shopPromptText().includes("Record example.com"), "the record question shows");
+  await runCommandLine("api record shop");
+  await waitUntil(
+    () => shownPromptText().includes("Record example.com"),
+    "the record question shows",
+  );
   EventUtils.synthesizeKey("y");
-  await until(() => ApiRecorder.running?.name === "shop", "the kept name records again");
+  await waitUntil(() => ApiRecorder.running?.name === "shop", "the kept name records again");
   await shopCall(shop, "product", [1]);
   await shopCall(shop, "search", ["oat"]);
   await shopCall(shop, "session");
-  await until(() => ApiRecorder.status()?.count === 3, "three operations seen");
+  await waitUntil(() => ApiRecorder.status()?.count === 3, "three operations seen");
   return shop;
 }
 
@@ -534,9 +534,9 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     const revision = ApiHost.revision("shop");
 
     const shop = await recordShopAgain();
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked at the stop");
-    const asked = shopPromptText();
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "the diff is asked at the stop");
+    const asked = shownPromptText();
     // The page read three operations the kept description holds; the other six stay.
     Assert.stringContains(asked, `no longer stale: ${PRODUCT}`);
     Assert.stringContains(asked, "6 not seen this time stay as they were");
@@ -548,8 +548,8 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
       "Replace what it saw? Agents get no new operation.   y replace · n keep the old one",
     );
     EventUtils.synthesizeKey("n");
-    await until(
-      () => shopNoticeText() === `shop: the kept description stays; still stale: ${PRODUCT}`,
+    await waitUntil(
+      () => shownNoticeText() === `shop: the kept description stays; still stale: ${PRODUCT}`,
       "n keeps it and says what is still stale",
     );
     Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "n leaves the file");
@@ -558,13 +558,13 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     Assert.equal(ApiHost.revision("shop"), revision, "n leaves the allowances");
 
     await recordShopAgain(shop);
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "asked again");
     const seen = await untilShopStopped();
     EventUtils.synthesizeKey("y");
-    await until(
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "shop: the new recording is in force; 6 operations not seen stay as they were",
       "y replaces what it saw",
     );
@@ -592,7 +592,7 @@ addShopTask(async function a_new_recording_shows_its_diff_and_replaces_only_on_y
     Assert.stringContains(now, 'site = "example.com"', "the site stays");
     Assert.ok(!now.includes("get-api-session"), "the new read is not approved");
     Assert.ok(!(await shopRow()).includes("stale"), "the marks are cleared");
-    await until(async () => {
+    await waitUntil(async () => {
       const kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({ shop: 1 }));
       return !("shop" in kept);
     }, "and gone from the profile");
@@ -611,15 +611,15 @@ addShopTask(async function a_yes_keeps_the_read_label_of_an_operation_not_seen()
   await withStaleShop(async (_c, folder) => {
     const labelled = 'read_ops = ["post-api-favourites"]\n';
     await recordShopAgain();
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
-    Assert.ok(!shopPromptText().includes("no longer labelled reads"), "no label is dropped");
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.ok(!shownPromptText().includes("no longer labelled reads"), "no label is dropped");
     EventUtils.synthesizeKey("y");
-    await until(
-      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+    await waitUntil(
+      () => shownNoticeText().startsWith("shop: the new recording is in force"),
       "y replaces what it saw",
     );
-    Assert.ok(!shopNoticeText().includes("labelled"), "the notice names no label");
+    Assert.ok(!shownNoticeText().includes("labelled"), "the notice names no label");
     const now = await IOUtils.readUTF8(SHOP_TOML(folder));
     Assert.stringContains(now, labelled, "the label stays");
     Assert.deepEqual(ApiHost.service("shop")?.readOps, ["post-api-favourites"], "and in force");
@@ -637,22 +637,22 @@ addShopTask(async function a_stale_operation_not_seen_again_stays_stale() {
     await setShopDrift("off");
     Assert.stringContains(await shopRow(), "stale (1 operation)");
     await recordShopAgain();
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
-    Assert.stringContains(shopPromptText(), "still stale, not seen this time: get-api-basket");
-    Assert.ok(!shopPromptText().includes("no longer stale"), "nothing stale was seen");
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.stringContains(shownPromptText(), "still stale, not seen this time: get-api-basket");
+    Assert.ok(!shownPromptText().includes("no longer stale"), "nothing stale was seen");
     EventUtils.synthesizeKey("y");
-    await until(
-      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+    await waitUntil(
+      () => shownNoticeText().startsWith("shop: the new recording is in force"),
       "y replaces what it saw",
     );
-    Assert.stringContains(shopNoticeText(), "; still stale: get-api-basket");
+    Assert.stringContains(shownNoticeText(), "; still stale: get-api-basket");
     Assert.stringContains(await shopRow(), "stale (1 operation)", "the mark stays");
     const before = (await shopLog()).length;
     const r = await read(c, "get-api-basket");
     Assert.stringContains(String(r.error?.message), "no longer matches");
     Assert.equal((await shopLog()).length, before, "refused before anything is sent");
-    await until(async () => {
+    await waitUntil(async () => {
       const kept = await IOUtils.readJSON(STALE_FILE()).catch(() => ({}));
       return JSON.stringify(kept.shop?.ids) === '["get-api-basket"]';
     }, "the mark is in the profile under the new description");
@@ -664,19 +664,19 @@ addShopTask(async function a_stale_operation_not_seen_again_stays_stale() {
 addShopTask(async function a_mark_made_while_the_question_waits_stays() {
   await withStaleShop(async (c) => {
     await recordShopAgain();
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked");
-    Assert.ok(!shopPromptText().includes("still stale"), "nothing was stale when asked");
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "the diff is asked");
+    Assert.ok(!shownPromptText().includes("still stale"), "nothing was stale when asked");
     await setShopDrift("html", { path: "/api/basket" });
     await read(c, "get-api-basket");
     await setShopDrift("off");
     Assert.stringContains(await shopRow(), "stale (1 operation)", "marked while asked");
     EventUtils.synthesizeKey("y");
-    await until(
-      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+    await waitUntil(
+      () => shownNoticeText().startsWith("shop: the new recording is in force"),
       "y replaces what it saw",
     );
-    Assert.stringContains(shopNoticeText(), "; still stale: get-api-basket");
+    Assert.stringContains(shownNoticeText(), "; still stale: get-api-basket");
     Assert.stringContains(await shopRow(), "stale (1 operation)", "the mark stays");
   });
 });
@@ -689,17 +689,20 @@ addShopTask(async function a_stop_by_closing_its_tab_asks_too() {
     // The address bar has the keys as the tab closes (and the emptied workspace's new tab takes
     // them too): the question waits, so that what the user types there does not answer it.
     gURLBar.focus();
-    await until(() => VimmaHost.promptBusy(window), "the address bar has the keys");
+    await waitUntil(() => VimmaHost.promptBusy(window), "the address bar has the keys");
     BrowserTestUtils.removeTab(shop);
     shopLeftovers.tabs.delete(shop);
     await untilShopStopped();
     await ApiHost.replacePlan("shop");
-    Assert.equal(shopPromptText(), "", "nothing is asked while the keys are taken");
-    await until(() => gURLBar.focused, "the new tab's address bar has the keys");
+    Assert.equal(shownPromptText(), "", "nothing is asked while the keys are taken");
+    await waitUntil(() => gURLBar.focused, "the new tab's address bar has the keys");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked once they are free");
+    await waitUntil(
+      () => shownPromptText().startsWith(REPLACE),
+      "the diff is asked once they are free",
+    );
     EventUtils.synthesizeKey("y");
-    await until(() => shopNoticeText().startsWith("shop: the new recording is in force"), "y");
+    await waitUntil(() => shownNoticeText().startsWith("shop: the new recording is in force"), "y");
     Assert.deepEqual(await keptOnly(folder), [PRODUCT, "get-api-search", "get-api-basket", SEARCH]);
   });
 });
@@ -711,22 +714,22 @@ addShopTask(async function a_yes_after_the_file_changed_replaces_nothing() {
     // `y` only as typed: a `Y` (a Vim key of its own) closes the question and replaces nothing.
     const before = await IOUtils.readUTF8(SHOP_TOML(folder));
     await recordShopAgain();
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "asked");
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "asked");
     EventUtils.synthesizeKey("Y", { shiftKey: true });
-    await until(() => shopPromptText() === "", "Y closes the question");
+    await waitUntil(() => shownPromptText() === "", "Y closes the question");
     Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), before, "Y replaces nothing");
 
     await recordShopAgain(gBrowser.selectedTab);
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "asked");
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "asked");
     const json = await IOUtils.readUTF8(SHOP_JSON(folder));
     const toml = (await IOUtils.readUTF8(SHOP_TOML(folder))).replace("weekly", "daily");
     await IOUtils.writeUTF8(SHOP_TOML(folder), toml);
     await ConfigHost.reload();
     EventUtils.synthesizeKey("y");
-    await until(
-      () => shopNoticeText() === "shop changed while you were asked; nothing was replaced",
+    await waitUntil(
+      () => shownNoticeText() === "shop changed while you were asked; nothing was replaced",
       "refused",
     );
     Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), json, "the description stays");
@@ -734,13 +737,13 @@ addShopTask(async function a_yes_after_the_file_changed_replaces_nothing() {
 
     // The description itself changed while the question waited: `only` is not narrowed either.
     await recordShopAgain(gBrowser.selectedTab);
-    await typeShopCommand("api record stop");
-    await until(() => shopPromptText().startsWith(REPLACE), "asked again");
+    await runCommandLine("api record stop");
+    await waitUntil(() => shownPromptText().startsWith(REPLACE), "asked again");
     const other = descriptionText(shopDescription({ marker: "brand" }));
     await IOUtils.writeUTF8(SHOP_JSON(folder), other);
     EventUtils.synthesizeKey("y");
-    await until(
-      () => shopNoticeText() === "shop changed while you were asked; nothing was replaced",
+    await waitUntil(
+      () => shownNoticeText() === "shop changed while you were asked; nothing was replaced",
       "refused again",
     );
     Assert.equal(await IOUtils.readUTF8(SHOP_JSON(folder)), other, "the edited description stays");
@@ -776,16 +779,16 @@ addShopTask(async function a_kept_site_is_named_in_the_question() {
       { site: "example.com", name: "shop2", keptAs: "shop" },
       "another name: the kept one is named",
     );
-    await typeShopCommand("api record shop2");
-    await until(() => shopPromptText().includes("Record example.com"), "the question shows");
+    await runCommandLine("api record shop2");
+    await waitUntil(() => shownPromptText().includes("Record example.com"), "the question shows");
     Assert.stringContains(
-      shopPromptText(),
+      shownPromptText(),
       'Record example.com as "shop2"? example.com is already kept as shop (:api record shop ' +
         "records it again). The site may not allow",
       "the question says the site is kept",
     );
     EventUtils.synthesizeKey("n");
-    await until(() => shopNoticeText() === "shop2: not recorded", "n records nothing");
+    await waitUntil(() => shownNoticeText() === "shop2: not recorded", "n records nothing");
   });
 });
 
@@ -802,10 +805,10 @@ addShopTask(async function a_new_recordings_diff_shows_its_values_and_a_yes_writ
     /** The page's searches with a new build number, another source and a language. */
     const recordAgain = async () => {
       await showShopTab(shop);
-      await typeShopCommand("api record shop");
-      await until(() => shopPromptText().includes("Record example.com"), "asked to record");
+      await runCommandLine("api record shop");
+      await waitUntil(() => shownPromptText().includes("Record example.com"), "asked to record");
       EventUtils.synthesizeKey("y");
-      await until(() => ApiRecorder.running?.name === "shop", "the kept name records again");
+      await waitUntil(() => ApiRecorder.running?.name === "shop", "the kept name records again");
       for (const q of ["oat", "rye", "tea"]) {
         const query = new URLSearchParams({ q, source: "app", lang: "fi" });
         const r = await shopCall(shop, "send", [
@@ -816,10 +819,10 @@ addShopTask(async function a_new_recordings_diff_shows_its_values_and_a_yes_writ
         ]);
         Assert.equal(r.status, 200, `the page's search for ${q}`);
       }
-      await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
-      await typeShopCommand("api record stop");
-      await until(() => shopPromptText().startsWith(REPLACE), "the diff is asked at the stop");
-      return shopPromptText();
+      await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
+      await runCommandLine("api record stop");
+      await waitUntil(() => shownPromptText().startsWith(REPLACE), "the diff is asked at the stop");
+      return shownPromptText();
     };
     const toml = await IOUtils.readUTF8(SHOP_TOML(folder));
     Assert.stringContains(toml, tables, "the kept file holds the old values");
@@ -834,19 +837,19 @@ addShopTask(async function a_new_recordings_diff_shows_its_values_and_a_yes_writ
     Assert.stringContains(asked, "Replace what it saw and write the values?");
     Assert.ok(!asked.includes("by hand"), "a line the new recording lacks is not listed");
     EventUtils.synthesizeKey("n");
-    await until(
-      () => shopNoticeText().startsWith("shop: the kept description stays"),
+    await waitUntil(
+      () => shownNoticeText().startsWith("shop: the kept description stays"),
       "n keeps it",
     );
     Assert.equal(await IOUtils.readUTF8(SHOP_TOML(folder)), toml, "n writes no value");
 
     await recordAgain();
     EventUtils.synthesizeKey("y");
-    await until(
-      () => shopNoticeText().startsWith("shop: the new recording is in force"),
+    await waitUntil(
+      () => shownNoticeText().startsWith("shop: the new recording is in force"),
       "y replaces it",
     );
-    Assert.stringContains(shopNoticeText(), "; 3 values written (:api shows them)");
+    Assert.stringContains(shownNoticeText(), "; 3 values written (:api shows them)");
     const now = await IOUtils.readUTF8(SHOP_TOML(folder));
     Assert.stringContains(
       now,

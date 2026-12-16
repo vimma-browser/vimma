@@ -586,15 +586,6 @@ declare function showShopTab(tab: MozTabbrowserTab): Promise<void>;
 declare function startShopRecording(tab: MozTabbrowserTab, name?: string): Promise<void>;
 /** The status bar's text in `win`. @param {Window} [win] */
 declare function shopStatusText(win?: Window): string;
-/** The notice's text in `win`. @param {Window} [win] */
-declare function shopNoticeText(win?: Window): string;
-/** The question line's text while it is shown, else "". */
-declare function shopPromptText(): string;
-/**
- * `:line` Enter in the selected page, in normal mode; the notice is emptied first.
- * @param {string} line
- */
-declare function typeShopCommand(line: string): Promise<void>;
 /**
  * Waits for the recording to stop, then returns its seen list.
  * @param {string} [name]

@@ -10,10 +10,10 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global installShop, signInShop, openShop, shopCall, addShopTask, shopAgentContainer,
-   withShopRecording, startShopRecording, untilShopStopped, shopNoticeText, typeShopCommand
-   -- from head_vimma_api_record.js */
+   withShopRecording, startShopRecording, untilShopStopped -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
 
@@ -27,9 +27,6 @@ const { AgentActors } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/actors/AgentActors.sys.mjs",
 );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 addShopTask(async function order_and_payment_requests_leave_no_shape() {
   await installShop();
   await signInShop(shopAgentContainer(), "agent");
@@ -40,7 +37,7 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
 
     await shopCall(shop, "product", [1]);
     await shopCall(shop, "addToBasket", [1, 2]);
-    await until(() => ApiRecorder.status()?.count === 2, "a read and a write seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 2, "a read and a write seen");
     // A GraphQL read sorted by its `order` variable, by GET with its hash, is recorded.
     const listing = await shopCall(shop, "categoryGraphqlGet", ["fruit", "desc"]);
     Assert.deepEqual(
@@ -48,7 +45,7 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
       ["3", "6"],
       "the listing answered, sorted",
     );
-    await until(() => ApiRecorder.status()?.count === 3, "the sorted listing seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 3, "the sorted listing seen");
     // Words of behaviour 8: a path, a GraphQL operation's name, a write's variable name.
     Assert.equal((await shopCall(shop, "orders")).status, 200, "the orders answered");
     Assert.equal((await shopCall(shop, "checkout", ["invoice"])).status, 200, "a checkout");
@@ -58,14 +55,14 @@ addShopTask(async function order_and_payment_requests_leave_no_shape() {
     await shopCall(shop, "showCardField");
     Assert.equal((await shopCall(shop, "search", ["oat"])).status, 200, "a search");
     Assert.equal((await shopCall(pay, "session")).status, 200, "a read on a payment page");
-    await until(() => ApiRecorder.running?.excluded === 6, "six requests left out");
+    await waitUntil(() => ApiRecorder.running?.excluded === 6, "six requests left out");
     Assert.equal(ApiRecorder.status()?.count, 3, "and no operation added");
 
-    await typeShopCommand("api record stop");
+    await runCommandLine("api record stop");
     const seen = await untilShopStopped();
-    await until(
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "recording shop stopped: 3 operations seen, 6 requests not recorded (order or " +
           "payment) · not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · " +
           "it waits 7 days",
@@ -110,15 +107,18 @@ addShopTask(async function telemetry_posts_leave_no_shape_and_are_counted() {
     await shopCall(shop, "product", [1]);
     Assert.equal((await shopCall(shop, "metrics")).status, 200, "the metrics batch answered");
     Assert.equal((await shopCall(shop, "sensor")).status, 201, "the sensor's post answered");
-    await until(() => ApiRecorder.status()?.count === 1, "the read seen");
-    await until(() => ApiRecorder.running?.telemetry === 2, "two requests left out as telemetry");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "the read seen");
+    await waitUntil(
+      () => ApiRecorder.running?.telemetry === 2,
+      "two requests left out as telemetry",
+    );
     Assert.equal(ApiRecorder.running?.excluded, 0, "not as order or payment");
 
-    await typeShopCommand("api record stop");
+    await runCommandLine("api record stop");
     const seen = await untilShopStopped();
-    await until(
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "recording shop stopped: 1 operation seen, 2 requests not recorded (telemetry) · " +
           "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
           "7 days",
@@ -150,14 +150,17 @@ addShopTask(async function acknowledged_exports_and_tracker_beacons_are_telemetr
     Assert.equal((await shopCall(shop, "note", [3])).status, 200, "a text/plain write of its own");
     Assert.equal((await shopCall(shop, "otlpTrace")).status, 200, "the export answered");
     Assert.equal((await shopCall(shop, "trackerEvents")).status, 200, "the tracker answered");
-    await until(() => ApiRecorder.status()?.count === 2, "the shop's two writes seen");
-    await until(() => ApiRecorder.running?.telemetry === 2, "two requests left out as telemetry");
+    await waitUntil(() => ApiRecorder.status()?.count === 2, "the shop's two writes seen");
+    await waitUntil(
+      () => ApiRecorder.running?.telemetry === 2,
+      "two requests left out as telemetry",
+    );
 
-    await typeShopCommand("api record stop");
+    await runCommandLine("api record stop");
     const seen = await untilShopStopped();
-    await until(
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "recording shop stopped: 2 operations seen, 2 requests not recorded (telemetry) · " +
           "not kept yet: ask an agent to use shop, or pick them in :api (Enter, p) · it waits " +
           "7 days",
@@ -235,7 +238,7 @@ addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
     let { idle } = await busyFrame(p.frame, 4500, p.top);
     const asked = Date.now();
     Assert.equal((await shopCall(plain, "product", [1])).status, 200, "the page's read");
-    await until(() => ApiRecorder.status()?.count === 1, "the read is seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "the read is seen");
     Assert.greaterOrEqual(Date.now() - asked, 3000, "after the first wait had ended");
     await idle;
     Assert.equal(ApiRecorder.running?.excluded, 0, "and nothing left out");
@@ -243,13 +246,13 @@ addShopTask(async function a_frame_that_answers_late_is_waited_for_once() {
     // As late, with a card field: left out.
     ({ idle } = await busyFrame(c.frame, 4500, c.top));
     Assert.equal((await shopCall(card, "basket")).status, 200, "a read beside a late card field");
-    await until(() => ApiRecorder.running?.excluded === 1, "left out");
+    await waitUntil(() => ApiRecorder.running?.excluded === 1, "left out");
     await idle;
 
     // Past both waits: counted as a card field, as a doubt always was.
     ({ idle } = await busyFrame(p.frame, 11000, p.top));
     Assert.equal((await shopCall(plain, "search", ["oat"])).status, 200, "a search");
-    await until(() => ApiRecorder.running?.excluded === 2, "a frame that never answers");
+    await waitUntil(() => ApiRecorder.running?.excluded === 2, "a frame that never answers");
     await idle;
 
     Assert.equal(ApiRecorder.status()?.count, 1, "the basket and the search left no shape");
@@ -279,8 +282,8 @@ addShopTask(async function a_request_after_the_first_wait_starts_its_own_check()
     Assert.ok(!ApiRecorder.status()?.count, "the read still waits for the late frame");
     await shopCall(plain, "showCardField");
     Assert.equal((await shopCall(plain, "search", ["oat"])).status, 200, "a search, later");
-    await until(() => ApiRecorder.running?.excluded === 1, "the later search is left out");
-    await until(() => ApiRecorder.status()?.count === 1, "the read is kept");
+    await waitUntil(() => ApiRecorder.running?.excluded === 1, "the later search is left out");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "the read is kept");
     await idle;
     Assert.equal(ApiRecorder.running?.excluded, 1, "and only the search left out");
   });

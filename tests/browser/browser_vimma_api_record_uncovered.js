@@ -14,10 +14,10 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global loadShopTab, shopCall, addShopTask, shopAgentContainer, withShopRecording,
-   startShopRecording, shopNoticeText, typeShopCommand, untilShopStopped
-   -- from head_vimma_api_record.js */
+   startShopRecording, untilShopStopped -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_api_record.js", this);
@@ -50,13 +50,10 @@ const LINE =
 /** The search words, which no part of the seen list may hold. */
 const WORDS = "zebra-oat-7731";
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 /** The fixture shop in a tab of the agent workspace, hidden behind the shown workspace. */
 async function openPage() {
   const tab = await loadShopTab(shopAgentContainer(), PAGE);
-  await until(() => tab.hidden, "the page's tab is in the agent workspace");
+  await waitUntil(() => tab.hidden, "the page's tab is in the agent workspace");
   registerCleanupFunction(() => {
     if (tab.isConnected) BrowserTestUtils.removeTab(tab);
   });
@@ -89,7 +86,7 @@ async function browse(tab) {
   Assert.equal(xhr.status, 200, "the search by XMLHttpRequest answers");
   Assert.equal((await shopCall(tab, "plain", ["example.net"])).type, "text/plain");
   await shopCall(tab, "beacon", ["example.org"]);
-  await until(
+  await waitUntil(
     () =>
       ApiRecorder.running?.operations === 1 &&
       ApiRecorder.running?.notCovered?.pageData === 3 &&
@@ -117,10 +114,13 @@ addShopTask(async function a_stop_says_what_the_recording_did_not_cover() {
     const tab = await openPage();
     await startShopRecording(tab);
     await browse(tab);
-    await typeShopCommand("api record stop");
-    await until(() => shopNoticeText().startsWith("recording shop stopped"), "the stop's notice");
+    await runCommandLine("api record stop");
+    await waitUntil(
+      () => shownNoticeText().startsWith("recording shop stopped"),
+      "the stop's notice",
+    );
     Assert.equal(
-      shopNoticeText(),
+      shownNoticeText(),
       `recording shop stopped: 1 operation seen · ${LINE} · not kept yet: ask an agent to use ` +
         "shop, or pick them in :api (Enter, p) · it waits 7 days",
       "the notice says what the recording did not cover",
@@ -148,7 +148,7 @@ addShopTask(async function an_agents_stop_and_find_say_what_was_not_covered() {
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "shop-agent" } });
     const listed = c.request("agent-tabs", {});
-    await until(() => AgentGate.waiting.length > 0, "the first command is asked");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the first command is asked");
     AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
       kind: "grant",
       minutes: null,
@@ -162,7 +162,7 @@ addShopTask(async function an_agents_stop_and_find_say_what_was_not_covered() {
     Assert.ok(id, "the agent sees the page");
 
     const asked = c.request("agent-api-record", { action: "start", name: "shop", tab: id });
-    await until(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
+    await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
     AgentGate.answer(
       /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => isRecordAsk(q))).id,
       { kind: "once" },
@@ -212,17 +212,20 @@ addShopTask(async function a_search_host_is_named_before_busier_ones() {
       }
     }
     Assert.equal((await shopCall(tab, "search", ["example.org", WORDS])).status, 200);
-    await until(
+    await waitUntil(
       () =>
         Object.values(ApiRecorder.running?.notCovered?.hosts ?? {}).reduce((a, b) => a + b, 0) +
           (ApiRecorder.running?.notCovered?.elsewhere ?? 0) ===
         12,
       "the recording counted the twelve requests",
     );
-    await typeShopCommand("api record stop");
-    await until(() => shopNoticeText().startsWith("recording shop stopped"), "the stop's notice");
+    await runCommandLine("api record stop");
+    await waitUntil(
+      () => shownNoticeText().startsWith("recording shop stopped"),
+      "the stop's notice",
+    );
     Assert.equal(
-      shopNoticeText(),
+      shownNoticeText(),
       "recording shop stopped: no operation seen · 4 requests went to " +
         "example.net, 4 to test1.example.org, 1 to example.org and 3 elsewhere, which a " +
         "recording does not cover · nothing to keep",
@@ -249,12 +252,12 @@ addShopTask(async function a_page_data_request_still_refuses_a_value_it_sent_oth
       "text/x-component",
       "the listing comes as RSC with another store",
     );
-    await until(
+    await waitUntil(
       () =>
         ApiRecorder.running?.operations === 1 && ApiRecorder.running?.notCovered?.pageData === 1,
       "the recording counted the traffic",
     );
-    await typeShopCommand("api record stop");
+    await runCommandLine("api record stop");
     const seen = await untilShopStopped();
     Assert.deepEqual(
       seen.constants,

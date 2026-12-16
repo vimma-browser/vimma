@@ -16,6 +16,8 @@
 
 "use strict";
 
+/* global vimmaStateOf, waitUntil, shownNoticeText -- from head.js */
+
 /* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
@@ -79,9 +81,6 @@ add_setup(async () => {
     await OSKeyStoreTestUtils.cleanup();
   });
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
  * A throwaway config folder with `apis` as files of apis/, in force for `task` with the feature
@@ -168,7 +167,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -361,7 +360,7 @@ add_task(async function mcp_request_shows_every_body_of_the_batch() {
     const q = await question();
     AgentUi.answer(window);
     // Behaviour 51: a batch that is not summed up opens the list with its question.
-    await until(viewOpen, "the list opens with the question");
+    await waitUntil(viewOpen, "the list opens with the question");
     const shown = /** @type {HTMLElement} */ (view());
     Assert.equal(
       shown.querySelector(".vimma-request-view-title")?.textContent,
@@ -386,7 +385,7 @@ add_task(async function mcp_request_shows_every_body_of_the_batch() {
       "the question still waits",
     );
     EventUtils.synthesizeKey("q");
-    await until(() => !viewOpen(), "q closes the list");
+    await waitUntil(() => !viewOpen(), "q closes the list");
     AgentGate.answer(q.id, { kind: "deny" });
     Assert.equal((await c.response(id)).error?.reason, "user");
     Assert.ok(!viewOpen(), "the list does not come back");
@@ -404,7 +403,7 @@ add_task(async function the_request_list_opens_with_a_batch_that_is_not_summed_u
     const one = c.request("agent-api-call", { service: "fixture", ...item(1) });
     const single = await question();
     AgentUi.answer(window);
-    await until(
+    await waitUntil(
       () => document.getElementById("vimma-agent-prompt")?.hidden === false,
       "the line opens",
     );
@@ -415,7 +414,7 @@ add_task(async function the_request_list_opens_with_a_batch_that_is_not_summed_u
     const summed = c.request("agent-api-call", batch([1], [2]));
     const sq = await question();
     AgentUi.answer(window);
-    await until(
+    await waitUntil(
       () => document.getElementById("vimma-agent-prompt")?.hidden === false,
       "the summed-up batch's line opens",
     );
@@ -426,9 +425,9 @@ add_task(async function the_request_list_opens_with_a_batch_that_is_not_summed_u
     const id = c.request("agent-api-call", batch([1], [2, "triage", "setLabels"]));
     const q = await question();
     AgentUi.answer(window);
-    await until(viewOpen, "the batch's list opens with its question");
+    await waitUntil(viewOpen, "the batch's list opens with its question");
     EventUtils.synthesizeKey("q");
-    await until(() => !viewOpen(), "q closes it");
+    await waitUntil(() => !viewOpen(), "q closes it");
     AgentGate.answer(q.id, { kind: "deny" });
     await c.response(id);
     c.close();
@@ -476,17 +475,14 @@ add_task(async function a_401_in_a_batch_marks_the_token_refused_with_its_notice
   await withApis(TOKEN_ENTRY, async () => {
     const s = /** @type {{ origin: string }} */ (ApiHost.service("fixture"));
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
-    document.getElementById("vimma-notice")?.replaceChildren();
+    vimmaStateOf(window).notice.hide();
     const c = await agentClient();
     const id = c.request("agent-api-call", batch([1, "refused"], [2]));
     AgentGate.answer((await question()).id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.result?.complete, false, "the batch stops at the 401");
-    await until(
-      () =>
-        (document.getElementById("vimma-notice")?.textContent ?? "").includes(
-          "fixture: token refused (401), run :api token fixture",
-        ),
+    await waitUntil(
+      () => shownNoticeText().includes("fixture: token refused (401), run :api token fixture"),
       "the notice names the service and the command",
     );
     Assert.ok(
@@ -503,7 +499,7 @@ add_task(async function a_change_during_the_batch_stops_it_there() {
     const c = await agentClient();
     const id = c.request("agent-api-call", batch([1], [2], [3]));
     AgentGate.answer((await question()).id, { kind: "once" });
-    await until(async () => (await served()).length === 1, "the first request is sent");
+    await waitUntil(async () => (await served()).length === 1, "the first request is sent");
     // Within the second before the next request, the user changes the service's file.
     await writeApis(dir, `${ENTRY}max_chars = 5000\n`);
     await ConfigHost.reload();
@@ -633,7 +629,7 @@ add_task(async function a_withdrawn_or_closed_batch_sends_nothing_more() {
     const c = await agentClient();
     const id = c.request("agent-api-call", batch([1], [2], [3]));
     AgentGate.answer((await question()).id, { kind: "once" });
-    await until(async () => (await served()).length === 1, "the first request is sent");
+    await waitUntil(async () => (await served()).length === 1, "the first request is sent");
     const cancelled = await c.call("agent-cancel", { id });
     Assert.equal(cancelled.result?.cancelled, true, "the running batch takes the cancel");
     const r = await c.response(id);
@@ -645,7 +641,7 @@ add_task(async function a_withdrawn_or_closed_batch_sends_nothing_more() {
     const d = await agentClient();
     d.request("agent-api-call", batch([4], [5], [6]));
     AgentGate.answer((await question()).id, { kind: "once" });
-    await until(async () => (await served()).length === 2, "the second batch's first is sent");
+    await waitUntil(async () => (await served()).length === 2, "the second batch's first is sent");
     d.close();
     // Past the second in which the next request would have gone.
     await new Promise((resolve) => setTimeout(resolve, 2500));
@@ -828,7 +824,7 @@ add_task(async function a_withdrawal_ends_the_wait_after_a_429() {
     const c = await agentClient();
     const id = c.request("agent-api-call", batch([1, "busy-30"], [2]));
     AgentGate.answer((await question()).id, { kind: "once" });
-    await until(async () => (await served()).length === 1, "the first request is refused");
+    await waitUntil(async () => (await served()).length === 1, "the first request is refused");
     const at = Date.now();
     Assert.equal((await c.call("agent-cancel", { id })).result?.cancelled, true);
     const r = await c.response(id);

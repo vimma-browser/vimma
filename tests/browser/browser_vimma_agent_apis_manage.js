@@ -14,7 +14,8 @@
 "use strict";
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
-/* global focusContent -- from head.js */
+/* global vimmaStateOf, waitUntil, runCommandLine, shownNoticeText,
+   shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 
@@ -86,9 +87,6 @@ add_setup(async () => {
   });
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 /**
  * A throwaway config folder with the services of `apis` (head_vimma_apis.js) and, beside them,
  * the files of `extra` as written, in force for `task` with the feature on; the cache, the rates,
@@ -126,19 +124,6 @@ async function withApis(apis, extra, task) {
   }
 }
 
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 const list = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LIST_ID));
 const view = () => /** @type {HTMLElement | null} */ (list()?.querySelector(".vimma-api-view"));
 const shown = (/** @type {HTMLElement | null | undefined} */ el) => !!el && !el.hidden;
@@ -156,13 +141,16 @@ function viewLines() {
 
 /** Opens `:api` and waits for the row of `name`, then selects it with `j`. */
 async function openList(/** @type {string} */ name) {
-  await runCommand("api");
+  await runCommandLine("api");
   await selectRow(name);
 }
 
 /** In the open list, waits for the row of `name` and selects it with `j`. */
 async function selectRow(/** @type {string} */ name) {
-  await until(() => list()?.open && list()?.textContent?.includes(name), ":api lists the service");
+  await waitUntil(
+    () => list()?.open && list()?.textContent?.includes(name),
+    ":api lists the service",
+  );
   const rows = () => [...(list()?.querySelectorAll('[role="option"]') ?? [])];
   // From the first row, since the list may have opened again.
   for (let i = 0; i < rows().length; i++) EventUtils.synthesizeKey("k");
@@ -177,16 +165,10 @@ async function selectRow(/** @type {string} */ name) {
 /** Enter on the selected row, and the view's lines once it shows. */
 async function enterView() {
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => shown(view()), "Enter shows the service's view");
+  await waitUntil(() => shown(view()), "Enter shows the service's view");
   return viewLines();
 }
 
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
-/** The question line's text while it is shown, else "". */
-const promptText = () => {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-};
 const tokenField = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
 const logPicker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LOG_ID));
@@ -208,7 +190,7 @@ async function grantedClient(name) {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   const id = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -277,7 +259,7 @@ add_task(
         Assert.ok(ApiHost.service("gh"), "and removes nothing");
 
         EventUtils.synthesizeKey("KEY_Escape");
-        await until(() => !shown(view()), "Esc returns to the list");
+        await waitUntil(() => !shown(view()), "Esc returns to the list");
         Assert.ok(list()?.open, "the list stays open");
         Assert.equal(list()?.querySelector("h1")?.textContent, "APIs for agents");
         Assert.equal(list()?.querySelector(".vimma-picker-hint")?.textContent, listHint);
@@ -307,9 +289,9 @@ add_task(
         ]);
         Assert.stringMatches(brokenLines.at(-1) ?? "", /^error \| broken\.toml:2: base: .* !$/);
         EventUtils.synthesizeKey("q");
-        await until(() => !shown(view()), "q returns to the list");
+        await waitUntil(() => !shown(view()), "q returns to the list");
         EventUtils.synthesizeKey("KEY_Escape");
-        await until(() => !list()?.open, "Esc in the list closes it");
+        await waitUntil(() => !list()?.open, "Esc in the list closes it");
       });
     } finally {
       ApiHost.setTodayForTests(null);
@@ -351,13 +333,13 @@ add_task(async function the_loop_breakers_pause_is_in_the_service_view() {
       "the service's pause comes first",
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !shown(view()), "Esc returns to the list");
+    await waitUntil(() => !shown(view()), "Esc returns to the list");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !list()?.open, "the list closes");
+    await waitUntil(() => !list()?.open, "the list closes");
 
     // A closed connection's pause goes with it.
     a.close();
-    await until(async () => {
+    await waitUntil(async () => {
       const v = await ApiHost.view("fixture.toml");
       return v && !v.loops.length;
     }, "agent-a's pause goes when it disconnects");
@@ -385,9 +367,9 @@ add_task(async function a_call_refused_before_it_is_sent_is_not_the_last_call() 
       `the read sent stays the last call: ${lines.join("; ")}`,
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !shown(view()), "Esc returns to the list");
+    await waitUntil(() => !shown(view()), "Esc returns to the list");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !list()?.open, "the list closes");
+    await waitUntil(() => !list()?.open, "the list closes");
     a.close();
   });
 });
@@ -412,9 +394,9 @@ add_task(async function a_tried_service_has_a_view() {
       lines.join("\n"),
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !shown(view()), "Esc returns to the list");
+    await waitUntil(() => !shown(view()), "Esc returns to the list");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !list()?.open, "the list closes");
+    await waitUntil(() => !list()?.open, "the list closes");
     ApiHost.drop("pets");
     ApiHost.forgetTriesForTests();
     await fetch(`${ADD_SPEC}?reset`, { cache: "no-store" });
@@ -450,9 +432,9 @@ add_task(async function the_view_makes_no_request_and_decrypts_nothing() {
       );
       Assert.ok(!list()?.textContent?.includes(TOKEN), "the token is never shown");
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !shown(view()), "Esc returns to the list");
+      await waitUntil(() => !shown(view()), "Esc returns to the list");
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !list()?.open, "the list closes");
+      await waitUntil(() => !list()?.open, "the list closes");
     } finally {
       ApiKeys.get = get;
     }
@@ -483,18 +465,21 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
       "the hint names the keys of the proposed service's row",
     );
     EventUtils.synthesizeKey("k");
-    await until(
+    await waitUntil(
       () =>
         listHint() ===
         "Enter view · l log · o file · y name · Y path · d remove · j/k move · / search · Esc close",
       "the broken file's row names only the keys that act on it",
     );
     EventUtils.synthesizeKey("j");
-    await until(() => listHint()?.startsWith("Enter view · t token"), "and back on gh");
+    await waitUntil(() => listHint()?.startsWith("Enter view · t token"), "and back on gh");
 
     // w on a proposed service: the command's refusal, and the list stays open.
     EventUtils.synthesizeKey("w");
-    await until(() => noticeText().includes(":api confirm gh"), "w waits for :api confirm");
+    await waitUntil(
+      () => shownNoticeText().includes(":api confirm gh"),
+      "w waits for :api confirm",
+    );
     Assert.ok(list()?.open, "the list stays open");
     Assert.equal(ApiHost.service("gh")?.write, false, "write is still off");
 
@@ -503,20 +488,20 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
     // the list comes back.
     await SpecialPowers.pushPrefEnv({ set: [["security.dialog_enable_delay", 500]] });
     EventUtils.synthesizeKey("c");
-    await until(() => promptText().includes("confirm API gh?"), "c asks the question");
+    await waitUntil(() => shownPromptText().includes("confirm API gh?"), "c asks the question");
     Assert.ok(!list()?.open, "the list closed for the question");
     EventUtils.synthesizeKey("y");
-    Assert.ok(promptText().includes("confirm API gh?"), "a y at once answers nothing");
+    Assert.ok(shownPromptText().includes("confirm API gh?"), "a y at once answers nothing");
     Assert.equal(ApiHost.service("gh")?.proposed, true, "nothing is confirmed");
-    await until(() => {
-      if (promptText()) EventUtils.synthesizeKey("y");
-      return !promptText();
+    await waitUntil(() => {
+      if (shownPromptText()) EventUtils.synthesizeKey("y");
+      return !shownPromptText();
     }, "a y after the delay answers");
     await SpecialPowers.popPrefEnv();
-    await until(() => noticeText().includes("gh: confirmed"), "y confirms");
-    await until(() => list()?.open, "the list opens again");
+    await waitUntil(() => shownNoticeText().includes("gh: confirmed"), "y confirms");
+    await waitUntil(() => list()?.open, "the list opens again");
     Assert.equal(ApiHost.service("gh")?.proposed, false, "the marker is gone");
-    await until(
+    await waitUntil(
       () =>
         list()?.querySelector('[aria-selected="true"] .vimma-picker-title')?.textContent === "gh",
       "with the same row selected",
@@ -524,64 +509,70 @@ add_task(async function the_row_keys_run_their_commands_and_say_why_when_they_do
 
     // Now c does not apply: said, nothing asked, the list open.
     EventUtils.synthesizeKey("c");
-    await until(() => noticeText().includes("nothing to confirm"), "c says why");
-    Assert.ok(list()?.open && !promptText(), "nothing asked; the list stays");
+    await waitUntil(() => shownNoticeText().includes("nothing to confirm"), "c says why");
+    Assert.ok(list()?.open && !shownPromptText(), "nothing asked; the list stays");
 
     EventUtils.synthesizeKey("w");
-    await until(() => ApiHost.service("gh")?.write === true, "w turns writes on");
-    await until(() => noticeText().includes("gh: write on"), "with the command's notice");
+    await waitUntil(() => ApiHost.service("gh")?.write === true, "w turns writes on");
+    await waitUntil(() => shownNoticeText().includes("gh: write on"), "with the command's notice");
     Assert.ok(list()?.open, "the list stays open");
 
     EventUtils.synthesizeKey("r");
-    await until(
-      () => /^gh: (\d+ operations?|unchanged|\d+ new|\d+ gone)/.test(noticeText()),
+    await waitUntil(
+      () => /^gh: (\d+ operations?|unchanged|\d+ new|\d+ gone)/.test(shownNoticeText()),
       "r refreshes the description",
     );
 
     EventUtils.synthesizeKey("y");
-    await until(() => SpecialPowers.getClipboardData("text/plain") === "gh", "y copies the name");
-    Assert.equal(noticeText(), "copied the name gh");
+    await waitUntil(
+      () => SpecialPowers.getClipboardData("text/plain") === "gh",
+      "y copies the name",
+    );
+    Assert.equal(shownNoticeText(), "copied the name gh");
     const path = PathUtils.join(
       apisFolder(PathUtils.parent(ConfigHost.path ?? "") ?? ""),
       "gh.toml",
     );
     EventUtils.synthesizeKey("Y", { shiftKey: true });
-    await until(() => SpecialPowers.getClipboardData("text/plain") === path, "Y copies the path");
-    Assert.stringContains(noticeText(), "copied the path ");
+    await waitUntil(
+      () => SpecialPowers.getClipboardData("text/plain") === path,
+      "Y copies the path",
+    );
+    Assert.stringContains(shownNoticeText(), "copied the path ");
 
     // The same keys in the view, which is read again after a key that changes the service.
     const lines = await enterView();
     Assert.ok(lines.includes("write | on"), lines.join("\n"));
     EventUtils.synthesizeKey("w");
-    await until(() => viewLines().includes("write | off"), "w in the view turns writes off");
+    await waitUntil(() => viewLines().includes("write | off"), "w in the view turns writes off");
     Assert.equal(ApiHost.service("gh")?.write, false);
     Assert.ok(shown(view()), "the view stays");
     // d removes only from the list.
     EventUtils.synthesizeKey("d");
-    Assert.ok(shown(view()) && !promptText(), "d in the view asks nothing");
+    Assert.ok(shown(view()) && !shownPromptText(), "d in the view asks nothing");
 
     // t opens the token field in place of the list; Esc leaves it with nothing stored.
     EventUtils.synthesizeKey("t");
-    await until(() => shown(tokenField()), "t opens the token field");
+    await waitUntil(() => shown(tokenField()), "t opens the token field");
     Assert.ok(!list()?.open, "the list closed for the field");
     Assert.stringContains(tokenField()?.textContent ?? "", "token for gh");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !shown(tokenField()), "Esc closes the field");
+    await waitUntil(() => !shown(tokenField()), "Esc closes the field");
 
     // A file with an error: the keys that act on the service say why.
     await openList("broken");
     for (const key of ["t", "w", "c", "r"]) {
       EventUtils.synthesizeKey(key);
-      await until(
+      await waitUntil(
         () =>
-          noticeText() ===
+          shownNoticeText() ===
           "broken: apis/broken.toml has an error (Enter shows it); nothing was done",
         `${key} on a broken file says why`,
       );
       Assert.ok(list()?.open, `${key} leaves the list open`);
     }
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !list()?.open, "the list closes");
+    await waitUntil(() => !list()?.open, "the list closes");
   });
 });
 
@@ -647,12 +638,12 @@ add_task(async function mcp_log_with_text_and_api_log_list_only_matching_rows() 
 
     /** @param {string} line @param {string} title */
     const logOf = async (line, title) => {
-      await runCommand(line);
-      await until(() => logPicker()?.open, `${line} opens the log`);
+      await runCommandLine(line);
+      await waitUntil(() => logPicker()?.open, `${line} opens the log`);
       Assert.equal(logPicker()?.querySelector("h1")?.textContent, title, `${line}: its heading`);
       const rows = logRows();
       EventUtils.synthesizeKey("KEY_Escape");
-      await until(() => !logPicker()?.open, "the log closes");
+      await waitUntil(() => !logPicker()?.open, "the log closes");
       return rows;
     };
     const all = await logOf("mcp log", "Agent calls");
@@ -684,32 +675,32 @@ add_task(async function mcp_log_with_text_and_api_log_list_only_matching_rows() 
     const api = await logOf("api log other", "Agent calls of API other");
     Assert.ok(api.length > 0 && api.every((t) => t.includes("other")), api.join("\n"));
 
-    await runCommand("mcp log nothing-matches");
-    await until(() => logPicker()?.open, "the log opens with no row");
+    await runCommandLine("mcp log nothing-matches");
+    await waitUntil(() => logPicker()?.open, "the log opens with no row");
     Assert.deepEqual(logRows(), [], "no row");
     Assert.equal(
       logPicker()?.querySelector(".vimma-picker-empty")?.textContent,
       'No agent calls with "nothing-matches" since :mcp on.',
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !logPicker()?.open, "the log closes");
+    await waitUntil(() => !logPicker()?.open, "the log closes");
 
     // l on a row of :api, and in its view, opens the same filtered log.
     await openList("other");
     EventUtils.synthesizeKey("l");
-    await until(() => logPicker()?.open, "l opens the log");
+    await waitUntil(() => logPicker()?.open, "l opens the log");
     Assert.ok(!list()?.open, "the list closed");
     Assert.equal(logPicker()?.querySelector("h1")?.textContent, "Agent calls of API other");
     Assert.deepEqual(logRows(), api);
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !logPicker()?.open, "the log closes");
+    await waitUntil(() => !logPicker()?.open, "the log closes");
     await openList("other");
     await enterView();
     EventUtils.synthesizeKey("l");
-    await until(() => logPicker()?.open, "l in the view opens the log");
+    await waitUntil(() => logPicker()?.open, "l in the view opens the log");
     Assert.deepEqual(logRows(), api);
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !logPicker()?.open, "the log closes");
+    await waitUntil(() => !logPicker()?.open, "the log closes");
     a.close();
     b.close();
   });
@@ -760,7 +751,7 @@ add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_succ
     const rowOf = async () => (await ApiHost.list()).find((r) => r.name === "fixture");
     // A token service's read asks under a grant until `a` covers the service (behaviour 16).
     const covered = a.request("agent-api-call", { service: "fixture", operation: "listPets" });
-    await until(() => AgentGate.waiting.length > 0, "the first read asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the first read asks");
     AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
       kind: "grant",
       minutes: null,
@@ -768,10 +759,10 @@ add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_succ
     Assert.equal((await a.response(covered)).result?.status, 200, "covered");
     Assert.ok(!(await rowOf())?.refused, "no mark before a 401");
 
-    document.getElementById("vimma-notice")?.replaceChildren();
+    vimmaStateOf(window).notice.hide();
     Assert.equal(await read(a, { case: "status", code: 401 }), 401, "the agent sees the 401");
-    await until(
-      () => noticeText().includes("fixture: token refused (401), run :api token fixture"),
+    await waitUntil(
+      () => shownNoticeText().includes("fixture: token refused (401), run :api token fixture"),
       "the notice names the service and the command",
     );
     await openList("fixture");
@@ -786,15 +777,15 @@ add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_succ
     );
     Assert.ok(!list()?.textContent?.includes(TOKEN), "the token is never shown");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !shown(view()), "Esc returns to the list");
+    await waitUntil(() => !shown(view()), "Esc returns to the list");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !list()?.open, "the list closes");
+    await waitUntil(() => !list()?.open, "the list closes");
 
     // A second 401 keeps the mark and says nothing more.
-    document.getElementById("vimma-notice")?.replaceChildren();
+    vimmaStateOf(window).notice.hide();
     Assert.equal(await read(a, { case: "status", code: 401, as: "again" }), 401);
     Assert.ok((await rowOf())?.refused, "still marked");
-    Assert.ok(!noticeText().includes("token refused"), "no second notice");
+    Assert.ok(!shownNoticeText().includes("token refused"), "no second notice");
     // Another failure is not the token's refusal: the mark stays.
     Assert.equal(await read(a, { case: "status", code: 404 }), 404);
     Assert.ok((await rowOf())?.refused, "a 404 leaves the mark");
@@ -804,19 +795,19 @@ add_task(async function a_401_marks_the_token_refused_with_one_notice_and_a_succ
 
     // The notice is said once for a token entered: a 401 after a 200 marks it again silently, so
     // an agent cannot make Vimma repeat it.
-    document.getElementById("vimma-notice")?.replaceChildren();
+    vimmaStateOf(window).notice.hide();
     Assert.equal(await read(a, { case: "status", code: 401, as: "third" }), 401);
     Assert.ok((await rowOf())?.refused, "marked again");
-    Assert.ok(!noticeText().includes("token refused"), "and not said again");
+    Assert.ok(!shownNoticeText().includes("token refused"), "and not said again");
     // The token entered again ends it, and its first 401 is said.
     Assert.ok(!(await ApiHost.storeToken("fixture", TOKEN, s.origin)).error);
     Assert.ok(!(await rowOf())?.refused, "entering the token again ends the mark");
     // Forgetting it ends it as well.
-    document.getElementById("vimma-notice")?.replaceChildren();
+    vimmaStateOf(window).notice.hide();
     Assert.equal(await read(a, { case: "status", code: 401, as: "fourth" }), 401);
     Assert.ok((await rowOf())?.refused, "marked again");
-    await until(
-      () => noticeText().includes("token refused (401)"),
+    await waitUntil(
+      () => shownNoticeText().includes("token refused (401)"),
       "a new token's refusal is said",
     );
     await ApiHost.forgetToken("fixture");
@@ -858,38 +849,51 @@ add_task(async function tokens_without_a_service_are_listed_without_decrypting_a
 
           // Enter has no view to open on such a row.
           EventUtils.synthesizeKey("KEY_Enter");
-          await until(
-            () => noticeText().includes("old: a token without a service has no view; d forgets it"),
+          await waitUntil(
+            () =>
+              shownNoticeText().includes(
+                "old: a token without a service has no view; d forgets it",
+              ),
             "Enter says why",
           );
           Assert.ok(!shown(view()), "no view");
           // The row keys act on a service, which such a row has none of.
           EventUtils.synthesizeKey("w");
-          await until(
-            () => noticeText().includes("old: a token without a service; only d applies"),
+          await waitUntil(
+            () => shownNoticeText().includes("old: a token without a service; only d applies"),
             "w says why",
           );
           Assert.ok(list()?.open, "the list stays open");
 
           EventUtils.synthesizeKey("d");
-          await until(() => promptText().includes("forget the token stored under old"), "d asks");
+          await waitUntil(
+            () => shownPromptText().includes("forget the token stored under old"),
+            "d asks",
+          );
           Assert.stringContains(
-            promptText(),
+            shownPromptText(),
             "(bound to https://api.old.example, entered 2026-10-02)? a forgotten token cannot be restored y/N",
           );
           EventUtils.synthesizeKey("n");
-          await until(
-            () => list()?.open && !promptText() && listLines().some((l) => l.includes("| old |")),
+          await waitUntil(
+            () =>
+              list()?.open && !shownPromptText() && listLines().some((l) => l.includes("| old |")),
             "n: the list again",
           );
           Assert.ok(await ApiKeys.exists("old"), "n keeps the token");
 
           await selectRow("old");
           EventUtils.synthesizeKey("d");
-          await until(() => promptText().includes("forget the token stored under old"), "again");
+          await waitUntil(
+            () => shownPromptText().includes("forget the token stored under old"),
+            "again",
+          );
           EventUtils.synthesizeKey("y");
-          await until(() => noticeText().includes("api old: token forgotten"), "forgotten");
-          await until(
+          await waitUntil(
+            () => shownNoticeText().includes("api old: token forgotten"),
+            "forgotten",
+          );
+          await waitUntil(
             () =>
               list()?.open &&
               listLines().length === 4 &&
@@ -900,7 +904,7 @@ add_task(async function tokens_without_a_service_are_listed_without_decrypting_a
           Assert.ok(!(await ApiKeys.records()).has("old"), "and its record");
           Assert.ok(await ApiKeys.exists("legacy"), "the others stay");
           EventUtils.synthesizeKey("KEY_Escape");
-          await until(() => !list()?.open, "the list closes");
+          await waitUntil(() => !list()?.open, "the list closes");
           Assert.equal(decrypted(), 0, "listing, asking and forgetting decrypted no token");
         });
       } finally {
@@ -944,9 +948,9 @@ add_task(async function new_operations_under_only_show_a_notice() {
       Assert.equal((await ApiHost.refresh("all")).text, "all: unchanged");
 
       await fetch(`${FLIP}?flip=2`, { cache: "no-store" });
-      await runCommand("api refresh pets");
-      await until(
-        () => noticeText() === "pets: 2 new, 1 gone; 2 new operations since you approved",
+      await runCommandLine("api refresh pets");
+      await waitUntil(
+        () => shownNoticeText() === "pets: 2 new, 1 gone; 2 new operations since you approved",
         "the user's refresh says the count in its notice",
       );
       // The service without only takes the same second version in force, so that the first one
@@ -955,10 +959,10 @@ add_task(async function new_operations_under_only_show_a_notice() {
 
       // The daily revalidation, in an agent's call: deletePet comes back, which the user's
       // confirmation of the second version did not see.
-      await runCommand("api confirm pets");
-      await until(
+      await runCommandLine("api confirm pets");
+      await waitUntil(
         () =>
-          noticeText() ===
+          shownNoticeText() ===
           "pets: confirmed 2 new (addPet, findPetsByStatus) and 1 gone; 3 operations in force",
         ":api confirm records them as seen",
       );
@@ -973,7 +977,7 @@ add_task(async function new_operations_under_only_show_a_notice() {
       Assert.ok("index" in (await ApiHost.index("pets")), "the revalidation serves the index");
       Assert.equal(notices().length, before, "said by the next poll, not by the agent's call");
       await ConfigHost.reload();
-      await until(() => notices().length > before, "the poll says it");
+      await waitUntil(() => notices().length > before, "the poll says it");
       Assert.deepEqual(notices().slice(before), ["pets: 1 new operation since you approved"]);
 
       // Said once: the same index again, and the next poll, say nothing more.

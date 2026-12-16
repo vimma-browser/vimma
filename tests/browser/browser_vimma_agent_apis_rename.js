@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global vimmaStateOf, waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion, readApisFolder, writeApis -- from head_vimma_apis.js */
 
@@ -54,7 +54,6 @@ const SPEC = `${DIR}file_vimma_agent_apis_propose.sjs`;
 const BASE = DIR.replace(/\/$/, "");
 const ORIGIN = new URL(BASE).origin;
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
-const NOTICE_ID = "vimma-notice";
 const TOKEN = "vimma-rename-test-token-5c1e";
 /** Every name a task stores a token under, forgotten after each. */
 const TOKEN_NAMES = ["github", "gh", "hub", "free", "one", "two", "pets", "cats"];
@@ -71,9 +70,6 @@ registerCleanupFunction(async () => {
   await VimmaControl.settled();
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 /** @param {string} path */
 const exists = (path) => IOUtils.exists(path);
 /** The names of the folder's files, sorted. @param {string} folder */
@@ -123,21 +119,6 @@ async function withApis(apis, task) {
   }
 }
 
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
-}
-
 /** An agent connection after its hello, with MCP on. */
 async function agentClient() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
@@ -173,7 +154,7 @@ async function newFileNotices(task) {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -203,8 +184,11 @@ add_task(async function rename_moves_the_file_its_token_and_its_seen_record_and_
       let notices;
       try {
         notices = await newFileNotices(async () => {
-          await runCommand("api rename github gh");
-          await until(() => noticeText().includes("github → gh: renamed"), "the notice says so");
+          await runCommandLine("api rename github gh");
+          await waitUntil(
+            () => shownNoticeText().includes("github → gh: renamed"),
+            "the notice says so",
+          );
         });
       } finally {
         OSKeyStore.decrypt = decrypt;
@@ -260,8 +244,11 @@ add_task(async function a_poll_during_the_move_does_not_say_the_renamed_file() {
     };
     try {
       const notices = await newFileNotices(async () => {
-        await runCommand("api rename github gh");
-        await until(() => noticeText().includes("github → gh: renamed"), "the notice says so");
+        await runCommandLine("api rename github gh");
+        await waitUntil(
+          () => shownNoticeText().includes("github → gh: renamed"),
+          "the notice says so",
+        );
         await Promise.all(polls);
         await ConfigHost.reload();
       });
@@ -280,8 +267,11 @@ add_task(async function a_poll_during_the_move_does_not_say_the_renamed_file() {
         await landed;
       };
       const back = await newFileNotices(async () => {
-        await runCommand("api rename gh hub");
-        await until(() => noticeText().includes("gh → hub: renamed"), "the notice says so");
+        await runCommandLine("api rename gh hub");
+        await waitUntil(
+          () => shownNoticeText().includes("gh → hub: renamed"),
+          "the notice says so",
+        );
         await ConfigHost.reload();
       });
       Assert.equal(polls.length, 2, "the poll landed at the end of the rename");
@@ -321,8 +311,8 @@ add_task(async function a_file_that_takes_the_new_name_during_the_rename_is_said
     };
     try {
       const notices = await newFileNotices(async () => {
-        await runCommand("api rename github gh");
-        await until(() => noticeText().includes("apis/gh.toml exists now"), "refused");
+        await runCommandLine("api rename github gh");
+        await waitUntil(() => shownNoticeText().includes("apis/gh.toml exists now"), "refused");
         await Promise.all(polls);
       });
       Assert.equal(polls.length, 1, "the poll ran during the rename");
@@ -343,8 +333,8 @@ add_task(async function a_renamed_token_keeps_its_expiry_date() {
     await withApis(service("github", 'auth = "token"\n'), async () => {
       const said = await ApiHost.storeToken("github", TOKEN, ORIGIN, "2026-12-04");
       Assert.stringContains(said.text, "it expires in 3 days");
-      await runCommand("api rename github gh");
-      await until(() => noticeText().includes("github → gh: renamed"), "renamed");
+      await runCommandLine("api rename github gh");
+      await waitUntil(() => shownNoticeText().includes("github → gh: renamed"), "renamed");
       const { tokens } = JSON.parse(
         await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, "vimma", "api-tokens.json")),
       );
@@ -357,11 +347,10 @@ add_task(async function a_renamed_token_keeps_its_expiry_date() {
       Assert.equal((await ApiHost.list())[0]?.expires, "2026-12-04", "the row has the date");
       // The next stage is said under the new name.
       ApiHost.setTodayForTests("2026-12-04");
-      const el = document.getElementById(NOTICE_ID);
-      if (el) el.textContent = "";
+      vimmaStateOf(window).notice.hide();
       await ConfigHost.reload();
-      await until(
-        () => noticeText().includes("gh: token expires today, run :api token gh"),
+      await waitUntil(
+        () => shownNoticeText().includes("gh: token expires today, run :api token gh"),
         "said",
       );
     });
@@ -427,8 +416,8 @@ add_task(async function rename_is_refused_for_a_taken_name_a_bad_name_an_unknown
       const before = await filesOf(folder);
       /** @param {string} line @param {string} said */
       const refused = async (line, said) => {
-        await runCommand(line);
-        await until(() => noticeText().includes(said), `${line}: ${said}`);
+        await runCommandLine(line);
+        await waitUntil(() => shownNoticeText().includes(said), `${line}: ${said}`);
         Assert.deepEqual(await filesOf(folder), before, `${line}: nothing moved`);
       };
       await refused("api rename github gh", "gh: apis/gh.toml exists; nothing was renamed");

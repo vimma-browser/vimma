@@ -11,6 +11,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global requests, PROVIDER, script -- from head_vimma_agent_model.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 /* global seedShopSeen, tidyShop -- from head_vimma_api_record.js */
@@ -67,9 +68,6 @@ const AGENT = /** @type {AgentConfig} */ ({
   keepResults: null,
   providers: [PROVIDER],
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 add_setup(async () => {
   // A conversation is stored encrypted (builtin-agent B15): a throwaway key, not the keyring's.
@@ -175,10 +173,10 @@ add_task(async function a_conversation_proposes_a_first_recording_from_its_own_t
     ]);
     const sent = await AgentChat.send(c.id, task);
     Assert.ok("started" in sent, "the task starts");
-    await until(() => requests.some((r) => r.body), "the model is asked");
+    await waitUntil(() => requests.some((r) => r.body), "the model is asked");
     Assert.deepEqual(apiToolsOffered(), API_TOOLS, "the three API tools are offered");
     const q = /** @type {AskedQuestion} */ (
-      await until(
+      await waitUntil(
         () => AgentGate.waiting.find((w) => w.conn === c.conn && w.tool === "vimma_api_propose"),
         "the proposal asks",
       )

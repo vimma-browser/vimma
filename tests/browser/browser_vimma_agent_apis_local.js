@@ -17,6 +17,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -50,9 +52,6 @@ registerCleanupFunction(async () => {
 });
 
 const NAME = "lna.vimma-test.example";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
  * A TCP listener on 127.0.0.1 that counts the connections it accepts, the bytes of the first
@@ -152,7 +151,7 @@ add_task(async function a_system_principal_request_with_a_public_parent_space_is
   const server = listen();
   try {
     await systemRequest(`https://${NAME}:${server.port}/`);
-    await until(() => server.seen.closed > 0, "the listener saw its connection end");
+    await waitUntil(() => server.seen.closed > 0, "the listener saw its connection end");
     Assert.greater(
       server.seen.bytes,
       0,
@@ -177,7 +176,7 @@ add_task(
       });
       Assert.equal(r.kind, "local", "the request is refused as a local address");
       // A connection that the check closes may have been accepted; it never carries a byte.
-      await until(
+      await waitUntil(
         () => server.seen.closed === server.seen.accepted,
         "every connection the listener accepted has ended",
       );
@@ -252,7 +251,7 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
     await c.handshake({ protocol: 2, role: "agent" });
     await c.call("agent-hello", { client: { name: "local-agent" } });
     const id = c.request("agent-api-call", { service: "near", operation: "listPets" });
-    await until(() => AgentGate.waiting.length > 0, "the call is asked");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the call is asked");
     AgentGate.answer(AgentGate.waiting[0].id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "failed");
@@ -261,7 +260,7 @@ add_task(async function vimma_api_call_to_a_name_of_a_local_address_sends_nothin
       `${NAME}:${server.port} is at a local address, which Vimma never sends API requests to; ` +
         "nothing was sent",
     );
-    await until(
+    await waitUntil(
       () => server.seen.closed === server.seen.accepted,
       "every connection the listener accepted has ended",
     );
@@ -303,7 +302,7 @@ add_task(async function a_description_on_a_name_of_a_local_address_is_not_downlo
       said.text,
       "near: description unreachable (the description's address is at a local address, which Vimma does not download from)",
     );
-    await until(
+    await waitUntil(
       () => server.seen.closed === server.seen.accepted,
       "every connection the listener accepted has ended",
     );
@@ -413,7 +412,7 @@ add_task(async function vimma_api_call_write_to_a_name_vimma_counts_local_sends_
       operation: "addPet",
       body: { name: "Rex" },
     });
-    await until(() => AgentGate.waiting.length > 0, "the write is asked");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the write is asked");
     AgentGate.answer(AgentGate.waiting[0].id, { kind: "once" });
     const r = await c.response(id);
     Assert.equal(r.error?.code, "failed");

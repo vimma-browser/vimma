@@ -13,6 +13,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
@@ -60,9 +61,6 @@ const BASKET = "post-api-basket-items";
 const FAVOURITE = "post-api-favourites";
 /** The two writes kept, writes on; get-api-session, the token's read, is not in `only`. */
 const ONLY = ["get-api-basket", BASKET, FAVOURITE];
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /** The session-only denies a recorded call leaves on the shop's origin, in any container. */
 function clearDenies() {
@@ -128,7 +126,7 @@ async function grantedAgent() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const id = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -179,7 +177,7 @@ async function conversation(name, user) {
 
 /** The waiting question of `conn`, once there is one. @param {number | string} conn */
 async function questionOf(conn) {
-  await until(() => AgentGate.waiting.some((q) => q.conn === conn), "a question waits");
+  await waitUntil(() => AgentGate.waiting.some((q) => q.conn === conn), "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.conn === conn));
 }
 
@@ -680,7 +678,7 @@ addShopTask(async function without_a_grant_a_left_out_parameter_is_refused() {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const pending = c.response(c.request("agent-api-call", { service: "shop", ...cartLine(1) }));
-      await until(() => AgentGate.waiting.length > 0, "the command's question");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the command's question");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
       const r = await pending;
       Assert.equal(r.error?.code, "invalid-args");

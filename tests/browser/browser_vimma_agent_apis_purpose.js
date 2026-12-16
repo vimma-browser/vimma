@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion -- from head_vimma_apis.js */
 
@@ -52,7 +52,6 @@ const BASE = DIR.replace(/\/$/, "");
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const PURPOSE = "list the pets that are sold";
 const PROPOSAL = { name: "pets", spec: SPEC, base: BASE, purpose: PURPOSE };
-const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
   for (const p of Services.perms.all) {
@@ -61,9 +60,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /**
  * A throwaway config folder without services, in force for `task` with the feature on; every
@@ -126,7 +122,7 @@ async function agentClient(name = "purpose-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -164,21 +160,6 @@ async function proposeAsked(c, args) {
   return { id, q };
 }
 
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
-}
-
 /** The open `:api` list's rows' text, one string a row; none while it is closed. */
 const listRows = () => {
   const list = /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
@@ -213,7 +194,7 @@ add_task(async function an_agent_without_a_grant_is_asked_before_the_download() 
     const again = c.request("agent-api-propose", PROPOSAL);
     const before = await question();
     AgentGate.answer(before.id, { kind: "once" });
-    await until(
+    await waitUntil(
       () => AgentGate.waiting.some((w) => w.id !== before.id),
       "the proposal's own question follows",
     );
@@ -373,8 +354,8 @@ add_task(async function the_kept_file_records_purpose_and_only() {
         : null;
     Assert.equal(row?.operations, 21, "the list counts what only keeps");
     // `:api` shows the purpose to the user, as the agent's words until they confirm it.
-    await runCommand("api");
-    await until(() => listRows().length === 1, "the list shows the service");
+    await runCommandLine("api");
+    await waitUntil(() => listRows().length === 1, "the list shows the service");
     Assert.stringContains(
       listRows()[0] ?? "",
       'the agent says \u2068"list the \\"open\\" pulls"\u2069',
@@ -475,8 +456,8 @@ async function listed(c) {
 
 /** The text of the last notice, once one is shown. */
 async function notice() {
-  await until(() => document.getElementById(NOTICE_ID)?.textContent, "a notice");
-  return document.getElementById(NOTICE_ID)?.textContent ?? "";
+  await waitUntil(() => shownNoticeText(), "a notice");
+  return shownNoticeText();
 }
 
 // Behaviours 37 and 55, decision 48 (Delivery 11): a proposal that names a service in force,
@@ -557,13 +538,13 @@ add_task(async function a_widening_offers_only_a_try_for_every_file() {
     Assert.equal(await descriptions(), fetched, "nothing was downloaded for either");
     // It ends with the connection; `:api keep` can still write it until Vimma quits.
     c.close();
-    await until(
+    await waitUntil(
       async () => (await ApiHost.list()).filter((r) => r.widened?.ended).length === 2,
       "both widenings ended with the connection",
     );
     Assert.deepEqual(await listed(other), { cats: 1, pets: 1 });
-    await runCommand("api");
-    await until(() => listRows().length === 2, "the list shows both services");
+    await runCommandLine("api");
+    await waitUntil(() => listRows().length === 2, "the list shows both services");
     Assert.stringContains(
       listRows()[1] ?? "",
       "widening by agent purpose-agent ended (:api keep pets writes it until Vimma quits)",
@@ -598,7 +579,7 @@ add_task(async function api_keep_writes_a_widening_to_a_hand_written_file() {
     });
     AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
     Assert.deepEqual((await c.response(id)).result, { widened: "cats", operations: 21 });
-    await runCommand("api keep cats");
+    await runCommandLine("api keep cats");
     Assert.equal(
       await notice(),
       "cats: widening kept in apis/cats.toml, its only and purpose lines rewritten",
@@ -621,7 +602,7 @@ add_task(async function api_keep_writes_a_widening_to_a_hand_written_file() {
     const edited = (await IOUtils.readUTF8(file)).replace("write = false", "write = true");
     await IOUtils.writeUTF8(file, edited);
     await ConfigHost.reload();
-    await runCommand("api keep cats");
+    await runCommandLine("api keep cats");
     // The edit ended the widening for good: the file is the user's as it is.
     Assert.equal(await notice(), "cats: kept already, in apis/cats.toml");
     Assert.equal(await IOUtils.readUTF8(file), edited, "the file is as the user left it");
@@ -645,7 +626,7 @@ add_task(async function a_widened_try_is_kept_with_its_widened_list() {
     Assert.stringContains(textOf(/** @type {AskedQuestion} */ (q)), 'adds 20 operations ("pulls")');
     AgentGate.answer(/** @type {AskedQuestion} */ (q).id, { kind: "once", choice: "try" });
     Assert.deepEqual((await c.response(id)).result, { widened: "pets", operations: 21 });
-    await runCommand("api keep pets");
+    await runCommandLine("api keep pets");
     await notice();
     Assert.equal(
       await IOUtils.readUTF8(PathUtils.join(folder, "pets.toml")),
@@ -734,7 +715,7 @@ add_task(async function api_drop_ends_a_widening_and_an_edit_ends_it_for_good() 
       Assert.deepEqual((await c.response(id)).result, { widened: "cats", operations: 21 });
     };
     await widen();
-    await runCommand("api drop cats");
+    await runCommandLine("api drop cats");
     Assert.equal(
       await notice(),
       "cats: widening ended (:api keep cats writes it until Vimma quits)",
@@ -746,7 +727,7 @@ add_task(async function api_drop_ends_a_widening_and_an_edit_ends_it_for_good() 
     await IOUtils.writeUTF8(file, text);
     await ConfigHost.reload();
     Assert.deepEqual(await listed(c), { cats: 1 }, "the file put back does not bring it back");
-    await runCommand("api keep cats");
+    await runCommandLine("api keep cats");
     Assert.equal(await notice(), "cats: kept already, in apis/cats.toml");
     c.close();
   });

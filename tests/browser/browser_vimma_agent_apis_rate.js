@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
 
@@ -45,7 +45,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const SERVICE_BASE = DIR.replace(/\/$/, "");
 const SERVICE_ENTRY = `[api.fixture]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
-const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
   for (const p of Services.perms.all) {
@@ -54,10 +53,6 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   await VimmaControl.settled();
 });
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 
 /**
  * A throwaway config folder with config.toml (with `config` in it) and the fixture service, in
@@ -109,7 +104,7 @@ async function grantedClient(name) {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name } });
   const id = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -130,19 +125,6 @@ async function read(c, args = {}) {
   return r.error
     ? { error: r.error }
     : { status: /** @type {{ status: number }} */ (/** @type {unknown} */ (r.result)).status };
-}
-
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 // Behaviour 47, decision 39: a service's quota is one, so two agents on it draw on one count;
@@ -178,8 +160,8 @@ add_task(async function a_paused_service_sends_nothing_and_says_how_long() {
     const a = await grantedClient("agent-a");
     const b = await grantedClient("agent-b");
     Assert.equal((await read(a, { case: "status", code: 429 })).status, 429);
-    await until(
-      () => /^fixture paused until \d\d:\d\d \(429\)$/.test(noticeText()),
+    await waitUntil(
+      () => /^fixture paused until \d\d:\d\d \(429\)$/.test(shownNoticeText()),
       "a notice names the service, the time it resumes and the cause",
     );
     const sent = await calls();
@@ -199,8 +181,8 @@ add_task(async function a_paused_service_sends_nothing_and_says_how_long() {
   await withApis("", async () => {
     const a = await grantedClient("agent-a");
     Assert.equal((await read(a, { case: "spent" })).status, 200, "the reply itself comes back");
-    await until(
-      () => /^fixture paused until \d\d:\d\d \(rate headers\)$/.test(noticeText()),
+    await waitUntil(
+      () => /^fixture paused until \d\d:\d\d \(rate headers\)$/.test(shownNoticeText()),
       "the rate headers' pause is said",
     );
     Assert.stringContains((await read(a)).error?.message ?? "", "(rate headers)");
@@ -245,10 +227,14 @@ add_task(async function api_lists_a_paused_service() {
   await withApis("", async () => {
     const a = await grantedClient("agent-a");
     Assert.equal((await read(a, { case: "status", code: 429 })).status, 429);
-    await runCommand("api");
+    await runCommandLine("api");
     const list = () =>
       /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-api-list"));
-    await until(() => list()?.textContent?.includes("fixture"), ":api lists the service");
+    // Open, not only filled: a closed list keeps the rows of the file's run before (--repeat).
+    await waitUntil(
+      () => list()?.open && list()?.textContent?.includes("fixture"),
+      ":api lists the service",
+    );
     // The base is found as text, not as a pattern, and what follows it is read.
     const text = list()?.textContent ?? "";
     const at = text.indexOf(SERVICE_BASE);
@@ -259,7 +245,7 @@ add_task(async function api_lists_a_paused_service() {
       "its row says paused, until when and why, after its base",
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => !list()?.open, "the list closes");
+    await waitUntil(() => !list()?.open, "the list closes");
     a.close();
   });
 });
@@ -302,7 +288,10 @@ add_task(async function a_looping_agent_is_paused_and_another_agent_is_not() {
     );
     Assert.equal(await calls(), 9, "the sixth was not sent");
     Assert.equal((await read(b, { as: "fine" })).status, 200, "b still reads the service");
-    Assert.ok(!noticeText().includes("paused until"), "the loop breaker's pause has no notice");
+    Assert.ok(
+      !shownNoticeText().includes("paused until"),
+      "the loop breaker's pause has no notice",
+    );
     for (const conn of [a, b, c]) conn.close();
   });
 });
@@ -319,7 +308,7 @@ add_task(async function a_call_asked_before_a_pause_is_not_sent_after_it() {
       operation: "addPet",
       body: { name: "Rex" },
     });
-    await until(() => AgentGate.waiting.length > 0, "the write asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the write asks");
     Assert.equal((await read(b, { case: "status", code: 429 })).status, 429);
     const sent = await calls();
     AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });

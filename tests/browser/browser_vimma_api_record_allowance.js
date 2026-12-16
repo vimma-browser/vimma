@@ -15,12 +15,12 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, signOutShop,
-   shopDescription, withShopRecording, addShopTask, setShopDrift, shopNoticeText,
-   typeShopCommand -- from head_vimma_api_record.js */
+   shopDescription, withShopRecording, addShopTask, setShopDrift -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -59,9 +59,6 @@ const PATCH = "patch-api-list-items-p1";
 const GRAPHQL = "mutation-AddToList";
 const ONLY = ["get-api-basket", ADD, PATCH, GRAPHQL];
 const URL_ADD = "https://example.com/api/list/items";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /** The session-only denies a recorded call leaves on the shop's origin, in any container. */
 function clearDenies() {
@@ -124,7 +121,7 @@ async function grantedAgent(session) {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" }, ...(session ? { session } : {}) });
   const id = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the find asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -183,7 +180,7 @@ const add = (product, quantity = 1) => ({ operation: ADD, body: { product, quant
 
 /** The waiting question of `conn`, once there is one. @param {number | string} conn */
 async function questionOf(conn) {
-  await until(() => AgentGate.waiting.some((q) => q.conn === conn), "a question waits");
+  await waitUntil(() => AgentGate.waiting.some((q) => q.conn === conn), "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting.find((q) => q.conn === conn));
 }
 
@@ -260,17 +257,17 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
         "y send it · m this and 50 more to this address, any values · n stop · :mcp request shows it whole",
       );
       Assert.equal(r?.status, 200, "m sends the write it was pressed on");
-      await until(() => shopNoticeText().includes("without asking"), "m says what it allows");
+      await waitUntil(() => shownNoticeText().includes("without asking"), "m says what it allows");
       Assert.equal(
-        shopNoticeText(),
+        shownNoticeText(),
         `allowed shop POST ${URL_ADD} and 50 more to this address, any values, with the agent ` +
           "workspace's sign-in on example.com, without asking, until the grant ends " +
           "(ctrl+b shift+a ends it)",
       );
       Assert.equal((await unasked(agent, add(2))).status, 200);
       Assert.equal((await unasked(agent, add(3, 4))).status, 200);
-      await until(
-        () => shopNoticeText() === `shop POST ${URL_ADD} product 3, quantity 4 (allowed, 2 of 50)`,
+      await waitUntil(
+        () => shownNoticeText() === `shop POST ${URL_ADD} product 3, quantity 4 (allowed, 2 of 50)`,
         "each covered write is a notice with its fields and its number",
       );
       Assert.equal(AgentUi.status()?.allowance, "▲ shop 48 more writes");
@@ -303,7 +300,7 @@ addShopTask(async function m_sends_the_write_and_the_next_writes_run_unasked() {
       }
       /** @type {{ shop?: { writes: unknown[] } }} */
       let kept = {};
-      await until(async () => {
+      await waitUntil(async () => {
         kept = await IOUtils.readJSON(
           PathUtils.join(PathUtils.profileDir, "vimma", "api-recorded-calls.json"),
         ).catch(() => ({}));
@@ -392,7 +389,7 @@ addShopTask(async function a_write_while_the_pay_question_waits_asks() {
     const paying = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
     const q = await questionOf(conn);
     const write = agent.call(add(3));
-    await until(() => AgentGate.waiting.length === 2, "the write asks behind the pay question");
+    await waitUntil(() => AgentGate.waiting.length === 2, "the write asks behind the pay question");
     AgentGate.answer(q.id, { kind: "deny" });
     await paying;
     const wq = await questionOf(conn);
@@ -421,7 +418,7 @@ addShopTask(async function a_covered_write_waiting_at_the_pace_is_held_by_a_pay_
       () => "sent",
       (e) => e.reason ?? e.message,
     );
-    await until(() => allowances()[0] === "shop post-api-list-items 48 left", "both taken");
+    await waitUntil(() => allowances()[0] === "shop post-api-list-items 48 left", "both taken");
     const pay = { text: "Pay", site: "www.example.com" };
     const paying = AgentGate.request(conn, "vimma_activate", { pay }, { always: true });
     const q = await questionOf(conn);
@@ -533,7 +530,10 @@ addShopTask(async function the_count_is_kept_when_the_session_reconnects() {
     const again = new Client(/** @type {number} */ (VimmaControl.port));
     await again.handshake({ protocol: 2, role: "agent" });
     await again.call("agent-hello", { client: { name: "shop-agent" }, session: SESSION });
-    await until(() => AgentGate.grants().some((g) => g.label?.client === "shop-agent"), "regrant");
+    await waitUntil(
+      () => AgentGate.grants().some((g) => g.label?.client === "shop-agent"),
+      "regrant",
+    );
     const conn = connOf();
     const pending = AgentGate.request(
       conn,
@@ -822,7 +822,7 @@ addShopTask(async function where_m_is_offered_and_a_change_of_the_file_ends_it()
     const r = await ApiHost.setSharedSignIn("shop", false);
     Assert.ok("ok" in r, "the line is written");
     Assert.stringContains(await IOUtils.readUTF8(toml), "shared_sign_in = false\n");
-    await until(() => allowances().length === 0, "the change ended it");
+    await waitUntil(() => allowances().length === 0, "the change ended it");
     agent.c.close();
   });
 });
@@ -831,22 +831,22 @@ addShopTask(async function where_m_is_offered_and_a_change_of_the_file_ends_it()
 // `write on` is refused while the file carries a hand-written `proposed = true`.
 addShopTask(async function write_on_names_m_and_is_refused_for_a_proposed_file() {
   await withListShop({}, async ({ toml }) => {
-    await typeShopCommand("api set shop write off");
-    await until(() => shopNoticeText().includes("write off"), "write off");
-    await typeShopCommand("api set shop write on");
-    await until(() => shopNoticeText().includes("write on"), "write on");
+    await runCommandLine("api set shop write off");
+    await waitUntil(() => shownNoticeText().includes("write off"), "write off");
+    await runCommandLine("api set shop write on");
+    await waitUntil(() => shownNoticeText().includes("write on"), "write on");
     Assert.equal(
-      shopNoticeText(),
+      shownNoticeText(),
       "shop: write on; each write asks, and m on its question allows 50 more of its operation " +
         "(:api set shop write_allowance off)",
     );
-    await typeShopCommand("api set shop write off");
-    await until(() => shopNoticeText().includes("write off"), "write off again");
+    await runCommandLine("api set shop write off");
+    await waitUntil(() => shownNoticeText().includes("write off"), "write off again");
     await IOUtils.writeUTF8(toml, `${await IOUtils.readUTF8(toml)}proposed = true\n`);
     await ConfigHost.reload();
-    await typeShopCommand("api set shop write on");
-    await until(() => shopNoticeText().includes(":api confirm shop"), "the refusal");
-    Assert.stringContains(shopNoticeText(), "look at it with :api confirm shop");
+    await runCommandLine("api set shop write on");
+    await waitUntil(() => shownNoticeText().includes(":api confirm shop"), "the refusal");
+    Assert.stringContains(shownNoticeText(), "look at it with :api confirm shop");
     Assert.stringContains(await IOUtils.readUTF8(toml), "write = false\n");
   });
 });

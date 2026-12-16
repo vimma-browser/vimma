@@ -14,10 +14,11 @@
 
 "use strict";
 
+/* global waitUntil, runCommandLine, shownNoticeText -- from head.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global SHOP_ORIGIN, installShop, shopLog, shopAgentContainer, signInShop, signOutShop,
-   shopSessionCookie, shopDescription, withShopRecording, addShopTask, shopNoticeText,
-   typeShopCommand, Client -- from head_vimma_api_record.js and head_vimma_control.js */
+   shopSessionCookie, shopDescription, withShopRecording, addShopTask,
+   Client -- from head_vimma_api_record.js and head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_apis.js", this);
@@ -54,9 +55,6 @@ const READ = "get-api-basket";
 /** The shopping list's write (shopDescription's `list`), which needs no derived value. */
 const LIST_WRITE = "post-api-list-items";
 const NOT_SIGNED_IN = "sign in on the site's page in this conversation first";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 /** The session-only denies a recorded call leaves on the shop's origin, in any container. */
 function clearDenies() {
@@ -155,7 +153,7 @@ const errorOf = (call) =>
 
 /** The sign-in question that waits, once there is one. */
 async function signInQuestion() {
-  await until(
+  await waitUntil(
     () => AgentGate.waiting.some((q) => q.what?.shareSignIn === true),
     "the sign-in question",
   );
@@ -206,8 +204,8 @@ addShopTask(async function y_lets_every_conversation_use_the_agent_workspaces_si
       Assert.stringContains(await fileText(toml), "shared_sign_in = true\n");
       Assert.deepEqual(await usersSeen(), ["ann"], "with the agent workspace's cookies");
       Assert.equal(shopSessionCookie(one.userContextId), null, "none copied to the conversation");
-      await until(
-        () => shopNoticeText().includes("every conversation's calls use the agent workspace's"),
+      await waitUntil(
+        () => shownNoticeText().includes("every conversation's calls use the agent workspace's"),
         "the notice of the yes",
       );
       // Another conversation, whose own container holds a cookie, calls with ann's, unasked.
@@ -305,11 +303,11 @@ addShopTask(async function no_question_when_a_yes_would_change_nothing() {
       Assert.equal(e?.message, NOT_SIGNED_IN);
       Assert.ok(!String(e?.message).includes("shared_sign_in"), "the error names no key");
       Assert.equal(AgentGate.waiting.length, 0, "no question");
-      await until(
-        () => shopNoticeText().includes("this conversation is not signed in on example.com"),
+      await waitUntil(
+        () => shownNoticeText().includes("this conversation is not signed in on example.com"),
         "behaviour 44's notice",
       );
-      Assert.stringContains(shopNoticeText(), ":api set shop shared_sign_in on");
+      Assert.stringContains(shownNoticeText(), ":api set shop shared_sign_in on");
       // Its own sign-in: no question, its own cookies.
       await signInShop(one.userContextId, "bob");
       await signInShop(shopAgentContainer(), "ann");
@@ -320,7 +318,7 @@ addShopTask(async function no_question_when_a_yes_would_change_nothing() {
       await c.handshake({ protocol: 2, role: "agent" });
       await c.call("agent-hello", { client: { name: "shop-agent" } });
       const id = c.request("agent-api-find", {});
-      await until(() => AgentGate.waiting.length > 0, "the find asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the find asks");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
         kind: "grant",
         minutes: null,
@@ -348,8 +346,8 @@ addShopTask(async function a_stop_writes_nothing_and_the_task_is_not_asked_again
       AgentGate.withdraw(one.conn);
       await Assert.rejects(pending, new RegExp(NOT_SIGNED_IN));
       Assert.ok(!(await fileText(toml)).includes("shared_sign_in"), "nothing written");
-      await until(
-        () => shopNoticeText().includes("this conversation is not signed in"),
+      await waitUntil(
+        () => shownNoticeText().includes("this conversation is not signed in"),
         "the notice",
       );
       await Assert.rejects(one.read(), new RegExp(NOT_SIGNED_IN));
@@ -391,12 +389,12 @@ addShopTask(async function one_question_for_two_calls_and_a_change_while_it_wait
       await ConfigHost.reload();
       const third = one.read();
       const q3 = await signInQuestion();
-      await typeShopCommand("api set shop shared_sign_in off");
+      await runCommandLine("api set shop shared_sign_in off");
       // The command says its notice once the file is read again, after the service already
       // reads `false`: answered before that notice, the answer's would be replaced by it.
-      await until(
+      await waitUntil(
         () =>
-          shopNoticeText() ===
+          shownNoticeText() ===
           "shop: each conversation's calls use its own sign-in on example.com " +
             "(:api set shop shared_sign_in on changes it)",
         "the command's notice",
@@ -407,8 +405,11 @@ addShopTask(async function one_question_for_two_calls_and_a_change_while_it_wait
       Assert.ok(/changed/.test(String(e?.message)), `denied as changed: ${e?.message}`);
       Assert.stringContains(await fileText(toml), "shared_sign_in = false\n");
       // The notice says what the file holds: the answer wrote nothing.
-      await until(() => shopNoticeText().includes("nothing was written"), "the answer's notice");
-      Assert.ok(!shopNoticeText().includes("every conversation's calls use"), "no false notice");
+      await waitUntil(
+        () => shownNoticeText().includes("nothing was written"),
+        "the answer's notice",
+      );
+      Assert.ok(!shownNoticeText().includes("every conversation's calls use"), "no false notice");
     } finally {
       await one.close();
       await two.close();
@@ -422,7 +423,7 @@ const listWrite = (product) => ({ operation: LIST_WRITE, body: { product, quanti
 /** The call's own question of `conn`, once it waits. @param {string} conn */
 async function ownQuestion(conn) {
   const own = () => AgentGate.waiting.find((q) => q.conn === conn && q.what?.shareSignIn !== true);
-  await until(own, "the call's own question");
+  await waitUntil(own, "the call's own question");
   return /** @type {AskedQuestion} */ (own());
 }
 
@@ -510,19 +511,19 @@ addShopTask(async function a_batch_raises_the_question_once_and_a_no_sends_none_
 // refused for a published service.
 addShopTask(async function api_set_shared_sign_in_with_its_notices() {
   await withSignInShop({}, async ({ toml, dir }) => {
-    await typeShopCommand("api set shop shared_sign_in on");
-    await until(
+    await runCommandLine("api set shop shared_sign_in on");
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "shop: every conversation's calls use the agent workspace's sign-in on example.com " +
           "(:api set shop shared_sign_in off ends it)",
       "the notice of on",
     );
     Assert.stringContains(await fileText(toml), "shared_sign_in = true\n");
-    await typeShopCommand("api set shop shared_sign_in off");
-    await until(
+    await runCommandLine("api set shop shared_sign_in off");
+    await waitUntil(
       () =>
-        shopNoticeText() ===
+        shownNoticeText() ===
         "shop: each conversation's calls use its own sign-in on example.com " +
           "(:api set shop shared_sign_in on changes it)",
       "the notice of off",
@@ -533,9 +534,9 @@ addShopTask(async function api_set_shared_sign_in_with_its_notices() {
       'spec = "https://example.com/openapi.json"\nbase = "https://example.com"\n',
     );
     await ConfigHost.reload();
-    await typeShopCommand("api set pets shared_sign_in on");
-    await until(
-      () => shopNoticeText().includes("shared_sign_in is for a service recorded"),
+    await runCommandLine("api set pets shared_sign_in on");
+    await waitUntil(
+      () => shownNoticeText().includes("shared_sign_in is for a service recorded"),
       "refused for a published service",
     );
   });

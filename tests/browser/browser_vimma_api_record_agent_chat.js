@@ -12,8 +12,9 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
 /* global requests, held, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global installShop, shopUrl, addShopTask, withShopRecording, seedShopSeen, shopNoticeText,
+/* global installShop, shopUrl, addShopTask, withShopRecording, seedShopSeen,
    SHOP_PAGE -- from head_vimma_api_record.js */
 
 Services.scriptloader.loadSubScript(
@@ -43,9 +44,6 @@ const { LoginGuard } = ChromeUtils.importESModule(
 );
 
 const API_TOOLS = ["vimma_api_find", "vimma_api_call", "vimma_api_propose"];
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 300);
 
 /**
  * The tool names of each request the scripted model got for `task`, in order.
@@ -85,7 +83,7 @@ function scriptedAgent() {
 
 /** The start's question, once it is asked. */
 async function startQuestion() {
-  await until(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
+  await waitUntil(() => AgentGate.waiting.some((q) => isRecordAsk(q)), "the start is asked");
   return /** @type {AskedQuestion} */ (AgentGate.waiting.find((x) => isRecordAsk(x)));
 }
 
@@ -176,10 +174,10 @@ addShopTask(async function a_conversation_records_finds_and_its_task_end_stops_i
       await AgentChat.send(id, again);
       await yesToStart();
       await AgentChat.done(id);
-      await until(() => !ApiRecorder.running, "the task's end stopped it");
-      await until(
+      await waitUntil(() => !ApiRecorder.running, "the task's end stopped it");
+      await waitUntil(
         () =>
-          shopNoticeText() ===
+          shownNoticeText() ===
           "recording shop stopped, its agent's task ended: no operation seen · nothing to keep",
         "the task's end is told",
       );
@@ -220,12 +218,12 @@ addShopTask(async function the_users_stop_of_the_task_ends_its_recording_at_once
         "the question still waits past the ask timeout",
       );
       AgentGate.answer(q.id, { kind: "once" });
-      await until(() => ApiRecorder.running?.name === "shop", "it records");
-      await until(() => held.size === 1, "the task's next request is held");
+      await waitUntil(() => ApiRecorder.running?.name === "shop", "it records");
+      await waitUntil(() => held.size === 1, "the task's next request is held");
       AgentChat.stop(id);
       Assert.ok(!ApiRecorder.running, "stopped with the task, before its last step ends");
       Assert.equal(
-        shopNoticeText(),
+        shownNoticeText(),
         "recording shop stopped, its agent's task ended: no operation seen · nothing to keep",
         "the task's end is told",
       );
@@ -262,7 +260,7 @@ addShopTask(async function a_no_holds_for_the_task_and_deletion_ends_the_recordi
       const next = script([...START, { hold: true }, { reply: "never" }]);
       await AgentChat.send(id, next);
       await yesToStart();
-      await until(() => ApiRecorder.running?.name === "shop", "a new task may ask again");
+      await waitUntil(() => ApiRecorder.running?.name === "shop", "a new task may ask again");
       await AgentChat.delete(id);
       Assert.ok(!ApiRecorder.running, "deleting the conversation ends its recording");
     } finally {
@@ -290,9 +288,9 @@ addShopTask(async function a_start_the_login_wait_withholds_records_nothing() {
       Assert.ok(tab, "the conversation's shop tab");
       // The user's key on the tab, whose wait has ended by the time of the yes.
       LoginGuard.arm(tab.linkedBrowser, false);
-      await until(() => !LoginGuard.isOn(tab.linkedBrowser), "the login wait ended");
+      await waitUntil(() => !LoginGuard.isOn(tab.linkedBrowser), "the login wait ended");
       AgentGate.answer(q.id, { kind: "once" });
-      await until(() => held.size === 1, "the task's next request is held");
+      await waitUntil(() => held.size === 1, "the task's next request is held");
       Assert.ok(
         resultsOf(task).at(-1)?.includes("filling a login"),
         `the start is withheld: ${resultsOf(task).at(-1)}`,
@@ -329,7 +327,7 @@ addShopTask(async function the_tool_is_offered_while_a_start_could_pass() {
       for (const [pref, what] of [["vimma.mcp.enabled", "MCP"]]) {
         await SpecialPowers.pushPrefEnv({ set: [[pref, false]] });
         try {
-          await until(() => !ApiRecorder.enabled, `${what} is off`);
+          await waitUntil(() => !ApiRecorder.enabled, `${what} is off`);
           const off = script([{ reply: `ok ${what} off` }]);
           await AgentChat.send(id, off);
           await AgentChat.done(id);

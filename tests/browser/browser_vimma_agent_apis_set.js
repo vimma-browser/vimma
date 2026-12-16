@@ -13,7 +13,8 @@
 "use strict";
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
-/* global focusContent -- from head.js */
+/* global focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText,
+   shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, writeApis -- from head_vimma_apis.js */
 
@@ -57,7 +58,6 @@ const BASE = DIR.replace(/\/$/, "");
 const ORIGIN = new URL(BASE).origin;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const TOKEN = "vimma_Test0Token1_for/set=";
-const NOTICE_ID = "vimma-notice";
 /** A kept file with a comment that every edit must keep. */
 const PETS = `# mine\nspec = "${SPEC}"\nbase = "${BASE}"   # the API\n`;
 
@@ -76,14 +76,6 @@ add_setup(async () => {
   });
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-/** The question line's text while it is shown, else "". */
-const promptText = () => {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-};
 /** How many times the description was downloaded. */
 const downloads = async () =>
   /** @type {{ count: number }} */ (await (await fetch(`${SPEC}?count`)).json()).count;
@@ -144,27 +136,16 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
-}
-
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  await openCommandLine();
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
 }
 
 /** `:` in the selected page, in normal mode, with the notice cleared. */
 async function openCommandLine() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
+  vimmaStateOf(window).notice.hide();
   EventUtils.synthesizeKey(":", { shiftKey: true });
 }
 
@@ -180,13 +161,13 @@ async function openCommandLine() {
  */
 async function saidWhileAsked(send, line, text) {
   await openCommandLine();
-  await until(() => VimmaHost.status(window).mode === "command", "the command line is open");
+  await waitUntil(() => VimmaHost.status(window).mode === "command", "the command line is open");
   const sent = send();
   const asked = await question();
-  Assert.equal(promptText(), "", "the question waits behind the command line");
+  Assert.equal(shownPromptText(), "", "the question waits behind the command line");
   EventUtils.sendString(line);
   EventUtils.synthesizeKey("KEY_Enter", {});
-  await until(() => noticeText().includes(text), `${line}: ${text}`);
+  await waitUntil(() => shownNoticeText().includes(text), `${line}: ${text}`);
   return { sent, asked };
 }
 
@@ -195,8 +176,8 @@ async function saidWhileAsked(send, line, text) {
  * @param {string} line @param {string} text
  */
 async function said(line, text) {
-  await runCommand(line);
-  await until(() => noticeText().includes(text), `${line}: ${text}`);
+  await runCommandLine(line);
+  await waitUntil(() => shownNoticeText().includes(text), `${line}: ${text}`);
 }
 
 /** The text of `name` in `folder`. @param {string} folder @param {string} [name] */
@@ -208,10 +189,10 @@ const fileOf = (folder, name = "pets.toml") => IOUtils.readUTF8(PathUtils.join(f
  */
 async function tryAdded(name) {
   await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
-  await runCommand(`api add ${SPEC} ${name}`);
-  await until(() => promptText().includes(`add API "${name}"`), "it asks");
+  await runCommandLine(`api add ${SPEC} ${name}`);
+  await waitUntil(() => shownPromptText().includes(`add API "${name}"`), "it asks");
   EventUtils.synthesizeKey("t", {});
-  await until(() => ApiHost.isTried(name, null), `${name} is tried`);
+  await waitUntil(() => ApiHost.isTried(name, null), `${name} is tried`);
 }
 
 // Behaviour 57, decision 50: each form rewrites or adds one line, keeps every other line as it
@@ -281,28 +262,37 @@ add_task(
     await withApis({ "pets.toml": pets }, async ({ folder }) => {
       const elsewhere = "https://example.org/apis";
       // Without a stored token the question has no token to speak of.
-      await runCommand(`api set pets base ${elsewhere}`);
-      await until(() => promptText().includes("change the base of API pets?"), "it asks");
-      Assert.ok(!promptText().includes("token stays"), promptText());
+      await runCommandLine(`api set pets base ${elsewhere}`);
+      await waitUntil(() => shownPromptText().includes("change the base of API pets?"), "it asks");
+      Assert.ok(!shownPromptText().includes("token stays"), shownPromptText());
       EventUtils.synthesizeKey("n", {});
-      await until(() => noticeText().includes("pets: base unchanged"), "n changes nothing");
+      await waitUntil(
+        () => shownNoticeText().includes("pets: base unchanged"),
+        "n changes nothing",
+      );
       Assert.ok(!(await ApiHost.storeToken("pets", TOKEN, ORIGIN)).error, "a token is stored");
-      await runCommand(`api set pets base ${elsewhere}`);
-      await until(() => promptText().includes("change the base of API pets?"), "it asks");
-      Assert.stringContains(promptText(), `${BASE} → ${elsewhere}`, "both addresses whole");
+      await runCommandLine(`api set pets base ${elsewhere}`);
+      await waitUntil(() => shownPromptText().includes("change the base of API pets?"), "it asks");
+      Assert.stringContains(shownPromptText(), `${BASE} → ${elsewhere}`, "both addresses whole");
       Assert.stringContains(
-        promptText(),
+        shownPromptText(),
         `the token stays bound to ${ORIGIN}: pets has no token until :api token pets`,
       );
       EventUtils.synthesizeKey("n", {});
-      await until(() => noticeText().includes("pets: base unchanged"), "n changes nothing");
+      await waitUntil(
+        () => shownNoticeText().includes("pets: base unchanged"),
+        "n changes nothing",
+      );
       Assert.equal(await fileOf(folder), pets, "nothing written");
 
-      await runCommand(`api set pets base ${elsewhere}`);
-      await until(() => promptText().includes("change the base of API pets?"), "it asks again");
+      await runCommandLine(`api set pets base ${elsewhere}`);
+      await waitUntil(
+        () => shownPromptText().includes("change the base of API pets?"),
+        "it asks again",
+      );
       EventUtils.synthesizeKey("y", {});
-      await until(
-        () => noticeText().includes(`pets: base ${elsewhere}; run :api token pets`),
+      await waitUntil(
+        () => shownNoticeText().includes(`pets: base ${elsewhere}; run :api token pets`),
         "y writes it",
       );
       Assert.equal(await fileOf(folder), pets.replace(`"${BASE}"`, `"${elsewhere}"`));
@@ -314,24 +304,27 @@ add_task(
       );
 
       // The same origin: the token still fits, and the question does not speak of it.
-      await runCommand("api set pets base https://example.org/v2");
-      await until(() => promptText().includes("change the base of API pets?"), "asks");
-      Assert.ok(!promptText().includes("token stays"), promptText());
+      await runCommandLine("api set pets base https://example.org/v2");
+      await waitUntil(() => shownPromptText().includes("change the base of API pets?"), "asks");
+      Assert.ok(!shownPromptText().includes("token stays"), shownPromptText());
       EventUtils.synthesizeKey("y", {});
-      await until(() => noticeText().includes("pets: base https://example.org/v2"), "written");
+      await waitUntil(
+        () => shownNoticeText().includes("pets: base https://example.org/v2"),
+        "written",
+      );
 
       // A base the rules refuse is refused before anything is asked.
       await said("api set pets base http://example.org", "base must start with https://");
-      Assert.equal(promptText(), "", "nothing asked");
+      Assert.equal(shownPromptText(), "", "nothing asked");
 
       // The file changed while the question waited: nothing is written over the user's edit.
-      await runCommand("api set pets base https://example.org/v3");
-      await until(() => promptText().includes("change the base of API pets?"), "asks");
+      await runCommandLine("api set pets base https://example.org/v3");
+      await waitUntil(() => shownPromptText().includes("change the base of API pets?"), "asks");
       const edited = (await fileOf(folder)).replace("# mine", "# mine, edited\nwrite = false");
       await IOUtils.writeUTF8(PathUtils.join(folder, "pets.toml"), edited);
       await ConfigHost.reload();
       EventUtils.synthesizeKey("y", {});
-      await until(() => noticeText().includes("changed since it was read"), "refused");
+      await waitUntil(() => shownNoticeText().includes("changed since it was read"), "refused");
       Assert.equal(await fileOf(folder), edited, "the user's edit is kept, unchanged");
     });
   },
@@ -349,7 +342,7 @@ add_task(
         await said(`api set broken ${form}`, "broken: apis/broken.toml has an error");
       }
       await said("api set tried base https://example.org", "keep it with :api keep tried");
-      Assert.equal(promptText(), "", "nothing asked");
+      Assert.equal(shownPromptText(), "", "nothing asked");
       Assert.equal(await fileOf(folder, "broken.toml"), broken, "nothing written");
 
       const win = await BrowserTestUtils.openNewBrowserWindow({ private: true });
@@ -490,7 +483,7 @@ add_task(async function api_remove_ends_a_try_and_drop_is_the_same_command() {
   await withApis({ "pets.toml": PETS }, async ({ folder }) => {
     await tryAdded("tried");
     await said("api remove tried", "tried: try ended (:api keep tried keeps it until Vimma quits)");
-    Assert.equal(promptText(), "", "nothing asked");
+    Assert.equal(shownPromptText(), "", "nothing asked");
     Assert.ok(!ApiHost.isTried("tried", null), "the try ended");
     Assert.equal(
       (await ApiHost.list()).find((r) => r.name === "tried")?.state,
@@ -508,10 +501,10 @@ add_task(async function api_remove_ends_a_try_and_drop_is_the_same_command() {
     // An ended try can still be kept; then remove asks, as for any kept file.
     await said("api keep other", "other: kept");
     Assert.ok(await IOUtils.exists(PathUtils.join(folder, "other.toml")), "kept as a file");
-    await runCommand("api remove other");
-    await until(() => promptText().includes("remove API other?"), "a kept service asks");
+    await runCommandLine("api remove other");
+    await waitUntil(() => shownPromptText().includes("remove API other?"), "a kept service asks");
     EventUtils.synthesizeKey("n", {});
-    await until(() => noticeText().includes("other: kept"), "n keeps it");
+    await waitUntil(() => shownNoticeText().includes("other: kept"), "n keeps it");
 
     await said("api remove nope", "no service nope in apis/: other, pets");
   });

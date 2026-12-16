@@ -13,7 +13,7 @@
 "use strict";
 
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
-/* global focusContent -- from head.js */
+/* global waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder, proposalQuestion, writeApis -- from head_vimma_apis.js */
 
@@ -58,7 +58,6 @@ const BASE = DIR.replace(/\/$/, "");
 const SERVICE = `${DIR}file_vimma_agent_apis_service.sjs`;
 const PROPOSAL = { name: "pets", spec: SPEC, base: BASE, purpose: "list the pets" };
 const TOKEN = "vimma_Test0Token1_for/commands=";
-const NOTICE_ID = "vimma-notice";
 /** A kept file as an agent's proposal writes it, with a comment the edits must keep. */
 const PROPOSED = `# from an agent\nspec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\nproposed = true\n`;
 
@@ -77,14 +76,6 @@ add_setup(async () => {
   });
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-/** The question line's text while it is shown, else "". */
-const promptText = () => {
-  const el = document.getElementById("vimma-rename");
-  return el && !el.hidden ? (el.textContent ?? "") : "";
-};
 const fieldBox = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-api-token"));
 const dateLine = () =>
@@ -142,7 +133,7 @@ async function agentClient(name = "commands-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -151,21 +142,6 @@ async function grant(c) {
   const id = c.request("agent-api-find", {});
   AgentGate.answer((await question()).id, { kind: "grant", minutes: null });
   await c.response(id);
-}
-
-/**
- * `:line` Enter in the selected page, in normal mode.
- * @param {string} line
- */
-async function runCommand(line) {
-  const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
-  await focusContent(browser);
-  const el = document.getElementById(NOTICE_ID);
-  if (el) el.textContent = "";
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter", {});
 }
 
 /** The text of `pets.toml` in `folder`. @param {string} folder */
@@ -177,12 +153,12 @@ const petsFile = (folder) => IOUtils.readUTF8(PathUtils.join(folder, "pets.toml"
  * @param {string} token @param {string} said
  */
 async function typeToken(token, said) {
-  await until(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
+  await waitUntil(() => fieldBox() && !fieldBox()?.hidden, "the token field opens");
   EventUtils.sendString(token);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => dateLine() && !dateLine()?.hidden, "the date line opens");
+  await waitUntil(() => dateLine() && !dateLine()?.hidden, "the date line opens");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().includes(said), said);
+  await waitUntil(() => shownNoticeText().includes(said), said);
 }
 
 /**
@@ -190,11 +166,11 @@ async function typeToken(token, said) {
  * @param {string} key @param {string} [name]
  */
 async function apiAdd(key, name = "pets") {
-  await runCommand(`api add ${SPEC} ${name}`);
-  await until(() => promptText().includes(`add API "${name}"`), "it asks");
-  const text = promptText();
+  await runCommandLine(`api add ${SPEC} ${name}`);
+  await waitUntil(() => shownPromptText().includes(`add API "${name}"`), "it asks");
+  const text = shownPromptText();
   EventUtils.synthesizeKey(key, {});
-  await until(() => !promptText(), "answered");
+  await waitUntil(() => !shownPromptText(), "answered");
   return text;
 }
 
@@ -209,20 +185,20 @@ add_task(async function api_confirm_shows_base_and_removes_the_marker_on_y() {
   };
   await withApis(files, async ({ folder }) => {
     Assert.ok(ApiHost.service("pets")?.proposed, "proposed before");
-    await runCommand("api confirm pets");
-    await until(() => promptText().includes("confirm API pets?"), "it asks");
-    const asked = promptText();
+    await runCommandLine("api confirm pets");
+    await waitUntil(() => shownPromptText().includes("confirm API pets?"), "it asks");
+    const asked = shownPromptText();
     Assert.stringContains(asked, `requests go to ${BASE}`, "base whole");
     Assert.stringContains(asked, `description ${SPEC}`, "spec whole");
     Assert.stringContains(asked, "y removes proposed = true from apis/pets.toml");
     EventUtils.synthesizeKey("n", {});
-    await until(() => noticeText().includes("not confirmed"), "n keeps it");
+    await waitUntil(() => shownNoticeText().includes("not confirmed"), "n keeps it");
     Assert.equal(await petsFile(folder), PROPOSED, "n writes nothing");
 
-    await runCommand("api confirm pets");
-    await until(() => promptText().includes("confirm API pets?"), "it asks again");
+    await runCommandLine("api confirm pets");
+    await waitUntil(() => shownPromptText().includes("confirm API pets?"), "it asks again");
     EventUtils.synthesizeKey("y", {});
-    await until(() => noticeText().includes("pets: confirmed"), "y confirms");
+    await waitUntil(() => shownNoticeText().includes("pets: confirmed"), "y confirms");
     Assert.equal(
       await petsFile(folder),
       PROPOSED.replace("proposed = true\n", ""),
@@ -241,24 +217,27 @@ add_task(async function api_confirm_shows_base_and_removes_the_marker_on_y() {
       ["broken", "broken: apis/broken.toml has an error"],
       ["nope", "no service nope in apis/"],
     ]) {
-      await runCommand(`api confirm ${name}`);
-      await until(() => noticeText().includes(said), said);
-      Assert.equal(promptText(), "", `${name}: nothing asked`);
+      await runCommandLine(`api confirm ${name}`);
+      await waitUntil(() => shownNoticeText().includes(said), said);
+      Assert.equal(shownPromptText(), "", `${name}: nothing asked`);
     }
     await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
     await apiAdd("t", "tried");
-    await runCommand("api confirm tried");
-    await until(() => noticeText().includes("keep it with :api keep tried"), "a try is refused");
+    await runCommandLine("api confirm tried");
+    await waitUntil(
+      () => shownNoticeText().includes("keep it with :api keep tried"),
+      "a try is refused",
+    );
 
     // A file whose service changed while the question waited is not written over.
     await IOUtils.writeUTF8(PathUtils.join(folder, "pets.toml"), PROPOSED);
     await ConfigHost.reload();
-    await runCommand("api confirm pets");
-    await until(() => promptText().includes("confirm API pets?"), "it asks");
+    await runCommandLine("api confirm pets");
+    await waitUntil(() => shownPromptText().includes("confirm API pets?"), "it asks");
     const edited = PROPOSED.replace("write = false", "write = true");
     await IOUtils.writeUTF8(PathUtils.join(folder, "pets.toml"), edited);
     EventUtils.synthesizeKey("y", {});
-    await until(() => noticeText().includes("changed since it was read"), "refused");
+    await waitUntil(() => shownNoticeText().includes("changed since it was read"), "refused");
     Assert.equal(await petsFile(folder), edited, "the user's edit is kept, unchanged");
   });
 });
@@ -268,32 +247,44 @@ add_task(async function api_confirm_shows_base_and_removes_the_marker_on_y() {
 add_task(async function api_set_write_rewrites_one_line_and_is_refused_before_confirm() {
   const mine = `spec = "${SPEC}"   # mine\nbase = "${BASE}"\n`;
   await withApis({ "pets.toml": PROPOSED, "mine.toml": mine }, async ({ folder }) => {
-    await runCommand("api set pets write on");
-    await until(() => noticeText().includes(":api confirm pets"), "refused before confirm");
+    await runCommandLine("api set pets write on");
+    await waitUntil(
+      () => shownNoticeText().includes(":api confirm pets"),
+      "refused before confirm",
+    );
     Assert.equal(await petsFile(folder), PROPOSED, "nothing written");
     Assert.equal(ApiHost.service("pets")?.write, false);
 
-    await runCommand("api set mine write off");
-    await until(() => noticeText().includes("mine: write off"), "write off");
+    await runCommandLine("api set mine write off");
+    await waitUntil(() => shownNoticeText().includes("mine: write off"), "write off");
     const mineFile = () => IOUtils.readUTF8(PathUtils.join(folder, "mine.toml"));
     Assert.equal(await mineFile(), `${mine}write = false\n`, "the line is added at the end");
     Assert.equal(ApiHost.service("mine")?.write, false, "in force");
-    await runCommand("api set mine write on");
-    await until(() => noticeText().includes("mine: write on; each write still asks"), "on");
+    await runCommandLine("api set mine write on");
+    await waitUntil(
+      () => shownNoticeText().includes("mine: write on; each write still asks"),
+      "on",
+    );
     Assert.equal(await mineFile(), `${mine}write = true\n`, "the line is rewritten in place");
     Assert.equal(ApiHost.service("mine")?.write, true);
-    await runCommand("api set mine write on");
-    await until(() => noticeText().includes("write is on already"), "nothing to change");
+    await runCommandLine("api set mine write on");
+    await waitUntil(() => shownNoticeText().includes("write is on already"), "nothing to change");
     Assert.equal(await mineFile(), `${mine}write = true\n`);
 
     // Another key is an edit of the file.
-    await runCommand("api set mine spec https://example.org/x.json");
-    await until(() => noticeText().includes("change other keys in apis/mine.toml"), "other keys");
+    await runCommandLine("api set mine spec https://example.org/x.json");
+    await waitUntil(
+      () => shownNoticeText().includes("change other keys in apis/mine.toml"),
+      "other keys",
+    );
 
     await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
     await apiAdd("t", "tried");
-    await runCommand("api set tried write on");
-    await until(() => noticeText().includes("keep it with :api keep tried"), "a try reads only");
+    await runCommandLine("api set tried write on");
+    await waitUntil(
+      () => shownNoticeText().includes("keep it with :api keep tried"),
+      "a try reads only",
+    );
   });
 });
 
@@ -304,21 +295,21 @@ add_task(async function api_token_on_an_auth_none_service_sets_auth_when_a_token
   const mine = `spec = "${SPEC}"\nbase = "${BASE}"\nwrite = false\n`;
   await withApis({ "mine.toml": mine }, async ({ folder }) => {
     const file = () => IOUtils.readUTF8(PathUtils.join(folder, "mine.toml"));
-    await runCommand("api token mine");
-    await until(() => fieldBox() && !fieldBox()?.hidden, "the field opens");
+    await runCommandLine("api token mine");
+    await waitUntil(() => fieldBox() && !fieldBox()?.hidden, "the field opens");
     Assert.stringContains(
       fieldBox()?.textContent ?? "",
       'storing a token also sets auth = "token" in apis/mine.toml',
     );
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => fieldBox()?.hidden, "Esc closes it");
+    await waitUntil(() => fieldBox()?.hidden, "Esc closes it");
     Assert.equal(await file(), mine, "Esc writes nothing");
     Assert.equal(ApiHost.service("mine")?.auth, "none");
 
-    await runCommand("api token mine");
+    await runCommandLine("api token mine");
     await typeToken(TOKEN, "token stored");
-    Assert.stringContains(noticeText(), 'auth = "token" is set in apis/mine.toml');
-    Assert.ok(!noticeText().includes(TOKEN), "the notice never holds the token");
+    Assert.stringContains(shownNoticeText(), 'auth = "token" is set in apis/mine.toml');
+    Assert.ok(!shownNoticeText().includes(TOKEN), "the notice never holds the token");
     Assert.equal(await file(), `${mine}auth = "token"\n`, "one line added, the rest kept");
     Assert.equal(ApiHost.service("mine")?.auth, "token");
     Assert.ok(await ApiHost.hasToken("mine"), "stored for the base's origin");
@@ -353,7 +344,7 @@ add_task(async function a_cover_given_before_the_token_step_does_not_cover_the_t
     Assert.equal((await c.response(first)).result?.status, 200);
     const covered = await c.call("agent-api-call", args);
     Assert.equal(covered.result?.status, 200, "covered: no question");
-    await runCommand("api token pets");
+    await runCommandLine("api token pets");
     await typeToken(TOKEN, "token stored");
     Assert.equal(ApiHost.service("pets")?.auth, "token");
     const id = c.request("agent-api-call", args);
@@ -373,16 +364,16 @@ add_task(async function a_service_tried_after_api_add_holds_a_token_in_memory_un
   await withApis({}, async ({ folder }) => {
     await fetch(`${SPEC}?servers=${encodeURIComponent(BASE)}`, { cache: "no-store" });
     await apiAdd("t");
-    await runCommand("api token pets");
-    await until(() => fieldBox() && !fieldBox()?.hidden, "the field opens for the try");
+    await runCommandLine("api token pets");
+    await waitUntil(() => fieldBox() && !fieldBox()?.hidden, "the field opens for the try");
     const info = fieldBox()?.textContent ?? "";
     Assert.stringContains(info, "tried, no file");
     Assert.stringContains(info, "held in memory until the try ends; :api keep pets stores it");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => fieldBox()?.hidden, "closed");
-    await runCommand("api token pets");
+    await waitUntil(() => fieldBox()?.hidden, "closed");
+    await runCommandLine("api token pets");
     await typeToken(TOKEN, "token held until the try ends");
-    Assert.ok(!noticeText().includes(TOKEN));
+    Assert.ok(!shownNoticeText().includes(TOKEN));
     const logins = await Services.logins.searchLoginsAsync({ origin: "chrome://vimma-api" });
     Assert.equal(logins.length, 0, "nothing stored");
     Assert.deepEqual(
@@ -415,38 +406,38 @@ add_task(async function a_service_tried_after_api_add_holds_a_token_in_memory_un
     Assert.ok(!JSON.stringify(r.result).includes(TOKEN));
 
     // The try ends: its token goes with it.
-    await runCommand("api drop pets");
-    await until(() => noticeText().includes("try ended"), "dropped");
+    await runCommandLine("api drop pets");
+    await waitUntil(() => shownNoticeText().includes("try ended"), "dropped");
     const after = (await ApiHost.list()).find((x) => x.name === "pets");
     Assert.equal(after?.token, false, "the token ended with the try");
-    await runCommand("api keep pets");
-    await until(() => noticeText().includes("pets: kept"), "kept after the try ended");
-    Assert.stringContains(noticeText(), "run :api token pets", "no token came with it");
+    await runCommandLine("api keep pets");
+    await waitUntil(() => shownNoticeText().includes("pets: kept"), "kept after the try ended");
+    Assert.stringContains(shownNoticeText(), "run :api token pets", "no token came with it");
     Assert.ok(!(await ApiHost.hasToken("pets")));
-    await runCommand("api remove pets");
-    await until(() => promptText().includes("remove API pets"), "asks");
+    await runCommandLine("api remove pets");
+    await waitUntil(() => shownPromptText().includes("remove API pets"), "asks");
     EventUtils.synthesizeKey("y", {});
-    await until(() => !ApiHost.service("pets"), "removed");
+    await waitUntil(() => !ApiHost.service("pets"), "removed");
 
     // A token forgotten before `:api keep` is not stored by it.
     await apiAdd("t");
-    await runCommand("api token pets");
+    await runCommandLine("api token pets");
     await typeToken(TOKEN, "token held");
-    await runCommand("api token pets --forget");
-    await until(() => noticeText().includes("token removed"), "forgotten");
+    await runCommandLine("api token pets --forget");
+    await waitUntil(() => shownNoticeText().includes("token removed"), "forgotten");
     Assert.equal((await ApiHost.list()).find((x) => x.name === "pets")?.token, false);
-    await runCommand("api drop pets");
-    await until(() => noticeText().includes("try ended"), "dropped");
+    await runCommandLine("api drop pets");
+    await waitUntil(() => shownNoticeText().includes("try ended"), "dropped");
     ApiHost.forgetTriesForTests();
 
     // A try still running when `:api keep` comes stores the token it holds.
     await apiAdd("t");
-    await runCommand("api token pets");
+    await runCommandLine("api token pets");
     await typeToken(TOKEN, "token held");
-    await runCommand("api keep pets");
-    await until(() => noticeText().includes("pets: kept"), "kept");
-    Assert.stringContains(noticeText(), "its token is stored");
-    Assert.ok(!noticeText().includes(TOKEN));
+    await runCommandLine("api keep pets");
+    await waitUntil(() => shownNoticeText().includes("pets: kept"), "kept");
+    Assert.stringContains(shownNoticeText(), "its token is stored");
+    Assert.ok(!shownNoticeText().includes(TOKEN));
     Assert.ok(await ApiHost.hasToken("pets"), "stored for the base's origin");
     const kept = await petsFile(folder);
     Assert.stringContains(kept, 'auth = "token"', "the kept file sends it");
@@ -467,11 +458,14 @@ add_task(async function a_service_tried_from_a_proposal_still_refuses_the_token_
     const asked = /** @type {AskedQuestion} */ (await proposalQuestion(c, id));
     AgentGate.answer(asked.id, { kind: "once", choice: "try" });
     Assert.equal((await c.response(id)).result?.tried, "pets");
-    await runCommand("api token pets");
-    await until(() => noticeText().includes("api pets:"), "refused");
-    Assert.stringContains(noticeText(), "an agent proposed it");
-    Assert.stringContains(noticeText(), "keep it with :api keep pets, then run :api token pets");
-    Assert.ok(!noticeText().includes("apis/pets.toml"), "no file is named");
+    await runCommandLine("api token pets");
+    await waitUntil(() => shownNoticeText().includes("api pets:"), "refused");
+    Assert.stringContains(shownNoticeText(), "an agent proposed it");
+    Assert.stringContains(
+      shownNoticeText(),
+      "keep it with :api keep pets, then run :api token pets",
+    );
+    Assert.ok(!shownNoticeText().includes("apis/pets.toml"), "no file is named");
     Assert.ok(fieldBox()?.hidden ?? true, "no field");
     Assert.ok("error" in ApiHost.tryTokenTarget("pets"), "the host refuses it too");
     c.close();
@@ -487,8 +481,8 @@ add_task(async function api_add_shows_how_the_description_signs_in_and_keeps_it(
     await fetch(`${SPEC}?security=header`, { cache: "no-store" });
     const asked = await apiAdd("k");
     Assert.stringContains(asked, "reads only, token in header X-Api-Key?");
-    await until(() => noticeText().includes("pets: kept"), "kept");
-    Assert.stringContains(noticeText(), "run :api token pets");
+    await waitUntil(() => shownNoticeText().includes("pets: kept"), "kept");
+    Assert.stringContains(shownNoticeText(), "run :api token pets");
     const kept = await petsFile(folder);
     Assert.stringContains(kept, 'auth = "token"\ntoken_header = "X-Api-Key"\n');
     Assert.equal(ApiHost.service("pets")?.tokenHeader, "X-Api-Key");
@@ -510,7 +504,7 @@ add_task(async function api_add_shows_how_the_description_signs_in_and_keeps_it(
     ]) {
       await fetch(`${SPEC}?security=${kind}`, { cache: "no-store" });
       await apiAdd("k", `k-${kind}`);
-      await until(() => noticeText().includes(`k-${kind}: kept`), `${kind} kept`);
+      await waitUntil(() => shownNoticeText().includes(`k-${kind}: kept`), `${kind} kept`);
       const file = await IOUtils.readUTF8(PathUtils.join(folder, `k-${kind}.toml`));
       Assert.stringContains(file, line, kind);
     }
@@ -568,7 +562,7 @@ add_task(async function no_agent_command_runs_confirm_set_or_keep() {
       Assert.ok(r.error, `${cmd}: refused`);
     }
     Assert.equal(AgentGate.waiting.length, 0, "nothing was asked");
-    Assert.equal(promptText(), "", "no question of the user's opened");
+    Assert.equal(shownPromptText(), "", "no question of the user's opened");
     Assert.equal(await petsFile(folder), PROPOSED, "the file is as it was");
     BrowserTestUtils.removeTab(tab);
     c.close();

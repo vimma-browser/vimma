@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
@@ -57,8 +59,6 @@ const SERVICE_BASE = DIR.replace(/\/$/, "");
 const ENTRY = `[api.petstore]\nspec = "${SERVICE}?description"\nbase = "${SERVICE_BASE}"\n`;
 const TOKEN_ENTRY = `${ENTRY}auth = "token"\n`;
 const TOKEN = "ghp_Vimma0Test1Token2/+=~xyz";
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
 
 let quarantine = "";
 
@@ -164,7 +164,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -413,7 +413,7 @@ add_task(async function a_token_changed_while_following_ends_it() {
     const c = await agentClient();
     const id = savePages(c, "pagesslow");
     AgentGate.answer((await question()).id, { kind: "once" });
-    await until(async () => (await served()) === 2, "page 2 is on its way");
+    await waitUntil(async () => (await served()) === 2, "page 2 is on its way");
     Assert.ok(!(await ApiHost.storeToken("petstore", `${TOKEN}2`, s.origin)).error);
     const r = await c.response(id);
     Assert.equal(r.error?.reason, "changed", `ended: ${r.error?.message}`);

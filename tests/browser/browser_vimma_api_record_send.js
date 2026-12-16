@@ -12,6 +12,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global apisFolder -- from head_vimma_apis.js */
 /* global installShop, signInShop, openShop, shopCall, shopLog, addShopTask, shopAgentContainer,
@@ -46,9 +47,6 @@ const SEARCH = "get-api-store-search";
 /** The two values the shop's page sends every time, which no text to an agent may hold. */
 const KEPT = ["K204", "25104"];
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-
 /** The agent question line's text while it is shown, else "". */
 const agentLineText = () => {
   const el = document.getElementById("vimma-agent-prompt");
@@ -65,7 +63,7 @@ async function recordStoreSearches() {
   for (const q of ["oat", "rye", "tea"]) {
     Assert.equal((await shopCall(shop, "storeSearch", [q])).status, 200, `the page's ${q}`);
   }
-  await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+  await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
   ApiRecorder.stop();
   const seen = await untilShopStopped();
   Assert.deepEqual(
@@ -84,7 +82,7 @@ async function grantedAgent() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "shop-agent" } });
   const listId = c.request("agent-api-find", {});
-  await until(() => AgentGate.waiting.length > 0, "the first call asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
     kind: "grant",
     minutes: null,
@@ -100,11 +98,11 @@ async function grantedAgent() {
  */
 async function proposeSearch(c, key, only = [SEARCH]) {
   const id = c.request("agent-api-propose", { name: "shop", purpose: PURPOSE, only });
-  await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the proposal waits");
   AgentUi.answer(window);
-  await until(() => agentLineText() !== "", "the question line opens");
+  await waitUntil(() => agentLineText() !== "", "the question line opens");
   const shown = agentLineText();
-  await until(() => {
+  await waitUntil(() => {
     const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
     return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
   }, "the line is armed");
@@ -262,7 +260,7 @@ addShopTask(async function the_read_for_a_derived_value_carries_the_kept_values(
     for (const id of [1, 2, 3]) {
       Assert.equal((await shopCall(shop, "storeFavourite", [id])).status, 200, `favourite ${id}`);
     }
-    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 2, "two operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(
@@ -288,16 +286,16 @@ addShopTask(async function the_read_for_a_derived_value_carries_the_kept_values(
         purpose: PURPOSE,
         only: [FAVOURITE],
       });
-      await until(() => AgentGate.waiting.length > 0, "the proposal waits");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the proposal waits");
       AgentUi.answer(window);
-      await until(() => agentLineText() !== "", "the question line opens");
-      await until(() => {
+      await waitUntil(() => agentLineText() !== "", "the question line opens");
+      await waitUntil(() => {
         const hint = document.querySelector("#vimma-agent-prompt .vimma-agent-prompt-hint");
         return !!hint && !(/** @type {HTMLElement} */ (hint).hidden) && hint.textContent !== "";
       }, "the line is armed");
       EventUtils.synthesizeKey("k", {});
       Assert.equal((await c.response(id)).error, undefined, "k keeps the write");
-      await until(() => agentLineText() === "", "the line closes");
+      await waitUntil(() => agentLineText() === "", "the line closes");
 
       const before = (await shopLog()).length;
       const call = c.request("agent-api-call", {
@@ -305,7 +303,7 @@ addShopTask(async function the_read_for_a_derived_value_carries_the_kept_values(
         operation: FAVOURITE,
         body: { product: 4 },
       });
-      await until(() => AgentGate.waiting.length > 0, "the write asks");
+      await waitUntil(() => AgentGate.waiting.length > 0, "the write asks");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
       const r = await c.response(call);
       Assert.equal(r.error, undefined, "the write went through");
@@ -343,7 +341,7 @@ addShopTask(async function a_search_word_searched_three_times_is_never_kept_or_s
     for (let i = 0; i < 3; i++) {
       Assert.equal((await shopCall(shop, "storeSearch", ["oat"])).status, 200, `search ${i}`);
     }
-    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(
@@ -414,7 +412,7 @@ addShopTask(async function a_store_id_the_replies_name_back_is_kept_and_sent() {
     for (const q of ["oat", "rye", "tea"]) {
       Assert.equal((await shopCall(shop, "storeProducts", [q])).status, 200, `the page's ${q}`);
     }
-    await until(() => ApiRecorder.status()?.count === 1, "one operation seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 1, "one operation seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(
@@ -459,7 +457,7 @@ addShopTask(async function after_a_reply_too_long_to_read_the_store_id_is_not_ke
     for (const q of ["oat", "rye", "tea"]) {
       Assert.equal((await shopCall(shop, "storeProducts", [q])).status, 200, `the page's ${q}`);
     }
-    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 2, "two operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(
@@ -486,7 +484,7 @@ addShopTask(async function a_search_sent_once_keeps_its_editions_values() {
       Assert.equal((await shopCall(shop, "disclaimer")).status, 200, `the page's text ${i}`);
     }
     Assert.equal((await shopCall(shop, "editionSearch", ["oat"])).status, 200, "the search");
-    await until(() => ApiRecorder.status()?.count === 2, "two operations seen");
+    await waitUntil(() => ApiRecorder.status()?.count === 2, "two operations seen");
     ApiRecorder.stop();
     const seen = await untilShopStopped();
     Assert.deepEqual(

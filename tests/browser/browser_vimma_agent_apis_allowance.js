@@ -13,6 +13,8 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
+
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 /* global Client -- from head_vimma_control.js */
 /* global writeApis -- from head_vimma_apis.js */
@@ -74,10 +76,6 @@ add_setup(async () => {
   });
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 200);
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
-
 /**
  * A throwaway config folder with the service file `fixture.toml` holding `entry`, in force for
  * `task` with the feature on.
@@ -132,7 +130,7 @@ async function agentClient() {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -217,8 +215,8 @@ add_task(async function m_sends_the_request_and_runs_the_next_writes_of_that_ope
     );
     Assert.equal(AgentGate.answer(q.id, { kind: "more" }), null);
     Assert.equal((await c.response(id)).result?.status, 201);
-    await until(() => noticeText().includes("without asking"), "m says what it allows");
-    Assert.stringContains(noticeText(), `and 10 more addLabels in ${FOLDER}, any script`);
+    await waitUntil(() => shownNoticeText().includes("without asking"), "m says what it allows");
+    Assert.stringContains(shownNoticeText(), `and 10 more addLabels in ${FOLDER}, any script`);
     // The next writes of the operation run without a question; their bodies and numbers differ.
     Assert.equal((await unasked(c, write(3, { body: { labels: ["bug"] } }))).result?.status, 201);
     Assert.equal((await unasked(c, write(4))).result?.status, 201);
@@ -305,8 +303,8 @@ add_task(async function each_covered_write_is_a_log_row_a_notice_and_a_status_ba
     await unasked(c, write(2));
     await unasked(c, write(3));
     const url = `${BASE}/${FOLDER}/${SCRIPT}?n=3`;
-    await until(
-      () => noticeText() === `fixture POST ${url} labels ["triage"] (allowed, 2 of 10)`,
+    await waitUntil(
+      () => shownNoticeText() === `fixture POST ${url} labels ["triage"] (allowed, 2 of 10)`,
       "each covered write is a notice with its fields and its number",
     );
     const rows = AgentGate.log.filter(
@@ -329,7 +327,7 @@ add_task(async function each_covered_write_is_a_log_row_a_notice_and_a_status_ba
       "the m is a row of its own",
     );
     Assert.equal(AgentUi.status()?.allowance, "▲ fixture 8 more writes");
-    await until(
+    await waitUntil(
       () =>
         document
           .getElementById("vimma-statusbar")
@@ -490,7 +488,7 @@ add_task(async function m_pressed_in_the_window_makes_the_allowance() {
     await grant(c);
     const { id } = await asked(c, write(1));
     AgentUi.answer(window);
-    await until(
+    await waitUntil(
       () => document.getElementById("vimma-agent-prompt")?.hidden === false,
       "the line opens",
     );
