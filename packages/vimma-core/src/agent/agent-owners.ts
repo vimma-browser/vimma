@@ -109,11 +109,15 @@ export class TabOwners<T extends object, C extends ConvId = ConvId> {
     this.ownedBy.delete(conv);
   }
 
-  /** Conversation `conv`'s tabs still alive and its own, in the order they came to be owned. */
+  /**
+   * Conversation `conv`'s tabs still alive and its own, in the order they came to be owned: a
+   * tab given away and back is listed once, where it came back (its last WeakRef in the set).
+   */
   tabsOf(conv: C): T[] {
-    return [...(this.ownedBy.get(conv) ?? [])]
+    const tabs = [...(this.ownedBy.get(conv) ?? [])]
       .map((ref) => ref.deref())
       .filter((tab): tab is T => tab !== undefined && this.owners.get(tab) === conv);
+    return tabs.filter((tab, i) => tabs.lastIndexOf(tab) === i);
   }
 }
 

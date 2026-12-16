@@ -112,6 +112,16 @@ describe("TabOwners", () => {
     expect(o.tabsOf("builtin:1")).toEqual([a]);
   });
 
+  test("a tab given away and back is listed once, where it came back", () => {
+    const { o } = model();
+    const [a, b] = [{ id: 1 }, { id: 2 }];
+    o.own(a, "builtin:1");
+    o.own(b, "builtin:1");
+    o.own(a, "builtin:2");
+    o.own(a, "builtin:1");
+    expect(o.tabsOf("builtin:1")).toEqual([b, a]);
+  });
+
   test("tabs are listed in the order they came to be owned", () => {
     const { o } = model();
     const [a, b, c] = [{ id: 1 }, { id: 2 }, { id: 3 }];
@@ -121,7 +131,7 @@ describe("TabOwners", () => {
     expect(o.tabsOf("builtin:1")).toEqual([b, a, c]);
   });
 
-  // agent-chat-v2 Behaviour 18; security M75: a release moves exactly that tab.
+  // agent-chat-v2 Behaviour 18; security M36: a release moves exactly that tab.
   test("a released tab belongs to none, and its opener's conversation does not take it back", () => {
     const { o } = model();
     const a = { id: 1 };

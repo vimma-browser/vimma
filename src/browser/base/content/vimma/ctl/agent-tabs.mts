@@ -382,9 +382,11 @@ export function used(tab: Tab, conn: ConnId) {
 export function release(tab: Tab, conn: ConnId) {
   if (!isBuiltinConn(conn)) return false;
   // The tabs opened from it stay the conversation's (core TabOwners.release), so every tab of
-  // every normal window is named.
-  const all = normalWindows().flatMap((win) => [...win.gBrowser.tabs] as Tab[]);
-  if (!owners.release(tab, conn, all)) return false;
+  // every normal window is named, read only once the release is allowed.
+  function* all(): Generator<Tab> {
+    for (const win of normalWindows()) yield* win.gBrowser.tabs as Tab[];
+  }
+  if (!owners.release(tab, conn, all())) return false;
   // Released, it is no longer the conversation's to be offered after a restart (V11).
   setMark(tab, "");
   if (lastUsed.get(conn)?.deref() === tab) lastUsed.delete(conn);
