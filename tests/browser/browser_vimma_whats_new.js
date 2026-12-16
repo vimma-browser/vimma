@@ -344,6 +344,10 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
 });
 
 add_task(async function a_private_window_shows_no_seen_version_and_records_none() {
+  // The session's start decision, taken at the first look after tidy() and recording the running
+  // version in this build, is taken first: only the private window's :whatsnew is watched here.
+  WhatsNew.message();
+  await WhatsNew._decisionForTests();
   Services.prefs.setStringPref(SEEN, "0.2.7");
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   try {
