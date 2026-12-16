@@ -771,9 +771,9 @@ export class PaneView {
    * A pane opened without a direction (`ctrl+b enter`, docs/specs/tiling-layouts.md): with
    * `[panes] layout = "dwindle"` it splits the focused pane along its longer side on screen
    * (side by side when at least as wide as tall), with `"manual"` to the right; then exactly as
-   * `split`.
+   * `split`, `open` included.
    */
-  newPane(options: { tab?: Tab } = {}): PaneResult {
+  newPane(options: { tab?: Tab; open?: () => Tab } = {}): PaneResult {
     const current = this.#current();
     const direction =
       this.mode === "manual" ? "vertical" : dwindleDirection(current, this.#area() ?? WIDE);

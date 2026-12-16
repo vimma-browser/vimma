@@ -131,17 +131,26 @@ describe("actions", () => {
     }
   });
 
-  test("temporary_tab: prefix+t, in every mode (temporary-containers decision 14)", () => {
+  test("temporary_pane: prefix+t, in every mode (temporary-containers decision 14, since changed)", () => {
+    const km = compileKeymap();
+    expect(getAction("temporary_pane")).toMatchObject({
+      id: "workspace.temporary_pane",
+      group: "Workspaces",
+    });
+    expect(km.bindingsFor("temporary_pane")).toEqual(["prefix+t"]);
+    for (const mode of ["normal", "insert", "visual", "panel", "help"] as const) {
+      const node = km.trie(mode).children.get("ctrl+b")?.children.get("t");
+      expect(node?.action?.id, mode).toBe("workspace.temporary_pane");
+    }
+  });
+
+  test("temporary_tab: still an action, with no default key (:tmp runs it)", () => {
     const km = compileKeymap();
     expect(getAction("temporary_tab")).toMatchObject({
       id: "workspace.temporary_tab",
       group: "Workspaces",
     });
-    expect(km.bindingsFor("temporary_tab")).toEqual(["prefix+t"]);
-    for (const mode of ["normal", "insert", "visual", "panel", "help"] as const) {
-      const node = km.trie(mode).children.get("ctrl+b")?.children.get("t");
-      expect(node?.action?.id, mode).toBe("workspace.temporary_tab");
-    }
+    expect(km.bindingsFor("temporary_tab")).toEqual([]);
   });
 });
 

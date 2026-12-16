@@ -868,6 +868,11 @@
         {
           "name": "temporary_tab",
           "description": "New tab in a new temporary container (deleted when its last tab closes)",
+          "keys": []
+        },
+        {
+          "name": "temporary_pane",
+          "description": "New pane in a new temporary container",
           "keys": [
             {
               "keys": "ctrl+b t",

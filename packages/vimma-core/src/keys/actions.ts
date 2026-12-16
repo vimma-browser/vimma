@@ -168,6 +168,8 @@ group("Workspaces", [
     "workspace.temporary_tab",
     "New tab in a new temporary container (deleted when its last tab closes)",
   ],
+  // Decision 14 (since changed): ctrl+b enter's pane, its tab in a new temporary container.
+  ["temporary_pane", "workspace.temporary_pane", "New pane in a new temporary container"],
 ]);
 
 group("Navigation", [

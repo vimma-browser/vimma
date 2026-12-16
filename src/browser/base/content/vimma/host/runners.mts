@@ -92,6 +92,7 @@ import {
   closeWorkspace,
   moveTabToWorkspace,
   newWorkspace,
+  openTemporaryPane,
   openTemporaryTab,
   renameWorkspace,
   workspaceRef,
@@ -512,6 +513,8 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
       // `:tmp vsplit` changed the panes: redraw, as the pane keys do.
       emit(s);
     },
+    // Decision 14 (since changed): ctrl+b enter's pane, in a new temporary container.
+    "workspace.temporary_pane": paneRunner(openTemporaryPane, emit),
     // workspace-routing: `:route` lists the rules (about:vimma); `add [workspace]`, `move`.
     "workspace.route": (s: WindowState, _a, text: string | undefined) => {
       s.notice.hide();
