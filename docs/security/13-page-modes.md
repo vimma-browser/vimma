@@ -165,7 +165,7 @@ runs it for the user's keys, may import it (`RESTRICTED` in `tools/layering/laye
 - K10. The scroll step a `Vimma:Scroll` message carries (`[scroll] step`) **must** be checked
   again in the child: only an integer from 1 to 2000 CSS pixels is taken, anything else scrolls
   by the default 60.
-  [`the_child_ignores_a_step_config_toml_could_not_set`](../../tests/browser/browser_vimma_scroll_step.js)
+  [`the_child_ignores_a_step_config_toml_could_not_set`](../../tests/browser/browser_vimma_scroll_step.ts)
 - K11. Which keys a site keeps (`[sites."<host>"] unbind`, [site-unbind](../specs/site-unbind.md))
   **must** come only from `config.toml` or the user's `:siteunbind` (K13): the keymap compiles
   them, and no page or content-process message reaches it. The site is the focused `<browser>`'s top document host, and `esc` and the

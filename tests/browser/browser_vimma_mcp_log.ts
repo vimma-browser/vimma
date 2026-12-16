@@ -40,11 +40,11 @@ registerCleanupFunction(async () => {
   for (const t of agentTabs()) BrowserTestUtils.removeTab(t);
 });
 
-const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
+const agent = () => WorkspaceStore.agent as ContainedWorkspace;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === agent().userContextId && !t.closing);
-const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-const logPicker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(LOG_ID));
+const idOf = (tab: MozTabbrowserTab) => String(tab.linkedBrowser.browserId);
+const logPicker = () => document.getElementById(LOG_ID) as HTMLDialogElement | null;
 /** Each row's cells, joined as `:mcp log`'s one-line form: time, what was called, outcome. */
 const rows = () =>
   [...(logPicker()?.querySelectorAll("[role=option]") ?? [])].map((r) =>
@@ -57,17 +57,16 @@ const rows = () =>
   );
 const emptyRow = () => logPicker()?.querySelector(".vimma-picker-empty")?.textContent ?? null;
 
-/** @param {boolean} on */
-async function mcp(on) {
+async function mcp(on: boolean) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
   await VimmaControl.settled();
 }
 
-/** Answers the waiting question. @param {GateAnswer["kind"]} kind @param {object} [extra] */
-async function answer(kind, extra = {}) {
+/** Answers the waiting question. */
+async function answer(kind: GateAnswer["kind"], extra: object = {}) {
   await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   // `extra` holds what the kind takes (a grant's minutes).
-  AgentGate.answer(AgentGate.waiting[0].id, /** @type {GateAnswer} */ ({ kind, ...extra }));
+  AgentGate.answer(AgentGate.waiting[0].id, { kind, ...extra } as GateAnswer);
 }
 
 add_task(async function test_mcp_log_lists_asked_and_granted_calls() {
@@ -77,12 +76,13 @@ add_task(async function test_mcp_log_lists_asked_and_granted_calls() {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
-  const c = new Client(/** @type {number} */ (VimmaControl.port));
+  const c = new Client(VimmaControl.port as number);
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "claude-code" } });
 
-  /** @type {ControlRequestId<"agent-read" | "agent-keys">} */
-  let id = c.request("agent-read", { tab: idOf(tab) });
+  let id: ControlRequestId<"agent-read" | "agent-keys"> = c.request("agent-read", {
+    tab: idOf(tab),
+  });
   await answer("once");
   await c.response(id);
   id = c.request("agent-keys", { tab: idOf(tab), keys: "3j" });

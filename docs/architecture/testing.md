@@ -176,7 +176,7 @@ Firefox hides.
 browser: `tests/tsconfig.json` with the harness's globals declared in `types/mochitest/`
 (`harness.d.ts` for `add_task`, `Assert`, `BrowserTestUtils`, `SpecialPowers` and the rest,
 `firefox.d.ts` for the Firefox members only tests use, `vimma.d.ts` for Vimma's types a test
-names, and `head.d.ts`, which `npm run gen-mochitest-head` generates from the `head*.js` files),
+names, and `head.d.ts`, which `npm run gen-mochitest-head` generates from the head files),
 and `types/vimma-modules.d.ts`, which `npm run gen-vimma-modules` generates from `jar.mn` and
 vimma-core's layout. The head files themselves are checked in `tests/tsconfig.head.json`, with
 the same options except `noUnusedLocals`, which is off: tsc checks each file as a module, so a

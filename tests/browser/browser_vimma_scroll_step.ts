@@ -28,22 +28,16 @@ const dir = PathUtils.join(PathUtils.tempDir, `vimma-scroll-step-${Date.now()}`)
 const file = PathUtils.join(dir, "config.toml");
 let writes = 0;
 
-/**
- * Writes config.toml and reads it at once (`:source`).
- * @param {string} text
- */
-async function useConfig(text) {
+/** Writes config.toml and reads it at once (`:source`). */
+async function useConfig(text: string) {
   writes++;
   await IOUtils.writeUTF8(file, `${text}\n${"#".repeat(writes)}\n`);
   await ConfigHost.reload();
   Assert.deepEqual(ConfigHost.errors, [], "config.toml applies");
 }
 
-/**
- * Opens the long fixture with content focus in normal mode, then runs `fn`.
- * @param {(browser: XULBrowserElement) => Promise<void>} fn
- */
-async function withPage(fn) {
+/** Opens the long fixture with content focus in normal mode, then runs `fn`. */
+async function withPage(fn: (browser: XULBrowserElement) => Promise<void>) {
   await BrowserTestUtils.withNewTab(PAGE, async (browser) => {
     await focusContent(browser);
     await TestUtils.waitForCondition(
@@ -54,17 +48,11 @@ async function withPage(fn) {
   });
 }
 
-/** @param {XULBrowserElement} browser */
-function pageScrollY(browser) {
+function pageScrollY(browser: XULBrowserElement) {
   return SpecialPowers.spawn(browser, [], () => content.scrollY);
 }
 
-/**
- * @param {XULBrowserElement} browser
- * @param {number} y
- * @param {string} msg
- */
-function waitForScrollY(browser, y, msg) {
+function waitForScrollY(browser: XULBrowserElement, y: number, msg: string) {
   return TestUtils.waitForCondition(async () => (await pageScrollY(browser)) === y, msg);
 }
 

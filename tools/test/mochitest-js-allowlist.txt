@@ -182,7 +182,6 @@ tests/browser/browser_vimma_mcp_follow.js
 tests/browser/browser_vimma_mcp_gate_copies.js
 tests/browser/browser_vimma_mcp_hover.js
 tests/browser/browser_vimma_mcp_keys.js
-tests/browser/browser_vimma_mcp_log.js
 tests/browser/browser_vimma_mcp_page_focus.js
 tests/browser/browser_vimma_mcp_prompt.js
 tests/browser/browser_vimma_mcp_prompt_guards.js
@@ -230,7 +229,6 @@ tests/browser/browser_vimma_restore_offscreen_splits.js
 tests/browser/browser_vimma_routes_file.js
 tests/browser/browser_vimma_safebrowsing.js
 tests/browser/browser_vimma_scroll_area.js
-tests/browser/browser_vimma_scroll_step.js
 tests/browser/browser_vimma_search.js
 tests/browser/browser_vimma_security_invariants.js
 tests/browser/browser_vimma_settings_managed.js
@@ -282,7 +280,6 @@ tests/browser/browser_vimma_update_notices.js
 tests/browser/browser_vimma_update_unwritable.js
 tests/browser/browser_vimma_update_verify.js
 tests/browser/browser_vimma_updater.js
-tests/browser/browser_vimma_urlbar_suggestions.js
 tests/browser/browser_vimma_user_agent.js
 tests/browser/browser_vimma_vendor_strings.js
 tests/browser/browser_vimma_version_line.js
@@ -306,14 +303,12 @@ tests/browser/browser_vimma_workspace_routes_windows.js
 tests/browser/browser_vimma_workspace_routing.js
 tests/browser/browser_vimma_workspace_store.js
 tests/browser/browser_vimma_workspace_switching.js
-tests/browser/head.js
 tests/browser/head_vimma_agent_cli.js
 tests/browser/head_vimma_agent_model.js
 tests/browser/head_vimma_api_record.js
 tests/browser/head_vimma_api_record_probe.js
 tests/browser/head_vimma_apis.js
 tests/browser/head_vimma_aus.js
-tests/browser/head_vimma_control.js
 tests/browser/head_vimma_drop.js
 tests/browser/head_vimma_extension_frames.js
 tests/browser/head_vimma_extensions.js
