@@ -9,7 +9,7 @@
 // yes, any other key no. And it asks for free text (`prompt`, docs/specs/bookmarks.md: add,
 // rename, move a bookmark), with Tab completion of the text before the caret.
 
-import { focusOpener } from "./toolbar.mjs";
+import { focusOpener, isTabSwitchBlur, pageAfterTabSwitch } from "./toolbar.mjs";
 import { loadCmdlineSheet } from "./cmdline.mjs";
 
 export const RENAME_ID = "vimma-rename";
@@ -367,12 +367,21 @@ export class RenamePrompt {
   }
 
   /**
-   * Focus moving elsewhere in the window cancels; the window losing focus keeps the prompt.
+   * Focus moving elsewhere in the window cancels; the window losing focus keeps the prompt, and
+   * so does Firefox's tab switch blurring it as it shows the new tab (isTabSwitchBlur).
    */
-  private onFocusOut() {
+  private onFocusOut(event: FocusEvent) {
+    const switchBlur = isTabSwitchBlur(this.win, event);
     this.win.setTimeout(() => {
       const doc = this.win.document;
-      if (this.isOpen && doc.activeElement !== this.input && doc.hasFocus()) {
+      if (!this.isOpen || doc.activeElement === this.input) return;
+      const page = switchBlur ? pageAfterTabSwitch(this.win) : null;
+      if (page) {
+        this.opener = page;
+        this.input?.focus();
+        return;
+      }
+      if (doc.hasFocus()) {
         this.close({ restoreFocus: false });
       }
     }, 0);
@@ -420,7 +429,7 @@ export class RenamePrompt {
     this.above = above;
     input.addEventListener("keydown", (e) => this.onKeyDown(e));
     input.addEventListener("input", () => (this.cycle = null));
-    input.addEventListener("focusout", () => this.onFocusOut());
+    input.addEventListener("focusout", (e) => this.onFocusOut(e));
     row.append(prompt, input);
     panel.append(above, row);
     container.append(panel);

@@ -99,7 +99,11 @@ another is named:
    `override` is erasable syntax. The mochitests' configuration keeps the two `noUnused*` flags
    off until their shared helpers move into `head.js` (#2395), and allows unreachable code,
    because `Assert.ok` narrows with `asserts` without throwing, so the line after a failed
-   assertion reads as unreachable.)
+   assertion reads as unreachable. Since changed again: issue #2400 turns both `noUnused*` flags
+   on for the tests. The head files are checked in `tests/tsconfig.head.json`, without
+   `noUnusedLocals`, because a head file's helpers are the tests' globals, which a program that
+   checks each file as a module reads as unused; eslint's `no-unused-vars` checks those against
+   each head file's `/* exported */` list.)
 6. **Files are `.ts`, and an import names the real file, `./x.ts`.** This is the rule of `tools/`
    and of the tests (ADR-025, decision 2). Node runs core unbuilt from the tools that import it
    (`tools/gen-docs.ts`, the e2e control client, `tools/update/manifest.ts` and others), and Node

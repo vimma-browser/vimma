@@ -9,8 +9,8 @@
 let first;
 let timer;
 
-/** @param {nsIHttpRequest} request @param {nsIHttpResponse} response */
-function handleRequest(request, response) {
+/** @param {nsIHttpRequest} _request @param {nsIHttpResponse} response */
+function handleRequest(_request, response) {
   response.processAsync();
   response.setHeader("Content-Type", "text/html; charset=utf-8", false);
   response.write("<!doctype html>");

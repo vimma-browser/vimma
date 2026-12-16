@@ -31,6 +31,9 @@ The mochitests are now nearly all the JavaScript left. Counted at `18d0407a`:
 The gain in type safety is small, and this record does not claim more. `tests/tsconfig.json`
 already checks these files with `checkJs` and `strict`; it turns `noUncheckedIndexedAccess` off
 and leaves `noUnusedLocals` and `noUnusedParameters` off until #2395 and #2400 have landed.
+(Since changed: #2400 turns them on; the head files are checked apart, in
+`tests/tsconfig.head.json`, without `noUnusedLocals`, because their helpers are the tests'
+globals.)
 `types/mochitest/head.d.ts`, which `npm run gen-mochitest-head` writes, declares the head files'
 helpers to every test, and `tools/sjs-typecheck.ts` checks the handlers.
 
