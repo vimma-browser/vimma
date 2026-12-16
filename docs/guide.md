@@ -6446,7 +6446,7 @@ history and the address bar's suggestions. For nothing on disk, use the
 `[panes] layout = "manual"`), also from a tab shown alone, and says so when `[panes] max` is
 reached.
 
-- **Each `:tmp` makes a new container.** Two temporary tabs do not share cookies, so two
+- **Each `ctrl+b t` or `:tmp` makes a new container.** Two temporary tabs do not share cookies, so two
   `ctrl+b t` give you two separate sign-ins side by side.
 - **Pop-ups join it.** A tab or pop-up the page opens (a link that opens a new tab, a sign-in
   window, `F`, a middle click) is in the same temporary container, so a sign-in pop-up works.
