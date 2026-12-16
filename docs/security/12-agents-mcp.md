@@ -1053,7 +1053,7 @@ labels: send f again`. The 120 s bound `f`'s own list because the child keeps no
   grant names the host it loaded. Every follow that loads, asked or under a grant, **must** be a
   row of its own naming the URL it loaded. Grants run calls
   unasked and notices last seconds, so the log is how the user checks afterwards.
-  [`test_mcp_log_lists_asked_and_granted_calls`](../../tests/browser/browser_vimma_mcp_log.js),
+  [`test_mcp_log_lists_asked_and_granted_calls`](../../tests/browser/browser_vimma_mcp_log.ts),
   [`keeps the last 100, newest first`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`keeps the last 500 API rows beside the last 100 others, both in one list by time`](../../packages/vimma-core/test/agent-gate.test.ts),
   [`test_keys_under_a_grant_notice_and_rate`](../../tests/browser/browser_vimma_mcp_keys.js),

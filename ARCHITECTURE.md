@@ -221,8 +221,9 @@ they test.
 
 ### `tests/`
 
-- `tests/browser/`: mochitests (`browser_vimma_*.js`), Firefox's browser test framework, run on a
-  real build. `npm run typecheck` checks them too (`tests/tsconfig.json`, the harness's globals
+- `tests/browser/`: mochitests (`browser_vimma_*.ts`, and `.js` ones still to convert), Firefox's
+  browser test framework, run on a real build; `tools/sync-tests.ts` erases each `.ts` file into
+  the `.js` the harness loads (ADR-029). `npm run typecheck` checks them too (`tests/tsconfig.json`, the harness's globals
   in `types/mochitest/`), and its `.sjs` handlers (`tools/sjs-typecheck.ts`, httpd.js's
   sandbox globals in `types/sjs/`).
 - `tests/e2e/`: scenarios driven through the control socket, with screenshot baselines.

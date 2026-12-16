@@ -23,9 +23,8 @@
 /**
  * Focuses `browser` and resolves once its content process has focus too, so a key synthesized
  * next reaches the page.
- * @param {XULBrowserElement} browser
  */
-async function focusContent(browser) {
+async function focusContent(browser: XULBrowserElement) {
   await SimpleTest.promiseFocus(browser);
   Assert.equal(document.activeElement, browser, "focus is in the content browser");
   Assert.ok(
@@ -37,9 +36,8 @@ async function focusContent(browser) {
 /**
  * Records every keydown the page sees, in the capture phase on its window, as `key`, or `!key` if
  * something upstream prevented it. Resolves once the listener is in place in the content process.
- * @param {XULBrowserElement} browser
  */
-async function recordPageKeys(browser) {
+async function recordPageKeys(browser: XULBrowserElement) {
   await SpecialPowers.spawn(browser, [], () => {
     content.wrappedJSObject.vimmaKeys = [];
     content.addEventListener(
@@ -50,12 +48,8 @@ async function recordPageKeys(browser) {
   });
 }
 
-/**
- * The keys recordPageKeys has seen so far.
- * @param {XULBrowserElement} browser
- * @returns {Promise<string[]>}
- */
-function pageKeys(browser) {
+/** The keys recordPageKeys has seen so far. */
+function pageKeys(browser: XULBrowserElement): Promise<string[]> {
   return SpecialPowers.spawn(browser, [], () => [...content.wrappedJSObject.vimmaKeys]);
 }
 
@@ -63,12 +57,12 @@ function pageKeys(browser) {
  * Resolves true once recordPageKeys has seen one of `entries` (e.g. ["j"] for an unprevented j,
  * ["j", "!j"] for either), or false after `ms`, so a swallowed key fails an assertion instead of
  * timing out the whole file.
- * @param {XULBrowserElement} browser
- * @param {string[]} entries
- * @param {number} [ms]
- * @returns {Promise<boolean>}
  */
-function waitForPageKey(browser, entries, ms = 5000) {
+function waitForPageKey(
+  browser: XULBrowserElement,
+  entries: string[],
+  ms: number = 5000,
+): Promise<boolean> {
   return SpecialPowers.spawn(browser, [entries, ms], async (wanted, timeout) => {
     const interval = 50;
     try {
@@ -91,9 +85,8 @@ function waitForPageKey(browser, entries, ms = 5000) {
  * built (`VimmaHost._withhold`), and bind it to `ctrl+b o` as well, for the rest of the test
  * file: `H` and `ctrl+b o` are then an unbuilt single key and an unbuilt prefix key. Returns the
  * notice text it gives.
- * @returns {string}
  */
-function bindUnbuiltPrefixKey() {
+function bindUnbuiltPrefixKey(): string {
   const { VimmaHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
   );
@@ -130,14 +123,16 @@ async function useShippedSupportBase() {
  * on a loaded machine that takes General several seconds each time (#992). So a test opens each
  * pane once and checks everything it needs there. Used by the browser_vimma_firefox_settings_*
  * files.
- * @param {string} pane the hash, such as "home"
- * @param {string | string[]} selectors
- * @param {(doc: Document, el: HTMLElement) => Promise<void> | void} check
+ * @param pane  the hash, such as "home"
  */
-async function openSettingsPane(pane, selectors, check) {
+async function openSettingsPane(
+  pane: string,
+  selectors: string | string[],
+  check: (doc: Document, el: HTMLElement) => Promise<void> | void,
+) {
   const wanted = typeof selectors === "string" ? [selectors] : selectors;
   await BrowserTestUtils.withNewTab(`about:preferences#${pane}`, async (browser) => {
-    const doc = /** @type {Document} */ (browser.contentDocument);
+    const doc = browser.contentDocument as Document;
     for (const selector of wanted) {
       info(`Waiting for Settings' ${pane} pane to build ${selector}`);
       await TestUtils.waitForCondition(
@@ -145,17 +140,15 @@ async function openSettingsPane(pane, selectors, check) {
         `Settings' ${pane} pane builds ${selector}`,
       );
     }
-    await check(doc, /** @type {HTMLElement} */ (doc.querySelector(wanted[0])));
+    await check(doc, doc.querySelector(wanted[0]) as HTMLElement);
   });
 }
 
 /**
  * The browsing context of `browser`. A loaded tab's browser has one; a browser without a frame
  * loader (a lazy tab's) has none, and the test fails here, as a read through it would.
- * @param {MozBrowser} browser
- * @returns {CanonicalBrowsingContext}
  */
-function contextOf(browser) {
+function contextOf(browser: MozBrowser): CanonicalBrowsingContext {
   const bc = browser.browsingContext;
   if (!bc) throw new Error("the browser has no browsing context");
   return bc;
@@ -164,10 +157,8 @@ function contextOf(browser) {
 /**
  * The web progress of `browser`'s context; the test fails here when it has none, as a read
  * through it would.
- * @param {MozBrowser} browser
- * @returns {nsIWebProgress}
  */
-function webProgressOf(browser) {
+function webProgressOf(browser: MozBrowser): nsIWebProgress {
   const progress = browser.webProgress;
   if (!progress) throw new Error("the browser has no web progress");
   return progress;
@@ -176,31 +167,22 @@ function webProgressOf(browser) {
 /**
  * The principal of the page in `browser`; the test fails here before a remote browser's first
  * page has committed, as a read through it would.
- * @param {MozBrowser} browser
- * @returns {nsIPrincipal}
  */
-function contentPrincipalOf(browser) {
+function contentPrincipalOf(browser: MozBrowser): nsIPrincipal {
   const principal = browser.contentPrincipal;
   if (!principal) throw new Error("the browser has no content principal");
   return principal;
 }
 
-/**
- * The document (window global) `bc` shows now; the test fails here when it shows none.
- * @param {CanonicalBrowsingContext | null | undefined} bc
- * @returns {WindowGlobalParent}
- */
-function windowGlobalOf(bc) {
+/** The document (window global) `bc` shows now; the test fails here when it shows none. */
+function windowGlobalOf(bc: CanonicalBrowsingContext | null | undefined): WindowGlobalParent {
   const wg = bc?.currentWindowGlobal;
   if (!wg) throw new Error("the browsing context shows no document");
   return wg;
 }
 
-/**
- * The back/forward list of `browser`'s tab; the test fails here when its context keeps none.
- * @param {MozBrowser} browser
- */
-function historyOf(browser) {
+/** The back/forward list of `browser`'s tab; the test fails here when its context keeps none. */
+function historyOf(browser: MozBrowser) {
   const history = contextOf(browser).sessionHistory;
   if (!history) throw new Error("the browsing context keeps no history");
   return history;
@@ -211,11 +193,10 @@ function historyOf(browser) {
  * flushed to SessionStore first (prepareDiscardBrowser), then discarded, past any dialog. A bare
  * discardBrowser leaves SessionStore without the tab's latest state until an update from the
  * discarded page arrives; a tab restored before that shows about:blank and stays `pending`.
- * @param {MozTabbrowserTab} tab
- * @returns {Promise<boolean>} whether Firefox unloaded it
+ * @returns whether Firefox unloaded it
  */
-async function unloadTab(tab) {
-  const tabbrowser = /** @type {BrowserWindow} */ (tab.ownerDocument.defaultView).gBrowser;
+async function unloadTab(tab: MozTabbrowserTab): Promise<boolean> {
+  const tabbrowser = (tab.ownerDocument.defaultView as BrowserWindow).gBrowser;
   await tabbrowser.prepareDiscardBrowser(tab);
   return tabbrowser.discardBrowser(tab, true);
 }
@@ -227,8 +208,8 @@ async function unloadTab(tab) {
 // `promptText`): head.js and the test file load into one scope, where a file's `const until`
 // after a `function until` here is a redeclaration, a SyntaxError that stops the file.
 
-/** The window's Vimma state, as the host keeps it. @param {BrowserWindow} win */
-function vimmaStateOf(win) {
+/** The window's Vimma state, as the host keeps it. */
+function vimmaStateOf(win: BrowserWindow) {
   const { VimmaHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
   );
@@ -241,20 +222,16 @@ function vimmaStateOf(win) {
  * Resolves once `cond` is true, checking every 50 ms for up to 20 s, longer than nearly every
  * local copy waited (5 to 15 s, #2395): a wait that holds is as fast as before, and on a loaded
  * runner a slow step still gets there. A wait that never holds fails the test with `msg`.
- * @param {() => unknown} cond
- * @param {string} msg
  */
-function waitUntil(cond, msg) {
+function waitUntil(cond: () => unknown, msg: string) {
   return TestUtils.waitForCondition(cond, msg, 50, 400);
 }
 
 /**
  * Resolves once the page in `browser` is in `mode` ("normal", "insert", …), as the host keeps
  * the mode of each page.
- * @param {MozBrowser} browser
- * @param {string} mode
  */
-function waitForMode(browser, mode) {
+function waitForMode(browser: MozBrowser, mode: string) {
   const { VimmaHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
   );
@@ -266,10 +243,8 @@ function waitForMode(browser, mode) {
  * focus and the window is in normal mode, `:` opens the command line, and the line is typed into
  * it and run with Enter. A notice still showing is hidden first, so that waitForNotice sees only
  * what the command says.
- * @param {string} line
- * @param {BrowserWindow} [win]
  */
-async function runCommandLine(line, win = window) {
+async function runCommandLine(line: string, win: BrowserWindow = window) {
   const { VimmaHost } = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
   );
@@ -305,9 +280,8 @@ async function runCommandLine(line, win = window) {
 /**
  * The text of the status bar's notice while it is shown, and "" while it is hidden: a hidden
  * notice keeps its last text, which a check must not read as said again.
- * @param {BrowserWindow} [win]
  */
-function shownNoticeText(win = window) {
+function shownNoticeText(win: BrowserWindow = window) {
   const el = win.document.getElementById("vimma-notice");
   return el?.matches(":popover-open") ? (el.textContent ?? "") : "";
 }
@@ -315,11 +289,8 @@ function shownNoticeText(win = window) {
 /**
  * Resolves with the notice's text once a shown notice is `want`, or matches it when it is a
  * RegExp; fails naming what it waited for and what the notice said.
- * @param {string | RegExp} want
- * @param {BrowserWindow} [win]
- * @returns {Promise<string>}
  */
-async function waitForNotice(want, win = window) {
+async function waitForNotice(want: string | RegExp, win: BrowserWindow = window): Promise<string> {
   const holds = () => {
     const text = shownNoticeText(win);
     return typeof want === "string" ? text === want : want.test(text);
@@ -333,9 +304,8 @@ async function waitForNotice(want, win = window) {
 /**
  * The question of the prompt (rename, add, a y/N) while it is open, trimmed, and "" while it is
  * closed.
- * @param {BrowserWindow} [win]
  */
-function shownPromptText(win = window) {
+function shownPromptText(win: BrowserWindow = window) {
   const el = win.document.getElementById("vimma-rename");
   if (!el || el.hidden) return "";
   return (el.querySelector(".vimma-cmdline-prompt")?.textContent ?? "").trim();
@@ -347,16 +317,13 @@ function shownPromptText(win = window) {
 registerCleanupFunction(() =>
   registerCleanupFunction(async () => {
     // types/firefox.d.ts types only the ChromeUtils members the product uses.
-    const chromeUtils = /** @type {{ vsyncEnabled(): boolean }} */ (
-      /** @type {unknown} */ (ChromeUtils)
-    );
+    const chromeUtils = ChromeUtils as unknown as { vsyncEnabled(): boolean };
     const until = Date.now() + 1000;
     while (chromeUtils.vsyncEnabled() && Date.now() < until) await TestUtils.waitForTick();
     if (!chromeUtils.vsyncEnabled()) return;
-    const log = (/** @type {string} */ s) => info(`vsync still on after 1 s: ${s}`);
-    /** @param {Animation} a */
-    const describe = (a) => {
-      const el = /** @type {KeyframeEffect | null} */ (a.effect)?.target;
+    const log = (s: string) => info(`vsync still on after 1 s: ${s}`);
+    const describe = (a: Animation) => {
+      const el = (a.effect as KeyframeEffect | null)?.target;
       const name =
         "animationName" in a
           ? a.animationName
@@ -379,7 +346,7 @@ registerCleanupFunction(() =>
       await new Promise((r) => win.setTimeout(r, 250));
       win.requestAnimationFrame = raf;
       log(`  rAF callers: [${[...callers].join("; ")}]`);
-      for (const tab of /** @type {Partial<BrowserWindow>} */ (win).gBrowser?.tabs ?? []) {
+      for (const tab of (win as Partial<BrowserWindow>).gBrowser?.tabs ?? []) {
         const b = tab.linkedBrowser;
         const flags = ["busy", "progress", "pending", "hidden", "selected"];
         const page = tab.hasAttribute("pending")
@@ -426,8 +393,7 @@ registerCleanupFunction(() =>
 
   /** Vimma's prefs with a user value, by name. */
   const vimmaPrefs = () => {
-    /** @type {Map<string, string | number | boolean>} */
-    const prefs = new Map();
+    const prefs: Map<string, string | number | boolean> = new Map();
     for (const name of Services.prefs.getChildList("vimma.")) {
       if (!Services.prefs.prefHasUserValue(name)) continue;
       const type = Services.prefs.getPrefType(name);
@@ -445,16 +411,15 @@ registerCleanupFunction(() =>
   /** The workspaces defined, by name. */
   const definedWorkspaces = () =>
     WorkspaceStore.definitions.workspaces
-      .map((/** @type {{ name: string }} */ w) => w.name)
+      .map((w: { name: string }) => w.name)
       .sort()
       .join(", ");
 
   /**
    * Where `win`'s workspaces model and its open tabs disagree (#1914): ids the model holds that
    * name no open tab, and open tabs it does not hold. Nothing while a restore is pending.
-   * @param {BrowserWindow} win
    */
-  const outOfStep = (win) => {
+  const outOfStep = (win: BrowserWindow) => {
     const ww = WindowWorkspaces.get(win);
     const model = ww?.model;
     if (!ww || !model || ww.health().pending) return { gone: [], loose: [] };
@@ -482,11 +447,10 @@ registerCleanupFunction(() =>
       // Prefs a file pushed with SpecialPowers.pushPrefEnv are its own; the harness pops them
       // after the cleanups, so pop them first.
       await SpecialPowers.flushPrefEnv();
-      const leak = (/** @type {string} */ what) =>
-        Assert.ok(false, `leak guard: the test file left ${what}`);
+      const leak = (what: string) => Assert.ok(false, `leak guard: the test file left ${what}`);
 
       for (const win of Services.wm.getEnumerator("navigator:browser")) {
-        const bw = /** @type {BrowserWindow} */ (win);
+        const bw = win as BrowserWindow;
         const where = bw === window ? "" : ` in another window`;
         const state = VimmaHost._state(bw);
         if (state) {
@@ -496,7 +460,7 @@ registerCleanupFunction(() =>
               continue;
             }
             leak(`Vimma's ${name} open${where}`);
-            const open = /** @type {{ close?: () => void, hide?: () => void }} */ (part);
+            const open = part as { close?: () => void; hide?: () => void };
             if (open.close) open.close();
             else open.hide?.();
           }

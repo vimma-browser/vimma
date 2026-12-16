@@ -47,7 +47,7 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   (`tools/vimma-ctl/tests/fixtures/mcp/tools-list.json`) or `INSTRUCTIONS` in
   `tools/vimma-ctl/src/mcp/instructions.rs`.
 - `npm run gen-mochitest-head`: regenerate `types/mochitest/head.d.ts`, the type check's
-  declarations of the shared mochitest helpers, after changing a `tests/browser/head*.js` file.
+  declarations of the shared mochitest helpers, after changing a `tests/browser/head*` file.
 - `npm run gen-vimma-modules`: regenerate `types/vimma-modules.d.ts`, which types
   `ChromeUtils.importESModule` for each of Vimma's `chrome://` module URLs, after adding, moving
   or removing a module in `jar.mn` or vimma-core. A Firefox module the product newly imports goes
@@ -100,6 +100,10 @@ macOS next; Windows is not a target. The site, vimma.dev, lives in `vimma-browse
   `./<name>.mjs` or by its `chrome://` URL. `tools/test/mjs-ratchet.test.ts` fails on a `.mjs`
   module there (ADR-028). `erased/` is generated: edit the `.mts` source (`CONTRIBUTING.md`,
   "TypeScript in the browser code").
+- **New mochitests are `.ts`.** `tests/browser/browser_vimma_<name>.ts`, named
+  `browser_vimma_<name>.js` in `browser.toml`; `tools/sync-tests.ts` erases it into the engine
+  tree. `tools/test/mjs-ratchet.test.ts` fails on a new `.js` test (ADR-029; `CONTRIBUTING.md`,
+  "TypeScript in the mochitests").
 - **Upstream files.** Vimma's code lives in `src/browser/base/content/vimma/`. Touch upstream
   files only to inject Vimma's, in the smallest hunk possible; a new `.patch` needs a line in
   ADR-003's patch register.

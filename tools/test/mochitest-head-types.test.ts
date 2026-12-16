@@ -8,13 +8,13 @@ import { describe, expect, it } from "vitest";
 import { headFiles, headTypes } from "../gen-mochitest-head.ts";
 import { tempDir } from "./temp-dir.ts";
 
-// The shared helpers of tests/browser (head.js, which the harness loads into every test, and the
+// The shared helpers of tests/browser (head.ts, which the harness loads into every test, and the
 // head_*.js files tests load with loadSubScript) are declared to the type check by
 // types/mochitest/head.d.ts, which tsc generates from their JSDoc (npm run gen-mochitest-head).
 describe("types/mochitest/head.d.ts (#959)", () => {
   it("covers every head file in tests/browser", () => {
     expect(headFiles()).toEqual(
-      expect.arrayContaining(["tests/browser/head.js", "tests/browser/head_vimma_control.js"]),
+      expect.arrayContaining(["tests/browser/head.ts", "tests/browser/head_vimma_control.ts"]),
     );
     for (const f of headFiles()) expect(f).toMatch(/^tests\/browser\/head(_[a-z_]+)?\.[jt]s$/);
   });

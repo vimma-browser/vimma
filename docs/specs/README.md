@@ -90,6 +90,10 @@ written against.
   `chrome://` URL keeps the `.mjs` name, and Firefox loads the copy that sync-browser writes with
   the types erased
   ([ADR-028](../adr/028-browser-typescript-erased.md)).)
+- (Since changed: the mochitests convert to TypeScript batch by batch, #2443.
+  `tests/browser/<name>.js` in a spec names `<name>.ts` once its batch has converted; the harness
+  and `browser.toml` keep the `.js` name, and load the copy that `tools/sync-tests.ts` writes with
+  the types erased ([ADR-029](../adr/029-mochitests-typescript-erased.md)).)
 
 ### Keeping statuses current
 

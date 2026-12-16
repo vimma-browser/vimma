@@ -2,8 +2,8 @@
 
 ### Mochitests that send keys to a page
 
-Set up, await, then press (issues #14, #18). `tests/browser/head.js`, which the harness loads
-before every test in the directory, has the helpers:
+Set up, await, then press (issues #14, #18). `tests/browser/head.ts`, which the harness loads as
+`head.js` before every test in the directory, has the helpers:
 
 ```js
 await recordPageKeys(browser); // listener in place in the content process

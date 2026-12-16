@@ -25,9 +25,8 @@ registerCleanupFunction(() =>
 /**
  * `task` under its own name, then `after` however it ended: a task that fails part-way leaves
  * no agent tab, connection, grant or workspace behind, which the next task would trip over.
- * @param {() => Promise<void>} task @param {() => Promise<void>} after
  */
-function tidyTask(task, after) {
+function tidyTask(task: () => Promise<void>, after: () => Promise<void>) {
   return {
     async [task.name]() {
       try {
@@ -42,15 +41,20 @@ function tidyTask(task, after) {
 /**
  * The discovery file's contents, as VimmaControl writes them (discoveryOf): `version` only for a
  * display version of the form X.Y.Z.
- * @returns {Promise<{ protocol: number, port: number, token: string, pid: number,
- *   roles: string[], version?: string }>}
  */
-async function discovery() {
+async function discovery(): Promise<{
+  protocol: number;
+  port: number;
+  token: string;
+  pid: number;
+  roles: string[];
+  version?: string;
+}> {
   return JSON.parse(await IOUtils.readUTF8(CONTROL_DISCOVERY));
 }
 
-/** HMAC-SHA256 hex, as the server's challenge. @param {string} key @param {string} text */
-async function hmacHex(key, text) {
+/** HMAC-SHA256 hex, as the server's challenge. */
+async function hmacHex(key: string, text: string) {
   const enc = new TextEncoder();
   const k = await crypto.subtle.importKey(
     "raw",
@@ -65,8 +69,18 @@ async function hmacHex(key, text) {
 
 /** A protocol client over nsISocketTransport: JSON lines both ways. */
 class Client {
-  /** @param {number} port */
-  constructor(port) {
+  declare transport: nsISocketTransport;
+  declare output: nsIOutputStream;
+  declare input: nsIAsyncInputStream;
+  declare binary: nsIBinaryInputStream;
+  declare buffer: string;
+  declare messages: ControlMessage[];
+  declare waiters: Array<() => void>;
+  declare closed: boolean;
+  /** The last request's id; none before the first. */
+  declare nextId: number;
+
+  constructor(port: number) {
     const sts = Cc["@mozilla.org/network/socket-transport-service;1"].getService(
       Ci.nsISocketTransportService,
     );
@@ -76,12 +90,9 @@ class Client {
     this.binary = Cc["@mozilla.org/binaryinputstream;1"].createInstance(Ci.nsIBinaryInputStream);
     this.binary.setInputStream(this.input);
     this.buffer = "";
-    /** @type {ControlMessage[]} */
     this.messages = [];
-    /** @type {Array<() => void>} */
     this.waiters = [];
     this.closed = false;
-    /** The last request's id; none before the first. */
     this.nextId = 0;
     this.wait();
   }
@@ -112,8 +123,7 @@ class Client {
       this.wake();
       this.wait();
     } catch (e) {
-      if (/** @type {{ result?: number }} */ (e).result === Cr.NS_BASE_STREAM_WOULD_BLOCK)
-        this.wait();
+      if ((e as { result?: number }).result === Cr.NS_BASE_STREAM_WOULD_BLOCK) this.wait();
       else this.end();
     }
     return undefined;
@@ -128,27 +138,22 @@ class Client {
     for (const w of this.waiters.splice(0)) w();
   }
 
-  /**
-   * The next message matching `pred`, or null once closed.
-   * @param {(m: ControlMessage) => boolean} pred
-   * @returns {Promise<ControlMessage | null>}
-   */
-  async take(pred = () => true) {
+  /** The next message matching `pred`, or null once closed. */
+  async take(pred: (m: ControlMessage) => boolean = () => true): Promise<ControlMessage | null> {
     for (;;) {
       const i = this.messages.findIndex(pred);
       if (i !== -1) return this.messages.splice(i, 1)[0];
       if (this.closed) return null;
-      await /** @type {Promise<void>} */ (new Promise((resolve) => this.waiters.push(resolve)));
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
     }
   }
 
-  /** @param {object} message */
-  send(message) {
+  send(message: object) {
     this.sendLines([message]);
   }
 
-  /** Several messages in one write, so the server reads them together. @param {object[]} ms */
-  sendLines(ms) {
+  /** Several messages in one write, so the server reads them together. */
+  sendLines(ms: object[]) {
     const bytes = new TextEncoder().encode(ms.map((m) => JSON.stringify(m) + "\n").join(""));
     let data = "";
     for (let i = 0; i < bytes.length; i += 8192) {
@@ -157,12 +162,11 @@ class Client {
     this.output.write(data, data.length);
   }
 
-  /**
-   * The handshake with `hello` (protocol and role); resolves to the welcome or the error.
-   * @param {{ protocol: number, role?: string }} hello
-   * @returns {Promise<ControlMessage | null>}
-   */
-  async handshake(hello, auth = {}) {
+  /** The handshake with `hello` (protocol and role); resolves to the welcome or the error. */
+  async handshake(
+    hello: { protocol: number; role?: string },
+    auth = {},
+  ): Promise<ControlMessage | null> {
     const { token } = await discovery();
     const nonce = "ab".repeat(32);
     this.send({ type: "hello", nonce, ...hello });
@@ -178,36 +182,25 @@ class Client {
     return this.take();
   }
 
-  /**
-   * @template {string} C
-   * @param {C} command @param {object} [args] @param {number} [id]
-   * @returns {ControlRequestId<C>}
-   */
-  request(command, args = {}, id = ++this.nextId) {
+  request<C extends string>(
+    command: C,
+    args: object = {},
+    id: number = ++this.nextId,
+  ): ControlRequestId<C> {
     this.send({ type: "request", id, command, args });
     return id;
   }
 
-  /**
-   * The response to request `id`; throws if the connection closes first.
-   * @template {string} C
-   * @param {ControlRequestId<C>} id
-   * @returns {Promise<ControlReply<C>>}
-   */
-  async response(id) {
+  /** The response to request `id`; throws if the connection closes first. */
+  async response<C extends string>(id: ControlRequestId<C>): Promise<ControlReply<C>> {
     const reply = await this.take((m) => m.type === "response" && m.id === id);
     if (!reply) throw new Error(`the connection closed before response ${id}`);
     // VimmaControl writes a response as Connection.respond makes it: the command's result.
-    return /** @type {ControlReply<C>} */ (/** @type {unknown} */ (reply));
+    return reply as unknown as ControlReply<C>;
   }
 
-  /**
-   * Send and wait for the answer.
-   * @template {string} C
-   * @param {C} command @param {object} [args]
-   * @returns {Promise<ControlReply<C>>}
-   */
-  call(command, args = {}) {
+  /** Send and wait for the answer. */
+  call<C extends string>(command: C, args: object = {}): Promise<ControlReply<C>> {
     return this.response(this.request(command, args));
   }
 
