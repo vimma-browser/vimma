@@ -272,6 +272,8 @@ they test.
 
 The scripts at the top of `tools/` are the `npm run` entry points (`build.ts`, `start.ts`,
 `mochitest.ts`, `sync-core.ts`, `sync-tests.ts`, `gen-docs.ts` and others).
+`mochitest-same-program.ts` proves that converting a mochitest to TypeScript changes no test
+([ADR-029](docs/adr/029-mochitests-typescript-erased.md), decision 11).
 
 ## Dependency direction
 

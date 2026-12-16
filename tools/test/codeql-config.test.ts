@@ -19,6 +19,13 @@ describe("codeql-config.yml", () => {
     expect(ignored).toEqual(["packages/vimma-core/src/vendor", "tools/package/vendor"]);
   });
 
+  // ADR-029, decision 13: the mochitests move from .js to .ts (#2443); the extractor reads both,
+  // as long as tests/ stays among the paths and nothing under it is ignored.
+  it("scans tests/, where the mochitests live as .js and as .ts", () => {
+    expect(config.paths).toContain("tests");
+    expect(config["paths-ignore"].filter((p) => /^tests(\/|$)|\.[jt]s$/.test(p))).toEqual([]);
+  });
+
   it("scans the browser modules' folder, where the .mts modules live", () => {
     expect(config.paths).toContain("src/browser/base/content/vimma");
   });

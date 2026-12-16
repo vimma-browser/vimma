@@ -133,12 +133,14 @@ describe("npm run typecheck", () => {
   });
 
   // The browser tests run in Firefox, not Node: no Node types, the harness's globals from
-  // types/mochitest/ instead, and every file under tests/ that is JavaScript, so a new test is
+  // types/mochitest/ instead, and every file under tests/ that is JavaScript, and every test and
+  // head file under tests/browser/ written as .ts (ADR-029, decision 7), so a new test is
   // checked from its first commit; tools/sjs-typecheck.ts checks the .sjs handlers.
   it("checks every JavaScript file under tests/ with the mochitest harness's declarations", () => {
     expect(browserTests.extends).toBe("../tsconfig.json");
     expect(browserTests.include).toEqual([
       "browser/**/*.js",
+      "browser/**/*.ts",
       "e2e/**/*.js",
       "../types/*.d.ts",
       "../types/mochitest/*.d.ts",
@@ -178,8 +180,65 @@ describe("npm run typecheck", () => {
       // member read off a nullable type) would make its type `any` and every test annotation
       // naming it would check nothing, with no error shown.
       skipLibCheck: false,
+      // ADR-029, decision 7: a test or head file written as .ts uses only syntax that
+      // tools/sync-tests.ts can erase, and imports a type with `import type`, which erases to
+      // blanks. The root sets both too; they are stated here so that the tests keep them.
+      erasableSyntaxOnly: true,
+      verbatimModuleSyntax: true,
     });
   });
+
+  // ADR-029, decisions 7 and 13: a test written as .ts is checked with the tests' options before
+  // any converts. Run with tests/tsconfig.json itself over a small tree.
+  it("checks a mochitest written as .ts, and fails on syntax that cannot be erased", () => {
+    const root = tempDir("vimma-typecheck-tests-");
+    const T = "tests/browser/";
+    const files: Record<string, string> = {
+      "package.json": '{ "type": "module" }\n',
+      "types/harness.d.ts": "declare function add_task(task: () => Promise<void>): void;\n",
+      [`${T}head.ts`]: "function helperCount(): number {\n  return 1;\n}\n",
+      "types/mochitest/head.d.ts": "declare function helperCount(): number;\n",
+      [`${T}browser_vimma_ok.ts`]: [
+        'import type { Pair } from "./types.ts";',
+        "add_task(async function test_ok() {",
+        "  const p: Pair = { a: helperCount() };",
+        "  void p;",
+        "});",
+        "",
+      ].join("\n"),
+      [`${T}types.ts`]: "export type Pair = { a: number };\n",
+      [`${T}browser_vimma_wrong.ts`]: "const n: number = helperCount() + 'x';\nvoid n;\n",
+      // Syntax sync-tests cannot erase, and a type imported as a value, which it would keep.
+      [`${T}browser_vimma_enum.ts`]: "enum E {\n  A,\n}\nvoid E.A;\n",
+      [`${T}browser_vimma_verbatim.ts`]:
+        'import { Pair } from "./types.ts";\nconst p: Pair = { a: 1 };\nvoid p;\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    copyFileSync(new URL("../../tsconfig.json", import.meta.url), join(root, "tsconfig.json"));
+    copyFileSync(
+      new URL("../../tests/tsconfig.json", import.meta.url),
+      join(root, "tests/tsconfig.json"),
+    );
+    const tsc = fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", import.meta.url));
+    const run = spawnSync(
+      process.execPath,
+      [tsc, "-p", "tests/tsconfig.json", "--pretty", "false"],
+      { cwd: root, encoding: "utf8" },
+    );
+    const errors = `${run.stdout}${run.stderr}`
+      .split("\n")
+      .map((line) => /^(\S+)\((\d+),\d+\): error (TS\d+)/.exec(line))
+      .flatMap((m) => (m ? [`${m[1]}:${m[2]} ${m[3]}`] : []))
+      .sort();
+    expect(errors).toEqual([
+      `${T}browser_vimma_enum.ts:1 TS1294`,
+      `${T}browser_vimma_verbatim.ts:1 TS1484`,
+      `${T}browser_vimma_wrong.ts:1 TS2322`,
+    ]);
+  }, 60_000);
 
   // docs/specs/browser-typescript.md, Behaviour 7 and decision 8: a browser module written as
   // .mts is checked, with tools/'s rules for what can be erased, and a .mjs module and a URL

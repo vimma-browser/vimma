@@ -10,6 +10,16 @@ const TIMES = JSON.parse(
   readFileSync(new URL("../mochitest-times.json", import.meta.url), "utf8"),
 ) as Record<string, number>;
 
+/**
+ * The names browser.toml gives the test files in a listing of tests/browser/: a test written as
+ * `browser_x.ts` is listed as `browser_x.js`, the name the harness loads (ADR-029, decision 1).
+ */
+function manifestNames(listing: string[]): string[] {
+  return listing
+    .filter((f) => /^browser_.*\.(?:js|ts)$/.test(f) && !f.endsWith(".d.ts"))
+    .map((f) => f.replace(/\.ts$/, ".js"));
+}
+
 const toml = `[DEFAULT]
 support-files = ["head.js"]
 
@@ -49,8 +59,20 @@ describe("manifestTests", () => {
     const files = manifestTests(MANIFEST);
     expect(headers.map((h) => `[${h}`)).toEqual(files.map((f) => `["${f}"]`));
     const dir = new URL("../../tests/browser/", import.meta.url);
-    const onDisk = readdirSync(dir).filter((f) => /^browser_.*\.js$/.test(f));
+    const onDisk = manifestNames(readdirSync(dir));
     expect([...files].sort()).toEqual(onDisk.sort());
+  });
+
+  it("finds a test written as .ts under the .js name the manifest gives it", () => {
+    expect(
+      manifestNames([
+        "browser_vimma_a.js",
+        "browser_vimma_b.ts",
+        "head.ts",
+        "file_vimma_c.js",
+        "browser.toml",
+      ]),
+    ).toEqual(["browser_vimma_a.js", "browser_vimma_b.js"]);
   });
 
   it("puts each test of the real manifest in exactly one shard", () => {

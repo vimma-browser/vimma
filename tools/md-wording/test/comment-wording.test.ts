@@ -115,6 +115,9 @@ describe("inScope", () => {
     ["commitlint.config.mjs", true],
     ["some.config.ts", true],
     ["packages/vimma-core/src/panes/panes.ts", true],
+    // a mochitest written in TypeScript (ADR-029)
+    ["tests/browser/browser_vimma_control.ts", true],
+    ["tests/browser/head_vimma_control.ts", true],
     ["tools/md-wording/test/comment-wording.test.ts", false],
     ["engine/browser/base/content/browser.js", false],
     ["build.mjs", false],
@@ -133,6 +136,7 @@ describe("commentStyle", () => {
     ["tools/vimma-ctl/src/client.rs", "slash"],
     ["src/browser/themes/shared/vimma/statusbar.css", "slash"],
     ["tests/browser/browser_vimma_control.js", "slash"],
+    ["tests/browser/browser_vimma_control.ts", "slash"],
     ["tools/lane/lane.sh", "hash"],
     [".github/workflows/ci.yml", "hash"],
     ["tools/upstream/autopilot.py", "hash"],
