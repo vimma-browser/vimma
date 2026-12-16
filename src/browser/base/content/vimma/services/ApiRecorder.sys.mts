@@ -5,7 +5,7 @@
 // The recorder of recorded site APIs (docs/specs/recorded-apis.md). `:api record <name>`
 // (host/api-ops.mts) checks the refusals of behaviour 1, asks the question of behaviour 2, then
 // starts a recording of the current tab's site; an agent's `vimma_api_record`
-// (ctl/agent-commands.mts) starts one on its tab after the user's `y` (behaviours 46 to 52).
+// (ctl/agent-api-commands.mts) starts one on its tab after the user's `y` (behaviours 46 to 52).
 // Either is a DevTools NetworkObserver that keeps only the script-made requests of the agent
 // containers, the agent workspace's own and each conversation's own (decision 36), whose top-level
 // page and address are on the site (behaviour 7), and hands each one, with its reply, to

@@ -229,7 +229,7 @@ type CallOutcome = ({ net: string; result: CallResult } | { net: string; error: 
   fits?: boolean;
 };
 /**
- * what agent-commands does for each page after the first
+ * what agent-api-commands does for each page after the first
  * (docs/specs/agent-export.md behaviour 20)
  */
 interface SaveFollow {
@@ -2587,7 +2587,7 @@ function recordedReply(
 /**
  * Every connection's API rates, each service's pause and the loop breaker's records
  * (behaviours 47 to 49): one for the process, since a service's counts and pause hold across
- * connections. agent-commands counts and checks; `call` records a reply's back-off.
+ * connections. agent-api-commands counts and checks; `call` records a reply's back-off.
  */
 const rates = new ApiRates();
 /** What the last call's line says when no status came back (behaviour 60). */
@@ -4421,7 +4421,7 @@ export const ApiHost = {
       const refused = recordedRefusal(request, asked, recorded, saveAs);
       if (refused) return refused;
     }
-    // What is sent is what was asked because agent-commands passes the very object it made the
+    // What is sent is what was asked because agent-api-commands passes the very object it made the
     // question from; buildRequest freezes it, and this shallow check only keeps a later caller
     // in Vimma from handing in a request it changed.
     if (!Object.isFrozen(request)) {

@@ -6,8 +6,8 @@
  * A batch of writes under one question (docs/specs/agent-apis.md behaviour 38, decisions 34 and
  * 44): its items built and checked before anything is asked, what its question, `:mcp request`
  * and each item's `:mcp log` row show, each reply's share of `max_chars`, and the result that says
- * what became of each item. ctl/agent-commands.mjs asks the gate once and sends the items one by
- * one through ApiHost; nothing here reaches the network.
+ * what became of each item. ctl/agent-api-commands.mts asks the gate once and sends the items one
+ * by one through ApiHost; nothing here reaches the network.
  */
 import {
   ApiAgentError,

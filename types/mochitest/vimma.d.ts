@@ -38,9 +38,10 @@ type LiveWorkspaces = Omit<WindowWorkspacesImpl, "model" | "status"> & {
 };
 
 /**
- * A question's `what` as a test reads it: plain data that ctl/agent-commands.mts builds for each
- * tool, which AgentGate types as `object` and core/agent-prompt.mjs (the question line) reads as
- * this same Record. No field is typed until the product types `what` (issue #959).
+ * A question's `what` as a test reads it: plain data that ctl/agent-page-commands.mts and
+ * ctl/agent-api-commands.mts build for each tool, which AgentGate types as `object` and
+ * core/agent-prompt.mjs (the question line) reads as this same Record. No field is typed until
+ * the product types `what` (issue #959).
  */
 type AskedWhat = import("../../src/browser/base/content/vimma/core/agent-prompt.mjs").Asked["what"];
 /** A question waiting for the user, with its `what` as the question line reads it. */

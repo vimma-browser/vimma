@@ -5,7 +5,7 @@
 // The agent commands' step checks and reply helpers (docs/specs/vimma-mcp.md, decision 4): which
 // `vimma_keys` step acts first and whether it may pay (docs/specs/mcp-checkpoints.md C6, C7),
 // what a submission shows, and the cuts and checks of a reply. This module asks nothing:
-// agent-commands.mts asks the gate with what these return.
+// agent-page-commands.mts asks the gate with what these return.
 
 import { AgentAct } from "./AgentAct.sys.mjs";
 import { AgentDrive } from "./AgentDrive.sys.mjs";
