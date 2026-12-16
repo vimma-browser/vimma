@@ -6,62 +6,114 @@
 // Behaviour 30), so one conversation's model cannot read or act in another's pages. A tab
 // belongs to the conversation that opened it, was given it, or owns its opener; a tab moved
 // there by the user belongs to none until given. MCP connections (conversation null) see only
-// the tabs no conversation owns. Kept in memory: after a restart no tab is owned, and a tab that
-// carries its conversation's id in the session is offered back (agent-chat-v2 Behaviour 20).
+// the tabs no conversation owns (agentTabVisible, below). Kept in memory: after a restart no tab
+// is owned, and a tab that carries its conversation's id in the session is offered back
+// (agent-chat-v2 Behaviour 20).
 
 import type { Identity } from "../workspaces/workspacedefs.ts";
 
-export type TabId = string | number;
 /** A conversation's gate connection (`builtin:<n>`). */
 export type ConvId = string | number;
 
 /**
- * The ownership rules as a pure model. The browser keeps its own copy in ctl/agent-tabs.mts,
- * keyed by tab element and resolving openers when asked; which one stays is #2418.
+ * The ownership rules, keyed by the tab itself: in the browser the tab element, since unloading
+ * a tab gives its browser a new id but keeps the element, and a tab moved between workspaces is
+ * reopened as a new element, which belongs to none. ctl/agent-tabs.mts builds the one the
+ * browser uses and keeps around it what needs Firefox (the session marks, the windows' tabs).
+ *
+ * A released tab (agent-chat-v2 Behaviour 18) is kept as null, owned by none, so that its
+ * opener's conversation does not take it back through the opener walk (ownerOf).
  */
-export class TabOwners {
+export class TabOwners<T extends object, C extends ConvId = ConvId> {
   // `declare`, because a plain field declaration survives type erasure (ADR-027, decision 5).
-  declare owners: Map<number, ConvId>;
+  declare owners: WeakMap<T, C | null>;
+  /** Each conversation's tabs, in the order they came to be owned, to let them go with it. */
+  declare ownedBy: Map<C, Set<WeakRef<T>>>;
+  declare opener: (tab: T) => T | null | undefined;
+  declare onOwn: (tab: T, conv: C) => void;
 
-  constructor() {
-    this.owners = new Map();
+  /**
+   * @param o.opener  the tab a page or the user opened `tab` from (tabbrowser's `openerTab`)
+   * @param o.onOwn  called each time a tab comes to be owned, given or through its opener
+   */
+  constructor({
+    opener,
+    onOwn = () => {},
+  }: {
+    opener: (tab: T) => T | null | undefined;
+    onOwn?: (tab: T, conv: C) => void;
+  }) {
+    this.owners = new WeakMap();
+    this.ownedBy = new Map();
+    this.opener = opener;
+    this.onOwn = onOwn;
   }
 
-  opened(tab: TabId, conv: ConvId): void {
-    this.owners.set(Number(tab), conv);
+  /** `tab` is conversation `conv`'s: it opened the tab, or was given it. */
+  own(tab: T, conv: C): void {
+    const was = this.owners.get(tab);
+    this.owners.set(tab, conv);
+    let set = this.ownedBy.get(conv);
+    if (!set) this.ownedBy.set(conv, (set = new Set()));
+    // Once per tab, so that giving and releasing it again and again does not grow the set.
+    if (was !== conv) set.add(new WeakRef(tab));
+    this.onOwn(tab, conv);
   }
 
-  /** A tab a page opened (a `target=_blank` link, `window.open`). */
-  openedBy(tab: TabId, opener: TabId): void {
-    const conv = this.owners.get(Number(opener));
-    if (conv === undefined) this.owners.delete(Number(tab));
-    else this.owners.set(Number(tab), conv);
+  /**
+   * The conversation `tab` belongs to, or null. A tab opened from an owned tab, or from a tab
+   * opened so, belongs to that conversation, even when the opener has closed since: the opener
+   * and its owner stay known. Found so, the tab is owned from then on (own), so a later change
+   * of its opener's owner does not move it.
+   */
+  ownerOf(tab: T): C | null {
+    const seen: Set<T> = new Set();
+    for (let t = tab as T | null | undefined; t && !seen.has(t); t = this.opener(t)) {
+      seen.add(t);
+      const conv = this.owners.get(t);
+      if (conv === null) return null;
+      if (conv !== undefined) {
+        if (t !== tab) this.own(tab, conv);
+        return conv;
+      }
+    }
+    return null;
   }
 
-  given(tab: TabId, conv: ConvId): void {
-    this.owners.set(Number(tab), conv);
+  /**
+   * Conversation `conv`'s tab becomes a tab no conversation owns (agent-chat-v2 Behaviour 18).
+   * Another's tab, or one no conversation owns, stays as it is. Every tab of `tabs` opened from
+   * this one stays the conversation's: its owner is fixed first, before the opener walk would
+   * find the released tab, so a release moves exactly the one tab, whether or not anything had
+   * asked who owns the others. Returns whether it was released.
+   * @param tabs  every open tab
+   */
+  release(tab: T, conv: C, tabs: Iterable<T>): boolean {
+    if (this.ownerOf(tab) !== conv) return false;
+    for (const t of tabs) if (t !== tab) this.ownerOf(t);
+    this.owners.set(tab, null);
+    const set = this.ownedBy.get(conv);
+    for (const ref of set ?? []) if (ref.deref() === tab) set?.delete(ref);
+    return true;
   }
 
-  /** Moved to the agent workspace without being given (the picker's `m`). */
-  moved(tab: TabId): void {
-    this.owners.delete(Number(tab));
+  /**
+   * A conversation that left memory: its tabs go back to no one (B17), and so do the tabs
+   * opened from them that nothing had asked about. A tab given to another since stays that one's.
+   */
+  forget(conv: C): void {
+    for (const ref of this.ownedBy.get(conv) ?? []) {
+      const tab = ref.deref();
+      if (tab && this.owners.get(tab) === conv) this.owners.delete(tab);
+    }
+    this.ownedBy.delete(conv);
   }
 
-  closed(tab: TabId): void {
-    this.owners.delete(Number(tab));
-  }
-
-  owner(tab: TabId): ConvId | null {
-    return this.owners.get(Number(tab)) ?? null;
-  }
-
-  tabsOf(conv: ConvId): number[] {
-    return [...this.owners].filter(([, c]) => c === conv).map(([t]) => t);
-  }
-
-  /** Whether `conv` (null for an MCP connection) may see and act on `tab`. */
-  visible(tab: TabId, conv: ConvId | null): boolean {
-    return this.owner(tab) === conv;
+  /** Conversation `conv`'s tabs still alive and its own, in the order they came to be owned. */
+  tabsOf(conv: C): T[] {
+    return [...(this.ownedBy.get(conv) ?? [])]
+      .map((ref) => ref.deref())
+      .filter((tab): tab is T => tab !== undefined && this.owners.get(tab) === conv);
   }
 }
 

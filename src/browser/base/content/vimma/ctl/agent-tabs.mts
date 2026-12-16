@@ -13,7 +13,7 @@
 
 import { isBuiltinConn } from "../core/agent.mjs";
 import { agentTabTitle } from "../core/agent-keys.mjs";
-import { TAB_CONVERSATION_KEY, agentTabVisible } from "../core/agent-owners.mjs";
+import { TAB_CONVERSATION_KEY, TabOwners, agentTabVisible } from "../core/agent-owners.mjs";
 import { workspaceOfTab } from "../core/workspaces.mjs";
 import { WindowWorkspaces } from "../workspaces/WindowWorkspaces.sys.mjs";
 import { WorkspaceStore } from "../workspaces/WorkspaceStore.sys.mjs";
@@ -46,17 +46,15 @@ const NO_CONTAINER = -1;
 
 /**
  * Which built-in conversation owns which agent tab (docs/specs/builtin-agent.md B17, Behaviour
- * 30), by the tab element: unloading a tab gives its browser a new id but keeps the element, and
- * a tab moved between workspaces is reopened as a new element, which belongs to none. In memory
- * only: after a restart no tab is owned. A released tab (agent-chat-v2 Behaviour 18) is kept as
- * null, owned by none, so that its opener's conversation does not take it back through
- * `openerTab` (ownerOf). An owned tab carries its conversation's stored id in the session
- * (TAB_CONVERSATION_KEY, agent-chat-v2 V11), which only says which restored tabs to offer back:
- * it never makes a tab owned without the user's y (V12).
+ * 30): core's TabOwners, keyed by the tab element and walking tabbrowser's `openerTab`. In
+ * memory only: after a restart no tab is owned. An owned tab carries its conversation's stored
+ * id in the session (TAB_CONVERSATION_KEY, agent-chat-v2 V11), which only says which restored
+ * tabs to offer back: it never makes a tab owned without the user's y (V12).
  */
-const owners: WeakMap<Tab, ConnId | null> = new WeakMap();
-/** Each conversation's tabs, to let them go with it. */
-const ownedBy: Map<ConnId, Set<WeakRef<Tab>>> = new Map();
+const owners: TabOwners<Tab, ConnId> = new TabOwners({
+  opener: (tab: Tab) => tab.openerTab,
+  onOwn: (tab: Tab, conn: ConnId) => setMark(tab, storedIds.get(conn) ?? ""),
+});
 /** The tab each conversation's agent used last (`gt`). */
 const lastUsed: Map<ConnId, WeakRef<Tab>> = new Map();
 /** Each conversation's stored id, which its tabs carry (V11). */
@@ -83,13 +81,7 @@ function setMark(tab: Tab, uid: string) {
 }
 
 export function own(tab: Tab, conn: ConnId) {
-  const was = owners.get(tab);
-  owners.set(tab, conn);
-  let set = ownedBy.get(conn);
-  if (!set) ownedBy.set(conn, (set = new Set()));
-  // Once per tab, so that giving and releasing it again and again does not grow the set.
-  if (was !== conn) set.add(new WeakRef(tab));
-  setMark(tab, storedIds.get(conn) ?? "");
+  owners.own(tab, conn);
 }
 
 /** Conversation `conn`'s stored id, which the tabs it comes to own carry in the session (V11). */
@@ -128,23 +120,9 @@ export function unmark(uid: string) {
   }
 }
 
-/**
- * The conversation `tab` belongs to, or null. A tab a page or the user opened from an owned tab
- * (its `openerTab`, set by tabbrowser's addTab), or from a tab opened so, belongs to that
- * conversation, even when the opener has closed since: the element and its owner stay known.
- */
+/** The conversation `tab` belongs to, or null (core TabOwners.ownerOf: opener walk). */
 export function ownerOf(tab: Tab): ConnId | null {
-  const seen: Set<Tab> = new Set();
-  for (let t = tab as Tab | null | undefined; t && !seen.has(t); t = t.openerTab) {
-    seen.add(t);
-    const conn = owners.get(t);
-    if (conn === null) return null;
-    if (conn !== undefined) {
-      if (t !== tab) own(tab, conn);
-      return conn;
-    }
-  }
-  return null;
+  return owners.ownerOf(tab);
 }
 
 /**
@@ -385,11 +363,7 @@ export function stillAsAsked(asked: AgentWorkspace, id: string, url: string, con
  * they keep it, to be offered back (agent-chat-v2 Behaviour 20).
  */
 export function forgetOwners(conn: ConnId, uid?: string) {
-  for (const ref of ownedBy.get(conn) ?? []) {
-    const tab = ref.deref();
-    if (tab && owners.get(tab) === conn) owners.delete(tab);
-  }
-  ownedBy.delete(conn);
+  owners.forget(conn);
   lastUsed.delete(conn);
   storedIds.delete(conn);
   if (uid) unmark(uid);
@@ -406,16 +380,13 @@ export function used(tab: Tab, conn: ConnId) {
  * stays as it is. Returns whether it was released.
  */
 export function release(tab: Tab, conn: ConnId) {
-  if (!isBuiltinConn(conn) || ownerOf(tab) !== conn) return false;
-  // Every tab opened from this one stays the conversation's: its owner is fixed now, before the
-  // opener walk would find the released tab, so a release moves exactly the selected tab,
-  // whether or not a listing had already asked who owns the others.
-  for (const win of normalWindows()) for (const t of win.gBrowser.tabs) if (t !== tab) ownerOf(t);
-  owners.set(tab, null);
+  if (!isBuiltinConn(conn)) return false;
+  // The tabs opened from it stay the conversation's (core TabOwners.release), so every tab of
+  // every normal window is named.
+  const all = normalWindows().flatMap((win) => [...win.gBrowser.tabs] as Tab[]);
+  if (!owners.release(tab, conn, all)) return false;
   // Released, it is no longer the conversation's to be offered after a restart (V11).
   setMark(tab, "");
-  const set = ownedBy.get(conn);
-  for (const ref of set ?? []) if (ref.deref() === tab) set?.delete(ref);
   if (lastUsed.get(conn)?.deref() === tab) lastUsed.delete(conn);
   return true;
 }
@@ -433,6 +404,6 @@ export function lastTabOf(agent: AgentWorkspace, conn: ConnId): Tab | null {
   };
   const last = lastUsed.get(conn)?.deref();
   if (mine(last)) return last as Tab;
-  const owned = [...(ownedBy.get(conn) ?? [])].map((ref) => ref.deref()).reverse();
+  const owned = owners.tabsOf(conn).reverse();
   return owned.find(mine) ?? null;
 }

@@ -94,7 +94,9 @@ deletes it.
   opened from one it owns) and **must** be refused another tab with the error a tab outside the
   agent workspace gets; an MCP agent **must** see and act only on the agent tabs no conversation
   owns. Ownership is kept in memory by tab, so a tab keeps its owner when it is unloaded and when
-  its opener closes; after a restart no tab is owned until the user says so (M77). Only the user
+  its opener closes; its rules are vimma-core's `TabOwners` (`agent/agent-owners.ts`), which
+  `ctl/agent-tabs.mts` builds over the tab elements, so the core tests cited here test the code
+  the browser runs; after a restart no tab is owned until the user says so (M77). Only the user
   moves a tab between owners: `P` gives a tab no conversation owns, and `:agent release`
   (Behaviour 18 of agent-chat-v2) makes the open conversation's own tab owned by none, never
   another's, and never until that conversation's task has ended (a stopped task's last step
@@ -118,7 +120,12 @@ deletes it.
   [`test_giving_ends_an_mcp_agents_hover`](../../tests/browser/browser_vimma_agent_tabs.js),
   [`another conversation's tab names its owner`](../../packages/vimma-core/test/agent-chat-tabs.test.ts),
   [`a tab belongs to the conversation that opened it`](../../packages/vimma-core/test/agent-owners.test.ts),
-  [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts)
+  [`a tab a page opened belongs to its opener's conversation`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a tab's owner goes with the tab, not its id`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a released tab belongs to none, and its opener's conversation does not take it back`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`the tabs opened from a released tab stay the conversation's`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`only the conversation that owns a tab releases it`](../../packages/vimma-core/test/agent-owners.test.ts),
+  [`a forgotten conversation's tabs belong to none`](../../packages/vimma-core/test/agent-owners.test.ts)
 - M77. After a restart a tab **must not** be owned until the user answers `y` to the reopened
   conversation's offer ([agent-chat-v2](../specs/agent-chat-v2.md) Behaviour 20, V12): the
   restored tabs stay owned by none, and, being in the conversation's container, reach no agent

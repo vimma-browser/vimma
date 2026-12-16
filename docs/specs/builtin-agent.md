@@ -1008,7 +1008,10 @@ file has already is not added again`; `never writes a key, and refuses a file th
 parse`.
 - `agent-owners.test.mjs`: `a tab belongs to the conversation that opened it`; `a tab a page
 opened belongs to its opener's conversation`; `a given tab belongs to the open conversation`;
-  `a moved tab belongs to none`; `ownership ends when the tab closes`.
+  `a moved tab belongs to none`; `ownership ends when the tab closes`. (Since changed: #2418
+  keys `TabOwners` by the tab and gives it the browser's opener walk, release and forget; a
+  moved or closed tab is a new or gone element, so those two tests went; the list is in
+  `packages/vimma-core/test/agent-owners.test.ts`.)
 - `agent-tools.test.mjs`: `the built-in tool list equals the MCP fixture`; `screenshot is left
 out for a provider without vision`.
 - `agent-results.test.mjs`: `every agent tool has its command, and nothing else does`; each

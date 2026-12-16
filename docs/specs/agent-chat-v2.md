@@ -362,7 +362,10 @@ Behaviours 36 to 41 are Delivery 14. They replace the sharing that Behaviour 35 
 - The window's normal-mode keys are a fixed table (`agent-chat.mjs`, `NORMAL`, read by
   `chatKey`), not actions of the keymap. `g` waits only for a second `g`. Of the keys this spec
   adds, `r`, `Y`, `/`, `N` and `gt`, `gx` are free; `n` is "new conversation".
-- `agent-owners.mjs` (`TabOwners`) is a `Map` from tab id to connection, in memory.
+- `agent-owners.mjs` (`TabOwners`) is a `Map` from tab id to connection, in memory. (Since
+  changed: the browser kept its own copy of the rules in `ctl/agent-tabs.mts`; since #2418 that
+  module builds core's `TabOwners`, keyed by the tab element and walking its opener, with
+  released tabs held as owned by none; `packages/vimma-core/src/agent/agent-owners.ts`.)
 - A conversation's file holds entries of kind `user`, `agent` and `summary`
   (`agent-store.mjs`, `StoredEntry`), at most 400,000 bytes (`MAX_RECORD_BYTES`), encrypted by
   `agent/AgentStore.sys.mjs`.
