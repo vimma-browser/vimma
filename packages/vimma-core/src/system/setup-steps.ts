@@ -499,7 +499,7 @@ export function stepKeys(keymap: Keymap, action: string): string[] {
 }
 
 /** @returns the `:` command that runs it */
-export function commandOf(action: string): string {
+function commandOf(action: string): string {
   const id = getAction(action)?.id;
   const cmd = COMMANDS.find((c) => c.action === id && c.argument !== "required");
   return `:${cmd ? cmd.name : action}`;

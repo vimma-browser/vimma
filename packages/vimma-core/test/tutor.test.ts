@@ -83,6 +83,7 @@ const win = (over: Partial<Extract<TutorObservation, { kind: "window" }>> = {}) 
     workspaces: ["main"],
     workspace: "main",
     picker: false,
+    agent: null,
     ...over,
   }) as const satisfies TutorObservation;
 
@@ -94,8 +95,8 @@ const WALKS: Record<number, TutorObservation[]> = {
     { kind: "scroll", top: true, bottom: false },
   ],
   2: [
-    { kind: "hash", hash: "#tutor-target-1" },
-    { kind: "hash", hash: "#lesson-2" },
+    { kind: "hash", hash: "#tutor-target-1", traversal: false },
+    { kind: "hash", hash: "#lesson-2", traversal: true },
   ],
   3: [
     { kind: "mode", mode: "insert" },
@@ -290,10 +291,44 @@ describe("the keys in force (decision 6, behaviour 10)", () => {
     expect(modeKeys(linux, "normal_mode", "normal")).toEqual([]);
   });
 
-  test("normal mode's keys are stepKeys'", () => {
-    for (const action of ["focus_urlbar", "new_tab", "history_back", "scroll_down"]) {
-      expect(modeKeys(linux, action, "normal")).toEqual(stepKeys(linux, action));
+  test.each(KEYMAPS)("normal mode's keys are stepKeys' (%s)", (_, keymap) => {
+    for (const l of LESSONS) {
+      for (const k of l.keys.filter((x) => x.mode === "normal")) {
+        expect(modeKeys(keymap, k.action, "normal"), k.action).toEqual(stepKeys(keymap, k.action));
+      }
     }
+  });
+
+  test("a key rebound in insert mode shows as bound", () => {
+    const own = compileKeymap({ modal: { insert: { "<C-c>": "mode.normal" } } });
+    expect(modeKeys(own, "normal_mode", "insert")).toEqual(["esc", "ctrl+c"]);
+  });
+
+  test("an action of another mode with no key is named, not given a command", () => {
+    const own = compileKeymap({ unbind: { insert: ["<Esc>"] } });
+    expect(fillTutorText(lesson(3), "{keys:normal_mode}", own)).toBe(
+      "<code>normal_mode</code> (no key)",
+    );
+  });
+
+  test("a normal-mode action with no key and no command is named, not given a command", () => {
+    const own = compileKeymap({ unbind: { normal: ["gi"] } });
+    expect(fillTutorText(lesson(3), "{keys:focus_input}", own)).toBe(
+      "<code>focus_input</code> (no key)",
+    );
+  });
+
+  test("a line saying a key is free shows only while normal mode leaves it free", () => {
+    expect(fillTutorText(lesson(4), "{free:o} is free", linux)).toBe("<kbd>o</kbd> is free");
+    const own = compileKeymap({ modal: { normal: { o: "urlbar.focus" } } });
+    expect(fillTutorText(lesson(4), "{free:o} is free", own)).toBeNull();
+    expect(lessonText(lesson(4), own).notes.join("\n")).not.toMatch(/<kbd>o<\/kbd>/);
+  });
+
+  test("the rules every reader needs stay under a remap: the count and esc", () => {
+    const own = compileKeymap({ unbind: { normal: ["j"], insert: ["<Esc>"] } });
+    expect(lessonText(lesson(1), own).notes.join("\n")).toMatch(/A count/);
+    expect(lessonText(lesson(3), own).notes.join("\n")).toMatch(/When keys do nothing/);
   });
 
   test("a [keys] binding counts in each mode it works in", () => {
@@ -452,7 +487,16 @@ describe("the checks (decision 10, behaviour 11)", () => {
   });
 
   test("lesson 2: a link that is no practice target ticks nothing", () => {
-    expect(run(2, [{ kind: "hash", hash: "#lesson-3" }]).ticked).toEqual([]);
+    expect(run(2, [{ kind: "hash", hash: "#lesson-3", traversal: false }]).ticked).toEqual([]);
+    expect(run(2, [{ kind: "hash", hash: "#tutor-targets", traversal: false }]).ticked).toEqual([]);
+  });
+
+  test("lesson 2: following another link after the practice link is not going back", () => {
+    const obs: TutorObservation[] = [
+      { kind: "hash", hash: "#tutor-target-1", traversal: false },
+      { kind: "hash", hash: "#lesson-3", traversal: false },
+    ];
+    expect(run(2, obs).ticked).toEqual(["follow"]);
   });
 
   test("lesson 3: normal mode with an empty field ticks nothing", () => {
@@ -514,6 +558,32 @@ describe("the checks (decision 10, behaviour 11)", () => {
     expect(lessonDone(lesson(7), end)).toBe(false);
   });
 
+  test("lesson 7: started in a split, the tabs at the start are the reader's own", () => {
+    const obs = [
+      win({ tabs: ["tutor", "x"], panes: 2 }),
+      win({ tabs: ["tutor", "x", "p"], panes: 3 }),
+      win({ tabs: ["tutor", "x", "p"], panes: 3, zoomed: true }),
+      win({ tabs: ["tutor", "x", "p"], panes: 3 }),
+      win({ tabs: ["tutor", "x", "p"], panes: 3, layout: "columns" }),
+      win({ tabs: ["tutor", "x"], panes: 1, layout: "columns" }),
+    ];
+    expect(lessonDone(lesson(7), run(7, obs))).toBe(true);
+  });
+
+  test("lesson 7: a pane closed with its tab kept leaves a practice tab, even before three", () => {
+    const obs = [
+      win({ tabs: ["a", "tutor"] }),
+      win({ tabs: ["a", "tutor", "p1"], panes: 2 }),
+      win({ tabs: ["a", "tutor", "p1"] }),
+      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3 }),
+      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3, zoomed: true }),
+      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3 }),
+      win({ tabs: ["a", "tutor", "p1", "p2", "p3"], panes: 3, layout: "columns" }),
+      win({ tabs: ["a", "tutor", "p1"], layout: "columns" }),
+    ];
+    expect(lessonDone(lesson(7), run(7, obs))).toBe(false);
+  });
+
   test("lesson 7: two panes are not three", () => {
     const obs = [win(), win({ tabs: ["tutor", "p1"], panes: 2 })];
     expect(run(7, obs).ticked).toEqual([]);
@@ -525,6 +595,38 @@ describe("the checks (decision 10, behaviour 11)", () => {
       win({ workspaces: ["main", "mine"], workspace: "mine" }),
     ];
     expect(run(8, obs).practice).toBe("mine");
+  });
+
+  test("lesson 8: a workspace that appears without being entered is not the one made", () => {
+    const obs = [
+      win({ workspaces: ["main"] }),
+      win({ workspaces: ["main", "agent"] }),
+      win({ workspaces: ["main", "agent", "practice"], workspace: "practice" }),
+    ];
+    const end = run(8, obs);
+    expect(end.practice).toBe("practice");
+    expect(end.ticked).toEqual(["make"]);
+  });
+
+  test("lesson 8: the agent workspace is never the one made", () => {
+    const obs = [
+      win({ workspaces: ["main"] }),
+      win({ workspaces: ["main", "agent"], workspace: "agent", agent: "agent" }),
+    ];
+    expect(run(8, obs).practice).toBeNull();
+  });
+
+  test("lesson 8: deleted before it was entered again, the lesson starts over, the picker kept", () => {
+    const obs = [
+      win({ workspaces: ["main"], picker: true }),
+      win({ workspaces: ["main"] }),
+      win({ workspaces: ["main", "practice"], workspace: "practice" }),
+      win({ workspaces: ["main", "practice"] }),
+      win({ workspaces: ["main"] }),
+    ];
+    const end = run(8, obs);
+    expect(end.ticked).toEqual(["picker"]);
+    expect(end.practice).toBeNull();
   });
 
   test("lesson 8: deleting a workspace the reader already had ticks nothing", () => {

@@ -177,7 +177,7 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     "steps": [
       {
         "id": "make",
-        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+b shift+n</kbd>, which types <code>:wsnew</code>, add a name, <code>practice</code> for one, and press <kbd>enter</kbd>: the new workspace opens on its start page.",
+        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+b shift+n</kbd>, give the new workspace a name on the command line, <code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start page.",
       },
       {
         "id": "leave",
@@ -381,7 +381,7 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     "steps": [
       {
         "id": "make",
-        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+b shift+n</kbd>, which types <code>:wsnew</code>, add a name, <code>practice</code> for one, and press <kbd>enter</kbd>: the new workspace opens on its start page.",
+        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+b shift+n</kbd>, give the new workspace a name on the command line, <code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start page.",
       },
       {
         "id": "leave",
@@ -414,6 +414,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "goal": "Move through a page from the keyboard.",
     "n": 1,
     "notes": [
+      "A count before a key repeats it: <kbd>3</kbd> and then <kbd>e</kbd> or <kbd>ctrl+e</kbd> scroll three lines.",
       "For a Vim user: <kbd>d</kbd> and <kbd>u</kbd> scroll half a page here; they do not delete or undo.",
     ],
     "steps": [
@@ -573,7 +574,7 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
     "steps": [
       {
         "id": "make",
-        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+a shift+n</kbd>, which types <code>:wsnew</code>, add a name, <code>practice</code> for one, and press <kbd>enter</kbd>: the new workspace opens on its start page.",
+        "text": "Remember <kbd>ctrl+^</kbd>: it comes back here from the workspace you go to. Now press <kbd>ctrl+a shift+n</kbd>, give the new workspace a name on the command line, <code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start page.",
       },
       {
         "id": "leave",

@@ -10,16 +10,21 @@
  *
  * Text placeholders, filled by fillTutorText:
  * - `{keys:<action>}`: the keys of an action the lesson teaches, in the lesson's mode for it;
- *   the taught defaults while they are in force, else every key in force, else its `:` command.
+ *   the taught defaults while they are in force, else every key in force, else its `:` command
+ *   or its name (noKey).
  * - `{key:<action>:<binding>}`: one default key, written as defaults.ts writes it. A line that
  *   names one is shown only while that key, with the default prefix, runs the action (behaviour
  *   10): it compares the key with tmux's or Vim's, which a rebound key no longer matches.
+ * - `{free:<key>}`: a key no default binds, in a line that says so; the line is shown only
+ *   while normal mode leaves the key free.
  * - `{prefix}`: the prefix in force.
  * Markup is setup-steps' (`<kbd>`, `<code>`), so the page splits it with textParts.
  */
 
-import { commandOf, kbdList, sequenceOf } from "./setup-steps.ts";
-import { displayBinding, displayKey } from "../keys/keys.ts";
+import { kbdList, sequenceOf } from "./setup-steps.ts";
+import { COMMANDS } from "../keys/cmdline.ts";
+import { getAction } from "../keys/actions.ts";
+import { displayBinding, displayKey, formatKey, parseKey } from "../keys/keys.ts";
 import { compileKeymap } from "../keys/keymap.ts";
 import { isMode } from "../keys/modes.ts";
 
@@ -51,7 +56,12 @@ export type TutorObservation =
   /** the page is scrolled to its top; its bottom marker is in view */
   | { kind: "scroll"; top: boolean; bottom: boolean }
   /** the page's address fragment, `#` included, or "" */
-  | { kind: "hash"; hash: string }
+  | {
+      kind: "hash";
+      hash: string;
+      /** the fragment changed by going back or forward in the history, not by a link */
+      traversal: boolean;
+    }
   /** the practice field's text */
   | { kind: "field"; text: string }
   /** the tutorial tab's mode */
@@ -67,13 +77,15 @@ export type TutorObservation =
       /** the ids of the tabs of the tutorial's workspace, in order */
       tabs: readonly string[];
       selected: string;
-      /** how many panes the tutorial's split shows: 1 without a split */
+      /** how many panes the tutorial's split has, zoomed or not: 1 without a split */
       panes: number;
       layout: string;
       zoomed: boolean;
       /** the window's workspaces by name, and the one shown */
       workspaces: readonly string[];
       workspace: string;
+      /** the agent workspace's name, which is never the one a lesson made, or null */
+      agent: string | null;
       /** the workspace picker is open */
       picker: boolean;
     };
@@ -88,6 +100,8 @@ export type TutorCheck = {
   practice: string | null;
   /** the layout last observed (lesson 7) */
   layout: string | null;
+  /** lesson 7 has seen a split, so the tabs before it are fixed */
+  started: boolean;
   /** the workspace picker was seen open and not yet closed (lesson 8) */
   open: boolean;
 };
@@ -97,6 +111,7 @@ export const NO_CHECK: TutorCheck = Object.freeze({
   before: null,
   practice: null,
   layout: null,
+  started: false,
   open: false,
 });
 
@@ -135,7 +150,7 @@ const tick = (state: TutorCheck, id: string): TutorCheck =>
 const has = (state: TutorCheck, id: string) => state.ticked.includes(id);
 
 /** Lesson 2's practice links lead to ids that start with this, on the page itself (behaviour 19). */
-export const PRACTICE_TARGET = "#tutor-target";
+export const PRACTICE_TARGET = "#tutor-target-";
 
 function checkMove(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (obs.kind !== "scroll") return s;
@@ -146,7 +161,7 @@ function checkMove(s: TutorCheck, obs: TutorObservation): TutorCheck {
 function checkFollow(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (obs.kind !== "hash") return s;
   if (obs.hash.startsWith(PRACTICE_TARGET)) return tick(s, "follow");
-  return has(s, "follow") ? tick(s, "back") : s;
+  return obs.traversal && has(s, "follow") ? tick(s, "back") : s;
 }
 
 function checkType(s: TutorCheck, obs: TutorObservation): TutorCheck {
@@ -179,19 +194,21 @@ function checkTabs(s: TutorCheck, obs: TutorObservation): TutorCheck {
   const { tabs, selected } = obs;
   if (s.practice === null) {
     const opened = s.before !== null && !s.before.includes(selected) && tabs.includes(selected);
-    s = { ...s, before: tabs };
+    s = { ...s, before: [...tabs] };
     return opened ? tick({ ...s, practice: selected }, "open") : s;
   }
   if (!tabs.includes(s.practice)) {
-    return has(s, "visit") ? tick(s, "close") : { ...NO_CHECK, before: tabs };
+    return has(s, "visit") ? tick(s, "close") : { ...NO_CHECK, before: [...tabs] };
   }
   if (selected !== s.practice) return tick(s, "leave");
   return has(s, "leave") ? tick(s, "visit") : s;
 }
 
 /**
- * Lesson 7: the tabs before the first split are kept, so that the last step can tell that no
- * practice tab is left behind the one pane.
+ * Lesson 7: the tabs at the first split are kept, so that the last step can tell that no
+ * practice tab is left behind the one pane: the tabs of the first observation, then of each
+ * one-pane observation until a split is seen. A lesson started in a split counts the tabs it
+ * started with as the reader's own.
  */
 function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (obs.kind !== "window") return s;
@@ -199,7 +216,8 @@ function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
   const split = panes > 1;
   const changed = split && s.layout !== null && s.layout !== layout;
   s = { ...s, layout };
-  if (!split && !has(s, "three")) return { ...s, before: tabs };
+  if (s.before === null || (!split && !s.started)) s = { ...s, before: [...tabs] };
+  if (split) s = { ...s, started: true };
   if (panes >= 3) s = tick(s, "three");
   if (split && zoomed) s = tick(s, "zoom");
   if (split && !zoomed && has(s, "zoom")) s = tick(s, "unzoom");
@@ -210,8 +228,9 @@ function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
 }
 
 /**
- * Lesson 8: the workspace made is the first one that was not there before, and only it is
- * named for deletion (decision 12). Deleted before it was entered again, the lesson starts over.
+ * Lesson 8: the workspace made is one that was not there at the last observation and is the
+ * one shown, as `:wsnew` switches to it, and never the agent workspace; only it is named for
+ * deletion (decision 12). Deleted before it was entered again, the lesson starts over.
  */
 function checkWorkspaces(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (obs.kind !== "window") return s;
@@ -219,29 +238,34 @@ function checkWorkspaces(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (picker) s = { ...s, open: true };
   else if (s.open) s = tick({ ...s, open: false }, "picker");
   if (s.practice === null) {
-    const made = s.before === null ? undefined : workspaces.find((w) => !s.before?.includes(w));
-    s = { ...s, before: workspaces };
-    return made === undefined ? s : tick({ ...s, practice: made }, "make");
+    const made =
+      s.before !== null &&
+      !s.before.includes(workspace) &&
+      workspaces.includes(workspace) &&
+      workspace !== obs.agent;
+    s = { ...s, before: [...workspaces] };
+    return made ? tick({ ...s, practice: workspace }, "make") : s;
   }
   if (!workspaces.includes(s.practice)) {
     if (has(s, "enter")) return tick(s, "delete");
     const keep = s.ticked.filter((id) => id === "picker");
-    return { ...NO_CHECK, ticked: keep, before: workspaces, open: s.open };
+    return { ...NO_CHECK, ticked: keep, before: [...workspaces], open: s.open };
   }
   if (workspace !== s.practice) return tick(s, "leave");
   return has(s, "leave") ? tick(s, "enter") : s;
 }
 
-const freeze = <T>(lessons: T[]): readonly T[] =>
-  Object.freeze(
-    lessons.map((l) => {
-      for (const v of Object.values(l as object)) if (Array.isArray(v)) Object.freeze(v);
-      return Object.freeze(l);
-    }),
-  );
+/** Freezes the table to its leaves; the check functions are left as they are. */
+const freeze = <T>(value: T): T => {
+  if (value && typeof value === "object") {
+    for (const v of Object.values(value)) freeze(v);
+    Object.freeze(value);
+  }
+  return value;
+};
 
 /** The lessons of the first version, in the spec's table's order (behaviours 18 to 26). */
-export const LESSONS: readonly TutorLesson[] = freeze([
+export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
   {
     n: 1,
     half: "page",
@@ -267,7 +291,7 @@ export const LESSONS: readonly TutorLesson[] = freeze([
       { id: "top", text: "Press {keys:scroll_top} to come back to the top." },
     ],
     notes: [
-      "A count before a key repeats it: <kbd>3</kbd> and then {key:scroll_down:j} scroll three " +
+      "A count before a key repeats it: <kbd>3</kbd> and then {keys:scroll_down} scroll three " +
         "lines.",
       "For a Vim user: {key:scroll_half_down:d} and {key:scroll_half_up:u} scroll half a page " +
         "here; they do not delete or undo.",
@@ -335,9 +359,7 @@ export const LESSONS: readonly TutorLesson[] = freeze([
           "and the keys act on the page; {keys:insert_mode} gives them to the page once more.",
       },
     ],
-    notes: [
-      "When keys do nothing, press {key:normal_mode:esc} and read the mode in the status bar.",
-    ],
+    notes: ["When keys do nothing, press {keys:normal_mode} and read the mode in the status bar."],
     tmux: null,
     check: checkType,
   },
@@ -364,7 +386,7 @@ export const LESSONS: readonly TutorLesson[] = freeze([
       },
     ],
     notes: [
-      "No key is bound to <kbd>o</kbd>: <code>:open</code> with an address or words to search " +
+      "No key is bound to {free:o}: <code>:open</code> with an address or words to search " +
         "loads them in this tab, and <code>:tabnew</code> in a new one.",
     ],
     tmux: null,
@@ -529,9 +551,9 @@ export const LESSONS: readonly TutorLesson[] = freeze([
         id: "make",
         text:
           "Remember {keys:last_workspace}: it comes back here from the workspace you go to. " +
-          "Now press {keys:new_workspace}, which types <code>:wsnew</code>, add a name, " +
-          "<code>practice</code> for one, and press <kbd>enter</kbd>: the new workspace opens " +
-          "on its start page.",
+          "Now press {keys:new_workspace}, give the new workspace a name on the command line, " +
+          "<code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start " +
+          "page.",
       },
       { id: "leave", text: "Press {keys:last_workspace} to come back to this page." },
       {
@@ -604,7 +626,7 @@ const defaults = () => (defaultChords ??= compileKeymap());
 
 /**
  * What `{keys:<action>}` shows: the taught defaults that are in force, else every key in force
- * (the user's own), else nothing, and the caller names the action's command.
+ * (the user's own), else nothing, and the caller names the action (noKey).
  */
 export function taughtKeys(keymap: Keymap, key: TutorKey): string[] {
   const inForce = modeKeys(keymap, key.action, key.mode);
@@ -613,26 +635,42 @@ export function taughtKeys(keymap: Keymap, key: TutorKey): string[] {
 }
 
 /**
+ * An action with no key: its `:` command in normal mode (decision 6), as setup-v2 behaviour 17
+ * names one. Outside normal mode `:` does not open the command line (it types into a field, or
+ * the mode takes its own keys), and an action with no command has nothing to type, so the action
+ * is named for the reader to bind under `[keys]`.
+ */
+function noKey(action: string, mode: Mode): string {
+  const id = getAction(action)?.id;
+  const cmd = COMMANDS.find((c) => c.action === id && c.argument !== "required");
+  return mode === "normal" && cmd ? `<code>:${cmd.name}</code>` : `<code>${action}</code> (no key)`;
+}
+
+/**
  * `text` with its placeholders filled for `keymap`, or null when it names a default key
- * (`{key:}`) that is not in force. A `{keys:}` placeholder for an action the lesson does not
+ * (`{key:}`) that is not in force, or a key it says is free (`{free:}`) that normal mode binds. A `{keys:}` placeholder for an action the lesson does not
  * teach is left as it is, so that the lesson table's test finds it.
  */
 export function fillTutorText(lesson: TutorLesson, text: string, keymap: Keymap): string | null {
   let hidden = false;
   const filled = text.replace(
-    /\{(?:keys:([a-z0-9_]+)|key:([a-z0-9_]+):([^}]+)|prefix)\}/g,
-    (all, keys?: string, one?: string, binding?: string) => {
+    /\{(?:keys:([a-z0-9_]+)|key:([a-z0-9_]+):([^}]+)|free:([^}]+)|prefix)\}/g,
+    (all, keys?: string, one?: string, binding?: string, free?: string) => {
       if (keys !== undefined) {
         const k = lesson.keys.find((x) => x.action === keys);
         if (!k) return all;
         const shown = taughtKeys(keymap, k);
-        return shown.length ? kbdList(shown) : `<code>${commandOf(keys)}</code>`;
+        return shown.length ? kbdList(shown) : noKey(keys, k.mode);
       }
       if (one !== undefined && binding !== undefined) {
         const mode = lesson.keys.find((x) => x.action === one)?.mode ?? "normal";
         const shown = displayBinding(binding, defaults());
         if (!modeKeys(keymap, one, mode).includes(shown)) hidden = true;
         return `<kbd>${shown}</kbd>`;
+      }
+      if (free !== undefined) {
+        if (keymap.trie("normal").children.has(formatKey(parseKey(free)))) hidden = true;
+        return `<kbd>${free}</kbd>`;
       }
       return `<kbd>${displayKey(keymap.prefix)}</kbd>`;
     },

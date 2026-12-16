@@ -396,8 +396,8 @@ the checks observe (behaviour 11).
     ([ADR-026](../adr/026-module-layering.md)), and the lesson table, the key fill and the
     checks in `packages/vimma-core/src/system/tutor.ts`, because the rules are pure and core is
     where Vitest reaches them.
-20. **Behind `vimma.feature.tutor`.** The first five sub-PRs land behind the pref, default
-    `false`, so that `main` stays releasable while the lessons are built (`CONTRIBUTING.md`,
+20. **Behind `vimma.feature.tutor`.** Sub-PRs 2 to 5 land behind the pref, default `false`,
+    and sub-PR 1 is core that nothing reads, so that `main` stays releasable while the lessons are built (`CONTRIBUTING.md`,
     "Unfinished features"). The sixth removes it and stops at ready for the maintainer, because
     it changes what every new user is shown first.
 21. **Later lessons are finished pull requests.** Lessons 9 to 11 and 12 to 14 each land as a
@@ -478,23 +478,24 @@ Written first and seen to fail.
 
 ## Delivery
 
-Sub-PRs 1 to 5 land behind `vimma.feature.tutor`; each is independently mergeable and tested.
+Sub-PRs 2 to 5 land behind `vimma.feature.tutor`, and sub-PR 1 adds only core that nothing reads;
+each is independently mergeable and tested.
 Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the other.
 
 1. **Core.** `tutor.ts` with the lesson table for lessons 1 to 8, the key fill, the checks and
    the tmux lines; the reading and writing of `vimma.tutor.done`'s value; the Vitest tests with
    the remapped and macOS snapshots. No UI and no pref yet, because nothing reads one before
    the command and the page.
-2. **The page and the command.** `vimma.feature.tutor`, the registration, `:tutor [N]`, `:tutorial` and the `tutor`
-   action, the contents list, lesson 1, progress, the theme, the roles for screen readers, the
+2. **The page and the command.** `vimma.feature.tutor`, the registration, `:tutor [N]`,
+   `:tutorial` and the `tutor` action, the contents list, lesson 1, progress, the theme, the roles for screen readers, the
    private-window and agent-workspace rules, and `state.tutor`. A keymap change (bindings docs,
    help snapshot, a screenshot of the key list) and a new privileged page (the security page,
    the tests that it cannot be linked or opened by an agent, a review by a fresh session).
 3. **The Vim half.** Lessons 2 to 4, with the answer to open question 3.
 4. **The tmux half, part 1.** Lessons 5 and 6: the first window state read from the host, with
    the answer to open question 2.
-5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1 and
-   screenshots of the split with the tutorial in its left pane.
+5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1, the
+   sentence of behaviour 24 that follows `[panes] layout`, and screenshots of the split with the tutorial in its left pane.
 6. **Turned on.** The lines on the setup page, the start page item, the `about:vimma` link, the
    guide section and "Features at a glance", the e2e scenarios with their baselines, the pref
    and its reads removed, the changelog line, and this spec `implemented`. It stops at ready
