@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global waitUntil, shownNoticeText -- from head.js */
+/* global waitUntil, shownNoticeText, shownPromptText -- from head.js */
 
 /* global PROVIDER -- from head_vimma_agent_model.js */
 /* global add_setup -- the harness */
@@ -246,13 +246,8 @@ add_task(async function test_the_picker_shows_a_keys_end_and_x_deletes_it_after_
     );
     hostChat().row = row();
     hostChat().deleteKey();
-    const rename = () => document.getElementById("vimma-rename");
-    await waitUntil(() => !!rename() && !rename()?.hidden, "x asks first");
-    Assert.equal(
-      rename()?.textContent?.trim(),
-      "Delete the API key of hosted? y/N",
-      "naming the provider",
-    );
+    await waitUntil(() => shownPromptText() !== "", "x asks first");
+    Assert.equal(shownPromptText(), "Delete the API key of hosted? y/N", "naming the provider");
     EventUtils.synthesizeKey("y");
     await waitUntil(() => shownNoticeText() === "agent: deleted the key of hosted", "y deletes it");
     Assert.equal(await AgentKeys.hint(hosted.name, hosted.endpoint), null, "no key is stored");

@@ -9,6 +9,7 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global DropTest -- from head_vimma_drop.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_drop.js", this);
@@ -23,7 +24,7 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 );
 
-const { WorkspaceStore, until, def, ww, openAt, runIn, nextTab, countOpens, loadedUrl } = DropTest;
+const { WorkspaceStore, def, ww, openAt, runIn, nextTab, countOpens, loadedUrl } = DropTest;
 
 /** @param {Record<string, string>[]} rules */
 const route = (rules) => WorkspaceRouter.setRoutes(resolveRoutes(rules));
@@ -36,7 +37,7 @@ add_task(async function setup() {
   work = /** @type {ContainedWorkspace} */ (
     WorkspaceStore.addWorkspace({ name: "drw-work", color: "blue", icon: "briefcase" })
   );
-  await until(
+  await waitUntil(
     () => ww().model.workspaces.some((w) => w.name === "drw-work"),
     "drw-work is in the window",
   );
@@ -77,12 +78,12 @@ add_task(async function drop_raises_another_window_only_when_this_one_has_no_mat
   near.updateLastAccessed(Date.now() - 60000);
 
   await runIn("drop example.com", start);
-  await until(() => gBrowser.selectedTab === near, "this window's match, in another workspace");
+  await waitUntil(() => gBrowser.selectedTab === near, "this window's match, in another workspace");
   Assert.equal(Services.focus.activeWindow, window, "this window stays in front");
 
   BrowserTestUtils.removeTab(near);
   await runIn("drop example.com", start);
-  await until(
+  await waitUntil(
     () => win2.gBrowser.selectedTab === far && Services.focus.activeWindow === win2,
     "with none here, the other window comes to the front on its tab",
   );
@@ -114,7 +115,7 @@ add_task(async function drop_in_the_private_workspace_stays_there() {
   const pstart = await openAt("https://example.org/?pstart", { win: priv });
   const pmatch = await openAt("https://example.com/?pmatch", { win: priv });
   await runIn("drop example.com", pstart);
-  await until(() => priv.gBrowser.selectedTab === pmatch, "the private tab is gone to");
+  await waitUntil(() => priv.gBrowser.selectedTab === pmatch, "the private tab is gone to");
   Assert.notEqual(gBrowser.selectedTab, mine, "not the normal window's");
 
   BrowserTestUtils.removeTab(pmatch);

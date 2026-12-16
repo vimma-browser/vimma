@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global focusContent, waitUntil, shownNoticeText, vimmaStateOf -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText, shownPromptText, vimmaStateOf -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -62,10 +62,7 @@ const hintShown = () => {
 };
 const segment = () =>
   document.querySelector('#vimma-statusbar [data-segment="agent"]')?.textContent ?? null;
-/** The rename prompt, or null while there is none. */
 /** @typedef {NonNullable<Document["commandDispatcher"]>} CommandDispatcher */
-const renamePrompt = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-rename"));
 
 async function setSwitches({ control = false, mcp = false }) {
   Services.prefs.setBoolPref(CONTROL, control);
@@ -249,10 +246,7 @@ add_task(async function test_a_count_and_a_grant_minutes_shown_in_the_status_bar
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("A", { shiftKey: true });
   await waitUntil(() => AgentGate.grants().length === 0, "ctrl+b shift+a ends the grant");
-  Assert.ok(
-    !renamePrompt() || /** @type {HTMLElement} */ (renamePrompt()).hidden,
-    "without a second question",
-  );
+  Assert.equal(shownPromptText(), "", "without a second question");
   await waitUntil(() => shownNoticeText() === "mcp: ended 1 agent grant", "and says so");
   await waitUntil(() => segment() === "◇ agent", "and the segment drops the minutes");
   EventUtils.synthesizeKey("b", { ctrlKey: true });

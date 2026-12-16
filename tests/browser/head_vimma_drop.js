@@ -8,6 +8,7 @@
 "use strict";
 
 /* exported DropTest */
+/* global vimmaStateOf, waitUntil -- from head.js */
 
 const DropTest = (() => {
   /** @type {VimmaModules["chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs"]["WorkspaceStore"]} */
@@ -18,9 +19,6 @@ const DropTest = (() => {
   const WindowWorkspaces = ChromeUtils.importESModule(
     "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
   ).WindowWorkspaces;
-
-  /** @param {() => unknown} cond @param {string} msg */
-  const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 50, 100);
 
   /** @param {string} name */
   const def = (name) =>
@@ -37,12 +35,17 @@ const DropTest = (() => {
       ww(win).model.workspaces.find((w) => w.id === ww(win).model.active)
     ).name;
 
-  /** @param {Window} [win] */
-  const noticeText = (win = window) =>
+  /**
+   * The notice's text, shown or hidden. A "nothing is said" check reads it after clearNotice, so
+   * that a notice given and hidden again before the check still counts as said.
+   * @param {Window} [win]
+   */
+  const noticeTextShownOrHidden = (win = window) =>
     win.document.getElementById("vimma-notice")?.textContent ?? "";
 
-  /** Forgets the last notice's text (a hidden notice keeps it). @param {Window} [win] */
+  /** Hides the notice and forgets its text (a hidden notice keeps it). @param {BrowserWindow} [win] */
   const clearNotice = (win = window) => {
+    vimmaStateOf(win).notice.hide();
     const el = win.document.getElementById("vimma-notice");
     if (el) el.textContent = "";
   };
@@ -70,10 +73,10 @@ const DropTest = (() => {
     const win = /** @type {BrowserWindow} */ (tab.ownerDocument.defaultView);
     win.gBrowser.selectedTab = tab;
     const browser = tab.linkedBrowser;
-    await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+    await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
     await SimpleTest.promiseFocus(win);
     await SimpleTest.promiseFocus(browser);
-    await until(() => win.document.activeElement === browser, "the page has focus");
+    await waitUntil(() => win.document.activeElement === browser, "the page has focus");
   }
 
   /**
@@ -119,7 +122,7 @@ const DropTest = (() => {
   /** The tab's page URL once it has loaded something other than about:blank. */
   async function loadedUrl(/** @type {MozTabbrowserTab} */ tab) {
     const browser = tab.linkedBrowser;
-    await until(
+    await waitUntil(
       () => browser.currentURI?.spec !== "about:blank" && !browser.webProgress?.isLoadingDocument,
       "the new tab has loaded its page",
     );
@@ -128,11 +131,10 @@ const DropTest = (() => {
 
   return {
     WorkspaceStore,
-    until,
     def,
     ww,
     activeName,
-    noticeText,
+    noticeTextShownOrHidden,
     clearNotice,
     openAt,
     focusTab,

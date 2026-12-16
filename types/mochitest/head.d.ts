@@ -998,12 +998,11 @@ declare class Client {
 
 declare const DropTest: {
   WorkspaceStore: any;
-  until: (cond: () => unknown, msg: string) => Promise<unknown>;
   def: (name: string) => ContainedWorkspace;
   ww: (win?: BrowserWindow) => LiveWorkspaces;
   activeName: (win?: BrowserWindow) => any;
-  noticeText: (win?: Window) => string;
-  clearNotice: (win?: Window) => void;
+  noticeTextShownOrHidden: (win?: Window) => string;
+  clearNotice: (win?: BrowserWindow) => void;
   openAt: (
     url: string,
     {
@@ -1212,7 +1211,6 @@ declare const OTHER_SITE: string;
 /** The iframe the fixture adds with `frame`: its fixed page on the other site. */
 declare const FRAME_URL: string;
 declare const GREP_ID = "vimma-grep";
-declare const NOTICE_ID = "vimma-notice";
 declare const OTHER_WS = "grepother";
 /** @returns {WorkspaceDefinition | undefined} */
 declare const def: (/** @type {string} */ name: string) => WorkspaceDefinition | undefined;
@@ -1236,7 +1234,6 @@ declare const texts: (win?: Window) => string[];
 declare const selectedRow: () => Element | null | undefined;
 declare const countText: () => string;
 declare const flagsText: () => string;
-declare const noticeText: () => string;
 /** The scope box: its title (on its border) and its lines, one per window. */
 /** @param {Window} [win] */
 declare const scopeTitle: (win?: Window) => string;
@@ -1256,8 +1253,6 @@ declare function closeTitled(title: string): Promise<void>;
 declare function closeWindowTitled(title: string): Promise<void>;
 /** @param {Window} win @param {number} n */
 declare function ctrlS(win?: Window, n?: number): void;
-/** @param {() => boolean} cond @param {string} msg */
-declare function until(cond: () => boolean, msg: string): Promise<boolean>;
 /**
  * A fixture tab in the current workspace, loaded, with its frames.
  * @param {Record<string, string | number>} params
@@ -1395,7 +1390,6 @@ declare const choiceNote: (doc: Document) => string;
 
 declare const WorkspaceDesync: {
   PAGE: string;
-  until: (cond: () => unknown, msg: string) => Promise<unknown>;
   system: () => nsIPrincipal;
   openWindow: () => Promise<BrowserWindow>;
   outOfStep: (win: BrowserWindow) => string[];

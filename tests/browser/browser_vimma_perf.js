@@ -95,7 +95,12 @@ registerCleanupFunction(async () => {
   Services.prefs.clearUserPref("browser.tabs.splitview.hasUsed");
 });
 
-/** @param {() => boolean} cond @param {string} msg */
+/**
+ * Not head.js's waitUntil: timePress polls with it inside the timed window, and its timer runs on
+ * the main thread that handles the key and paints, so another rate could shift the numbers
+ * against earlier runs.
+ * @param {() => boolean} cond @param {string} msg
+ */
 function until(cond, msg) {
   return TestUtils.waitForCondition(cond, msg, 20, 250);
 }

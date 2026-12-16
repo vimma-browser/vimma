@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
 const { ConfigHost } = ChromeUtils.importESModule(
@@ -49,11 +49,6 @@ const mirror = ConfigHost.bookmarksFile;
  * @typedef {{ guid: string, typeCode?: number, title?: string, uri?: string,
  *   children?: Node[] }} Node
  */
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
 
 let writes = 0;
 /**
@@ -103,7 +98,7 @@ async function folderContents(name) {
 async function untilFolder(name, expected, msg) {
   const want = JSON.stringify(expected);
   let last = "";
-  await until(async () => {
+  await waitUntil(async () => {
     last = JSON.stringify(await folderContents(name));
     return last === want;
   }, msg).catch((e) => {
@@ -113,11 +108,8 @@ async function untilFolder(name, expected, msg) {
   Assert.ok(true, msg);
 }
 
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 const promptEl = () => document.getElementById("vimma-rename");
 const promptOpen = () => !!promptEl() && !(/** @type {HTMLElement} */ (promptEl()).hidden);
-const promptText = () =>
-  promptEl()?.querySelector(".vimma-cmdline-prompt")?.textContent?.trim() ?? "";
 /** The status bar's error segment. */
 const errorSegment = () =>
   document.getElementById("vimma-statusbar")?.querySelector('[data-segment="error"]')
@@ -147,7 +139,7 @@ const startWorkspaces = new Set();
 async function restoreWorkspaces() {
   if (liveWorkspaces().model.active !== startWorkspace) {
     liveWorkspaces().switchTo({ id: startWorkspace });
-    await until(() => liveWorkspaces().model.active === startWorkspace, "the start workspace");
+    await waitUntil(() => liveWorkspaces().model.active === startWorkspace, "the start workspace");
   }
   for (const w of WorkspaceStore.definitions.workspaces.filter((d) => !startWorkspaces.has(d.id))) {
     await WorkspaceStore.deleteWorkspace(w.id, { confirmed: true });
@@ -189,15 +181,6 @@ function activeName() {
     (d) => d.id === liveWorkspaces().model.active,
   );
   return /** @type {{ name: string }} */ (def).name;
-}
-
-/** Runs `:line` in the selected tab. */
-async function runCommand(/** @type {string} */ line) {
-  await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 // The 5000-bookmark budget test loads and edits a large file, and the file holds many tasks.
@@ -302,7 +285,7 @@ add_task(async function inline_tables_mirror_and_bookmarks_toml_wins_with_a_warn
   await untilFolder("inline", ["a https://example.com/a"], "an inline table is mirrored");
   await writeFile('[bookmarks.inline]\n"b" = "https://example.com/b"');
   await untilFolder("inline", ["b https://example.com/b"], "bookmarks.toml is the file now");
-  await until(
+  await waitUntil(
     () => errorSegment().includes("bookmarks.inline ignored: bookmarks.toml is the bookmarks file"),
     "the inline table is ignored with a warning at its line",
   );
@@ -409,7 +392,7 @@ add_task(async function a_broken_file_pauses_both_ways_and_names_the_line() {
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"');
   await untilFolder("work", ["a https://example.com/a"], "loaded");
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "data:text/html,x"');
-  await until(
+  await waitUntil(
     () => errorSegment().includes("bookmarks.toml:3: data: URLs are never added to bookmarks"),
     "the status bar names the file and the line",
   );
@@ -430,7 +413,7 @@ add_task(async function a_broken_file_pauses_both_ways_and_names_the_line() {
   // Fixed: one run merges, and the file wins.
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"\n"c" = "https://example.com/c"');
   await untilFolder("work", ["a https://example.com/a", "c https://example.com/c"], "resumed");
-  await until(() => !errorSegment().includes("bookmarks.toml"), "the error is gone");
+  await waitUntil(() => !errorSegment().includes("bookmarks.toml"), "the error is gone");
   await reset();
 });
 
@@ -438,22 +421,25 @@ add_task(async function a_missing_file_pauses_and_forget_turns_the_mirror_off() 
   await writeFile('[bookmarks.work]\n"a" = "https://example.com/a"');
   await untilFolder("work", ["a https://example.com/a"], "loaded");
   await IOUtils.remove(bookmarksFile);
-  await until(
-    () => noticeText().includes("bookmarks.toml is missing; bookmarks paused"),
+  await waitUntil(
+    () => shownNoticeText().includes("bookmarks.toml is missing; bookmarks paused"),
     "a missing file pauses, with a notice",
   );
   Assert.deepEqual(await folderContents("work"), ["a https://example.com/a"], "nothing deleted");
   const folder = /** @type {Node} */ (await topFolder("work"));
   Assert.ok(await isMirrored(folder.guid), "the folder's keys still refuse");
-  await until(
+  await waitUntil(
     async () =>
       (await mirroredRefusalFor(null, folder.guid)) ===
       "bookmarks.toml is missing, so these bookmarks are paused: restore it, or :bookmarks forget",
     "and say why and the way out",
   );
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?forget`);
-  await runCommand("bookmarks forget");
-  await until(() => noticeText().includes("bookmarks.toml forgotten"), ":bookmarks forget says so");
+  await runCommandLine("bookmarks forget");
+  await waitUntil(
+    () => shownNoticeText().includes("bookmarks.toml forgotten"),
+    ":bookmarks forget says so",
+  );
   Assert.ok(!(await isMirrored(folder.guid)), "the mirror is off");
   Assert.deepEqual(await folderContents("work"), ["a https://example.com/a"], "Places keeps it");
   BrowserTestUtils.removeTab(tab);
@@ -468,8 +454,8 @@ add_task(async function a_missing_config_toml_holding_the_inline_tables_pauses()
   await ConfigHost.reload();
   await untilFolder("inline", ["a https://example.com/a"], "loaded");
   await IOUtils.remove(configFile);
-  await until(
-    () => noticeText().includes("config.toml is missing; bookmarks paused"),
+  await waitUntil(
+    () => shownNoticeText().includes("config.toml is missing; bookmarks paused"),
     "a missing config.toml pauses, with a notice",
   );
   await mirror.settledRuns();
@@ -492,24 +478,30 @@ const lines = (/** @type {number} */ n) =>
 
 add_task(async function a_large_deletion_asks_and_n_applies_nothing() {
   await writeFile(`[bookmarks.work]\n${lines(25)}`);
-  await until(async () => (await folderContents("work"))?.length === 25, "25 loaded");
+  await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
   await writeFile("[bookmarks.work]\n");
-  await until(
+  await waitUntil(
     () =>
       promptOpen() &&
-      promptText() === 'bookmarks.toml removes 25 bookmarks from "work": delete them? y/N',
+      shownPromptText() === 'bookmarks.toml removes 25 bookmarks from "work": delete them? y/N',
     "asked in the window",
   );
   await answer("n");
-  await until(() => noticeText().includes("not applied; bookmarks paused"), "n pauses, said");
+  await waitUntil(
+    () => shownNoticeText().includes("not applied; bookmarks paused"),
+    "n pauses, said",
+  );
   await mirror.settledRuns();
   Assert.equal((await folderContents("work"))?.length, 25, "nothing deleted");
   // Asked again after the file changes; y applies it.
   await writeFile("[bookmarks.work]\n# emptied on purpose");
-  await until(() => promptOpen(), "asked again for the new file");
+  await waitUntil(() => promptOpen(), "asked again for the new file");
   await answer("y");
   await untilFolder("work", [], "y deletes them");
-  await until(() => noticeText().includes('25 bookmarks removed from "work"'), "said how many");
+  await waitUntil(
+    () => shownNoticeText().includes('25 bookmarks removed from "work"'),
+    "said how many",
+  );
   await reset();
 });
 
@@ -517,15 +509,15 @@ add_task(
   async function an_unanswered_question_applies_nothing_after_its_time_and_blocks_no_config_edit() {
     await SpecialPowers.pushPrefEnv({ set: [["vimma.bookmarks.askMs", 1000]] });
     await writeFile(`[bookmarks.work]\n${lines(22)}`);
-    await until(async () => (await folderContents("work"))?.length === 22, "loaded");
+    await waitUntil(async () => (await folderContents("work"))?.length === 22, "loaded");
     await writeFile("[bookmarks.work]\n");
-    await until(() => promptOpen(), "asked");
+    await waitUntil(() => promptOpen(), "asked");
     // The question waits outside every queue: config.toml still reads and applies.
     await IOUtils.writeUTF8(configFile, 'schema = 2\n[bookmarks]\nroot = "toolbar"\n');
     await ConfigHost.reload();
     Assert.equal(ConfigHost.config?.bookmarks.root, "toolbar", "config.toml applied meanwhile");
-    await until(() => !promptOpen(), "the question closes unanswered");
-    await until(() => noticeText().includes("not applied"), "said");
+    await waitUntil(() => !promptOpen(), "the question closes unanswered");
+    await waitUntil(() => shownNoticeText().includes("not applied"), "said");
     Assert.equal((await folderContents("work"))?.length, 22, "nothing deleted");
     await SpecialPowers.popPrefEnv();
     await reset();
@@ -534,11 +526,14 @@ add_task(
 
 add_task(async function a_small_deletion_from_the_file_says_how_many() {
   await writeFile(`[bookmarks.work]\n${lines(10)}`);
-  await until(async () => (await folderContents("work"))?.length === 10, "loaded");
+  await waitUntil(async () => (await folderContents("work"))?.length === 10, "loaded");
   await writeFile(`[bookmarks.work]\n${lines(7)}`);
-  await until(async () => (await folderContents("work"))?.length === 7, "applied without asking");
-  await until(
-    () => noticeText().includes('bookmarks.toml: 3 bookmarks removed from "work"'),
+  await waitUntil(
+    async () => (await folderContents("work"))?.length === 7,
+    "applied without asking",
+  );
+  await waitUntil(
+    () => shownNoticeText().includes('bookmarks.toml: 3 bookmarks removed from "work"'),
     "said how many",
   );
   await reset();
@@ -560,22 +555,22 @@ add_task(async function a_table_over_a_folder_with_bookmarks_asks_under_write_ba
     });
   }
   await writeFile('[bookmarks.work]\n"keep" = "https://example.com/keep"');
-  await until(
+  await waitUntil(
     () =>
       promptOpen() &&
-      promptText() ===
+      shownPromptText() ===
         'bookmarks.toml takes over "work": delete its 1 bookmark the file lacks? y/N',
     "asked before deleting even one",
   );
   await answer("KEY_Escape");
-  await until(() => !promptOpen(), "Esc says no");
+  await waitUntil(() => !promptOpen(), "Esc says no");
   Assert.deepEqual(
     await folderContents("work"),
     ["keep https://example.com/keep", "mine https://example.com/mine"],
     "nothing deleted",
   );
   await writeFile('[bookmarks.work]\n"keep" = "https://example.com/keep"\n# yes now');
-  await until(() => promptOpen(), "asked again");
+  await waitUntil(() => promptOpen(), "asked again");
   await answer("y");
   await untilFolder("work", ["keep https://example.com/keep"], "taken over");
   Assert.equal((await topFolder("work"))?.guid, folder.guid, "the same folder, adopted");
@@ -601,7 +596,7 @@ add_task(async function a_table_over_a_folder_with_bookmarks_writes_them_into_th
   }
   const text = '[bookmarks.work]\n"keep" = "https://example.com/keep0"\n';
   await IOUtils.writeUTF8(bookmarksFile, text);
-  await until(
+  await waitUntil(
     async () => (await IOUtils.readUTF8(bookmarksFile)) !== text,
     "the folder's other bookmarks written to the file",
   );
@@ -626,7 +621,7 @@ add_task(async function a_table_over_a_folder_with_bookmarks_writes_them_into_th
     "every bookmark kept, by guid",
   );
   Assert.ok(!promptOpen(), "nothing asked");
-  await until(() => noticeText().includes('2 bookmarks of "work" written to'), "said");
+  await waitUntil(() => shownNoticeText().includes('2 bookmarks of "work" written to'), "said");
   await reset();
 });
 
@@ -651,9 +646,9 @@ add_task(async function write_back_none_refuses_vimma_keys_and_puts_library_chan
   );
   await PlacesUtils.bookmarks.update({ guid: a.guid, title: "renamed" });
   await untilFolder(name, ["a https://example.com/a"], "put back from the file");
-  await until(
+  await waitUntil(
     () =>
-      noticeText().includes(
+      shownNoticeText().includes(
         `bookmarks.toml: Firefox change to ${JSON.stringify(name)} put back (write_back = "none")`,
       ),
     "said once for the burst, with the setting",
@@ -661,9 +656,9 @@ add_task(async function write_back_none_refuses_vimma_keys_and_puts_library_chan
 
   // Vimma's keys refuse in the mirrored folder.
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?quickadd`);
-  await runCommand("bookmark docs/page");
-  await until(
-    () => noticeText().includes('bookmarks.toml is read-only (write_back = "none")'),
+  await runCommandLine("bookmark docs/page");
+  await waitUntil(
+    () => shownNoticeText().includes('bookmarks.toml is read-only (write_back = "none")'),
     ":bookmark refuses",
   );
   Assert.deepEqual(await folderContents(name), ["a https://example.com/a"], "nothing added");
@@ -680,9 +675,9 @@ add_task(async function a_renamed_moved_or_deleted_workspace_folder_is_put_back(
   await untilFolder(name, ["a https://example.com/a"], "loaded");
   const guid = /** @type {Node} */ (await topFolder(name)).guid;
   await PlacesUtils.bookmarks.update({ guid, title: "job" });
-  await until(async () => (await topFolder(name))?.guid === guid, "renamed back");
+  await waitUntil(async () => (await topFolder(name))?.guid === guid, "renamed back");
   await PlacesUtils.bookmarks.update({ guid, parentGuid: menuGuid, index: 0 });
-  await until(async () => (await topFolder(name))?.guid === guid, "moved back to the toolbar");
+  await waitUntil(async () => (await topFolder(name))?.guid === guid, "moved back to the toolbar");
   await PlacesUtils.bookmarks.remove(guid);
   await untilFolder(name, ["a https://example.com/a"], "deleted: made again from the file");
   await reset();
@@ -720,7 +715,7 @@ add_task(async function a_library_change_during_an_apply_is_handled_by_the_closi
   };
   race.start();
   race.configRead(null);
-  await until(() => race.ready, "started");
+  await waitUntil(() => race.ready, "started");
   await race.settledRuns();
   Assert.deepEqual(
     await folderContents("race"),
@@ -775,7 +770,7 @@ add_task(
     await new Promise((r) => setTimeout(r, 300));
     Assert.ok(!boot.ready, "and for config.toml's first read, which may hold inline tables");
     boot.configRead(null);
-    await until(() => boot.ready, "started");
+    await waitUntil(() => boot.ready, "started");
     await boot.settledRuns();
     // A folder the base never held, even one a restored backup brought, is never emptied
     // without a question.
@@ -832,8 +827,9 @@ add_task(async function javascript_lines_wait_for_bookmarklets_and_data_lines_ne
     '[bookmarks.work]\n"run" = "javascript:void(1)"\n"page" = "https://example.com/"',
   );
   await untilFolder("work", ["page https://example.com/"], "the bookmarklet is not added");
-  await until(
-    () => noticeText().includes('bookmarks.toml:2: bookmarklet not added (bookmarklets = "none")'),
+  await waitUntil(
+    () =>
+      shownNoticeText().includes('bookmarks.toml:2: bookmarklet not added (bookmarklets = "none")'),
     "said once, with its line",
   );
   await IOUtils.writeUTF8(configFile, 'schema = 2\n[bookmarks]\nbookmarklets = "user"\n');
@@ -844,7 +840,7 @@ add_task(async function javascript_lines_wait_for_bookmarklets_and_data_lines_ne
     "added once bookmarklets are allowed",
   );
   await writeFile('[bookmarks.work]\n"d" = "data:text/html,<b>x</b>"');
-  await until(() => errorSegment().includes("data: URLs are never added"), "data: is an error");
+  await waitUntil(() => errorSegment().includes("data: URLs are never added"), "data: is an error");
   Assert.deepEqual(
     await folderContents("work"),
     ["run javascript:void(1)", "page https://example.com/"],
@@ -937,8 +933,8 @@ const workspaceNamed = (/** @type {string} */ name) =>
 
 /** `:wsnew name`, switched to. */
 async function newWorkspace(/** @type {string} */ name) {
-  await runCommand(`wsnew ${name}`);
-  await until(
+  await runCommandLine(`wsnew ${name}`);
+  await waitUntil(
     () => WindowWorkspaces.get(window)?.model?.active === workspaceNamed(name)?.id,
     `created and switched to ${name}`,
   );
@@ -951,7 +947,7 @@ add_task(async function the_panel_and_the_move_rename_prompt_refuse_under_write_
   const folder = /** @type {Node} */ (await topFolder("work"));
   // Places shows the folder before the run ends and tells the keys it is mirrored
   // (BookmarksFile.follow after saveBase): checked earlier, the keys would not refuse yet.
-  await until(() => isMirrored(folder.guid), "the keys know the folder is mirrored");
+  await waitUntil(() => isMirrored(folder.guid), "the keys know the folder is mirrored");
   const tree = /** @type {Node} */ (await PlacesUtils.promiseBookmarksTree(folder.guid));
   const docs = /** @type {Node} */ (tree.children?.[0]);
   const a = /** @type {Node} */ (docs.children?.[0]);
@@ -982,7 +978,7 @@ add_task(async function the_panel_and_the_move_rename_prompt_refuse_under_write_
       /** @type {Parameters<typeof runBookmarkEffect>[1]} */ (effect),
     );
   }
-  await until(() => said.length === 5, "a, A, r, m and d each refused");
+  await waitUntil(() => said.length === 5, "a, A, r, m and d each refused");
   Assert.ok(
     said.every((t) => t === 'bookmarks.toml is read-only (write_back = "none")'),
     "with the read-only refusal",
@@ -992,10 +988,11 @@ add_task(async function the_panel_and_the_move_rename_prompt_refuse_under_write_
   // The move/rename prompt of a page already bookmarked there.
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?mirrored`);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   prefix("a");
-  await until(
-    () => noticeText().includes("already bookmarked:") && noticeText().includes("read-only"),
+  await waitUntil(
+    () =>
+      shownNoticeText().includes("already bookmarked:") && shownNoticeText().includes("read-only"),
     "already bookmarked, and read-only",
   );
   Assert.ok(!promptOpen(), "no move/rename prompt");
@@ -1010,8 +1007,8 @@ add_task(async function wsrename_and_wsdelete_keep_a_mirrored_folder_under_write
   await writeFile('[bookmarks.filed]\n"a" = "https://example.com/a"');
   await untilFolder("filed", ["a https://example.com/a"], "the workspace's folder is mirrored");
   const guid = /** @type {Node} */ (await topFolder("filed")).guid;
-  await runCommand("wsrename kept");
-  await until(() => !!workspaceNamed("kept"), "renamed");
+  await runCommandLine("wsrename kept");
+  await waitUntil(() => !!workspaceNamed("kept"), "renamed");
   await new Promise((r) => setTimeout(r, 500));
   await mirror.settledRuns();
   Assert.equal(
@@ -1019,11 +1016,11 @@ add_task(async function wsrename_and_wsdelete_keep_a_mirrored_folder_under_write
     "filed",
     "the folder keeps the table's name",
   );
-  await runCommand("wsdelete kept");
-  await until(() => promptOpen(), "asked to close it");
+  await runCommandLine("wsdelete kept");
+  await waitUntil(() => promptOpen(), "asked to close it");
   EventUtils.synthesizeKey("y");
-  await until(
-    () => noticeText().includes("bookmarks.toml keeps its bookmarks"),
+  await waitUntil(
+    () => shownNoticeText().includes("bookmarks.toml keeps its bookmarks"),
     "closed without the bookmarks question",
   );
   Assert.deepEqual(await folderContents("filed"), ["a https://example.com/a"], "the folder stays");
@@ -1050,14 +1047,14 @@ add_task(async function wsdelete_offers_no_move_into_a_mirrored_folder_under_wri
     url: "https://example.com/l",
     title: "l",
   });
-  await runCommand("wsdelete leaving");
-  await until(() => promptOpen(), "asked to close it");
+  await runCommandLine("wsdelete leaving");
+  await waitUntil(() => promptOpen(), "asked to close it");
   EventUtils.synthesizeKey("y");
-  await until(
-    () => promptOpen() && promptText().includes("k keep the folder"),
+  await waitUntil(
+    () => promptOpen() && shownPromptText().includes("k keep the folder"),
     "asked about its bookmarks",
   );
-  Assert.ok(!promptText().includes("m move"), "no move into the mirrored folder");
+  Assert.ok(!shownPromptText().includes("m move"), "no move into the mirrored folder");
   EventUtils.synthesizeKey("KEY_Escape");
   BrowserTestUtils.removeTab(tab);
   await reset();
@@ -1065,18 +1062,18 @@ add_task(async function wsdelete_offers_no_move_into_a_mirrored_folder_under_wri
 
 add_task(async function the_question_waits_for_the_command_line_and_ignores_an_early_key() {
   await writeFile(`[bookmarks.work]\n${lines(25)}`);
-  await until(async () => (await folderContents("work"))?.length === 25, "25 loaded");
+  await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?busy`);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   EventUtils.synthesizeKey(":", { shiftKey: true });
-  await until(() => VimmaHost.promptBusy(window), "the command line is open");
+  await waitUntil(() => VimmaHost.promptBusy(window), "the command line is open");
   await writeFile("[bookmarks.work]\n");
   await new Promise((r) => setTimeout(r, 1000));
   Assert.ok(!promptOpen(), "the question does not replace the command line");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(
-    () => promptOpen() && promptText().startsWith("bookmarks.toml removes 25 bookmarks"),
+  await waitUntil(
+    () => promptOpen() && shownPromptText().startsWith("bookmarks.toml removes 25 bookmarks"),
     "asked once the command line closed",
   );
   EventUtils.synthesizeKey("y");
@@ -1089,7 +1086,7 @@ add_task(async function the_question_waits_for_the_command_line_and_ignores_an_e
     () => {},
     () => {},
   );
-  await until(() => noticeText().includes("not applied"), "replaced, it counts as no");
+  await waitUntil(() => shownNoticeText().includes("not applied"), "replaced, it counts as no");
   EventUtils.synthesizeKey("KEY_Escape");
   await mirror.settledRuns();
   Assert.equal((await folderContents("work"))?.length, 25, "nothing deleted");
@@ -1120,7 +1117,7 @@ add_task(async function bookmarks_forget_lasts_across_a_restart_until_the_file_c
   const first = make();
   first.start();
   first.configRead(null);
-  await until(() => first.ready, "started");
+  await waitUntil(() => first.ready, "started");
   await first.settledRuns();
   await untilFolder("again", ["a https://example.com/a"], "mirrored");
   await first.forget();
@@ -1135,7 +1132,7 @@ add_task(async function bookmarks_forget_lasts_across_a_restart_until_the_file_c
   const second = make();
   second.start();
   second.configRead(null);
-  await until(() => second.ready, "restarted");
+  await waitUntil(() => second.ready, "restarted");
   await second.tick(true);
   await second.settledRuns();
   Assert.deepEqual(
@@ -1163,7 +1160,7 @@ add_task(async function bookmarks_forget_lasts_across_a_restart_until_the_file_c
 
 add_task(async function the_question_waits_while_a_page_field_has_focus() {
   await writeFile(`[bookmarks.work]\n${lines(25)}`);
-  await until(async () => (await folderContents("work"))?.length === 25, "25 loaded");
+  await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
   const fieldPage =
     getRootDirectory(gTestPath).replace("chrome://mochitests/content", "https://example.com") +
     "file_vimma_insert_scroll.html";
@@ -1172,14 +1169,16 @@ add_task(async function the_question_waits_while_a_page_field_has_focus() {
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     /** @type {HTMLInputElement} */ (content.document.getElementById("text")).focus();
   });
-  await until(() => VimmaHost.status(window).mode === "insert", "typing in the page");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "typing in the page");
   await writeFile("[bookmarks.work]\n");
   await new Promise((r) => setTimeout(r, 1500));
   Assert.ok(!promptOpen(), "the question does not take the keys from a page field");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => promptOpen(), "asked once the field is left");
+  await waitUntil(() => promptOpen(), "asked once the field is left");
+  // An earlier task's notice said "not applied" too.
+  vimmaStateOf(window).notice.hide();
   await answer("n");
-  await until(() => noticeText().includes("not applied"), "n applies nothing");
+  await waitUntil(() => shownNoticeText().includes("not applied"), "n applies nothing");
   BrowserTestUtils.removeTab(tab);
   await reset();
 });
@@ -1202,8 +1201,8 @@ add_task(async function quick_add_writes_the_file_first_and_keeps_its_comments()
     "loaded",
   );
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?quickadd`);
-  await runCommand("bookmark docs/page");
-  await until(() => noticeText().includes("bookmarked: docs/page"), "bookmarked, said");
+  await runCommandLine("bookmark docs/page");
+  await waitUntil(() => shownNoticeText().includes("bookmarked: docs/page"), "bookmarked, said");
   Assert.equal(
     await IOUtils.readUTF8(bookmarksFile),
     text.replace("# first\n", '# first\n"docs/page" = "https://example.com/?quickadd"\n'),
@@ -1238,9 +1237,12 @@ add_task(async function a_duplicate_title_is_written_with_2_and_renamed_in_place
   );
   await untilFolder(name, ["page https://example.com/first"], "loaded");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?dup`);
-  await runCommand("bookmark page");
-  await until(() => noticeText().includes("bookmarked: page (2)"), "said with its new name");
-  Assert.ok(noticeText().includes('"page" is taken there'), "and why");
+  await runCommandLine("bookmark page");
+  await waitUntil(
+    () => shownNoticeText().includes("bookmarked: page (2)"),
+    "said with its new name",
+  );
+  Assert.ok(shownNoticeText().includes('"page" is taken there'), "and why");
   Assert.ok(
     (await IOUtils.readUTF8(bookmarksFile)).includes('"page (2)" = "https://example.com/?dup"'),
     "written as page (2)",
@@ -1295,13 +1297,13 @@ add_task(async function panel_rename_move_delete_write_the_file() {
   };
   const file = () => IOUtils.readUTF8(bookmarksFile);
   run({ type: "rename", guid: a.guid, title: "a" }, "alpha");
-  await until(async () => (await file()).includes('"docs/alpha"'), "r renames the line");
+  await waitUntil(async () => (await file()).includes('"docs/alpha"'), "r renames the line");
   run({ type: "move", guid: b.guid, from: folder.guid }, "docs/");
-  await until(async () => (await file()).includes('"docs/b"'), "m moves the line");
+  await waitUntil(async () => (await file()).includes('"docs/b"'), "m moves the line");
   run({ type: "add_folder", folder: docs.guid }, "later");
-  await until(async () => (await file()).includes('"docs/later/" = ""'), "A makes a folder");
+  await waitUntil(async () => (await file()).includes('"docs/later/" = ""'), "A makes a folder");
   run({ type: "delete", guid: a.guid, kind: "bookmark", title: "alpha", count: 0 });
-  await until(async () => !(await file()).includes("alpha"), "d removes the line");
+  await waitUntil(async () => !(await file()).includes("alpha"), "d removes the line");
   Assert.equal(
     await file(),
     `${header}\n"docs/b" = "https://example.com/b"\n"docs/later/" = ""\n`,
@@ -1331,13 +1333,16 @@ add_task(async function move_rename_prompt_of_a_bookmarked_page_writes_the_file(
   const guid = (await PlacesUtils.bookmarks.fetch({ url: `${PAGE}?mirrored` }))?.guid;
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?mirrored`);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   prefix("a");
-  await until(() => promptOpen() && promptText() === "move/rename:", "the move/rename prompt");
+  await waitUntil(
+    () => promptOpen() && shownPromptText() === "move/rename:",
+    "the move/rename prompt",
+  );
   const input = /** @type {HTMLInputElement} */ (promptEl()?.querySelector("input"));
   input.value = "docs/renamed";
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().includes("bookmarked: docs/renamed"), "said");
+  await waitUntil(() => shownNoticeText().includes("bookmarked: docs/renamed"), "said");
   Assert.equal(
     await IOUtils.readUTF8(bookmarksFile),
     `[bookmarks.${JSON.stringify(name)}]\n"docs/renamed" = "https://example.com/?mirrored"\n`,
@@ -1359,8 +1364,8 @@ add_task(async function wsrename_renames_the_table_header_and_wsdelete_d_removes
   );
   await untilFolder("filed", ["a https://example.com/a"], "the workspace's folder is mirrored");
   const guid = /** @type {Node} */ (await topFolder("filed")).guid;
-  await runCommand("wsrename kept");
-  await until(
+  await runCommandLine("wsrename kept");
+  await waitUntil(
     async () => (await IOUtils.readUTF8(bookmarksFile)).includes("[bookmarks.kept]"),
     "the header renamed",
   );
@@ -1369,14 +1374,17 @@ add_task(async function wsrename_renames_the_table_header_and_wsdelete_d_removes
     '# team\n[bookmarks.kept]  # mine\n"a" = "https://example.com/a"\n',
     "its comment kept",
   );
-  await until(async () => (await topFolder("kept"))?.guid === guid, "the same folder, renamed");
-  await runCommand("wsdelete kept");
-  await until(() => promptOpen(), "asked to close it");
+  await waitUntil(async () => (await topFolder("kept"))?.guid === guid, "the same folder, renamed");
+  await runCommandLine("wsdelete kept");
+  await waitUntil(() => promptOpen(), "asked to close it");
   EventUtils.synthesizeKey("y");
-  await until(() => promptOpen() && promptText().includes("d delete"), "asked about its bookmarks");
+  await waitUntil(
+    () => promptOpen() && shownPromptText().includes("d delete"),
+    "asked about its bookmarks",
+  );
   EventUtils.synthesizeKey("d");
-  await until(() => noticeText().includes("deleted its 1 bookmark"), "said").catch((e) => {
-    Assert.equal(noticeText(), 'closed "kept" and deleted its 1 bookmark', "the notice");
+  await waitUntil(() => shownNoticeText().includes("deleted its 1 bookmark"), "said").catch((e) => {
+    Assert.equal(shownNoticeText(), 'closed "kept" and deleted its 1 bookmark', "the notice");
     throw e;
   });
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), "# team\n", "the table gone from the file");
@@ -1398,12 +1406,15 @@ add_task(async function wsdelete_m_moves_the_table_lines_into_the_other_table() 
   );
   await untilFolder("leaving", ["l https://example.com/l"], "both mirrored");
   const moved = (await PlacesUtils.bookmarks.fetch({ url: "https://example.com/l" }))?.guid;
-  await runCommand("wsdelete leaving");
-  await until(() => promptOpen(), "asked to close it");
+  await runCommandLine("wsdelete leaving");
+  await waitUntil(() => promptOpen(), "asked to close it");
   EventUtils.synthesizeKey("y");
-  await until(() => promptOpen() && promptText().includes("m move"), "m is offered");
+  await waitUntil(() => promptOpen() && shownPromptText().includes("m move"), "m is offered");
   EventUtils.synthesizeKey("m");
-  await until(() => noticeText().includes(`moved its 1 bookmark to "${firstName}"`), "said");
+  await waitUntil(
+    () => shownNoticeText().includes(`moved its 1 bookmark to "${firstName}"`),
+    "said",
+  );
   Assert.equal(
     await IOUtils.readUTF8(bookmarksFile),
     `${head}\n"l" = "https://example.com/mine"\n"l (2)" = "https://example.com/l"\n\n`,
@@ -1444,11 +1455,11 @@ add_task(async function a_bookmark_put_back_three_times_pauses_its_table() {
     });
     await untilFolder("work", ["a https://example.com/a"], `put back, time ${i}`);
   }
-  await until(
-    () => noticeText().includes('"work" put back 3 times in 10 minutes; paused both ways'),
+  await waitUntil(
+    () => shownNoticeText().includes('"work" put back 3 times in 10 minutes; paused both ways'),
     "the notice says so",
   );
-  await until(() => errorSegment().includes("paused both ways"), "and the status bar keeps it");
+  await waitUntil(() => errorSegment().includes("paused both ways"), "and the status bar keeps it");
   // Paused: a fourth change stays, and the file is not edited for it.
   await PlacesUtils.bookmarks.update({ guid: a, title: "sync 4" });
   await new Promise((r) => setTimeout(r, 800));
@@ -1467,7 +1478,7 @@ add_task(async function a_bookmark_put_back_three_times_pauses_its_table() {
     '[bookmarks.work]\n"a" = "https://example.com/a"\n\n[bookmarks.home]\n"h" = "https://example.com/h"',
   );
   await untilFolder("work", ["a https://example.com/a"], "put back once the file changes");
-  await until(() => !errorSegment().includes("paused both ways"), "the status bar line goes");
+  await waitUntil(() => !errorSegment().includes("paused both ways"), "the status bar line goes");
   await reset();
 });
 
@@ -1504,7 +1515,7 @@ add_task(async function a_put_back_by_the_closing_compare_counts_for_the_loop_gu
   };
   loop.start();
   loop.configRead(null, "none", "vimma");
-  await until(() => loop.ready, "started");
+  await waitUntil(() => loop.ready, "started");
   await loop.settledRuns();
   await untilFolder("loop", ["a https://example.com/a"], "loaded");
   a = /** @type {string} */ (
@@ -1513,14 +1524,14 @@ add_task(async function a_put_back_by_the_closing_compare_counts_for_the_loop_gu
   armed = true;
   const sync = PlacesUtils.bookmarks.SOURCES.SYNC;
   await PlacesUtils.bookmarks.update({ guid: a, title: "sync 1", source: sync });
-  await until(() => !armed, "the second change landed during the put-back's run");
+  await waitUntil(() => !armed, "the second change landed during the put-back's run");
   await untilFolder("loop", ["a https://example.com/a"], "both put back");
   // The second change's own burst finds nothing left to put back.
   await new Promise((r) => setTimeout(r, 400));
   await loop.settledRuns();
   await PlacesUtils.bookmarks.update({ guid: a, title: "sync 3", source: sync });
   await untilFolder("loop", ["a https://example.com/a"], "put back, time 3");
-  await until(
+  await waitUntil(
     () => said.some((s) => s.includes('"loop" put back 3 times in 10 minutes; paused both ways')),
     "the third put-back pauses the table",
   );
@@ -1558,7 +1569,7 @@ add_task(async function a_put_back_whose_first_apply_failed_counts_once_for_the_
   };
   loop.start();
   loop.configRead(null, "none", "vimma");
-  await until(() => loop.ready, "started");
+  await waitUntil(() => loop.ready, "started");
   await loop.settledRuns();
   await untilFolder("retry", ["a https://example.com/a"], "loaded");
   const a = /** @type {string} */ (
@@ -1567,7 +1578,7 @@ add_task(async function a_put_back_whose_first_apply_failed_counts_once_for_the_
   const sync = PlacesUtils.bookmarks.SOURCES.SYNC;
   fail = true;
   await PlacesUtils.bookmarks.update({ guid: a, title: "sync 1", source: sync });
-  await until(() => !fail, "the put-back's first apply failed");
+  await waitUntil(() => !fail, "the put-back's first apply failed");
   await untilFolder("retry", ["a https://example.com/a"], "put back by the retry");
   await loop.settledRuns();
   await PlacesUtils.bookmarks.update({ guid: a, title: "sync 2", source: sync });
@@ -1576,7 +1587,7 @@ add_task(async function a_put_back_whose_first_apply_failed_counts_once_for_the_
   Assert.ok(!said.some((s) => s.includes("paused")), "two put-backs do not pause the table");
   await PlacesUtils.bookmarks.update({ guid: a, title: "sync 3", source: sync });
   await untilFolder("retry", ["a https://example.com/a"], "put back, time 3");
-  await until(
+  await waitUntil(
     () => said.some((s) => s.includes('"retry" put back 3 times in 10 minutes; paused both ways')),
     "the third put-back pauses the table",
   );
@@ -1657,7 +1668,7 @@ add_task(async function a_key_during_the_apply_that_makes_a_folder_is_refused() 
     await writeFile('[bookmarks.fresh]\n"a" = "https://example.com/a"');
     // The notification itself is waited for, not the folder in the database: insertTree commits,
     // then reads the new items back before it notifies, so a poll can find the folder first.
-    await until(() => answers.length > 0, "Places notifies the new folder");
+    await waitUntil(() => answers.length > 0, "Places notifies the new folder");
     await untilFolder("fresh", ["a https://example.com/a"], "the new folder is made");
   } finally {
     PlacesUtils.observers.removeListener(["bookmark-added"], listener);
@@ -1804,7 +1815,7 @@ add_task(async function a_dangling_link_or_a_fifo_is_never_replaced() {
   for (const make of ["link", "fifo"]) {
     await IOUtils.writeUTF8(bookmarksFile, text);
     await untilFolder(name, ["a https://example.com/a"], "loaded");
-    await until(
+    await waitUntil(
       async () => isMirrored(/** @type {Node} */ (await topFolder(name)).guid),
       "mirrored again",
     );

@@ -9,6 +9,7 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
 /* global DropTest -- from head_vimma_drop.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_drop.js", this);
@@ -17,8 +18,17 @@ const { VimmaHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/VimmaHost.sys.mjs",
 );
 
-const { until, def, ww, noticeText, clearNotice, openAt, runIn, nextTab, countOpens, loadedUrl } =
-  DropTest;
+const {
+  def,
+  ww,
+  noticeTextShownOrHidden,
+  clearNotice,
+  openAt,
+  runIn,
+  nextTab,
+  countOpens,
+  loadedUrl,
+} = DropTest;
 const { toolbarGuid, unfiledGuid } = PlacesUtils.bookmarks;
 
 const PICKER = "vimma-bookmark-picker";
@@ -63,7 +73,7 @@ async function saysAndOpensNothing(line, tab, text) {
   clearNotice();
   const opens = countOpens();
   await runIn(line, tab);
-  await until(() => noticeText() === text, `"${line}" says ${text}`);
+  await waitUntil(() => shownNoticeText() === text, `"${line}" says ${text}`);
   opens.stop();
   Assert.equal(opens.count, 0, `"${line}" opens nothing`);
   Assert.equal(gBrowser.selectedTab, tab, "and stays on the tab");
@@ -107,10 +117,13 @@ add_task(async function drop_by_bookmark_title_goes_to_its_tab_or_opens_it() {
   const shop = await inMain("https://example.com/shop/item?id=7");
   const count = gBrowser.tabs.length;
   await runIn("drop shop", here);
-  await until(() => gBrowser.selectedTab === shop, "the tab on the bookmark's site is selected");
+  await waitUntil(
+    () => gBrowser.selectedTab === shop,
+    "the tab on the bookmark's site is selected",
+  );
   Assert.equal(gBrowser.tabs.length, count, "no tab opens");
   Assert.equal(shop.linkedBrowser.currentURI.spec, "https://example.com/shop/item?id=7", "as is");
-  Assert.equal(noticeText(), "", "nothing is said");
+  Assert.equal(noticeTextShownOrHidden(), "", "nothing is said");
 
   // A miss opens the bookmark's whole URL, query included.
   BrowserTestUtils.removeTab(shop);
@@ -123,7 +136,7 @@ add_task(async function drop_by_bookmark_title_goes_to_its_tab_or_opens_it() {
   // A title with a space is quoted, as in a binding.
   const team = await inMain("https://example.com/team/");
   await runIn("drop 'Team pages'", here);
-  await until(() => gBrowser.selectedTab === team, "a quoted title goes to its tab");
+  await waitUntil(() => gBrowser.selectedTab === team, "a quoted title goes to its tab");
   tidy();
 });
 
@@ -133,7 +146,7 @@ add_task(async function drop_by_bookmark_title_ignores_the_query_and_fragment() 
   await inMain("https://example.com/mail/u/1/#inbox");
   const opens = countOpens();
   await runIn("drop mail", here);
-  await until(() => gBrowser.selectedTab === mail, "the mail tab on another view is selected");
+  await waitUntil(() => gBrowser.selectedTab === mail, "the mail tab on another view is selected");
   opens.stop();
   Assert.equal(opens.count, 0, "no second mail tab opens");
   tidy();
@@ -145,15 +158,15 @@ add_task(async function drop_with_a_shared_title_opens_the_bookmark_picker() {
   const b = await inMain("https://example.org/twin-b#y");
   gBrowser.selectedTab = here;
   await runIn("drop TWIN", here);
-  await until(pickerOpen, "the bookmark picker opens");
+  await waitUntil(pickerOpen, "the bookmark picker opens");
   Assert.equal(pickerQuery(), "/TWIN", "with the title as its query");
   Assert.equal(pickerRows().length, 2, "both bookmarks titled twin");
   // "twin" (lower case) is the example.org bookmark, "Twin" the example.com one.
   const want = rowTitle(selectedRow()) === "twin" ? b : a;
   const opens = countOpens();
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !pickerOpen(), "Enter closes the picker");
-  await until(() => gBrowser.selectedTab === want, "and drops to the chosen bookmark's tab");
+  await waitUntil(() => !pickerOpen(), "Enter closes the picker");
+  await waitUntil(() => gBrowser.selectedTab === want, "and drops to the chosen bookmark's tab");
   opens.stop();
   Assert.equal(opens.count, 0, "nothing opens");
 
@@ -171,7 +184,7 @@ add_task(async function drop_with_a_shared_title_opens_the_bookmark_picker() {
 add_task(async function drop_refuses_a_picked_bookmark_that_changed() {
   const here = await start();
   await runIn("drop twin", here);
-  await until(pickerOpen, "the picker opens");
+  await waitUntil(pickerOpen, "the picker opens");
   const bm = /** @type {{ guid: string }} */ (
     await PlacesUtils.bookmarks.fetch({ url: "https://example.com/twin-a" })
   );
@@ -183,8 +196,8 @@ add_task(async function drop_refuses_a_picked_bookmark_that_changed() {
   clearNotice();
   const opens = countOpens();
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(
-    () => noticeText() === "bookmark: it changed since it was listed: pick it again",
+  await waitUntil(
+    () => shownNoticeText() === "bookmark: it changed since it was listed: pick it again",
     "Enter on a changed bookmark is refused",
   );
   opens.stop();
@@ -201,11 +214,11 @@ add_task(async function bookmarkopen_after_drop_still_opens_in_this_tab() {
   await inMain("https://example.com/twin-a?x");
   gBrowser.selectedTab = here;
   await runIn("drop twin", here);
-  await until(pickerOpen, "the drop picker opens");
+  await waitUntil(pickerOpen, "the drop picker opens");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !pickerOpen(), "Esc closes it");
+  await waitUntil(() => !pickerOpen(), "Esc closes it");
   await runIn("bookmarkopen twin", here);
-  await until(pickerOpen, "the bookmarkopen picker opens");
+  await waitUntil(pickerOpen, "the bookmarkopen picker opens");
   const url =
     rowTitle(selectedRow()) === "twin"
       ? "https://example.org/twin-b"
@@ -228,18 +241,18 @@ add_task(async function drop_refuses_a_bookmarklet() {
 
   // From the picker too: Enter on the bookmarklet's row refuses it.
   await runIn("drop both", here);
-  await until(pickerOpen, "the picker opens");
+  await waitUntil(pickerOpen, "the picker opens");
   const rows = pickerRows();
   const at = rows.findIndex((r) => (r.textContent ?? "").includes("bookmarklet"));
   Assert.ok(at >= 0, "the bookmarklet is listed");
   for (let i = rows.indexOf(/** @type {HTMLElement} */ (selectedRow())); i < at; i++) {
     EventUtils.synthesizeKey("j", { ctrlKey: true });
   }
-  await until(() => selectedRow() === rows[at], "the bookmarklet's row is selected");
+  await waitUntil(() => selectedRow() === rows[at], "the bookmarklet's row is selected");
   clearNotice();
   const opens = countOpens();
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText() === BOOKMARKLET, "Enter on it is refused");
+  await waitUntil(() => shownNoticeText() === BOOKMARKLET, "Enter on it is refused");
   opens.stop();
   Assert.equal(opens.count, 0, "nothing opens");
   Assert.equal(gBrowser.selectedTab, here, "the tab stays");
