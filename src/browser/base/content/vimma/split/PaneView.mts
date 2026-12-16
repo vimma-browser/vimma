@@ -1023,8 +1023,9 @@ export class PaneView {
    * shows: config `[panes] new_tab` decides. "alone" (the default) shows it alone beside the
    * split, kept as a hidden view (docs/specs/new-tab-in-split.md); "pane" replaces the focused
    * pane's tab (core's `setPaneTab`), the split rebuilt around it in this same task, so no paint
-   * sees Firefox's suspended split, and the old tab stays open. Any other tab (a pick: the picker, ctrl+tab, alt+N, ctrl+b n, a click, a pinned tab): it shows
-   * alone, as Firefox's split view does, and the tree is kept as a hidden view. Then reconcile.
+   * sees Firefox's suspended split, and the old tab stays open. Any other tab (a pick: the
+   * picker, ctrl+tab, alt+N, ctrl+b n, a click, a pinned tab): it shows alone, as Firefox's
+   * split view does, and the tree is kept as a hidden view. Then reconcile.
    * Not from our own selection (the re-entry flag), not for a tab of another workspace or while
    * WindowWorkspaces switches (`accepts`: the switch parks the tree as it is), and not while
    * Firefox picks a successor for a closing tab: the TabClose reconcile settles it.

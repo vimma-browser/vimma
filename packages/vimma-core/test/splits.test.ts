@@ -253,6 +253,9 @@ describe("selecting a tab (behaviour 2)", () => {
             number: 0,
           });
           expect(got.splits.shown === null).toBe(want.panes.hidden === true);
+          expect(got.splits.splits.find((x) => x.number === 1)).toEqual(
+            s.splits.find((x) => x.number === 1),
+          );
         },
       ),
     );

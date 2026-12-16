@@ -168,7 +168,7 @@ export function showSplit(s: Splits, number: number): Splits {
 /**
  * What selecting `tabId` does (behaviour 2, PaneView's TabSelect). A tab of a split shows that
  * split with focus on the tab's pane ("show"), or only moves the focus when it already shows
- * ("focus", "none"). Any other tab, while a split shows, is pickTab's on that split
+ * ("focus", "none"). Any other tab is decided by pickTab on the shown split
  * (docs/specs/side-panel-unsplit.md decisions 21-23): a new tab (`opened`) that may join takes
  * the focused pane's place with `newTab` "pane" ("replace"), or shows alone beside it with
  * "alone" ("beside", docs/specs/new-tab-in-split.md); else it shows alone ("hide"). Shown alone,
