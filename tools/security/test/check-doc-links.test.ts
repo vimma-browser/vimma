@@ -36,6 +36,20 @@ describe("testNames", () => {
     expect([...testNames(src, "x.rs")]).toEqual(["a_b", "c"]);
   });
 
+  // ADR-029: a mochitest written as .ts names its tasks as a .js one does, with types around them.
+  test("mochitest tasks of a test written as .ts", () => {
+    const src = [
+      "add_task(async function test_typed(): Promise<void> {",
+      "  const n: number = await count();",
+      "});",
+      "addTidyTask(async function tidy_typed() {});",
+    ].join("\n");
+    expect([...testNames(src, "tests/browser/browser_vimma_x.ts")]).toEqual([
+      "test_typed",
+      "tidy_typed",
+    ]);
+  });
+
   test("a helper call is not a test", () => {
     expect(testNames(`latest("x"); attest("y");`, "x.js").size).toBe(0);
   });
@@ -88,6 +102,19 @@ describe("checkFile", () => {
   test("links to existing tests pass and are counted", () => {
     const r = check("[`real_task`](../tests/a.js), [`real test`](../tests/b.test.mjs)\n");
     expect(r).toEqual({ problems: [], tests: 2 });
+  });
+
+  // ADR-029: a converted mochitest is linked by its .ts name; the old .js link fails, so a batch
+  // that renames a test rewrites its links.
+  test("a link to a mochitest written as .ts passes, and its old .js name fails", () => {
+    writeFileSync(
+      join(dir, "tests", "c.ts"),
+      "add_task(async function typed_task(): Promise<void> {});\n",
+    );
+    expect(check("[`typed_task`](../tests/c.ts)\n")).toEqual({ problems: [], tests: 1 });
+    expect(check("[`typed_task`](../tests/c.js)\n").problems).toEqual([
+      expect.stringMatching(/s\.md:1: \.\.\/tests\/c\.js does not exist$/),
+    ]);
   });
 
   test("a renamed task fails, naming the line", () => {
