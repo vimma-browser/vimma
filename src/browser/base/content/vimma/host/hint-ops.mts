@@ -5,9 +5,10 @@
 // Hint mode in a window (docs/specs/m1-hints.md, docs/specs/hint-text-filter.md): `f` and its
 // kin collect the targets through the actor, draw a label on each, read the keys typed toward
 // them, follow the chosen one, and look again after a wheel moved the page under the labels;
-// `gb`'s labels on the tab line (docs/specs/tab-line.md). VimmaHost keeps a member of the same
-// name forwarding to each function here, which tests and the runners reach; the host is passed
-// in, never imported, so the module adds no import cycle and the host's load order stays.
+// `gb`'s labels on the tab line (docs/specs/tab-line.md). VimmaHost keeps a member forwarding to
+// each function here (`_startHints` to `start`, `_hintKey` to `key`, and so on), which tests and
+// the runners reach by name; the host is passed in, never imported, so the module adds no import
+// cycle and the host's load order stays.
 
 import { VimmaActors } from "../actors/VimmaActors.sys.mjs";
 import {

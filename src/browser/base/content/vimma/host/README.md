@@ -3,8 +3,9 @@
 The orchestrator of each browser window: key capture and dispatch in `VimmaHost.sys.mts`, the
 action tables in `runners.mts`, one area's actions per `*-ops.mts` module
 ([ARCHITECTURE.md](../../../../../../ARCHITECTURE.md#module-map)). `key-log.mts` keeps the last
-key events the host dispatched, which `about:vimma` shows. `hint-ops.mts` is hint mode (`f` and its
-kin, `gb`'s labels), which the host forwards to and passes itself, as to `runners.mts`. `window-state.mts` builds a window's
+key events the host dispatched, which `about:vimma` shows. `hint-ops.mts` is hint mode (`f` and
+its kin, `gb`'s labels), which the host forwards to and passes itself, as to `runners.mts`.
+`window-state.mts` builds a window's
 widgets (help, command line, pickers, prompts, panels, element focus, the agent chat) and wires
 their callbacks to the host, which it takes as an argument; `VimmaHost.init` then adds the
 listeners and registrations whose order matters. `urlbar-queries.mts` follows the address
@@ -40,8 +41,9 @@ folder comes through `host-services.mts`.
 **Security:** `VimmaParent.sys.mts` is where content-process messages enter the parent; what it
 takes from a page is checked as [docs/security/](../../../../../../docs/security/README.md) sections 13
 and 20 say. `AgentGate.sys.mts` decides what an agent may do and asks you (section 12): a change
-to it gets a separate security review, as one to `ctl/` does. `hint-ops.mts` sends the user's activation
-for a label (section 13): only `VimmaHost.sys.mts` may import it. Only the modules `RESTRICTED` lists
+to it gets a separate security review, as one to `ctl/` does. `hint-ops.mts` sends the user's
+activation for a label (section 13): only `VimmaHost.sys.mts` may import it. Only the modules
+`RESTRICTED` lists
 in `tools/layering/layers.ts` may import it (three here, three in `ctl/`, `agent/AgentChat.sys.mts`),
 and `npm run layering` fails on any other module or page that loads it or names its file,
 `VimmaParent.sys.mts` included, and on a module that hands it on (exports, returns, passes or
