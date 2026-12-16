@@ -468,7 +468,7 @@ export function hintRow(
 const fromPage = (key: string): boolean => !key.includes(" [");
 
 /** @param key  as keysFor shows it (`I`, `ctrl+b u`, `gF`) @returns as a sequence */
-const sequenceOf = (key: string): string => {
+export const sequenceOf = (key: string): string => {
   // parseBinding, not one parseKey per word: keysFor keeps a run of plain characters together
   // (`gF` is `g shift+f`). Shown keys carry no prefix or leader element: displayBinding spells
   // them out.
@@ -506,7 +506,7 @@ function commandOf(action: string): string {
 }
 
 /** @returns `<kbd>a</kbd>, <kbd>b</kbd> or <kbd>c</kbd>` */
-function kbdList(keys: string[]): string {
+export function kbdList(keys: string[]): string {
   const k = keys.map((key) => `<kbd>${key}</kbd>`);
   // Stryker disable next-line StringLiteral: a list of one key or none has no separator to join with
   if (k.length < 2) return k.join("");

@@ -1,6 +1,7 @@
 # Spec: tutor
 
-Status: draft · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+Status: draft (sub-PR 1 of 6 built: the lessons, the key fill, the checks and the progress value in
+core) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -56,8 +57,8 @@ line on the setup page (behaviour 7).
 
 1. **`:tutor`.** The command opens the page `about:vimma-tutor` in a tab of the current
    workspace, or selects that tab when it is already open, and scrolls to the lesson after the
-   highest finished one (lesson 1 when none is finished, the contents list when all are; open
-   question 4).
+   highest finished one (lesson 1 when none is finished, the contents list past lesson 8;
+   decision 13).
    `:tutor N` opens lesson N; a number that names no lesson is an error on the command line that
    names the range. `:tutorial` is the same command.
 2. **The action.** `tutor` is an action with no default key. The key list and
@@ -351,7 +352,16 @@ the checks observe (behaviour 11).
     `vimma.tutor.opened` whether the page was opened once (the start page item, behaviour 5),
     because they are state of the profile and not settings, as `vimma.setup.offered` and
     `vimma.whatsnew.seen` are. Neither is on Firefox Sync's list, and neither is read or
-    written in a private window. Open question 4 settles the form of `vimma.tutor.done`.
+    written in a private window. `vimma.tutor.done` is a string of the finished lessons' numbers
+    (`"1,2,5"`), and `:tutor` opens the lesson after the highest finished one, because skipping
+    is a stated use (behaviour 11) and the ticks should say what was done: the contents list is
+    exact, and a reader who skipped the Vim half is never sent back to it. An unreadable value
+    reads as nothing finished, and a number with no lesson is left out, so that a profile a
+    later version with more lessons has used still reads. Rejected: the same string with
+    `:tutor` opening the lowest unfinished lesson, because a reader who skipped lessons would be
+    sent back to them each time; one integer, the highest lesson finished, because the contents
+    list would tick lessons that were passed over. The choice is reversible until Delivery 6
+    turns the tutorial on, since no released build reads the pref before then.
 14. **Agents get two lines.** The tutorial does not teach the agent workspace: the last reading
     lesson points to `:mcp` and `ctrl+b i` in two lines, and the workspaces lesson says that the
     picker's `agent` row is that workspace, because turning agents on is a consent step that
@@ -386,8 +396,8 @@ the checks observe (behaviour 11).
     ([ADR-026](../adr/026-module-layering.md)), and the lesson table, the key fill and the
     checks in `packages/vimma-core/src/system/tutor.ts`, because the rules are pure and core is
     where Vitest reaches them.
-20. **Behind `vimma.feature.tutor`.** The first five sub-PRs land behind the pref, default
-    `false`, so that `main` stays releasable while the lessons are built (`CONTRIBUTING.md`,
+20. **Behind `vimma.feature.tutor`.** Sub-PRs 2 to 5 land behind the pref, default `false`,
+    and sub-PR 1 is core that nothing reads, so that `main` stays releasable while the lessons are built (`CONTRIBUTING.md`,
     "Unfinished features"). The sixth removes it and stops at ready for the maintainer, because
     it changes what every new user is shown first.
 21. **Later lessons are finished pull requests.** Lessons 9 to 11 and 12 to 14 each land as a
@@ -468,21 +478,24 @@ Written first and seen to fail.
 
 ## Delivery
 
-Sub-PRs 1 to 5 land behind `vimma.feature.tutor`; each is independently mergeable and tested.
+Sub-PRs 2 to 5 land behind `vimma.feature.tutor`, and sub-PR 1 adds only core that nothing reads;
+each is independently mergeable and tested.
 Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the other.
 
 1. **Core.** `tutor.ts` with the lesson table for lessons 1 to 8, the key fill, the checks and
-   the tmux lines; the pref; the Vitest tests with the remapped and macOS snapshots. No UI.
-2. **The page and the command.** The registration, `:tutor [N]`, `:tutorial` and the `tutor`
-   action, the contents list, lesson 1, progress, the theme, the roles for screen readers, the
+   the tmux lines; the reading and writing of `vimma.tutor.done`'s value; the Vitest tests with
+   the remapped and macOS snapshots. No UI and no pref yet, because nothing reads one before
+   the command and the page.
+2. **The page and the command.** `vimma.feature.tutor`, the registration, `:tutor [N]`,
+   `:tutorial` and the `tutor` action, the contents list, lesson 1, progress, the theme, the roles for screen readers, the
    private-window and agent-workspace rules, and `state.tutor`. A keymap change (bindings docs,
    help snapshot, a screenshot of the key list) and a new privileged page (the security page,
    the tests that it cannot be linked or opened by an agent, a review by a fresh session).
 3. **The Vim half.** Lessons 2 to 4, with the answer to open question 3.
 4. **The tmux half, part 1.** Lessons 5 and 6: the first window state read from the host, with
    the answer to open question 2.
-5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1 and
-   screenshots of the split with the tutorial in its left pane.
+5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1, the
+   sentence of behaviour 24 that follows `[panes] layout`, and screenshots of the split with the tutorial in its left pane.
 6. **Turned on.** The lines on the setup page, the start page item, the `about:vimma` link, the
    guide section and "Features at a glance", the e2e scenarios with their baselines, the pref
    and its reads removed, the changelog line, and this spec `implemented`. It stops at ready
@@ -540,17 +553,3 @@ lessons 12 to 14 (decision 21).
 
    Recommendation: **A**, because "keys do nothing" is the problem lesson 3 exists for, and it
    must be practised where it happens.
-
-4. **What does the progress pref hold?** No check blocks the next lesson (behaviour 11), so a
-   reader may finish lessons 5 to 8 without 1 to 4, and the contents list shows a tick per
-   lesson.
-   - A. `vimma.tutor.done` is a string of the finished lessons' numbers (`"1,2,5"`). `:tutor`
-     opens the lesson after the highest finished one. The contents list is exact; `:tutor`
-     never sends a reader who skipped the Vim half back to it.
-   - B. As A, but `:tutor` opens the lowest unfinished lesson. A reader who skipped lessons is
-     sent back to them each time.
-   - C. One integer, the highest lesson finished. Simplest; the contents list would tick
-     lessons that were passed over.
-
-   Recommendation: **A**, because skipping is a stated use and the ticks should say what was
-   done.

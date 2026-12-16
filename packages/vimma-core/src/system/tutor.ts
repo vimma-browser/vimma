@@ -1,0 +1,754 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/**
+ * The tutorial's lessons as data (docs/specs/tutor.md decisions 6, 10 and 19): each lesson's
+ * keys by action and mode, its text with placeholders filled from the keymap in force, its tmux
+ * lines, and its checks as reducers over what the page and the host observe. The progress pref's
+ * value is read and written here too (decision 13).
+ *
+ * Text placeholders, filled by fillTutorText:
+ * - `{keys:<action>}`: the keys of an action the lesson teaches, in the lesson's mode for it;
+ *   the taught defaults while they are in force, else every key in force, else its `:` command
+ *   or its name (noKey).
+ * - `{key:<action>:<binding>}`: one default key, written as defaults.ts writes it. A line that
+ *   names one is shown only while that key, with the default prefix, runs the action (behaviour
+ *   10): it compares the key with tmux's or Vim's, which a rebound key no longer matches.
+ * - `{free:<key>}`: a key no default binds, in a line that says so; the line is shown only
+ *   while normal mode leaves the key free.
+ * - `{prefix}`: the prefix in force.
+ * Markup is setup-steps' (`<kbd>`, `<code>`), so the page splits it with textParts.
+ */
+
+import { kbdList, sequenceOf } from "./setup-steps.ts";
+import { COMMANDS } from "../keys/cmdline.ts";
+import { getAction } from "../keys/actions.ts";
+import { displayBinding, displayKey, formatKey, parseKey } from "../keys/keys.ts";
+import { compileKeymap } from "../keys/keymap.ts";
+import { isMode } from "../keys/modes.ts";
+
+import type { Keymap } from "../keys/keymap.ts";
+import type { Mode } from "../keys/modes.ts";
+
+/** The two halves of the contents list (behaviour 8), keyed by `TutorLesson.half`. */
+export const HALVES = Object.freeze({
+  page: "On the page: Vim-style keys",
+  window: "In the window: tmux-style keys",
+});
+
+export type TutorKey = {
+  action: string;
+  /** the mode the lesson uses it in (decision 6) */
+  mode: Mode;
+  /** the defaults the lesson teaches, written as defaults.ts writes them */
+  teach: readonly string[];
+};
+
+export type TutorStep = { id: string; text: string };
+
+/**
+ * What the page and its host module observe (decision 10). The page reads the first six from
+ * its own document and the tab it is in; `window` describes the tutorial's own window, with
+ * `tabs` and `panes` those of the workspace the tutorial is in.
+ */
+export type TutorObservation =
+  /** the page is scrolled to its top; its bottom marker is in view */
+  | { kind: "scroll"; top: boolean; bottom: boolean }
+  /** the page's address fragment, `#` included, or "" */
+  | {
+      kind: "hash";
+      hash: string;
+      /** the fragment changed by going back or forward in the history, not by a link */
+      traversal: boolean;
+    }
+  /** the practice field's text */
+  | { kind: "field"; text: string }
+  /** the tutorial tab's mode */
+  | { kind: "mode"; mode: string }
+  /** where the focus is in the tutorial's window */
+  | { kind: "focus"; on: "page" | "urlbar" | "other" }
+  /** `:tutor` selected the page, at a lesson or at the contents list (null) */
+  | { kind: "opened"; lesson: number | null }
+  /** the key list (`ctrl+b ?`) and its filter */
+  | { kind: "keylist"; open: boolean; filter: string }
+  | {
+      kind: "window";
+      /** the ids of the tabs of the tutorial's workspace, in order */
+      tabs: readonly string[];
+      selected: string;
+      /** how many panes the tutorial's split has, zoomed or not: 1 without a split */
+      panes: number;
+      layout: string;
+      zoomed: boolean;
+      /** the window's workspaces by name, and the one shown */
+      workspaces: readonly string[];
+      workspace: string;
+      /** the agent workspace's name, which is never the one a lesson made, or null */
+      agent: string | null;
+      /** the workspace picker is open */
+      picker: boolean;
+    };
+
+/** A lesson's check state: plain data, so that the page can keep and compare it. */
+export type TutorCheck = {
+  /** the ids of the steps done, in the order they were ticked */
+  ticked: readonly string[];
+  /** the tabs (lessons 6 and 7) or workspaces (lesson 8) there were before the practice */
+  before: readonly string[] | null;
+  /** the practice tab's id (lesson 6) or the name of the workspace made (lesson 8) */
+  practice: string | null;
+  /** the layout last observed (lesson 7) */
+  layout: string | null;
+  /** lesson 7 has seen a split, so the tabs before it are fixed */
+  started: boolean;
+  /** the workspace picker was seen open and not yet closed (lesson 8) */
+  open: boolean;
+};
+
+export const NO_CHECK: TutorCheck = Object.freeze({
+  ticked: Object.freeze([]),
+  before: null,
+  practice: null,
+  layout: null,
+  started: false,
+  open: false,
+});
+
+export type TutorLesson = {
+  n: number;
+  half: keyof typeof HALVES;
+  title: string;
+  /** one sentence */
+  goal: string;
+  keys: readonly TutorKey[];
+  /** the `:` commands the text names, besides `:tutor` */
+  commands: readonly string[];
+  /** the practice, one tickable step each, in the order the text asks for them */
+  steps: readonly TutorStep[];
+  notes: readonly string[];
+  /** behaviour 26: a line for a tmux user and one for everyone else, lessons 5 to 8 */
+  tmux: { tmux: string; plain: string } | null;
+  /** the lesson's checks: a reducer over observations (decision 10) */
+  check: (state: TutorCheck, obs: TutorObservation) => TutorCheck;
+};
+
+const normal = (action: string, ...teach: string[]): TutorKey => ({
+  action,
+  mode: "normal",
+  teach,
+});
+const inMode = (mode: Mode, action: string, ...teach: string[]): TutorKey => ({
+  action,
+  mode,
+  teach,
+});
+
+/** `state` with `id` ticked; `state` itself when it already is. */
+const tick = (state: TutorCheck, id: string): TutorCheck =>
+  state.ticked.includes(id) ? state : { ...state, ticked: [...state.ticked, id] };
+const has = (state: TutorCheck, id: string) => state.ticked.includes(id);
+
+/** Lesson 2's practice links lead to ids that start with this, on the page itself (behaviour 19). */
+export const PRACTICE_TARGET = "#tutor-target-";
+
+function checkMove(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "scroll") return s;
+  if (obs.bottom) s = tick(s, "bottom");
+  return obs.top && has(s, "bottom") ? tick(s, "top") : s;
+}
+
+function checkFollow(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "hash") return s;
+  if (obs.hash.startsWith(PRACTICE_TARGET)) return tick(s, "follow");
+  return obs.traversal && has(s, "follow") ? tick(s, "back") : s;
+}
+
+function checkType(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind === "field" && /\p{L}/u.test(obs.text)) return tick(s, "type");
+  if (obs.kind === "mode" && obs.mode === "normal" && has(s, "type")) return tick(s, "normal");
+  return s;
+}
+
+function checkGo(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind === "focus" && obs.on === "urlbar") return tick(s, "urlbar");
+  if (obs.kind === "focus" && obs.on === "page" && has(s, "urlbar")) return tick(s, "page");
+  if (obs.kind === "opened" && obs.lesson === 5) return tick(s, "command");
+  return s;
+}
+
+function checkKeyList(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "keylist") return s;
+  if (obs.open) s = tick(s, "open");
+  if (obs.open && obs.filter.trim()) return tick(s, "filter");
+  return !obs.open && has(s, "filter") ? tick(s, "close") : s;
+}
+
+/**
+ * Lesson 6: the practice tab is a tab that was not there at the last observation and is
+ * selected, as a tab opened by `new_tab` is. Closed before it was visited again, the lesson
+ * starts over, so that the steps always follow one tab.
+ */
+function checkTabs(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "window") return s;
+  const { tabs, selected } = obs;
+  if (s.practice === null) {
+    const opened = s.before !== null && !s.before.includes(selected) && tabs.includes(selected);
+    s = { ...s, before: [...tabs] };
+    return opened ? tick({ ...s, practice: selected }, "open") : s;
+  }
+  if (!tabs.includes(s.practice)) {
+    return has(s, "visit") ? tick(s, "close") : { ...NO_CHECK, before: [...tabs] };
+  }
+  if (selected !== s.practice) return tick(s, "leave");
+  return has(s, "leave") ? tick(s, "visit") : s;
+}
+
+/**
+ * Lesson 7: the tabs at the first split are kept, so that the last step can tell that no
+ * practice tab is left behind the one pane: the tabs of the first observation, then of each
+ * one-pane observation until a split is seen. A lesson started in a split counts the tabs it
+ * started with as the reader's own.
+ */
+function checkPanes(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "window") return s;
+  const { panes, tabs, layout, zoomed } = obs;
+  const split = panes > 1;
+  const changed = split && s.layout !== null && s.layout !== layout;
+  s = { ...s, layout };
+  if (s.before === null || (!split && !s.started)) s = { ...s, before: [...tabs] };
+  if (split) s = { ...s, started: true };
+  if (panes >= 3) s = tick(s, "three");
+  if (split && zoomed) s = tick(s, "zoom");
+  if (split && !zoomed && has(s, "zoom")) s = tick(s, "unzoom");
+  if (changed) s = tick(s, "layout");
+  const before = s.before ?? [];
+  const left = !split && has(s, "three") && tabs.every((t) => before.includes(t));
+  return left ? tick(s, "close") : s;
+}
+
+/**
+ * Lesson 8: the workspace made is one that was not there at the last observation and is the
+ * one shown, as `:wsnew` switches to it, and never the agent workspace; only it is named for
+ * deletion (decision 12). Deleted before it was entered again, the lesson starts over.
+ */
+function checkWorkspaces(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "window") return s;
+  const { workspaces, workspace, picker } = obs;
+  if (picker) s = { ...s, open: true };
+  else if (s.open) s = tick({ ...s, open: false }, "picker");
+  if (s.practice === null) {
+    const made =
+      s.before !== null &&
+      !s.before.includes(workspace) &&
+      workspaces.includes(workspace) &&
+      workspace !== obs.agent;
+    s = { ...s, before: [...workspaces] };
+    return made ? tick({ ...s, practice: workspace }, "make") : s;
+  }
+  if (!workspaces.includes(s.practice)) {
+    if (has(s, "enter")) return tick(s, "delete");
+    const keep = s.ticked.filter((id) => id === "picker");
+    return { ...NO_CHECK, ticked: keep, before: [...workspaces], open: s.open };
+  }
+  if (workspace !== s.practice) return tick(s, "leave");
+  return has(s, "leave") ? tick(s, "enter") : s;
+}
+
+/** Freezes the table to its leaves; the check functions are left as they are. */
+const freeze = <T>(value: T): T => {
+  if (value && typeof value === "object") {
+    for (const v of Object.values(value)) freeze(v);
+    Object.freeze(value);
+  }
+  return value;
+};
+
+/** The lessons of the first version, in the spec's table's order (behaviours 18 to 26). */
+export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
+  {
+    n: 1,
+    half: "page",
+    title: "Move",
+    goal: "Move through a page from the keyboard.",
+    keys: [
+      normal("scroll_down", "j"),
+      normal("scroll_up", "k"),
+      normal("scroll_half_down", "d"),
+      normal("scroll_half_up", "u"),
+      normal("scroll_bottom", "G"),
+      normal("scroll_top", "gg"),
+    ],
+    commands: [],
+    steps: [
+      {
+        id: "bottom",
+        text:
+          "Press {keys:scroll_down} to scroll down a line and {keys:scroll_up} to scroll up; " +
+          "{keys:scroll_half_down} and {keys:scroll_half_up} move half a page. Then press " +
+          "{keys:scroll_bottom} to go to the bottom of this page.",
+      },
+      { id: "top", text: "Press {keys:scroll_top} to come back to the top." },
+    ],
+    notes: [
+      "A count before a key repeats it: <kbd>3</kbd> and then {keys:scroll_down} scroll three " +
+        "lines.",
+      "For a Vim user: {key:scroll_half_down:d} and {key:scroll_half_up:u} scroll half a page " +
+        "here; they do not delete or undo.",
+    ],
+    tmux: null,
+    check: checkMove,
+  },
+  {
+    n: 2,
+    half: "page",
+    title: "Follow a link",
+    goal: "Follow a link without the mouse, and come back.",
+    keys: [
+      normal("follow_link", "f"),
+      inMode("hint", "hint_cancel", "esc"),
+      normal("history_back", "H"),
+      normal("history_forward", "L"),
+    ],
+    commands: [],
+    steps: [
+      {
+        id: "follow",
+        text:
+          "Press {keys:follow_link}: a label appears on every link. Type the label of a " +
+          "practice link below to follow it; {keys:hint_cancel} takes the labels away.",
+      },
+      {
+        id: "back",
+        text: "Press {keys:history_back} to go back; {keys:history_forward} goes forward again.",
+      },
+    ],
+    notes: [
+      "{key:follow_link_new_tab:gF} opens a link in a new tab, and {key:focus_element:F} " +
+        "focuses a block of text, not a link.",
+      "Hint labels are hidden from screen readers; a screen reader's own list of links reaches " +
+        "the same links.",
+    ],
+    tmux: null,
+    check: checkFollow,
+  },
+  {
+    n: 3,
+    half: "page",
+    title: "Type, and get unstuck",
+    goal: "Type into a field, and give the keys back to the page.",
+    keys: [
+      normal("focus_input", "gi"),
+      normal("follow_link", "f"),
+      inMode("insert", "normal_mode", "esc"),
+      normal("insert_mode", "i"),
+    ],
+    commands: [],
+    steps: [
+      {
+        id: "type",
+        text:
+          "Press {keys:focus_input} to put the cursor in the practice field, or " +
+          "{keys:follow_link} and the field's label, and type a word. The status bar shows " +
+          "insert mode: keys now type.",
+      },
+      {
+        id: "normal",
+        text:
+          "Press {keys:normal_mode} to leave the field. The status bar shows normal mode again " +
+          "and the keys act on the page; {keys:insert_mode} gives them to the page once more.",
+      },
+    ],
+    notes: ["When keys do nothing, press {keys:normal_mode} and read the mode in the status bar."],
+    tmux: null,
+    check: checkType,
+  },
+  {
+    n: 4,
+    half: "page",
+    title: "Go somewhere",
+    goal: "Open an address or a search, and run a command.",
+    keys: [
+      normal("focus_urlbar", "I", "ctrl+l"),
+      inMode("insert", "normal_mode", "esc"),
+      normal("command_line", ":"),
+    ],
+    commands: ["open", "tabnew"],
+    steps: [
+      { id: "urlbar", text: "Press {keys:focus_urlbar} to put the focus in the address bar." },
+      { id: "page", text: "Press {keys:normal_mode} once to give the focus back to the page." },
+      {
+        id: "command",
+        text:
+          "Press {keys:command_line}, type <code>tut</code>, press <kbd>tab</kbd> to complete " +
+          "it, add <code> 5</code> and press <kbd>enter</kbd>: <code>:tutor 5</code> opens " +
+          "lesson 5, the second half.",
+      },
+    ],
+    notes: [
+      "No key is bound to {free:o}: <code>:open</code> with an address or words to search " +
+        "loads them in this tab, and <code>:tabnew</code> in a new one.",
+    ],
+    tmux: null,
+    check: checkGo,
+  },
+  {
+    n: 5,
+    half: "window",
+    title: "The prefix, and every other key",
+    goal: "Find any key in the key list.",
+    keys: [
+      normal("show_keybinds", "prefix+?"),
+      inMode("help", "help_filter", "/"),
+      inMode("help", "help_close", "q", "esc"),
+    ],
+    commands: [],
+    steps: [
+      { id: "open", text: "Press {keys:show_keybinds}: the list of every key opens." },
+      { id: "filter", text: "Press {keys:help_filter} and type <code>tab</code> to filter it." },
+      { id: "close", text: "Press {keys:help_close} to close it." },
+    ],
+    notes: [
+      "{prefix} works in every mode, in a text field and in the address bar too, and waits for " +
+        "the next key with no timeout; <kbd>esc</kbd> after it cancels it.",
+      "{key:find_backward:?} alone searches backwards in the page, as in Vim.",
+    ],
+    tmux: {
+      tmux:
+        "From tmux: the same prefix, with no timeout, and {key:show_keybinds:prefix+?} for the " +
+        "keys. The key list filters with {key:help_filter:/}, and bare keys act too: that is " +
+        "the Vim layer.",
+      plain:
+        "The keys after the prefix follow tmux, a program that splits a terminal into windows " +
+        "and panes.",
+    },
+    check: checkKeyList,
+  },
+  {
+    n: 6,
+    half: "window",
+    title: "Tabs, as tmux windows",
+    goal: "Open a tab, move between tabs and close one.",
+    keys: [
+      normal("new_tab", "prefix+c"),
+      normal("previous_tab", "prefix+p"),
+      normal("next_tab", "prefix+n"),
+      normal("select_tab_1", "prefix+1"),
+      normal("select_tab_9", "prefix+9"),
+      normal("close_tab", "prefix+shift+x"),
+    ],
+    commands: [],
+    steps: [
+      {
+        id: "open",
+        text:
+          "While this page is out of view, remember {keys:previous_tab}: it comes back here, " +
+          "and <code>:tutor</code> comes back from anywhere. Now press {keys:new_tab} to open " +
+          "a tab. Its address bar has the focus, and the prefix works there.",
+      },
+      { id: "leave", text: "Press {keys:previous_tab} to come back to this tab." },
+      {
+        id: "visit",
+        text:
+          "Press {keys:next_tab} to go to the new tab again. The tab line, which shows from " +
+          "two tabs up, numbers the tabs: {keys:select_tab_1} to {keys:select_tab_9} jump to " +
+          "one.",
+      },
+      { id: "close", text: "There, press {keys:close_tab} to close it." },
+    ],
+    notes: [
+      "The Vim-style keys do the same: {key:new_tab:t} opens a tab, {key:next_tab:gt} and " +
+        "{key:previous_tab:gT} go to the next and the previous, and {key:close_tab:x} closes " +
+        "one.",
+    ],
+    tmux: {
+      tmux:
+        "From tmux: {key:new_tab:prefix+c} new, {key:next_tab:prefix+n} and " +
+        "{key:previous_tab:prefix+p} next and previous, a digit to jump. Tabs count from 1 and " +
+        "tmux's windows from 0; close is {key:close_tab:prefix+shift+x}, not <code>&</code>, " +
+        "and rename is {key:rename_tab:prefix+shift+t}, not <code>,</code>.",
+      plain: "A tab is what tmux calls a window, and the prefix keys for tabs are tmux's.",
+    },
+    check: checkTabs,
+  },
+  {
+    n: 7,
+    half: "window",
+    title: "Panes",
+    goal: "Show tabs side by side, move between them and close them again.",
+    keys: [
+      normal("new_pane", "prefix+enter"),
+      normal("split_vertical", "prefix+v"),
+      normal("split_horizontal", "prefix+minus"),
+      normal("focus_pane_left", "prefix+h"),
+      normal("focus_pane_down", "prefix+j"),
+      normal("focus_pane_up", "prefix+k"),
+      normal("focus_pane_right", "prefix+l"),
+      normal("zoom", "prefix+z"),
+      normal("next_layout", "prefix+space"),
+      normal("close_pane", "prefix+x"),
+    ],
+    commands: [],
+    steps: [
+      {
+        id: "three",
+        text:
+          "Press {keys:new_pane}: a pane opens beside this one, on the start page and with the " +
+          "focus. A focus key leads back here: {keys:focus_pane_left}, {keys:focus_pane_down}, " +
+          "{keys:focus_pane_up} or {keys:focus_pane_right}, by where the pane went. In the new " +
+          "pane, {keys:split_vertical} or {keys:split_horizontal} makes a third pane, to the " +
+          "right or below.",
+      },
+      { id: "zoom", text: "Back in this pane, press {keys:zoom}: it fills the window." },
+      { id: "unzoom", text: "Press {keys:zoom} again to bring the panes back." },
+      {
+        id: "layout",
+        text:
+          "Press {keys:next_layout} to move the panes into the next layout. This text may now " +
+          "be narrower or lower; the key goes on through the layouts.",
+      },
+      {
+        id: "close",
+        text:
+          // Which keys close them is open question 1, settled with lesson 7 (Delivery 5).
+          "Last, close the practice panes and their tabs, so that this pane is the only one " +
+          "left.",
+      },
+    ],
+    notes: [
+      "{keys:close_pane} closes a pane and keeps its tab open; on the last pane it closes the " +
+        "tab.",
+    ],
+    tmux: {
+      tmux:
+        "From tmux: {key:zoom:prefix+z} zoom, {key:close_pane:prefix+x} close, " +
+        "{key:next_layout:prefix+space} next layout, {key:copy_mode:prefix+[} copy mode. " +
+        "{key:new_pane:prefix+enter} makes a pane along the focused pane's longer side, which " +
+        "tmux has no key for; {key:split_vertical:prefix+v} and " +
+        '{key:split_horizontal:prefix+minus} stand for <code>%</code> and <code>"</code>; ' +
+        "focus is {key:focus_pane_left:prefix+h} {key:focus_pane_down:prefix+j} " +
+        "{key:focus_pane_up:prefix+k} {key:focus_pane_right:prefix+l}, not <code>o</code>; " +
+        "and {key:close_pane:prefix+x} keeps the pane's tab.",
+      plain: "A pane is a tab shown beside another, as tmux shows panes side by side.",
+    },
+    check: checkPanes,
+  },
+  {
+    n: 8,
+    half: "window",
+    title: "Workspaces, as tmux sessions",
+    goal: "Make a workspace, move between workspaces and close it again.",
+    keys: [
+      normal("new_workspace", "prefix+shift+n"),
+      normal("last_workspace", "ctrl+^"),
+      normal("next_workspace", "prefix+)"),
+      normal("previous_workspace", "prefix+("),
+      normal("workspace_picker", "prefix+w"),
+    ],
+    commands: ["wsnew", "wsdelete"],
+    steps: [
+      {
+        id: "make",
+        text:
+          "Remember {keys:last_workspace}: it comes back here from the workspace you go to. " +
+          "Now press {keys:new_workspace}, give the new workspace a name on the command line, " +
+          "<code>practice</code> for one, and press <kbd>enter</kbd>: it opens on its start " +
+          "page.",
+      },
+      { id: "leave", text: "Press {keys:last_workspace} to come back to this page." },
+      {
+        id: "enter",
+        text:
+          "Press {keys:next_workspace} to go to the next workspace and {keys:previous_workspace} " +
+          "to come back.",
+      },
+      {
+        id: "picker",
+        text:
+          "Press {keys:workspace_picker} to list every workspace, and <kbd>esc</kbd> to close " +
+          "the list.",
+      },
+      {
+        id: "delete",
+        text:
+          "Type <code>:wsdelete</code> and the name of the workspace you made, press " +
+          "<kbd>enter</kbd> and answer <kbd>y</kbd>. Closing a workspace deletes its " +
+          "container, here an empty one.",
+      },
+    ],
+    notes: ["The picker's <code>agent</code> row is the agent workspace, where AI agents work."],
+    tmux: {
+      tmux:
+        "From tmux: {key:next_workspace:prefix+)} and {key:previous_workspace:prefix+(} next " +
+        "and previous, {key:workspace_picker:prefix+w} to pick one. A workspace has its own " +
+        "cookies and logins; {key:last_workspace:ctrl+^} returns to the last one; new is " +
+        "{key:new_workspace:prefix+shift+n}; and there is nothing to detach from: " +
+        "{key:downloads_picker:prefix+d} lists downloads.",
+      plain:
+        "A workspace is a set of tabs with its own cookies and logins, as a tmux session is a " +
+        "set of windows.",
+    },
+    check: checkWorkspaces,
+  },
+]);
+
+/** The last lesson's number. */
+const LAST = LESSONS.length;
+
+/**
+ * The keys of `action` that run it in `mode`, as the key list shows them without their mode:
+ * keysFor's bindings of that mode, kept only when the mode's trie still runs the action on them
+ * (a binding another one took is no longer the action's). In normal mode these are stepKeys'
+ * keys, but for a key that ends in ` [` (copy_mode's `ctrl+b [`), which stepKeys takes for a
+ * mode's tag: only a mode's name in brackets is read as one here.
+ */
+export function modeKeys(keymap: Keymap, action: string, mode: Mode): string[] {
+  const live = new Set(
+    keymap
+      .sequences(mode)
+      .filter((s) => s.name === action)
+      .map((s) => s.seq),
+  );
+  const out: string[] = [];
+  for (const shown of keymap.keysFor(action)) {
+    const tag = / \[([a-z]+)\]$/.exec(shown);
+    const of = tag && isMode(tag[1] ?? "") ? tag[1] : null;
+    if (of !== null && of !== mode) continue;
+    const key = of === null ? shown : shown.slice(0, -(tag?.[0].length ?? 0));
+    if (live.has(sequenceOf(key)) && !out.includes(key)) out.push(key);
+  }
+  return out;
+}
+
+/** The default prefix and leader, which a `{key:}` placeholder's binding is shown with. */
+let defaultChords: Pick<Keymap, "prefix" | "leader"> | null = null;
+const defaults = () => (defaultChords ??= compileKeymap());
+
+/**
+ * What `{keys:<action>}` shows: the taught defaults that are in force, else every key in force
+ * (the user's own), else nothing, and the caller names the action (noKey).
+ */
+export function taughtKeys(keymap: Keymap, key: TutorKey): string[] {
+  const inForce = modeKeys(keymap, key.action, key.mode);
+  const taught = key.teach.map((t) => displayBinding(t, keymap)).filter((k) => inForce.includes(k));
+  return taught.length ? taught : inForce;
+}
+
+/**
+ * An action with no key: its `:` command in normal mode (decision 6), as setup-v2 behaviour 17
+ * names one. Outside normal mode `:` does not open the command line (it types into a field, or
+ * the mode takes its own keys), and an action with no command has nothing to type, so the action
+ * is named for the reader to bind under `[keys]`.
+ */
+function noKey(action: string, mode: Mode): string {
+  const id = getAction(action)?.id;
+  const cmd = COMMANDS.find((c) => c.action === id && c.argument !== "required");
+  return mode === "normal" && cmd ? `<code>:${cmd.name}</code>` : `<code>${action}</code> (no key)`;
+}
+
+/**
+ * `text` with its placeholders filled for `keymap`, or null when it names a default key
+ * (`{key:}`) that is not in force, or a key it says is free (`{free:}`) that normal mode binds. A `{keys:}` placeholder for an action the lesson does not
+ * teach is left as it is, so that the lesson table's test finds it.
+ */
+export function fillTutorText(lesson: TutorLesson, text: string, keymap: Keymap): string | null {
+  let hidden = false;
+  const filled = text.replace(
+    /\{(?:keys:([a-z0-9_]+)|key:([a-z0-9_]+):([^}]+)|free:([^}]+)|prefix)\}/g,
+    (all, keys?: string, one?: string, binding?: string, free?: string) => {
+      if (keys !== undefined) {
+        const k = lesson.keys.find((x) => x.action === keys);
+        if (!k) return all;
+        const shown = taughtKeys(keymap, k);
+        return shown.length ? kbdList(shown) : noKey(keys, k.mode);
+      }
+      if (one !== undefined && binding !== undefined) {
+        const mode = lesson.keys.find((x) => x.action === one)?.mode ?? "normal";
+        const shown = displayBinding(binding, defaults());
+        if (!modeKeys(keymap, one, mode).includes(shown)) hidden = true;
+        return `<kbd>${shown}</kbd>`;
+      }
+      if (free !== undefined) {
+        if (keymap.trie("normal").children.has(formatKey(parseKey(free)))) hidden = true;
+        return `<kbd>${free}</kbd>`;
+      }
+      return `<kbd>${displayKey(keymap.prefix)}</kbd>`;
+    },
+  );
+  return hidden ? null : filled;
+}
+
+/** The tmux line and the line for everyone else, or none while a key they name is not a default. */
+export function tmuxLines(lesson: TutorLesson, keymap: Keymap): string[] {
+  if (!lesson.tmux) return [];
+  const tmux = fillTutorText(lesson, lesson.tmux.tmux, keymap);
+  const plain = fillTutorText(lesson, lesson.tmux.plain, keymap);
+  return tmux === null || plain === null ? [] : [tmux, plain];
+}
+
+/** A lesson's text for `keymap`: notes that name a key not in force are left out. */
+export function lessonText(
+  lesson: TutorLesson,
+  keymap: Keymap,
+): { goal: string; steps: TutorStep[]; notes: string[]; tmux: string[] } {
+  // The goal and the steps name only {keys:} and {prefix}, which always fill (the lesson test).
+  const fill = (text: string) => fillTutorText(lesson, text, keymap) ?? text;
+  return {
+    goal: fill(lesson.goal),
+    steps: lesson.steps.map((s) => ({ id: s.id, text: fill(s.text) })),
+    notes: lesson.notes.flatMap((n) => fillTutorText(lesson, n, keymap) ?? []),
+    tmux: tmuxLines(lesson, keymap),
+  };
+}
+
+/** One observation through a lesson's checks; a lesson done stays done, its state unchanged. */
+export function checkLesson(
+  lesson: TutorLesson,
+  state: TutorCheck,
+  obs: TutorObservation,
+): TutorCheck {
+  return lessonDone(lesson, state) ? state : lesson.check(state, obs);
+}
+
+/** Every step of the lesson is ticked. */
+export function lessonDone(lesson: TutorLesson, state: TutorCheck): boolean {
+  return lesson.steps.every((s) => state.ticked.includes(s.id));
+}
+
+const isLesson = (n: number) => Number.isInteger(n) && n >= 1 && n <= LAST;
+
+/**
+ * `vimma.tutor.done`: the finished lessons' numbers, ascending, comma-separated (`"1,2,5"`).
+ * Anything else reads as nothing finished; a number this version has no lesson for is left out,
+ * so a profile used by a later version with more lessons keeps working.
+ */
+export function parseDone(text: unknown): number[] {
+  if (typeof text !== "string" || !/^(?:\d+(?:,\d+)*)?$/.test(text)) return [];
+  const nums = text ? text.split(",").map(Number) : [];
+  return [...new Set(nums.filter(isLesson))].sort((a, b) => a - b);
+}
+
+export function formatDone(done: readonly number[]): string {
+  return [...new Set(done.filter(isLesson))].sort((a, b) => a - b).join(",");
+}
+
+/**
+ * Where `:tutor` opens (behaviour 1, decision 13): the lesson after the highest
+ * finished one, lesson 1 when none is, and the contents list (null) past the last lesson.
+ */
+export function startLesson(done: readonly number[]): number | null {
+  const next = Math.max(0, ...done) + 1;
+  return next > LAST ? null : next;
+}
+
+/**
+ * `:tutor [N]`'s argument: no argument opens where startLesson says (null), a lesson's number
+ * opens it, anything else is an error that names the range.
+ */
+export function tutorLesson(arg: string): { lesson: number | null } | { error: string } {
+  const text = arg.trim();
+  if (!text) return { lesson: null };
+  const n = /^\d+$/.test(text) ? Number(text) : NaN;
+  if (isLesson(n)) return { lesson: n };
+  return { error: `:tutor: no lesson "${text}": the lessons are 1 to ${LAST}` };
+}
