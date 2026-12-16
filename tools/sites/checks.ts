@@ -275,6 +275,7 @@ export async function runSite(
     ...(done ? {} : { reason: "the load event did not come within 45 s; the page is interactive" }),
     details: { loadMs: result.loadMs, ...(consentClicked ? { consentClicked } : {}) },
   });
+  await closePrompts();
   const active = await tab.eval(contentActive);
   await expectMode("load", active.editable ? "insert" : "normal");
   // After this Esc, a focus from the page's script (as the insert check's is) leaves the tab in

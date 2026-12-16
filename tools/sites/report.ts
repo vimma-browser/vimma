@@ -83,7 +83,7 @@ export function renderMarkdown(run: Run): string {
     out.push(
       "### Permission prompts",
       "",
-      "Firefox permission prompts the pages raised, closed unanswered before the key checks.",
+      "Firefox prompts over the page (permission prompts and other doorhangers), closed unanswered before the key checks.",
       "",
       ...prompts,
       "",
