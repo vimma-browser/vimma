@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
+## [0.1.34](https://github.com/vimma-browser/vimma/compare/v0.1.33...v0.1.34) (2026-12-16)
+
+
+### Added
+
+* **cmdline:** run several commands from one line or key with | ([#2390](https://github.com/vimma-browser/vimma/issues/2390)) ([6997be9](https://github.com/vimma-browser/vimma/commit/6997be9f39bb866914f86f147bb68788173fee3b))
+* **config:** name a chain of commands in [commands] ([#2391](https://github.com/vimma-browser/vimma/issues/2391)) ([407db9c](https://github.com/vimma-browser/vimma/commit/407db9c7834774448eae8e4c8eb3bba7fa9a6ca3)), closes [#2360](https://github.com/vimma-browser/vimma/issues/2360)
+* **keys:** ctrl+b t opens a temporary container in a new pane ([#2442](https://github.com/vimma-browser/vimma/issues/2442)) ([1cac68b](https://github.com/vimma-browser/vimma/commit/1cac68bf40d61f796e9c5926fe90c929640c8010)), closes [#2439](https://github.com/vimma-browser/vimma/issues/2439)
+* **updates:** the message after an update is on, and [updates] release_notes turns it off ([#2435](https://github.com/vimma-browser/vimma/issues/2435)) ([8bf90dc](https://github.com/vimma-browser/vimma/commit/8bf90dcccafe417195ee3944f924876162f0e6d1)), closes [#2305](https://github.com/vimma-browser/vimma/issues/2305)
+
+
+### Fixed
+
+* **apis:** a cookie without a name can be a recorded api's derived source ([#2388](https://github.com/vimma-browser/vimma/issues/2388)) ([2210dc1](https://github.com/vimma-browser/vimma/commit/2210dc1bdb979ef92b16a7c2708736dd92041246))
+* **bookmarks:** refuse a bookmarks.toml name with a control character before merging ([#2387](https://github.com/vimma-browser/vimma/issues/2387)) ([a34dbfb](https://github.com/vimma-browser/vimma/commit/a34dbfb4c2d05a4b62a4fcf7702534b52dfa8ba3)), closes [#2371](https://github.com/vimma-browser/vimma/issues/2371)
+* **hints:** label links and rows laid out as table rows ([#2393](https://github.com/vimma-browser/vimma/issues/2393)) ([15af3bd](https://github.com/vimma-browser/vimma/commit/15af3bd422ff5ed3c9686e4edbd44c244e5a17b7)), closes [#2392](https://github.com/vimma-browser/vimma/issues/2392)
+* **sites:** close a page's permission prompt before the key checks ([#2431](https://github.com/vimma-browser/vimma/issues/2431)) ([3e686ee](https://github.com/vimma-browser/vimma/commit/3e686eeb608177240d4100f3dbb15d90f99eda2e))
+* **tools:** parallel lanes' mochitest runs take turns to start their test servers ([#2420](https://github.com/vimma-browser/vimma/issues/2420)) ([e54017d](https://github.com/vimma-browser/vimma/commit/e54017dc5f1d31bfee7f4c96adce42a652f2ed1f)), closes [#2417](https://github.com/vimma-browser/vimma/issues/2417)
+
+
+### Changed
+
+* firefox 162.0.1 (MFSA 2026-142) ([#2429](https://github.com/vimma-browser/vimma/issues/2429)) ([82c532a](https://github.com/vimma-browser/vimma/commit/82c532a10b453ac0aec846a2388468c697416ef0))
+
 ## [Unreleased]
 
 ### Added
