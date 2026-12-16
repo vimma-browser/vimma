@@ -107,9 +107,13 @@ describe("TabOwners", () => {
     o.own(a, "builtin:1");
     o.own(a, "builtin:1");
     expect(o.tabsOf("builtin:1")).toEqual([a]);
+    // The set of WeakRefs does not grow either.
+    expect(o.ownedBy.get("builtin:1")?.size).toBe(1);
     expect(o.release(a, "builtin:1", [a])).toBe(true);
+    expect(o.ownedBy.get("builtin:1")?.size).toBe(0);
     o.own(a, "builtin:1");
     expect(o.tabsOf("builtin:1")).toEqual([a]);
+    expect(o.ownedBy.get("builtin:1")?.size).toBe(1);
   });
 
   test("a tab given away and back is listed once, where it came back", () => {
@@ -133,7 +137,7 @@ describe("TabOwners", () => {
 
   // agent-chat-v2 Behaviour 18; security M36: a release moves exactly that tab.
   test("a released tab belongs to none, and its opener's conversation does not take it back", () => {
-    const { o } = model();
+    const { o, owned } = model();
     const a = { id: 1 };
     const b = { id: 2, openerTab: a };
     o.own(a, "builtin:1");
@@ -141,6 +145,11 @@ describe("TabOwners", () => {
     expect(o.ownerOf(b)).toBe(null);
     expect(o.ownerOf(a)).toBe("builtin:1");
     expect(o.tabsOf("builtin:1")).toEqual([a]);
+    // A tab opened from the released one since belongs to none and is never marked.
+    const c = { id: 3, openerTab: b };
+    expect(o.ownerOf(c)).toBe(null);
+    expect(owned.map(([id]) => id)).toEqual([1, 2]);
+    expect(o.ownedBy.has(null as unknown as string)).toBe(false);
   });
 
   test("the tabs opened from a released tab stay the conversation's", () => {
@@ -189,7 +198,11 @@ describe("TabOwners", () => {
     expect(o.ownerOf(b)).toBe("builtin:2");
     expect(o.ownerOf(c)).toBe("builtin:2");
     expect(o.tabsOf("builtin:1")).toEqual([]);
+    expect(o.ownedBy.has("builtin:1")).toBe(false);
     expect(o.tabsOf("builtin:2")).toEqual([c, b]);
+    // A conversation that owned nothing is forgotten without harm.
+    o.forget("builtin:9");
+    expect(o.ownerOf(c)).toBe("builtin:2");
   });
 
   test("a forgotten conversation's released tab is not taken back by a new owner of its opener", () => {

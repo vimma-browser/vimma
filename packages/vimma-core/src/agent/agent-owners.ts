@@ -53,8 +53,8 @@ export class TabOwners<T extends object, C extends ConvId = ConvId> {
   own(tab: T, conv: C): void {
     const was = this.owners.get(tab);
     this.owners.set(tab, conv);
-    let set = this.ownedBy.get(conv);
-    if (!set) this.ownedBy.set(conv, (set = new Set()));
+    const set = this.refs(conv);
+    this.ownedBy.set(conv, set);
     // Once per tab, so that giving and releasing it again and again does not grow the set.
     if (was !== conv) set.add(new WeakRef(tab));
     this.onOwn(tab, conv);
@@ -90,10 +90,11 @@ export class TabOwners<T extends object, C extends ConvId = ConvId> {
    */
   release(tab: T, conv: C, tabs: Iterable<T>): boolean {
     if (this.ownerOf(tab) !== conv) return false;
-    for (const t of tabs) if (t !== tab) this.ownerOf(t);
+    // Asked of the tab itself, ownerOf changes nothing: it is owned directly.
+    for (const t of tabs) this.ownerOf(t);
     this.owners.set(tab, null);
-    const set = this.ownedBy.get(conv);
-    for (const ref of set ?? []) if (ref.deref() === tab) set?.delete(ref);
+    const set = this.refs(conv);
+    for (const ref of set) if (ref.deref() === tab) set.delete(ref);
     return true;
   }
 
@@ -102,7 +103,7 @@ export class TabOwners<T extends object, C extends ConvId = ConvId> {
    * opened from them that nothing had asked about. A tab given to another since stays that one's.
    */
   forget(conv: C): void {
-    for (const ref of this.ownedBy.get(conv) ?? []) {
+    for (const ref of this.refs(conv)) {
       const tab = ref.deref();
       if (tab && this.owners.get(tab) === conv) this.owners.delete(tab);
     }
@@ -114,10 +115,16 @@ export class TabOwners<T extends object, C extends ConvId = ConvId> {
    * tab given away and back is listed once, where it came back (its last WeakRef in the set).
    */
   tabsOf(conv: C): T[] {
-    const tabs = [...(this.ownedBy.get(conv) ?? [])]
+    // A collected tab (deref undefined) has no entry, so the owner check drops it too.
+    const tabs = [...this.refs(conv)]
       .map((ref) => ref.deref())
-      .filter((tab): tab is T => tab !== undefined && this.owners.get(tab) === conv);
+      .filter((tab): tab is T => this.owners.get(tab as T) === conv);
     return tabs.filter((tab, i) => tabs.lastIndexOf(tab) === i);
+  }
+
+  /** Conversation `conv`'s set of WeakRefs, or a new empty one. */
+  refs(conv: C): Set<WeakRef<T>> {
+    return this.ownedBy.get(conv) ?? new Set();
   }
 }
 
