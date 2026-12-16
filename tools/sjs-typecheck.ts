@@ -30,14 +30,22 @@ export function copyName(path: string): string {
  * (engine/netwerk/test/httpserver/httpd.sys.mjs), which has Firefox's globals and the state
  * functions declared in types/sjs/, and none of the mochitest harness's. It takes all of
  * types/*.d.ts, types/firefox-modules.d.ts among them: as in the product's check and the tests',
- * a module a handler imports gets its mapped type and any other `unknown`.
+ * a module a handler imports gets its mapped type and any other `unknown`. Unused locals are not
+ * errors: a handler's top-level names are what httpd.js calls (`handleRequest`) or what keeps a
+ * timer alive until it fires, and tsc, checking each copy as a module, reads them as unused.
  */
 export function sjsConfig(
   root: string,
   dir: string,
-): { extends: string; include: string[]; exclude: string[] } {
+): {
+  extends: string;
+  compilerOptions: { noUnusedLocals: boolean };
+  include: string[];
+  exclude: string[];
+} {
   return {
     extends: `${root}tests/tsconfig.json`,
+    compilerOptions: { noUnusedLocals: false },
     include: [
       `${dir}/*.js`,
       `${root}types/*.d.ts`,

@@ -157,11 +157,10 @@ function workspaceOf(win, tab) {
 
 /**
  * Every tab of `tabs` is in one wrapper of just them, and their docshells are active.
- * @param {Window} win
  * @param {MozTabbrowserTab[]} tabs
  * @param {string} what
  */
-async function assertLive(win, tabs, what) {
+async function assertLive(tabs, what) {
   const wrapper = tabs[0].splitview;
   Assert.ok(
     wrapper && tabs.every((t) => t.splitview === wrapper),
@@ -193,7 +192,7 @@ add_task(async function a_split_made_by_firefox_becomes_panes_the_keys_work_on()
   Assert.deepEqual(shown(win).tabs, [a1, other], "its tabs side by side, in its order");
   Assert.equal(/** @type {PaneSplit} */ (panesOf(win).root).axis, "x", "as a row");
   Assert.equal(shown(win).focus, other, "focus on the selected tab");
-  await assertLive(win, [a1, other], "adopted");
+  await assertLive([a1, other], "adopted");
   const half = contentWidth(win) / 2;
   await waitUntil(
     () =>
@@ -217,7 +216,7 @@ add_task(async function a_split_made_by_firefox_becomes_panes_the_keys_work_on()
   await show(win, A);
   Assert.deepEqual(shown(win).tabs, [a1, other], "A's adopted split is kept across switches");
   Assert.equal(shown(win).focus, a1, "with its focus");
-  await assertLive(win, [a1, other], "after the switch");
+  await assertLive([a1, other], "after the switch");
   await BrowserTestUtils.closeWindow(win);
 });
 
@@ -339,7 +338,7 @@ add_task(async function a_restored_firefox_split_with_no_saved_panes_is_adopted(
   Assert.deepEqual(shown(w2).tabs, [s1, s2], "in its order");
   Assert.equal(shown(w2).focus, s2, "focus on the selected tab");
   Assert.equal(w2.gBrowser.selectedTab, s2, "which stays selected");
-  await assertLive(w2, [s1, s2], "restored");
+  await assertLive([s1, s2], "restored");
   prefix(w2, "h");
   await waitUntil(() => w2.gBrowser.selectedTab === s1, "ctrl+b h works on it");
   await BrowserTestUtils.closeWindow(w2);

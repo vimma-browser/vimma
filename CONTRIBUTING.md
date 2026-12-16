@@ -416,7 +416,10 @@ Writing a browser module in TypeScript:
   `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters` and `allowUnreachableCode: false`
   ([ADR-027](docs/adr/027-core-typescript-erased.md), decision 5). A method that overrides one
   says `override`, which erases; a parameter that a signature requires but the body does not use
-  takes a leading underscore (`_conn`).
+  takes a leading underscore (`_conn`). The mochitests have the same checks; their head files are
+  checked in `tests/tsconfig.head.json`, without `noUnusedLocals`, because a head file's helpers
+  are the tests' globals, which tsc cannot see used. eslint checks them instead, against the head
+  file's `/* exported */` list, so a new helper goes on that list.
 - The declarations of Firefox's own interfaces stay hand-written in `types/`
   (`types/firefox.d.ts`, `types/firefox-modules.d.ts`); a module's types need no import for them.
 - eslint lints the `.mts` source and ignores `erased/`. A block of `eslint.config.mjs` that
