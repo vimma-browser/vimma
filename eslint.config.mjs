@@ -156,6 +156,11 @@ export default [
     languageOptions: { globals: { Components: "readonly" } },
   },
   {
+    // about:vimma-tutor registers its nsIAboutModule factory through the component registrar.
+    files: ["src/**/vimma/tutor/Tutor.sys.{mjs,mts}"],
+    languageOptions: { globals: { Components: "readonly" } },
+  },
+  {
     // The -vimma-reload-theme command-line handler: registrar, and Cu.isInAutomation.
     files: ["src/**/vimma/omarchy/**"],
     languageOptions: { globals: { Components: "readonly", Cu: "readonly" } },

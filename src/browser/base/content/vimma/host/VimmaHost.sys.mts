@@ -19,7 +19,8 @@ import {
   markUserFrame,
 } from "./extension-frames.mjs";
 import { createDispatcher } from "../core/dispatcher.mjs";
-import { SETUP_SCREENS } from "../core/control.mjs";
+import { SETUP_SCREENS, TUTOR_TICKS } from "../core/control.mjs";
+import { TUTOR_URL, parseDone } from "../core/tutor.mjs";
 import { resolveEscape } from "../core/escape.mjs";
 import {
   insertEditCommand,
@@ -1409,6 +1410,7 @@ export const VimmaHost = {
     urlbar: { settled: boolean } | null;
     pdf: { drawn: boolean } | null;
     setup: { screen: string } | null;
+    tutor: { done: number[]; ticked: string[] } | null;
   } {
     const state = states.get(win);
     if (!state) {
@@ -1422,6 +1424,7 @@ export const VimmaHost = {
         urlbar: null,
         pdf: null,
         setup: null,
+        tutor: null,
       };
     }
     // As the bar last drew it, not as AgentUi.status() says it will next: the ran dot is
@@ -1462,7 +1465,21 @@ export const VimmaHost = {
     const screen = word && !ready ? "loading" : word;
     // Checked here too: the server sends only a word from the closed list (security.md S9).
     const setup = screen && SETUP_SCREENS.includes(screen) ? { screen } : null;
-    return { notice, prompt, chat, agent, downloads, grep, urlbar, pdf, setup };
+    // The tutorial runs in this process too: its finished lessons and the steps ticked on it as
+    // it last drew them (tutor.mts), lesson numbers and step ids only, checked against the lesson
+    // table here as well, so an e2e scenario waits for a tick (docs/specs/tutor.md).
+    const lessons =
+      browser?.currentURI?.specIgnoringRef === TUTOR_URL
+        ? browser.contentDocument?.documentElement?.dataset
+        : undefined;
+    const tutor =
+      lessons?.ready === "true"
+        ? {
+            done: parseDone(lessons.done ?? ""),
+            ticked: (lessons.ticked ?? "").split(" ").filter((t) => TUTOR_TICKS.includes(t)),
+          }
+        : null;
+    return { notice, prompt, chat, agent, downloads, grep, urlbar, pdf, setup, tutor };
   },
 
   /**

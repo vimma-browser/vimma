@@ -151,6 +151,7 @@ shows as `space n` ([guide](guide.md#configtoml)).
 | Check for a newer Vimma                                      | `check_updates`            | —                         |
 | Restart Vimma; an installed update applies                   | `restart`                  | —                         |
 | What changed in the releases since the one you last ran      | `whats_new`                | —                         |
+| The tutorial: learn the keys by pressing them (:tutor)       | `tutor`                    | —                         |
 | Reload, bypassing the cache                                  | `reload_hard`              | `ctrl+f5`, `ctrl+shift+r` |
 | Stop loading the page                                        | `stop_loading`             | `esc`                     |
 | Run a Firefox command or key by its id (:firefox)            | `firefox_command`          | —                         |

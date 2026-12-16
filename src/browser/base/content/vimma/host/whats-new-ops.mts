@@ -18,7 +18,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 /** Whether the window shows the agent workspace. */
-function inAgentWorkspace(win: BrowserWindow): boolean {
+export function inAgentWorkspace(win: BrowserWindow): boolean {
   const agent = WorkspaceStore.agent;
   return !!agent && WindowWorkspaces.get(win)?.model?.active === agent.id;
 }
@@ -44,15 +44,17 @@ export function workspaceHoldsMessage(win: BrowserWindow): boolean {
 
 /**
  * Leaves the agent workspace for the one shown before it (decision 14), or the next one when it
- * was shown first. The cycle and the alternate both pass over the agent workspace.
+ * was shown first. The cycle and the alternate both pass over the agent workspace. `:tutor` leaves
+ * it the same way (docs/specs/tutor.md, decision 18).
+ * @param command  the command that opens a page, for the refusal
  * @returns why it could not, or null
  */
-function leaveAgentWorkspace(win: BrowserWindow): string | null {
+export function leaveAgentWorkspace(win: BrowserWindow, command = ":whatsnew"): string | null {
   const ww = WindowWorkspaces.get(win);
   if (!ww) return null;
   if (ww.last() !== null || inAgentWorkspace(win)) ww.next();
   return inAgentWorkspace(win)
-    ? ":whatsnew opens no page in the agent workspace, and this window has no other"
+    ? `${command} opens no page in the agent workspace, and this window has no other`
     : null;
 }
 

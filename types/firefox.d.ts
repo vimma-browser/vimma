@@ -2677,6 +2677,11 @@ interface XPCOMInterfaces {
   nsIAboutModule: nsIJSIID<nsIAboutModule> & {
     readonly ALLOW_SCRIPT: number;
     readonly IS_SECURE_CHROME_UI: number;
+    readonly URI_SAFE_FOR_UNTRUSTED_CONTENT: number;
+    readonly MAKE_LINKABLE: number;
+    readonly URI_MUST_LOAD_IN_CHILD: number;
+    readonly URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS: number;
+    readonly URI_MUST_LOAD_IN_EXTENSION_PROCESS: number;
   };
   nsIAlertNotification: nsIJSIID<nsIAlertNotification>;
   nsIAlertsService: nsIJSIID<nsIAlertsService>;

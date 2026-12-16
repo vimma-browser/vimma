@@ -418,6 +418,47 @@ describe("chrome code", () => {
     ]);
   });
 
+  // security.md C6 (docs/specs/tutor.md, decision 9 and "Security and privacy"): the tutorial
+  // only observes. Its page and its host module import core, the theme, the keymap's reader and
+  // each other, never a host operation or a module that runs an action; they add no key
+  // listener, and the only prefs they write are the two progress prefs.
+  test("the tutorial imports no host operation, listens for no key, writes only its progress", () => {
+    const dir = join(ROOT, "src/browser/base/content/vimma/tutor");
+    const files = readdirSync(dir).filter((f) => f.endsWith(".mts") || f.endsWith(".html"));
+    expect(files.sort()).toEqual(["Tutor.sys.mts", "tutor.html", "tutor.mts"]);
+    const allowed = [
+      "chrome://browser/content/vimma/core/keymap.mjs",
+      "chrome://browser/content/vimma/core/setup-steps.mjs",
+      "chrome://browser/content/vimma/core/tutor.mjs",
+      "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
+      "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
+      "chrome://browser/content/vimma/tutor/tutor.mjs",
+      "chrome://browser/content/vimma/ui/theme-host.mjs",
+      "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+    ];
+    for (const file of files) {
+      const text = readFileSync(join(dir, file), "utf8");
+      // Relative imports, made absolute as tutor/'s chrome:// folder serves them.
+      const relativeImports = [...text.matchAll(/from\s+"(\.\.?\/[^"]+)"/g)].map(
+        (m) => new URL(m[1] ?? "", "chrome://browser/content/vimma/tutor/").href,
+      );
+      const urls = [...text.matchAll(/"((?:chrome|resource|moz-src):\/\/[^"]+\.m?js)"/g)].map(
+        (m) => m[1],
+      );
+      for (const url of [...relativeImports, ...urls]) {
+        expect(allowed, `${file} imports ${url}`).toContain(url);
+      }
+      expect(text, `${file} adds no key listener`).not.toMatch(
+        /addEventListener\(\s*["'`]key|onkey(down|up|press)/i,
+      );
+      expect(text, `${file} runs no action`).not.toMatch(/_runAction|runAction|_runChain|dispatch/);
+      for (const m of text.matchAll(/Services\.prefs\.set\w+Pref\(\s*([\w."]+)/g)) {
+        expect(["DONE_PREF", "OPENED_PREF"], `${file} writes ${m[1]}`).toContain(m[1]);
+      }
+      expect(text, `${file} clears no pref`).not.toMatch(/clearUserPref|deleteBranch|lockPref/);
+    }
+  });
+
   test("installs an add-on only from the setup page", () => {
     const SETUP = src("src/browser/base/content/vimma/setup/SetupHost.sys.mjs");
     const all = hits(

@@ -239,6 +239,22 @@ describe("parseCommandLine: actions, abbreviations, errors", () => {
     expect(hidden.kind === "error" && hidden.error.suggestions).not.toContain("whatsnew");
   });
 
+  // docs/specs/tutor.md behaviours 1 and 7: `:tutor [N]`, `:tutorial` the same command, and
+  // neither while its feature is off.
+  test(":tutor and :tutorial run app.tutor with the lesson as text; hidden, neither exists", () => {
+    expect(parseCommandLine(":tutor")).toEqual(run("tutor", "app.tutor"));
+    expect(parseCommandLine(":tutor 5")).toEqual(run("tutor", "app.tutor", { text: "5" }));
+    expect(parseCommandLine(":tutorial")).toEqual(run("tutor", "app.tutor"));
+    expect(parseCommandLine(":tutorial 3")).toEqual(run("tutor", "app.tutor", { text: "3" }));
+    const words = (opts?: Parameters<typeof completeCommandLine>[1]) =>
+      completeCommandLine(":tut", opts).candidates.map((c) => c.value);
+    expect(words()).toContain("tutor");
+    const hidden = { hidden: ["app.tutor"] };
+    expect(errorOf(":tutor", hidden).code).toBe("unknown-command");
+    expect(errorOf(":tutorial 2", hidden).code).toBe("unknown-command");
+    expect(words(hidden)).not.toContain("tutor");
+  });
+
   test(":tabnwe is unknown and suggests tabnew", () => {
     const r = errorOf(":tabnwe");
     expect(r.code).toBe("unknown-command");
@@ -343,9 +359,9 @@ describe("completeCommandLine", () => {
   test("an empty word lists commands then actions, cut at limit", () => {
     const all = completeCommandLine(":", { limit: 1000 }).candidates;
     const commandCount = COMMANDS.reduce((n, c) => n + 1 + c.aliases.length, 0);
-    // setup, restart, settings (#1414) and messages (#1686): their command runs the action of
-    // that name.
-    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 4);
+    // setup, restart, settings (#1414), messages (#1686) and tutor (docs/specs/tutor.md): their
+    // command runs the action of that name.
+    expect(all).toHaveLength(commandCount + new Set(ACTIONS.map((a) => a.name)).size - 5);
     expect(all.slice(0, commandCount).every((c) => c.kind === "command")).toBe(true);
     expect(values("")).toHaveLength(20);
     expect(values("", { limit: 3 })).toEqual(["open", "tabnew", "tabrename"]);

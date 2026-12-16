@@ -273,6 +273,10 @@ export const COMMANDS: readonly CommandDef[] = Object.freeze([
   }),
   // docs/specs/whats-new.md behaviour 4: about:vimma-whatsnew, never in the agent workspace.
   cmd("whatsnew", "none", "app.whats_new", "What changed since the version you last ran"),
+  // docs/specs/tutor.md behaviour 1: about:vimma-tutor at lesson N, or after the last one done.
+  cmd("tutor", "optional", "app.tutor", "The tutorial: learn the keys (or open lesson N)", {
+    aliases: ["tutorial"],
+  }),
   cmd("bug", "none", "tab.new", "Copy a redacted about:vimma report", {
     text: "about:vimma#bug",
   }),

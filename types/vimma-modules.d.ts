@@ -261,6 +261,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/host/tab-ops.mjs": typeof import("../src/browser/base/content/vimma/host/tab-ops.mts");
   "chrome://browser/content/vimma/host/tab-search.mjs": typeof import("../src/browser/base/content/vimma/host/tab-search.mts");
   "chrome://browser/content/vimma/host/toolbar-ops.mjs": typeof import("../src/browser/base/content/vimma/host/toolbar-ops.mts");
+  "chrome://browser/content/vimma/host/tutor-ops.mjs": typeof import("../src/browser/base/content/vimma/host/tutor-ops.mts");
   "chrome://browser/content/vimma/host/update-ui.mjs": typeof import("../src/browser/base/content/vimma/host/update-ui.mts");
   "chrome://browser/content/vimma/host/urlbar-commands.mjs": typeof import("../src/browser/base/content/vimma/host/urlbar-commands.mts");
   "chrome://browser/content/vimma/host/urlbar-queries.mjs": typeof import("../src/browser/base/content/vimma/host/urlbar-queries.mts");
@@ -289,6 +290,8 @@ interface VimmaModules {
   "chrome://browser/content/vimma/split/layout.mjs": typeof import("../src/browser/base/content/vimma/split/layout.mts");
   "chrome://browser/content/vimma/start/StartPage.sys.mjs": typeof import("../src/browser/base/content/vimma/start/StartPage.sys.mts");
   "chrome://browser/content/vimma/start/start.mjs": typeof import("../src/browser/base/content/vimma/start/start.mts");
+  "chrome://browser/content/vimma/tutor/Tutor.sys.mjs": typeof import("../src/browser/base/content/vimma/tutor/Tutor.sys.mts");
+  "chrome://browser/content/vimma/tutor/tutor.mjs": typeof import("../src/browser/base/content/vimma/tutor/tutor.mts");
   "chrome://browser/content/vimma/ui/agent-chat-key.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-key.mts");
   "chrome://browser/content/vimma/ui/agent-chat-markdown.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-markdown.mts");
   "chrome://browser/content/vimma/ui/agent-chat-models.mjs": typeof import("../src/browser/base/content/vimma/ui/agent-chat-models.mts");
