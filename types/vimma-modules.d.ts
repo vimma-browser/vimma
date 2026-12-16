@@ -186,6 +186,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/theme.mjs": typeof import("../src/browser/base/content/vimma/core/theme.mjs");
   "chrome://browser/content/vimma/core/token-refusals.mjs": typeof import("../src/browser/base/content/vimma/core/token-refusals.mjs");
   "chrome://browser/content/vimma/core/toml.mjs": typeof import("../src/browser/base/content/vimma/core/toml.mjs");
+  "chrome://browser/content/vimma/core/tutor.mjs": typeof import("../src/browser/base/content/vimma/core/tutor.mjs");
   "chrome://browser/content/vimma/core/update-keys.mjs": typeof import("../src/browser/base/content/vimma/core/update-keys.mjs");
   "chrome://browser/content/vimma/core/update-notices.mjs": typeof import("../src/browser/base/content/vimma/core/update-notices.mjs");
   "chrome://browser/content/vimma/core/updates.mjs": typeof import("../src/browser/base/content/vimma/core/updates.mjs");

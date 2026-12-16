@@ -1,0 +1,618 @@
+// docs/specs/tutor.md, Delivery 1: the lesson table of lessons 1 to 8, the keys its text names
+// filled per action and mode from the keymap in force (decision 6), the tmux lines shown only
+// while their keys are the defaults (behaviour 10), the checks as pure reducers over observed
+// state (decision 10), and the progress pref's value (decision 13).
+import { describe, expect, test } from "vitest";
+import {
+  HALVES,
+  LESSONS,
+  NO_CHECK,
+  checkLesson,
+  fillTutorText,
+  formatDone,
+  lessonDone,
+  lessonText,
+  modeKeys,
+  parseDone,
+  startLesson,
+  taughtKeys,
+  tmuxLines,
+  tutorLesson,
+} from "../src/system/tutor.ts";
+import { stepKeys } from "../src/system/setup-steps.ts";
+import { compileKeymap } from "../src/keys/keymap.ts";
+import { getAction } from "../src/keys/actions.ts";
+import { COMMANDS } from "../src/keys/cmdline.ts";
+import { MODES } from "../src/keys/modes.ts";
+import { parseBinding } from "../src/keys/keys.ts";
+
+import type { Keymap } from "../src/keys/keymap.ts";
+import type { TutorCheck, TutorLesson, TutorObservation } from "../src/system/tutor.ts";
+
+const linux = compileKeymap();
+const mac = compileKeymap({}, { mac: true });
+/** Another prefix, a taught key rebound, a Vim-style alias unbound and an action with no key. */
+const remapped = compileKeymap({
+  keys: {
+    prefix: "ctrl+a",
+    scroll_down: ["e"],
+    workspace_picker: [],
+  },
+  unbind: { normal: ["t", "j"] },
+});
+const KEYMAPS: [string, Keymap][] = [
+  ["linux", linux],
+  ["macOS", mac],
+  ["remapped", remapped],
+];
+
+const lesson = (n: number) => LESSONS[n - 1] as TutorLesson;
+const kbds = (html: string) => [...html.matchAll(/<kbd>([^<]*)<\/kbd>/g)].map((m) => m[1] ?? "");
+const allText = (l: TutorLesson) => [
+  l.goal,
+  ...l.steps.map((s) => s.text),
+  ...l.notes,
+  ...(l.tmux ? [l.tmux.tmux, l.tmux.plain] : []),
+];
+const keysPlaceholders = (text: string) =>
+  [...text.matchAll(/\{keys:([a-z_0-9]+)\}/g)].map((m) => m[1] ?? "");
+const keyPlaceholders = (text: string) =>
+  [...text.matchAll(/\{key:([a-z_0-9]+):([^}]+)\}/g)].map((m) => [m[1] ?? "", m[2] ?? ""]);
+/** A `<kbd>`'s key is a binding the notation parser reads (`gg` is a run of two chords). */
+const parses = (key: string) => {
+  try {
+    return parseBinding(key).length > 0;
+  } catch {
+    return false;
+  }
+};
+
+/** Runs observations through one lesson's check from the start. */
+const run = (n: number, observations: readonly TutorObservation[], from: TutorCheck = NO_CHECK) =>
+  observations.reduce((state, obs) => checkLesson(lesson(n), state, obs), from);
+
+/** A window observation: the tutorial's workspace has `tabs`, one pane, no picker. */
+const win = (over: Partial<Extract<TutorObservation, { kind: "window" }>> = {}) =>
+  ({
+    kind: "window",
+    tabs: ["tutor"],
+    selected: "tutor",
+    panes: 1,
+    layout: "dwindle",
+    zoomed: false,
+    workspaces: ["main"],
+    workspace: "main",
+    picker: false,
+    ...over,
+  }) as const satisfies TutorObservation;
+
+/** For each lesson, observations of its result, in the order a reader makes them. */
+const WALKS: Record<number, TutorObservation[]> = {
+  1: [
+    { kind: "scroll", top: false, bottom: false },
+    { kind: "scroll", top: false, bottom: true },
+    { kind: "scroll", top: true, bottom: false },
+  ],
+  2: [
+    { kind: "hash", hash: "#tutor-target-1" },
+    { kind: "hash", hash: "#lesson-2" },
+  ],
+  3: [
+    { kind: "mode", mode: "insert" },
+    { kind: "field", text: "hello" },
+    { kind: "mode", mode: "normal" },
+  ],
+  4: [
+    { kind: "focus", on: "urlbar" },
+    { kind: "focus", on: "page" },
+    { kind: "opened", lesson: 5 },
+  ],
+  5: [
+    { kind: "keylist", open: true, filter: "" },
+    { kind: "keylist", open: true, filter: "tab" },
+    { kind: "keylist", open: false, filter: "" },
+  ],
+  6: [
+    win({ tabs: ["a", "tutor", "b"] }),
+    win({ tabs: ["a", "tutor", "new", "b"], selected: "new" }),
+    win({ tabs: ["a", "tutor", "new", "b"], selected: "tutor" }),
+    win({ tabs: ["a", "tutor", "new", "b"], selected: "new" }),
+    win({ tabs: ["a", "tutor", "b"], selected: "tutor" }),
+  ],
+  7: [
+    win({ tabs: ["a", "tutor"] }),
+    win({ tabs: ["a", "tutor", "p1"], selected: "p1", panes: 2 }),
+    win({ tabs: ["a", "tutor", "p1", "p2"], selected: "p2", panes: 3 }),
+    win({ tabs: ["a", "tutor", "p1", "p2"], panes: 3, zoomed: true }),
+    win({ tabs: ["a", "tutor", "p1", "p2"], panes: 3 }),
+    win({ tabs: ["a", "tutor", "p1", "p2"], panes: 3, layout: "columns" }),
+    win({ tabs: ["a", "tutor", "p2"], panes: 2, layout: "columns" }),
+    win({ tabs: ["a", "tutor"], panes: 1, layout: "columns" }),
+  ],
+  8: [
+    win({ workspaces: ["main", "work"] }),
+    win({ workspaces: ["main", "work", "practice"], workspace: "practice" }),
+    win({ workspaces: ["main", "work", "practice"] }),
+    win({ workspaces: ["main", "work", "practice"], workspace: "practice" }),
+    win({ workspaces: ["main", "work", "practice"] }),
+    win({ workspaces: ["main", "work", "practice"], picker: true }),
+    win({ workspaces: ["main", "work", "practice"] }),
+    win({ workspaces: ["main", "work"] }),
+  ],
+};
+
+describe("the lessons (Behaviour, the lessons of the first version)", () => {
+  test("eight lessons in two halves, numbered in order, as the spec's table", () => {
+    expect(LESSONS.map((l) => [l.n, l.half, l.title])).toEqual([
+      [1, "page", "Move"],
+      [2, "page", "Follow a link"],
+      [3, "page", "Type, and get unstuck"],
+      [4, "page", "Go somewhere"],
+      [5, "window", "The prefix, and every other key"],
+      [6, "window", "Tabs, as tmux windows"],
+      [7, "window", "Panes"],
+      [8, "window", "Workspaces, as tmux sessions"],
+    ]);
+    expect(HALVES).toEqual({
+      page: "On the page: Vim-style keys",
+      window: "In the window: tmux-style keys",
+    });
+  });
+
+  test("the keys each lesson teaches, by action and mode", () => {
+    expect(LESSONS.map((l) => l.keys.map((k) => `${k.action} [${k.mode}]`))).toEqual([
+      [
+        "scroll_down [normal]",
+        "scroll_up [normal]",
+        "scroll_half_down [normal]",
+        "scroll_half_up [normal]",
+        "scroll_bottom [normal]",
+        "scroll_top [normal]",
+      ],
+      [
+        "follow_link [normal]",
+        "hint_cancel [hint]",
+        "history_back [normal]",
+        "history_forward [normal]",
+      ],
+      [
+        "focus_input [normal]",
+        "follow_link [normal]",
+        "normal_mode [insert]",
+        "insert_mode [normal]",
+      ],
+      ["focus_urlbar [normal]", "normal_mode [insert]", "command_line [normal]"],
+      ["show_keybinds [normal]", "help_filter [help]", "help_close [help]"],
+      [
+        "new_tab [normal]",
+        "previous_tab [normal]",
+        "next_tab [normal]",
+        "select_tab_1 [normal]",
+        "select_tab_9 [normal]",
+        "close_tab [normal]",
+      ],
+      [
+        "new_pane [normal]",
+        "split_vertical [normal]",
+        "split_horizontal [normal]",
+        "focus_pane_left [normal]",
+        "focus_pane_down [normal]",
+        "focus_pane_up [normal]",
+        "focus_pane_right [normal]",
+        "zoom [normal]",
+        "next_layout [normal]",
+        "close_pane [normal]",
+      ],
+      [
+        "new_workspace [normal]",
+        "last_workspace [normal]",
+        "next_workspace [normal]",
+        "previous_workspace [normal]",
+        "workspace_picker [normal]",
+      ],
+    ]);
+  });
+
+  test("every action a lesson names exists in actions.ts", () => {
+    for (const l of LESSONS) {
+      const named = [
+        ...l.keys.map((k) => k.action),
+        ...allText(l).flatMap(keysPlaceholders),
+        ...allText(l).flatMap((t) => keyPlaceholders(t).map(([a]) => a ?? "")),
+      ];
+      for (const action of named) expect(getAction(action), `${l.n}: ${action}`).toBeDefined();
+      for (const k of l.keys) expect(MODES, `${l.n}: ${k.action}`).toContain(k.mode);
+    }
+  });
+
+  test("a {keys:} placeholder names an action its lesson teaches", () => {
+    for (const l of LESSONS) {
+      const taught = l.keys.map((k) => k.action);
+      for (const a of allText(l).flatMap(keysPlaceholders)) expect(taught, `${l.n}`).toContain(a);
+    }
+  });
+
+  test("the goal and the steps name no key that may be hidden: only notes and tmux lines do", () => {
+    for (const l of LESSONS) {
+      for (const t of [l.goal, ...l.steps.map((s) => s.text)]) {
+        expect(keyPlaceholders(t), `${l.n}: ${t}`).toEqual([]);
+      }
+    }
+  });
+
+  test("every command a lesson names is a command of the command line", () => {
+    const names = new Set(COMMANDS.map((c) => c.name));
+    for (const l of LESSONS) for (const c of l.commands) expect(names, `${l.n}`).toContain(c);
+    expect(LESSONS.flatMap((l) => l.commands)).toEqual(["open", "tabnew", "wsnew", "wsdelete"]);
+  });
+
+  test("lessons 5 to 8 have a tmux line and a line for everyone else; 1 to 4 have none", () => {
+    expect(LESSONS.map((l) => l.tmux !== null)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  test("the spec's sentences are in the lessons that must say them", () => {
+    const text = (n: number) => lessonText(lesson(n), linux);
+    const flat = (n: number) => {
+      const t = text(n);
+      return [t.goal, ...t.steps.map((s) => s.text), ...t.notes].join("\n");
+    };
+    expect(flat(1)).toMatch(/do not delete or undo/);
+    expect(flat(2)).toMatch(/<kbd>gF<\/kbd> opens a link in a new tab/);
+    expect(flat(2)).toMatch(/<kbd>F<\/kbd> focuses/);
+    expect(flat(2)).toMatch(/hidden from screen readers/);
+    expect(flat(3)).toMatch(/When keys do nothing, press <kbd>esc<\/kbd>/);
+    expect(flat(4)).toMatch(/No key is bound to <kbd>o<\/kbd>/);
+    expect(flat(4)).toMatch(/<code>:tutor 5<\/code>/);
+    expect(flat(5)).toMatch(/no timeout/);
+    expect(flat(5)).toMatch(/<kbd>\?<\/kbd> alone searches backwards/);
+    expect(flat(6)).toMatch(/<code>:tutor<\/code> comes back from anywhere/);
+    expect(flat(7)).toMatch(/keeps its tab open/);
+    expect(flat(8)).toMatch(/<code>agent<\/code> row is the agent workspace/);
+  });
+});
+
+describe("the keys in force (decision 6, behaviour 10)", () => {
+  test("a key of another mode is filled from that mode, where stepKeys has none", () => {
+    expect(stepKeys(linux, "help_close")).toEqual([]);
+    expect(modeKeys(linux, "help_close", "help")).toEqual(["esc", "q"]);
+    expect(modeKeys(linux, "help_filter", "help")).toEqual(["/"]);
+    expect(modeKeys(linux, "hint_cancel", "hint")).toEqual(["esc"]);
+    expect(modeKeys(linux, "normal_mode", "insert")).toEqual(["esc"]);
+    expect(modeKeys(linux, "normal_mode", "normal")).toEqual([]);
+  });
+
+  test("normal mode's keys are stepKeys'", () => {
+    for (const action of ["focus_urlbar", "new_tab", "history_back", "scroll_down"]) {
+      expect(modeKeys(linux, action, "normal")).toEqual(stepKeys(linux, action));
+    }
+  });
+
+  test("a [keys] binding counts in each mode it works in", () => {
+    expect(modeKeys(linux, "show_keybinds", "help")).toEqual(["ctrl+b ?"]);
+    expect(modeKeys(linux, "new_tab", "insert")).toEqual(["ctrl+b c", "ctrl+t"]);
+  });
+
+  test("a modal binding rebound in its mode shows as bound", () => {
+    const own = compileKeymap({ modal: { help: { x: "help.close" } } });
+    expect(modeKeys(own, "help_close", "help")).toContain("x");
+  });
+
+  test("the taught keys show while in force; otherwise every key in force", () => {
+    const k = (n: number, action: string) =>
+      lesson(n).keys.find((x) => x.action === action) ?? expect.unreachable();
+    expect(taughtKeys(linux, k(1, "scroll_down"))).toEqual(["j"]);
+    expect(taughtKeys(linux, k(2, "history_back"))).toEqual(["H"]);
+    expect(taughtKeys(linux, k(4, "focus_urlbar"))).toEqual(["I", "ctrl+l"]);
+    expect(taughtKeys(linux, k(5, "help_close"))).toEqual(["q", "esc"]);
+    expect(taughtKeys(linux, k(8, "last_workspace"))).toEqual(["ctrl+^"]);
+    expect(taughtKeys(remapped, k(1, "scroll_down"))).toContain("e");
+    expect(taughtKeys(remapped, k(1, "scroll_down"))).not.toContain("j");
+    expect(taughtKeys(remapped, k(6, "new_tab"))).toEqual(["ctrl+a c"]);
+    expect(taughtKeys(remapped, k(8, "workspace_picker"))).toEqual([]);
+  });
+
+  test.each(KEYMAPS)("every key resolves, in every lesson (%s)", (_, keymap) => {
+    for (const l of LESSONS) {
+      for (const k of l.keys) {
+        const shown = fillTutorText(l, `{keys:${k.action}}`, keymap) ?? "";
+        expect(shown, `${l.n}: ${k.action}`).not.toBe("");
+        expect(shown, `${l.n}: ${k.action}`).not.toContain("{");
+        for (const key of kbds(shown)) expect(parses(key), `${l.n}: ${key}`).toBe(true);
+      }
+    }
+  });
+
+  test.each([
+    ["linux", linux],
+    ["macOS", mac],
+  ] as const)("under the defaults every taught key is in force (%s)", (_, keymap) => {
+    for (const l of LESSONS) {
+      for (const k of l.keys) {
+        expect(taughtKeys(keymap, k).length, `${l.n}: ${k.action}`).toBe(k.teach.length);
+      }
+    }
+  });
+
+  test.each([
+    ["linux", linux],
+    ["macOS", mac],
+  ] as const)("under the defaults every note and tmux line shows (%s)", (_, keymap) => {
+    for (const l of LESSONS) {
+      const t = lessonText(l, keymap);
+      expect(t.notes.length, `${l.n}`).toBe(l.notes.length);
+      expect(t.tmux.length, `${l.n}`).toBe(l.tmux ? 2 : 0);
+    }
+  });
+
+  test("an action with no key is named by its : command", () => {
+    expect(fillTutorText(lesson(8), "{keys:workspace_picker}", remapped)).toBe(
+      "<code>:workspace</code>",
+    );
+  });
+
+  test("{prefix} is the prefix in force", () => {
+    expect(fillTutorText(lesson(5), "{prefix}", linux)).toBe("<kbd>ctrl+b</kbd>");
+    expect(fillTutorText(lesson(5), "{prefix}", remapped)).toBe("<kbd>ctrl+a</kbd>");
+  });
+
+  test("a line naming a default key shows only while that key is in force", () => {
+    const l = lesson(6);
+    expect(fillTutorText(l, "{key:new_tab:t} opens a tab", linux)).toBe("<kbd>t</kbd> opens a tab");
+    expect(fillTutorText(l, "{key:new_tab:t} opens a tab", remapped)).toBeNull();
+    // the prefix is part of the default: ctrl+a c is not tmux's ctrl+b c
+    expect(fillTutorText(l, "{key:next_tab:prefix+n}", remapped)).toBeNull();
+    const notes = lessonText(l, remapped).notes.join("\n");
+    expect(notes).not.toMatch(/<kbd>t<\/kbd>/);
+  });
+
+  test("a placeholder naming an action the lesson does not declare is left for the tests", () => {
+    expect(fillTutorText(lesson(1), "{keys:new_tab}", linux)).toBe("{keys:new_tab}");
+  });
+});
+
+describe("the tmux lines (behaviour 26)", () => {
+  test("shown with the default keys, on Linux and on macOS", () => {
+    for (const n of [5, 6, 7, 8]) {
+      expect(tmuxLines(lesson(n), linux), `${n}`).toHaveLength(2);
+      expect(tmuxLines(lesson(n), mac), `${n}`).toHaveLength(2);
+    }
+    expect(tmuxLines(lesson(6), linux)[0]).toMatch(/^From tmux: <kbd>ctrl\+b c<\/kbd> new/);
+  });
+
+  test("hidden with another prefix", () => {
+    for (const n of [5, 6, 7, 8]) expect(tmuxLines(lesson(n), remapped), `${n}`).toEqual([]);
+  });
+
+  test("hidden when one key it names is rebound, the prefix kept", () => {
+    const own = compileKeymap({ keys: { zoom: ["prefix+m"] } });
+    expect(tmuxLines(lesson(7), own)).toEqual([]);
+    expect(tmuxLines(lesson(6), own)).toHaveLength(2);
+  });
+
+  test("none for lessons 1 to 4", () => {
+    for (const n of [1, 2, 3, 4]) expect(tmuxLines(lesson(n), linux)).toEqual([]);
+  });
+});
+
+describe("the lesson text (decision 15)", () => {
+  test.each(KEYMAPS)("snapshot under the %s keymap", (_, keymap) => {
+    expect(LESSONS.map((l) => ({ n: l.n, ...lessonText(l, keymap) }))).toMatchSnapshot();
+  });
+
+  test("macOS's text is Linux's: the lessons ask for keys that are the same on both", () => {
+    const strip = (km: Keymap) => JSON.stringify(LESSONS.map((l) => lessonText(l, km)));
+    expect(strip(mac)).toBe(strip(linux));
+  });
+
+  test("every placeholder is filled under the defaults", () => {
+    for (const l of LESSONS) {
+      const t = lessonText(l, linux);
+      const flat = [t.goal, ...t.steps.map((s) => s.text), ...t.notes, ...t.tmux].join("\n");
+      expect(flat, `${l.n}`).not.toMatch(/\{/);
+    }
+  });
+});
+
+describe("the checks (decision 10, behaviour 11)", () => {
+  test.each(Object.keys(WALKS).map(Number))("lesson %i is done by its result", (n) => {
+    const end = run(n, WALKS[n] ?? []);
+    expect(end.ticked).toEqual(lesson(n).steps.map((s) => s.id));
+    expect(lessonDone(lesson(n), end)).toBe(true);
+  });
+
+  test.each(Object.keys(WALKS).map(Number))("lesson %i is not done by an empty start", (n) => {
+    expect(lessonDone(lesson(n), NO_CHECK)).toBe(false);
+  });
+
+  test("a page lesson ticks nothing on another lesson's results", () => {
+    for (const n of [1, 2, 3, 4, 5]) {
+      const others = Object.entries(WALKS)
+        .filter(([m]) => Number(m) !== n)
+        .flatMap(([, w]) => w);
+      expect(run(n, others).ticked, `${n}`).toEqual([]);
+    }
+  });
+
+  test("a window lesson ticks nothing on the page lessons' results", () => {
+    const page = [1, 2, 3, 4, 5].flatMap((m) => WALKS[m] ?? []);
+    for (const n of [6, 7, 8]) expect(run(n, page).ticked, `${n}`).toEqual([]);
+  });
+
+  test("lesson 1: the top alone, before the bottom, ticks nothing", () => {
+    expect(run(1, [{ kind: "scroll", top: true, bottom: false }]).ticked).toEqual([]);
+  });
+
+  test("lesson 2: a link that is no practice target ticks nothing", () => {
+    expect(run(2, [{ kind: "hash", hash: "#lesson-3" }]).ticked).toEqual([]);
+  });
+
+  test("lesson 3: normal mode with an empty field ticks nothing", () => {
+    const obs: TutorObservation[] = [
+      { kind: "field", text: "  " },
+      { kind: "mode", mode: "normal" },
+    ];
+    expect(run(3, obs).ticked).toEqual([]);
+  });
+
+  test("lesson 4: the steps in another order, and :tutor with another lesson", () => {
+    const obs: TutorObservation[] = [
+      { kind: "opened", lesson: 3 },
+      { kind: "opened", lesson: 5 },
+      { kind: "focus", on: "page" },
+      { kind: "focus", on: "urlbar" },
+      { kind: "focus", on: "page" },
+    ];
+    expect(run(4, obs).ticked).toEqual(["command", "urlbar", "page"]);
+  });
+
+  test("lesson 5: closed before a filter is not yet closed", () => {
+    const obs: TutorObservation[] = [
+      { kind: "keylist", open: true, filter: "" },
+      { kind: "keylist", open: false, filter: "" },
+    ];
+    expect(run(5, obs).ticked).toEqual(["open"]);
+  });
+
+  test("lesson 6: a practice tab closed before its visit starts the lesson again", () => {
+    const obs = [
+      win({ tabs: ["tutor"] }),
+      win({ tabs: ["tutor", "new"], selected: "new" }),
+      win({ tabs: ["tutor"] }),
+    ];
+    const end = run(6, obs);
+    expect(end.ticked).toEqual([]);
+    expect(run(6, WALKS[6] ?? [], end).ticked).toEqual(["open", "leave", "visit", "close"]);
+  });
+
+  test("lesson 6: closing a tab the reader already had ticks nothing", () => {
+    const obs = [win({ tabs: ["a", "tutor"] }), win({ tabs: ["tutor"] })];
+    expect(run(6, obs).ticked).toEqual([]);
+  });
+
+  test("lesson 7: zoom and layout in either order", () => {
+    const [a, b, c, zoom, , layout, ...rest] = WALKS[7] ?? [];
+    const swapped = [a, b, c, layout, { ...zoom, layout: "columns" }, layout, ...rest];
+    const end = run(7, swapped as TutorObservation[]);
+    expect(lessonDone(lesson(7), end)).toBe(true);
+    expect(end.ticked).toEqual(["three", "layout", "zoom", "unzoom", "close"]);
+  });
+
+  test("lesson 7: one pane left with a practice tab behind it is not done", () => {
+    const [...walk] = WALKS[7] ?? [];
+    walk[walk.length - 1] = win({ tabs: ["a", "tutor", "p2"], layout: "columns" });
+    const end = run(7, walk);
+    expect(end.ticked).not.toContain("close");
+    expect(lessonDone(lesson(7), end)).toBe(false);
+  });
+
+  test("lesson 7: two panes are not three", () => {
+    const obs = [win(), win({ tabs: ["tutor", "p1"], panes: 2 })];
+    expect(run(7, obs).ticked).toEqual([]);
+  });
+
+  test("lesson 8: the workspace made is remembered, whatever its name", () => {
+    const obs = [
+      win({ workspaces: ["main"] }),
+      win({ workspaces: ["main", "mine"], workspace: "mine" }),
+    ];
+    expect(run(8, obs).practice).toBe("mine");
+  });
+
+  test("lesson 8: deleting a workspace the reader already had ticks nothing", () => {
+    const obs = [win({ workspaces: ["main", "work"] }), win({ workspaces: ["main"] })];
+    const end = run(8, obs);
+    expect(end.ticked).toEqual([]);
+    expect(end.practice).toBeNull();
+  });
+
+  test("lesson 8: the picker before the workspace is made", () => {
+    const walk = WALKS[8] ?? [];
+    const obs = [
+      win({ workspaces: ["main", "work"], picker: true }),
+      win({ workspaces: ["main", "work"] }),
+      ...walk.slice(0, 5),
+      walk.at(-1) as TutorObservation,
+    ];
+    expect(run(8, obs).ticked).toEqual(["picker", "make", "leave", "enter", "delete"]);
+  });
+
+  test("a done lesson stays done whatever is observed after", () => {
+    const end = run(1, WALKS[1] ?? []);
+    expect(run(1, [{ kind: "scroll", top: false, bottom: false }], end)).toBe(end);
+  });
+
+  test("each check is a pure function of observed state: same input, same output, no writes", () => {
+    const deepFreeze = <T>(o: T): T => {
+      if (o && typeof o === "object") {
+        for (const v of Object.values(o)) deepFreeze(v);
+        Object.freeze(o);
+      }
+      return o;
+    };
+    for (const l of LESSONS) {
+      const walk = deepFreeze(structuredClone(WALKS[l.n] ?? []));
+      let state = deepFreeze(structuredClone(NO_CHECK));
+      for (const obs of walk) {
+        const once = checkLesson(l, state, obs);
+        expect(checkLesson(l, state, obs)).toEqual(once);
+        state = deepFreeze(once);
+      }
+    }
+  });
+});
+
+describe("progress (decision 13)", () => {
+  test("round-trips, sorted and without duplicates", () => {
+    expect(formatDone([5, 1, 2, 2])).toBe("1,2,5");
+    expect(parseDone("1,2,5")).toEqual([1, 2, 5]);
+    expect(parseDone(formatDone([8, 3]))).toEqual([3, 8]);
+    expect(formatDone([])).toBe("");
+    expect(parseDone("")).toEqual([]);
+  });
+
+  test("an unreadable value reads as nothing finished", () => {
+    for (const v of ["x", "1,,2", "1, 2", "1;2", "-1", "1.5", "2,a", null, undefined, 3, [1]]) {
+      expect(parseDone(v), String(v)).toEqual([]);
+    }
+  });
+
+  test("a lesson this version does not have is left out", () => {
+    expect(parseDone("0,2,9,12")).toEqual([2]);
+    expect(parseDone("3,2,3")).toEqual([2, 3]);
+  });
+
+  test("formatDone writes only lessons this version has", () => {
+    expect(formatDone([0, 2, 9, 1.5])).toBe("2");
+  });
+
+  test(":tutor opens the lesson after the highest finished one", () => {
+    expect(startLesson([])).toBe(1);
+    expect(startLesson([1, 2])).toBe(3);
+    // a reader who skipped the Vim half is not sent back to it
+    expect(startLesson([5, 6])).toBe(7);
+    expect(startLesson([1, 5])).toBe(6);
+    // the contents list, past the last lesson
+    expect(startLesson([2, 8])).toBeNull();
+    expect(startLesson([1, 2, 3, 4, 5, 6, 7, 8])).toBeNull();
+  });
+
+  test(":tutor N opens lesson N and refuses a number out of range, naming the range", () => {
+    expect(tutorLesson("")).toEqual({ lesson: null });
+    expect(tutorLesson(" 5 ")).toEqual({ lesson: 5 });
+    expect(tutorLesson("8")).toEqual({ lesson: 8 });
+    for (const bad of ["0", "9", "-1", "2.5", "five", "5 6"]) {
+      expect(tutorLesson(bad), bad).toEqual({
+        error: `:tutor: no lesson "${bad.trim()}": the lessons are 1 to 8`,
+      });
+    }
+  });
+});
