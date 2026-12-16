@@ -1,6 +1,7 @@
 # ADR-028: The browser-side code is TypeScript, erased by sync-browser
 
-- Status: Accepted
+- Status: Accepted; decision 15 amended by [ADR-029](029-mochitests-typescript-erased.md) (the
+  mochitests and their head files move to TypeScript)
 - Date: 2026-12-08
 - Amends: [ADR-004](004-javascript-jsdoc.md) ("JavaScript ES modules with JSDoc types") and
   [ADR-027](027-core-typescript-erased.md), decision 11, for the modules under
@@ -177,7 +178,10 @@ decision 11.
 15. **What stays JavaScript.**
     - Mochitests, their `head*.js` files and `.sjs` handlers, because the harness loads them by
       path through `browser.toml`, so erasing them would need a generated test tree and
-      manifest. They are type-checked as they are.
+      manifest. They are type-checked as they are. (Since changed:
+      [ADR-029](029-mochitests-typescript-erased.md) moves the mochitests and their head files
+      to TypeScript, because the erased file can take the place of Surfer's link in `engine/`
+      with no generated tree or manifest; the `.sjs` handlers stay JavaScript; #2443.)
     - `vimma.js`, because it is a classic script that `browser.xhtml` loads into the window's
       global scope, 253 lines that only wire modules together.
     - The default-pref files under `src/browser/branding/`, which Firefox's build preprocesses,

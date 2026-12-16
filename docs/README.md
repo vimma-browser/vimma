@@ -24,36 +24,37 @@ Where to read about what. Users start with the guide; contributors with
 
 ## Decision records
 
-| ADR                                                 | Decision                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [001](adr/001-engine-firefox-surfer.md)             | Engine: Firefox fork built with Surfer                                          |
-| [002](adr/002-upstream-release-channel.md)          | Upstream: Firefox release channel                                               |
-| [003](adr/003-own-files-minimal-patches.md)         | Our code lives in our own files                                                 |
-| [004](adr/004-javascript-jsdoc.md)                  | Language: JavaScript ES modules with JSDoc types (amended by ADR-025, 027, 028) |
-| [005](adr/005-pure-core-package.md)                 | `vimma-core` is a pure ES module package                                        |
-| [006](adr/006-vendor-zen-split-view.md)             | Split view is vendored from Zen (superseded by ADR-013)                         |
-| [007](adr/007-control-socket.md)                    | Control socket                                                                  |
-| [008](adr/008-config-toml.md)                       | Config: one `config.toml`                                                       |
-| [009](adr/009-flush-only-ambiguous.md)              | Only an ambiguous pending sequence times out                                    |
-| [010](adr/010-pr-artifact-builds.md)                | PRs run the mochitests on a Firefox artifact build, on hosted runners           |
-| [011](adr/011-vimma-ctl-rust.md)                    | vimma-ctl is written in Rust                                                    |
-| [012](adr/012-toml-parser-smol-toml.md)             | The vendored TOML parser is smol-toml (BSD-3-Clause)                            |
-| [013](adr/013-split-on-firefox-split-view.md)       | Split panes build on Firefox's own split view, not on vendored Zen code         |
-| [014](adr/014-resize-mode.md)                       | Resize mode is a dispatcher mode                                                |
-| [015](adr/015-upstream-autopilot.md)                | The upstream autopilot rebases, tests and opens the bump PR                     |
-| [016](adr/016-own-update-channel.md)                | Vimma's own update channel                                                      |
-| [017](adr/017-window-manager-ipc.md)                | Vimma talks to the window manager (Hyprland only, over its socket)              |
-| [018](adr/018-macos-cross-build.md)                 | macOS is cross-compiled on Linux, arm64 first                                   |
-| [019](adr/019-agents-over-mcp.md)                   | Agents reach Vimma over MCP, through a confined control-socket role             |
-| [020](adr/020-security-release-without-a-person.md) | A security release needs no person                                              |
-| [021](adr/021-mozilla-release-key.md)               | Mozilla's release key is the trust anchor for the Firefox source                |
-| [022](adr/022-green-bump-merges-itself.md)          | A green Firefox bump merges itself                                              |
-| [023](adr/023-in-browser-model-client.md)           | The built-in agent is a model client in the browser, through the agent commands |
-| [024](adr/024-keymap-contexts.md)                   | Keymap contexts: a key's binding can depend on the document                     |
-| [025](adr/025-typescript-for-tools.md)              | Node-side tooling under `tools/` is TypeScript that Node runs unbuilt           |
-| [026](adr/026-module-layering.md)                   | The folders under `vimma/` form layers, checked by `npm run layering`           |
-| [027](adr/027-core-typescript-erased.md)            | `vimma-core` is TypeScript, erased by sync-core                                 |
-| [028](adr/028-browser-typescript-erased.md)         | The browser-side code is TypeScript, erased by sync-browser                     |
+| ADR                                                 | Decision                                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [001](adr/001-engine-firefox-surfer.md)             | Engine: Firefox fork built with Surfer                                               |
+| [002](adr/002-upstream-release-channel.md)          | Upstream: Firefox release channel                                                    |
+| [003](adr/003-own-files-minimal-patches.md)         | Our code lives in our own files                                                      |
+| [004](adr/004-javascript-jsdoc.md)                  | Language: JavaScript ES modules with JSDoc types (amended by ADR-025, 027, 028, 029) |
+| [005](adr/005-pure-core-package.md)                 | `vimma-core` is a pure ES module package                                             |
+| [006](adr/006-vendor-zen-split-view.md)             | Split view is vendored from Zen (superseded by ADR-013)                              |
+| [007](adr/007-control-socket.md)                    | Control socket                                                                       |
+| [008](adr/008-config-toml.md)                       | Config: one `config.toml`                                                            |
+| [009](adr/009-flush-only-ambiguous.md)              | Only an ambiguous pending sequence times out                                         |
+| [010](adr/010-pr-artifact-builds.md)                | PRs run the mochitests on a Firefox artifact build, on hosted runners                |
+| [011](adr/011-vimma-ctl-rust.md)                    | vimma-ctl is written in Rust                                                         |
+| [012](adr/012-toml-parser-smol-toml.md)             | The vendored TOML parser is smol-toml (BSD-3-Clause)                                 |
+| [013](adr/013-split-on-firefox-split-view.md)       | Split panes build on Firefox's own split view, not on vendored Zen code              |
+| [014](adr/014-resize-mode.md)                       | Resize mode is a dispatcher mode                                                     |
+| [015](adr/015-upstream-autopilot.md)                | The upstream autopilot rebases, tests and opens the bump PR                          |
+| [016](adr/016-own-update-channel.md)                | Vimma's own update channel                                                           |
+| [017](adr/017-window-manager-ipc.md)                | Vimma talks to the window manager (Hyprland only, over its socket)                   |
+| [018](adr/018-macos-cross-build.md)                 | macOS is cross-compiled on Linux, arm64 first                                        |
+| [019](adr/019-agents-over-mcp.md)                   | Agents reach Vimma over MCP, through a confined control-socket role                  |
+| [020](adr/020-security-release-without-a-person.md) | A security release needs no person                                                   |
+| [021](adr/021-mozilla-release-key.md)               | Mozilla's release key is the trust anchor for the Firefox source                     |
+| [022](adr/022-green-bump-merges-itself.md)          | A green Firefox bump merges itself                                                   |
+| [023](adr/023-in-browser-model-client.md)           | The built-in agent is a model client in the browser, through the agent commands      |
+| [024](adr/024-keymap-contexts.md)                   | Keymap contexts: a key's binding can depend on the document                          |
+| [025](adr/025-typescript-for-tools.md)              | Node-side tooling under `tools/` is TypeScript that Node runs unbuilt                |
+| [026](adr/026-module-layering.md)                   | The folders under `vimma/` form layers, checked by `npm run layering`                |
+| [027](adr/027-core-typescript-erased.md)            | `vimma-core` is TypeScript, erased by sync-core                                      |
+| [028](adr/028-browser-typescript-erased.md)         | The browser-side code is TypeScript, erased by sync-browser                          |
+| [029](adr/029-mochitests-typescript-erased.md)      | The mochitests are TypeScript, erased into the engine tree                           |
 
 ## Specs by area
 
@@ -102,7 +103,8 @@ introduced the feature ([roadmap.md](roadmap.md)).
   [firefox-sidebar-theme](specs/firefox-sidebar-theme.md),
   [toolbar-toggle](specs/toolbar-toggle.md), [tab-line](specs/tab-line.md),
   [bookmarks-toolbar-hidden](specs/bookmarks-toolbar-hidden.md),
-  [search-engines](specs/search-engines.md), [m7-a11y](specs/m7-a11y.md).
+  [search-engines](specs/search-engines.md), [config-imports](specs/config-imports.md),
+  [m7-a11y](specs/m7-a11y.md).
 - **Pages and features of Vimma's own:** [m5-about-vimma](specs/m5-about-vimma.md),
   [start-page](specs/start-page.md), [first-run-setup](specs/first-run-setup.md),
   [setup-v2](specs/setup-v2.md), [tutor](specs/tutor.md),
