@@ -7,15 +7,25 @@
 // textContent, split by core's textParts; no element is made from the text.
 //
 // The page only observes (decision 9): it adds no key listener, imports no host operation and
-// runs no action. It reads its own scroll position, the keymap in force and the lesson `:tutor`
-// asks for, feeds what it sees through core's checks (decision 10), and writes its progress
-// through Tutor.sys.mjs, which writes nothing in a private window (behaviour 14).
+// runs no action. It reads its own scroll position, address fragment and practice field, the
+// keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode and
+// whether the address bar or the page has the focus; it feeds what it sees through core's checks
+// (decision 10), and writes its progress through Tutor.sys.mjs, which writes nothing in a private
+// window (behaviour 14). The practice field's text is read for its check and never kept.
 
 import type { TutorCheck, TutorLesson, TutorObservation } from "../core/tutor.mjs";
 
 const { Tutor } = ChromeUtils.importESModule("chrome://browser/content/vimma/tutor/Tutor.sys.mjs");
-const { HALVES, LESSONS, NO_CHECK, checkLesson, lessonDone, lessonText, startLesson } =
-  ChromeUtils.importESModule("chrome://browser/content/vimma/core/tutor.mjs");
+const {
+  HALVES,
+  LESSONS,
+  NO_CHECK,
+  PRACTICE_TARGET,
+  checkLesson,
+  lessonDone,
+  lessonText,
+  startLesson,
+} = ChromeUtils.importESModule("chrome://browser/content/vimma/core/tutor.mjs");
 const { textParts } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/setup-steps.mjs",
 );
@@ -26,7 +36,7 @@ const { ThemeHost } = ChromeUtils.importESModule(
 ThemeHost.attachDocument(document);
 
 /** The lessons this page carries; the others are listed and come in later versions (Delivery). */
-const ON_PAGE: ReadonlySet<number> = new Set([1]);
+const ON_PAGE: ReadonlySet<number> = new Set([1, 2, 3, 4]);
 const lessons = (LESSONS as readonly TutorLesson[]).filter((l) => ON_PAGE.has(l.n));
 
 const done = new Set<number>(Tutor.done(window));
@@ -83,17 +93,66 @@ function drawContents(): void {
   nav.replaceChildren(...halves);
 }
 
-/** Lesson 1's practice: room to scroll through, so that its bottom is never in the first view. */
-const practiceOf = (lesson: TutorLesson): Node[] =>
-  lesson.n === 1
-    ? [
+/** Lesson 2's practice links: places on this page, so following one requests nothing. */
+const TARGETS = ["one", "two", "three"];
+const targetId = (name: string) => `${PRACTICE_TARGET.slice(1)}${name}`;
+
+/** Lesson 3's practice field, whose text is read for the check and never stored. */
+const FIELD_ID = "tutor-field";
+
+/** Each lesson's practice area, drawn after its text. */
+function practiceOf(lesson: TutorLesson): Node[] {
+  switch (lesson.n) {
+    // Room to scroll through, so that the page's bottom is never in the first view.
+    case 1:
+      return [
         el(
           "div",
           { class: "tutor-track" },
           el("p", { class: "hint" }, "This space is here to scroll through."),
         ),
-      ]
-    : [];
+      ];
+    // The links, then room before their targets, so that following one visibly moves the page.
+    case 2:
+      return [
+        el(
+          "ul",
+          { class: "tutor-links" },
+          ...TARGETS.map((name) =>
+            el("li", {}, el("a", { href: `#${targetId(name)}` }, `Practice link ${name}`)),
+          ),
+        ),
+        el(
+          "div",
+          { class: "tutor-targets" },
+          ...TARGETS.map((name) =>
+            el(
+              "p",
+              { id: targetId(name), class: "tutor-target" },
+              `You followed practice link ${name} to this place on the page. Now go back, as ` +
+                "the lesson's next step says.",
+            ),
+          ),
+        ),
+      ];
+    case 3:
+      return [
+        el(
+          "p",
+          { class: "tutor-field" },
+          el("label", { for: FIELD_ID }, "Practice field "),
+          el("input", {
+            id: FIELD_ID,
+            type: "text",
+            autocomplete: "off",
+            spellcheck: "false",
+          }),
+        ),
+      ];
+    default:
+      return [];
+  }
+}
 
 function drawLesson(lesson: TutorLesson): HTMLElement {
   const text = lessonText(lesson, Tutor.keymap());
@@ -196,6 +255,23 @@ function scrolled(): void {
   });
 }
 
+/**
+ * Lesson 2's checks: the address fragment after each move in the page's history. Following a
+ * link and going back both fire popstate, so each history entry is marked once it has been seen:
+ * an entry already marked was reached by going back or forward (core's `traversal`).
+ */
+function moved(): void {
+  const traversal = (history.state as { tutorSeen?: unknown } | null)?.tutorSeen === true;
+  if (!traversal) history.replaceState({ tutorSeen: true }, "");
+  observe({ kind: "hash", hash: location.hash, traversal });
+}
+
+/** Lesson 3's check on the practice field's text. */
+function typed(e: Event): void {
+  if ((e.target as Element | null)?.id !== FIELD_ID) return;
+  observe({ kind: "field", text: (e.target as HTMLInputElement).value });
+}
+
 /** Scrolls to the lesson `:tutor` asked for, or to the contents list (behaviour 1). */
 function show(lesson: number | null): void {
   observe({ kind: "opened", lesson });
@@ -210,5 +286,11 @@ draw();
 const asked = Tutor.attach(window, { show, redraw: draw });
 show(asked === undefined ? startLesson([...done]) : asked);
 Tutor.opened(window);
+history.replaceState({ tutorSeen: true }, "");
 window.addEventListener("scroll", scrolled, { passive: true });
+window.addEventListener("popstate", moved);
+// On the document, so that a redraw's new field is read too.
+document.addEventListener("input", typed);
+// Lessons 3 and 4: the tab's mode and where the window's focus is, as the host has them.
+Tutor.watch(window, observe);
 document.documentElement.dataset.ready = "true";

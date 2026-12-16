@@ -1318,6 +1318,39 @@ declare function toSavedPasswords(/** @type {Document} */ doc: Document): Promis
 /** @param {Document} doc */
 declare const choiceNote: (doc: Document) => string;
 
+// tests/browser/head_vimma_tutor.ts
+
+declare const FEATURE = "vimma.feature.tutor";
+declare const DONE = "vimma.tutor.done";
+declare const OPENED = "vimma.tutor.opened";
+declare const TUTOR_PAGE = "about:vimma-tutor";
+declare const isPage: (t: MozTabbrowserTab) => boolean;
+declare const pageTabs: (win?: BrowserWindow) => MozTabbrowserTab[];
+/**
+ * The page's document once it has drawn. It loads in the parent process, so the browser has
+ * its document.
+ */
+declare function pageOf(tab: MozTabbrowserTab): Promise<Document>;
+/** The focused window's state, checked against the protocol as the server sends it. */
+declare function state(): any;
+declare const ticked: (doc: Document) => string[];
+/**
+ * The lesson whose heading is nearest the top of the page's view.
+ */
+declare function lessonInView(doc: Document): string | null;
+/** Back to one tab, the progress forgotten. */
+declare function tidy(): void;
+/**
+ * Opens the page with `:tutor` from a fresh tab and returns it, drawn and with focus.
+ */
+declare function openTutor(line?: string): Promise<{
+  tab: MozTabbrowserTab;
+  doc: Document;
+}>;
+/** The label `f` gives `el`, a link or field on the tutorial page, with the labels drawn. */
+declare function hintFor(el: Element): Promise<string>;
+declare const typeLabel: (label: string) => void;
+
 // tests/browser/head_vimma_workspace_desync.js
 
 declare const WorkspaceDesync: {

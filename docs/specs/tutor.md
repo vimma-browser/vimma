@@ -1,7 +1,7 @@
 # Spec: tutor
 
-Status: draft (sub-PRs 1 and 2 of 6 built: the lessons, the key fill, the checks and the progress
-value in core; the page, `:tutor` and lesson 1 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+Status: draft (sub-PRs 1 to 3 of 6 built: the lessons, the key fill, the checks and the progress
+value in core; the page, `:tutor` and lessons 1 to 4 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -228,8 +228,10 @@ the checks observe (behaviour 11).
   `default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'`
   (`about/whats-new.html`, `start/start.html`).
 - On `about:vimma-whatsnew` the scroll keys move the page and link hints follow its links
-  ([whats-new](whats-new.md), behaviour 5). Whether a text field on such a page puts its tab in
-  insert mode was **not run** (open question 3).
+  ([whats-new](whats-new.md), behaviour 5). A text field on such a page puts its tab in insert
+  mode, `esc` brings it back to normal mode, and `gi`, `i` and a hint label reach the field, as
+  on a web page: the content actor is registered for `about:` pages in the parent process too
+  (`actors/VimmaActors.sys.mts`, its `matches`). Run in a build in Delivery 3 (decision 22).
 - The setup page's e2e scenarios drive the page by keys, wait on `state.setup.screen`, and take
   baselines in the built-in palette and in Omarchy
   (`tests/e2e/scenarios/issue-1298-setup-page.json` and its `-omarchy` twin).
@@ -403,6 +405,16 @@ the checks observe (behaviour 11).
 21. **Later lessons are finished pull requests.** Lessons 9 to 11 and 12 to 14 each land as a
     complete change with no pref, because a lesson added to a tutorial that is already on is
     releasable by itself.
+22. **The practice field is a field of the tutorial page, and the modes follow it.** Lesson 3
+    practises insert mode in a text field on `about:vimma-tutor` itself, a parent-process page,
+    because a red test in Delivery 3 showed that `gi`, `i` and a hint label reach the field, the
+    status bar names insert mode while it has the focus and normal mode after `esc`, as on a web
+    page (Research, "Pages of Vimma's own"), so the lesson teaches the real behaviour and no host
+    change is needed. This answers open question 3 with its option A, whose fix turned out to be
+    unnecessary. Rejected: loading the page in a content process (option B), because the modes
+    already work and an actor to carry the host's state would be a larger surface; describing
+    insert mode without a field (option C), because "keys do nothing" is what lesson 3 is for and
+    has to be met where it happens.
 
 ## Security and privacy
 
@@ -499,7 +511,18 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    both come from the lesson table, so the socket carries nothing the reader typed. Lessons 2 to
    8 are listed in the contents list as coming in a later version, and `:tutor N` for one of them
    shows the contents list, so that the command and its range are final from this sub-PR on.
-3. **The Vim half.** Lessons 2 to 4, with the answer to open question 3.
+3. **The Vim half.** Lessons 2 to 4, with the answer to open question 3 (decision 22). Built as
+   follows. Lesson 2's practice links lead to places on the page whose ids start with
+   `tutor-target-`, below room enough that following one moves the page. The page reads its
+   address fragment on `popstate`, which Firefox fires both when a link is followed and when the
+   history is traversed (`nsDocShell::HandleSameDocumentNavigation`), so it marks each history
+   entry it has seen with `history.replaceState`: an entry already marked was reached by going
+   back or forward. Lesson 3's check reads the practice field's text on `input` and never keeps
+   it. The tab's mode and whether the address bar or the page has the focus are read in
+   `Tutor.sys.mts` from `VimmaHost.socketStatus`, the read the control socket's `state` makes,
+   on the host's change callback and on the window's `focus` events; the address bar counts only
+   while it is the tutorial tab's. The last lesson on the page is at least a view high, so that
+   `:tutor N` brings it to the top.
 4. **The tmux half, part 1.** Lessons 5 and 6: the first window state read from the host, with
    the answer to open question 2.
 5. **The tmux half, part 2.** Lessons 7 and 8, with the answer to open question 1, the
@@ -546,18 +569,3 @@ lessons 12 to 14 (decision 21).
 
    Recommendation: **A**, with a red test in Delivery 4 that records which tab shows in both
    orders, so that the lesson's sentence states what happens.
-
-3. **Does the practice field put the tab in insert mode?** The tutorial is a parent-process
-   page. Scroll keys and hints work on such a page (whats-new, behaviour 5), but whether focus
-   in its text field is reported as insert mode, and whether `gi` and `i` reach the field, was
-   **not run**.
-   - A. A red test in Delivery 3 first; if the modes do not follow the field, fix the focus
-     tracking for Vimma's own pages in the host, in a pull request of its own before the
-     lesson. The lesson then teaches the real thing, and every such page gains.
-   - B. Load the tutorial in a content process, as a web page is. Modes work as on the web;
-     the page loses its direct read of host state and needs an actor to carry it, a larger
-     surface.
-   - C. Lesson 3 describes insert mode without a practice field.
-
-   Recommendation: **A**, because "keys do nothing" is the problem lesson 3 exists for, and it
-   must be practised where it happens.

@@ -299,14 +299,22 @@ text that pages, add-ons and bookmarks choose.
   workspace. The page's script and its host module (`tutor/`) **must not** import a host
   operation or run an action, **must not** add a key listener, and write no pref but the two
   progress prefs, `vimma.tutor.done` and `vimma.tutor.opened`, and those never from a private
-  window. They read the keymap in force, the page's own scroll position and the lesson `:tutor`
-  asks for, which the host hands over through an observer topic rather than an import. Every
-  part of a lesson's text is set as text, split by core's `textParts`. `state.tutor` carries
-  lesson numbers and step ids from the lesson table only (S9).
+  window. They read the keymap in force, the page's own scroll position, address fragment and
+  practice field, and the lesson `:tutor` asks for, which the host hands over through an observer
+  topic rather than an import. Of the host they read only the tab's mode, through
+  `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
+  S9) and its change callback, and of the window only whether its address bar or the tutorial's
+  page has the focus, through a `focus` listener on the window that each page removes when it
+  unloads. The page listens for `scroll`, `popstate` and `input` (the practice field's text,
+  read for its check and never stored or sent); it marks its own history entries with
+  `history.replaceState` to tell going back from following a link. Every part of a lesson's text
+  is set as text, split by core's `textParts`. `state.tutor` carries lesson numbers and step ids
+  from the lesson table only (S9).
   [`the tutorial imports no host operation, listens for no key, writes only its progress`](../../tools/security/test/chrome-source.test.ts),
   [`web_content_and_agents_cannot_open_the_page`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_page_listens_for_no_key_and_runs_no_host_command`](../../tests/browser/browser_vimma_tutor.ts),
   [`from_the_agent_workspace_the_page_opens_where_the_user_came_from`](../../tests/browser/browser_vimma_tutor.ts),
   [`a_private_window_reads_and_writes_no_progress`](../../tests/browser/browser_vimma_tutor.ts),
   [`with_the_feature_off_there_is_no_command_page_or_row`](../../tests/browser/browser_vimma_tutor.ts),
+  [`the_address_bar_and_back_and_tutor_five_tick_lesson_four`](../../tests/browser/browser_vimma_tutor_lessons.ts),
   [`turning_the_pref_off_unregisters_the_page`](../../tests/browser/browser_vimma_tutor.ts)

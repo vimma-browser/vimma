@@ -32,6 +32,11 @@ section[data-lesson] {
   border-top: 1px solid var(--vimma-muted, #565f89);
 }
 
+/* at least a view high, so that `:tutor N` can bring the last lesson to the top of the view */
+section[data-lesson]:last-of-type {
+  min-height: 100vh;
+}
+
 .tutor-goal {
   color: var(--vimma-fg-bright, #c0caf5);
 }
@@ -52,6 +57,32 @@ section[data-lesson] {
   margin-top: 1rem;
   border-inline-start: 2px solid var(--vimma-muted, #565f89);
   padding-inline-start: 1rem;
+}
+
+/* lesson 2's targets, below room enough that following a practice link moves the page */
+.tutor-targets {
+  margin-top: 1rem;
+  padding-top: 80vh;
+  border-inline-start: 2px solid var(--vimma-muted, #565f89);
+  padding-inline-start: 1rem;
+}
+
+.tutor-target:target {
+  color: var(--vimma-text-accent, #2cf5d2);
+}
+
+/* lesson 3's practice field */
+.tutor-field input {
+  font: inherit;
+  color: var(--vimma-fg-bright, #c0caf5);
+  background: var(--vimma-bg-dark, #16161e);
+  border: 1px solid var(--vimma-muted, #565f89);
+  border-radius: var(--vimma-radius, 0);
+  padding: 0.2rem 0.4rem;
+}
+
+.tutor-field input:focus {
+  outline: 2px solid var(--vimma-text-accent, #2cf5d2);
 }
 
 #tutor-bottom {

@@ -5,21 +5,22 @@
 // Spec: docs/specs/tutor.md, Delivery 2: `:tutor [N]`, `:tutorial` and about:vimma-tutor behind
 // vimma.feature.tutor, the contents list and lesson 1 with its scroll ticks, the progress prefs,
 // the private-window and agent-workspace rules, `state.tutor`, and a page no web page or agent can
-// open, that listens for no key and only observes.
+// open, that listens for no key and only observes. Lessons 2 to 4: browser_vimma_tutor_lessons.ts.
 
 "use strict";
 
-/* global waitUntil, runCommandLine, focusContent, waitForNotice -- from head.js */
+/* global waitUntil, runCommandLine, waitForNotice -- from head.js */
 /* global Components -- the component registrar, which says whether the page is registered */
+/* global FEATURE, DONE, OPENED, TUTOR_PAGE, pageTabs, pageOf, state, ticked, lessonInView, tidy,
+   openTutor -- from head_vimma_tutor.js */
+
+Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_tutor.js", this);
 
 const { AboutVimma } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/about/AboutVimma.sys.mjs",
 );
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
-);
-const { VimmaControl } = ChromeUtils.importESModule(
-  "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
 );
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -31,55 +32,7 @@ const { validateMessage } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/core/control.mjs",
 );
 
-const FEATURE = "vimma.feature.tutor";
-const DONE = "vimma.tutor.done";
-const OPENED = "vimma.tutor.opened";
-const PAGE = "about:vimma-tutor";
 const CONTRACT = "@mozilla.org/network/protocol/about;1?what=vimma-tutor";
-
-const isPage = (t: MozTabbrowserTab) => t.linkedBrowser.currentURI.specIgnoringRef === PAGE;
-const pageTabs = (win: BrowserWindow = window as BrowserWindow) =>
-  [...win.gBrowser.tabs].filter(isPage);
-
-/**
- * The page's document once it has drawn. It loads in the parent process, so the browser has
- * its document.
- */
-async function pageOf(tab: MozTabbrowserTab) {
-  const browser = tab.linkedBrowser;
-  await waitUntil(
-    () => isPage(tab) && browser.contentDocument?.documentElement?.dataset.ready === "true",
-    "the tutorial drew its lessons",
-  );
-  return browser.contentDocument as Document;
-}
-
-/** The focused window's state, checked against the protocol as the server sends it. */
-function state() {
-  const result = VimmaControl._commands.state();
-  const v = validateMessage(
-    { type: "response", id: 1, ok: true, result },
-    { kind: "response", command: "state" },
-  );
-  Assert.ok(v.valid, `the state follows the protocol: ${v.errors.join("; ")}`);
-  return result;
-}
-
-const ticked = (doc: Document) =>
-  (doc.documentElement.dataset.ticked ?? "").split(" ").filter(Boolean);
-
-/**
- * The lesson whose heading is nearest the top of the page's view.
- */
-function lessonInView(doc: Document) {
-  const win = doc.defaultView as Window;
-  const top = (el: Element) => Math.abs(el.getBoundingClientRect().top);
-  const sections = [...doc.querySelectorAll("section[data-lesson]")];
-  const contents = doc.getElementById("tutor-contents") as Element;
-  if (win.scrollY === 0) return "contents";
-  const near = sections.sort((a, b) => top(a) - top(b))[0];
-  return near && top(near) < top(contents) ? near.getAttribute("data-lesson") : "contents";
-}
 
 /** Whether ctrl+b ? lists the tutor row: opens the help overlay, reads, closes it. */
 async function helpShowsTutor() {
@@ -107,28 +60,6 @@ async function completionsOf(typed: string) {
   const seen = names();
   EventUtils.synthesizeKey("KEY_Escape");
   return seen;
-}
-
-/** Back to one tab, the progress forgotten. */
-function tidy() {
-  while (gBrowser.tabs.length > 1) {
-    BrowserTestUtils.removeTab(gBrowser.tabs.at(-1) as MozTabbrowserTab);
-  }
-  Services.prefs.clearUserPref(DONE);
-  Services.prefs.clearUserPref(OPENED);
-}
-
-/**
- * Opens the page with `:tutor` from a fresh tab and returns it, drawn and with focus.
- */
-async function openTutor(line = "tutor") {
-  await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
-  const opened = BrowserTestUtils.waitForNewTab(gBrowser, (url) => url.startsWith(PAGE), true);
-  await runCommandLine(line);
-  const tab = await opened;
-  const doc = await pageOf(tab);
-  await focusContent(tab.linkedBrowser);
-  return { tab, doc };
 }
 
 add_task(async function with_the_feature_off_there_is_no_command_page_or_row() {
@@ -294,10 +225,14 @@ add_task(async function progress_is_kept_across_a_reopen() {
       "lesson 1 shows done from the pref",
     );
     Assert.deepEqual(ticked(doc), ["1.bottom", "1.top"], "its steps show done");
-    // The lesson after the highest finished one is not on the page yet: the contents list.
-    await waitUntil(() => lessonInView(doc) === "contents", "it opens at the contents list");
+    await waitUntil(() => lessonInView(doc) === "2", "it opens at the lesson after it");
     await runCommandLine("tutor 1");
     await waitUntil(() => lessonInView(doc) === "1", ":tutor 1 scrolls to lesson 1");
+    // The lesson after the highest finished one is not on the page yet: the contents list.
+    tidy();
+    Services.prefs.setStringPref(DONE, "1,4");
+    const later = await openTutor();
+    await waitUntil(() => lessonInView(later.doc) === "contents", "it opens at the contents list");
     // An unreadable value reads as nothing finished.
     tidy();
     Services.prefs.setStringPref(DONE, "x,1");
@@ -347,7 +282,7 @@ add_task(async function a_private_window_reads_and_writes_no_progress() {
   try {
     const opened = BrowserTestUtils.waitForNewTab(
       priv.gBrowser,
-      (url) => url.startsWith(PAGE),
+      (url) => url.startsWith(TUTOR_PAGE),
       true,
     );
     // A new window focuses its address bar, which would take the keys as a search.
@@ -388,7 +323,11 @@ add_task(async function from_the_agent_workspace_the_page_opens_where_the_user_c
     ww.switchTo({ id: agent.id });
     await waitUntil(() => ww.model.active === agent.id, "the agent workspace is shown");
     await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.org/?agent");
-    const opened = BrowserTestUtils.waitForNewTab(gBrowser, (url) => url.startsWith(PAGE), true);
+    const opened = BrowserTestUtils.waitForNewTab(
+      gBrowser,
+      (url) => url.startsWith(TUTOR_PAGE),
+      true,
+    );
     await runCommandLine("tutor");
     const tab = await opened;
     Assert.equal(ww.model.active, home.id, "behaviour 15: it switched to the workspace before");
@@ -420,14 +359,14 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
       () =>
         Services.scriptSecurityManager.checkLoadURIWithPrincipal(
           web,
-          Services.io.newURI(PAGE),
+          Services.io.newURI(TUTOR_PAGE),
           Ci.nsIScriptSecurityManager.DISALLOW_INHERIT_PRINCIPAL,
         ),
       /NS_ERROR_DOM_BAD_URI/,
       "decision 17: a web page cannot link to it",
     );
     const module = Cc[CONTRACT].getService(Ci.nsIAboutModule);
-    const flags = module.getURIFlags(Services.io.newURI(PAGE));
+    const flags = module.getURIFlags(Services.io.newURI(TUTOR_PAGE));
     Assert.equal(flags & Ci.nsIAboutModule.URI_SAFE_FOR_UNTRUSTED_CONTENT, 0, "not web-safe");
     Assert.equal(flags & Ci.nsIAboutModule.MAKE_LINKABLE, 0, "not linkable");
     Assert.equal(
@@ -441,7 +380,7 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
 
     // A web page that frames it gets no tutorial in the frame.
     const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
-    await SpecialPowers.spawn(tab.linkedBrowser, [PAGE], async (page) => {
+    await SpecialPowers.spawn(tab.linkedBrowser, [TUTOR_PAGE], async (page) => {
       const frame = content.document.createElement("iframe");
       frame.src = page;
       content.document.body.append(frame);
@@ -453,7 +392,7 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
     const frames = tab.linkedBrowser.browsingContext?.children ?? [];
     Assert.equal(frames.length, 1, "the page made its frame");
     const shown = frames[0]?.currentURI?.spec ?? "";
-    Assert.ok(!shown.startsWith(PAGE), `the frame did not load the tutorial (${shown})`);
+    Assert.ok(!shown.startsWith(TUTOR_PAGE), `the frame did not load the tutorial (${shown})`);
     Assert.ok(
       !frames.some((f) => f.currentWindowGlobal?.documentPrincipal?.isSystemPrincipal),
       "no frame of the web page has the system principal",
@@ -463,7 +402,7 @@ add_task(async function web_content_and_agents_cannot_open_the_page() {
       type: "request",
       id: 1,
       command: "agent-open",
-      args: { url: PAGE },
+      args: { url: TUTOR_PAGE },
     });
     Assert.deepEqual(
       open.errors,
