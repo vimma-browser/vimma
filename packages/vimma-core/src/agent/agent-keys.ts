@@ -964,16 +964,10 @@ export function markdownWithoutUserinfo(text: string): string {
 }
 
 /**
- * The link list's text (D16, security.md M21), one link a line: the label, the text as a JSON
- * string cut at AGENT_LINKS.text, the href cut at AGENT_LINKS.href. The browser wraps it in the
+ * One line of the link list (D16, security.md M21): the label, the text as a JSON string cut at
+ * AGENT_LINKS.text, the href cut at AGENT_LINKS.href. The browser wraps the list in the
  * untrusted-content delimiters (wrapUntrusted): every word of it is the page's.
  */
-export function agentLinkLines(
-  links: readonly { label: string; target: AgentLinkTarget }[],
-): string {
-  return links.map(linkLine).join("\n");
-}
-
 function linkLine({ label, target }: { label: string; target: AgentLinkTarget }): string {
   const text = cutTo(
     shown(String(target.text ?? ""))

@@ -30,8 +30,9 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
-const { addBookmark, isMirrored, mirroredRefusal, mirroredRefusalFor, renameItem } =
-  ChromeUtils.importESModule("chrome://browser/content/vimma/host/bookmark-ops.mjs");
+const { addBookmark, isMirrored, mirroredRefusalFor, renameItem } = ChromeUtils.importESModule(
+  "chrome://browser/content/vimma/host/bookmark-ops.mjs",
+);
 const { runBookmarkEffect } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/bookmark-actions.mjs",
 );
@@ -445,8 +446,8 @@ add_task(async function a_missing_file_pauses_and_forget_turns_the_mirror_off() 
   const folder = /** @type {Node} */ (await topFolder("work"));
   Assert.ok(await isMirrored(folder.guid), "the folder's keys still refuse");
   await until(
-    () =>
-      mirroredRefusal() ===
+    async () =>
+      (await mirroredRefusalFor(null, folder.guid)) ===
       "bookmarks.toml is missing, so these bookmarks are paused: restore it, or :bookmarks forget",
     "and say why and the way out",
   );

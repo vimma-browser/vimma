@@ -15,6 +15,10 @@ export type TabId = string | number;
 /** A conversation's gate connection (`builtin:<n>`). */
 export type ConvId = string | number;
 
+/**
+ * The ownership rules as a pure model. The browser keeps its own copy in ctl/agent-tabs.mts,
+ * keyed by tab element and resolving openers when asked; which one stays is #2418.
+ */
 export class TabOwners {
   // `declare`, because a plain field declaration survives type erasure (ADR-027, decision 5).
   declare owners: Map<number, ConvId>;

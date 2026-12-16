@@ -39,14 +39,6 @@ export const INFO_DESCRIPTION =
 /** A response's `description`, which OpenAPI requires (§4.8.17.1). */
 export const REPLY_DESCRIPTION = "The reply the site gave when last seen.";
 
-/** Behaviour 14, in the order a notice counts them. */
-export const LEFT_OUT_REASONS = Object.freeze<LeftOutReason[]>([
-  "graphql",
-  "method",
-  "same path on another host",
-  "same path",
-]);
-
 /** OpenAPI's eight methods (§4.8.9.1), in the order a path item lists them. */
 const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 

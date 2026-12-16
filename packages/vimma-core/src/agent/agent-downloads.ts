@@ -358,13 +358,6 @@ export function zipEntryList(cd: Uint8Array, entries: number): ZipEntry[] | null
   return out;
 }
 
-/**
- * The names in a central directory, or null when it does not hold `entries` well-formed records.
- */
-export function zipEntryNames(cd: Uint8Array, entries: number): string[] | null {
-  return zipEntryList(cd, entries)?.map((e) => e.name) ?? null;
-}
-
 /** S_IFMT and S_IFLNK (sys/stat.h). */
 const S_IFMT = 0o170000;
 const S_IFLNK = 0o120000;

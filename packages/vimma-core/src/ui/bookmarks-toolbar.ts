@@ -23,15 +23,6 @@ export function visibilityFor(setting: BookmarksToolbarSetting): BookmarksToolba
   return VISIBILITY[setting];
 }
 
-/**
- * @param visibility the pref's value
- * @returns null for a value Firefox does not define
- */
-export function settingFor(visibility: string): BookmarksToolbarSetting | null {
-  const found = Object.entries(VISIBILITY).find(([, v]) => v === visibility);
-  return found ? (found[0] as BookmarksToolbarSetting) : null;
-}
-
 /** Decision 7: said once, when an upgraded profile's toolbar is hidden. */
 export const MIGRATION_NOTICE =
   "bookmarks toolbar hidden: ctrl+b shift+b opens your bookmarks; " +

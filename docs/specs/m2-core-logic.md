@@ -90,6 +90,9 @@ statusSegments({
 fitStatus(segments, width) → Segment[]          renderStatusBar(input, width) → Segment[]
 ```
 
+(Since changed: `renderStatusBar` was removed. The status bar calls `statusSegments` and
+`fitStatus` itself, because it fits the segments to its width less its badges; issue #2402.)
+
 | id          | side  | text                                                      | fg / bg tokens                                                                                          | priority | shrinks to    |
 | ----------- | ----- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------- | ------------- |
 | `mode`      | left  | `NORMAL` (mode upper-cased)                               | `--vimma-mode-<mode>-fg` / `--vimma-mode-<mode>`                                                        | 0        | never dropped |

@@ -990,7 +990,9 @@ estimate`; `a provider error is cut and never contains the key`.
 runner and its result goes back to the model`; `a reply without a tool call ends the turn`;
   `a message added during a task reaches the next turn`; `stop aborts the request and starts no
 further step`; `a denied call is returned to the model as denied`; `a cleared context sends
-messages, replies and summaries only`.
+messages, replies and summaries only`. (Since changed: a cleared context is built by
+  `modelMessages` in `agent-store.ts`, as a reopened one is, so `clearContext` and its test
+  were removed; issue #2402.)
 - `agent-budget.test.mjs`: `a task stops at max_steps, max_tokens and max_cost`; `cost is
 computed only with prices`; `continue grants the same budget again`.
 - `agent-chat.test.mjs`: `transcript entries for a step, a checkpoint and a gate notice`;

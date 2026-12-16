@@ -402,7 +402,8 @@ export const SURFACE_TOKENS = Object.freeze([
 
 /**
  * Every token Vimma's chrome draws text in, on any of SURFACE_TOKENS (spec m7-a11y). The CSS and
- * the status bar use no other colour for text (tools/test/chrome-css.test.ts).
+ * the status bar use no other colour for text. Used by tools/test/chrome-css.test.ts, which holds
+ * the chrome CSS to it, and by a11y.test.ts, which checks each one's contrast.
  */
 export const TEXT_TOKENS = Object.freeze([
   "--vimma-fg",

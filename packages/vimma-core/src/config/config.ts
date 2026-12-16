@@ -550,6 +550,7 @@ const AGENT_CLI_KEYS = ["name", "kind", "cli", "model", "max_minutes"];
  * Every setting the parser takes, by table, from the same lists it checks against. docs/config.md
  * must have a row for each (tools/config-reference). Tables whose keys you choose, such as
  * `[keys]`, `[modal.<mode>]`, `[unbind]`, `[addons.keys]` and `[search.aliases]`, are not here.
+ * Used by tools/config-reference/test/config-reference.test.ts.
  */
 export const CONFIG_SETTINGS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   modal: MODAL_KEYS,

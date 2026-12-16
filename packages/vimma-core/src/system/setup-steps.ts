@@ -71,7 +71,10 @@ export type SetupChapter = {
   steps: readonly SetupStep[];
 };
 
-/** The page's own keys (behaviour 17): the only keys step text may write by hand. */
+/**
+ * The page's own keys (behaviour 17): the only keys step text may write by hand. Read by
+ * setup-steps.test.ts, which holds every step's text to them.
+ */
 export const PAGE_KEYS = Object.freeze([
   "j",
   "k",

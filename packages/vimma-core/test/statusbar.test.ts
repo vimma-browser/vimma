@@ -4,7 +4,6 @@ import {
   WORKSPACE_COLOR_TOKENS,
   displayUrl,
   fitStatus,
-  renderStatusBar,
   securityFromState,
   sharingCues,
   truncateUrl,
@@ -25,6 +24,10 @@ import type {
   StatusInput,
   UrlOrigin,
 } from "../src/ui/statusbar.ts";
+
+/** The bar for `input` in `width` columns: its segments, fitted. */
+const renderBar = (input: Parameters<typeof statusSegments>[0], width: number) =>
+  fitStatus(statusSegments(input), width);
 
 const base = {
   mode: "normal" as const,
@@ -562,17 +565,17 @@ describe("truncation", () => {
     };
     const full = statusSegments(input);
     const w = statusWidth(full);
-    const a = renderStatusBar(input, w - 4);
+    const a = renderBar(input, w - 4);
     expect(texts(a).url).toBe("example…a/b/c/d");
     expect(texts(a).title).toBe("A fairly long page title");
-    const b = renderStatusBar(input, w - 20);
+    const b = renderBar(input, w - 20);
     expect(texts(b).url).toBeUndefined();
     expect(texts(b).title).toBe("A fairly long page title");
-    const c = renderStatusBar(input, statusWidth(full.filter((s) => s.id !== "url")) - 5);
+    const c = renderBar(input, statusWidth(full.filter((s) => s.id !== "url")) - 5);
     expect(texts(c).title).toBe("A fairly long page…");
-    expect(renderStatusBar(input, 3).map((s) => s.text)).toEqual(["NO…"]);
-    expect(renderStatusBar(input, 1).map((s) => s.text)).toEqual(["N"]);
-    expect(renderStatusBar(input, 0)).toEqual([]);
+    expect(renderBar(input, 3).map((s) => s.text)).toEqual(["NO…"]);
+    expect(renderBar(input, 1).map((s) => s.text)).toEqual(["N"]);
+    expect(renderBar(input, 0)).toEqual([]);
   });
 
   test("properties: fits, keeps mode and order, gives way least important first", () => {
@@ -686,7 +689,7 @@ describe("status bar with the toolbar hidden", () => {
     const url = full.find((s) => s.id === "url");
     const title = full.find((s) => s.id === "title");
     expect(url && title && url.priority < title.priority).toBe(true);
-    const narrow = renderStatusBar(input, statusWidth(full) - textWidth("A long page title here"));
+    const narrow = renderBar(input, statusWidth(full) - textWidth("A long page title here"));
     expect(texts(narrow).url).toBe("example.org/x");
     expect(texts(narrow).title).toBeUndefined();
   });
@@ -743,7 +746,7 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
   const hiddenInput = { mode: "normal" as const, toolbarHidden: true, tab: spoofTab };
 
   test.each([[80], [120], [160]])("the reviewer's spoof URL at %i columns", (width) => {
-    const url = texts(renderStatusBar(hiddenInput, width)).url;
+    const url = texts(renderBar(hiddenInput, width)).url;
     expect(url).toBeDefined();
     if (url === undefined) return;
     // The base domain is whole and ends the host: what follows is the path or nothing.
@@ -794,7 +797,7 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
   test.each([[50], [80], [120]])("blob:, view-source: and no host at %i columns", (width) => {
     const at = (url: string, origin?: UrlOrigin | null) =>
       texts(
-        renderStatusBar(
+        renderBar(
           {
             mode: "normal",
             toolbarHidden: true,
@@ -838,7 +841,7 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
             toolbarHidden: true,
             tab: { index: 1, count: 1, title, url, origin: { host, base } },
           };
-          const out = texts(renderStatusBar(input, width));
+          const out = texts(renderBar(input, width));
           if (out.url !== undefined && !out.url.includes(base)) {
             // The last resort: a bar narrower than `…<base>…` next to the mode cuts its end.
             expect(width).toBeLessThan(textWidth(base) + 10);
@@ -871,8 +874,8 @@ describe("the URL keeps its registrable domain while the toolbar is hidden", () 
     };
     const segs = statusSegments(input);
     expect(texts(segs).url).toBe(url);
-    expect(texts(renderStatusBar(input, 50)).url).toMatch(/evil\.example/);
-    expect(texts(renderStatusBar(input, 30)).url).toMatch(/evil\.example/);
+    expect(texts(renderBar(input, 50)).url).toMatch(/evil\.example/);
+    expect(texts(renderBar(input, 30)).url).toMatch(/evil\.example/);
   });
 });
 
@@ -961,7 +964,7 @@ describe("the security cues outrank the kept URL", () => {
     const host = `login.paypal.com.${base}`;
     for (const width of [50, 80]) {
       const out = texts(
-        renderStatusBar(
+        renderBar(
           {
             mode: "normal",
             toolbarHidden: true,
@@ -997,7 +1000,7 @@ describe("the security cues outrank the kept URL", () => {
           const base = `${name}.example`;
           const host = [...subs, base].join(".");
           const out = texts(
-            renderStatusBar(
+            renderBar(
               {
                 mode: "normal",
                 toolbarHidden: true,

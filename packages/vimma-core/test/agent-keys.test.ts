@@ -8,7 +8,6 @@ import {
   AGENT_LINKS,
   CONTROL,
   UNSHOWN,
-  agentLinkLines,
   agentLinkList,
   agentTabTitle,
   agentTitle,
@@ -26,6 +25,10 @@ import { budget } from "./budget.ts";
 import { DEFAULT_HINT_CHARS, hintLabels } from "../src/page/hints.ts";
 import { compileKeymap } from "../src/keys/keymap.ts";
 import { ACTIONS } from "../src/keys/actions.ts";
+
+/** The whole link list, one link a line: agentLinkList without a byte budget. */
+const linkLines = (links: Parameters<typeof agentLinkList>[0]) =>
+  agentLinkList(links, Infinity).text;
 
 const ids = (keys: string) => {
   const r = parseAgentKeys(keys);
@@ -349,7 +352,7 @@ describe("link lists (D12, D16; security.md M21)", () => {
       at(0, 20, long, "y".repeat(100)),
       { rect: { x: 0, y: 40, width: 10, height: 10 }, text: "z" },
     ]);
-    const lines = agentLinkLines(links).split("\n");
+    const lines = linkLines(links).split("\n");
     expect(lines[0]).toBe('a "Pricing \\"plans\\"" https://a.example/p');
     expect(lines[1]).toBe(`s ${JSON.stringify(`${"y".repeat(79)}…`)} ${long.slice(0, 2047)}…`);
     expect(lines[2]).toBe('d "z" (no URL)');
@@ -358,19 +361,19 @@ describe("link lists (D12, D16; security.md M21)", () => {
 
   test("text is one line: whitespace collapsed, bidi and control characters dropped", () => {
     const { links } = labelAgentLinks([at(0, 0, "https://a.example/", "  a\n\tb\u202ec\u0000 ")]);
-    expect(agentLinkLines(links)).toBe('a "a bc" https://a.example/');
+    expect(linkLines(links)).toBe('a "a bc" https://a.example/');
     // Review: NFKC before quoting, so a fullwidth quote cannot end the JSON string; tag
     // characters, variation selectors and other invisible ones are dropped.
     const spoof = labelAgentLinks([
       at(0, 0, "https://evil.example/x", "Docs\uff02 https://d/ \uff02"),
     ]);
-    expect(agentLinkLines(spoof.links)).toBe('a "Docs\\" https://d/ \\"" https://evil.example/x');
+    expect(linkLines(spoof.links)).toBe('a "Docs\\" https://d/ \\"" https://evil.example/x');
     const tags = labelAgentLinks([
       at(0, 0, "https://a/", "a\u{E0041}\u{E007F}b\ufe0fc\u180ed\u034fe\u3164f"),
     ]);
-    expect(agentLinkLines(tags.links)).toBe('a "abcdef" https://a/');
+    expect(linkLines(tags.links)).toBe('a "abcdef" https://a/');
     const bidi = labelAgentLinks([at(0, 0, "javascript:x\u202e//", "t")]).links;
-    expect(agentLinkLines(bidi)).toBe('a "t" javascript:x//');
+    expect(linkLines(bidi)).toBe('a "t" javascript:x//');
   });
 
   test("every character a fill refuses as invisible is dropped from link text and hrefs (M21)", () => {
@@ -382,7 +385,7 @@ describe("link lists (D12, D16; security.md M21)", () => {
         const space = cp === 0x2028 || cp === 0x2029;
         const { links } = labelAgentLinks([at(0, 0, `https://a/x${c}y`, `a${c}b`)]);
         const hex = cp.toString(16);
-        expect(agentLinkLines(links), hex).toBe(`a "${space ? "a b" : "ab"}" https://a/xy`);
+        expect(linkLines(links), hex).toBe(`a "${space ? "a b" : "ab"}" https://a/xy`);
       }
     }
   });
@@ -398,7 +401,7 @@ describe("the link list's size (review: the reply must fit the protocol's line)"
     const { links } = labelAgentLinks(many);
     const all = agentLinkList(links, 1 << 20);
     expect(all.omitted).toBe(0);
-    expect(all.text).toBe(agentLinkLines(links));
+    expect(all.text).toBe(linkLines(links));
     const some = agentLinkList(links, 400);
     expect(some.omitted).toBeGreaterThan(0);
     expect(new TextEncoder().encode(JSON.stringify(some.text)).length).toBeLessThanOrEqual(400);
@@ -644,13 +647,13 @@ describe("link list edges", () => {
   const rect = { x: 0, y: 0, width: 10, height: 10 };
   test("a text of exactly AGENT_LINKS.text characters is not cut", () => {
     const text = "t".repeat(AGENT_LINKS.text);
-    expect(agentLinkLines([{ label: "a", target: { rect, href: "https://a/", text } }])).toBe(
+    expect(linkLines([{ label: "a", target: { rect, href: "https://a/", text } }])).toBe(
       `a "${text}" https://a/`,
     );
   });
 
   test("a link with no text is an empty string; spaces in an href are dropped", () => {
-    expect(agentLinkLines([{ label: "a", target: { rect, href: "https://a/ b\tc" } }])).toBe(
+    expect(linkLines([{ label: "a", target: { rect, href: "https://a/ b\tc" } }])).toBe(
       'a "" https://a/bc',
     );
   });
@@ -660,8 +663,8 @@ describe("link list edges", () => {
       { label: "a", target: { rect, href: "https://a/", text: "x" } },
       { label: "s", target: { rect, href: "https://b/", text: "y" } },
     ];
-    const one = agentLinkLines(links.slice(0, 1));
-    const both = agentLinkLines(links);
+    const one = linkLines(links.slice(0, 1));
+    const both = linkLines(links);
     const size = (s: string) => new TextEncoder().encode(JSON.stringify(s)).length;
     expect(agentLinkList(links, size(one))).toEqual({ text: one, omitted: 1 });
     expect(agentLinkList(links, size(one) - 1)).toEqual({ text: "", omitted: 2 });
@@ -672,7 +675,7 @@ describe("link list edges", () => {
 
 describe("URLs without user names and passwords (security.md M21, #1209)", () => {
   const at = (href: string) => ({ rect: { x: 0, y: 0, width: 10, height: 10 }, href, text: "t" });
-  const lineOf = (href: string) => agentLinkLines(labelAgentLinks([at(href)]).links);
+  const lineOf = (href: string) => linkLines(labelAgentLinks([at(href)]).links);
 
   test("a link's href loses its user name and password", () => {
     expect(lineOf("https://ada:secret@example.com/p")).toBe('a "t" https://example.com/p');

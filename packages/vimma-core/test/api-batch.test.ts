@@ -15,7 +15,6 @@ import {
 import { ApiAgentError, callResult, callWhat } from "../src/api/api-agent.ts";
 import {
   IdempotencyKeys,
-  MAX_BATCH,
   batchCap,
   batchItemWhat,
   batchResult,
@@ -109,7 +108,6 @@ const reply = (status: number, body: unknown) => ({
 describe("a batch's arguments (behaviour 38)", () => {
   test("a batch holds 2 to 20 writes of one service", () => {
     const calls = (n: number) => Array.from({ length: n }, (_, i) => label(31 + i));
-    expect(MAX_BATCH).toBe(20);
     expect(errorsOf({ service: "github", calls: calls(2) })).toEqual([]);
     expect(errorsOf({ service: "github", calls: calls(20), fields: ["id"] })).toEqual([]);
     const size = "calls must be a list of 2 to 20 writes, each an object with an operation";

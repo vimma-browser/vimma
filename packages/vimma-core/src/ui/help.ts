@@ -134,7 +134,7 @@ export type BindingsJson = {
 /**
  * docs/bindings.json, the machine-readable twin of docs/bindings.md that vimma.dev mirrors
  * (docs/specs/site-keys-mirror.md). Built from bindingTable, so groups and actions keep the
- * overlay's order and keys cannot disagree with it.
+ * overlay's order and keys cannot disagree with it. Used by tools/gen-docs.ts, which writes it.
  */
 export function bindingsJson(keymap: Keymap): BindingsJson {
   const groups: BindingsJson["groups"] = [];
@@ -175,7 +175,10 @@ export function filterBindings(rows: BindingRow[], query: string): BindingRow[] 
   );
 }
 
-/** Plain-text table grouped by action group. `*` marks user overrides. */
+/**
+ * Plain-text table grouped by action group. `*` marks user overrides. Read by help.test.ts: its
+ * snapshot is the help snapshot a keymap change updates.
+ */
 export function renderHelpText(rows: BindingRow[]): string {
   const nameW = Math.max(...rows.map((r) => r.name.length));
   const keysW = Math.max(...rows.map((r) => r.bindings.join(", ").length));

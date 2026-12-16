@@ -2515,14 +2515,6 @@ export function logPlace(w: Readonly<Record<string, unknown>>): {
 }
 
 /**
- * One row of `:mcp log` as one line: `17:05:09 claude-code vimma_keys "Pricing" 3j · allowed`.
- */
-export function logRow(e: LogEntry): string {
-  const { time, text, outcome } = logCells(e);
-  return `${time} ${text} · ${outcome}`;
-}
-
-/**
  * The status bar's agent state (decision 24), or null when there is nothing to show: no agent
  * connection and no question waiting.
  */

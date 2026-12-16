@@ -130,6 +130,10 @@ export type UpdateNotice = { text: string; tone: "info" | "urgent" | "warn" };
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/**
+ * Standard base64 with padding. Used by tools/e2e/update-host.ts and the update mochitests, which
+ * sign their own test manifests; the browser only decodes.
+ */
 export function base64Encode(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {
@@ -168,7 +172,10 @@ export function base64Decode(text: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** A key's id: the first 8 hex digits of the SHA-256 of its SPKI (spec §2). */
+/**
+ * A key's id: the first 8 hex digits of the SHA-256 of its SPKI (spec §2). Used by
+ * tools/e2e/update-host.ts and the update mochitests to name their test keys.
+ */
 export async function spkiKeyId(subtle: SubtleCrypto, spki: Uint8Array<ArrayBuffer>) {
   const hash = new Uint8Array(await subtle.digest("SHA-256", spki));
   return [...hash.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -179,7 +186,10 @@ export function signedBytes(body: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(MANIFEST_PREFIX + body);
 }
 
-/** The comment that ends a signed manifest. */
+/**
+ * The comment that ends a signed manifest. Used by tools/e2e/update-host.ts and the update
+ * mochitests, which sign their own test manifests.
+ */
 export function signatureComment(signatures: readonly { key: string; sig: string }[]): string {
   const pairs = signatures.map((s) => `key=${s.key} sig=${s.sig}`).join(" ");
   return `<!-- vimma-signature v1 ${pairs} -->\n`;

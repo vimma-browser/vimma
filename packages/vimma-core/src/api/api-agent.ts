@@ -1092,7 +1092,10 @@ function problemOf(status: number, retryAfter: string, service: string, token: b
   return "";
 }
 
-/** The problem line of a reply of `status` without a token or a Retry-After (problemOf). */
+/**
+ * The problem line of a reply of `status` without a token or a Retry-After (problemOf). Read by
+ * api-agent.test.ts and api-agent-edges.test.ts, which check problemOf's lines through it.
+ */
 export const problemText = (status: number) => problemOf(status, "", "", false);
 
 const mib = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MiB`;
