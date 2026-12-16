@@ -9,7 +9,7 @@
 // Up / Down walk history, or the completion list once Down enters it
 // (docs/specs/cmdline-arrow-completion.md).
 
-import { focusOpener } from "./toolbar.mjs";
+import { focusOpener, isTabSwitchBlur, pageAfterTabSwitch } from "./toolbar.mjs";
 import {
   cmdlineArrow,
   completeCommandLine,
@@ -297,10 +297,17 @@ export class CommandLine {
    * (SubDialog.sys.mjs, `_topLevelPrevActiveElement`), and a closed line would leave focus on
    * nothing, in insert mode with no field (#1304).
    */
-  private onFocusOut() {
+  private onFocusOut(event: FocusEvent) {
+    const switchBlur = isTabSwitchBlur(this.win, event);
     this.win.setTimeout(() => {
       const doc = this.win.document;
       if (!this.isOpen || doc.activeElement === this.input) return;
+      const page = switchBlur ? pageAfterTabSwitch(this.win) : null;
+      if (page) {
+        this.opener = page;
+        this.input?.focus();
+        return;
+      }
       if (doc.hasFocus() && !this.isDialogOverLine(doc.activeElement)) {
         this.close({ restoreFocus: false });
         return;
@@ -507,7 +514,7 @@ export class CommandLine {
     input.setAttribute("aria-expanded", "false");
     input.addEventListener("keydown", (e) => this.onKeyDown(e));
     input.addEventListener("input", () => this.onInput());
-    input.addEventListener("focusout", () => this.onFocusOut());
+    input.addEventListener("focusout", (e) => this.onFocusOut(e));
     // Back from a dialog: COMMAND again. open() reports its own change, since it may find the
     // input focused already, with no focus event.
     input.addEventListener("focus", () => this.changed());

@@ -111,6 +111,38 @@ add_task(async function esc_cancels_the_prompt() {
   BrowserTestUtils.removeTab(tab);
 });
 
+// The switch to a tab shows it only once its page has painted, and then blurs the focused chrome
+// element (Firefox's AsyncTabSwitcher and _adjustFocusBeforeTabSwitch): a prompt opened in
+// between stays open.
+add_task(async function a_prompt_opened_during_a_tab_switch_stays_open() {
+  const first = await openTitled();
+  const tab = await openTitled("Second page");
+  await BrowserTestUtils.switchTab(gBrowser, first);
+  await focusContent(first.linkedBrowser);
+  // The tab left last keeps its layers for a while (the switcher's unload delay), which would
+  // show it at once.
+  await waitUntil(
+    () => !gBrowser._switcher && !tab.linkedBrowser.hasLayers,
+    "the background tab has dropped its layers",
+  );
+  const switched = BrowserTestUtils.waitForEvent(window, "TabSwitchDone");
+  gBrowser.selectedTab = tab;
+  Assert.equal(gBrowser._switcher?.visibleTab, first, "sanity: the switch is still painting");
+  renameKey();
+  Assert.ok(promptOpen(), "the prompt opens during the switch");
+  await switched;
+  // The prompt's focusout check runs on a timer after the blur.
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  Assert.ok(promptOpen(), "the switch's blur does not close it");
+  Assert.equal(document.activeElement, input(), "focus is still in it");
+  submit("Kept");
+  Assert.equal(storedLabel(tab), "Kept", "Enter labels the tab switched to");
+  Assert.equal(document.activeElement, tab.linkedBrowser, "focus goes to its page");
+  BrowserTestUtils.removeTab(tab);
+  BrowserTestUtils.removeTab(first);
+});
+
 add_task(async function bidi_and_format_characters_are_stripped() {
   const tab = await openTitled();
   renameKey();
