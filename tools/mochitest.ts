@@ -4,7 +4,7 @@
 // --desktop-dbus: keep the caller's D-Bus session bus (see NO_BUS).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { artifactAppIni, refreshAppIni } from "./artifact-build/artifact-build.ts";
@@ -12,6 +12,7 @@ import { machPythonOrExit } from "./mach-python.ts";
 import { runWithBus, startTestBus } from "./mochitest-bus.ts";
 import type { RunBus } from "./mochitest-bus.ts";
 import { applyShard } from "./mochitest-shards.ts";
+import { acquireStartLock, releaseWhenStarted, startLockPort } from "./mochitest-start-lock.ts";
 import { selectBuild } from "./start.ts";
 import { syncSources } from "./sync-browser.ts";
 
@@ -49,16 +50,16 @@ export function expectSafeBrowsingKey(
  * @param argv arguments after `npm run mochitest --`
  * @param engine absolute path of engine/, with a trailing slash
  * @param expectKey passed to the tests as VIMMA_EXPECT_SAFEBROWSING_KEY
- * @param host the OS, and the real path of the repo's src/
+ * @param host the OS, the real path of the repo's src/, and the raw log the start lock watches
  * @returns mach arguments and extra env
  */
 export function mochitestCommand(
   argv: string[],
   engine: string,
   expectKey?: boolean,
-  host: { platform?: string; src?: string } = {},
+  host: { platform?: string; src?: string; rawLog?: string } = {},
 ): { args: string[]; env: Record<string, string> } {
-  const { platform = process.platform } = host;
+  const { platform = process.platform, rawLog } = host;
   const flags = argv.filter((a) => a.startsWith("-"));
   const paths = argv.filter((a) => !a.startsWith("-"));
   const mapped = (paths.length ? paths : ["tests/browser/"]).map(
@@ -77,6 +78,7 @@ export function mochitestCommand(
     const src = host.src ?? realpathSync(fileURLToPath(new URL("../src", import.meta.url)));
     rest.unshift(`--sandbox-read-whitelist=${src}`);
   }
+  if (rawLog) rest.unshift(`--log-raw=${rawLog}`);
   if (!artifact)
     return {
       args: ["mochitest", ...headless, ...keyEnv, ...rest, ...mapped],
@@ -119,7 +121,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(2);
     }
   }
-  const { args, env } = mochitestCommand(argv, engine, expectKey);
+  let lockPort: number | null = null;
+  try {
+    lockPort = startLockPort(process.env);
+  } catch (e) {
+    console.error(`npm run mochitest: ${(e as Error).message}`);
+    process.exit(2);
+  }
+  // Parallel lanes: one run at a time starts its servers (tools/mochitest-start-lock.ts). Taken
+  // first, so a ctrl+c while waiting leaves no log folder behind.
+  const release = lockPort ? await acquireStartLock(lockPort) : () => {};
+  const logDir = lockPort ? mkdtempSync(join(tmpdir(), "vimma-mochitest-log-")) : null;
+  const rawLog = logDir ? join(logDir, "raw.json") : undefined;
+  const { args, env } = mochitestCommand(argv, engine, expectKey, { rawLog });
   // The build mach runs: obj-artifact with --artifact, else the full build, found as start.ts
   // finds it on every platform; its chrome files are checked against jar.mn. builtChromeDir reads
   // only the binary's folder, so the artifact build's is the one beside application.ini's
@@ -143,11 +157,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (env.MOZCONFIG) refreshAppIni(engine);
   const python = machPythonOrExit(engine, "npm run mochitest");
   const command: [string, ...string[]] = python ? [python, "./mach"] : ["./mach"];
-  const status = await runWithBus(command[0], [...command.slice(1), ...args], {
-    cwd: engine,
-    env: childEnv(process.env, env),
-    startBus: env.DBUS_SESSION_BUS_ADDRESS ? privateBus : null,
-  });
+  const stopWatching = rawLog ? releaseWhenStarted(rawLog, release) : () => {};
+  let status: number;
+  try {
+    status = await runWithBus(command[0], [...command.slice(1), ...args], {
+      cwd: engine,
+      env: childEnv(process.env, env),
+      startBus: env.DBUS_SESSION_BUS_ADDRESS ? privateBus : null,
+    });
+  } finally {
+    stopWatching();
+    release();
+    if (logDir) rmSync(logDir, { recursive: true, force: true });
+  }
   process.exit(status);
 }
 
