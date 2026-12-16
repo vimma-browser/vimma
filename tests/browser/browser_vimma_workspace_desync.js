@@ -14,13 +14,14 @@
 "use strict";
 
 /* global E10SUtils -- a browser window global */
+/* global waitUntil -- from head.js */
 /* global WorkspaceDesync -- from head_vimma_workspace_desync.js */
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "head_vimma_workspace_desync.js",
   this,
 );
-const { PAGE, until, system, openWindow, outOfStep, useWindow } = WorkspaceDesync;
+const { PAGE, system, openWindow, outOfStep, useWindow } = WorkspaceDesync;
 
 const { SessionStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
@@ -109,7 +110,7 @@ async function throwingRestore({ expectedBound } = {}) {
 
   await useWindow(win);
   info(`out of step right after use: ${outOfStep(win).join("; ") || "nothing"}`);
-  await until(() => outOfStep(win).length === 0, "the model catches up with the live tabs");
+  await waitUntil(() => outOfStep(win).length === 0, "the model catches up with the live tabs");
   Assert.deepEqual(outOfStep(win), [], "every live tab is in the model, and back");
 
   const health = ww.health();

@@ -13,7 +13,7 @@
 
 /* global tidyTask, Client -- from head_vimma_control.js */
 /* global held, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
-/* global add_setup, focusContent -- the harness and head.js */
+/* global add_setup, focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText -- the harness and head.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(
@@ -70,12 +70,9 @@ function found(value) {
   return /** @type {T} */ (value);
 }
 
-/** @param {() => boolean | Promise<boolean>} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 const $ = (/** @type {string} */ id) => document.getElementById(id);
 const isOpen = () => !!$("vimma-agent-chat") && !found($("vimma-agent-chat")).hidden;
 const input = () => /** @type {HTMLTextAreaElement} */ ($("vimma-agent-chat-input"));
-const notice = () => $("vimma-notice")?.textContent ?? "";
 const hostState = () => found(VimmaHost._state(window));
 const openId = () => /** @type {number} */ (hostState().agentChat.conversation);
 const agent = () => /** @type {ContainedWorkspace} */ (found(WorkspaceStore.agent));
@@ -89,9 +86,9 @@ const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.b
 /** The agent tab at `url`, once it shows its title. @param {string} url @param {RegExp} [title] */
 async function tabAt(url, title = /agent fixture/i) {
   const at = () => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === url);
-  await until(() => !!at(), `an agent tab at ${url}: ${transcriptText()}`);
+  await waitUntil(() => !!at(), `an agent tab at ${url}: ${transcriptText()}`);
   // The transcript names a tab by its label, which is the page's title once it has loaded.
-  await until(() => title.test(found(at()).label), "the tab shows its title");
+  await waitUntil(() => title.test(found(at()).label), "the tab shows its title");
   return found(at());
 }
 const transcriptText = () =>
@@ -99,26 +96,19 @@ const transcriptText = () =>
     .entries.map((e) => e.text ?? "")
     .join("\n");
 
-/** `:line` Enter, typed in the window. */
-function runCommand(/** @type {string} */ line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** A page of the main workspace in normal mode, so `:` reaches Vimma. */
 async function openPage() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
 async function openChat() {
   await openPage();
-  runCommand("agent");
-  await until(isOpen, "the chat window opened");
-  await until(() => document.activeElement === input(), "its input has focus");
+  await runCommandLine("agent");
+  await waitUntil(isOpen, "the chat window opened");
+  await waitUntil(() => document.activeElement === input(), "its input has focus");
 }
 
 /** Focus back in the window's input, as `ctrl+b i` brings it after `gt` selected a page. */
@@ -130,7 +120,7 @@ async function focusInput() {
   // runner that comes well after selectedTab changed, so the input focused before then loses
   // focus to the page; and a switch overtaken before it shows its tab (gt, then ctrl+b ^) moves
   // focus nowhere. Wait for the switch to show the tab asked for, not for focus to land (#1779).
-  await until(() => {
+  await waitUntil(() => {
     const switcher = gBrowser._switcher;
     return !switcher || switcher.visibleTab === switcher.requestedTab;
   }, "the tab switch has shown its tab");
@@ -138,7 +128,7 @@ async function focusInput() {
     if (chat.isOpen) chat.insert();
     else chat.open();
   }
-  await until(() => document.activeElement === input(), "the input has focus");
+  await waitUntil(() => document.activeElement === input(), "the input has focus");
 }
 
 /** Sends `text` from the input with Enter (a grant), then waits for the task's end. */
@@ -146,7 +136,7 @@ async function runTask(/** @type {string} */ text) {
   await focusInput();
   EventUtils.sendString(text);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => {
+  await waitUntil(() => {
     const c = AgentChat.get(openId());
     return !c.running && c.last !== null;
   }, "the task ended");
@@ -156,7 +146,7 @@ async function runTask(/** @type {string} */ text) {
 /** The window's normal mode: Esc from the input. */
 async function normalMode() {
   if (document.activeElement === input()) EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement !== input(), "the window is in normal mode");
+  await waitUntil(() => document.activeElement !== input(), "the window is in normal mode");
 }
 
 /**
@@ -224,7 +214,7 @@ addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   await normalMode();
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("t");
-  await until(() => gBrowser.selectedTab === long, "gt selected the tab opened last");
+  await waitUntil(() => gBrowser.selectedTab === long, "gt selected the tab opened last");
   Assert.equal(activeName(), agent().name, "in the agent workspace (Behaviour 17)");
   Assert.ok(isOpen(), "the chat window stays open");
   Assert.equal(hostState().agentChat.conversation, AgentChat.list()[0].id, "on its conversation");
@@ -232,17 +222,15 @@ addTidyTask(async function test_gt_goes_to_the_tab_the_agent_used_last() {
   // The keys that return from a workspace bring the user back.
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("^", { shiftKey: true });
-  await until(() => activeName() === "main", "ctrl+b ^ returned to the main workspace");
+  await waitUntil(() => activeName() === "main", "ctrl+b ^ returned to the main workspace");
 
   // The agent reads the first tab: that one is now the one it used last.
   const result = await runTask(
     script([{ call: "vimma_read_page", args: { tab: idOf(page) } }, { reply: "read" }]),
   );
   Assert.ok(toolText(result).includes("Agent fixture"), "the agent read the first tab");
-  await focusContent(gBrowser.selectedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
-  runCommand("agent tab");
-  await until(() => gBrowser.selectedTab === page, ":agent tab selected the tab read last");
+  await runCommandLine("agent tab");
+  await waitUntil(() => gBrowser.selectedTab === page, ":agent tab selected the tab read last");
   Assert.equal(activeName(), agent().name, "in the agent workspace");
 });
 
@@ -252,9 +240,9 @@ addTidyTask(async function test_gt_without_a_tab_says_so() {
   const before = gBrowser.selectedTab;
   EventUtils.synthesizeKey("g");
   EventUtils.synthesizeKey("t");
-  await until(
-    () => notice() === "agent: this conversation has no tab",
-    `the notice says so: ${notice()}`,
+  await waitUntil(
+    () => shownNoticeText() === "agent: this conversation has no tab",
+    `the notice says so: ${shownNoticeText()}`,
   );
   Assert.equal(gBrowser.selectedTab, before, "no tab was selected");
   Assert.equal(activeName(), "main", "and no workspace shown");
@@ -277,7 +265,7 @@ async function mcpClient() {
 /** The tab ids an MCP connection is listed, after a once to the question. @param {Client} c */
 async function mcpTabs(c) {
   const id = c.request("agent-tabs");
-  await until(() => AgentGate.waiting.length > 0, "the listing asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the listing asks");
   AgentGate.answer(found(AgentGate.waiting[0]).id, { kind: "once" });
   const r = await c.response(id);
   return /** @type {{ id: string }[]} */ (r.result.tabs).map((t) => t.id);
@@ -295,31 +283,27 @@ addTidyTask(async function test_release_hands_the_tab_back_to_mcp_agents() {
     await normalMode();
     EventUtils.synthesizeKey("g");
     EventUtils.synthesizeKey("t");
-    await until(() => gBrowser.selectedTab === page, "gt selected it");
+    await waitUntil(() => gBrowser.selectedTab === page, "gt selected it");
 
     // While a task runs, the tab stays the conversation's.
     await focusInput();
     EventUtils.sendString(script([{ hold: true }, { reply: "never" }]));
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => held.size === 1, "the task runs");
+    await waitUntil(() => held.size === 1, "the task runs");
     // `:agent release` from the selected page, the tab it releases.
-    await focusContent(page.linkedBrowser);
-    await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
-    runCommand("agent release");
-    await until(
-      () => notice() === "agent: a task is running; s stops it",
-      `refused while the task runs: ${notice()}`,
+    await runCommandLine("agent release");
+    await waitUntil(
+      () => shownNoticeText() === "agent: a task is running; s stops it",
+      `refused while the task runs: ${shownNoticeText()}`,
     );
     Assert.equal(AgentChat.ownerOf(page), id, "still the conversation's");
     AgentChat.stop(id);
     for (const release of held.values()) release();
     held.clear();
-    await until(() => !AgentChat.get(id).running, "the task stopped");
+    await waitUntil(() => !AgentChat.get(id).running, "the task stopped");
 
-    await focusContent(page.linkedBrowser);
-    await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
-    runCommand("agent release");
-    await until(
+    await runCommandLine("agent release");
+    await waitUntil(
       () => transcriptText().includes('you released tab "Agent fixture"'),
       `the transcript says so: ${transcriptText()}`,
     );
@@ -339,8 +323,8 @@ addTidyTask(async function test_release_hands_the_tab_back_to_mcp_agents() {
     await normalMode();
     EventUtils.synthesizeKey("g");
     EventUtils.synthesizeKey("t");
-    await until(
-      () => notice() === "agent: this conversation has no tab",
+    await waitUntil(
+      () => shownNoticeText() === "agent: this conversation has no tab",
       "gt finds no tab of the conversation",
     );
   } finally {
@@ -362,9 +346,12 @@ addTidyTask(async function test_a_released_tab_opened_from_an_owned_one_stays_re
   await BrowserTestUtils.browserLoaded(child.linkedBrowser, false, LONG);
   Assert.equal(AgentChat.ownerOf(child), id, "the opener's conversation owns it");
   ww().showTab(child);
-  await until(() => gBrowser.selectedTab === child, "the child tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === child, "the child tab is selected");
   hostState().agentChat.release();
-  await until(() => transcriptText().includes('you released tab "Long agent fixture"'), "released");
+  await waitUntil(
+    () => transcriptText().includes('you released tab "Long agent fixture"'),
+    "released",
+  );
   const released = gBrowser.selectedTab;
   Assert.notEqual(released, child, "reopened in the shared container (Behaviour 39)");
   Assert.equal(AgentChat.ownerOf(released), null, "its opener does not take it back");
@@ -380,19 +367,22 @@ addTidyTask(async function test_another_conversations_tab_names_its_owner() {
   Assert.ok(owner, "the first conversation has a title");
   await normalMode();
   EventUtils.synthesizeKey("n");
-  await until(() => openId() !== first, "a new conversation");
+  await waitUntil(() => openId() !== first, "a new conversation");
   ww().showTab(page);
-  await until(() => gBrowser.selectedTab === page, "the first conversation's tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === page, "the first conversation's tab is selected");
   // Back to the window, whose P gives the browser window's selected tab.
   await focusInput();
   await normalMode();
   const refusal = `agent: tab "Agent fixture" belongs to built-in · ${owner}; release it there first`;
   EventUtils.synthesizeKey("P", { shiftKey: true });
-  await until(() => notice() === refusal, `giving names the owner (Behaviour 19): ${notice()}`);
+  await waitUntil(
+    () => shownNoticeText() === refusal,
+    `giving names the owner (Behaviour 19): ${shownNoticeText()}`,
+  );
   Assert.equal(AgentChat.ownerOf(page), first, "it stays the first conversation's");
-  found($("vimma-notice")).textContent = "";
+  vimmaStateOf(window).notice.hide();
   hostState().agentChat.release();
-  await until(() => notice() === refusal, "releasing names it too");
+  await waitUntil(() => shownNoticeText() === refusal, "releasing names it too");
   Assert.equal(AgentChat.ownerOf(page), first, "still the first conversation's");
 });
 
@@ -409,9 +399,9 @@ addTidyTask(async function test_releasing_a_parent_keeps_the_tabs_opened_from_it
   });
   await BrowserTestUtils.browserLoaded(child.linkedBrowser, false, LONG);
   ww().showTab(page);
-  await until(() => gBrowser.selectedTab === page, "the parent is selected");
+  await waitUntil(() => gBrowser.selectedTab === page, "the parent is selected");
   hostState().agentChat.release();
-  await until(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
+  await waitUntil(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
   const released = gBrowser.selectedTab;
   Assert.notEqual(released, page, "reopened in the shared container (Behaviour 39)");
   Assert.equal(AgentChat.ownerOf(released), null, "the parent is owned by none");
@@ -429,16 +419,16 @@ addTidyTask(async function test_releasing_ends_the_conversations_hover() {
     ]),
   );
   const tab = await tabAt(HOVER, /^hover$/);
-  await until(
+  await waitUntil(
     () => HoverOps.held(tab.linkedBrowser),
     `the conversation's hover holds: ${toolText(result)} / ${transcriptText()}`,
   );
   // Selected without a key in the page, which would end the hover itself.
   ww().showTab(tab);
-  await until(() => gBrowser.selectedTab === tab, "the tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the tab is selected");
   Assert.ok(HoverOps.held(tab.linkedBrowser), "still held once selected");
   hostState().agentChat.release();
-  await until(() => !HoverOps.held(tab.linkedBrowser), "the release ended the hover");
+  await waitUntil(() => !HoverOps.held(tab.linkedBrowser), "the release ended the hover");
 });
 
 addTidyTask(async function test_giving_ends_an_mcp_agents_hover() {
@@ -451,7 +441,7 @@ addTidyTask(async function test_giving_ends_an_mcp_agents_hover() {
   const c = await mcpClient();
   try {
     const list = c.request("agent-elements", { tab: idOf(tab), kinds: ["hover"], full: true });
-    await until(() => AgentGate.waiting.length > 0, "the list asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the list asks");
     AgentGate.answer(found(AgentGate.waiting[0]).id, { kind: "grant", minutes: 15 });
     const r = await c.response(list);
     const line = String(r.result.elements)
@@ -462,7 +452,7 @@ addTidyTask(async function test_giving_ends_an_mcp_agents_hover() {
     Assert.ok(hover.ok, `the MCP agent hovers: ${JSON.stringify(hover.error)}`);
     Assert.ok(HoverOps.held(tab.linkedBrowser), "its hover holds");
     AgentChat.give(id, tab, "Hover fixture");
-    await until(() => !HoverOps.held(tab.linkedBrowser), "giving the tab ended the hover");
+    await waitUntil(() => !HoverOps.held(tab.linkedBrowser), "giving the tab ended the hover");
   } finally {
     c.close();
     AgentGate.revoke();
@@ -475,7 +465,7 @@ addTidyTask(async function test_release_waits_for_a_stopped_tasks_last_step() {
   await runTask(script([openStep(PAGE), { reply: "opened" }]));
   const page = await tabAt(PAGE);
   ww().showTab(page);
-  await until(() => gBrowser.selectedTab === page, "the conversation's tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === page, "the conversation's tab is selected");
   // A step that runs for seconds: an open that waits for a page answering after 4 s.
   const slow = `${DIR}file_vimma_agent_slow.sjs?wait=4000`;
   await focusInput();
@@ -483,19 +473,19 @@ addTidyTask(async function test_release_waits_for_a_stopped_tasks_last_step() {
     script([{ call: "vimma_open", args: { url: slow, elements: true } }, { reply: "late" }]),
   );
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => agentTabs().length === 2, "the slow open is under way");
+  await waitUntil(() => agentTabs().length === 2, "the slow open is under way");
   AgentChat.stop(id);
   Assert.ok(!AgentChat.get(id).running, "stopped, while its last step still runs (Behaviour 16)");
   hostState().agentChat.release();
-  await until(
-    () => notice() === "agent: a task is running; s stops it",
-    `refused until the step ends: ${notice()}`,
+  await waitUntil(
+    () => shownNoticeText() === "agent: a task is running; s stops it",
+    `refused until the step ends: ${shownNoticeText()}`,
   );
   Assert.equal(AgentChat.ownerOf(page), id, "still the conversation's");
   await AgentChat.done(id);
   ww().showTab(page);
-  await until(() => gBrowser.selectedTab === page, "the conversation's tab is selected again");
+  await waitUntil(() => gBrowser.selectedTab === page, "the conversation's tab is selected again");
   hostState().agentChat.release();
-  await until(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
+  await waitUntil(() => transcriptText().includes('you released tab "Agent fixture"'), "released");
   Assert.equal(AgentChat.ownerOf(gBrowser.selectedTab), null, "owned by none once it ended");
 });

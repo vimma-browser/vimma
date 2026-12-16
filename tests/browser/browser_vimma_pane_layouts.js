@@ -9,7 +9,7 @@
 
 "use strict";
 
-/* global focusContent, contextOf, windowGlobalOf, historyOf, waitUntil -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, historyOf, waitUntil, shownNoticeText -- from head.js */
 
 const { PaneViews } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/split/PaneView.mjs",
@@ -74,12 +74,6 @@ function panes(win = window) {
 function prefix(key, win = window) {
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey(key, {}, win);
-}
-
-/** @param {Window} [win] */
-function notice(win = window) {
-  const n = win.document.getElementById(NOTICE_ID);
-  return n && n.matches(":popover-open") ? n.textContent : null;
 }
 
 /**
@@ -294,7 +288,10 @@ async function assertNotReloaded(tabs, before, what) {
  */
 async function nextLayout(want, win = window) {
   prefix(" ", win);
-  await waitUntil(() => notice(win) === `layout: ${want}`, `the notice says layout: ${want}`);
+  await waitUntil(
+    () => shownNoticeText(win) === `layout: ${want}`,
+    `the notice says layout: ${want}`,
+  );
   Assert.equal(panes(win).layout, want, `the tree remembers ${want}`);
 }
 
@@ -365,8 +362,8 @@ add_task(async function ctrl_b_enter_splits_along_the_longer_side_up_to_the_max(
 
   const tabs = gBrowser.tabs.length;
   prefix("KEY_Enter");
-  await waitUntil(() => notice() !== null, "a fifth pane is refused with a notice");
-  Assert.equal(notice(), "New pane, along the longer side: at most 4 panes", "saying why");
+  await waitUntil(() => shownNoticeText() !== "", "a fifth pane is refused with a notice");
+  Assert.equal(shownNoticeText(), "New pane, along the longer side: at most 4 panes", "saying why");
   Assert.equal(gBrowser.tabs.length, tabs, "and opens no tab");
   Assert.equal(shape(), "x[a,y[b,x[c,d]]]", "the tree is unchanged");
   await reset();
@@ -575,7 +572,10 @@ add_task(async function a_workspace_keeps_its_preset_across_a_switch() {
   const tabs = await arrangedA(win, A, B);
   Assert.equal(view(win).panes, null, "B has one pane");
   prefix(" ", win);
-  await waitUntil(() => notice(win) === "Next layout: only one pane", "nothing to arrange in B");
+  await waitUntil(
+    () => shownNoticeText(win) === "Next layout: only one pane",
+    "nothing to arrange in B",
+  );
 
   await switchTo(win, A);
   Assert.equal(shape(win), "y[c,x[a,b]]", "A's arrangement is back");

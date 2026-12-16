@@ -8,7 +8,8 @@
 
 "use strict";
 
-/* global dialog, rows, textOf, until, openFixture, reset, openGrep, type -- from head_vimma_grep.js */
+/* global waitUntil -- from head.js */
+/* global dialog, rows, textOf, openFixture, reset, openGrep, type -- from head_vimma_grep.js */
 /* global resultsSettle, shownDialog -- from head_vimma_grep.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_grep.js", this);
@@ -46,7 +47,7 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
     const ch = m.width / mark.textContent.length;
     return m.width > 0 && m.left >= b.left + 3 * ch && m.right <= b.right + 0.5;
   };
-  await until(
+  await waitUntil(
     () =>
       rows().every((row) =>
         inView(
@@ -61,7 +62,7 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
     Assert.ok(textOf(row).includes(`needle${i}`), `row ${i} shows its own line`);
   }
   const body = /** @type {Element} */ (preview.querySelector(".vimma-grep-preview-body"));
-  await until(
+  await waitUntil(
     () => inView(body, preview.querySelector(".vimma-grep-preview-match mark")),
     "the preview shows the match, with some of the line before it",
   );
@@ -75,16 +76,16 @@ add_task(async function long_lines_keep_the_match_in_view_in_rows_and_the_previe
   // Wider, then narrow again: the lines are fitted again to the new width each time.
   const narrow = rows().map(textOf);
   shownDialog().style.width = "1400px";
-  await until(
+  await waitUntil(
     () => rows().every((row, i) => textOf(row).length > (narrow[i]?.length ?? 0)) && rowsInView(),
     "a wider list shows more of each line",
   );
   shownDialog().style.width = "930px";
-  await until(
+  await waitUntil(
     () => rows().every((row, i) => textOf(row) === narrow[i]) && rowsInView(),
     "narrow again, each row is fitted again around its match",
   );
-  await until(
+  await waitUntil(
     () => inView(body, preview.querySelector(".vimma-grep-preview-match mark")),
     "and so is the preview",
   );

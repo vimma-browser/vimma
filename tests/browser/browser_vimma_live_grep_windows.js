@@ -8,12 +8,12 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 /* global VimmaHost, WorkspaceStore, SessionStore -- from head_vimma_grep.js */
 /* global TabStateFlusher, GrepMatcher, PAGE, OTHER_WS, def, ww -- from head_vimma_grep.js */
 /* global dialog, isOpen, rows, textOf, texts, countText, flagsText -- from head_vimma_grep.js */
-/* global noticeText, scopeTitle, scopeLines, closedTitle -- from head_vimma_grep.js */
-/* global closeTitled, closeWindowTitled, ctrlS, until, openFixture -- from head_vimma_grep.js */
+/* global scopeTitle, scopeLines, closedTitle -- from head_vimma_grep.js */
+/* global closeTitled, closeWindowTitled, ctrlS, openFixture -- from head_vimma_grep.js */
 /* global reset, openGrep, type, clearQuery, resultsSettle -- from head_vimma_grep.js */
 /* global setupSecondWorkspace, shownDialog -- from head_vimma_grep.js */
 
@@ -38,21 +38,24 @@ add_task(async function private_tabs_never_reach_a_normal_window_and_back() {
     `${PAGE}?title=${encodeURIComponent("private closed secretneedle")}`,
   );
   await BrowserTestUtils.browserLoaded(closing.linkedBrowser);
-  await until(() => closing.linkedBrowser.contentTitle === "private closed secretneedle", "titled");
+  await waitUntil(
+    () => closing.linkedBrowser.contentTitle === "private closed secretneedle",
+    "titled",
+  );
   await TabStateFlusher.flush(closing.linkedBrowser);
   BrowserTestUtils.removeTab(closing);
-  await until(() => SessionStore.getClosedTabCountForWindow(priv) > 0, "kept as closed");
+  await waitUntil(() => SessionStore.getClosedTabCountForWindow(priv) > 0, "kept as closed");
 
   await openGrep(priv);
   type("secretneedle", priv);
   await resultsSettle(1, priv);
   Assert.deepEqual(texts(priv), ["private secretneedle"], "the private window: its tabs only");
   ctrlS(priv, 2);
-  await until(() => scopeTitle(priv).includes("all windows"), "all windows");
+  await waitUntil(() => scopeTitle(priv).includes("all windows"), "all windows");
   await resultsSettle(1, priv);
   Assert.deepEqual(texts(priv), ["private secretneedle"], "all windows: the private ones only");
   ctrlS(priv);
-  await until(() => scopeTitle(priv).includes("closed"), "closed scope");
+  await waitUntil(() => scopeTitle(priv).includes("closed"), "closed scope");
   await resultsSettle(2, priv);
   Assert.deepEqual(
     rows(priv).map((r) => [
@@ -79,13 +82,13 @@ add_task(async function private_tabs_never_reach_a_normal_window_and_back() {
   await resultsSettle(1);
   for (const scope of ["this window", "all windows"]) {
     EventUtils.synthesizeKey("s", { ctrlKey: true });
-    await until(() => scopeTitle() === `Scope: ${scope} · ctrl+s`, scope);
+    await waitUntil(() => scopeTitle() === `Scope: ${scope} · ctrl+s`, scope);
     await resultsSettle(1);
     Assert.deepEqual(texts(), ["normal secretneedle"], `${scope}: never a private tab`);
     Assert.ok(!scopeLines().some((l) => l.startsWith("w2")), `${scope}: no private window`);
   }
   EventUtils.synthesizeKey("s", { ctrlKey: true });
-  await until(() => scopeTitle().includes("closed"), "closed scope");
+  await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
   await resultsSettle(3);
   Assert.deepEqual(
     rows().map((r) => (r.dataset.kind === "closed" ? closedTitle(r) : textOf(r))),
@@ -101,7 +104,7 @@ add_task(async function private_tabs_never_reach_a_normal_window_and_back() {
   await openGrep();
   type("secretneedle");
   ctrlS(window, 3);
-  await until(() => scopeTitle().includes("closed"), "closed scope");
+  await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
   await resultsSettle(3);
   Assert.ok(
     rows().every((r) => !closedTitle(r).startsWith("private") && !textOf(r).startsWith("private")),
@@ -123,13 +126,13 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
     const url = `${PAGE}?${new URLSearchParams({ title, t: `${title} lazyneedle` })}`;
     const tab = BrowserTestUtils.addTab(priv.gBrowser, url);
     await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-    await until(() => tab.linkedBrowser.contentTitle === title, "titled");
+    await waitUntil(() => tab.linkedBrowser.contentTitle === title, "titled");
     tabs.push(tab);
   }
   priv.gBrowser.selectedTab = tabs[0];
   // Firefox's "Unload Tab" (tab context menu): the browser goes lazy, its panel is gone.
   await priv.gBrowser.explicitUnloadTabs([tabs[1], tabs[2]]);
-  await until(() => !tabs[1].linkedPanel && !tabs[2].linkedPanel, "two tabs unloaded");
+  await waitUntil(() => !tabs[1].linkedPanel && !tabs[2].linkedPanel, "two tabs unloaded");
   await openGrep(priv);
   type("lazyneedle", priv);
   await resultsSettle(3, priv);
@@ -151,7 +154,7 @@ add_task(async function unloaded_private_tabs_are_rows_of_their_own() {
   }
   Assert.equal(selected()?.id, target, "the third tab's row is selected");
   EventUtils.synthesizeKey("KEY_Enter", {}, priv);
-  await until(() => priv.gBrowser.selectedTab === tabs[2], "Enter selects the third tab");
+  await waitUntil(() => priv.gBrowser.selectedTab === tabs[2], "Enter selects the third tab");
   Assert.ok(!tabs[1].linkedPanel, "the second stays unloaded");
   await BrowserTestUtils.closeWindow(priv);
   await SimpleTest.promiseFocus(window);
@@ -205,7 +208,7 @@ add_task(async function rows_name_their_window_tab_and_host() {
   const where = /** @type {Element} */ (
     shownDialog().querySelector(".vimma-grep-preview .vimma-grep-title")
   );
-  await until(() => where.textContent.includes("Hosted"), "the preview names the result's tab");
+  await waitUntil(() => where.textContent.includes("Hosted"), "the preview names the result's tab");
   Assert.equal(where.textContent.split(" · ").at(-1), "example.com", "and its host, last");
   Assert.ok(where.textContent.includes("w1"), "and its window");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -226,7 +229,7 @@ add_task(async function all_windows_searches_the_other_windows_and_enter_goes_th
   type("farneedle");
   await resultsSettle(1);
   ctrlS(window, 2);
-  await until(() => scopeTitle() === "Scope: all windows · ctrl+s", "all windows");
+  await waitUntil(() => scopeTitle() === "Scope: all windows · ctrl+s", "all windows");
   await resultsSettle(2);
   Assert.deepEqual(texts(), ["farneedle here", "farneedle over there"], "this window first");
   Assert.equal(
@@ -243,7 +246,10 @@ add_task(async function all_windows_searches_the_other_windows_and_enter_goes_th
   const focused = BrowserTestUtils.waitForEvent(other, "focus");
   EventUtils.synthesizeKey("KEY_Enter");
   await focused;
-  await until(() => Services.focus.activeWindow === other, "the other window comes to the front");
+  await waitUntil(
+    () => Services.focus.activeWindow === other,
+    "the other window comes to the front",
+  );
   Assert.equal(other.gBrowser.selectedTab, farTab, "its tab is selected");
   // One query at a time: a poll left in flight when the window closes rejects in the next task.
   let sel = "";
@@ -267,19 +273,19 @@ add_task(async function closed_tabs_and_windows_match_on_title_and_url_and_enter
   await BrowserTestUtils.browserLoaded(other.gBrowser.selectedBrowser, false, url);
   await TabStateFlusher.flush(other.gBrowser.selectedBrowser);
   await BrowserTestUtils.closeWindow(other);
-  await until(() => SessionStore.getClosedWindowCount() > 0, "the window is kept as closed");
+  await waitUntil(() => SessionStore.getClosedWindowCount() > 0, "the window is kept as closed");
 
   await SimpleTest.promiseFocus(window);
   await openGrep();
   type("closedneedle");
-  await until(() => !shownDialog().hasAttribute("busy"), "settled");
+  await waitUntil(() => !shownDialog().hasAttribute("busy"), "settled");
   Assert.equal(rows().length, 0, "open tabs only, until the closed scope");
   type("|gone");
-  await until(() => !shownDialog().hasAttribute("busy"), "settled");
+  await waitUntil(() => !shownDialog().hasAttribute("busy"), "settled");
   Assert.equal(rows().length, 0, "a closed tab's page text is not searched");
   for (let i = 0; i < 5; i++) EventUtils.synthesizeKey("KEY_Backspace");
   ctrlS(window, 3);
-  await until(() => scopeTitle() === "Scope: all windows + closed · ctrl+s", "closed");
+  await waitUntil(() => scopeTitle() === "Scope: all windows + closed · ctrl+s", "closed");
   await resultsSettle(2);
   Assert.deepEqual(
     rows().map((r) => r.dataset.kind),
@@ -304,7 +310,7 @@ add_task(async function closed_tabs_and_windows_match_on_title_and_url_and_enter
     "the scope box says what recently closed holds",
   );
   const body = /** @type {Element} */ (shownDialog().querySelector(".vimma-grep-preview-body"));
-  await until(() => body.textContent.includes("Recently closed tab"), "the closed preview");
+  await waitUntil(() => body.textContent.includes("Recently closed tab"), "the closed preview");
 
   const opened = BrowserTestUtils.waitForEvent(gBrowser.tabContainer, "TabOpen");
   // SessionStore labels the tab from its saved state before the page loads; the restore then
@@ -314,14 +320,14 @@ add_task(async function closed_tabs_and_windows_match_on_title_and_url_and_enter
   EventUtils.synthesizeKey("KEY_Enter");
   const reopened = /** @type {MozTabbrowserTab} */ ((await opened).target);
   Assert.equal((await restored).target, reopened, "the reopened tab is restored");
-  await until(() => gBrowser.selectedTab === reopened, "Enter reopens it and goes there");
-  await until(() => reopened.label === "Zulu closedneedle", "the closed tab is back");
+  await waitUntil(() => gBrowser.selectedTab === reopened, "Enter reopens it and goes there");
+  await waitUntil(() => reopened.label === "Zulu closedneedle", "the closed tab is back");
 
   await openGrep();
   type("closedneedle");
   ctrlS(window, 3);
-  await until(() => scopeTitle().includes("closed"), "closed scope");
-  await until(
+  await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
+  await waitUntil(
     () => rows().some((r) => r.dataset.kind === "closed"),
     "the closed window is still listed",
   );
@@ -342,14 +348,14 @@ add_task(async function a_catastrophic_pattern_on_closed_titles_never_freezes_th
   BrowserTestUtils.removeTab(tab);
   await openGrep();
   ctrlS(window, 3);
-  await until(() => scopeTitle().includes("closed"), "closed scope");
+  await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
   type("(a+)+b");
   const started = performance.now();
-  await until(() => flagsText().includes("timed out"), "the closed titles' search timed out");
+  await waitUntil(() => flagsText().includes("timed out"), "the closed titles' search timed out");
   Assert.less(performance.now() - started, 2500, "stopped within its budget, off the main thread");
   clearQuery();
   type("aaa");
-  await until(
+  await waitUntil(
     () => rows().some((r) => r.dataset.kind === "closed"),
     "the next query runs in a new worker and finds the title",
   );
@@ -363,7 +369,7 @@ add_task(async function the_closed_titles_have_one_matcher_key_until_close() {
   const closedKeys = () => GrepMatcher.frames.filter((k) => k.startsWith("closed-"));
   await openGrep();
   ctrlS(window, 3);
-  await until(() => scopeTitle().includes("closed"), "closed scope");
+  await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
   type("closedkey");
   await resultsSettle(1);
   Assert.equal(closedKeys().length, 1, "the closed titles are held under one key");
@@ -372,7 +378,7 @@ add_task(async function the_closed_titles_have_one_matcher_key_until_close() {
   Assert.equal(closedKeys().length, 1, "a newer query replaces the older under the same key");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => closedKeys().length === 0, "closing the picker drops them");
+  await waitUntil(() => closedKeys().length === 0, "closing the picker drops them");
 });
 
 add_task(async function enter_on_a_closed_row_already_gone_says_so() {
@@ -380,14 +386,14 @@ add_task(async function enter_on_a_closed_row_already_gone_says_so() {
   await closeTitled("Stale staleneedle");
   await openGrep();
   ctrlS(window, 3);
-  await until(() => scopeTitle().includes("closed"), "closed scope");
+  await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
   type("staleneedle");
   await resultsSettle(1);
   const closedId = Number(/** @type {string} */ (rows()[0].dataset.tabId).split(":")[1]);
   SessionStore.forgetClosedTabById(closedId);
   const tabs = gBrowser.tabs.length;
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText() === "no longer in recently closed", "a notice says why");
+  await waitUntil(() => shownNoticeText() === "no longer in recently closed", "a notice says why");
   Assert.equal(gBrowser.tabs.length, tabs, "nothing reopened");
 });
 
@@ -402,10 +408,10 @@ add_task(async function the_grep_list_drops_a_closed_windows_lines() {
   await openGrep();
   type("winclosedneedle");
   ctrlS(window, 2);
-  await until(() => scopeTitle() === "Scope: all windows · ctrl+s", "all windows");
+  await waitUntil(() => scopeTitle() === "Scope: all windows · ctrl+s", "all windows");
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped");
+  await waitUntil(() => !isOpen(), "jumped");
   const session = /** @type {GrepSession} */ (VimmaHost._grep(window));
   Assert.equal(
     /** @type {NonNullable<GrepSession["list"]>} */ (session.list).rows.length,
@@ -422,7 +428,7 @@ add_task(async function the_grep_list_drops_a_closed_windows_lines() {
   Assert.equal(session.watched.size, 1, "and the closed window is no longer watched");
   await focusContent(gBrowser.selectedBrowser);
   type("]q");
-  await until(() => noticeText() === "grep 1/1", "]q: one result left");
+  await waitUntil(() => shownNoticeText() === "grep 1/1", "]q: one result left");
   Assert.equal(Services.focus.activeWindow, window, "and it stays in this window");
 });
 
@@ -438,7 +444,7 @@ add_task(async function a_window_sessionstore_does_not_track_is_skipped() {
     await openGrep();
     type("trackneedle");
     ctrlS(window, 3);
-    await until(() => scopeTitle().includes("closed"), "closed scope");
+    await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
     await resultsSettle(1);
     Assert.equal(rows()[0].dataset.kind, "closed", "the closed window is still listed");
   } finally {
@@ -465,7 +471,7 @@ add_task(async function the_panel_starts_at_the_page_top_and_follows_the_toolbar
   const navBar = /** @type {HTMLElement} */ (document.getElementById("nav-bar"));
   navBar.setAttribute("collapsed", "true");
   try {
-    await until(() => content().top < 10, "without the toolbar the page starts at the top");
+    await waitUntil(() => content().top < 10, "without the toolbar the page starts at the top");
     await openGrep();
     Assert.lessOrEqual(Math.abs(top() - content().top), 1, "the panel moves up with the page");
     EventUtils.synthesizeKey("KEY_Escape");
@@ -485,7 +491,7 @@ add_task(async function agent_tabs_only_in_window_scope_marked_and_last() {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(agentTab.linkedBrowser, false, url);
-  await until(() => agentTab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => agentTab.hidden, "the agent tab is hidden in its workspace");
   await openFixture({ title: "Mine", t: "agentneedle of mine" });
   await openGrep();
   type("agentneedle");

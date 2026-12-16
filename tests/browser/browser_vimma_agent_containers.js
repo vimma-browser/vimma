@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global waitUntil -- from head.js */
+/* global waitUntil, shownPromptText -- from head.js */
 
 /* global tidyTask, Client -- from head_vimma_control.js */
 /* global held, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
@@ -587,10 +587,9 @@ addTidyTask(async function test_forget_all_deletes_every_conversations_container
   chat().open({ focus: true });
   await waitUntil(() => chat().isOpen, "the window opened");
   const done = chat().forgetAll();
-  const prompt = () => document.getElementById("vimma-rename")?.textContent ?? "";
   await waitUntil(
-    () => /Delete all 2 agent conversations\? y\/N/.test(prompt()),
-    `:agent forget all asks: ${prompt()}`,
+    () => /Delete all 2 agent conversations\? y\/N/.test(shownPromptText()),
+    `:agent forget all asks: ${shownPromptText()}`,
   );
   await TestUtils.waitForTick();
   EventUtils.synthesizeKey("y");
@@ -634,14 +633,12 @@ addTidyTask(async function test_p_from_a_user_workspace_reopens_signed_out_in_th
   chat().open({ conversation: c.id, focus: false });
   await waitUntil(() => chat().isOpen, "the window opened");
   chat().give();
-  const rename = () => document.getElementById("vimma-rename");
-  const prompt = () => rename()?.textContent ?? "";
   await waitUntil(
-    () => rename()?.hidden === false && /Move this tab to "/.test(prompt()),
-    `P asks first: ${prompt()}`,
+    () => /Move this tab to "/.test(shownPromptText()),
+    `P asks first: ${shownPromptText()}`,
   );
   await TestUtils.waitForTick();
-  Assert.ok(rename()?.hidden === false, "the question is still open for the y");
+  Assert.notEqual(shownPromptText(), "", "the question is still open for the y");
   EventUtils.synthesizeKey("y");
   await waitUntil(
     () => transcriptText(c.id).includes('you gave tab "Cookie shop" (reopened signed out)'),

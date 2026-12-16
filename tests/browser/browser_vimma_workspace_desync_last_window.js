@@ -10,13 +10,14 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
 /* global WorkspaceDesync -- from head_vimma_workspace_desync.js */
 
 Services.scriptloader.loadSubScript(
   getRootDirectory(gTestPath) + "head_vimma_workspace_desync.js",
   this,
 );
-const { PAGE, until, openWindow, outOfStep, useWindow } = WorkspaceDesync;
+const { PAGE, openWindow, outOfStep, useWindow } = WorkspaceDesync;
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -99,7 +100,7 @@ async function closeAsLastWindow(win) {
 async function usedInStep(win) {
   await useWindow(win);
   info(`out of step right after use: ${outOfStep(win).join("; ") || "nothing"}`);
-  await until(() => outOfStep(win).length === 0, "the model catches up with the live tabs");
+  await waitUntil(() => outOfStep(win).length === 0, "the model catches up with the live tabs");
   Assert.deepEqual(outOfStep(win), [], "every live tab is in the model, and back");
 }
 
@@ -169,7 +170,7 @@ add_task(async function a_whole_window_restore_into_a_recovered_window_keeps_its
   const a1 = await BrowserTestUtils.openNewForegroundTab(w0.gBrowser, `${PAGE}?dr-a1`);
   const a2 = await BrowserTestUtils.openNewForegroundTab(w0.gBrowser, `${PAGE}?dr-a2`);
   w0.gBrowser.selectedTab = a1;
-  await until(
+  await waitUntil(
     () =>
       /** @type {WorkspaceState} */ (
         ww0.model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === A.id)
@@ -177,7 +178,7 @@ add_task(async function a_whole_window_restore_into_a_recovered_window_keeps_its
     "A's selected tab is its first page",
   );
   ww0.switchTo({ id: B.id });
-  await until(() => w0.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
+  await waitUntil(() => w0.gBrowser.selectedTab.userContextId === B.userContextId, "B's start tab");
   const b1 = await BrowserTestUtils.openNewForegroundTab(w0.gBrowser, `${PAGE}?dr-b1`);
   const uuid = (/** @type {MozTabbrowserTab} */ t) =>
     SessionStore.getCustomTabValue(t, "vimma-tab");
