@@ -2,10 +2,14 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer. Changes that are not released yet are listed under `[Unreleased]`, written by hand. Each release's entry gives those lines first (`-` items), then the list release-please writes from the Conventional Commits on `main` (`*` items) ([docs/runbook.md](docs/runbook.md), Releases).
 
-## [0.1.34](https://github.com/vimma-browser/vimma/compare/v0.1.33...v0.1.34) (2026-12-16)
+## [Unreleased]
+
+## [0.1.34](https://github.com/vimma-browser/vimma/compare/v0.1.33...v0.1.34) · Firefox 162.0.1 (2026-12-16)
 
 
 ### Added
+
+- After an update, Vimma says once that it is a new version and points to `:whatsnew`; `release_notes = false` under `[updates]` in config.toml turns the message off.
 
 * **cmdline:** run several commands from one line or key with | ([#2390](https://github.com/vimma-browser/vimma/issues/2390)) ([6997be9](https://github.com/vimma-browser/vimma/commit/6997be9f39bb866914f86f147bb68788173fee3b))
 * **config:** name a chain of commands in [commands] ([#2391](https://github.com/vimma-browser/vimma/issues/2391)) ([407db9c](https://github.com/vimma-browser/vimma/commit/407db9c7834774448eae8e4c8eb3bba7fa9a6ca3)), closes [#2360](https://github.com/vimma-browser/vimma/issues/2360)
@@ -24,13 +28,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Changed
 
-* firefox 162.0.1 (MFSA 2026-142) ([#2429](https://github.com/vimma-browser/vimma/issues/2429)) ([82c532a](https://github.com/vimma-browser/vimma/commit/82c532a10b453ac0aec846a2388468c697416ef0))
-
-## [Unreleased]
-
-### Added
-
-- After an update, Vimma says once that it is a new version and points to `:whatsnew`; `release_notes = false` under `[updates]` in config.toml turns the message off.
+* Firefox 162.0.1 ([MFSA 2026-142](https://www.mozilla.org/en-US/security/advisories/mfsa2026-142/)) ([#2429](https://github.com/vimma-browser/vimma/issues/2429)) ([82c532a](https://github.com/vimma-browser/vimma/commit/82c532a10b453ac0aec846a2388468c697416ef0))
 
 ## [0.1.33](https://github.com/vimma-browser/vimma/compare/v0.1.32...v0.1.33) · Firefox 162.0 (2026-12-14)
 
