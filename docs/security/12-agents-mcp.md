@@ -2303,6 +2303,7 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   (08-config-toml.md F10) before the token is stored, and neither happens without a token
   entered. A service tried after `:api add` (behaviour 45, decision 38) takes its token in the
   same field, named as tried and without a file; the token is held in `ApiHost`'s memory only,
+  with the try (one `ApiTries` of `packages/vimma-core/src/api/api-tries.ts`),
   never stored, sent under the same rules as a stored one (its own service, under `base`,
   scrubbed from replies; its first read on a connection asks even under a grant), and dropped
   when the try ends (`:api drop`, a restart) or with `--forget`;
@@ -2312,7 +2313,9 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   never takes one: the field is refused, naming `:api keep <name>` and then `:api token <name>`,
   since an agent chose its origin.
   [`a_service_tried_after_api_add_holds_a_token_in_memory_until_the_try_ends`](../../tests/browser/browser_vimma_agent_apis_commands.js),
-  [`a_service_tried_from_a_proposal_still_refuses_the_token_field`](../../tests/browser/browser_vimma_agent_apis_commands.js)
+  [`a_service_tried_from_a_proposal_still_refuses_the_token_field`](../../tests/browser/browser_vimma_agent_apis_commands.js),
+  [`a token is held with its expiry until the try ends, and dropped by name`](../../packages/vimma-core/test/api-tries.test.ts),
+  [`each picked running try ends with its token, and is announced after it ended`](../../packages/vimma-core/test/api-tries.test.ts)
   `--forget` removes the token of any name, in force or not, and `:api remove <name>` removes the
   service's token with its file (08-config-toml.md F10); a question that asks to remove one never
   decrypts it, so it never asks for the primary password first. `:api rename <old> <new>` moves
@@ -2656,7 +2659,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_config_unread_after_the_download_asks_nothing`](../../tests/browser/browser_vimma_agent_apis_propose.js),
   [`a_full_folder_is_refused_before_the_download`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`every entry of only keeps an operation, or the proposal is refused with the tags`](../../packages/vimma-core/test/api-propose.test.ts)
-  After `t` (Delivery 10, behaviours 30 and 31), `ApiHost` holds the service in memory only, for
+  After `t` (Delivery 10, behaviours 30 and 31), `ApiHost` holds the service in memory only (one
+  `ApiTries` of `packages/vimma-core/src/api/api-tries.ts`, with the count of `:mcp revoke`s), for
   the proposing connection alone (Vimma's own agent: its conversation), exactly as its kept file
   would read (`write = false`, `auth = "none"`): nothing is written to `apis/` or the index
   cache; other connections neither list nor call it; a write to it is refused before anything is
@@ -2666,7 +2670,11 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   its name as a removal does. A try whose download began before a `:mcp revoke`, or whose
   connection closed during it, is not started; no `k` or `:api keep` writes a file while another
   try of that name runs; and `:api`'s list says who tried it from Vimma's own record (`agent
-<name>`, or `you (:api add)`), so an agent's chosen name cannot pass for the user. A try adds nothing an open under a grant cannot do: it reads only,
+<name>`, or `you (:api add)`), so an agent's chosen name cannot pass for the user.
+  [`a running try is seen by its owner, and a try of :api add by every connection`](../../packages/vimma-core/test/api-tries.test.ts),
+  [`a running try other than the one kept holds its name; an ended one does not`](../../packages/vimma-core/test/api-tries.test.ts),
+  [`a revoke since the revision was taken is said, none before it`](../../packages/vimma-core/test/api-tries.test.ts)
+  A try adds nothing an open under a grant cannot do: it reads only,
   anonymously, from an origin the description names, within the proposing agent's grant.
   `:api keep <name>` and `:api add` are the user's (08-config-toml.md F10). A try of `:api add`
   may sign in as its description's `securitySchemes` say and hold a token the user typed in
@@ -2789,6 +2797,8 @@ off` and, for a workspace Vimma did not make, shows `:mcp on`'s warning too; wit
   [`a_widening_offers_only_a_try_for_every_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`api_keep_writes_a_widening_to_a_hand_written_file`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
   [`api_drop_ends_a_widening_and_an_edit_ends_it_for_good`](../../tests/browser/browser_vimma_agent_apis_purpose.js),
+  [`a widening whose file reads otherwise after the folder is read is forgotten for good`](../../packages/vimma-core/test/api-tries.test.ts),
+  [`another agent's running widening of the file as it reads holds it`](../../packages/vimma-core/test/api-tries.test.ts),
   [`a widening offers only a try, and says what it adds and what the service may do`](../../packages/vimma-core/test/agent-prompt.test.ts)
   A proposal's `base` passes the check that the description names its origin also when it fits
   one of the description's `servers` templates (behaviour 54, decision 47), compared label by

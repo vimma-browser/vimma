@@ -83,6 +83,7 @@ interface VimmaModules {
   "chrome://browser/content/vimma/core/api-reply.mjs": typeof import("../src/browser/base/content/vimma/core/api-reply.mjs");
   "chrome://browser/content/vimma/core/api-request.mjs": typeof import("../src/browser/base/content/vimma/core/api-request.mjs");
   "chrome://browser/content/vimma/core/api-services.mjs": typeof import("../src/browser/base/content/vimma/core/api-services.mjs");
+  "chrome://browser/content/vimma/core/api-tries.mjs": typeof import("../src/browser/base/content/vimma/core/api-tries.mjs");
   "chrome://browser/content/vimma/core/api-words.mjs": typeof import("../src/browser/base/content/vimma/core/api-words.mjs");
   "chrome://browser/content/vimma/core/apis-file.mjs": typeof import("../src/browser/base/content/vimma/core/apis-file.mjs");
   "chrome://browser/content/vimma/core/appimage-update.mjs": typeof import("../src/browser/base/content/vimma/core/appimage-update.mjs");

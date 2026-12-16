@@ -105,6 +105,7 @@ import { RecordedCounts, ageWarning } from "../core/recorded-caps.mjs";
 import { TokenRefusals, tokenKey } from "../core/token-refusals.mjs";
 import { StaleMarks } from "../core/stale-marks.mjs";
 import { IndexMemory } from "../core/index-memory.mjs";
+import { ApiTries } from "../core/api-tries.mjs";
 import { driftOf, driftStep, replyFits, staleError } from "../core/recorded-drift.mjs";
 import { recordedIndex, takesValue } from "../core/recorded-index.mjs";
 import { searchName } from "../core/api-words.mjs";
@@ -192,6 +193,7 @@ import type {
   Widening,
 } from "../core/api-propose.mjs";
 import type { ConnId } from "../core/agent.mjs";
+import type { Try as TryOf } from "../core/api-tries.mjs";
 import type { ApiRefusal, ServicePause } from "../core/api-rate.mjs";
 import type { PreparedSave } from "../core/agent-save.mjs";
 
@@ -348,44 +350,15 @@ const running: Map<
 > = new Map();
 let sweepTimer: number | null = null;
 /**
- * A service tried in memory (behaviours 31 to 34): the service as its kept file would read, its
- * index, whose try it is (an agent connection, or null for `:api add`'s, which is every
- * connection's), what `:api` calls who tried it, whether the try ended (it is then kept until
- * Vimma quits only so that `:api keep` can still write it), and whether its file would carry
- * `proposed = true`. `token` is the token the user typed for a try of `:api add`, held here alone
- * until the try ends or `:api keep` stores it (behaviour 45), with its dates; never an agent's.
- * A try of a recorded proposal (docs/specs/recorded-apis.md behaviour 18) holds the seen list's
- * `description` it was approved from, which `:api keep` writes beside its file.
+ * A service tried in memory (behaviours 31 to 34), as its kept file would read (ApiTries in
+ * packages/vimma-core/src/api/api-tries.ts).
  */
-type Try = {
-  service: ApiService;
-  entry: CacheEntry;
-  owner: ConnId | null;
-  by: string;
-  ended: boolean;
-  proposed: boolean;
-  token: string | null;
-  dates: { expires: string | null } | null;
-  description?: RecordedDescription;
-};
-/** every try, by name */
-const tries: Map<string, Try> = new Map();
+type Try = TryOf<ApiService, CacheEntry, RecordedDescription>;
 /**
- * A kept service an agent widened (behaviours 37 and 55, decision 48): the service as its file
- * read when the user answered `t`, the widened one (that file's values with the union of `only`
- * and the new `purpose`), which is in force for `owner` alone while the file still reads as
- * `base`, what `:api` calls that agent, and whether the widening ended (it is then kept until
- * Vimma quits only so that `:api keep` can still write it). An agent's own try is widened in
- * place instead (its Try's service), since it has no file.
+ * Every try and widening by name (behaviours 31, 45 and 55), the new names of the renames that
+ * run (behaviour 75) and the count of `:mcp revoke`s (decision 36); held in memory only.
  */
-type Widened = { base: ApiService; service: ApiService; owner: ConnId; by: string; ended: boolean };
-/** at most one widening a service, by name */
-const widenings: Map<string, Widened> = new Map();
-/**
- * The new names of the renames that run (behaviour 75): taken for a proposal, a try and `:api add`
- * until the folder is read again, so that none starts under a name a rename is moving a file to.
- */
-const renaming: Set<string> = new Set();
+const apiTries: ApiTries<ApiService, CacheEntry, RecordedDescription> = new ApiTries(sameService);
 /**
  * The tokens a reply with status 401 refused, their generations and the notices said (behaviour
  * 63), by tokenKey; held in memory only.
@@ -401,11 +374,6 @@ function tokenChanged(key: string) {
   const name = refusals.changed(key);
   if (name !== null) serviceChanged(name);
 }
-/**
- * Bumped by `:mcp revoke`: a try whose download began before a revoke is not started after it
- * (decision 36, review of Delivery 10).
- */
-let revokes = 0;
 /**
  * An agent's proposal once its description is read, before its question (decision 31): the
  * index, how many of its operations `only` keeps of how many, and the count of `:mcp revoke`s
@@ -1157,7 +1125,7 @@ async function keepWidened(
   owner: ConnId | null,
 ): Promise<{ operations: number; notice: string } | { error: string }> {
   const p = prepared.proposal;
-  if (revokes !== prepared.revokes) {
+  if (apiTries.revokedSince(prepared.revokes)) {
     return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
   }
   const changedNow = { error: `${p.name} changed while the user was asked; nothing was written` };
@@ -1178,18 +1146,17 @@ async function keepWidened(
   // accepted meanwhile may give them other requests, or make a read a write.
   const now = await keptRecorded(kept);
   if ("error" in now || now.description !== prepared.description) return changedNow;
-  const mine = widenings.get(p.name);
+  const mine = apiTries.widening(p.name);
   // Checked after the last wait, so that another agent's `t` meanwhile is not dropped unsaid.
   const recheck = () => {
-    const other = widenings.get(p.name);
     if (!sameService(serviceNamed(p.name), kept)) return changedNow.error;
-    return other && !other.ended && other.owner !== owner && sameService(kept, other.base)
+    return apiTries.widenedByOther(p.name, owner, kept)
       ? `another agent widened ${p.name} meanwhile; nothing was written`
       : null;
   };
   const done = await writeWidening(kept, { only: [...p.only], purpose: p.purpose }, recheck);
   if (done.error) return { error: done.text.replace(/^[^:]+: /, "") };
-  if (mine && mine === widenings.get(p.name) && mine.owner === owner) widenings.delete(p.name);
+  if (mine && mine.owner === owner) apiTries.forgetWideningIf(p.name, mine);
   return { operations: p.only.length, notice: done.text };
 }
 
@@ -1198,8 +1165,7 @@ async function keepWidened(
  * connection's. A kept service of that name comes first wherever both are looked up.
  */
 function liveTry(name: string, owner: ConnId | null) {
-  const t = tries.get(name);
-  return t && !t.ended && (t.owner === null || t.owner === owner) ? t : null;
+  return apiTries.live(name, owner);
 }
 
 /**
@@ -1207,8 +1173,7 @@ function liveTry(name: string, owner: ConnId | null) {
  * ended, is `owner`'s, and was made from the file as it still reads.
  */
 function liveWidening(name: string, owner: ConnId | null) {
-  const w = widenings.get(name);
-  return w && !w.ended && w.owner === owner && sameService(serviceNamed(name), w.base) ? w : null;
+  return apiTries.liveWidening(name, owner, serviceNamed(name));
 }
 
 /**
@@ -1216,23 +1181,7 @@ function liveWidening(name: string, owner: ConnId | null) {
  * as it still reads; one made from an older version of the file is no longer anyone's.
  */
 function widenedFile(name: string) {
-  const w = widenings.get(name);
-  return w && sameService(serviceNamed(name), w.base) ? w : null;
-}
-
-/**
- * Ends the widenings `which` picks (behaviour 55), as a try ends: each stays until Vimma quits
- * for `:api keep`.
- * @returns how many ended
- */
-function endWidenings(which: (w: Widened) => boolean): number {
-  let n = 0;
-  for (const w of widenings.values()) {
-    if (w.ended || !which(w)) continue;
-    w.ended = true;
-    n++;
-  }
-  return n;
+  return apiTries.widenedFile(name, serviceNamed(name));
 }
 
 /**
@@ -1262,16 +1211,10 @@ const accessText = (s: ApiService) =>
  * @returns how many ended
  */
 function endTries(which: (t: Try) => boolean): number {
-  let n = 0;
-  for (const [name, t] of tries) {
-    if (t.ended || !which(t)) continue;
-    t.ended = true;
-    // Behaviour 45: a token typed for a try ends with it, and so does its refusal (behaviour
-    // 63).
-    t.token = null;
-    t.dates = null;
+  // Each try ends, its token with it (behaviour 45), before it is announced here: its refusal
+  // goes (behaviour 63), then the listeners, before the next try ends.
+  return apiTries.end(which, (name) => {
     tokenChanged(tokenKey(name, true));
-    n++;
     for (const listener of removedListeners) {
       try {
         listener(name);
@@ -1279,8 +1222,7 @@ function endTries(which: (t: Try) => boolean): number {
         console.error("vimma: removed-service listener", e);
       }
     }
-  }
-  return n;
+  });
 }
 const changed = (service: ApiService) =>
   `${service.name}'s file or its token changed after the user was asked; nothing was sent`;
@@ -1461,7 +1403,7 @@ function keptToEdit(name: string, then: string): { service: ApiService } | { err
   if (rows.some((r) => r.fileName === serviceFileName(name))) {
     return { error: `${name}: ${APIS_DIR}/${name}.toml has an error (:api lists it)` };
   }
-  if (tries.has(name)) {
+  if (apiTries.has(name)) {
     return {
       error: `${name}: a tried service has no file; keep it with :api keep ${name}, ${then}`,
     };
@@ -1495,8 +1437,7 @@ async function writeKept(
   }
   // Another agent's try of that name may have started while the question waited: a file would
   // put a service with other values in its place unseen (review of Delivery 10).
-  const running = tries.get(p.name);
-  if (running && !running.ended && running !== keeping) {
+  if (apiTries.holds(p.name, keeping)) {
     return { error: `a tried service is named ${p.name} now; nothing was written` };
   }
   if (rows.length >= MAX_SERVICES) {
@@ -1665,8 +1606,7 @@ async function writeRecorded(
       error: `${APIS_DIR}/${json} is there without its service file; nothing was written (move it away, then keep again)`,
     };
   }
-  const running = tries.get(p.name);
-  if (running && !running.ended && running !== keeping) {
+  if (apiTries.holds(p.name, keeping)) {
     return { error: `a tried service is named ${p.name} now; nothing was written` };
   }
   if (rows.length >= MAX_SERVICES) {
@@ -2105,7 +2045,7 @@ const staleCount = (name: string, description: RecordedDescription) =>
  */
 function describedNow(name: string): RecordedDescription | null {
   if (serviceNamed(name)) return recordedKept.get(name)?.description ?? null;
-  return tries.get(name)?.description ?? null;
+  return apiTries.get(name)?.description ?? null;
 }
 
 /**
@@ -2784,9 +2724,7 @@ export const ApiHost = {
     // Behaviour 55: a widening holds only while its file reads as when the user answered; once it
     // does not (an edit, a removal, a rename), it is gone for good, so that the file put back
     // later does not bring it back unasked (review of Delivery 11).
-    for (const [name, w] of widenings) {
-      if (!sameService(serviceNamed(name), w.base)) widenings.delete(name);
-    }
+    apiTries.forgetChanged(serviceNamed);
     // Decision 59: a service that left the folder, removed with `:api remove`, deleted by hand or
     // by a sync, or out of force with an error, leaves no allowance or record behind, so a file
     // of that name later is asked about as a new service.
@@ -2895,7 +2833,7 @@ export const ApiHost = {
         error: `${APIS_DIR}/ holds ${MAX_SERVICES} service files already; nothing was asked`,
       };
     }
-    const revoked = revokes;
+    const revoked = apiTries.revision;
     const indexed = await proposalIndex(p.spec);
     if (Cu.isInAutomation) await ApiHost._afterProposalDownloadForTests?.();
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
@@ -2950,22 +2888,13 @@ export const ApiHost = {
     if (serviceNamed(p.name) || ApiHost.takenNames.includes(p.name)) {
       return { error: `Vimma has a service named ${p.name} now; nothing was tried` };
     }
-    if (revokes !== prepared.revokes) {
+    if (apiTries.revokedSince(prepared.revokes)) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
     }
     const service = triedService(p, { proposed: true });
     if (!service)
       return { error: "the service would not read back as proposed; nothing was tried" };
-    tries.set(p.name, {
-      service,
-      entry: prepared.entry,
-      owner,
-      by,
-      ended: false,
-      proposed: true,
-      token: null,
-      dates: null,
-    });
+    apiTries.start(p.name, { service, entry: prepared.entry, owner, by, proposed: true });
     return { operations: prepared.scope.kept };
   },
 
@@ -2985,7 +2914,7 @@ export const ApiHost = {
     owner: ConnId,
   ): Promise<PreparedRecorded | { error: string; args?: true }> {
     const { name } = args;
-    const revoked = revokes;
+    const revoked = apiTries.revision;
     if (!writer) return { error: `${APIS_DIR}/ cannot be written yet; nothing was asked` };
     const kept = serviceNamed(name);
     const t = kept ? null : liveTry(name, owner);
@@ -3003,8 +2932,7 @@ export const ApiHost = {
       if ("error" in r) return { error: `${name}: ${r.error}; nothing was asked` };
       description = r.description;
       current = liveWidening(name, owner)?.service ?? kept;
-      const other = widenings.get(name);
-      if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+      if (apiTries.widenedByOther(name, owner, kept)) {
         return {
           error: `another agent is trying a wider ${name} now; propose it again once that ends`,
         };
@@ -3101,22 +3029,21 @@ export const ApiHost = {
     by: string,
   ): { operations: number } | { error: string } {
     const p = prepared.proposal;
-    if (revokes !== prepared.revokes) {
+    if (apiTries.revokedSince(prepared.revokes)) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
     }
     const changedNow = { error: `${p.name} changed while the user was asked; nothing was tried` };
     const operations = p.only.length;
     if (prepared.tried) {
       const t = prepared.tried;
-      if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
-        return changedNow;
+      if (!apiTries.unchanged(p.name, t, owner, prepared.current)) return changedNow;
       // A widening's question showed no value: the try keeps the ones its first question did.
       const service = recordedTriedService({
         ...p,
         values: { headers: t.service.headers, defaults: t.service.defaults ?? [], more: 0 },
       });
       if (!service) return { error: "the service would not read back widened; nothing was tried" };
-      t.service = service;
+      apiTries.reshape(t, service);
       return { operations };
     }
     if (prepared.base) {
@@ -3126,16 +3053,14 @@ export const ApiHost = {
       if (!current || !sameService(liveWidening(p.name, owner)?.service ?? kept, current)) {
         return changedNow;
       }
-      const other = widenings.get(p.name);
-      if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+      if (apiTries.widenedByOther(p.name, owner, kept)) {
         return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
       }
-      widenings.set(p.name, {
+      apiTries.widen(p.name, {
         base: kept,
         service: { ...kept, only: [...p.only], purpose: p.purpose },
         owner,
         by,
-        ended: false,
       });
       return { operations };
     }
@@ -3147,7 +3072,7 @@ export const ApiHost = {
     const service = recordedTriedService(p);
     if (!service)
       return { error: "the service would not read back as proposed; nothing was tried" };
-    tries.set(p.name, {
+    apiTries.start(p.name, {
       service,
       entry: {
         key: `recorded:${p.name}`,
@@ -3157,10 +3082,7 @@ export const ApiHost = {
       },
       owner,
       by,
-      ended: false,
       proposed: false,
-      token: null,
-      dates: null,
       description: prepared.description,
     });
     return { operations };
@@ -3200,7 +3122,7 @@ export const ApiHost = {
           "the searches to keep as reads are not the ones the question named; nothing was written",
       };
     }
-    if (revokes !== prepared.revokes) {
+    if (apiTries.revokedSince(prepared.revokes)) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was written" };
     }
     if (ApiRecorder.seen(p.name)?.description !== prepared.description) {
@@ -3457,7 +3379,7 @@ export const ApiHost = {
     }
     const seen = ApiRecorder.seen(name);
     if (seen) return { description: seen.description };
-    const tried = tries.get(name);
+    const tried = apiTries.get(name);
     if (tried) return tried.description ? { description: tried.description } : notRecorded;
     return { error: noService(name) };
   },
@@ -3653,7 +3575,7 @@ export const ApiHost = {
       return { text: `${name}: ${written.error}${narrowed}${wrote}`, error: true };
     }
     recordedKept.delete(name);
-    widenings.delete(name);
+    apiTries.forgetWidening(name);
     serviceChanged(name);
     await loadRecorded();
     // Decision 60: what the new recording did not see keeps its mark and its run, under the
@@ -3834,16 +3756,7 @@ export const ApiHost = {
     const service = triedService(p, { proposed: false, signIn });
     if (!service)
       return { text: `${name}: the service would not read back; nothing was tried`, error: true };
-    tries.set(name, {
-      service,
-      entry,
-      owner: null,
-      by: ":api add",
-      ended: false,
-      proposed: false,
-      token: null,
-      dates: null,
-    });
+    apiTries.start(name, { service, entry, owner: null, by: ":api add", proposed: false });
     // Behaviour 45: its token is typed now, held in memory until the try ends.
     const token = signsIn(service) ? `; run :api token ${name} for its token` : "";
     return {
@@ -3881,10 +3794,10 @@ export const ApiHost = {
     const w = widenedFile(name);
     if (w) {
       const done = await writeWidening(w.base, w.service);
-      if (!done.error && widenings.get(name) === w) widenings.delete(name);
+      if (!done.error) apiTries.forgetWideningIf(name, w);
       return done;
     }
-    const t = tries.get(name);
+    const t = apiTries.get(name);
     if (!t) {
       return {
         text: serviceNamed(name)
@@ -3909,7 +3822,7 @@ export const ApiHost = {
         { keeping: t },
       );
       if ("error" in written) return { text: `${name}: ${written.error}`, error: true };
-      if (tries.get(name) === t) tries.delete(name);
+      apiTries.forget(name, t);
       const now = serviceNamed(name);
       return {
         text: now ? keptNotice(now, t.entry.index) : `${name}: kept in ${APIS_DIR}/${name}.toml`,
@@ -3927,10 +3840,7 @@ export const ApiHost = {
     });
     if ("error" in written) return { text: `${name}: ${written.error}`, error: true };
     // The file is in force now (writeKept read the folder again), so the try goes.
-    if (tries.get(name) === t) {
-      tries.delete(name);
-      tokenChanged(tokenKey(name, true));
-    }
+    if (apiTries.forget(name, t)) tokenChanged(tokenKey(name, true));
     // An ended try's name is free, so another try may have taken its place before this keep:
     // the notice names where requests go, so the user sees what was written.
     const kept = `${name}: kept in ${APIS_DIR}/${name}.toml; requests go to ${t.service.base}`;
@@ -3961,13 +3871,13 @@ export const ApiHost = {
     // Behaviour 55: a widening of a kept file ends as a try does.
     const w = widenedFile(name);
     if (w && !w.ended) {
-      endWidenings((x) => x === w);
+      apiTries.endWidenings((x) => x === w);
       return {
         text: `${name}: widening ended (:api keep ${name} writes it until Vimma quits)`,
         error: false,
       };
     }
-    const t = tries.get(name);
+    const t = apiTries.get(name);
     if (t && !t.ended) {
       endTries((x) => x === t);
       return {
@@ -3992,7 +3902,7 @@ export const ApiHost = {
    */
   endTriesOf(owner: ConnId) {
     endTries((t) => t.owner === owner);
-    endWidenings((w) => w.owner === owner);
+    apiTries.endWidenings((w) => w.owner === owner);
   },
 
   /**
@@ -4000,8 +3910,8 @@ export const ApiHost = {
    * @returns how many ended
    */
   endAgentTries(): number {
-    revokes++;
-    return endTries((t) => t.owner !== null) + endWidenings(() => true);
+    apiTries.revoke();
+    return endTries((t) => t.owner !== null) + apiTries.endWidenings(() => true);
   },
 
   /**
@@ -4009,11 +3919,7 @@ export const ApiHost = {
    * an error included (behaviour 22), and every try's that has not ended.
    */
   get takenNames(): string[] {
-    return [
-      ...ApiHost.fileNames,
-      ...[...tries].flatMap(([name, t]) => (t.ended ? [] : [name])),
-      ...renaming,
-    ];
+    return [...ApiHost.fileNames, ...apiTries.running(), ...apiTries.renames()];
   },
 
   /**
@@ -4046,7 +3952,7 @@ export const ApiHost = {
         ? [{ service: liveWidening(service.name, owner)?.service ?? service, tried: false }]
         : [],
     );
-    const tried = [...tries.keys()].flatMap((name) => {
+    const tried = apiTries.names().flatMap((name) => {
       const t = liveTry(name, owner);
       return t && !serviceNamed(name) ? [{ service: t.service, tried: true }] : [];
     });
@@ -4087,12 +3993,12 @@ export const ApiHost = {
    * Whether a try of that name, running or ended, is held (`:api token`'s refusal, behaviour 31).
    */
   hasTry(name: string) {
-    return tries.has(name) && !serviceNamed(name);
+    return apiTries.has(name) && !serviceNamed(name);
   },
 
   /** The names of the tries, running or ended, for `:api keep`'s and `:api drop`'s completion. */
   get triedNames() {
-    return [...tries.keys()];
+    return apiTries.names();
   },
 
   /**
@@ -4224,9 +4130,9 @@ export const ApiHost = {
         error: true,
       };
     }
-    const plan = checkRename(from, to, { rows, folderNames, tries: [...tries.keys()] });
+    const plan = checkRename(from, to, { rows, folderNames, tries: apiTries.names() });
     if ("error" in plan) return { text: plan.error, error: true };
-    if (renaming.has(to)) {
+    if (apiTries.renaming(to)) {
       return {
         text: `${to}: another rename is moving a file to that name; nothing was renamed`,
         error: true,
@@ -4234,13 +4140,13 @@ export const ApiHost = {
     }
     // Held until the folder is read again: no try or proposal may start under the new name
     // while the file and the token move (review of behaviour 75).
-    renaming.add(to);
+    apiTries.beginRename(to);
     try {
       return await asVimmaWrite([plan.fromFile, plan.toFile], () =>
         renameNow(from, to, plan, serviceNamed(from) as ApiService),
       );
     } finally {
-      renaming.delete(to);
+      apiTries.endRename(to);
     }
   },
 
@@ -5053,7 +4959,7 @@ export const ApiHost = {
    * proposal is refused, since an agent chose its origin (decision 35), and an ended try too.
    */
   tryTokenTarget(name: string): { service: ApiService } | { error: string } {
-    const t = tries.get(name);
+    const t = apiTries.get(name);
     if (!t || serviceNamed(name)) return { error: noService(name) };
     const then = `keep it with :api keep ${name}, then run :api token ${name}`;
     if (t.owner !== null) {
@@ -5078,7 +4984,7 @@ export const ApiHost = {
     origin: string,
     expiresText: string | null = null,
   ): { text: string; error: boolean } {
-    const checked = checkFor(tries.get(name)?.service)(text);
+    const checked = checkFor(apiTries.get(name)?.service)(text);
     if ("error" in checked) return { text: `api ${name}: ${checked.error}`, error: true };
     const day = today();
     // As storeToken: a date that passed at midnight since the field checked it is still taken.
@@ -5090,7 +4996,7 @@ export const ApiHost = {
     if ("error" in dated) return { text: `api ${name}: ${dated.error}`, error: true };
     const target = ApiHost.tryTokenTarget(name);
     if ("error" in target) return { text: `api ${target.error}`, error: true };
-    const t = tries.get(name) as Try;
+    const t = apiTries.get(name) as Try;
     if (t.service.origin !== origin) {
       return {
         text: `api ${name}: its try changed while the field was open; nothing was held`,
@@ -5104,10 +5010,9 @@ export const ApiHost = {
         signIn: { auth: "token", tokenHeader: null },
       });
       if (!service) return { text: `api ${name}: nothing was held`, error: true };
-      t.service = service;
+      apiTries.reshape(t, service);
     }
-    t.token = checked.token;
-    t.dates = { expires: dated.expires };
+    apiTries.holdToken(t, checked.token, dated.expires);
     // Behaviour 63: a token entered again ends its refusal.
     tokenChanged(tokenKey(name, true));
     return {
@@ -5536,12 +5441,7 @@ export const ApiHost = {
    */
   async forgetToken(name: string): Promise<{ text: string; error: boolean }> {
     // A try's token in memory goes too (behaviour 45).
-    const t = tries.get(name);
-    const held = !!t?.token && !serviceNamed(name);
-    if (t && held) {
-      t.token = null;
-      t.dates = null;
-    }
+    const held = !serviceNamed(name) && apiTries.dropToken(name);
     const had = (await ApiKeys.delete(name)) || held;
     tokenChanged(name);
     if (held) tokenChanged(tokenKey(name, true));
@@ -5635,7 +5535,7 @@ export const ApiHost = {
     p: Proposal,
     owner: ConnId,
   ): Promise<PreparedWidening | { taken: string } | { error: string }> {
-    const revoked = revokes;
+    const revoked = apiTries.revision;
     const kept = serviceNamed(p.name);
     const t = kept ? null : liveTry(p.name, owner);
     // A try of `:api add` is every connection's, not this agent's to widen.
@@ -5657,8 +5557,7 @@ export const ApiHost = {
     if ("error" in indexed) return { error: `${indexed.error}; nothing was asked` };
     const widen = widening(indexed.index as ApiIndex, current, p);
     if ("taken" in widen || "error" in widen) return widen;
-    const other = kept ? widenings.get(p.name) : undefined;
-    if (kept && other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+    if (kept && apiTries.widenedByOther(p.name, owner, kept)) {
       return {
         error: `another agent is trying a wider ${p.name} now; propose it again once that ends`,
       };
@@ -5688,7 +5587,7 @@ export const ApiHost = {
     owner: ConnId,
     by: string,
   ): { operations: number } | { error: string } {
-    if (revokes !== prepared.revokes) {
+    if (apiTries.revokedSince(prepared.revokes)) {
       return { error: "the user ended every agent's grant and try meanwhile; nothing was tried" };
     }
     const changedNow = { error: `${p.name} changed while the user was asked; nothing was tried` };
@@ -5702,11 +5601,10 @@ export const ApiHost = {
     };
     const t = prepared.tried;
     if (t) {
-      if (tries.get(p.name) !== t || t.ended || t.owner !== owner || t.service !== prepared.current)
-        return changedNow;
+      if (!apiTries.unchanged(p.name, t, owner, prepared.current)) return changedNow;
       const service = triedService(values, { proposed: t.proposed, signIn: signInAs(t.service) });
       if (!service) return { error: "the service would not read back widened; nothing was tried" };
-      t.service = service;
+      apiTries.reshape(t, service);
       return { operations };
     }
     const kept = serviceNamed(p.name);
@@ -5715,16 +5613,14 @@ export const ApiHost = {
     if (!sameService(liveWidening(p.name, owner)?.service ?? kept, prepared.current)) {
       return changedNow;
     }
-    const other = widenings.get(p.name);
-    if (other && !other.ended && other.owner !== owner && sameService(kept, other.base)) {
+    if (apiTries.widenedByOther(p.name, owner, kept)) {
       return { error: `another agent widened ${p.name} meanwhile; nothing was tried` };
     }
-    widenings.set(p.name, {
+    apiTries.widen(p.name, {
       base: kept,
       service: { ...kept, only: [...prepared.widen.only], purpose: p.purpose },
       owner,
       by,
-      ended: false,
     });
     return { operations };
   },
@@ -5790,7 +5686,7 @@ export const ApiHost = {
     // recorded-apis behaviour 29: the stale marks kept across restarts.
     await loadRecorded();
     /** behaviour 34: the tries, running or ended, after the files */
-    const tried: ApiListRow[] = [...tries].flatMap(([name, t]) =>
+    const tried: ApiListRow[] = apiTries.entries().flatMap(([name, t]) =>
       serviceNamed(name)
         ? []
         : [
@@ -5964,7 +5860,7 @@ export const ApiHost = {
       logins,
       services: new Map(services.filter(signsIn).map((s) => [s.name, s.origin])),
       files: new Set(ApiHost.fileNames),
-      tries: new Set(tries.keys()),
+      tries: new Set(apiTries.names()),
     });
     for (const name of found.gone) await ApiKeys.dropRecord(name, records.get(name));
     return found.unused.map((t) => ({ ...t, stamp: logins?.get(t.name) ?? null }));
@@ -6073,7 +5969,7 @@ export const ApiHost = {
     }
     if (id.startsWith(TRIED_ID) && !id.endsWith(".toml")) {
       const name = id.slice(TRIED_ID.length);
-      const t = tries.get(name);
+      const t = apiTries.get(name);
       if (!t || serviceNamed(name)) return null;
       const s = t.service;
       return {
@@ -6240,8 +6136,7 @@ export const ApiHost = {
 
   /** Tests: every try forgotten, as at a restart. */
   forgetTriesForTests() {
-    tries.clear();
-    widenings.clear();
+    apiTries.clear();
   },
 
   /** The local date a token's expiry date is compared with (behaviour 76). */
