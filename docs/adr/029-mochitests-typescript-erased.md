@@ -240,8 +240,8 @@ Tracked in #2443, each with a recommendation:
 
 ## Consequences
 
-- `CONTRIBUTING.md`, `ARCHITECTURE.md`, `AGENTS.md` and `docs/runbook/testing.md` describe the
-  step and the `.ts` rule once the pilot has merged.
+- The contributor documentation (`CONTRIBUTING.md`, `ARCHITECTURE.md`, the runbook) describes
+  the step and the `.ts` rule once the pilot has merged.
 - A new test is still added as today: a `.ts` file, a `browser.toml` section naming
   `browser_vimma_<name>.js`, and whatever the build needs for a new manifest entry.
 - The allowlist and the same-program check are removed when the last test has converted.
