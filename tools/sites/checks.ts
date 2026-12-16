@@ -7,6 +7,7 @@ import { CONSENT_SELECTORS, REJECT_SOURCES, classifyPage } from "./classify.ts";
 import {
   chromeClickAt,
   chromeCloseFindbar,
+  chromeClosePrompts,
   chromeFindStatus,
   chromeHints,
   chromeReadClipboard,
@@ -169,8 +170,25 @@ export async function runSite(
     const ok = await poll(until, { timeoutMs });
     return ok ? Math.round(performance.now() - t0) : null;
   };
-  /** Back to normal mode with no field focused. */
+  /**
+   * Close a Firefox permission prompt the page raised, unanswered, and record it once: while it
+   * is open it takes `y` and `n` (docs/specs/toolbar-toggle.md decision 11a), so `yy` would answer
+   * the prompt's wait instead of copying the URL. A page may raise one at any time, so every key
+   * check starts with this (through toNormal).
+   */
+  const closePrompts = async () => {
+    const closed: Array<{ id: string; text: string }> = await chrome(chromeClosePrompts);
+    for (const p of closed) {
+      const line = `${p.id}: ${p.text}`;
+      const seen = (result.prompts ??= []);
+      if (seen.includes(line)) continue;
+      seen.push(line);
+      log(`    prompt: closed ${line}`);
+    }
+  };
+  /** Back to normal mode with no field focused, and no permission prompt open. */
   const toNormal = async () => {
+    await closePrompts();
     for (let i = 0; i < 3; i++) {
       const s = await ctl.state();
       if (s.mode === "normal" && !s.pending) return;

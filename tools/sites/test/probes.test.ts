@@ -4,7 +4,13 @@ import { fileURLToPath } from "node:url";
 import { Script, createContext, runInContext } from "node:vm";
 import * as espree from "espree";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chromeWatchErrors, contentFocusField, jsonLiteral, probe } from "../probes.ts";
+import {
+  chromeClosePrompts,
+  chromeWatchErrors,
+  contentFocusField,
+  jsonLiteral,
+  probe,
+} from "../probes.ts";
 
 // probe() builds source text for the browser to evaluate, with the argument embedded as a
 // literal. The literal must decode to the same value and carry no character that could end the
@@ -138,6 +144,48 @@ describe("chromeWatchErrors", () => {
     const msg = 'TypeError: can\'t access property "getElementById", shadowRoot is null';
     const src = "chrome://browser/content/vimma/hints/HintsChild.sys.mjs";
     expect(kept(new ScriptError(msg, src, OURS, 3))).toEqual([`${msg} (${src}:3)`]);
+  });
+});
+
+// chromeClosePrompts runs in the browser window; these stand in for Firefox's doorhanger panel
+// (PopupNotifications). A permission prompt the page raised takes Vimma's `y` and `n`
+// (docs/specs/toolbar-toggle.md decision 11a), so the run closes it, unanswered, before a key
+// check (docs/specs/site-compat.md decision 2).
+describe("chromeClosePrompts", () => {
+  /** A <popupnotification> with Firefox's message element. */
+  const prompt = (popupid: string, message: string, hidden = false) => ({
+    localName: "popupnotification",
+    hidden,
+    notification: { options: { persistent: true } },
+    getAttribute: (n: string) => (n === "popupid" ? popupid : null),
+    querySelector: (s: string) =>
+      s === ".popup-notification-description" ? { textContent: `  ${message}\n ` } : null,
+  });
+  /** The panel in `state` with `children`, and the calls to close it. */
+  const panelWith = (state: string, children: unknown[]) => {
+    const panel = { state, children, hidden: 0, hidePopup: () => panel.hidden++ };
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => (id === "notification-popup" ? panel : null),
+    });
+    return panel;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("closes an open prompt unanswered and names it", () => {
+    const local = prompt("loopback-network", "github.com wants to access other apps");
+    const panel = panelWith("open", [local, prompt("geolocation", "hidden one", true)]);
+    expect(chromeClosePrompts()).toEqual([
+      { id: "loopback-network", text: "github.com wants to access other apps" },
+    ]);
+    expect(panel.hidden).toBe(1);
+    // As Firefox's own dismissal does (PopupNotifications._dismiss), so it does not come back.
+    expect(local.notification.options.persistent).toBe(false);
+  });
+
+  it("does nothing while no prompt is open", () => {
+    const panel = panelWith("closed", [prompt("geolocation", "Allow x to access your location?")]);
+    expect(chromeClosePrompts()).toEqual([]);
+    expect(panel.hidden).toBe(0);
   });
 });
 

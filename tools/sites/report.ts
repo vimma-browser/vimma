@@ -76,6 +76,20 @@ export function renderMarkdown(run: Run): string {
     });
   if (blocked.length) out.push("### Blocked and consent", "", ...blocked, "");
 
+  const prompts = run.sites.flatMap((s) =>
+    (s.prompts ?? []).map((p) => `- ${md(s.name)}: ${md(p)}`),
+  );
+  if (prompts.length) {
+    out.push(
+      "### Permission prompts",
+      "",
+      "Firefox permission prompts the pages raised, closed unanswered before the key checks.",
+      "",
+      ...prompts,
+      "",
+    );
+  }
+
   const retried = run.sites
     .filter((s) => s.retry)
     .map(
@@ -214,6 +228,7 @@ export function renderHtml(run: Run): string {
         site.block ? `${html(site.block.kind)}: ${html(site.block.reason)}` : "",
         site.error ? `harness: ${html(site.error)}` : "",
         site.retry ? `retried: ${html(statusLabel(site.retry.status))} at first` : "",
+        ...(site.prompts ?? []).map((p) => `closed prompt: ${html(p)}`),
         site.finalUrl && site.finalUrl !== site.url ? `ended at ${html(site.finalUrl)}` : "",
         `${Math.round(site.durationMs / 1000)} s`,
       ]
