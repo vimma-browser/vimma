@@ -187,7 +187,8 @@ multi-selection (decision 9).
 - **The agent read path.** `agent-read` reads a page with Firefox's `PageExtractor` actor
   (`COMMANDS["agent-read"]` in `ctl/agent-commands.mjs`; vimma-mcp, Research), and loads a lazy
   tab first with `gBrowser.insertBrowser` and `browser.loadURI` (`loadedPage`), which is acceptable
-  for an agent's own tabs but replaces a restored tab's pending session.
+  for an agent's own tabs but replaces a restored tab's pending session. (Since changed:
+  `COMMANDS["agent-read"]` is in `ctl/agent-page-commands.mts`, #2411.)
 - **Copy mode.** `v` / `prefix+[` (`defaults.mjs:150`, `:192`) enter it; the caret's `enter`
   keeps a selection that is on screen and starts selecting from it (`actors/caret.mjs:180-193`).
   So a selected match becomes copy mode's selection with no extra code.

@@ -86,6 +86,9 @@ Tests: [workspaces.test.ts](../../packages/vimma-core/test/workspaces.test.ts),
   keyed by each tab's `linkedPanel` (the id Firefox's split view works with; a lazy tab gets one
   when it is inserted, and panels do not survive a restart, hence the uuids below), mirrors it onto
   one of Firefox's own split views (ADR-013), and parks the trees of the workspaces not shown.
+  A tab selected outside the pane keys (a click on the tab strip, the tab picker, `ctrl+tab`)
+  reaches its `TabSelect` handler, which applies what core's `selectSplitTab` (`splits.ts`)
+  decides: focus a pane, bring a hidden split forward, or show the tab alone or in a pane.
   `split/layout.mts` puts each panel at its rectangle with CSS.
 
 A tab opened without a container, and not pinned, takes one from `Tabbrowser-sys-mjs.patch`:

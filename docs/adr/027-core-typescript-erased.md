@@ -90,7 +90,16 @@ another is named:
    would change the program. Core has no default exports and sync-core refuses one in a `.ts`
    module, because decision 7's one-line `export *` does not carry a default export. The
    strictness flags stay as they are during the conversion, because a new flag would force logic
-   changes into pull requests that must change none.
+   changes into pull requests that must change none. (Since changed: with core and the browser
+   code converted, #2403 (issue #2400) turned on `noFallthroughCasesInSwitch`, `noImplicitOverride`,
+   `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters` and `allowUnreachableCode: false`
+   in the root `tsconfig.json`, which every type-check configuration extends, because together
+   they cost about 30 fixes in product code and catch real slips: unreachable statements, returns
+   on some paths only, a missing `override`, names left unused. Those fixes change no behaviour.
+   `override` is erasable syntax. The mochitests' configuration keeps the two `noUnused*` flags
+   off until their shared helpers move into `head.js` (#2395), and allows unreachable code,
+   because `Assert.ok` narrows with `asserts` without throwing, so the line after a failed
+   assertion reads as unreachable.)
 6. **Files are `.ts`, and an import names the real file, `./x.ts`.** This is the rule of `tools/`
    and of the tests (ADR-025, decision 2). Node runs core unbuilt from the tools that import it
    (`tools/gen-docs.ts`, the e2e control client, `tools/update/manifest.ts` and others), and Node

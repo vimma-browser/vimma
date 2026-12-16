@@ -404,6 +404,12 @@ Writing a browser module in TypeScript:
   the other layouts amaro moves text instead of blanking it, and the step refuses the file.
 - A class field is declared with `declare` (`declare keys: string[];`): a plain `keys: string[];`
   survives erasure as a property definition and changes the program.
+- The root `tsconfig.json`, which every type-check configuration extends, sets `strict`,
+  `noUncheckedIndexedAccess`, `noFallthroughCasesInSwitch`, `noImplicitOverride`,
+  `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters` and `allowUnreachableCode: false`
+  ([ADR-027](docs/adr/027-core-typescript-erased.md), decision 5). A method that overrides one
+  says `override`, which erases; a parameter that a signature requires but the body does not use
+  takes a leading underscore (`_conn`).
 - The declarations of Firefox's own interfaces stay hand-written in `types/`
   (`types/firefox.d.ts`, `types/firefox-modules.d.ts`); a module's types need no import for them.
 - eslint lints the `.mts` source and ignores `erased/`. A block of `eslint.config.mjs` that

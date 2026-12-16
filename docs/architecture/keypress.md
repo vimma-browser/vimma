@@ -189,10 +189,10 @@ and `a_page_first_key_runs_in_a_tab_whose_process_is_still_starting` in
 `host/runners.mts` builds and `VimmaHost.sys.mts` exports as `RUNNERS` and `CONTENT_RUNNERS`:
 
 - `contentRunners(host, page)` holds the actions on the focused page: scrolls, history, reload,
-  hints, insert, find, element focus, and the copy mode, page and PDF runners spread in from
-  `host/copy-mode.mts`, `host/page-ops.mts` and `host/pdf-ops.mts`. `_run` hands one the focused
-  `<browser>` when it has Vimma's actor (`_contentBrowser`), or for a few actions
-  (`ON_SELECTED`) the selected tab's.
+  hints (whose mode `host/hint-ops.mts` runs for the host), insert, find, element focus, and the
+  copy mode, page and PDF runners spread in from `host/copy-mode.mts`, `host/page-ops.mts` and
+  `host/pdf-ops.mts`. `_run` hands one the focused `<browser>` when it has Vimma's actor
+  (`_contentBrowser`), or for a few actions (`ON_SELECTED`) the selected tab's.
 - `hostRunners(host, page)` holds the actions on the window, each called with the window's state,
   the action and any command-line text: tabs, panes, workspaces, pickers, the side panel, help,
   the command line and the rest, through the `host/*-ops.mts` modules (`tab-ops.mts`,
@@ -257,14 +257,14 @@ security.md §13, among them `only_the_focused_frame_may_report` and
   and take the same path as typed ones. The e2e scenarios drive the browser this way. Test:
   `test_send_keys_reach_the_page` in
   [browser_vimma_control.js](../../tests/browser/browser_vimma_control.js).
-- **Agents.** An agent's `vimma_keys` takes a different path: `ctl/agent-commands.mts` calls core
-  `parseAgentKeys` (`agent-keys.ts`), which parses the keys with a dispatcher of its own over the
-  default keymap, never the user's, and keeps only whitelisted actions; `ctl/AgentDrive.sys.mts`
-  then runs each step on the agent tab through `VimmaActors`, `AgentActors` and the tab's own
-  `<browser>` (history steps go through its session history, `gu` and `gU` load a URL), not
-  through the runner tables or the user's mode
-  ([mcp-drive](../specs/mcp-drive.md), security.md M16, M20, M21). The rest of an agent call is
-  in [The life of an agent call](agent-call.md).
+- **Agents.** An agent's `vimma_keys` takes a different path: `COMMANDS["agent-keys"]` in
+  `ctl/agent-page-commands.mts` calls core `parseAgentKeys` (`agent-keys.ts`), which parses the keys
+  with a dispatcher of its own over the default keymap, never the user's, and keeps only whitelisted
+  actions; `ctl/AgentDrive.sys.mts` then runs each step on the agent tab through `VimmaActors`,
+  `AgentActors` and the tab's own `<browser>` (history steps go through its session history, `gu`
+  and `gU` load a URL), not through the runner tables or the user's mode
+  ([mcp-drive](../specs/mcp-drive.md), security.md M16, M20, M21). The rest of an agent call is in
+  [The life of an agent call](agent-call.md).
 
 The time from key to action is gated twice: core's dispatch by the bench in `ci.yml` (under 50 µs a
 key, and no regression over 10 % against the baseline commit; docs/runbook/ci-bench-baseline.md,
