@@ -8,11 +8,11 @@
 
 "use strict";
 
-/* global focusContent, contextOf -- from head.js */
+/* global focusContent, contextOf, waitUntil -- from head.js */
 /* exported VimmaHost, WorkspaceStore, PaneViews, leaves, SessionStore, TabStateFlusher */
 /* exported GrepMatcher, PAGE, OTHER_SITE, OTHER_WS, def, ww, dialog, isOpen, rows, textOf */
-/* exported texts, selectedRow, countText, flagsText, noticeText, scopeTitle, scopeLines */
-/* exported closedTitle, closeTitled, closeWindowTitled, ctrlS, until, openFixture, reset */
+/* exported texts, selectedRow, countText, flagsText, scopeTitle, scopeLines */
+/* exported closedTitle, closeTitled, closeWindowTitled, ctrlS, openFixture, reset */
 /* exported openGrep, type, clearQuery, resultsSettle, setupSecondWorkspace, shownDialog */
 
 /** @type {VimmaModules["chrome://browser/content/vimma/host/VimmaHost.sys.mjs"]["VimmaHost"]} */
@@ -50,7 +50,6 @@ const OTHER_SITE = `https://example.org${DIR}file_vimma_grep.html`;
 /** The iframe the fixture adds with `frame`: its fixed page on the other site. */
 const FRAME_URL = `${OTHER_SITE}?t=${encodeURIComponent("needle in frame")}`;
 const GREP_ID = "vimma-grep";
-const NOTICE_ID = "vimma-notice";
 const OTHER_WS = "grepother";
 
 /** @returns {WorkspaceDefinition | undefined} */
@@ -80,7 +79,6 @@ const texts = (win = window) => rows(win).map(textOf);
 const selectedRow = () => dialog()?.querySelector("[role=option][aria-selected=true]");
 const countText = () => dialog()?.querySelector(".vimma-grep-count")?.textContent ?? "";
 const flagsText = () => dialog()?.querySelector(".vimma-grep-flags")?.textContent ?? "";
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 /** The scope box: its title (on its border) and its lines, one per window. */
 /** @param {Window} [win] */
 const scopeTitle = (win = window) =>
@@ -117,21 +115,16 @@ async function closeWindowTitled(title) {
   const url = `${PAGE}?title=${encodeURIComponent(title)}`;
   BrowserTestUtils.startLoadingURIString(win.gBrowser.selectedBrowser, url);
   await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser, false, url);
-  await until(() => win.gBrowser.selectedBrowser.contentTitle === title, "titled");
+  await waitUntil(() => win.gBrowser.selectedBrowser.contentTitle === title, "titled");
   await TabStateFlusher.flush(win.gBrowser.selectedBrowser);
   await BrowserTestUtils.closeWindow(win);
-  await until(() => newest() !== before, "kept as closed");
+  await waitUntil(() => newest() !== before, "kept as closed");
   await SimpleTest.promiseFocus(window);
 }
 
 /** @param {Window} win @param {number} n */
 function ctrlS(win = window, n = 1) {
   for (let i = 0; i < n; i++) EventUtils.synthesizeKey("s", { ctrlKey: true }, win);
-}
-
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
 }
 
 /**
@@ -144,14 +137,15 @@ async function openFixture(params, base = PAGE) {
   const url = `${base}?${new URLSearchParams(/** @type {Record<string, string>} */ (params))}`;
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   if (params.frame) {
-    await until(
+    await waitUntil(
       () =>
         contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.spec ===
         FRAME_URL,
       "the frame loaded",
     );
   }
-  if (params.title) await until(() => tab.linkedBrowser.contentTitle === params.title, "titled");
+  if (params.title)
+    await waitUntil(() => tab.linkedBrowser.contentTitle === params.title, "titled");
   return tab;
 }
 
@@ -176,13 +170,13 @@ registerCleanupFunction(async () => {
 /** ctrl+b f g from the selected page; waits for the dialog. @param {BrowserWindow} [win] */
 async function openGrep(win = window) {
   const browser = win.gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   if (win === window) await focusContent(browser);
   else await SimpleTest.promiseFocus(browser);
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey("f", {}, win);
   EventUtils.synthesizeKey("g", {}, win);
-  await until(() => isOpen(win), "ctrl+b f g opens live grep");
+  await waitUntil(() => isOpen(win), "ctrl+b f g opens live grep");
 }
 
 /** @param {string} text @param {Window} [win] */
@@ -202,7 +196,10 @@ function clearQuery() {
  */
 async function resultsSettle(n, win = window) {
   try {
-    await until(() => rows(win).length === n && !dialog(win)?.hasAttribute("busy"), `${n} rows`);
+    await waitUntil(
+      () => rows(win).length === n && !dialog(win)?.hasAttribute("busy"),
+      `${n} rows`,
+    );
   } catch (e) {
     // What the list showed instead: the macOS runner, where this has timed out, cannot be
     // watched, and a frame that answered late says "timed out" in the flags.
@@ -219,6 +216,6 @@ async function resultsSettle(n, win = window) {
 async function setupSecondWorkspace() {
   await ww().ready;
   if (!def(OTHER_WS)) WorkspaceStore.newWorkspace(OTHER_WS);
-  await until(() => !!ww().model.workspaces.find((w) => w.name === OTHER_WS), "grepother");
+  await waitUntil(() => !!ww().model.workspaces.find((w) => w.name === OTHER_WS), "grepother");
   ww().switchTo({ id: /** @type {WorkspaceDefinition} */ (def("main")).id });
 }

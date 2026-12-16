@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global waitUntil -- from head.js */
+/* global waitUntil, shownNoticeText -- from head.js */
 
 const { WorkspaceStore } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -33,7 +33,6 @@ const { TabStateFlusher } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 
 /** @type {string[]} */
 const created = [];
@@ -144,15 +143,6 @@ function rect(win, tab) {
 function contentWidth(win) {
   const panels = /** @type {Element} */ (win.document.getElementById("tabbrowser-tabpanels"));
   return panels.getBoundingClientRect().width;
-}
-
-/**
- * The notice's text while it shows, else null.
- * @param {Window} win
- */
-function notice(win) {
-  const n = win.document.getElementById(NOTICE_ID);
-  return n?.matches(":popover-open") ? n.textContent : null;
 }
 
 /**
@@ -268,7 +258,7 @@ add_task(async function an_extensions_split_keeps_its_shares_one_per_workspace_a
     "a second split in the workspace is undone",
   );
   Assert.equal(
-    notice(win),
+    shownNoticeText(win),
     "split undone: mark tabs in ctrl+b b for another split",
     "the notice says how to make another split",
   );
@@ -297,7 +287,7 @@ add_task(async function a_split_across_workspaces_is_undone_with_a_notice() {
 
   gBrowser.addTabSplitView([a1, b1], { insertBefore: a1 });
   await waitUntil(() => !a1.splitview && !b1.splitview, "the split across workspaces is undone");
-  Assert.ok(notice(win)?.includes("different workspaces"), "the notice says why");
+  Assert.ok(shownNoticeText(win).includes("different workspaces"), "the notice says why");
   Assert.equal(view(win).panes, null, "no panes");
   Assert.equal(workspaceOf(win, a1), A.id, "a1 stays in A");
   Assert.equal(workspaceOf(win, b1), B.id, "b1 stays in B");

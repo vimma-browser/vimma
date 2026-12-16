@@ -10,9 +10,10 @@
 "use strict";
 
 /* exported WorkspaceDesync */
+/* global waitUntil -- from head.js */
 
 // One name for every helper: each head file's top-level names are declared to every test's type
-// check (tools/gen-mochitest-head.ts), and live grep's head has its own `PAGE` and `until`.
+// check (tools/gen-mochitest-head.ts), and live grep's head has its own `PAGE`.
 const WorkspaceDesync = (() => {
   /** @type {VimmaModules["chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs"]["WindowWorkspaces"]} */
   const WindowWorkspaces = ChromeUtils.importESModule(
@@ -32,18 +33,13 @@ const WorkspaceDesync = (() => {
     for (const w of windows) if (!w.closed) await BrowserTestUtils.closeWindow(w);
   });
 
-  /** @param {() => unknown} cond @param {string} msg */
-  function until(cond, msg) {
-    return TestUtils.waitForCondition(cond, msg, 50, 200);
-  }
-
   const system = () => Services.scriptSecurityManager.getSystemPrincipal();
 
   async function openWindow() {
     const win = await BrowserTestUtils.openNewBrowserWindow();
     windows.push(win);
     await /** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).ready;
-    await until(
+    await waitUntil(
       () => !!(/** @type {WindowWorkspacesImpl} */ (WindowWorkspaces.get(win)).model),
       "the new window has its workspaces",
     );
@@ -93,5 +89,5 @@ const WorkspaceDesync = (() => {
     await TestUtils.waitForTick();
   }
 
-  return { PAGE, until, system, openWindow, outOfStep, useWindow };
+  return { PAGE, system, openWindow, outOfStep, useWindow };
 })();
