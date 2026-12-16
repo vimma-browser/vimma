@@ -911,7 +911,7 @@ addTidyTask(async function test_delete_and_forget_all_remove_files() {
   );
   await runCommandLine("agent forget all");
   await waitUntil(
-    () => /Delete all 2 agent conversations\? y\/N/.test($("vimma-rename")?.textContent ?? ""),
+    () => /Delete all 2 agent conversations\? y\/N/.test(shownPromptText()),
     ":agent forget all asks with the count",
   );
   EventUtils.synthesizeKey("y");
