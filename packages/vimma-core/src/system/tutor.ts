@@ -61,8 +61,9 @@ export type TutorStep = { id: string; text: string };
 
 /**
  * What the page and its host module observe (decision 10). The page reads the first six from
- * its own document and the tab it is in; `window` describes the tutorial's own window, with
- * `tabs` and `panes` those of the workspace the tutorial is in.
+ * its own document and the tab it is in; `keylist` and `tabs` are read from the tutorial's own
+ * window, and `window` describes that window, with `tabs` and `panes` those of the workspace the
+ * tutorial is in (lessons 7 and 8, read from Delivery 5 on).
  */
 export type TutorObservation =
   /** the page is scrolled to its top; its bottom marker is in view */
@@ -82,8 +83,16 @@ export type TutorObservation =
   | { kind: "focus"; on: "page" | "urlbar" | "other" }
   /** `:tutor` selected the page, at a lesson or at the contents list (null) */
   | { kind: "opened"; lesson: number | null }
-  /** the key list (`ctrl+b ?`) and its filter */
-  | { kind: "keylist"; open: boolean; filter: string }
+  /**
+   * the key list (`ctrl+b ?`), and whether its filter holds more than spaces: not the filter's
+   * text, so that what the reader types in the window's own surfaces never reaches the page
+   */
+  | { kind: "keylist"; open: boolean; filtered: boolean }
+  /**
+   * the tabs of the tutorial's workspace by an id of the host's, in the tab line's order, and the
+   * one selected; read only while the tutorial's workspace is shown in its window (lesson 6)
+   */
+  | { kind: "tabs"; tabs: readonly string[]; selected: string }
   | {
       kind: "window";
       /** the ids of the tabs of the tutorial's workspace, in order */
@@ -192,21 +201,25 @@ function checkGo(s: TutorCheck, obs: TutorObservation): TutorCheck {
 function checkKeyList(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (obs.kind !== "keylist") return s;
   if (obs.open) s = tick(s, "open");
-  if (obs.open && obs.filter.trim()) return tick(s, "filter");
+  if (obs.open && obs.filtered) return tick(s, "filter");
   return !obs.open && has(s, "filter") ? tick(s, "close") : s;
 }
 
 /**
- * Lesson 6: the practice tab is a tab that was not there at the last observation and is
- * selected, as a tab opened by `new_tab` is. Closed before it was visited again, the lesson
- * starts over, so that the steps always follow one tab.
+ * Lesson 6: the practice tab is a tab that is selected and had not been seen selected or there
+ * before it, as a tab opened by `new_tab` is. A tab that appears unselected is not counted as
+ * there until it is selected, since the tab line says a tab opened before it says the tab is
+ * selected. Closed before it was visited again, the lesson starts over, so that the steps always
+ * follow one tab.
  */
 function checkTabs(s: TutorCheck, obs: TutorObservation): TutorCheck {
-  if (obs.kind !== "window") return s;
+  if (obs.kind !== "tabs") return s;
   const { tabs, selected } = obs;
   if (s.practice === null) {
-    const opened = s.before !== null && !s.before.includes(selected) && tabs.includes(selected);
-    s = { ...s, before: [...tabs] };
+    const before = s.before;
+    const opened = before !== null && !before.includes(selected) && tabs.includes(selected);
+    const known = before === null ? tabs : tabs.filter((t) => before.includes(t));
+    s = { ...s, before: [...known] };
     return opened ? tick({ ...s, practice: selected }, "open") : s;
   }
   if (!tabs.includes(s.practice)) {
@@ -451,22 +464,36 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     ],
     commands: [],
     steps: [
+      // Open question 2, answered A (decision 23): the steps say where Vimma's own rules lead,
+      // which depends on the tabs after this one, and the checks pass wherever the reader is.
       {
         id: "open",
         text:
-          "While this page is out of view, remember {keys:previous_tab}: it comes back here, " +
-          "and <code>:tutor</code> comes back from anywhere. Now press {keys:new_tab} to open " +
-          "a tab. Its address bar has the focus, and the prefix works there.",
+          "While this page is out of view, remember {keys:previous_tab}: it goes to the tab " +
+          "before, which is this one while it is the last tab, and <code>:tutor 6</code> comes " +
+          "back to this lesson from anywhere. Now press {keys:new_tab} to open a tab: it opens " +
+          "at the end of the tab line, its address bar has the focus, and the prefix works " +
+          "there.",
       },
-      { id: "leave", text: "Press {keys:previous_tab} to come back to this tab." },
+      {
+        id: "leave",
+        text:
+          "Press {keys:previous_tab} to leave it, and come back to this tab, with " +
+          "<code>:tutor 6</code> if another tab shows.",
+      },
       {
         id: "visit",
         text:
-          "Press {keys:next_tab} to go to the new tab again. The tab line, which shows from " +
-          "two tabs up, numbers the tabs: {keys:select_tab_1} to {keys:select_tab_9} jump to " +
-          "one.",
+          "Go to the new tab again: {keys:next_tab} goes to the next tab. The tab line, which " +
+          "shows from two tabs up, numbers the tabs: {keys:select_tab_1} to " +
+          "{keys:select_tab_9} jump to one.",
       },
-      { id: "close", text: "There, press {keys:close_tab} to close it." },
+      {
+        id: "close",
+        text:
+          "There, press {keys:close_tab} to close it: the tab to its right shows, or the one " +
+          "to its left when it was the last, so this tab when it was right before it.",
+      },
     ],
     notes: [
       "The Vim-style keys do the same: {key:new_tab:t} opens a tab, {key:next_tab:gt} and " +

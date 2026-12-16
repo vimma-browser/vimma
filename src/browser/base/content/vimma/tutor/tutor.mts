@@ -8,8 +8,9 @@
 //
 // The page only observes (decision 9): it adds no key listener, imports no host operation and
 // runs no action. It reads its own scroll position, address fragment and practice field, the
-// keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode and
-// whether the address bar or the page has the focus; it feeds what it sees through core's checks
+// keymap in force, the lesson `:tutor` asks for and, through Tutor.sys.mjs, its tab's mode,
+// whether the address bar or the page has the focus, whether the key list is open and filtered,
+// and the ids of its workspace's tabs; it feeds what it sees through core's checks
 // (decision 10), and writes its progress through Tutor.sys.mjs, which writes nothing in a private
 // window (behaviour 14). The practice field's text is read for its check and never kept.
 
@@ -36,7 +37,7 @@ const { ThemeHost } = ChromeUtils.importESModule(
 ThemeHost.attachDocument(document);
 
 /** The lessons this page carries; the others are listed and come in later versions (Delivery). */
-const ON_PAGE: ReadonlySet<number> = new Set([1, 2, 3, 4]);
+const ON_PAGE: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6]);
 const lessons = (LESSONS as readonly TutorLesson[]).filter((l) => ON_PAGE.has(l.n));
 
 const done = new Set<number>(Tutor.done(window));
@@ -291,6 +292,7 @@ window.addEventListener("scroll", scrolled, { passive: true });
 window.addEventListener("popstate", moved);
 // On the document, so that a redraw's new field is read too.
 document.addEventListener("input", typed);
-// Lessons 3 and 4: the tab's mode and where the window's focus is, as the host has them.
+// Lessons 3 to 6: the tab's mode, where the window's focus is, the key list and the tabs, as the
+// host has them.
 Tutor.watch(window, observe);
 document.documentElement.dataset.ready = "true";

@@ -303,10 +303,17 @@ text that pages, add-ons and bookmarks choose.
   practice field, and the lesson `:tutor` asks for, which the host hands over through an observer
   topic rather than an import. Of the host they read only the tab's mode, through
   `VimmaHost.socketStatus` (the read the control socket's `state` makes, which changes nothing,
-  S9) and its change callback, and of the window only whether its address bar or the tutorial's
-  page has the focus (`document.activeElement`, `gURLBar.focused`, `gBrowser.selectedBrowser`),
-  through `focus` listeners on the window and on the page; a page removes the window's when it
-  unloads, and moves it to the window its tab is moved to. The page listens for `scroll`,
+  S9) and its change callback, and whether the key list is open and its filter holds more than
+  spaces, through `VimmaHost.keyList`: two flags, **never** the filter's text, so nothing the
+  reader types in the window's own surfaces reaches the page (decision 24). Of the window they
+  read only whether its address bar or the tutorial's page has the focus
+  (`document.activeElement`, `gURLBar.focused`, `gBrowser.selectedBrowser`), and, while the
+  tutorial's tab is shown, the tab line's tabs as their browsers' ids and the selected one
+  (`gBrowser.getTabForBrowser`, `gBrowser.visibleTabs`): no address, title or page content.
+  They listen through `focus` listeners on the window and on the page, and through the tab
+  line's `TabOpen`, `TabClose`, `TabSelect`, `TabMove`, `TabShow` and `TabHide`, which carry no
+  page content; a page removes the window's when it unloads, and moves them to the window its tab
+  is moved to at the next focus, state or tab-line event there. The page listens for `scroll`,
   `popstate` and `input` (the practice field's text, read for its check and never stored or
   sent); it marks its own history entries with
   `history.replaceState` to tell going back from following a link. Every part of a lesson's text
@@ -320,4 +327,6 @@ text that pages, add-ons and bookmarks choose.
   [`with_the_feature_off_there_is_no_command_page_or_row`](../../tests/browser/browser_vimma_tutor.ts),
   [`the_address_bar_and_back_and_tutor_five_tick_lesson_four`](../../tests/browser/browser_vimma_tutor_lessons.ts),
   [`the_checks_follow_the_tab_to_another_window`](../../tests/browser/browser_vimma_tutor_lessons.ts),
+  [`the_key_list_opened_filtered_and_closed_ticks_lesson_five`](../../tests/browser/browser_vimma_tutor_window.ts),
+  [`a_tab_of_another_workspace_or_window_ticks_nothing`](../../tests/browser/browser_vimma_tutor_window.ts),
   [`turning_the_pref_off_unregisters_the_page`](../../tests/browser/browser_vimma_tutor.ts)

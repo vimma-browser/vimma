@@ -1301,6 +1301,16 @@ export const VimmaHost = {
   },
 
   /**
+   * Whether the key list (`prefix+?`) is open and whether its filter holds more than spaces, for
+   * the tutorial's lesson 5 (docs/specs/tutor.md, decision 24): flags only, never the filter's
+   * text, and nothing is changed by the read.
+   */
+  keyList(win: BrowserWindow): { open: boolean; filtered: boolean } {
+    const help = states.get(win)?.help;
+    return { open: !!help?.isOpen, filtered: !!help?.filtered };
+  },
+
+  /**
    * The mode the status bar names: `command` while a `/` or `?` search is typed, the chat
    * window's normal mode while its transcript has focus (docs/specs/builtin-agent.md 14), else
    * the mode keys are dispatched in.

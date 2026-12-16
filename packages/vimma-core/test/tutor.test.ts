@@ -87,6 +87,10 @@ const win = (over: Partial<Extract<TutorObservation, { kind: "window" }>> = {}) 
     ...over,
   }) as const satisfies TutorObservation;
 
+/** A tabs observation: the tutorial's workspace has `ids`, `selected` shown. */
+const tabs = (ids: readonly string[], selected = "tutor") =>
+  ({ kind: "tabs", tabs: ids, selected }) as const satisfies TutorObservation;
+
 /** For each lesson, observations of its result, in the order a reader makes them. */
 const WALKS: Record<number, TutorObservation[]> = {
   1: [
@@ -109,16 +113,16 @@ const WALKS: Record<number, TutorObservation[]> = {
     { kind: "opened", lesson: 5 },
   ],
   5: [
-    { kind: "keylist", open: true, filter: "" },
-    { kind: "keylist", open: true, filter: "tab" },
-    { kind: "keylist", open: false, filter: "" },
+    { kind: "keylist", open: true, filtered: false },
+    { kind: "keylist", open: true, filtered: true },
+    { kind: "keylist", open: false, filtered: false },
   ],
   6: [
-    win({ tabs: ["a", "tutor", "b"] }),
-    win({ tabs: ["a", "tutor", "new", "b"], selected: "new" }),
-    win({ tabs: ["a", "tutor", "new", "b"], selected: "tutor" }),
-    win({ tabs: ["a", "tutor", "new", "b"], selected: "new" }),
-    win({ tabs: ["a", "tutor", "b"], selected: "tutor" }),
+    tabs(["a", "tutor", "b"]),
+    tabs(["a", "tutor", "b", "new"], "new"),
+    tabs(["a", "tutor", "b", "new"], "b"),
+    tabs(["a", "tutor", "b", "new"], "new"),
+    tabs(["a", "tutor", "b"], "b"),
   ],
   7: [
     win({ tabs: ["a", "tutor"] }),
@@ -275,7 +279,7 @@ describe("the lessons (Behaviour, the lessons of the first version)", () => {
     expect(flat(4)).toMatch(/<code>:tutor 5<\/code>/);
     expect(flat(5)).toMatch(/no timeout/);
     expect(flat(5)).toMatch(/<kbd>\?<\/kbd> alone searches backwards/);
-    expect(flat(6)).toMatch(/<code>:tutor<\/code> comes back from anywhere/);
+    expect(flat(6)).toMatch(/<code>:tutor 6<\/code> comes back to this lesson from anywhere/);
     expect(flat(7)).toMatch(/keeps its tab open/);
     expect(flat(8)).toMatch(/<code>agent<\/code> row is the agent workspace/);
   });
@@ -520,26 +524,74 @@ describe("the checks (decision 10, behaviour 11)", () => {
 
   test("lesson 5: closed before a filter is not yet closed", () => {
     const obs: TutorObservation[] = [
-      { kind: "keylist", open: true, filter: "" },
-      { kind: "keylist", open: false, filter: "" },
+      { kind: "keylist", open: true, filtered: false },
+      { kind: "keylist", open: false, filtered: false },
     ];
     expect(run(5, obs).ticked).toEqual(["open"]);
   });
 
   test("lesson 6: a practice tab closed before its visit starts the lesson again", () => {
-    const obs = [
-      win({ tabs: ["tutor"] }),
-      win({ tabs: ["tutor", "new"], selected: "new" }),
-      win({ tabs: ["tutor"] }),
-    ];
+    const obs = [tabs(["tutor"]), tabs(["tutor", "new"], "new"), tabs(["tutor"])];
     const end = run(6, obs);
     expect(end.ticked).toEqual([]);
     expect(run(6, WALKS[6] ?? [], end).ticked).toEqual(["open", "leave", "visit", "close"]);
   });
 
   test("lesson 6: closing a tab the reader already had ticks nothing", () => {
-    const obs = [win({ tabs: ["a", "tutor"] }), win({ tabs: ["tutor"] })];
+    const obs = [tabs(["a", "tutor"]), tabs(["tutor"])];
     expect(run(6, obs).ticked).toEqual([]);
+  });
+
+  // Open question 2, answered A: Vimma's rule is left alone, a new tab opens at the end of the
+  // tab line and a closed tab passes the view to its right neighbour, else its left, so the
+  // check passes wherever the reader lands, with tabs on either side of the tutorial.
+  test("lesson 6: done wherever the close lands, with tabs on either side of the tutorial", () => {
+    const last = [
+      tabs(["a", "tutor"]),
+      tabs(["a", "tutor", "new"], "new"),
+      tabs(["a", "tutor", "new"]),
+      tabs(["a", "tutor", "new"], "new"),
+      tabs(["a", "tutor"]),
+    ];
+    expect(lessonDone(lesson(6), run(6, last))).toBe(true);
+    const first = [
+      tabs(["tutor", "b"]),
+      tabs(["tutor", "b", "new"], "new"),
+      tabs(["tutor", "b", "new"], "b"),
+      tabs(["tutor", "b", "new"]),
+      tabs(["tutor", "b", "new"], "new"),
+      tabs(["tutor", "b"], "b"),
+    ];
+    expect(lessonDone(lesson(6), run(6, first))).toBe(true);
+  });
+
+  // The tab line says a tab opened (TabOpen) before it says it is selected (TabSelect).
+  test("lesson 6: a new tab seen before it is selected is still the one opened", () => {
+    const obs = [
+      tabs(["tutor"]),
+      tabs(["tutor", "new"]),
+      tabs(["tutor", "new"], "new"),
+      tabs(["tutor", "new"]),
+    ];
+    const end = run(6, obs);
+    expect(end.practice).toBe("new");
+    expect(end.ticked).toEqual(["open", "leave"]);
+  });
+
+  test("lesson 6 says where a new tab opens and which tab shows after a close", () => {
+    const text = lessonText(lesson(6), linux)
+      .steps.map((s) => s.text)
+      .join(" ");
+    expect(text).toContain("at the end of the tab line");
+    expect(text).toContain("<code>:tutor 6</code>");
+    expect(text).toContain("the tab to its right shows, or the one to its left");
+  });
+
+  test("lessons 6, 7 and 8 read their own observations only", () => {
+    expect(run(6, WALKS[7] ?? []).ticked).toEqual([]);
+    expect(run(6, WALKS[8] ?? []).ticked).toEqual([]);
+    expect(run(7, WALKS[6] ?? []).ticked).toEqual([]);
+    expect(run(8, WALKS[6] ?? []).ticked).toEqual([]);
   });
 
   test("lesson 7: zoom and layout in either order", () => {
