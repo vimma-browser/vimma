@@ -25,6 +25,7 @@ import { MAX_PROPOSED_IDS, MIN_PROPOSED_IDS, RECORDED_ID } from "../api/recorded
 import { parseKey } from "../keys/keys.ts";
 import { MODES } from "../keys/modes.ts";
 import { STEPS } from "../system/setup-steps.ts";
+import { LESSONS } from "../system/tutor.ts";
 
 /** Protocol 1: what a hello without a role speaks (the `full` role). */
 export const CONTROL_PROTOCOL = 1;
@@ -2250,6 +2251,42 @@ function checkStateResult(result: Obj, errors: string[]) {
   // The setup page's screen as drawn (#1298): optional, as `pdf`; a word from SETUP_SCREENS,
   // never a choice, a search or a line a step writes.
   if ("setup" in result) checkSetup(result.setup, hidden, errors);
+  // The tutorial's progress as the page shown draws it (docs/specs/tutor.md): optional, as
+  // `setup`; lesson numbers and step ids from the lesson table, never the practice field's text.
+  if ("tutor" in result) checkTutor(result.tutor, hidden, errors);
+}
+
+/** `state.tutor.ticked`: a step of the lesson table as `<lesson>.<step id>` (`1.bottom`). */
+export const TUTOR_TICKS: readonly string[] = Object.freeze(
+  LESSONS.flatMap((l) => l.steps.map((s) => `${l.n}.${s.id}`)),
+);
+
+/**
+ * `state.tutor`: null unless the selected tab shows about:vimma-tutor, else `{ done, ticked }`:
+ * the finished lessons' numbers, ascending, and the steps ticked on that page. Null in a private
+ * window (security.md S9).
+ * @param hidden  a private window's
+ */
+function checkTutor(value: unknown, hidden: boolean, errors: string[]) {
+  if (value === null) return;
+  if (!isObject(value)) {
+    errors.push("result.tutor must be an object or null");
+    return;
+  }
+  noExtraFields(value, ["done", "ticked"], errors, "result.tutor.");
+  const { done, ticked } = value;
+  const lesson = (n: unknown) => LESSONS.some((l) => l.n === n);
+  if (
+    !Array.isArray(done) ||
+    !done.every(lesson) ||
+    done.some((n, i) => i > 0 && (n as number) <= (done[i - 1] as number))
+  ) {
+    errors.push("result.tutor.done must be lesson numbers, ascending");
+  }
+  if (!Array.isArray(ticked) || !ticked.every((t) => TUTOR_TICKS.includes(t as string))) {
+    errors.push("result.tutor.ticked must be steps of the lesson table");
+  }
+  if (hidden) errors.push("result.tutor must be null in a private window");
 }
 
 /**

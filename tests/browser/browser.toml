@@ -1290,6 +1290,8 @@ support-files = [
   "head_vimma_api_record.js",
 ]
 
+["browser_vimma_tutor.js"]
+
 ["browser_vimma_whats_new.js"]
 
 ["browser_vimma_whats_new_message.js"]

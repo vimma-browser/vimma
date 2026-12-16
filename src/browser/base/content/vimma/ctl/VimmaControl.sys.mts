@@ -536,7 +536,7 @@ const COMMANDS = {
     const hidden = lazy.PrivateBrowsingUtils.isWindowPrivate(win);
     // Named one by one: the validator lets unknown top-level fields through, so a field the host
     // added to screen() later would otherwise reach the socket unchecked (security.md S9).
-    const { notice, prompt, chat, agent, downloads, grep, urlbar, pdf, setup } =
+    const { notice, prompt, chat, agent, downloads, grep, urlbar, pdf, setup, tutor } =
       VimmaHost.screen(win);
     return {
       mode: host.mode,
@@ -582,6 +582,9 @@ const COMMANDS = {
       pdf: hidden ? null : pdf,
       // The setup page's screen as drawn, a fixed word (#1298); null in a private window too.
       setup: hidden ? null : setup,
+      // The tutorial's lessons done and steps ticked (docs/specs/tutor.md); null in a private
+      // window, whose page reads and writes no progress.
+      tutor: hidden ? null : tutor,
     };
   },
 

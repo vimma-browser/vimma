@@ -1,0 +1,69 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* about:vimma-tutor (vimma/tutor/tutor.html, docs/specs/tutor.md behaviour 16), on top of
+   about.css: the theme's tokens only, with the built-in theme's values as fallbacks. Nothing
+   animates. */
+
+kbd {
+  font: inherit;
+  color: var(--vimma-fg-bright, #c0caf5);
+  background: var(--vimma-bg-dark, #16161e);
+  border: 1px solid var(--vimma-muted, #565f89);
+  border-radius: var(--vimma-radius, 0);
+  padding: 0 0.3rem;
+}
+
+#tutor-contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 3rem;
+}
+
+#tutor-contents li,
+.tutor-steps li,
+.tutor-notes li {
+  margin: 0.25rem 0;
+}
+
+section[data-lesson] {
+  margin-top: 2.5rem;
+  border-top: 1px solid var(--vimma-muted, #565f89);
+}
+
+.tutor-goal {
+  color: var(--vimma-fg-bright, #c0caf5);
+}
+
+.tutor-notes,
+.tutor-tmux {
+  color: var(--vimma-fg-dim, #9197b2);
+}
+
+.tutor-done {
+  color: var(--vimma-text-accent, #2cf5d2);
+  font-weight: bold;
+}
+
+/* lesson 1's room to scroll through, so that the page's bottom is below the first view */
+.tutor-track {
+  min-height: 120vh;
+  margin-top: 1rem;
+  border-inline-start: 2px solid var(--vimma-muted, #565f89);
+  padding-inline-start: 1rem;
+}
+
+#tutor-bottom {
+  margin-top: 2rem;
+}
+
+/* read by screen readers, not drawn */
+.tutor-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

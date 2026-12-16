@@ -124,6 +124,7 @@ Browser
   check_updates             (unbound)                                            Check for a newer Vimma
   restart                   (unbound)                                            Restart Vimma; an installed update applies
   whats_new                 (unbound)                                            What changed in the releases since the one you last ran
+  tutor                     (unbound)                                            The tutorial: learn the keys by pressing them (:tutor)
   reload_hard               ctrl+f5, ctrl+shift+r                                Reload, bypassing the cache
   stop_loading              esc                                                  Stop loading the page
   firefox_command           (unbound)                                            Run a Firefox command or key by its id (:firefox)
@@ -477,6 +478,7 @@ Browser
   check_updates             (unbound)                                            Check for a newer Vimma
   restart                   (unbound)                                            Restart Vimma; an installed update applies
   whats_new                 (unbound)                                            What changed in the releases since the one you last ran
+  tutor                     (unbound)                                            The tutorial: learn the keys by pressing them (:tutor)
   reload_hard               ctrl+f5, ctrl+shift+r                                Reload, bypassing the cache
   stop_loading              esc                                                  Stop loading the page
   firefox_command           (unbound)                                            Run a Firefox command or key by its id (:firefox)

@@ -1,7 +1,7 @@
 # Spec: tutor
 
-Status: draft (sub-PR 1 of 6 built: the lessons, the key fill, the checks and the progress value in
-core) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
+Status: draft (sub-PRs 1 and 2 of 6 built: the lessons, the key fill, the checks and the progress
+value in core; the page, `:tutor` and lesson 1 behind `vimma.feature.tutor`) · Area: `packages/vimma-core/src/system/tutor.ts` (new),
 `src/browser/base/content/vimma/tutor/` (new: the page, its script and its host module),
 `src/browser/themes/shared/vimma/tutor.css` (new), `packages/vimma-core/src/keys/actions.ts`,
 `packages/vimma-core/src/keys/cmdline.ts`, `src/browser/base/content/vimma/host/` (the command's
@@ -491,6 +491,14 @@ Sub-PRs 3 to 5 edit the same page and lesson table, so they run one after the ot
    private-window and agent-workspace rules, and `state.tutor`. A keymap change (bindings docs,
    help snapshot, a screenshot of the key list) and a new privileged page (the security page,
    the tests that it cannot be linked or opened by an agent, a review by a fresh session).
+   Built as follows. `:tutor` (`host/tutor-ops.mts`) hands the lesson to the page through an
+   observer topic, `vimma-tutor-show`, with the tab's browser as its subject, because `host/` is
+   a lower layer than `tutor/` ([ADR-026](../adr/026-module-layering.md)) and an import upwards is
+   refused. `state.tutor` is `{ done, ticked }`: the finished lessons' numbers and the steps
+   ticked on the page, as `<lesson>.<step id>`, because those are what a scenario waits for and
+   both come from the lesson table, so the socket carries nothing the reader typed. Lessons 2 to
+   8 are listed in the contents list as coming in a later version, and `:tutor N` for one of them
+   shows the contents list, so that the command and its range are final from this sub-PR on.
 3. **The Vim half.** Lessons 2 to 4, with the answer to open question 3.
 4. **The tmux half, part 1.** Lessons 5 and 6: the first window state read from the host, with
    the answer to open question 2.

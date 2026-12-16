@@ -1,0 +1,43 @@
+<!doctype html>
+
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+
+<!-- about:vimma-tutor (spec: docs/specs/tutor.md): the tutorial. tutor.mjs fills the contents
+   - list and the lessons from core's lesson table, each part as text. The page takes no keys of
+   - its own: Vimma's keys act on it as on any page (behaviour 9). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src chrome:; style-src chrome: 'unsafe-inline'; img-src chrome:; object-src 'none'"
+    />
+    <title>Vimma tutorial</title>
+    <link rel="stylesheet" href="chrome://browser/skin/vimma/logo.css" />
+    <link rel="stylesheet" href="chrome://browser/skin/vimma/about.css" />
+    <link rel="stylesheet" href="chrome://browser/skin/vimma/tutor.css" />
+    <script type="module" src="chrome://browser/content/vimma/tutor/tutor.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <div class="vimma-logo" role="img" aria-label="Vimma">
+        <span class="vimma-logo-mark" aria-hidden="true"></span>
+        <span class="vimma-logo-wordmark" aria-hidden="true"></span>
+      </div>
+      <h1>Tutorial</h1>
+    </header>
+    <main>
+      <p class="hint" id="tutor-intro">
+        Each lesson asks you to press a few keys on this page and marks each step done when its
+        result is there. Read on, or skip a lesson: nothing waits for you.
+      </p>
+      <div id="tutor-contents" role="navigation" aria-label="Lessons"></div>
+      <div id="tutor-lessons"></div>
+      <p id="tutor-bottom" class="hint">The bottom of the tutorial.</p>
+    </main>
+    <div id="tutor-announce" class="tutor-announce" role="status" aria-live="polite"></div>
+  </body>
+</html>

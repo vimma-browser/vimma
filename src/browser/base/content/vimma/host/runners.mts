@@ -85,6 +85,7 @@ import {
 } from "./tab-ops.mjs";
 import { setBookmarksToolbar, setToolbar } from "./toolbar-ops.mjs";
 import { checkUpdates } from "./update-ui.mjs";
+import { openTutor } from "./tutor-ops.mjs";
 import { openWhatsNew } from "./whats-new-ops.mjs";
 import {
   NO_WORKSPACES,
@@ -635,6 +636,12 @@ export function hostRunners(host: Host, page: HostState): Readonly<Record<string
     "app.whats_new": (s: WindowState) => {
       s.notice.hide();
       const said = openWhatsNew(s);
+      if (said) s.notice.show(said, { error: true });
+    },
+    // `:tutor [N]` (docs/specs/tutor.md behaviour 1), behind its feature pref.
+    "app.tutor": (s: WindowState, _a, text: string | undefined) => {
+      s.notice.hide();
+      const said = openTutor(s, text);
       if (said) s.notice.show(said, { error: true });
     },
     // docs/specs/bookmarks.md: the bookmarks panel, in the side panel's slot and mode.

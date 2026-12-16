@@ -58,6 +58,13 @@
   );
   AboutWhatsNew.init();
 
+  // about:vimma-tutor, which exists while vimma.feature.tutor is on, and the lesson `:tutor`
+  // asks it to show (docs/specs/tutor.md).
+  const { Tutor } = ChromeUtils.importESModule(
+    "chrome://browser/content/vimma/tutor/Tutor.sys.mjs",
+  );
+  Tutor.init();
+
   // The address bar's pages get 4 of its rows and the search suggestions 5 (search-engines,
   // decision 10, since changed). Once per process, before the first query.
   const { UrlbarRows } = ChromeUtils.importESModule(

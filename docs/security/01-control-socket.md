@@ -87,7 +87,11 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   (its drawing, size or zoom) changes when a script's wait ends, nothing else. Its `setup` field
   is the screen the setup page draws, a word from a closed list (`welcome`, a step's id, `loading`, `stop`),
   and `null` unless the selected tab shows that page; it **never** carries a choice, a search, a
-  line a step writes or what was saved, and is `null` in a private window. A tab's `asleep` is
+  line a step writes or what was saved, and is `null` in a private window. Its `tutor` field is
+  the tutorial's finished lessons and the steps ticked on the page shown, as lesson numbers and
+  step ids from the lesson table ([tutor](../specs/tutor.md)), and `null` unless the selected tab
+  shows that page; it **never** carries the practice field's text or anything typed, and is
+  `null` in a private window. A tab's `asleep` is
   one flag, `true` or left out, read from the tab's attributes so that it never loads a sleeping
   tab; it names no page, so a private window keeps it. A tab's `temporary` is one flag too,
   `true` for a tab in a temporary container ([temporary-containers](../specs/temporary-containers.md)
@@ -126,7 +130,9 @@ only the agent workspace, and each request waits for your yes or runs under a gr
   [`pdfDrawn`](../../packages/vimma-core/test/pdf.test.ts),
   [`test_state_reports_the_pdf_viewer_as_drawn`](../../tests/browser/browser_vimma_state_waits.js),
   [`setup is the screen drawn, as a fixed word, or null`](../../packages/vimma-core/test/control.test.ts),
-  [`test_state_reports_the_setup_screen`](../../tests/browser/browser_vimma_state_waits.js)
+  [`test_state_reports_the_setup_screen`](../../tests/browser/browser_vimma_state_waits.js),
+  [`tutor is the lessons done and the steps ticked, from closed lists, or null`](../../packages/vimma-core/test/control.test.ts),
+  [`scrolling_to_the_bottom_and_back_ticks_lesson_one`](../../tests/browser/browser_vimma_tutor.ts)
 - S10. `open` **must** load only http, https, file and about URLs of at most 64 KiB, checked by
   the server itself, never only by the client.
   [`test_server_checks_the_scheme_itself`](../../tests/browser/browser_vimma_control.js),

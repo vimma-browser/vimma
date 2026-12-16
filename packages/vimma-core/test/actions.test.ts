@@ -152,6 +152,13 @@ describe("actions", () => {
     });
     expect(km.bindingsFor("temporary_tab")).toEqual([]);
   });
+
+  // docs/specs/tutor.md behaviour 2 and decision 3: an action a user can bind, with no default key.
+  test("tutor: app.tutor in Browser, with no default key on either platform", () => {
+    expect(getAction("tutor")).toMatchObject({ id: "app.tutor", group: "Browser" });
+    expect(compileKeymap().bindingsFor("tutor")).toEqual([]);
+    expect(compileKeymap({}, { mac: true }).bindingsFor("tutor")).toEqual([]);
+  });
 });
 
 // The "did you mean" suggestion for config keys and values (config.ts, routes.ts, cmdline.ts).

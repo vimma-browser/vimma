@@ -31,6 +31,18 @@ import { isMode } from "../keys/modes.ts";
 import type { Keymap } from "../keys/keymap.ts";
 import type { Mode } from "../keys/modes.ts";
 
+/** The page (decision 17) and the feature pref it stays behind until Delivery 6 (decision 20). */
+export const TUTOR_URL = "about:vimma-tutor";
+export const FEATURE_PREF = "vimma.feature.tutor";
+/** Progress (decision 13): the finished lessons (parseDone) and whether the page was opened. */
+export const DONE_PREF = "vimma.tutor.done";
+export const OPENED_PREF = "vimma.tutor.opened";
+/**
+ * Notified by `:tutor` with the tutorial tab's browser as the subject and the lesson to show as
+ * the data ("" for the contents list), so that the host, a lower layer, never imports the page.
+ */
+export const TUTOR_SHOW_TOPIC = "vimma-tutor-show";
+
 /** The two halves of the contents list (behaviour 8), keyed by `TutorLesson.half`. */
 export const HALVES = Object.freeze({
   page: "On the page: Vim-style keys",

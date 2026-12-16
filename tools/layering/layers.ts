@@ -34,6 +34,7 @@ export const LAYERS: Record<string, number> = {
   about: 6,
   setup: 6,
   start: 6,
+  tutor: 6,
   omarchy: 6,
   // vimma.js, the window script that wires everything.
   "(root)": 7,
