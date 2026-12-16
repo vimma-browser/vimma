@@ -50,7 +50,10 @@ export class SplitsError extends Error {
 
 const EMPTY: Splits = Object.freeze({ splits: Object.freeze([]), shown: null, last: null });
 
-/** A workspace without splits. */
+/**
+ * A workspace without splits. The browser builds it with splitsFromPanes(null); which one stays
+ * is #2419.
+ */
 export function createSplits(): Splits {
   return EMPTY;
 }
@@ -169,6 +172,7 @@ export function showSplit(s: Splits, number: number): Splits {
  * What selecting `tabId` does (behaviour 2). A tab of a split shows that split with focus on the
  * tab's pane ("show"), or only moves the focus when it already shows ("focus", "none"). A tab in
  * no split shows alone: the shown split is hidden and remembered as the last ("hide").
+ * PaneView's TabSelect handler decides this itself, with pickTab's cases besides (#2419).
  */
 export function selectSplitTab(
   s: Splits,

@@ -16,23 +16,6 @@ import { MODES } from "./modes.ts";
 import type { Chord } from "./keys.ts";
 import type { Context, Mode } from "./modes.ts";
 
-/**
- * The default `[firefox] disable`: the chords Vimma's keymap or Vim's text-field keys use. On
- * Linux, Firefox 157 binds all but ctrl+e and ctrl+y (`key_search2` is ctrl+j there).
- */
-export const OVERLAP_CHORDS = Object.freeze([
-  "ctrl+b",
-  "ctrl+d",
-  "ctrl+e",
-  "ctrl+h",
-  "ctrl+i",
-  "ctrl+k",
-  "ctrl+o",
-  "ctrl+u",
-  "ctrl+w",
-  "ctrl+y",
-]);
-
 /** One Firefox shortcut and its fate (docs/specs/firefox-keys.md § The inventory). */
 export interface FirefoxShortcut {
   /** canonical, as Vimma writes it (`ctrl+}`, `ctrl+plus`) */

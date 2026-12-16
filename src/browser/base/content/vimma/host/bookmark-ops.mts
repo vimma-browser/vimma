@@ -148,11 +148,6 @@ export function mirrorWritable() {
   return writer !== null;
 }
 
-/** What a key refused in a mirrored folder says. */
-export function mirroredRefusal() {
-  return refusal;
-}
-
 /** Whether `guid` is a mirrored folder or anything under one, read from Places now. */
 export async function isMirrored(guid: string | null | undefined) {
   if (!mirrored.size || !guid || isPendingFolder(guid)) return false;

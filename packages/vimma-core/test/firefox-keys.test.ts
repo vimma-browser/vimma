@@ -6,7 +6,6 @@ import { parseConfig } from "../src/config/config.ts";
 import {
   FIREFOX_SHORTCUTS,
   FIREFOX_SHORTCUTS_MACOS,
-  OVERLAP_CHORDS,
   boundChords,
   canonicalChord,
   firefoxShortcuts,
@@ -93,24 +92,22 @@ const KEYS = [
   { id: "", chord: "ctrl+minus" },
 ];
 const ids = (plan: { off: readonly { id: string }[] }) => plan.off.map((k) => k.id);
+/** The chords Vimma's keymap or Vim's text-field keys use: `disable`'s default before "all". */
+const OVERLAP_CHORDS = [
+  "ctrl+b",
+  "ctrl+d",
+  "ctrl+e",
+  "ctrl+h",
+  "ctrl+i",
+  "ctrl+k",
+  "ctrl+o",
+  "ctrl+u",
+  "ctrl+w",
+  "ctrl+y",
+];
 
 describe("planFirefoxKeys", () => {
-  test("the default list is exactly the chords Vimma or Vim use", () => {
-    expect([...OVERLAP_CHORDS]).toEqual([
-      "ctrl+b",
-      "ctrl+d",
-      "ctrl+e",
-      "ctrl+h",
-      "ctrl+i",
-      "ctrl+k",
-      "ctrl+o",
-      "ctrl+u",
-      "ctrl+w",
-      "ctrl+y",
-    ]);
-  });
-
-  test("the default turns off the overlapping keys and says which chords match nothing", () => {
+  test("a list turns off the keys on its chords and says which chords match nothing", () => {
     const plan = planFirefoxKeys(KEYS, { disable: OVERLAP_CHORDS, enable: [] });
     expect(ids(plan)).toEqual([
       "key_search",

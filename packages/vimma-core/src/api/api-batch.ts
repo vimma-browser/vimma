@@ -9,7 +9,6 @@
  * what became of each item. ctl/agent-commands.mjs asks the gate once and sends the items one by
  * one through ApiHost; nothing here reaches the network.
  */
-import { MAX_API_CALLS } from "../control/control.ts";
 import {
   ApiAgentError,
   WRITE_VALUE_COLUMNS,
@@ -41,8 +40,6 @@ export type BatchWhatOptions = {
   age?: string | null;
 };
 
-/** The most writes a batch holds (decision 34): its question stays readable whole. */
-export const MAX_BATCH = MAX_API_CALLS;
 /** How long a batch waits between the starts of two requests (decision 44). */
 export const BATCH_PACE_MS = 1000;
 

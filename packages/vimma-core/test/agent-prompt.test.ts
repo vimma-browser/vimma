@@ -26,7 +26,6 @@ import {
   promptKey,
   questionLine,
   requestView,
-  logRow,
   logCells,
   moreAnswerText,
   moreLogWhy,
@@ -45,6 +44,12 @@ import {
 import { textWidth } from "../src/text/textwidth.ts";
 import type { LogEntry } from "../src/agent/agent.ts";
 import type { SentWhat } from "../src/agent/agent-prompt.ts";
+
+/** A `:mcp log` row's cells (logCells) as one line, the way the view lays them out. */
+function logLine(e: Parameters<typeof logCells>[0]) {
+  const { time, text, outcome } = logCells(e);
+  return `${time} ${text} · ${outcome}`;
+}
 
 const MIN = 60_000;
 const label = { client: "example-agent", via: "example" };
@@ -1280,7 +1285,7 @@ describe(":mcp log of a show that failed after the yes (mcp-drive D14)", () => {
       detail: "",
       outcome: "failed",
     };
-    expect(logRow(e)).toMatch(/ · failed$/);
+    expect(logLine(e)).toMatch(/ · failed$/);
   });
 });
 
@@ -1295,14 +1300,14 @@ describe(":mcp log of an API call (agent-apis behaviour 19)", () => {
       outcome: "replied",
       why: "200",
     };
-    expect(logRow(e)).toMatch(
+    expect(logLine(e)).toMatch(
       /vimma_api_call \u2068github GET https:\/\/api\.github\.com\/user\u2069 · replied 200$/,
     );
-    expect(logRow({ ...e, outcome: "stopped", why: "local address" })).toMatch(
+    expect(logLine({ ...e, outcome: "stopped", why: "local address" })).toMatch(
       / · stopped \(local address\)$/,
     );
     // An entry that changed after the yes is not a tab that changed (behaviour 18).
-    expect(logRow({ ...e, outcome: "changed" })).toMatch(
+    expect(logLine({ ...e, outcome: "changed" })).toMatch(
       / · denied \(its file or the token changed\)$/,
     );
   });
@@ -1386,7 +1391,7 @@ describe("a form allowed for the grant (mcp-consequence K5)", () => {
       detail: "ad",
       outcome: "checkpoint-here" as const,
     };
-    const row = logRow(entry);
+    const row = logLine(entry);
     expect(row).toMatch(/allowed \(checkpoint, for the grant\)$/);
   });
 
@@ -1734,14 +1739,14 @@ describe("notices, the transcript and :mcp log, at their edges (mutation-tested)
       detail: "",
       outcome: "yes",
     };
-    expect(logRow(e)).toBe("09:05:07 \u2068claude-code\u2069 vimma_keys · allowed");
-    expect(logRow({ ...e, detail: "k".repeat(130) })).toBe(
+    expect(logLine(e)).toBe("09:05:07 \u2068claude-code\u2069 vimma_keys · allowed");
+    expect(logLine({ ...e, detail: "k".repeat(130) })).toBe(
       `09:05:07 \u2068claude-code\u2069 vimma_keys \u2068${"k".repeat(119)}…\u2069 · allowed`,
     );
-    expect(logRow({ ...e, outcome: "stopped" })).toBe(
+    expect(logLine({ ...e, outcome: "stopped" })).toBe(
       "09:05:07 \u2068claude-code\u2069 vimma_keys · stopped (early)",
     );
-    expect(logRow({ ...e, outcome: "stopped", why: "budget" } as LogEntry)).toBe(
+    expect(logLine({ ...e, outcome: "stopped", why: "budget" } as LogEntry)).toBe(
       "09:05:07 \u2068claude-code\u2069 vimma_keys · stopped (budget)",
     );
   });

@@ -11,7 +11,6 @@ import { buildIndex } from "../src/api/openapi-index.ts";
 import { readDescription } from "../src/api/recorded-description.ts";
 import {
   INFO_DESCRIPTION,
-  LEFT_OUT_REASONS,
   REPLY_DESCRIPTION,
   OPENAPI_VERSION,
   exportOpenApi,
@@ -499,12 +498,6 @@ describe("the document", () => {
       { id: "propfind-dav", reason: "method" },
     ]);
     expect((document as any)["x-vimma-left-out"]).toEqual(leftOut);
-    expect(LEFT_OUT_REASONS).toEqual([
-      "graphql",
-      "method",
-      "same path on another host",
-      "same path",
-    ]);
     expect(JSON.stringify(document)).not.toContain('"SearchProducts"');
     expect(JSON.stringify(document)).not.toContain("0f4c2d1e");
   });
@@ -709,7 +702,7 @@ describe("properties of every description", () => {
       ]
         .join(" ")
         .split(" "),
-      ...LEFT_OUT_REASONS,
+      ...["graphql", "method", "same path on another host", "same path"],
     ]);
     fc.assert(
       fc.property(recordedDescription(), (raw) => {

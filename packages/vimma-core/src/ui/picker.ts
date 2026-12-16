@@ -210,7 +210,7 @@ const unitsCache = new Map<string, Units>();
 const UNITS_CACHE_MAX = 8192;
 let built = 0;
 
-/** How many texts have been segmented so far (the cache's misses), for the tests of decision 10. */
+/** How many texts have been segmented so far (the cache's misses). Read by picker.test.ts. */
 export function unitsBuilt() {
   return built;
 }
@@ -222,7 +222,7 @@ export function unitsBuilt() {
  */
 const work = { tried: 0, full: 0, matched: 0 };
 
-/** A copy of the matching work counted so far (`work`). */
+/** A copy of the matching work counted so far (`work`). Read by picker.test.ts. */
 export function matchWork() {
   return { ...work };
 }

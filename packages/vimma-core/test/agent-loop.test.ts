@@ -4,7 +4,6 @@ import { describe, expect, test, vi } from "vitest";
 import { Budget } from "../src/agent/agent-budget.ts";
 import {
   checkToolCall,
-  clearContext,
   KEEP_RESULTS,
   KEEP_RESULTS_LOCAL,
   keepResultsFor,
@@ -1121,41 +1120,6 @@ describe("budgets", () => {
   });
 });
 
-describe("clearContext", () => {
-  test("a cleared context sends messages, replies and summaries only", () => {
-    const history: ChatMessage[] = [
-      { role: "user", text: "Buy milk" },
-      {
-        role: "assistant",
-        text: "Opening.",
-        toolCalls: [{ id: "c1", name: "vimma_open", args: { url: "https://shop.example/" } }],
-        raw: { kind: "anthropic", content: [] },
-      },
-      {
-        role: "tool",
-        results: [
-          {
-            id: "c1",
-            name: "vimma_open",
-            isError: false,
-            content: [{ type: "text", text: "page text" }],
-          },
-        ],
-      },
-      { role: "assistant", text: "", toolCalls: [{ id: "c2", name: "vimma_tabs", args: {} }] },
-      { role: "assistant", text: "Milk is in the basket.", toolCalls: [] },
-      { role: "assistant", text: "", toolCalls: [] },
-      { role: "user", text: "Task summary by Vimma: done, 2 steps." },
-    ];
-    expect(clearContext(history)).toEqual([
-      { role: "user", text: "Buy milk" },
-      { role: "assistant", text: "Opening.", toolCalls: [] },
-      { role: "assistant", text: "Milk is in the basket.", toolCalls: [] },
-      { role: "user", text: "Task summary by Vimma: done, 2 steps." },
-    ]);
-  });
-});
-
 // docs/specs/agent-speed.md Behaviour 5 (S5): older results leave the requests in blocks.
 describe("older results leave the context in blocks", () => {
   const HEADER =
@@ -1516,13 +1480,6 @@ describe("the loop at its edges", () => {
     expect(r.calls).toHaveLength(3);
     expect(res.outcome).toBe("stopped");
     expect(res.after?.name).toBe("vimma_open");
-  });
-
-  test("a tool message is never sent as the agent's reply, whatever text it carries", () => {
-    const odd = { role: "tool", text: "page text", results: [] } as unknown as ChatMessage;
-    expect(clearContext([odd, { role: "user", text: "Buy milk" }])).toEqual([
-      { role: "user", text: "Buy milk" },
-    ]);
   });
 
   test("the messages after the left-out block go as they are, the same objects", () => {

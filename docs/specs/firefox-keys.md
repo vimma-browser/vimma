@@ -66,7 +66,8 @@ tests.**
 - **`[firefox]`** (key-handling-batch § 1; `core/firefox-keys.mjs`, `host/firefox-keys.mjs`,
   `config.mjs:563` `resolveFirefox`, guide § "Firefox's own shortcuts"). Schema 2. Default
   `disable` is `OVERLAP_CHORDS` (`ctrl+b d e h i k o u w y`, `core/firefox-keys.mjs:18-29`;
-  `defaults.mjs:278`), `enable = []`. The host sets `disabled="true"` (and a `vimma-disabled`
+  `defaults.mjs:278`), `enable = []`. (Since changed: the default is `"all"` (Decision 16), and
+  the `OVERLAP_CHORDS` constant was removed; issue #2402.) The host sets `disabled="true"` (and a `vimma-disabled`
   mark) on matching `<key>` elements of **`#mainKeyset` only** (`host/firefox-keys.mjs:15-17`); a
   MutationObserver re-applies when Fluent or Firefox changes a key. `GlobalKeyListener.cpp` reads
   `disabled` at key time (`CanHandle` → `KeyElementIsDisabled`), so a disabled key neither runs nor

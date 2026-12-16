@@ -122,10 +122,6 @@ export function firstNonBlank(text: string, lineStart: number): number {
   return lineStart;
 }
 
-export function isFindKind(k: unknown): k is FindKind {
-  return k === "f" || k === "F" || k === "t" || k === "T";
-}
-
 /**
  * `f`, `F`, `t`, `T`: the `count`th `char` on the caret's line (between line breaks), or null.
  * f ends after the character and t before it (forward); F before it and T after it (back).

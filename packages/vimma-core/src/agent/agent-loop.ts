@@ -268,21 +268,6 @@ export function checkToolCall(call: ToolCall, tools: ToolDef[]): string | null {
   return null;
 }
 
-/**
- * The conversation as a reopened or cleared one sends it (Behaviour 21-22): the user's
- * messages (Vimma's task summaries among them) and the agent's replies, without tool calls,
- * tool results or the page text in them.
- */
-export function clearContext(messages: ChatMessage[]): ChatMessage[] {
-  return messages.flatMap(clearOne);
-}
-
-function clearOne(m: ChatMessage): ChatMessage[] {
-  if (m.role === "user") return [{ role: "user", text: m.text }];
-  if (m.role === "assistant" && m.text) return [{ role: "assistant", text: m.text, toolCalls: [] }];
-  return [];
-}
-
 const notRun = (call: ToolCall, text: string): ToolResult => ({
   id: call.id,
   name: call.name,

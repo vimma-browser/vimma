@@ -1111,11 +1111,6 @@ function cutUrl(s: Segment, width: number) {
   return cut.endsWith(ELLIPSIS) ? `${cut.slice(0, -ELLIPSIS.length).trimEnd()}${ELLIPSIS}` : cut;
 }
 
-/** The bar for `input` in `width` columns. */
-export function renderStatusBar(input: StatusInput, width: number) {
-  return fitStatus(statusSegments(input), width);
-}
-
 /**
  * Modes whose own focused UI tells a screen reader where it is (the help dialog, the command
  * line's combobox, a panel's list): the status bar does not say them again.
