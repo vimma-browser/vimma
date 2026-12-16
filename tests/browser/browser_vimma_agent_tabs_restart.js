@@ -14,7 +14,7 @@
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global requests, held, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global add_setup, focusContent -- the harness and head.js */
+/* global add_setup, focusContent, waitUntil, runCommandLine, shownPromptText -- the harness and head.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 Services.scriptloader.loadSubScript(
@@ -79,8 +79,6 @@ const agentConfig = (over) => ({
   ...over,
 });
 
-/** @param {() => boolean | Promise<boolean>} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 const $ = (/** @type {string} */ id) => document.getElementById(id);
 const shown = (/** @type {string} */ id) => {
   const el = $(id);
@@ -88,7 +86,6 @@ const shown = (/** @type {string} */ id) => {
 };
 const isOpen = () => shown("vimma-agent-chat");
 const chat = () => found(VimmaHost._state(window)).agentChat;
-const renameText = () => found($("vimma-rename")).textContent;
 /** The agent workspace's tabs: its own container's, and each conversation's (agent-chat-v2 V22). */
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
@@ -115,26 +112,19 @@ async function restart() {
   return c;
 }
 
-/** `:line` Enter. */
-function runCommand(/** @type {string} */ line) {
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
-}
-
 /** A page in normal mode, so `:` reaches Vimma. */
 async function openPage() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
 /** The window opened on the one conversation there is, from a page in normal mode. */
 async function openChat() {
   await openPage();
-  runCommand("agent");
-  await until(isOpen, "the window opens");
+  await runCommandLine("agent");
+  await waitUntil(isOpen, "the window opens");
 }
 
 /**
@@ -142,10 +132,10 @@ async function openChat() {
  * typed as the window opens does not answer it.
  */
 async function offered() {
-  await until(() => shown("vimma-rename"), "the prompt line asks");
+  await waitUntil(() => shown("vimma-rename"), "the prompt line asks");
   const since = Date.now();
-  await until(() => Date.now() - since > OFFER_SETTLE_MS, "the question has settled");
-  return renameText();
+  await waitUntil(() => Date.now() - since > OFFER_SETTLE_MS, "the question has settled");
+  return shownPromptText();
 }
 
 /** The URLs the conversation's model is shown by vimma_tabs. @param {number} id */
@@ -196,7 +186,7 @@ addTidyTask(async function test_an_owned_tab_carries_its_conversation_and_y_give
   Assert.equal(mark(tab), c.uid, "but it still carries the id");
 
   await openChat();
-  await until(() => shown("vimma-rename"), "the prompt line asks");
+  await waitUntil(() => shown("vimma-rename"), "the prompt line asks");
   // A key typed as it shows, the first letter of "yes, carry on", answers nothing.
   EventUtils.synthesizeKey("y");
   await TestUtils.waitForTick();
@@ -208,7 +198,7 @@ addTidyTask(async function test_an_owned_tab_carries_its_conversation_and_y_give
     `it offers the one tab: ${asked}`,
   );
   EventUtils.synthesizeKey("y");
-  await until(() => AgentChat.ownerOf(tab) === c.id, "y gives the tab to the conversation");
+  await waitUntil(() => AgentChat.ownerOf(tab) === c.id, "y gives the tab to the conversation");
   Assert.equal(mark(tab), c.uid, "which keeps its mark");
   Assert.ok(
     AgentChat.transcript(c.id).entries.some((e) => /^you gave tab "/.test(e.text)),
@@ -217,8 +207,8 @@ addTidyTask(async function test_an_owned_tab_carries_its_conversation_and_y_give
   Assert.ok((await listed(c.id)).includes(PAGE), "the conversation's vimma_tabs lists it again");
 
   chat().close();
-  runCommand("agent");
-  await until(isOpen, "the window opens again");
+  await runCommandLine("agent");
+  await waitUntil(isOpen, "the window opens again");
   await TestUtils.waitForTick();
   Assert.ok(!shown("vimma-rename"), "and nothing is asked a second time");
 });
@@ -236,7 +226,7 @@ addTidyTask(async function test_n_leaves_the_tabs_to_no_one_and_removes_the_mark
     `it offers both: ${asked}`,
   );
   EventUtils.synthesizeKey("n");
-  await until(() => tabs.every((t) => mark(t) === ""), "n removes the marks");
+  await waitUntil(() => tabs.every((t) => mark(t) === ""), "n removes the marks");
   Assert.ok(
     tabs.every((t) => AgentChat.ownerOf(t) === null),
     "the tabs stay owned by none",
@@ -246,8 +236,8 @@ addTidyTask(async function test_n_leaves_the_tabs_to_no_one_and_removes_the_mark
   chat().close();
   AgentChat.reset();
   await AgentChat.restore();
-  runCommand("agent");
-  await until(isOpen, "the window opens after another restart");
+  await runCommandLine("agent");
+  await waitUntil(isOpen, "the window opens after another restart");
   await TestUtils.waitForTick();
   Assert.ok(!shown("vimma-rename"), "and nothing is asked again");
 });

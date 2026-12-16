@@ -15,7 +15,7 @@
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script -- from head_vimma_agent_model.js */
-/* global add_setup, focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText -- the harness and head.js */
+/* global add_setup, focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- the harness and head.js */
 /* global writeApis -- from head_vimma_apis.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -125,7 +125,6 @@ const chat = () => found(VimmaHost._state(window)).agentChat;
 /** The open conversation's id: the window is on one whenever this is read. */
 const openId = () => /** @type {number} */ (chat().conversation);
 /** The prompt line's text: it is open whenever this is read. */
-const renameText = () => found($("vimma-rename")).textContent;
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => t.userContextId === found(WorkspaceStore.agent).userContextId);
 
@@ -897,7 +896,7 @@ addTidyTask(async function test_delete_and_forget_all_remove_files() {
   EventUtils.synthesizeKey("d");
   await waitUntil(() => shown("vimma-rename"), "it asks first");
   Assert.ok(
-    renameText().includes(`Delete "${two.title}"? y/N`),
+    shownPromptText().includes(`Delete "${two.title}"? y/N`),
     "naming the newest, which is first",
   );
   EventUtils.synthesizeKey("y");
@@ -1039,7 +1038,7 @@ addTidyTask(async function test_setup_writes_the_provider_and_default_to_config(
     await waitUntil(() => shown("vimma-rename"), "it asks the endpoint");
     EventUtils.sendString(`http://127.0.0.1:${PORT}/v1`);
     EventUtils.synthesizeKey("KEY_Enter");
-    await waitUntil(() => /model/.test(renameText()), "then the model");
+    await waitUntil(() => /model/.test(shownPromptText()), "then the model");
     EventUtils.sendString("scripted");
     EventUtils.synthesizeKey("KEY_Enter");
     await waitUntil(() => {

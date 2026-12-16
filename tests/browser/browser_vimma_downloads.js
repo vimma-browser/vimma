@@ -18,7 +18,7 @@ requestLongerTimeout(3);
 
 /* global DownloadsPanel -- browser window global (browser.js) */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
-/* global focusContent -- from head.js */
+/* global focusContent, vimmaStateOf, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 
 const { Downloads } = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
 const { Integration } = ChromeUtils.importESModule("resource://gre/modules/Integration.sys.mjs");
@@ -48,11 +48,6 @@ const SJS = DIR + "file_vimma_downloads.sjs";
 const PAGE = DIR + "file_vimma_plain.html";
 const RUN = Date.now();
 const saveDir = PathUtils.join(PathUtils.tempDir, `vimma-downloads-${RUN}`);
-
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 /** The `↓` segment on this window's status bar, or null. */
 function segment() {
@@ -88,7 +83,7 @@ async function held(name, { resumable = false } = {}) {
   // Wait for the whole first half, not its first progress: httpd.js sends it as 8192 + 1808
   // bytes (its write segments), and Firefox throttles progress to every 400 ms, so the first
   // update can be 8192 bytes, and a test that reads the state word once would see 40%.
-  await until(
+  await waitUntil(
     () => download.hasProgress && download.currentBytes === HELD_BYTES,
     `${name} is held half way`,
   );
@@ -154,12 +149,8 @@ const selectedTitle = () =>
   cell(/** @type {Element} */ (picker()?.querySelector("[aria-selected=true]")), "title");
 const headings = () =>
   [...(picker()?.querySelectorAll(".vimma-picker-heading") ?? [])].map((h) => h.textContent);
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 /** The `y/N` line at the window's foot (ui/rename-prompt.mts). */
 const promptOpen = () => document.getElementById("vimma-rename")?.hidden === false;
-const promptText = () =>
-  document.getElementById("vimma-rename")?.querySelector(".vimma-cmdline-prompt")?.textContent ??
-  "";
 
 /** ctrl+b, then `key`. @param {string} key @param {object} [mods] */
 function prefix(key, mods = {}) {
@@ -169,17 +160,17 @@ function prefix(key, mods = {}) {
 
 async function openPicker() {
   prefix("d");
-  await until(isOpen, "ctrl+b d opens the downloads picker");
+  await waitUntil(isOpen, "ctrl+b d opens the downloads picker");
 }
 
 async function closePicker() {
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "Esc closes the picker");
+  await waitUntil(() => !isOpen(), "Esc closes the picker");
 }
 
 /** Highlights the row titled `name`. @param {string} name */
 async function highlight(name) {
-  await until(() => titles().includes(name), `${name} is listed`);
+  await waitUntil(() => titles().includes(name), `${name} is listed`);
   for (let i = 0; i < rows().length && selectedTitle() !== name; i++) {
     EventUtils.synthesizeKey("j");
   }
@@ -234,17 +225,17 @@ function listen() {
 
 add_task(async function test_the_status_bar_shows_progress_then_done_failed_or_blocked() {
   const first = await held("one.bin");
-  await until(() => shown() === "↓ 50%", "one download at half way");
+  await waitUntil(() => shown() === "↓ 50%", "one download at half way");
   const spoken = segment()?.querySelector(".vimma-sb-sr")?.textContent;
   Assert.equal(spoken, "downloading 50%", "the spoken text has no arrow");
 
   const second = await held("two.bin");
-  await until(() => shown() === "↓ 2 · 50%", "two downloads at half way");
+  await waitUntil(() => shown() === "↓ 2 · 50%", "two downloads at half way");
 
   const region = listen();
   await release();
   await Promise.all([first.done, second.done]);
-  await until(() => shown() === "↓ done", "then done");
+  await waitUntil(() => shown() === "↓ done", "then done");
   const words = region.said.join(" ").match(/download finished: \w+\.bin/g) ?? [];
   Assert.deepEqual(
     words.sort(),
@@ -260,12 +251,12 @@ add_task(async function test_the_status_bar_shows_progress_then_done_failed_or_b
   });
   await list.add(bad);
   await bad.start().catch(() => {});
-  await until(() => shown() === "↓ failed", "a failed download shows failed");
-  await until(() => region.said.join(" ").includes("download failed: short.bin"), "said once");
+  await waitUntil(() => shown() === "↓ failed", "a failed download shows failed");
+  await waitUntil(() => region.said.join(" ").includes("download failed: short.bin"), "said once");
   region.stop();
   await openPicker();
   await closePicker();
-  await until(() => segment() === null, "the picker has shown it: the segment goes");
+  await waitUntil(() => segment() === null, "the picker has shown it: the segment goes");
   await clean();
 });
 
@@ -282,12 +273,12 @@ add_task(async function test_a_private_window_counts_only_its_private_downloads(
   });
   await list.add(download);
   const done = download.start();
-  await until(() => seg(priv) === "↓ 50%", "the private window shows its private download");
+  await waitUntil(() => seg(priv) === "↓ 50%", "the private window shows its private download");
   // The normal window may still say `↓ done` for an earlier download, never this one's progress.
   Assert.ok(!seg(window)?.includes("%"), "a normal window never counts a private download");
 
   const normal = await held("public.bin");
-  await until(() => seg(window) === "↓ 50%", "the normal window shows its own download");
+  await waitUntil(() => seg(window) === "↓ 50%", "the normal window shows its own download");
   Assert.equal(seg(priv), "↓ 50%", "the private window does not count the normal download");
 
   await release();
@@ -313,15 +304,15 @@ add_task(async function test_state_reports_the_segment_as_drawn() {
   await clean();
   await openPicker();
   await closePicker();
-  await until(() => segment() === null, "no segment");
+  await waitUntil(() => segment() === null, "no segment");
   Assert.strictEqual(state().downloads, null, "none drawn: null");
 
   const one = await held("state.bin");
-  await until(() => shown() === "↓ 50%", "one download at half way");
+  await waitUntil(() => shown() === "↓ 50%", "one download at half way");
   Assert.equal(state().downloads, "progress", "in progress, never its percentage");
   await release();
   await one.done;
-  await until(() => shown() === "↓ done", "then done");
+  await waitUntil(() => shown() === "↓ done", "then done");
   Assert.equal(state().downloads, "done", "done, as drawn");
 
   const list = await Downloads.getList(Downloads.PUBLIC);
@@ -331,11 +322,11 @@ add_task(async function test_state_reports_the_segment_as_drawn() {
   });
   await list.add(bad);
   await bad.start().catch(() => {});
-  await until(() => shown() === "↓ failed", "a failed download");
+  await waitUntil(() => shown() === "↓ failed", "a failed download");
   Assert.equal(state().downloads, "failed", "failed, as drawn");
   await openPicker();
   await closePicker();
-  await until(() => segment() === null, "the picker has shown it: the segment goes");
+  await waitUntil(() => segment() === null, "the picker has shown it: the segment goes");
   Assert.strictEqual(state().downloads, null, "and null again");
 
   // A private window draws its own downloads; the socket never hears of them.
@@ -347,7 +338,7 @@ add_task(async function test_state_reports_the_segment_as_drawn() {
   });
   await privList.add(download);
   const done = download.start();
-  await until(
+  await waitUntil(
     () =>
       priv.document.querySelector('#vimma-statusbar [data-segment="downloads"] [aria-hidden]')
         ?.textContent === "↓ 50%",
@@ -359,7 +350,7 @@ add_task(async function test_state_reports_the_segment_as_drawn() {
   // Back in the normal window, with the private download still running: state reports what
   // this window draws, never the private window's progress.
   await SimpleTest.promiseFocus(window);
-  await until(() => !state().private, "state reads the normal window again");
+  await waitUntil(() => !state().private, "state reads the normal window again");
   Assert.notEqual(state().downloads, "progress", "the private download is not counted here");
   Assert.strictEqual(state().downloads, null, "this window draws no segment");
   Assert.strictEqual(segment(), null, "sanity: nor does its status bar");
@@ -414,7 +405,7 @@ async function clickDownload(url) {
 
 add_task(async function test_starting_a_download_opens_no_panel_and_keeps_the_toolbar_hidden() {
   await SpecialPowers.pushPrefEnv({ set: [["vimma.ui.toolbar.hidden", true]] });
-  await until(() => document.documentElement.hasAttribute(HIDDEN), "the toolbar is hidden");
+  await waitUntil(() => document.documentElement.hasAttribute(HIDDEN), "the toolbar is hidden");
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   const download = await clickDownload(`${SJS}?now&name=plain.bin`);
   await download.whenSucceeded();
@@ -438,13 +429,13 @@ add_task(async function test_a_blocked_download_still_opens_firefoxs_panel() {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, PAGE);
   // An http: file from an https: page is blocked as Insecure (dom.block_download_insecure).
   const download = await clickDownload(`${SJS.replace("https://", "http://")}?now&name=bad.bin`);
-  await until(() => !!download.error, "the download is blocked");
+  await waitUntil(() => !!download.error, "the download is blocked");
   Assert.equal(download.error?.reputationCheckVerdict, "Insecure", "blocked as Insecure");
-  await until(() => DownloadsPanel.isPanelShowing, "Firefox's panel opens as its warning");
+  await waitUntil(() => DownloadsPanel.isPanelShowing, "Firefox's panel opens as its warning");
   const hidden = BrowserTestUtils.waitForEvent(DownloadsPanel.panel, "popuphidden");
   DownloadsPanel.hidePanel();
   await hidden;
-  await until(() => shown() === "↓ blocked", "the status bar says blocked");
+  await waitUntil(() => shown() === "↓ blocked", "the status bar says blocked");
   Assert.equal(
     segment()?.querySelector(".vimma-sb-sr")?.textContent,
     "download blocked",
@@ -473,7 +464,7 @@ add_task(async function test_ctrl_b_d_opens_the_picker_and_esc_closes_it() {
   await TestUtils.waitForTick();
   Assert.ok(isOpen(), "a second ctrl+b d does not close it");
   EventUtils.synthesizeKey("q");
-  await until(() => !isOpen(), "q closes it");
+  await waitUntil(() => !isOpen(), "q closes it");
   await openPicker();
   await closePicker();
   BrowserTestUtils.removeTab(tab);
@@ -492,7 +483,7 @@ add_task(async function test_the_picker_is_on_by_default_in_help_and_the_command
   // ui/help-overlay.mts makes it a <dialog>.
   const help = () =>
     /** @type {HTMLDialogElement | null} */ (document.getElementById("vimma-help"));
-  await until(() => !!help()?.open, "the help overlay opens");
+  await waitUntil(() => !!help()?.open, "the help overlay opens");
   const listed = (/** @type {string} */ name) =>
     BrowserTestUtils.isVisible(
       /** @type {Element} */ (help()?.querySelector(`[data-action="${name}"]`)),
@@ -500,12 +491,10 @@ add_task(async function test_the_picker_is_on_by_default_in_help_and_the_command
   Assert.ok(listed("downloads_picker"), "the downloads_picker row");
   Assert.ok(listed("downloads"), "and the Library's row");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !help()?.open, "the help overlay closes");
+  await waitUntil(() => !help()?.open, "the help overlay closes");
   // `:downloads` opens it too.
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString("downloads");
-  EventUtils.synthesizeKey("KEY_Enter");
-  await until(isOpen, ":downloads opens the picker");
+  await runCommandLine("downloads");
+  await waitUntil(isOpen, ":downloads opens the picker");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -521,14 +510,14 @@ add_task(async function test_lists_session_then_history_newest_first() {
   });
   await list.add(old);
   await old.start();
-  await until(() => old.succeeded, "old.bin finished");
+  await waitUntil(() => old.succeeded, "old.bin finished");
   await list.remove(old);
   // Start times after old.bin's Places visit, which is only milliseconds old here.
   await finished("middle.bin", { startTime: new Date(Date.now() + 1000) });
   await finished("new.bin", { startTime: new Date(Date.now() + 2000) });
   const running = await held("running.bin");
   await openPicker();
-  await until(() => titles().length === 4, "four rows");
+  await waitUntil(() => titles().length === 4, "four rows");
   Assert.deepEqual(
     titles(),
     ["running.bin", "new.bin", "middle.bin", "old.bin"],
@@ -557,11 +546,11 @@ add_task(async function test_progress_updates_live_and_the_highlight_stays() {
   await openPicker();
   await highlight("done.bin");
   const two = await held("second.bin");
-  await until(() => titles().length === 3, "a new download is listed while open");
+  await waitUntil(() => titles().length === 3, "a new download is listed while open");
   Assert.equal(selectedTitle(), "done.bin", "the highlight stays on its download");
   await release();
   await Promise.all([one.done, two.done]);
-  await until(
+  await waitUntil(
     () => rows().every((r) => cell(r, "index") === "done"),
     "progress and the end state update in place",
   );
@@ -576,12 +565,12 @@ add_task(async function test_enter_and_o_open_through_launchDownload() {
   const file = await finished("open-me.bin");
   await openPicker();
   EventUtils.synthesizeKey("o");
-  await until(() => calls.length === 1, "o reaches launchFile");
+  await waitUntil(() => calls.length === 1, "o reaches launchFile");
   Assert.deepEqual([calls[0].op, calls[0].path], ["launch", file.target.path]);
   Assert.ok(!isOpen(), "the picker closes for the file");
   await openPicker();
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => calls.length === 2, "Enter opens a finished download too");
+  await waitUntil(() => calls.length === 2, "Enter opens a finished download too");
   Assert.equal(calls[1].path, file.target.path);
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -593,7 +582,7 @@ add_task(async function test_an_executable_asks_firefoxs_prompt_first() {
   await IOUtils.setPermissions(file.target.path, 0o755);
   await openPicker();
   EventUtils.synthesizeKey("o");
-  await until(() => calls.length === 1, "o asks first");
+  await waitUntil(() => calls.length === 1, "o asks first");
   Assert.deepEqual(
     calls,
     [{ op: "confirm", path: file.target.path }],
@@ -627,7 +616,7 @@ add_task(async function test_a_pdf_opens_in_a_tab_and_O_uses_the_system_app() {
   await focusContent(tab.linkedBrowser);
   await openPicker();
   EventUtils.synthesizeKey("O", { shiftKey: true });
-  await until(() => calls.length === 1, "shift+o opens it in the system's app");
+  await waitUntil(() => calls.length === 1, "shift+o opens it in the system's app");
   Assert.deepEqual(calls[0], { op: "launch", path: pdf.target.path, system: true });
   // shift+o is only for a file Firefox shows itself.
   await finished("plain.bin");
@@ -635,7 +624,7 @@ add_task(async function test_a_pdf_opens_in_a_tab_and_O_uses_the_system_app() {
   await openPicker();
   await highlight("plain.bin");
   EventUtils.synthesizeKey("O", { shiftKey: true });
-  await until(() => noticeText().includes("o opens it"), "says why");
+  await waitUntil(() => shownNoticeText().includes("o opens it"), "says why");
   Assert.equal(calls.length, 1, "and opens nothing");
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -661,7 +650,7 @@ add_task(async function test_o_on_another_workspaces_pdf_switches_to_it() {
     EventUtils.synthesizeKey("o");
     const pdfTab = await opened;
     Assert.equal(pdfTab.userContextId, work.userContextId, "in the download's container");
-    await until(
+    await waitUntil(
       () => WindowWorkspaces.get(window)?.status()?.name === "dlwork",
       "Vimma switches to that workspace",
     );
@@ -684,11 +673,11 @@ add_task(async function test_s_shows_the_file_in_its_folder() {
   const file = await finished("show-me.bin");
   await openPicker();
   EventUtils.synthesizeKey("s");
-  await until(() => calls.length === 1, "s reaches showContainingDirectory");
+  await waitUntil(() => calls.length === 1, "s reaches showContainingDirectory");
   Assert.deepEqual(calls[0], { op: "show", path: file.target.path });
   // macOS confirms with Finder; elsewhere Vimma only asked the file manager (decision 15).
   const said = AppConstants.platform === "macosx" ? "shown in Finder" : "file manager";
-  await until(() => noticeText().includes(said), "says what it asked");
+  await waitUntil(() => shownNoticeText().includes(said), "says what it asked");
   Assert.ok(isOpen(), "the picker stays open");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
@@ -715,12 +704,12 @@ add_task(async function test_pause_resume_and_retry() {
   await openPicker();
   await highlight("pause-me.bin");
   EventUtils.synthesizeKey("p");
-  await until(() => one.download.stopped && one.download.hasPartialData, "p pauses it");
-  await until(() => cell(rows()[0], "index") === "paused", "the row says paused");
+  await waitUntil(() => one.download.stopped && one.download.hasPartialData, "p pauses it");
+  await waitUntil(() => cell(rows()[0], "index") === "paused", "the row says paused");
   Assert.ok(await IOUtils.exists(`${one.download.target.path}.part`), "its partial file stays");
   // Enter on a paused download resumes it, from where it stopped.
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => one.download.succeeded, "Enter resumes it, and it finishes");
+  await waitUntil(() => one.download.succeeded, "Enter resumes it, and it finishes");
   Assert.equal((await IOUtils.stat(one.download.target.path)).size, 20000, "all of the file");
   Assert.ok(isOpen(), "the picker stays open");
   await closePicker();
@@ -737,10 +726,10 @@ add_task(async function test_pause_resume_and_retry() {
   await openPicker();
   await highlight("retry-me.bin");
   EventUtils.synthesizeKey("r");
-  await until(() => failing.succeeded, "r retries it");
+  await waitUntil(() => failing.succeeded, "r retries it");
   // A finished download has nothing to pause: the key says why.
   EventUtils.synthesizeKey("p");
-  await until(() => noticeText().includes("cannot pause"), "p on a finished one says why");
+  await waitUntil(() => shownNoticeText().includes("cannot pause"), "p on a finished one says why");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -753,22 +742,22 @@ add_task(async function test_cancel_asks_and_removes_the_partial_file() {
   await openPicker();
   await highlight("cancel-me.bin");
   EventUtils.synthesizeKey("c");
-  await until(promptOpen, "c asks first");
+  await waitUntil(promptOpen, "c asks first");
   Assert.ok(!isOpen(), "with the picker closed");
-  Assert.equal(promptText(), 'cancel "cancel-me.bin" and remove its partial file? (y/N) ');
+  Assert.equal(shownPromptText(), 'cancel "cancel-me.bin" and remove its partial file? (y/N)');
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n answers no");
+  await waitUntil(() => !promptOpen(), "n answers no");
   Assert.ok(!one.download.stopped, "and the download runs on");
   await openPicker();
   await highlight("cancel-me.bin");
   EventUtils.synthesizeKey("c");
-  await until(promptOpen, "c asks again");
+  await waitUntil(promptOpen, "c asks again");
   EventUtils.synthesizeKey("y");
-  await until(
+  await waitUntil(
     () => one.download.canceled && !one.download.hasPartialData,
     "y cancels it and removes its partial data",
   );
-  await until(() => noticeText().includes("canceled"), "the notice says so");
+  await waitUntil(() => shownNoticeText().includes("canceled"), "the notice says so");
   Assert.ok(!(await IOUtils.exists(part)), "the .part file is gone");
   await openPicker();
   Assert.equal(cell(rows()[0], "index"), "canceled", "the row says canceled");
@@ -784,7 +773,7 @@ add_task(async function test_d_removes_the_entry_and_keeps_the_file() {
   await openPicker();
   await highlight("remove-me.bin");
   EventUtils.synthesizeKey("d");
-  await until(() => !titles().includes("remove-me.bin"), "d removes the row at once");
+  await waitUntil(() => !titles().includes("remove-me.bin"), "d removes the row at once");
   Assert.ok(!promptOpen(), "with no question");
   Assert.ok(isOpen(), "and the picker stays open");
   Assert.deepEqual(titles(), ["keep-me.bin"], "the other download stays");
@@ -793,12 +782,15 @@ add_task(async function test_d_removes_the_entry_and_keeps_the_file() {
   Assert.ok(!(await list.getAll()).includes(gone), "and the download left Firefox's list");
   // A running download is not removed by mistake.
   const one = await held("running.bin");
-  await until(() => titles().includes("running.bin"), "the running one is listed");
+  await waitUntil(() => titles().includes("running.bin"), "the running one is listed");
   // It heads the active section, above the highlight.
   EventUtils.synthesizeKey("k");
   await highlight("running.bin");
   EventUtils.synthesizeKey("d");
-  await until(() => noticeText().includes("still downloading"), "d on a running one says why");
+  await waitUntil(
+    () => shownNoticeText().includes("still downloading"),
+    "d on a running one says why",
+  );
   await closePicker();
   await release();
   await one.done;
@@ -812,20 +804,20 @@ add_task(async function test_D_asks_and_deletes_the_file() {
   await openPicker();
   await highlight("delete-me.bin");
   EventUtils.synthesizeKey("D", { shiftKey: true });
-  await until(promptOpen, "shift+d asks first");
+  await waitUntil(promptOpen, "shift+d asks first");
   Assert.ok(!isOpen(), "with the picker closed");
-  Assert.equal(promptText(), 'delete "delete-me.bin" from disk? (y/N) ');
+  Assert.equal(shownPromptText(), 'delete "delete-me.bin" from disk? (y/N)');
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !promptOpen(), "Esc answers no");
+  await waitUntil(() => !promptOpen(), "Esc answers no");
   Assert.ok(await IOUtils.exists(file.target.path), "and the file stays");
   await openPicker();
   await highlight("delete-me.bin");
   EventUtils.synthesizeKey("D", { shiftKey: true });
-  await until(promptOpen, "shift+d asks again");
+  await waitUntil(promptOpen, "shift+d asks again");
   EventUtils.synthesizeKey("y");
-  await until(() => file.deleted, "y deletes the file");
+  await waitUntil(() => file.deleted, "y deletes the file");
   Assert.ok(!(await IOUtils.exists(file.target.path)), "it is gone from disk");
-  await until(() => noticeText().includes("deleted"), "the notice says so");
+  await waitUntil(() => shownNoticeText().includes("deleted"), "the notice says so");
   Assert.deepEqual(calls, [], "nothing reached the OS");
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -837,13 +829,17 @@ add_task(async function test_the_y_answer_goes_to_the_question_never_to_the_pick
   await openPicker();
   await highlight("answer-me.bin");
   EventUtils.synthesizeKey("D", { shiftKey: true });
-  await until(promptOpen, "shift+d asks");
+  await waitUntil(promptOpen, "shift+d asks");
   Assert.ok(!isOpen(), "the picker is closed before the question shows");
   // In the picker `y` would copy the link; here it is the answer.
   EventUtils.synthesizeKey("y");
-  await until(() => file.deleted, "the y reached the question");
+  await waitUntil(() => file.deleted, "the y reached the question");
   Assert.ok(!isOpen(), "and the picker did not come back");
-  Assert.ok(!noticeText().includes("copied"), "nothing was copied");
+  // The notice shown or hidden: a "copied" notice hidden already still counts.
+  Assert.ok(
+    !document.getElementById("vimma-notice")?.textContent?.includes("copied"),
+    "nothing was copied",
+  );
   BrowserTestUtils.removeTab(tab);
   await clean();
 });
@@ -854,12 +850,12 @@ add_task(async function test_an_answer_does_nothing_if_the_download_changed() {
   await openPicker();
   await highlight("changes.bin");
   EventUtils.synthesizeKey("c");
-  await until(promptOpen, "c asks");
+  await waitUntil(promptOpen, "c asks");
   // It finishes while the question is open: the yes was for a running download.
   await release();
   await one.done;
   EventUtils.synthesizeKey("y");
-  await until(() => noticeText().includes("changed"), "the notice says it changed");
+  await waitUntil(() => shownNoticeText().includes("changed"), "the notice says it changed");
   Assert.ok(one.download.succeeded && !one.download.canceled, "the download was not canceled");
   Assert.ok(await IOUtils.exists(one.download.target.path), "and its file stays");
   // Removed elsewhere while asked: nothing is deleted either.
@@ -867,24 +863,26 @@ add_task(async function test_an_answer_does_nothing_if_the_download_changed() {
   await openPicker();
   await highlight("removed-elsewhere.bin");
   EventUtils.synthesizeKey("D", { shiftKey: true });
-  await until(promptOpen, "shift+d asks");
+  await waitUntil(promptOpen, "shift+d asks");
   const list = await Downloads.getList(Downloads.PUBLIC);
   await list.remove(file);
   await PlacesUtils.history.clear();
+  // The answer before said "changed" too.
+  vimmaStateOf(window).notice.hide();
   EventUtils.synthesizeKey("y");
-  await until(() => noticeText().includes("changed"), "the notice says it changed");
+  await waitUntil(() => shownNoticeText().includes("changed"), "the notice says it changed");
   Assert.ok(await IOUtils.exists(file.target.path), "the file stays");
   // Its file deleted outside Firefox while asked: the answer finds it changed.
   const outside = await finished("deleted-outside.bin");
   await openPicker();
   await highlight("deleted-outside.bin");
   EventUtils.synthesizeKey("D", { shiftKey: true });
-  await until(promptOpen, "shift+d asks");
+  await waitUntil(promptOpen, "shift+d asks");
   await IOUtils.remove(outside.target.path);
-  const said = noticeText();
+  vimmaStateOf(window).notice.hide();
   EventUtils.synthesizeKey("y");
-  await until(
-    () => noticeText() !== said && noticeText().includes("changed"),
+  await waitUntil(
+    () => shownNoticeText().includes("changed"),
     "a file gone while asked counts as a change",
   );
   Assert.ok(!outside.deleted, "nothing was deleted");
@@ -980,12 +978,12 @@ add_task(async function test_a_private_window_lists_only_private_downloads() {
   EventUtils.synthesizeKey("d", {}, priv);
   const privPicker = () =>
     /** @type {HTMLDialogElement | null} */ (priv.document.getElementById(PICKER_ID));
-  await until(() => !!privPicker()?.open, "the private window's picker");
+  await waitUntil(() => !!privPicker()?.open, "the private window's picker");
   const privTitles = () =>
     [...(privPicker()?.querySelectorAll("[role=option] .vimma-picker-title") ?? [])].map(
       (t) => t.textContent,
     );
-  await until(() => privTitles().length === 1, "one row");
+  await waitUntil(() => privTitles().length === 1, "one row");
   Assert.deepEqual(privTitles(), ["private.bin"], "a private window lists only its own");
   await BrowserTestUtils.closeWindow(priv);
 
@@ -1007,11 +1005,11 @@ add_task(async function test_the_picker_never_opens_an_agent_download() {
   await openPicker();
   Assert.ok(cell(rows()[0], "host").includes("◇ agent"), "the row carries the agent glyph");
   EventUtils.synthesizeKey("o");
-  await until(() => noticeText().includes("never opened by Vimma"), "o says why");
+  await waitUntil(() => shownNoticeText().includes("never opened by Vimma"), "o says why");
   EventUtils.synthesizeKey("KEY_Enter");
   EventUtils.synthesizeKey("O", { shiftKey: true });
   EventUtils.synthesizeKey("u");
-  await until(() => noticeText().includes("page is never opened"), "u says why");
+  await waitUntil(() => shownNoticeText().includes("page is never opened"), "u says why");
   Assert.ok(isOpen(), "the picker stays open");
   Assert.deepEqual(calls, [], "nothing reached the OS");
   Assert.equal(gBrowser.selectedTab, tab, "no page was opened");
@@ -1072,17 +1070,17 @@ add_task(async function test_enter_on_a_blocked_download_says_why_and_the_keys()
   const download = await blockedDownload("uncommon.bin");
   // Blocked after its transfer: Firefox sends `finish`, not `error`, so no panel; the status bar
   // is its warning (decision 10).
-  await until(() => shown() === "↓ blocked", "the status bar says blocked");
+  await waitUntil(() => shown() === "↓ blocked", "the status bar says blocked");
   Assert.ok(!DownloadsPanel.isPanelShowing, "and Firefox's panel stays shut");
   await openPicker();
   await highlight("uncommon.bin");
   Assert.equal(cell(rows()[0], "index"), "blocked", "listed as blocked");
   Assert.deepEqual(headings(), ["Active · 1"], "under active while its data is kept");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().startsWith("blocked: "), "Enter says why");
+  await waitUntil(() => shownNoticeText().startsWith("blocked: "), "Enter says why");
   Assert.ok(
-    noticeText().endsWith("! allow or remove · d remove · shift+d delete"),
-    `and the keys that apply: ${noticeText()}`,
+    shownNoticeText().endsWith("! allow or remove · d remove · shift+d delete"),
+    `and the keys that apply: ${shownNoticeText()}`,
   );
   Assert.ok(isOpen(), "the picker stays open");
   Assert.ok(download.hasBlockedData && !download.succeeded, "Enter never unblocks");
@@ -1102,7 +1100,7 @@ add_task(async function test_a_blocked_download_unblocks_only_through_firefoxs_d
   let dialog = await shown;
   Assert.ok(!isOpen(), "the picker closed before Firefox's dialog");
   EventUtils.synthesizeKey("KEY_Escape", {}, dialog);
-  await until(() => dialog.closed, "Esc closes the dialog");
+  await waitUntil(() => dialog.closed, "Esc closes the dialog");
   await TestUtils.waitForTick();
   Assert.ok(download.hasBlockedData && !download.succeeded, "Esc keeps it blocked");
   Assert.ok(await IOUtils.exists(partOf(download)), "and its data");
@@ -1124,7 +1122,7 @@ add_task(async function test_a_blocked_download_unblocks_only_through_firefoxs_d
   await download.whenSucceeded();
   Assert.ok(download.succeeded, "allowed, the download is done");
   Assert.ok(await IOUtils.exists(download.target.path), "its file is in place");
-  await until(() => noticeText().includes("allowed"), "the notice says so");
+  await waitUntil(() => shownNoticeText().includes("allowed"), "the notice says so");
   Assert.deepEqual(calls, [], "nothing was opened or reached the OS");
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -1140,7 +1138,7 @@ add_task(async function test_enter_in_firefoxs_unblock_dialog_never_reaches_the_
   const dialog = await shown;
   // The chooseUnblock dialog's default button removes the file (decision 7).
   EventUtils.synthesizeKey("KEY_Enter", {}, dialog);
-  await until(() => download.deleted, "Enter removes the blocked file");
+  await waitUntil(() => download.deleted, "Enter removes the blocked file");
   Assert.ok(!download.hasBlockedData && !download.succeeded, "nothing was allowed");
   Assert.ok(!(await IOUtils.exists(partOf(download))), "its data is gone");
   Assert.ok(!isOpen(), "the picker did not come back");
@@ -1156,11 +1154,11 @@ add_task(async function test_no_unblock_when_allowOverride_is_false() {
   await openPicker();
   await highlight("no-override.bin");
   EventUtils.synthesizeKey("!", { shiftKey: true });
-  await until(() => noticeText().includes("allowOverride"), "! says why");
+  await waitUntil(() => shownNoticeText().includes("allowOverride"), "! says why");
   Assert.ok(isOpen(), "no dialog: the picker stays open");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText().startsWith("blocked: "), "Enter says why");
-  Assert.ok(!noticeText().includes("allow or remove"), "and names no !");
+  await waitUntil(() => shownNoticeText().startsWith("blocked: "), "Enter says why");
+  Assert.ok(!shownNoticeText().includes("allow or remove"), "and names no !");
   Assert.ok(download.hasBlockedData, "still blocked");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
@@ -1175,11 +1173,11 @@ add_task(async function test_a_malware_verdict_can_only_be_removed() {
   await openPicker();
   await highlight("malware.bin");
   EventUtils.synthesizeKey("!", { shiftKey: true });
-  await until(() => noticeText().includes("can only be removed"), "! says why");
+  await waitUntil(() => shownNoticeText().includes("can only be removed"), "! says why");
   Assert.ok(isOpen(), "no dialog: the picker stays open");
   EventUtils.synthesizeKey("d");
-  await until(() => !titles().includes("malware.bin"), "d removes it");
-  await until(() => download.deleted, "with its blocked data");
+  await waitUntil(() => !titles().includes("malware.bin"), "d removes it");
+  await waitUntil(() => download.deleted, "with its blocked data");
   Assert.ok(!(await IOUtils.exists(partOf(download))), "the data is gone from disk");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
@@ -1192,11 +1190,11 @@ add_task(async function test_d_on_a_blocked_download_deletes_its_data() {
   await openPicker();
   await highlight("remove-blocked.bin");
   EventUtils.synthesizeKey("d");
-  await until(() => !titles().includes("remove-blocked.bin"), "d removes the row");
-  await until(() => download.deleted && !download.hasBlockedData, "and confirms the block");
+  await waitUntil(() => !titles().includes("remove-blocked.bin"), "d removes the row");
+  await waitUntil(() => download.deleted && !download.hasBlockedData, "and confirms the block");
   Assert.ok(!(await IOUtils.exists(partOf(download))), "its data is gone");
   Assert.ok(!promptOpen(), "with no question, as Firefox's remove");
-  await until(() => noticeText().includes("and its blocked data"), "the notice says so");
+  await waitUntil(() => shownNoticeText().includes("and its blocked data"), "the notice says so");
   await closePicker();
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -1208,12 +1206,12 @@ add_task(async function test_D_on_a_blocked_download_confirms_the_block() {
   await openPicker();
   await highlight("delete-blocked.bin");
   EventUtils.synthesizeKey("D", { shiftKey: true });
-  await until(promptOpen, "shift+d asks");
+  await waitUntil(promptOpen, "shift+d asks");
   EventUtils.synthesizeKey("y");
-  await until(() => download.deleted && !download.hasBlockedData, "y confirms the block");
+  await waitUntil(() => download.deleted && !download.hasBlockedData, "y confirms the block");
   Assert.ok(!(await IOUtils.exists(partOf(download))), "its data is gone");
   Assert.ok(!download.succeeded, "and nothing was allowed");
-  await until(() => noticeText().includes("deleted"), "the notice says so");
+  await waitUntil(() => shownNoticeText().includes("deleted"), "the notice says so");
   BrowserTestUtils.removeTab(tab);
   await clean();
 
@@ -1227,8 +1225,8 @@ add_task(async function test_D_on_a_blocked_download_confirms_the_block() {
   });
   const page = await pageTab();
   const insecure = await clickDownload(`${SJS.replace("https://", "http://")}?now&name=http.bin`);
-  await until(() => insecure.hasBlockedData, "blocked as Insecure");
-  await until(() => DownloadsPanel.isPanelShowing, "Firefox's panel opens as its warning");
+  await waitUntil(() => insecure.hasBlockedData, "blocked as Insecure");
+  await waitUntil(() => DownloadsPanel.isPanelShowing, "Firefox's panel opens as its warning");
   const hidden = BrowserTestUtils.waitForEvent(DownloadsPanel.panel, "popuphidden");
   DownloadsPanel.hidePanel();
   await hidden;
@@ -1236,9 +1234,9 @@ add_task(async function test_D_on_a_blocked_download_confirms_the_block() {
   await openPicker();
   await highlight("http.bin");
   EventUtils.synthesizeKey("D", { shiftKey: true });
-  await until(promptOpen, "shift+d asks");
+  await waitUntil(promptOpen, "shift+d asks");
   EventUtils.synthesizeKey("y");
-  await until(() => insecure.deleted && !insecure.hasBlockedData, "y confirms the block");
+  await waitUntil(() => insecure.deleted && !insecure.hasBlockedData, "y confirms the block");
   Assert.ok(!insecure.succeeded, "and nothing was allowed");
   BrowserTestUtils.removeTab(page);
   await SpecialPowers.popPrefEnv();
@@ -1256,13 +1254,13 @@ add_task(
     await openPicker();
     await highlight("scanned.bin");
     EventUtils.synthesizeKey("!", { shiftKey: true });
-    await until(() => noticeText().includes("nothing blocked to allow"), "! says why");
+    await waitUntil(() => shownNoticeText().includes("nothing blocked to allow"), "! says why");
     EventUtils.synthesizeKey("d");
-    await until(() => noticeText().includes("scanner keeps"), "d says why");
+    await waitUntil(() => shownNoticeText().includes("scanner keeps"), "d says why");
     EventUtils.synthesizeKey("D", { shiftKey: true });
     await TestUtils.waitForTick();
     Assert.ok(!promptOpen(), "shift+d asks nothing");
-    Assert.ok(noticeText().includes("scanner keeps"), "and says why");
+    Assert.ok(shownNoticeText().includes("scanner keeps"), "and says why");
     Assert.ok(isOpen(), "the picker stays open");
     Assert.deepEqual(titles(), ["scanned.bin"], "the row stays");
     const list = await Downloads.getList(Downloads.ALL);
@@ -1283,13 +1281,13 @@ add_task(async function test_spam_blocks_are_not_listed() {
     `${DIR}spam.bin`,
   );
   const spam = DownloadIntegration.downloadSpamProtection;
-  await until(() => DownloadsPanel.isPanelShowing, "Firefox's panel shows the spam block");
+  await waitUntil(() => DownloadsPanel.isPanelShowing, "Firefox's panel shows the spam block");
   const hidden = BrowserTestUtils.waitForEvent(DownloadsPanel.panel, "popuphidden");
   DownloadsPanel.hidePanel();
   await hidden;
   await focusContent(tab.linkedBrowser);
   await openPicker();
-  await until(() => titles().length > 0, "the picker lists its rows");
+  await waitUntil(() => titles().length > 0, "the picker lists its rows");
   Assert.deepEqual(titles(), ["real.bin"], "the spam block is not listed");
   await closePicker();
   spam.removeDownloadSpamForWindow(`${DIR}spam.bin`, window);

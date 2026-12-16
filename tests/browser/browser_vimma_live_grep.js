@@ -9,13 +9,13 @@
 
 "use strict";
 
-/* global focusContent, contextOf, windowGlobalOf -- from head.js */
+/* global focusContent, contextOf, windowGlobalOf, waitUntil, shownNoticeText -- from head.js */
 /* global docShell -- in SpecialPowers.spawn's content task scope */
 /* global VimmaHost, PaneViews, leaves, PAGE -- from head_vimma_grep.js */
 /* global OTHER_SITE, OTHER_WS, def, ww, isOpen, rows -- from head_vimma_grep.js */
 /* global textOf, texts, selectedRow, countText, flagsText -- from head_vimma_grep.js */
-/* global noticeText, scopeTitle, closedTitle, closeTitled -- from head_vimma_grep.js */
-/* global closeWindowTitled, ctrlS, until, openFixture, reset -- from head_vimma_grep.js */
+/* global scopeTitle, closedTitle, closeTitled -- from head_vimma_grep.js */
+/* global closeWindowTitled, ctrlS, openFixture, reset -- from head_vimma_grep.js */
 /* global openGrep, type, clearQuery, resultsSettle -- from head_vimma_grep.js */
 /* global setupSecondWorkspace, shownDialog -- from head_vimma_grep.js */
 
@@ -92,8 +92,8 @@ add_task(async function lists_matches_in_tab_order_best_at_the_prompt_and_cycles
   Assert.equal(scopeTitle(), "Scope: all windows · ctrl+s", "all windows: this one alone here");
 
   EventUtils.synthesizeKey("s", { ctrlKey: true });
-  await until(() => scopeTitle() === "Scope: all windows + closed · ctrl+s", "and closed");
-  await until(() => !shownDialog().hasAttribute("busy"), "settled");
+  await waitUntil(() => scopeTitle() === "Scope: all windows + closed · ctrl+s", "and closed");
+  await waitUntil(() => !shownDialog().hasAttribute("busy"), "settled");
 
   EventUtils.synthesizeKey("s", { ctrlKey: true });
   await resultsSettle(4);
@@ -124,8 +124,8 @@ add_task(async function enter_selects_the_tab_and_the_match_in_the_middle_in_nor
   EventUtils.synthesizeKey("KEY_ArrowUp");
   EventUtils.synthesizeKey("KEY_ArrowUp");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "Enter closes the picker");
-  await until(() => gBrowser.selectedTab === b, "and selects the tab");
+  await waitUntil(() => !isOpen(), "Enter closes the picker");
+  await waitUntil(() => gBrowser.selectedTab === b, "and selects the tab");
   const where = await SpecialPowers.spawn(b.linkedBrowser, [], async () => {
     await ContentTaskUtils.waitForCondition(
       () => /** @type {Selection} */ (content.getSelection()).toString() === "needle",
@@ -154,17 +154,17 @@ add_task(async function enter_selects_the_tab_and_the_match_in_the_middle_in_nor
   Assert.ok(where.attention, "shown as find shows its match");
   Assert.greater(where.top, where.height / 3, "in the middle third of the view");
   Assert.less(where.top, (where.height * 2) / 3, "in the middle third of the view");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   Assert.equal(document.activeElement, b.linkedBrowser, "the page has focus");
 
   EventUtils.synthesizeKey("v");
-  await until(() => VimmaHost.status(window).mode === "visual", "v enters copy mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "visual", "v enters copy mode");
   const kept = await SpecialPowers.spawn(b.linkedBrowser, [], () =>
     /** @type {Selection} */ (content.getSelection()).toString(),
   );
   Assert.equal(kept, "needle", "with the match selected");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "back to normal");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "back to normal");
 });
 
 add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
@@ -196,7 +196,7 @@ add_task(async function ctrl_j_and_ctrl_k_move_as_ctrl_n_and_ctrl_p_do() {
   Assert.equal(gBrowser.selectedTab, a, "nor reaches Firefox or the page");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
 });
 
 add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
@@ -209,16 +209,16 @@ add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
   type("needle");
   await resultsSettle(4);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped to the first result");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
   type("]q");
-  await until(() => gBrowser.selectedTab === b, "]q goes to the next result, in Bravo");
-  Assert.equal(noticeText(), "grep 2/4", "the notice says where in the list");
+  await waitUntil(() => gBrowser.selectedTab === b, "]q goes to the next result, in Bravo");
+  Assert.equal(shownNoticeText(), "grep 2/4", "the notice says where in the list");
   await focusContent(b.linkedBrowser);
   type("]q");
-  await until(() => noticeText() === "grep 3/4", "the next one, in the same tab");
+  await waitUntil(() => shownNoticeText() === "grep 3/4", "the next one, in the same tab");
   const second = await SpecialPowers.spawn(b.linkedBrowser, [], async () => {
     await ContentTaskUtils.waitForCondition(
       () =>
@@ -230,13 +230,13 @@ add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
   });
   Assert.equal(second, "needle", "the match is selected");
   type("]q");
-  await until(() => gBrowser.selectedTab === c, "then Charlie");
+  await waitUntil(() => gBrowser.selectedTab === c, "then Charlie");
   await focusContent(c.linkedBrowser);
   type("]q");
-  await until(() => gBrowser.selectedTab === a, "]q wraps to the first");
+  await waitUntil(() => gBrowser.selectedTab === a, "]q wraps to the first");
   await focusContent(a.linkedBrowser);
   type("[q");
-  await until(() => gBrowser.selectedTab === c, "[q wraps back to the last");
+  await waitUntil(() => gBrowser.selectedTab === c, "[q wraps back to the last");
 
   const closed = b.linkedPanel;
   BrowserTestUtils.removeTab(b);
@@ -248,12 +248,12 @@ add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
   );
   await focusContent(c.linkedBrowser);
   type("[q");
-  await until(() => gBrowser.selectedTab === a, "a closed tab's results are skipped");
+  await waitUntil(() => gBrowser.selectedTab === a, "a closed tab's results are skipped");
 
   await focusContent(a.linkedBrowser);
   type(":grep");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => isOpen(), ":grep alone reopens live grep");
+  await waitUntil(() => isOpen(), ":grep alone reopens live grep");
   Assert.equal(
     /** @type {Element} */ (shownDialog().querySelector(".vimma-grep-query")).textContent,
     "needle",
@@ -265,7 +265,7 @@ add_task(async function the_grep_list_steps_with_bracket_q_and_grep_resumes() {
 
   type(":grep charlie");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => isOpen(), ":grep text opens with that query");
+  await waitUntil(() => isOpen(), ":grep text opens with that query");
   await resultsSettle(1);
   Assert.deepEqual(texts(), ["charlie needle"], "and searches it");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -292,7 +292,7 @@ add_task(async function a_cross_site_frame_and_shadow_roots_are_searched() {
   EventUtils.synthesizeKey("KEY_ArrowUp");
   EventUtils.synthesizeKey("KEY_ArrowUp");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped");
+  await waitUntil(() => !isOpen(), "jumped");
   const frame = contextOf(tab.linkedBrowser).children[0];
   const inFrame = await SpecialPowers.spawn(frame, [], async () => {
     await ContentTaskUtils.waitForCondition(
@@ -308,7 +308,7 @@ add_task(async function a_cross_site_frame_and_shadow_roots_are_searched() {
   type("closed shadow");
   await resultsSettle(1);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped into the closed shadow root");
+  await waitUntil(() => !isOpen(), "jumped into the closed shadow root");
   const inShadow = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
     await ContentTaskUtils.waitForCondition(
       () => /** @type {Selection} */ (content.getSelection()).rangeCount > 0,
@@ -356,7 +356,7 @@ add_task(async function a_lazy_tab_is_listed_not_loaded_and_enter_selects_it() {
     lazyTabTitle: "Lazy one",
     userContextId: here.userContextId,
   });
-  await until(() => !lazy.linkedPanel, "a lazy tab");
+  await waitUntil(() => !lazy.linkedPanel, "a lazy tab");
   Assert.equal(gBrowser.selectedTab, here, "sanity: the loaded tab is selected");
   await openGrep();
   type("needle");
@@ -372,7 +372,7 @@ add_task(async function a_lazy_tab_is_listed_not_loaded_and_enter_selects_it() {
   type("gg");
   Assert.equal(selectedRow()?.id, /** @type {Element} */ (rows().at(-1)).id, "gg goes to the top");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => gBrowser.selectedTab === lazy, "Enter selects it");
+  await waitUntil(() => gBrowser.selectedTab === lazy, "Enter selects it");
 });
 
 add_task(async function a_changed_page_takes_the_remaining_match_or_says_it_is_gone() {
@@ -385,7 +385,7 @@ add_task(async function a_changed_page_takes_the_remaining_match_or_says_it_is_g
     /** @type {HTMLElement} */ (content.document.querySelector("p")).remove();
   });
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped");
+  await waitUntil(() => !isOpen(), "jumped");
   const line = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
     await ContentTaskUtils.waitForCondition(
       () => /** @type {Selection} */ (content.getSelection()).toString() === "needle",
@@ -403,7 +403,7 @@ add_task(async function a_changed_page_takes_the_remaining_match_or_says_it_is_g
     /** @type {HTMLElement} */ (content.document.querySelector("p")).textContent = "gone";
   });
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => noticeText() === "match no longer on the page", "the notice says so");
+  await waitUntil(() => shownNoticeText() === "match no longer on the page", "the notice says so");
 });
 
 add_task(async function enter_on_a_tab_in_a_split_focuses_its_pane() {
@@ -414,12 +414,12 @@ add_task(async function enter_on_a_tab_in_a_split_focuses_its_pane() {
   const view = /** @type {PaneView} */ (PaneViews.get(window));
   Assert.ok(view.split("vertical", { tab: b }).ok, "split a | b");
   view.focus("left");
-  await until(() => gBrowser.selectedTab === a, "the left pane has focus");
+  await waitUntil(() => gBrowser.selectedTab === a, "the left pane has focus");
   await openGrep();
   type("right needle");
   await resultsSettle(1);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => gBrowser.selectedTab === b, "the right tab is selected");
+  await waitUntil(() => gBrowser.selectedTab === b, "the right tab is selected");
   const focused = leaves(/** @type {Panes} */ (view.panes)).find(
     (l) => l.pane === /** @type {Panes} */ (view.panes).focus,
   )?.tab;
@@ -437,7 +437,7 @@ add_task(async function the_preview_shows_the_lines_around_and_hides_when_narrow
   const preview = /** @type {Element} */ (shownDialog().querySelector(".vimma-grep-preview"));
   Assert.equal(preview.getAttribute("role"), "region", "the preview is a region");
   Assert.equal(preview.getAttribute("aria-label"), "Grep Preview", "named Grep Preview");
-  await until(
+  await waitUntil(
     () => preview.querySelector(".vimma-grep-preview-match")?.textContent === "the needle line",
     "the matched line is highlighted",
   );
@@ -452,9 +452,9 @@ add_task(async function the_preview_shows_the_lines_around_and_hides_when_narrow
   Assert.ok(BrowserTestUtils.isVisible(preview), "shown in a wide window");
 
   shownDialog().style.width = "800px";
-  await until(() => !BrowserTestUtils.isVisible(preview), "hidden below 900 pixels");
+  await waitUntil(() => !BrowserTestUtils.isVisible(preview), "hidden below 900 pixels");
   EventUtils.synthesizeKey("u", { ctrlKey: true });
-  await until(
+  await waitUntil(
     () =>
       /** @type {Element} */ (shownDialog().querySelector(".vimma-grep-query")).textContent === "",
     "ctrl+u clears",
@@ -489,14 +489,14 @@ add_task(async function a_jump_that_ends_after_grep_reopens_keeps_the_new_search
     return show.call(session, row);
   };
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => held.length > 0, "the jump is asked");
+  await waitUntil(() => held.length > 0, "the jump is asked");
   session.ask = ask;
   await openGrep();
   type("second");
   await resultsSettle(1);
   for (const release of held) release();
   const preview = /** @type {Element} */ (shownDialog().querySelector(".vimma-grep-preview"));
-  await until(
+  await waitUntil(
     () => preview.querySelector(".vimma-grep-preview-match")?.textContent === "second line",
     "the reopened grep's match is previewed",
   );
@@ -532,8 +532,8 @@ add_task(async function a_step_that_ends_after_grep_reopens_leaves_the_new_searc
   type("needle");
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped to the first result");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
   const session = /** @type {GrepSession} */ (VimmaHost._grep(window));
@@ -553,14 +553,14 @@ add_task(async function a_step_that_ends_after_grep_reopens_leaves_the_new_searc
   };
   try {
     type("]q");
-    await until(() => held.length > 0, "the step asks Charlie's frame to select its match");
+    await waitUntil(() => held.length > 0, "the step asks Charlie's frame to select its match");
     await focusContent(c.linkedBrowser);
     type(":grep charlie");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => isOpen(), ":grep text opens with that query");
+    await waitUntil(() => isOpen(), ":grep text opens with that query");
     await resultsSettle(1);
     for (const release of held) release();
-    await until(() => jumped, "the step's jump ends");
+    await waitUntil(() => jumped, "the step's jump ends");
     // What the step sends after its jump has been sent, and answered, by the next task.
     await new Promise((r) => setTimeout(r, 0));
     await Promise.all(endedWhileOpen);
@@ -578,7 +578,7 @@ add_task(async function a_step_that_ends_after_grep_reopens_leaves_the_new_searc
   }
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   Assert.equal(await grepTextsAfterDrop(c), 0, "closing the new search ends Charlie's frame (L5)");
 });
 
@@ -594,8 +594,8 @@ add_task(async function a_step_whose_tab_switch_ends_after_the_next_step_leaves_
   type("needle");
   await resultsSettle(3);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped to the first result");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
   const session = /** @type {GrepSession} */ (VimmaHost._grep(window));
@@ -613,11 +613,11 @@ add_task(async function a_step_whose_tab_switch_ends_after_the_next_step_leaves_
   window.addEventListener("TabSwitchDone", hold, true);
   try {
     type("]q");
-    await until(() => gBrowser.selectedTab === b, "]q selects Bravo");
+    await waitUntil(() => gBrowser.selectedTab === b, "]q selects Bravo");
     await focusContent(b.linkedBrowser);
     type("]q");
-    await until(() => noticeText() === "grep 3/3", "the next one, in Bravo");
-    await until(() => jumps === 2, "both steps' jumps end");
+    await waitUntil(() => shownNoticeText() === "grep 3/3", "the next one, in Bravo");
+    await waitUntil(() => jumps === 2, "both steps' jumps end");
   } finally {
     window.removeEventListener("TabSwitchDone", hold, true);
     session.jump = jump;
@@ -627,7 +627,7 @@ add_task(async function a_step_whose_tab_switch_ends_after_the_next_step_leaves_
     return sel.anchorNode?.textContent ?? "";
   });
   Assert.equal(line, "bravo second needle", "the newer step's match stays selected");
-  Assert.equal(noticeText(), "grep 3/3", "as the notice says");
+  Assert.equal(shownNoticeText(), "grep 3/3", "as the notice says");
 });
 
 // #419: a step's jump waits for its tab switch (TabSwitchDone, at most 1 second), 300 to 400 ms
@@ -642,8 +642,8 @@ add_task(async function a_step_whose_tab_switch_ends_after_grep_reopens_stops_th
   type("needle");
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped to the first result");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => !isOpen(), "jumped to the first result");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   await focusContent(a.linkedBrowser);
 
   const session = /** @type {GrepSession} */ (VimmaHost._grep(window));
@@ -675,13 +675,13 @@ add_task(async function a_step_whose_tab_switch_ends_after_grep_reopens_stops_th
   };
   try {
     type("]q");
-    await until(() => gBrowser.selectedTab === c, "]q selects Charlie");
+    await waitUntil(() => gBrowser.selectedTab === c, "]q selects Charlie");
     await focusContent(c.linkedBrowser);
     type(":grep charlie");
     EventUtils.synthesizeKey("KEY_Enter");
-    await until(() => isOpen(), ":grep text opens with that query");
+    await waitUntil(() => isOpen(), ":grep text opens with that query");
     await resultsSettle(1);
-    await until(() => jumped, "the step's jump stops waiting for the tab switch");
+    await waitUntil(() => jumped, "the step's jump stops waiting for the tab switch");
     await new Promise((r) => setTimeout(r, 0));
     Assert.deepEqual(sentWhileOpen, [], "it asks the frame nothing while the search is open");
     Assert.equal(focusedWhileOpen, 0, "nor focuses Charlie's browser while it is open");
@@ -701,7 +701,7 @@ add_task(async function a_step_whose_tab_switch_ends_after_grep_reopens_stops_th
   }
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   Assert.equal(await grepTextsAfterDrop(c), 0, "closing the new search ends Charlie's frame (L5)");
 });
 
@@ -720,7 +720,7 @@ add_task(async function replies_to_an_older_query_never_replace_newer_results() 
     return new Promise((resolve) => held.push(() => resolve(reply)));
   };
   type("older");
-  await until(() => held.length > 0, "the first query is asked");
+  await waitUntil(() => held.length > 0, "the first query is asked");
   clearQuery();
   type("newer");
   await resultsSettle(1);
@@ -758,11 +758,11 @@ add_task(async function results_name_their_tab_and_the_count_is_announced() {
   const status = /** @type {Element} */ (shownDialog().querySelector("[role=status]"));
   Assert.equal(status?.getAttribute("aria-live"), "polite", "a polite live region");
   type("zzzz");
-  await until(() => status.textContent === "no matches", "no matches is announced");
+  await waitUntil(() => status.textContent === "no matches", "no matches is announced");
   clearQuery();
   type("retry");
   await resultsSettle(1);
-  await until(() => status.textContent === "1 match in 1 tab", "the count is announced");
+  await waitUntil(() => status.textContent === "1 match in 1 tab", "the count is announced");
   Assert.equal(
     rows()[0].getAttribute("aria-label"),
     "retry budget is 3, Spoken, example.com, main",
@@ -800,7 +800,7 @@ add_task(async function page_text_with_markup_stays_text() {
     0,
     "no page markup in the picker",
   );
-  await until(
+  await waitUntil(
     () => !!shownDialog().querySelector(".vimma-grep-preview-match"),
     "the preview shows the line",
   );
@@ -815,7 +815,7 @@ add_task(async function page_text_with_markup_stays_text() {
   await openGrep();
   type("markneedle");
   ctrlS(window, 3);
-  await until(() => scopeTitle().includes("closed"), "closed scope");
+  await waitUntil(() => scopeTitle().includes("closed"), "closed scope");
   await resultsSettle(2);
   Assert.equal(closedTitle(rows()[0]), markup, "a closed title shows as text");
   const body = /** @type {Element} */ (shownDialog().querySelector(".vimma-grep-preview-body"));
@@ -824,7 +824,7 @@ add_task(async function page_text_with_markup_stays_text() {
   // shows of the title is text, markup included.
   const shownTitle = () =>
     (body.querySelector(".vimma-grep-preview-match")?.textContent ?? "").replace(/^…|…$/g, "");
-  await until(() => shownTitle().includes("markneedle"), "the closed tab's preview");
+  await waitUntil(() => shownTitle().includes("markneedle"), "the closed tab's preview");
   Assert.ok(
     markup.includes(shownTitle()) && shownTitle().includes("</i> markneedle"),
     `the closed title shows as text: ${shownTitle()}`,
@@ -835,7 +835,10 @@ add_task(async function page_text_with_markup_stays_text() {
     "no markup from a closed tab",
   );
   EventUtils.synthesizeKey("KEY_ArrowUp");
-  await until(() => body.textContent.includes("Recently closed window"), "the window's preview");
+  await waitUntil(
+    () => body.textContent.includes("Recently closed window"),
+    "the window's preview",
+  );
   Assert.equal(shownDialog().querySelectorAll("img, b, i").length, 0, "nor from a closed window");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -859,7 +862,7 @@ add_task(async function closing_tells_every_searched_frame_to_drop_its_text() {
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   session.ask = ask;
   Assert.greaterOrEqual(asked.size, 2, "the page and its frame were searched");
   Assert.ok(
@@ -877,7 +880,7 @@ add_task(async function white_space_the_markup_wraps_matches_one_space() {
   await resultsSettle(1);
   Assert.equal(textOf(rows()[0]), "wrapped across lines needle", "shown as layout shows it");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped");
+  await waitUntil(() => !isOpen(), "jumped");
   const selected = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
     await ContentTaskUtils.waitForCondition(
       () =>
@@ -914,10 +917,10 @@ add_task(async function a_reply_held_past_close_still_gets_grep_end() {
     return new Promise((resolve) => held.push(() => resolve(reply)));
   };
   type("needle");
-  await until(() => held.length >= 2, "the frames were asked");
+  await waitUntil(() => held.length >= 2, "the frames were asked");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed before any answer");
+  await waitUntil(() => !isOpen(), "closed before any answer");
   for (const release of held) release();
   await new Promise((r) => setTimeout(r, 300));
   session.ask = ask;
@@ -930,7 +933,7 @@ add_task(async function a_reply_held_past_close_still_gets_grep_end() {
 add_task(async function frames_past_the_cap_are_not_searched() {
   await reset();
   const tab = await openFixture({ title: "Many frames", t: "top", frames: 150 });
-  await until(
+  await waitUntil(
     () =>
       contextOf(tab.linkedBrowser).children.length === 150 &&
       contextOf(tab.linkedBrowser).children.every(
@@ -940,7 +943,7 @@ add_task(async function frames_past_the_cap_are_not_searched() {
   );
   await openGrep();
   type("needle frame");
-  await until(() => rows().length > 0 && !shownDialog().hasAttribute("busy"), "results");
+  await waitUntil(() => rows().length > 0 && !shownDialog().hasAttribute("busy"), "results");
   Assert.equal(rows().length, 99, "the page and 99 frames: 100 frames a tab");
   Assert.ok(flagsText().includes("cut"), "the prompt says the search was cut");
   EventUtils.synthesizeKey("KEY_Escape");
@@ -954,21 +957,21 @@ add_task(async function a_jump_never_reaches_a_document_the_frame_navigated_to()
   type("needle");
   await resultsSettle(2);
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !isOpen(), "jumped to the top frame's match");
+  await waitUntil(() => !isOpen(), "jumped to the top frame's match");
   const frame = contextOf(tab.linkedBrowser).children[0];
   const before = frame.currentWindowGlobal;
   const next = `${OTHER_SITE}?t=${encodeURIComponent("needle in frame")}&v=2`;
   await SpecialPowers.spawn(tab.linkedBrowser, [next], (url) => {
     /** @type {HTMLIFrameElement} */ (content.document.querySelector("iframe")).src = url;
   });
-  await until(
+  await waitUntil(
     () => !!frame.currentWindowGlobal && frame.currentWindowGlobal !== before,
     "the frame navigated",
   );
-  await until(() => !windowGlobalOf(frame).isInitialDocument, "and loaded");
+  await waitUntil(() => !windowGlobalOf(frame).isInitialDocument, "and loaded");
   await focusContent(tab.linkedBrowser);
   type("]q");
-  await until(() => noticeText() === "match no longer on the page", "the jump is refused");
+  await waitUntil(() => shownNoticeText() === "match no longer on the page", "the jump is refused");
   const selected = await SpecialPowers.spawn(frame, [], () =>
     /** @type {Selection} */ (content.getSelection()).toString(),
   );
@@ -987,7 +990,7 @@ add_task(async function an_over_long_query_says_so_and_is_not_sent() {
     return ask.apply(session, args);
   };
   session.open("x".repeat(1001));
-  await until(() => flagsText().includes("too long"), "the prompt says the query is too long");
+  await waitUntil(() => flagsText().includes("too long"), "the prompt says the query is too long");
   await new Promise((r) => setTimeout(r, 300));
   Assert.ok(!flagsText().includes("timed out"), "not a time-out");
   Assert.equal(sent, 0, "no frame was asked");
@@ -1141,7 +1144,7 @@ add_task(async function the_grep_page_helper_searches_the_document_it_is_given()
 add_task(async function one_worker_a_process_and_none_for_a_blank_frame() {
   await reset();
   const tab = await openFixture({ title: "Workers", t: "top", frames: 3, blank: 1 });
-  await until(
+  await waitUntil(
     () =>
       contextOf(tab.linkedBrowser).children.length === 4 &&
       contextOf(tab.linkedBrowser).children.every(
@@ -1162,7 +1165,7 @@ add_task(async function one_worker_a_process_and_none_for_a_blank_frame() {
   Assert.equal(seen.texts, 4, "it holds the text of the page and its 3 frames, not the blank one");
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !isOpen(), "closed");
+  await waitUntil(() => !isOpen(), "closed");
   const after = await SpecialPowers.spawn(tab.linkedBrowser, [], async () => {
     const { GrepMatcher } = ChromeUtils.importESModule(
       "chrome://browser/content/vimma/actors/grep-matcher.mjs",
@@ -1179,7 +1182,7 @@ add_task(async function a_catastrophic_pattern_never_freezes_the_page() {
   const tab = await openFixture({ title: "Backtrack", t: "needle here", long: 40 });
   await openGrep();
   type("(a+)+b");
-  await until(() => flagsText().includes("timed out"), "the search gives up in time");
+  await waitUntil(() => flagsText().includes("timed out"), "the search gives up in time");
   const answered = await Promise.race([
     SpecialPowers.spawn(tab.linkedBrowser, [], () => content.document.title),
     new Promise((r) => setTimeout(() => r(null), 3000)),

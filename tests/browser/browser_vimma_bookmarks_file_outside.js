@@ -14,6 +14,7 @@
 
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global PlacesObservers, PlacesBookmarkGuid -- chrome-only Places WebIDL in a browser window */
+/* global waitUntil, shownNoticeText, shownPromptText -- from head.js */
 
 const { ConfigHost } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/config/ConfigHost.sys.mjs",
@@ -30,11 +31,6 @@ const mirror = ConfigHost.bookmarksFile;
  * @typedef {{ guid: string, typeCode?: number, title?: string, uri?: string,
  *   children?: Node[] }} Node
  */
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 200);
-}
 
 /** The top-level toolbar folder titled `name`, or null. */
 async function topFolder(/** @type {string} */ name) {
@@ -63,7 +59,7 @@ async function folderContents(name) {
 async function untilFolder(name, expected, msg) {
   const want = JSON.stringify(expected);
   let last = "";
-  await until(async () => {
+  await waitUntil(async () => {
     last = JSON.stringify(await folderContents(name));
     return last === want;
   }, msg).catch((e) => {
@@ -76,7 +72,7 @@ async function untilFolder(name, expected, msg) {
 /** Waits until bookmarks.toml reads `text`. */
 async function untilText(/** @type {string} */ text, /** @type {string} */ msg) {
   let last = "";
-  await until(async () => {
+  await waitUntil(async () => {
     last = await IOUtils.readUTF8(bookmarksFile);
     return last === text;
   }, msg).catch((e) => {
@@ -91,11 +87,8 @@ async function guidOf(/** @type {string} */ url) {
   return /** @type {string} */ ((await PlacesUtils.bookmarks.fetch({ url }))?.guid);
 }
 
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 const promptEl = () => document.getElementById("vimma-rename");
 const promptOpen = () => !!promptEl() && !(/** @type {HTMLElement} */ (promptEl()).hidden);
-const promptText = () =>
-  promptEl()?.querySelector(".vimma-cmdline-prompt")?.textContent?.trim() ?? "";
 const errorSegment = () =>
   document.getElementById("vimma-statusbar")?.querySelector('[data-segment="error"]')
     ?.textContent ?? "";
@@ -112,10 +105,10 @@ async function answer(/** @type {string} */ key) {
  */
 async function quiet() {
   const idle = () => mirror.burstTimer === null && mirror.settleTimer === null;
-  await until(idle, "no burst or settle waiting");
+  await waitUntil(idle, "no burst or settle waiting");
   await mirror.tick(true);
   await mirror.settledRuns();
-  await until(idle, "and none after the run");
+  await waitUntil(idle, "and none after the run");
   await mirror.settledRuns();
 }
 
@@ -264,8 +257,8 @@ add_task(async function write_back_vimma_and_none_put_a_library_change_back() {
       title: "Agenda",
     });
     await untilFolder("work", LOADED, `${value}: put back`);
-    await until(
-      () => noticeText().includes(`put back (write_back = "${value}")`),
+    await waitUntil(
+      () => shownNoticeText().includes(`put back (write_back = "${value}")`),
       `${value}: said`,
     );
     Assert.equal(await IOUtils.readUTF8(bookmarksFile), FILE, `${value}: the file as it was`);
@@ -288,7 +281,7 @@ add_task(async function a_sync_source_burst_is_one_file_edit() {
       },
       { source: SYNC },
     );
-    await until(
+    await waitUntil(
       async () => (await IOUtils.readUTF8(bookmarksFile)).includes('"s39" = '),
       "Sync's 40 bookmarks written",
     );
@@ -304,30 +297,30 @@ const lines = (/** @type {number} */ n) =>
 add_task(async function a_sync_removal_of_many_asks_and_n_puts_them_back() {
   const text = `[bookmarks.work]\n${lines(25)}\n`;
   await IOUtils.writeUTF8(bookmarksFile, text);
-  await until(async () => (await folderContents("work"))?.length === 25, "25 loaded");
+  await waitUntil(async () => (await folderContents("work"))?.length === 25, "25 loaded");
   const removeMany = async () => {
     const guids = [];
     for (let i = 0; i < 22; i++) guids.push({ guid: await guidOf(`https://example.com/${i}`) });
     await PlacesUtils.bookmarks.remove(guids, { source: SYNC });
   };
   await removeMany();
-  await until(
+  await waitUntil(
     () =>
       promptOpen() &&
-      promptText() ===
+      shownPromptText() ===
         'Sync removes 22 bookmarks from "work": remove them from bookmarks.toml? y/N',
     "asked in the window",
   );
   await answer("n");
-  await until(async () => (await folderContents("work"))?.length === 25, "n puts them back");
-  await until(
-    () => noticeText().includes("Sync's removal of 22 bookmarks put back from the file"),
+  await waitUntil(async () => (await folderContents("work"))?.length === 25, "n puts them back");
+  await waitUntil(
+    () => shownNoticeText().includes("Sync's removal of 22 bookmarks put back from the file"),
     "and says so",
   );
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), text, "the file untouched");
   // Again, and y removes them from the file.
   await removeMany();
-  await until(() => promptOpen(), "asked again");
+  await waitUntil(() => promptOpen(), "asked again");
   await answer("y");
   await untilText(`[bookmarks.work]\n${lines(25).split("\n").slice(22).join("\n")}\n`, "removed");
   Assert.equal((await folderContents("work"))?.length, 3, "and Places keeps the rest");
@@ -341,7 +334,7 @@ add_task(async function a_mixed_sync_batch_answered_n_or_not_at_all_keeps_its_ad
   for (const how of ["n", "no answer"]) {
     const text = `[bookmarks.work]\n${lines(30)}\n`;
     await IOUtils.writeUTF8(bookmarksFile, text);
-    await until(async () => (await folderContents("work"))?.length === 30, `${how}: 30 loaded`);
+    await waitUntil(async () => (await folderContents("work"))?.length === 30, `${how}: 30 loaded`);
     await quiet();
     const work = /** @type {Node} */ (await topFolder("work")).guid;
     const gone = [];
@@ -362,16 +355,16 @@ add_task(async function a_mixed_sync_batch_answered_n_or_not_at_all_keeps_its_ad
       title: "renamed by Sync",
       source: SYNC,
     });
-    await until(
-      () => promptOpen() && promptText().includes("removes 25 bookmarks from"),
+    await waitUntil(
+      () => promptOpen() && shownPromptText().includes("removes 25 bookmarks from"),
       `${how}: asked`,
     );
     if (how === "n") await answer("n");
-    await until(async () => {
+    await waitUntil(async () => {
       const t = await IOUtils.readUTF8(bookmarksFile);
       return t.includes('"new 9" = "https://new.example/9"') && t.includes('"renamed by Sync"');
     }, `${how}: the additions and the rename are written`);
-    await until(
+    await waitUntil(
       async () => (await folderContents("work"))?.length === 40,
       `${how}: the 25 are back in Places, beside the 10 new ones`,
     );
@@ -473,17 +466,20 @@ add_task(async function the_loop_guard_holds_across_two_simulated_devices() {
     await held;
     await untilFolder("work", [`mine ${i} https://example.com/a`], `the file won, time ${i}`);
     if (i < 3) {
-      await until(
-        () => noticeText().includes(`bookmarks.toml kept "work"/mine ${i}; Sync's change put back`),
+      await waitUntil(
+        () =>
+          shownNoticeText().includes(
+            `bookmarks.toml kept "work"/mine ${i}; Sync's change put back`,
+          ),
         `said, time ${i}`,
       );
     }
   }
-  await until(
-    () => noticeText().includes('"work" put back 3 times in 10 minutes; paused both ways'),
+  await waitUntil(
+    () => shownNoticeText().includes('"work" put back 3 times in 10 minutes; paused both ways'),
     "the third put-back pauses the table",
   );
-  await until(() => errorSegment().includes("paused both ways"), "and the status bar keeps it");
+  await waitUntil(() => errorSegment().includes("paused both ways"), "and the status bar keeps it");
   await PlacesUtils.bookmarks.update({ guid: a, title: "sync 4", source: SYNC });
   await quiet();
   Assert.deepEqual(await folderContents("work"), ["sync 4 https://example.com/a"], "left as is");
@@ -553,7 +549,7 @@ add_task(async function a_sync_change_between_the_write_and_the_plan_is_written_
   mirror.writeFile = racing;
   try {
     await PlacesUtils.bookmarks.update({ guid: a, title: "b2", source: SYNC });
-    await until(() => !once, "Sync's second change landed right after the first was written");
+    await waitUntil(() => !once, "Sync's second change landed right after the first was written");
     await quiet();
   } finally {
     mirror.writeFile = original;
@@ -592,10 +588,10 @@ add_task(async function a_name_the_reader_refuses_fails_the_write_and_is_left_as
   mirror.writeFile = racing;
   try {
     await PlacesUtils.bookmarks.update({ guid: await guidOf("https://z.example/"), title: "zz" });
-    await until(() => !once, "the user's save landed as the change was written");
-    await until(
+    await waitUntil(() => !once, "the user's save landed as the change was written");
+    await waitUntil(
       () =>
-        noticeText().includes(
+        shownNoticeText().includes(
           "could not be written (bookmarks.toml:4: a name with a control or bidirectional character)",
         ),
       "the notice names the line and why",
@@ -604,7 +600,7 @@ add_task(async function a_name_the_reader_refuses_fails_the_write_and_is_left_as
     mirror.writeFile = original;
   }
   Assert.equal(await IOUtils.readUTF8(bookmarksFile), saved, "the file is left as written");
-  await until(
+  await waitUntil(
     () => errorSegment().includes("bookmarks.toml:4: a name with a control or bidirectional"),
     "the status bar names the line once the file is read",
   );
@@ -640,7 +636,7 @@ add_task(async function a_sync_change_in_the_run_after_a_failed_apply_is_written
       bookmarksFile,
       '[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "https://example.com/b"\n',
     );
-    await until(() => landed, "Sync's change landed right after the retried apply");
+    await waitUntil(() => landed, "Sync's change landed right after the retried apply");
     await quiet();
   } finally {
     mirror.apply = apply;
@@ -675,8 +671,9 @@ add_task(async function an_apply_that_fails_twice_in_a_row_pauses_and_says_so() 
       bookmarksFile,
       '[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "https://example.com/b"\n',
     );
-    await until(
-      () => noticeText().includes("bookmarks.toml: bookmarks could not be applied; paused until"),
+    await waitUntil(
+      () =>
+        shownNoticeText().includes("bookmarks.toml: bookmarks could not be applied; paused until"),
       "says it paused",
     );
     await mirror.settledRuns();
@@ -716,10 +713,10 @@ add_task(async function a_sync_removal_that_lands_before_an_apply_is_named_sync(
       '[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "https://example.com/b"\n',
       "Sync's removal is written",
     );
-    await until(() => noticeText().includes('removed 1 bookmark from "work"'), "said");
+    await waitUntil(() => shownNoticeText().includes('removed 1 bookmark from "work"'), "said");
     Assert.ok(
-      noticeText().includes('bookmarks.toml: Sync removed 1 bookmark from "work"'),
-      `the notice names Sync: ${noticeText()}`,
+      shownNoticeText().includes('bookmarks.toml: Sync removed 1 bookmark from "work"'),
+      `the notice names Sync: ${shownNoticeText()}`,
     );
     await quiet();
   } finally {
@@ -764,7 +761,7 @@ add_task(async function a_url_the_file_cannot_hold_stays_in_places_only() {
     '[bookmarks.work]\n"a" = "https://example.com/a"\n"b" = "https://example.com/b"\n',
     "the rest of the burst is written",
   );
-  await until(() => noticeText().includes("stays in Firefox only"), "said");
+  await waitUntil(() => shownNoticeText().includes("stays in Firefox only"), "said");
   // Another edit of the file does not remove it.
   await IOUtils.writeUTF8(
     bookmarksFile,
@@ -948,7 +945,7 @@ add_task(async function a_private_rename_of_the_bookmark_an_apply_renames_is_not
   });
   try {
     await IOUtils.writeUTF8(bookmarksFile, RENAMED);
-    await until(() => race.raced, "the rename raced the apply");
+    await waitUntil(() => race.raced, "the rename raced the apply");
     await quiet();
   } finally {
     race.restore();

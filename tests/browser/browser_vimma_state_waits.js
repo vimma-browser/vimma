@@ -10,7 +10,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 
 const { VimmaControl } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/ctl/VimmaControl.sys.mjs",
@@ -51,11 +51,6 @@ function state() {
   return result;
 }
 
-/** @param {() => boolean} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 20, 250);
-}
-
 /** @param {string} text @param {Window} [win] */
 function type(text, win = window) {
   for (const ch of text) EventUtils.synthesizeKey(ch, {}, win);
@@ -71,20 +66,20 @@ const grepDialog = (win = window) =>
  */
 async function openGrep(win = window) {
   const browser = win.gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the page has loaded");
   if (win === window) await focusContent(browser);
   else await SimpleTest.promiseFocus(browser);
   EventUtils.synthesizeKey("b", { ctrlKey: true }, win);
   EventUtils.synthesizeKey("f", {}, win);
   EventUtils.synthesizeKey("g", {}, win);
-  await until(() => !!grepDialog(win)?.open, "ctrl+b f g opens live grep");
+  await waitUntil(() => !!grepDialog(win)?.open, "ctrl+b f g opens live grep");
 }
 
 /** @param {Record<string, string>} params */
 async function openFixture(params) {
   const url = `${PAGE}?${new URLSearchParams(params)}`;
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
-  await until(() => tab.linkedBrowser.contentTitle === params.title, "titled");
+  await waitUntil(() => tab.linkedBrowser.contentTitle === params.title, "titled");
   return tab;
 }
 
@@ -101,7 +96,7 @@ add_task(async function test_state_reports_live_grep_as_drawn() {
   type("credit");
   // Read at once: each key reaches the picker as it is typed, and the search waits a debounce.
   Assert.deepEqual(state().grep, { busy: true }, "typed: the search is still to come");
-  await until(() => state().grep?.busy === false, "the search and the preview are drawn");
+  await waitUntil(() => state().grep?.busy === false, "the search and the preview are drawn");
   const dialog = /** @type {Element} */ (grepDialog());
   Assert.equal(dialog.querySelectorAll("[role=option]").length, 3, "every match is listed");
   Assert.ok(!dialog.hasAttribute("busy"), "the list no longer says it is searching");
@@ -113,14 +108,14 @@ add_task(async function test_state_reports_live_grep_as_drawn() {
   // Another result selected: its preview is still to come until it is drawn.
   EventUtils.synthesizeKey("KEY_ArrowUp");
   Assert.deepEqual(state().grep, { busy: true }, "another result: its preview is to come");
-  await until(() => state().grep?.busy === false, "its preview is drawn");
+  await waitUntil(() => state().grep?.busy === false, "its preview is drawn");
   Assert.ok(dialog.querySelector(".vimma-grep-preview-match"), "its line is marked");
 
   // The first Esc may leave the query's insert for the picker's normal keys; the next closes.
   for (let i = 0; i < 3 && grepDialog()?.open; i++) {
     EventUtils.synthesizeKey("KEY_Escape");
   }
-  await until(() => !grepDialog()?.open, "Esc closes it");
+  await waitUntil(() => !grepDialog()?.open, "Esc closes it");
   Assert.strictEqual(state().grep, null, "closed again: null");
 
   // A private window's search is part of its browsing: the socket never hears of it.
@@ -158,7 +153,7 @@ add_task(async function test_state_reports_the_suggestion_list_as_drawn() {
   bar.focus();
   bar.select();
   type("about:blank");
-  await until(() => state().urlbar?.settled === true, "the list draws the typed address");
+  await waitUntil(() => state().urlbar?.settled === true, "the list draws the typed address");
   Assert.ok(bar.view.isOpen, "the list is open");
   const row = bar.view.panel.querySelector(".urlbarView-row[selected] .urlbarView-title");
   Assert.equal(row?.textContent, "about:blank", "its selected row is the address typed in full");
@@ -166,7 +161,7 @@ add_task(async function test_state_reports_the_suggestion_list_as_drawn() {
   // One more key: the rows on screen are the previous text's until its results are drawn.
   EventUtils.synthesizeKey("KEY_Backspace");
   Assert.deepEqual(state().urlbar, { settled: false }, "edited: its results are still to come");
-  await until(() => state().urlbar?.settled === true, "drawn again");
+  await waitUntil(() => state().urlbar?.settled === true, "drawn again");
   Assert.equal(
     bar.view.panel.querySelector(".urlbarView-row[selected] .urlbarView-title")?.textContent,
     "about:blan",
@@ -183,7 +178,7 @@ add_task(async function test_state_reports_the_suggestion_list_as_drawn() {
   await SimpleTest.promiseFocus(priv);
   priv.gURLBar.focus();
   type("about:blank", priv);
-  await until(() => priv.gURLBar.view.isOpen, "its list opens");
+  await waitUntil(() => priv.gURLBar.view.isOpen, "its list opens");
   const hidden = state();
   Assert.strictEqual(hidden.private, true, "sanity: state reads the private window");
   Assert.strictEqual(hidden.urlbar, null, "a private window's suggestions stay out of state");
@@ -215,7 +210,7 @@ add_task(async function test_a_query_under_way_is_not_settled_even_heard_late() 
   bar.focus();
   bar.select();
   type("about:blank");
-  await until(
+  await waitUntil(
     () => bar.view.isOpen && bar.view.queryContext?.searchString === "about:blank",
     "the heuristic row of the full address is drawn",
   );
@@ -232,7 +227,7 @@ add_task(async function test_a_query_under_way_is_not_settled_even_heard_late() 
   Assert.deepEqual(state().urlbar, { settled: false }, "and still after a tick");
 
   held.resolve(undefined);
-  await until(() => state().urlbar?.settled === true, "settled once the query has finished");
+  await waitUntil(() => state().urlbar?.settled === true, "settled once the query has finished");
 
   manager.unregisterProvider(provider);
   bar.view.close();
@@ -275,8 +270,8 @@ function holdJumps(win = window) {
 async function grepCredit(win = window) {
   await openGrep(win);
   type("credit", win);
-  if (win === window) await until(() => state().grep?.busy === false, "the results are drawn");
-  else await until(() => !grepDialog(win)?.hasAttribute("busy"), "the results are drawn");
+  if (win === window) await waitUntil(() => state().grep?.busy === false, "the results are drawn");
+  else await waitUntil(() => !grepDialog(win)?.hasAttribute("busy"), "the results are drawn");
 }
 
 // Enter on a result closes the picker and jumps: the tab is selected, then its frame selects
@@ -293,11 +288,11 @@ add_task(async function test_state_reports_a_grep_jump_until_it_has_drawn() {
     EventUtils.synthesizeKey("KEY_Enter");
     Assert.ok(!grepDialog()?.open, "Enter closes the picker");
     Assert.deepEqual(state().grep, { busy: true }, "read at once: the jump is under way");
-    await until(() => jumps.held() === 1, "the jump asks the frame");
+    await waitUntil(() => jumps.held() === 1, "the jump asks the frame");
     Assert.equal(gBrowser.selectedTab, tabs[0], "the match's tab is selected");
     Assert.deepEqual(state().grep, { busy: true }, "the frame has not answered yet");
     jumps.release();
-    await until(() => state().grep === null, "the jump has drawn");
+    await waitUntil(() => state().grep === null, "the jump has drawn");
     const drawn = await SpecialPowers.spawn(tabs[0].linkedBrowser, [], () => {
       const sel = content.getSelection();
       const rect = sel?.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
@@ -312,9 +307,9 @@ add_task(async function test_state_reports_a_grep_jump_until_it_has_drawn() {
     await grepCredit();
     EventUtils.synthesizeKey("KEY_Enter");
     Assert.deepEqual(state().grep, { busy: true }, "the next jump is under way");
-    await until(() => jumps.held() === 1, "it asks the frame");
+    await waitUntil(() => jumps.held() === 1, "it asks the frame");
     jumps.release(null);
-    await until(() => state().grep === null, "a jump that failed is not under way");
+    await waitUntil(() => state().grep === null, "a jump that failed is not under way");
   } finally {
     jumps.restore();
   }
@@ -331,7 +326,7 @@ add_task(async function test_state_reports_a_grep_jump_until_it_has_drawn() {
   try {
     await grepCredit(priv);
     EventUtils.synthesizeKey("KEY_Enter", {}, priv);
-    await until(() => privJumps.held() === 1, "the private window's jump asks its frame");
+    await waitUntil(() => privJumps.held() === 1, "the private window's jump asks its frame");
     const hidden = state();
     Assert.strictEqual(hidden.private, true, "sanity: state reads the private window");
     Assert.strictEqual(hidden.grep, null, "a private window's jump stays out of state");
@@ -379,7 +374,7 @@ add_task(async function test_state_reports_the_pdf_viewer_as_drawn() {
   const box = /** @type {ElementCSSInlineStyle} */ (/** @type {unknown} */ (browser));
   try {
     BrowserTestUtils.startLoadingURIString(browser, PDF);
-    await until(() => state().pdf?.drawn === true, "the first page is drawn");
+    await waitUntil(() => state().pdf?.drawn === true, "the first page is drawn");
     for (const page of await pagesInView(browser)) {
       Assert.ok(page.drawn, `page ${page.page}, in view, has finished drawing`);
     }
@@ -387,7 +382,7 @@ add_task(async function test_state_reports_the_pdf_viewer_as_drawn() {
     // An operation: the view is not drawn for it until the viewer has reported since.
     Assert.ok(PdfOps.run(browser, "last", 0), "G goes to the last page");
     Assert.deepEqual(state().pdf, { drawn: false }, "read at once: the last page is to come");
-    await until(() => state().pdf?.drawn === true, "the last page is drawn");
+    await waitUntil(() => state().pdf?.drawn === true, "the last page is drawn");
     const last = await pagesInView(browser);
     Assert.ok(
       last.some((p) => p.page === 6),
@@ -402,14 +397,14 @@ add_task(async function test_state_reports_the_pdf_viewer_as_drawn() {
     // width, and a report from before says nothing of that.
     box.style.maxWidth = "520px";
     Assert.deepEqual(state().pdf, { drawn: false }, "resized: the new width is to come");
-    await until(() => state().pdf?.drawn === true, "drawn at the new width");
+    await waitUntil(() => state().pdf?.drawn === true, "drawn at the new width");
     Assert.ok(
       (await pagesInView(browser)).every((p) => p.drawn),
       "every page in view has finished drawing at the new width",
     );
     box.style.maxWidth = "";
     Assert.deepEqual(state().pdf, { drawn: false }, "wide again: to come again");
-    await until(() => state().pdf?.drawn === true, "drawn at the full width");
+    await waitUntil(() => state().pdf?.drawn === true, "drawn at the full width");
 
     BrowserTestUtils.startLoadingURIString(browser, "https://example.com/");
     await BrowserTestUtils.browserLoaded(browser);
@@ -423,7 +418,7 @@ add_task(async function test_state_reports_the_pdf_viewer_as_drawn() {
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   const privBrowser = priv.gBrowser.selectedBrowser;
   BrowserTestUtils.startLoadingURIString(privBrowser, PDF);
-  await until(() => !!PdfOps.state(privBrowser)?.drawn, "the private window's PDF is drawn");
+  await waitUntil(() => !!PdfOps.state(privBrowser)?.drawn, "the private window's PDF is drawn");
   const hidden = state();
   Assert.strictEqual(hidden.private, true, "sanity: state reads the private window");
   Assert.strictEqual(hidden.pdf, null, "a private window's PDF stays out of state");
@@ -442,8 +437,8 @@ add_task(async function test_state_reports_the_setup_screen() {
   try {
     const browser = tab.linkedBrowser;
     const doc = /** @type {Document} */ (browser.contentDocument);
-    await until(() => doc.documentElement.dataset.step === "welcome", "the welcome screen");
-    await until(() => state().setup?.screen === "welcome", "named once painted");
+    await waitUntil(() => doc.documentElement.dataset.step === "welcome", "the welcome screen");
+    await waitUntil(() => state().setup?.screen === "welcome", "named once painted");
     await focusContent(browser);
     // The content blocker's add-on list, held until the test lets it answer.
     const realCurated = SetupHost.curated;
@@ -466,8 +461,8 @@ add_task(async function test_state_reports_the_setup_screen() {
       SetupHost.stepView = realStepView;
     });
     EventUtils.synthesizeKey("KEY_Enter", {}, /** @type {Window} */ (doc.defaultView));
-    await until(() => doc.documentElement.dataset.step === "content_blocker", "the step opens");
-    await until(() => read, "its choices are read");
+    await waitUntil(() => doc.documentElement.dataset.step === "content_blocker", "the step opens");
+    await waitUntil(() => read, "its choices are read");
     await TestUtils.waitForTick();
     Assert.equal(state().setup?.screen, "loading", "the add-on list still to come: loading");
     answer();
@@ -475,7 +470,7 @@ add_task(async function test_state_reports_the_setup_screen() {
     SetupHost.stepView = realStepView;
     // The step's id is set as it opens, its choices once its view has loaded: `loading` until then.
     const seen = new Set();
-    await until(() => {
+    await waitUntil(() => {
       const screen = state().setup?.screen;
       if (screen) seen.add(screen);
       if (screen === "content_blocker") {
@@ -498,7 +493,7 @@ add_task(async function test_state_reports_the_setup_screen() {
   const privBrowser = priv.gBrowser.selectedBrowser;
   BrowserTestUtils.startLoadingURIString(privBrowser, "about:vimma-setup");
   await BrowserTestUtils.browserLoaded(privBrowser, false, "about:vimma-setup");
-  await until(
+  await waitUntil(
     () => privBrowser.contentDocument?.documentElement?.dataset.step === "welcome",
     "the private window's setup page draws its welcome screen",
   );
@@ -561,12 +556,12 @@ add_task(async function test_state_names_a_setup_screen_once_painted() {
     // Each change of the page's screen marks is looked at before the next refresh can paint it.
     observer = new win.MutationObserver(look);
     observer.observe(root, { attributes: true, subtree: true, childList: true });
-    await until(() => state().setup?.screen === "welcome", "the welcome screen");
+    await waitUntil(() => state().setup?.screen === "welcome", "the welcome screen");
     await focusContent(tab.linkedBrowser);
     EventUtils.synthesizeKey("KEY_Enter", {}, win);
-    await until(() => state().setup?.screen === "content_blocker", "the first step");
+    await waitUntil(() => state().setup?.screen === "content_blocker", "the first step");
     type("sssss", win);
-    await until(() => state().setup?.screen === "stop", "the essentials' stop screen");
+    await waitUntil(() => state().setup?.screen === "stop", "the essentials' stop screen");
     Assert.deepEqual(early, [], "no screen named while its paint was still to reach the screen");
   } finally {
     observer?.disconnect();
@@ -592,10 +587,10 @@ add_task(async function test_a_setup_screen_waits_for_the_window_to_paint_it() {
   try {
     const doc = /** @type {Document} */ (tab.linkedBrowser.contentDocument);
     const win = /** @type {Window} */ (doc.defaultView);
-    await until(() => state().setup?.screen === "welcome", "the welcome screen");
+    await waitUntil(() => state().setup?.screen === "welcome", "the welcome screen");
     await focusContent(tab.linkedBrowser);
     EventUtils.synthesizeKey("KEY_Enter", {}, win);
-    await until(() => state().setup?.screen === "content_blocker", "the first step");
+    await waitUntil(() => state().setup?.screen === "content_blocker", "the first step");
     // The window's refresh driver stops at one tick under test control; the page's runs on.
     utils.advanceTimeAndRefresh(0);
     held = true;
@@ -609,7 +604,7 @@ add_task(async function test_a_setup_screen_waits_for_the_window_to_paint_it() {
     Assert.equal(state().setup?.screen, "loading", "not named while the window has not painted it");
     utils.restoreNormalRefresh();
     held = false;
-    await until(() => state().setup?.screen === "stop", "named once the window has painted it");
+    await waitUntil(() => state().setup?.screen === "stop", "named once the window has painted it");
   } finally {
     if (held) utils.restoreNormalRefresh();
     BrowserTestUtils.removeTab(tab);
@@ -631,7 +626,7 @@ add_task(async function test_the_downloads_picker_opens_with_its_rows() {
   });
   await list.add(failed);
   await failed.start().catch(() => {});
-  await until(() => state().downloads === "failed", "the bar draws `↓ failed`");
+  await waitUntil(() => state().downloads === "failed", "the bar draws `↓ failed`");
   const open = s.downloadRows.open;
   /** @type {PromiseWithResolvers<Awaited<ReturnType<typeof open>>>} */
   const rows = Promise.withResolvers();
@@ -657,7 +652,7 @@ add_task(async function test_the_downloads_picker_opens_with_its_rows() {
         active: false,
       },
     ]);
-    await until(() => state().mode === "help", "the picker opens");
+    await waitUntil(() => state().mode === "help", "the picker opens");
     const picker = /** @type {Element} */ (document.getElementById("vimma-downloads-picker"));
     Assert.ok(picker.textContent?.includes("report.txt"), "open in help mode: its row is drawn");
     Assert.strictEqual(s.downloads.segment(), null, "opening it cleared the segment's end");
@@ -668,7 +663,7 @@ add_task(async function test_the_downloads_picker_opens_with_its_rows() {
   } finally {
     s.downloadRows.open = open;
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => state().mode !== "help", "Esc closes it");
+    await waitUntil(() => state().mode !== "help", "Esc closes it");
     await list.remove(failed);
     await failed.finalize(true);
   }

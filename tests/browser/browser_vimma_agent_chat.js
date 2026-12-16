@@ -16,7 +16,7 @@
 
 /* global tidyTask -- from head_vimma_control.js */
 /* global requests, held, server, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
-/* global add_setup, focusContent, waitUntil, runCommandLine, shownNoticeText -- the harness and head.js */
+/* global add_setup, focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- the harness and head.js */
 /* global InspectorUtils, goDoCommand -- the browser window's globals */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -121,7 +121,6 @@ const hostState = () => found(VimmaHost._state(window));
 const agentTabs = () =>
   gBrowser.tabs.filter((t) => WorkspaceStore.isAgentContainer(t.userContextId) && !t.closing);
 /** The prompt line's text: it is open whenever this is read. */
-const renameText = () => found($("vimma-rename")).textContent;
 
 /** A page in normal mode, so `:` reaches Vimma. */
 async function openPage(url = PAGE) {
@@ -848,7 +847,7 @@ addTidyTask(async function test_give_moves_the_tab_after_y_and_makes_it_the_conv
   EventUtils.synthesizeKey("P", { shiftKey: true });
   await waitUntil(() => shown("vimma-rename"), "it asks first");
   Assert.ok(
-    /Move this tab to "agent"\? Agents you allow can read it there/.test(renameText()),
+    /Move this tab to "agent"\? Agents you allow can read it there/.test(shownPromptText()),
     "as the picker's m asks",
   );
   EventUtils.synthesizeKey("y");
@@ -879,7 +878,7 @@ addTidyTask(async function test_external_provider_notice_before_first_task() {
     send("hello");
     await waitUntil(() => shown("vimma-rename"), "it asks first");
     Assert.ok(
-      renameText().includes("are sent to example.com. y send · n cancel"),
+      shownPromptText().includes("are sent to example.com. y send · n cancel"),
       "naming where the page text goes (Behaviour 5)",
     );
     EventUtils.synthesizeKey("n");
@@ -939,7 +938,7 @@ addTidyTask(async function test_hosted_openai_compatible_provider_set_up_in_the_
     await waitUntil(() => shown("vimma-rename"), "it asks the endpoint");
     EventUtils.sendString(`http://127.0.0.1:${PORT}/v1`);
     EventUtils.synthesizeKey("KEY_Enter");
-    await waitUntil(() => /model/.test(renameText()), "then the model");
+    await waitUntil(() => /model/.test(shownPromptText()), "then the model");
     EventUtils.sendString("scripted");
     EventUtils.synthesizeKey("KEY_Enter");
     await waitUntil(keyOpen, "then the key, in the window");
@@ -1000,14 +999,17 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
     const at = rows.findIndex((r) => r.includes("add: Anthropic (Messages API)"));
     for (let i = 0; i < at; i++) EventUtils.synthesizeKey("j");
     EventUtils.synthesizeKey("KEY_Enter");
-    await waitUntil(() => shown("vimma-rename") && /model/.test(renameText()), "it asks the model");
+    await waitUntil(
+      () => shown("vimma-rename") && /model/.test(shownPromptText()),
+      "it asks the model",
+    );
     if (model) {
       rename().select();
       EventUtils.sendString(model);
     }
     EventUtils.synthesizeKey("KEY_Enter");
     await waitUntil(
-      () => /price in\/out per million \(Enter skips\)/.test(renameText()),
+      () => /price in\/out per million \(Enter skips\)/.test(shownPromptText()),
       "then the prices, on the prompt line",
     );
     Assert.equal(rename().value, "", "with nothing filled in");
@@ -1023,7 +1025,7 @@ addTidyTask(async function test_add_flow_asks_a_hosted_models_prices() {
       "a wrong answer is named",
     );
     await waitUntil(
-      () => shown("vimma-rename") && /price in\/out/.test(renameText()),
+      () => shown("vimma-rename") && /price in\/out/.test(shownPromptText()),
       "and asked again",
     );
     Assert.equal(rename().value, "3 dollars", "with what was typed, to correct");
@@ -1485,8 +1487,10 @@ addTidyTask(async function test_gx_opens_a_replys_link_as_the_conversations_agen
   EventUtils.synthesizeKey("x");
   await waitUntil(() => shown("vimma-rename"), "gx asks first");
   Assert.ok(
-    renameText().includes(`Open ${url} as this conversation's tab in the agent workspace? y/N`),
-    `the whole URL is shown before it opens: ${renameText()}`,
+    shownPromptText().includes(
+      `Open ${url} as this conversation's tab in the agent workspace? y/N`,
+    ),
+    `the whole URL is shown before it opens: ${shownPromptText()}`,
   );
   const label = found($("vimma-rename")?.querySelector(".vimma-cmdline-prompt"));
   Assert.lessOrEqual(
@@ -1549,7 +1553,7 @@ addTidyTask(async function test_gx_shows_hints_over_several_links() {
   Assert.deepEqual(hints(), ["a", "s"], "labelled as page hints are");
   EventUtils.synthesizeKey("s");
   await waitUntil(() => shown("vimma-rename"), "a label asks to open its link");
-  Assert.ok(renameText().includes("Open https://example.org/two as"), "the second one");
+  Assert.ok(shownPromptText().includes("Open https://example.org/two as"), "the second one");
   Assert.equal(hints().length, 0, "and the hints went");
   EventUtils.synthesizeKey("n");
   Assert.equal(agentTabs().length, 0, "n opens nothing");

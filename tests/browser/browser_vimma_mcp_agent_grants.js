@@ -10,7 +10,7 @@
 // vimma-ctl gets (ship-vimma-ctl). Roles, confinement and reads are in
 // browser_vimma_mcp_agent.js, split from this file so that each runs well inside the per-file
 // time limit (#1135); the helpers below are its own, kept alike (a shared head_*.js would
-// declare names such as PAGE and until that head_vimma_grep.js declares too). Here the tests
+// declare names such as PAGE that head_vimma_grep.js declares too). Here the tests
 // answer through AgentGate, as the question line does.
 
 "use strict";

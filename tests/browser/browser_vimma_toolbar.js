@@ -15,7 +15,7 @@
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 requestLongerTimeout(4);
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 /* global BrowserCommands, PopupNotifications, SitePermissions, gCustomizeMode, gNavToolbox, CustomizableUI, PanelMultiView,
    PanelUI, AppMenuNotifications -- browser window globals (browser.js) */
 
@@ -57,11 +57,6 @@ const VISIBLE = { visibilityProperty: true };
 
 const dir = PathUtils.join(PathUtils.tempDir, `vimma-toolbar-${Date.now()}`);
 const configFile = PathUtils.join(dir, "config.toml");
-
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg, tries = 100) {
-  return TestUtils.waitForCondition(cond, msg, 50, tries);
-}
 
 /**
  * What the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -111,8 +106,12 @@ const promptSize = (win = window) => minimal(win) && root(win).hasAttribute(PROM
 /** @param {Window} [win] */
 const revealedFull = (win = window) =>
   root(win).hasAttribute(REVEALED) && !root(win).hasAttribute(MINIMAL);
-/** @param {Window} [win] */
-const noticeText = (win = window) => $("vimma-notice-live", win)?.textContent ?? "";
+/**
+ * The text of the notice's polite live region, what a screen reader is given: another element
+ * than the notice that shownNoticeText reads, so it stays local.
+ * @param {Window} [win]
+ */
+const politeRegionText = (win = window) => $("vimma-notice-live", win)?.textContent ?? "";
 /**
  * The window's Toolbar, which VimmaHost makes for each browser window; a read through a missing
  * state or toolbar throws, as it did before.
@@ -141,19 +140,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Hidden in every window, from the pref. */
 async function hide() {
   Services.prefs.setBoolPref(PREF, true);
-  await until(() => barCollapsed(), "the toolbar is hidden");
+  await waitUntil(() => barCollapsed(), "the toolbar is hidden");
 }
 
 async function show() {
   Services.prefs.setBoolPref(PREF, false);
-  await until(() => !barCollapsed(), "the toolbar is shown");
+  await waitUntil(() => !barCollapsed(), "the toolbar is shown");
 }
 
 /** An example.com page, selected, focused, in normal mode. */
 async function openPage(url = PLAIN) {
   const tab = await BrowserTestUtils.openNewForegroundTab(gBrowser, url);
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "the page is in normal mode");
   return tab;
 }
 
@@ -163,7 +162,7 @@ async function escapeUrlbar() {
     EventUtils.synthesizeKey("KEY_Escape");
     await new Promise((r) => requestAnimationFrame(r));
   }
-  await until(() => !gURLBar.focused, "Esc leaves the URL bar");
+  await waitUntil(() => !gURLBar.focused, "Esc leaves the URL bar");
 }
 
 /** Everything in the bar but the URL field itself: buttons, and the chrome around the field. */
@@ -293,19 +292,19 @@ add_task(async function the_default_hidden_toolbar_keeps_the_security_cues() {
   const tab = await openPage(HTTP_PLAIN);
   Assert.ok(barCollapsed(), "hidden");
   Assert.equal(tab.linkedBrowser.currentURI.scheme, "http", "the page stayed on http:");
-  await until(() => segText("security") === "not secure", "an http: page says not secure");
-  await until(
+  await waitUntil(() => segText("security") === "not secure", "an http: page says not secure");
+  await waitUntil(
     () => !!segText("url")?.startsWith("http://") && hostShown(segText("url")) === "example.com",
     "with its http:// host",
   );
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, PLAIN);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PLAIN);
-  await until(() => segText("security") === null, "an https: page says nothing");
-  await until(() => hostShown(segText("url")) === "example.com", "and names its site");
+  await waitUntil(() => segText("security") === null, "an https: page says nothing");
+  await waitUntil(() => hostShown(segText("url")) === "example.com", "and names its site");
 
   await focusContent(tab.linkedBrowser);
   prefix("u");
-  await until(() => !barCollapsed(), "ctrl+b u shows the toolbar");
+  await waitUntil(() => !barCollapsed(), "ctrl+b u shows the toolbar");
   const identity = [$("trust-icon-container"), $("identity-icon-box")].find(shows);
   Assert.ok(identity, "with the site's identity button");
   // The site's own panel: the trust panel, or the identity panel where it is off.
@@ -316,8 +315,8 @@ add_task(async function the_default_hidden_toolbar_keeps_the_security_cues() {
   const panel = /** @type {XULPopupElement} */ ((await opened).target);
   Assert.equal(panel.state, "open", "its panel opens from it");
   PanelMultiView.hidePopup(panel);
-  await until(() => panel.state === "closed", "the panel closes");
-  await until(() => segText("security") === null, "shown: no security segment");
+  await waitUntil(() => panel.state === "closed", "the panel closes");
+  await waitUntil(() => segText("security") === null, "shown: no security segment");
   gBrowser.removeTab(tab);
   // The tasks below start from the toolbar shown, as ctrl+b u left it.
   await show();
@@ -330,14 +329,17 @@ add_task(async function ctrl_b_u_hides_the_toolbar_in_every_window() {
   const tab = await openPage();
 
   prefix("u");
-  await until(() => barCollapsed() && barCollapsed(win2), "hidden in both windows");
+  await waitUntil(() => barCollapsed() && barCollapsed(win2), "hidden in both windows");
   Assert.ok(Services.prefs.getBoolPref(PREF), "the pref says hidden");
   for (const w of [window, win2]) {
     Assert.ok(root(w).hasAttribute(HIDDEN), "the root says hidden");
     Assert.ok(!shows($("PersonalToolbar", w)), "the bookmarks toolbar hides too");
     Assert.ok(!shows(w.gURLBar), "the URL bar is not visible");
   }
-  await until(() => noticeText() === "toolbar hidden", "the polite region says toolbar hidden");
+  await waitUntil(
+    () => politeRegionText() === "toolbar hidden",
+    "the polite region says toolbar hidden",
+  );
   Assert.ok(
     known("notifications-toolbar").checkVisibility(VISIBLE),
     "#notifications-toolbar is not hidden",
@@ -352,8 +354,8 @@ add_task(async function ctrl_b_u_hides_the_toolbar_in_every_window() {
 
   await focusContent(tab.linkedBrowser);
   prefix("u");
-  await until(() => !barCollapsed() && !barCollapsed(win2), "shown again in both windows");
-  await until(() => noticeText() === "toolbar shown", "the notice says toolbar shown");
+  await waitUntil(() => !barCollapsed() && !barCollapsed(win2), "shown again in both windows");
+  await waitUntil(() => politeRegionText() === "toolbar shown", "the notice says toolbar shown");
   Assert.ok(shows($("PersonalToolbar")), "the bookmarks toolbar is back");
 
   await BrowserTestUtils.closeWindow(win2);
@@ -391,7 +393,7 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
     await focusContent(browser);
     Assert.ok(barCollapsed(), `${what}: hidden before`);
     press();
-    await until(() => gURLBar.focused, `${what} focuses the URL bar`);
+    await waitUntil(() => gURLBar.focused, `${what} focuses the URL bar`);
     assertMinimal(what);
     const now = known("urlbar-container").getBoundingClientRect();
     for (const k of /** @type {const} */ (["x", "y", "width", "height"])) {
@@ -403,7 +405,7 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
       `${what}: the page keeps its height`,
     );
     await escapeUrlbar();
-    await until(() => barCollapsed(), `${what}: leaving the URL bar hides it`);
+    await waitUntil(() => barCollapsed(), `${what}: leaving the URL bar hides it`);
   }
   const after = await SpecialPowers.spawn(browser, [], () => [
     content.innerHeight,
@@ -421,18 +423,18 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
     const opened = BrowserTestUtils.waitForNewTab(gBrowser);
     keys();
     const fresh = await opened;
-    await until(() => gURLBar.focused, `${what}: the new tab's URL bar has focus`);
+    await waitUntil(() => gURLBar.focused, `${what}: the new tab's URL bar has focus`);
     assertMinimal(what);
     gBrowser.removeTab(fresh);
-    await until(() => !gURLBar.focused || gBrowser.selectedTab === tab, "back to the page");
+    await waitUntil(() => !gURLBar.focused || gBrowser.selectedTab === tab, "back to the page");
   }
 
   await focusContent(browser);
   prefix("v");
-  await until(() => !!PaneViews.get(window)?.panes && gURLBar.focused, "ctrl+b v: a pane");
+  await waitUntil(() => !!PaneViews.get(window)?.panes && gURLBar.focused, "ctrl+b v: a pane");
   assertMinimal("ctrl+b v");
   found(PaneViews.get(window)).close();
-  await until(() => !PaneViews.get(window)?.panes, "the split is closed");
+  await waitUntil(() => !PaneViews.get(window)?.panes, "the split is closed");
 
   // Typing, and Firefox's suggestions below the field, where they open with the toolbar shown.
   await PlacesUtils.bookmarks.insert({
@@ -453,10 +455,10 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
   const typeAndMeasure = async () => {
     await focusContent(browser);
     EventUtils.synthesizeKey("I", { shiftKey: true });
-    await until(() => gURLBar.focused, "I again");
+    await waitUntil(() => gURLBar.focused, "I again");
     EventUtils.sendString("vimma plain");
-    await until(() => gURLBar.value === "vimma plain", "the typed text is in the field");
-    await until(
+    await waitUntil(() => gURLBar.value === "vimma plain", "the typed text is in the field");
+    await waitUntil(
       () => gURLBar.view.isOpen && gURLBar.querySelectorAll(".urlbarView-row").length > 1,
       "the bookmark is a suggestion",
     );
@@ -479,7 +481,7 @@ add_task(async function focusing_the_url_bar_shows_the_minimal_bar() {
   Assert.equal(gURLBar.view.selectedResult?.payload.url, OTHER, "the bookmark's row is selected");
   EventUtils.synthesizeKey("KEY_Enter");
   await loaded;
-  await until(() => barCollapsed(), "Enter on a row loads it and hides the bar");
+  await waitUntil(() => barCollapsed(), "Enter on a row loads it and hides the bar");
 
   await show();
   gBrowser.removeTab(tab);
@@ -498,14 +500,14 @@ add_task(async function the_minimal_bar_is_the_field_alone() {
   for (const line of ["off", "always"]) {
     await SpecialPowers.pushPrefEnv({ set: [["vimma.ui.tabline", line]] });
     const drawn = () => !!$("vimma-tabline")?.checkVisibility();
-    await until(() => drawn() === (line === "always"), `tab line ${line}`);
+    await waitUntil(() => drawn() === (line === "always"), `tab line ${line}`);
     await focusContent(tab.linkedBrowser);
     EventUtils.synthesizeKey("l", { ctrlKey: true });
-    await until(() => gURLBar.focused, `tab line ${line}: ctrl+l focuses the URL bar`);
+    await waitUntil(() => gURLBar.focused, `tab line ${line}: ctrl+l focuses the URL bar`);
     assertMinimal(`tab line ${line}`);
     await assertOnlyTheField(`tab line ${line}`);
     await escapeUrlbar();
-    await until(() => barCollapsed(), "leaving the URL bar hides it");
+    await waitUntil(() => barCollapsed(), "leaving the URL bar hides it");
     await SpecialPowers.popPrefEnv();
   }
   await show();
@@ -519,27 +521,27 @@ add_task(async function enter_and_esc_hide_the_minimal_bar() {
   const browser = tab.linkedBrowser;
 
   EventUtils.synthesizeKey("I", { shiftKey: true });
-  await until(() => gURLBar.focused, "I");
+  await waitUntil(() => gURLBar.focused, "I");
   EventUtils.sendString(HTTP_PLAIN.replace("http://", "https://") + "?typed");
   const loaded = BrowserTestUtils.browserLoaded(browser, false, (u) => u.endsWith("?typed"));
   EventUtils.synthesizeKey("KEY_Enter");
   await loaded;
-  await until(() => !gURLBar.focused && barCollapsed(), "Enter loads, and the bar hides");
-  await until(() => document.activeElement === browser, "focus is in the page");
+  await waitUntil(() => !gURLBar.focused && barCollapsed(), "Enter loads, and the bar hides");
+  await waitUntil(() => document.activeElement === browser, "focus is in the page");
 
   await focusContent(browser);
   EventUtils.synthesizeKey("I", { shiftKey: true });
-  await until(() => gURLBar.focused, "I");
+  await waitUntil(() => gURLBar.focused, "I");
   EventUtils.sendString("something else");
   await UrlbarTestUtils.promiseSearchComplete(window);
   Assert.ok(gURLBar.view.isOpen, "the typed text lists results");
   // One Esc closes the results, reverts the typed text and focuses the page (issue #1846).
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => document.activeElement === browser, "one Esc focuses the page");
+  await waitUntil(() => document.activeElement === browser, "one Esc focuses the page");
   Assert.ok(!gURLBar.view.isOpen, "the results are closed");
   Assert.notEqual(gURLBar.value, "something else", "the typed text is reverted");
   Assert.equal(VimmaHost.status(window).mode, "normal", "in normal mode");
-  await until(() => barCollapsed(), "and the bar hides");
+  await waitUntil(() => barCollapsed(), "and the bar hides");
 
   await show();
   gBrowser.removeTab(tab);
@@ -586,7 +588,7 @@ add_task(async function a_permission_prompt_hangs_from_its_icon() {
   const hidden = BrowserTestUtils.waitForEvent(PopupNotifications.panel, "popuphidden");
   promptEl().secondaryButton.click();
   await hidden;
-  await until(() => barCollapsed(), "after Block the bar hides");
+  await waitUntil(() => barCollapsed(), "after Block the bar hides");
   gBrowser.removeTab(tab);
   await show();
 });
@@ -623,7 +625,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
   EventUtils.synthesizeKey("y");
   await wait(DELAY / 4);
   Assert.equal(panel.state, "open", "y before the prompt is armed answers nothing");
-  await until(() => shows(hintOf(n)), "the keys hint shows once armed");
+  await waitUntil(() => shows(hintOf(n)), "the keys hint shows once armed");
   Assert.ok(
     found(hintOf(n)).textContent.startsWith("y allow · n block"),
     found(hintOf(n)).textContent,
@@ -634,7 +636,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
   await wait(DELAY / 4);
   Assert.equal(panel.state, "open", "and y right after it answers nothing");
   Assert.equal(geo(), SitePermissions.UNKNOWN, "nothing decided yet");
-  await until(() => shows(hintOf(n)), "armed again");
+  await waitUntil(() => shows(hintOf(n)), "armed again");
   let hidden = closed();
   EventUtils.synthesizeKey("n");
   await hidden;
@@ -649,7 +651,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
     input.focus();
   });
   n = await ask();
-  await until(() => shows(hintOf(n)), "armed");
+  await waitUntil(() => shows(hintOf(n)), "armed");
   EventUtils.synthesizeKey("y");
   EventUtils.synthesizeKey("n");
   await wait(DELAY / 2);
@@ -670,7 +672,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
     /** @type {HTMLElement} */ (content.document.activeElement).blur(),
   );
   await focusContent(browser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   EventUtils.synthesizeKey("KEY_Tab");
   const focused = () => {
     let el = Services.focus.focusedElement;
@@ -683,7 +685,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
    * @param {Element | null} el
    */
   const hostOf = (el) => /** @type {Partial<ShadowRoot> | undefined} */ (el?.getRootNode())?.host;
-  await until(() => n.contains(hostOf(focused()) ?? focused()), "Tab: in the prompt");
+  await waitUntil(() => n.contains(hostOf(focused()) ?? focused()), "Tab: in the prompt");
   // With nothing focused, the reads of `inner` below throw, as before.
   const inner = found(focused());
   // An element outside a shadow tree has no host, and a prompt without the button has none.
@@ -702,7 +704,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
 
   // Esc, from the page, is Firefox's: the prompt's Esc action, its secondary button.
   n = await ask();
-  await until(() => shows(hintOf(n)), "armed");
+  await waitUntil(() => shows(hintOf(n)), "armed");
   hidden = closed();
   EventUtils.synthesizeKey("KEY_Escape");
   await hidden;
@@ -710,7 +712,7 @@ add_task(async function permission_prompts_answer_y_and_n() {
   forget();
 
   n = await ask();
-  await until(() => shows(hintOf(n)), "armed");
+  await waitUntil(() => shows(hintOf(n)), "armed");
   hidden = closed();
   EventUtils.synthesizeKey("y");
   await hidden;
@@ -742,13 +744,13 @@ add_task(async function prompt_keys_leave_live_grep_and_find_their_keys() {
   });
   await shown;
   const n = promptEl();
-  await until(() => shows(n.querySelector(".vimma-prompt-keys")), "the prompt is armed");
+  await waitUntil(() => shows(n.querySelector(".vimma-prompt-keys")), "the prompt is armed");
 
   // live-grep.mjs makes a <dialog>.
   const grep = () => /** @type {HTMLDialogElement | null} */ ($("vimma-grep"));
   prefix("f");
   EventUtils.synthesizeKey("g");
-  await until(() => !!grep()?.open, "ctrl+b f g opens live grep");
+  await waitUntil(() => !!grep()?.open, "ctrl+b f g opens live grep");
   EventUtils.synthesizeKey("y");
   EventUtils.synthesizeKey("n");
   await wait(DELAY * 2);
@@ -762,12 +764,12 @@ add_task(async function prompt_keys_leave_live_grep_and_find_their_keys() {
   // The first Esc leaves the query for browse mode, the second closes.
   EventUtils.synthesizeKey("KEY_Escape");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !grep()?.open, "Esc Esc closes live grep");
+  await waitUntil(() => !grep()?.open, "Esc Esc closes live grep");
 
   await focusContent(browser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   EventUtils.synthesizeKey("/");
-  await until(() => VimmaHost.status(window).mode === "command", "/ starts a search");
+  await waitUntil(() => VimmaHost.status(window).mode === "command", "/ starts a search");
   EventUtils.synthesizeKey("y");
   EventUtils.synthesizeKey("n");
   await wait(DELAY * 2);
@@ -775,8 +777,8 @@ add_task(async function prompt_keys_leave_live_grep_and_find_their_keys() {
   Assert.equal(geo(), SitePermissions.UNKNOWN, "still nothing decided");
   Assert.equal(gBrowser.getCachedFindBar()?._findField.value, "yn", "they went into the search");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "Esc ends the search");
-  await until(() => shows(n.querySelector(".vimma-prompt-keys")), "armed again");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "Esc ends the search");
+  await waitUntil(() => shows(n.querySelector(".vimma-prompt-keys")), "armed again");
 
   const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
   EventUtils.synthesizeKey("y");
@@ -828,7 +830,7 @@ add_task(async function prompt_keys_leave_hint_copy_and_element_mode_their_keys(
     });
     await shown;
     const n = promptEl();
-    await until(() => shows(n.querySelector(".vimma-prompt-keys")), "the prompt is armed");
+    await waitUntil(() => shows(n.querySelector(".vimma-prompt-keys")), "the prompt is armed");
     return n;
   };
   /**
@@ -852,8 +854,8 @@ add_task(async function prompt_keys_leave_hint_copy_and_element_mode_their_keys(
    * @param {string} what
    */
   const yAnswers = async (n, what) => {
-    await until(() => mode() === "normal", `${what}: back in normal mode`);
-    await until(() => shows(n.querySelector(".vimma-prompt-keys")), "armed again");
+    await waitUntil(() => mode() === "normal", `${what}: back in normal mode`);
+    await waitUntil(() => shows(n.querySelector(".vimma-prompt-keys")), "armed again");
     Assert.ok(found(hintOf(n)).textContent.startsWith("y allow"));
     const hidden = BrowserTestUtils.waitForEvent(panel, "popuphidden");
     EventUtils.synthesizeKey("y");
@@ -866,7 +868,7 @@ add_task(async function prompt_keys_leave_hint_copy_and_element_mode_their_keys(
   VimmaHost.configure({ hintChars: "yn" });
   registerCleanupFunction(() => VimmaHost.configure({ hintChars: DEFAULT_HINT_CHARS }));
   EventUtils.synthesizeKey("f");
-  await until(() => mode() === "hint", "f starts link hints");
+  await waitUntil(() => mode() === "hint", "f starts link hints");
   let n = await ask();
   await yKept(n, "hint mode");
   Assert.equal(mode(), "hint", "the y went to the labels: still in hint mode");
@@ -876,7 +878,7 @@ add_task(async function prompt_keys_leave_hint_copy_and_element_mode_their_keys(
 
   // Copy mode: y is the yank.
   EventUtils.synthesizeKey("v");
-  await until(() => mode() === "visual", "v starts copy mode");
+  await waitUntil(() => mode() === "visual", "v starts copy mode");
   n = await ask();
   await yKept(n, "copy mode");
   if (mode() === "visual") EventUtils.synthesizeKey("KEY_Escape");
@@ -884,12 +886,12 @@ add_task(async function prompt_keys_leave_hint_copy_and_element_mode_their_keys(
 
   // Element mode: y is the yank too.
   EventUtils.synthesizeKey("F");
-  await until(() => VimmaHost._hints(window)?.hints.length, "F labels the blocks");
+  await waitUntil(() => VimmaHost._hints(window)?.hints.length, "F labels the blocks");
   // The wait above saw a label; without one this read throws, as before.
   for (const c of found(found(VimmaHost._hints(window)).hints[0]).label) {
     EventUtils.synthesizeKey(c);
   }
-  await until(() => mode() === "element", "a label focuses its block");
+  await waitUntil(() => mode() === "element", "a label focuses its block");
   n = await ask();
   await yKept(n, "element mode");
   if (mode() === "element") EventUtils.synthesizeKey("KEY_Escape");
@@ -960,7 +962,7 @@ add_task(async function prompt_keys_arm_on_firefoxs_own_delay() {
     "the keys line shows once Firefox's delay has run, and showing it does not restart it",
   );
   EventUtils.synthesizeKey("y");
-  await until(() => panel.state === "closed", "y as the keys show answers");
+  await waitUntil(() => panel.state === "closed", "y as the keys show answers");
   Assert.equal(geo(), SitePermissions.ALLOW, "y allows");
   forget();
 
@@ -975,7 +977,7 @@ add_task(async function prompt_keys_arm_on_firefoxs_own_delay() {
     "after an activation the keys line waits for Firefox's restarted delay",
   );
   EventUtils.synthesizeKey("n");
-  await until(() => panel.state === "closed", "n as the keys show answers");
+  await waitUntil(() => panel.state === "closed", "n as the keys show answers");
   Assert.equal(geo(), SitePermissions.BLOCK, "n blocks");
   forget();
 
@@ -1015,7 +1017,7 @@ add_task(async function the_addon_install_prompt_answers_y_and_n() {
   await wait(DELAY / 4);
   Assert.equal(panel.state, "open", "y before the prompt is armed answers nothing");
   Assert.ok(!settled, "and installs nothing");
-  await until(() => shows(hintOf(n)), "the keys hint shows once armed");
+  await waitUntil(() => shows(hintOf(n)), "the keys hint shows once armed");
   Assert.ok(
     found(hintOf(n)).textContent.startsWith("y add · n cancel"),
     found(hintOf(n)).textContent,
@@ -1024,10 +1026,10 @@ add_task(async function the_addon_install_prompt_answers_y_and_n() {
   Assert.equal(await answer, false, "n cancels the install");
 
   ({ n, answer } = await ask());
-  await until(() => shows(hintOf(n)), "armed");
+  await waitUntil(() => shows(hintOf(n)), "armed");
   EventUtils.synthesizeKey("y");
   Assert.equal(await answer, true, "y adds it");
-  await until(() => panel.state === "closed", "the prompt is gone");
+  await waitUntil(() => panel.state === "closed", "the prompt is gone");
 
   // Issue #495: this prompt takes focus from the page, so link labels still on screen are no
   // longer the focused page's mode; a y meant for them still never answers it.
@@ -1041,20 +1043,20 @@ add_task(async function the_addon_install_prompt_answers_y_and_n() {
     content.scrollTo(0, 0);
   });
   EventUtils.synthesizeKey("f");
-  await until(() => VimmaHost.status(window).mode === "hint", "f starts link hints");
+  await waitUntil(() => VimmaHost.status(window).mode === "hint", "f starts link hints");
   ({ n, answer } = await ask());
   settled = false;
   answer.then(() => (settled = true));
-  await until(() => shows(hintOf(n)), "armed over the labels");
+  await waitUntil(() => shows(hintOf(n)), "armed over the labels");
   Assert.ok(VimmaHost._hints(window), "the labels are still up");
   EventUtils.synthesizeKey("y");
   await wait(DELAY / 2);
   Assert.ok(!settled, "a y typed while the labels show installs nothing");
   Assert.strictEqual(VimmaHost._hints(window), null, "and the labels are gone");
-  await until(() => shows(hintOf(n)), "armed again");
+  await waitUntil(() => shows(hintOf(n)), "armed again");
   EventUtils.synthesizeKey("y");
   Assert.equal(await answer, true, "then y adds it");
-  await until(() => panel.state === "closed", "the prompt is gone");
+  await waitUntil(() => panel.state === "closed", "the prompt is gone");
 
   await SpecialPowers.popPrefEnv();
   gBrowser.removeTab(tab);
@@ -1091,7 +1093,7 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
     const done = ExtensionsUI.showInstallNotification(tab.linkedBrowser, addon);
     if (shown) await shown;
     else {
-      await until(
+      await waitUntil(
         () => AppMenuNotifications.activeNotification !== before,
         "Firefox puts the new notice in the open panel",
       );
@@ -1099,7 +1101,7 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
     const n = /** @type {MozAddonInstalledNotification} */ (
       /** @type {Element | null} */ ($("appMenu-addon-installed-notification"))
     );
-    await until(() => shows(n.pinExtensionEl), "the notice offers to pin the add-on");
+    await waitUntil(() => shows(n.pinExtensionEl), "the notice offers to pin the add-on");
     return { n, done };
   };
 
@@ -1119,7 +1121,7 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
   await wait(DELAY / 4);
   Assert.equal(area(), CustomizableUI.AREA_ADDONS, "p before the notice is armed pins nothing");
   Assert.ok(PanelUI.isNotificationPanelOpen && !ended, "and y closes nothing");
-  await until(() => shows(hintOf(n)), "the keys hint shows once armed");
+  await waitUntil(() => shows(hintOf(n)), "the keys hint shows once armed");
   Assert.equal(
     found(hintOf(n)).textContent,
     "y ok · p pin extension to toolbar · Tab buttons",
@@ -1129,16 +1131,16 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
   Assert.equal(area(), CustomizableUI.AREA_NAVBAR, "p pins the add-on to the toolbar");
   Assert.ok(n.pinExtensionEl.checked, "and checks the box");
   Assert.ok(!shows(hintOf(n)), "a key starts the wait again");
-  await until(() => shows(hintOf(n)), "armed again");
+  await waitUntil(() => shows(hintOf(n)), "armed again");
   EventUtils.synthesizeKey("p");
   Assert.equal(area(), CustomizableUI.AREA_ADDONS, "p again unpins it");
-  await until(() => shows(hintOf(n)), "armed again");
+  await waitUntil(() => shows(hintOf(n)), "armed again");
   EventUtils.synthesizeKey("p");
-  await until(() => shows(hintOf(n)), "armed again");
+  await waitUntil(() => shows(hintOf(n)), "armed again");
   // n is not the notice's (it has no second button): Vimma's n gets it, and the wait restarts.
   EventUtils.synthesizeKey("n");
   Assert.ok(PanelUI.isNotificationPanelOpen && !ended, "n leaves the notice open");
-  await until(() => shows(hintOf(n)), "armed again");
+  await waitUntil(() => shows(hintOf(n)), "armed again");
   // Firefox puts a second install's notice into the open panel without showing it again (and
   // drops the first without answering it): it waits from then.
   ({ n, done } = await notice(false));
@@ -1150,21 +1152,21 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
     PanelUI.isNotificationPanelOpen && !ended,
     "y right after the notice changed closes nothing",
   );
-  await until(() => shows(hintOf(n)), "armed again");
+  await waitUntil(() => shows(hintOf(n)), "armed again");
   EventUtils.synthesizeKey("y");
   await done;
-  await until(() => !PanelUI.isNotificationPanelOpen, "y presses OK and the notice is gone");
+  await waitUntil(() => !PanelUI.isNotificationPanelOpen, "y presses OK and the notice is gone");
   Assert.equal(area(), CustomizableUI.AREA_NAVBAR, "the add-on stays pinned");
 
   // Tab reaches the checkbox, where Space is Firefox's own toggle.
   CustomizableUI.addWidgetToArea(widget, CustomizableUI.AREA_ADDONS, 0);
   ({ n, done } = await notice());
-  await until(() => shows(hintOf(n)), "armed");
+  await waitUntil(() => shows(hintOf(n)), "armed");
   EventUtils.synthesizeKey("KEY_Tab");
-  await until(() => document.activeElement === n.pinExtensionEl, "Tab focuses the checkbox");
+  await waitUntil(() => document.activeElement === n.pinExtensionEl, "Tab focuses the checkbox");
   EventUtils.synthesizeKey(" ");
-  await until(() => area() === CustomizableUI.AREA_NAVBAR, "Space on it pins the add-on");
-  await until(() => shows(hintOf(n)), "armed");
+  await waitUntil(() => area() === CustomizableUI.AREA_NAVBAR, "Space on it pins the add-on");
+  await waitUntil(() => shows(hintOf(n)), "armed");
   EventUtils.synthesizeKey("y");
   await done;
 
@@ -1177,8 +1179,8 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
     content.document.body.prepend(input);
     input.focus();
   });
-  await until(() => VimmaHost.status(window).mode === "insert", "insert mode");
-  await until(() => shows(hintOf(n)), "armed");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "insert mode");
+  await waitUntil(() => shows(hintOf(n)), "armed");
   Assert.ok(
     found(hintOf(n)).textContent.startsWith("Esc, then y ok"),
     found(hintOf(n)).textContent,
@@ -1199,8 +1201,11 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
     "the field has both letters",
   );
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "Esc leaves the field");
-  await until(() => shows(hintOf(n)) && found(hintOf(n)).textContent.startsWith("y ok"), "armed");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "Esc leaves the field");
+  await waitUntil(
+    () => shows(hintOf(n)) && found(hintOf(n)).textContent.startsWith("y ok"),
+    "armed",
+  );
   EventUtils.synthesizeKey("y");
   await done;
 
@@ -1219,7 +1224,7 @@ add_task(async function the_addon_installed_notice_answers_p_and_y() {
     "and no keys line shows",
   );
   AppMenuNotifications.removeNotification("update-restart");
-  await until(() => !PanelUI.isNotificationPanelOpen, "the update notice is gone");
+  await waitUntil(() => !PanelUI.isNotificationPanelOpen, "the update notice is gone");
 
   CustomizableUI.removeWidgetFromArea(widget);
   await ext.unload();
@@ -1272,19 +1277,19 @@ add_task(async function esc_closes_the_addon_installed_notice() {
   const asked = BrowserTestUtils.waitForEvent(PopupNotifications.panel, "popupshown");
   BrowserTestUtils.startLoadingURIString(installTab.linkedBrowser, PathUtils.toFileURI(xpi.path));
   await asked;
-  await until(() => shows(hintOf(promptEl())), "the install prompt is armed");
+  await waitUntil(() => shows(hintOf(promptEl())), "the install prompt is armed");
   const shown = BrowserTestUtils.waitForEvent(PanelUI.notificationPanel, "popupshown");
   EventUtils.synthesizeKey("y");
   await shown;
-  await until(
+  await waitUntil(
     () => gBrowser.selectedBrowser.currentURI.spec.startsWith("moz-extension:"),
     "the add-on opens its welcome page",
   );
-  await until(() => VimmaHost.status(window).mode === "insert", "its field has focus");
-  await until(() => shows(hintOf(notice())), "the notice is armed");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "its field has focus");
+  await waitUntil(() => shows(hintOf(notice())), "the notice is armed");
   Assert.equal(found(hintOf(notice())).textContent, "Esc ok", "the hint offers Esc");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => !PanelUI.isNotificationPanelOpen, "Esc closes the notice");
+  await waitUntil(() => !PanelUI.isNotificationPanelOpen, "Esc closes the notice");
   Assert.ok(await AddonManager.getAddonByID(ID), "and the add-on stays installed");
   BrowserTestUtils.removeTab(gBrowser.selectedTab);
   // The install left the tab on the add-on's file; the rest runs on a page of its own.
@@ -1293,7 +1298,7 @@ add_task(async function esc_closes_the_addon_installed_notice() {
 
   // In normal mode Esc closes it too, once armed, as y does.
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   const addon = /** @type {TestAddon} */ (await AddonManager.getAddonByID(ID));
   let open = BrowserTestUtils.waitForEvent(PanelUI.notificationPanel, "popupshown");
   let done = ExtensionsUI.showInstallNotification(tab.linkedBrowser, addon);
@@ -1301,10 +1306,10 @@ add_task(async function esc_closes_the_addon_installed_notice() {
   EventUtils.synthesizeKey("KEY_Escape");
   await wait(DELAY / 4);
   Assert.ok(PanelUI.isNotificationPanelOpen, "Esc before the notice is armed closes nothing");
-  await until(() => shows(hintOf(notice())), "armed");
+  await waitUntil(() => shows(hintOf(notice())), "armed");
   EventUtils.synthesizeKey("KEY_Escape");
   await done;
-  await until(() => !PanelUI.isNotificationPanelOpen, "Esc closes the notice in normal mode");
+  await waitUntil(() => !PanelUI.isNotificationPanelOpen, "Esc closes the notice in normal mode");
 
   // From a field of a page Vimma reaches, Esc leaves the field first and the notice stays. The
   // user clicks the field: a field the page focuses by itself keeps normal mode.
@@ -1317,15 +1322,15 @@ add_task(async function esc_closes_the_addon_installed_notice() {
     content.document.body.prepend(input);
   });
   await BrowserTestUtils.synthesizeMouseAtCenter("#field", {}, tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "insert", "insert mode");
-  await until(() => shows(hintOf(notice())), "armed");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "insert mode");
+  await waitUntil(() => shows(hintOf(notice())), "armed");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "Esc leaves the field");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "Esc leaves the field");
   Assert.ok(PanelUI.isNotificationPanelOpen, "and leaves the notice open");
-  await until(() => shows(hintOf(notice())), "armed again");
+  await waitUntil(() => shows(hintOf(notice())), "armed again");
   EventUtils.synthesizeKey("KEY_Escape");
   await done;
-  await until(() => !PanelUI.isNotificationPanelOpen, "the next Esc closes it");
+  await waitUntil(() => !PanelUI.isNotificationPanelOpen, "the next Esc closes it");
 
   await addon.uninstall();
   await SpecialPowers.popPrefEnv();
@@ -1365,14 +1370,14 @@ add_task(async function the_identity_panel_shows_the_site_identity() {
   Assert.equal(popup.state, "open", "the panel stays open");
   Assert.ok(!barCollapsed(), "and so does the bar");
   PanelMultiView.hidePopup(popup);
-  await until(() => popup.state === "closed", "the panel closes");
+  await waitUntil(() => popup.state === "closed", "the panel closes");
   // Firefox shows the prompt again, which still waits for an answer.
-  await until(() => PopupNotifications.panel.state === "open", "the prompt is back");
+  await waitUntil(() => PopupNotifications.panel.state === "open", "the prompt is back");
   Assert.ok(promptSize(), "with the prompt bar");
   const hidden = BrowserTestUtils.waitForEvent(PopupNotifications.panel, "popuphidden");
   promptEl().secondaryButton.click();
   await hidden;
-  await until(() => barCollapsed(), "answered: the bar hides");
+  await waitUntil(() => barCollapsed(), "answered: the bar hides");
   SitePermissions.removeFromPrincipal(tab.linkedBrowser.contentPrincipal, "geo", tab.linkedBrowser);
   gBrowser.removeTab(tab);
   await show();
@@ -1413,7 +1418,7 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
     const made = /** @type {XULPopupElement | null} */ (
       /** @type {Element | null} */ (document.getElementById("customizationui-widget-panel"))
     );
-    await until(() => made?.state === "open", `${what}: the popup is open`);
+    await waitUntil(() => made?.state === "open", `${what}: the popup is open`);
     // The wait saw it open.
     const panel = found(made);
     Assert.ok(revealedFull(), `${what}: the full toolbar shows`);
@@ -1424,8 +1429,8 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
     await new Promise((r) => setTimeout(r, 700));
     Assert.equal(panel.state, "open", `${what}: the bar stays while it is open`);
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => panel.state === "closed", `${what}: Esc closes it`);
-    await until(() => barCollapsed(), `${what}: the bar hides again`);
+    await waitUntil(() => panel.state === "closed", `${what}: Esc closes it`);
+    await waitUntil(() => barCollapsed(), `${what}: the bar hides again`);
   }
 
   const ID = "toolbar-popup@vimma.test";
@@ -1433,12 +1438,12 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
     prefix("e");
     // picker.mts makes a <dialog>.
     const pickerEl = () => /** @type {HTMLDialogElement | null} */ ($("vimma-addon-picker"));
-    await until(() => pickerEl()?.open, "the add-on picker");
+    await waitUntil(() => pickerEl()?.open, "the add-on picker");
     const picker = found(pickerEl());
     EventUtils.synthesizeKey("/");
     EventUtils.sendString("toolbar popup");
     EventUtils.synthesizeKey("KEY_Escape");
-    await until(
+    await waitUntil(
       () =>
         /** @type {HTMLElement | null} */ (
           picker.querySelector("[role=option][aria-selected=true]")
@@ -1468,9 +1473,9 @@ add_task(async function an_add_on_popup_shows_the_full_toolbar() {
 add_task(async function hiding_with_focus_in_the_url_bar_moves_focus_to_the_page() {
   const tab = await openPage();
   gURLBar.focus();
-  await until(() => gURLBar.focused, "the URL bar has focus");
+  await waitUntil(() => gURLBar.focused, "the URL bar has focus");
   prefix("u");
-  await until(() => barCollapsed(), "ctrl+b u hides");
+  await waitUntil(() => barCollapsed(), "ctrl+b u hides");
   Assert.equal(document.activeElement, tab.linkedBrowser, "focus moved to the page");
   Assert.ok(!gURLBar.focused, "not left in a collapsed field");
   await show();
@@ -1486,11 +1491,11 @@ add_task(async function a_failed_reveal_shows_the_toolbar() {
   t.reveal = () => {};
   try {
     EventUtils.synthesizeKey("I", { shiftKey: true });
-    await until(() => gURLBar.focused, "the URL bar is focused anyway");
+    await waitUntil(() => gURLBar.focused, "the URL bar is focused anyway");
     Assert.ok(!Services.prefs.getBoolPref(PREF), "the pref is back to shown");
     Assert.ok(!barCollapsed(), "the toolbar shows");
-    await until(
-      () => noticeText().startsWith("toolbar shown: the address bar could not be revealed"),
+    await waitUntil(
+      () => politeRegionText().startsWith("toolbar shown: the address bar could not be revealed"),
       "the notice says why",
     );
   } finally {
@@ -1521,12 +1526,12 @@ add_task(async function exclusions() {
   const done = BrowserTestUtils.waitForEvent(gNavToolbox, "aftercustomization");
   gCustomizeMode.exit();
   await done;
-  await until(() => barCollapsed(), "hidden again after customize mode");
+  await waitUntil(() => barCollapsed(), "hidden again after customize mode");
 
   const full = BrowserTestUtils.waitForEvent(window, "fullscreen");
   window.fullScreen = true;
   await full;
-  await until(() => root().hasAttribute("inFullscreen"), "F11 fullscreen");
+  await waitUntil(() => root().hasAttribute("inFullscreen"), "F11 fullscreen");
   Assert.ok(
     known("nav-bar").checkVisibility(VISIBLE),
     "in F11 fullscreen Firefox's own toolbox owns the bar",
@@ -1534,7 +1539,7 @@ add_task(async function exclusions() {
   const back = BrowserTestUtils.waitForEvent(window, "fullscreen");
   window.fullScreen = false;
   await back;
-  await until(() => !root().hasAttribute("inFullscreen") && barCollapsed(), "and back");
+  await waitUntil(() => !root().hasAttribute("inFullscreen") && barCollapsed(), "and back");
 
   gBrowser.removeTab(tab);
   await show();
@@ -1546,21 +1551,21 @@ add_task(async function the_status_bar_says_not_secure_and_private() {
   Assert.equal(segText("security"), null, "shown: no security segment");
   await hide();
   Assert.equal(tab.linkedBrowser.currentURI.scheme, "http", "the page stayed on http:");
-  await until(
+  await waitUntil(
     () => segText("security") === "not secure",
     `an http: page is not secure (identity box: ${known("identity-box").className}; bar: ${known("vimma-statusbar").textContent}; root hidden: ${root().hasAttribute(HIDDEN)})`,
   );
-  await until(() => segText("url")?.startsWith("http://"), "and its URL keeps http://");
+  await waitUntil(() => segText("url")?.startsWith("http://"), "and its URL keeps http://");
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, PLAIN);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PLAIN);
-  await until(() => segText("security") === null, "an https: page says nothing");
+  await waitUntil(() => segText("security") === null, "an https: page says nothing");
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, "about:blank");
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "about:blank");
   await new Promise((r) => setTimeout(r, 300));
   Assert.equal(segText("security"), null, "nor a blank page");
 
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
-  await until(
+  await waitUntil(
     () => ($("vimma-statusbar", priv)?.textContent ?? "").includes("private"),
     "a private window says private",
   );
@@ -1599,7 +1604,7 @@ add_task(async function the_status_bar_keeps_the_registrable_domain() {
       // The bar redraws a frame after its ResizeObserver sees the width (and the hidden
       // toolbar): read before that, the text is still the last one drawn.
       for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
-      await until(() => !!hostShown(segText("url")), `${width}: the host shows`);
+      await waitUntil(() => !!hostShown(segText("url")), `${width}: the host shows`);
       // The wait above saw a host; without one the next read throws, as before.
       const host = found(hostShown(segText("url")));
       Assert.ok(
@@ -1612,7 +1617,7 @@ add_task(async function the_status_bar_keeps_the_registrable_domain() {
       content.document.title = "accounts.google.com/signin";
     });
     bar.style.width = "60ch";
-    await until(
+    await waitUntil(
       () => hostShown(segText("url"))?.endsWith(".example.com"),
       "the URL stays next to such a title",
     );
@@ -1639,8 +1644,8 @@ add_task(async function an_about_blank_a_page_wrote_says_so() {
     content.document.body.append(script);
   });
   const blank = await opened;
-  await until(() => gBrowser.selectedTab === blank, "the new tab is selected");
-  await until(
+  await waitUntil(() => gBrowser.selectedTab === blank, "the new tab is selected");
+  await waitUntil(
     () => segText("url") === "about:blank from example.com",
     `the status bar says about:blank and who wrote it (${segText("url")})`,
   );
@@ -1666,12 +1671,12 @@ add_task(async function a_blob_page_shows_its_origin() {
   });
   const blob = await opened;
   gBrowser.selectedTab = blob;
-  await until(() => gBrowser.currentURI.spec.startsWith("blob:"), "the blob: page is selected");
+  await waitUntil(() => gBrowser.currentURI.spec.startsWith("blob:"), "the blob: page is selected");
   const bar = known("vimma-statusbar");
   try {
     for (const width of ["40ch", "50ch", "80ch", "120ch"]) {
       bar.style.width = width;
-      await until(() => (segText("url")?.length ?? 0) > 0, `${width}: an address shows`);
+      await waitUntil(() => (segText("url")?.length ?? 0) > 0, `${width}: an address shows`);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const url = segText("url");
       Assert.ok(
@@ -1704,7 +1709,7 @@ add_task(async function an_about_blank_names_its_writer_after_the_opener_leaves(
   const blank = await opened;
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, "https://example.org/");
   gBrowser.selectedTab = blank;
-  await until(
+  await waitUntil(
     () => segText("url") === "about:blank from example.com",
     `it names the writer, not where the opener went (${segText("url")})`,
   );
@@ -1739,14 +1744,14 @@ add_task(async function the_status_bar_shows_camera_and_mic_in_use() {
       audio: true,
     });
   });
-  await until(
+  await waitUntil(
     () => segText("sharing") === "using camera, mic",
     `the status bar says camera and mic (${segText("sharing")})`,
   );
   await SpecialPowers.spawn(tab.linkedBrowser, [], () => {
     for (const t of content.wrappedJSObject.vimmaStream.getTracks()) t.stop();
   });
-  await until(() => segText("sharing") === null, "stopped: gone");
+  await waitUntil(() => segText("sharing") === null, "stopped: gone");
   gBrowser.removeTab(tab);
   await show();
   await SpecialPowers.popPrefEnv();
@@ -1767,7 +1772,7 @@ add_task(async function not_secure_comes_from_the_browser_state() {
     false,
   );
   await BrowserTestUtils.waitForErrorPage(bad.linkedBrowser);
-  await until(() => segText("security") === "not secure", "a certificate error page");
+  await waitUntil(() => segText("security") === "not secure", "a certificate error page");
   gBrowser.removeTab(bad);
   // Mixed active content.
   const mixed = await BrowserTestUtils.openNewForegroundTab(gBrowser, PLAIN);
@@ -1781,17 +1786,17 @@ add_task(async function not_secure_comes_from_the_browser_state() {
       content.document.head.append(script);
     },
   );
-  await until(() => mixed.linkedBrowser.contentTitle === "mixed loaded", "the http script ran");
-  await until(() => segText("security") === "not secure", "mixed active content");
+  await waitUntil(() => mixed.linkedBrowser.contentTitle === "mixed loaded", "the http script ran");
+  await waitUntil(() => segText("security") === "not secure", "mixed active content");
   gBrowser.removeTab(mixed);
   // An unsent edit in the hidden address bar changes nothing.
   const tab = await openPage(HTTP_PLAIN);
-  await until(() => segText("security") === "not secure", "an http: page");
+  await waitUntil(() => segText("security") === "not secure", "an http: page");
   EventUtils.synthesizeKey("I", { shiftKey: true });
-  await until(() => gURLBar.focused, "I");
+  await waitUntil(() => gURLBar.focused, "I");
   EventUtils.sendString("something typed");
   gBrowser.selectedBrowser.focus();
-  await until(() => !gURLBar.focused, "focus back in the page, the edit unsent");
+  await waitUntil(() => !gURLBar.focused, "focus back in the page, the edit unsent");
   await new Promise((r) => setTimeout(r, 300));
   Assert.equal(segText("security"), "not secure", "still not secure");
   gBrowser.removeTab(tab);
@@ -1801,7 +1806,7 @@ add_task(async function not_secure_comes_from_the_browser_state() {
     getRootDirectory(gTestPath).replace("chrome://mochitests/content", "http://127.0.0.1:8888") +
       "file_vimma_plain.html",
   );
-  await until(() => segText("url")?.includes("127.0.0.1"), "the loopback page is shown");
+  await waitUntil(() => segText("url")?.includes("127.0.0.1"), "the loopback page is shown");
   await new Promise((r) => setTimeout(r, 300));
   Assert.equal(segText("security"), null, "http on 127.0.0.1: not called not secure");
   gBrowser.removeTab(loopback);
@@ -1831,7 +1836,7 @@ add_task(async function a_failed_reveal_for_a_prompt_shows_the_toolbar() {
       "the prompt hangs from its icon, never unanchored",
     );
     Assert.ok(shows(promptPanel().anchorNode), "which is visible");
-    await until(() => noticeText().startsWith("toolbar shown:"), "the notice says why");
+    await waitUntil(() => politeRegionText().startsWith("toolbar shown:"), "the notice says why");
     const hidden = BrowserTestUtils.waitForEvent(PopupNotifications.panel, "popuphidden");
     promptEl().secondaryButton.click();
     await hidden;
@@ -1856,16 +1861,16 @@ add_task(async function config_sets_the_toolbar() {
 
   // The defaults in force say hidden (decision 3): "shown" first, so "hidden" is a change.
   await write(`[ui]\ntoolbar = "shown"`);
-  await until(() => ConfigHost.config?.ui.toolbar === "shown", "the poll reads the file");
-  await until(() => !barCollapsed(), "shown, from the file");
+  await waitUntil(() => ConfigHost.config?.ui.toolbar === "shown", "the poll reads the file");
+  await waitUntil(() => !barCollapsed(), "shown, from the file");
   await write(`[ui]\ntoolbar = "hidden"`);
-  await until(() => ConfigHost.config?.ui.toolbar === "hidden", "the poll reads the change");
-  await until(() => Services.prefs.getBoolPref(PREF, false), "and hides the toolbar");
-  await until(() => barCollapsed(), "hidden");
+  await waitUntil(() => ConfigHost.config?.ui.toolbar === "hidden", "the poll reads the change");
+  await waitUntil(() => Services.prefs.getBoolPref(PREF, false), "and hides the toolbar");
+  await waitUntil(() => barCollapsed(), "hidden");
 
   const tab = await openPage();
   prefix("u");
-  await until(() => !barCollapsed(), "ctrl+b u shows it");
+  await waitUntil(() => !barCollapsed(), "ctrl+b u shows it");
   await write(`[ui]\ntoolbar = "hidden"\n# another line`);
   await new Promise((r) => setTimeout(r, 600));
   Assert.ok(!Services.prefs.getBoolPref(PREF), "an edit elsewhere keeps the toggle");
@@ -1873,12 +1878,12 @@ add_task(async function config_sets_the_toolbar() {
   await new Promise((r) => setTimeout(r, 600));
   Assert.ok(!Services.prefs.getBoolPref(PREF), "shown, as it was");
   await write(`[ui]\ntoolbar = "hidden"`);
-  await until(() => Services.prefs.getBoolPref(PREF, false), "changing the line applies it");
+  await waitUntil(() => Services.prefs.getBoolPref(PREF, false), "changing the line applies it");
 
   await IOUtils.remove(configFile);
   await SpecialPowers.popPrefEnv();
   await ConfigHost.reload();
-  await until(() => Services.prefs.getBoolPref(PREF, false), "no config: hidden (decision 4)");
+  await waitUntil(() => Services.prefs.getBoolPref(PREF, false), "no config: hidden (decision 4)");
   await show();
   gBrowser.removeTab(tab);
 });
@@ -1891,16 +1896,16 @@ add_task(async function overlays_give_focus_back_to_the_hidden_address_bar() {
   const loaded = BrowserTestUtils.waitForNewTab(gBrowser, START_PAGE, true);
   BrowserCommands.openTab();
   const tab = await loaded;
-  await until(() => gURLBar.focused, "the start page focuses the address bar");
+  await waitUntil(() => gURLBar.focused, "the start page focuses the address bar");
 
   /** @param {string} what @param {() => void} open @param {number} [escapes] */
   async function roundTrip(what, open, escapes = 1) {
     gURLBar.focus();
-    await until(() => gURLBar.focused && minimal(), `${what}: the minimal bar has focus`);
+    await waitUntil(() => gURLBar.focused && minimal(), `${what}: the minimal bar has focus`);
     open();
-    await until(() => !gURLBar.focused, `${what}: it takes focus`);
+    await waitUntil(() => !gURLBar.focused, `${what}: it takes focus`);
     for (let i = 0; i < escapes; i++) EventUtils.synthesizeKey("KEY_Escape");
-    await until(() => gURLBar.focused, `${what}: Esc gives focus back to the address bar`);
+    await waitUntil(() => gURLBar.focused, `${what}: Esc gives focus back to the address bar`);
     Assert.ok(shows(gURLBar.inputField) && minimal(), `${what}: in the minimal bar, visible`);
     await escapeUrlbar();
   }
@@ -1908,12 +1913,12 @@ add_task(async function overlays_give_focus_back_to_the_hidden_address_bar() {
   // A `:` line typed in the start page's address bar runs from the page (host/urlbar-commands.mts
   // puts focus there first, toolbar shown or hidden), so Esc on its error gives focus to the page.
   gURLBar.focus();
-  await until(() => gURLBar.focused, "the address bar has focus");
+  await waitUntil(() => gURLBar.focused, "the address bar has focus");
   EventUtils.sendString(":tabnwe");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !gURLBar.focused, "the command line takes the line");
+  await waitUntil(() => !gURLBar.focused, "the command line takes the line");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(
+  await waitUntil(
     () => document.activeElement === gBrowser.selectedBrowser,
     "Esc gives focus to the start page, as with the toolbar shown",
   );
@@ -1974,8 +1979,8 @@ add_task(async function revealing_keeps_the_overflow_menu() {
   for (const id of added) CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR);
   const width = window.outerWidth;
   window.resizeTo(560, window.outerHeight);
-  await until(() => window.outerWidth === 560, "the window is 560 px wide");
-  await until(() => known("nav-bar").hasAttribute("overflowing"), "the nav bar overflows");
+  await waitUntil(() => window.outerWidth === 560, "the window is 560 px wide");
+  await waitUntil(() => known("nav-bar").hasAttribute("overflowing"), "the nav bar overflows");
   const overflowed = () =>
     [...document.querySelectorAll("[overflowedItem]")]
       .map((c) => c.id)
@@ -1987,7 +1992,7 @@ add_task(async function revealing_keeps_the_overflow_menu() {
   const afterResize = async () => {
     window.dispatchEvent(new Event("resize"));
     await window.promiseDocumentFlushed(() => {});
-    await until(
+    await waitUntil(
       () =>
         // `=== false`: a toolbar without its overflow handling is not done with it either.
         /** @type {OverflowableToolbarElement} */ (
@@ -2004,10 +2009,10 @@ add_task(async function revealing_keeps_the_overflow_menu() {
   await hide();
   Assert.equal(await afterResize(), before, "hidden, after a resize: the same overflowed items");
   EventUtils.synthesizeKey("I", { shiftKey: true });
-  await until(() => gURLBar.focused && minimal(), "minimal");
+  await waitUntil(() => gURLBar.focused && minimal(), "minimal");
   Assert.equal(await afterResize(), before, "minimal: the same overflowed items");
   toolbarOf().hold("test", "full");
-  await until(() => revealedFull(), "full");
+  await waitUntil(() => revealedFull(), "full");
   Assert.equal(await afterResize(), before, "full: the same overflowed items");
   toolbarOf().release("test");
   await escapeUrlbar();
@@ -2023,19 +2028,19 @@ add_task(async function mixed_sizes() {
   const tab = await openPage();
   await hide();
   EventUtils.synthesizeKey("I", { shiftKey: true });
-  await until(() => gURLBar.focused && minimal(), "minimal");
+  await waitUntil(() => gURLBar.focused && minimal(), "minimal");
   const panel = /** @type {XULPopupElement | null} */ (
     /** @type {Element | null} */ ($("downloadsPanel") ?? null)
   );
   const t = toolbarOf();
   t.hold("downloads-test", "full");
-  await until(() => revealedFull(), "a full reason as well: full");
+  await waitUntil(() => revealedFull(), "a full reason as well: full");
   t.release("downloads-test");
-  await until(() => minimal(), "it ended: back to minimal, not hidden");
+  await waitUntil(() => minimal(), "it ended: back to minimal, not hidden");
   Assert.ok(!barCollapsed(), "still shown");
   Assert.ok(panel === null || panel.state === "closed", "no panel left open");
   await escapeUrlbar();
-  await until(() => barCollapsed(), "hidden");
+  await waitUntil(() => barCollapsed(), "hidden");
   gBrowser.removeTab(tab);
   await show();
 });

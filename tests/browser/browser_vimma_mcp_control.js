@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent, waitUntil, runCommandLine, shownNoticeText -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -65,9 +65,6 @@ const hintShown = () => {
 };
 const segment = () =>
   document.querySelector('#vimma-statusbar [data-segment="agent"]')?.textContent ?? null;
-/** The rename prompt, or null while there is none. */
-const renamePrompt = () =>
-  /** @type {HTMLElement | null} */ (document.getElementById("vimma-rename"));
 
 async function setSwitches({ control = false, mcp = false }) {
   Services.prefs.setBoolPref(CONTROL, control);
@@ -235,12 +232,9 @@ add_task(async function test_control_on_minutes_turns_itself_off() {
   Services.prefs.setIntPref(ARMING, 100);
   await setSwitches({});
   await runCommandLine("control on 15");
-  await waitUntil(
-    () => renamePrompt() && !(/** @type {HTMLElement} */ (renamePrompt()).hidden),
-    ":control on asks",
-  );
+  await waitUntil(() => shownPromptText() !== "", ":control on asks");
   Assert.ok(
-    /** @type {HTMLElement} */ (renamePrompt()).textContent.includes(
+    shownPromptText().includes(
       "Turn on full control (vimma-ctl: keys in this window, every workspace) for 15 min? y/N",
     ),
     "naming the minutes",
@@ -287,13 +281,10 @@ add_task(async function test_control_on_says_it_reaches_beyond_agent_while_mcp_i
   Services.prefs.setIntPref(ARMING, 100);
   const question = async () => {
     await runCommandLine("control on 15");
-    await waitUntil(
-      () => renamePrompt() && !(/** @type {HTMLElement} */ (renamePrompt()).hidden),
-      ":control on asks",
-    );
-    const said = /** @type {HTMLElement} */ (renamePrompt()).textContent;
+    await waitUntil(() => shownPromptText() !== "", ":control on asks");
+    const said = shownPromptText();
     EventUtils.synthesizeKey("n");
-    await waitUntil(() => /** @type {HTMLElement} */ (renamePrompt()).hidden, "n closes it");
+    await waitUntil(() => shownPromptText() === "", "n closes it");
     Assert.ok(!Services.prefs.getBoolPref(CONTROL, false), "and leaves full control off");
     return said;
   };
@@ -318,10 +309,7 @@ add_task(async function test_control_on_says_it_reaches_beyond_agent_while_mcp_i
   // MCP goes on while the MCP-off question is open: its yes would be to a question that no
   // longer says what full control gives away, so it turns nothing on.
   await runCommandLine("control on 15");
-  await waitUntil(
-    () => renamePrompt() && !(/** @type {HTMLElement} */ (renamePrompt()).hidden),
-    ":control on asks",
-  );
+  await waitUntil(() => shownPromptText() !== "", ":control on asks");
   await setSwitches({ mcp: true });
   await new Promise((r) => setTimeout(r, 150));
   EventUtils.synthesizeKey("y");
