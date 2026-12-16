@@ -9,7 +9,7 @@
 // Up / Down walk history, or the completion list once Down enters it
 // (docs/specs/cmdline-arrow-completion.md).
 
-import { focusOpener } from "./toolbar.mjs";
+import { focusOpener, isTabSwitchBlur, pageAfterTabSwitch } from "./toolbar.mjs";
 import {
   cmdlineArrow,
   completeCommandLine,
@@ -295,12 +295,20 @@ export class CommandLine {
    * A dialog over the window or the tab (a page's `alert`, "Leave page?") keeps it too, as the
    * `/` prompt is kept: Firefox gives focus back to what had it when the dialog closes
    * (SubDialog.sys.mjs, `_topLevelPrevActiveElement`), and a closed line would leave focus on
-   * nothing, in insert mode with no field (#1304).
+   * nothing, in insert mode with no field (#1304). Firefox's tab switch blurring it as it shows
+   * the new tab keeps it too, with focus back on it (isTabSwitchBlur).
    */
-  private onFocusOut() {
+  private onFocusOut(event: FocusEvent) {
+    const switchBlur = isTabSwitchBlur(this.win, event);
     this.win.setTimeout(() => {
       const doc = this.win.document;
       if (!this.isOpen || doc.activeElement === this.input) return;
+      const page = switchBlur ? pageAfterTabSwitch(this.win) : null;
+      if (page) {
+        this.opener = page;
+        this.input?.focus();
+        return;
+      }
       if (doc.hasFocus() && !this.isDialogOverLine(doc.activeElement)) {
         this.close({ restoreFocus: false });
         return;
@@ -507,7 +515,7 @@ export class CommandLine {
     input.setAttribute("aria-expanded", "false");
     input.addEventListener("keydown", (e) => this.onKeyDown(e));
     input.addEventListener("input", () => this.onInput());
-    input.addEventListener("focusout", () => this.onFocusOut());
+    input.addEventListener("focusout", (e) => this.onFocusOut(e));
     // Back from a dialog: COMMAND again. open() reports its own change, since it may find the
     // input focused already, with no focus event.
     input.addEventListener("focus", () => this.changed());

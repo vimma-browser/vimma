@@ -179,6 +179,42 @@ add_task(async function colon_opens_the_command_line_and_esc_closes_it() {
   closeTabs(tabs);
 });
 
+// A tab switch shows its tab late, once the page's layers arrive (Firefox's AsyncTabSwitcher), and
+// then blurs whatever chrome element has focus (Tabbrowser's _adjustFocusBeforeTabSwitch). `:`
+// pressed in between, slower on macOS, must not lose its line to that blur.
+add_task(async function a_line_opened_during_a_tab_switch_stays_open() {
+  const tabs = await openTabs(2);
+  // The tab left last keeps its layers for a while (the switcher's unload delay), which would
+  // show it at once.
+  await waitUntil(
+    () => !gBrowser._switcher && !tabs[1].linkedBrowser.hasLayers,
+    "the background tab has dropped its layers",
+  );
+  const switched = BrowserTestUtils.waitForEvent(window, "TabSwitchDone");
+  gBrowser.selectedTab = tabs[1];
+  Assert.equal(
+    gBrowser._switcher?.visibleTab,
+    tabs[0],
+    "sanity: the switch still shows the old tab while the new one paints",
+  );
+  colon();
+  Assert.ok(isOpen(), ": opens the command line during the switch");
+  await switched;
+  // The line's focusout check runs on a timer after the blur.
+  await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
+  Assert.ok(isOpen(), "the switch's blur does not close it");
+  Assert.equal(document.activeElement, input(), "focus is still in it");
+  Assert.equal(VimmaHost.status(window).mode, "command", "in command mode");
+  EventUtils.sendString("x");
+  Assert.equal(input().value, "x", "keys still type into it");
+
+  EventUtils.synthesizeKey("KEY_Escape");
+  Assert.ok(!isOpen(), "Esc closes it");
+  Assert.equal(document.activeElement, tabs[1].linkedBrowser, "focus goes to the new tab's page");
+  closeTabs(tabs);
+});
+
 add_task(async function colon_in_a_text_field_is_typed() {
   const tabs = await openTabs(1);
   const browser = tabs[0].linkedBrowser;
