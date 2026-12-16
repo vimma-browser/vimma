@@ -222,8 +222,8 @@ export type ResolvedConfig = {
   passwords: { save: boolean; fillOnLoad: boolean; manager: string; fillCommand: string };
   /** `[search]`, null without it; docs/specs/search-engines.md */
   search: ResolvedSearch | null;
-  /** `[updates]`: docs/specs/m6a-updater.md, and `whats_new`, docs/specs/whats-new.md */
-  updates: { check: boolean; whatsNew: boolean };
+  /** `[updates]`: docs/specs/m6a-updater.md, and `release_notes`, docs/specs/whats-new.md */
+  updates: { check: boolean; releaseNotes: boolean };
   /** `[agent]`, docs/specs/builtin-agent.md */
   agent: AgentConfig;
 };
@@ -449,8 +449,11 @@ const STATUSBAR_KEYS = ["tab"];
 /** Firefox's words for the bookmarks toolbar's states, and the Vimma word each means. */
 const FIREFOX_VISIBILITY_WORDS = Object.freeze({ always: "shown", never: "hidden" });
 /** `[updates]` (docs/specs/m6a-updater.md, Security and privacy, "Off"; docs/specs/whats-new.md,
- * decision 11). */
-const UPDATES_KEYS = ["check", "whats_new"];
+ * decision 17). */
+const UPDATES_KEYS = ["check", "release_notes"];
+/** The older name of `[updates] release_notes`, still read (docs/specs/whats-new.md, decision 17):
+ * 0.1.32 and 0.1.33 documented it, and `[updates]` refuses a key it does not know. */
+const UPDATES_OLD_RELEASE_NOTES = "whats_new";
 /** `[mcp]` (docs/specs/vimma-mcp.md, decision 26) and its bounds. */
 const MCP_KEYS = [
   "enabled",
@@ -1093,7 +1096,17 @@ function validate(raw: Record<string, unknown>, warnings: Problem[] = []): Probl
   if (isTable(raw.updates)) {
     for (const [key, v] of Object.entries(raw.updates)) {
       const path = ["updates", key];
-      if (!UPDATES_KEYS.includes(key)) unknownKey(path, key, UPDATES_KEYS);
+      if (key === UPDATES_OLD_RELEASE_NOTES) {
+        if (typeof v !== "boolean") typeError(path, v, "a boolean");
+        else {
+          warnings.push({
+            path,
+            message:
+              '"whats_new" is the older name of "release_notes" and still works; ' +
+              "rename it to release_notes",
+          });
+        }
+      } else if (!UPDATES_KEYS.includes(key)) unknownKey(path, key, UPDATES_KEYS);
       else if (typeof v !== "boolean") typeError(path, v, "a boolean");
     }
   }
@@ -1759,7 +1772,8 @@ export function mergeWithDefaults(
     search: resolveSearch(user.search),
     updates: {
       check: user.updates?.check ?? true,
-      whatsNew: user.updates?.whats_new ?? true,
+      // release_notes decides when both are set (docs/specs/whats-new.md, decision 17).
+      releaseNotes: user.updates?.release_notes ?? user.updates?.whats_new ?? true,
     },
     // validateAgent checked `[agent]` field by field; UserConfig keeps it as it was parsed.
     agent: resolveAgent(user.agent as AgentInput | undefined),
@@ -1917,10 +1931,10 @@ function strayCheck(value: unknown): boolean {
  * `[updates] check` as the file says it, even when the file as a whole has errors elsewhere
  * (docs/specs/m6a-updater.md decision 31): a boolean; "missing" when the TOML parses and says
  * nothing about it; null when it cannot be read (the TOML does not parse, `updates` is not a
- * table, `check` is not a boolean, `[updates]` has a key other than a boolean `whats_new` but no
- * `check`, such as a misspelt `chekc = false`, the file has a top-level key no section is named, such as
- * `[update]`, or a boolean `check` sits in another table), since the file may then mean
- * `check = false`.
+ * table, `check` is not a boolean, `[updates]` has a key other than a boolean `release_notes` or
+ * `whats_new` but no `check`, such as a misspelt `chekc = false`, the file has a top-level key
+ * no section is named, such as `[update]`, or a boolean `check` sits in another table), since
+ * the file may then mean `check = false`.
  */
 export function rawUpdatesCheck(text: string): boolean | "missing" | null {
   const parsed = parseToml(text, { integersAsBigInt: true });
@@ -1934,9 +1948,11 @@ export function rawUpdatesCheck(text: string): boolean | "missing" | null {
   if (updates === undefined) return "missing";
   if (!isTable(updates)) return null;
   if (updates.check === undefined) {
-    // A boolean `whats_new` says nothing about checks (docs/specs/whats-new.md, decision 11); any
-    // other key may be a misspelt `check`, and any other `whats_new` may hold a `check`.
-    const harmless = ([k, v]: [string, unknown]) => k === "whats_new" && typeof v === "boolean";
+    // A boolean `release_notes`, or `whats_new`, its older name, says nothing about checks
+    // (docs/specs/whats-new.md, decision 17); any other key may be a misspelt `check`, and any
+    // other value of either may hold a `check`.
+    const harmless = ([k, v]: [string, unknown]) =>
+      (k === "release_notes" || k === UPDATES_OLD_RELEASE_NOTES) && typeof v === "boolean";
     return Object.entries(updates).every(harmless) ? "missing" : null;
   }
   return typeof updates.check === "boolean" ? updates.check : null;

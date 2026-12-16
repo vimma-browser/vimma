@@ -93,7 +93,7 @@ describe("defaults.toml as the config.toml reference (#1443)", () => {
         "passwords.manager",
         "passwords.fill_command",
         "updates.check",
-        "updates.whats_new",
+        "updates.release_notes",
         "mcp.enabled",
         "mcp.workspace",
         "mcp.ask_timeout",

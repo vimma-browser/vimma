@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Spec: docs/specs/whats-new.md, Delivery 4 and 5: the message after an update and
-// `[updates] whats_new`, behind vimma.feature.whatsNew, which is off by default. Each task is a
+// Spec: docs/specs/whats-new.md, Delivery 4 to 6: the message after an update, on by default, and
+// `[updates] release_notes`, with `whats_new` read as its older name. Each task is a
 // first start: the prefs say which version the profile saw, the test's running version and notes
 // stand in for the build's, and _resetForTests starts the session again, as a restart does.
 
@@ -30,7 +30,6 @@ const { WindowWorkspaces } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WindowWorkspaces.sys.mjs",
 );
 
-const FEATURE = "vimma.feature.whatsNew";
 const SEEN = "vimma.whatsnew.seen";
 const PAGE = "about:vimma-whatsnew";
 
@@ -117,14 +116,10 @@ add_task(async function setup() {
   // Checks stay off in a layer of their own, popped last, after VimmaUpdates has dropped the
   // tarball it cached: the startup check may land anywhere in this file.
   await SpecialPowers.pushPrefEnv({ set: [["vimma.update.enabled", false]] });
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      [FEATURE, true],
-      ["vimma.update.installType", "tarball"],
-    ],
-  });
+  await SpecialPowers.pushPrefEnv({ set: [["vimma.update.installType", "tarball"]] });
   registerCleanupFunction(async () => {
-    // The feature off first, so that nothing decides again with the build's own version.
+    // The build's own install type first (a source build, which records without a message), so
+    // that a decision taken again after the reset below shows nothing in a later test.
     await SpecialPowers.popPrefEnv();
     VimmaUpdates._reset();
     await SpecialPowers.popPrefEnv();
@@ -139,31 +134,28 @@ add_task(async function setup() {
   });
 });
 
-add_task(async function by_default_no_message_shows_or_is_recorded() {
-  // The default prefs: vimma.feature.whatsNew, which holds back only the message, is off.
-  await SpecialPowers.pushPrefEnv({ clear: [[FEATURE]] });
-  Assert.equal(Services.prefs.getBoolPref(FEATURE), false, "the message is off by default");
+add_task(async function with_the_default_prefs_the_message_shows() {
+  // Decision 18: no feature pref holds the message back.
+  Assert.equal(
+    Services.prefs.getDefaultBranch("").getPrefType("vimma.feature.whatsNew"),
+    Services.prefs.PREF_INVALID,
+    "no feature pref is left",
+  );
   await startWith({ seen: "0.2.7" });
-  await noMessage("no message after an update");
-  Assert.equal(Services.prefs.getStringPref(SEEN), "0.2.7", "the seen version is left alone");
-  await startWith({ seen: null });
-  await noMessage("no message for a profile from before the feature");
-  Assert.ok(!Services.prefs.prefHasUserValue(SEEN), "and nothing recorded");
-  await startWith({ newProfile: true });
-  await noMessage("no message for a new profile");
-  Assert.ok(!Services.prefs.prefHasUserValue(SEEN), "and nothing recorded");
+  await waitUntil(() => shown().includes(":whatsnew"), "the message shows after an update");
+  Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "and records the running version");
 
-  // `:whatsnew` works with the message off, and records the notes as seen (behaviour 1), so that
-  // turning the message on later does not tell of releases already read: read at 0.3.0, the
-  // update to 0.3.1 counts one release, not the two since 0.2.7.
+  // `:whatsnew` records the notes as seen (behaviour 1), so the next update does not tell of
+  // releases already read: read at 0.3.0, the update to 0.3.1 counts one release, not the two
+  // since 0.2.7. 0.3.0 alone has no hand-written line, so its start shows nothing (decision 10).
   await startWith({ running: "0.3.0", seen: "0.2.7" });
+  await noMessage("nothing to tell about 0.3.0");
   const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
   await runCommandLine("whatsnew");
   BrowserTestUtils.removeTab(await opened);
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.0", "the page recorded the running one");
-  await SpecialPowers.popPrefEnv();
   await startWith({ running: "0.3.1", seen: Services.prefs.getStringPref(SEEN) });
-  await waitUntil(() => shown().includes(":whatsnew"), "turned on later, the message shows");
+  await waitUntil(() => shown().includes(":whatsnew"), "the next update is told");
   Assert.equal(
     shown(),
     "Vimma 0.3.1 · :whatsnew shows what changed",
@@ -257,13 +249,13 @@ add_task(async function an_existing_profile_with_the_first_run_signal_off_is_tol
 add_task(async function turned_off_while_the_decision_is_taken_it_is_recorded_instead() {
   await startWith({ seen: "0.2.7" });
   // The decision is under way (it waits for the notes and the restore): config.toml now says
-  // whats_new = false.
-  WhatsNew.configure({ whatsNew: false });
+  // release_notes = false.
+  WhatsNew.configure({ releaseNotes: false });
   try {
     await noMessage("behaviour 7: the setting read last decides");
     Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "recorded instead");
   } finally {
-    WhatsNew.configure({ whatsNew: true });
+    WhatsNew.configure({ releaseNotes: true });
   }
 });
 
@@ -281,11 +273,12 @@ add_task(async function a_source_build_records_without_a_message() {
   Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "recorded, so it is not replayed");
 });
 
-add_task(async function whats_new_false_stops_the_message_and_whatsnew_still_works() {
+add_task(async function release_notes_false_stops_the_message_and_whatsnew_still_works() {
   const file = PathUtils.join(dir, "config.toml");
-  await IOUtils.writeUTF8(file, "[updates]\nwhats_new = false\n");
+  await IOUtils.writeUTF8(file, "[updates]\nrelease_notes = false\n");
   await ConfigHost.reload(file);
   try {
+    Assert.deepEqual(ConfigHost.warnings, [], "the file loads without a warning");
     await startWith({ seen: "0.2.7" });
     await noMessage("behaviour 7: no message");
     Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "still recorded");
@@ -299,6 +292,41 @@ add_task(async function whats_new_false_stops_the_message_and_whatsnew_still_wor
   await noMessage("turned back on, it does not replay old releases");
 });
 
+add_task(async function whats_new_the_older_name_still_stops_the_message() {
+  // Decision 17: 0.1.32 and 0.1.33 documented `whats_new`; a file that sets it loads, with a
+  // warning that names release_notes, and has the same effect. release_notes decides over it.
+  const file = PathUtils.join(dir, "config.toml");
+  await IOUtils.writeUTF8(file, "[updates]\nwhats_new = false\n");
+  await ConfigHost.reload(file);
+  try {
+    Assert.deepEqual(ConfigHost.errors, [], "the file loads");
+    Assert.deepEqual(
+      ConfigHost.warnings.map((w) => [w.path, w.message]),
+      [
+        [
+          "updates.whats_new",
+          '"whats_new" is the older name of "release_notes" and still works; ' +
+            "rename it to release_notes",
+        ],
+      ],
+      "with a warning that names release_notes",
+    );
+    await startWith({ seen: "0.2.7" });
+    await noMessage("whats_new = false stops the message");
+    Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "still recorded");
+    const opened = BrowserTestUtils.waitForNewTab(gBrowser, PAGE, true);
+    await runCommandLine("whatsnew");
+    BrowserTestUtils.removeTab(await opened);
+
+    await IOUtils.writeUTF8(file, "[updates]\nwhats_new = false\nrelease_notes = true\n");
+    await ConfigHost.reload(file);
+    await startWith({ seen: "0.2.7" });
+    await waitUntil(() => shown().includes(":whatsnew"), "release_notes = true decides");
+  } finally {
+    await ConfigHost.reload();
+  }
+});
+
 add_task(async function turned_off_while_a_message_waits_it_is_recorded_instead() {
   const priv = await BrowserTestUtils.openNewBrowserWindow({ private: true });
   const file = PathUtils.join(dir, "config.toml");
@@ -306,7 +334,7 @@ add_task(async function turned_off_while_a_message_waits_it_is_recorded_instead(
     await SimpleTest.promiseFocus(priv);
     await startWith({ seen: "0.2.7" });
     await waitUntil(() => WhatsNew.message() !== null, "the message waits for a normal window");
-    await IOUtils.writeUTF8(file, "[updates]\nwhats_new = false\n");
+    await IOUtils.writeUTF8(file, "[updates]\nrelease_notes = false\n");
     await ConfigHost.reload(file);
     Assert.equal(WhatsNew.message(), null, "it no longer waits");
     Assert.equal(Services.prefs.getStringPref(SEEN), "0.3.1", "and is recorded");

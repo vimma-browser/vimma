@@ -5,6 +5,8 @@
   (`packages/vimma-core` is TypeScript, whose types `npm run sync-core` erases) and by
   [ADR-028](028-browser-typescript-erased.md) (the modules under
   `src/browser/base/content/vimma/` are TypeScript, whose types `npm run sync-browser` erases)
+  and by [ADR-029](029-mochitests-typescript-erased.md) (the mochitests and their head files
+  move to TypeScript, erased into the engine tree; #2443)
 - Date: 2026-10-09
 
 ## Context

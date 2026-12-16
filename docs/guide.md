@@ -111,8 +111,9 @@ What works today. Each line links to the section that explains it.
   - A short message announces each new version once. A security release asks once per session
     whether to show the update command and, once it is in place, whether to restart; `:restart`
     restarts into it.
-  - [`:whatsnew`](#updates) shows what changed in the newest releases, from notes built into
-    Vimma, with the ones since you last looked first.
+  - After an update, one line says once that Vimma is a new version and points to
+    [`:whatsnew`](#updates), which shows what changed in the newest releases, from notes built
+    into Vimma, with the ones since you last looked first.
 
 **Agents and scripts**
 
@@ -7842,9 +7843,16 @@ Except for the AppImage and such a tarball, it installs nothing; it tells you.
   says on its heading when it fixes security issues. `j`, `k` and the other scroll keys move the
   page, link hints follow its links to the project's releases and issues on GitHub, and the key
   that closes a tab closes it. Run in the agent workspace, it opens the page in the workspace
-  you came from; in a private window the page groups nothing and records nothing. A short
-  message after an update that points to `:whatsnew` comes later, once releases come at most
-  once a week.
+  you came from; in a private window the page groups nothing and records nothing.
+- **After an update**, the first start of the new version says so once in the notice area above
+  the status bar, for example `Vimma 0.3.1 · :whatsnew shows what changed`, or
+  `… in 4 releases` when you skipped some. It takes no focus and no keys, waits while a private
+  window or the agent workspace is in front, and `:messages` keeps it. It shows only when the
+  releases since the one you last ran have changes written for users, never on a new profile,
+  and never in a build run from its source tree. To turn it off, set `release_notes = false`
+  under `[updates]` in [config.toml](#configtoml); `:whatsnew` keeps working whatever it says.
+  A file that still sets `whats_new`, the older name of the key, keeps working too, with a
+  warning that names `release_notes`.
 - **The commands, by install:** each download fails on an HTTP error and goes over https only,
   and is checked against the SHA-512 the signed file gives for it (`sha512sum -c`) before
   anything is installed or replaced, so a file changed on the release page stops the command.
