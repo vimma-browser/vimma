@@ -12,6 +12,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client, tidyTask, hmacHex -- from head_vimma_control.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
 
@@ -58,9 +60,6 @@ const PROVIDER = {
 };
 const NONCE = "cd".repeat(32);
 const SESSION = "5e".repeat(16);
-
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -166,7 +165,7 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
 
   // No grant yet: its first step asks, as the conversation.
   const asked = client.request("agent-open", { url: PAGE });
-  await until(() => AgentGate.waiting.length > 0, "the step asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the step asks");
   const q = AgentGate.waiting[0];
   Assert.equal(q.conn, c.conn, "asked as the conversation's connection");
   Assert.equal(q.label.client, "built-in · New conversation", "under the conversation's label");
@@ -180,7 +179,10 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
   // The conversation's grant (Enter) covers the ticket's steps; another conversation's does not.
   AgentGate.grantConnection(other.conn);
   const tabs = client.request("agent-tabs");
-  await until(() => AgentGate.waiting.length > 0, "another conversation's grant covers nothing");
+  await waitUntil(
+    () => AgentGate.waiting.length > 0,
+    "another conversation's grant covers nothing",
+  );
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "deny" });
   Assert.equal((await client.response(tabs)).error?.reason, "user", "denied by the user");
   AgentGate.grantConnection(c.conn);
@@ -199,7 +201,7 @@ addTidyTask(async function test_ticket_connection_acts_as_the_conversation() {
 
   // The connection ending leaves the conversation, its grant and its tabs as they were.
   client.close();
-  await until(() => VimmaControl.connections === 0, "the ticket's connection closed");
+  await waitUntil(() => VimmaControl.connections === 0, "the ticket's connection closed");
   Assert.ok(
     AgentGate.grants().some((g) => g.conn === c.conn),
     "the grant stays",
@@ -254,7 +256,7 @@ addTidyTask(async function test_a_ticket_counts_its_calls_in_flight() {
   Assert.equal(VimmaControl.ticketInFlight(c.conn), 0, "nothing in flight");
   // No grant: the call asks, and is in flight while its question waits.
   const id = client.request("agent-tabs");
-  await until(() => AgentGate.waiting.some((q) => q.conn === c.conn), "the call asks");
+  await waitUntil(() => AgentGate.waiting.some((q) => q.conn === c.conn), "the call asks");
   Assert.equal(VimmaControl.ticketInFlight(c.conn), 1, "one call in flight");
   await client.call("agent-ping");
   Assert.equal(ended, 0, "a ping is no call");
@@ -351,7 +353,7 @@ addTidyTask(async function test_second_connection_with_a_ticket_is_refused() {
 
   // The same vimma-ctl reconnects with its session id; another program does not get in.
   first.close();
-  await until(() => VimmaControl.connections === 0, "the first connection closed");
+  await waitUntil(() => VimmaControl.connections === 0, "the first connection closed");
   const stranger = new Client(port);
   Assert.equal((await ticketHandshake(stranger, ticket))?.type, "welcome", "a reconnect's auth");
   const notices2 = await noticesDuring(async () => {
@@ -373,7 +375,7 @@ addTidyTask(async function test_second_connection_with_a_ticket_is_refused() {
   const silent = new Client(spent.port);
   Assert.equal((await ticketHandshake(silent, spent.ticket))?.type, "welcome", "its first one");
   silent.close();
-  await until(() => VimmaControl.connections === 0, "it closed without an agent-hello");
+  await waitUntil(() => VimmaControl.connections === 0, "it closed without an agent-hello");
   const notices3 = await noticesDuring(async () => {
     const next = new Client(spent.port);
     const refused = await ticketHandshake(next, spent.ticket);
@@ -397,12 +399,12 @@ addTidyTask(async function test_a_request_id_in_flight_is_not_reused() {
   const { ticket, port } = await AgentChat.issueTicket(c.id, "claude-code");
   const client = await connect(port, ticket);
   client.request("agent-open", { url: PAGE }, 7);
-  await until(() => AgentGate.waiting.length > 0, "the step asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the step asks");
   const again = await client.response(client.request("agent-tabs", {}, 7));
   Assert.equal(again.error?.code, "bad-request", "a second request with id 7 is refused");
   Assert.equal(AgentGate.waiting.length, 1, "and asks nothing");
   client.close();
-  await until(() => AgentGate.waiting.length === 0, "the first one's question is withdrawn");
+  await waitUntil(() => AgentGate.waiting.length === 0, "the first one's question is withdrawn");
   VimmaControl.revokeTicket(ticket);
 });
 
@@ -415,7 +417,7 @@ addTidyTask(async function test_stop_and_delete_close_the_ticket_connection() {
   const kept = await AgentChat.issueTicket(keeper.id, "claude-code");
   // A question waiting on the ticket's connection is withdrawn with it.
   client.request("agent-open", { url: PAGE });
-  await until(() => AgentGate.waiting.length > 0, "the step asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the step asks");
   AgentChat.stop(c.id);
   Assert.equal(await client.take(() => false), null, "and closes the ticket's connection");
   Assert.equal(AgentGate.waiting.length, 0, "no question of it waits");
@@ -501,14 +503,14 @@ addTidyTask(async function test_full_control_asks_while_an_agent_ticket_is_live(
   quiet.client.close();
 
   const asked = full({ code: "7F3K" });
-  await until(() => !!fullQuestion(), "a new full connection asks while the ticket is live");
+  await waitUntil(() => !!fullQuestion(), "a new full connection asks while the ticket is live");
   Assert.deepEqual(found(fullQuestion()).what, { code: "7F3K" }, "with the client's code");
   AgentGate.answer(found(fullQuestion()).id, { kind: "once" });
   Assert.equal((await asked.reply)?.type, "welcome", "y lets it in");
   asked.client.close();
 
   const refused = full();
-  await until(() => !!fullQuestion(), "the next one asks again");
+  await waitUntil(() => !!fullQuestion(), "the next one asks again");
   AgentGate.answer(found(fullQuestion()).id, { kind: "deny" });
   Assert.equal((await refused.reply)?.error?.code, "denied", "n refuses it");
   refused.client.close();

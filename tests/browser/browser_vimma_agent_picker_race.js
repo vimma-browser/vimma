@@ -20,6 +20,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global add_setup -- the harness */
 
 const { AgentChatWindow } = ChromeUtils.importESModule(
@@ -118,9 +120,6 @@ const FOUND = [
     problem: null,
   },
 ];
-
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /**
  * A chat window built with fake services: each probe, model state, CLI search, key hint, key
@@ -408,7 +407,7 @@ add_task(async function test_a_late_probe_leaves_setups_agent_cli_list_alone() {
     Assert.equal(f.finds.length, 1, "add: agent CLI looked for them");
     f.finds[0].resolve(FOUND);
     info("the CLI list shows");
-    await until(() => drawn(f.chat)[0] === FOUND[0].label, "the CLIs found are listed");
+    await waitUntil(() => drawn(f.chat)[0] === FOUND[0].label, "the CLIs found are listed");
     Assert.equal(f.said.at(-1), `agent: found ${FOUND[0].label}`, "and the first one named");
 
     f.probes[0].resolve(OLLAMA);
@@ -435,7 +434,7 @@ add_task(async function test_a_late_probe_leaves_setups_agent_cli_list_alone() {
     f.probes[1].resolve(OLLAMA);
     f.states[1].resolve(new Map());
     info("the second probe answers while the model list shows");
-    await until(() => drawn(f.chat).includes("ollama · llama"), "its servers are listed");
+    await waitUntil(() => drawn(f.chat).includes("ollama · llama"), "its servers are listed");
   } finally {
     f.chat.destroy();
   }
@@ -448,7 +447,10 @@ add_task(async function test_a_late_agent_cli_search_leaves_the_model_list_alone
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
     info("the model list shows the local servers");
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, isAddCli);
     press(f.chat, "Enter");
     Assert.equal(f.finds.length, 1, "add: agent CLI looked for them");
@@ -457,7 +459,7 @@ add_task(async function test_a_late_agent_cli_search_leaves_the_model_list_alone
     f.probes[1].resolve(LMSTUDIO);
     f.states[1].resolve(new Map());
     info("the model list shows the second probe's servers");
-    await until(() => drawn(f.chat).includes("lmstudio · qwen"), "the new probe is drawn");
+    await waitUntil(() => drawn(f.chat).includes("lmstudio · qwen"), "the new probe is drawn");
     const shown = drawn(f.chat);
 
     f.finds[0].resolve(FOUND);
@@ -479,7 +481,7 @@ add_task(async function test_an_earlier_pickers_probe_leaves_the_new_one_alone()
     f.probes[1].resolve(LMSTUDIO);
     f.states[1].resolve(new Map());
     info("the second picker's probe answers first");
-    await until(() => drawn(f.chat).includes("lmstudio · qwen"), "and is drawn");
+    await waitUntil(() => drawn(f.chat).includes("lmstudio · qwen"), "and is drawn");
     const shown = drawn(f.chat);
 
     f.probes[0].resolve(OLLAMA);
@@ -504,7 +506,7 @@ add_task(async function test_a_late_key_hint_or_key_deletion_leaves_the_list_sho
     Assert.equal(f.hints.length, 2, "and again when it opened again");
     f.hints[1].resolve(null);
     info("the second picker's hint answers first");
-    await until(() => hostedRow(f.chat)?.detail === "no key · Enter adds one", "and is drawn");
+    await waitUntil(() => hostedRow(f.chat)?.detail === "no key · Enter adds one", "and is drawn");
 
     f.hints[0].resolve("key stored · ends …old0");
     info("the first picker's hint answers last");
@@ -522,7 +524,7 @@ add_task(async function test_a_late_key_hint_or_key_deletion_leaves_the_list_sho
     press(f.chat, "Enter");
     f.finds[0].resolve(FOUND);
     info("the CLI list shows before the deletion answers");
-    await until(() => drawn(f.chat)[0] === FOUND[0].label, "the CLIs found are listed");
+    await waitUntil(() => drawn(f.chat)[0] === FOUND[0].label, "the CLIs found are listed");
 
     f.deletes[0].resolve(true);
     info("the deletion answers while the CLI list shows");
@@ -615,7 +617,10 @@ add_task(async function test_a_pick_left_while_its_model_is_prepared_leaves_the_
     f.chat.open({ view: "models" });
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, (r) => r.label === "ollama · llama");
     press(f.chat, "Enter");
     Assert.equal(f.said.at(-1), "agent: preparing llama…", "the local model is prepared");
@@ -652,7 +657,10 @@ add_task(async function test_a_pick_whose_window_closed_while_it_was_prepared_is
     f.chat.open({ view: "models" });
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, (r) => r.label === "ollama · llama");
     press(f.chat, "Enter");
     f.chat.close();
@@ -677,7 +685,10 @@ add_task(async function test_the_later_of_two_picks_wins_whichever_is_ready_firs
     f.hints[0].resolve("key stored · ends …abcd");
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, (r) => r.label === "ollama · llama");
     press(f.chat, "Enter");
     selectRow(f.chat, (r) => r.label === "hosted · big");
@@ -819,7 +830,7 @@ add_task(async function test_a_key_stored_after_the_field_was_left_switches_noth
     await afterWindow([f.sets[0].promise]);
     Assert.equal(f.hints.length, 1, "the stored key's end is read");
     f.hints[0].resolve("key stored · ends …-one");
-    await until(() => f.said.some((s) => s.startsWith("agent: anthropic:")), "it is said");
+    await waitUntil(() => f.said.some((s) => s.startsWith("agent: anthropic:")), "it is said");
     Assert.equal(
       f.said.at(-1),
       "agent: anthropic: key stored · ends …-one; not saved to config.toml (the test keeps " +
@@ -870,7 +881,7 @@ add_task(async function test_a_key_deleted_as_the_picker_opens_again_is_shown_go
   try {
     f.chat.open({ view: "models" });
     f.hints[0].resolve("key stored · ends …abcd");
-    await until(() => hostedRow(f.chat)?.detail === "key stored · ends …abcd", "its key shows");
+    await waitUntil(() => hostedRow(f.chat)?.detail === "key stored · ends …abcd", "its key shows");
     selectRow(f.chat, (r) => r.label === "hosted · big");
     press(f.chat, "x");
     Assert.equal(f.deletes.length, 1, "x deletes the key after the y");
@@ -890,7 +901,7 @@ add_task(async function test_a_key_deleted_as_the_picker_opens_again_is_shown_go
       "the deleted key is not shown",
     );
     f.hints[2].resolve(null);
-    await until(
+    await waitUntil(
       () => hostedRow(f.chat)?.detail === "no key · Enter adds one",
       "the row says there is no key",
     );
@@ -971,7 +982,10 @@ add_task(async function test_a_prompt_opened_from_the_picker_ends_a_pick_still_w
     f.chat.open({ view: "models" });
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, (r) => r.label === "hosted · big");
     press(f.chat, "Enter");
     Assert.equal(f.hints.length, 2, "the pick reads its provider's key hint");
@@ -1009,7 +1023,10 @@ add_task(async function test_a_prompt_opened_from_the_picker_ends_a_pick_still_w
     g.chat.open({ view: "models" });
     g.probes[0].resolve(OLLAMA);
     g.states[0].resolve(new Map());
-    await until(() => drawn(g.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(g.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(g.chat, (r) => r.label === "ollama · llama");
     press(g.chat, "Enter");
     selectRow(g.chat, (r) => r.add === "anthropic");
@@ -1091,7 +1108,10 @@ add_task(async function test_a_failed_preparation_replaced_by_a_later_pick_says_
     f.hints[0].resolve("key stored · ends …abcd");
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, (r) => r.label === "ollama · llama");
     press(f.chat, "Enter");
     selectRow(f.chat, (r) => r.label === "hosted · big");
@@ -1171,7 +1191,10 @@ add_task(async function test_a_pick_answering_after_focus_left_the_window_takes_
     f.hints[0].resolve(hint);
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, (r) => r.label === label);
     press(f.chat, "Enter");
     Assert.equal(document.activeElement, f.chat.log, "the picker keeps focus after Enter");
@@ -1321,7 +1344,7 @@ add_task(async function test_a_key_stored_after_focus_left_the_window_takes_no_f
     f.sets[0].resolve();
     await afterWindow([f.sets[0].promise]);
     f.hints[0].resolve("key stored · ends …-one");
-    await until(() => f.said.some((s) => s.startsWith("agent: anthropic:")), "it is said");
+    await waitUntil(() => f.said.some((s) => s.startsWith("agent: anthropic:")), "it is said");
     assertFocusStaysElsewhere("a late store");
     Assert.deepEqual(f.chosen, [], "the conversation's model is left as it was");
     // Issue #1010: the emptied key field, for no provider now, gives way to the transcript.
@@ -1345,7 +1368,10 @@ add_task(async function test_a_refused_add_provider_leaves_a_waiting_pick_alone(
     f.chat.open({ view: "models" });
     f.probes[0].resolve(OLLAMA);
     f.states[0].resolve(new Map());
-    await until(() => drawn(f.chat).includes("ollama · llama"), "the probe's models are listed");
+    await waitUntil(
+      () => drawn(f.chat).includes("ollama · llama"),
+      "the probe's models are listed",
+    );
     selectRow(f.chat, (r) => r.label === "ollama · llama");
     press(f.chat, "Enter");
     selectRow(f.chat, (r) => r.add === "anthropic");
@@ -1505,7 +1531,7 @@ add_task(async function test_a_key_stored_after_the_field_was_left_says_the_mode
     f.sets[0].resolve();
     await afterWindow([f.sets[0].promise]);
     f.hints[0].resolve("key stored · ends …-one");
-    await until(() => f.said.some((s) => s.startsWith("agent: anthropic:")), "it is said");
+    await waitUntil(() => f.said.some((s) => s.startsWith("agent: anthropic:")), "it is said");
     Assert.equal(
       f.said.at(-1),
       "agent: anthropic: key stored · ends …-one; not saved to config.toml (the test keeps " +
@@ -1528,7 +1554,7 @@ add_task(async function test_opening_on_first_use_takes_focus_only_from_a_user_w
     Assert.equal(f.restores.length, 1, "the stored conversations are read first");
     Assert.ok(!f.chat.isOpen, "the window waits for them");
     f.restores[0].resolve();
-    await until(() => f.chat.isOpen, "the window opens");
+    await waitUntil(() => f.chat.isOpen, "the window opens");
     Assert.equal(document.activeElement, f.chat.input, "with focus in its input, as before");
   } finally {
     f.chat.destroy();
@@ -1545,7 +1571,7 @@ add_task(async function test_opening_on_first_use_takes_focus_only_from_a_user_w
     });
     Assert.equal(typeElsewhere("abc"), "abc", "the user types in the address bar");
     f.restores[0].resolve();
-    await until(() => f.chat.isOpen, "the window opens");
+    await waitUntil(() => f.chat.isOpen, "the window opens");
     assertFocusStaysElsewhere("opening after the user moved");
     Assert.ok(!given, "what was to follow the opening, which takes focus, is not done");
     Assert.ok(notGiven, "the caller is told instead");
@@ -1718,7 +1744,7 @@ add_task(async function test_agent_give_on_first_use_gives_nothing_after_focus_m
     runAgentCommand(f.chat, "give", (/** @type {string} */ text) => said.push(text));
     typeElsewhere("abc");
     f.restores[0].resolve();
-    await until(() => f.chat.isOpen, "the window opens");
+    await waitUntil(() => f.chat.isOpen, "the window opens");
     assertFocusStaysElsewhere(":agent give after the user moved");
     Assert.ok(!given, "the tab is not given, which would ask a y/N");
     Assert.deepEqual(
@@ -1747,7 +1773,7 @@ add_task(async function test_a_key_asked_by_a_send_says_nothing_of_an_unchanged_
     f.sets[0].resolve();
     await afterWindow([f.sets[0].promise]);
     f.hints[1].resolve("key stored · ends …-two");
-    await until(() => f.said.some((s) => s.startsWith("agent: hosted:")), "it is said");
+    await waitUntil(() => f.said.some((s) => s.startsWith("agent: hosted:")), "it is said");
     Assert.equal(
       f.said.at(-1),
       "agent: hosted: key stored · ends …-two",

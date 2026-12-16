@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client, tidyTask -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -58,9 +60,6 @@ const mainId = () =>
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -74,7 +73,7 @@ async function openAgentTab(url = FACE) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -110,7 +109,7 @@ async function agentClient(name = "claude-code") {
 async function grantedLabels(c, tab) {
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
   if (!AgentGate.grants().length) {
-    await until(() => AgentGate.waiting.length > 0, "the list asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "the list asks");
     AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, {
       kind: "grant",
       minutes: 15,
@@ -136,7 +135,7 @@ async function press(c, tab, label) {
   const id = c.request("agent-activate", { tab: idOf(tab), label });
   let done = false;
   const answered = c.response(id).then((r) => ((done = true), r));
-  await until(() => AgentGate.waiting.length > 0 || done, "asked, or done");
+  await waitUntil(() => AgentGate.waiting.length > 0 || done, "asked, or done");
   const q = /** @type {AskedQuestion | undefined} */ (AgentGate.waiting[0]) ?? null;
   return { q, response: () => answered };
 }

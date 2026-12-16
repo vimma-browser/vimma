@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -62,9 +62,6 @@ const armed = () => {
   return !!line && !line.hidden && !!hint && !hint.hidden && hint.textContent !== "";
 };
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -109,16 +106,16 @@ async function shownAgentTab({ grant = true } = {}) {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "claude-code" } });
   const id = c.request("agent-elements", { tab: idOf(tab), full: true });
-  await until(() => AgentGate.waiting.length > 0, "the first call asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the first call asks");
   AgentGate.answer(
     /** @type {AskedQuestion} */ (AgentGate.waiting[0]).id,
     grant ? { kind: "grant", minutes: 12 } : { kind: "once" },
   );
   Assert.ok((await c.response(id)).ok, "vimma_elements runs");
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost._browserMode(tab.linkedBrowser) === "normal", "in normal mode");
+  await waitUntil(() => VimmaHost._browserMode(tab.linkedBrowser) === "normal", "in normal mode");
   return { tab, c };
 }
 
@@ -128,7 +125,7 @@ async function labels(c, tab) {
   // Without a grant the list asks; in a field its question waits behind the status bar, so it
   // is answered here, not with keys.
   if (!AgentGate.grants().length) {
-    await until(() => AgentGate.waiting.length > 0, "vimma_elements asks");
+    await waitUntil(() => AgentGate.waiting.length > 0, "vimma_elements asks");
     AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
   }
   const r = await c.response(id);
@@ -160,8 +157,11 @@ async function agentOpensTheDialog(/** @type {Client} */ c, /** @type {MozTabbro
   const r = await c.call("agent-activate", { tab: idOf(tab), label: by["New channel"] });
   Assert.ok(r.ok, `the agent's click runs: ${JSON.stringify(r.error ?? null)}`);
   Assert.equal(r.result.stopped, undefined, "and is not stopped as the user's");
-  await until(async () => (await dialog(tab)).focused === "name", "the dialog's field has focus");
-  await until(
+  await waitUntil(
+    async () => (await dialog(tab)).focused === "name",
+    "the dialog's field has focus",
+  );
+  await waitUntil(
     () => VimmaHost._browserMode(tab.linkedBrowser) === "insert",
     "the page's focus put the tab in insert",
   );
@@ -195,7 +195,7 @@ addTidyTask(async function test_the_users_key_in_that_field_makes_the_tab_theirs
   const { tab, c } = await shownAgentTab();
   await agentOpensTheDialog(c, tab);
   EventUtils.sendString("a");
-  await until(async () => (await dialog(tab)).name === "a", "the user typed in the field");
+  await waitUntil(async () => (await dialog(tab)).name === "a", "the user typed in the field");
   Assert.ok(VimmaHost.inUse(tab.linkedBrowser), "the user's typing makes the tab in use");
   const r = await fillName(c, tab);
   Assert.equal(r.error?.reason, "in-use", "the agent's fill is denied (F27)");
@@ -210,7 +210,10 @@ addTidyTask(async function test_the_users_click_in_that_field_makes_the_tab_thei
   const { tab, c } = await shownAgentTab();
   await agentOpensTheDialog(c, tab);
   await BrowserTestUtils.synthesizeMouseAtCenter("#name", {}, tab.linkedBrowser);
-  await until(() => VimmaHost.inUse(tab.linkedBrowser), "the user's click makes the tab in use");
+  await waitUntil(
+    () => VimmaHost.inUse(tab.linkedBrowser),
+    "the user's click makes the tab in use",
+  );
   const r = await fillName(c, tab);
   Assert.equal(r.error?.reason, "in-use", "the agent's fill is denied (F27)");
   Assert.equal((await dialog(tab)).name, "", "and fills nothing");
@@ -221,8 +224,14 @@ addTidyTask(async function test_a_page_focus_just_after_the_users_click_is_their
   // The user's own click on a button that opens the dialog a moment later, as a page waiting
   // on its server does: the focus comes from no input handler, yet the dialog is the user's.
   await BrowserTestUtils.synthesizeMouseAtCenter("#later", {}, tab.linkedBrowser);
-  await until(async () => (await dialog(tab)).focused === "name", "the dialog's field has focus");
-  await until(() => VimmaHost._browserMode(tab.linkedBrowser) === "insert", "the tab is in insert");
+  await waitUntil(
+    async () => (await dialog(tab)).focused === "name",
+    "the dialog's field has focus",
+  );
+  await waitUntil(
+    () => VimmaHost._browserMode(tab.linkedBrowser) === "insert",
+    "the tab is in insert",
+  );
   Assert.ok(VimmaHost.inUse(tab.linkedBrowser), "the tab is the user's");
   const r = await fillName(c, tab);
   Assert.equal(r.error?.reason, "in-use", "the agent's fill is denied (F27)");
@@ -233,8 +242,14 @@ addTidyTask(async function test_a_page_focus_just_after_the_users_key_is_theirs(
   const { tab, c } = await shownAgentTab();
   // The page's own shortcut, a key Vimma leaves to the page: its dialog opens a moment later.
   EventUtils.synthesizeKey("q");
-  await until(async () => (await dialog(tab)).focused === "name", "the dialog's field has focus");
-  await until(() => VimmaHost._browserMode(tab.linkedBrowser) === "insert", "the tab is in insert");
+  await waitUntil(
+    async () => (await dialog(tab)).focused === "name",
+    "the dialog's field has focus",
+  );
+  await waitUntil(
+    () => VimmaHost._browserMode(tab.linkedBrowser) === "insert",
+    "the tab is in insert",
+  );
   Assert.ok(VimmaHost.inUse(tab.linkedBrowser), "the tab is the user's");
   const r = await fillName(c, tab);
   Assert.equal(r.error?.reason, "in-use", "the agent's fill is denied (F27)");
@@ -248,7 +263,7 @@ addTidyTask(async function test_a_page_focus_just_after_the_users_hint_click_is_
   // events, so its mousedown counts as the user's click (Vimma:Click).
   const browser = tab.linkedBrowser;
   EventUtils.synthesizeKey("f");
-  await until(() => VimmaHost._hints(window)?.hints.length, "hints are collected");
+  await waitUntil(() => VimmaHost._hints(window)?.hints.length, "hints are collected");
   const at = await SpecialPowers.spawn(browser, [], () => {
     const r = /** @type {Element} */ (
       content.document.getElementById("later")
@@ -261,8 +276,11 @@ addTidyTask(async function test_a_page_focus_just_after_the_users_hint_click_is_
   )?.label;
   Assert.ok(label, "the button has a label");
   for (const k of /** @type {string} */ (label)) EventUtils.synthesizeKey(k);
-  await until(async () => (await dialog(tab)).focused === "name", "the dialog's field has focus");
-  await until(() => VimmaHost._browserMode(browser) === "insert", "the tab is in insert");
+  await waitUntil(
+    async () => (await dialog(tab)).focused === "name",
+    "the dialog's field has focus",
+  );
+  await waitUntil(() => VimmaHost._browserMode(browser) === "insert", "the tab is in insert");
   Assert.ok(VimmaHost.inUse(browser), "the tab is the user's");
   const r = await fillName(c, tab);
   Assert.equal(r.error?.reason, "in-use", "the agent's fill is denied (F27)");
@@ -277,7 +295,10 @@ addTidyTask(async function test_vimmas_own_key_before_a_page_focus_is_not_the_us
   await SpecialPowers.spawn(tab.linkedBrowser, [], () =>
     /** @type {HTMLDialogElement} */ (content.document.getElementById("dialog")).showModal(),
   );
-  await until(() => VimmaHost._browserMode(tab.linkedBrowser) === "insert", "the tab is in insert");
+  await waitUntil(
+    () => VimmaHost._browserMode(tab.linkedBrowser) === "insert",
+    "the tab is in insert",
+  );
   Assert.ok(!VimmaHost.inUse(tab.linkedBrowser), "watching is not using the tab");
   const r = await fillName(c, tab);
   Assert.ok(r.ok, `the agent fills the field: ${JSON.stringify(r.error ?? null)}`);
@@ -297,8 +318,11 @@ addTidyTask(async function test_an_ime_composition_in_that_field_makes_the_tab_t
     key: { key: "KEY_Process" },
   });
   EventUtils.synthesizeComposition({ type: "compositioncommitasis", key: { key: "KEY_Enter" } });
-  await until(async () => (await dialog(tab)).name === "\u304b", "the user composed in the field");
-  await until(() => VimmaHost.inUse(tab.linkedBrowser), "the composition makes the tab in use");
+  await waitUntil(
+    async () => (await dialog(tab)).name === "\u304b",
+    "the user composed in the field",
+  );
+  await waitUntil(() => VimmaHost.inUse(tab.linkedBrowser), "the composition makes the tab in use");
   const r = await fillName(c, tab);
   Assert.equal(r.error?.reason, "in-use", "the agent's fill is denied (F27)");
   Assert.equal((await dialog(tab)).name, "\u304b", "and fills nothing");
@@ -309,12 +333,12 @@ addTidyTask(async function test_the_users_insert_stays_theirs_when_the_page_move
   await agentOpensTheDialog(c, tab);
   const browser = tab.linkedBrowser;
   await BrowserTestUtils.synthesizeMouseAtCenter("#name", {}, browser);
-  await until(() => VimmaHost.inUse(browser), "the user's click makes the tab in use");
+  await waitUntil(() => VimmaHost.inUse(browser), "the user's click makes the tab in use");
   // At once: the page moves focus to its next field.
   await SpecialPowers.spawn(browser, [], () =>
     /** @type {HTMLElement} */ (content.document.getElementById("topic")).focus(),
   );
-  await until(async () => (await dialog(tab)).focused === "topic", "the page moved focus");
+  await waitUntil(async () => (await dialog(tab)).focused === "topic", "the page moved focus");
   Assert.ok(VimmaHost.inUse(browser), "the tab stays the user's");
   // After a pause longer than the user's input counts as recent, the page blurs the field and
   // focuses it again, as a page that re-renders its field does.
@@ -323,17 +347,20 @@ addTidyTask(async function test_the_users_insert_stays_theirs_when_the_page_move
     const topic = /** @type {HTMLElement} */ (content.document.getElementById("topic"));
     topic.blur();
   });
-  await until(() => VimmaHost._browserMode(browser) === "normal", "the page's blur left insert");
+  await waitUntil(
+    () => VimmaHost._browserMode(browser) === "normal",
+    "the page's blur left insert",
+  );
   await SpecialPowers.spawn(browser, [], () =>
     /** @type {HTMLElement} */ (content.document.getElementById("topic")).focus(),
   );
-  await until(() => VimmaHost._browserMode(browser) === "insert", "the page's focus is insert");
+  await waitUntil(() => VimmaHost._browserMode(browser) === "insert", "the page's focus is insert");
   Assert.ok(VimmaHost.inUse(browser), "the document's fields stay the user's");
   const r = await fillName(c, tab);
   Assert.equal(r.error?.reason, "in-use", "the agent's fill is denied (F27)");
   // Esc, the user's own leaving of insert, hands the page back.
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost._browserMode(browser) === "normal", "normal mode");
+  await waitUntil(() => VimmaHost._browserMode(browser) === "normal", "normal mode");
   Assert.ok(!VimmaHost.inUse(browser), "watching again");
 });
 
@@ -347,7 +374,7 @@ addTidyTask(async function test_a_field_a_fills_checkbox_reveals_is_not_the_user
     fields: [{ label: by["With note"], value: true }],
   });
   Assert.ok(r.ok, `the agent ticks the checkbox: ${JSON.stringify(r.error ?? null)}`);
-  await until(async () => (await dialog(tab)).focused === "note", "the page focused its note");
+  await waitUntil(async () => (await dialog(tab)).focused === "note", "the page focused its note");
   Assert.ok(!VimmaHost.inUse(tab.linkedBrowser), "the page's own focus is not the user's");
   by = await labels(c, tab);
   r = await c.call("agent-fill", { tab: idOf(tab), fields: [{ label: by.Note, value: "hi" }] });
@@ -363,8 +390,14 @@ addTidyTask(async function test_a_field_the_agents_click_on_a_label_opens_is_not
   const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Open by label"] });
   Assert.ok(r.ok, `the agent's click runs: ${JSON.stringify(r.error ?? null)}`);
   Assert.equal(r.result.stopped, undefined, "and is not stopped as the user's");
-  await until(async () => (await dialog(tab)).focused === "name", "the dialog's field has focus");
-  await until(() => VimmaHost._browserMode(tab.linkedBrowser) === "insert", "the tab is in insert");
+  await waitUntil(
+    async () => (await dialog(tab)).focused === "name",
+    "the dialog's field has focus",
+  );
+  await waitUntil(
+    () => VimmaHost._browserMode(tab.linkedBrowser) === "insert",
+    "the tab is in insert",
+  );
   Assert.ok(!VimmaHost.inUse(tab.linkedBrowser), "the page's focus is not the user's");
 });
 
@@ -389,13 +422,13 @@ addTidyTask(async function test_answering_the_agent_is_not_using_the_tab() {
   let by = await labels(c, tab);
   // The click asks; its question opens by itself in normal mode, and the user answers y.
   const id = c.request("agent-activate", { tab: idOf(tab), label: by["New channel"] });
-  await until(() => AgentGate.waiting.length > 0, "the click asks");
-  await until(armed, "the question opens and is armed");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the click asks");
+  await waitUntil(armed, "the question opens and is armed");
   EventUtils.synthesizeKey("y");
   const r = await c.response(id);
   Assert.ok(r.ok, `the agent's click runs: ${JSON.stringify(r.error ?? null)}`);
   Assert.equal(r.result.stopped, undefined, "and the user's y does not stop it");
-  await until(() => VimmaHost._browserMode(browser) === "insert", "the page focused its field");
+  await waitUntil(() => VimmaHost._browserMode(browser) === "insert", "the page focused its field");
   Assert.ok(!VimmaHost.inUse(browser), "the y was not the user using the tab");
   // In a field the fill's question waits; ctrl+b shift+a opens it, and y answers it.
   by = await labels(c, tab);
@@ -403,10 +436,10 @@ addTidyTask(async function test_answering_the_agent_is_not_using_the_tab() {
     tab: idOf(tab),
     fields: [{ label: by["Channel name"], value: "general" }],
   });
-  await until(() => AgentGate.waiting.length > 0, "the fill asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the fill asks");
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("A", { shiftKey: true });
-  await until(armed, "ctrl+b shift+a opens the question");
+  await waitUntil(armed, "ctrl+b shift+a opens the question");
   EventUtils.synthesizeKey("y");
   const f = await c.response(fid);
   Assert.ok(f.ok, `the agent fills the field: ${JSON.stringify(f.error ?? null)}`);

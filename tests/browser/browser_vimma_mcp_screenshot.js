@@ -11,7 +11,7 @@
 // of an extension is in the page, drawn or hidden (docs/specs/keyboard-logins.md, behaviour 15
 // and decision 21; security.md M92).
 
-/* global contextOf -- from head.js */
+/* global contextOf, waitUntil, shownNoticeText -- from head.js */
 
 "use strict";
 
@@ -54,7 +54,6 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const SHOT = `${DIR}file_vimma_agent_shot.html`;
-const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 const SENSITIVE = "a payment or password field on screen has a value; Vimma does not capture it";
 const UNCHECKED = "Vimma could not check every frame of this page for payment fields";
@@ -84,10 +83,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -102,9 +97,9 @@ async function openAgentTab(url = SHOT) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   if (url.startsWith(SHOT)) {
-    await until(
+    await waitUntil(
       () =>
         contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.spec?.endsWith(
           "file_vimma_agent_shot_card.html",
@@ -125,7 +120,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -505,7 +500,7 @@ add_task(async function test_screenshot_only_of_agent_tabs() {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(about.linkedBrowser, false, "about:robots");
-  await until(() => about.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => about.hidden, "the agent tab is hidden in its workspace");
   let x = await c.call("agent-screenshot", { tab: idOf(about) });
   Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   Assert.equal(x.error?.code, "failed", "an about: page is refused");
@@ -529,8 +524,9 @@ add_task(async function test_screenshot_under_a_grant_notice_log_and_rate() {
   Assert.ok(r.ok, "a grants vimma_screenshot");
   r = await screenshot(c, tab, {}, null);
   Assert.ok(r.ok, "the next screenshot runs unasked");
-  await until(
-    () => noticeText().startsWith('claude-code took a screenshot of "Screenshot agent fixture"'),
+  await waitUntil(
+    () =>
+      shownNoticeText().startsWith('claude-code took a screenshot of "Screenshot agent fixture"'),
     "with a notice naming the page",
   );
   Assert.equal(AgentGate.log[0].tool, "vimma_screenshot", "and a row in :mcp log (M23)");
@@ -560,7 +556,7 @@ add_task(async function test_screenshot_under_a_grant_notice_log_and_rate() {
 async function menuFrame(tab) {
   /** @type {CanonicalBrowsingContext | undefined} */
   let frame;
-  await until(() => {
+  await waitUntil(() => {
     const top = /** @type {CanonicalBrowsingContext | null} */ (tab.linkedBrowser.browsingContext);
     frame = /** @type {CanonicalBrowsingContext[]} */ (
       top?.getAllBrowsingContextsInSubtree() ?? []

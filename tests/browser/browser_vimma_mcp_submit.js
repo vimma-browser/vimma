@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 
@@ -71,9 +73,6 @@ const mainId = () =>
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -87,7 +86,7 @@ async function openAgentTab(url = CLICK) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -118,7 +117,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -268,7 +267,7 @@ addTidyTask(
       pageStatus.code = await opened;
       // Its load has ended in the tab before the agent's starts, so that the click's wait for
       // the page sees only the agent's.
-      await until(
+      await waitUntil(
         () => !tab.linkedBrowser.webProgress?.isLoadingDocument,
         "the page's own load has ended",
       );
@@ -318,7 +317,7 @@ addTidyTask(async function test_a_skipped_submit_lets_no_later_submission_throug
       `${how}: the click was skipped`,
     );
     Assert.equal(await sent, Cr.NS_BINDING_ABORTED, `${how}: the page's submission was cancelled`);
-    await until(
+    await waitUntil(
       async () =>
         await SpecialPowers.spawn(
           tab.linkedBrowser,
@@ -411,7 +410,7 @@ addTidyTask(async function test_the_users_earlier_input_does_not_cover_an_agents
   // The user clicks in the page, then within the activation window the agent clicks a button
   // whose script submits a form.
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   await BrowserTestUtils.synthesizeMouseAtCenter("#list", {}, tab.linkedBrowser);
   const r = await activate(c, tab, by["Save draft"]);
   Assert.ok(r.ok, "the click ran");
@@ -431,7 +430,7 @@ addTidyTask(async function test_users_own_submit_in_an_agent_tab_goes_through() 
   Assert.ok((await activate(c, tab, by["Add to list"])).ok, "an agent's step in the page");
   // The user looks at the tab and presses the page's own button with the mouse.
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   const loaded = BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, `${PAGE}?draft`);
   await BrowserTestUtils.synthesizeMouseAtCenter("#save", {}, tab.linkedBrowser);
   await loaded;

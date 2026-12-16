@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 const { AgentGate } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/host/AgentGate.sys.mjs",
 );
@@ -29,8 +31,6 @@ registerCleanupFunction(() => {
   AgentGate.disconnect(OTHER);
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 const line = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
 const lineText = () => {
@@ -94,7 +94,10 @@ add_task(async function test_question_and_log_show_what_was_asked() {
     Assert.equal(events[0]?.question.label.client, "agent-a", "and the name");
 
     AgentUi.answer(window);
-    await until(() => lineText().includes("agent-a"), "the question line shows the agent's name");
+    await waitUntil(
+      () => lineText().includes("agent-a"),
+      "the question line shows the agent's name",
+    );
     const shown = lineText();
     Assert.ok(shown.includes("asked.example"), `the line shows the asked host: ${shown}`);
     Assert.ok(!shown.includes("built-in"), "not the name a reader wrote");
@@ -392,7 +395,7 @@ add_task(async function test_a_request_at_the_copy_limit_asks_and_is_heard() {
     );
     Assert.equal(first[0].question.what, q?.what, "the event holds the gate's own copy");
     AgentUi.answer(window);
-    await until(() => lineText().includes("agent-a"), "the question line shows it");
+    await waitUntil(() => lineText().includes("agent-a"), "the question line shows it");
     AgentGate.answer(/** @type {NonNullable<typeof q>} */ (q).id, { kind: "once" });
     Assert.ok((await outcome).allow, "the yes allows it");
     Assert.deepEqual(

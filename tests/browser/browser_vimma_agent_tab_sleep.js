@@ -9,6 +9,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -42,8 +44,6 @@ const PAGE = `${DIR}file_vimma_agent_page.html`;
 
 const agent = () => /** @type {ContainedWorkspace} */ (WorkspaceStore.agent);
 const idOf = (/** @type {MozTabbrowserTab} */ tab) => String(tab.linkedBrowser.browserId);
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 const check = () => TabSleep._check(Date.now() + 3 * HOUR);
 
 /** @type {MozTabbrowserTab[]} */
@@ -65,7 +65,7 @@ registerCleanupFunction(async () => {
  */
 async function loaded(tab) {
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
-  await until(() => !tab.hasAttribute("busy"), "the tab has stopped loading");
+  await waitUntil(() => !tab.hasAttribute("busy"), "the tab has stopped loading");
 }
 
 /** A tab in the agent workspace, loaded, hidden while the window shows another workspace. */
@@ -76,7 +76,7 @@ async function openAgentTab() {
   });
   opened.push(tab);
   await loaded(tab);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -89,7 +89,7 @@ async function agentClient() {
     via: "example",
     ctl: AppConstants.MOZ_APP_VERSION_DISPLAY,
   });
-  await until(() => AgentGate.connections.length === 1, "the agent is connected");
+  await waitUntil(() => AgentGate.connections.length === 1, "the agent is connected");
   return c;
 }
 
@@ -112,7 +112,7 @@ add_task(async function agent_tabs_stay_loaded_while_an_agent_is_connected_and_s
   Assert.ok(!slept.includes(tab) && tab.linkedPanel, "the agent's tab stays loaded");
   Assert.equal(idOf(tab), id, "under the id the agent knows");
   c.close();
-  await until(() => AgentGate.connections.length === 0, "the agent has left");
+  await waitUntil(() => AgentGate.connections.length === 0, "the agent has left");
   Assert.ok((await check()).includes(tab), "with no agent connected, it sleeps");
   Assert.ok(!tab.linkedPanel, "it is discarded");
 });
@@ -122,7 +122,7 @@ add_task(async function an_agent_listing_a_sleeping_agent_tab_wakes_it_with_a_ne
   Assert.ok(!tab.linkedPanel, "the agent tab the last task put to sleep");
   const c = await agentClient();
   const id = c.request("agent-tabs");
-  await until(() => AgentGate.waiting.length > 0, "the listing asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the listing asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
   const listed = (await c.response(id)).result.tabs;
   Assert.equal(listed.length, 1, "the sleeping tab is listed");
@@ -130,7 +130,7 @@ add_task(async function an_agent_listing_a_sleeping_agent_tab_wakes_it_with_a_ne
   Assert.equal(listed[0].id, idOf(tab), "under the id its new browser has");
   Assert.notEqual(listed[0].id, firstId, "a new id, not the one the first agent knew");
   c.close();
-  await until(() => AgentGate.connections.length === 0, "the agent has left");
+  await waitUntil(() => AgentGate.connections.length === 0, "the agent has left");
 });
 
 // The check reads the connections before it flushes each tab; an agent that connects during a
@@ -160,7 +160,7 @@ add_task(async function a_conversations_tab_stays_loaded_while_an_agent_is_conne
     });
     opened.push(tab);
     await loaded(tab);
-    await until(() => tab.hidden, "the conversation's tab is hidden in the agent workspace");
+    await waitUntil(() => tab.hidden, "the conversation's tab is hidden in the agent workspace");
     const id = idOf(tab);
     AgentGate.connect("builtin:tab-sleep-test", { client: "built-in · test" });
     Assert.equal(AgentGate.connections.length, 1, "the conversation is connected");

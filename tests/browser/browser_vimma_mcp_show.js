@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -46,7 +46,6 @@ const DIR = getRootDirectory(gTestPath).replace(
   "https://example.com",
 );
 const PAGE = `${DIR}file_vimma_agent_page.html`;
-const NOTICE_ID = "vimma-notice";
 
 registerCleanupFunction(async () => {
   for (const pref of [MCP_ENABLED_PREF, ASK_TIMEOUT, ARMING]) Services.prefs.clearUserPref(pref);
@@ -74,15 +73,10 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = (/** @type {BrowserWindow} */ win = window) =>
-  win.document.getElementById(NOTICE_ID)?.textContent ?? "";
 /** The line, or null while there is none. */
 const line = () =>
   /** @type {HTMLElement | null} */ (document.getElementById("vimma-agent-prompt"));
 const lineOpen = () => !!line() && !(/** @type {HTMLElement} */ (line()).hidden);
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -97,7 +91,7 @@ async function openAgentTab(/** @type {BrowserWindow} */ win = window, url = PAG
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -111,7 +105,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -156,7 +150,7 @@ add_task(async function test_show_switches_to_the_agent_tab_and_ctrl_caret_retur
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("v");
   const view = /** @type {PaneView} */ (PaneViews.get(window));
-  await until(() => view.panes && leaves(view.panes).length === 2, "main has two panes");
+  await waitUntil(() => view.panes && leaves(view.panes).length === 2, "main has two panes");
   const pane = gBrowser.selectedTab;
   Assert.notEqual(pane, page, "the new pane has focus");
 
@@ -169,8 +163,8 @@ add_task(async function test_show_switches_to_the_agent_tab_and_ctrl_caret_retur
   Assert.ok(!tab.hidden && !other.hidden, "the agent workspace's tabs are shown");
   Assert.ok(page.hidden && pane.hidden, "main's split is parked");
   Assert.equal(view.panes, null, "the agent workspace shows one pane");
-  await until(
-    () => noticeText() === "showing the tab of claude-code · ctrl+^ goes back",
+  await waitUntil(
+    () => shownNoticeText() === "showing the tab of claude-code · ctrl+^ goes back",
     "the notice says how to get back",
   );
   Assert.equal(AgentGate.log[0].tool, "vimma_show", "the show is in :mcp log");
@@ -180,21 +174,21 @@ add_task(async function test_show_switches_to_the_agent_tab_and_ctrl_caret_retur
   // goes back to main, and the notice does not claim the show is what it undoes.
   Assert.ok((await show(c, other)).ok, "a show of the other agent tab");
   Assert.equal(gBrowser.selectedTab, other, "selects it");
-  await until(
-    () => noticeText() === "showing the tab of claude-code",
+  await waitUntil(
+    () => shownNoticeText() === "showing the tab of claude-code",
     "with no ctrl+^ in the notice",
   );
 
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("^", { ctrlKey: true, shiftKey: true, code: "Digit6" });
-  await until(() => activeName() === "main", "ctrl+^ goes back to main");
+  await waitUntil(() => activeName() === "main", "ctrl+^ goes back to main");
   Assert.equal(gBrowser.selectedTab, pane, "on the pane that had focus");
   Assert.ok(view.panes && leaves(view.panes).length === 2, "with main's two panes");
   Assert.ok(tab.hidden && other.hidden, "and the agent tabs hidden again");
 
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("x");
-  await until(() => !view.panes, "back to one pane");
+  await waitUntil(() => !view.panes, "back to one pane");
   c.close();
   for (const t of [tab, other, pane]) BrowserTestUtils.removeTab(t);
   await mcp(false);
@@ -269,10 +263,10 @@ add_task(async function test_show_waits_while_the_user_types() {
   await calmPage();
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("A", { shiftKey: true });
-  await until(lineOpen, "ctrl+b shift+a opens the question");
+  await waitUntil(lineOpen, "ctrl+b shift+a opens the question");
   // The hint is set when the line opens and shown once it is armed; a key before that only
   // arms it again (security.md M4).
-  await until(
+  await waitUntil(
     () =>
       !!(
         /** @type {HTMLElement} */ (line()).querySelector(".vimma-agent-prompt-hint:not([hidden])")
@@ -331,9 +325,9 @@ add_task(async function test_show_never_focuses_a_window() {
   Assert.equal(activeName(front), frontWorkspace, "the window in front kept its workspace");
   Assert.equal(front.gBrowser.selectedTab, frontTab, "and its tab");
   Assert.equal(Services.focus.activeWindow, front, "and is still the active window");
-  await until(
+  await waitUntil(
     () =>
-      noticeText(front) ===
+      shownNoticeText(front) ===
       "showing the tab of claude-code, shown in the other window · ctrl+^ there goes back",
     "the notice in front says the tab is shown in the other window",
   );
@@ -351,16 +345,19 @@ add_task(async function test_show_a_pane_of_an_agent_split_in_a_window_behind() 
   await mcp(true);
   const tab = await openAgentTab();
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent workspace shows its tab");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent workspace shows its tab");
   await focusContent(gBrowser.selectedBrowser);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("v");
   const view = /** @type {PaneView} */ (PaneViews.get(window));
-  await until(() => view.panes && leaves(view.panes).length === 2, "the agent split has two panes");
+  await waitUntil(
+    () => view.panes && leaves(view.panes).length === 2,
+    "the agent split has two panes",
+  );
   const pane = gBrowser.selectedTab;
   Assert.notEqual(pane, tab, "the new pane has focus");
   ww().switchTo({ id: mainId() });
-  await until(() => !view.panes, "main shows one pane");
+  await waitUntil(() => !view.panes, "main shows one pane");
 
   const front = await BrowserTestUtils.openNewBrowserWindow();
   await SimpleTest.promiseFocus(front);
@@ -375,7 +372,7 @@ add_task(async function test_show_a_pane_of_an_agent_split_in_a_window_behind() 
   await SimpleTest.promiseFocus(window);
   EventUtils.synthesizeKey("b", { ctrlKey: true });
   EventUtils.synthesizeKey("x");
-  await until(() => !view.panes, "back to one pane");
+  await waitUntil(() => !view.panes, "back to one pane");
   ww().switchTo({ id: mainId() });
   for (const t of [tab, pane]) if (!t.closing && t.isConnected) BrowserTestUtils.removeTab(t);
   await mcp(false);

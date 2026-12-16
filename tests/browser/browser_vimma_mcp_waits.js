@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client, tidyTask -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -63,9 +65,6 @@ const mainId = () =>
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -79,7 +78,7 @@ async function openAgentTab(url = WAITS) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -109,7 +108,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -251,7 +250,7 @@ addTidyTask(async function test_reading_a_loading_page_waits_for_domcontentloade
   const tab = /** @type {MozTabbrowserTab} */ (
     agentTabs().find((t) => idOf(t) === opened.r.result.tab)
   );
-  await until(() => tab.linkedBrowser.currentURI.spec === SLOW, "the slow page is in the tab");
+  await waitUntil(() => tab.linkedBrowser.currentURI.spec === SLOW, "the slow page is in the tab");
   const start = Date.now();
   const { r, at } = await call(c, "agent-read", { tab: opened.r.result.tab });
   Assert.ok(r.ok, `vimma_read_page ran: ${JSON.stringify(r.error)}`);

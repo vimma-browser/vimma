@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -72,10 +72,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -90,7 +86,7 @@ async function openAgentTab(url = LONG) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -109,7 +105,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -303,7 +299,8 @@ add_task(async function test_keys_refuses_the_login_key() {
   const tab = await openAgentTab(PAGE);
   const c = await agentClient();
   const before = windowState();
-  const notice = noticeText();
+  // The notice's text, shown or not: a key that says nothing leaves it as it was.
+  const notice = document.getElementById(NOTICE_ID)?.textContent;
   // vimma_keys reads Vimma's defaults (mcp-drive D10), where gl is login.fill.
   /** @type {[string, RegExp][]} */
   const refusals = [
@@ -325,7 +322,7 @@ add_task(async function test_keys_refuses_the_login_key() {
   const page = await pageOf(tab);
   Assert.equal(page.y, 0, "no step of a refused call ran");
   Assert.notEqual(page.active, "input", "no field took focus");
-  Assert.equal(noticeText(), notice, "no notice of the key");
+  Assert.equal(document.getElementById(NOTICE_ID)?.textContent, notice, "no notice of the key");
   c.close();
   BrowserTestUtils.removeTab(tab);
   await mcp(false);
@@ -337,11 +334,11 @@ add_task(async function test_keys_in_use_while_the_user_types_in_the_tab() {
   const c = await agentClient();
   // The user looks at the agent tab and types in its field.
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   await focusContent(tab.linkedBrowser);
   // The user's own click: a field the page focuses by itself is not theirs (#1325).
   await BrowserTestUtils.synthesizeMouseAtCenter("#field", {}, tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
 
   let r = await c.call("agent-keys", { tab: idOf(tab), keys: "j" });
   Assert.equal(r.error?.code, "denied", "a tab the user types in is denied");
@@ -350,7 +347,7 @@ add_task(async function test_keys_in_use_while_the_user_types_in_the_tab() {
 
   // Back in normal mode, watching is fine: the agent scrolls under the user's eyes.
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   r = await keys(c, tab, "j");
   Assert.ok(r.ok, "in normal mode the call runs");
   Assert.notEqual((await pageOf(tab)).active, "input", "and never focuses a field");
@@ -397,8 +394,8 @@ add_task(async function test_keys_under_a_grant_notice_and_rate() {
   Assert.ok(r.ok, "15a grants vimma_keys");
   r = await keys(c, tab, "2j", null);
   Assert.ok(r.ok, "the next call runs unasked");
-  await until(
-    () => noticeText().startsWith('claude-code pressed 2j in "Long agent fixture" (grant,'),
+  await waitUntil(
+    () => shownNoticeText().startsWith('claude-code pressed 2j in "Long agent fixture" (grant,'),
     "with a notice naming the keys and the tab",
   );
   // The grant covers reads too (mcp-grants G1).
@@ -433,11 +430,11 @@ add_task(async function test_keys_stop_when_the_user_starts_using_the_tab() {
   AgentDrive._onStep = async (/** @type {number} */ n) => {
     if (n !== 1) return;
     ww().switchTo({ id: agent().id });
-    await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+    await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
     await focusContent(tab.linkedBrowser);
     // The user's own click: a field the page focuses by itself is not theirs (#1325).
     await BrowserTestUtils.synthesizeMouseAtCenter("#field", {}, tab.linkedBrowser);
-    await until(() => VimmaHost.status(window).mode === "insert", "the user types there");
+    await waitUntil(() => VimmaHost.status(window).mode === "insert", "the user types there");
   };
   const r = await keys(c, tab, "j j j");
   AgentDrive._onStep = null;
@@ -461,9 +458,12 @@ add_task(async function test_a_find_never_focuses_a_field_of_the_tab_the_user_is
   });
   const c = await agentClient();
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   await focusContent(tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "normal", "the user watches in normal mode");
+  await waitUntil(
+    () => VimmaHost.status(window).mode === "normal",
+    "the user watches in normal mode",
+  );
   const r = await keys(c, tab, "/field<CR>");
   Assert.equal(r.result.steps[0].ok, false, "a find in the tab the user is in does not run");
   Assert.ok(r.result.steps[0].note?.includes("focus"), "and says why");

@@ -13,7 +13,7 @@
 
 "use strict";
 
-/* global focusContent, unloadTab -- from head.js */
+/* global focusContent, unloadTab, waitUntil -- from head.js */
 /* global Client, discovery -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -78,9 +78,6 @@ const ww = () => /** @type {LiveWorkspaces} */ (WindowWorkspaces.get(window));
 const activeName = () =>
   ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.id === ww().model.active)?.name;
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 async function setSwitches({ control = false, mcp = false }) {
   Services.prefs.setBoolPref(CONTROL, control);
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, mcp);
@@ -94,7 +91,7 @@ async function openAgentTab(url = PAGE) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -119,7 +116,7 @@ async function agentClient(name = "example-agent", session = undefined) {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -146,7 +143,7 @@ add_task(async function test_agent_role_has_its_own_switch() {
     const refused = await c.handshake(hello);
     Assert.equal(refused?.error?.code, "role-off", `${JSON.stringify(hello)}: role-off`);
     Assert.ok(refused?.error?.message.includes("vimma.control.enabled"), "naming the switch");
-    await until(() => c.closed, "and the connection closes");
+    await waitUntil(() => c.closed, "and the connection closes");
   }
 
   await setSwitches({ control: true, mcp: false });
@@ -164,7 +161,7 @@ add_task(async function test_agent_role_has_its_own_switch() {
   Assert.deepEqual((await discovery()).roles, ["agent", "full"], "both on: both roles");
   const c = await agentClient();
   await setSwitches({ control: true, mcp: false });
-  await until(() => c.closed, ":mcp off closes the agent connections");
+  await waitUntil(() => c.closed, ":mcp off closes the agent connections");
   Assert.ok(VimmaControl.port, "while the server stays up for full");
   await setSwitches({});
 });
@@ -270,7 +267,7 @@ add_task(async function test_agent_open_is_background_and_checked() {
   const tab = gBrowser.tabs.find((t) => idOf(t) === r.result.tab);
   Assert.ok(tab, "the tab exists");
   Assert.equal(tab.userContextId, agent().userContextId, "in the agent container");
-  await until(() => tab.hidden, "hidden in the agent workspace");
+  await waitUntil(() => tab.hidden, "hidden in the agent workspace");
   Assert.equal(activeName(), before.workspace, "the window's workspace did not change");
   Assert.equal(gBrowser.selectedTab, before.selected, "nor its selected tab");
   Assert.ok(
@@ -655,7 +652,7 @@ add_task(async function test_a_command_runs_its_tab_at_foreground_priority() {
   // Two commands on one tab share the raise: it ends with the last of them.
   const first = c.request("agent-read", { tab: idOf(tab) });
   const second = c.request("agent-read", { tab: idOf(tab) });
-  await until(() => AgentGate.waiting.length === 2, "both reads wait");
+  await waitUntil(() => AgentGate.waiting.length === 2, "both reads wait");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "once" });
   Assert.ok((await c.response(first)).ok, "the first read answers");
   Assert.ok(hint(), "while the second still runs, the tab stays raised");
@@ -752,7 +749,7 @@ add_task(async function test_replies_are_well_formed_unicode() {
     content.document.body.append(div);
     /** @type {Selection} */ (content.getSelection()).selectAllChildren(div);
   });
-  await until(() => tab.label.includes("half"), "the title is the tab's label");
+  await waitUntil(() => tab.label.includes("half"), "the title is the tab's label");
   const c = await agentClient();
   const id = c.request("agent-tabs");
   await answer({ kind: "once" });

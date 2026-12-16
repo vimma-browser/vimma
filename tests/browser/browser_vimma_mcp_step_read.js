@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client, tidyTask -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -63,9 +65,6 @@ const mainId = () =>
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
 
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 /** @param {boolean} on */
 async function mcp(on) {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, on);
@@ -79,7 +78,7 @@ async function openAgentTab(url = CLICK) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -109,7 +108,7 @@ async function agentClient(name = "claude-code") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -369,7 +368,7 @@ addTidyTask(async function test_a_withdrawn_call_reads_nothing() {
   const slow = `${DIR}file_vimma_agent_slow.sjs?wait=3000`;
   const open = c.request("agent-open", { url: slow, tab: idOf(tab), read: true });
   AgentGate.answer((await question()).id, { kind: "once" });
-  await until(() => AgentGate.waiting.length === 0, "the open's question is answered");
+  await waitUntil(() => AgentGate.waiting.length === 0, "the open's question is answered");
   const early = await c.call("agent-cancel", { id: open });
   Assert.equal(early.result?.cancelled, false, "no question waits to withdraw");
   const o = await c.response(open);

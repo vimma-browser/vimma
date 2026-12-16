@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent, contextOf -- from head.js */
+/* global focusContent, contextOf, waitUntil, shownNoticeText -- from head.js */
 /* global Client -- from head_vimma_control.js */
 /* global saveBrowser, DownloadsPanel, FileUtils -- the browser window's */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
@@ -64,13 +64,10 @@ const fileUrl = (q, base = HTTPS) =>
     /** @type {Record<string, string>} */ (q),
   )}`;
 
-/** @param {() => boolean | Promise<boolean>} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 const line = () => document.getElementById("vimma-agent-prompt");
 const lineOpen = () => line()?.hidden === false;
 const lineText = () => line()?.querySelector(".vimma-agent-prompt-text")?.textContent ?? "";
 const hintText = () => line()?.querySelector(".vimma-agent-prompt-hint")?.textContent ?? "";
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
 
 let quarantine = "";
 let normal = "";
@@ -311,7 +308,8 @@ const collect = (e) => {
   if (e?.kind === "notice") notices.push(e.text);
 };
 /** @param {string} part */
-const noticed = (part) => until(() => notices.some((n) => n.includes(part)), `a notice: ${part}`);
+const noticed = (part) =>
+  waitUntil(() => notices.some((n) => n.includes(part)), `a notice: ${part}`);
 
 /**
  * A page in `tab` starts a download of `url`, as a link the user or a script follows.
@@ -328,7 +326,7 @@ function startIn(tab, url) {
 
 /** The download question waiting now, once there is one. */
 async function downloadQuestion() {
-  await until(
+  await waitUntil(
     () => AgentGate.waiting.some((q) => q.tool === "vimma_download"),
     "a download question waits",
   );
@@ -342,7 +340,7 @@ async function names(dir) {
 
 /** Wait for `download` to stop; whether it succeeded. @param {FirefoxDownload} download */
 async function settled(download) {
-  await until(() => download.stopped, "the download stopped");
+  await waitUntil(() => download.stopped, "the download stopped");
   if (!download.succeeded) {
     info(
       `not saved: ${download.error?.message ?? "no error"}; notices: ${notices.slice(-2).join(" / ")}`,
@@ -408,8 +406,8 @@ add_task(async function test_the_question_then_yes_saves_to_the_quarantine_0600_
   Assert.equal(PathUtils.parent(download.target.path), quarantine, "in the quarantine folder");
   Assert.deepEqual(await names(quarantine), ["report.pdf"], "only the file, no .part left");
   Assert.equal((await IOUtils.stat(download.target.path)).permissions, 0o600, "mode 0600");
-  await until(() => noticeText().includes('saved "report.pdf"'), "a notice says where");
-  Assert.ok(noticeText().endsWith(", not scanned"), "without ClamAV: not scanned");
+  await waitUntil(() => shownNoticeText().includes('saved "report.pdf"'), "a notice says where");
+  Assert.ok(shownNoticeText().endsWith(", not scanned"), "without ClamAV: not scanned");
   Assert.ok(!download.launchWhenSucceeded, "never opened");
   const combined = Integration.downloads.getCombined(DownloadIntegration);
   await Assert.rejects(
@@ -430,7 +428,7 @@ add_task(async function test_no_saves_nothing() {
   AgentGate.answer(q.id, { kind: "deny" });
   const download = await added;
   Assert.ok(!(await settled(download)), "refused");
-  await until(async () => !(await names(quarantine)).length, "the part file is removed");
+  await waitUntil(async () => !(await names(quarantine)).length, "the part file is removed");
   Assert.deepEqual(await names(normal), [], "and nothing reaches the Downloads folder");
   BrowserTestUtils.removeTab(tab);
   await clean();
@@ -444,10 +442,10 @@ add_task(async function test_a_dangerous_file_needs_bang_for_that_one_file() {
   await startIn(tab, fileUrl({ name: "install.sh", type: "text/x-shellscript" }));
   const q = await downloadQuestion();
   Assert.equal(q.what.danger, "a script", "named as dangerous in the question");
-  await until(lineOpen, "the line opens");
+  await waitUntil(lineOpen, "the line opens");
   Assert.ok(lineText().includes('"install.sh"') && lineText().includes("⚠ a script"), lineText());
   Assert.ok(!lineText().includes("https://"), "no URL on the line");
-  await until(() => hintText() === "! allow this one file · n deny", "the hint asks for !");
+  await waitUntil(() => hintText() === "! allow this one file · n deny", "the hint asks for !");
   for (const key of ["y", "a", "5"]) EventUtils.synthesizeKey(key);
   await new Promise((r) => setTimeout(r, 100));
   Assert.equal(AgentGate.waiting.length, 1, "y, a and a count do not allow it");
@@ -528,7 +526,7 @@ add_task(async function test_http_is_refused() {
   await noticed('"plain.txt": not https');
   Assert.ok(!download.succeeded, "and stays refused");
   Assert.equal(AgentGate.waiting.length, 0, "without a question");
-  await until(async () => !(await names(quarantine)).length, "nothing is kept");
+  await waitUntil(async () => !(await names(quarantine)).length, "nothing is kept");
   BrowserTestUtils.removeTab(tab);
   await clean();
 });
@@ -543,7 +541,7 @@ add_task(async function test_the_size_cap() {
   Assert.ok(!(await settled(download)), "over the cap: refused");
   Assert.equal(AgentGate.waiting.length, 0, "without a question");
   await noticed('"big.dat": over [mcp] download_max_mb (1 MB)');
-  await until(async () => !(await names(quarantine)).length, "nothing is kept");
+  await waitUntil(async () => !(await names(quarantine)).length, "nothing is kept");
 
   // Unknown size, past the cap while streaming: cancelled and removed.
   added = nextDownload();
@@ -556,7 +554,7 @@ add_task(async function test_the_size_cap() {
   AgentGate.answer(q.id, { kind: "once" });
   download = await added;
   Assert.ok(!(await settled(download)), "cancelled past the cap");
-  await until(async () => !(await names(quarantine)).length, "its part removed");
+  await waitUntil(async () => !(await names(quarantine)).length, "its part removed");
   BrowserTestUtils.removeTab(tab);
   configure();
   await clean();
@@ -576,7 +574,7 @@ async function scanRun(tab, name, unscanned = null) {
   if (unscanned) {
     const unscannedQuestion = () =>
       /** @type {AskedQuestion[]} */ (AgentGate.waiting).find((w) => w.what.unscanned);
-    await until(() => !!unscannedQuestion(), "asks whether to keep it unscanned");
+    await waitUntil(() => !!unscannedQuestion(), "asks whether to keep it unscanned");
     const again = /** @type {AskedQuestion} */ (unscannedQuestion());
     why = /** @type {string} */ (again.what.unscanned);
     Assert.ok(why, `the question says why: ${why}`);
@@ -666,7 +664,7 @@ async function scannerPid() {
   const file = PathUtils.join(clamDir, "pid");
   /** @type {number} */
   let pid = 0;
-  await until(async () => {
+  await waitUntil(async () => {
     pid = Number((await IOUtils.readUTF8(file).catch(() => "")).trim());
     return pid > 0;
   }, "the fake clamscan is scanning");
@@ -687,7 +685,10 @@ add_task(async function test_a_late_clamav_is_ended_and_its_file_not_clean() {
   const pid = await scannerPid();
   if (AppConstants.platform === "linux") {
     // A zombie keeps its /proc entry until Subprocess's worker reaps it.
-    await until(() => !new FileUtils.File(`/proc/${pid}`).exists(), "a scanner deaf to SIGTERM");
+    await waitUntil(
+      () => !new FileUtils.File(`/proc/${pid}`).exists(),
+      "a scanner deaf to SIGTERM",
+    );
   }
   await SpecialPowers.popPrefEnv();
 
@@ -831,7 +832,7 @@ add_task(async function test_an_agents_download_is_its_and_a_grant_covers_it() {
   // asks as that agent's vimma_download.
   let added = nextDownload();
   const open = c.request("agent-open", { url });
-  await until(() => AgentGate.waiting.length === 1, "the open asks");
+  await waitUntil(() => AgentGate.waiting.length === 1, "the open asks");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
   await c.response(open);
   let q = await downloadQuestion();
@@ -854,7 +855,7 @@ add_task(async function test_an_agents_download_is_its_and_a_grant_covers_it() {
   Assert.equal(q.what.danger, "a script", "a dangerous one asks even under the grant");
   AgentGate.answer(q.id, { kind: "deny" });
   Assert.ok(!(await settled(await added)), "and no refuses it");
-  await until(
+  await waitUntil(
     async () => (await names(quarantine)).join() === "a.txt,b.txt",
     "two files kept, the refused one's part and name removed",
   );
@@ -873,7 +874,7 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
   const open = async (url, asked = true) => {
     const id = c.request("agent-open", { url });
     if (asked) {
-      await until(() => AgentGate.waiting.length === 1, "the open asks");
+      await waitUntil(() => AgentGate.waiting.length === 1, "the open asks");
       AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
     }
     return /** @type {{ result: { tab: unknown } }} */ (await c.response(id)).result.tab;
@@ -892,7 +893,7 @@ add_task(async function test_a_grant_never_covers_the_pages_own_downloads() {
     gBrowser.tabs.filter((t) => t.userContextId === WorkspaceStore.agent?.userContextId);
   const tab = /** @type {MozTabbrowserTab} */ (
     agentTabs().find((t) => t.linkedBrowser.currentURI.spec === PAGE) ??
-      (await until(
+      (await waitUntil(
         () => agentTabs().some((t) => t.linkedBrowser.currentURI.spec === PAGE),
         "the page loads",
       ).then(() => agentTabs().find((t) => t.linkedBrowser.currentURI.spec === PAGE)))
@@ -966,7 +967,7 @@ add_task(async function test_a_folder_that_is_not_private_is_refused() {
     // Its placeholder goes after it has stopped (AgentDownloads' discard); until then it holds
     // the name, and the next download of x.txt would be x(1).txt.
     const placeholder = PathUtils.join(refused, "x.txt");
-    await until(async () => !(await IOUtils.exists(placeholder)), `${why}: nothing is kept`);
+    await waitUntil(async () => !(await IOUtils.exists(placeholder)), `${why}: nothing is kept`);
     BrowserTestUtils.removeTab(tab);
     notices.length = 0;
   }
@@ -988,7 +989,7 @@ add_task(async function test_classified_by_tab_and_by_place_too() {
     target: PathUtils.join(normal, "t.txt"),
   });
   download.start().catch(() => {});
-  await until(() => download.stopped, "stopped");
+  await waitUntil(() => download.stopped, "stopped");
   Assert.ok(!download.succeeded, "its tab: an agent download, refused outside the quarantine");
   await noticed('"t.txt": not in the quarantine folder');
   Assert.ok(!(await IOUtils.exists(PathUtils.join(normal, "t.txt"))), "nothing written");
@@ -1002,7 +1003,7 @@ add_task(async function test_classified_by_tab_and_by_place_too() {
   const q = await downloadQuestion();
   Assert.equal(q.what.name, "p.txt", "its place: asked");
   AgentGate.answer(q.id, { kind: "deny" });
-  await until(() => download.stopped, "stopped");
+  await waitUntil(() => download.stopped, "stopped");
   Assert.ok(!download.succeeded, "and refused on a no");
   BrowserTestUtils.removeTab(tab);
   await clean();

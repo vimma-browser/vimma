@@ -10,6 +10,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global Client -- from head_vimma_control.js */
 /* global installFixtureAddon -- from head_vimma_extensions.js */
 
@@ -59,9 +61,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 const OTHER_FRAME = `${DIR.replace("example.com", "example.org")}file_vimma_agent_console_frame.html`;
 
@@ -185,12 +184,12 @@ add_task(async function test_console_keeps_the_pages_own_messages_not_an_addons(
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, PAGE);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   const injected = addon.ext.awaitMessage("injected");
   addon.ext.sendMessage("inject", PAGE);
   await injected;
   // The add-on's frame, and the web page inside it, have loaded and run their scripts.
-  await until(
+  await waitUntil(
     () =>
       (tab.linkedBrowser.browsingContext?.getAllBrowsingContextsInSubtree() ?? []).some((bc) =>
         bc.currentWindowGlobal?.documentURI?.spec.endsWith("?in-the-addons-frame"),
@@ -198,11 +197,11 @@ add_task(async function test_console_keeps_the_pages_own_messages_not_an_addons(
     "the add-on's frame and the page in it are in the tab",
   );
   // The page's own failed requests, and the timers' throws.
-  await until(
+  await waitUntil(
     () => AgentConsole._requestsForTests(tab.linkedBrowser.browserId).length >= 2,
     "the page's failed requests are logged",
   );
-  await until(
+  await waitUntil(
     () => ["image", "frame", "frame?sandboxed"].every((a) => addonRequests.includes(a)),
     `the add-on's requests were made: ${addonRequests}`,
   );
@@ -250,7 +249,7 @@ add_task(async function test_console_keeps_the_pages_own_messages_not_an_addons(
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "example-agent" } });
   const id = c.request("agent-console", { tab: idOf(tab) });
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   AgentGate.answer(/** @type {AskedQuestion} */ (AgentGate.waiting[0]).id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, `vimma_console runs: ${JSON.stringify(r.error)}`);

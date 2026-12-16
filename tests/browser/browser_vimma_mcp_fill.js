@@ -15,7 +15,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
@@ -52,7 +52,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 const FILL = `${DIR}file_vimma_agent_fill.html`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const CLICK = `${DIR}file_vimma_agent_click.html`;
-const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 
 registerCleanupFunction(async () => {
@@ -77,10 +76,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -95,7 +90,7 @@ async function openAgentTab(url = FILL) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -126,7 +121,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -437,8 +432,8 @@ addTidyTask(async function test_fill_submit_asks_under_a_grant() {
   Assert.ok(r.ok, "a grants vimma_fill");
   r = await fill(c, tab, [{ label: by.Name, value: "Ada L." }], { answer: null });
   Assert.ok(r.ok, "the next fill runs unasked");
-  await until(
-    () => noticeText().startsWith('claude-code filled 1 field in "Fill agent fixture" (grant'),
+  await waitUntil(
+    () => shownNoticeText().startsWith('claude-code filled 1 field in "Fill agent fixture" (grant'),
     "with a notice naming the page",
   );
   Assert.equal(AgentGate.log[0].outcome, "grant", "and a row in :mcp log (M32)");
@@ -533,7 +528,7 @@ addTidyTask(async function test_a_skipped_submit_is_not_sent_and_allows_nothing_
       `${how}: the fill says the form was not sent: ${r.error?.message}`,
     );
     Assert.equal(await sent, Cr.NS_BINDING_ABORTED, `${how}: the page's submission was cancelled`);
-    await until(
+    await waitUntil(
       async () =>
         await SpecialPowers.spawn(
           tab.linkedBrowser,
@@ -579,7 +574,7 @@ addTidyTask(async function test_a_skipped_default_submit_is_not_sent_and_allows_
       `the fill says the form was not sent: ${r.error?.message}`,
     );
     Assert.equal(await sent, Cr.NS_BINDING_ABORTED, "the page's own submission was cancelled");
-    await until(
+    await waitUntil(
       async () =>
         await SpecialPowers.spawn(
           tab.linkedBrowser,
@@ -676,7 +671,7 @@ addTidyTask(async function test_a_page_submit_that_reaches_the_network_late_is_n
     Assert.ok(channel, "the page's early submission was opened before the asked one was sent");
     if (channel && held) {
       channel.resume();
-      await until(
+      await waitUntil(
         () => checked || channel.status !== Cr.NS_OK,
         "the early request went through the network's checks",
       );
@@ -800,7 +795,7 @@ addTidyTask(async function test_a_page_submit_opened_before_the_asked_one_cannot
     pageStatus.code = await opened;
     // Its load has ended in the tab before the agent's starts, stopped or not, so that the
     // fill's wait for the page sees only the agent's.
-    await until(
+    await waitUntil(
       () => !tab.linkedBrowser.webProgress?.isLoadingDocument,
       "the page's own load has ended",
     );
@@ -864,7 +859,7 @@ addTidyTask(async function test_a_submit_of_a_frame_in_another_process_cannot_ta
       form.submit();
     });
     frameStatus.code = await opened;
-    await until(
+    await waitUntil(
       () => !tab.linkedBrowser.webProgress?.isLoadingDocument,
       "the frame's load of the page has ended",
     );
@@ -948,11 +943,11 @@ addTidyTask(async function test_fill_in_use_while_the_user_types() {
   const c = await agentClient();
   const by = await labels(c, tab);
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   await focusContent(tab.linkedBrowser);
   // The user's own click: a field the page focuses by itself is not theirs (#1325).
   await BrowserTestUtils.synthesizeMouseAtCenter("#q", {}, tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
   const r = await c.call("agent-fill", {
     tab: idOf(tab),
     fields: [{ label: by.Email, value: "ada@example.com" }],
@@ -961,7 +956,7 @@ addTidyTask(async function test_fill_in_use_while_the_user_types() {
   Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   Assert.equal((await page(tab)).email, "", "nothing was filled");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   ww().switchTo({ id: mainId() });
   c.close();
   BrowserTestUtils.removeTab(tab);

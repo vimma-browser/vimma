@@ -9,7 +9,7 @@
 // that submits no form; the question names the button, the site and the total the page states
 // (C7). Basket buttons with no such words run unasked.
 
-/* global contextOf -- from head.js */
+/* global contextOf, waitUntil, shownNoticeText -- from head.js */
 
 "use strict";
 
@@ -65,10 +65,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById("vimma-notice")?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -83,7 +79,7 @@ async function openAgentTab(url = SHOP) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -113,7 +109,7 @@ async function agentClient(name = "claude-code") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -174,7 +170,7 @@ addTidyTask(async function test_pay_button_outside_a_form_asks_under_a_grant() {
   AgentGate.answer(q.id, { kind: "once" });
   const r = await c.response(id);
   Assert.ok(r.ok, "the yes runs the click");
-  await until(async () => (await clicked(tab)).includes("confirm"), "the page saw it");
+  await waitUntil(async () => (await clicked(tab)).includes("confirm"), "the page saw it");
   Assert.equal(grantEnd(), until0, "the yes leaves the grant as it was (C1)");
   // An accessible name says it too: an arrow button named "Pay now".
   const arrow = c.request("agent-activate", { tab: idOf(tab), label: by["→"] });
@@ -198,7 +194,7 @@ addTidyTask(async function test_button_named_by_aria_labelledby_asks_under_a_gra
   Assert.deepEqual(await clicked(tab), [], "nothing is clicked before the answer");
   AgentGate.answer(q.id, { kind: "once" });
   Assert.ok((await c.response(id)).ok, "the yes runs the click");
-  await until(async () => (await clicked(tab)).includes("tick"), "the page saw it");
+  await waitUntil(async () => (await clicked(tab)).includes("tick"), "the page saw it");
 });
 
 addTidyTask(async function test_basket_button_does_not_ask() {
@@ -217,7 +213,7 @@ addTidyTask(async function test_card_fields_in_a_cross_site_frame_make_a_pay_ste
   await mcp(true);
   const tab = await openAgentTab(CHECKOUT);
   // The payment provider's frame of another site has loaded its card field.
-  await until(
+  await waitUntil(
     () =>
       contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.host ===
       "example.org",
@@ -243,7 +239,7 @@ addTidyTask(async function test_a_pay_button_in_a_cross_site_frame_names_the_fra
   await mcp(true);
   const tab = await openAgentTab(`${CHECKOUT}?frame=hosted_pay`);
   const frame = () => contextOf(tab.linkedBrowser).children[0];
-  await until(
+  await waitUntil(
     () =>
       frame()?.currentWindowGlobal?.documentURI?.host === "example.org" &&
       !!frame()?.currentWindowGlobal?.documentURI?.spec.endsWith("hosted_pay.html"),
@@ -266,8 +262,8 @@ addTidyTask(async function test_a_pay_button_in_a_cross_site_frame_names_the_fra
     "as the question shows it",
   );
   AgentGate.answer(q.id, { kind: "once" });
-  await until(
-    () => noticeText() === "allowed payment on example.org (in example.com)",
+  await waitUntil(
+    () => shownNoticeText() === "allowed payment on example.org (in example.com)",
     "a yes says what it allowed, and where",
   );
   Assert.ok((await c.response(id)).ok, "and the click runs after it");
@@ -279,8 +275,8 @@ addTidyTask(async function test_a_pay_button_in_a_cross_site_frame_names_the_fra
   q = await question();
   AgentGate.answer(q.id, { kind: "deny" });
   await c.response(id);
-  await until(
-    () => noticeText() === "stopped a payment on example.org (in example.com) by claude-code",
+  await waitUntil(
+    () => shownNoticeText() === "stopped a payment on example.org (in example.com) by claude-code",
     "a no names both too",
   );
 });
@@ -291,7 +287,7 @@ addTidyTask(async function test_a_followed_pay_link_in_a_cross_site_frame_names_
   await mcp(true);
   const tab = await openAgentTab(`${CHECKOUT}?frame=hosted_pay`);
   const frame = () => contextOf(tab.linkedBrowser).children[0];
-  await until(
+  await waitUntil(
     () => frame()?.currentWindowGlobal?.documentURI?.spec.endsWith("hosted_pay.html"),
     "the provider's frame loaded",
   );
@@ -373,7 +369,7 @@ addTidyTask(async function test_a_key_that_acts_where_it_may_pay_asks() {
   // Back on a page with card fields, H asks too: it acts there, and the keys stand in for a button.
   BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, CHECKOUT);
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, CHECKOUT);
-  await until(
+  await waitUntil(
     () =>
       contextOf(tab.linkedBrowser).children[0]?.currentWindowGlobal?.documentURI?.host ===
       "example.org",
@@ -430,16 +426,16 @@ addTidyTask(async function test_checkpoint_notice_log_row_and_notification() {
   let id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
   AgentGate.answer((await question()).id, { kind: "once" });
   await c.response(id);
-  await until(
-    () => noticeText() === "allowed payment on example.com",
+  await waitUntil(
+    () => shownNoticeText() === "allowed payment on example.com",
     "a yes says what it allowed",
   );
   Assert.equal(AgentGate.log[0].outcome, "checkpoint-yes", ":mcp log: allowed (checkpoint)");
   id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
   AgentGate.answer((await question()).id, { kind: "deny" });
   await c.response(id);
-  await until(
-    () => noticeText() === "stopped a payment on example.com by claude-code",
+  await waitUntil(
+    () => shownNoticeText() === "stopped a payment on example.com by claude-code",
     "a no says what it stopped",
   );
   Assert.equal(AgentGate.log[0].outcome, "checkpoint-no", ":mcp log: denied (checkpoint)");
@@ -459,7 +455,7 @@ addTidyTask(async function test_checkpoint_notice_log_row_and_notification() {
   await SimpleTest.promiseFocus(other);
   try {
     id = c.request("agent-activate", { tab: idOf(tab), label: by["Vahvista tilaus"] });
-    await until(() => alerts.length === 1, "one desktop notification");
+    await waitUntil(() => alerts.length === 1, "one desktop notification");
     Assert.equal(alerts[0], "claude-code asks to pay", "who and what, nothing else");
     AgentGate.answer((await question()).id, { kind: "deny" });
     await c.response(id);
@@ -511,8 +507,8 @@ addTidyTask(async function test_basket_form_runs_under_a_grant() {
   Assert.ok(!("blocked" in r.result), "the guard let the unasked submission through");
   Assert.equal(AgentGate.log[0].outcome, "grant", ":mcp log: run under the grant");
   Assert.ok(AgentGate.log[0].detail.includes(`→ GET ${PAGE}`), ":mcp log names the destination");
-  await until(
-    () => noticeText().includes("and sent the form to GET example.com"),
+  await waitUntil(
+    () => shownNoticeText().includes("and sent the form to GET example.com"),
     "the notice names where the form went",
   );
   // A quantity typed as text is still only a number.
@@ -570,12 +566,12 @@ addTidyTask(async function test_a_allows_that_button_on_that_site() {
   Assert.ok(r.ok, "a sends this form");
   Assert.equal(r.result.url, `${PAGE}?zip=00100`, "to its destination");
   Assert.equal(AgentGate.log[0].outcome, "checkpoint-here", ":mcp log: for the grant");
-  await until(
-    () => noticeText() === checkpointNotice(q, true),
+  await waitUntil(
+    () => shownNoticeText() === checkpointNotice(q, true),
     "the notice names the button and the site",
   );
   Assert.equal(
-    noticeText(),
+    shownNoticeText(),
     'allowed "Tarkista toimitus" on example.com for 50 sends in this grant',
   );
   Assert.equal(grantEnd(), until0, "the grant is as it was");

@@ -16,7 +16,7 @@
 
 "use strict";
 
-/* global unloadTab -- from head.js */
+/* global unloadTab, waitUntil -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global requests, held, PORT, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global add_setup, requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
@@ -67,9 +67,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const CLICK = `${DIR}file_vimma_agent_click.html`;
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
-
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -149,7 +146,7 @@ add_setup(async () => {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return AgentGate.waiting[0];
 }
 
@@ -170,7 +167,7 @@ addTidyTask(async function test_works_with_mcp_off_and_enter_grants_without_a_qu
     script([openStep(PAGE), { hold: true, reply: "Opened it." }]),
   );
   Assert.deepEqual(sent, { started: true }, "the task starts");
-  await until(() => held.size === 1, "the model is thinking");
+  await waitUntil(() => held.size === 1, "the model is thinking");
   const grant = AgentGate.grants().find((g) => g.conn === c.conn);
   Assert.equal(grant?.until, Infinity, "the conversation's grant has no timer (B18)");
   for (const release of held.values()) release();
@@ -190,7 +187,7 @@ addTidyTask(async function test_works_with_mcp_off_and_enter_grants_without_a_qu
 addTidyTask(async function test_ctrl_enter_asks_every_step_and_ends_the_grant() {
   const c = AgentChat.create({ provider: PROVIDER });
   await AgentChat.send(c.id, script([{ hold: true, reply: "hi" }]));
-  await until(() => held.size === 1, "the model is thinking");
+  await waitUntil(() => held.size === 1, "the model is thinking");
   Assert.ok(
     AgentGate.grants().some((g) => g.conn === c.conn),
     "Enter granted the conversation",
@@ -215,7 +212,7 @@ addTidyTask(async function test_ctrl_enter_asks_every_step_and_ends_the_grant() 
     "naming the conversation",
   );
   AgentGate.answer(q.id, { kind: "once" });
-  await until(() => AgentGate.waiting.some((w) => w.id !== q.id), "the next step asks too");
+  await waitUntil(() => AgentGate.waiting.some((w) => w.id !== q.id), "the next step asks too");
   q = AgentGate.waiting[0];
   AgentGate.answer(q.id, { kind: "once" });
   const result = await AgentChat.done(c.id);
@@ -236,7 +233,7 @@ addTidyTask(async function test_grant_ends_with_its_task_and_enter_grants_again(
   Assert.equal(AgentGate.waiting.length, 0, "with no question");
   Assert.ok(!granted(), "and its grant ended with it");
   await AgentChat.send(c.id, script([{ hold: true }]));
-  await until(() => held.size === 1, "the model is thinking");
+  await waitUntil(() => held.size === 1, "the model is thinking");
   AgentChat.stop(c.id);
   Assert.ok(!AgentGate.grants().some((g) => g.conn === c.conn), "stopping ended the grant");
   const stopped = await AgentChat.done(c.id);
@@ -304,7 +301,7 @@ addTidyTask(async function test_checkpoint_and_show_ask_under_the_conversation_g
     ),
   );
   AgentGate.answer(q.id, { kind: "once" });
-  await until(() => held.size === 1, "the model's next turn");
+  await waitUntil(() => held.size === 1, "the model's next turn");
   Assert.ok(
     AgentGate.grants().some((g) => g.conn === c.conn && g.until === Infinity),
     "the grant stands after the checkpoint",
@@ -408,7 +405,7 @@ addTidyTask(async function test_an_unloaded_tab_stays_its_conversations() {
   await AgentChat.done(c.id);
   const [tab] = agentTabs();
   Assert.ok(await unloadTab(tab), "sanity: the tab could be unloaded");
-  await until(() => !tab.linkedPanel, "the tab was unloaded");
+  await waitUntil(() => !tab.linkedPanel, "the tab was unloaded");
   Assert.deepEqual(await mcpTabs(), [], "an MCP agent does not see the unloaded owned tab");
   await AgentChat.send(c.id, script([{ call: "vimma_tabs", args: {} }, { reply: "ok" }]));
   const list = toolTexts(await AgentChat.done(c.id)).at(-1);
@@ -472,7 +469,7 @@ addTidyTask(async function test_ctrl_b_shift_a_stops_every_task() {
   for (const c of convs) {
     await AgentChat.send(c.id, script([{ hold: true }, { reply: `c${c.id}` }]));
   }
-  await until(() => held.size === 2, "both models are thinking");
+  await waitUntil(() => held.size === 2, "both models are thinking");
   AgentUi.answer(window);
   const outcomes = await Promise.all(convs.map((c) => AgentChat.done(c.id)));
   Assert.deepEqual(
@@ -543,7 +540,7 @@ addTidyTask(async function test_the_list_shows_each_running_conversations_progre
   const priced = AgentChat.create({ provider: { ...PROVIDER, priceIn: 30, priceOut: 30 } });
   const asking = AgentChat.create({ provider: PROVIDER });
   chat.open({ view: "list" });
-  await until(() => rowText().length === 2, "the list shows both conversations");
+  await waitUntil(() => rowText().length === 2, "the list shows both conversations");
   Assert.deepEqual(
     rowText(),
     [
@@ -565,19 +562,19 @@ addTidyTask(async function test_the_list_shows_each_running_conversations_progre
   // Both titles start alike past where the list cuts them: a row is found by its conversation.
   const rowOf = (/** @type {number} */ id) =>
     rowText()[chat.rows.findIndex((r) => r.id === id)] ?? "";
-  await until(
+  await waitUntil(
     () => /^● .* · scripted · scripted · 1\/\d+ · ≈ \$\d+\.\d\d$/.test(rowOf(priced.id)),
     "the priced conversation's row shows its step and its cost",
   );
   Assert.ok(rowOf(priced.id).includes(` · 1/${max} · `), "against the step limit");
   await question();
-  await until(
+  await waitUntil(
     () => rowOf(asking.id).endsWith(` · 2/${max} · asks`),
     "the asking conversation's row shows its steps and asks, with no cost without prices",
   );
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "deny" });
   await AgentChat.done(asking.id);
-  await until(
+  await waitUntil(
     () => rowOf(asking.id).endsWith("just now") && !rowOf(asking.id).startsWith("●"),
     "its task ended: the row is back to its last use",
   );

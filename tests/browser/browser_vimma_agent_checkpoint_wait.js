@@ -11,6 +11,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global tidyTask -- from head_vimma_control.js */
 /* global held, PROVIDER, script, openStep -- from head_vimma_agent_model.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
@@ -48,8 +50,6 @@ const ASK_MS = 300;
 /** An MCP client's connection, as the socket names one: a number. */
 const MCP_CONN = 4242;
 
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 /** Several ask timeouts. */
 const pastTheTimeout = () => new Promise((r) => setTimeout(r, ASK_MS * 4));
 
@@ -136,7 +136,7 @@ addTidyTask(async function test_a_conversations_checkpoint_waits_past_the_ask_ti
   );
   Assert.ok(AgentChat.get(c.id).running, "the task waits with it");
   AgentGate.answer(q.id, { kind: "once" });
-  await until(() => held.size === 1, "the model's next turn, after the yes");
+  await waitUntil(() => held.size === 1, "the model's next turn, after the yes");
   for (const release of held.values()) release();
   held.clear();
   const result = await AgentChat.done(c.id);
@@ -151,7 +151,7 @@ addTidyTask(async function test_a_no_after_the_wait_reaches_the_model() {
   const { c, q } = await checkpointAsked();
   await pastTheTimeout();
   AgentGate.answer(q.id, { kind: "deny" });
-  await until(() => held.size === 1, "the model's next turn, after the no");
+  await waitUntil(() => held.size === 1, "the model's next turn, after the no");
   for (const release of held.values()) release();
   held.clear();
   const result = await AgentChat.done(c.id);
@@ -202,7 +202,7 @@ addTidyTask(async function test_a_timed_question_is_asked_before_a_waiting_check
   const { q } = await checkpointAsked();
   AgentGate.connect(MCP_CONN, { client: "example-agent" });
   const later = AgentGate.request(MCP_CONN, "vimma_read_page", { tab: "1", title: "Page" });
-  await until(() => AgentGate.waiting.length === 2, "the MCP client asks too");
+  await waitUntil(() => AgentGate.waiting.length === 2, "the MCP client asks too");
   Assert.equal(AgentGate.waiting[0].conn, MCP_CONN, "the timed question first (V2)");
   Assert.equal(AgentGate.waiting[1].id, q.id, "the checkpoint after it");
   Assert.deepEqual(await later, { allow: false, reason: "timeout" }, "it ran out at its timeout");
@@ -218,7 +218,7 @@ addTidyTask(async function test_stop_withdraws_a_conversations_download_question
   const c = AgentChat.create({ provider: PROVIDER });
   AgentGate.task(c.conn, true);
   const outcome = AgentGate.request(c.conn, "vimma_download", DOWNLOAD, { always: true });
-  await until(() => AgentGate.waiting.length === 1, "the download asks");
+  await waitUntil(() => AgentGate.waiting.length === 1, "the download asks");
   Assert.equal(AgentGate.waiting[0].deadline, null, "without a time limit while the task runs");
   AgentChat.stop(c.id);
   Assert.deepEqual(await outcome, { allow: false, reason: "cancelled" }, "the stop withdrew it");
@@ -229,7 +229,7 @@ addTidyTask(async function test_a_question_left_at_the_tasks_end_gets_the_ask_ti
   const c = AgentChat.create({ provider: PROVIDER });
   AgentGate.task(c.conn, true);
   const outcome = AgentGate.request(c.conn, "vimma_download", DOWNLOAD, { always: true });
-  await until(() => AgentGate.waiting.length === 1, "the download asks");
+  await waitUntil(() => AgentGate.waiting.length === 1, "the download asks");
   await pastTheTimeout();
   Assert.equal(AgentGate.waiting.length, 1, "it waits while the task runs");
   const ended = Date.now();
@@ -243,7 +243,7 @@ addTidyTask(async function test_a_question_left_at_the_tasks_end_gets_the_ask_ti
   Assert.less(Date.now() - ended, ASK_MS * 10, "at the ask timeout from the task's end");
   // A download asked after the end has the timeout from the start.
   const later = AgentGate.request(c.conn, "vimma_download", DOWNLOAD, { always: true });
-  await until(() => AgentGate.waiting.length === 1, "a later download asks");
+  await waitUntil(() => AgentGate.waiting.length === 1, "a later download asks");
   Assert.notEqual(AgentGate.waiting[0].deadline, null, "with a deadline");
   Assert.deepEqual(await later, { allow: false, reason: "timeout" }, "and runs out");
 });

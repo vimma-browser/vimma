@@ -12,6 +12,8 @@
 
 "use strict";
 
+/* global waitUntil -- from head.js */
+
 /* global tidyTask -- from head_vimma_control.js */
 /* global installTools -- from head_vimma_agent_cli.js */
 /* global add_setup -- the browser-chrome harness (browser-test.js) */
@@ -58,9 +60,6 @@ const CODEX = {
   vision: false,
   maxMinutes: 30,
 };
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 500);
 
 /**
  * A value the test's own lookup found. It changes nothing at run time: a read through a missing
@@ -391,13 +390,13 @@ addTidyTask(async function test_a_message_during_the_task_is_held_for_the_next_r
   if (!(await needCtl())) return;
   const c = conversation();
   await AgentChat.send(c.id, "[[sleep 2]]");
-  await until(() => AgentChat.get(c.id).running, "running");
+  await waitUntil(() => AgentChat.get(c.id).running, "running");
   const held = await AgentChat.send(c.id, "also this");
   Assert.ok("held" in held, `held, not added to the run: ${JSON.stringify(held)}`);
   Assert.ok(texts(c.id).includes("user: also this (sent after the running task)"));
   await AgentChat.done(c.id);
-  await until(async () => (await runs()).length === 2, "the held message starts a second run");
-  await until(() => !AgentChat.get(c.id).running, "which ends");
+  await waitUntil(async () => (await runs()).length === 2, "the held message starts a second run");
+  await waitUntil(() => !AgentChat.get(c.id).running, "which ends");
   const [first, second] = await runs();
   Assert.ok(!first.prompt.includes("also this"), "the running task never saw it");
   Assert.ok(second.prompt.endsWith("also this\n"), "the next run's message is the held one");
@@ -413,7 +412,7 @@ addTidyTask(async function test_a_held_message_is_not_sent_after_a_stop() {
   if (!(await needCtl())) return;
   const c = conversation();
   await AgentChat.send(c.id, "[[sleep 10]]");
-  await until(async () => (await runs())[0]?.stdin_closed, "codex exec runs");
+  await waitUntil(async () => (await runs())[0]?.stdin_closed, "codex exec runs");
   Assert.ok("held" in (await AgentChat.send(c.id, "later")));
   AgentChat.stop(c.id);
   const result = await AgentChat.done(c.id);

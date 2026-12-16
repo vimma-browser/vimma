@@ -11,7 +11,7 @@
 "use strict";
 
 /* global Client -- from head_vimma_control.js */
-/* global contextOf -- from head.js */
+/* global contextOf, waitUntil -- from head.js */
 
 Services.scriptloader.loadSubScript(getRootDirectory(gTestPath) + "head_vimma_control.js", this);
 
@@ -60,9 +60,6 @@ function found(value) {
 const tabById = (/** @type {string} */ id) =>
   found(gBrowser.tabs.find((t) => String(t.linkedBrowser.browserId) === id));
 
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-
 add_task(async function setup() {
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   await VimmaControl.settled();
@@ -79,7 +76,7 @@ add_task(async function setup() {
  * @param {MozTabbrowserTab} tab @param {string} url
  */
 async function shown(tab, url) {
-  await until(
+  await waitUntil(
     () =>
       !tab.hasAttribute("busy") &&
       tab.linkedBrowser.currentURI.spec === url &&
@@ -161,7 +158,7 @@ add_task(async function test_builtin_agent_opens_coop_pages() {
       tab: first.tab,
       elements: true,
     });
-    await until(() => tab.linkedBrowser.currentURI.spec.endsWith("?same-origin"), "navigated");
+    await waitUntil(() => tab.linkedBrowser.currentURI.spec.endsWith("?same-origin"), "navigated");
     await assertLoaded(tab, "same-origin, in place of a page without one");
     BrowserTestUtils.removeTab(tab);
   } finally {
@@ -176,7 +173,7 @@ add_task(async function test_mcp_agent_opens_coop_pages() {
   await c.handshake({ protocol: 2, role: "agent" });
   await c.call("agent-hello", { client: { name: "coop-agent" }, via: "example" });
   const id = c.request("agent-open", { url: `${COOP}?same-origin`, elements: true });
-  await until(() => AgentGate.waiting.length > 0, "the open asks");
+  await waitUntil(() => AgentGate.waiting.length > 0, "the open asks");
   AgentGate.answer(AgentGate.waiting[0].id, { kind: "grant", minutes: null });
   const r = await c.response(id);
   Assert.ok(r.result, `the open succeeds: ${JSON.stringify(r.error)}`);

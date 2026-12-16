@@ -12,6 +12,8 @@
 
 "use strict";
 
+/* global waitUntil, shownNoticeText -- from head.js */
+
 /* global PROVIDER -- from head_vimma_agent_model.js */
 /* global add_setup -- the harness */
 
@@ -54,9 +56,6 @@ const PAGE = `${getRootDirectory(gTestPath).replace(
   "https://example.com",
 )}file_vimma_agent_page.html`;
 
-/** @param {() => boolean} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
-const notice = () => document.getElementById("vimma-notice")?.textContent ?? "";
 /** The window the host built for this browser window. */
 const hostChat = () =>
   /** @type {NonNullable<ReturnType<typeof VimmaHost._state>>} */ (VimmaHost._state(window))
@@ -241,23 +240,23 @@ add_task(async function test_the_picker_shows_a_keys_end_and_x_deletes_it_after_
     );
   try {
     await openChat({ view: "models" });
-    await until(
+    await waitUntil(
       () => hostChat().rows[row()]?.detail === "key stored · ends …a1b2",
       "the row shows the stored key's last four characters only (Behaviour 3, M46)",
     );
     hostChat().row = row();
     hostChat().deleteKey();
     const rename = () => document.getElementById("vimma-rename");
-    await until(() => !!rename() && !rename()?.hidden, "x asks first");
+    await waitUntil(() => !!rename() && !rename()?.hidden, "x asks first");
     Assert.equal(
       rename()?.textContent?.trim(),
       "Delete the API key of hosted? y/N",
       "naming the provider",
     );
     EventUtils.synthesizeKey("y");
-    await until(() => notice() === "agent: deleted the key of hosted", "y deletes it");
+    await waitUntil(() => shownNoticeText() === "agent: deleted the key of hosted", "y deletes it");
     Assert.equal(await AgentKeys.hint(hosted.name, hosted.endpoint), null, "no key is stored");
-    await until(
+    await waitUntil(
       () => hostChat().rows[row()]?.detail === "no key · Enter adds one",
       "and the picker says so",
     );
@@ -371,7 +370,7 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
     chat.rows = [{ label: "fake-hosted · big", detail: "", provider: hosted }];
     chat.row = 0;
     chat.deleteKey();
-    await until(() => said.length > 0, "x deleted the key");
+    await waitUntil(() => said.length > 0, "x deleted the key");
     Assert.deepEqual(
       said.pop(),
       ["agent: deleted the key of fake-hosted", false],
@@ -383,7 +382,7 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
     chat.opened = true;
     chat.view = "models";
     chat.findClis();
-    await until(() => said.length > 0, "the CLIs were looked for");
+    await waitUntil(() => said.length > 0, "the CLIs were looked for");
     Assert.deepEqual(
       said.pop(),
       ["agent: the test's CLIs are none", true],
@@ -393,7 +392,7 @@ add_task(async function test_the_window_uses_the_services_the_host_hands_it() {
       chat.rows.some((/** @type {{ label: string }} */ r) => r.label.startsWith("add: agent CLI")),
       "which says they are on",
     );
-    await until(
+    await waitUntil(
       () => chat.rows.find((r) => r.provider === hosted)?.detail === "key stored · ends …fake",
       "the provider's key comes from the host's keys",
     );

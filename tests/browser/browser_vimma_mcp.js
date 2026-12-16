@@ -11,7 +11,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, runCommandLine, shownNoticeText, shownPromptText -- from head.js */
 
 const { WorkspaceStore, WorkspaceStoreImpl, AGENT_ID_PREF } = ChromeUtils.importESModule(
   "chrome://browser/content/vimma/workspaces/WorkspaceStore.sys.mjs",
@@ -33,7 +33,6 @@ const { ContextualIdentityService } = ChromeUtils.importESModule(
 );
 
 const PAGE = "https://example.com/";
-const NOTICE_ID = "vimma-notice";
 const PROMPT_ID = "vimma-rename";
 const PICKER_ID = "vimma-workspace-picker";
 
@@ -51,12 +50,7 @@ const identity = (/** @type {number} */ id) =>
   ContextualIdentityService.getPublicIdentityFromId(id);
 const tabsOf = (/** @type {number} */ ucid) =>
   gBrowser.tabs.filter((t) => t.userContextId === ucid && !t.closing);
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
 const promptOpen = () => document.getElementById(PROMPT_ID)?.hidden === false;
-const promptText = () =>
-  (
-    document.getElementById(PROMPT_ID)?.querySelector(".vimma-cmdline-prompt")?.textContent ?? ""
-  ).trim();
 const picker = () => /** @type {HTMLDialogElement | null} */ (document.getElementById(PICKER_ID));
 const rows = () => [...(picker()?.querySelectorAll("[role=option]") ?? [])];
 const cell = (/** @type {Element} */ row, /** @type {string} */ name) =>
@@ -104,11 +98,6 @@ registerCleanupFunction(async () => {
     BrowserTestUtils.removeTab(/** @type {MozTabbrowserTab} */ (gBrowser.tabs.at(-1)));
 });
 
-/** @param {() => unknown} cond @param {string} msg */
-function until(cond, msg) {
-  return TestUtils.waitForCondition(cond, msg, 50, 100);
-}
-
 /** ctrl+b, then `key`. @param {string} key @param {KeyEventOptions} [mods] */
 function prefix(key, mods = {}) {
   EventUtils.synthesizeKey("b", { ctrlKey: true });
@@ -117,16 +106,8 @@ function prefix(key, mods = {}) {
 
 async function focusPage() {
   const browser = gBrowser.selectedBrowser;
-  await until(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
+  await waitUntil(() => !browser.webProgress?.isLoadingDocument, "the selected page has loaded");
   await focusContent(browser);
-}
-
-/** `:line` Enter, from the selected page in normal mode. @param {string} line */
-async function runCommand(line) {
-  await focusPage();
-  EventUtils.synthesizeKey(":", { shiftKey: true });
-  EventUtils.sendString(line);
-  EventUtils.synthesizeKey("KEY_Enter");
 }
 
 /**
@@ -278,7 +259,7 @@ add_task(async function a_workspace_already_named_agent_is_adopted_not_duplicate
 
 add_task(async function ctrl_b_paren_cycles_past_agent_and_ctrl_caret_never_lands_on_it() {
   WorkspaceStore.newWorkspace("work");
-  await until(
+  await waitUntil(
     () =>
       def("work") &&
       ww().model.workspaces.some((/** @type {WorkspaceState} */ w) => w.name === "work"),
@@ -295,33 +276,33 @@ add_task(async function ctrl_b_paren_cycles_past_agent_and_ctrl_caret_never_land
   for (let i = 0; i < 3; i++) {
     const was = active();
     prefix(")", { shiftKey: true });
-    await until(() => active() !== was, `ctrl+b ) #${i + 1} switches`);
+    await waitUntil(() => active() !== was, `ctrl+b ) #${i + 1} switches`);
     seen.push(activeName());
     await focusPage();
   }
   Assert.deepEqual(seen, ["work", "main", "work"], "ctrl+b ) three times: never agent");
   prefix("(", { shiftKey: true });
-  await until(() => activeName() === "main", "ctrl+b ( from work: main, not agent");
+  await waitUntil(() => activeName() === "main", "ctrl+b ( from work: main, not agent");
 
   // main → agent → work: work's alternate is main, never agent.
   ww().switchTo({ id: def("agent").id });
-  await until(() => activeName() === "agent", "in agent on purpose");
+  await waitUntil(() => activeName() === "agent", "in agent on purpose");
   ww().switchTo({ id: def("work").id });
-  await until(() => activeName() === "work", "then work");
+  await waitUntil(() => activeName() === "work", "then work");
   ww().last();
-  await until(() => activeName() === "main", "ctrl+^ from work goes to main");
+  await waitUntil(() => activeName() === "main", "ctrl+^ from work goes to main");
   // From agent, ctrl+^ goes back to where you came from.
   ww().switchTo({ id: def("agent").id });
-  await until(() => activeName() === "agent", "in agent again");
+  await waitUntil(() => activeName() === "agent", "in agent again");
   ww().last();
-  await until(() => activeName() === "main", "ctrl+^ from agent goes back to main");
+  await waitUntil(() => activeName() === "main", "ctrl+^ from agent goes back to main");
 });
 
 add_task(async function the_picker_lists_agent_last_and_enter_switches_to_it() {
   ww().switchTo({ id: def("main").id });
   await focusPage();
   prefix("w");
-  await until(() => !!picker()?.open, "ctrl+b w opens the picker");
+  await waitUntil(() => !!picker()?.open, "ctrl+b w opens the picker");
   const titles = rows().map((r) => cell(r, "title"));
   Assert.deepEqual(
     titles,
@@ -330,10 +311,10 @@ add_task(async function the_picker_lists_agent_last_and_enter_switches_to_it() {
   );
   EventUtils.synthesizeKey("/");
   EventUtils.sendString("agent");
-  await until(() => rows().length === 1, "its name finds it");
+  await waitUntil(() => rows().length === 1, "its name finds it");
   EventUtils.synthesizeKey("KEY_Enter");
-  await until(() => !picker()?.open && activeName() === "agent", "Enter switches to agent");
-  await until(
+  await waitUntil(() => !picker()?.open && activeName() === "agent", "Enter switches to agent");
+  await waitUntil(
     () =>
       document.getElementById("vimma-statusbar")?.querySelector('[data-segment="workspace"]')
         ?.textContent === "● 3:agent",
@@ -346,37 +327,40 @@ add_task(async function closing_agent_empties_it_keeps_its_container_and_cookies
   ww().switchTo({ id: agent.id });
   await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?a1`);
   await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?a2`);
-  await until(() => tabsOf(agent.userContextId).length >= 2, "agent has tabs");
+  await waitUntil(() => tabsOf(agent.userContextId).length >= 2, "agent has tabs");
   const tabs = tabsOf(agent.userContextId).length;
   setCookie(agent.userContextId);
   setCookie(def("main").userContextId);
 
   await focusPage();
   prefix("D", { shiftKey: true });
-  await until(promptOpen, "ctrl+b shift+d asks");
+  await waitUntil(promptOpen, "ctrl+b shift+d asks");
   Assert.equal(
-    promptText(),
+    shownPromptText(),
     `Close the ${tabs} tabs of "agent"? It stays, with its cookies and logins (:mcp forget clears them). y/N`,
     "the question says it stays",
   );
   EventUtils.synthesizeKey("y");
-  await until(() => tabsOf(agent.userContextId).length === 0, "y closes its tabs");
+  await waitUntil(() => tabsOf(agent.userContextId).length === 0, "y closes its tabs");
   Assert.equal(def("agent")?.id, agent.id, "the workspace stays");
   Assert.equal(def("agent").userContextId, agent.userContextId, "with its container");
   Assert.ok(identity(agent.userContextId), "which still exists");
   Assert.equal(cookieCount(agent.userContextId), 1, "and keeps its cookie");
 
-  await runCommand("wsdelete agent");
-  await until(() => /has no tabs, and stays/.test(noticeText()), "an empty agent is not deleted");
+  await runCommandLine("wsdelete agent");
+  await waitUntil(
+    () => /has no tabs, and stays/.test(shownNoticeText()),
+    "an empty agent is not deleted",
+  );
   Assert.ok(!promptOpen(), "nothing to confirm");
 });
 
 add_task(async function renaming_agent_is_refused() {
   ww().switchTo({ id: def("agent").id });
-  await until(() => activeName() === "agent", "in agent");
-  await runCommand("wsrename robots");
-  await until(
-    () => noticeText() === "rename workspace: its name is [mcp] workspace in config.toml",
+  await waitUntil(() => activeName() === "agent", "in agent");
+  await runCommandLine("wsrename robots");
+  await waitUntil(
+    () => shownNoticeText() === "rename workspace: its name is [mcp] workspace in config.toml",
     "the notice says why",
   );
   Assert.ok(def("agent") && !def("robots"), "the name stays");
@@ -385,26 +369,26 @@ add_task(async function renaming_agent_is_refused() {
 add_task(async function mcp_forget_clears_its_site_data_and_the_workspace_stays() {
   const agent = def("agent");
   Assert.equal(cookieCount(agent.userContextId), 1, "agent has a cookie");
-  await runCommand("mcp forget");
-  await until(promptOpen, ":mcp forget asks");
+  await runCommandLine("mcp forget");
+  await waitUntil(promptOpen, ":mcp forget asks");
   Assert.equal(
-    promptText(),
+    shownPromptText(),
     "Delete the agent workspace's cookies and site data (its logins and every conversation's)? y/N",
     "the question",
   );
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n answers no");
+  await waitUntil(() => !promptOpen(), "n answers no");
   Assert.equal(cookieCount(agent.userContextId), 1, "n deletes nothing");
 
-  await runCommand("mcp forget");
-  await until(promptOpen, "asked again");
+  await runCommandLine("mcp forget");
+  await waitUntil(promptOpen, "asked again");
   const cleared = TestUtils.topicObserved(
     "clear-origin-attributes-data",
     (_s, data) => JSON.parse(/** @type {string} */ (data)).userContextId === agent.userContextId,
   );
   EventUtils.synthesizeKey("y");
   await cleared;
-  await until(() => cookieCount(agent.userContextId) === 0, "y clears the cookie");
+  await waitUntil(() => cookieCount(agent.userContextId) === 0, "y clears the cookie");
   Assert.equal(cookieCount(def("main").userContextId), 1, "main's cookie stays");
   Assert.equal(def("agent")?.id, agent.id, "the workspace stays");
   Assert.ok(identity(agent.userContextId), "with its container");
@@ -413,28 +397,28 @@ add_task(async function mcp_forget_clears_its_site_data_and_the_workspace_stays(
 add_task(async function mcp_on_asks_off_does_not_and_config_wins() {
   ww().switchTo({ id: def("main").id });
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
-  await runCommand("mcp");
-  await until(() => noticeText().startsWith("mcp off"), ":mcp says it is off");
+  await runCommandLine("mcp");
+  await waitUntil(() => shownNoticeText().startsWith("mcp off"), ":mcp says it is off");
 
-  await runCommand("mcp on");
-  await until(promptOpen, ":mcp on asks");
+  await runCommandLine("mcp on");
+  await waitUntil(promptOpen, ":mcp on asks");
   Assert.equal(
-    promptText(),
+    shownPromptText(),
     'Let AI agents ask to use the "agent" workspace? Nothing runs until you allow it. y/N',
     "the question names the workspace",
   );
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n");
+  await waitUntil(() => !promptOpen(), "n");
   Assert.ok(!Services.prefs.getBoolPref(MCP_ENABLED_PREF, false), "n keeps it off");
 
-  await runCommand("mcp on");
-  await until(promptOpen, "asked again");
+  await runCommandLine("mcp on");
+  await waitUntil(promptOpen, "asked again");
   EventUtils.synthesizeKey("y");
-  await until(() => Services.prefs.getBoolPref(MCP_ENABLED_PREF, false), "y turns it on");
-  await until(() => noticeText().startsWith("mcp on"), "and says so");
+  await waitUntil(() => Services.prefs.getBoolPref(MCP_ENABLED_PREF, false), "y turns it on");
+  await waitUntil(() => shownNoticeText().startsWith("mcp on"), "and says so");
 
-  await runCommand("mcp off");
-  await until(() => !Services.prefs.getBoolPref(MCP_ENABLED_PREF, true), ":mcp off, at once");
+  await runCommandLine("mcp off");
+  await waitUntil(() => !Services.prefs.getBoolPref(MCP_ENABLED_PREF, true), ":mcp off, at once");
   Assert.ok(!promptOpen(), "without a question");
 
   // `[mcp]` with `enabled` and `workspace` over what is in force (none of it when nothing is):
@@ -444,9 +428,9 @@ add_task(async function mcp_on_asks_off_does_not_and_config_wins() {
   McpHost.configure(
     /** @type {McpConfig} */ ({ ...McpHost.config, enabled: false, workspace: "agent" }),
   );
-  await runCommand("mcp on");
-  await until(
-    () => noticeText() === "mcp: config.toml sets [mcp] enabled = false; change it there",
+  await runCommandLine("mcp on");
+  await waitUntil(
+    () => shownNoticeText() === "mcp: config.toml sets [mcp] enabled = false; change it there",
     "with [mcp] enabled = false in the file, :mcp on says to edit it",
   );
   Assert.ok(!promptOpen(), "without a question");
@@ -458,10 +442,10 @@ add_task(async function mcp_off_survives_a_config_reload() {
   ww().switchTo({ id: def("main").id });
   // An earlier task's `:mcp off` holds for the whole session: only `:mcp on` clears it.
   if (McpHost.state.from === "session" || !McpHost.state.enabled) {
-    await runCommand("mcp on");
-    await until(promptOpen, ":mcp on asks");
+    await runCommandLine("mcp on");
+    await waitUntil(promptOpen, ":mcp on asks");
     EventUtils.synthesizeKey("y");
-    await until(() => McpHost.state.enabled, "y clears the hold");
+    await waitUntil(() => McpHost.state.enabled, "y clears the hold");
   }
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-mcp-off");
@@ -472,10 +456,10 @@ add_task(async function mcp_off_survives_a_config_reload() {
     await ConfigHost.reload();
     Assert.deepEqual(McpHost.state, { enabled: true, from: "config" }, "the file turns agents on");
 
-    await runCommand("mcp off");
-    await until(() => !McpHost.state.enabled, ":mcp off turns them off, the file says on");
+    await runCommandLine("mcp off");
+    await waitUntil(() => !McpHost.state.enabled, ":mcp off turns them off, the file says on");
     Assert.equal(
-      noticeText(),
+      shownNoticeText(),
       "mcp off until :mcp on or a restart; config.toml's [mcp] enabled = true turns agents on " +
         "again at the next start",
       "and says when the file turns them on again",
@@ -496,16 +480,16 @@ add_task(async function mcp_off_survives_a_config_reload() {
     );
     await ConfigHost.reload();
     Assert.ok(!McpHost.state.enabled, "and after another");
-    await runCommand("mcp");
-    await until(
-      () => noticeText().startsWith("mcp off (until :mcp on or a restart)"),
+    await runCommandLine("mcp");
+    await waitUntil(
+      () => shownNoticeText().startsWith("mcp off (until :mcp on or a restart)"),
       ":mcp says why it is off",
     );
 
-    await runCommand("mcp on");
-    await until(promptOpen, ":mcp on asks again");
+    await runCommandLine("mcp on");
+    await waitUntil(promptOpen, ":mcp on asks again");
     EventUtils.synthesizeKey("y");
-    await until(() => McpHost.state.enabled, "y turns agents on, as the file says");
+    await waitUntil(() => McpHost.state.enabled, "y turns agents on, as the file says");
     Assert.deepEqual(McpHost.state, { enabled: true, from: "config" }, "the file decides again");
     Assert.ok(!Services.prefs.getBoolPref(MCP_ENABLED_PREF, false), "the pref is left alone");
   } finally {
@@ -521,10 +505,10 @@ add_task(async function mcp_off_survives_a_config_reload() {
 add_task(async function mcp_off_survives_a_route_add_to_either_file() {
   ww().switchTo({ id: def("main").id });
   if (McpHost.state.from === "session" || !McpHost.state.enabled) {
-    await runCommand("mcp on");
-    await until(promptOpen, ":mcp on asks");
+    await runCommandLine("mcp on");
+    await waitUntil(promptOpen, ":mcp on asks");
     EventUtils.synthesizeKey("y");
-    await until(() => McpHost.state.enabled, "y clears the hold");
+    await waitUntil(() => McpHost.state.enabled, "y clears the hold");
   }
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
   const dir = await IOUtils.createUniqueDirectory(PathUtils.tempDir, "vimma-mcp-route");
@@ -537,8 +521,8 @@ add_task(async function mcp_off_survives_a_route_add_to_either_file() {
   try {
     await ConfigHost.reload();
     Assert.deepEqual(McpHost.state, { enabled: true, from: "config" }, "the file turns agents on");
-    await runCommand("mcp off");
-    await until(() => !McpHost.state.enabled, ":mcp off turns them off");
+    await runCommandLine("mcp off");
+    await waitUntil(() => !McpHost.state.enabled, ":mcp off turns them off");
 
     const r = await ConfigHost.addRoute({ domain: "example.org", workspace: "main" });
     Assert.deepEqual(r, { added: "config.toml" }, "written to config.toml");
@@ -552,10 +536,10 @@ add_task(async function mcp_off_survives_a_route_add_to_either_file() {
       { enabled: false, from: "session" },
       "and after an append to routes.toml",
     );
-    await runCommand("mcp on");
-    await until(promptOpen, ":mcp on asks");
+    await runCommandLine("mcp on");
+    await waitUntil(promptOpen, ":mcp on asks");
     EventUtils.synthesizeKey("y");
-    await until(() => McpHost.state.enabled, "only y ends the hold");
+    await waitUntil(() => McpHost.state.enabled, "only y ends the hold");
   } finally {
     await SpecialPowers.popPrefEnv();
     await ConfigHost.reload();
@@ -569,18 +553,18 @@ add_task(async function mcp_off_survives_a_route_add_to_either_file() {
 add_task(async function mcp_on_after_off_starts_the_agent_role_when_the_pref_was_on() {
   ww().switchTo({ id: def("main").id });
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
-  await runCommand("mcp off");
-  await until(() => !McpHost.state.enabled, ":mcp off");
-  await until(() => VimmaControl.port === null, "the agent role stops");
+  await runCommandLine("mcp off");
+  await waitUntil(() => !McpHost.state.enabled, ":mcp off");
+  await waitUntil(() => VimmaControl.port === null, "the agent role stops");
   Services.prefs.setBoolPref(MCP_ENABLED_PREF, true);
   Assert.deepEqual(McpHost.state, { enabled: false, from: "session" }, "the hold beats the pref");
-  await runCommand("mcp on");
-  await until(promptOpen, ":mcp on asks");
+  await runCommandLine("mcp on");
+  await waitUntil(promptOpen, ":mcp on asks");
   EventUtils.synthesizeKey("y");
-  await until(() => McpHost.state.enabled, "y clears the hold");
-  await until(() => VimmaControl.port !== null, "and the agent role starts");
+  await waitUntil(() => McpHost.state.enabled, "y clears the hold");
+  await waitUntil(() => VimmaControl.port !== null, "and the agent role starts");
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
-  await until(() => VimmaControl.port === null, "the role stops with the pref");
+  await waitUntil(() => VimmaControl.port === null, "the role stops with the pref");
 });
 
 // A `:mcp on` question asked before an `:mcp off` (from another window, say) does not turn
@@ -588,17 +572,17 @@ add_task(async function mcp_on_after_off_starts_the_agent_role_when_the_pref_was
 add_task(async function a_yes_to_an_older_mcp_on_question_does_not_undo_a_newer_mcp_off() {
   ww().switchTo({ id: def("main").id });
   Services.prefs.clearUserPref(MCP_ENABLED_PREF);
-  await runCommand("mcp on");
-  await until(promptOpen, ":mcp on asks");
+  await runCommandLine("mcp on");
+  await waitUntil(promptOpen, ":mcp on asks");
   McpHost.run(
     "off",
     () => {},
     () => {},
   );
   EventUtils.synthesizeKey("y");
-  await until(() => !promptOpen(), "answered");
-  await until(
-    () => noticeText() === "mcp: :mcp off ran since you were asked; MCP stays off",
+  await waitUntil(() => !promptOpen(), "answered");
+  await waitUntil(
+    () => shownNoticeText() === "mcp: :mcp off ran since you were asked; MCP stays off",
     "the yes is refused, saying why",
   );
   Assert.ok(!McpHost.state.enabled, "agents stay off");
@@ -611,21 +595,21 @@ add_task(async function moving_a_tab_into_agent_warns_first() {
   await BrowserTestUtils.openNewForegroundTab(gBrowser, `${PAGE}?share`);
   // Its home tab, from the switches into it above.
   const before = tabsOf(def("agent").userContextId).length;
-  await runCommand("wsmove agent");
-  await until(promptOpen, ":wsmove agent asks");
+  await runCommandLine("wsmove agent");
+  await waitUntil(promptOpen, ":wsmove agent asks");
   Assert.equal(
-    promptText(),
+    shownPromptText(),
     'Move this tab to "agent"? Agents you allow can read it there. It is reopened with the ' +
       "agent's cookies; its history and form data are lost. y/N",
     "the question says agents can read it",
   );
   EventUtils.synthesizeKey("n");
-  await until(() => !promptOpen(), "n");
+  await waitUntil(() => !promptOpen(), "n");
   Assert.equal(tabsOf(def("agent").userContextId).length, before, "n moves nothing");
-  await runCommand("wsmove agent");
-  await until(promptOpen, "asked again");
+  await runCommandLine("wsmove agent");
+  await waitUntil(promptOpen, "asked again");
   EventUtils.synthesizeKey("y");
-  await until(
+  await waitUntil(
     () =>
       tabsOf(def("agent").userContextId).some(
         (t) => t.linkedBrowser.currentURI.spec === `${PAGE}?share`,

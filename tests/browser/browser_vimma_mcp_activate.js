@@ -12,7 +12,7 @@
 
 "use strict";
 
-/* global focusContent -- from head.js */
+/* global focusContent, waitUntil, shownNoticeText -- from head.js */
 /* global Client, tidyTask -- from head_vimma_control.js */
 /* global requestLongerTimeout -- the browser-chrome harness (browser-test.js) */
 /* global XULBrowserWindow -- a browser window global (browser.js) */
@@ -54,7 +54,6 @@ const DIR = getRootDirectory(gTestPath).replace(
 const CLICK = `${DIR}file_vimma_agent_click.html`;
 const PAGE = `${DIR}file_vimma_agent_page.html`;
 const PRESS = `${DIR}file_vimma_agent_press.html`;
-const NOTICE_ID = "vimma-notice";
 const ASK_TIMEOUT = "vimma.mcp.askTimeoutMs";
 
 registerCleanupFunction(async () => {
@@ -77,10 +76,6 @@ const mainId = () =>
   /** @type {string} */ (
     ww().model.workspaces.find((/** @type {WorkspaceState} */ w) => w.name === "main")?.id
   );
-const noticeText = () => document.getElementById(NOTICE_ID)?.textContent ?? "";
-
-/** @param {() => unknown} cond @param {string} msg */
-const until = (cond, msg) => TestUtils.waitForCondition(cond, msg, 20, 250);
 
 /** @param {boolean} on */
 async function mcp(on) {
@@ -95,7 +90,7 @@ async function openAgentTab(url = CLICK) {
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser, false, url);
-  await until(() => tab.hidden, "the agent tab is hidden in its workspace");
+  await waitUntil(() => tab.hidden, "the agent tab is hidden in its workspace");
   return tab;
 }
 
@@ -133,7 +128,7 @@ async function agentClient(name = "example-agent") {
 
 /** The oldest waiting question, once there is one. */
 async function question() {
-  await until(() => AgentGate.waiting.length > 0, "a question waits");
+  await waitUntil(() => AgentGate.waiting.length > 0, "a question waits");
   return /** @type {AskedQuestion} */ (AgentGate.waiting[0]);
 }
 
@@ -211,7 +206,7 @@ addTidyTask(async function test_activate_clicks_a_button_in_a_background_tab() {
     [CLICK, "Click agent fixture", false, false],
     "the page after the click, which loaded nothing",
   );
-  await until(async () => (await seen(tab)).items === 1, "the button was clicked once");
+  await waitUntil(async () => (await seen(tab)).items === 1, "the button was clicked once");
   const page = await seen(tab);
   Assert.equal(page.seen[0].trusted, true, "the page saw a trusted click");
   Assert.notEqual(page.focused, "button", "the button was not focused (M25)");
@@ -239,7 +234,10 @@ addTidyTask(async function test_activate_gives_the_page_no_user_activation() {
   const by = await labels(c, tab);
   const r = await activate(c, tab, by["Add to list"]);
   Assert.ok(r.ok, "the click ran");
-  await until(async () => (await seen(tab)).seen[0]?.clipboard !== "pending", "the write settled");
+  await waitUntil(
+    async () => (await seen(tab)).seen[0]?.clipboard !== "pending",
+    "the write settled",
+  );
   const page = await seen(tab);
   Assert.equal(page.seen[0].active, false, "no transient user activation in the handler (M26)");
   Assert.equal(page.seen[0].beenActive, false, "the page was never activated");
@@ -275,7 +273,7 @@ addTidyTask(async function test_activate_presses_with_untrusted_mouse_events() {
   ]) {
     const r = await activate(c, tab, by[name]);
     Assert.ok(r.ok, `${name}: the click ran`);
-    await until(
+    await waitUntil(
       async () => (await pressEvents(tab)).events.some((e) => e.id === id && e.type === "click"),
       `${name}: the page saw the click`,
     );
@@ -312,7 +310,7 @@ addTidyTask(async function test_activate_on_a_page_whose_dispatch_event_throws_s
   const by = await labels(c, tab);
   const r = await activate(c, tab, by["Press me"]);
   Assert.ok(r.ok, "the click ran");
-  await until(
+  await waitUntil(
     async () => (await pressEvents(tab)).events.some((e) => e.type === "click"),
     "the page saw the click",
   );
@@ -486,7 +484,7 @@ addTidyTask(async function test_activate_reports_a_dialog() {
   Assert.equal(dialogs.length, 1, "one dialog in the tab");
   await dialogs[0]._dialogReady;
   dialogs[0]._frame.contentDocument.getElementById("commonDialog").cancelDialog();
-  await until(
+  await waitUntil(
     async () =>
       (await SpecialPowers.spawn(tab.linkedBrowser, [], () => content.wrappedJSObject.answer)) ===
       false,
@@ -503,17 +501,17 @@ addTidyTask(async function test_activate_in_use_while_the_user_types() {
   const c = await agentClient();
   const by = await labels(c, tab);
   ww().switchTo({ id: agent().id });
-  await until(() => gBrowser.selectedTab === tab, "the agent tab is in front");
+  await waitUntil(() => gBrowser.selectedTab === tab, "the agent tab is in front");
   await focusContent(tab.linkedBrowser);
   // The user's own click: a field the page focuses by itself is not theirs (#1325).
   await BrowserTestUtils.synthesizeMouseAtCenter("#field", {}, tab.linkedBrowser);
-  await until(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "insert", "the user is in insert mode");
   const r = await c.call("agent-activate", { tab: idOf(tab), label: by["Add to list"] });
   Assert.equal(r.error?.reason, "in-use", "a tab the user types in is denied (F27)");
   Assert.equal(AgentGate.waiting.length, 0, "before anything is asked");
   Assert.equal((await seen(tab)).items, 0, "nothing was clicked");
   EventUtils.synthesizeKey("KEY_Escape");
-  await until(() => VimmaHost.status(window).mode === "normal", "normal mode");
+  await waitUntil(() => VimmaHost.status(window).mode === "normal", "normal mode");
   ww().switchTo({ id: mainId() });
   c.close();
   BrowserTestUtils.removeTab(tab);
@@ -530,9 +528,11 @@ addTidyTask(async function test_activate_under_a_grant_notice_log_and_rate() {
   Assert.ok(r.ok, "a grants vimma_activate");
   r = await activate(c, tab, by.Menu, null);
   Assert.ok(r.ok, "the next click runs unasked");
-  await until(
+  await waitUntil(
     () =>
-      noticeText().startsWith('claude-code clicked button "Menu" in "Click agent fixture" (grant'),
+      shownNoticeText().startsWith(
+        'claude-code clicked button "Menu" in "Click agent fixture" (grant',
+      ),
     "with a notice naming the element and the page",
   );
   Assert.equal(AgentGate.log[0].outcome, "grant", "and a row in :mcp log (M32)");
