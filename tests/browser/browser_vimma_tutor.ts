@@ -99,13 +99,17 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
     Assert.equal(doc.title, "Vimma tutorial", "the page's title");
     Assert.deepEqual(
       [...doc.querySelectorAll("#tutor-contents h2")].map((h) => h.textContent),
-      ["On the page: Vim-style keys", "In the window: tmux-style keys", "Every day: find and copy"],
+      [
+        "On the page: Vim-style keys",
+        "In the window: tmux-style keys",
+        "Every day: find, copy, the side panel and bookmarks",
+      ],
       "behaviour 8: the contents list in two halves, and the later lessons' part (decision 26)",
     );
     Assert.equal(
       doc.querySelectorAll("#tutor-contents li[data-lesson]").length,
-      10,
-      "it names the ten lessons",
+      11,
+      "it names the eleven lessons",
     );
     const lesson = doc.getElementById("lesson-1") as HTMLElement;
     Assert.equal(lesson.getAttribute("aria-labelledby"), "lesson-1-title", "a region, named");
@@ -131,8 +135,8 @@ add_task(async function tutor_opens_lesson_one_and_selects_the_open_page() {
     Assert.equal(pageTabs().length, 1, "one tutorial tab");
 
     // A lesson out of range is an error that names the range, and opens nothing.
-    await runCommandLine("tutor 11");
-    await waitForNotice(':tutor: no lesson "11": the lessons are 1 to 10');
+    await runCommandLine("tutor 12");
+    await waitForNotice(':tutor: no lesson "12": the lessons are 1 to 11');
     Assert.equal(pageTabs().length, 1, "still one tutorial tab");
   } finally {
     tidy();
@@ -236,6 +240,13 @@ add_task(async function progress_is_kept_across_a_reopen() {
     // Past the last lesson: the contents list (behaviour 1).
     tidy();
     Services.prefs.setStringPref(DONE, "1,10");
+    const eleventh = await openTutor();
+    await waitUntil(
+      () => lessonInView(eleventh.doc) === "11",
+      "past lesson 10, it opens lesson 11",
+    );
+    tidy();
+    Services.prefs.setStringPref(DONE, "1,11");
     const later = await openTutor();
     await waitUntil(() => lessonInView(later.doc) === "contents", "it opens at the contents list");
     // An unreadable value reads as nothing finished.

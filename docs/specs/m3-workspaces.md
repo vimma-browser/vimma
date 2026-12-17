@@ -1058,6 +1058,10 @@ dependency for 4b, 5 and parts of 4a.
   the button's release, because the page widens as the panel goes and a release after a close at
   the press landed elsewhere (a centred link was not followed). The bookmarks panel does the
   same, issue #2459.)
+  (Since changed: a page loaded in the parent process, such as `about:vimma-tutor` or
+  `about:preferences`, is a document of the chrome process, and the chrome window sees a click
+  into it on the page's own node, not on its `<browser>`; that click closes the panel too, so
+  the rule holds on every page, issue #2436.)
 - **Not-yet examples:** with `ctrl+b b` built, no default binding under the prefix and no `:`
   command is unbuilt. `head.js` `bindUnbuiltPrefixKey()` binds `history_back` to `ctrl+b o` for
   the notice tests in `browser_vimma_tab_keys.js`, `_statusbar.js`, `_cmdline.js` and

@@ -53,7 +53,7 @@ export const TUTOR_SHOW_TOPIC = "vimma-tutor-show";
 export const HALVES = Object.freeze({
   page: "On the page: Vim-style keys",
   window: "In the window: tmux-style keys",
-  day: "Every day: find and copy",
+  day: "Every day: find, copy, the side panel and bookmarks",
 });
 
 export type TutorKey = {
@@ -68,9 +68,9 @@ export type TutorStep = { id: string; text: string };
 
 /**
  * What the page and its host module observe (decision 10). The page reads the first six and
- * the last two from its own document and the tab it is in; `keylist`, `tabs`, `panes` and
- * `workspaces` are read from the tutorial's own window, as flags, ids and the names of its
- * workspaces (decision 24).
+ * `selection` and `paste` from its own document and the tab it is in; `keylist`, `tabs`,
+ * `panes`, `workspaces` and `panel` are read from the tutorial's own window, as flags, ids and
+ * the names of its workspaces (decision 24).
  */
 export type TutorObservation =
   /** the page is scrolled to its top; its bottom marker is in view */
@@ -140,7 +140,12 @@ export type TutorObservation =
    */
   | { kind: "selection"; match: number | null; empty: boolean }
   /** lesson 10's practice field's text, where the reader pastes what was copied */
-  | { kind: "paste"; text: string };
+  | { kind: "paste"; text: string }
+  /**
+   * lesson 11: which of the window's two panels in the side panel's place is open, as two flags,
+   * never their rows (decision 28)
+   */
+  | { kind: "panel"; side: boolean; bookmarks: boolean };
 
 /** A lesson's check state: plain data, so that the page can keep and compare it. */
 export type TutorCheck = {
@@ -376,6 +381,18 @@ function checkCopy(s: TutorCheck, obs: TutorObservation): TutorCheck {
   if (new RegExp(`\\b${COPY_WORD}\\b`, "i").test(text)) s = tick(s, "word");
   if (text.includes(COPY_BLOCK)) s = tick(s, "block");
   return text.includes(TUTOR_URL) ? tick(s, "url") : s;
+}
+
+/**
+ * Lesson 11: each panel seen open, then seen closed, whichever way it closed: its own key, `esc`,
+ * `enter` on a row, the other panel taking its place, or a click into the page (decision 28).
+ */
+function checkPanel(s: TutorCheck, obs: TutorObservation): TutorCheck {
+  if (obs.kind !== "panel") return s;
+  if (obs.side) s = tick(s, "side");
+  else if (has(s, "side")) s = tick(s, "side-close");
+  if (obs.bookmarks) return tick(s, "bookmarks");
+  return has(s, "bookmarks") ? tick(s, "bookmarks-close") : s;
 }
 
 /** Freezes the table to its leaves; the check functions are left as they are. */
@@ -835,6 +852,64 @@ export const LESSONS: readonly TutorLesson[] = freeze<TutorLesson[]>([
     ],
     tmux: null,
     check: checkCopy,
+  },
+  {
+    n: 11,
+    half: "day",
+    title: "The side panel and bookmarks",
+    goal: "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    keys: [
+      normal("toggle_sidebar", "prefix+b"),
+      inMode("panel", "panel_down", "j"),
+      inMode("panel", "panel_up", "k"),
+      inMode("panel", "panel_open", "enter"),
+      inMode("panel", "panel_close", "esc"),
+      normal("toggle_bookmarks", "prefix+shift+b"),
+      inMode("panel", "bookmarks_expand", "l"),
+      inMode("panel", "bookmarks_collapse", "h"),
+      normal("add_bookmark", "prefix+a"),
+    ],
+    commands: [],
+    steps: [
+      // Behaviour 27 and decision 28: the panels are opened and closed, and bookmarking is only
+      // described, so that the lesson leaves no bookmark behind.
+      {
+        id: "side",
+        text:
+          "Press {keys:toggle_sidebar}: the side panel opens on the left with this workspace's " +
+          "tabs, this one highlighted, and the status bar shows panel mode: the plain keys are " +
+          "the panel's while it is open.",
+      },
+      {
+        id: "side-close",
+        text:
+          "Move the highlight with {keys:panel_down} and {keys:panel_up}. Bring it back to this " +
+          "tab and press {keys:panel_open}, which goes to the highlighted tab and closes the " +
+          "panel, or press {keys:panel_close} to close it where you are.",
+      },
+      {
+        id: "bookmarks",
+        text:
+          "Press {keys:toggle_bookmarks}: the bookmarks panel opens in the same place, with the " +
+          "bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        id: "bookmarks-close",
+        text: "Press {keys:panel_close} to close it, and the keys are the page's again.",
+      },
+    ],
+    notes: [
+      "{keys:add_bookmark} bookmarks the page you are on, from anywhere: a line at the foot of " +
+        "the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and " +
+        "<kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, {keys:bookmarks_expand} opens a folder, or a bookmark in this " +
+        "tab, and {keys:bookmarks_collapse} closes the folder.",
+      "One of the two panels shows at a time. While one is open, {prefix} keys and " +
+        "<code>:</code> commands still work, and a click into the page closes it, so what you " +
+        "type goes where you clicked.",
+    ],
+    tmux: null,
+    check: checkPanel,
   },
 ]);
 

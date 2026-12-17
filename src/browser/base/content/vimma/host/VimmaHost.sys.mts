@@ -1314,6 +1314,16 @@ export const VimmaHost = {
   },
 
   /**
+   * Whether the side panel and whether the bookmarks panel is open, for the tutorial's lesson 11
+   * (docs/specs/tutor.md, decision 28): flags only, never their rows, and nothing is changed by
+   * the read.
+   */
+  panels(win: BrowserWindow): { side: boolean; bookmarks: boolean } {
+    const state = states.get(win);
+    return { side: !!state?.panel.isOpen, bookmarks: !!state?.bookmarks.isOpen };
+  },
+
+  /**
    * The split `browser`'s tab is shown in, for the tutorial's lesson 7 (docs/specs/tutor.md,
    * decisions 24 and 25): its tabs as their browsers' ids in reading order, the last preset it
    * was arranged in, whether a pane is zoomed, and the direction of the focus key that leads from

@@ -251,6 +251,34 @@ exports[`the lesson text (decision 15) > snapshot under the linux keymap 1`] = `
     ],
     "tmux": [],
   },
+  {
+    "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "n": 11,
+    "notes": [
+      "<kbd>ctrl+b a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, <kbd>l</kbd> opens a folder, or a bookmark in this tab, and <kbd>h</kbd> closes the folder.",
+      "One of the two panels shows at a time. While one is open, <kbd>ctrl+b</kbd> keys and <code>:</code> commands still work, and a click into the page closes it, so what you type goes where you clicked.",
+    ],
+    "steps": [
+      {
+        "id": "side",
+        "text": "Press <kbd>ctrl+b b</kbd>: the side panel opens on the left with this workspace's tabs, this one highlighted, and the status bar shows panel mode: the plain keys are the panel's while it is open.",
+      },
+      {
+        "id": "side-close",
+        "text": "Move the highlight with <kbd>j</kbd> and <kbd>k</kbd>. Bring it back to this tab and press <kbd>enter</kbd>, which goes to the highlighted tab and closes the panel, or press <kbd>esc</kbd> to close it where you are.",
+      },
+      {
+        "id": "bookmarks",
+        "text": "Press <kbd>ctrl+b shift+b</kbd>: the bookmarks panel opens in the same place, with the bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        "id": "bookmarks-close",
+        "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
+      },
+    ],
+    "tmux": [],
+  },
 ]
 `;
 
@@ -505,6 +533,34 @@ exports[`the lesson text (decision 15) > snapshot under the macOS keymap 1`] = `
     ],
     "tmux": [],
   },
+  {
+    "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "n": 11,
+    "notes": [
+      "<kbd>ctrl+b a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, <kbd>l</kbd> opens a folder, or a bookmark in this tab, and <kbd>h</kbd> closes the folder.",
+      "One of the two panels shows at a time. While one is open, <kbd>ctrl+b</kbd> keys and <code>:</code> commands still work, and a click into the page closes it, so what you type goes where you clicked.",
+    ],
+    "steps": [
+      {
+        "id": "side",
+        "text": "Press <kbd>ctrl+b b</kbd>: the side panel opens on the left with this workspace's tabs, this one highlighted, and the status bar shows panel mode: the plain keys are the panel's while it is open.",
+      },
+      {
+        "id": "side-close",
+        "text": "Move the highlight with <kbd>j</kbd> and <kbd>k</kbd>. Bring it back to this tab and press <kbd>enter</kbd>, which goes to the highlighted tab and closes the panel, or press <kbd>esc</kbd> to close it where you are.",
+      },
+      {
+        "id": "bookmarks",
+        "text": "Press <kbd>ctrl+b shift+b</kbd>: the bookmarks panel opens in the same place, with the bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        "id": "bookmarks-close",
+        "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
+      },
+    ],
+    "tmux": [],
+  },
 ]
 `;
 
@@ -741,6 +797,34 @@ exports[`the lesson text (decision 15) > snapshot under the remapped keymap 1`] 
       {
         "id": "word",
         "text": "Press <kbd>v</kbd>: a caret appears at the first text in view, and the status bar shows visual mode. Move it down with <kbd>j</kbd> to the line below that starts with <code>lantern</code>, and to the start of the line with <kbd>0</kbd>; press <kbd>iw</kbd> to select the word and <kbd>y</kbd> to copy it. Paste it into the field.",
+      },
+    ],
+    "tmux": [],
+  },
+  {
+    "goal": "List this workspace's tabs or its bookmarks beside the page, and close the list again.",
+    "n": 11,
+    "notes": [
+      "<kbd>ctrl+a a</kbd> bookmarks the page you are on, from anywhere: a line at the foot of the window offers its title in this workspace's folder, <kbd>enter</kbd> saves and <kbd>esc</kbd> cancels. This lesson asks for no bookmark, so it leaves none behind.",
+      "In the bookmarks panel, <kbd>l</kbd> opens a folder, or a bookmark in this tab, and <kbd>h</kbd> closes the folder.",
+      "One of the two panels shows at a time. While one is open, <kbd>ctrl+a</kbd> keys and <code>:</code> commands still work, and a click into the page closes it, so what you type goes where you clicked.",
+    ],
+    "steps": [
+      {
+        "id": "side",
+        "text": "Press <kbd>ctrl+a b</kbd>: the side panel opens on the left with this workspace's tabs, this one highlighted, and the status bar shows panel mode: the plain keys are the panel's while it is open.",
+      },
+      {
+        "id": "side-close",
+        "text": "Move the highlight with <kbd>j</kbd> and <kbd>k</kbd>. Bring it back to this tab and press <kbd>enter</kbd>, which goes to the highlighted tab and closes the panel, or press <kbd>esc</kbd> to close it where you are.",
+      },
+      {
+        "id": "bookmarks",
+        "text": "Press <kbd>ctrl+a shift+b</kbd>: the bookmarks panel opens in the same place, with the bookmarks of this workspace's folder, or a note when it has none yet.",
+      },
+      {
+        "id": "bookmarks-close",
+        "text": "Press <kbd>esc</kbd> to close it, and the keys are the page's again.",
       },
     ],
     "tmux": [],

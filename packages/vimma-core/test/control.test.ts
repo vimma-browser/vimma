@@ -645,6 +645,7 @@ describe("validateMessage: state", () => {
       { done: [1, 2, 8], ticked: ["1.bottom", "1.top"] },
       { done: [], ticked: ["7.close", "8.delete"] },
       { done: [9, 10], ticked: ["9.find", "10.word"] },
+      { done: [11], ticked: ["11.side", "11.bookmarks-close"] },
     ]) {
       expect(errorsOf(ok({ ...state, tutor }), { command: "state" })).toEqual([]);
     }
@@ -655,7 +656,7 @@ describe("validateMessage: state", () => {
       { done: [1] },
       { ticked: [] },
       { done: [0], ticked: [] },
-      { done: [11], ticked: [] },
+      { done: [12], ticked: [] },
       { done: [1.5], ticked: [] },
       { done: ["1"], ticked: [] },
       { done: [2, 1], ticked: [] },
